@@ -203,6 +203,19 @@ html:not(.la-js) .la-bench .tools { display: none; }
 .md-typeset .la-bench .notecard h4 { margin: 0; font-size: 0.8rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--lb-ink); }
 .md-typeset .la-bench .notecard p { color: var(--lb-ink2); font-size: 0.7rem; }
 .la-bench .chart svg { max-width: 100%; height: auto; }
+/* the runtime charts carry their own colours by the system's preference (bench/report.py); here the site's scheme decides */
+.la-bench { --lb-rt-surface: #fcfcfb; --lb-rt-ink: #0b0b0b; --lb-rt-ink2: #52514e; --lb-rt-grid: #e1e0d9; --lb-rt-axis: #c3c2b7;
+  --lb-rt-s1: #2a78d6; --lb-rt-s2: #eb6834; --lb-rt-s3: #1baf7a; --lb-rt-base: #52514e; }
+[data-md-color-scheme="slate"] .la-bench { --lb-rt-surface: #1a1a19; --lb-rt-ink: #f0efec; --lb-rt-ink2: #c3c2b7; --lb-rt-grid: #2c2c2a;
+  --lb-rt-axis: #383835; --lb-rt-s1: #3987e5; --lb-rt-s2: #d95926; --lb-rt-s3: #199e70; --lb-rt-base: #c3c2b7; }
+.md-typeset .la-bench .rt .bg { fill: var(--lb-rt-surface); } .md-typeset .la-bench .rt .grid { stroke: var(--lb-rt-grid); }
+.md-typeset .la-bench .rt .axis { stroke: var(--lb-rt-axis); } .md-typeset .la-bench .rt .tick { fill: #898781; }
+.md-typeset .la-bench .rt .title { fill: var(--lb-rt-ink); } .md-typeset .la-bench .rt .sub { fill: var(--lb-rt-ink2); }
+.md-typeset .la-bench .rt .dot { stroke: var(--lb-rt-surface); }
+.md-typeset .la-bench .rt .line.s1 { stroke: var(--lb-rt-s1); } .md-typeset .la-bench .rt .dot.s1 { fill: var(--lb-rt-s1); }
+.md-typeset .la-bench .rt .line.s2 { stroke: var(--lb-rt-s2); } .md-typeset .la-bench .rt .dot.s2 { fill: var(--lb-rt-s2); }
+.md-typeset .la-bench .rt .line.s3 { stroke: var(--lb-rt-s3); } .md-typeset .la-bench .rt .dot.s3 { fill: var(--lb-rt-s3); }
+.md-typeset .la-bench .rt .line.base { stroke: var(--lb-rt-base); } .md-typeset .la-bench .rt .dot.base { fill: var(--lb-rt-base); }
 .la-bench .panels { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 
 /* the home page's strip of cards */

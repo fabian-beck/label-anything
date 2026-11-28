@@ -1662,7 +1662,7 @@ def methods_html(report: dict, gallery: dict | None, pick: Pick) -> str:
             "points_covered_rate", "labels_close_rate", "priority_inversions", "ndcg_at_k", "engine_ms")
     return (methods_table(report, gallery, pick) + baselines_html(report)
             + _more("measures", "Definitions of the measures", "as the tables name them",
-                    measures_table(main) + measures_table([k for k in GLOSSARY if k not in main])))
+                    measures_table(list(main) + [k for k in GLOSSARY if k not in main])))
 
 
 def runtime_html(report: dict) -> str:
