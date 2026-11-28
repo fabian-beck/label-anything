@@ -25,6 +25,7 @@ bench/
   report.py        the report: tables, images, runtime plots, diff, parity, perf, gates
   gates.py         release gates (python -m bench.gates); gates-allow.json = ADR-backed exceptions
   milestones.py    acceptance checks of the brief's milestones M3 and M4 (python -m bench.milestones)
+  ablation.py      ablation study: every feature of the engine switched off in turn (python -m bench.ablation)
   tests/           tests of the report, gates, perf generator and runner
   Dockerfile       one image with every toolchain (docker-run.sh is its entrypoint)
   validate_problems.py
@@ -610,6 +611,43 @@ the ladder already secure the high-priority labels that dominate `placed_weighte
 local search mostly lowers costs. Eight problems were not compared because a solve hit the
 time guard (the three largest stress problems and five large priority problems), so their
 results depend on the machine.
+
+## Ablation
+
+`python -m bench.ablation` measures what each feature of the engine is worth (ADR
+project/ablation; the study and its numbers: `docs/project/ablation.md`). A *variant* is the
+engine with one feature switched off, or on where it is off by default, written as a patch of
+the problem's options (`VARIANTS` in `bench/ablation.py`: no local search, a ladder without
+`wrap`, no slider positions, `placement.fan: "off"`, a cost term at 0, …). Every variant
+solves the benchmark problems (`--suite`), the sequences and, with `--extra`, the sample
+problems of the conformance suite, the tutorials and the showcase, and is evaluated **against
+the unpatched problem**: one yardstick for all, so a variant without the label margin is still
+charged for labels that stand too close.
+
+```sh
+E=rust/target/release/label-anything
+bench/.venv/bin/python -m bench.ablation run --engine $E --suite full --extra     # every variant (≈ 90 min, 4 cores)
+bench/.venv/bin/python -m bench.ablation run --engine $E --suite quick --variant no-fan --variant stubs
+bench/.venv/bin/python -m bench.ablation run --engine $E --suite full --no-sequences --min-items 1000 \
+    --jobs 1 --group candidates --out bench-report/ablation-large         # timings of the large problems
+bench/.venv/bin/python -m bench.ablation report          # bench-report/ablation/summary.md, summary.json
+bench/.venv/bin/python -m bench.ablation list
+```
+
+Quality is measured without a clock (`place --no-clock`), so it is the same on every machine;
+the time is that of `--runs` clocked solves on one thread, as the engine reports it
+(`runtime_ms`, the median) and as processor time of the process (`cpu_ms`, the least, steadier
+while other jobs run; `--jobs 1` for timings that matter). Sequences are solved with a clock
+and warm starts, as by the runner. A cell (one variant on one problem) is stored in
+`<out>/cells` under the hash of the engine binary and the patched problem: a run can be
+stopped, resumed and extended. The summary gives, per variant against the reference: the
+problems on which a measure changed, the usable labels (sum, mean rate, problems better and
+worse), conflicts, unclear labels, covered points, labels too close, leaders, inversions, the
+time, and for the sequences the movement per frame and the labels that appear or vanish;
+`summary.json` also per scenario. Problems above `--max-items` (default 5,000) are left out.
+
+A feature that is added gets a variant; `bench/tests/test_ablation.py` fails for a variant
+that sets an option the format does not have.
 
 ## Docker and CI
 
