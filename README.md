@@ -122,16 +122,18 @@ CI runs):
   result formats, avoidance, candidates and the degradation ladder, presets, the solver;
 * [Reference](https://fabian-beck.github.io/label-anything/reference/) — specification,
   defaults, presets, expressions, JSON Schemas, the API of each language;
-* [Benchmark](https://fabian-beck.github.io/label-anything/project/benchmark/) and
+* [Benchmark](https://fabian-beck.github.io/label-anything/project/benchmark/), the
+  [ablation study](https://fabian-beck.github.io/label-anything/project/ablation/) of what
+  each feature is worth, and
   [architecture decisions](https://fabian-beck.github.io/label-anything/project/decisions/).
 
 ## Defaults
 
 | Topic | Default |
 |---|---|
-| Aggressiveness | `medium`: labels keep their type size and the hard classes, distant labels stay within 4 em · `low`: no leaders but short ones of the models, 0.6 em between labels · `high`: every means (long leaders, fans, smaller type, relaxed overlaps) |
+| Aggressiveness | `medium`: labels keep their type size, distant labels stay within 4 em · `low`: no leaders but short ones of the models, 0.6 em between labels · `high`: every means (long leaders, fans, smaller type) |
 | Priority | explicit `item.priority`, else input order; omission `strict`; `evict_lower` on |
-| Text | 12 px bundled sans (Noto Sans) · padding 0.15 em · buffer 0.3 em |
+| Text | 12 px bundled sans (Noto Sans) · padding 0.15 em |
 | Spacing | 1 px from the own mark · 0.2 em from other marks · 0.4 em from other labels · clearly nearer to the own mark than to any other, by 0.5 em where another point faces a side of the label more squarely |
 | Candidates | models adjacent + slider + distant up to 4 em (preset `auto`: distant only when crowded) · perceptual position order (top first) · fan labels for crowds left without labels |
 | Leaders | straight, crossings hard, 0.4 em clear of other marks and leaders |
@@ -139,7 +141,7 @@ CI runs):
 | Views that pan and zoom | `canvas.overscan` makes the canvas a window on a larger drawing: labels cross its edges and are cut there, so they keep their place at the border (off by default; the Leaflet, MapLibre and sigma helpers use 8 em) · `warm_start.pin` keeps every label where it is, for a view that was only panned (off by default; the helpers pin after a pan) |
 | Leader vs. | labels, items, leaders **hard** |
 | Solver | time budget 100 ms (Rust) / 250 ms (TS) · seed 0 · deterministic |
-| Degradation | alternatives → wrap → distant → evict_lower → omit (`high`: … → shrink 0.85 → soft_overlap → omit) |
+| Degradation | alternatives → wrap → distant → evict_lower → omit (`high`: … → shrink 0.85 → omit) |
 
 The complete table is `spec/defaults.md`; presets (`auto`, `scatter`, `map`, `graph`,
 `illustration`, `none`) are in `spec/presets/`.
