@@ -3,7 +3,7 @@
 use super::{Reason, Solve};
 use crate::candidates::Cand;
 use crate::geom::{seg_intersects, Rect};
-use crate::model::opts::{Omission, Step};
+use crate::model::opts::Omission;
 
 #[derive(Clone, Debug, Default)]
 pub struct Verification {
@@ -23,8 +23,7 @@ pub fn verify(s: &mut Solve) -> Verification {
     for i in 0..n {
         let Some(c) = s.state.placed[i] else { continue };
         let cand = &s.cands[c as usize];
-        let ok = cand.feasible || (s.state.relaxed[i] && cand.relaxed);
-        if !ok {
+        if !cand.feasible {
             v.hard_violations += 1;
             v.repaired.push(i);
         }
@@ -135,13 +134,12 @@ pub fn inverted(s: &mut Solve, h: usize, keys: &[usize], buf: &mut Vec<u32>) -> 
         Some(Reason::OmittedByPriority) | Some(Reason::NoFeasibleCandidate) => {}
         _ => return false,
     }
-    let soft_ok = s.model.ladder.contains(&Step::SoftOverlap);
     let key_h = keys[h];
     let ids = s.by_item[h].clone();
     for c in ids {
         // cheap rejection first: a conflict with a higher- or equal-key label
         let cand = &s.cands[c as usize];
-        if cand.evaluated && !(cand.feasible || (soft_ok && cand.relaxed)) {
+        if cand.evaluated && !cand.feasible {
             continue;
         }
         if s.state
@@ -152,7 +150,7 @@ pub fn inverted(s: &mut Solve, h: usize, keys: &[usize], buf: &mut Vec<u32>) -> 
         }
         s.ensure_eval(c);
         let cand = &s.cands[c as usize];
-        if !(cand.feasible || (soft_ok && cand.relaxed)) {
+        if !cand.feasible {
             continue;
         }
         s.state.conflicts(cand, &s.cands, s.obs, h, buf);

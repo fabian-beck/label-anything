@@ -6,7 +6,6 @@ use crate::labels::Variant;
 use crate::math::minf;
 use crate::model::opts::{Attach, LeaderStyle, Port};
 use crate::model::{Item, Model};
-use crate::obstacles::FreeSpace;
 
 /// Leader start on the item for a leader toward `toward` (boundary + gap, center or tip).
 pub fn leader_start(model: &Model, item: &Item, toward: P) -> P {
@@ -203,7 +202,6 @@ fn directions(model: &Model) -> Vec<f64> {
 #[allow(clippy::too_many_arguments)]
 pub fn distant(
     model: &Model,
-    seeds: &[NearSeed],
     item: &Item,
     vi: usize,
     v: &Variant,
@@ -219,7 +217,7 @@ pub fn distant(
     let style = model.leaders.style;
     let port = model.leaders.port;
     let it = item.index as u32;
-    // baseline port (straight, angles and elbow leaders, and free-space seeds): the
+    // baseline port (straight, angles and elbow leaders): the
     // leader ends on the box's side edge at the height of an underline below the first
     // text line, which continues it to the far end of that line (spec §7)
     let under = match (port, &v.text) {
@@ -353,102 +351,6 @@ pub fn distant(
             }
         }
     }
-    // free-space seeds: local maxima of the distance transform near the item
-    if model.placement.free_space_seeds {
-        for seed in free_space_seeds(seeds, hh) {
-            let rect = Rect::from_center(seed, hw, hh);
-            if !keeps_to_positions(item, seed - item.shape.reference()) || !keep(vi, &rect) {
-                continue;
-            }
-            let start = leader_start(model, item, seed);
-            let baseline = under.filter(|_| style != LeaderStyle::Orthogonal);
-            let port_pt = match baseline {
-                // the side edge facing the item, at the underline's height
-                Some(u) => P::new(
-                    if start.x <= seed.x { rect.x0 } else { rect.x1 },
-                    rect.y0 + u,
-                ),
-                None => rect.closest_point(start),
-            };
-            let start = leader_start(model, item, port_pt);
-            let pts = match style {
-                LeaderStyle::Orthogonal => {
-                    let bend = P::new(start.x, port_pt.y);
-                    if (bend.x - port_pt.x).abs() < 1e-9 || (bend.y - start.y).abs() < 1e-9 {
-                        vec![start, port_pt]
-                    } else {
-                        vec![start, bend, port_pt]
-                    }
-                }
-                _ => vec![start, port_pt],
-            };
-            if matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {
-                continue; // angle-restricted styles only use their rays
-            }
-            push(rect, pts, rings, baseline.is_some(), out);
-        }
-    }
-}
-
-/// A local maximum of the distance transform near an item (see [`item_seeds`]).
-#[derive(Clone, Copy, Debug)]
-pub struct NearSeed {
-    /// Ranking key: clearance − 0.01 × distance (higher first).
-    key: f64,
-    col: usize,
-    row: usize,
-    p: P,
-    /// Clearance (px).
-    v: f64,
-    /// Distance from the item's reference point.
-    dd: f64,
-}
-
-/// The local maxima of the distance transform within reach of the item (`max_distance`
-/// plus half its mark), best first: the input of [`free_space_seeds`], the same for
-/// all variants of the item.
-pub fn item_seeds(fs: &FreeSpace, item: &Item) -> Vec<NearSeed> {
-    if fs.dt.is_empty() {
-        return Vec::new();
-    }
-    let bb = item.shape.bbox();
-    let reach = item.len.max_distance + bb.w().max(bb.h()) * 0.5;
-    let c = item.shape.reference();
-    let mut ids = Vec::new();
-    fs.seed_index
-        .query(&Rect::from_center(c, reach, reach), &mut ids);
-    let mut seeds: Vec<NearSeed> = Vec::new();
-    for id in ids {
-        let (p, v, col, row) = fs.seeds[id as usize];
-        let dd = p.dist(c);
-        if dd <= reach {
-            seeds.push(NearSeed {
-                key: v - 0.01 * dd,
-                col,
-                row,
-                p,
-                v,
-                dd,
-            });
-        }
-    }
-    crate::sort::sort_by(&mut seeds, |a, b| {
-        crate::math::cmp_f64(b.key, a.key)
-            .then(a.row.cmp(&b.row))
-            .then(a.col.cmp(&b.col))
-    });
-    seeds
-}
-
-/// Up to 8 local maxima of the distance transform within `max_distance` of the item
-/// whose clearance is at least `hh` (and farther than `hh` from the item), best first;
-/// `seeds` are the item's seeds ([`item_seeds`]).
-pub fn free_space_seeds(seeds: &[NearSeed], hh: f64) -> impl Iterator<Item = P> + '_ {
-    seeds
-        .iter()
-        .filter(move |s| s.v >= hh && s.dd > hh)
-        .take(8)
-        .map(|s| s.p)
 }
 
 /// Control point of a quadratic leader bowed by `bow × length` to the left of `a → b`.

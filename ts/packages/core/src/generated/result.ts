@@ -197,7 +197,7 @@ export interface Stats {
   phases_ms?: {
     [k: string]: number | undefined;
   };
-  strategy_used?: "greedy" | "local" | "exact";
+  strategy_used?: "greedy" | "local";
   seed: number;
   iterations?: number;
   /**
@@ -213,7 +213,7 @@ export interface Stats {
   priority_inversions: number;
   total_cost?: number;
   /**
-   * Placed labels per degradation kind: wrapped, alternative, truncated, shrunk, soft_overlap, distant, boundary.
+   * Placed labels per degradation kind: wrapped, alternative, truncated, shrunk, distant, boundary.
    */
   degraded?: {
     [k: string]: number | undefined;

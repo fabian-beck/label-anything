@@ -34,7 +34,7 @@ On a pan over 600 points in a window (160 steps of 6 px, warm-started), 1,265 of
   one pixel. The warm-start box of a pinned solve is exempt from that class; no other
   hard rule is decided on a raster of vector data.
 - **The greedy pass is the whole solve** once a label is pinned: no local search, no
-  exact search, no fans, no boundary columns, no repairs. All of them move labels; what a
+  fans, no boundary columns, no repairs. All of them move labels; what a
   pan needs is places for the items that came in.
 - **Priority gives way.** An item more important than a pinned label in its way waits
   until the host solves without the pin, as after a zoom. `stats.priority_inversions`

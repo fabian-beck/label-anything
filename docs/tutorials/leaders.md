@@ -121,7 +121,7 @@ Only labels that need one get it, and only where it is clear:
   or bottom side within its middle half — beside, above or below the point, not diagonal
   to it.
 * It does so only where that is feasible: no other point may be nearer to the label than
-  its own ([own mark nearest](../concepts/avoidance.md#the-four-maps), on by default), the
+  its own ([own mark nearest](../concepts/avoidance.md#the-two-maps), on by default), the
   stub keeps `leaders.clearance` from other points as every leader does, and other labels
   keep the label spacing from it. Otherwise the label keeps its place against its point.
 * Without a stub a label must be *clearly* nearer to its own point than to any other, by

@@ -1,8 +1,8 @@
 // Parity with the Rust core beyond the fixtures: every sample problem of
 // conformance/problems/ with option changes that steer the solver into paths the fixtures
-// do not reach (soft item costs, item buffers, a partial own-mark policy, hard point and
-// line classes, the other aggressiveness levels), solved by the Rust CLI without a clock and by the TypeScript core with
-// the Rust budget profile. Runs when the Rust CLI has been built
+// do not reach (soft item costs, a partial own-mark policy, hard point and line classes,
+// the other aggressiveness levels), solved by the Rust CLI without a clock and by the
+// TypeScript core with the Rust budget profile. Runs when the Rust CLI has been built
 // (`cargo build --release -p label-anything-cli`).
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -38,7 +38,6 @@ function withPlacement(p: Obj, add: Obj): Obj {
 
 const VARIANTS: [string, (p: Obj) => Obj][] = [
   ["soft items", (p) => withAvoid(p, "label", { items: 0.7 })],
-  ["item buffer", (p) => withAvoid(p, "buffer", { items: 0.5 })],
   ["partial own mark", (p) => withAvoid(p, "label", { own_mark: "partial:0.3" })],
   ["hard points and lines", (p) => withAvoid(withAvoid(p, "label", { points: "hard", lines: "hard" }), "leader", { points: "hard", lines: "hard" })],
   ["aggressiveness low", (p) => withPlacement(p, { aggressiveness: "low" })],

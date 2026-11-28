@@ -97,7 +97,10 @@ without it.
 - **Ties allowed** (no other mark nearer, but as near): kept labels beside a column of
   touching points, which then read as either point's; they now need a stub or a leader.
 - **Stronger soft terms** (four times the ambiguity weight, a buffer ring): labels stayed
-  as close, or were pushed against other marks.
+  as close, or were pushed against other marks. The ring, a soft cost for marks and
+  leaders within 0.3 em of a label, was removed after the ablation study (ADR
+  project/ablation): the margin, the spacing and the leader clearance keep what it only
+  discouraged.
 - **A side margin whatever the own mark's place**: labels squarely beside their own mark
   lost positions to points 0.5 em away beside another side, where no reader would mistake
   them (Alpha's label right of its point in the conformance case `stubs-not-nearer`).

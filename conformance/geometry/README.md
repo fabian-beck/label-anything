@@ -14,7 +14,6 @@ the outputs the Rust core (`label-anything-core`) computes for them:
 | `grid` | `GridSpec` geometry and `quantize` |
 | `raster` | coverage grids of the vector rasterizer (discs, rects, capsules, polygons, shapes, touched segments), byte for byte (base64) |
 | `sat` | summed-area tables: integrals, covered areas, `any`, blocks and cells of fractional rectangles |
-| `dt` | distance transform values and the free-space seeds (`dt_maxima`) |
 | `index` | static and dynamic spatial index query results, in order |
 
 Each section is a list of `{"in": …, "out": …}` cases. Floats are JSON numbers in

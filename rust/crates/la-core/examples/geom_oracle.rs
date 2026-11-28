@@ -2,10 +2,10 @@
 //!
 //! Generates deterministic pseudo-random inputs (PCG32 with a fixed seed), evaluates them
 //! with this crate (points, rectangles, segments, affine maps, polygons, the shape kernel,
-//! SVG paths, the vector rasterizer, summed-area tables, the distance transform and the
-//! spatial indexes) and writes inputs and outputs to
-//! `conformance/geometry/core-geometry.json`. `ts/packages/core/test/geometry-oracle.test.ts`
-//! recomputes every output and compares it bit for bit (`Object.is`).
+//! SVG paths, the vector rasterizer, summed-area tables and the spatial indexes) and writes
+//! inputs and outputs to `conformance/geometry/core-geometry.json`.
+//! `ts/packages/core/test/geometry-oracle.test.ts` recomputes every output and compares it
+//! bit for bit (`Object.is`).
 //!
 //! Run from `rust/`:
 //!
@@ -25,7 +25,6 @@ use la_expr::det_math::{sin_cos_deg, Pcg32};
 use label_anything_core::geom::path::flatten;
 use label_anything_core::geom::shape::{shapes_overlap, sign_dir, Shape};
 use label_anything_core::geom::{self, polygon, Affine, Rect, P};
-use label_anything_core::grid::dt::{distance_transform, dt_maxima};
 use label_anything_core::grid::raster::MaskRaster;
 use label_anything_core::grid::{quantize, GridSpec, Sat};
 use label_anything_core::index::{DynIndex, StaticIndex};
@@ -1718,50 +1717,6 @@ fn section_grid(g: &mut Gen) -> Vec<Value> {
     out
 }
 
-fn section_dt(g: &mut Gen) -> Vec<Value> {
-    let mut out = Vec::new();
-    for i in 0..6 {
-        let grid = GridSpec {
-            ox: g.coord(-5.0, 5.0),
-            oy: g.coord(-5.0, 5.0),
-            cell: [1.0, 2.5, 4.0, 1.5][i % 4],
-            cols: g.int(1, 20) as usize,
-            rows: g.int(1, 14) as usize,
-        };
-        let density = [0.05, 0.2, 0.0, 1.0, 0.01, 0.1][i];
-        let occ: Vec<u8> = (0..grid.cells())
-            .map(|_| u8::from(g.chance(density)))
-            .collect();
-        let dt = distance_transform(&grid, |k| occ[k] != 0);
-        let min_v = [0.0, g.coord(0.0, 10.0)];
-        let maxima = |mv: f64| -> Value {
-            Value::Array(
-                dt_maxima(&grid, &dt, mv)
-                    .iter()
-                    .map(|&(p, v, c, r)| {
-                        Value::Array(vec![pt(p), num(v), Value::from(c), Value::from(r)])
-                    })
-                    .collect(),
-            )
-        };
-        out.push(case(
-            obj(vec![
-                ("grid", grid_json(&grid)),
-                ("occupied", Value::from(base64(&occ))),
-                ("min_v", nums(&min_v)),
-            ]),
-            obj(vec![
-                ("dt", nums(&dt)),
-                (
-                    "maxima",
-                    Value::Array(vec![maxima(min_v[0]), maxima(min_v[1])]),
-                ),
-            ]),
-        ));
-    }
-    out
-}
-
 fn section_index(g: &mut Gen) -> Vec<Value> {
     let mut out = Vec::new();
     for i in 0..4 {
@@ -1926,7 +1881,6 @@ pub fn generate() -> String {
         ("grid", section_grid(&mut g)),
         ("raster", section_raster(&mut g)),
         ("sat", section_sat(&mut g)),
-        ("dt", section_dt(&mut g)),
         ("index", section_index(&mut g)),
     ];
     let header = obj(vec![

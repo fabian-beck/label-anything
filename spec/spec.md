@@ -21,7 +21,7 @@ report = validate(problem)         // { valid, errors[], warnings[] }
 
 Pipeline: `validate → normalize → measure label variants → priority (font classes:
 rescale and measure again) → prepare obstacles → candidates → greedy (+ ladder) → local
-search → (exact) → fan labels → boundary columns → uncross repair → verify → finalize`.
+search → fan labels → boundary columns → uncross repair → verify → finalize`.
 
 Two implementations (Rust, TypeScript) MUST satisfy the conformance suite
 (`conformance/`). Results need not be bit-identical, but hard-constraint guarantees MUST
@@ -94,7 +94,7 @@ at the edges. Then:
   (§4.1) cover it, so a label is placed in the overscan as it is on the canvas, and keeps
   its place when the view moves it across an edge.
 * Beyond the working extent, as beyond the canvas with `allow_outside`, the exact tests
-  hold (§4.3) and the grids are empty: no coverage costs, no free-space seeds.
+  hold (§4.3) and the grids are empty: no coverage costs.
 * An item with a point anchor whose mark lies entirely beyond the working extent (its
   bounding box does not touch it) is a **mark only**: it gets no candidates and no label
   (reason `outside`, §9.3), and its mark counts like every item's. Not so while its
@@ -117,8 +117,7 @@ straddling the edge between a dark raster and a light canvas.
 
 Effective options = `defaults.md` ← aggressiveness level ← `presets/<preset>.json#options`
 ← problem. Objects merge recursively; arrays and scalars replace. Maps keyed by class
-(`avoid.label`, `avoid.leader`, `avoid.buffer`) merge per key. Preset `none` contributes
-nothing.
+(`avoid.label`, `avoid.leader`) merge per key. Preset `none` contributes nothing.
 
 **Aggressiveness** (`placement.aggressiveness`; ADR placement/aggressiveness): how hard the
 engine tries to place every label, in three levels. The level is the problem's
@@ -129,9 +128,8 @@ problem that sets one of them overrides it, as it overrides any default.
 
 * `high`: every means that keeps a label clear of what it may not cover and nearer to its
   own mark than to any other — distant labels up to 8 em away, distant labels from the
-  ladder, fan columns (§6.8), smaller type (`shrink`) and relaxed overlaps
-  (`soft_overlap`, §10.1).
-* `medium` (default): no smaller type and no relaxed overlaps; distant labels within 4 em.
+  ladder, fan columns (§6.8) and smaller type (`shrink`, §10.1).
+* `medium` (default): no smaller type; distant labels within 4 em.
 * `low`: no distant labels from the ladder and no fan columns; the distant labels of the
   models within 2.5 em; a label margin of 0.3 em (§4.4), so 0.6 em between labels.
 
@@ -591,15 +589,6 @@ and the term is 0; otherwise summed-area tables of `s` (`u32`, as in §4.1) and 
 (exact integer sums, below 2⁵³) are built. SVG backgrounds and vector layers carry no
 colours here: they do not change the backdrop.
 
-### 4.7 Distance transform
-
-The exact Euclidean distance transform (Felzenszwalb–Huttenlocher) of the union of all
-**static hard** classes for labels (cells with coverage > 0, plus `canvas_edge` outside
-the label area) is computed on the grid in cell units and stored in px. With a region
-map (§4.8), every cell of a region (not open) belongs to the union too: free space is
-open space, and the seeds of distant labels lie in the sea, not on the land. It drives
-free-space seeds for distant candidates and early rejection.
-
 ### 4.8 Regions
 
 Regions (ADR obstacles/regions) are the parts of a picture a label belongs to: the countries of a
@@ -664,8 +653,8 @@ an area item, internal ones aside, and any label with a leader — is infeasible
 foreign area exceeds `placement.max_foreign · A` (default 0.25): a country's name lies at
 home or in open space, at most a quarter of it in other countries, and a name with no such
 place is smaller, on a leader into open space, or omitted rather than misplaced. The hard
-class that rejects it is `regions` (`blocking`, §9.3); the ladder does not relax it, and
-only the box of a pinned solve is exempt (§10.1). The
+class that rejects it is `regions` (`blocking`, §9.3); only the box of a pinned solve is
+exempt (§10.1). The
 internal labels of area items and the labels of point items without a leader may lie in
 other regions at the cost `w_foreign`: a capital near a border has its name next to its
 dot, wherever that is.
@@ -869,7 +858,7 @@ font at its scale (`France 3` in two lines would strand the `3`).
 
 A **variant** is one concrete label shape: text lines (or fixed size), font scale and
 its shape penalty `shape_penalty` (sum): `0.25` per extra line, `0.5` per alternative
-index + 0.5, `1.0` if truncated, `2·(1 − scale)` for shrinking, `+2` for soft overlap. A
+index + 0.5, `1.0` if truncated, `2·(1 − scale)` for shrinking. A
 candidate that turns the label (§6.5) adds `|rotation| / 180`.
 
 ---
@@ -921,16 +910,13 @@ them rank −1 (before all external positions); `allow` gives rank 8.
 Positions on `distant_rings` rings with radii evenly spaced in
 `[min_distance, max_distance]` (measured from the shape boundary), in the directions of
 the leader style (`straight`: `distant_directions` evenly spaced; `angles`/`elbow`: the
-listed angles; `orthogonal`: 8 octilinear directions), plus free-space seeds (local
-maxima of the distance transform within `max_distance` whose clearance ≥ label
-half-height; on a region map they lie in open space, §4.7). For each target the label is
+listed angles; `orthogonal`: 8 octilinear directions). For each target the label is
 attached by its port side facing the anchor and the leader is built per style (§7). The
 `k_distant` cheapest (static cost) are kept. An item whose `position_order` lists fewer
-than the 8 fixed positions keeps its distant labels on those sides: only directions (and
-seeds, seen from the reference point) within 22.5° of a listed position's direction are
-used (`u·v ≥ cos 22.5° · |u|·|v|` less 10⁻⁹, so that a direction between two octants
-belongs to both), e.g. `["right"]` keeps end labels of a line chart off the lines to the
-left.
+than the 8 fixed positions keeps its distant labels on those sides: only directions
+within 22.5° of a listed position's direction are used (`u·v ≥ cos 22.5° · |u|·|v|` less
+10⁻⁹, so that a direction between two octants belongs to both), e.g. `["right"]` keeps
+end labels of a line chart off the lines to the left.
 
 ### 6.5 Area anchors
 
@@ -1006,8 +992,8 @@ lack`. A turned label adds `|α| / 180` to the shape penalty of its variant (§5
 turned label takes the place of an upright one only where it has clearly more room.
 
 **Tests of a turned label.** Its bounding box stands for it in the canvas and edge
-terms, the buffer rings, the contrast term, the region terms (§4.8), the spatial queries
-and the label budget.
+terms, the contrast term, the region terms (§4.8), the spatial queries and the label
+budget.
 Against item marks and other labels it is tested exactly (its interior, §4.4). Where a
 distance or a coverage is needed — the margin from other marks, the gap to other labels,
 leaders through it, hard and soft classes — its **cover** stands for it: the label is cut
@@ -1306,7 +1292,6 @@ For candidate `k` of item `i` (all terms ≥ 0, summed in this order):
 
 ```
 cost = Σ_class w_label[class] · covered(label_k, class) / em²
-     + Σ_class w_buffer[class] · covered(ring_k, class) / area(ring_k)
      + w_contrast · (4 · D(label_k) · C² / 65025) / em²
      + w_straddle · straddle(label_k) · c² / em² + w_foreign · foreign(label_k) · c² / em²
      + [leader] (w_leader + w_leader_length · len/em + w_bends · bends
@@ -1325,12 +1310,11 @@ cost = Σ_class w_label[class] · covered(label_k, class) / em²
   size (a thin line across a long label costs as much as across a short one), and what a
   leader runs over, whatever its length. A weight `w` is thus the cost of hiding one em²
   of a class (`w_leader` = 1 costs as much as hiding 1 em² of weight 1). The same holds
-  for `canvas_edge` (the label area outside the canvas), soft `items` (and soft
-  `lower_items` for the marks of less important items, §4.4) and the relaxed
-  costs of `soft_overlap`. Internal labels of point items cover only their own mark,
+  for `canvas_edge` (the label area outside the canvas) and soft `items` (and soft
+  `lower_items` for the marks of less important items, §4.4). Internal labels of point
+  items cover only their own mark,
   which hides what lies under it: they have no soft class costs (hard classes still
   apply).
-* `ring_k` = the label box grown by `buffer`, minus the label box.
 * `dist_to_label_area_edge` = the least distance of the label box's sides from the sides
   of the label area (§2.3), at least 0; the term is 0 where there is no label area (no
   canvas, `allow_outside`, a window without a region).
@@ -1367,7 +1351,9 @@ cost = Σ_class w_label[class] · covered(label_k, class) / em²
 * Dynamic terms (other labels and leaders, only for soft settings) are added the same way
   using exact intersection areas/lengths: overlap area / em², a leader's length inside
   another label / em, a placed leader's stroke area inside the label / em² (em of the
-  candidate's item).
+  candidate's item), and the weight of `avoid.leader.leaders` once per pair of leader
+  segments that meet. With `labels` and `leaders` hard for labels and leaders (the
+  default) there are none.
 * `lookahead_k = w_lookahead · Σ_j fraction of j's live candidates killed by k +
   w_starve · #{j : all live candidates of j killed}` over unplaced items `j` of the same
   or lower key (greedy only).
@@ -1496,9 +1482,8 @@ band's level-0 pass, every unplaced item of the band runs the degradation ladder
 total order: for each step, candidates of that level are generated and the cheapest live
 one is taken. `evict_lower` removes placed labels of strictly lower key that conflict
 with the item's best candidate (fewest evictions, then cost) and re-queues them.
-`soft_overlap` turns hard settings of `avoid.relaxable` classes into
-`degrade_options.soft_overlap_weight`. `omit` gives up. Required items are a band of
-their own above everything and therefore run first.
+`omit` gives up. Required items are a band of their own above everything and therefore
+run first.
 
 Time guard (ADR solver/time-budget): with a clock, the pass stops running bands and ladders
 10 × `time_budget_ms` after it began (checked before every band and every 64 items).
@@ -1518,8 +1503,7 @@ Warm starts (`warm_start`, with `weights.stability` > 0; ADR motion/warm-starts)
   cheaper one (static plus dynamic cost), when there is one.
 * An item whose level-0 attempt failed and whose warm box has the size of no level-0
   variant (the previous solve degraded the label) first tries that box: the ladder's
-  steps run in order, as the ladder runs them (`evict_lower` and `soft_overlap` skipped;
-  up to `omit`), until one creates a variant of the box's size; the box becomes a
+  steps run in order, as the ladder runs them (`evict_lower` skipped; up to `omit`), until one creates a variant of the box's size; the box becomes a
   candidate of that variant and level as for level 0 (§6.7). When it is statically
   feasible and free, the item takes it; otherwise the ladder runs as usual. The steps
   run only once per item (the ladder reuses their candidates).
@@ -1537,8 +1521,8 @@ for a view that only moved, as a map that was panned, where every label can stay
   the limit of `max_foreign` would lose its place to that. Their region costs count.
 * The bands then run for the other items as always. No ladder step removes a pinned
   label: `evict_lower` takes no candidate that conflicts with one.
-* When a label is pinned, the solve ends with the greedy pass: no local search, no exact
-  search, no fans, no boundary columns, no repairs (§10.2, §10.3). It only adds labels
+* When a label is pinned, the solve ends with the greedy pass: no local search, no fans,
+  no boundary columns, no repairs (§10.2, §10.3). It only adds labels
   around the pinned ones; the verification still runs. `stats.strategy_used` is
   `greedy`, `stats.pinned` the number of pinned labels.
 
@@ -1579,7 +1563,7 @@ possible when `avoid.leader.leaders` is soft) are uncrossed by exchanging label 
 length. With `prefix` omission, a re-stacking or exchange that would leave a mark before the
 end of the prefix uncovered (as in §10.2) is not made. With `strict` omission, the **priority repair** then visits the omitted items in
 total order (except `keep_with` members and items cut by the time guard): an item with a
-usable candidate (statically feasible, or relaxed with `soft_overlap` in the ladder) that
+usable candidate (statically feasible) that
 conflicts with no placed label, or only with labels of strictly lower key (not required),
 takes the candidate with the fewest such labels (then the smallest sum of their gains,
 then the lowest cost, then the lowest candidate id) within the label budgets, and those
@@ -1587,8 +1571,7 @@ labels are removed and visited in their turn. An item without such a candidate t
 the same rule, its level-0 candidates that the pruning of §6.7 dropped (generated again,
 without distant ones; fan and boundary ones excepted; the first found on ties). An item
 still without one may **move one label aside** (ADR priority/repair): of its usable
-candidates (fan and boundary ones excepted), cheapest first (relaxed ones at their relaxed
-cost, ties by id), the first 8 whose conflicts are one label `b` of a key not strictly
+candidates (fan and boundary ones excepted), cheapest first (ties by id), the first 8 whose conflicts are one label `b` of a key not strictly
 lower than its own (or required, not a fan or boundary label) and at most one removable
 label are tried; `b` moves to one of the 16 cheapest of its usable candidates (fan and
 boundary ones excepted) and of its level-0 candidates that the pruning of §6.7 dropped
@@ -1609,8 +1592,8 @@ removed and the item reported as omitted.
 ### 10.3a Cancellation and progress
 
 Hosts may cancel a solve (a cancellation token, an `AbortSignal`). The solver polls the
-request at every priority band and every 64 items of the greedy pass, every 256
-local-search moves and every 4,096 exact-search nodes. Once cancelled it stops improving:
+request at every priority band and every 64 items of the greedy pass and every 256
+local-search moves. Once cancelled it stops improving:
 the greedy pass places no further items (they are reported as `budget_exhausted`), the
 searches keep their best state, and repair and verification still run, so the result
 is valid; `stats.cancelled` is `true`. Progress is reported per greedy band and every

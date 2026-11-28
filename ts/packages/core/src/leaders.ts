@@ -10,7 +10,7 @@ import { Evaluator, crowded } from "./cost.js";
 import { BasicEnv } from "./env.js";
 import { EPS, P, Rect, distPointSeg, distSegRect, segIntersects, segOverlapsRect } from "./geom/index.js";
 import type { Variant } from "./labels.js";
-import { clampf, cmpF64, len2d, maxf, minf, signEps } from "./math.js";
+import { clampf, len2d, minf, signEps } from "./math.js";
 import { Attach, type Item, LeaderStyle, type Model, Port, posDir } from "./model/index.js";
 import type { Obstacles } from "./obstacles.js";
 import { IdList } from "./spatial.js";
@@ -248,7 +248,6 @@ function directions(model: Model): number[] {
  */
 export function distant(
   model: Model,
-  obs: Obstacles,
   item: Item,
   vi: number,
   v: Variant,
@@ -265,7 +264,7 @@ export function distant(
   const port = model.leaders.port;
   const it = item.index;
   const kb = KEEP_BOX;
-  // baseline port (straight, angles and elbow leaders, and free-space seeds): the leader
+  // baseline port (straight, angles and elbow leaders): the leader
   // ends on the box's side edge at the height of an underline below the first text
   // line, which continues it to the far end of that line (spec §7)
   const under = port === Port.Baseline && v.text !== null ? underlineOffset(v.text, v.h, em) : null;
@@ -436,134 +435,10 @@ export function distant(
       }
     }
   }
-  // free-space seeds: local maxima of the distance transform near the item
-  if (model.placement.freeSpaceSeeds && obs.dt.length > 0) {
-    for (const seed of freeSpaceSeeds(obs, item, hh)) {
-      kb[0] = seed.x - hw;
-      kb[1] = seed.y - hh;
-      kb[2] = seed.x + hw;
-      kb[3] = seed.y + hh;
-      if (!keepsToPositions(item, seed.x - ref.x, seed.y - ref.y) || !keep(vi)) continue;
-      if (style === LeaderStyle.Angles || style === LeaderStyle.Elbow) continue; // angle-restricted styles only use their rays
-      const rect = Rect.fromCenter(seed, hw, hh);
-      const start0 = leaderStart(model, item, seed);
-      const baseline = under !== null && style !== LeaderStyle.Orthogonal;
-      // baseline: the side edge facing the item, at the underline's height
-      const portPt = baseline
-        ? new P(start0.x <= seed.x ? rect.x0 : rect.x1, rect.y0 + under)
-        : rect.closestPoint(start0);
-      const start = leaderStart(model, item, portPt);
-      let pts: P[];
-      if (style === LeaderStyle.Orthogonal) {
-        const bend = new P(start.x, portPt.y);
-        pts =
-          Math.abs(bend.x - portPt.x) < 1e-9 || Math.abs(bend.y - start.y) < 1e-9 ? [start, portPt] : [start, bend, portPt];
-      } else pts = [start, portPt];
-      push(rect, pts, rings, baseline);
-    }
-  }
 }
 
 /** Bows of the curved leader style: straight, then one to each side. */
 const BOWS = [0, 0.3, -0.3];
-
-const SEED_IDS = new IdList();
-
-/**
- * The seeds within reach of one item (`dd <= reach`), in seed-index query order, with
- * their clearance, distance and score: what {@link freeSpaceSeeds} computes before its
- * per-variant filter, kept for the item's next calls (one per variant and ladder step).
- */
-class NearSeeds {
-  item = -1;
-  n = 0;
-  id = new Int32Array(64);
-  v = new Float64Array(64);
-  dd = new Float64Array(64);
-  score = new Float64Array(64);
-
-  fill(obs: Obstacles, item: Item): void {
-    const bb = item.shape.bbox();
-    const reach = item.len.maxDistance + maxf(bb.w(), bb.h()) * 0.5;
-    const c = item.shape.reference();
-    obs.seedIndex.query(Rect.fromCenter(c, reach, reach), SEED_IDS);
-    if (this.id.length < SEED_IDS.len) {
-      const cap = Math.max(SEED_IDS.len, 2 * this.id.length);
-      this.id = new Int32Array(cap);
-      this.v = new Float64Array(cap);
-      this.dd = new Float64Array(cap);
-      this.score = new Float64Array(cap);
-    }
-    let n = 0;
-    for (let q = 0; q < SEED_IDS.len; q++) {
-      const id = SEED_IDS.get(q);
-      const s = obs.seeds[id]!;
-      const v = s[1];
-      const dd = s[0].dist(c);
-      if (!(dd <= reach)) continue;
-      this.id[n] = id;
-      this.v[n] = v;
-      this.dd[n] = dd;
-      this.score[n] = v - 0.01 * dd;
-      n++;
-    }
-    this.n = n;
-    this.item = item.index;
-  }
-}
-
-/** The {@link NearSeeds} of each solve's obstacles (the last item asked for). */
-const NEAR_SEEDS = new WeakMap<Obstacles, NearSeeds>();
-
-/**
- * Up to 8 local maxima of the distance transform within `max_distance` of the item whose
- * clearance is at least `hh` (precomputed in `Obstacles.seeds`).
- */
-export function freeSpaceSeeds(obs: Obstacles, item: Item, hh: number): P[] {
-  let near = NEAR_SEEDS.get(obs);
-  if (near === undefined) {
-    near = new NearSeeds();
-    NEAR_SEEDS.set(obs, near);
-  }
-  if (near.item !== item.index) near.fill(obs, item);
-  // The 8 best by (score descending, row, col): a strict total order, so keeping the
-  // best 8 by insertion gives exactly the first 8 of Rust's full sort.
-  let n = 0;
-  for (let q = 0; q < near.n; q++) {
-    // v >= hh && dd <= reach && dd > hh (the cached seeds are within reach)
-    if (!(near.v[q]! >= hh && near.dd[q]! > hh)) continue;
-    const id = near.id[q]!;
-    const s = obs.seeds[id]!;
-    const score = near.score[q]!;
-    // position of the new seed among the kept ones
-    let k = n;
-    while (k > 0 && seedBefore(score, s[3], s[2], TOP_SCORE[k - 1]!, obs.seeds[TOP_ID[k - 1]!]!)) k--;
-    if (k >= 8) continue;
-    const last = n < 8 ? n : 7;
-    for (let j = last; j > k; j--) {
-      TOP_SCORE[j] = TOP_SCORE[j - 1]!;
-      TOP_ID[j] = TOP_ID[j - 1]!;
-    }
-    TOP_SCORE[k] = score;
-    TOP_ID[k] = id;
-    if (n < 8) n++;
-  }
-  const out: P[] = [];
-  for (let k = 0; k < n; k++) out.push(obs.seeds[TOP_ID[k]!]![0]);
-  return out;
-}
-
-const TOP_SCORE = new Float64Array(8);
-const TOP_ID = new Int32Array(8);
-
-/** Seed `(score, row, col)` sorts before the kept seed `(s, other)` (Rust's comparator). */
-function seedBefore(score: number, row: number, col: number, s: number, other: readonly [P, number, number, number]): boolean {
-  // Rust: cmp_f64(b.0, a.0) — higher scores first
-  const c = cmpF64(s, score);
-  if (c !== 0) return c < 0;
-  if (row !== other[3]) return row < other[3];
-  return col < other[2];
-}
 
 /** Control point of a quadratic leader bowed by `bow × length` to the left of `a → b`. */
 export function curveControl(a: P, b: P, bow: number): P {

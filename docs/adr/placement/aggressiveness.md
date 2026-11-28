@@ -1,8 +1,8 @@
 # Aggressiveness
 
 How hard the engine tries to place every label is one option in three levels, `low`,
-`medium` (the default) and `high` (the defaults before), each a column of defaults for the
-ladder, the reach of distant labels, fan columns and the label margin.
+`medium` (the default) and `high`, each a column of defaults for the ladder, the reach of
+distant labels, fan columns and the label margin.
 
 ## Context
 The objective is lexicographic, priority first and cost second (ADR solver/search), so any
@@ -38,10 +38,11 @@ columns alone add 0.3 % of the labels and 0.4 % of the clutter.
   `defaults.margin` (the aggressiveness table of `spec/defaults.md`), merged between the
   defaults table and the preset (spec §2.4); a preset or the problem that sets one of these
   options overrides the level for it.
-- **`high`** keeps every means: the previous defaults.
-- **`medium`** drops `shrink:0.85` and `soft_overlap` from the ladder and keeps distant
-  labels within 4 em: type stays at its size, so font classes keep their hierarchy, and
-  hard classes stay hard.
+- **`high`** keeps every means: the previous defaults, but for the step that relaxed hard
+  classes, which was removed from the engine after the ablation study (ADR
+  project/ablation): hard classes stay hard at every level.
+- **`medium`** drops `shrink:0.85` from the ladder and keeps distant labels within 4 em:
+  type stays at its size, so font classes keep their hierarchy.
 - **`low`** also drops the ladder's `distant` step and fan columns, keeps the distant labels
   of the models within 2.5 em and raises the margin to 0.3 em, 0.6 em between labels:
   labels stand next to their marks with room around them. Models with leaders only keep

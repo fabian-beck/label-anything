@@ -11,7 +11,7 @@ and on scatterplot points.
 
 ## Decision
 - Labels pay `w · covered / em²` per class and leaders `w · covered_len / em` (likewise
-  `canvas_edge`, soft `items` and the relaxed costs of `soft_overlap`). A weight is the
+  `canvas_edge` and soft `items`). A weight is the
   cost of hiding one em² of its class; `weights.leader` = 1 costs as much as hiding one
   em² of weight 1.
 - Internal labels of point items pay no soft class costs: their mark already hides what

@@ -14,9 +14,9 @@ labels already placed; creating, storing and re-checking them dominated the solv
 
 ## Decision
 - **Default ladder**: `alternatives`, `wrap`, `distant`, `evict_lower`, `omit`; with
-  `placement.aggressiveness` `high` also `shrink:0.85` and `soft_overlap` before `omit`,
-  with `low` without `distant` (ADR placement/aggressiveness). Margin labels remain a model
-  and an explicit step for layouts that intend them, such as the `illustration` preset.
+  `placement.aggressiveness` `high` also `shrink:0.85` before `omit`, with `low` without
+  `distant` (ADR placement/aggressiveness). Margin labels remain a model and an explicit
+  step for layouts that intend them, such as the `illustration` preset.
 - **The `auto` preset** starts with adjacent and slider positions and adds distant ones
   when more than 30 % of the items have no statically free position, unless the problem
   sets `placement.models`. The ladder's `distant` step still gives single items a leader.
@@ -30,6 +30,10 @@ labels already placed; creating, storing and re-checking them dominated the solv
   could pass, which held for 18 of 1,128 omitted items in the 2,000-label stress problem.
   Labels fail on discrete positions and exact rules, the margin and thin overlaps, that no
   cheaper test sees.
+
+- **No step relaxes a hard class.** A step that turned the hard classes of a list into a
+  weight for an item without a place was removed after the ablation study (ADR
+  project/ablation): a candidate that violates a hard class is infeasible at every step.
 
 ## Consequences
 Leaders across the picture are gone; the labels that needed them are omitted and reported.

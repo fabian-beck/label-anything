@@ -100,11 +100,11 @@ public final class Placement extends Spec {
      * (within 2.5 em), with more room around it (margin 0.3 em); no fans.
      */
     LOW,
-    /** Labels keep their type size and the hard classes; distant labels within 4 em (default). */
+    /** Labels keep their type size; distant labels within 4 em (default). */
     MEDIUM,
     /**
      * Every means that keeps a label clear: distant labels up to 8 em away, leaders from the
-     * ladder, fans, smaller type, relaxed overlaps.
+     * ladder, fans, smaller type.
      */
     HIGH;
 
@@ -231,11 +231,6 @@ public final class Placement extends Spec {
   /** Directions per ring for straight leaders (default 16). */
   public Placement distantDirections(int n) {
     return with("distant_directions", n);
-  }
-
-  /** Add distant candidates at free-space maxima (default true). */
-  public Placement freeSpaceSeeds(boolean enabled) {
-    return with("free_space_seeds", enabled);
   }
 
   /** Internal label policy. */

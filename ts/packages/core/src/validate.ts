@@ -894,29 +894,20 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
   const known = knownClasses(root);
   const av = get(root, "avoid");
   if (isObject(av)) {
-    for (const section of ["label", "leader", "buffer"]) {
+    for (const section of ["label", "leader"]) {
       const m = get(av, section);
       if (!isObject(m)) continue;
       for (const k of Object.keys(m)) {
         if (m[k] === undefined) continue;
-        if (k === "*" || (section === "label" && k === "own_mark") || (section !== "buffer" && k === "lower_items") || known.has(k)) continue;
+        if (k === "*" || (section === "label" && k === "own_mark") || k === "lower_items" || known.has(k)) continue;
         warnings.push(
           new Issue(`/avoid/${section}/${ptrToken(k)}`, "unknown_class", `class '${k}' is not produced by any obstacle source`),
         );
       }
     }
-    const rel = get(av, "relaxable");
-    if (Array.isArray(rel)) {
-      for (let i = 0; i < rel.length; i++) {
-        const k = rel[i];
-        if (typeof k === "string" && !known.has(k)) {
-          warnings.push(new Issue(`/avoid/relaxable/${i}`, "unknown_class", `class '${k}' is not produced by any obstacle source`));
-        }
-      }
-    }
   }
   // degradation steps: name the steps instead of quoting the pattern
-  const steps = ["alternatives", "wrap", "truncate", "distant", "boundary", "evict_lower", "soft_overlap", "omit"];
+  const steps = ["alternatives", "wrap", "truncate", "distant", "boundary", "evict_lower", "omit"];
   const degrade = get(root, "degrade");
   for (const e of errors) {
     if (!e.pointer.startsWith("/degrade/") || e.code !== "pattern" || e.pointer.indexOf("/", "/degrade/".length) >= 0) continue;

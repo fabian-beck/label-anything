@@ -20,7 +20,7 @@ Every file is one JSON object with a `kind`:
 | `expr/` | `expr` | expression language results and errors |
 | `svg/` | `svg` | SVG parsing, styles, geometry flattening, selectors and classification; see `svg/README.md` |
 | `math/` | `math` | deterministic math (`det_math`) and PCG32, bit-exact vectors (see `math/README.md`) |
-| `geometry/` | `geometry` | geometry kernel, rasterizer, SATs, distance transform and spatial indexes of the core: inputs and Rust outputs, reproduced bit for bit (see `geometry/README.md`) |
+| `geometry/` | `geometry` | geometry kernel, rasterizer, SATs and spatial indexes of the core: inputs and Rust outputs, reproduced bit for bit (see `geometry/README.md`) |
 | `parity/` | `parity` | the Rust core's complete `place` result for every sample problem and inline `place` case, which the TypeScript core reproduces bit for bit |
 
 ## `validate` cases

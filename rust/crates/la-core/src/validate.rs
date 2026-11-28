@@ -1031,12 +1031,12 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
     // unknown classes in avoid → warnings
     let known = known_classes(root);
     if let Some(av) = root.get("avoid").and_then(|a| a.as_object()) {
-        for section in ["label", "leader", "buffer"] {
+        for section in ["label", "leader"] {
             if let Some(Value::Object(m)) = av.get(section) {
                 for k in m.keys() {
                     if k == "*"
                         || (section == "label" && k == "own_mark")
-                        || (section != "buffer" && k == "lower_items")
+                        || k == "lower_items"
                         || known.contains(k.as_str())
                     {
                         continue;
@@ -1049,29 +1049,15 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                 }
             }
         }
-        if let Some(Value::Array(rel)) = av.get("relaxable") {
-            for (i, k) in rel.iter().enumerate() {
-                if let Some(k) = k.as_str() {
-                    if !known.contains(k) {
-                        warnings.push(Issue::new(
-                            format!("/avoid/relaxable/{i}"),
-                            "unknown_class",
-                            format!("class '{k}' is not produced by any obstacle source"),
-                        ));
-                    }
-                }
-            }
-        }
     }
     // degradation steps: name the steps instead of quoting the pattern
-    const STEPS: [&str; 8] = [
+    const STEPS: [&str; 7] = [
         "alternatives",
         "wrap",
         "truncate",
         "distant",
         "boundary",
         "evict_lower",
-        "soft_overlap",
         "omit",
     ];
     for e in errors.iter_mut() {

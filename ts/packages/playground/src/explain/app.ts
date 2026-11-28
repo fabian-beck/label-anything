@@ -46,11 +46,11 @@ class TracedEngine {
   }
 }
 
-const LADDER = ["alternatives", "wrap", "distant", "evict_lower", "shrink:0.85", "soft_overlap"] as const;
+const LADDER = ["alternatives", "wrap", "distant", "evict_lower", "shrink:0.85"] as const;
 const MODELS = ["adjacent", "slider", "distant"] as const;
 
 interface Algo {
-  strategy: "auto" | "greedy" | "local" | "exact";
+  strategy: "auto" | "greedy" | "local";
   models: Record<(typeof MODELS)[number], boolean> | null;
   lookahead: boolean;
   moves: number;
@@ -69,7 +69,7 @@ function defaultAlgo(): Algo {
     moves: DEFAULT_MOVES,
     seed: 0,
     fontSize: 12,
-    ladder: { alternatives: true, wrap: true, distant: true, evict_lower: true, "shrink:0.85": true, soft_overlap: true },
+    ladder: { alternatives: true, wrap: true, distant: true, evict_lower: true, "shrink:0.85": true },
   };
 }
 
@@ -93,7 +93,6 @@ const TERMS: Record<string, string> = {
 
 function termName(t: string): string {
   if (TERMS[t]) return TERMS[t]!;
-  if (t.startsWith("buffer:")) return `near ${t.slice(7)}`;
   if (t.startsWith("leader:")) return `leader over ${t.slice(7)}`;
   return `covers ${t}`;
 }
@@ -1096,7 +1095,6 @@ export class ExplainApp {
         [
           ["greedy", "greedy", "The greedy pass and the ladder only"],
           ["auto", "local", "Greedy, then local search (the default)"],
-          ["exact", "exact", "Local search, then branch and bound"],
         ],
         () => (a.strategy === "local" ? "auto" : a.strategy),
         (v) => (a.strategy = v as Algo["strategy"]),

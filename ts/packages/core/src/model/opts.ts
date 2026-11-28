@@ -282,7 +282,7 @@ export type Ties =
   | { kind: "anchor_x" }
   | { kind: "random"; seed: bigint };
 
-export const Strategy = { Auto: 0, Greedy: 1, Local: 2, Exact: 3 } as const;
+export const Strategy = { Auto: 0, Greedy: 1, Local: 2 } as const;
 export type Strategy = (typeof Strategy)[keyof typeof Strategy];
 
 /** One degradation-ladder step. */
@@ -294,10 +294,9 @@ export type Step =
   | { kind: "boundary" }
   | { kind: "evict_lower" }
   | { kind: "shrink"; f: number }
-  | { kind: "soft_overlap" }
   | { kind: "omit" };
 
-const SIMPLE_STEPS = ["alternatives", "wrap", "truncate", "distant", "boundary", "evict_lower", "soft_overlap", "omit"];
+const SIMPLE_STEPS = ["alternatives", "wrap", "truncate", "distant", "boundary", "evict_lower", "omit"];
 
 /** `Step::parse`. */
 export function stepParse(s: string): Step | null {
@@ -310,12 +309,6 @@ export function stepParse(s: string): Step | null {
 /** `Step::name`. */
 export function stepName(s: Step): string {
   return s.kind === "shrink" ? `shrink:${fmtF64(s.f)}` : s.kind;
-}
-
-/** Rust's derived `PartialEq` of `Step`. */
-export function stepEq(a: Step, b: Step): boolean {
-  if (a.kind !== b.kind) return false;
-  return a.kind !== "shrink" || a.f === (b as { f: number }).f;
 }
 
 /** Cost weights. */
@@ -375,9 +368,6 @@ export class SolverOpts {
       case "local":
         strategy = Strategy.Local;
         break;
-      case "exact":
-        strategy = Strategy.Exact;
-        break;
       default:
         strategy = Strategy.Auto;
     }
@@ -414,16 +404,11 @@ export class DegradeOpts {
   constructor(
     public minScale: number,
     public wrapMaxLines: number,
-    public softOverlapWeight: number,
   ) {}
 
   static from(o: Opts): DegradeOpts {
     const wml = asU64(o.get("degrade_options.wrap_max_lines")) ?? 3;
-    return new DegradeOpts(
-      o.f64("degrade_options.min_scale"),
-      wml > 1 ? wml : 1,
-      o.f64("degrade_options.soft_overlap_weight"),
-    );
+    return new DegradeOpts(o.f64("degrade_options.min_scale"), wml > 1 ? wml : 1);
   }
 }
 
@@ -454,7 +439,6 @@ export class PlacementOpts {
     public kDistant: number,
     public distantRings: number,
     public distantDirections: number,
-    public freeSpaceSeeds: boolean,
     public internalCircleRatio: number,
     public pruneFactor: number,
     public boundary: BoundaryOpts,
@@ -481,7 +465,6 @@ export class PlacementOpts {
       asU64(o.get("placement.k_distant")) ?? 24,
       rings > 1 ? rings : 1,
       dirs > 4 ? dirs : 4,
-      o.bool("placement.free_space_seeds"),
       o.f64("placement.internal_circle_ratio"),
       maxf(prune, 1),
       { sides: o.strings("placement.boundary.sides"), spread: o.string("placement.boundary.align") === "spread" },

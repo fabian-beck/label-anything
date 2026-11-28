@@ -182,16 +182,10 @@ export class Cand {
    * cost term `w_distance · inside`).
    */
   inside = 0;
-  /** Static cost (valid when `feasible` or `relaxed`). */
+  /** Static cost (valid when `feasible`). */
   cost = 0;
-  /** Statically feasible under the strict policy. */
+  /** Statically feasible: no hard constraint rejects the candidate. */
   feasible = true;
-  /**
-   * Feasible when the relaxable classes are relaxed (soft_overlap); `relaxCost` is the
-   * extra cost then.
-   */
-  relaxed = true;
-  relaxCost = 0;
   /** The first hard constraint that rejected the candidate. */
   blocked: Block | null = null;
   /**
@@ -231,14 +225,6 @@ export class Cand {
 
   /** Cache of {@link bbox} (computed on first use, once the leaders are complete). */
   private bb: Rect | null = null;
-
-  /**
-   * The static cost, with the extra cost of the relaxed classes when the candidate is only
-   * feasible with them relaxed.
-   */
-  relaxedCost(): number {
-    return this.cost + (this.feasible ? 0 : this.relaxCost);
-  }
 
   /** The label has a stub (spec §6.9). */
   hasStub(): boolean {
@@ -340,8 +326,6 @@ export class Cand {
     c.leaders = this.leaders.slice();
     c.cost = this.cost;
     c.feasible = this.feasible;
-    c.relaxed = this.relaxed;
-    c.relaxCost = this.relaxCost;
     c.blocked = this.blocked;
     c.evaluated = this.evaluated;
     c.bside = this.bside;

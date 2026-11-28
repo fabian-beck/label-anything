@@ -1321,8 +1321,7 @@ CASES["outliers-hard"] = case(
     {"placed": 12})
 
 CASES["search-restore-true-total"] = case(
-    "local search keeps the best state it saw only when its total cost is lower than the walk's (leaders in "
-    "other labels' buffer rings make the running sum drift)",
+    "local search keeps the best state it saw only when its total cost is lower than the walk's",
     {"canvas": {"width": 400, "height": 300}, "placement": {"models": ["adjacent", "slider", "distant"]},
      "items": [pt("p0", 205.8, 159, "Ash"), pt("p1", 203.2, 179, "Birch"), pt("p2", 189.1, 62.1, "Cedar"),
                pt("p3", 156.3, 140.7, "Elm"), pt("p4", 169.7, 105.9, "Fir"), pt("p5", 138.8, 165.7, "Hazel"),

@@ -205,9 +205,8 @@ export class Solve {
   }
 
   /**
-   * Up to `k` statically feasible candidates of item `i` (or, with the `soft_overlap`
-   * step, relaxed-feasible ones) among those that the placed-label filter of
-   * {@link generateMode} may have dropped, generated again without that filter, in
+   * Up to `k` statically feasible candidates of item `i` among those that the
+   * placed-label filter of {@link generateMode} may have dropped, generated again without that filter, in
    * generation order: the distant candidates and the models added by ladder steps of the
    * item's level-0 variants, and every candidate of its ladder variants. For the
    * explanation of an omitted item (spec §9.3) whose kept candidates all violate a static
@@ -221,7 +220,6 @@ export class Solve {
     // level-0 variants: their adjacent, slider, internal and boundary candidates were
     // generated before any label was placed (all kept); distant candidates on demand
     const level0 = (models & ~item.models) | (models & Models.DISTANT);
-    const softOk = model.ladder.some((st) => st.kind === "soft_overlap");
     const variants = this.variants[i]!;
     const itemOcc = obs.itemOcc;
     const box = KEEP_BOX;
@@ -244,13 +242,13 @@ export class Solve {
         const rank = internalRank(item, v, m, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
-      if (Models.has(m, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
+      if (Models.has(m, Models.DISTANT)) distant(model, item, vi, v, this.distantDirs, keep, fresh);
       if (Models.has(m, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, [vi], keep, fresh);
       for (const c of fresh) {
         c.level = v.level;
         c.setLshape(v.shape);
-        this.evaluator.evalUsable(c, v, softOk);
-        if (c.feasible || (softOk && c.relaxed)) {
+        this.evaluator.evalUsable(c, v);
+        if (c.feasible) {
           out.push(c);
           if (out.length === k) return out;
         }
@@ -278,11 +276,10 @@ export class Solve {
 
   /**
    * The level-0 candidates of item `i` that the pruning of §6.7 dropped: generated again
-   * (without distant ones) and statically usable (feasible, or relaxed with `softOk`),
-   * none equal to one the item has. They are not added to the candidates.
+   * (without distant ones) and statically feasible, none equal to one the item has. They are not added to the candidates.
    */
-  unprunedLevel0(i: number, softOk: boolean): Cand[] {
-    return this.usableUnpruned(i, this.regeneratedLevel0(i), softOk);
+  unprunedLevel0(i: number): Cand[] {
+    return this.usableUnpruned(i, this.regeneratedLevel0(i));
   }
 
   /**
@@ -343,14 +340,14 @@ export class Solve {
 
   /**
    * The candidates of `fresh` (regenerated candidates of item `i`) that are statically
-   * usable once evaluated: feasible, or relaxed with `softOk`.
+   * feasible once evaluated.
    */
-  usableUnpruned(i: number, fresh: readonly Cand[], softOk: boolean): Cand[] {
+  usableUnpruned(i: number, fresh: readonly Cand[]): Cand[] {
     const variants = this.variants[i]!;
     const out: Cand[] = [];
     for (const c of fresh) {
-      this.evaluator.evalUsable(c, variants[c.variant]!, softOk);
-      if (c.feasible || (softOk && c.relaxed)) out.push(c);
+      this.evaluator.evalUsable(c, variants[c.variant]!);
+      if (c.feasible) out.push(c);
     }
     return out;
   }
@@ -418,7 +415,7 @@ export class Solve {
         const rank = internalRank(item, v, models, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
-      if (Models.has(models, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
+      if (Models.has(models, Models.DISTANT)) distant(model, item, vi, v, this.distantDirs, keep, fresh);
     }
     if (Models.has(models, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
     this.staticDropped[i] += dropped;
@@ -584,11 +581,10 @@ export class Solve {
 
   /**
    * Soft costs of candidate `c` of item `i` against the placed labels and leaders
-   * (`State.dynamicCost` with the item's buffer and clearance).
+   * (`State.dynamicCost`).
    */
   dynamicCost(i: number, c: number): number {
-    const item = this.model.items[i]!;
-    return this.state.dynamicCost(this.cands[c]!, this.cands, this.obs, item.len.buffer, item.len.clearance, this.model.leaders.width, i);
+    return this.state.dynamicCost(this.cands[c]!, this.cands, this.obs, this.model.leaders.width, i);
   }
 
   /** Whether `priority.budget.max_labels` labels are placed. */
@@ -693,7 +689,7 @@ export class Solve {
     for (let si = 0; si < steps.length; si++) {
       const step = steps[si]!;
       if (step.kind === "omit") break;
-      if (step.kind === "evict_lower" || step.kind === "soft_overlap") continue;
+      if (step.kind === "evict_lower") continue;
       const level = (si + 1) & 0xff;
       this.ladderCandidates(i, si);
       if (step.kind !== "alternatives" && step.kind !== "wrap" && step.kind !== "truncate" && step.kind !== "shrink") {

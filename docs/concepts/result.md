@@ -110,12 +110,12 @@ the `box` is optional; a halo or a background behind the text usually looks bett
 | `hard_violations`, `leader_crossings` | counted by an independent check; 0 (leaders cross only if you make crossings soft) |
 | `priority_inversions` | omitted items that would fit next to the more important labels; 0 in `strict` and `prefix` mode |
 | `omission_order` | omitted ids, lowest priority first |
-| `runtime_ms`, `phases_ms` | wall-clock time, per phase (`prepare`, `candidates`, `greedy`, `local`, `exact`, `verify`) |
+| `runtime_ms`, `phases_ms` | wall-clock time, per phase (`prepare`, `candidates`, `greedy`, `local`, `verify`) |
 | `strategy_used`, `iterations`, `seed` | what the [solver](solver.md) did |
 | `time_guard_hit`, `cancelled` | the wall-clock guard stopped a phase; the host cancelled the solve |
 | `candidates` | number of candidates generated |
 | `total_cost` | the sum of the placed labels' costs |
-| `degraded` | placed labels per degradation kind (`wrapped`, `alternative`, `truncated`, `shrunk`, `soft_overlap`, `distant`, `boundary`) |
+| `degraded` | placed labels per degradation kind (`wrapped`, `alternative`, `truncated`, `shrunk`, `distant`, `boundary`) |
 | `flicker` | with `warm_start`: labels `moved`, `added`, `removed`, `mean_displacement` |
 | `pinned` | with `warm_start.pin`: the labels that kept their box as [pinned labels](../tutorials/interactive-maps.md#a-pan-moves-no-label) |
 | `grid` | the coverage grid: `cell` size, `cols`, `rows`, the obstacle `classes` that occur |

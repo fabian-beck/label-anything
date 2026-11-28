@@ -119,7 +119,6 @@ export const DEGRADE_STEPS: Choice[] = [
   { value: "boundary", label: "Margin", title: "Move to the canvas edge with a leader" },
   { value: "evict_lower", label: "Evict lower", title: "Displace a less important label" },
   { value: "shrink:0.85", label: "Shrink", title: "Smaller font, down to 70 %" },
-  { value: "soft_overlap", label: "Soft overlap", title: "Allow covering points, lines and ink at a cost" },
   { value: "omit", label: "Omit", title: "Leave the label out (always the last step)" },
 ];
 
@@ -152,7 +151,7 @@ export const SECTIONS: Section[] = [
         options: [
           { value: "low", label: "low", title: "Labels next to their marks with room around them; short leaders only" },
           { value: "medium", label: "medium", title: "Full-size labels; leaders up to 4 em" },
-          { value: "high", label: "high", title: "Every means: long leaders, fans, smaller type, relaxed overlaps" },
+          { value: "high", label: "high", title: "Every means: long leaders, fans, smaller type" },
         ],
         hint: "How hard to try to place every label",
       },
@@ -243,7 +242,7 @@ export const SECTIONS: Section[] = [
     controls: [
       {
         key: "solver.strategy", label: "Strategy", kind: "segmented",
-        options: ["auto", "greedy", "local", "exact"].map((v) => ({ value: v, label: v })),
+        options: ["auto", "greedy", "local"].map((v) => ({ value: v, label: v })),
       },
       { key: "view.budgetRest", label: "Budget at rest", kind: "range", min: 5, max: 1000, step: 1, log: true, format: ms, hint: "solver.time_budget_ms of static views" },
       { key: "view.budgetMoving", label: "Budget while moving", kind: "range", min: 2, max: 200, step: 1, log: true, format: ms, hint: "solver.time_budget_ms of the frames of an animation" },

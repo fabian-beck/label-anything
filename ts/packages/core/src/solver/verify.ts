@@ -30,8 +30,7 @@ export function verify(s: Solve): Verification {
     const c = s.state.placed[i]!;
     if (c < 0) continue;
     const cand = s.cands[c]!;
-    const ok = cand.feasible || (s.state.relaxed[i] === 1 && cand.relaxed);
-    if (!ok) {
+    if (!cand.feasible) {
       v.hardViolations += 1;
       v.repaired.push(i);
     }
@@ -101,17 +100,16 @@ export function inverted(s: Solve, h: number, buf: number[]): boolean {
   if (s.state.placed[h]! >= 0) return false;
   const rh = s.reasons[h];
   if (rh !== Reason.OmittedByPriority && rh !== Reason.NoFeasibleCandidate) return false;
-  const softOk = s.model.ladder.some((x) => x.kind === "soft_overlap");
   const keyH = s.pri.prio[h]!.key;
   const ids = s.byItem[h]!.slice();
   for (const c of ids) {
     // cheap rejection first: a conflict with a higher- or equal-key label
     let cand = s.cands[c]!;
-    if (cand.evaluated && !(cand.feasible || (softOk && cand.relaxed))) continue;
+    if (cand.evaluated && !cand.feasible) continue;
     if (s.state.firstConflict(cand, s.cands, s.obs, h, keyH) >= 0) continue;
     s.ensureEval(c);
     cand = s.cands[c]!;
-    if (!(cand.feasible || (softOk && cand.relaxed))) continue;
+    if (!cand.feasible) continue;
     s.state.conflicts(cand, s.cands, s.obs, h, buf);
     // placeable once the (strictly) lower-key labels in its way are removed
     if (buf.length > 0 && buf.every((j) => s.pri.prio[j]!.key > keyH)) return true;

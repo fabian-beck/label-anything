@@ -12,6 +12,11 @@ section per source with the search query, what was read and how far the citation
 checked, are the other files of this folder;
 [provenance](#provenance-of-these-notes) says what that means for the citations below.
 
+The notes describe the engine as it was on that day. Parts they mention were removed
+after the ablation study of 2026-11-28 ([ADR project/ablation](../../adr/project/ablation.md)): the exact search, the
+free-space seeds with their distance transform, the `soft_overlap` ladder step and the
+buffer ring.
+
 ## The starting point
 
 The benchmark page lists what the engine does badly

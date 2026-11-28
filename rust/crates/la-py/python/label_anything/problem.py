@@ -41,7 +41,6 @@ OPTION_PATHS: Dict[str, str] = {
     "overscan": "canvas.overscan",
     # warm start (the previous result itself: keyword warm_start)
     "pin": "warm_start.pin",
-    "device_pixel_ratio": "canvas.device_pixel_ratio",
     "region": "canvas.region",
     "canvas_background": "canvas.background",
     # label defaults
@@ -52,7 +51,6 @@ OPTION_PATHS: Dict[str, str] = {
     "line_height": "defaults.font.line_height",
     "font_file": "defaults.font.file",
     "padding": "defaults.padding",
-    "buffer": "defaults.buffer",
     "margin": "defaults.margin",
     "spacing": "defaults.spacing",
     "side_margin": "defaults.side_margin",
@@ -71,7 +69,6 @@ OPTION_PATHS: Dict[str, str] = {
     "k_distant": "placement.k_distant",
     "distant_rings": "placement.distant_rings",
     "distant_directions": "placement.distant_directions",
-    "free_space_seeds": "placement.free_space_seeds",
     "internal": "placement.internal",
     "inner_padding": "placement.inner_padding",
     "internal_circle_ratio": "placement.internal_circle_ratio",
@@ -86,8 +83,6 @@ OPTION_PATHS: Dict[str, str] = {
     "stub_reach": "placement.stub_reach",
     # avoid
     "avoid_leader": "avoid.leader",
-    "avoid_buffer": "avoid.buffer",
-    "relaxable": "avoid.relaxable",
     # priority
     "omission": "priority.omission",
     "coverage": "priority.coverage",
@@ -107,7 +102,6 @@ OPTION_PATHS: Dict[str, str] = {
     "degrade": "degrade",
     "min_scale": "degrade_options.min_scale",
     "wrap_max_lines": "degrade_options.wrap_max_lines",
-    "soft_overlap_weight": "degrade_options.soft_overlap_weight",
     # output
     "debug_svg": "output.debug_svg",
     "cost_breakdown": "output.cost_breakdown",
@@ -177,7 +171,7 @@ _KEY_ORDER = (
     "warm_start",
     "output",
 )
-_AVOID_SECTIONS = ("label", "leader", "buffer", "relaxable")
+_AVOID_SECTIONS = ("label", "leader")
 
 PriorityFn = Callable[[JSONDict], Any]
 
@@ -220,7 +214,7 @@ def _strings(v: Any) -> List[str]:
 
 def _normalize(key: str, value: Any) -> Any:
     """Convert convenient Python values of a path option into schema values."""
-    if key in ("models", "degrade", "relaxable"):
+    if key in ("models", "degrade"):
         return _strings(value)
     if key == "position_order":
         return value if isinstance(value, str) else _strings(value)
@@ -265,11 +259,9 @@ def avoid_dict(avoid: Mapping[str, Any]) -> JSONDict:
     """``avoid``: the full object (``{"label": ..., "leader": ...}``) or the flat
     ``avoid.label`` map (``{"ink": 0.5, "outliers": "hard"}``)."""
     d = dict(avoid)
-    structured = bool(d) and all(
-        k in _AVOID_SECTIONS and isinstance(v, (Mapping, list, tuple)) for k, v in d.items()
-    )
+    structured = bool(d) and all(k in _AVOID_SECTIONS and isinstance(v, Mapping) for k, v in d.items())
     if structured:
-        return {k: (dict(v) if isinstance(v, Mapping) else list(v)) for k, v in d.items()}
+        return {k: dict(v) for k, v in d.items()}
     return {"label": d}
 
 
@@ -754,13 +746,6 @@ class Problem:
         d = dict(classes or {})
         d.update(weights)
         merge(self._doc.setdefault("avoid", {}), {"leader": d})
-        return self
-
-    def avoid_buffer(self, classes: Optional[Mapping[str, float]] = None, **weights: float) -> Problem:
-        """Soft weights of the ambiguity buffer ring (``avoid.buffer``)."""
-        d = dict(classes or {})
-        d.update(weights)
-        merge(self._doc.setdefault("avoid", {}), {"buffer": d})
         return self
 
     def leaders(self, style: Any = None, **options: Any) -> Problem:

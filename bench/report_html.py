@@ -68,8 +68,8 @@ APPROACH = {  # solver: (platform, approach) for the table of methods and the to
     "greedy": ("Python, this benchmark", "the first free of 8 positions, in priority order"),
     "naive": ("Python, this benchmark", "every label at the top right; no collision test"),
 }
-LA_APPROACH = ("candidate positions with costs: greedy placement in priority order, local search and, for small "
-               "problems, exact search; hard constraints verified exactly")
+LA_APPROACH = ("candidate positions with costs: greedy placement in priority order and local search; hard "
+               "constraints verified exactly")
 
 
 ORDER = ("ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "d3-labeler", "mumtaz2019", "greedy",

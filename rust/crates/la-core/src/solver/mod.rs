@@ -1,7 +1,6 @@
 //! Solver pipeline (spec §10): candidates → greedy with ladder → local search →
 //! verification.
 
-pub mod exact;
 pub mod fan;
 pub mod greedy;
 pub mod local;
@@ -93,8 +92,6 @@ pub struct Solve<'a> {
     pub warm_nudge: Vec<Option<Vec<(usize, u32)>>>,
     /// Directions of distant candidates (see `leaders::distant_dirs`).
     pub distant_dirs: Vec<(f64, crate::geom::P)>,
-    /// Free-space seeds near each item (`leaders::item_seeds`), once needed.
-    pub seeds: Vec<Option<Vec<crate::leaders::NearSeed>>>,
     /// Statically feasible candidates of unplaced items that the placed-label filter had
     /// dropped (see [`Solve::feasible_unfiltered`]); explanations only.
     pub blocked_feasible: Vec<Vec<Cand>>,
@@ -161,7 +158,6 @@ impl<'a> Solve<'a> {
             static_dropped: vec![0; n],
             pruned_level0: vec![false; n],
             distant_dirs: crate::leaders::distant_dirs(model),
-            seeds: vec![None; n],
             blocked_feasible: vec![Vec::new(); n],
             iterations: 0,
             time_guard_hit: false,
@@ -198,20 +194,8 @@ impl<'a> Solve<'a> {
         self.generate_mode(i, vis, models, level, false)
     }
 
-    /// Collect the free-space seeds near item `i` (once), when `models` has distant
-    /// candidates that use them.
-    fn ensure_seeds(&mut self, i: usize, models: Models) {
-        if models.has(Models::DISTANT)
-            && self.model.placement.free_space_seeds
-            && self.seeds[i].is_none()
-        {
-            let fs = self.obs.free_space(self.model);
-            self.seeds[i] = Some(crate::leaders::item_seeds(fs, &self.model.items[i]));
-        }
-    }
-
-    /// Up to `k` statically feasible candidates of item `i` (or, with the `soft_overlap`
-    /// step, relaxed-feasible ones) among those that the placed-label filter of
+    /// Up to `k` statically feasible candidates of item `i` among those that the
+    /// placed-label filter of
     /// [`Solve::generate_mode`] may have dropped, generated again without that filter, in
     /// generation order: the distant candidates and the models added by ladder steps of the
     /// item's level-0 variants, and every candidate of its ladder variants. For the
@@ -220,11 +204,9 @@ impl<'a> Solve<'a> {
     pub fn feasible_unfiltered(&mut self, i: usize, k: usize) -> Vec<Cand> {
         let item = &self.model.items[i];
         let models = self.models[i];
-        self.ensure_seeds(i, models);
         // level-0 variants: their adjacent, slider, internal and boundary candidates were
         // generated before any label was placed (all kept); distant candidates on demand
         let level0 = Models((models.0 & !item.models.0) | (models.0 & Models::DISTANT));
-        let soft_ok = self.model.ladder.contains(&Step::SoftOverlap);
         let mut ev = Evaluator::new(self.model, self.obs, self.env);
         let mut out = Vec::new();
         for vi in 0..self.variants[i].len() {
@@ -241,13 +223,12 @@ impl<'a> Solve<'a> {
                 &[vi],
                 m,
                 v.level,
-                self.seeds[i].as_deref().unwrap_or(&[]),
                 &self.distant_dirs,
                 None,
             );
             for mut c in fresh {
-                ev.eval_usable(&mut c, v, soft_ok);
-                if c.feasible || (soft_ok && c.relaxed) {
+                ev.eval_usable(&mut c, v);
+                if c.feasible {
                     out.push(c);
                     if out.len() == k {
                         return out;
@@ -259,11 +240,11 @@ impl<'a> Solve<'a> {
     }
 
     /// The level-0 candidates of item `i` that the pruning of §6.7 dropped: generated
-    /// again (without distant ones) and statically usable (feasible, or relaxed with
-    /// `soft_ok`), none equal to one the item has. They are not added to the candidates.
-    pub fn unpruned_level0(&self, i: usize, soft_ok: bool) -> Vec<Cand> {
+    /// again (without distant ones) and statically feasible, none equal to one the item
+    /// has. They are not added to the candidates.
+    pub fn unpruned_level0(&self, i: usize) -> Vec<Cand> {
         let fresh = self.regenerated_level0(i);
-        self.usable_unpruned(i, fresh, soft_ok)
+        self.usable_unpruned(i, fresh)
     }
 
     /// The level-0 candidates of item `i` generated again (without distant ones), none
@@ -282,7 +263,6 @@ impl<'a> Solve<'a> {
             &vis,
             models,
             0,
-            &[],
             &self.distant_dirs,
             None,
         );
@@ -298,14 +278,14 @@ impl<'a> Solve<'a> {
     }
 
     /// The candidates of `fresh` (regenerated candidates of item `i`) that are statically
-    /// usable once evaluated: feasible, or relaxed with `soft_ok`.
-    pub fn usable_unpruned(&self, i: usize, fresh: Vec<Cand>, soft_ok: bool) -> Vec<Cand> {
+    /// feasible once evaluated.
+    pub fn usable_unpruned(&self, i: usize, fresh: Vec<Cand>) -> Vec<Cand> {
         let mut ev = Evaluator::new(self.model, self.obs, self.env);
         let mut out = Vec::new();
         for mut c in fresh {
             let v = &self.variants[i][c.variant as usize];
-            ev.eval_usable(&mut c, v, soft_ok);
-            if c.feasible || soft_ok && c.relaxed {
+            ev.eval_usable(&mut c, v);
+            if c.feasible {
                 out.push(c);
             }
         }
@@ -332,7 +312,6 @@ impl<'a> Solve<'a> {
         lazy: bool,
     ) -> Vec<u32> {
         let item = &self.model.items[i];
-        self.ensure_seeds(i, models);
         // While labels are placed (ladder steps, on-demand distant candidates), candidates
         // blocked (hard) by a placed label or leader of higher or equal priority are
         // dropped (spec §6.7): they cannot be used while that label stays, and they can
@@ -352,7 +331,6 @@ impl<'a> Solve<'a> {
             vis,
             models,
             level,
-            self.seeds[i].as_deref().unwrap_or(&[]),
             &self.distant_dirs,
             quick.then(|| self.state.occupancy()),
         );
@@ -415,7 +393,6 @@ impl<'a> Solve<'a> {
                 &vis,
                 models[i],
                 0,
-                &[],
                 dirs,
                 None,
             );
@@ -501,16 +478,13 @@ impl<'a> Solve<'a> {
     }
 
     /// Soft costs of candidate `c` of item `i` against the placed labels and leaders
-    /// (`State::dynamic_cost` with the item's buffer and clearance).
+    /// (`State::dynamic_cost`).
     #[inline]
     pub fn dynamic_cost(&mut self, i: usize, c: u32) -> f64 {
-        let item = &self.model.items[i];
         self.state.dynamic_cost(
             &self.cands[c as usize],
             &self.cands,
             self.obs,
-            item.len.buffer,
-            item.len.clearance,
             self.model.leaders.width,
             i,
         )
@@ -636,7 +610,7 @@ impl<'a> Solve<'a> {
         for (si, step) in steps.iter().enumerate() {
             match step {
                 Step::Omit => break,
-                Step::EvictLower | Step::SoftOverlap => continue,
+                Step::EvictLower => continue,
                 _ => {}
             }
             let level = (si + 1) as u8;
@@ -776,7 +750,6 @@ fn raw_candidates(
     vis: &[usize],
     models: Models,
     level: u8,
-    seeds: &[crate::leaders::NearSeed],
     dirs: &[(f64, crate::geom::P)],
     placed: Option<&crate::grid::occupancy::Occupancy>,
 ) -> (Vec<Cand>, u32) {
@@ -864,7 +837,7 @@ fn raw_candidates(
             fresh.truncate(w);
         }
         if models.has(Models::DISTANT) {
-            crate::leaders::distant(model, seeds, item, vi, v, dirs, &keep, &mut fresh);
+            crate::leaders::distant(model, item, vi, v, dirs, &keep, &mut fresh);
         }
     }
     if models.has(Models::BOUNDARY) {

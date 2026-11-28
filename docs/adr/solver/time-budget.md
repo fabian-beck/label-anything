@@ -31,7 +31,7 @@ while the rest waited.
 - Once `priority.budget.max_labels` labels are placed, the remaining items are
   `omitted_by_priority` without running the ladder.
 - Cancellation (`Env::cancelled`, an `AbortSignal` in JavaScript) is polled at every band,
-  every 64 greedy items, 256 local-search moves and 4,096 exact-search nodes. A cancelled
+  every 64 greedy items and 256 local-search moves. A cancelled
   solve stops improving but still repairs and verifies, so its result is valid
   (`stats.cancelled`).
 

@@ -433,13 +433,13 @@ function layout(
     else {
       const id = s.cands.length;
       s.cands.push(c.clone());
-      s.state.place(j, id, s.cands, false);
+      s.state.place(j, id, s.cands);
       placedNow.push(j);
     }
   }
   for (const j of placedNow) s.state.unplace(j, s.cands);
   s.cands.length = base;
-  for (const [j, c] of saved) s.state.place(j, c, s.cands, !s.cands[c]!.feasible);
+  for (const [j, c] of saved) s.state.place(j, c, s.cands);
   return failed.length === 0 ? { cands: fresh, fails: null } : { cands: fresh, fails: failed };
 }
 
@@ -485,7 +485,7 @@ export function applyUnlessInverting(s: Solve, plan: Plan): boolean {
   }
   s.cands.length = base;
   for (const [j, c, r] of old) {
-    if (c >= 0) s.state.place(j, c, s.cands, !s.cands[c]!.feasible);
+    if (c >= 0) s.state.place(j, c, s.cands);
     s.reasons[j] = r;
   }
   return false;
@@ -497,7 +497,7 @@ function apply(s: Solve, plan: Plan): void {
     const id = s.cands.length;
     s.cands.push(c);
     s.byItem[j]!.push(id);
-    s.state.place(j, id, s.cands, false);
+    s.state.place(j, id, s.cands);
     s.reasons[j] = null;
   }
 }

@@ -42,8 +42,6 @@ const NONE: u32 = u32::MAX;
 pub struct State {
     /// Placed candidate per item.
     pub placed: Vec<Option<u32>>,
-    /// Item placed with relaxed classes (soft_overlap step).
-    pub relaxed: Vec<bool>,
     label_ix: DynIndex,
     seg_ix: DynIndex,
     /// Leader segments: (item, a, b).
@@ -55,7 +53,7 @@ pub struct State {
     buf: Vec<u32>,
     occ: Occupancy,
     /// Label boxes placed (`true`) or removed (`false`) since `occ` was last brought up to
-    /// date: only candidate generation reads the grid, so local search, exact search and
+    /// date: only candidate generation reads the grid, so local search and
     /// repair, which place and remove labels all the time, never pay for marking it. A box
     /// placed and removed again before that cancels out (`None`; `pend_at`: the index of
     /// each item's pending placement, `NONE` for none). The grid counts boxes per cell, so
@@ -115,7 +113,6 @@ impl State {
             margin_max,
             stub_gap: 0.0,
             placed: vec![None; n_items],
-            relaxed: vec![false; n_items],
             label_ix: DynIndex::new(extent, cell),
             seg_ix: DynIndex::new(extent, cell),
             segs: Vec::new(),
@@ -324,11 +321,10 @@ impl State {
         }
     }
 
-    pub fn place(&mut self, item: usize, cid: u32, cands: &[Cand], relaxed: bool) {
+    pub fn place(&mut self, item: usize, cid: u32, cands: &[Cand]) {
         debug_assert!(self.placed[item].is_none());
         let c = &cands[cid as usize];
         self.placed[item] = Some(cid);
-        self.relaxed[item] = relaxed;
         self.label_ix.insert(item as u32, c.rect);
         if c.lshape.is_none() {
             self.pend_at[item] = self.pend.len() as u32;
@@ -393,7 +389,6 @@ impl State {
         }
         self.label_area_sum -= cands[cid as usize].rect.area();
         self.placed[item] = None;
-        self.relaxed[item] = false;
         self.label_ix.remove(item as u32);
         for id in std::mem::take(&mut self.item_segs[item]) {
             self.seg_ix.remove(id);
@@ -538,40 +533,33 @@ impl State {
         None
     }
 
-    /// Soft costs of `c` against placed labels and leaders.
-    #[allow(clippy::too_many_arguments)]
+    /// Soft costs of `c` against placed labels and leaders: where `labels` is soft for
+    /// labels or for leaders, or `leaders` for leaders (spec §8); 0 while all three are hard.
     pub fn dynamic_cost(
         &mut self,
         c: &Cand,
         cands: &[Cand],
         obs: &Obstacles,
-        buffer: f64,
-        clearance: f64,
         leader_w: f64,
         skip: usize,
     ) -> f64 {
         let dy = &obs.dynamic;
         let need_labels = matches!(dy.label_labels, AvoidW::Soft(_))
-            || dy.buffer_labels > 0.0
             || matches!(dy.leader_labels, AvoidW::Soft(_));
         let has_segs = self.segs.len() > self.free_segs.len();
         let need_leaders = has_segs
-            && (dy.buffer_leaders > 0.0
-                || matches!(dy.leader_labels, AvoidW::Soft(_))
-                || !c.leaders.is_empty());
+            && (matches!(dy.leader_labels, AvoidW::Soft(_))
+                || (matches!(dy.leader_leaders, AvoidW::Soft(_)) && !c.leaders.is_empty()));
         if !need_labels && !need_leaders {
             return 0.0;
         }
         let mut cost = 0.0;
         let r = c.rect;
-        let area = maxf(r.area(), 1e-9);
         // covered em² and em, as the static terms (spec §8)
         let em = self.em[c.item as usize];
         let em2 = em * em;
-        let ring = r.inflate(buffer);
-        let ring_area = maxf(ring.area() - area, 1e-9);
         if need_labels {
-            self.label_ix.query(&ring.union(&c.bbox()), &mut self.buf);
+            self.label_ix.query(&c.bbox(), &mut self.buf);
             for &j in &self.buf {
                 if j as usize == skip {
                     continue;
@@ -583,11 +571,6 @@ impl State {
                 if let AvoidW::Soft(w) = dy.label_labels {
                     cost += w * r.overlap_area(&p.rect) / em2;
                 }
-                if dy.buffer_labels > 0.0 {
-                    cost += dy.buffer_labels
-                        * maxf(ring.overlap_area(&p.rect) - r.overlap_area(&p.rect), 0.0)
-                        / ring_area;
-                }
                 if let AvoidW::Soft(w) = dy.leader_labels {
                     for l in &c.leaders {
                         for (a, b) in l.segments() {
@@ -598,32 +581,22 @@ impl State {
             }
         }
         if need_leaders {
-            let reach = maxf(buffer, clearance);
-            self.seg_ix.query(&c.bbox().inflate(reach), &mut self.buf);
+            // the leaders through the box and those that touch a leader of `c`
+            self.seg_ix.query(&c.bbox().inflate(EPS), &mut self.buf);
             for &s in &self.buf {
                 let (j, a, b) = self.segs[s as usize];
                 if j as usize == skip {
                     continue;
                 }
-                if dy.buffer_leaders > 0.0 {
-                    let in_ring = maxf(
-                        seg_len_in_rect(a, b, &ring) - seg_len_in_rect(a, b, &r),
-                        0.0,
-                    );
-                    cost += dy.buffer_leaders * in_ring * maxf(leader_w, 1.0) / ring_area;
-                }
                 if let AvoidW::Soft(w) = dy.leader_labels {
                     cost += w * seg_len_in_rect(a, b, &r) * maxf(leader_w, 1.0) / em2;
                 }
-                for l in &c.leaders {
-                    for (p, q) in l.segments() {
-                        let d = seg_seg_dist(a, b, p, q);
-                        if d <= EPS {
-                            if let AvoidW::Soft(w) = dy.leader_leaders {
+                if let AvoidW::Soft(w) = dy.leader_leaders {
+                    for l in &c.leaders {
+                        for (p, q) in l.segments() {
+                            if seg_seg_dist(a, b, p, q) <= EPS {
                                 cost += w;
                             }
-                        } else if d < clearance && dy.buffer_leaders > 0.0 {
-                            cost += dy.buffer_leaders * (1.0 - d / clearance);
                         }
                     }
                 }

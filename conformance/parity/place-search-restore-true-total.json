@@ -586,7 +586,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.3311134476644065,
+        "cost": 0.3249999999999995,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -816,7 +816,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.6433909767395787,
+        "cost": 0.6362090962655915,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -970,7 +970,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.33298071704707144,
+        "cost": 0.3287499999999211,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -994,7 +994,7 @@
       "candidates": 486,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 7.516097882582464,
+      "total_cost": 7.49857183739692,
       "degraded": {},
       "grid": {
         "cell": 3.0,

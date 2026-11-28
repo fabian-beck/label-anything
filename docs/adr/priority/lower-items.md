@@ -29,7 +29,7 @@ that two labels competed for one dot.
   label of that item, like two overlapping labels: a covered mark stays unlabeled and is
   never misattributed. A group's label may cover its members.
 - The exclusion is a pairwise conflict in the solver's state, so the greedy pass, the
-  lookahead, the exact search, the verification and the strict removal test all see it.
+  lookahead, the verification and the strict removal test all see it.
 - **Hidden or clear.** With `placement.own_nearest`, the own-mark rule holds against such
   a mark as against one a label may not cover, unless the label hides it: an adjacent or
   slider label is infeasible when the mark comes nearer to it than its own mark plus `s`
@@ -50,7 +50,7 @@ that two labels competed for one dot.
   strict omission does not count it: it has no candidate, whatever its place in the
   order. A member of a group label does not end it either. The greedy pass goes on past
   such an item; the local search inserts the item that ends the prefix; no move of the
-  local search, the exact search or the passes after it leaves a mark before the end of
+  local search or the passes after it leaves a mark before the end of
   the prefix uncovered that a moved label covered — that item would end the prefix, and
   the labels after it would be inversions.
 - The `map` preset and the Python and JavaScript plotting helpers, whenever a priority is

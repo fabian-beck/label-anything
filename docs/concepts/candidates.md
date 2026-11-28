@@ -35,7 +35,7 @@ its side, so that a label in a crowd of points cannot be read as a neighbour's
 ([leaders](../tutorials/leaders.md#stubs-for-labels-in-a-crowd)). Adjacent and slider labels
 are never nearer to another item's mark, or to an unlabeled point they do not hide, than to
 their own, and without a stub they are nearer to their own by the label margin
-(`placement.own_nearest`, [avoidance](avoidance.md#the-four-maps)).
+(`placement.own_nearest`, [avoidance](avoidance.md#the-two-maps)).
 
 **`internal`** — inside the mark or area, at the pole of inaccessibility and the reference
 point, if the label fits with `inner_padding` (0.2 em) to spare; `placement.internal`
@@ -51,7 +51,7 @@ a slanted polygon, the same turned along its main axis (`placement.area_rotation
 **`distant`** — away from the mark, with a leader: `distant_rings` (4) rings between
 `min_distance` (1.5 em) and `max_distance` (4 em; per [aggressiveness](#aggressiveness)),
 in `distant_directions` (16) directions
-(or the leader style's angles), plus free-space seeds; the `k_distant` (24) cheapest are
+(or the leader style's angles); the `k_distant` (24) cheapest are
 kept ([leaders](../tutorials/leaders.md)).
 
 **`boundary`** — in the canvas margins along `placement.boundary.sides`, stacked or
@@ -69,11 +69,10 @@ A candidate's cost is a sum of terms, each weighted in `weights`:
 | Term | Weight (default) | |
 |---|---|---|
 | obstacles | `avoid.label` weights | covered area of each soft class in em² (font size²): what the label hides, whatever its size |
-| buffer | `avoid.buffer` | covered share of the ring around the label |
 | leader | `leader` (1.0), `leader_length` (0.25 per em), `bends` (0.3 per bend), `avoid.leader` (per em of leader over a class) | any leader; long, bent leaders and those over soft classes more |
 | position | `position` (0.6) | rank of the position in `position_order` / number of positions |
 | distance | `distance` (0.3) | gap between label and mark, in em |
-| shape | `shape` (0.5) | wrapped lines, alternatives, truncation, shrinking, relaxed overlap |
+| shape | `shape` (0.5) | wrapped lines, alternatives, truncation, shrinking |
 | edge | `edge` (0.2) | proximity to the label area's edge (1 at the edge, 0 at ≥ 1 em) |
 | ambiguity | `ambiguity` (1.0) | the label is closer to another item's shape than to its own |
 | contrast | `contrast` (0.5) | with raster backgrounds: how much the backdrop's luma varies under the label (4 × its variance, per em²): 1 per em² for a label half on black and half on white |
@@ -96,13 +95,12 @@ If you make `labels` or `leaders` soft, their overlaps are costed the same way. 
 | `boundary` | boundary labels in the margins |
 | `evict_lower` | remove conflicting placed labels of strictly lower priority, and queue them again |
 | `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_scale` (0.7) |
-| `soft_overlap` | the hard classes of `avoid.relaxable` turned into weight `soft_overlap_weight` (10) |
 | `omit` | give up: the label is reported with its reason |
 
 The default ladder is `["alternatives", "wrap", "distant", "evict_lower", "omit"]`; the
-[aggressiveness](#aggressiveness) `high` adds `shrink:0.85` and `soft_overlap` before
-`omit`, `low` drops `distant`. Each step adds to the label's shape cost, so a degraded
-label wins only when nothing better is free. The result lists the steps tried per label
+[aggressiveness](#aggressiveness) `high` adds `shrink:0.85` before `omit`, `low` drops
+`distant`. Each step adds to the label's shape cost, so a degraded label wins only when
+nothing better is free. The result lists the steps tried per label
 (`degrade_steps`) and counts degraded labels per kind (`stats.degraded`).
 
 `boundary` is not in the default ladder: a label that fits nowhere near its point would get
@@ -119,15 +117,15 @@ one of them overrides it ([defaults](../reference/defaults.md#aggressiveness)):
 
 | | `low` | `medium` (default) | `high` |
 |---|---|---|---|
-| ladder (`degrade`) | alternatives, wrap, evict_lower, omit | alternatives, wrap, distant, evict_lower, omit | alternatives, wrap, distant, evict_lower, shrink:0.85, soft_overlap, omit |
+| ladder (`degrade`) | alternatives, wrap, evict_lower, omit | alternatives, wrap, distant, evict_lower, omit | alternatives, wrap, distant, evict_lower, shrink:0.85, omit |
 | distant labels within (`placement.max_distance`) | 2.5 em | 4 em | 8 em |
 | fan labels (`placement.fan`) | off | auto | auto |
 | label margin (`defaults.margin`) | 0.3 em (0.6 em between labels) | 0.2 em (0.4 em) | 0.2 em (0.4 em) |
 
 `high` uses every means that keeps a label clear of what it may not cover and nearer to its
-own mark than to any other: long leaders, leaders from the ladder, fan columns, smaller type
-and relaxed overlaps. It places the most labels, and the busiest pictures. `medium` keeps
-every label at its size, off the hard classes and within 4 em of its mark. `low` places a
+own mark than to any other: long leaders, leaders from the ladder, fan columns and smaller
+type. It places the most labels, and the busiest pictures. `medium` keeps every label at
+its size and within 4 em of its mark. `low` places a
 label next to its mark, or on a short leader where the models ask for distant labels, with
 more room around it; the `illustration` preset's margin columns keep their leaders at every
 level.

@@ -27,7 +27,6 @@ import {
 import { flatten, PathError } from "../src/geom/path.js";
 import * as polygon from "../src/geom/polygon.js";
 import { Shape, shapesOverlap, signDir } from "../src/geom/shape.js";
-import { distanceTransform, dtMaxima } from "../src/grid/dt.js";
 import { GridSpec, Sat, quantize } from "../src/grid/index.js";
 import { MaskRaster } from "../src/grid/raster.js";
 import { ceilFast, clampf, cmpF64, floorFast, len2d, maxf, minf, signEps } from "../src/math.js";
@@ -437,14 +436,6 @@ describe("geometry oracle (bit parity with rust/crates/la-core)", () => {
       block: (i.blocks as number[][]).map((b) => sat.block(b[0]!, b[1]!, b[2]!, b[3]!)),
       cell: (i.cells as number[][]).map((q) => sat.cell(q[0]!, q[1]!)),
     };
-  });
-
-  runSection("dt", (i) => {
-    const g = gridOf(i.grid);
-    const occ = bytes(i.occupied);
-    const dt = distanceTransform(g, (k) => occ[k] !== 0);
-    const maxima = (mv: number): Json => dtMaxima(g, dt, mv).map(([p, v, c, r]) => [ptJ(p), num(v), c, r]);
-    return { dt: numsJ(dt), maxima: (i.min_v as Json[]).map((v) => maxima(f(v))) };
   });
 
   runSection("index", (i) => {

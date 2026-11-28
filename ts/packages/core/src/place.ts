@@ -3,7 +3,7 @@
  * the public `place` / `validate` / `renderDebugSvg` of the JavaScript API (`api.ts`).
  *
  * `validate → model → fonts → variants → obstacles → priorities → candidates → greedy →
- * local search → (exact) → boundary pass → uncross → verify → result`.
+ * local search → boundary pass → uncross → verify → result`.
  *
  * @module
  */
@@ -19,7 +19,6 @@ import { errorMessage, fmtF64 } from "./json.js";
 import { compute, fontClasses } from "./priority.js";
 import { type DebugData, debugSvg } from "./render.js";
 import { build as buildResult } from "./result.js";
-import * as exact from "./solver/exact.js";
 import { fanPass } from "./solver/fan.js";
 import * as greedy from "./solver/greedy.js";
 import { Solve } from "./solver/index.js";
@@ -134,7 +133,7 @@ export function solveValidated(
   // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy
   // pass; what follows it would move labels
   const pinned = s.pinned.includes(true);
-  if (!pinned && (st === Strategy.Local || st === Strategy.Auto || st === Strategy.Exact) && m.items.length > 1) {
+  if (!pinned && (st === Strategy.Local || st === Strategy.Auto) && m.items.length > 1) {
     const budget = m.solver.timeBudgetMs;
     const rate = profile === "rust" ? local.MOVES_PER_MS_RUST : local.MOVES_PER_MS;
     const iters = toIndex(maxf(minf(minf(m.solver.maxIterations, budget * rate), 400 * m.items.length), 0));
@@ -147,16 +146,6 @@ export function solveValidated(
     const ls = local.run(s, iters, deadline);
     s.iterations = ls.iterations;
     if (ls.iterations > 0) strategy = "local";
-    // exact search: explicitly requested, or auto with a small instance and a large budget
-    const small = s.cands.length <= 3000;
-    if (st === Strategy.Exact || (st === Strategy.Auto && small && budget >= 500)) {
-      envProgress(env, "exact", 0);
-      const maxNodes = toIndex(maxf(budget * 2000, 10000));
-      if (trace !== null) trace.phase("exact");
-      exact.run(s, maxNodes);
-      if (trace !== null) trace.pass("exact", "exact", []);
-      strategy = "exact";
-    }
   }
   if (!pinned) {
     if (trace !== null) trace.phase("fan");

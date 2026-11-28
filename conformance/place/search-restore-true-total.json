@@ -1,6 +1,6 @@
 {
   "kind": "place",
-  "name": "local search keeps the best state it saw only when its total cost is lower than the walk's (leaders in other labels' buffer rings make the running sum drift)",
+  "name": "local search keeps the best state it saw only when its total cost is lower than the walk's",
   "problem": {
     "canvas": {
       "width": 400,

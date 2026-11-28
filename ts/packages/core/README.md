@@ -57,7 +57,7 @@ the Rust core) is turned into a fixed iteration budget (40 local-search moves pe
 ADR solver/time-budget), so results do not depend on the machine's speed. The clock only acts as a
 safety net: local search stops 3 × the budget after the start, and the greedy pass stops
 placing 10 × the budget after the greedy pass started. `signal` is polled every 64 greedy
-steps, 256 local-search moves and 4,096 exact-search nodes; a cancelled solve returns
+steps and 256 local-search moves; a cancelled solve returns
 the best valid placement found so far (`stats.cancelled`).
 
 **Custom environments.** `placeWith(env, problem)` solves with an `Env` object, every

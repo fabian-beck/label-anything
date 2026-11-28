@@ -118,7 +118,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.5250000000000002,
+        "cost": 0.5250000000000001,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -164,7 +164,7 @@
         "mid"
       ],
       "priority_inversions": 0,
-      "total_cost": 0.5250000000000002,
+      "total_cost": 0.5250000000000001,
       "degraded": {},
       "grid": {
         "cell": 3.0,

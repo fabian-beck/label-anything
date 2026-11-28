@@ -205,7 +205,7 @@ pub fn run(s: &mut Solve) {
                 }
                 let Some(c) = s.warm_cand[i] else { continue };
                 if g.alive[c as usize] && s.budget_allows(&s.cands[c as usize], &[]) {
-                    commit(s, &mut g, i, c, false);
+                    commit(s, &mut g, i, c);
                     g.done[i] = true;
                 }
             }
@@ -217,7 +217,7 @@ pub fn run(s: &mut Solve) {
                 }
                 if let Some(c) = best_nudge(s, i) {
                     if s.budget_allows(&s.cands[c as usize], &[]) {
-                        commit(s, &mut g, i, c, false);
+                        commit(s, &mut g, i, c);
                         g.done[i] = true;
                     }
                 }
@@ -295,7 +295,7 @@ fn pin(s: &mut Solve, g: &mut Greedy) {
         if !s.budget_allows(&s.cands[c as usize], &[]) {
             continue;
         }
-        commit(s, g, i, c, false);
+        commit(s, g, i, c);
         g.done[i] = true;
         s.pinned[i] = true;
     }
@@ -338,7 +338,7 @@ fn place_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
         s.reasons[i] = Some(Reason::OmittedByPriority);
         return false;
     }
-    commit(s, g, i, c, false);
+    commit(s, g, i, c);
     true
 }
 
@@ -437,7 +437,7 @@ fn process_unit(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
         // level 0 only
         if let Some(c) = best_level0(s, g, i) {
             if s.budget_allows(&s.cands[c as usize], &[]) {
-                commit(s, g, i, c, false);
+                commit(s, g, i, c);
                 g.done[i] = true;
                 return true;
             }
@@ -460,7 +460,7 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
             s.reasons[i] = Some(Reason::OmittedByPriority);
             return false;
         }
-        commit(s, g, i, c, false);
+        commit(s, g, i, c);
         return true;
     }
     // a label the previous solve degraded keeps its box while that is free (ADR motion/warm-starts)
@@ -472,7 +472,7 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
                     s.reasons[i] = Some(Reason::OmittedByPriority);
                     return false;
                 }
-                commit(s, g, i, c, false);
+                commit(s, g, i, c);
                 return true;
             }
         }
@@ -489,26 +489,18 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
                     None
                 }
             }
-            Step::SoftOverlap => {
-                if s.obs.any_relaxable_hard() {
-                    let ids: Vec<u32> = s.by_item[i].clone();
-                    best_free(s, &ids, true)
-                } else {
-                    None
-                }
-            }
             _ => {
                 let ids = s.ladder_candidates(i, si);
-                best_free(s, &ids, false)
+                best_free(s, &ids)
             }
         };
-        if let Some((c, relaxed)) = choice {
+        if let Some(c) = choice {
             if !s.budget_allows(&s.cands[c as usize], &[]) {
                 g.cap_reached = true;
                 s.reasons[i] = Some(Reason::OmittedByPriority);
                 return false;
             }
-            commit(s, g, i, c, relaxed);
+            commit(s, g, i, c);
             return true;
         }
     }
@@ -516,8 +508,8 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
     false
 }
 
-fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32, relaxed: bool) {
-    s.state.place(i, c, &s.cands, relaxed);
+fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
+    s.state.place(i, c, &s.cands);
     g.max_key_placed = g.max_key_placed.max(s.pri.prio[i].key);
     s.reasons[i] = None;
     // kill conflicting level-0 candidates of other undecided items
@@ -721,9 +713,9 @@ fn lookahead(s: &Solve, g: &mut Greedy, i: usize, c: u32) -> f64 {
     w.lookahead * la + w.starve * starve
 }
 
-/// Cheapest feasible (or, with `relaxed`, relaxed-feasible) free candidate among `ids`.
+/// Cheapest feasible free candidate among `ids`.
 /// Lazily generated candidates are evaluated only when they are free.
-fn best_free(s: &mut Solve, ids: &[u32], relaxed: bool) -> Option<(u32, bool)> {
+fn best_free(s: &mut Solve, ids: &[u32]) -> Option<u32> {
     let mut best: Option<(f64, u32)> = None;
     for &c in ids {
         let cu = c as usize;
@@ -737,12 +729,7 @@ fn best_free(s: &mut Solve, ids: &[u32], relaxed: bool) -> Option<(u32, bool)> {
             s.ensure_eval(c);
         }
         let cand = &s.cands[cu];
-        let usable = if relaxed {
-            !cand.feasible && cand.relaxed
-        } else {
-            cand.feasible
-        };
-        if !usable {
+        if !cand.feasible {
             continue;
         }
         if !fresh && !s.state.is_free(cand, &s.cands, s.obs, i) {
@@ -750,7 +737,7 @@ fn best_free(s: &mut Solve, ids: &[u32], relaxed: bool) -> Option<(u32, bool)> {
         }
         let d = s.dynamic_cost(i, c);
         let cand = &s.cands[cu];
-        let total = cand.cost + d + if relaxed { cand.relax_cost } else { 0.0 };
+        let total = cand.cost + d;
         if best
             .map(|b| total < b.0 || (total == b.0 && c < b.1))
             .unwrap_or(true)
@@ -758,11 +745,11 @@ fn best_free(s: &mut Solve, ids: &[u32], relaxed: bool) -> Option<(u32, bool)> {
             best = Some((total, c));
         }
     }
-    best.map(|b| (b.1, relaxed))
+    best.map(|b| b.1)
 }
 
 /// evict_lower: displace strictly lower-key labels (fewest, then lowest priority, then cost).
-fn evict_lower(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<(u32, bool)> {
+fn evict_lower(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
     let key_i = s.pri.prio[i].key;
     let ids = s.by_item[i].clone();
     // (eviction rank, candidate, evicted items)
@@ -810,7 +797,7 @@ fn evict_lower(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<(u32, bool)> {
         g.tried0[j] = false;
         s.reasons[j] = None;
     }
-    Some((c, false))
+    Some(c)
 }
 
 /// Statically feasible candidates an explanation looks at (the cheapest of the kept
@@ -822,14 +809,13 @@ pub const EXPLAIN_CANDIDATES: usize = 5;
 /// decide (they were dropped then, spec §6.7): `omitted_by_priority` when one of them is
 /// statically feasible (kept in `s.blocked_feasible[i]` for `blocked_by`).
 pub fn explain(s: &mut Solve, i: usize) -> Reason {
-    let soft = s.model.ladder.contains(&Step::SoftOverlap);
     // ladder candidates are evaluated lazily: one never evaluated is not known to be feasible
     let mut any_static = false;
     for k in 0..s.by_item[i].len() {
         let cid = s.by_item[i][k];
         s.ensure_eval(cid);
         let c = &s.cands[cid as usize];
-        if c.feasible || c.relaxed && soft {
+        if c.feasible {
             any_static = true;
             break;
         }

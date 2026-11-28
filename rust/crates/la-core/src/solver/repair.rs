@@ -335,7 +335,7 @@ fn restack(
             ok = false;
             break;
         }
-        s.state.place(i, id, &s.cands, false);
+        s.state.place(i, id, &s.cands);
         placed_now.push(i);
     }
     if ok {
@@ -352,8 +352,7 @@ fn restack(
         s.state.unplace(i, &s.cands);
     }
     for (i, c) in old {
-        let relaxed = !s.cands[c as usize].feasible;
-        s.state.place(i, c, &s.cands, relaxed);
+        s.state.place(i, c, &s.cands);
     }
     false
 }
@@ -519,7 +518,7 @@ fn side_layout(
             None => {
                 let id = s.cands.len() as u32;
                 s.cands.push(c.clone());
-                s.state.place(*j, id, &s.cands, false);
+                s.state.place(*j, id, &s.cands);
                 placed_now.push(*j);
             }
         }
@@ -529,8 +528,7 @@ fn side_layout(
     }
     s.cands.truncate(base);
     for &(j, c) in &saved {
-        let relaxed = !s.cands[c as usize].feasible;
-        s.state.place(j, c, &s.cands, relaxed);
+        s.state.place(j, c, &s.cands);
     }
     if failed.is_empty() {
         Ok(fresh)
@@ -601,10 +599,10 @@ pub fn uncross(s: &mut Solve) {
                 let ci2 = &s.cands[id_i as usize];
                 let ok_i = s.state.is_free(ci2, &s.cands, s.obs, i);
                 if ok_i {
-                    s.state.place(i, id_i, &s.cands, false);
+                    s.state.place(i, id_i, &s.cands);
                     let cj2 = &s.cands[id_j as usize];
                     if s.state.is_free(cj2, &s.cands, s.obs, j) {
-                        s.state.place(j, id_j, &s.cands, false);
+                        s.state.place(j, id_j, &s.cands);
                         if !guard.is_some_and(|end| s.uncovers(&[ci, cj], end, &mut Vec::new())) {
                             improved = true;
                             break 'pairs;
@@ -613,10 +611,8 @@ pub fn uncross(s: &mut Solve) {
                     }
                     s.state.unplace(i, &s.cands);
                 }
-                s.state
-                    .place(i, ci, &s.cands, !s.cands[ci as usize].feasible);
-                s.state
-                    .place(j, cj, &s.cands, !s.cands[cj as usize].feasible);
+                s.state.place(i, ci, &s.cands);
+                s.state.place(j, cj, &s.cands);
             }
         }
         if !improved {
@@ -673,7 +669,6 @@ pub fn priority_repair(s: &mut Solve) {
 /// item without one may then move one label aside (ADR priority/repair), whose old place
 /// joins `freed`.
 fn priority_pass(s: &mut Solve, relocate: bool, freed: &mut Vec<crate::geom::Rect>) {
-    let soft_ok = s.model.ladder.contains(&Step::SoftOverlap);
     let keys: Vec<usize> = s.pri.prio.iter().map(|p| p.key).collect();
     let order = s.pri.order.clone();
     let mut confl = Vec::new();
@@ -689,12 +684,12 @@ fn priority_pass(s: &mut Solve, relocate: bool, freed: &mut Vec<crate::geom::Rec
             continue;
         }
         let key_h = keys[h];
-        // ((removed labels, their gain, cost), candidate, removed, relaxed)
-        type Choice = ((usize, f64, f64), u32, Vec<u32>, bool);
+        // ((removed labels, their gain, cost), candidate, removed)
+        type Choice = ((usize, f64, f64), u32, Vec<u32>);
         let mut best: Option<Choice> = None;
         for c in s.by_item[h].clone() {
             let cand = &s.cands[c as usize];
-            if cand.evaluated && !(cand.feasible || soft_ok && cand.relaxed) {
+            if cand.evaluated && !cand.feasible {
                 continue;
             }
             if s.state
@@ -705,7 +700,7 @@ fn priority_pass(s: &mut Solve, relocate: bool, freed: &mut Vec<crate::geom::Rec
             }
             s.ensure_eval(c);
             let cand = &s.cands[c as usize];
-            if !(cand.feasible || soft_ok && cand.relaxed) {
+            if !cand.feasible {
                 continue;
             }
             s.state.conflicts(cand, &s.cands, s.obs, h, &mut confl);
@@ -718,13 +713,12 @@ fn priority_pass(s: &mut Solve, relocate: bool, freed: &mut Vec<crate::geom::Rec
             if !s.budget_allows(cand, &confl) {
                 continue;
             }
-            let relaxed = !cand.feasible;
-            let cost = cand.relaxed_cost();
+            let cost = cand.cost;
             let gain: f64 = confl.iter().map(|&j| s.pri.prio[j as usize].gain).sum();
             let score = (confl.len(), gain, cost);
             let better = match &best {
                 None => true,
-                Some((b, bc, _, _)) => {
+                Some((b, bc, _)) => {
                     score.0 < b.0
                         || (score.0 == b.0
                             && (score.1 < b.1
@@ -733,26 +727,26 @@ fn priority_pass(s: &mut Solve, relocate: bool, freed: &mut Vec<crate::geom::Rec
                 }
             };
             if better {
-                best = Some((score, c, confl.clone(), relaxed));
+                best = Some((score, c, confl.clone()));
             }
         }
         match best {
-            Some((_, c, removed, relaxed)) => {
+            Some((_, c, removed)) => {
                 for j in removed {
                     s.state.unplace(j as usize, &s.cands);
                     s.reasons[j as usize] = None;
                 }
-                s.state.place(h, c, &s.cands, relaxed);
+                s.state.place(h, c, &s.cands);
                 s.reasons[h] = None;
             }
             None if !relocate && near_freed(s, h, freed) => {
-                if !place_pruned(s, h, &keys, soft_ok) && s.reasons[h].is_none() {
+                if !place_pruned(s, h, &keys) && s.reasons[h].is_none() {
                     s.reasons[h] = Some(explain(s, h));
                 }
             }
             // an item whose only usable places the pruning dropped (spec §10.3)
-            None if relocate && place_pruned(s, h, &keys, soft_ok) => {}
-            None => match relocate.then(|| relocation(s, h, &keys, soft_ok)).flatten() {
+            None if relocate && place_pruned(s, h, &keys) => {}
+            None => match relocate.then(|| relocation(s, h, &keys)).flatten() {
                 Some(m) => {
                     if let Some(j) = m.removed {
                         s.state.unplace(j, &s.cands);
@@ -770,10 +764,8 @@ fn priority_pass(s: &mut Solve, relocate: bool, freed: &mut Vec<crate::geom::Rec
                         }
                         None => m.to,
                     };
-                    let relaxed = !s.cands[to as usize].feasible;
-                    s.state.place(m.b, to, &s.cands, relaxed);
-                    let relaxed = !s.cands[m.c as usize].feasible;
-                    s.state.place(h, m.c, &s.cands, relaxed);
+                    s.state.place(m.b, to, &s.cands);
+                    s.state.place(h, m.c, &s.cands);
                     s.reasons[h] = None;
                 }
                 None if s.reasons[h].is_none() => s.reasons[h] = Some(explain(s, h)),
@@ -786,8 +778,8 @@ fn priority_pass(s: &mut Solve, relocate: bool, freed: &mut Vec<crate::geom::Rec
 /// The first rule of the priority repair over the pruned level-0 candidates of `h`
 /// ([`pruned_choice`]): `h` takes the chosen one and the labels it conflicts with are
 /// removed. Whether `h` was placed.
-fn place_pruned(s: &mut Solve, h: usize, keys: &[usize], soft_ok: bool) -> bool {
-    let Some((c, removed)) = pruned_choice(s, h, keys, soft_ok) else {
+fn place_pruned(s: &mut Solve, h: usize, keys: &[usize]) -> bool {
+    let Some((c, removed)) = pruned_choice(s, h, keys) else {
         return false;
     };
     let id = s.cands.len() as u32;
@@ -797,8 +789,7 @@ fn place_pruned(s: &mut Solve, h: usize, keys: &[usize], soft_ok: bool) -> bool 
         s.state.unplace(j as usize, &s.cands);
         s.reasons[j as usize] = None;
     }
-    let relaxed = !s.cands[id as usize].feasible;
-    s.state.place(h, id, &s.cands, relaxed);
+    s.state.place(h, id, &s.cands);
     s.reasons[h] = None;
     true
 }
@@ -825,12 +816,7 @@ fn near_freed(s: &Solve, h: usize, freed: &[crate::geom::Rect]) -> bool {
 
 /// The first rule of the priority repair over the level-0 candidates of `h` that the
 /// pruning dropped (fan and boundary ones excepted): the candidate and the labels removed.
-fn pruned_choice(
-    s: &mut Solve,
-    h: usize,
-    keys: &[usize],
-    soft_ok: bool,
-) -> Option<(Cand, Vec<u32>)> {
+fn pruned_choice(s: &mut Solve, h: usize, keys: &[usize]) -> Option<(Cand, Vec<u32>)> {
     // without a pruned candidate the item has its level-0 candidates already: those of the
     // models added since, distant and boundary, are not tried here
     if !s.pruned_level0[h] {
@@ -849,7 +835,7 @@ fn pruned_choice(
     if fresh.is_empty() {
         return None;
     }
-    let fresh = s.usable_unpruned(h, fresh, soft_ok);
+    let fresh = s.usable_unpruned(h, fresh);
     let mut confl = Vec::new();
     // ((removed labels, their gain, cost), candidate, removed)
     type Choice = ((usize, f64, f64), usize, Vec<u32>);
@@ -866,7 +852,7 @@ fn pruned_choice(
             continue;
         }
         let gain: f64 = confl.iter().map(|&j| s.pri.prio[j as usize].gain).sum();
-        let score = (confl.len(), gain, cand.relaxed_cost());
+        let score = (confl.len(), gain, cand.cost);
         let better = match &best {
             None => true,
             Some((b, _, _)) => {
@@ -905,24 +891,23 @@ struct Relocation {
     removed: Option<usize>,
 }
 
-/// The usable candidates of item `i` but `except` (statically feasible, or relaxed when
-/// `soft_ok`; no fan or boundary labels), cheapest first (relaxed ones at their relaxed
-/// cost), ties by id.
-fn usable_by_cost(s: &mut Solve, i: usize, soft_ok: bool, except: Option<u32>) -> Vec<(f64, u32)> {
+/// The usable candidates of item `i` but `except` (statically feasible; no fan or
+/// boundary labels), cheapest first, ties by id.
+fn usable_by_cost(s: &mut Solve, i: usize, except: Option<u32>) -> Vec<(f64, u32)> {
     let mut out = Vec::new();
     for k in 0..s.by_item[i].len() {
         let c = s.by_item[i][k];
         let cand = &s.cands[c as usize];
         if Some(c) == except
             || matches!(cand.kind, Kind::Fan | Kind::Boundary)
-            || cand.evaluated && !(cand.feasible || soft_ok && cand.relaxed)
+            || cand.evaluated && !cand.feasible
         {
             continue;
         }
         s.ensure_eval(c);
         let cand = &s.cands[c as usize];
-        if cand.feasible || soft_ok && cand.relaxed {
-            out.push((cand.relaxed_cost(), c));
+        if cand.feasible {
+            out.push((cand.cost, c));
         }
     }
     crate::sort::sort_by(&mut out, |a, b| {
@@ -938,10 +923,10 @@ fn usable_by_cost(s: &mut Solve, i: usize, soft_ok: bool, except: Option<u32>) -
 /// dropped, that conflicts with neither `h`'s nor a placed label but removable ones. At
 /// most one label is removed in all. Fewest removed, then the smallest gain removed, then
 /// the smallest cost change (`h`'s candidate plus `b`'s move); the first found on ties.
-fn relocation(s: &mut Solve, h: usize, keys: &[usize], soft_ok: bool) -> Option<Relocation> {
+fn relocation(s: &mut Solve, h: usize, keys: &[usize]) -> Option<Relocation> {
     let key_h = keys[h];
     let removable = |s: &Solve, j: usize| keys[j] > key_h && !s.model.items[j].required;
-    let ours = usable_by_cost(s, h, soft_ok, None);
+    let ours = usable_by_cost(s, h, None);
     let dy = s.obs.dynamic;
     let mut confl = Vec::new();
     let mut confl_b = Vec::new();
@@ -972,19 +957,19 @@ fn relocation(s: &mut Solve, h: usize, keys: &[usize], soft_ok: bool) -> Option<
             continue;
         }
         tried += 1;
-        let cost_old = s.cands[old as usize].relaxed_cost();
+        let cost_old = s.cands[old as usize].cost;
         // its usable candidates, then the pruned level-0 ones (generated once per item)
-        let mut places = usable_by_cost(s, b, soft_ok, Some(old));
+        let mut places = usable_by_cost(s, b, Some(old));
         let f = match fresh.iter().position(|e| e.0 == b) {
             Some(f) => f,
             None => {
-                let regenerated = s.unpruned_level0(b, soft_ok);
+                let regenerated = s.unpruned_level0(b);
                 fresh.push((b, regenerated));
                 fresh.len() - 1
             }
         };
         for (k, fc) in fresh[f].1.iter().enumerate() {
-            places.push((fc.relaxed_cost(), FRESH + k as u32));
+            places.push((fc.cost, FRESH + k as u32));
         }
         crate::sort::sort_by(&mut places, |a, b| {
             crate::math::cmp_f64(a.0, b.0).then(a.1.cmp(&b.1))

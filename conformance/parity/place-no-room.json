@@ -28,8 +28,7 @@
         "placed": false,
         "reason": "no_feasible_candidate",
         "blocking": [
-          "canvas_edge",
-          "items"
+          "canvas_edge"
         ],
         "blocked_by": [],
         "priority": {
