@@ -127,22 +127,8 @@ CI runs):
 
 ## Defaults
 
-| Topic | Default |
-|---|---|
-| Aggressiveness | `medium`: labels keep their type size, distant labels stay within 4 em · `low`: no leaders but short ones of the models, 0.6 em between labels · `high`: every means (long leaders, fans, smaller type) |
-| Priority | explicit `item.priority`, else input order; omission `strict`; `evict_lower` on |
-| Text | 12 px bundled sans (Noto Sans) · padding 0.15 em |
-| Spacing | 1 px from the own mark · 0.2 em from other marks · 0.4 em from other labels · clearly nearer to the own mark than to any other, by 0.5 em where another point faces a side of the label more squarely |
-| Candidates | models adjacent + slider + distant up to 4 em (preset `auto`: distant only when crowded) · perceptual position order (top first) · fan labels for crowds left without labels |
-| Leaders | straight, crossings hard, 0.4 em clear of other marks and leaders |
-| Label vs. | labels, items, text, canvas edge: **hard** · ink 0.1 per em² · across a light–dark border of a raster background 0.5 per em² · across a region border or in another region 0.5 per em², an area's or a leader's label at most ¼ in other regions |
-| Views that pan and zoom | `canvas.overscan` makes the canvas a window on a larger drawing: labels cross its edges and are cut there, so they keep their place at the border (off by default; the Leaflet, MapLibre and sigma helpers use 8 em) · `warm_start.pin` keeps every label where it is, for a view that was only panned (off by default; the helpers pin after a pan) |
-| Leader vs. | labels, items, leaders **hard** |
-| Solver | time budget 100 ms (Rust) / 250 ms (TS) · seed 0 · deterministic |
-| Degradation | alternatives → wrap → distant → evict_lower → omit (`high`: … → shrink 0.85 → omit) |
-
-The complete table is `spec/defaults.md`; presets (`auto`, `scatter`, `map`, `graph`,
-`illustration`, `none`) are in `spec/presets/`.
+Every option has a default: the table is [`spec/defaults.md`](spec/defaults.md), and the
+presets (`auto`, `scatter`, `map`, `graph`, `illustration`, `none`) are in `spec/presets/`.
 
 ## Benchmark
 
@@ -153,12 +139,8 @@ outlier plots of a labeling paper), an implementation-independent evaluator, and
 baselines — naive, greedy, textalloc, adjustText, vega-label, ggrepel, the label layouts of
 ECharts and d3fc, D3-Labeler, and the outlier labeling of Mumtaz et al. (2019) — scored the
 same way.
-`label-anything bench --baselines --perf` writes `bench-report/index.html`, an interactive
-report: the questions and the benchmark design, the results per question and per problem
-with the labelers side by side, case studies, the limitations, runtime-vs-size plots,
-Rust/TypeScript parity and the performance targets; `--gate`
-enforces the release gates (`bench/README.md`, which also has the release procedure and where
-the performance targets stand). `python -m bench.gallery` adds its figures; the
+`label-anything bench --baselines --perf` writes the report `bench-report/index.html`
+(`bench/README.md`); the
 [latest report](https://fabian-beck.github.io/label-anything/benchmark-report/) is published
 with each release.
 
@@ -169,23 +151,6 @@ suite — often by a few percent only, once their overlapping labels are discoun
 data many labels are left out or need leaders, labels in animations move a few pixels per
 frame, and the largest performance problems miss their targets. The numbers are on the
 [benchmark page](https://fabian-beck.github.io/label-anything/project/benchmark/#what-the-results-show).
-
-## Repository layout
-
-```
-spec/          JSON Schemas, prose spec, defaults table, presets, expression grammar
-conformance/   language-neutral test cases used by every implementation
-fonts/         bundled Noto Sans subset (SIL OFL 1.1)
-rust/          performance core: la-core, la-text, la-expr, la-svg, la-raster, la-render,
-               la-cli, la-wasm, la-py, la-capi, and the label-anything facade crate
-ts/            pure TypeScript implementation (@label-anything/core, text, svg, raster, the
-               label-anything-ts CLI) and the WebAssembly package (@label-anything/wasm)
-bindings/      Java (FFM/JNI), Python extras (matplotlib, Plotly), JS extras (d3, Vega, …)
-bench/         real-world benchmark: scenarios, evaluator, baselines, report, perf targets, gates
-docs/          documentation and architecture decision records (docs/adr)
-examples/      runnable examples per language and background type
-tools/         code generation and maintenance scripts
-```
 
 ## License
 

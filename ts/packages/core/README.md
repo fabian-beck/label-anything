@@ -99,17 +99,7 @@ several option changes (`test/parity-options.test.ts`).
 
 ## Performance
 
-`node ts/packages/core/bench/place-bench.mjs` times `place` on the brief's performance
-problems (fixed PCG32 seeds; `--write <dir>` writes them as JSON for the Rust CLI).
-Times of `place` on Node 22 (40 runs after warm-up) and the Rust CLI's `runtime_ms` on
-the same problems, on a shared 4-core machine that was busy with other work (load
-average about 6):
-
-| problem | target | TypeScript, min / median | Rust CLI, min |
-|---|---|---|---|
-| 200 labels + 10k points, 800×600 | ≤ 60 ms | 32 / 41 ms | 21 ms |
-| 2,000 labels + 100k points, 1920×1080, greedy | ≤ 600 ms | 642 / 831 ms | 385 ms |
-
-About a fifth of the TypeScript time is garbage collection: a 2,000-label solve allocates
-about 260 MB, mostly candidates with their boxes and leaders. [`PORTING.md`](PORTING.md)
+`node ts/packages/core/bench/place-bench.mjs` times `place` on the performance problems;
+the measured times against the targets are in
+[`bench/README.md`](https://github.com/fabian-beck/label-anything/blob/main/bench/README.md#where-they-stand). [`PORTING.md`](PORTING.md)
 (Performance) describes the techniques of the hot paths.
