@@ -488,7 +488,7 @@ jobs:
     name: Benchmark with baselines (quick)
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240 # the gallery's problems add about 18 to the quick suite's 12, two with 1,000 items
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

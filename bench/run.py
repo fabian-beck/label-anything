@@ -650,19 +650,24 @@ def main(argv=None) -> int:
     shutil.copy2(paths.FONTS / "NotoSans-Regular.ttf", fonts / "NotoSans-Regular.ttf")
     shutil.copy2(paths.FONTS / "OFL.txt", fonts / "OFL.txt")
     write_json(out / "results.json", report, nd=6, indent=1)
+    drawn = 0
     if a.gallery and not a.no_render:
         from bench import gallery
 
-        gallery.build(out / "gallery", None, Path(a.problems), out)  # the drawings, the captions and page.json
-        page = out / "page.json"
-    else:
+        try:  # the drawings, the captions and page.json; a failure must not lose the run or the gates' verdict
+            drawn = gallery.build(out / "gallery", None, Path(a.problems), out)
+        except Exception as e:  # noqa: BLE001 - reported, and the exit code says so
+            print(f"gallery: FAILED: {type(e).__name__}: {e}", file=sys.stderr)
+            drawn = 1
+    page = out / "page.json"
+    if drawn or not (a.gallery and not a.no_render):
         page = rep.write_page(out, report)
     shutil.rmtree(out / "tmp", ignore_errors=True)
     print(f"wrote {out / 'results.json'} and {page} (the run on the documentation's Benchmark page: mkdocs serve)")
     if gate is not None:
         print("\n".join(gates.summary_lines(gate)))
-        return 0 if gate["passed"] else 1
-    return 0 if not any("error" in r for r in report["results"] + report["sequences"]) else 1
+        return 0 if gate["passed"] and not drawn else 1
+    return 0 if not drawn and not any("error" in r for r in report["results"] + report["sequences"]) else 1
 
 
 if __name__ == "__main__":
