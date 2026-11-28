@@ -1,7 +1,7 @@
 """Benchmark runner: solve every problem with every solver, evaluate, render, report.
 
-    python bench/run.py [--suite quick|full] [--solver SPEC ...] [--engine PATH [--levels]] [--baselines]
-                        [--runs 7] [--baseline-runs 1] [--scenario NN ...] [--out bench-report]
+    python bench/run.py [--suite quick|full] [--gallery] [--solver SPEC ...] [--engine PATH [--levels]]
+                        [--baselines] [--runs 7] [--baseline-runs 1] [--scenario NN ...] [--out bench-report]
                         [--perf] [--previous OLD/results.json] [--gate] [--no-render] [--timeout 600]
 
 Solvers (``--solver``, repeatable; default: the built-in baselines ``naive`` and ``greedy``):
@@ -27,7 +27,10 @@ the benchmark rendering, from one extra untimed run.
 
 Problems are discovered from ``bench/out/problems/*/scenario.json``: the quick suite
 takes the configs marked ``quick`` (one small config per scenario) and the quick
-sequences of scenario 11; the full suite takes everything. Each (solver, problem) is
+sequences of scenario 11; the full suite takes everything; ``--gallery`` adds the problems of
+the gallery's figures and, after the run, writes the gallery (``bench/gallery.py``: every
+result as a vector drawing, the figures' captions), so that the documentation's Benchmark
+page shows the figures next to the other methods. Each (solver, problem) is
 run ``--runs`` times (built-in and third-party baselines ``--baseline-runs`` times);
 runtime = median and p95 (nearest rank) of the wall time and of ``stats.runtime_ms``;
 the last result is evaluated (and compared with the first for determinism). Sequences
@@ -39,9 +42,9 @@ is reported "n/a" with the reason.
 changes against an earlier results.json, ``--gate`` evaluates the release gates
 (bench/gates.py; implies ``--perf``) and makes the exit code reflect them.
 
-Output: ``<out>/results.json`` (all metrics), ``<out>/index.html`` (report),
-``<out>/results/…`` (result JSON), ``<out>/metrics/…``, ``<out>/img/…``, ``<out>/overlay/…``,
-``<out>/plots/…``.
+Output: ``<out>/results.json`` (all metrics), ``<out>/page.json`` (the run as the documentation's
+Benchmark page shows it, ``bench/page.py``: build the site with ``mkdocs serve`` to read it),
+``<out>/results/…`` (result JSON), ``<out>/metrics/…``, ``<out>/img/…``, ``<out>/overlay/…``.
 """
 from __future__ import annotations
 
@@ -86,7 +89,9 @@ fmt = rep.fmt
 # ---------------------------------------------------------------------------
 # discovery
 # ---------------------------------------------------------------------------
-def discover(root: Path, suite: str, scenarios: list[str] | None):
+def discover(root: Path, suite: str, scenarios: list[str] | None, also: frozenset[str] = frozenset()):
+    """The problems and sequences of ``suite`` under ``root``, with the problems named in ``also``
+    (``scenario/config``) whatever the suite."""
     problems, sequences = [], []
     for man_path in sorted(root.glob("*/scenario.json")):
         man = read_json(man_path)
@@ -97,7 +102,7 @@ def discover(root: Path, suite: str, scenarios: list[str] | None):
         for c in man.get("configs", []):
             if c.get("sequence_frame"):
                 continue
-            if suite == "full" or c.get("quick"):
+            if suite == "full" or c.get("quick") or f"{sc}/{c['name']}" in also:
                 problems.append({"scenario": sc, "title": man.get("title", sc), "config": c["name"],
                                  "description": c.get("description", ""), "n_items": c.get("n_items"),
                                  "path": man_path.parent / c["files"]["problem"],
@@ -533,6 +538,9 @@ def build_solvers(a, log=print) -> tuple[list[Solver], dict[str, str]]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite", choices=["quick", "full"], default="quick")
+    ap.add_argument("--gallery", action="store_true",
+                    help="also solve the problems of the gallery's figures and write the gallery (bench/gallery.py: "
+                         "vector drawings of every result, the figures' captions) for the Benchmark page")
     ap.add_argument("--solver", action="append",
                     help="naive | greedy | textalloc | adjusttext | vega-label | ggrepel | d3fc | echarts | d3-labeler | "
                          "mumtaz2019 | "
@@ -579,14 +587,20 @@ def main(argv=None) -> int:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     solvers, skipped = build_solvers(a)
-    problems, sequences = discover(Path(a.problems), a.suite, a.scenario)
+    also = frozenset()
+    if a.gallery:
+        from bench.gallery import figure_keys
+
+        also = frozenset(figure_keys())
+    problems, sequences = discover(Path(a.problems), a.suite, a.scenario, also)
     if not problems and not sequences:
         print("no problems found; run `python -m bench.scenarios build` first", file=sys.stderr)
         return 1
     previous = read_json(a.previous) if a.previous else None
     from bench.perf.runner import machine
 
-    report = {"generated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "suite": a.suite, "runs": a.runs,
+    report = {"generated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "suite": a.suite, "gallery": a.gallery,
+              "runs": a.runs,
               "baseline_runs": a.baseline_runs, "solvers": [s.name for s in solvers], "python": sys.version.split()[0],
               "machine": machine(), "skipped_solvers": skipped,
               "baseline_versions": {s.name: s.baseline.version() for s in solvers if s.baseline is not None},
@@ -635,15 +649,25 @@ def main(argv=None) -> int:
     fonts.mkdir(exist_ok=True)
     shutil.copy2(paths.FONTS / "NotoSans-Regular.ttf", fonts / "NotoSans-Regular.ttf")
     shutil.copy2(paths.FONTS / "OFL.txt", fonts / "OFL.txt")
-    report["plots"] = rep.write_plots(out, report)
     write_json(out / "results.json", report, nd=6, indent=1)
-    page = rep.write_html(out, report, report["plots"])
+    drawn = 0
+    if a.gallery and not a.no_render:
+        from bench import gallery
+
+        try:  # the drawings, the captions and page.json; a failure must not lose the run or the gates' verdict
+            drawn = gallery.build(out / "gallery", None, Path(a.problems), out)
+        except Exception as e:  # noqa: BLE001 - reported, and the exit code says so
+            print(f"gallery: FAILED: {type(e).__name__}: {e}", file=sys.stderr)
+            drawn = 1
+    page = out / "page.json"
+    if drawn or not (a.gallery and not a.no_render):
+        page = rep.write_page(out, report)
     shutil.rmtree(out / "tmp", ignore_errors=True)
-    print(f"wrote {out / 'results.json'} and {page}")
+    print(f"wrote {out / 'results.json'} and {page} (the run on the documentation's Benchmark page: mkdocs serve)")
     if gate is not None:
         print("\n".join(gates.summary_lines(gate)))
-        return 0 if gate["passed"] else 1
-    return 0 if not any("error" in r for r in report["results"] + report["sequences"]) else 1
+        return 0 if gate["passed"] and not drawn else 1
+    return 0 if not drawn and not any("error" in r for r in report["results"] + report["sequences"]) else 1
 
 
 if __name__ == "__main__":

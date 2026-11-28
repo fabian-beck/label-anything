@@ -4,7 +4,8 @@ Thirteen scenarios built from real, openly licensed data (one of them synthetic-
 one a synthetic camera path over real data, one digitized from a paper's figures), an
 implementation-independent evaluator, one
 renderer for every implementation, and a
-runner that produces `bench-report/`. Everything here depends only on the JSON formats
+runner that produces `bench-report/`, which the documentation's Benchmark page shows.
+Everything here depends only on the JSON formats
 (`spec/schema/problem.v1.json`, `spec/schema/result.v1.json`) and on `spec/` itself, never
 on an engine implementation.
 
@@ -21,10 +22,12 @@ bench/
                    emulations, tests/)
   perf/            performance targets: problem generator + timing (python -m bench.perf)
   render.py        problem + result (+ background) -> SVG / PNG
-  run.py           runner -> bench-report/results.json + index.html
-  report.py        the report: tables, images, runtime plots, diff, parity, perf, gates
+  run.py           runner -> bench-report/results.json + page.json
+  report.py        the analyses of a run: table colours, runtime plots, diff, parity
+  gallery.py       every result of a run as a vector drawing, the figures' captions
+  page.py          the run on the documentation's Benchmark page: page.json (page_assets/: its style and script)
   gates.py         release gates (python -m bench.gates); gates-allow.json = ADR-backed exceptions
-  tests/           tests of the report, gates, perf generator and runner
+  tests/           tests of the analyses, the page, the gallery, gates, perf generator and runner
   Dockerfile       one image with every toolchain (docker-run.sh is its entrypoint)
   validate_problems.py
   requirements.txt
@@ -41,6 +44,7 @@ bench/.venv/bin/python -m bench.scenarios fetch          # download + verify SHA
 bench/.venv/bin/python -m bench.scenarios build          # write bench/out/problems/ (~12 min, see below)
 bench/.venv/bin/python bench/validate_problems.py       # JSON Schema 2020-12 + size budgets
 bench/.venv/bin/python bench/run.py --suite quick       # naive + greedy baselines -> bench-report/
+mkdocs serve                                             # the run on the documentation's Benchmark page
 bench/.venv/bin/python -m pytest bench/eval/tests bench/baselines/tests bench/tests   # tests
 # third-party baselines (optional): bench/baselines/README.md
 bench/.venv/bin/pip install -r bench/baselines/requirements.txt && npm ci --prefix bench/baselines
@@ -68,17 +72,17 @@ subprocesses; `--baselines` adds every baseline (see *Baselines*):
 
 ```sh
 bench/.venv/bin/python bench/run.py --suite quick --engine rust/target/release/label-anything \
-    --baselines --perf                                  # Rust + all baselines + performance targets
+    --baselines --gallery --perf                        # Rust + all baselines + gallery + performance targets
 bench/.venv/bin/python bench/run.py --suite quick --engine rust/target/release/label-anything \
     --ts --wasm --perf                                  # all three implementations
 bench/.venv/bin/python bench/run.py --suite full \
     --solver naive --solver greedy \
     --solver 'rust=rust/target/release/label-anything place {problem} -o {result}' \
     --solver 'ts=node ts/packages/cli/dist/main.js place {problem} -o {result}'
-rust/target/release/label-anything bench --baselines --perf -o bench-report   # the same via the CLI
+rust/target/release/label-anything bench --baselines --gallery --perf -o bench-report   # the same via the CLI
 ```
 
-`label-anything bench [--suite quick|full] [--baselines] [--perf] [--gate] [--previous P]
+`label-anything bench [--suite quick|full] [--baselines] [--gallery] [--perf] [--gate] [--previous P]
 [--runs N] [-o DIR] [-- ARGS]` runs `bench/run.py` with the binary itself as the `rust` solver,
 using `bench/.venv`'s interpreter when present (or `$LA_BENCH_PYTHON`); arguments after `--` are
 passed on unchanged.
@@ -91,7 +95,7 @@ Sequences: `python -m bench.eval sequence <sequence.json> --results <dir-with-fr
 (the PNG uses `<problem>.bg.png` as background when present; `--font-href` embeds an
 `@font-face` URL for Noto Sans in the SVG; `--standalone` makes `-o` a self-contained SVG as in
 the gallery, with `<problem>.bg.svg` inlined when the problem has no background of its own;
-`--violations [--truth truth.json]` marks the violations the evaluator counts, as in the report).
+`--violations [--truth truth.json]` marks the violations the evaluator counts, as on the Benchmark page).
 
 ## Output layout
 
@@ -102,9 +106,9 @@ bench/out/problems/<scenario>/<config>.bg.svg|.png   background for rendering
 bench/out/problems/<scenario>/scenario.json          manifest: configs (quick flag, size, files), sources
 bench/out/problems/11-stability/<seq>/f000….json + sequence.json
 bench/out/perf/scatter-200.json, scatter-2000.json, raster-2048.json   performance-target problems
-bench-report/results.json, index.html, fonts/…, results/<solver>/…, metrics/<solver>/…, img/<solver>/…,
-             overlay/<solver>/… (engine debug overlays), plots/runtime-{engine,wall}.svg
-bench-report/gallery/gallery.json, img/*.svg, img/cmp/<solver>/*.svg    the report's figures (python -m bench.gallery)
+bench-report/results.json, page.json, fonts/…, results/<solver>/…, metrics/<solver>/…, img/<solver>/…,
+             overlay/<solver>/… (engine debug overlays)
+bench-report/gallery/gallery.json, img/*.svg, img/cmp/<solver>/*.svg    the vector drawings and captions (--gallery)
 ```
 
 **truth.json** (every config; `bench/common/truth.py`) — `{"version": 1, "canvas": [W, H],
@@ -218,7 +222,7 @@ Hard/soft/ignore come from the effective options (defaults.md ← preset ← pro
 | | `clarity.leadered_unclear` (and `_rate`) | labels with a leader whose box another data point comes nearer than 0.2 em: the leader says whose it is, its position says another point's |
 | | `points.{total,covered,rate,hidden,items_covered,background_covered,labels_covering,labels_covering_rate}` | data points (as above) that a label other than their own overlaps (box shrunk by t), whatever the avoidance settings: a covered point is hidden from the reader; `hidden`: those entirely inside a label box; `labels_covering` = labels covering any |
 | | `spacing.{pairs_tight,pairs_close,labels_close,labels_close_rate,nearest_p10_em,nearest_p50_em}` | the gap between label boxes in em of the larger font: pairs closer than 0.2 em (the label margin) and 0.4 em (the engine's default spacing, ADR placement/margin), labels whose nearest other label is closer than 0.4 em, quantiles of the nearest gap (capped at 2 em): labels too close to each other read as one |
-| clutter (`bench/eval/clutter.py`) | `clutter.{edge_density,text,leaders,leader_share,per_label_em,edges_px,box_area}` | the edge density the labels add (ADR project/benchmark-measures): the outline length of the glyphs of every placed text at its font size (bundled Noto Sans, `.notdef` for missing glyphs), plus twice the length of every leader and underline (the two edges of a stroke), plus the box perimeter of icon and box labels, per canvas px (unbounded problems: the extent of marks and labels); `text`/`leaders` the two parts, `leader_share` the leaders' share, `per_label_em` the edge length per placed label in em of its font, `box_area` the label boxes' share of the canvas. Agrees with the Canny edge density of the rendered labels (r = 0.991); informational in the report (more labels add clutter), not gated |
+| clutter (`bench/eval/clutter.py`) | `clutter.{edge_density,text,leaders,leader_share,per_label_em,edges_px,box_area}` | the edge density the labels add (ADR project/benchmark-measures): the outline length of the glyphs of every placed text at its font size (bundled Noto Sans, `.notdef` for missing glyphs), plus twice the length of every leader and underline (the two edges of a stroke), plus the box perimeter of icon and box labels, per canvas px (unbounded problems: the extent of marks and labels); `text`/`leaders` the two parts, `leader_share` the leaders' share, `per_label_em` the edge length per placed label in em of its font, `box_area` the label boxes' share of the canvas. Agrees with the Canny edge density of the rendered labels (r = 0.991); informational on the Benchmark page (more labels add clutter), not gated |
 | shape fidelity | `adjacent_gap_mean`, `_abs_mean`, `_max_abs`, `adjacent_touch_rate` | gap = signed distance(box, own shape) − `placement.offset` for adjacent/slider labels without leader (target 0; touch = \|gap\| ≤ t) |
 | | `own_mark_violations`, `internal_outside` | as above |
 | | `internal_eligible`, `internal_rate` | placed items whose shape can contain the placed box grown by `placement.inner_padding` (circles exactly, rects/ellipses at the center, polygons at the pole of inaccessibility); rate = fraction of them placed internally |
@@ -268,7 +272,7 @@ Pillow (2× supersampling); no LGPL rasterizer is involved.
 
 Over the result it marks the violations the evaluator counts, where they happen
 (`evaluate(..., marks=True)["marks"]`, every one, not the examples of the metrics; the
-report, the gallery and `render.py --violations` draw them, with the legend
+runner, the gallery and `render.py --violations` draw them, with the legend
 `render.VIOLATIONS`):
 
 * **conflicts**, red: the area two labels share; the outline of a label over a mark, a hard
@@ -291,8 +295,9 @@ report, the gallery and `render.py --violations` draw them, with the legend
 `--runs` times (default 7; baselines `--baseline-runs` times, default 1; runtime median and
 p95 by nearest rank, wall time and `stats.runtime_ms`), checks determinism (identical
 placements across runs), evaluates the last result (with the truth), renders PNGs (`--svg`:
-also SVGs; `--no-render`: none) and writes `bench-report/results.json` and the static report
-`bench-report/index.html` (see *Report*). Solvers: the built-in baselines `naive`, `greedy`,
+also SVGs; `--no-render`: none) and writes `bench-report/results.json` and
+`bench-report/page.json`, the run as the documentation's Benchmark page shows it (see *The
+Benchmark page*). Solvers: the built-in baselines `naive`, `greedy`,
 `textalloc`, `adjusttext`, `vega-label`, `ggrepel`, `d3fc`, `echarts`, `d3-labeler`, `mumtaz2019`
 (`--baselines` = all of them), or
 `NAME=COMMAND` with `{problem}` and `{result}` placeholders (`--timeout` seconds per run,
@@ -313,7 +318,8 @@ left out — and keep the better result by their own usable labels (`--baseline-
 default; see `bench/baselines/README.md`). The peak resident memory of every external solver
 run is recorded (`peak_rss_mb`).
 `--suite quick` = configs marked `quick` (one small config per scenario) + the quick
-sequences; `--suite full` = everything; `--scenario` restricts to scenario ids. Further
+sequences; `--suite full` = everything; `--gallery` adds the problems of the gallery's figures
+and writes the gallery (see *Gallery*); `--scenario` restricts to scenario ids. Further
 flags: `--perf` (performance targets), `--previous OLD/results.json` (changes), `--gate`
 (release gates, implies `--perf`; the exit code reflects them), `--require-baselines` (a
 missing toolchain is an error instead of a skip). Without `--gate` the exit code is 1 when
@@ -344,7 +350,7 @@ order, and converts the tool's output back into a result; features a tool cannot
 emulated (raster masks as cells or pixel runs, SVG backgrounds as their truth geometry, lines
 as sampled points, soft costs as hard obstacles or left out, whichever serves the tool better)
 or reported "n/a", and every emulation is
-listed in the result's `warnings` and marked ≈ in the report. Methods, parameters, the
+listed in the result's `warnings` and marked ≈ on the Benchmark page. Methods, parameters, the
 emulation table and the ggrepel extraction: `bench/baselines/README.md`. A baseline whose
 toolchain is missing is skipped with a message.
 
@@ -407,17 +413,33 @@ collection: a solve allocates about 355 MB of short-lived candidate objects, and
 ladder's candidates stay alive for the explanations; storing candidates as arrays of
 numbers instead of objects would remove most of it.
 
-## Report
+## The Benchmark page
 
-`bench-report/index.html` (`bench/report_html.py`; static, no external scripts, Noto Sans
-copied next to it) reports the run as a research report: the questions, the benchmark
-design, the results per question and per problem with the labelers side by side, case
-studies, limitations and a conclusion, with the release engineering (performance targets,
-gates, parity, changes against `--previous`) and the runtime plots in appendices. The
-findings in its texts are computed from the run.
+A run has no report of its own: the documentation's Benchmark page
+([`docs/project/benchmark.md`](../docs/project/benchmark.md)) shows it. `bench/page.py` turns
+a run into `bench-report/page.json` — HTML fragments for the slots the page names
+(`<!-- la:bench SLOT -->`), their style sheet and script (`bench/page_assets/`), and the list
+of the run's files they show — and the site's hook (`docs/_hooks/la_docs.py`) fills the slots
+and publishes those files when the site is built with a run directory: `bench-report/`, or the
+one `LA_BENCH_REPORT` names. `mkdocs serve` shows your run; a site built without one says so
+on the page.
+
+| slot | what it shows |
+|---|---|
+| `run` | suite, problems, methods, date, commit and machine of the run |
+| `summary` | Label Anything's headline numbers next to the range of the other methods; where every method stands on six measures; folded, every aggregated value |
+| `gallery` | one card per problem, by kind of data, with Label Anything's result; a card unfolds into the same problem drawn by every method, side by side, and the table of their measures (large canvases by their densest part); the stability sequences as cards with three frames; an image viewer that zooms and switches between the methods at the same view |
+| `results` | per question (validity, completeness and priority, clarity, efficiency, stability) the finding in a sentence, unfolding into the values per problem and method |
+| `limits` | the gallery's notes on known weaknesses, the problems on which another method does better, and what limits the comparison |
+| `methods` | the methods with their versions; folded, the configuration of each and the definitions of the measures |
+| `details` | folded: performance targets, release gates, implementation parity, changes against `--previous`, runtime against the problem size |
+| `teaser` | four cards of the gallery as links to it (the home page) |
+
+The findings in its texts are computed from the run, and every table value is coloured blue
+(better) or red (worse) against the median of the methods on the same problem.
 
 `python -m bench.report bench-report/results.json [--previous OLD/results.json] [--gate]` rebuilds
-the analyses and `index.html` of an existing run without solving anything again. Comparisons
+the analyses and `page.json` of an existing run without solving anything again. Comparisons
 happen at the precision `results.json` stores (6 decimals), so a stored run and a fresh one
 with identical results show no change.
 
@@ -431,25 +453,27 @@ from the problem with tool defaults elsewhere, not tuned competitors.
 
 ## Gallery
 
-`python -m bench.gallery --engine rust/target/release/label-anything --run bench-report` writes
-`bench-report/gallery/` (`gallery.json`, `img/`), which the report shows — the case studies, the
-figures of the priority and stability sections and of the limitations:
-selected problems of the full suite — hub-first airport maps, charts, photos, embeddings,
-networks, priority — each solved once with the engine (`--warmup 3`, as by the runner) and
-drawn by the renderer as one self-contained vector image (`render.standalone_svg`: SVG
-backgrounds inlined, raster backgrounds embedded, the label text in an embedded subset of Noto
-Sans with every glyph at the measured pen position) with its violations marked, with a caption,
-the evaluator's numbers (placed, leaders and the longest one, hard violations, unclear labels,
-covered points, labels too close, the omitted labels by reason), the engine's runtime and the
-settings the problem gives; every problem of the run drawn the same way for every labeler
-that ran it (`img/cmp/`, the report's side-by-side images; 28 s for the quick suite's 110
-results); three frames of the stability sequences; and the notes on known limitations. Vector
-images stay sharp in the report's viewer: once a zoom settles, the image is drawn again at
-that size. The problems must be built (`python -m bench.scenarios build` builds every config);
-a figure whose problem is missing is left out. Written into a run directory, the gallery
-rebuilds that run's report; `gallery/index.html` leads there (the gallery's address of earlier
-versions). The CI `baselines` job builds both, so the Pages workflow publishes them at
-`<site>/benchmark-report/`. `bench/gallery.py` lists the figures and their captions.
+`bench/run.py --gallery` (or, for an existing run, `python -m bench.gallery --run bench-report`)
+writes `bench-report/gallery/` (`gallery.json`, `img/`), from which the Benchmark page takes
+its drawings and captions. Every problem of the run is drawn for every method that ran it by
+the renderer, as one self-contained vector image (`render.standalone_svg`: SVG backgrounds
+inlined, raster backgrounds embedded, the label text in an embedded subset of Noto Sans with
+every glyph at the measured pen position) with its violations marked (`img/cmp/`; 28 s for the
+quick suite's 110 results); three frames of the stability sequences likewise. Vector images
+stay sharp in the page's viewer: once a zoom settles, the image is drawn again at that size.
+
+The figures (`bench/gallery.py` lists them with their captions) are selected problems of the
+full suite — hub-first airport maps, charts, photos, embeddings, networks, priority — with a
+title, a caption written for the problem, the evaluator's numbers (placed, leaders and the
+longest one, hard violations, unclear labels, covered points, labels too close, the omitted
+labels by reason), the engine's runtime and the settings the problem gives; with them come
+the notes on known limitations. `--gallery` adds the figures' problems to the suite, so that
+every method solves them and each figure's card unfolds into the comparison. A figure whose
+problem the run did not solve is solved by `python -m bench.gallery --engine
+rust/target/release/label-anything` (`--warmup 3`, as by the runner) and shown without a
+comparison, or left out without `--engine`; one whose problem is not built
+(`python -m bench.scenarios build` builds every config) is left out. The CI `baselines` job
+runs with `--gallery`, and the Pages workflow builds the site with that run.
 
 **Data colors.** An item whose `attrs.color` is a `#rrggbb` string is drawn in that color by the
 renderer (PNG, SVG and standalone SVG) — the region of a bubble, the series of a line end, the
@@ -503,13 +527,13 @@ docker run --rm -v la-bench-data:/la/bench/data -v la-bench-out:/la/bench/out \
 
 The entrypoint (`bench/docker-run.sh`) fetches the data, builds the scenarios (the slow derived
 data stays cached in the data volume) and runs
-`bench/run.py --suite quick --engine … --baselines --require-baselines --perf` plus the
+`bench/run.py --suite quick --engine … --baselines --require-baselines --gallery --perf` plus the
 given arguments. In CI, the `bench` job runs the quick suite with the engine on pull requests
 and pushes to main (full suite on tags); the `baselines` job (tags, manual dispatch, weekly) runs the quick suite
-with the engine and every baseline plus the performance targets, builds the gallery into the
-report, uploads it and, on tags, checks the release gates. When the CI run of a release tag succeeds, the Pages workflow
-(`.github/workflows/pages.yml`) publishes that report with the documentation site, under
-`benchmark-report/`.
+and the gallery's problems with the engine and every baseline plus the performance targets,
+uploads the run and, on tags, checks the release gates. When the CI run of a release tag succeeds, the Pages workflow
+(`.github/workflows/pages.yml`) builds the documentation site with that run, which its
+Benchmark page shows.
 
 ## Determinism and reproducibility
 

@@ -139,10 +139,10 @@ outlier plots of a labeling paper), an implementation-independent evaluator, and
 baselines — naive, greedy, textalloc, adjustText, vega-label, ggrepel, the label layouts of
 ECharts and d3fc, D3-Labeler, and the outlier labeling of Mumtaz et al. (2019) — scored the
 same way.
-`label-anything bench --baselines --perf` writes the report `bench-report/index.html`
-(`bench/README.md`); the
-[latest report](https://fabian-beck.github.io/label-anything/benchmark-report/) is published
-with each release.
+`label-anything bench --baselines --gallery --perf` runs it (`bench/README.md`); the
+documentation's [Benchmark page](https://fabian-beck.github.io/label-anything/project/benchmark/)
+shows the run of each release: a summary, a gallery of every problem as Label Anything
+labels it and, on demand, each of them next to the other tools with their numbers.
 
 How good the results are, in short: no overlaps and no crossing leaders anywhere in the
 benchmark, and more usable labels than any other tool on every problem of the quick suite but

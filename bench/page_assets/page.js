@@ -1,68 +1,40 @@
-// The benchmark report (bench/report_html.py): which labelers are compared, all metrics, config tabs, the image viewer.
-// Without JavaScript the page shows the default labelers and every metric; nothing is loaded from other servers.
+// The benchmark run on the documentation's Benchmark page (bench/page.py): a card of the gallery unfolded, all
+// metrics, the tabs of a table, the image viewer. Without JavaScript the page shows everything but the viewer;
+// nothing is loaded from other servers.
 (() => {
   const root = document.documentElement;
-  root.classList.add("js");
+  root.classList.add("la-js");
   const store = {
     get(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* private mode: not remembered */ } },
   };
 
-  // --- the labelers shown next to Label Anything: ?vs=a,b in the address, else the last choice, else the defaults
-  const chips = Array.from(document.querySelectorAll(".vs .chip[data-solver]"));
-  const names = chips.map((c) => c.dataset.solver);
-  const defaults = chips.filter((c) => c.dataset.default === "1").map((c) => c.dataset.solver);
-  const KEY = "la-bench-vs";
-  function initial() {
-    const q = new URLSearchParams(window.location.search).get("vs");
-    if (q !== null) return q.split(",").filter((s) => names.includes(s));
-    const v = store.get(KEY);
-    if (v !== null) {
-      try { return JSON.parse(v).filter((s) => names.includes(s)); } catch (e) { /* ignore */ }
-    }
-    return defaults;
+  // --- a card unfolded takes the full width (browsers without :has); a link to a card inside a folded block opens it
+  document.querySelectorAll(".la-bench details.vs").forEach((d) => {
+    d.addEventListener("toggle", () => d.closest(".case").classList.toggle("open", d.open));
+  });
+  function reveal() {
+    let el = null;
+    try { el = document.getElementById(decodeURIComponent(window.location.hash.slice(1))); } catch (e) { /* not an id */ }
+    if (!el || !el.closest(".la-bench")) return;
+    for (let d = el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+    el.scrollIntoView();
   }
-  let shown = new Set(initial());
-  function apply(remember) {
-    chips.forEach((c) => c.setAttribute("aria-pressed", shown.has(c.dataset.solver) ? "true" : "false"));
-    document.querySelectorAll("[data-solver]:not(.chip)").forEach((el) => {
-      const s = el.dataset.solver;
-      if (names.includes(s)) el.hidden = !shown.has(s);
-    });
-    if (!remember) return;
-    const list = names.filter((s) => shown.has(s));
-    store.set(KEY, JSON.stringify(list));
-    const url = new URL(window.location.href);
-    const same = list.length === defaults.length && list.every((s) => defaults.includes(s));
-    url.searchParams.delete("vs");
-    const rest = url.searchParams.toString();
-    // commas stay readable in the address: ?vs=ggrepel,textalloc
-    url.search = [rest, same ? "" : "vs=" + list.map(encodeURIComponent).join(",")].filter(Boolean).join("&");
-    try { window.history.replaceState(null, "", url); } catch (e) { /* file:// in some browsers */ }
-  }
-  chips.forEach((c) => c.addEventListener("click", () => {
-    const s = c.dataset.solver;
-    if (shown.has(s)) shown.delete(s); else shown.add(s);
-    apply(true);
-  }));
-  const allBtn = document.getElementById("vs-all"), resetBtn = document.getElementById("vs-reset");
-  if (allBtn) allBtn.addEventListener("click", () => { shown = new Set(names); apply(true); });
-  if (resetBtn) resetBtn.addEventListener("click", () => { shown = new Set(defaults); apply(true); });
-  apply(false);
+  window.addEventListener("hashchange", reveal);
+  if (window.location.hash) reveal();
 
   // --- every metric column, or the main ones
-  const allm = document.getElementById("allm");
-  if (allm) {
-    allm.checked = store.get("la-bench-allm") === "1";
-    root.classList.toggle("allm", allm.checked);
-    allm.addEventListener("change", () => {
-      root.classList.toggle("allm", allm.checked);
-      store.set("la-bench-allm", allm.checked ? "1" : "0");
-    });
+  const allm = Array.from(document.querySelectorAll(".la-bench .allm-toggle"));
+  function metrics(on, remember) {
+    root.classList.toggle("la-allm", on);
+    allm.forEach((c) => { c.checked = on; });
+    if (remember) store.set("la-bench-allm", on ? "1" : "0");
   }
+  metrics(store.get("la-bench-allm") === "1", false);
+  allm.forEach((c) => c.addEventListener("change", () => metrics(c.checked, true)));
 
-  // --- one config of a scenario at a time
-  document.querySelectorAll(".tabs").forEach((bar) => {
+  // --- one measure of a table at a time
+  document.querySelectorAll(".la-bench .tabs").forEach((bar) => {
     const tabs = Array.from(bar.querySelectorAll(".tab"));
     const panes = tabs.map((t) => document.getElementById(t.getAttribute("aria-controls")));
     function select(i) {
@@ -86,22 +58,18 @@
     select(0);
   });
 
-  // --- a scenario's images whole or their densest part
-  document.querySelectorAll("button.whole").forEach((b) => b.addEventListener("click", () => {
-    const art = b.closest(".scenario");
-    const on = !art.classList.contains("whole");
-    art.classList.toggle("whole", on);
+  // --- a comparison's images whole or their densest part
+  document.querySelectorAll(".la-bench button.whole").forEach((b) => b.addEventListener("click", () => {
+    const vs = b.closest("details.vs");
+    const on = !vs.classList.contains("whole");
+    vs.classList.toggle("whole", on);
     b.setAttribute("aria-pressed", on ? "true" : "false");
     b.textContent = on ? "show densest regions" : "show full images";
   }));
 
-  // --- contents: close the menu after a jump
-  const toc = document.querySelector(".toc");
-  if (toc) toc.addEventListener("click", (e) => { if (e.target.closest("a")) toc.open = false; });
-
   // --- the image viewer. Pinch, double-tap, the wheel or the buttons zoom; a drag pans; a swipe at fit, the arrow
-  // buttons or keys step through the images of one group (one problem drawn by the labelers shown, or one chapter's
-  // figures) and keep the view between images of the same canvas, for comparing the same spot. A zoom scales the
+  // buttons or keys step through the images of one group (one problem drawn by every method, a sequence's frames,
+  // or the cards of the gallery) and keep the view between images of the same canvas, for comparing the same spot. A zoom scales the
   // image with a transform while it runs; once it settles, the scale becomes the image's layout size, so that the
   // browser draws a vector image again at that size instead of magnifying a bitmap (up to MAXPX pixels).
   const dlg = document.getElementById("viewer");
@@ -209,14 +177,16 @@
     const a = e.target.closest("a.shot");
     if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    const group = a.closest("[data-group]") || document.body;
-    shots = Array.from(group.querySelectorAll("a.shot")).filter(visible);
-    root.classList.add("viewing");
+    if (!a.closest(".la-bench")) return;
+    const group = a.closest("[data-group]");
+    shots = Array.from(group ? group.querySelectorAll("a.shot") : document.querySelectorAll(".la-bench a.shot.hero"))
+      .filter(visible);
+    root.classList.add("la-viewing");
     if (!dlg.open) dlg.showModal();
     show(Math.max(0, shots.indexOf(a)), false);
   });
   dlg.addEventListener("close", () => {
-    root.classList.remove("viewing");
+    root.classList.remove("la-viewing");
     cur = -1;
     ptrs.clear();
     g = null;

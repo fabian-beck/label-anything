@@ -1,16 +1,16 @@
-"""Performance-target problems, report analyses (diff, parity, runtime plots), release gates and the runner."""
+"""Performance-target problems, the analyses of a run (diff, parity, runtime plots), the Benchmark page's
+fragments (bench/page.py), release gates and the runner."""
 from __future__ import annotations
 
 import argparse
 import copy
 import json
-import re
 import sys
 import xml.etree.ElementTree as ET
 
 import pytest
 
-from bench import gates, report, report_html, run
+from bench import gates, page, report, run
 from bench.common import paths
 from bench.common.jsonio import read_json, write_json
 from bench.common.spec import effective_options
@@ -136,7 +136,7 @@ def test_sequence_table_notes_a_planned_baseline():
             {"solver": "textalloc", "scenario": "11-x", "sequence": "s", "metrics": metrics, "frames": []},
             {"solver": "ggrepel", "scenario": "11-x", "sequence": "s", "skipped": "frame 0: too large"}]
     cur = rep(sequences=seqs, solvers=["adjusttext", "textalloc", "ggrepel"])
-    html = report_html.sequence_table(cur, report_html.Pick(cur["solvers"]))
+    html = page.sequence_table(cur, page.Pick(cur["solvers"]))
     assert html.count("class='em'") == 1
     assert "18 iterations per frame (comparison budget of this sequence); lines sampled every 32 px" in html
     assert "n/a: frame 0: too large" in html
@@ -165,61 +165,98 @@ def test_tables_are_coloured_per_column_with_tooltips(tmp_path):
     assert a["x"] == " class='hb2 best' title='much better than the median (70.0%); best value'"
     assert b["x"] == " class='hw2' title='much worse than the median (70.0%)'" and c["x"] == ""
     cur = rep(entry("rust", placed_rate=0.95), entry("greedy", placed_rate=0.6), solvers=["rust", "greedy"])
-    pick = report_html.Pick(cur["solvers"])
-    stats = {s: report_html.aggregates(cur, s) for s in cur["solvers"]}
-    html = report_html.summary_table(cur, stats, pick)
+    pick = page.Pick(cur["solvers"])
+    stats = {s: page.aggregates(cur, s) for s in cur["solvers"]}
+    html = page.summary_table(cur, stats, pick)
     assert "<td class='hb2 best' title='much better than the median (77.5%); best value'>95.0%</td>" in html
     assert "<td class='h0' title='near the median (0)'>0</td>" in html          # equal hard violations
-    # the problem tables compare the solvers on each problem (config) on its own
+    # a card's table compares the methods on its problem alone
     cur = rep(entry("rust", placed_rate=0.9), entry("greedy", placed_rate=0.5),
               entry("rust", "c2", placed_rate=0.2, hard_violations=2), entry("greedy", "c2", placed_rate=0.6),
               solvers=["rust", "greedy"])
-    pick = report_html.Pick(cur["solvers"])
-    block = report_html.scenario_html(cur, "01-x", cur["results"], {}, tmp_path, pick)
-    rows = block.split("<table class='metrics'>")[1].split("<tr")[2:]
+    pick = page.Pick(cur["solvers"])
+    c1, c2 = page.cases(cur, None)
+    assert (c1["id"], c2["id"], c1["group"]) == ("01-x--c1", "01-x--c2", "more")
+    rows = page.case_html(c1, tmp_path, pick).split("<table class='metrics'>")[1].split("<tr")[2:]
     assert [r.count("class='hb2 best' title='much better than the median (70.0%); best value'>90.0%") for r in
-            rows] == [1, 0, 0, 0]
-    assert "class='hb2 best' title='much better than the median (40.0%); best value'>60.0%" in rows[3]
-    assert "<td class='bad'>2</td>" in rows[2]                    # a hard violation by Label Anything
-    # one config at a time: a tab per config
-    assert block.count("class='tab'") == 2 and "aria-controls='cfg-01-x-c2'" in block
+            rows] == [1, 0]
+    rows = page.case_html(c2, tmp_path, pick).split("<table class='metrics'>")[1].split("<tr")[2:]
+    assert "class='hb2 best' title='much better than the median (40.0%); best value'>60.0%" in rows[1]
+    assert "<td class='bad'>2</td>" in rows[0]                    # a hard violation by Label Anything
 
 
-def test_report_page_is_a_report_with_three_labelers_by_default(tmp_path):
+def test_page_shows_every_method_on_demand(tmp_path):
     tools = ["ggrepel", "adjusttext", "textalloc"]
     cur = rep(*(entry(s, usable_rate=0.9 if s == "rust" else 0.8) for s in ["rust", "naive", "greedy"] + tools),
               solvers=["rust", "naive", "greedy"] + tools,
               problems=[{"scenario": "01-x", "config": "c1", "title": "Tiny scatter", "description": "Ten points.",
                          "n_items": 10}])
-    html = report_html.page(tmp_path, cur, {})
-    # the bar: the three tools by default, naive and greedy on demand; Label Anything always
-    on = re.findall(r"data-solver='([^']+)' data-default='1' aria-pressed='true'", html)
-    assert on == tools and html.count("data-default='0' aria-pressed='false'") == 2
-    assert ' data-solver="naive" hidden' in html and ' data-solver="greedy" hidden' in html
-    assert ' data-solver="ggrepel" hidden' not in html and ' data-solver="rust" hidden' not in html
-    # the abstract and the findings are computed from the results, singular where it is one
-    assert "This report compares Label Anything with 5 baseline methods on 1 problem built from open data" in html
-    assert ("On average, 90.0% of the items received a usable label (baselines: 80.0%, each over the problems it "
-            "ran)") in html
-    assert "Label Anything produced no hard violations on the one problem." in html
-    assert "It had the highest share of usable labels on the one problem." in html
-    # numbered chapters in the order of a report, the appendices last; numbered tables and per-problem tables
-    order = ["introduction", "design", "methods", "problems", "measures", "procedure", "results", "summary",
-             "validity", "clarity", "priorities", "efficiency", "by-problem", "more", "sc-01-x", "limitations",
-             "better", "threats", "conclusion", "details", "perf", "gates", "parity", "diff", "measurements",
-             "runtime", "reproduction"]
-    pos = [html.index(f"id='{a}'") for a in order]
+    data = page.page(tmp_path, cur)
+    slots = data["slots"]
+    assert data["format"] == page.FORMAT and set(slots) == set(page.SLOTS) and data["css"] and data["js"]
+    assert all(v.startswith(f"<div class='la-bench la-bench-{k}'>") for k, v in slots.items() if v)
+    # Label Anything first, then the tools, then the reference rows
+    assert page.Pick(cur["solvers"]).order == ["rust"] + tools + ["greedy", "naive"]
+    assert page.Pick(["ts", "ggrepel"]).ref == "ts"
+    # the summary and the findings are computed from the results, singular where it is one
+    assert "<span class='label'>Hard violations</span><span class='value'>0</span>" in slots["summary"]
+    assert "other methods 80.0%; the most on 1 of 1 problem" in slots["summary"]
+    assert "<table class='stand'>" in slots["summary"]
+    assert ("On average, 90.0% of the items received a usable label from Label Anything (other methods: 80.0%, "
+            "each over the problems it ran)") in slots["results"]
+    assert "Label Anything produced no hard violations on the one problem." in slots["results"]
+    assert "It had the highest share of usable labels on the one problem." in slots["results"]
+    order = ["bench-validity", "bench-completeness", "bench-clarity", "bench-efficiency"]
+    pos = [slots["results"].index(f"id='{a}'") for a in order]
     assert pos == sorted(pos)
-    assert "<span class='num'>3.2</span>Validity and completeness" in html
-    assert "<span class='num'>A</span>Release engineering" in html and "<b>Table 1.</b> Compared methods." in html
-    assert "<table class='matrix'>" in html and "best value (problems)" in html and "<table class='stand'>" in html
-    # a scenario no data type names comes under "Other problems", with its title and description
-    assert ">Other problems<" in html and "Tiny scatter" in html and "Ten points. · 10 items" in html
-    # self-contained: styles and script inline, fonts next to the page
-    assert "<script src" not in html and "<link rel=" not in html and "fonts/NotoSans-Bold.ttf" in html
-    # without the tools, the first three others are shown
-    assert report_html.Pick(["rust", "naive", "greedy", "rust-ts"]).on == {"naive", "greedy"}
-    assert report_html.Pick(["ts", "ggrepel"]).ref == "ts"
+    assert "<table class='matrix'>" in slots["results"] and "best value (problems)" in slots["results"]
+    # the gallery: one card per problem, Label Anything's result on it; folded, every method side by side
+    g = slots["gallery"]
+    assert g.count("<article class='case") == 1 and "id='01-x--c1'" in g and "href='#bench-more'" in g
+    assert "<h4>Tiny scatter</h4><p>Ten points.</p>" in g
+    assert "<b>Compare with the 5 other methods</b>" in g and g.count("<figure class='card") == 6
+    assert g.index("<details class='vs'>") < g.index("<figure class='card la'>") < g.index("<figure class='card'>")
+    assert "<table>" not in "".join(slots.values())                # every table has a class
+    assert '<dialog class="viewer" id="viewer"' in g and "dlg.showModal()" in data["js"]
+    # the tables link to the cards
+    assert "<a href='#01-x--c1'>Tiny scatter</a>" in slots["results"]
+    for anchor in ("id='bench-perf'", "id='bench-gates'", "id='bench-runtime'", "id='bench-parity'",
+                   "id='bench-diff'"):
+        assert anchor in slots["details"]
+    assert "id='bench-better'" in slots["limits"] and "id='bench-measures'" in slots["methods"]
+    # nothing from other servers; the run's files are named for the site to place them
+    html = "".join(slots.values())
+    assert "<script" not in html and "<link" not in html and "http://" not in html.replace("http://www.w3.org", "")
+    assert data["files"] == []                                      # no image was rendered
+
+
+def test_page_lists_the_files_it_shows(tmp_path):
+    from PIL import Image
+
+    cur = rep(entry("rust"), entry("greedy"), solvers=["rust", "greedy"])
+    for r in cur["results"]:
+        r["image"] = f"img/{r['solver']}/01-x/c1.png"
+        (tmp_path / r["image"]).parent.mkdir(parents=True)
+        Image.new("RGB", (40, 30), "white").save(tmp_path / r["image"])
+    cur["results"][1]["image"] = "img/greedy/01-x/gone.png"         # a file the run no longer has
+    data = page.page(tmp_path, cur)
+    assert data["files"] == ["img/rust/01-x/c1.png"]
+    assert 'src="la-bench:img/rust/01-x/c1.png"' in data["slots"]["gallery"]
+    p = page.write_page(tmp_path, cur)
+    assert p == tmp_path / "page.json" and read_json(p)["files"] == data["files"]
+
+
+def test_the_documentation_names_the_slots_the_page_writes():
+    import re
+
+    docs = paths.REPO / "docs"
+    used = {m for f in ("project/benchmark.md", "index.md")
+            for m in re.findall(r"<!-- la:bench ([a-z]+) -->", (docs / f).read_text(encoding="utf-8"))}
+    assert used == set(page.SLOTS)
+    # the site's hook reads the version of page.json that the page writes, and the same names for files and links
+    hook = (docs / "_hooks" / "la_docs.py").read_text(encoding="utf-8")
+    assert f"BENCH_FORMAT = {page.FORMAT}\n" in hook
+    assert f'BENCH_FILE, BENCH_LINK = "{page.FILE}", "{page.PAGE}"' in hook
 
 
 def test_others_better_needs_as_many_usable_labels_and_no_more_violations():
@@ -232,16 +269,16 @@ def test_others_better_needs_as_many_usable_labels_and_no_more_violations():
     rows = report.others_better(cur, "rust")
     assert [(r["metric"], r["solver"], r["value"]) for r in rows] == [("usable_rate", "greedy", 0.85),
                                                                        ("clarity_unclear_rate", "greedy", 0.10)]
-    html = report_html.better_table(cur, report_html.Pick(cur["solvers"]))
+    html = page.better_table(cur, page.Pick(cur["solvers"]))
     assert "<td>20.0%</td><td class='l'>greedy: 10.0%</td>" in html
 
 
 def test_crop_window_shows_the_densest_part_of_a_large_canvas():
     dense = [item(f"a{k}", 1500 + k % 5 * 10, 600 + k // 5 * 10) for k in range(25)]
-    x, y, w, h = report_html.crop_window(problem(dense + [item("b", 100, 100)], width=1800, height=800))
+    x, y, w, h = page.crop_window(problem(dense + [item("b", 100, 100)], width=1800, height=800))
     assert (w, h) == (600, 400) and x <= 1500 and x + w >= 1540 and y <= 600 and y + h >= 640
-    assert report_html.crop_window(problem(dense, width=1000, height=700)) is None    # legible as a whole
-    html = report_html.shot({"img": "a.png", "size": [1800, 800]}, "alt", "cap", crop=[1200, 400, 600, 400],
+    assert page.crop_window(problem(dense, width=1000, height=700)) is None    # legible as a whole
+    html = page.shot({"img": "a.png", "size": [1800, 800]}, "alt", "cap", crop=[1200, 400, 600, 400],
                             canvas=[1800, 800])
     assert 'class="shot crop"' in html and 'data-crop="0.6667,0.5000,0.3333,0.5000"' in html
     assert 'style="width:300.00%;left:-200.00%;top:-100.00%"' in html
@@ -325,11 +362,10 @@ def test_runner_end_to_end(tmp_path, monkeypatch):
     by = {r["solver"]: r for r in res["results"]}
     assert by["rust"]["kind"] == "label-anything" and by["naive"]["kind"] == "baseline"
     assert by["rust"]["deterministic"] and len(by["rust"]["runtime"]["runs"]) == 2
-    assert (out / "index.html").exists() and (out / "plots" / "runtime-engine.svg").exists()
-    html = (out / "index.html").read_text(encoding="utf-8")
-    for anchor in ("id='summary'", "id='perf'", "id='gates'", "id='runtime'", "id='parity'", "id='diff'",
-                   "id='sc-99-tiny'"):
-        assert anchor in html
+    # no report page: what the documentation's Benchmark page shows of the run
+    assert not (out / "index.html").exists() and not (out / "plots").exists()
+    slots = read_json(out / "page.json")["slots"]
+    assert "id='99-tiny--tiny'" in slots["gallery"] and "id='bench-runtime'" in slots["details"]
     # second run: previous diff + gates (perf not measured -> the gate fails, exit 1)
     prev = out / "results.json"
     keep = tmp_path / "prev.json"
@@ -339,10 +375,10 @@ def test_runner_end_to_end(tmp_path, monkeypatch):
     res = read_json(out / "results.json")
     assert code == 1 and res["diff"]["rows"] == [] and res["gate"]["passed"] is False
     assert json.dumps(res["gate"]).count("not measured") == 1
-    # rebuild the report from the stored results (no solver runs)
-    (out / "index.html").unlink()
+    # rebuild the page from the stored results (no solver runs)
+    (out / "page.json").unlink()
     assert report.main([str(out / "results.json"), "--previous", str(keep)]) == 0
-    assert (out / "index.html").exists() and read_json(out / "results.json")["diff"]["rows"] == []
+    assert (out / "page.json").exists() and read_json(out / "results.json")["diff"]["rows"] == []
     assert report.main([str(out / "results.json"), "--gate"]) == 1
 
 

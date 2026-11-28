@@ -122,6 +122,7 @@ codes, but has no CSV input, PNG output or server:
 
 `label-anything bench` runs the [real-world benchmark](../project/benchmark.md)
 (`bench/run.py`) with this binary as the `rust` solver; options: `--suite quick|full`,
-`--baselines`, `--perf`, `--gate`, `--previous results.json`.
+`--baselines`, `--gallery`, `--perf`, `--gate`, `--previous results.json`. The run is shown
+on the Benchmark page of a site built with it.
 
 The scripts on this page are in [`examples/tutorials/cli`](gh:examples/tutorials/cli).
