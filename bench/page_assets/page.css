@@ -1,0 +1,251 @@
+/* The benchmark run on the documentation's Benchmark page (bench/page.py writes the fragments, the docs hook
+   places them). Everything lives in .la-bench inside Material for MkDocs' article: sizes in rem as the theme's,
+   the theme's text and link colours, and own tokens for lines, table colours and states in both colour schemes
+   (selected, not inverted). The selectors start at .md-typeset where the theme styles the same elements. */
+.la-bench {
+  --lb-surface: var(--md-default-bg-color); --lb-ink: var(--md-default-fg-color); --lb-ink2: var(--md-default-fg-color--light);
+  --lb-muted: #898781; --lb-line: #e1e0d9; --lb-head: #f4f4f1; --lb-ring: rgba(11, 11, 11, 0.1);
+  --lb-accent: var(--md-primary-fg-color); --lb-accent-ink: var(--md-typeset-a-color);
+  --lb-bad: #c0352f; --lb-bad-bg: #fbeaea; --lb-good: #006300; --lb-good-bg: #e7f4e7; --lb-warn: #a35200; --lb-warn-bg: #fdf3dc;
+  --lb-hw2: #ea9a93; --lb-hw1: #f4c2be; --lb-h0: #f0efec; --lb-hb1: #b7d3f6; --lb-hb2: #86b6ef;
+  --lb-ghost: #c3c2b7; --lb-dot: #52514e;
+  --lb-mono: var(--md-code-font-family, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
+  /* the image viewer is dark in both schemes */
+  --lb-scrim: #0d1218; --lb-scrim-ink: #e8edf2; --lb-scrim-muted: #9eabb8; --lb-scrim-btn: #1c2631; --lb-scrim-line: #3a4856;
+  display: grid; gap: 0.7rem; margin: 0.8rem 0; min-width: 0;
+}
+[data-md-color-scheme="slate"] .la-bench {
+  --lb-muted: #9a9890; --lb-line: #3b3e4b; --lb-head: #2a2d3a; --lb-ring: rgba(255, 255, 255, 0.12);
+  --lb-bad: #ee7b7b; --lb-bad-bg: #3a1f1f; --lb-good: #3cc13c; --lb-good-bg: #17301a; --lb-warn: #ffab5c; --lb-warn-bg: #352d18;
+  --lb-hw2: #b13e41; --lb-hw1: #892b2e; --lb-h0: #383b48; --lb-hb1: #184f95; --lb-hb2: #256abf;
+  --lb-ghost: #5d6070; --lb-dot: #c3c2b7;
+}
+.la-bench *, .la-bench *::before, .la-bench *::after { box-sizing: border-box; }
+.la-bench [hidden] { display: none !important; }
+.md-typeset .la-bench p { margin: 0; }
+.md-typeset .la-bench .lede { color: var(--lb-ink2); max-width: 46rem; }
+.md-typeset .la-bench .cap { font-size: 0.68rem; color: var(--lb-ink2); max-width: 46rem; }
+.md-typeset .la-bench .run { color: var(--lb-ink2); }
+.la-bench .src { font-family: var(--lb-mono); font-size: 0.56rem; color: var(--lb-muted); letter-spacing: 0.02em; overflow-wrap: anywhere; }
+.la-bench .em { cursor: help; border-bottom: 1px dotted var(--lb-muted); }
+.la-bench .err { color: var(--lb-bad); }
+.la-bench span.bad, .la-bench b.bad { color: var(--lb-bad); }
+.la-bench span.good, .la-bench b.good { color: var(--lb-good); }
+.la-bench .small { font-size: 0.64rem; }
+.la-bench .note { color: var(--lb-ink2); }
+.la-bench .lnk { font: inherit; font-size: 0.66rem; background: none; border: 0; padding: 0.15rem 0.1rem; color: var(--lb-accent-ink);
+  cursor: pointer; text-decoration: underline; }
+.la-bench .lnk:focus-visible, .la-bench .tab:focus-visible { outline: 2px solid var(--lb-accent); outline-offset: 2px; }
+
+/* headline numbers: the value is the chart */
+.la-bench .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.6rem; }
+.la-bench .tile { display: grid; gap: 0.1rem; align-content: start; padding: 0.6rem 0.7rem 0.65rem; border: 1px solid var(--lb-line);
+  border-radius: 0.3rem; background: var(--lb-surface); min-width: 0; }
+.la-bench .tile .label { font-size: 0.66rem; color: var(--lb-ink2); }
+.la-bench .tile .value { font-size: 1.7rem; line-height: 1.15; font-weight: 600; color: var(--lb-ink); letter-spacing: -0.01em; }
+.la-bench .tile .sub { font-size: 0.62rem; line-height: 1.4; color: var(--lb-ink2); }
+
+/* where each method stands: one strip per measure, better to the right */
+.la-bench .scroll { overflow-x: auto; max-width: 100%; }
+.md-typeset .la-bench table { display: table; border-collapse: collapse; border: 0; border-radius: 0; box-shadow: none;
+  background: var(--lb-surface); font-variant-numeric: tabular-nums; font-size: 0.64rem; line-height: 1.45; margin: 0;
+  max-width: none; overflow: visible; }
+.md-typeset .la-bench td, .md-typeset .la-bench th { border: 1px solid var(--lb-line); padding: 0.15rem 0.35rem; text-align: right;
+  white-space: nowrap; min-width: 0; vertical-align: baseline; }
+.md-typeset .la-bench th { background: var(--lb-head); font-weight: 400; color: var(--lb-ink2); }
+.la-bench th[title], .la-bench td[title] { cursor: help; }
+.md-typeset .la-bench td.l, .md-typeset .la-bench th.l { text-align: left; }
+.md-typeset .la-bench td.wrap { white-space: normal; min-width: 14rem; max-width: 26rem; }
+.la-bench tr.la td.solver { font-weight: 700; color: var(--lb-accent-ink); }
+.la-bench tr.na td, .la-bench td.na { color: var(--lb-muted); font-style: italic; }
+.la-bench td.bad { color: var(--lb-bad); background: var(--lb-bad-bg); font-weight: 700; }
+.la-bench td.good { color: var(--lb-good); background: var(--lb-good-bg); }
+.la-bench td.warn { background: var(--lb-warn-bg); }
+.la-bench .x { display: none; }
+html.la-allm .la-bench .x, html:not(.la-js) .la-bench .x { display: table-cell; }
+.la-bench .hw2 { background: var(--lb-hw2); } .la-bench .hw1 { background: var(--lb-hw1); } .la-bench .h0 { background: var(--lb-h0); }
+.la-bench .hb1 { background: var(--lb-hb1); } .la-bench .hb2 { background: var(--lb-hb2); }
+.md-typeset .la-bench td.hw2, .md-typeset .la-bench td.hw1, .md-typeset .la-bench td.h0, .md-typeset .la-bench td.hb1,
+.md-typeset .la-bench td.hb2 { border: 2px solid var(--lb-surface); color: var(--md-default-fg-color); }
+.la-bench td.best { font-weight: 700; }
+.la-bench table.matrix th.la { color: var(--lb-accent-ink); font-weight: 700; }
+.md-typeset .la-bench table.matrix tr.grp th, .md-typeset .la-bench table.matrix tr.grp td { background: var(--lb-surface);
+  color: var(--lb-ink); text-align: left; padding-top: 0.4rem; border-left-color: transparent; border-right-color: transparent; }
+.md-typeset .la-bench table.matrix tr.sum th, .md-typeset .la-bench table.matrix tr.sum td { border-top: 2px solid var(--lb-ink2); }
+.md-typeset .la-bench table.stand { font-size: 0.68rem; }
+.md-typeset .la-bench table.stand td, .md-typeset .la-bench table.stand th { border: 0; border-bottom: 1px solid var(--lb-line);
+  padding: 0.3rem 0.3rem; vertical-align: middle; }
+.md-typeset .la-bench table.stand th { background: none; text-align: left; vertical-align: bottom; font-size: 0.64rem; line-height: 1.3;
+  color: var(--lb-ink); }
+.la-bench table.stand th .dir { display: block; color: var(--lb-muted); font-size: 0.58rem; }
+.md-typeset .la-bench table.stand td.v { text-align: left; }
+.la-bench table.stand td.v span { display: inline-block; min-width: 3.4em; text-align: right; margin-right: 0.25rem; }
+.md-typeset .la-bench table.stand td.solver { text-align: left; }
+.la-bench table.stand td.solver small { display: block; color: var(--lb-muted); font-size: 0.58rem; font-weight: 400; }
+.md-typeset .la-bench table.stand tr.axis td { border-bottom: 0; padding-top: 0; padding-bottom: 0; color: var(--lb-muted); font-size: 0.54rem; }
+.la-bench table.stand tr.axis .pad { display: inline-block; min-width: 3.4em; margin-right: 0.25rem; }
+.la-bench table.stand tr.axis .ends { display: inline-flex; width: 76px; justify-content: space-between; padding: 0 2px; }
+.la-bench .strip { vertical-align: middle; overflow: visible; }
+.la-bench .strip .track { stroke: var(--lb-line); stroke-width: 2; }
+.la-bench .strip .ghost { fill: var(--lb-ghost); }
+.la-bench .strip .me { fill: var(--lb-dot); stroke: var(--lb-surface); stroke-width: 1.5; }
+.la-bench tr.la .strip .me { fill: var(--lb-accent); }
+
+/* legends */
+.la-bench .key { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; font-size: 0.62rem; color: var(--lb-ink2); }
+.la-bench .key span { display: inline-flex; align-items: center; gap: 0.4rem; max-width: 32rem; }
+.la-bench .key span.lead { display: block; }
+.la-bench .key svg { flex: none; }
+.la-bench .key.heat { gap: 0.3rem 0.8rem; }
+.la-bench .key .sw { flex: none; width: 1.1rem; height: 0.7rem; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--lb-ring); }
+
+/* folded blocks; the theme's admonition look of details is taken off */
+.md-typeset .la-bench details { display: block; margin: 0; padding: 0; border: 1px solid var(--lb-line); border-radius: 0.3rem;
+  background: var(--lb-surface); box-shadow: none; font-size: inherit; color: inherit; overflow: visible; }
+.md-typeset .la-bench details > :last-child { margin-bottom: 0; }
+.md-typeset .la-bench summary { display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; align-items: baseline; margin: 0; min-height: 0;
+  padding: 0.45rem 0.7rem 0.45rem 1.6rem; border: 0; border-radius: 0; background: none; font-weight: 400; cursor: pointer;
+  position: relative; list-style: none; }
+.md-typeset .la-bench summary::-webkit-details-marker { display: none; }
+.md-typeset .la-bench summary::before { content: "▸"; position: absolute; left: 0.65rem; top: 0.45rem; width: auto; height: auto;
+  background: none; -webkit-mask-image: none; mask-image: none; color: var(--lb-muted); }
+.md-typeset .la-bench details[open] > summary::before { content: "▾"; }
+.md-typeset .la-bench summary::after { content: none; }
+.md-typeset .la-bench summary:focus-visible { outline: 2px solid var(--lb-accent); outline-offset: 2px; }
+.la-bench summary b { font-weight: 700; color: var(--lb-ink); flex: none; }
+.la-bench summary span { color: var(--lb-ink2); font-size: 0.68rem; }
+.la-bench details.q summary span { flex: 1 1 100%; max-width: 46rem; }
+.la-bench details > .in { padding: 0.1rem 0.7rem 0.7rem; display: grid; gap: 0.6rem; min-width: 0; }
+.md-typeset .la-bench details.set { border: 0; background: none; font-size: 0.64rem; color: var(--lb-ink2); }
+.md-typeset .la-bench details.set > summary { padding: 0 0 0 0.9rem; width: fit-content; }
+.md-typeset .la-bench details.set > summary::before { left: 0; top: 0; }
+.md-typeset .la-bench details.set pre { margin: 0.3rem 0 0; padding: 0.5rem 0.6rem; background: var(--lb-head); border-radius: 3px;
+  overflow-x: auto; font-family: var(--lb-mono); font-size: 0.56rem; line-height: 1.45; color: var(--lb-ink); max-height: 22em; }
+
+/* the gallery: groups of cards */
+.la-bench nav.groups { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.md-typeset .la-bench nav.groups a { display: inline-flex; gap: 0.35rem; align-items: baseline; padding: 0.15rem 0.55rem;
+  border: 1px solid var(--lb-line); border-radius: 999px; color: var(--lb-ink); font-size: 0.66rem; text-decoration: none; }
+.md-typeset .la-bench nav.groups a:hover { border-color: var(--lb-accent); color: var(--lb-accent-ink); }
+.la-bench nav.groups a span { color: var(--lb-muted); font-size: 0.58rem; font-variant-numeric: tabular-nums; }
+.md-typeset .la-bench h3.grp { margin: 0.9rem 0 0; font-size: 1rem; font-weight: 400; line-height: 1.3; display: flex; flex-wrap: wrap;
+  gap: 0.1rem 0.6rem; align-items: baseline; letter-spacing: -0.01em; color: var(--lb-ink); }
+.la-bench h3.grp small { font-size: 0.66rem; color: var(--lb-ink2); letter-spacing: 0; }
+.la-bench .cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.9rem; align-items: start; }
+.la-bench .case { display: grid; align-content: start; min-width: 0; background: var(--lb-surface); border: 1px solid var(--lb-line);
+  border-radius: 0.3rem; overflow: hidden; scroll-margin-top: 4.5rem; }
+.la-bench .case.wide, .la-bench .case.open, .la-bench .case:has(> details.vs[open]) { grid-column: 1 / -1; }
+.la-bench .case.limit { border-left: 3px solid var(--lb-bad); }
+.la-bench .case:target { border-color: var(--lb-accent); box-shadow: 0 0 0 1px var(--lb-accent); }
+/* unfolded, the first card of the comparison is the result the card showed */
+.la-bench .case.open > .hero, .la-bench .case:has(> details.vs[open]) > .hero { display: none; }
+.la-bench .about { padding: 0.55rem 0.75rem 0.65rem; display: grid; gap: 0.3rem; min-width: 0; }
+.md-typeset .la-bench .about h4 { margin: 0; font-size: 0.85rem; font-weight: 700; line-height: 1.3; text-wrap: balance; color: var(--lb-ink);
+  letter-spacing: 0; text-transform: none; }
+.md-typeset .la-bench .about p { color: var(--lb-ink2); font-size: 0.7rem; max-width: 44rem; }
+.la-bench .srcrow { display: flex; flex-wrap: wrap; gap: 0.1rem 0.6rem; align-items: baseline; }
+.la-bench .flag { font-size: 0.56rem; padding: 0 0.3rem; border-radius: 2px; border: 1px solid var(--lb-line); color: var(--lb-ink2); }
+.la-bench .flag.bad { border-color: var(--lb-bad); color: var(--lb-bad); }
+.md-typeset .la-bench a.shot { display: block; background: #fff; line-height: 0; cursor: zoom-in; border-bottom: 1px solid var(--lb-line); }
+.md-typeset .la-bench a.shot img { width: 100%; height: auto; display: block; max-width: none; }
+.la-bench a.shot:focus-visible { outline: 3px solid var(--lb-accent); outline-offset: -3px; }
+.md-typeset .la-bench a.shot.crop { position: relative; overflow: hidden; }
+.md-typeset .la-bench a.shot.crop img { position: absolute; height: auto; }
+.la-bench a.shot .badge { position: absolute; left: 0.3rem; bottom: 0.3rem; font-size: 0.54rem; line-height: 1.3; color: #3a3a38;
+  background: rgba(255, 255, 255, 0.88); padding: 1px 0.3rem; border-radius: 2px; pointer-events: none; }
+.md-typeset .la-bench .whole a.shot.crop { aspect-ratio: auto !important; }
+.md-typeset .la-bench .whole a.shot.crop img { position: static; width: 100% !important; }
+.la-bench .whole a.shot .badge { display: none; }
+.la-bench .frames { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--lb-line);
+  border-bottom: 1px solid var(--lb-line); }
+.md-typeset .la-bench .frames a.shot { border-bottom: 0; }
+.md-typeset .la-bench ul.chips { list-style: none; margin: 0.1rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.md-typeset .la-bench ul.chips li { margin: 0; font-family: var(--lb-mono); font-size: 0.56rem; line-height: 1.5; font-variant-numeric: tabular-nums;
+  padding: 0 0.3rem; border: 1px solid var(--lb-line); background: var(--lb-surface); color: var(--lb-ink); border-radius: 2px; }
+.md-typeset .la-bench ul.chips li.bad { border-color: var(--lb-bad); color: var(--lb-bad); }
+.md-typeset .la-bench ul.chips li.ok { border-color: var(--lb-good); color: var(--lb-good); }
+.md-typeset .la-bench ul.chips li.warn { border-color: var(--lb-warn); color: var(--lb-warn); }
+
+/* a card unfolded: the same problem by every method, and their numbers */
+.md-typeset .la-bench details.vs { border: 0; border-top: 1px solid var(--lb-line); border-radius: 0; }
+.md-typeset .la-bench details.vs > summary { padding-top: 0.4rem; padding-bottom: 0.4rem; background: var(--lb-head); }
+.md-typeset .la-bench details.vs > summary:hover b { text-decoration: underline; }
+.la-bench details.vs > summary b { color: var(--lb-accent-ink); font-size: 0.7rem; }
+.la-bench details.vs > summary span { font-size: 0.62rem; }
+.la-bench details.vs > .in { padding-top: 0.6rem; }
+.la-bench .tools { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; align-items: center; justify-content: flex-end; }
+.la-bench .allm { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.66rem; color: var(--lb-ink2); cursor: pointer; }
+.la-bench .allm input { accent-color: var(--lb-accent); margin: 0; }
+html:not(.la-js) .la-bench .tools { display: none; }
+.la-bench .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.7rem; align-items: start; }
+.md-typeset .la-bench figure.card { display: grid; margin: 0; width: auto; max-width: none; text-align: left; border: 1px solid var(--lb-line);
+  border-radius: 0.2rem; background: var(--lb-surface); overflow: hidden; min-width: 0; }
+.md-typeset .la-bench figure.card.la { border-color: var(--lb-accent); box-shadow: inset 0 0 0 1px var(--lb-accent); }
+.md-typeset .la-bench figure.card figcaption.ch { display: flex; justify-content: space-between; align-items: baseline; gap: 0.4rem;
+  margin: 0; max-width: none; padding: 0.25rem 0.5rem; font-size: 0.68rem; font-style: normal; border-bottom: 1px solid var(--lb-line); }
+.md-typeset .la-bench figure.card.la figcaption.ch { color: var(--lb-accent-ink); font-weight: 700; }
+.md-typeset .la-bench figure.card ul.chips { padding: 0.35rem 0.5rem 0.45rem; margin: 0; }
+.md-typeset .la-bench p.naw { padding: 0.6rem 0.5rem; color: var(--lb-ink2); font-size: 0.66rem; }
+.md-typeset .la-bench figure.card .frames { border-bottom: 0; }
+
+/* tabs: one measure of a table at a time */
+.la-bench .tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.la-bench .tab { font: inherit; font-size: 0.64rem; line-height: 1.2; padding: 0.2rem 0.45rem; border-radius: 0.2rem; border: 1px solid var(--lb-line);
+  background: var(--lb-surface); color: var(--lb-ink2); cursor: pointer; }
+.la-bench .tab[aria-selected="true"] { border-color: var(--lb-ink); color: var(--lb-ink); font-weight: 700; }
+.la-bench .cfg { display: grid; gap: 0.5rem; min-width: 0; }
+.md-typeset .la-bench h4.subhead { margin: 0.3rem 0 0; font-size: 0.72rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--lb-ink); }
+
+/* notes on known weaknesses */
+.la-bench .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.7rem; }
+.la-bench .notecard { background: var(--lb-surface); border: 1px solid var(--lb-line); border-left: 3px solid var(--lb-bad);
+  border-radius: 0.3rem; padding: 0.55rem 0.75rem 0.65rem; display: grid; gap: 0.3rem; align-content: start; min-width: 0; }
+.md-typeset .la-bench .notecard h4 { margin: 0; font-size: 0.8rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--lb-ink); }
+.md-typeset .la-bench .notecard p { color: var(--lb-ink2); font-size: 0.7rem; }
+.la-bench .chart svg { max-width: 100%; height: auto; }
+.la-bench .panels { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+/* the home page's strip of cards */
+.la-bench .teaser { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0.7rem; align-items: start; }
+.md-typeset .la-bench .teaser a { display: grid; gap: 0.25rem; color: var(--lb-ink); font-size: 0.68rem; text-decoration: none; }
+.md-typeset .la-bench .teaser img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #fff;
+  border: 1px solid var(--lb-line); border-radius: 0.2rem; }
+.md-typeset .la-bench .teaser a:hover span { color: var(--lb-accent-ink); text-decoration: underline; }
+@media (prefers-reduced-motion: no-preference) {
+  .la-bench a.shot img { transition: filter 0.15s ease; }
+  .la-bench a.shot:hover img { filter: brightness(0.97); }
+}
+
+/* image viewer: the stage takes every touch (pinch, pan, double-tap); the bars float over it */
+html.la-viewing { overflow: hidden; }
+.la-bench dialog.viewer { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0;
+  padding: 0; border: 0; background: var(--lb-scrim); color: var(--lb-scrim-ink); overscroll-behavior: contain; touch-action: none;
+  font-size: 0.75rem; }
+.la-bench dialog.viewer:not([open]) { display: none; }
+.la-bench dialog.viewer::backdrop { background: #0d1218; }
+.la-bench .stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: zoom-in; }
+.la-bench .stage.zoomed { cursor: grab; }
+.la-bench .stage.zoomed.dragging { cursor: grabbing; }
+.md-typeset .la-bench .stage img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; background: #fff;
+  user-select: none; -webkit-user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+.la-bench .vbar { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; pointer-events: none;
+  padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+.la-bench .vbar > * { pointer-events: auto; }
+.la-bench .vbar.top { top: 0; padding-top: max(10px, env(safe-area-inset-top, 0px)); padding-bottom: 18px;
+  background: linear-gradient(var(--lb-scrim) 45%, transparent); }
+.la-bench .vbar.bottom { bottom: 0; justify-content: center; padding-top: 18px; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(transparent, var(--lb-scrim) 55%); }
+.la-bench .vtitle { flex: 1; min-width: 0; display: grid; gap: 2px; pointer-events: none; }
+.md-typeset .la-bench .vcap { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lb-scrim-ink); }
+.md-typeset .la-bench .vhint { font-size: 12px; color: var(--lb-scrim-muted); }
+@media (pointer: coarse) { .la-bench .vhint .fine { display: none; } }
+@media (pointer: fine) { .la-bench .vhint .touch { display: none; } }
+.la-bench .vbtn { flex: none; min-width: 44px; height: 44px; padding: 0 10px; border-radius: 22px; border: 1px solid var(--lb-scrim-line);
+  background: var(--lb-scrim-btn); color: var(--lb-scrim-ink); font: inherit; font-size: 15px; line-height: 1; display: inline-grid;
+  place-items: center; cursor: pointer; }
+.la-bench .vbtn svg { width: 20px; height: 20px; }
+.la-bench .vbtn:disabled { opacity: 0.35; cursor: default; }
+.la-bench .vbtn:focus-visible { outline: 2px solid var(--lb-scrim-ink); outline-offset: 2px; }
+.la-bench .vpct { min-width: 4.5em; text-align: center; font-family: var(--lb-mono); font-size: 12px; color: var(--lb-scrim-muted);
+  font-variant-numeric: tabular-nums; }
+@media print { .la-bench .tools, .la-bench dialog.viewer { display: none; } }

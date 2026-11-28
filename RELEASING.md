@@ -31,8 +31,8 @@ git tag -a vX.Y.Z -m "Label Anything X.Y.Z" && git push origin vX.Y.Z
 ```
 
 The CI run of the tag runs the full benchmark and, with the baselines, the release gates;
-when it succeeds, the Pages workflow publishes the documentation, the playground and the
-benchmark report of the tag.
+when it succeeds, the Pages workflow publishes the documentation of the tag, with that
+benchmark run on its Benchmark page, and the playground.
 
 ## Publishing
 

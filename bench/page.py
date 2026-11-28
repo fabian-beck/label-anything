@@ -1,51 +1,60 @@
-"""The benchmark report page, ``bench-report/index.html``: one interactive page for readers.
+"""The Benchmark page of the documentation (``docs/project/benchmark.md``): what a run contributes to it.
 
-It shows a run (``results.json``) and, once ``python -m bench.gallery`` has added it, the gallery
-(``gallery/gallery.json``: figures of Label Anything with captions, the run's problems drawn as vector images
-by every solver, frames of the stability sequences, notes on known limitations).
+There is no report page of its own. A run (``results.json``) and its gallery (``gallery/gallery.json``, written by
+``python -m bench.gallery``: captions and vector drawings of the run's problems by every method, frames of the
+stability sequences, notes on known limitations) become ``page.json`` in the run directory: HTML fragments for the
+slots the page names (``<!-- la:bench SLOT -->``), the style sheet and script they need, and the list of the run's
+files they show. The documentation's hook (``docs/_hooks/la_docs.py``) fills the slots and publishes those files
+when the site is built with a run directory (``bench-report/``, or ``LA_BENCH_REPORT``); without one the page says
+so.
 
-* **Header**: what was run, and Label Anything's headline numbers next to the range of the baselines.
-* **A bar** that stays at the top: the contents, the methods compared with Label Anything (three by
-  default, the others on demand: ``?vs=a,b`` in the address, remembered in the browser) and whether the tables
-  show every metric or the main ones.
-* **Summary**: where each method stands on six measures (a dot on a strip per measure, further right is
-  better, the others as grey dots), then, folded, the summary table coloured against the median, the image
-  legend and the definitions of the measures.
-* **Chapters by kind of data** (maps, charts, photographs and illustrations, embeddings and networks, priority,
-  scale): the gallery's figures, then every problem of the run with the methods side by side and their
-  numbers (each value coloured against the median of all methods on that problem). Selecting an image opens a
-  viewer that zooms and switches between the methods at the same view.
-* **Temporal stability** (stability sequences), **limitations** (the gallery's notes and the problems where a
-  baseline does better without more violations), and, folded, the **technical details**: performance targets,
-  release gates, runtime versus size, implementation parity, changes since the previous release, the baseline
-  configurations.
+The slots (``SLOTS``):
 
-The texts are concise and academic: declarative sentences, one term per concept (method, baseline, item, mark,
-placed, omitted), no idioms.
+* ``run``: which run the page shows.
+* ``summary``: Label Anything's headline numbers next to the range of the other methods, and where every method
+  stands on six measures (a dot on a strip per measure, further right is better); folded, every aggregated value.
+* ``gallery``: one card per problem of the run, by kind of data, with Label Anything's result, a caption and its
+  numbers. A card unfolds into the comparison: the same problem drawn by every method, side by side, and a table of
+  their measures (each value coloured against the median of all methods on that problem). The stability sequences
+  are cards too, with three frames. Selecting an image opens a viewer that zooms and switches between the methods
+  at the same view.
+* ``results``: per question (validity, completeness, clarity, priority, efficiency, stability) the finding in a
+  sentence, unfolding into the values per problem and method.
+* ``limits``: the problems on which another method does better, the gallery's notes on known weaknesses, and what
+  limits the comparison.
+* ``methods``: the methods compared, their versions and configurations, and the definitions of the measures.
+* ``details``: folded, the performance targets, release gates, implementation parity, changes since the previous
+  release and the runtime against the problem size.
+* ``teaser``: four of the gallery's cards as links, for the home page.
 
-The page loads nothing from other servers (Noto Sans is copied next to it); without JavaScript it shows the
-default labelers and every metric.
+A fragment names a file of the run as ``la-bench:<path relative to the run directory>`` and the Benchmark page as
+``la-bench-page:``; the hook turns both into addresses. The texts are concise: declarative sentences, one term per
+concept (method, item, mark, placed, omitted), no idioms. Nothing is loaded from other servers; without JavaScript
+the page shows everything but the image viewer.
 """
 from __future__ import annotations
 
 import functools
 import math
-import shutil
+import re
 import statistics
 from pathlib import Path
 
 from . import render
 from .common import paths
-from .common.jsonio import read_json
+from .common.jsonio import read_json, write_json
 from .common.model import load_problem
 from .perf import implementation
 from .report import (EPS, HEAT_CLASS, HEAT_TEXT, META, METRICS, SCALING_SCENARIO, SEQ_METRICS, TABLE_COLS, _compact,
                      _mean, _numbers, esc, fmt, heat, heat_attrs, kind, others_better, runtime_panels, runtime_points,
                      runtime_svg, scaling_exponent)
 
-ASSETS = Path(__file__).resolve().parent / "report_assets"
-SITE = "https://fabian-beck.github.io/label-anything/"
-REPO_URL = "https://github.com/fabian-beck/label-anything"
+ASSETS = Path(__file__).resolve().parent / "page_assets"
+FORMAT = 1
+"""The version of ``page.json``; the documentation's hook shows a run only in the version it knows."""
+SLOTS = ("run", "summary", "gallery", "results", "limits", "methods", "details", "teaser")
+FILE, PAGE = "la-bench:", "la-bench-page:"
+"""How a fragment names a file of the run (``la-bench:gallery/img/x.svg``) and the Benchmark page."""
 
 # ---------------------------------------------------------------------------
 # labelers
@@ -74,8 +83,7 @@ LA_APPROACH = ("candidate positions with costs: greedy placement in priority ord
 
 ORDER = ("ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "d3-labeler", "mumtaz2019", "greedy",
          "naive")
-DEFAULT_VS = ("ggrepel", "adjusttext", "textalloc")
-"""Compared with Label Anything by default: the most used of the tools (R and Python); the others on demand."""
+"""The order of the other methods: the most used tools (R, Python, JavaScript) first, the reference rows last."""
 
 
 def name(s: str) -> str:
@@ -93,7 +101,7 @@ def about(s: str) -> str:
 
 
 def reference(solvers: list[str]) -> str | None:
-    """The Label Anything solver every comparison shows: the Rust engine where it ran, else the first
+    """The Label Anything solver every comparison starts with: the Rust engine where it ran, else the first
     implementation."""
     la = [s for s in solvers if implementation(s)]
     # the engine at its defaults; rust-low, rust-high (--levels) are other settings, not implementations
@@ -102,32 +110,17 @@ def reference(solvers: list[str]) -> str | None:
     return next((s for s in la if implementation(s) == "rust"), la[0] if la else None)
 
 
-def selectable(solvers: list[str], ref: str | None) -> list[str]:
-    """The other solvers in the order of the bar: Label Anything's other implementations, the tools, the rest."""
-    others = [s for s in solvers if s != ref]
-    la = [s for s in others if implementation(s)]
-    tools = sorted((s for s in others if s in ORDER), key=ORDER.index)
-    return la + tools + [s for s in others if s not in la and s not in tools]
-
-
-def default_shown(sel: list[str]) -> list[str]:
-    d = [s for s in sel if s in DEFAULT_VS]
-    return d or [s for s in sel if not implementation(s)][:3]
-
-
 class Pick:
-    """Which solvers a page element belongs to: ``attrs(s)`` marks it for the bar (``data-solver``) and hides
-    those not shown by default."""
+    """The methods of a run in the order the page shows them: ``ref`` (Label Anything), its other implementations
+    and settings, the tools in ``ORDER``, the rest."""
 
     def __init__(self, solvers: list[str]):
         self.ref = reference(solvers)
-        self.sel = selectable(solvers, self.ref)
-        self.on = set(default_shown(self.sel))
+        others = [s for s in solvers if s != self.ref]
+        la = [s for s in others if implementation(s)]
+        tools = sorted((s for s in others if s in ORDER), key=ORDER.index)
+        self.sel = la + tools + [s for s in others if s not in la and s not in tools]
         self.order = ([self.ref] if self.ref else []) + self.sel
-
-    def attrs(self, s: str) -> str:
-        hidden = s != self.ref and s in self.sel and s not in self.on
-        return f' data-solver="{esc(s)}"' + (" hidden" if hidden else "")
 
     def rank(self, s: str) -> int:
         return self.order.index(s) if s in self.order else len(self.order)
@@ -151,10 +144,6 @@ def dur(ms: float | None) -> str:
     return f"{ms / 60_000:.1f} min"
 
 
-def _fnum(num: int | None) -> str:
-    return f"<span class='fnum'>Figure {num}.</span> " if num else ""
-
-
 def count(n: int, noun: str) -> str:
     """``n`` and the noun, plural unless ``n`` is 1: "1 problem", "12 problems"."""
     return f"{n:,} {noun}{'' if n == 1 else 's'}"
@@ -172,17 +161,18 @@ def _icon(d: str) -> str:
 
 
 def shot(m: dict, alt: str, caption: str, prefix: str = "", lazy: bool = True, crop: list | None = None,
-         canvas: list | None = None) -> str:
+         canvas: list | None = None, cls: str = "shot") -> str:
     """The image, linked to the image the viewer zooms into. ``m``: ``img``, ``size`` (shown at), ``full`` and
     ``full_size`` (the largest size the viewer zooms to; an SVG is drawn again at every zoom), paths relative to
-    ``prefix``. With ``crop`` ([x, y, w, h] of the ``canvas`` [width, height]) only that detail is shown, at the
-    image's width, and the viewer opens on it."""
+    ``prefix`` in the run directory. With ``crop`` ([x, y, w, h] of the ``canvas`` [width, height]) only that detail
+    is shown, at the image's width, and the viewer opens on it."""
+    prefix = FILE + prefix
     full, fs, size = m.get("full", m["img"]), m.get("full_size") or m.get("size"), m.get("size")
     vec = ' data-vector="1"' if str(full).endswith(".svg") else ""
     dims = f' width="{size[0]}" height="{size[1]}"' if size else ""
     data = f' data-w="{fs[0]}" data-h="{fs[1]}" data-bw="{size[0]}"' if fs and size else ""
     load = ' loading="lazy" decoding="async"' if lazy else ""
-    cls, style, istyle, badge = "shot", "", "", ""
+    style, istyle, badge = "", "", ""
     if crop and canvas and canvas[0] and canvas[1]:
         (x, y, w, h), (cw, ch) = crop, canvas
         cls += " crop"
@@ -279,9 +269,6 @@ def tip(key: str) -> str:
     return f' title="{esc(g[1])}"' if g else ""
 
 
-
-
-
 def heat_key(where: str, detail: bool = False) -> str:
     """The legend of the table colours: each value against the median of ``where``."""
     more = (" (counts, times and memory as ratios; small deviations grey; uncoloured columns unranked)"
@@ -308,7 +295,7 @@ def marks_key() -> str:
         f'<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4 L14 14 M14 4 L4 14" '
         f'stroke="{omit}" stroke-width="2.2"/></svg>item with omitted label',
     ]
-    return ("<div class='key' id='marks'>" + "".join(f"<span>{b}</span>" for b in base)
+    return ("<div class='key marks'>" + "".join(f"<span>{b}</span>" for b in base)
             + "".join(f"<span>{render.violation_icon(k)}{esc(text)}</span>" for k, _c, text in render.VIOLATIONS)
             + "</div>")
 
@@ -348,59 +335,6 @@ def aggregates(report: dict, solver: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# header
-# ---------------------------------------------------------------------------
-def contents_html(toc: list[tuple[str, str, str, int]]) -> str:
-    """The contents: the chapters and their sections, numbered."""
-    parts: list[tuple[tuple, list]] = []
-    for e in toc:
-        if e[3] == 0:
-            parts.append((e, []))
-        elif e[3] == 1 and parts:
-            parts[-1][1].append(e)
-
-    def link(e: tuple) -> str:
-        return f"<a href='#{esc(e[0])}'><span class='num'>{e[1]}</span>{esc(e[2])}</a>"
-    items = "".join(f"<li>{link(c)}" + (f"<ul>{''.join(f'<li>{link(s)}</li>' for s in subs)}</ul>" if subs else "")
-                    + "</li>" for c, subs in parts)
-    return f"<nav class='contents' aria-label='Contents'><p class='h'>Contents</p><ul>{items}</ul></nav>"
-
-
-def header_html(report: dict, gallery: dict | None, abstract: str, toc: list[tuple[str, str, str, int]]) -> str:
-    """The title, the run, the abstract and the contents."""
-    m = report.get("machine") or {}
-    machine = ", ".join(x for x in (m.get("cpu"), f"{m['cores']} cores" if m.get("cores") else "") if x)
-    commit = (gallery or {}).get("meta", {}).get("commit")
-    meta = (f"Suite: <b>{esc(report['suite'])}</b>. Generated {esc(report['generated_at'])}"
-            + (f"; engine commit <code>{esc(commit)}</code>" if commit else "")
-            + (f"; {esc(machine)}" if machine else "") + ".")
-    return (f"<header class='top wrap'><p class='eyebrow'><a href='{SITE}'>Label Anything</a> · benchmark report</p>"
-            "<h1>Comparison of label placement methods</h1>"
-            f"<p class='small note' style='margin:0'>{meta}</p><p class='abstract'><b>Abstract.</b> {abstract}</p>"
-            f"{contents_html(toc)}</header>")
-
-
-
-
-# ---------------------------------------------------------------------------
-# the bar
-# ---------------------------------------------------------------------------
-def bar_html(toc: list[tuple[str, str, str, int]], pick: Pick) -> str:
-    links = "".join(f"<a href='#{esc(i)}'{' class=sub' if lvl else ''}><span class='num'>{num}</span>{esc(t)}</a>"
-                    for i, num, t, lvl in toc if lvl < 2)
-    me = f"<span class='me'>{esc(name(pick.ref))}</span>" if pick.ref else ""
-    vs = "".join(f"<button type='button' class='chip' data-solver='{esc(s)}' data-default='"
-                 f"{'1' if s in pick.on else '0'}' aria-pressed='{'true' if s in pick.on else 'false'}' "
-                 f"title='{esc(about(s))}'>{esc(name(s))}</button>" for s in pick.sel)
-    more = ("<button type='button' class='lnk' id='vs-all'>all</button>"
-            "<button type='button' class='lnk' id='vs-reset'>reset</button>") if pick.sel else ""
-    return (f"<div class='bar'><div class='wrap'><details class='toc'><summary>Contents</summary><nav>{links}</nav>"
-            f"</details><div class='vs' role='group' aria-label='Methods compared'>{me}"
-            f"<span class='lbl'>{'vs' if pick.ref else 'methods'}</span>{vs}{more}</div>"
-            "<label class='allm'><input type='checkbox' id='allm'> all metrics</label></div></div>")
-
-
-# ---------------------------------------------------------------------------
 # summary
 # ---------------------------------------------------------------------------
 STAND = (  # key of ``aggregates``, title, how it aggregates, format, direction (+1: more is better), log scale
@@ -411,7 +345,7 @@ STAND = (  # key of ``aggregates``, title, how it aggregates, format, direction 
     ("labels_close_rate", "Labels too close", "mean", "{:.1%}", -1, False),
     ("time_ms", "Time per problem", "median", None, -1, True),
 )
-STRIP_W, STRIP_A, STRIP_B = 104, 6, 98
+STRIP_W, STRIP_A, STRIP_B = 76, 6, 70
 
 
 def _domain(vals: list[float], f: str | None, log: bool) -> tuple[float, float, callable]:
@@ -487,7 +421,7 @@ def standings_html(stats: dict[str, dict], pick: Pick, n_problems: int) -> str:
             text = dur(v) if f is None else fmt(v, f)
             cells.append(f"<td class='v'><span>{esc(text)}</span>{_strip(field, pos(v))}</td>")
         cls = " class='la'" if s == pick.ref or implementation(s) else ""
-        o.append(f"<tr{cls}{pick.attrs(s)}><td class='solver' title='{esc(about(s))}'>{esc(name(s))}"
+        o.append(f"<tr{cls}><td class='solver' title='{esc(about(s))}'>{esc(name(s))}"
                  f"<small>{esc(note)}</small></td>" + "".join(cells) + "</tr>")
     o.append("</tbody></table></div>")
     return "".join(o)
@@ -527,20 +461,17 @@ def summary_table(report: dict, stats: dict[str, dict], pick: Pick) -> str:
     for s, row, a in zip(solvers, rows, attrs):
         k = kind(s)
         typ = NAMES["rust"] if k == "label-anything" else k
-        o.append(f"<tr class='{'la' if k == 'label-anything' else ''}'{pick.attrs(s)}><td class='l solver' "
+        o.append(f"<tr class='{'la' if k == 'label-anything' else ''}'><td class='l solver' "
                  f"title='{esc(s)}'>{esc(name(s))}</td><td class='l'>{esc(typ)}</td>"
                  + "".join(f"<td{a[c]}>{fmt(row[c], f)}</td>" for c, _h, f, _d, _l in SUMMARY_COLS) + "</tr>")
     o.append("</table></div>")
     return "".join(o)
 
 
-
-
-
 # ---------------------------------------------------------------------------
-# chapters
+# the gallery: one card per problem, unfolding into the comparison
 # ---------------------------------------------------------------------------
-CHAPTERS = (  # id, title, subtitle, lede, scenarios; the gallery's section of the same id gives title and lede
+CHAPTERS = (  # id, title, subtitle, lede, scenarios; the gallery's section of the same id gives the lede
     ("maps", "Maps", "airports and points of interest",
      "Dense, unevenly distributed point sets in which major locations take precedence: the busiest airports "
      "worldwide and in Europe, and points of interest on a city map.", ("05-airports", "06-city-pois")),
@@ -559,20 +490,15 @@ CHAPTERS = (  # id, title, subtitle, lede, scenarios; the gallery's section of t
      "Airports at ten times their real density (jittered copies of real airports) at increasing problem sizes; "
      "runtime as a function of the number of labels.", ("10-stress",)),
 )
+MOTION = ("motion", "Motion", "zooming, panning, moving nodes",
+          "In interactive maps and animated graphs, every frame is labeled anew; labels that move or change sides "
+          "between frames are hard to track. Label Anything solves each frame with the previous result as warm "
+          "start. Each card shows the first, the middle and the last frame.")
 
 
-def fig_html(f: dict, m: dict, prefix: str, num: int | None = None) -> str:
-    """A figure of the gallery, numbered ``num``: the image, its problem, title, caption, numbers and settings."""
-    scenario, _, config = f["key"].partition("/")
-    cls = "fig" + (" wide" if f.get("wide") else "") + (" limit" if f.get("limit") else "")
-    kind_ = "SVG" if m["img"].endswith(".svg") else "image"
-    st = (f"<details class='set'><summary>Problem settings</summary><pre>{esc(m['settings_json'])}</pre>"
-          "</details>") if m.get("settings_json") else ""
-    return (f"<figure class='{cls}' id='{esc(f['key'].replace('/', '--'))}'>"
-            + shot(m, f["title"], f"{f['title']} · {scenario} · {config}", prefix)
-            + f"<figcaption><div class='srcrow'><span class='src'>{esc(scenario)} · {esc(config)}</span>"
-              f"<a href='{esc(prefix + m['img'])}' download>{kind_}</a></div><h4>{_fnum(num)}{esc(f['title'])}</h4>"
-              f"<p>{f['text']}</p>{chips(m.get('chips') or [])}{st}</figcaption></figure>")
+def case_id(scenario: str, config: str) -> str:
+    """The anchor of a problem's card in the gallery."""
+    return f"{scenario}--{config}"
 
 
 def _card_chips(r: dict) -> list[tuple[str, str]]:
@@ -603,7 +529,7 @@ def card_html(r: dict, cell: dict | None, out: Path, pick: Pick, caption: str, c
             f"{note}</figcaption>")
     if "summary" not in r:
         why = r.get("skipped") or r.get("error") or "no result"
-        return (f"<figure class='card{la}'{pick.attrs(s)}>{head}<p class='naw'>"
+        return (f"<figure class='card{la}'>{head}<p class='naw'>"
                 f"{'Not applicable' if 'skipped' in r else 'Failed'}: {esc(why)}</p></figure>")
     if cell and cell.get("img"):
         img = shot(cell, f"{name(s)}: {caption}", f"{name(s)} · {caption}", "gallery/", crop=crop, canvas=canvas)
@@ -613,7 +539,7 @@ def card_html(r: dict, cell: dict | None, out: Path, pick: Pick, caption: str, c
         img = shot(m, f"{name(s)}: {caption}", f"{name(s)} · {caption}", crop=crop, canvas=canvas)
     else:
         img = "<p class='naw'>No image in this run.</p>"
-    return f"<figure class='card{la}'{pick.attrs(s)}>{head}{img}{chips(_card_chips(r))}</figure>"
+    return f"<figure class='card{la}'>{head}{img}{chips(_card_chips(r))}</figure>"
 
 
 CROP = (600.0, 400.0)
@@ -711,7 +637,7 @@ def metrics_table(rows: list[dict], pick: Pick, configs: list[str]) -> str:
         head = f"{cfg}<td class='l solver'>{esc(name(s))}</td><td class='x'>{r.get('n_items') or ''}</td>"
         if "summary" not in r:
             what = f"n/a: {r['skipped']}" if "skipped" in r else str(r.get("error"))
-            o.append(f"<tr class='{'na' if 'skipped' in r else la}'{pick.attrs(s)}>{head}<td colspan='{ncols}' "
+            o.append(f"<tr class='{'na' if 'skipped' in r else la}'>{head}<td colspan='{ncols}' "
                      f"class='l{' err' if 'error' in r else ''}'>{esc(what)}</td></tr>")
             continue
         sm, rt, v, a = r["summary"], r["runtime"], _scenario_values(r), attrs[id(r)]
@@ -722,7 +648,7 @@ def metrics_table(rows: list[dict], pick: Pick, configs: list[str]) -> str:
             return (_x(c) if extra_col else f"<td{c}>") + text + "</td>"
 
         det = "–" if len(rt.get("runs", [])) < 2 else ("yes" if r.get("deterministic") else "<b>NO</b>")
-        o.append(f"<tr class='{la}'{pick.attrs(s)}>{head}"
+        o.append(f"<tr class='{la}'>{head}"
                  + "".join(td(k, fmt(sm.get(k), META[k][1])) for k in KEY_COLS)
                  + td("engine_ms", esc(dur(v["engine_ms"])))
                  + "".join(td(k, fmt(sm.get(k), META[k][1]), True) for k in extra)
@@ -740,47 +666,6 @@ def _x(attrs: str) -> str:
     return f"<td class='x'{attrs}>"
 
 
-def scenario_html(report: dict, sc: str, rows: list[dict], cmps: dict, out: Path, pick: Pick,
-                  num: str = "") -> str:
-    """One scenario of the run: per config the labelers side by side (one config at a time, tabs), then the
-    numbers of all configs."""
-    probs = [p for p in report.get("problems", []) if p.get("scenario") == sc]
-    title = next((p["title"] for p in probs if p.get("title")), sc)
-    order = [p["config"] for p in probs]
-    configs = sorted({r["config"] for r in rows}, key=lambda c: (order.index(c) if c in order else len(order), c))
-    desc = {p["config"]: p for p in probs}
-    panes, tabs, crops = [], [], {}
-    for k, cfg in enumerate(configs):
-        pid = f"cfg-{sc}-{cfg}"
-        rs = sorted((r for r in rows if r["config"] == cfg), key=lambda r: pick.rank(r["solver"]))
-        cmp = cmps.get((sc, cfg)) or {}
-        cells = {c["solver"]: c for c in cmp.get("cells", [])}
-        p = desc.get(cfg) or {}
-        n = p.get("n_items") or next((r.get("n_items") for r in rs if r.get("n_items")), None)
-        text = " · ".join(x for x in (p.get("description"), f"{n:,} items" if n else "") if x)
-        caption = f"{sc} · {cfg}"
-        crop, canvas = problem_crop(next((r["problem"] for r in rs if r.get("problem")), ""))
-        crops[cfg] = crop
-        cards = "".join(card_html(r, cells.get(r["solver"]), out, pick, caption, crop, canvas) for r in rs)
-        lede = f"<p class='desc'>{cmp['text']}</p>" if cmp.get("text") else ""
-        panes.append(f"<div class='cfg' id='{esc(pid)}' role='tabpanel'><p class='desc'><span class='src'>"
-                     f"{esc(cfg)}</span> {esc(text)}</p>{lede}<div class='cards' data-group='{esc(pid)}'>{cards}</div>"
-                     "</div>")
-        tabs.append(f"<button type='button' class='tab' role='tab' aria-controls='{esc(pid)}' "
-                    f"aria-selected='{'true' if k == 0 else 'false'}'>{esc(cfg)}</button>")
-    bar = f"<div class='tabs' role='tablist' aria-label='Problems of {esc(title)}'>{''.join(tabs)}</div>" \
-        if len(configs) > 1 else ""
-    whole = ("<button type='button' class='lnk whole' aria-pressed='false'>show full images</button>"
-             if any(crops.values()) else "")
-    num_ = f"<span class='num'>{num}</span>" if num else ""
-    return (f"<article class='scenario' id='sc-{esc(sc)}'><header><h4>{num_}{esc(title)}</h4>"
-            f"<span class='src'>{esc(sc)}"
-            f"</span>{whole}</header>{bar}{''.join(panes)}{metrics_table(rows, pick, configs)}</article>")
-
-
-
-
-
 # ---------------------------------------------------------------------------
 # temporal stability
 # ---------------------------------------------------------------------------
@@ -793,13 +678,16 @@ def _frame_ms(s: dict) -> float | None:
     return rts[len(rts) // 2] if rts else None
 
 
-def sequence_table(report: dict, pick: Pick) -> str:
-    seqs = sorted(report.get("sequences") or [], key=lambda s: (s["sequence"], pick.rank(s["solver"])))
+def sequence_table(report: dict, pick: Pick, only: str | None = None) -> str:
+    """The stability measures per sequence and method, each value coloured against the median of all methods on
+    that sequence; with ``only``, that sequence's rows."""
+    seqs = sorted((s for s in report.get("sequences") or [] if only in (None, s["sequence"])),
+                  key=lambda s: (s["sequence"], pick.rank(s["solver"])))
     if not seqs:
         return ""
     attrs = _heat_by_group([s for s in seqs if "metrics" in s], "sequence",
                            lambda s: {**s["metrics"], "frame_ms": _frame_ms(s)}, SEQ_HEAT)
-    o = ["<div class='scroll'><table id='sequences'><tr><th class='l'>sequence</th><th class='l'>method</th>"
+    o = ["<div class='scroll'><table class='metrics'><tr><th class='l'>sequence</th><th class='l'>method</th>"
          f"<th>frames</th><th{tip('displacement_mean_px')}>displacement px (mean / median)</th>"
          f"<th{tip('flip_rate')}>flip rate</th><th{tip('nesting_rate')}>nesting rate</th>"
          f"<th{tip('nesting_fraction_mean')}>nesting fraction</th><th>added</th><th>removed</th>"
@@ -812,14 +700,14 @@ def sequence_table(report: dict, pick: Pick) -> str:
         la = "la" if kind(s["solver"]) == "label-anything" else ""
         head = f"<td class='l'>{esc(s['sequence'])}</td><td class='l solver'>{esc(name(s['solver']))}{note}</td>"
         if "skipped" in s:
-            o.append(f"<tr class='na'{pick.attrs(s['solver'])}>{head}<td colspan='8' class='l'>n/a: "
+            o.append(f"<tr class='na'>{head}<td colspan='8' class='l'>n/a: "
                      f"{esc(s['skipped'])}</td></tr>")
             continue
         if "error" in s:
-            o.append(f"<tr{pick.attrs(s['solver'])}>{head}<td colspan='8' class='l err'>{esc(s['error'])}</td></tr>")
+            o.append(f"<tr>{head}<td colspan='8' class='l err'>{esc(s['error'])}</td></tr>")
             continue
         m, a = s["metrics"], attrs[id(s)]
-        o.append(f"<tr class='{la}'{pick.attrs(s['solver'])}>{head}<td>{m['frames']}</td>"
+        o.append(f"<tr class='{la}'>{head}<td>{m['frames']}</td>"
                  f"<td{a['displacement_mean_px']}>{fmt(m['displacement_mean_px'], '{:.2f}')} / "
                  f"{fmt(m['displacement_median_px'], '{:.2f}')}</td>"
                  f"<td{a['flip_rate']}>{fmt(m['flip_rate'], '{:.1%}')}</td>"
@@ -831,77 +719,12 @@ def sequence_table(report: dict, pick: Pick) -> str:
     return "".join(o)
 
 
-def stability_fig(st: dict, prefix: str, num: int | None = None) -> str:
-    n = st.get("n_frames") or len(st["frames"])
-    frames = "".join(shot(f, f"{st.get('kind', 'Sequence')}, frame {f['frame']} of {n}",
-                          f"{st.get('title', st['sequence'])} · frame {f['frame']} of {n}", prefix)
-                     for f in st["frames"])
-    return (f"<figure class='fig wide' id='seq-{esc(st['sequence'])}'><div class='frames' "
-            f"data-group='seq-{esc(st['sequence'])}'>{frames}</div><figcaption><div class='srcrow'><span class='src'>"
-            f"{esc(st['scenario'])} · {esc(st['sequence'])} · frames "
-            + ", ".join(str(f["frame"]) for f in st["frames"]) + f" of {n}</span></div>"
-            f"<h4>{_fnum(num)}{esc(st.get('title', st['sequence']))}</h4><p>{st.get('text', '')}</p>"
-            f"{chips(st.get('chips') or [])}</figcaption></figure>")
-
-
-def frames_by_labeler(report: dict, out: Path, pick: Pick) -> str:
-    """Per sequence, the first, middle and last frame of every solver the run drew."""
-    seqs = [s for s in report.get("sequences") or [] if s.get("images")]
-    if not seqs:
-        return ""
-    o = []
-    for name_ in sorted({s["sequence"] for s in seqs}):
-        cards = []
-        for s in sorted((q for q in seqs if q["sequence"] == name_), key=lambda q: pick.rank(q["solver"])):
-            ims = []
-            for im in s["images"]:
-                size = _image_size(out / im)
-                k = Path(im).stem.removeprefix("frame")
-                cap = f"{name(s['solver'])} · {name_} · frame {int(k) + 1 if k.isdigit() else k}"
-                ims.append(shot({"img": im, "size": size, "full": im, "full_size": size}, cap, cap))
-            la = " la" if implementation(s["solver"]) else ""
-            cards.append(f"<figure class='card{la}'{pick.attrs(s['solver'])}><figcaption class='ch'><span>"
-                         f"{esc(name(s['solver']))}</span></figcaption><div class='frames'>{''.join(ims)}</div>"
-                         "</figure>")
-        o.append(f"<h3 class='subhead'>{esc(name_)} <small>first, middle and last frame</small></h3>"
-                 f"<div class='cards' data-group='frames-{esc(name_)}'>{''.join(cards)}</div>")
-    return ("<details class='more'><summary><b>Frames of all methods</b><span>first, middle and last frame per "
-            "sequence</span></summary><div class='in'>" + "".join(o) + "</div></details>")
-
-
-
-
-
-# ---------------------------------------------------------------------------
-# limitations
-# ---------------------------------------------------------------------------
-def better_table(report: dict, pick: Pick, rows: list[dict] | None = None) -> str:
-    """The problems and measures on which a baseline does better than Label Anything (``others_better``)."""
-    if not pick.ref:
-        return ""
-    rows = others_better(report, pick.ref) if rows is None else rows
-    if not rows:
-        return ""
-    o = ["<div class='scroll'><table><tr><th class='l'>problem</th><th class='l'>measure</th>"
-         f"<th>{esc(name(pick.ref))}</th><th class='l'>baseline</th></tr>"]
-    for r in rows:
-        f = META[r["metric"]][1]
-        measure = GLOSSARY.get(r["metric"], (META[r["metric"]][0],))[0]
-        o.append(f"<tr><td class='l'><a href='#sc-{esc(r['scenario'])}'>{esc(scenario_title(report, r['scenario']))}"
-                 f"</a> <span class='src'>{esc(r['config'])}</span></td><td class='l'{tip(r['metric'])}>{esc(measure)}"
-                 f"</td><td>{fmt(r['ref_value'], f)}</td><td class='l'>{esc(name(r['solver']))}: "
-                 f"{fmt(r['value'], f)}</td></tr>")
-    o.append("</table></div>")
-    return "".join(o)
-
-
-
-
 # ---------------------------------------------------------------------------
 # technical details
 # ---------------------------------------------------------------------------
 def _more(id_: str, title: str, status: str, body: str) -> str:
-    return (f"<details class='more' id='{esc(id_)}'><summary><b>{esc(title)}</b><span>{status}</span></summary>"
+    """A folded block ``bench-<id_>``: its title, a status beside it, the body inside."""
+    return (f"<details class='more' id='bench-{esc(id_)}'><summary><b>{esc(title)}</b><span>{status}</span></summary>"
             f"<div class='in'>{body}</div></details>")
 
 
@@ -956,37 +779,6 @@ def gates_html(gate: dict | None) -> str:
     o.append("</table></div>")
     status = ("<b class='good'>✓ all gates passed</b>" if gate["passed"] else "<b class='bad'>✗ gates failed</b>")
     return _more("gates", "Release gates", status, "".join(o))
-
-
-def runtime_html(report: dict, plots: dict) -> str:
-    if not plots:
-        return _more("runtime", "Runtime versus problem size", "no runtimes to plot", "")
-    o = ["<p class='note'>One dot per problem (median over runs); log–log axes shared by all panels. Lines connect "
-         "the sizes of scenario 10 (stress) when several sizes ran. Label Anything implementations keep their colour "
-         "in all panels; each other panel shows one baseline (grey) with the reference implementation. Tooltips "
-         "identify the problem.</p>"]
-    for which, title in (("engine", "Engine-reported runtime (stats.runtime_ms: the solve or the tool call)"),
-                         ("wall", "Wall-clock time per run (including process start-up and I/O)")):
-        if which not in plots:
-            continue
-        o.append(f"<h3 class='subhead'>{esc(title)}</h3><div class='chart'>{runtime_svg(report, which)}</div>"
-                 f"<p class='small note'>Static file: <a href='{esc(plots[which])}'>{esc(plots[which])}</a></p>")
-    pts_e = runtime_points(report, "engine")
-    pts_w = runtime_points(report, "wall")
-    o.append("<details><summary class='small'>Table view</summary><div class='scroll'><table><tr><th class='l'>"
-             "method</th><th class='l'>problem</th><th>items</th><th>engine ms</th><th>wall ms</th></tr>")
-    for s in report["solvers"]:
-        wall = {(p["scenario"], p["config"]): p["ms"] for p in pts_w.get(s, [])}
-        eng = {(p["scenario"], p["config"]): p["ms"] for p in pts_e.get(s, [])}
-        for r in sorted((r for r in report["results"] if r["solver"] == s and "summary" in r),
-                        key=lambda r: (r.get("n_items") or 0, r["scenario"])):
-            key = (r["scenario"], r["config"])
-            o.append(f"<tr><td class='l'>{esc(s)}</td><td class='l'>{esc(r['scenario'])}/{esc(r['config'])}</td>"
-                     f"<td>{r.get('n_items') or '–'}</td><td>{fmt(eng.get(key), '{:,.1f}')}</td>"
-                     f"<td>{fmt(wall.get(key), '{:,.1f}')}</td></tr>")
-    o.append("</table></div></details>")
-    return _more("runtime", "Runtime versus problem size", "all methods; engine-reported and wall-clock time",
-                 "".join(o))
 
 
 def parity_html(par: dict | None) -> str:
@@ -1088,11 +880,11 @@ def baselines_html(report: dict) -> str:
     present = [s for s in report["solvers"] if s in BASELINE_METHODS]
     if not present:
         return ""
-    o = ["<p class='note'>Each baseline receives the problem's label boxes (measured per spec §5, padding "
+    o = ["<p class='cap'>Each of the other methods receives the problem's label boxes (measured per spec §5, padding "
          "included), canvas pixel coordinates and the items in priority order (as input order; vega-label: "
          "<code>sort</code>). All results are scored by the same evaluator and drawn by the same renderer. "
          "Parameters and emulations: <code>bench/baselines/README.md</code>.</p><div class='scroll'><table><tr>"
-         "<th class='l'>baseline</th><th class='l'>version</th><th class='l'>configuration</th></tr>"]
+         "<th class='l'>method</th><th class='l'>version</th><th class='l'>configuration</th></tr>"]
     vers = report.get("baseline_versions", {})
     for s in present:
         o.append(f"<tr><td class='l'>{esc(s)}</td><td class='l small'>{esc(vers.get(s, ''))}</td>"
@@ -1102,78 +894,12 @@ def baselines_html(report: dict) -> str:
     if skipped:
         o.append("<p class='note'>Not run (toolchain missing): " + "; ".join(
             f"<b>{esc(k)}</b>: {esc(v)}" for k, v in skipped.items()) + "</p>")
-    return _more("baselines", "Configuration of each baseline", f"{count(len(present), 'baseline')}", "".join(o))
+    return _more("baselines", "Configuration of the other methods", f"{count(len(present), 'method')}", "".join(o))
 
 
 # ---------------------------------------------------------------------------
-# the report: numbering, questions, per-problem tables, findings
+# questions, per-problem tables, findings
 # ---------------------------------------------------------------------------
-class Doc:
-    """The numbering of the report: chapters, sections and subsections (1, 1.1, 1.1.1; appendices A, A.1), tables and
-    figures, in the order the page shows them. ``toc`` lists the sections for the contents."""
-
-    def __init__(self):
-        self.toc: list[tuple[str, str, str, int]] = []  # (id, number, title, level)
-        self.at = [0, 0, 0]
-        self.appendix = False
-        self.tables = 0
-        self.figures = 0
-
-    def add(self, id_: str, title: str, level: int) -> str:
-        """Numbers a chapter (level 0), section (1) or subsection (2), lists it and returns its number."""
-        self.at[level] += 1
-        self.at[level + 1:] = [0] * (2 - level)
-        head = chr(ord("A") + self.at[0] - 1) if self.appendix else str(self.at[0])
-        num = ".".join([head] + [str(n) for n in self.at[1:level + 1]])
-        self.toc.append((id_, num, title, level))
-        return num
-
-    def start_appendix(self) -> None:
-        self.appendix, self.at = True, [0, 0, 0]
-
-    def number(self, id_: str) -> str:
-        """The number of the listed section ``id_``, "" if there is none."""
-        return next((num for i, num, _t, _l in self.toc if i == id_), "")
-
-    def chapter(self, id_: str, title: str) -> str:
-        """The opening tag of a chapter and its numbered heading."""
-        num = self.add(id_, title, 0)
-        return f"<section class='chapter wrap' id='{esc(id_)}'><h2><span class='num'>{num}</span>{esc(title)}</h2>"
-
-    def section(self, id_: str, title: str, sub: str = "") -> str:
-        """The numbered heading of a section."""
-        num = self.add(id_, title, 1)
-        small = f" <small>{esc(sub)}</small>" if sub else ""
-        return f"<h3 class='subhead' id='{esc(id_)}'><span class='num'>{num}</span>{esc(title)}{small}</h3>"
-
-    def table(self, text: str) -> str:
-        """The caption of the next table, placed above it; ``text`` is HTML."""
-        self.tables += 1
-        return f"<p class='cap'><b>Table {self.tables}.</b> {text}</p>"
-
-    def figure(self, text: str) -> str:
-        """The caption of the next figure, placed below it; ``text`` is HTML."""
-        self.figures += 1
-        return f"<p class='cap'><b>Figure {self.figures}.</b> {text}</p>"
-
-    def figure_number(self) -> int:
-        """The number of the next figure, for a figure that sets its own caption."""
-        self.figures += 1
-        return self.figures
-
-    def next_figures(self, k: int) -> str:
-        """How the text names the next ``k`` figures: "Figure 4", "Figures 4 and 5", "Figures 4–7"."""
-        a, b = self.figures + 1, self.figures + k
-        return f"Figure {a}" if k == 1 else f"Figures {a} and {b}" if k == 2 else f"Figures {a}–{b}"
-
-
-QUESTIONS = (  # id, aspect, question
-    ("Q1", "Validity", "Do the methods avoid hard violations, such as overlapping labels and crossing leaders?"),
-    ("Q2", "Completeness", "How many items receive a usable label, and are the most important items among them?"),
-    ("Q3", "Clarity", "Is each label unambiguously associated with its item?"),
-    ("Q4", "Efficiency", "How long does labeling take, and how does the runtime grow with the problem size?"),
-    ("Q5", "Stability", "How far do labels move between the frames of an interactive view?"),
-)
 MEASURES = {  # the per-problem tables: key, label, format, direction (+1: higher is better), log scale
     "usable_rate": ("Usable labels", "{:.1%}", +1, False),
     "hard_violations": ("Hard violations", "{:d}", -1, True),
@@ -1185,17 +911,8 @@ MEASURES = {  # the per-problem tables: key, label, format, direction (+1: highe
     "ndcg_at_k": ("NDCG@k", "{:.3f}", +1, False),
     "time_ms": ("Runtime", "{:,.1f}", -1, True),
 }
-MAIN_MEASURES = ("usable_rate", "placed_rate", "hard_violations", "hard_conflicts", "clarity_unclear_rate",
-                 "points_covered_rate", "labels_close_rate", "priority_inversions", "ndcg_at_k", "engine_ms")
 FINDINGS = ("usable_rate", "hard_violations", "clarity_unclear_rate", "points_covered_rate", "labels_close_rate",
             "priority_inversions", "time_ms")
-
-
-def _join(items: list[str]) -> str:
-    """"a", "a and b", "a, b and c"."""
-    if len(items) < 2:
-        return "".join(items)
-    return ", ".join(items[:-1]) + " and " + items[-1]
 
 
 def _pct(v: float | None) -> str:
@@ -1271,23 +988,25 @@ def _best(values: dict[str, float], f: str, d: int, log: bool) -> set[str]:
     return {s for s, m in zip(solvers, marks) if m and m[1]}
 
 
-def matrix(report: dict, pick: Pick, keys: list[str], tid: str) -> str:
+def matrix(report: dict, pick: Pick, keys: list[str], tid: str, titles: dict | None = None) -> str:
     """Per measure of ``keys`` a table with a row per problem, grouped by data type, and a column per method; every
     value is coloured against the median of all methods on that problem, and the last row counts the problems on
-    which a method has the best value. Several measures are tabs."""
+    which a method has the best value. Several measures are tabs. A problem is named as its card in the gallery
+    (``titles``, else by its scenario) and links to it."""
     probs, by, cols = problems_of(report), per_problem(report), pick.order
     panes, tabs = [], []
     for k, key in enumerate(keys):
         label, f, d, lg = MEASURES[key]
         head = "<tr><th class='l'>problem</th>" + "".join(
-            f"<th{' class=la' if implementation(s) else ''}{pick.attrs(s)} title='{esc(about(s))}'>{esc(name(s))}</th>"
+            f"<th{' class=la' if implementation(s) else ''} title='{esc(about(s))}'>{esc(name(s))}</th>"
             for s in cols) + "</tr>"
         best, rows, group = dict.fromkeys(cols, 0), [], None
         for chapter, sc, cfg, title, _p in probs:
+            title = (titles or {}).get((sc, cfg), title)
             if chapter != group:
                 group = chapter
                 rows.append(f"<tr class='grp'><th class='l'>{esc(chapter)}</th>"
-                            + "".join(f"<td{pick.attrs(s)}></td>" for s in cols) + "</tr>")
+                            + "".join("<td></td>" for s in cols) + "</tr>")
             rs = by.get((sc, cfg), {})
             vals = [_value(rs[s], key) if s in rs and "summary" in rs[s] else None for s in cols]
             attrs = heat_attrs([{key: v} for v in vals], [(key, f, d, lg)])
@@ -1296,17 +1015,17 @@ def matrix(report: dict, pick: Pick, keys: list[str], tid: str) -> str:
                 r, at = rs.get(s), a.get(key, "")
                 best[s] += " best" in at
                 if r is None:
-                    cells.append(f"<td{pick.attrs(s)}></td>")
+                    cells.append("<td></td>")
                 elif "summary" not in r:
                     why = r.get("skipped") or r.get("error") or ""
-                    cells.append(f"<td class='na' title='{esc(why)}'{pick.attrs(s)}>"
+                    cells.append(f"<td class='na' title='{esc(why)}'>"
                                  f"{'n/a' if 'skipped' in r else 'error'}</td>")
                 else:
-                    cells.append(f"<td{at}{pick.attrs(s)}>{esc(dur(v) if key == 'time_ms' else fmt(v, f))}</td>")
-            rows.append(f"<tr><td class='l'><a href='#sc-{esc(sc)}'>{esc(title)}</a> <span class='src'>{esc(cfg)}"
-                        "</span></td>" + "".join(cells) + "</tr>")
+                    cells.append(f"<td{at}>{esc(dur(v) if key == 'time_ms' else fmt(v, f))}</td>")
+            rows.append(f"<tr><td class='l'><a href='#{esc(case_id(sc, cfg))}'>{esc(title)}</a> <span class='src'>"
+                        f"{esc(cfg)}</span></td>" + "".join(cells) + "</tr>")
         foot = ("<tr class='sum'><th class='l'>best value (problems)</th>"
-                + "".join(f"<td{pick.attrs(s)}>{best[s]}</td>" for s in cols) + "</tr>")
+                + "".join(f"<td>{best[s]}</td>" for s in cols) + "</tr>")
         pid = f"{tid}-{key}"
         panes.append(f"<div class='cfg' id='{esc(pid)}' role='tabpanel'><div class='scroll'><table class='matrix'>"
                      f"{head}{''.join(rows)}{foot}</table></div></div>")
@@ -1373,13 +1092,14 @@ def answer(fd: dict | None, q: str) -> str:
         s = (f"Label Anything produced no hard violations on {_any(n)}." if hv == 0 else
              f"Label Anything produced {hv:,} hard violations on {me['violating']} of {count(n, 'problem')}.")
         if nb:
-            s += (f" {fd['violating']} of the {count(nb, 'baseline')} produced hard violations on at least one "
-                  "problem." if fd["violating"] else f" None of the {count(nb, 'baseline')} produced hard violations.")
+            s += (f" {fd['violating']} of the {count(nb, 'other method')} produced hard violations on at least one "
+                  "problem." if fd["violating"] else f" None of the {count(nb, 'other method')} produced hard "
+                                                     "violations.")
         return s
     if q == "Q2":
         w, n = wins["usable_rate"]
         s = (f"On average, {_pct(me['usable_rate'])} of the items received a usable label from Label Anything "
-             f"(baselines: {_between(rg['usable_rate'], _pct)}, each over the problems it ran).")
+             f"(other methods: {_between(rg['usable_rate'], _pct)}, each over the problems it ran).")
         best = _on(w, n, "It had the highest share of usable labels",
                    "It did not have the highest share of usable labels")
         return s + (f" {best}." if n else "")
@@ -1388,24 +1108,24 @@ def answer(fd: dict | None, q: str) -> str:
         if inv is None:
             return ""
         what = "no priority inversions" if inv == 0 else f"{inv:,} priority inversions"
-        return (f"It produced {what} (baselines: "
+        return (f"It produced {what} (other methods: "
                 f"{_between(rg['priority_inversions'], lambda v: f'{v:,}')} in total).")
     if q == "Q3":
         w, n = wins["clarity_unclear_rate"]
         s = (f"On average, {_pct(me['clarity_unclear_rate'])} of the labels placed by Label Anything were unclear "
-             f"(baselines: {_between(rg['clarity_unclear_rate'], _pct)})")
+             f"(other methods: {_between(rg['clarity_unclear_rate'], _pct)})")
         best = _on(w, n, "its share of unclear labels was the lowest", "its share of unclear labels was not the lowest")
         s += f"; {best}." if n else "."
         if me.get("points_covered_rate") is not None and me.get("labels_close_rate") is not None:
-            s += (f" Its labels covered {_pct(me['points_covered_rate'])} of the data points (baselines: "
+            s += (f" Its labels covered {_pct(me['points_covered_rate'])} of the data points (other methods: "
                   f"{_between(rg['points_covered_rate'], _pct)}), and {_pct(me['labels_close_rate'])} of them were "
-                  f"too close to another label (baselines: {_between(rg['labels_close_rate'], _pct)}).")
+                  f"too close to another label (other methods: {_between(rg['labels_close_rate'], _pct)}).")
         return s
     if q == "Q4":
         if me.get("time_ms") is None:
             return ""
         w, n = wins["time_ms"]
-        s = (f"The median runtime of Label Anything per problem was {dur(me['time_ms'])} (baselines: "
+        s = (f"The median runtime of Label Anything per problem was {dur(me['time_ms'])} (other methods: "
              f"{_between(rg['time_ms'], dur)})")
         best = _on(w, n, "it was the fastest method", "it was not the fastest method")
         s += f"; {best}." if n else "."
@@ -1420,72 +1140,18 @@ def answer(fd: dict | None, q: str) -> str:
         d, fl = sq["me"].get("displacement_mean_px"), sq["me"].get("flip_rate")
         parts = []
         if d is not None:
-            parts.append(f"labels placed by Label Anything moved {d:.1f} px per frame on average (baselines: "
+            parts.append(f"labels placed by Label Anything moved {d:.1f} px per frame on average (other methods: "
                          f"{_between(sq['displacement_mean_px'], lambda v: f'{v:.1f} px')})")
         if fl is not None:
-            parts.append(f"{_pct(fl)} of them changed sides between consecutive frames (baselines: "
+            parts.append(f"{_pct(fl)} of them changed sides between consecutive frames (other methods: "
                          f"{_between(sq['flip_rate'], _pct)})")
         return (f"Across {count(sq['n'], 'sequence')}, " + ", and ".join(parts) + ".") if parts else ""
     return ""
 
 
-def abstract_text(report: dict, fd: dict | None, doc: Doc, n_better: int) -> str:
-    """The abstract: what was compared, the main findings, and where the limitations are discussed."""
-    probs = {(r["scenario"], r["config"]) for r in report["results"]}
-    scen = {sc for sc, _ in probs}
-    nb = len([s for s in report["solvers"] if not implementation(s)])
-    where = count(len(probs), "problem") + (f" from {len(scen)} scenarios" if len(scen) != len(probs) else "")
-    s = (f"This report compares Label Anything with {count(nb, 'baseline method')} on {where} built from open data: "
-         "maps, charts, photographs, embeddings and networks. All methods receive identical inputs, and one evaluator "
-         "scores all results.")
-    if fd:
-        me, rg = fd["me"], fd["range"]
-        hv = me["hard_violations"] or 0
-        s += " Label Anything produced " + ("no hard violations" if hv == 0 else f"{hv:,} hard violations")
-        s += (f"; {fd['violating']} of the {count(len(fd['base']), 'baseline')} produced hard violations on at least "
-              "one problem." if fd["base"] else ".")
-        s += (f" On average, {_pct(me['usable_rate'])} of the items received a usable label (baselines: "
-              f"{_between(rg['usable_rate'], _pct)}, each over the problems it ran), and "
-              f"{_pct(me['clarity_unclear_rate'])} of the placed labels were unclear (baselines: "
-              f"{_between(rg['clarity_unclear_rate'], _pct)}).")
-        if me.get("time_ms") is not None:
-            s += (f" The median runtime per problem was {dur(me['time_ms'])} (baselines: "
-                  f"{_between(rg['time_ms'], dur)}).")
-    lim = doc.number("limitations")
-    if lim:
-        which = ("the one problem–measure combination in which a baseline performs better" if n_better == 1 else
-                 f"the {n_better} problem–measure combinations in which a baseline performs better")
-        s += (f" Section {lim} lists {which}, together with known weaknesses and the limitations of the benchmark."
-              if n_better else f" Section {lim} discusses known weaknesses and the limitations of the benchmark.")
-    return s
-
-
 # ---------------------------------------------------------------------------
-# the chapters
+# methods, measures and what limits the comparison
 # ---------------------------------------------------------------------------
-def _cases(gallery: dict | None) -> list[dict]:
-    """The gallery's sections that the case studies show (priority and the limitations have their own places)."""
-    figs = (gallery or {}).get("figures", {})
-    return [s for s in (gallery or {}).get("sections", []) if s["id"] not in ("priority", "weak")
-            and any(f["key"] in figs for f in s.get("figures", []))]
-
-
-def introduction(doc: Doc, report: dict, gallery: dict | None) -> str:
-    qs = [q for q in QUESTIONS if q[0] != "Q5" or report.get("sequences")]
-    items = "".join(f"<li><b>{q} {esc(a)}.</b> {esc(t)}</li>" for q, a, t in qs)
-    cases = " presents case studies of Label Anything," if _cases(gallery) else ""
-    return (doc.chapter("introduction", "Introduction")
-            + "<div class='prose'><p>Label placement positions text labels next to graphical items such that the "
-              "labels are legible, free of overlaps and unambiguously associated with their items. Label Anything is "
-              "a label placement engine for maps, charts, photographs and diagrams. This report compares it with "
-              f"established label placement methods on problems built from open data and addresses "
-              f"{count(len(qs), 'question')}:</p>"
-            + f"<ul class='qs'>{items}</ul><p>The report first describes the benchmark design. It then reports the "
-              f"results per question and per problem,{cases} discusses the limitations and summarizes the findings. "
-              "The appendices document release engineering, runtime measurements and the reproduction of the "
-              "results.</p></div></section>")
-
-
 def methods_table(report: dict, gallery: dict | None, pick: Pick) -> str:
     vers = report.get("baseline_versions") or {}
     commit = (gallery or {}).get("meta", {}).get("commit")
@@ -1506,21 +1172,6 @@ def methods_table(report: dict, gallery: dict | None, pick: Pick) -> str:
             "<th class='l'>approach</th><th class='l'>version</th></tr>" + "".join(rows) + "</table></div>")
 
 
-def problems_table(report: dict) -> str:
-    items = {(r["scenario"], r["config"]): r["n_items"] for r in report["results"] if r.get("n_items")}
-    rows, group = [], None
-    for chapter, sc, cfg, title, p in problems_of(report):
-        if chapter != group:
-            group = chapter
-            rows.append(f"<tr class='grp'><th class='l' colspan='3'>{esc(chapter)}</th></tr>")
-        n = p.get("n_items") or items.get((sc, cfg))
-        rows.append(f"<tr><td class='l'><a href='#sc-{esc(sc)}'>{esc(title)}</a> <span class='src'>{esc(cfg)}"
-                    f"</span></td><td>{f'{n:,}' if n else '–'}</td><td class='l wrap'>"
-                    f"{esc(p.get('description') or '')}</td></tr>")
-    return ("<div class='scroll'><table class='matrix'><tr><th class='l'>problem</th><th>items</th>"
-            "<th class='l'>description</th></tr>" + "".join(rows) + "</table></div>")
-
-
 def measures_table(keys) -> str:
     def better(k: str) -> str:
         d = META[k][2] if k in META else -1
@@ -1529,189 +1180,6 @@ def measures_table(keys) -> str:
                    f"<td class='l'>{better(k)}</td></tr>" for k in keys if k in GLOSSARY)
     return ("<div class='scroll'><table><tr><th class='l'>measure</th><th class='l'>definition</th>"
             "<th class='l'>better</th></tr>" + rows + "</table></div>")
-
-
-def design(doc: Doc, report: dict, gallery: dict | None, pick: Pick) -> str:
-    probs = problems_of(report)
-    scen = {sc for _c, sc, *_r in probs}
-    o = [doc.chapter("design", "Benchmark design")]
-    # methods
-    nb = len([s for s in pick.sel if not implementation(s)])
-    ni = len([s for s in pick.sel if implementation(s)])
-    shown = [name(s) for s in pick.sel if s in pick.on]
-    why = (", the most widely used tools for R and Python" if pick.on == set(DEFAULT_VS) & set(pick.sel) else "")
-    text = (f"Table {doc.tables + 1} lists the compared methods: Label Anything and {count(nb, 'baseline method')}"
-            + (f", and {count(ni, 'further implementation')} of Label Anything" if ni else "") + ".")
-    if shown:
-        text += (f" By default, the tables and figures show Label Anything together with {_join(shown)}{why}; the bar "
-                 "at the top adds or removes methods.")
-    o += [doc.section("methods", "Methods"), f"<div class='prose'><p>{esc(text)}</p></div>",
-          doc.table("Compared methods."), methods_table(report, gallery, pick), baselines_html(report)]
-    # problems
-    synth = (" The problems of the stress scenario consist of jittered copies of real airports."
-             if "10-stress" in scen else "")
-    text = (f"The {report.get('suite', '')} suite comprises {count(len(probs), 'problem')} from "
-            f"{count(len(scen), 'scenario')}, built from open data (Table {doc.tables + 1}). Each problem specifies "
-            "the canvas, the items with their label texts and marks, the obstacles, such as axes, legends and raster "
-            f"images, and the placement options.{synth}")
-    o += [doc.section("problems", "Problems"), f"<div class='prose'><p>{esc(text)}</p></div>",
-          doc.table("Problems of the run, grouped by data type."), problems_table(report)]
-    # measures
-    o += [doc.section("measures", "Measures"),
-          f"<div class='prose'><p>Table {doc.tables + 1} defines the main measures. All measures are computed from "
-          "the drawn results, and the engine's default thresholds apply to every method; "
-          f"<a href='{REPO_URL}/blob/main/bench/README.md#evaluator-metrics'>bench/README.md</a> gives the full "
-          "definitions.</p></div>",
-          doc.table("Main measures."), measures_table(MAIN_MEASURES),
-          "<details class='more'><summary><b>Further measures</b><span>leaders, positions, coverage, memory, "
-          "stability</span></summary><div class='in'>"
-          + measures_table([k for k in GLOSSARY if k not in MAIN_MEASURES]) + "</div></details>"]
-    # procedure
-    m = report.get("machine") or {}
-    machine = ", ".join(x for x in (m.get("cpu"), f"{m['cores']} cores" if m.get("cores") else "", m.get("platform"))
-                        if x)
-    runs = report.get("runs") or 1
-    o += [doc.section("procedure", "Procedure"),
-          "<div class='prose'><p>Every method receives the same input per problem: the label boxes (measured as "
-          "specified in spec §5, padding included), the item marks, the obstacles and the priority order, which is "
-          "passed as input order where a method has no priority parameter. Features that a baseline does not support "
-          "are emulated where possible and otherwise omitted; the tables mark affected results with ≈ and name the "
-          "emulation in a tooltip.</p><p>One evaluator (<code>bench/eval</code>) scores every result with exact "
-          "geometry. One renderer (<code>bench/render.py</code>) draws every result and marks the violations that "
-          f"the measures count (Figure {doc.figures + 1}). Each problem was solved "
-          f"{'once' if runs == 1 else f'{runs} times'} per method; runtimes are the medians of the times that the "
-          "methods report, and wall-clock times additionally include process start-up and input/output."
-          + (f" Machine: {esc(machine)}." if machine else "") + "</p><p>Tables colour each value by its deviation "
-          "from the median of all methods on the same problem: blue is better, red is worse, grey is close to the "
-          "median, and the best value is bold.</p></div>",
-          marks_key(), doc.figure("Markers in the result images: label boxes, marks and leaders as each method placed "
-                                  "them, and the violations that the measures count."),
-          "</section>"]
-    return "".join(o)
-
-
-def results(doc: Doc, report: dict, gallery: dict | None, stats: dict, pick: Pick, fd: dict | None,
-            out: Path) -> str:
-    n = len({(r["scenario"], r["config"]) for r in report["results"]})
-    gsec = {s["id"]: s for s in (gallery or {}).get("sections", [])}
-    gfigs = (gallery or {}).get("figures", {})
-    key = heat_key("all methods on the same problem")
-    o = [doc.chapter("results", "Results"),
-         "<div class='prose'><p>This chapter answers the questions with the aggregated results of every method and "
-         "with the values per problem. Aggregated values are means or sums over the problems that each method ran; "
-         "a method that could not run a problem is compared on fewer problems. In the per-problem tables, rows are "
-         "problems, grouped by data type, and columns are methods; the bar at the top selects the methods shown, and "
-         "the last row counts the problems on which a method has the best value.</p></div>"]
-    # overview
-    o += [doc.section("summary", "Overview"),
-          f"<div class='prose'><p>Figure {doc.figures + 1} places every method on six measures, aggregated over the "
-          f"problems that the method ran; on every scale, right is better. Table {doc.tables + 1} lists all aggregated "
-          "values.</p></div>",
-          standings_html(stats, pick, n),
-          doc.figure("Aggregated results per method. In each strip, the dark dot marks the method of the row and the "
-                     "grey dots mark the other methods. The column headings show the definitions as tooltips."),
-          f"<details class='more'><summary><b>Table {doc.tables + 1}</b><span>all aggregated values</span></summary>"
-          "<div class='in'>"
-          + doc.table("Aggregated values per method: means of the rates, sums of the counts and runtimes, the largest "
-                      "peak memory, and the exponent k of the runtime's growth with the number of items.")
-          + heat_key("the column", detail=True) + summary_table(report, stats, pick) + "</div></details>"]
-    # validity and completeness
-    o += [doc.section("validity", "Validity and completeness", "Q1, Q2"),
-          f"<div class='prose'><p>{answer(fd, 'Q1')} {answer(fd, 'Q2')} Table {doc.tables + 1} lists the values per "
-          "problem.</p></div>",
-          doc.table("Usable labels, hard violations and placed labels per problem and method; the tabs select the "
-                    "measure."), key,
-          matrix(report, pick, ["usable_rate", "hard_violations", "placed_rate"], "mx-valid")]
-    # clarity
-    o += [doc.section("clarity", "Clarity", "Q3"),
-          f"<div class='prose'><p>{answer(fd, 'Q3')} Table {doc.tables + 1} lists the values per problem.</p></div>",
-          doc.table("Unclear labels, data points covered and labels too close per problem and method; the tabs "
-                    "select the measure."), key,
-          matrix(report, pick, ["clarity_unclear_rate", "points_covered_rate", "labels_close_rate"], "mx-clear")]
-    # priority
-    sec = gsec.get("priority") or {}
-    pf = [f for f in sec.get("figures", []) if f["key"] in gfigs]
-    text = (f"{answer(fd, 'QP')} Table {doc.tables + 1} lists the priority inversions and the normalized discounted "
-            "cumulative gain per problem.")
-    o += [doc.section("priorities", "Priority", "Q2"), f"<div class='prose'><p>{text}</p></div>",
-          doc.table("Priority inversions and NDCG@k per problem and method; the tabs select the measure."), key,
-          matrix(report, pick, ["priority_inversions", "ndcg_at_k"], "mx-prio")]
-    if pf:
-        verb = "shows" if len(pf) == 1 else "show"
-        o += [f"<div class='prose'><p>{doc.next_figures(len(pf))} {verb} the omission modes of Label Anything. "
-              f"{sec.get('lede') or ''}</p></div>",
-              "<div class='figs' data-group='figs-priority'>"
-              + "".join(fig_html(f, gfigs[f["key"]], "gallery/", doc.figure_number()) for f in pf) + "</div>"]
-    # efficiency
-    panels = runtime_panels_html(report, pick)
-    text = f"{answer(fd, 'Q4')} Table {doc.tables + 1} lists the runtime per problem"
-    o += [doc.section("efficiency", "Efficiency", "Q4"),
-          f"<div class='prose'><p>{text}" + (f"; Figure {doc.figures + 1} shows how the runtime grows with the "
-                                             "number of items." if panels else ".") + "</p></div>",
-          doc.table("Runtime per problem and method, as reported by the method (median over the runs)."), key,
-          matrix(report, pick, ["time_ms"], "mx-time")]
-    if panels:
-        o += [panels, doc.figure("Runtime against the number of items, one panel per method, on shared log–log axes; "
-                                 "lines connect the sizes of the stress scenario. Appendix B lists the engine-reported "
-                                 "and wall-clock times.")]
-    # stability
-    if report.get("sequences"):
-        sf = (gallery or {}).get("stability", [])
-        text = ("In interactive maps and animated graphs, every frame is labeled anew; labels that move or change "
-                "sides between frames are hard to track. Label Anything solves each frame with the previous result as "
-                f"warm start. {answer(fd, 'Q5')} Table {doc.tables + 1} lists the measures per sequence and method.")
-        if sf:
-            text += f" {doc.next_figures(len(sf))} {'shows' if len(sf) == 1 else 'show'} frames of Label Anything."
-        o += [doc.section("stability", "Stability", "Q5"), f"<div class='prose'><p>{text}</p></div>",
-              doc.table("Stability measures per sequence and method."),
-              heat_key("all methods on the same sequence"), sequence_table(report, pick)]
-        o += [stability_fig(st, "gallery/", doc.figure_number()) for st in sf]
-        o.append(frames_by_labeler(report, out, pick))
-    o.append("</section>")
-    return "".join(o)
-
-
-def by_problem(doc: Doc, report: dict, gallery: dict | None, out: Path, pick: Pick) -> str:
-    cmps = {(c["scenario"], c["config"]): c for c in (gallery or {}).get("comparisons", [])}
-    by_sc: dict[str, list] = {}
-    for r in report["results"]:
-        by_sc.setdefault(r["scenario"], []).append(r)
-    o = [doc.chapter("by-problem", "Results by problem"),
-         "<div class='prose'><p>This chapter shows the result of every method on every problem, grouped by data type. "
-         "Each problem shows the images of the selected methods and a table of their measures. Large canvases show "
-         "their densest region; selecting an image opens it in full, and the arrow keys switch between the methods "
-         "at the same view.</p></div>", heat_key("all methods on the same problem")]
-    for cid, title, sub, lede, scs in chapters(report):
-        o.append(doc.section(cid, title, sub))
-        if lede:
-            o.append(f"<p class='lede'>{esc(lede)}</p>")
-        for sc in scs:
-            num = doc.add(f"sc-{sc}", scenario_title(report, sc), 2)
-            o.append(scenario_html(report, sc, by_sc[sc], cmps, out, pick, num))
-    o.append("</section>")
-    return "".join(o)
-
-
-def case_studies(doc: Doc, gallery: dict | None) -> str:
-    secs = _cases(gallery)
-    if not secs:
-        return ""
-    figs = gallery["figures"]
-    o = [doc.chapter("cases", "Case studies"),
-         "<div class='prose'><p>The figures of this chapter show Label Anything on selected problems of the full "
-         "suite, solved with each problem's settings and the engine's defaults. They illustrate features that the "
-         "comparison does not cover: priority tiers and type sizes, area anchors, margin labels with leaders, and "
-         "obstacles read from raster images. Each caption lists the evaluator's measures; the settings of the problem "
-         "are folded below it.</p></div>"]
-    for s in secs:
-        o.append(doc.section(f"case-{s['id']}", s["title"], s.get("sub") or ""))
-        if s.get("lede"):
-            o.append(f"<p class='lede'>{s['lede']}</p>")
-        o.append(f"<div class='figs' data-group='figs-{esc(s['id'])}'>"
-                 + "".join(fig_html(f, figs[f["key"]], "gallery/", doc.figure_number()) for f in s["figures"]
-                           if f["key"] in figs) + "</div>")
-    o.append("</section>")
-    return "".join(o)
 
 
 FEATURES = (  # the last part of an unsupported feature's key (bench/baselines) and the feature
@@ -1727,143 +1195,13 @@ FEATURES = (  # the last part of an unsupported feature's key (bench/baselines) 
 )
 
 
-def benchmark_limits(doc: Doc, report: dict, pick: Pick) -> str:
-    """What limits the comparison: features that baselines lack, results that are missing, the size of the suite and
-    how the runtimes were measured."""
-    unsup: dict[str, dict[str, str]] = {}  # feature: {solver: what the baseline reports}
-    emul: dict[str, int] = {}
-    for r in report["results"]:
-        b = r.get("baseline") or {}
-        for u in b.get("unsupported", []):
-            key, _, msg = u.partition(": ")
-            unsup.setdefault(key.rsplit("-", 1)[-1], {}).setdefault(r["solver"], msg or key)
-        if b.get("emulations"):
-            emul[r["solver"]] = emul.get(r["solver"], 0) + 1
-    na = [r for r in report["results"] if "summary" not in r]
-    items, tables = [], []
-    if unsup or emul:
-        items.append(f"Several baselines do not support all features of the problems (Table {doc.tables + 1}). Their "
-                     "inputs are emulated where possible, for example obstacles as sampled points, and the tables mark "
-                     "results with emulated inputs with ≈.")
-        cols = [s for s in pick.order if s in emul or any(s in d for d in unsup.values())]
-        known = [k for k, _t in FEATURES if k in unsup] + sorted(k for k in unsup if k not in dict(FEATURES))
-        rows = "".join(f"<tr><td class='l'>{esc(dict(FEATURES).get(k, k))}</td>" + "".join(
-            f"<td title='{esc(unsup[k][s])}'>✗</td>" if s in unsup[k] else "<td></td>" for s in cols) + "</tr>"
-            for k in known)
-        rows += ("<tr class='sum'><th class='l'>problems with emulated inputs</th>"
-                 + "".join(f"<td>{emul.get(s, 0)}</td>" for s in cols) + "</tr>")
-        tables.append(doc.table("Features of the problems that the baselines do not support (✗; the tooltip gives "
-                                "the baseline's reason), and the number of problems with emulated inputs.")
-                      + "<div class='scroll'><table class='matrix'><tr><th class='l'>feature</th>"
-                      + "".join(f"<th>{esc(name(s))}</th>" for s in cols) + "</tr>" + rows + "</table></div>")
-    if na:
-        items.append(f"{count(len(na), 'result')} {'is' if len(na) == 1 else 'are'} not available "
-                     f"(Table {doc.tables + 1}); the aggregated values of the affected methods cover fewer problems.")
-        rows = "".join(f"<tr><td class='l solver'>{esc(name(r['solver']))}</td><td class='l'><a href='#sc-"
-                       f"{esc(r['scenario'])}'>{esc(scenario_title(report, r['scenario']))}</a> <span class='src'>"
-                       f"{esc(r['config'])}</span></td><td class='l wrap'>"
-                       f"{esc(r.get('skipped') or r.get('error') or '')}</td></tr>"
-                       for r in sorted(na, key=lambda r: (pick.rank(r["solver"]), r["scenario"], r["config"])))
-        tables.append(doc.table("Results that are not available, with the reason.")
-                      + "<div class='scroll'><table><tr><th class='l'>method</th><th class='l'>problem</th>"
-                        "<th class='l'>reason</th></tr>" + rows + "</table></div>")
-    m = report.get("machine") or {}
-    machine = ", ".join(x for x in (m.get("cpu"), f"{m['cores']} cores" if m.get("cores") else "") if x)
-    runs = report.get("runs") or 1
-    probs = len({(r["scenario"], r["config"]) for r in report["results"]})
-    items.append(f"The {report.get('suite', '')} suite comprises {count(probs, 'problem')}; each problem was solved "
-                 f"{'once' if runs == 1 else f'{runs} times'} per method on one machine"
-                 + (f" ({esc(machine)})" if machine else "") + ".")
-    return ("<div class='prose'><ul class='qs'>" + "".join(f"<li>{x}</li>" for x in items) + "</ul></div>"
-            + "".join(tables))
-
-
-def limitations(doc: Doc, report: dict, gallery: dict | None, pick: Pick) -> tuple[str, int]:
-    """The limitations chapter and the number of problem–measure combinations in which a baseline performs better."""
-    rows = others_better(report, pick.ref) if pick.ref else []
-    o = [doc.chapter("limitations", "Limitations")]
-    if pick.ref:
-        o.append(doc.section("better", "Problems on which a baseline performs better"))
-        if rows:
-            o += [f"<div class='prose'><p>Table {doc.tables + 1} lists the problems and measures for which a baseline "
-                  "achieves a value better than that of Label Anything by more than one percentage point, with at "
-                  "least as many usable labels and no more hard violations.</p></div>",
-                  doc.table("Problems and measures on which a baseline performs better than Label Anything."),
-                  better_table(report, pick, rows)]
-        else:
-            o.append("<div class='prose'><p>No baseline achieves a value better than that of Label Anything by more "
-                     "than one percentage point with at least as many usable labels and no more hard violations."
-                     "</p></div>")
-    sec = next((s for s in (gallery or {}).get("sections", []) if s["id"] == "weak"), None) or {}
-    figs = (gallery or {}).get("figures", {})
-    wf = [f for f in sec.get("figures", []) if f["key"] in figs]
-    notes = (gallery or {}).get("notes") or []
-    if wf or notes:
-        text = sec.get("lede") or "Known weaknesses of the current defaults and models."
-        if wf:
-            text += (f" {doc.next_figures(len(wf))} {'shows' if len(wf) == 1 else 'show'} an example"
-                     + ("; the notes below describe further cases." if notes else "."))
-        o += [doc.section("weak", "Known weaknesses of Label Anything"), f"<div class='prose'><p>{text}</p></div>"]
-        if wf:
-            o.append("<div class='figs' data-group='figs-weak'>"
-                     + "".join(fig_html(f, figs[f["key"]], "gallery/", doc.figure_number()) for f in wf) + "</div>")
-        if notes:
-            o.append("<div class='notes'>" + "".join(f"<div class='notecard'><h4>{esc(n['title'])}</h4><p>{n['html']}"
-                                                     "</p></div>" for n in notes) + "</div>")
-    o += [doc.section("threats", "Limitations of the benchmark"), benchmark_limits(doc, report, pick), "</section>"]
-    return "".join(o), len(rows)
-
-
-def conclusion(doc: Doc, report: dict, fd: dict | None) -> str:
-    if not fd:
-        return ""
-    items = []
-    for q, aspect, _t in QUESTIONS:
-        if q == "Q5" and not report.get("sequences"):
-            continue
-        a = answer(fd, q) + (" " + answer(fd, "QP") if q == "Q2" else "")
-        if a.strip():
-            items.append(f"<li><b>{q} {esc(aspect)}.</b> {a}</li>")
-    lim = doc.number("limitations")
-    return (doc.chapter("conclusion", "Conclusion")
-            + "<div class='prose'><p>The results answer the questions of the introduction as follows.</p>"
-            + f"<ul class='qs'>{''.join(items)}</ul>"
-            + (f"<p>Section {lim} lists the cases in which a baseline performs better, the known weaknesses of Label "
-               "Anything and the limitations of the benchmark.</p>" if lim else "")
-            + "</div></section>")
-
-
-def appendices(doc: Doc, report: dict, plots: dict) -> str:
-    doc.start_appendix()
-    suite = esc(report.get("suite") or "quick")
-    return (doc.chapter("details", "Release engineering")
-            + "<div class='prose'><p>Results that concern the development of Label Anything: its performance targets, "
-              "the release gates, the agreement between its implementations, and the changes since the previous "
-              "release.</p></div>"
-            + perf_html(report.get("perf")) + gates_html(report.get("gate")) + parity_html(report.get("parity"))
-            + diff_html(report.get("diff")) + "</section>"
-            + doc.chapter("measurements", "Runtime measurements")
-            + "<div class='prose'><p>The runtime of every method on every problem, as reported by the method and as "
-              "wall-clock time, against the number of items.</p></div>" + runtime_html(report, plots) + "</section>"
-            + doc.chapter("reproduction", "Reproduction")
-            + f"<div class='prose'><p>The run is reproduced with <code>python bench/run.py --suite {suite} --engine "
-              "rust/target/release/label-anything --baselines</code>, followed by <code>python -m bench.gallery "
-              "--engine rust/target/release/label-anything --run bench-report</code> for the figures of Label "
-              f"Anything; <a href='{REPO_URL}/blob/main/bench/README.md'>bench/README.md</a> describes the "
-              "requirements and the data sources. Times are the medians of the method-reported times unless marked "
-              "as wall-clock time; the times in the figures of Label Anything are engine-reported after three warm-up "
-              "runs.</p></div></section>")
-
-
 def runtime_panels_html(report: dict, pick: Pick) -> str:
-    """The runtime panels on shared axes: Label Anything's and one per baseline, hidden with the baseline."""
+    """The runtime panels on shared axes: Label Anything's and one per other method."""
     panels = sorted(runtime_panels(report, "engine", name), key=lambda p: -1 if p[0] is None else pick.rank(p[0]))
     if not panels:
         return ""
-    return ("<div class='panels'>" + "".join(f"<div class='chart'{pick.attrs(s) if s else ''}>{svg}</div>"
+    return ("<div class='panels'>" + "".join(f"<div class='chart'>{svg}</div>"
                                              for s, svg in panels) + "</div>")
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -1898,44 +1236,507 @@ def load_gallery(out: Path) -> dict | None:
     return g if "sections" in g else None  # a gallery of an earlier version, with its own page
 
 
-def page(out: Path, report: dict, plots: dict, gallery: dict | None = None) -> str:
-    """The report: abstract and contents, then the chapters in order — introduction, benchmark design, results by
-    question, results by problem, case studies, limitations, conclusion — and the appendices."""
+# ---------------------------------------------------------------------------
+# the cards of the gallery
+# ---------------------------------------------------------------------------
+def cases(report: dict, gallery: dict | None) -> list[dict]:
+    """The problems the gallery shows, by kind of data (``CHAPTERS``; the rest under "more"): the gallery's figures
+    in its order, with their captions, then the run's other problems with the descriptions of their scenarios. A
+    case: ``id``, ``scenario``, ``config``, ``group``, ``title``, ``text`` (HTML), ``wide``, ``limit`` (it shows a
+    shortcoming), ``fig`` (the gallery's drawing and numbers of Label Anything's result, if any), ``rows`` (the
+    run's result per solver, none for a figure the run did not solve) and ``cmp`` (the gallery's drawings of
+    them)."""
+    figs = (gallery or {}).get("figures", {})
+    by = per_problem(report)
+    entries = {(p["scenario"], p["config"]): p for p in report.get("problems", [])}
+    cmps = {(c["scenario"], c["config"]): c for c in (gallery or {}).get("comparisons", [])}
+    group = {sc: cid for cid, _t, _s, _l, scs in CHAPTERS for sc in scs}
+    order = [cid for cid, *_x in CHAPTERS] + ["more"]
+    out: dict[tuple[str, str], dict] = {}
+
+    def add(key: tuple[str, str], f: dict | None = None) -> None:
+        if key in out:
+            return
+        sc, cfg = key
+        e = entries.get(key, {})
+        cmp = cmps.get(key)
+        text = f["text"] if f else esc(e.get("description") or "")
+        if cmp and cmp.get("text"):
+            text += (" " if text else "") + cmp["text"]
+        out[key] = {"id": case_id(sc, cfg), "scenario": sc, "config": cfg, "group": group.get(sc, "more"),
+                    "title": f["title"] if f else scenario_title(report, sc), "text": text,
+                    "wide": bool(f and f.get("wide")), "limit": bool(f and f.get("limit")),
+                    "fig": figs.get(f["key"]) if f else None, "rows": by.get(key, {}), "cmp": cmp, "entry": e}
+
+    for sec in (gallery or {}).get("sections", []):
+        for f in sec.get("figures", []):
+            if f["key"] in figs:
+                add(tuple(f["key"].split("/", 1)), f)
+    for key in list(entries) + sorted(k for k in by if k not in entries):
+        if key in by:
+            add(key)
+    return sorted(out.values(), key=lambda c: order.index(c["group"]))
+
+
+def titles_of(report: dict, gallery: dict | None) -> dict[tuple[str, str], str]:
+    """The title of every problem's card: how the tables name the problem."""
+    return {(c["scenario"], c["config"]): c["title"] for c in cases(report, gallery)}
+
+
+def _lead(rows: list[dict], pick: Pick) -> dict | None:
+    """The result a card shows first: Label Anything's, else the first method's that has one."""
+    ok = [r for r in rows if "summary" in r or "metrics" in r]
+    return next((r for r in ok if r["solver"] == pick.ref), ok[0] if ok else None)
+
+
+def _spread(lead: dict | None, rows: list[dict], value, show) -> str:
+    """"Label Anything 27 · other methods 12–24": the lead's value of ``value(row)`` as ``show`` formats it, next to
+    the range of the other methods' (Label Anything's other implementations aside)."""
+    mine = value(lead) if lead else None
+    rest = [v for v in (value(r) for r in rows if r is not lead and not implementation(r["solver"]))
+            if isinstance(v, (int, float))]
+    parts = []
+    if isinstance(mine, (int, float)):
+        parts.append(f"{name(lead['solver'])} {show(mine)}")
+    if rest:
+        parts.append(("other methods " if parts else "") + _between((min(rest), max(rest)), show))
+    return " · ".join(parts)
+
+
+def _vs(n_others: int, teaser: str, body: str) -> str:
+    """The comparison a card unfolds into: every method side by side and their numbers."""
+    what = "the other method" if n_others == 1 else f"the {n_others} other methods"
+    return (f"<details class='vs'><summary><b>Compare with {what}</b><span>{esc(teaser)}</span></summary>"
+            f"<div class='in'>{body}</div></details>")
+
+
+TABLE = "<table class='plain'>"
+TOOLS = ("<label class='allm'><input type='checkbox' class='allm-toggle'> all metrics</label>")
+
+
+def case_html(c: dict, out: Path, pick: Pick) -> str:
+    """A problem's card: Label Anything's result with its caption and numbers; unfolded, every method's result side
+    by side (large canvases by their densest part) and the table of their measures."""
+    sc, cfg, fig = c["scenario"], c["config"], c["fig"]
+    rows = sorted(c["rows"].values(), key=lambda r: pick.rank(r["solver"]))
+    lead = _lead(rows, pick)
+    cells = {x["solver"]: x for x in (c["cmp"] or {}).get("cells", [])}
+    caption = f"{c['title']} · {sc} · {cfg}"
+    numbers, who = [], ""
+    if fig:
+        hero = shot(fig, c["title"], caption, "gallery/", cls="shot hero")
+        numbers = fig.get("chips") or []
+    elif lead is not None:
+        cell = cells.get(lead["solver"]) or {}
+        if cell.get("img"):
+            hero = shot(cell, c["title"], caption, "gallery/", cls="shot hero")
+        elif lead.get("image"):
+            size = _image_size(out / lead["image"])
+            hero = shot({"img": lead["image"], "size": size, "full": lead["image"], "full_size": size}, c["title"],
+                        caption, cls="shot hero")
+        else:
+            hero = "<p class='naw'>No image in this run.</p>"
+        numbers = _card_chips(lead)
+        who = "" if lead["solver"] == pick.ref else f"<span class='flag'>{esc(name(lead['solver']))}</span>"
+    else:
+        hero = "<p class='naw'>No result in this run.</p>"
+    limit = "<span class='flag bad'>limitation</span>" if c["limit"] else ""
+    st = (f"<details class='set'><summary>Problem settings</summary><pre>{esc(fig['settings_json'])}</pre>"
+          "</details>") if fig and fig.get("settings_json") else ""
+    vs = ""
+    if len(rows) > 1:
+        crop, canvas = problem_crop(next((r["problem"] for r in rows if r.get("problem")), ""))
+        cards = "".join(card_html(r, cells.get(r["solver"]), out, pick, caption, crop, canvas) for r in rows)
+        whole = ("<button type='button' class='lnk whole' aria-pressed='false'>show full images</button>"
+                 if crop else "")
+        teaser = _spread(lead, rows, lambda r: (r.get("summary") or {}).get("usable"), lambda v: f"{int(v):,}")
+        vs = _vs(len(rows) - 1, f"usable labels: {teaser}" if teaser else "",
+                 f"<div class='tools'>{whole}{TOOLS}</div><div class='cards' data-group='cmp-{esc(c['id'])}'>{cards}"
+                 f"</div>{metrics_table(rows, pick, [cfg])}")
+    cls = "case" + (" wide" if c["wide"] else "") + (" limit" if c["limit"] else "")
+    return (f"<article class='{cls}' id='{esc(c['id'])}'>{hero}<div class='about'><div class='srcrow'>"
+            f"<span class='src'>{esc(sc)} · {esc(cfg)}</span>{who}{limit}</div><h4>{esc(c['title'])}</h4>"
+            f"<p>{c['text']}</p>{chips(numbers)}{st}</div>{vs}</article>")
+
+
+def _run_frames(s: dict, out: Path, seq: str) -> str:
+    """The frames the run drew of one method's sequence, in a row."""
+    ims = []
+    for im in s.get("images") or []:
+        size = _image_size(out / im)
+        k = Path(im).stem.removeprefix("frame")
+        cap = f"{name(s['solver'])} · {seq} · frame {int(k) + 1 if k.isdigit() else k}"
+        ims.append(shot({"img": im, "size": size, "full": im, "full_size": size}, cap, cap))
+    return f"<div class='frames'>{''.join(ims)}</div>" if ims else "<p class='naw'>No image in this run.</p>"
+
+
+def sequence_case_html(report: dict, seq: str, st: dict | None, out: Path, pick: Pick) -> str:
+    """A stability sequence's card: three frames of Label Anything (the gallery's vector drawings ``st``, else the
+    run's), unfolding into the frames of every method and the stability measures."""
+    rows = sorted((s for s in report.get("sequences") or [] if s["sequence"] == seq),
+                  key=lambda s: pick.rank(s["solver"]))
+    lead = _lead(rows, pick)
+    scenario = rows[0]["scenario"] if rows else (st or {}).get("scenario", "")
+    title = (st or {}).get("title") or f"{scenario_title(report, scenario)}: {seq}"
+    numbers = (st or {}).get("chips") or []
+    if st:
+        n = st.get("n_frames") or len(st["frames"])
+        hero = "".join(shot(f, f"{st.get('kind', 'Sequence')}, frame {f['frame']} of {n}",
+                            f"{title} · frame {f['frame']} of {n}", "gallery/") for f in st["frames"])
+        hero = f"<div class='frames hero' data-group='seq-{esc(seq)}'>{hero}</div>"
+    elif lead is not None:
+        hero = _run_frames(lead, out, seq).replace("class='frames'", f"class='frames hero' data-group='seq-{esc(seq)}'")
+        m = lead["metrics"]
+        numbers = [(f"mean displacement {fmt(m.get('displacement_mean_px'), '{:.1f}')} px per frame", "")]
+    else:
+        hero = "<p class='naw'>No result in this run.</p>"
+    vs = ""
+    if len(rows) > 1:
+        cards = []
+        for s in rows:
+            la = " la" if s["solver"] == pick.ref or implementation(s["solver"]) else ""
+            body = (_run_frames(s, out, seq) if "metrics" in s else
+                    f"<p class='naw'>{'Not applicable' if 'skipped' in s else 'Failed'}: "
+                    f"{esc(s.get('skipped') or s.get('error') or 'no result')}</p>")
+            cards.append(f"<figure class='card{la}'><figcaption class='ch'><span title='{esc(about(s['solver']))}'>"
+                         f"{esc(name(s['solver']))}</span></figcaption>{body}</figure>")
+        teaser = _spread(lead, rows, lambda s: (s.get("metrics") or {}).get("displacement_mean_px"),
+                         lambda v: f"{v:.1f} px")
+        vs = _vs(len(rows) - 1, f"displacement per frame: {teaser}" if teaser else "",
+                 f"<div class='cards' data-group='cmp-seq-{esc(seq)}'>{''.join(cards)}</div>"
+                 + sequence_table(report, pick, seq))
+    return (f"<article class='case wide' id='seq-{esc(seq)}'>{hero}<div class='about'><div class='srcrow'>"
+            f"<span class='src'>{esc(scenario)} · {esc(seq)}</span></div><h4>{esc(title)}</h4>"
+            f"<p>{(st or {}).get('text', '')}</p>{chips(numbers)}</div>{vs}</article>")
+
+
+def gallery_html(report: dict, gallery: dict | None, out: Path, pick: Pick) -> str:
+    """The gallery: the groups with their cards, a line of links to them, how to read the images, the viewer."""
+    cs = cases(report, gallery)
+    ledes = {s["id"]: s.get("lede") for s in (gallery or {}).get("sections", [])}
+    groups = [(cid, title, sub, ledes.get(cid) or esc(lede),
+               [case_html(c, out, pick) for c in cs if c["group"] == cid])
+              for cid, title, sub, lede, _scs in CHAPTERS + (("more", "Other problems", "", "", ()),)]
+    stab = {x["sequence"]: x for x in (gallery or {}).get("stability", [])}
+    seqs = list(dict.fromkeys(s["sequence"] for s in report.get("sequences") or []))
+    seqs.sort(key=lambda q: (q not in stab, list(stab).index(q) if q in stab else 0))
+    groups.append((*MOTION[:3], esc(MOTION[3]), [sequence_case_html(report, q, stab.get(q), out, pick) for q in seqs]))
+    groups = [g for g in groups if g[4]]
+    if not groups:
+        return ""
+    nav = "".join(f"<a href='#bench-{esc(cid)}'>{esc(title)}<span>{len(cards)}</span></a>"
+                  for cid, title, _s, _l, cards in groups)
+    n = sum(len(g[4]) for g in groups)
+    others = len([s for s in pick.order if s != pick.ref])
+    who = name(pick.ref) if pick.ref else "the first method"
+    lede = (f"{count(n, 'case')} of the run, by kind of data. Each card shows the result of {esc(who)}"
+            + (f"; <b>Compare</b> unfolds the same problem as drawn by the {count(others, 'other method')}, with the "
+               "measures of all of them. " if others else ". ")
+            + "Select an image to enlarge it: it is a vector drawing that stays sharp, and the arrow keys switch "
+              "between the methods at the same view.")
+    o = [f"<p class='lede'>{lede}</p>", f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
+         "<details class='more legend'><summary><b>Reading the images</b><span>label boxes, marks, leaders, omitted "
+         "items, and the violations the measures count</span></summary><div class='in'>" + marks_key()
+         + heat_key("all methods on the same problem") + "</div></details>"]
+    for cid, title, sub, lede, cards in groups:
+        small = f" <small>{esc(sub)}</small>" if sub else ""
+        o.append(f"<h3 class='grp' id='bench-{esc(cid)}'>{esc(title)}{small}</h3>"
+                 + (f"<p class='lede'>{lede}</p>" if lede else "")
+                 + f"<div class='cases'>{''.join(cards)}</div>")
+    o.append(VIEWER_HTML)
+    return "".join(o)
+
+
+def teaser_html(report: dict, gallery: dict | None, out: Path, pick: Pick, k: int = 4) -> str:
+    """``k`` cards of the gallery as links to it, one per kind of data: the gallery's first figure of each."""
+    picked, seen = [], set()
+    for c in cases(report, gallery):
+        if c["group"] not in seen and (c["fig"] or {}).get("img"):
+            seen.add(c["group"])
+            picked.append(c)
+    items = "".join(
+        f"<a href='{PAGE}#{esc(c['id'])}'><img src='{FILE}gallery/{esc(c['fig']['img'])}' alt='{esc(c['title'])}' "
+        f"width='{c['fig']['size'][0]}' height='{c['fig']['size'][1]}' loading='lazy' decoding='async'>"
+        f"<span>{esc(c['title'])}</span></a>" for c in picked[:k])
+    return f"<div class='teaser'>{items}</div>" if items else ""
+
+
+# ---------------------------------------------------------------------------
+# the other slots
+# ---------------------------------------------------------------------------
+def run_html(report: dict, gallery: dict | None, pick: Pick) -> str:
+    """Which run the page shows: suite, problems, methods, date, commit and machine."""
+    probs = len({(r["scenario"], r["config"]) for r in report["results"]})
+    seqs = len({s["sequence"] for s in report.get("sequences") or []})
+    m = report.get("machine") or {}
+    machine = ", ".join(x for x in (m.get("cpu"), f"{m['cores']} cores" if m.get("cores") else "") if x)
+    commit = (gallery or {}).get("meta", {}).get("commit")
+    what = count(probs, "problem") + (f" and {count(seqs, 'animated sequence')}" if seqs else "")
+    return (f"<p class='run'>The results below are those of one run: the <b>{esc(report.get('suite', ''))}</b> suite"
+            + (" with the gallery's problems" if report.get("gallery") else "")
+            + f", {what}, solved by {count(len(pick.order), 'method')} on {esc(str(report['generated_at'])[:10])}"
+            + (f" at commit <code>{esc(commit)}</code>" if commit else "")
+            + (f" ({esc(machine)})" if machine else "") + ".</p>")
+
+
+def tiles_html(fd: dict | None) -> str:
+    """Label Anything's four headline numbers, each with the range of the other methods."""
+    if not fd:
+        return ""
+    me, rg, wins, nb = fd["me"], fd["range"], fd["wins"], len(fd["base"])
+    hv, n = me["hard_violations"] or 0, me["problems"]
+
+    def won(key: str, what: str) -> str:
+        w, k = wins[key]
+        return f"; {what} on {w} of {count(k, 'problem')}" if k else ""
+
+    tiles = [("Hard violations", f"{hv:,}",
+              f"in {count(n, 'problem')}"
+              + (f"; {fd['violating']} of the {count(nb, 'other method')} produce some" if nb else ""),
+              "hard_violations")]
+    if me.get("usable_rate") is not None:
+        tiles.append(("Usable labels", _pct(me["usable_rate"]),
+                      (f"other methods {_between(rg['usable_rate'], _pct)}" if rg["usable_rate"] else "mean over the "
+                       "problems") + won("usable_rate", "the most"), "usable_rate"))
+    if me.get("clarity_unclear_rate") is not None:
+        tiles.append(("Unclear labels", _pct(me["clarity_unclear_rate"]),
+                      (f"other methods {_between(rg['clarity_unclear_rate'], _pct)}" if rg["clarity_unclear_rate"]
+                       else "mean over the problems") + won("clarity_unclear_rate", "the fewest"),
+                      "clarity_unclear_rate"))
+    if me.get("time_ms") is not None:
+        tiles.append(("Time per problem", dur(me["time_ms"]),
+                      (f"other methods {_between(rg['time_ms'], dur)}" if rg["time_ms"] else "median")
+                      + won("time_ms", "the fastest"), "engine_ms"))
+    return ("<div class='tiles'>" + "".join(
+        f"<div class='tile'{tip(k)}><span class='label'>{esc(label)}</span><span class='value'>{esc(value)}</span>"
+        f"<span class='sub'>{esc(sub)}</span></div>" for label, value, sub, k in tiles) + "</div>")
+
+
+def summary_html(report: dict, stats: dict[str, dict], pick: Pick, fd: dict | None) -> str:
+    n = len({(r["scenario"], r["config"]) for r in report["results"]})
+    who = f"{esc(name(pick.ref))} (blue)" if pick.ref else "each method"
+    return (tiles_html(fd)
+            + (f"<p class='cap'>{esc(name(pick.ref))} over the problems of the run; the other methods each over the "
+               "problems they can run.</p>" if fd else "")
+            + standings_html(stats, pick, n)
+            + f"<p class='cap'>Where {who} stands among all methods on six measures, aggregated over the problems "
+              "that the method ran. In each strip the large dot is the row's method and the grey dots are the "
+              "others; right is better. The column headings show the definitions as tooltips.</p>"
+            + "<details class='more'><summary><b>All aggregated values</b><span>means of the rates, sums of the "
+              "counts and runtimes, the largest peak memory, the growth of the runtime with the number of items"
+              "</span></summary><div class='in'>" + heat_key("the column", detail=True)
+            + summary_table(report, stats, pick) + "</div></details>")
+
+
+def _question(id_: str, title: str, finding: str, body: str) -> str:
+    """A question's finding in a sentence, unfolding into the values per problem."""
+    return (f"<details class='more q' id='bench-{esc(id_)}'><summary><b>{esc(title)}</b><span>{finding}</span>"
+            f"</summary><div class='in'>{body}</div></details>")
+
+
+def results_html(report: dict, pick: Pick, fd: dict | None, titles: dict | None = None) -> str:
+    """Per question the finding, unfolding into a table with a row per problem and a column per method."""
+    if not report["results"]:
+        return ""
+    key = heat_key("all methods on the same problem")
+    note = ("<p class='cap'>Rows are problems, grouped by kind of data, and link to their cards in the gallery; "
+            "columns are methods. The last row counts the problems on which a method has the best value.</p>")
+
+    def table(keys: list[str], tid: str) -> str:
+        return note + key + matrix(report, pick, keys, tid, titles)
+
+    o = [_question("validity", "Validity", answer(fd, "Q1"), table(["hard_violations"], "mx-valid")),
+         _question("completeness", "Completeness and priority", f"{answer(fd, 'Q2')} {answer(fd, 'QP')}",
+                   table(["usable_rate", "placed_rate", "priority_inversions", "ndcg_at_k"], "mx-usable")),
+         _question("clarity", "Clarity", answer(fd, "Q3"),
+                   table(["clarity_unclear_rate", "points_covered_rate", "labels_close_rate"], "mx-clear"))]
+    panels = runtime_panels_html(report, pick)
+    o.append(_question("efficiency", "Efficiency", answer(fd, "Q4"), table(["time_ms"], "mx-time") + (
+        panels + "<p class='cap'>Runtime against the number of items, one panel per method, on shared log–log axes; "
+                 "lines connect the sizes of the stress scenario.</p>" if panels else "")))
+    if report.get("sequences"):
+        o.append(_question("stability", "Stability", answer(fd, "Q5"),
+                           "<p class='cap'>The stability measures per sequence and method.</p>"
+                           + heat_key("all methods on the same sequence") + sequence_table(report, pick)))
+    return "".join(o)
+
+
+def better_table(report: dict, pick: Pick, rows: list[dict] | None = None, titles: dict | None = None) -> str:
+    """The problems and measures on which another method does better than Label Anything (``others_better``)."""
+    if not pick.ref:
+        return ""
+    rows = others_better(report, pick.ref) if rows is None else rows
+    if not rows:
+        return ""
+    o = ["<div class='scroll'><table class='metrics'><tr><th class='l'>problem</th><th class='l'>measure</th>"
+         f"<th>{esc(name(pick.ref))}</th><th class='l'>other method</th></tr>"]
+    for r in rows:
+        f = META[r["metric"]][1]
+        measure = GLOSSARY.get(r["metric"], (META[r["metric"]][0],))[0]
+        title = (titles or {}).get((r["scenario"], r["config"])) or scenario_title(report, r["scenario"])
+        o.append(f"<tr><td class='l'><a href='#{esc(case_id(r['scenario'], r['config']))}'>"
+                 f"{esc(title)}</a> <span class='src'>{esc(r['config'])}</span></td>"
+                 f"<td class='l'{tip(r['metric'])}>{esc(measure)}</td><td>{fmt(r['ref_value'], f)}</td>"
+                 f"<td class='l'>{esc(name(r['solver']))}: {fmt(r['value'], f)}</td></tr>")
+    o.append("</table></div>")
+    return "".join(o)
+
+
+def comparison_limits(report: dict, pick: Pick, titles: dict | None = None) -> str:
+    """What limits the comparison: features that other methods lack, results that are missing, the size of the
+    suite."""
+    unsup: dict[str, dict[str, str]] = {}  # feature: {solver: what the baseline reports}
+    emul: dict[str, int] = {}
+    for r in report["results"]:
+        b = r.get("baseline") or {}
+        for u in b.get("unsupported", []):
+            key, _, msg = u.partition(": ")
+            unsup.setdefault(key.rsplit("-", 1)[-1], {}).setdefault(r["solver"], msg or key)
+        if b.get("emulations"):
+            emul[r["solver"]] = emul.get(r["solver"], 0) + 1
+    na = [r for r in report["results"] if "summary" not in r]
+    o = []
+    if unsup or emul:
+        cols = [s for s in pick.order if s in emul or any(s in d for d in unsup.values())]
+        known = [k for k, _t in FEATURES if k in unsup] + sorted(k for k in unsup if k not in dict(FEATURES))
+        rows = "".join(f"<tr><td class='l'>{esc(dict(FEATURES).get(k, k))}</td>" + "".join(
+            f"<td title='{esc(unsup[k][s])}'>✗</td>" if s in unsup[k] else "<td></td>" for s in cols) + "</tr>"
+            for k in known)
+        rows += ("<tr class='sum'><th class='l'>problems with emulated inputs</th>"
+                 + "".join(f"<td>{emul.get(s, 0)}</td>" for s in cols) + "</tr>")
+        o.append("<p class='cap'>Several methods do not support all features of the problems (✗; the tooltip gives "
+                 "the reason). Their inputs are emulated where possible, for example obstacles as sampled points; "
+                 "results with emulated inputs are marked ≈.</p><div class='scroll'><table class='matrix'><tr>"
+                 "<th class='l'>feature</th>" + "".join(f"<th>{esc(name(s))}</th>" for s in cols) + "</tr>" + rows
+                 + "</table></div>")
+    if na:
+        rows = "".join(f"<tr><td class='l solver'>{esc(name(r['solver']))}</td><td class='l'><a href='#"
+                       f"{esc(case_id(r['scenario'], r['config']))}'>"
+                       f"{esc((titles or {}).get((r['scenario'], r['config'])) or scenario_title(report, r['scenario']))}</a> "
+                       f"<span class='src'>{esc(r['config'])}</span></td><td class='l wrap'>"
+                       f"{esc(r.get('skipped') or r.get('error') or '')}</td></tr>"
+                       for r in sorted(na, key=lambda r: (pick.rank(r["solver"]), r["scenario"], r["config"])))
+        o.append(f"<p class='cap'>{count(len(na), 'result')} {'is' if len(na) == 1 else 'are'} not available; the "
+                 "aggregated values of the affected methods cover fewer problems.</p><div class='scroll'>"
+                 "<table class='metrics'><tr><th class='l'>method</th><th class='l'>problem</th><th class='l'>reason"
+                 "</th></tr>" + rows + "</table></div>")
+    m = report.get("machine") or {}
+    machine = ", ".join(x for x in (m.get("cpu"), f"{m['cores']} cores" if m.get("cores") else "") if x)
+    runs = report.get("runs") or 1
+    probs = len({(r["scenario"], r["config"]) for r in report["results"]})
+    o.append(f"<p class='cap'>The run comprises {count(probs, 'problem')}; each was solved "
+             f"{'once' if runs == 1 else f'{runs} times'} by Label Anything and "
+             f"{'once' if (report.get('baseline_runs') or 1) == 1 else str(report['baseline_runs']) + ' times'} by "
+             "the other methods, on one machine" + (f" ({esc(machine)})" if machine else "") + ".</p>")
+    status = "; ".join(x for x in (f"{count(len(unsup), 'feature')} not supported by every method" if unsup else "",
+                                   f"{count(len(na), 'result')} not available" if na else "") if x)
+    return _more("comparison", "What limits the comparison", esc(status or "one run on one machine"), "".join(o))
+
+
+def limits_html(report: dict, gallery: dict | None, pick: Pick) -> str:
+    """Where another method does better, the gallery's notes on known weaknesses, what limits the comparison."""
+    o, titles = [], titles_of(report, gallery)
+    notes = (gallery or {}).get("notes") or []
+    if notes:
+        o.append("<div class='notes'>" + "".join(f"<div class='notecard'><h4>{esc(n['title'])}</h4><p>{n['html']}</p>"
+                                                 "</div>" for n in notes) + "</div>")
+    if pick.ref:
+        rows = others_better(report, pick.ref)
+        text = ("<p class='cap'>The problems and measures for which another method achieves a value better than that "
+                "of Label Anything by more than one percentage point, with at least as many usable labels and no "
+                "more hard violations.</p>")
+        o.append(_more("better", "Problems on which another method does better",
+                       f"{count(len(rows), 'problem–measure combination')}",
+                       text + better_table(report, pick, rows, titles) if rows else
+                       "<p class='cap'>No other method achieves a value better than that of Label Anything by more "
+                       "than one percentage point with at least as many usable labels and no more hard violations."
+                       "</p>"))
+    if report["results"]:
+        o.append(comparison_limits(report, pick, titles))
+    return "".join(o)
+
+
+def methods_html(report: dict, gallery: dict | None, pick: Pick) -> str:
+    """The methods compared with their versions; folded, the configuration of each and the measures' definitions."""
+    main = ("usable_rate", "placed_rate", "hard_violations", "hard_conflicts", "clarity_unclear_rate",
+            "points_covered_rate", "labels_close_rate", "priority_inversions", "ndcg_at_k", "engine_ms")
+    return (methods_table(report, gallery, pick) + baselines_html(report)
+            + _more("measures", "Definitions of the measures", "as the tables name them",
+                    measures_table(main) + measures_table([k for k in GLOSSARY if k not in main])))
+
+
+def runtime_html(report: dict) -> str:
+    """The runtime of every method on every problem against the number of items, as reported and as wall time."""
+    charts = [(title, runtime_svg(report, which)) for which, title in (
+        ("engine", "Runtime reported by the method (stats.runtime_ms: the solve or the tool call)"),
+        ("wall", "Wall-clock time per run (including process start-up and I/O)"))]
+    if not any(svg for _t, svg in charts):
+        return _more("runtime", "Runtime against the problem size", "no runtimes to plot", "")
+    o = ["<p class='cap'>One dot per problem (median over the runs); log–log axes shared by all panels. Lines connect "
+         "the sizes of the stress scenario when several sizes ran. Label Anything keeps its colour in all panels; "
+         "each other panel shows one method (grey) with it. Tooltips name the problem.</p>"]
+    o += [f"<h4 class='subhead'>{esc(title)}</h4><div class='chart'>{svg}</div>" for title, svg in charts if svg]
+    pts_e = runtime_points(report, "engine")
+    pts_w = runtime_points(report, "wall")
+    o.append("<details class='set'><summary>Table view</summary><div class='scroll'><table class='metrics'><tr>"
+             "<th class='l'>method</th><th class='l'>problem</th><th>items</th><th>reported ms</th><th>wall ms</th>"
+             "</tr>")
+    for s in report["solvers"]:
+        wall = {(p["scenario"], p["config"]): p["ms"] for p in pts_w.get(s, [])}
+        eng = {(p["scenario"], p["config"]): p["ms"] for p in pts_e.get(s, [])}
+        for r in sorted((r for r in report["results"] if r["solver"] == s and "summary" in r),
+                        key=lambda r: (r.get("n_items") or 0, r["scenario"])):
+            key = (r["scenario"], r["config"])
+            o.append(f"<tr><td class='l'>{esc(name(s))}</td><td class='l'>{esc(r['scenario'])}/{esc(r['config'])}</td>"
+                     f"<td>{r.get('n_items') or '–'}</td><td>{fmt(eng.get(key), '{:,.1f}')}</td>"
+                     f"<td>{fmt(wall.get(key), '{:,.1f}')}</td></tr>")
+    o.append("</table></div></details>")
+    return _more("runtime", "Runtime against the problem size", "all methods; reported and wall-clock time",
+                 "".join(o))
+
+
+def details_html(report: dict) -> str:
+    """Folded: the performance targets, release gates, implementation parity, changes and runtimes of the run."""
+    return (perf_html(report.get("perf")) + gates_html(report.get("gate")) + parity_html(report.get("parity"))
+            + diff_html(report.get("diff")) + runtime_html(report))
+
+
+# ---------------------------------------------------------------------------
+# page.json
+# ---------------------------------------------------------------------------
+def slots(out: Path, report: dict, gallery: dict | None = None) -> dict[str, str]:
+    """The fragment of every slot (``SLOTS``), each in a ``<div class="la-bench">``; "" where the run has nothing
+    to show."""
     pick = Pick(report["solvers"])
     stats = {s: aggregates(report, s) for s in report["solvers"]}
     fd = findings(report, stats, pick)
-    doc = Doc()
-    body = [introduction(doc, report, gallery), design(doc, report, gallery, pick),
-            results(doc, report, gallery, stats, pick, fd, out), by_problem(doc, report, gallery, out, pick),
-            case_studies(doc, gallery)]
-    lim, n_better = limitations(doc, report, gallery, pick)
-    body += [lim, conclusion(doc, report, fd), appendices(doc, report, plots)]
-    css = (ASSETS / "report.css").read_text(encoding="utf-8")
-    js = (ASSETS / "report.js").read_text(encoding="utf-8")
-    footer = (f"<footer class='wrap'><p>Label Anything benchmark report, {esc(report['suite'])} suite, generated "
-              f"{esc(report['generated_at'])}. Source code: <a href='{REPO_URL}'>"
-              f"{esc(REPO_URL.removeprefix('https://'))}</a>.</p></footer>")
-    return ("<!doctype html>\n<html lang='en'>\n<head>\n<meta charset='utf-8'>\n"
-            "<meta name='viewport' content='width=device-width, initial-scale=1'>\n"
-            "<title>Label Anything benchmark report</title>\n<meta name='description' content='Comparison of Label "
-            "Anything with baseline label placement methods on maps, charts, photographs, embeddings and "
-            "networks.'>\n"
-            f"<style>{css}</style>\n</head>\n<body>\n"
-            + header_html(report, gallery, abstract_text(report, fd, doc, n_better), doc.toc)
-            + bar_html(doc.toc, pick) + "<main>" + "\n".join(b for b in body if b) + "</main>" + footer + VIEWER_HTML
-            + f"\n<script>\n{js}</script>\n</body>\n</html>\n")
+    parts = {"run": run_html(report, gallery, pick),
+             "summary": summary_html(report, stats, pick, fd),
+             "gallery": gallery_html(report, gallery, out, pick),
+             "results": results_html(report, pick, fd, titles_of(report, gallery)),
+             "limits": limits_html(report, gallery, pick),
+             "methods": methods_html(report, gallery, pick),
+             "details": details_html(report),
+             "teaser": teaser_html(report, gallery, out, pick)}
+    # every table has a class: the theme styles and wraps those without
+    return {k: f"<div class='la-bench la-bench-{k}'>{parts[k].replace('<table>', TABLE)}</div>" if parts[k] else ""
+            for k in SLOTS}
 
 
+def page(out: Path, report: dict, gallery: dict | None = None) -> dict:
+    """``page.json`` of the run in ``out``: the fragments, their style sheet and script, and the files of the run
+    they show (those that exist), relative to ``out``."""
+    parts = slots(out, report, gallery)
+    files = sorted({m for html in parts.values() for m in re.findall(re.escape(FILE) + r"([^\"'#?\s]+)", html)})
+    return {"format": FORMAT, "suite": report.get("suite"), "generated_at": report.get("generated_at"),
+            "commit": (gallery or {}).get("meta", {}).get("commit"), "slots": parts,
+            "files": [f for f in files if (out / f).is_file()],
+            "css": (ASSETS / "page.css").read_text(encoding="utf-8"),
+            "js": (ASSETS / "page.js").read_text(encoding="utf-8")}
 
 
-def write_page(out: Path, report: dict, plots: dict | None) -> Path:
-    """``out/index.html`` with the fonts next to it."""
-    (out / "fonts").mkdir(parents=True, exist_ok=True)
-    for f in ("NotoSans-Regular.ttf", "NotoSans-Bold.ttf", "OFL.txt"):
-        if not (out / "fonts" / f).exists():
-            shutil.copy2(paths.FONTS / f, out / "fonts" / f)
-    p = out / "index.html"
-    p.write_text(page(out, report, plots or {}, load_gallery(out)), encoding="utf-8")
+def write_page(out: Path, report: dict) -> Path:
+    """``out/page.json``, with the gallery of ``out`` if it has one."""
+    p = out / "page.json"
+    write_json(p, page(out, report, load_gallery(out)), nd=6, indent=None)
     return p
-
-

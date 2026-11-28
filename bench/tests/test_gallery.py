@@ -1,4 +1,5 @@
-"""The gallery page (bench/gallery.py): figures solved and rendered, a run's comparisons and frames."""
+"""The gallery (bench/gallery.py): figures drawn from a run or solved, a run's comparisons and frames, and the
+cards of the Benchmark page they become (bench/page.py)."""
 from __future__ import annotations
 
 import sys
@@ -7,7 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from bench import gallery, report_html, run
+from bench import gallery, page, run
 from bench.common import paths
 from bench.common.jsonio import read_json, write_json
 from bench.eval.tests.helpers import item, problem
@@ -66,25 +67,46 @@ def test_gallery_from_a_run(tmp_path, monkeypatch):
     assert fig["full_size"] == [round(200 * gallery.ZOOM), round(100 * gallery.ZOOM)]
     root = ET.parse(out / fig["img"]).getroot()
     assert root.get("viewBox") == "0 0 200 100" and "@font-face" in (out / fig["img"]).read_text(encoding="utf-8")
-    # every problem of the run drawn for every solver that ran it, with the caption where one is written
+    # the figure shows the run's result: it is Label Anything's drawing of the problem; the other solvers are
+    # drawn the same way, with the caption where one is written
+    assert fig["in_run"]
     (cmp,) = data["comparisons"]
     assert [c["solver"] for c in cmp["cells"]] == ["rust", "greedy", "naive"] and "Identical bubbles" in cmp["text"]
-    assert [c["img"] for c in cmp["cells"]] == [f"img/cmp/{s}/03-gapminder__y2005-vector.svg"
-                                                for s in ("rust", "greedy", "naive")]
+    assert [c["img"] for c in cmp["cells"]] == [fig["img"]] + [f"img/cmp/{s}/03-gapminder__y2005-vector.svg"
+                                                             for s in ("greedy", "naive")]
     assert all((out / c["img"]).exists() and c["full"] == c["img"] for c in cmp["cells"])
-    # the gallery's address leads to the report, which shows the figures, the drawings and the limits
-    assert 'url=../#cases' in (out / "index.html").read_text(encoding="utf-8")
-    page = (rep / "index.html").read_text(encoding="utf-8")
-    assert "Bubbles &amp; labels: 3 of 3" in page and "<code>markup</code>" in page and "0 leaders" in page
-    assert "id='03-gapminder--y2005-vector'" in page and "Problem settings" in page
-    assert page.count('src="gallery/img/cmp/') == 3 and "gallery/img/03-gapminder__y2005-vector.svg" in page
-    assert page.index("id='case-tests'") < page.index("id='weak'") and "class='fig limit'" in page
-    assert (f'data-w="{fig["full_size"][0]}" data-h="{fig["full_size"][1]}" data-bw="200" data-vector="1"'
-            in page)
-    assert '<dialog class="viewer" id="viewer"' in page and "dlg.showModal()" in page
-    # self-contained: Noto Sans next to the report, nothing from other servers
-    assert (rep / "fonts" / "NotoSans-Regular.ttf").exists() and (rep / "fonts" / "OFL.txt").exists()
-    assert "fonts.googleapis" not in page and "<script src" not in page
+    # no page of its own: the run's page.json holds the card of the figure, which unfolds into the comparison
+    assert not (out / "index.html").exists() and not (rep / "index.html").exists()
+    pj = read_json(rep / "page.json")
+    g = pj["slots"]["gallery"]
+    assert "Bubbles &amp; labels: 3 of 3" in g and "0 leaders" in g and "Identical bubbles" in g
+    assert g.count("<article class='case") == 1 and "<article class='case wide' id='03-gapminder--y2005-vector'>" in g
+    assert "Problem settings" in g and "href='#bench-charts'" in g
+    assert "<b>Compare with the 2 other methods</b>" in g and g.count("<figure class='card") == 3
+    assert g.count('src="la-bench:gallery/img/cmp/') == 2
+    assert g.count('src="la-bench:gallery/img/03-gapminder__y2005-vector.svg"') == 2   # the card and the comparison
+    assert (f'data-w="{fig["full_size"][0]}" data-h="{fig["full_size"][1]}" data-bw="200" data-vector="1"' in g)
+    assert sorted(pj["files"]) == sorted(f"gallery/{c['img']}" for c in cmp["cells"])
+    # the home page's strip links to the card
+    assert "href='la-bench-page:#03-gapminder--y2005-vector'" in pj["slots"]["teaser"]
+
+
+def test_figures_outside_the_run_need_an_engine(tmp_path, monkeypatch):
+    monkeypatch.chdir(paths.REPO)
+    problems = _problems(tmp_path / "problems")
+    rep = tmp_path / "rep"
+    assert run.main(["--problems", str(problems), "--out", str(rep), "--solver", "greedy", "--runs", "1"]) == 0
+    out = rep / "gallery"
+    logs = []
+    # without an engine the figure is left out; the run's problems are drawn all the same
+    assert gallery.build(out, None, problems, rep, SECTIONS, log=logs.append) == 0
+    assert read_json(out / "gallery.json")["figures"] == {} and "no engine given" in logs[0]
+    # with one it is solved here: a card of Label Anything's result next to the run's
+    assert gallery.build(out, _solve, problems, rep, SECTIONS, log=lambda m: None) == 0
+    data = read_json(out / "gallery.json")
+    fig = data["figures"]["03-gapminder/y2005-vector"]
+    assert not fig["in_run"] and (out / fig["img"]).exists()
+    assert gallery.figure_keys(SECTIONS) == ["03-gapminder/y2005-vector", "03-gapminder/not-built"]
 
 
 def test_stability_frames(tmp_path):
@@ -97,9 +119,11 @@ def test_stability_frames(tmp_path):
         imgs.append(str(p.relative_to(rep)))
     steps = [{"step": "zoom_in", "flip_rate": 0.25}] * 19 + [{"step": "pan", "flip_rate": 0.05}] * 10
     report = {"sequences": [
-        {"solver": "naive", "scenario": "11-stability", "sequence": "zoom", "images": imgs},
+        {"solver": "naive", "scenario": "11-stability", "sequence": "zoom", "skipped": "frame 0: too large"},
         {"solver": "rust", "scenario": "11-stability", "sequence": "zoom", "images": imgs, "frames": [{}] * 30,
-         "metrics": {"steps": steps, "displacement_median_px": 3.0, "nesting_fraction_mean": 0.8}}]}
+         "metrics": {"steps": steps, "frames": 30, "displacement_mean_px": 4.0, "displacement_median_px": 3.0,
+                     "flip_rate": 0.18, "nesting_rate": 0.5, "nesting_fraction_mean": 0.8, "added_total": 7,
+                     "removed_total": 9}}]}
     st = gallery.stability(rep, report, tmp_path / "out")
     assert [f["frame"] for f in st["frames"]] == [1, 16, 30]
     assert all(f["full"] == f["img"] for f in st["frames"])  # frames are zoomed as the run rendered them
@@ -109,8 +133,12 @@ def test_stability_frames(tmp_path):
     assert ["side changes per zoom step: 25%", "bad"] in st["chips"]
     assert ["80% of labels retained per zoom-in step", ""] in st["chips"]
     assert "25% of the labels still change sides" in st["text"] and st["title"].startswith("Zooming")
-    html = report_html.stability_fig(st, "gallery/")
-    assert "frame 30 of 30" in html and html.count('class="shot"') == 3
+    html = page.sequence_case_html(report, "zoom", st, rep, page.Pick(["naive", "rust"]))
+    assert "frame 30 of 30" in html and html.count('src="la-bench:gallery/img/seq/zoom/') == 3
+    assert "<h4>Zooming and panning an airport map</h4>" in html and "id='seq-zoom'" in html
+    # unfolded: every method's frames as the run drew them, or why it has none, and the measures
+    assert "<b>Compare with the other method</b>" in html and "Not applicable: frame 0: too large" in html
+    assert html.count('src="la-bench:img/rust/11-stability/zoom/frame') == 3 and "<td>30</td>" in html
 
 
 def test_missing_run_parts_are_left_out(tmp_path):

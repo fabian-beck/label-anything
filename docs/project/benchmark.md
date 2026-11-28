@@ -1,85 +1,51 @@
+---
+description: Label Anything compared with ten other labelers on maps, charts, photographs, embeddings and networks from open data — a summary, a gallery of every problem, and each of them next to the other methods.
+hide:
+  - navigation
+---
+
 # Benchmark
 
-The real-world benchmark ([`bench/`](gh:bench/README.md)) measures label placement on
-problems built from open data, with one evaluator for every solver: the Rust, WebAssembly
-and TypeScript implementations of Label Anything and ten baselines — `naive`, `greedy`,
-[textalloc](https://github.com/ckjellson/textalloc),
-[adjustText](https://github.com/Phlya/adjustText), Vega's
-[`label` transform](https://vega.github.io/vega/docs/transforms/label/),
-[ggrepel](https://github.com/slowkow/ggrepel), the label layouts of
-[d3fc](https://github.com/d3fc/d3fc/tree/master/packages/d3fc-label-layout) and
-[Apache ECharts](https://echarts.apache.org/), the simulated annealing of
-[D3-Labeler](https://github.com/tinker10/D3-Labeler), and the cost-based outlier labeling of
-[Mumtaz et al. (2019)](https://doi.org/10.2312/evs.20191161), reimplemented from the paper.
+The real-world benchmark ([`bench/`](gh:bench/README.md)) compares Label Anything with ten
+other labelers on problems built from open data — maps, charts, photographs, embeddings and
+networks. Every method gets the same input, one evaluator scores every result with exact
+geometry, and one renderer draws it.
 
-| # | Scenario | Data |
-|---|---|---|
-| 01 | software metrics outliers | React Native's Java classes, CK-style metrics |
-| 02 | volcano plot | differential expression tables (Galaxy, nf-core) |
-| 03 | Gapminder bubbles | vega-datasets gapminder |
-| 04 | embedding map | 50,000 WordNet glosses, t-SNE |
-| 05 | airports on an SVG world map | OpenFlights, Natural Earth |
-| 06 | city POIs on raster tiles | OpenStreetMap (Monaco) |
-| 07 | node-link | Les Misérables, Cora |
-| 08 | technical / anatomical illustration | scikit-image sample photos |
-| 09 | line chart end labels | vega-datasets |
-| 10 | stress / scale | airports at 10× density, up to 20,000 anchors |
-| 11 | interactive stability | a zoom-and-pan camera path over the airports |
-| 12 | priority showcase | metrics and airports with attribute, outlier and coverage priorities |
-| 13 | outlier labeling after Mumtaz et al. (2019) | the paper's four figures, digitized, with its published layouts |
+<!-- la:bench run -->
 
-## What is measured
+## Summary
 
-The evaluator re-checks every result with exact geometry. Its main measures:
+<!-- la:bench summary -->
 
-* **Hard violations**: overlapping labels, covered marks, crossing leaders, labels outside
-  the canvas or over obstacles that must stay visible.
-* **Usable labels**: those left when every label in a conflict is dropped in priority
-  order. This puts tools that never omit a label and tools that do on one scale.
-* **Priority**: priority-weighted placement (NDCG) and priority inversions, omitted labels
-  that would have fit next to the more important ones.
-* **Whose a label is**: by how much a label's own point is nearer than any other data
-  point, labeled or not; the data points labels cover, whatever the avoidance settings;
-  and how close labels stand to each other
-  ([ADR project/benchmark-measures](../adr/project/benchmark-measures.md)).
-* **Readability**: how evenly labels spread over the data, leader length, clutter (the
-  edge density the labels and leaders add), the gap between a label and its mark.
-* **Cost**: runtime, peak memory, how runtime grows with the problem size; and for
-  animations, how far labels move and how often they switch sides between frames.
+## Gallery
 
-[`bench/README.md`](gh:bench/README.md#evaluator-metrics) defines every metric.
+<!-- la:bench gallery -->
+
+## Results by question
+
+Each finding unfolds into its values per problem and method.
+
+<!-- la:bench results -->
 
 ## What the results show
 
-The **usable labels** of each tool on the quick suite, with the labels it placed in
-parentheses where that is more ("n/a": the tool cannot run the problem; the other tools on
-2026-10-25, Label Anything on 2026-11-14, at its default
-[aggressiveness](../concepts/candidates.md#aggressiveness) `medium` and at `high`):
-
-| Problem | Label Anything | `high` | greedy | textalloc | adjustText | vega-label | ggrepel | ECharts | d3fc | D3-Labeler |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Gapminder 2005, 46 bubbles | **27** | 32 | 21 | 22 (32) | 20 (46) | 23 | 21 (31) | 12 (24) | 12 (20) | 24 (46) |
-| 300 airports, world map | **228** | 229 | 200 | 209 (224) | 185 (300) | 182 (183) | 191 (262) | 126 (182) | 110 (135) | 211 (300) |
-| 375 POIs on Monaco tiles | 180 | 183 | 170 | 172 (187) | n/a | 154 | **185** (217) | 84 (113) | 84 (121) | 129 (375) |
-| Les Misérables, 77 nodes | **77** | 77 | 77 | 77 | 74 (77) | 77 | 76 (77) | 62 (74) | 73 | 76 (77) |
-| 200 points, stress | **199** | 200 | 191 | 195 (199) | 188 (200) | 182 | 190 (200) | 140 (153) | 162 (173) | 189 (200) |
-| 1,206 classes, strict priority | 48 | 62 | **51** | 30 (49) | n/a | 47 | 16 (28) | 9 (58) | 19 (58) | 20 (1,206) |
+Beyond the run above: findings from runs of the full suite and of the engine at other
+settings, each with its date.
 
 **Where Label Anything is ahead:**
 
-* **The most usable labels** on every problem above but two: 2 % more than the next tool
-  on the random points, 8 % on the world map, 27 against 24 among the Gapminder bubbles.
-  On the city map, ggrepel keeps 185 labels to its 180: there a label hides the dot of a
-  less important place or keeps clear of it where a place beside its mark can
-  ([ADR priority/lower-items](../adr/priority/lower-items.md)). On the class chart, greedy
-  keeps 51 labels to its 48, but 45 % of greedy's are unclear and nearly a quarter stand
-  nearer another class's point than their own; with `high`, Label Anything keeps 62. With
-  every means, as `high`
-  now selects, it led on all 55 problems of the full suite with `strict` or `weighted`
-  omission (2026-10-18), from 10 outliers to 20,000 stress anchors, against the six other
-  tools fast enough to run it; with `prefix` omission, on five of seven problems, tying on
-  one and losing one to textalloc's longer leaders. Each other tool runs with soft
-  obstacles both avoided and ignored, and keeps the better result.
+* **The most usable labels** on every problem of the quick suite but two (2026-11-14): 2 %
+  more than the next tool on the random points, 8 % on the world map, 27 against 24 among
+  the Gapminder bubbles. On the city map, ggrepel keeps 185 labels to its 180: there a label
+  hides the dot of a less important place or keeps clear of it where a place beside its
+  mark can ([ADR priority/lower-items](../adr/priority/lower-items.md)). On the class chart,
+  greedy keeps 51 labels to its 48, but 45 % of greedy's are unclear and nearly a quarter
+  stand nearer another class's point than their own; with `high`, Label Anything keeps 62.
+  With every means, as `high` now selects, it led on all 55 problems of the full suite with
+  `strict` or `weighted` omission (2026-10-18), from 10 outliers to 20,000 stress anchors,
+  against the six other tools fast enough to run it; with `prefix` omission, on five of
+  seven problems, tying on one and losing one to textalloc's longer leaders. Each other
+  tool runs with soft obstacles both avoided and ignored, and keeps the better result.
 * **Guarantees that hold**: 0 hard violations and 0 leader crossings in every result,
   including every animation frame, and identical placements from the Rust, WebAssembly and
   TypeScript implementations, so all its labels are usable. In dense scenes, adjustText and
@@ -137,13 +103,67 @@ problems of the full suite without animations, 2026-10-25):
 * On 10,000 and 20,000 stress anchors, `medium` places more labels than `high` (1,092
   against 977, 990 against 914): `high` spends the time budget on its further means.
 
-The [benchmark report](https://fabian-beck.github.io/label-anything/benchmark-report/) states
-the questions and the benchmark design, answers the questions with the results per question
-and per problem (three labelers side by side by default, the others on demand), and
-presents case studies and the limitations. Its images mark what
-the measures count, where it happens:
-conflicts in red, ambiguous labels in orange (a line to the point a label may be taken
-for), covered points in magenta and labels too close to each other in purple.
+**Known weaknesses of the defaults**, with the numbers of the run above:
+
+<!-- la:bench limits -->
+
+## How it is measured
+
+The problems come from thirteen scenarios, each built from open data; the gallery shows
+one or more of each.
+
+??? note "The thirteen scenarios"
+
+    | # | Scenario | Data |
+    |---|---|---|
+    | 01 | software metrics outliers | React Native's Java classes, CK-style metrics |
+    | 02 | volcano plot | differential expression tables (Galaxy, nf-core) |
+    | 03 | Gapminder bubbles | vega-datasets gapminder |
+    | 04 | embedding map | 50,000 WordNet glosses, t-SNE |
+    | 05 | airports on an SVG world map | OpenFlights, Natural Earth |
+    | 06 | city POIs on raster tiles | OpenStreetMap (Monaco) |
+    | 07 | node-link | Les Misérables, Cora |
+    | 08 | technical / anatomical illustration | scikit-image sample photos |
+    | 09 | line chart end labels | vega-datasets |
+    | 10 | stress / scale | airports at 10× density, up to 20,000 anchors |
+    | 11 | interactive stability | a zoom-and-pan camera path over the airports |
+    | 12 | priority showcase | metrics and airports with attribute, outlier and coverage priorities |
+    | 13 | outlier labeling after Mumtaz et al. (2019) | the paper's four figures, digitized, with its published layouts |
+
+The evaluator re-checks every result with exact geometry. Its main measures:
+
+* **Hard violations**: overlapping labels, covered marks, crossing leaders, labels outside
+  the canvas or over obstacles that must stay visible.
+* **Usable labels**: those left when every label in a conflict is dropped in priority
+  order. This puts tools that never omit a label and tools that do on one scale.
+* **Priority**: priority-weighted placement (NDCG) and priority inversions, omitted labels
+  that would have fit next to the more important ones.
+* **Whose a label is**: by how much a label's own point is nearer than any other data
+  point, labeled or not; the data points labels cover, whatever the avoidance settings;
+  and how close labels stand to each other
+  ([ADR project/benchmark-measures](../adr/project/benchmark-measures.md)).
+* **Readability**: how evenly labels spread over the data, leader length, clutter (the
+  edge density the labels and leaders add), the gap between a label and its mark.
+* **Cost**: runtime, peak memory, how runtime grows with the problem size; and for
+  animations, how far labels move and how often they switch sides between frames.
+
+[`bench/README.md`](gh:bench/README.md#evaluator-metrics) defines every metric.
+
+The methods are Label Anything and ten others: `naive` and `greedy` as reference rows,
+[textalloc](https://github.com/ckjellson/textalloc),
+[adjustText](https://github.com/Phlya/adjustText), Vega's
+[`label` transform](https://vega.github.io/vega/docs/transforms/label/),
+[ggrepel](https://github.com/slowkow/ggrepel), the label layouts of
+[d3fc](https://github.com/d3fc/d3fc/tree/master/packages/d3fc-label-layout) and
+[Apache ECharts](https://echarts.apache.org/), the simulated annealing of
+[D3-Labeler](https://github.com/tinker10/D3-Labeler), and the cost-based outlier labeling of
+[Mumtaz et al. (2019)](https://doi.org/10.2312/evs.20191161), reimplemented from the paper.
+Each gets the problem's own label boxes and the items in priority order; what a tool cannot
+express is emulated or reported "n/a" ([`bench/baselines/README.md`](gh:bench/baselines/README.md)).
+The other tools are reference points configured from the problem, with tool defaults
+elsewhere, not tuned competitors.
+
+<!-- la:bench methods -->
 
 ## Running it
 
@@ -151,15 +171,17 @@ for), covered points in magenta and labels too close to each other in purple.
 python3 -m venv bench/.venv && bench/.venv/bin/pip install -r bench/requirements.txt
 bench/.venv/bin/python -m bench.scenarios fetch        # download and verify the data
 bench/.venv/bin/python -m bench.scenarios build        # build the problems (~12 min)
-rust/target/release/label-anything bench --suite quick --baselines --perf -o bench-report
+rust/target/release/label-anything bench --suite quick --baselines --gallery --perf
+mkdocs serve                                           # this page, with your run
 ```
 
-`bench-report/index.html` is the report: renderings and metrics per problem and solver,
-performance and parity, every table value coloured blue (better) or red (worse) against
-the median of the solvers; `python -m bench.gallery` adds its figures. CI runs the quick
-suite on every pull request and the full suite on release tags. A release needs 0 hard
-violations, no metric regression above 2 % against the previous release unless an ADR
-accepts it, and the performance targets met
-([release gates](gh:bench/README.md#release-gates)). The
-[latest report](https://fabian-beck.github.io/label-anything/benchmark-report/) is
-published with this site.
+A run writes `bench-report/`: every result and metric (`results.json`) and what this page
+shows of it (`page.json`, with the drawings of `--gallery`). There is no separate report:
+the site built with a run directory — `bench-report/`, or the one `LA_BENCH_REPORT` names —
+shows that run here. CI runs the quick suite on every pull request and the full suite on
+release tags; the published site shows the latest run with every method, that of a release
+or of the weekly run of `main`. A release needs 0 hard violations, no metric regression
+above 2 % against the previous release unless an ADR accepts it, and the performance targets
+met ([release gates](gh:bench/README.md#release-gates)).
+
+<!-- la:bench details -->

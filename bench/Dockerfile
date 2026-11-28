@@ -12,7 +12,7 @@
 #   docker build -f bench/Dockerfile -t label-anything-bench .
 #
 # Run: fetched data and built problems live in volumes (the first run fetches ≈ 85 MB and builds
-# the scenarios, ≈ 12 min); the report is written to the mounted bench-report directory.
+# the scenarios, ≈ 12 min); the run is written to the mounted bench-report directory.
 #
 #   docker run --rm -v la-bench-data:/la/bench/data -v la-bench-out:/la/bench/out \
 #              -v "$PWD/bench-report:/la/bench-report" label-anything-bench               # quick suite

@@ -1,6 +1,6 @@
 """The benchmark renderer: problem + result (+ background) → SVG and/or PNG.
 
-The same renderer is used for every implementation and baseline in the report:
+The same renderer is used for every implementation and baseline of a run:
 
 * background: the problem's raster sources (embedded images), its SVG sources
   (embedded as an image in SVG output; for PNG output a pre-rendered
@@ -76,7 +76,7 @@ VIOLATIONS = [
     ("close", CLOSE, "labels less than 0.4 em apart (line across the gap; dot where they touch); leader within the "
                      "clearance of another leader or a mark (dashed)"),
 ]
-"""The violation marks: key, color and meaning (for the legends of the report and the gallery)."""
+"""The violation marks: key, color and meaning (for the legend of the Benchmark page)."""
 
 
 def violation_icon(key: str) -> str:

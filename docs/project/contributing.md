@@ -11,7 +11,7 @@ rust/          the core and its bindings: la-core, la-text, la-expr, la-svg, la-
 ts/            pure TypeScript implementation (@label-anything/core, text, svg, raster, cli)
                and the WebAssembly package (@label-anything/wasm)
 bindings/      Java (FFM/JNI), Python extras (matplotlib, Plotly, seaborn), JS extras
-bench/         real-world benchmark: scenarios, evaluator, baselines, report, gates
+bench/         real-world benchmark: scenarios, evaluator, baselines, the Benchmark page, gates
 docs/          this site and the architecture decision records
 examples/      runnable examples per language, the tutorials of this site
 tools/         code generation and maintenance scripts

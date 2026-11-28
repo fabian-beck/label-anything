@@ -1,17 +1,14 @@
-"""The benchmark report: ``bench-report/index.html`` and the analyses written to ``results.json``.
+"""The analyses of a benchmark run, written to ``results.json`` and shown on the documentation's Benchmark page
+(``bench/page.py`` turns a run into that page's fragments, ``page.json``).
 
-* per-scenario metric tables — Label Anything implementations (solver names
-  ``rust``, ``wasm``, ``ts``) next to the baselines; baseline rows that rely on an
-  emulation are marked ≈ (the emulations are listed in the cell's tooltip and in
-  the baseline methods section), problems a baseline cannot run show "n/a"; these,
-  the summary and the sequence tables colour every value against its column's
-  median (``heat``),
-* rendered images side by side (``bench/render.py`` for every solver),
-* runtime-vs-size small multiples (static SVG, also written to ``plots/``),
-* changes against a previous ``results.json`` (regressions beyond the threshold
-  highlighted), implementation parity (Rust vs TS / WASM deltas on every metric),
-* the performance-target table (``bench/perf``) and the release-gate summary
-  (``bench/gates.py``).
+* colour classes for tables: every value against the median of its column (``heat``); baseline rows that rely on
+  an emulation are marked ≈, problems a baseline cannot run show "n/a",
+* runtime-vs-size small multiples (static SVG),
+* changes against a previous ``results.json`` (regressions beyond the threshold highlighted), implementation
+  parity (Rust vs TS / WASM deltas on every metric),
+* the problems on which another method does better (``others_better``).
+
+``python -m bench.report results.json`` rebuilds the analyses and ``page.json`` of an existing run.
 """
 from __future__ import annotations
 
@@ -401,20 +398,6 @@ def runtime_panels(report: dict, which: str = "engine", name=str) -> list[tuple[
     return out
 
 
-def write_plots(out: Path, report: dict) -> dict[str, str]:
-    """Write the runtime-vs-size figures to ``out/plots``; returns name -> relative path."""
-    made = {}
-    for which in ("engine", "wall"):
-        svg = runtime_svg(report, which)
-        if svg is None:
-            continue
-        p = out / "plots" / f"runtime-{which}.svg"
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(svg, encoding="utf-8")
-        made[which] = str(p.relative_to(out))
-    return made
-
-
 def _numbers(rows: list[dict], key: str) -> list[float]:
     return [r["summary"][key] for r in rows if isinstance(r["summary"].get(key), (int, float))]
 
@@ -551,24 +534,25 @@ BETTER_MEASURES = (("usable_rate", +1), ("clarity_unclear_rate", -1), ("points_c
 BETTER_MARGIN = 0.01
 
 
-def write_html(out: Path, report: dict, plots: dict | None = None) -> Path:
-    """The report page ``out/index.html`` (``bench/report_html.py``)."""
-    from .report_html import write_page
+def write_page(out: Path, report: dict) -> Path:
+    """``out/page.json``: what the run shows on the documentation's Benchmark page (``bench/page.py``)."""
+    from .page import write_page as write
 
-    return write_page(out, report, plots if plots is not None else write_plots(out, report))
+    return write(out, report)
 
 
 def main(argv=None) -> int:
-    """Rebuild the analyses and index.html of an existing run (no solver is run again)."""
+    """Rebuild the analyses and page.json of an existing run (no solver is run again)."""
     import argparse
 
     from .common.jsonio import read_json, write_json
 
     ap = argparse.ArgumentParser(prog="python -m bench.report",
-                                 description="Rebuild bench-report/index.html from an existing results.json: "
-                                             "parity, plots, optionally the changes against --previous and the "
-                                             "release gates (exit 1 when they fail).")
-    ap.add_argument("results", help="results.json of the run (index.html is written next to it)")
+                                 description="Rebuild bench-report/page.json (the run on the documentation's "
+                                             "Benchmark page) from an existing results.json: parity, optionally "
+                                             "the changes against --previous and the release gates (exit 1 when "
+                                             "they fail).")
+    ap.add_argument("results", help="results.json of the run (page.json is written next to it)")
     ap.add_argument("--previous", help="results.json of the previous release")
     ap.add_argument("--gate", action="store_true", help="evaluate the release gates")
     ap.add_argument("--gates-allow", help="allow-list of accepted regressions (default bench/gates-allow.json)")
@@ -588,9 +572,9 @@ def main(argv=None) -> int:
         allow, problems = gates.load_allow(a.gates_allow)
         gate = gates.check(report, previous, allow, problems, a.threshold)
         report["gate"] = gate
-    report["plots"] = write_plots(out, report)
+    report.pop("plots", None)  # the static plot files of earlier versions
     write_json(path, report, nd=DIGITS, indent=1)
-    page = write_html(out, report, report["plots"])
+    page = write_page(out, report)
     print(f"wrote {path} and {page}")
     if gate is not None:
         from . import gates

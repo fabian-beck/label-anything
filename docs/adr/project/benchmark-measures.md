@@ -32,7 +32,7 @@ by the picture a reader sees, not by its own settings:
   breaking is tested against the engines' conformance cases.
 
 ## Consequences
-The report and, clutter aside, the release gate include these measures, and the report's
-images mark every instance counted. The clutter measure agrees with the Canny edge
+The Benchmark page and, clutter aside, the release gate include these measures, and the
+page's images mark every instance counted. The clutter measure agrees with the Canny edge
 density of the rendered labels and leaders (r = 0.991); the number of labels agrees much
 less (r = 0.601).

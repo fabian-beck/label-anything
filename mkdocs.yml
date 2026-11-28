@@ -77,6 +77,9 @@ plugins:
         try.md: https://fabian-beck.github.io/label-anything/playground/
         explainer.md: https://fabian-beck.github.io/label-anything/playground/explain.html
         benchmark.md: https://github.com/fabian-beck/label-anything/blob/main/bench/README.md
+        # the benchmark report had its own page; the Benchmark page now shows the run
+        benchmark-report/index.md: project/benchmark.md
+        benchmark-report/gallery/index.md: project/benchmark.md
         bindings/python.md: getting-started/python.md
         bindings/java.md: getting-started/java.md
         bindings/wasm.md: getting-started/javascript.md#webassembly
@@ -149,8 +152,8 @@ nav:
       - Presets: reference/presets.md
       - Expression language: reference/expressions.md
       - JSON Schemas: reference/schemas.md
+  - Benchmark: project/benchmark.md
   - Project:
-      - Benchmark: project/benchmark.md
       - Ablation study: project/ablation.md
       - Architecture decisions:
           - project/decisions/index.md
