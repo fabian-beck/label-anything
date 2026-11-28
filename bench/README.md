@@ -24,7 +24,6 @@ bench/
   run.py           runner -> bench-report/results.json + index.html
   report.py        the report: tables, images, runtime plots, diff, parity, perf, gates
   gates.py         release gates (python -m bench.gates); gates-allow.json = ADR-backed exceptions
-  milestones.py    acceptance checks of the brief's milestones M3 and M4 (python -m bench.milestones)
   tests/           tests of the report, gates, perf generator and runner
   Dockerfile       one image with every toolchain (docker-run.sh is its entrypoint)
   validate_problems.py
@@ -166,8 +165,7 @@ Every scenario directory documents what and why, the configs and the rendering r
   dots, axes and printed labels were read off the raster images of the paper's PDF
   (`digitize.py`) into `figures.json`, which is committed (≈ 34 KB) instead of fetched.
 * **Everywhere — SVG `ignore`.** Elements that must not interact with labels are mapped
-  to the class `background` with `avoid.label/leader.background = "ignore"` because the
-  literal class `"ignore"` does not validate in v1 (see *Spec findings*).
+  to the class `background` with `avoid.label/leader.background = "ignore"`.
 
 ## Data sources and licenses
 
@@ -580,37 +578,6 @@ bench/.venv/bin/python bench/run.py --suite full --runs 7 \
 The `baselines` CI job checks the gates on the quick suite of each tag; this full run is the
 release run.
 
-## Milestone acceptance (M3, M4)
-
-`python -m bench.milestones results.json` checks two acceptance criteria of the design brief
-on a run: **M3**, 0 leader crossings on every problem and every sequence frame of every
-Label Anything solver; **M4**, on the dense problems (where the greedy pass omits labels)
-the full solve improves `placed_weighted` by at least 5 % over the greedy pass alone at the
-same budget, with no new priority inversions (in the sense of each problem's omission mode).
-Greedy is a twin solver `<name>-greedy` run with `--strategy greedy --degrade omit`: the
-degradation ladder belongs to M4 like the local search. `--baseline ladder` compares with a
-twin `<name>-ladder` (`--strategy greedy`, the ladder on) instead: the local search's own share.
-
-```sh
-E=rust/target/release/label-anything
-python bench/run.py --suite full --engine $E --runs 1 --warmup 0 --no-render --out /tmp/milestones \
-    --solver "rust-greedy=$E place {problem} -o {result} --strategy greedy --degrade omit" \
-    --solver "rust-ladder=$E place {problem} -o {result} --strategy greedy"
-python -m bench.milestones /tmp/milestones/results.json
-python -m bench.milestones /tmp/milestones/results.json --baseline ladder
-```
-
-At commit d80414b (2026-10-16): **M3 passed**, with 0 leader crossings on all 345 solves.
-**M4 passed against the greedy pass alone**: on the 36 dense problems the full solve's
-`placed_weighted` is 57.6 % above that of the greedy pass without the ladder on average
-(median 28.2 %; 5 % needed), with no new priority inversions. **Against the greedy pass with
-the ladder, M4 is not met**: the local search alone adds +0.7 % on average (median +0.1 %),
-and 20 times the iterations add at most 1.7 %. With strict priorities the greedy pass and
-the ladder already secure the high-priority labels that dominate `placed_weighted`; the
-local search mostly lowers costs. Eight problems were not compared because a solve hit the
-time guard (the three largest stress problems and five large priority problems), so their
-results depend on the machine.
-
 ## Docker and CI
 
 `bench/Dockerfile` builds one image with every toolchain — Python 3.13 with the bench and
@@ -644,14 +611,3 @@ truth and background files (checked for all scenarios). The t-SNE of scenario 04
 single-threaded BLAS/OpenMP so its float reductions do not depend on the thread count;
 results can still differ across numpy/scikit-learn versions or CPU architectures, which
 is why the embedding is cached and the versions are pinned.
-
-## Spec findings (reported, not changed here)
-
-* `svgClassRule.class`, `svgSource.default_class` and `rasterSource.classmap` values are
-  `oneOf [className, const "ignore"]`, but `"ignore"` also matches the `className`
-  pattern, so the documented value `"ignore"` never validates (oneOf requires exactly one
-  match). Fix: `anyOf`, or exclude `ignore` from `className`.
-* Composite labels: the defaults of `gap` and of the parts' `padding` are not specified
-  (the benchmark always sets both explicitly; the evaluator assumes 0 when absent).
-* The built-in priority terms (`outlierness`, `isolation`, `crowding`, …) have no normative
-  definition in spec.md; the evaluator's fallbacks are listed above.
