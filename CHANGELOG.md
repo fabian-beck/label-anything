@@ -63,14 +63,6 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Text measurement with a bundled Noto Sans subset, with the host's fonts, or through a
   callback; line breaking, wrapping and truncation.
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
-- Only what an ablation on the benchmark showed to matter (`python -m bench.ablation`,
-  ADR project/ablation). Four features of earlier development versions added nothing and
-  are gone from the format and the engines: the exact search (`solver.strategy: "exact"`),
-  the `soft_overlap` ladder step with `avoid.relaxable` and
-  `degrade_options.soft_overlap_weight`, the buffer ring (`defaults.buffer`,
-  `avoid.buffer`) and `canvas.device_pixel_ratio`. A problem that sets one of them is
-  rejected. Free-space seeds are made only where they act, on a region map
-  (`placement.free_space_seeds`: `"auto"`, `true` or `false`).
 
 ### Packages
 

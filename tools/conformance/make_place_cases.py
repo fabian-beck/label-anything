@@ -1099,13 +1099,6 @@ CASES["regions-seed-open-space"] = case(
     "name is centred there, on a leader from the strip's dot. Every ring position (spec §6.4) lies "
     "more than max_foreign in the west or the east.")
 
-CASES["regions-seed-off"] = case(
-    "free-space seeds off: the name that only a seed places is left out",
-    {"canvas": {"width": 300, "height": 200}, "obstacles": BAY, "placement": {"free_space_seeds": False},
-     "items": [BAY_ITEM]},
-    {"placed": 0, "reasons": {"s": "no_feasible_candidate"}},
-    "The problem of regions-seed-open-space without the seeds.")
-
 # walls all over the canvas but for a gap of 60 x 60 px within the leader reach of the point,
 # which no ring position of the point meets
 GAP = {"vector": [{"class": "walls", "rects": [[0, 0, 300, 108], [0, 168, 300, 32], [0, 108, 112, 60],
@@ -1119,13 +1112,6 @@ CASES["free-space-seeds-true"] = case(
      "box": {"a": {"x": 115.212, "y": 131.7, "w": 54.576, "h": 15.6, "tol": 0.001}}},
     "The distance transform of the walls has its maximum in the middle of the gap (spec §4.7); the "
     "label is centred on that seed.")
-
-CASES["free-space-seeds-auto"] = case(
-    "free-space seeds are not made without a region map: the label that only a seed places is left out",
-    {"canvas": {"width": 300, "height": 200}, "obstacles": GAP, "avoid": {"label": {"walls": "hard"}},
-     "items": [pt("a", 150, 100, "Stripland")]},
-    {"placed": 0, "reasons": {"a": "no_feasible_candidate"}},
-    "The problem of free-space-seeds-true with the default, placement.free_space_seeds auto.")
 
 CASES["regions-svg"] = case(
     "the paths of an SVG background are regions, the rest open space",

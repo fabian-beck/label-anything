@@ -122,9 +122,7 @@ CI runs):
   result formats, avoidance, candidates and the degradation ladder, presets, the solver;
 * [Reference](https://fabian-beck.github.io/label-anything/reference/) — specification,
   defaults, presets, expressions, JSON Schemas, the API of each language;
-* [Benchmark](https://fabian-beck.github.io/label-anything/project/benchmark/), the
-  [ablation study](https://fabian-beck.github.io/label-anything/project/ablation/) of what
-  each feature is worth, and
+* [Benchmark](https://fabian-beck.github.io/label-anything/project/benchmark/) and
   [architecture decisions](https://fabian-beck.github.io/label-anything/project/decisions/).
 
 ## Defaults
