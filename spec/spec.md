@@ -570,7 +570,7 @@ quantized grid, cells outside the grid ignored.
 Inconsistent geometry (scale or cell not finite and > 0, non-finite offsets or grid
 origin) yields zero coverage.
 
-**Backdrop luma** (for the `contrast` cost term, §8; ADR obstacles/contrast). With `weights.contrast >
+**Backdrop luma** (for the `contrast` cost term, §8). With `weights.contrast >
 0` and at least one raster source, the engine also records how light the backdrop behind
 the labels is, whatever the sources' modes. The backdrop grid has cells of `C = 2c` from
 the grid origin, `ceil(cols / 2) × ceil(rows / 2)` of them (one per 2 × 2 grid cells).
@@ -708,8 +708,7 @@ The **label box** is the content box grown by `padding` on every side. It is the
 collision box and the reported `box`. Line `i` of a text label, of width `w_i`, starts at
 `x_offsets[i] = padding + (W − w_i) · f` from the box's left edge and stands on the
 reported baseline, where `W` is the widest line and `f` = ½ for `align: center`, 0 for
-`start` and 1 for `end` (`label.align`, else `defaults.align`, default `center`; ADR
-text/line-breaking): the lines of a label are centered on each other unless it says otherwise.
+`start` and 1 for `end` (`label.align`, else `defaults.align`, default `center`): the lines of a label are centered on each other unless it says otherwise.
 Host-measured lines (`width`, `height`) all start at `padding`. `x_offset` is the
 padding, the left edge of the text block.
 
@@ -1202,7 +1201,7 @@ is the height of an item's first variant, `em` its font size.
 ### 6.9 Stubs
 
 In a crowd of points a label next to its point can be read as the label of a neighbour.
-With `placement.stubs: auto` (default `off`; ADR placement/stubs) such a label may stand off its point
+With `placement.stubs: auto` (default `off`) such a label may stand off its point
 a little, joined to it by a **stub**: a short straight leader at a right angle to the
 label's side.
 
@@ -1223,7 +1222,7 @@ label's side.
   the tip of an icon mark) to `(x0, p.y)` or `(x1, p.y)` on the box; vertical when
   `|p.x − c.x| ≤ w / 4` and `p` lies above or below the box, to `(p.x, y0)` or `(p.x, y1)`,
   likewise. It meets the side of the label facing the mark at a right angle: a left or
-  right side in its middle (ADR placement/stubs), a top or bottom side within its middle half. A box
+  right side in its middle, a top or bottom side within its middle half. A box
   diagonal to the mark, or beside it but off its middle, has no stub. `leaders.style`,
   `port`, `attach`, `min_length` and `max_length` do not apply; the result reports a stub
   as the label's `leader` with `stub: true`.
@@ -1245,8 +1244,7 @@ label's side.
   repair (§10.3) does not move labels with stubs.
 * **Crowd.** An adjacent or slider candidate without a stub whose box is ambiguous (the
   rule above) costs `w_leader` more (term `crowd`, §8): a label in a crowd stands plain
-  only where no stub, no clear position and no leader of about its cost is free (ADR
-  placement/stubs).
+  only where no stub, no clear position and no leader of about its cost is free.
 
 ---
 
@@ -1342,7 +1340,7 @@ cost = Σ_class w_label[class] · covered(label_k, class) / em²
 * `dist_to_label_area_edge` = the least distance of the label box's sides from the sides
   of the label area (§2.3), at least 0; the term is 0 where there is no label area (no
   canvas, `allow_outside`, a window without a region).
-* `D(label_k)` (ADR obstacles/contrast): how much the backdrop luma `s` (§4.6) varies under the label
+* `D(label_k)`: how much the backdrop luma `s` (§4.6) varies under the label
   box, `D = I₂ − I₁ · I₁ / A`, with `I₁` and `I₂` the exact integrals of `s` and `s²` over
   the box on the backdrop grid (as covered areas, §4.1, in backdrop cells) and `A` the
   area of the box inside that grid in backdrop cells (the box corners in cell units,

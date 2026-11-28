@@ -9,17 +9,15 @@ both cores directly. Platform math libraries, hash-map order and thread scheduli
 from machine to machine and between languages.
 
 ## Decision
-- Floating-point code uses only IEEE `+ − × ÷ sqrt`, which are correctly rounded, and the
-  shared `det_math` functions (`sin` and `cos` in degrees, `exp`, `ln`, `ln_1p`, `pow`,
-  `atan2`, `cbrt`), implemented with the same operations in both languages. No `hypot`, no
-  `Math.round` (`round_half_away` instead; `floor(x + 0.5)` fails for
-  0.49999999999999994). Sums run in index order.
-- Sorts are stable with total comparators; no decision depends on hash-map order.
-- Random numbers come from PCG32 (spec §10.4); TypeScript emulates its 64-bit state with
-  16-bit limbs, without `BigInt` in the hot path.
-- Rust's `parallel` feature uses threads only for order-preserving work: candidate
+- **Floating-point code** uses only IEEE `+ − × ÷ sqrt`, which are correctly rounded, and
+  the shared `det_math` functions (`sin`, `cos`, `exp`, `ln`, `pow`, `atan2` and others),
+  implemented with the same operations in both languages (spec §10.4). No platform math:
+  no `hypot`, no `Math.round`. Sums run in index order.
+- **Sorts** are stable with total comparators; no decision depends on hash-map order.
+- **Random numbers** come from PCG32, seeded by `solver.seed`.
+- **Threads** (Rust's `parallel` feature) do only order-preserving work: candidate
   generation and static costs.
-- The time budget is an iteration budget, not a clock (ADR solver/time-budget).
+- **The time budget** is an iteration budget, not a clock (ADR solver/time-budget).
 
 ## Consequences
 Results reproduce across machines, runs and threads, and the parity fixtures compare Rust

@@ -248,7 +248,7 @@ Text measurement for omitted items (removal test) and for the baselines re-imple
 the ink of the glyph outlines: a text box spans from the ink top of its first line to the
 ink bottom of its last, ADR text/measurement) and §5.3 line breaking with fontTools on the bundled Noto
 Sans; the label box is the first normal variant (`balanced(L_min)` under wrap settings),
-its lines aligned per `align` (default `center`, ADR text/line-breaking).
+its lines aligned per `align` (default `center`).
 
 Both re-implementations are held to the repository's conformance cases
 (`bench/tests/test_conformance.py`): the line breaking, wrapping, truncation and variants of
@@ -413,9 +413,8 @@ numbers instead of objects would remove most of it.
 copied next to it) reports the run as a research report: the questions, the benchmark
 design, the results per question and per problem with the labelers side by side, case
 studies, limitations and a conclusion, with the release engineering (performance targets,
-gates, parity, changes against `--previous`) and the runtime plots in appendices. ADR
-project/benchmark-report describes its structure and why; the findings in its texts are
-computed from the run.
+gates, parity, changes against `--previous`) and the runtime plots in appendices. The
+findings in its texts are computed from the run.
 
 `python -m bench.report bench-report/results.json [--previous OLD/results.json] [--gate]` rebuilds
 the analyses and `index.html` of an existing run without solving anything again. Comparisons

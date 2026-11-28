@@ -140,8 +140,7 @@ result reports a stub as the label's `leader` with `"stub": true` (model `adjace
 chart draws stubs in the leaders' grey at 1 px with round caps; `@label-anything/extras`
 gives their paths the class `la-stub` as well as `la-leader`. A stub ignores `min_length`
 and the leader style, and costs its length but not the fixed cost of a leader, so that a
-free position that needs no stub stays preferred
-([ADR placement/stubs](../adr/placement/stubs.md)).
+free position that needs no stub stays preferred.
 
 ## Boundary labels
 

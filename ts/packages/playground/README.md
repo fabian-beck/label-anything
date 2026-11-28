@@ -3,8 +3,7 @@
 The engine running in the browser on six scenes — a world map, a network, a scatterplot,
 a line chart, a swarm of moving points and annotated photographs — with every option of
 the problem format in a panel. Published with the documentation site at
-<https://fabian-beck.github.io/label-anything/playground/>; the decisions behind it are in
-[ADR project/playground](../../../docs/adr/project/playground.md).
+<https://fabian-beck.github.io/label-anything/playground/>.
 
 `explain.html` (*How it works*) steps through a real solve: the TypeScript engine records
 its decisions while it solves (`placeTraced`), and the page replays them — candidates and
@@ -26,8 +25,7 @@ node ts/packages/playground/test/server.mjs 8000  # http://127.0.0.1:8000/ (expl
 
 The build also makes `dist/hero.js`, the live header of the documentation's home page
 (`docs/_overrides/home.html`): the logo, with the name on its label, among random things
-(a rubber duck, coffee, the moon, …), solved with `engine-ts.js`. The home page loads it from the playground's directory
-([ADR project/playground](../../../docs/adr/project/playground.md)).
+(a rubber duck, coffee, the moon, …), solved with `engine-ts.js`. The home page loads it from the playground's directory.
 
 And it makes `dist/showcase.js`, the live examples of the home page: each figure that
 `docs/index.md` marks `data-la-example` shows its static picture until the script has

@@ -140,8 +140,7 @@ problems of the full suite without animations, 2026-10-25):
 The [benchmark report](https://fabian-beck.github.io/label-anything/benchmark-report/) states
 the questions and the benchmark design, answers the questions with the results per question
 and per problem (three labelers side by side by default, the others on demand), and
-presents case studies and the limitations
-([ADR project/benchmark-report](../adr/project/benchmark-report.md)). Its images mark what
+presents case studies and the limitations. Its images mark what
 the measures count, where it happens:
 conflicts in red, ambiguous labels in orange (a line to the point a label may be taken
 for), covered points in magenta and labels too close to each other in purple.

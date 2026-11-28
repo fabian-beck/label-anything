@@ -118,8 +118,6 @@ port).
   (Strijk et al. 2000; Verweij & Aardal 1999).
 * *Order by fewest remaining candidates* within equal priority.
 
-[ADR solver/search](../../adr/solver/search.md) should also say that the exact objective is the static cost only
-(`exact.rs:212`).
 
 **O4 — Neighbourhoods that change the number of labels.** *Measured on 2026-10-18
 ([ADR solver/search](../../adr/solver/search.md)): not adopted.* With the default priorities every item has its own key, so in

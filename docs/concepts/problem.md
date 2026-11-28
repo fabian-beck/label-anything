@@ -163,8 +163,7 @@ supply; the label box is the text block plus `padding` (0.15 em) on every side.
   then uses instead of its own.
 * `align`: how the lines of a label of several lines align: `center` (the default, from
   `defaults.align`), `start` (flush left) or `end` (flush right). The result reports where
-  each line starts (`text.x_offsets`), so that you draw them aligned
-  ([ADR text/line-breaking](../adr/text/line-breaking.md)).
+  each line starts (`text.x_offsets`), so that you draw them aligned.
 
 **Icons and boxes** have a fixed `width` × `height` and a `shape` for the collision test:
 `rect`, `rounded:4`, `circle`, or `polygon` with a `polygon` silhouette.
