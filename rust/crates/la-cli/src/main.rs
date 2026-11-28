@@ -116,7 +116,7 @@ struct PlaceArgs {
     #[arg(long, help_heading = "Problem options")]
     seed: Option<u64>,
     /// Solver strategy (solver.strategy); greedy skips the local search.
-    #[arg(long, value_parser = ["auto", "greedy", "local", "exact"], help_heading = "Problem options")]
+    #[arg(long, value_parser = ["auto", "greedy", "local"], help_heading = "Problem options")]
     strategy: Option<String>,
     /// Degradation ladder, comma-separated steps (degrade), e.g. `wrap,distant,omit`;
     /// `omit` alone turns the ladder off.
@@ -126,7 +126,7 @@ struct PlaceArgs {
     #[arg(long, value_parser = ["auto", "scatter", "map", "graph", "illustration", "none"], help_heading = "Problem options")]
     preset: Option<String>,
     /// How hard to try to place every label (placement.aggressiveness); high also uses
-    /// long leaders, smaller type and relaxed overlaps [default: medium].
+    /// long leaders and smaller type [default: medium].
     #[arg(long, value_parser = ["low", "medium", "high"], help_heading = "Problem options")]
     aggressiveness: Option<String>,
     /// Canvas size as WxH, e.g. 800x600 (canvas.width and canvas.height; the other canvas

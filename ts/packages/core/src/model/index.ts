@@ -213,7 +213,6 @@ export function areaAngle(axis: number | null, max: number): number | null {
 /** Per-item resolved lengths (px). */
 export interface ItemLengths {
   padding: number;
-  buffer: number;
   /** `defaults.margin`: the space the label keeps from other items' marks. */
   margin: number;
   /**
@@ -252,7 +251,6 @@ export function labelGap(l: ItemLengths): number {
 /** Per-item lengths before resolution against the item's font size. */
 export interface ItemLengthSpec {
   padding: Length;
-  buffer: Length;
   margin: Length;
   /** `null`: twice the margin. */
   spacing: Length | null;
@@ -276,7 +274,6 @@ export function resolveLengths(l: ItemLengthSpec, em: number): ItemLengths {
   const margin = l.margin.px(em);
   return {
     padding: l.padding.px(em),
-    buffer: l.buffer.px(em),
     margin,
     spacing: l.spacing === null ? 2 * margin : l.spacing.px(em),
     sideMargin: l.sideMargin.px(em),
@@ -489,8 +486,6 @@ export class Model {
   background: [number, number, number] = [255, 255, 255];
   avoidLabel: Record<string, unknown> = {};
   avoidLeader: Record<string, unknown> = {};
-  avoidBuffer: Record<string, unknown> = {};
-  relaxable: string[] = [];
   placement!: PlacementOpts;
   leaders!: LeaderOpts;
   weights!: Weights;
@@ -1264,8 +1259,6 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust"): Mo
   m.background = parseHexColor(o.string("canvas.background")) ?? [255, 255, 255];
   m.avoidLabel = o.map("avoid.label");
   m.avoidLeader = o.map("avoid.leader");
-  m.avoidBuffer = o.map("avoid.buffer");
-  m.relaxable = o.strings("avoid.relaxable");
   m.placement = PlacementOpts.from(o);
   m.leaders = leaders;
   m.weights = Weights.from(o);
@@ -1587,7 +1580,6 @@ function itemDefaults(o: Opts): ItemDefaults {
   return {
     len: {
       padding: o.length("defaults.padding"),
-      buffer: o.length("defaults.buffer"),
       margin: o.length("defaults.margin"),
       spacing: Length.fromValue(o.get("defaults.spacing")),
       sideMargin: o.length("defaults.side_margin"),

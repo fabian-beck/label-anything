@@ -436,8 +436,9 @@ export function distant(
       }
     }
   }
-  // free-space seeds: local maxima of the distance transform near the item
-  if (model.placement.freeSpaceSeeds && obs.dt.length > 0) {
+  // free-space seeds: local maxima of the distance transform near the item (where the
+  // solve uses them, spec §4.7)
+  if (obs.freeSpaceSeeds(model) && obs.dt.length > 0) {
     for (const seed of freeSpaceSeeds(obs, item, hh)) {
       kb[0] = seed.x - hw;
       kb[1] = seed.y - hh;

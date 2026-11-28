@@ -7,10 +7,16 @@ engine, not decisions and not part of the documentation site: an idea below beco
 change only with a measurement on the [benchmark](../benchmark.md) and an ADR.
 
 The notes were compiled on 2026-10-18 with an AI coding assistant (Claude Code): five
-literature searches, one per topic, and a reading of the code. The working notes, one
-section per source with the search query, what was read and how far the citation was
-checked, are the other files of this folder;
-[provenance](#provenance-of-these-notes) says what that means for the citations below.
+literature searches, one per topic, and a reading of the code. The working notes of the
+searches, one section per source with the query, what was read and how far the citation
+was checked, are in the repository's history (`docs/project/literature/` at commit
+`0cfc32b`); [provenance](#provenance-of-these-notes) says what that means for the
+citations below.
+
+The notes describe the engine as it was on that day. Parts they mention were removed
+after the ablation study of 2026-11-28 ([ADR project/ablation](../../adr/project/ablation.md)): the exact search, the
+`soft_overlap` ladder step and the buffer ring; free-space seeds are now made on a region
+map only.
 
 ## The starting point
 
@@ -112,8 +118,6 @@ port).
   (Strijk et al. 2000; Verweij & Aardal 1999).
 * *Order by fewest remaining candidates* within equal priority.
 
-[ADR solver/search](../../adr/solver/search.md) should also say that the exact objective is the static cost only
-(`exact.rs:212`).
 
 **O4 — Neighbourhoods that change the number of labels.** *Measured on 2026-10-18
 ([ADR solver/search](../../adr/solver/search.md)): not adopted.* With the default priorities every item has its own key, so in
@@ -350,7 +354,7 @@ Bobák et al. entry of `CITATION.cff` once the CVM record is confirmed.
 ## Provenance of these notes
 
 * **How.** On 2026-10-18 an AI coding assistant (Claude Code) ran five searches in parallel
-  from one brief ([`00-brief.md`](00-brief.md)): optimization,
+  from one brief: optimization,
   dynamic labeling, leaders, quality and speed, and the sources of the building blocks.
   The coordinating session added the independent-set local-search literature, checked the
   claims about the code against the source (file and line references above) and wrote
@@ -366,24 +370,15 @@ Bobák et al. entry of `CITATION.cff` once the CVM record is confirmed.
   checked; DOIs of such entries are marked "(memory)". Where two searches reached
   different levels, the higher one is given.
 * **Limits.** The searches shared a budget of 200 web searches, which ran out; the open
-  items are listed at the end of each notes file. Statements a notes file marks as
-  interpretation or memory are not from the source.
+  items are listed at the end of each working notes file.
 * **Before citing** a source of this page in a paper, an ADR or `CITATION.cff`, open it and
   check the citation and the claim.
 
-| Notes file | Topic |
-|---|---|
-| [`00-brief.md`](00-brief.md) | the brief every search started from: the engine, its known weaknesses, the provenance rules |
-| [`a-optimization.md`](a-optimization.md) | combinatorial optimization for point-feature label placement: independent sets, exact and Lagrangean methods, metaheuristics, learning-based work, benchmark instances |
-| [`b-dynamic-labeling.md`](b-dynamic-labeling.md) | dynamic, interactive and temporally coherent labeling: zoom consistency, moving points, web map engines |
-| [`c-leaders.md`](c-leaders.md) | external labeling with leaders: boundary, contour and excentric labeling, readability studies, line-end labels |
-| [`d-quality-and-speed.md`](d-quality-and-speed.md) | cartographic quality criteria, perception studies, fast placement and free-space tests |
-| [`e-provenance-of-building-blocks.md`](e-provenance-of-building-blocks.md) | the original sources of the algorithms already in the code, with code locations and deviations |
-
 ## Bibliography
 
-Grouped by topic; the letter is the notes file with the details (search query, what was
-read, open questions). "–" = no DOI found.
+Grouped by topic; the letter is the working notes file with the details (a optimization,
+b dynamic labeling, c leaders, d quality and speed, e provenance of the building blocks).
+"–" = no DOI found.
 
 ### Point labeling as optimization
 

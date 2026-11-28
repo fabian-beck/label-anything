@@ -46,7 +46,7 @@ Linsted and Aufel give way to more important labels. Aukel, Talheim, Achheim and
 have no place at all, however important: beside each, a label would come closer to another
 city's mark than the label margin (`defaults.margin`, 0.2 em), or would not be nearer its
 own mark than another by that margin, so that a reader could take it for the other city's
-([own mark nearest](../concepts/avoidance.md#the-four-maps)). Aukel, the third largest,
+([own mark nearest](../concepts/avoidance.md#the-two-maps)). Aukel, the third largest,
 lies between Talkel and Linheim. A leader (the `distant` model) or a stub
 (`placement.stubs`) would label them.
 

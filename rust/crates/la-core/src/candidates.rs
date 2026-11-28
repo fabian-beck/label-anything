@@ -192,14 +192,10 @@ pub struct Cand {
     /// §6.5; cost term `w_distance · inside`).
     pub inside: f64,
     pub leaders: Vec<Leader>,
-    /// Static cost (valid when `feasible` or `relaxed`).
+    /// Static cost (valid when `feasible`).
     pub cost: f64,
-    /// Statically feasible under the strict policy.
+    /// Statically feasible: no hard constraint rejects the candidate.
     pub feasible: bool,
-    /// Feasible when the relaxable classes are relaxed (soft_overlap); `relax_cost` is
-    /// the extra cost then.
-    pub relaxed: bool,
-    pub relax_cost: f64,
     /// The first hard constraint that rejected the candidate.
     pub blocked: Option<Block>,
     /// Static cost and feasibility are computed (ladder candidates are evaluated lazily,
@@ -374,8 +370,6 @@ impl Cand {
             leaders: Vec::new(),
             cost: 0.0,
             feasible: true,
-            relaxed: true,
-            relax_cost: 0.0,
             blocked: None,
             evaluated: false,
             bside: 255,
@@ -383,12 +377,6 @@ impl Cand {
             warm: false,
             pin: false,
         }
-    }
-    /// The static cost, with the extra cost of the relaxed classes when the candidate is
-    /// only feasible with them relaxed.
-    #[inline]
-    pub fn relaxed_cost(&self) -> f64 {
-        self.cost + if self.feasible { 0.0 } else { self.relax_cost }
     }
     /// The label has a stub (spec §6.9).
     pub fn has_stub(&self) -> bool {

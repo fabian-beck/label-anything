@@ -1080,6 +1080,39 @@ CASES["regions-max-foreign-1"] = case(
      "items": [STRIP_ITEM]},
     {"placed": 1})
 
+# the strip between two regions that reach the bottom edge, and a round bay of open space
+# within the leader reach of the strip's dot that no ring position of the dot meets
+BAY = {"vector": [{"region": "west", "rects": [[0, 0, 140, 200]]},
+                  {"region": "east", "rects": [[160, 0, 140, 200]]},
+                  {"region": "each", "rects": [[140, 0, 20, 200]]},
+                  {"region": "open", "circles": [[172, 134, 22]]}]}
+BAY_ITEM = {"id": "s", "anchor": {"type": "area", "polygon": [[140, 0], [160, 0], [160, 200], [140, 200]]},
+            "label": {"type": "text", "text": "Stripland"}}
+
+CASES["regions-seed-open-space"] = case(
+    "free-space seeds: on a region map an area's name finds the open space that no ring position meets",
+    {"canvas": {"width": 300, "height": 200}, "obstacles": BAY, "items": [BAY_ITEM]},
+    {"placed": 1, "model": {"s": "distant"}, "has_leader": {"s": True},
+     "box": {"s": {"x": 145.212, "y": 125.7, "w": 54.576, "h": 15.6, "tol": 0.001}}},
+    "placement.free_space_seeds is auto: the problem has a region map, so the distance transform is "
+    "computed with every region as occupied (spec §4.7). Its maximum is the middle of the bay, and the "
+    "name is centred there, on a leader from the strip's dot. Every ring position (spec §6.4) lies "
+    "more than max_foreign in the west or the east.")
+
+# walls all over the canvas but for a gap of 60 x 60 px within the leader reach of the point,
+# which no ring position of the point meets
+GAP = {"vector": [{"class": "walls", "rects": [[0, 0, 300, 108], [0, 168, 300, 32], [0, 108, 112, 60],
+                                               [172, 108, 128, 60]]}]}
+
+CASES["free-space-seeds-true"] = case(
+    "free-space seeds for every problem: a label finds the gap in a hard class that no ring position meets",
+    {"canvas": {"width": 300, "height": 200}, "obstacles": GAP, "avoid": {"label": {"walls": "hard"}},
+     "placement": {"free_space_seeds": True}, "items": [pt("a", 150, 100, "Stripland")]},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 115.212, "y": 131.7, "w": 54.576, "h": 15.6, "tol": 0.001}}},
+    "The distance transform of the walls has its maximum in the middle of the gap (spec §4.7); the "
+    "label is centred on that seed.")
+
 CASES["regions-svg"] = case(
     "the paths of an SVG background are regions, the rest open space",
     {"canvas": {"width": 300, "height": 120},
@@ -1321,8 +1354,7 @@ CASES["outliers-hard"] = case(
     {"placed": 12})
 
 CASES["search-restore-true-total"] = case(
-    "local search keeps the best state it saw only when its total cost is lower than the walk's (leaders in "
-    "other labels' buffer rings make the running sum drift)",
+    "local search keeps the best state it saw only when its total cost is lower than the walk's",
     {"canvas": {"width": 400, "height": 300}, "placement": {"models": ["adjacent", "slider", "distant"]},
      "items": [pt("p0", 205.8, 159, "Ash"), pt("p1", 203.2, 179, "Birch"), pt("p2", 189.1, 62.1, "Cedar"),
                pt("p3", 156.3, 140.7, "Elm"), pt("p4", 169.7, 105.9, "Fir"), pt("p5", 138.8, 165.7, "Hazel"),

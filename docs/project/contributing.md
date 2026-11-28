@@ -75,7 +75,7 @@ python3 examples/showcase/make_showcase.py --cli rust/target/release/label-anyth
   next to the site, as on GitHub Pages: `mkdocs serve` shows its static logo. To see it
   live, build the playground (`npm run build -w @label-anything/playground`), copy
   `ts/packages/playground/dist/` to `site/playground/` after `mkdocs build` and serve
-  `site/` ([ADR project/playground](../adr/project/playground.md)).
+  `site/`.
 
 The site is deployed to GitHub Pages after the CI run of a release tag (`v*`), after the
 weekly CI run of `main`, and on demand (`.github/workflows/pages.yml`).

@@ -1,7 +1,6 @@
 //! Solver pipeline (spec §10): candidates → greedy with ladder → local search →
 //! verification.
 
-pub mod exact;
 pub mod fan;
 pub mod greedy;
 pub mod local;
@@ -199,10 +198,10 @@ impl<'a> Solve<'a> {
     }
 
     /// Collect the free-space seeds near item `i` (once), when `models` has distant
-    /// candidates that use them.
+    /// candidates that use them (spec §4.7).
     fn ensure_seeds(&mut self, i: usize, models: Models) {
         if models.has(Models::DISTANT)
-            && self.model.placement.free_space_seeds
+            && self.obs.free_space_seeds(self.model)
             && self.seeds[i].is_none()
         {
             let fs = self.obs.free_space(self.model);
@@ -210,8 +209,8 @@ impl<'a> Solve<'a> {
         }
     }
 
-    /// Up to `k` statically feasible candidates of item `i` (or, with the `soft_overlap`
-    /// step, relaxed-feasible ones) among those that the placed-label filter of
+    /// Up to `k` statically feasible candidates of item `i` among those that the
+    /// placed-label filter of
     /// [`Solve::generate_mode`] may have dropped, generated again without that filter, in
     /// generation order: the distant candidates and the models added by ladder steps of the
     /// item's level-0 variants, and every candidate of its ladder variants. For the
@@ -224,7 +223,6 @@ impl<'a> Solve<'a> {
         // level-0 variants: their adjacent, slider, internal and boundary candidates were
         // generated before any label was placed (all kept); distant candidates on demand
         let level0 = Models((models.0 & !item.models.0) | (models.0 & Models::DISTANT));
-        let soft_ok = self.model.ladder.contains(&Step::SoftOverlap);
         let mut ev = Evaluator::new(self.model, self.obs, self.env);
         let mut out = Vec::new();
         for vi in 0..self.variants[i].len() {
@@ -246,8 +244,8 @@ impl<'a> Solve<'a> {
                 None,
             );
             for mut c in fresh {
-                ev.eval_usable(&mut c, v, soft_ok);
-                if c.feasible || (soft_ok && c.relaxed) {
+                ev.eval_usable(&mut c, v);
+                if c.feasible {
                     out.push(c);
                     if out.len() == k {
                         return out;
@@ -259,11 +257,11 @@ impl<'a> Solve<'a> {
     }
 
     /// The level-0 candidates of item `i` that the pruning of §6.7 dropped: generated
-    /// again (without distant ones) and statically usable (feasible, or relaxed with
-    /// `soft_ok`), none equal to one the item has. They are not added to the candidates.
-    pub fn unpruned_level0(&self, i: usize, soft_ok: bool) -> Vec<Cand> {
+    /// again (without distant ones) and statically feasible, none equal to one the item
+    /// has. They are not added to the candidates.
+    pub fn unpruned_level0(&self, i: usize) -> Vec<Cand> {
         let fresh = self.regenerated_level0(i);
-        self.usable_unpruned(i, fresh, soft_ok)
+        self.usable_unpruned(i, fresh)
     }
 
     /// The level-0 candidates of item `i` generated again (without distant ones), none
@@ -298,14 +296,14 @@ impl<'a> Solve<'a> {
     }
 
     /// The candidates of `fresh` (regenerated candidates of item `i`) that are statically
-    /// usable once evaluated: feasible, or relaxed with `soft_ok`.
-    pub fn usable_unpruned(&self, i: usize, fresh: Vec<Cand>, soft_ok: bool) -> Vec<Cand> {
+    /// feasible once evaluated.
+    pub fn usable_unpruned(&self, i: usize, fresh: Vec<Cand>) -> Vec<Cand> {
         let mut ev = Evaluator::new(self.model, self.obs, self.env);
         let mut out = Vec::new();
         for mut c in fresh {
             let v = &self.variants[i][c.variant as usize];
-            ev.eval_usable(&mut c, v, soft_ok);
-            if c.feasible || soft_ok && c.relaxed {
+            ev.eval_usable(&mut c, v);
+            if c.feasible {
                 out.push(c);
             }
         }
@@ -501,16 +499,13 @@ impl<'a> Solve<'a> {
     }
 
     /// Soft costs of candidate `c` of item `i` against the placed labels and leaders
-    /// (`State::dynamic_cost` with the item's buffer and clearance).
+    /// (`State::dynamic_cost`).
     #[inline]
     pub fn dynamic_cost(&mut self, i: usize, c: u32) -> f64 {
-        let item = &self.model.items[i];
         self.state.dynamic_cost(
             &self.cands[c as usize],
             &self.cands,
             self.obs,
-            item.len.buffer,
-            item.len.clearance,
             self.model.leaders.width,
             i,
         )
@@ -636,7 +631,7 @@ impl<'a> Solve<'a> {
         for (si, step) in steps.iter().enumerate() {
             match step {
                 Step::Omit => break,
-                Step::EvictLower | Step::SoftOverlap => continue,
+                Step::EvictLower => continue,
                 _ => {}
             }
             let level = (si + 1) as u8;

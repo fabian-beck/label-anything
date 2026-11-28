@@ -353,40 +353,39 @@ pub fn distant(
             }
         }
     }
-    // free-space seeds: local maxima of the distance transform near the item
-    if model.placement.free_space_seeds {
-        for seed in free_space_seeds(seeds, hh) {
-            let rect = Rect::from_center(seed, hw, hh);
-            if !keeps_to_positions(item, seed - item.shape.reference()) || !keep(vi, &rect) {
-                continue;
-            }
-            let start = leader_start(model, item, seed);
-            let baseline = under.filter(|_| style != LeaderStyle::Orthogonal);
-            let port_pt = match baseline {
-                // the side edge facing the item, at the underline's height
-                Some(u) => P::new(
-                    if start.x <= seed.x { rect.x0 } else { rect.x1 },
-                    rect.y0 + u,
-                ),
-                None => rect.closest_point(start),
-            };
-            let start = leader_start(model, item, port_pt);
-            let pts = match style {
-                LeaderStyle::Orthogonal => {
-                    let bend = P::new(start.x, port_pt.y);
-                    if (bend.x - port_pt.x).abs() < 1e-9 || (bend.y - start.y).abs() < 1e-9 {
-                        vec![start, port_pt]
-                    } else {
-                        vec![start, bend, port_pt]
-                    }
-                }
-                _ => vec![start, port_pt],
-            };
-            if matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {
-                continue; // angle-restricted styles only use their rays
-            }
-            push(rect, pts, rings, baseline.is_some(), out);
+    // free-space seeds: local maxima of the distance transform near the item (none
+    // unless the solve uses them, spec §4.7)
+    for seed in free_space_seeds(seeds, hh) {
+        let rect = Rect::from_center(seed, hw, hh);
+        if !keeps_to_positions(item, seed - item.shape.reference()) || !keep(vi, &rect) {
+            continue;
         }
+        let start = leader_start(model, item, seed);
+        let baseline = under.filter(|_| style != LeaderStyle::Orthogonal);
+        let port_pt = match baseline {
+            // the side edge facing the item, at the underline's height
+            Some(u) => P::new(
+                if start.x <= seed.x { rect.x0 } else { rect.x1 },
+                rect.y0 + u,
+            ),
+            None => rect.closest_point(start),
+        };
+        let start = leader_start(model, item, port_pt);
+        let pts = match style {
+            LeaderStyle::Orthogonal => {
+                let bend = P::new(start.x, port_pt.y);
+                if (bend.x - port_pt.x).abs() < 1e-9 || (bend.y - start.y).abs() < 1e-9 {
+                    vec![start, port_pt]
+                } else {
+                    vec![start, bend, port_pt]
+                }
+            }
+            _ => vec![start, port_pt],
+        };
+        if matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {
+            continue; // angle-restricted styles only use their rays
+        }
+        push(rect, pts, rings, baseline.is_some(), out);
     }
 }
 

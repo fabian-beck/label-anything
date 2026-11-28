@@ -70,7 +70,6 @@ def test_builder_fluent_api() -> None:
         .vector("roads", polylines=[[[0, 0], [400, 300]]], width=3)
         .avoid(roads=0.8, text="hard")
         .avoid_leader({"roads": 0.3})
-        .avoid_buffer(items=0.5)
         .leaders("elbow", port="side-center", angles=(45, 135))
         .priority(la.Priority.attr("pop", "sqrt"))
         .tier("attrs.pop > 2", 2)
@@ -102,7 +101,7 @@ def test_builder_fluent_api() -> None:
             {"id": "y", "anchor": {"type": "point", "x": 210.0, "y": 205.0}, "label": {"type": "text", "text": "y"}},
         ],
         "obstacles": {"vector": [{"class": "roads", "polylines": [[[0, 0], [400, 300]]], "width": 3}]},
-        "avoid": {"label": {"roads": 0.8, "text": "hard"}, "leader": {"roads": 0.3}, "buffer": {"items": 0.5}},
+        "avoid": {"label": {"roads": 0.8, "text": "hard"}, "leader": {"roads": 0.3}},
         "leaders": {"style": "elbow", "port": "side-center", "angles": [45.0, 135.0]},
         "priority": {
             "terms": [{"attr": "pop", "transform": "sqrt"}],
@@ -124,8 +123,8 @@ def test_builder_fluent_api() -> None:
 def test_every_option_reaches_its_schema_path() -> None:
     samples: Dict[str, Any] = {
         "models": ["adjacent"], "position_order": "cartographic", "boundary": ["left"], "region": (0, 0, 10, 10),
-        "focus": (1, 2), "transform": (1, 0, 0, 1, 0, 0), "coverage": "attrs.g", "degrade": ["omit"], "relaxable": ["ink"],
-        "mark": {"shape": "circle", "r": 3}, "font_file": "font.ttf", "avoid_leader": {"ink": 0.1}, "avoid_buffer": {"items": 1.0},
+        "focus": (1, 2), "transform": (1, 0, 0, 1, 0, 0), "coverage": "attrs.g", "degrade": ["omit"],
+        "mark": {"shape": "circle", "r": 3}, "font_file": "font.ttf", "avoid_leader": {"ink": 0.1},
         "font_classes": [{"first": "5%", "scale": 1.3, "weight": "bold"}],
     }
     for key, path in OPTION_PATHS.items():
@@ -177,8 +176,8 @@ def test_specific_keywords_win_over_sections() -> None:
 def test_avoid_forms() -> None:
     flat = la.Problem(avoid={"ink": 0.5, "label": 2.0}).build()["avoid"]
     assert flat == {"label": {"ink": 0.5, "label": 2.0}}
-    full = la.Problem(avoid={"label": {"ink": 1}, "leader": {"ink": 0.1}, "relaxable": ["ink"]}).build()["avoid"]
-    assert full == {"label": {"ink": 1}, "leader": {"ink": 0.1}, "relaxable": ["ink"]}
+    full = la.Problem(avoid={"label": {"ink": 1}, "leader": {"ink": 0.1}}).build()["avoid"]
+    assert full == {"label": {"ink": 1}, "leader": {"ink": 0.1}}
 
 
 def test_priority_forms() -> None:

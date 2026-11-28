@@ -43,16 +43,16 @@ Every other keyword sets a field of the [problem](../concepts/problem.md). `None
 
 | Keywords | Problem field |
 |---|---|
-| `canvas=(w, h)` or a dict; `canvas_padding`, `allow_outside`, `overscan`, `region`, `device_pixel_ratio`, `canvas_background` | `canvas` |
+| `canvas=(w, h)` or a dict; `canvas_padding`, `allow_outside`, `overscan`, `region`, `canvas_background` | `canvas` |
 | `y_axis`, `transform`, `preset`, `weights`, `degrade`, `warm_start` (a `Result` works; `pin=True` pins its labels) | the field of that name; `warm_start.pin` |
 | `font` (`la.Font`), `font_family`, `font_size`, `font_weight`, `font_style`, `line_height`, `font_file` | `defaults.font` |
-| `padding`, `buffer`, `margin`, `spacing`, `side_margin`, `mark`, `wrap`, `truncate`, `align`; `shaping` | `defaults`; `text.shaping` |
+| `padding`, `margin`, `spacing`, `side_margin`, `mark`, `wrap`, `truncate`, `align`; `shaping` | `defaults`; `text.shaping` |
 | every field of `placement` (`aggressiveness`, `models`, `position_order`, `offset`, `max_distance`, `internal`, `boundary`, `fan`, …) | `placement` |
 | `leaders`: a style name or `la.Leaders(style="angles", angles=range(0, 360, 45))` | `leaders` |
-| `avoid` (labels, or a dict with `label`, `leader`, `buffer`), `avoid_leader`, `avoid_buffer`, `relaxable` | `avoid` |
+| `avoid` (labels, or a dict with `label`, `leader`), `avoid_leader` | `avoid` |
 | `priority`, `tiers`, `omission`, `coverage`, `ties`, `band`, `focus`, `font_classes`; `max_labels`, `max_ink_fraction` | `priority`; `priority.budget` |
 | `strategy`, `time_budget_ms`, `max_iterations`, `seed`, `grid_cell` | `solver` |
-| `min_scale`, `wrap_max_lines`, `soft_overlap_weight` | `degrade_options` |
+| `min_scale`, `wrap_max_lines` | `degrade_options` |
 | `debug_svg`, `cost_breakdown`, `candidates`, `item_shape` | `output` |
 | `background` and its options ([below](#backgrounds)), `vector=[{"class": …, "points": …}]`, `obstacles` | `obstacles` |
 | `defaults`, `text`, `placement`, `solver`, `degrade_options`, `output` | the whole section, merged; the keywords above win |
@@ -150,8 +150,8 @@ hold:
   (with the bundled font they fit the ink of the text). Results are cached per text and
   font during a solve.
 * `cost(candidate)` adds a cost ≥ 0 per candidate (`candidate.id`, `.box`, `.leader`).
-* `progress(phase, fraction)` reports `"greedy"`, `"local"` and `"exact"` as they start,
-  then `("done", 1.0)`.
+* `progress(phase, fraction)` reports `"greedy"` and `"local"` as they start, then
+  `("done", 1.0)`.
 * `cancelled` stops the solve early: a `la.CancelToken` (`token.cancel()` from any
   thread), a callable returning `True`, a `threading.Event`, or an object with a
   `cancelled` attribute. A cancelled solve raises `la.Cancelled`.
@@ -176,9 +176,10 @@ in the units of the plotted data, dates and categories included.
 
 ![Output of the matplotlib helper](../assets/figures/matplotlib.png){ width="560" }
 
-The default [degradation ladder](../concepts/candidates.md#the-degradation-ladder) may
-shrink a label that fits nowhere else or relax hard obstacle classes. The example's shorter
-ladder does neither: every label keeps its size, and labels that do not fit are omitted.
+With `aggressiveness="high"`, the
+[degradation ladder](../concepts/candidates.md#the-degradation-ladder) also shrinks a label
+that fits nowhere else. The example's ladder, the default, does not: every label keeps its
+size, and labels that do not fit are omitted.
 
 Call `label_points` when the figure is final: its size and layout (`tight_layout` or a
 layout engine such as `layout="constrained"`), axis scales and limits, colorbars and

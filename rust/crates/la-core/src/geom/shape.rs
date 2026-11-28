@@ -1,7 +1,7 @@
 //! The shape kernel (spec §3.3): item marks and positioned obstacle shapes.
 //!
 //! Every shape has a reference point, a bounding box, an exact support function (used for
-//! shape-aware adjacent and slider candidates, ADR placement/positions), containment, signed
+//! shape-aware adjacent and slider candidates), containment, signed
 //! distance, exact rectangle and segment tests, and an outline polygon (exact for polygons and
 //! sharp rectangles, a circumscribed approximation for curved shapes) used for rasterization and
 //! distances.

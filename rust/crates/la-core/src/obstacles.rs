@@ -9,6 +9,7 @@ use crate::grid::{Backdrop, GridSpec, Sat};
 use crate::index::StaticIndex;
 use crate::labels::Variant;
 use crate::math::{maxf, minf};
+use crate::model::opts::SeedMode;
 use crate::model::{Item, Model, Prim};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -57,8 +58,6 @@ pub struct Class {
     pub name: String,
     pub label: AvoidW,
     pub leader: AvoidW,
-    pub buffer: f64,
-    pub relaxable: bool,
     /// Coverage grid (absent when the class never costs anything on the grid).
     pub sat: Option<Sat>,
     /// Exact primitives exist (vector classes).
@@ -85,9 +84,6 @@ pub struct Dynamic {
     /// `avoid.label.lower_items` is given and not hard: a label covering the mark of a
     /// less important item conflicts with that item's label.
     pub lower_cover: bool,
-    pub buffer_items: f64,
-    pub buffer_leaders: f64,
-    pub buffer_labels: f64,
     pub own_mark: OwnMark,
 }
 
@@ -264,18 +260,21 @@ impl Obstacles {
         self.lower_rule = rule;
     }
 
+    /// Whether distant candidates get free-space seeds (`placement.free_space_seeds`,
+    /// spec §4.7): always, never, or (`auto`) with a region map only, where the seeds lie
+    /// in open space.
+    pub fn free_space_seeds(&self, model: &Model) -> bool {
+        match model.placement.free_space_seeds {
+            SeedMode::On => true,
+            SeedMode::Off => false,
+            SeedMode::Auto => self.regions.is_some(),
+        }
+    }
+
     /// The free space of the obstacles prepared from `model`. Only free-space seeds of
     /// distant candidates need it, so it is computed on first use.
     pub fn free_space(&self, model: &Model) -> &FreeSpace {
         self.free.get_or_init(|| free_space(model, self))
-    }
-
-    /// Whether some relaxable class is hard (otherwise the `soft_overlap` ladder step
-    /// cannot change anything: every relaxed-feasible candidate is feasible).
-    pub fn any_relaxable_hard(&self) -> bool {
-        self.classes
-            .iter()
-            .any(|c| c.relaxable && (c.label.is_hard() || c.leader.is_hard()))
     }
 }
 
@@ -404,21 +403,12 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
             .or_else(|| AvoidW::parse(map.get("*")))
             .unwrap_or(AvoidW::Soft(1.0))
     };
-    let buf = |k: &str| {
-        model
-            .avoid_buffer
-            .get(k)
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0)
-    };
     let mut classes: Vec<Class> = names
         .iter()
         .map(|n| Class {
             name: n.clone(),
             label: pol(&model.avoid_label, n),
             leader: pol(&model.avoid_leader, n),
-            buffer: buf(n),
-            relaxable: model.relaxable.iter().any(|r| r == n),
             sat: None,
             has_prims: false,
             has_raster: false,
@@ -440,7 +430,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
             continue;
         };
         let c = &classes[ci];
-        if c.label == AvoidW::Ignore && c.leader == AvoidW::Ignore && c.buffer == 0.0 {
+        if c.label == AvoidW::Ignore && c.leader == AvoidW::Ignore {
             continue;
         }
         prims.push((ci, prim.clone()));
@@ -497,9 +487,6 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
             AvoidW::parse(model.avoid_label.get("lower_items")),
             None | Some(AvoidW::Hard)
         ),
-        buffer_items: buf("items"),
-        buffer_leaders: buf("leaders"),
-        buffer_labels: buf("labels"),
         own_mark,
     };
     // indexes

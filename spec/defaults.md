@@ -24,7 +24,6 @@ are stale.
 | `canvas.padding` | `4` | length ≥ 0 | Keep labels this far inside the canvas (or `canvas.region`). |
 | `canvas.allow_outside` | `false` | bool | Allow labels outside the canvas; disables the `canvas_edge` class. |
 | `canvas.overscan` | `null` | length ≥ 0 or null | A length makes the canvas a window on a larger drawing, for views that pan and zoom (spec §2.3): labels are placed this far beyond every edge as on the canvas, may cross the edges, where the host cuts them, and stay inside `canvas.region` when one is given. |
-| `canvas.device_pixel_ratio` | `1` | > 0 | Informational. Raster resolution is set per source with `obstacles.raster.scale`. |
 | `canvas.region` | `null` | rect or null | Rectangle labels must stay inside; leaders may leave it. In a window (`canvas.overscan`) the bounds of the whole drawing, which may reach beyond the canvas. |
 | `canvas.background` | `"#ffffff"` | #rrggbb | Colour of the canvas where no raster lies: the backdrop of labels there (`contrast` cost term). |
 | `y_axis` | `"down"` | down \| up | `up` flips input y: y_px = canvas.height − y (after `transform`). |
@@ -36,7 +35,6 @@ are stale.
 | `defaults.font.style` | `"normal"` | normal \| italic | Bundled font has no italic; italic falls back to upright. |
 | `defaults.font.line_height` | `1.2` | > 0 | Line pitch in em for wrapped text. |
 | `defaults.padding` | `"0.15em"` | length ≥ 0 | Label box inflation (part of the reported box). |
-| `defaults.buffer` | `"0.3em"` | length ≥ 0 | Soft ambiguity buffer ring around each label (Mumtaz et al. 2019). |
 | `defaults.margin` | `"0.2em"` | length ≥ 0 | Space a label keeps from other items' marks while `avoid.label.items` is hard (spec §4.4): not from its own mark (`placement.offset`), never more than another mark keeps from the own mark's box, half for warm-start candidates; also the least space from other labels. 0.3 em with `placement.aggressiveness` `low`. |
 | `defaults.spacing` | `null` | length ≥ 0 or null | Space a label keeps from other labels and their stubs while `avoid.label.labels` is hard (the larger of the two labels' spacings, each at least its margin; spec §4.4); `null`: twice the margin (0.4 em), so that with the padding their letters stand farther apart than the lines of one label. Half for warm-start candidates. |
 | `defaults.side_margin` | `"0.5em"` | length ≥ 0 | With `placement.own_nearest`: how much nearer its own mark a label without a stub is than another point's mark that lies more squarely beside one of its sides than its own, where that point's own label would go (spec §4.4): the full side margin for a mark straight across a side when the own mark is on a corner's diagonal, the margin when the own mark is as squarely beside the label, and never less than the margin. Half for warm-start candidates. |
@@ -45,7 +43,7 @@ are stale.
 | `defaults.truncate` | `"none"` | none \| end \| middle | Truncation when wrapped text exceeds `max_lines`. |
 | `defaults.align` | `"center"` | start \| center \| end | How the lines of a text label align in its box (spec §5.1): centered, flush left (`start`) or flush right (`end`); `label.align` sets it per label. |
 | `text.shaping` | `"auto"` | auto \| simple \| full | `simple` is identical in every implementation. |
-| `placement.aggressiveness` | `"medium"` | low \| medium \| high | How hard the engine tries to place every label (spec §2.4): sets the defaults of `degrade`, `placement.max_distance`, `placement.fan` and `defaults.margin` ([below](#aggressiveness)). `high`: every means that keeps a label clear (leaders, fans, smaller type, relaxed overlaps); `medium`: labels keep their type size and the hard classes, distant labels stay within 4 em; `low`: no leaders but short ones of the models, more room around every label. |
+| `placement.aggressiveness` | `"medium"` | low \| medium \| high | How hard the engine tries to place every label (spec §2.4): sets the defaults of `degrade`, `placement.max_distance`, `placement.fan` and `defaults.margin` ([below](#aggressiveness)). `high`: every means that keeps a label clear (leaders, fans, smaller type); `medium`: labels keep their type size, distant labels stay within 4 em; `low`: no leaders but short ones of the models, more room around every label. |
 | `placement.models` | `["adjacent","slider","distant"]` | list | Candidate models. Preset `auto` adds `distant` only when crowded. |
 | `placement.position_order` | `"perceptual"` | enum or list | perceptual = top, right, bottom, left, top-right, bottom-right, top-left, bottom-left. A list also keeps distant labels on its sides (spec §6.4). |
 | `placement.offset` | `1` | length ≥ 0 | Gap between the (inflated) mark and an adjacent label. |
@@ -55,7 +53,7 @@ are stale.
 | `placement.k_distant` | `24` | int 0…10000 | Distant candidates kept per item variant (lowest static cost). |
 | `placement.distant_rings` | `4` | int 1…100 | Rings between `min_distance` and `max_distance`. |
 | `placement.distant_directions` | `16` | int 4…3600 | Directions per ring for `straight` leaders. |
-| `placement.free_space_seeds` | `true` | bool | Add distant candidates at distance-transform maxima. |
+| `placement.free_space_seeds` | `"auto"` | auto \| true \| false | Free-space seeds (spec §4.7): distant candidates at the local maxima of the distance transform, the places farthest from what labels may not cover. `auto`: only on a region map (spec §4.8), where they lie in open space; `true`: always; `false`: never. |
 | `placement.internal` | `"auto"` | auto \| prefer \| allow \| never | auto = prefer for rect/ellipse/polygon/path marks and areas, allow for circles. |
 | `placement.inner_padding` | `"0.2em"` | length ≥ 0 | Clearance of internal labels from the shape boundary. |
 | `placement.internal_circle_ratio` | `1.5` | ≥ 0 | Circles get internal candidates when r ≥ ratio × label height. |
@@ -83,8 +81,6 @@ are stale.
 | `leaders.width` | `1` | ≥ 0 | Leader stroke width for collision tests. |
 | `avoid.label` | `{"labels":"hard","items":"hard","text":"hard","canvas_edge":"hard","own_mark":"hard","ink":0.1,"*":1.0}` | map | Label box vs. classes. Key `own_mark`: the own-mark policy; key `lower_items`: the policy for the marks of items of lower priority key (default: that of `items`; when given and not hard, a label covering such a mark excludes that item's label, and with `placement.own_nearest` a label beside its mark hides such a mark entirely or keeps clear of it, where some fixed position beside the mark can; spec §4.4). |
 | `avoid.leader` | `{"leaders":"hard","labels":"hard","items":"hard","ink":0.05,"*":0.2}` | map | Leader vs. classes (`leaders` = crossings and approaches closer than `leaders.clearance`, `items` = other marks within `leaders.clearance`; key `lower_items`: the policy for the marks of items of lower priority key, default that of `items`). |
-| `avoid.buffer` | `{"items":1.0,"leaders":0.5}` | map | Soft ambiguity buffer ring vs. classes. |
-| `avoid.relaxable` | `["points","ink","lines"]` | list | Classes the `soft_overlap` step may relax from hard to soft. |
 | `priority.terms` | `[]` | list | No terms: score = explicit `item.priority`, else 0 (ties by `priority.ties`). |
 | `priority.tiers` | `[]` | list | Tier rules `{where, tier}`, first match wins. |
 | `priority.omission` | `"strict"` | strict \| prefix \| weighted | Omission semantics (spec §4.4). |
@@ -100,21 +96,20 @@ are stale.
 | `priority.term.weight` | `1` | number | Term weight. |
 | `priority.term.normalize` | `"rank"` | rank \| minmax \| none | Normalization of a term across items. |
 | `priority.term.transform` | `"none"` | enum | Applied to raw values before normalization. |
-| `solver.strategy` | `"auto"` | auto \| greedy \| local \| exact | auto = greedy + local search; exact when small and budget ≥ 500 ms. |
+| `solver.strategy` | `"auto"` | auto \| greedy \| local | auto and local = greedy + local search; greedy skips the local search. |
 | `solver.time_budget_ms` | `{"rust":100,"ts":250}` | > 0 | Per implementation. Converted to a deterministic iteration budget. |
 | `solver.max_iterations` | `200000` | int ≥ 0 | Cap on local-search iterations. |
 | `solver.seed` | `0` | 0 – 2³²−1 | Seed of the PCG32 generator. |
 | `solver.grid_cell` | `"auto"` | auto or > 0 | auto = clamp(min font size / 4, 1, 4) px. |
-| `degrade` | `["alternatives","wrap","distant","evict_lower","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant`, with `high` also `shrink:0.85` and `soft_overlap` before `omit`. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
+| `degrade` | `["alternatives","wrap","distant","evict_lower","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant`, with `high` also `shrink:0.85` before `omit`. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
 | `degrade_options.min_scale` | `0.7` | (0,1] | Smallest font scale of `shrink:f` steps (f, f², … ≥ min_scale), relative to the size before a smaller font class (spec §9.4). |
 | `degrade_options.wrap_max_lines` | `3` | int 1…1000 | Line limit of the `wrap` step for labels without wrap settings. |
-| `degrade_options.soft_overlap_weight` | `10` | ≥ 0 | Weight replacing `hard` for relaxed classes. |
 | `weights.position` | `0.6` | ≥ 0 | × position rank / number of positions. |
 | `weights.distance` | `0.3` | ≥ 0 | × gap between label and own shape, in em; for a label inside its area (spec §6.5): × the room it lacks to 1 em from the polygon's boundary, in em, plus its distance from the pole relative to the polygon's size. |
 | `weights.leader` | `1.0` | ≥ 0 | Fixed cost of having a leader. |
 | `weights.leader_length` | `0.25` | ≥ 0 | × leader length in em. |
 | `weights.bends` | `0.3` | ≥ 0 | × number of leader bends. |
-| `weights.shape` | `0.5` | ≥ 0 | × shape penalty (wrap, alternative, truncate, shrink, relaxed overlap, a turned area label). |
+| `weights.shape` | `0.5` | ≥ 0 | × shape penalty (wrap, alternative, truncate, shrink, a turned area label). |
 | `weights.edge` | `0.2` | ≥ 0 | × proximity to the edge of the label area (1 at the edge, 0 at ≥ 1 em); none where labels are not bounded (`canvas.allow_outside`, a window without a region). |
 | `weights.ambiguity` | `1.0` | ≥ 0 | Label closer to another item's shape than to its own. |
 | `weights.lookahead` | `0.3` | ≥ 0 | × Σ fraction of other unplaced items' candidates invalidated. |
@@ -156,16 +151,15 @@ is a column of defaults for the options below, merged between this table and the
 (spec §2.4): a preset or the problem that sets one of these options overrides the level.
 `medium` (default) is the Default column above. `high` uses every means that keeps a label
 clear of what it may not cover and nearer to its own mark than to any other: distant
-labels up to 8 em away, leaders from the ladder, fan columns, smaller type, relaxed
-overlaps; it is the behaviour of earlier versions. `medium` keeps the type size and the
-hard classes and halves how far distant labels go. `low` places a label next to its mark,
-or on a short leader where the models ask for distant labels, with half as much room
-again around it (ADR placement/aggressiveness).
+labels up to 8 em away, leaders from the ladder, fan columns, smaller type. `medium`
+keeps the type size and halves how far distant labels go. `low` places a label next to
+its mark, or on a short leader where the models ask for distant labels, with half as much
+room again around it (ADR placement/aggressiveness).
 
 <!-- aggressiveness:begin -->
 | Key | `low` | `medium` | `high` |
 |---|---|---|---|
-| `degrade` | `["alternatives","wrap","evict_lower","omit"]` | `["alternatives","wrap","distant","evict_lower","omit"]` | `["alternatives","wrap","distant","evict_lower","shrink:0.85","soft_overlap","omit"]` |
+| `degrade` | `["alternatives","wrap","evict_lower","omit"]` | `["alternatives","wrap","distant","evict_lower","omit"]` | `["alternatives","wrap","distant","evict_lower","shrink:0.85","omit"]` |
 | `placement.max_distance` | `"2.5em"` | `"4em"` | `"8em"` |
 | `placement.fan` | `"off"` | `"auto"` | `"auto"` |
 | `defaults.margin` | `"0.3em"` | `"0.2em"` | `"0.2em"` |

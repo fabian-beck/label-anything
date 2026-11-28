@@ -314,7 +314,7 @@ const EXPRS = ["attrs.a > 1", "attrs.category == 'core'", "attrs.region", "index
 const PATTERN_TOKENS = ["0", "1", "2", "9", "00", "05", ".", "..", "-", "+", ":", "#", "a", "f", "F", "g", "G", "x", "px", "pt", "em",
   "PX", "Em", " ", "partial", "partial:", "rounded:", "shrink:", "random", "random(", "(", ")", "input_order", "id", "anchor_x",
   "rect", "circle", "polygon", "rounded", "_", "é", "😀", "\n", "e", "E", "alternatives", "wrap", "omit", "evict_lower",
-  "soft_overlap", "boundary", "distant", "truncate", "fff", "abc", "ABCDEF", "123", "1.0", "0.5", ".5", "1.", "ink", "*", "Z", "z9_"];
+  "boundary", "distant", "truncate", "fff", "abc", "ABCDEF", "123", "1.0", "0.5", ".5", "1.", "ink", "*", "Z", "z9_"];
 /** A random string from the patterns' alphabets. */
 function patternString(r) {
   let s = "";
@@ -324,10 +324,10 @@ function patternString(r) {
 
 /**
  * The places whose strings the schema checks with a `pattern`: degrade steps,
- * nonNegLength (3 places), className (vector, avoid keys, relaxable), color (ink background,
+ * nonNegLength (3 places), className (vector, avoid keys), color (ink background,
  * classmap keys), own_mark, ties, icon shape. Covers every pattern of the schema.
  */
-const PATTERN_SLOTS = 12;
+const PATTERN_SLOTS = 11;
 
 function placePattern(r, p, slot, s) {
   const obj = (o, k) => (isObj(o[k]) ? o[k] : (o[k] = {}));
@@ -358,12 +358,9 @@ function placePattern(r, p, slot, s) {
       obj(obj(p, "avoid"), "label").own_mark = s;
       break;
     case 8:
-      setKey(obj(obj(p, "avoid"), r.pick(["label", "leader", "buffer"])), s, r.pick([1, "hard", "ignore", 0.5]));
+      setKey(obj(obj(p, "avoid"), r.pick(["label", "leader"])), s, r.pick([1, "hard", "ignore", 0.5]));
       break;
     case 9:
-      obj(p, "avoid").relaxable = [s];
-      break;
-    case 10:
       obj(p, "priority").ties = s;
       break;
     default:
@@ -618,7 +615,7 @@ const OPS = {
         break;
       default: {
         const cls = () => r.pick(["points", "lines", "areas", "axes", "text", "ink", "foo", "Foo", "a.b", "ignore", "*", "own_mark", "busy"]);
-        p.avoid = { label: { [cls()]: 1, [cls()]: "hard" }, leader: { [cls()]: 0.5 }, buffer: { [cls()]: 1 }, relaxable: [cls(), cls()] };
+        p.avoid = { label: { [cls()]: 1, [cls()]: "hard" }, leader: { [cls()]: 0.5 } };
         if (r.chance(0.5)) p.preset = r.pick(["map", "graph", "illustration", "none", "scatter", "bogus"]);
         if (r.chance(0.5)) p.obstacles = { svg: r.pick([{ source: "<svg/>" }, [{ source: "<svg/>", classes: [{ selector: "a", class: cls() }] }], [1]]) };
       }
@@ -650,14 +647,13 @@ const OP_NAMES = Object.keys(OPS);
 const KITCHEN_SINK = {
   $schema: "https://label-anything.dev/schema/problem.v1.json",
   version: "1",
-  canvas: { width: 400, height: 300, padding: "2pt", allow_outside: false, device_pixel_ratio: 2, region: [10, 10, 380, 280] },
+  canvas: { width: 400, height: 300, padding: "2pt", allow_outside: false, region: [10, 10, 380, 280] },
   y_axis: "down",
   transform: [1, 0, 0, 1, 0, 0],
   preset: "scatter",
   defaults: {
     font: { family: "default", size: 11, weight: "normal", style: "italic", line_height: 1.25, file: null },
     padding: "0.2em",
-    buffer: 2,
     mark: { shape: "rect", w: 4, h: 4, corner_radius: 1, rotation: 15 },
     wrap: { max_width: "10em", max_lines: 2, balance: true },
     truncate: "end",
@@ -743,8 +739,6 @@ const KITCHEN_SINK = {
   avoid: {
     label: { points: 0.5, lines: "hard", ink: "ignore", own_mark: "partial:0.25", "*": 1, water: 2, busy: 0.1 },
     leader: { leaders: "hard", "*": 0.3, areas: 1 },
-    buffer: { items: 1, boxes: 0.5 },
-    relaxable: ["points", "ink"],
   },
   placement: {
     models: ["adjacent", "slider", "internal", "distant", "boundary"],
@@ -779,8 +773,8 @@ const KITCHEN_SINK = {
     focus: [100, 100],
   },
   solver: { strategy: "local", time_budget_ms: 50, max_iterations: 1000, seed: 42, grid_cell: 4 },
-  degrade: ["alternatives", "wrap", "truncate", "shrink:0.8", "distant", "boundary", "evict_lower", "soft_overlap", "omit"],
-  degrade_options: { min_scale: 0.5, wrap_max_lines: 3, soft_overlap_weight: 5 },
+  degrade: ["alternatives", "wrap", "truncate", "shrink:0.8", "distant", "boundary", "evict_lower", "omit"],
+  degrade_options: { min_scale: 0.5, wrap_max_lines: 3 },
   weights: { position: 1, distance: 1, leader: 1, leader_length: 1, bends: 1, shape: 1, edge: 1, ambiguity: 1, lookahead: 1, starve: 1, stability: 1 },
   warm_start: { placements: [{ id: "p", placed: true, box: { x: 1, y: 2, w: 3, h: 4 } }] },
   output: { debug_svg: true, cost_breakdown: true, candidates: true, item_shape: true },
@@ -791,7 +785,7 @@ const ILLUSTRATION = {
   y_axis: "up",
   items: [{ anchor: { type: "point", x: 1, y: 2, mark: { shape: "circle", r: 3 } }, label: { type: "text", text: "x" } }],
   obstacles: { svg: { source: "<svg/>" }, raster: { source: "a.png", mode: "ink" } },
-  avoid: { label: { text: "hard", ink: 2, "*": 1 }, leader: { ink: 0.1 }, relaxable: ["ink"] },
+  avoid: { label: { text: "hard", ink: 2, "*": 1 }, leader: { ink: 0.1 } },
   priority: { coverage: null, budget: { max_labels: null, max_ink_fraction: null }, focus: null },
   canvas: { width: 10, height: 10, region: null },
   warm_start: null,

@@ -9,7 +9,7 @@ import type { Cand } from "../candidates.js";
 import { envProgress } from "../env.js";
 import { type Spacing, candLeadersConflict } from "../leaders.js";
 import { cmpF64, minf } from "../math.js";
-import { Omission, stepEq, stepName } from "../model/index.js";
+import { Omission, stepName } from "../model/index.js";
 import { AvoidKind, type Dynamic } from "../obstacles.js";
 import { keepWithSets } from "../priority.js";
 import { IdList } from "../spatial.js";
@@ -266,7 +266,7 @@ export function run(s: Solve): void {
         const c = s.warmCand[i];
         if (c === null || c === undefined) continue;
         if (g.alive[c] && s.budgetAllows(s.cands[c]!)) {
-          commit(s, g, i, c, false);
+          commit(s, g, i, c);
           g.done[i] = 1;
         }
       }
@@ -276,7 +276,7 @@ export function run(s: Solve): void {
         if (g.done[i] || g.sets[i]! >= 0) continue;
         const c = bestNudge(s, i);
         if (c !== null && s.budgetAllows(s.cands[c]!)) {
-          commit(s, g, i, c, false);
+          commit(s, g, i, c);
           g.done[i] = 1;
         }
       }
@@ -347,7 +347,7 @@ function pin(s: Solve, g: Greedy): void {
     }
     if (c === null) continue;
     if (!s.budgetAllows(s.cands[c]!)) continue;
-    commit(s, g, i, c, false);
+    commit(s, g, i, c);
     g.done[i] = 1;
     s.pinned[i] = true;
   }
@@ -387,7 +387,7 @@ function placeLevel0(s: Solve, g: Greedy, i: number): boolean {
     s.reasons[i] = Reason.OmittedByPriority;
     return false;
   }
-  commit(s, g, i, c, false);
+  commit(s, g, i, c);
   return true;
 }
 
@@ -479,7 +479,7 @@ function processUnit(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
     const c = bestLevel0(s, g, i);
     if (c !== null) {
       if (s.budgetAllows(s.cands[c]!)) {
-        commit(s, g, i, c, false);
+        commit(s, g, i, c);
         g.done[i] = 1;
         return true;
       }
@@ -505,7 +505,7 @@ function placeItem(s: Solve, g: Greedy, i: number): boolean {
       if (s.trace !== null) s.trace.omitted(i);
       return false;
     }
-    commit(s, g, i, c0, false);
+    commit(s, g, i, c0);
     return true;
   }
   // a label the previous solve degraded keeps its box while that is free (ADR motion/warm-starts)
@@ -518,7 +518,7 @@ function placeItem(s: Solve, g: Greedy, i: number): boolean {
         if (s.trace !== null) s.trace.omitted(i);
         return false;
       }
-      commit(s, g, i, c, false);
+      commit(s, g, i, c);
       return true;
     }
   }
@@ -526,27 +526,25 @@ function placeItem(s: Solve, g: Greedy, i: number): boolean {
   for (let si = 0; si < steps.length; si++) {
     const step = steps[si]!;
     s.stepsTried[i]!.push(stepName(step));
-    let choice: [number, boolean] | null;
+    let choice: number | null;
     let ids: readonly number[] = [];
     if (step.kind === "omit") break;
     else if (step.kind === "evict_lower") {
       choice = g.maxKeyPlaced > s.pri.prio[i]!.key ? evictLower(s, g, i) : null;
-    } else if (step.kind === "soft_overlap") {
-      choice = s.obs.anyRelaxableHard() ? bestFree(s, s.byItem[i]!.slice(), true) : null;
     } else {
       ids = s.ladderCandidates(i, si);
-      choice = bestFree(s, ids, false);
+      choice = bestFree(s, ids);
     }
-    if (s.trace !== null) s.trace.ladder(i, stepName(step), ids, choice === null ? null : choice[0]);
+    if (s.trace !== null) s.trace.ladder(i, stepName(step), ids, choice);
     if (choice !== null) {
-      const [c, relaxed] = choice;
+      const c = choice;
       if (!s.budgetAllows(s.cands[c]!)) {
         g.capReached = true;
         s.reasons[i] = Reason.OmittedByPriority;
         if (s.trace !== null) s.trace.omitted(i);
         return false;
       }
-      commit(s, g, i, c, relaxed);
+      commit(s, g, i, c);
       return true;
     }
   }
@@ -555,8 +553,8 @@ function placeItem(s: Solve, g: Greedy, i: number): boolean {
   return false;
 }
 
-function commit(s: Solve, g: Greedy, i: number, c: number, relaxed: boolean): void {
-  s.state.place(i, c, s.cands, relaxed);
+function commit(s: Solve, g: Greedy, i: number, c: number): void {
+  s.state.place(i, c, s.cands);
   const ki = s.pri.prio[i]!.key;
   if (ki > g.maxKeyPlaced) g.maxKeyPlaced = ki;
   s.reasons[i] = null;
@@ -728,10 +726,10 @@ function lookahead(s: Solve, g: Greedy, i: number, c: number): number {
 }
 
 /**
- * Cheapest feasible (or, with `relaxed`, relaxed-feasible) free candidate among `ids`.
+ * Cheapest feasible free candidate among `ids`.
  * Lazily generated candidates are evaluated only when they are free.
  */
-function bestFree(s: Solve, ids: readonly number[], relaxed: boolean): [number, boolean] | null {
+function bestFree(s: Solve, ids: readonly number[]): number | null {
   let bestTotal = 0;
   let bestC = -1;
   for (const c of ids) {
@@ -743,21 +741,20 @@ function bestFree(s: Solve, ids: readonly number[], relaxed: boolean): [number, 
       s.ensureEval(c);
     }
     const cand = s.cands[c]!;
-    const usable = relaxed ? !cand.feasible && cand.relaxed : cand.feasible;
-    if (!usable) continue;
+    if (!cand.feasible) continue;
     if (!fresh && !s.state.isFree(cand, s.cands, s.obs, i)) continue;
     const d = s.dynamicCost(i, c);
-    const total = cand.cost + d + (relaxed ? cand.relaxCost : 0);
+    const total = cand.cost + d;
     if (bestC < 0 || total < bestTotal || (total === bestTotal && c < bestC)) {
       bestTotal = total;
       bestC = c;
     }
   }
-  return bestC < 0 ? null : [bestC, relaxed];
+  return bestC < 0 ? null : bestC;
 }
 
 /** evict_lower: displace strictly lower-key labels (fewest, then lowest priority, then cost). */
-function evictLower(s: Solve, g: Greedy, i: number): [number, boolean] | null {
+function evictLower(s: Solve, g: Greedy, i: number): number | null {
   const keyI = s.pri.prio[i]!.key;
   const ids = s.byItem[i]!.slice();
   // (eviction rank, candidate, evicted items)
@@ -793,7 +790,7 @@ function evictLower(s: Solve, g: Greedy, i: number): [number, boolean] | null {
     s.reasons[j] = null;
   }
   if (s.trace !== null) s.trace.evicted(i, best[4]);
-  return [c, false];
+  return c;
 }
 
 /**
@@ -809,12 +806,11 @@ export const EXPLAIN_CANDIDATES = 5;
  * statically feasible (kept in `s.blockedFeasible[i]` for `blocked_by`).
  */
 export function explain(s: Solve, i: number): Reason {
-  const soft = s.model.ladder.some((st) => stepEq(st, { kind: "soft_overlap" }));
   // ladder candidates are evaluated lazily: one never evaluated is not known to be feasible
   const anyStatic = s.byItem[i]!.some((c) => {
     s.ensureEval(c);
     const cd = s.cands[c]!;
-    return cd.feasible || (cd.relaxed && soft);
+    return cd.feasible;
   });
   if (anyStatic) return Reason.OmittedByPriority;
   const found = s.feasibleUnfiltered(i, EXPLAIN_CANDIDATES);

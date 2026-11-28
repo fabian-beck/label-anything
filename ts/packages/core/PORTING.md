@@ -21,7 +21,7 @@ hard-constraint guarantees never do.
 | `model/mod.rs`, `model/opts.rs` | `model/index.ts`, `model/opts.ts` |
 | `labels.rs`, `priority.rs`, `obstacles.rs`, `candidates.rs`, `leaders.rs`, `boundary.rs`, `cost.rs`, `result.rs` | same names `.ts` |
 | `grid/occupancy.rs` | `grid/occupancy.ts` (32-bit row words instead of 64-bit; same cells and answers) |
-| `solver/{mod,state,greedy,local,exact,fan,repair,verify}.rs` | `solver/{index,state,greedy,local,exact,fan,repair,verify}.ts` |
+| `solver/{mod,state,greedy,local,fan,repair,verify}.rs` | `solver/{index,state,greedy,local,fan,repair,verify}.ts` |
 | `la-render/src/lib.rs` (debug SVG) | `render.ts` |
 | `la-cli` (`place`, `validate`, `render`) | `ts/packages/cli` (`label-anything-ts`) |
 | `generated/spec_data.rs` | `generated/spec-data.ts` (by `tools/codegen.mjs`) |
@@ -59,7 +59,7 @@ there the host measurement alone decides; both measures give identical results.
   rejected boxes cost no allocation.
 * **Lazy obstacle structures.** The exact primitive list and index (queried only for
   hard classes) and the item-mark coverages (`itemsSat`, per-item `own`; used only by
-  soft item costs, item buffers and partial own-mark policies) are built on first use,
+  soft item costs and partial own-mark policies) are built on first use,
   from the same inputs in the same order.
 * **Early-exit scans.** `State.firstConflict` walks `DynIndex.scanStart/scanNext`, which
   yield the ids of `query` in the same order, and stops at the first conflict.
@@ -67,10 +67,10 @@ there the host measurement alone decides; both measures give identical results.
   costs seconds of garbage collection in JavaScript).
 * **Deferred occupancy marks.** Only candidate generation reads the placed-label
   occupancy grid, so `State` logs placed and removed boxes and applies them when the grid
-  is read (a box placed and removed in between cancels out): local search, exact search
-  and repair do not mark it at all. The free-space seeds near an item are collected once
-  per item, not once per variant. Frozen occupancy grids scan their bitset for small
-  windows (cheaper than the summed-area table's cache misses in V8).
+  is read (a box placed and removed in between cancels out): local search and repair do
+  not mark it at all. The free-space seeds near an item are collected once per item, not
+  once per variant. Frozen occupancy grids scan their bitset for small windows (cheaper
+  than the summed-area table's cache misses in V8).
 * `Cand.bbox()` is cached; the measurer caches fonts; `FontBook.resolve` is memoized.
 * **Solve traces** (`trace.ts`, [ADR project/solve-traces](../../../docs/adr/project/solve-traces.md)) exist only here: `Solve.trace` is null unless
   `placeTraced` attaches a `Tracer`, and the calls to it (in `solver/`, `place.ts`) are

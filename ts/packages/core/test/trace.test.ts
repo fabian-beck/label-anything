@@ -22,7 +22,7 @@ interface Fixture {
 
 type Placement = { id: string; placed: boolean; box?: { x: number; y: number; w: number; h: number } | null; leader?: { points: number[][] } | null };
 
-const PHASES: TracePhase[] = ["prepare", "candidates", "greedy", "local", "exact", "fan", "boundary", "uncross", "repair", "verify"];
+const PHASES: TracePhase[] = ["prepare", "candidates", "greedy", "local", "fan", "boundary", "uncross", "repair", "verify"];
 
 /** The placed trace candidate per item after replaying every event. */
 function replay(trace: SolveTrace): number[] {

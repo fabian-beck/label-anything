@@ -151,6 +151,7 @@ nav:
       - JSON Schemas: reference/schemas.md
   - Project:
       - Benchmark: project/benchmark.md
+      - Ablation study: project/ablation.md
       - Architecture decisions:
           - project/decisions/index.md
       - Contributing: project/contributing.md

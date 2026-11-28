@@ -268,7 +268,6 @@ pub fn area_angle(axis: Option<f64>, max: f64) -> Option<f64> {
 #[derive(Clone, Debug)]
 pub struct ItemLengths {
     pub padding: f64,
-    pub buffer: f64,
     /// `defaults.margin`: the space the label keeps from other items' marks.
     pub margin: f64,
     /// `defaults.spacing`: the space the label keeps from other labels, twice `margin`
@@ -304,7 +303,6 @@ impl ItemLengths {
 #[derive(Clone, Debug)]
 pub struct ItemLengthSpec {
     pub padding: Length,
-    pub buffer: Length,
     pub margin: Length,
     /// `None`: twice the margin.
     pub spacing: Option<Length>,
@@ -329,7 +327,6 @@ impl ItemLengthSpec {
         let margin = self.margin.px(em);
         ItemLengths {
             padding: self.padding.px(em),
-            buffer: self.buffer.px(em),
             margin,
             spacing: match self.spacing {
                 Some(l) => l.px(em),
@@ -561,8 +558,6 @@ pub struct Model {
     pub background: [u8; 3],
     pub avoid_label: serde_json::Map<String, Value>,
     pub avoid_leader: serde_json::Map<String, Value>,
-    pub avoid_buffer: serde_json::Map<String, Value>,
-    pub relaxable: Vec<String>,
     pub placement: PlacementOpts,
     pub leaders: LeaderOpts,
     pub weights: Weights,
@@ -1584,8 +1579,6 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
             .unwrap_or([255, 255, 255]),
         avoid_label: o.map("avoid.label"),
         avoid_leader: o.map("avoid.leader"),
-        avoid_buffer: o.map("avoid.buffer"),
-        relaxable: o.strings("avoid.relaxable"),
         placement: PlacementOpts::from(&o),
         leaders,
         weights: Weights::from(&o),
@@ -1964,7 +1957,6 @@ impl ItemDefaults {
         ItemDefaults {
             len: ItemLengthSpec {
                 padding: o.length("defaults.padding"),
-                buffer: o.length("defaults.buffer"),
                 margin: o.length("defaults.margin"),
                 spacing: Length::from_value(&o.get("defaults.spacing")),
                 side_margin: o.length("defaults.side_margin"),

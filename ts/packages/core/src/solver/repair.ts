@@ -259,7 +259,7 @@ function restack(s: Solve, area: Rect, side: number, members: readonly number[],
       ok = false;
       break;
     }
-    s.state.place(i, id, s.cands, false);
+    s.state.place(i, id, s.cands);
     placedNow.push(i);
   }
   if (ok) {
@@ -270,7 +270,7 @@ function restack(s: Solve, area: Rect, side: number, members: readonly number[],
     }
   }
   for (const i of placedNow) s.state.unplace(i, s.cands);
-  for (const [i, c] of old) s.state.place(i, c, s.cands, !s.cands[c]!.feasible);
+  for (const [i, c] of old) s.state.place(i, c, s.cands);
   return false;
 }
 
@@ -432,13 +432,13 @@ function sideLayout(
     else {
       const id = s.cands.length;
       s.cands.push(c.clone());
-      s.state.place(j, id, s.cands, false);
+      s.state.place(j, id, s.cands);
       placedNow.push(j);
     }
   }
   for (const j of placedNow) s.state.unplace(j, s.cands);
   s.cands.length = base;
-  for (const [j, c] of saved) s.state.place(j, c, s.cands, !s.cands[c]!.feasible);
+  for (const [j, c] of saved) s.state.place(j, c, s.cands);
   return failed.length === 0 ? { cands: fresh, fails: null } : { cands: fresh, fails: failed };
 }
 
@@ -508,9 +508,9 @@ export function uncross(s: Solve): void {
         s.cands.push(nj);
         s.byItem[j]!.push(idJ);
         if (s.state.isFree(s.cands[idI]!, s.cands, s.obs, i)) {
-          s.state.place(i, idI, s.cands, false);
+          s.state.place(i, idI, s.cands);
           if (s.state.isFree(s.cands[idJ]!, s.cands, s.obs, j)) {
-            s.state.place(j, idJ, s.cands, false);
+            s.state.place(j, idJ, s.cands);
             if (!(guard !== null && s.uncovers([ci, cj], guard, []))) {
               improved = true;
               if (s.trace !== null) s.trace.pass("uncross", "uncross", [i, j]);
@@ -520,8 +520,8 @@ export function uncross(s: Solve): void {
           }
           s.state.unplace(i, s.cands);
         }
-        s.state.place(i, ci, s.cands, !s.cands[ci]!.feasible);
-        s.state.place(j, cj, s.cands, !s.cands[cj]!.feasible);
+        s.state.place(i, ci, s.cands);
+        s.state.place(j, cj, s.cands);
       }
     }
     if (!improved) break;
@@ -571,7 +571,6 @@ export function priorityRepair(s: Solve): void {
  * joins `freed`.
  */
 function priorityPass(s: Solve, relocate: boolean, freed: Rect[]): void {
-  const softOk = s.model.ladder.some((x) => x.kind === "soft_overlap");
   const prio = s.pri.prio;
   const items = s.model.items;
   const order = s.pri.order.slice();
@@ -587,19 +586,17 @@ function priorityPass(s: Solve, relocate: boolean, freed: Rect[]): void {
     let bestCost = 0;
     let bestC = -1;
     let bestRemoved: number[] = [];
-    let bestRelaxed = false;
     for (const c of s.byItem[h]!.slice()) {
       let cand = s.cands[c]!;
-      if (cand.evaluated && !(cand.feasible || (softOk && cand.relaxed))) continue;
+      if (cand.evaluated && !cand.feasible) continue;
       if (s.state.firstConflict(cand, s.cands, s.obs, h, keyH) >= 0) continue;
       s.ensureEval(c);
       cand = s.cands[c]!;
-      if (!(cand.feasible || (softOk && cand.relaxed))) continue;
+      if (!cand.feasible) continue;
       s.state.conflicts(cand, s.cands, s.obs, h, confl);
       if (!confl.every((j) => prio[j]!.key > keyH && !items[j]!.required)) continue;
       if (!s.budgetAllows(cand, confl)) continue;
-      const relaxed = !cand.feasible;
-      const cost = cand.relaxedCost();
+      const cost = cand.cost;
       let gain = -0;
       for (const j of confl) gain += prio[j]!.gain;
       const n = confl.length;
@@ -613,7 +610,6 @@ function priorityPass(s: Solve, relocate: boolean, freed: Rect[]): void {
         bestCost = cost;
         bestC = c;
         bestRemoved = confl.slice();
-        bestRelaxed = relaxed;
       }
     }
     if (bestC >= 0) {
@@ -621,18 +617,18 @@ function priorityPass(s: Solve, relocate: boolean, freed: Rect[]): void {
         s.state.unplace(j, s.cands);
         s.reasons[j] = null;
       }
-      s.state.place(h, bestC, s.cands, bestRelaxed);
+      s.state.place(h, bestC, s.cands);
       s.reasons[h] = null;
       if (s.trace !== null) s.trace.pass("repair", "repair", [h, ...bestRemoved]);
       continue;
     }
     if (!relocate && nearFreed(s, h, freed)) {
-      if (!placePruned(s, h, softOk) && s.reasons[h] === null) s.reasons[h] = explain(s, h);
+      if (!placePruned(s, h) && s.reasons[h] === null) s.reasons[h] = explain(s, h);
       continue;
     }
     // an item whose only usable places the pruning dropped (spec §10.3)
-    if (relocate && placePruned(s, h, softOk)) continue;
-    const m = relocate ? relocation(s, h, softOk) : null;
+    if (relocate && placePruned(s, h)) continue;
+    const m = relocate ? relocation(s, h) : null;
     if (m !== null) {
       if (m.removed >= 0) {
         s.state.unplace(m.removed, s.cands);
@@ -646,8 +642,8 @@ function priorityPass(s: Solve, relocate: boolean, freed: Rect[]): void {
         s.cands.push(m.fresh);
         s.byItem[m.b]!.push(to);
       }
-      s.state.place(m.b, to, s.cands, !s.cands[to]!.feasible);
-      s.state.place(h, m.c, s.cands, !s.cands[m.c]!.feasible);
+      s.state.place(m.b, to, s.cands);
+      s.state.place(h, m.c, s.cands);
       s.reasons[h] = null;
       if (s.trace !== null) s.trace.pass("repair", "relocate", m.removed >= 0 ? [h, m.b, m.removed] : [h, m.b]);
     } else if (s.reasons[h] === null) {
@@ -661,8 +657,8 @@ function priorityPass(s: Solve, relocate: boolean, freed: Rect[]): void {
  * ({@link prunedChoice}): `h` takes the chosen one and the labels it conflicts with are
  * removed. Whether `h` was placed.
  */
-function placePruned(s: Solve, h: number, softOk: boolean): boolean {
-  const pc = prunedChoice(s, h, softOk);
+function placePruned(s: Solve, h: number): boolean {
+  const pc = prunedChoice(s, h);
   if (pc === null) return false;
   const id = s.cands.length;
   s.cands.push(pc.cand);
@@ -671,7 +667,7 @@ function placePruned(s: Solve, h: number, softOk: boolean): boolean {
     s.state.unplace(j, s.cands);
     s.reasons[j] = null;
   }
-  s.state.place(h, id, s.cands, !s.cands[id]!.feasible);
+  s.state.place(h, id, s.cands);
   s.reasons[h] = null;
   if (s.trace !== null) s.trace.pass("repair", "repair", [h, ...pc.removed]);
   return true;
@@ -696,7 +692,7 @@ function nearFreed(s: Solve, h: number, freed: readonly Rect[]): boolean {
  * The first rule of the priority repair over the level-0 candidates of `h` that the
  * pruning dropped (fan and boundary ones excepted): the candidate and the labels removed.
  */
-function prunedChoice(s: Solve, h: number, softOk: boolean): { cand: Cand; removed: number[] } | null {
+function prunedChoice(s: Solve, h: number): { cand: Cand; removed: number[] } | null {
   const prio = s.pri.prio;
   const items = s.model.items;
   // without a pruned candidate the item has its level-0 candidates already: those of the
@@ -712,7 +708,7 @@ function prunedChoice(s: Solve, h: number, softOk: boolean): { cand: Cand; remov
     open.push(cand);
   }
   if (open.length === 0) return null;
-  const fresh = s.usableUnpruned(h, open, softOk);
+  const fresh = s.usableUnpruned(h, open);
   const confl: number[] = [];
   let bestN = 0;
   let bestGain = 0;
@@ -727,7 +723,7 @@ function prunedChoice(s: Solve, h: number, softOk: boolean): { cand: Cand; remov
     let gain = -0;
     for (const j of confl) gain += prio[j]!.gain;
     const n = confl.length;
-    const cost = cand.relaxedCost();
+    const cost = cand.cost;
     const better =
       best < 0 || n < bestN || (n === bestN && (gain < bestGain || (gain === bestGain && cost < bestCost)));
     if (better) {
@@ -763,11 +759,10 @@ interface Relocation {
 }
 
 /**
- * The usable candidates of item `i` but `except` (statically feasible, or relaxed when
- * `softOk`; no fan or boundary labels), cheapest first (relaxed ones at their relaxed
- * cost), ties by id.
+ * The usable candidates of item `i` but `except` (statically feasible; no fan or
+ * boundary labels), cheapest first, ties by id.
  */
-function usableByCost(s: Solve, i: number, softOk: boolean, except: number): [number, number][] {
+function usableByCost(s: Solve, i: number, except: number): [number, number][] {
   const out: [number, number][] = [];
   const ids = s.byItem[i]!;
   for (let k = 0; k < ids.length; k++) {
@@ -777,13 +772,13 @@ function usableByCost(s: Solve, i: number, softOk: boolean, except: number): [nu
       c === except ||
       cand.kind === Kind.Fan ||
       cand.kind === Kind.Boundary ||
-      (cand.evaluated && !(cand.feasible || (softOk && cand.relaxed)))
+      (cand.evaluated && !cand.feasible)
     ) {
       continue;
     }
     s.ensureEval(c);
     cand = s.cands[c]!;
-    if (cand.feasible || (softOk && cand.relaxed)) out.push([cand.relaxedCost(), c]);
+    if (cand.feasible) out.push([cand.cost, c]);
   }
   out.sort((a, b) => cmpF64(a[0], b[0]) || a[1] - b[1]);
   return out;
@@ -798,12 +793,12 @@ function usableByCost(s: Solve, i: number, softOk: boolean, except: number): [nu
  * most one label is removed in all. Fewest removed, then the smallest gain removed, then
  * the smallest cost change (`h`'s candidate plus `b`'s move); the first found on ties.
  */
-function relocation(s: Solve, h: number, softOk: boolean): Relocation | null {
+function relocation(s: Solve, h: number): Relocation | null {
   const prio = s.pri.prio;
   const items = s.model.items;
   const keyH = prio[h]!.key;
   const removable = (j: number): boolean => prio[j]!.key > keyH && !items[j]!.required;
-  const ours = usableByCost(s, h, softOk, -1);
+  const ours = usableByCost(s, h, -1);
   const dy = s.obs.dynamic;
   const confl: number[] = [];
   const conflB: number[] = [];
@@ -831,16 +826,16 @@ function relocation(s: Solve, h: number, softOk: boolean): Relocation | null {
     const oldKind = s.cands[old]!.kind;
     if (lower.length > 1 || oldKind === Kind.Fan || oldKind === Kind.Boundary) continue;
     tried += 1;
-    const costOld = s.cands[old]!.relaxedCost();
+    const costOld = s.cands[old]!.cost;
     // its usable candidates, then the pruned level-0 ones (generated once per item)
-    const places = usableByCost(s, b, softOk, old);
+    const places = usableByCost(s, b, old);
     let f = fresh.findIndex((e) => e[0] === b);
     if (f < 0) {
-      fresh.push([b, s.unprunedLevel0(b, softOk)]);
+      fresh.push([b, s.unprunedLevel0(b)]);
       f = fresh.length - 1;
     }
     const regenerated = fresh[f]![1];
-    for (let k = 0; k < regenerated.length; k++) places.push([regenerated[k]!.relaxedCost(), FRESH + k]);
+    for (let k = 0; k < regenerated.length; k++) places.push([regenerated[k]!.cost, FRESH + k]);
     places.sort((x, y) => cmpF64(x[0], y[0]) || x[1] - y[1]);
     const sp = s.state.spacing(b, h);
     const ch = s.cands[c]!;

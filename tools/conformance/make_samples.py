@@ -275,7 +275,7 @@ problems["warm-start"] = {
 
 problems["units"] = {
     "canvas": {"width": "800" and 800, "height": 600, "padding": "0.5em"},
-    "defaults": {"font": {"family": "default", "size": 14, "weight": "bold", "line_height": 1.3}, "padding": "2pt", "buffer": "0.25em"},
+    "defaults": {"font": {"family": "default", "size": 14, "weight": "bold", "line_height": 1.3}, "padding": "2pt"},
     "items": [pt("u1", 400, 300, "Units everywhere", label={"type": "text", "text": "Units everywhere", "font": {"size": 10, "weight": 400}, "padding": "1px"}),
               pt("u2", 420, 310, "Bold label")],
     "placement": {"offset": "3px", "max_distance": "6em"},
@@ -371,10 +371,9 @@ invalid = {
     "unknown-attr-warning": ({"items": [pt("a", 1, 1, "A", attrs={"pop": 3})],
                               "priority": {"terms": [{"attr": "pop"}, {"attr": "poop"}]}},
                              [], [("/priority/terms/1/attr", "unknown_attr")]),
-    # lower_items is a key of the label and leader maps (spec §4.4), a class name elsewhere
-    "lower-items-key": ({"items": [], "avoid": {"label": {"lower_items": 2.0}, "leader": {"lower_items": "hard"},
-                                               "buffer": {"lower_items": 1.0}}},
-                        [], [("/avoid/buffer/lower_items", "unknown_class")]),
+    # lower_items is a key of the label and leader maps (spec §4.4), not an unknown class
+    "lower-items-key": ({"items": [], "avoid": {"label": {"lower_items": 2.0}, "leader": {"lower_items": "hard"}}},
+                        [], []),
     "y-up-no-canvas": ({"items": [], "y_axis": "up"}, [("/canvas", "required")], []),
     "mark-extra-prop": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1, "mark": {"shape": "circle", "r": 2, "rx": 3}}, "label": {"type": "text", "text": "A"}}]},
                         [("/items/0/anchor/mark/rx", "unknown_property")], []),
@@ -391,6 +390,8 @@ invalid = {
                                                                        "regions": [{"selector": "path", "kind": "each"}]}}},
                                      [("/obstacles/svg/regions/0/kind", "unknown_property")], []),
     "max-foreign-range": ({"items": [], "placement": {"max_foreign": 1.5}}, [("/placement/max_foreign", "range")], []),
+    "free-space-seeds-enum": ({"items": [], "placement": {"free_space_seeds": "always"}},
+                              [("/placement/free_space_seeds", "enum")], []),
     "side-margin-range": ({"items": [], "defaults": {"side_margin": -1}}, [("/defaults/side_margin", "range")], []),
     # a missing discriminator is one error, not the requirements of every variant
     "anchor-missing-type": ({"items": [{"anchor": {"x": 1, "y": 1}, "label": {"type": "text", "text": "A"}}]},

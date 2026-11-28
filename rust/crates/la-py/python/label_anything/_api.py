@@ -214,7 +214,6 @@ def place(
     canvas_padding: Optional[Length] = None,
     allow_outside: Optional[bool] = None,
     overscan: Optional[Length] = None,
-    device_pixel_ratio: Optional[float] = None,
     region: Optional[Sequence[float]] = None,
     canvas_background: Optional[str] = None,
     y_axis: Optional[str] = None,
@@ -229,7 +228,6 @@ def place(
     line_height: Optional[float] = None,
     font_file: Any = None,
     padding: Optional[Length] = None,
-    buffer: Optional[Length] = None,
     margin: Optional[Length] = None,
     spacing: Optional[Length] = None,
     side_margin: Optional[Length] = None,
@@ -255,8 +253,6 @@ def place(
     # --- what to avoid ---
     avoid: Optional[Mapping[str, Any]] = None,
     avoid_leader: Optional[Mapping[str, Any]] = None,
-    avoid_buffer: Optional[Mapping[str, float]] = None,
-    relaxable: Optional[Iterable[str]] = None,
     # --- placement models ---
     aggressiveness: Optional[str] = None,
     models: Union[str, Iterable[str], None] = None,
@@ -268,7 +264,7 @@ def place(
     k_distant: Optional[int] = None,
     distant_rings: Optional[int] = None,
     distant_directions: Optional[int] = None,
-    free_space_seeds: Optional[bool] = None,
+    free_space_seeds: Union[bool, str, None] = None,
     internal: Optional[str] = None,
     inner_padding: Optional[Length] = None,
     internal_circle_ratio: Optional[float] = None,
@@ -306,7 +302,6 @@ def place(
     degrade: Optional[Iterable[str]] = None,
     min_scale: Optional[float] = None,
     wrap_max_lines: Optional[int] = None,
-    soft_overlap_weight: Optional[float] = None,
     degrade_options: Optional[Mapping[str, Any]] = None,
     weights: Optional[Mapping[str, float]] = None,
     warm_start: Any = None,
@@ -336,7 +331,7 @@ def place(
     * ``background``: a raster/SVG path, bytes, SVG markup, a NumPy RGBA/RGB array or a
       PIL image (``background_mode``, ``svg_classes``, ... set its options).
     * ``avoid``: ``{"ink": 0.5, "outliers": "hard"}`` (label vs. class) or the full
-      ``{"label": ..., "leader": ..., "buffer": ...}`` object.
+      ``{"label": ..., "leader": ...}`` object.
     * ``leaders``: a style name or :class:`Leaders`.
     * ``priority``: a :class:`Priority` (terms), an attribute name, a list of numbers
       (one per item) or a callable ``f(item) -> score | (tier, score)``.

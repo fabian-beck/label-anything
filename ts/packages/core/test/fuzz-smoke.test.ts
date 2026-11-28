@@ -172,7 +172,6 @@ function bound(v: Json): void {
     const so = s as Record<string, Json>;
     so.time_budget_ms = 50;
     so.max_iterations = 2000;
-    if (so.strategy === "exact") so.strategy = "local";
   }
 }
 

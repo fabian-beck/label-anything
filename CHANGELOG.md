@@ -39,10 +39,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   room (`placement.area_rotation`, 45° at most by default; the placement then has a
   `rotation` about the center of its `box`).
 - A degradation ladder for labels that do not fit: alternative texts, wrapping, distant
-  placement, eviction of lower priorities, shrinking, soft overlap, omission.
+  placement, eviction of lower priorities, shrinking, omission.
 - How hard the engine tries to place every label is one option, `placement.aggressiveness`:
   `medium` (the default) keeps type at its size and leaders within 4 em, `high` also
-  shrinks type, relaxes overlaps and draws leaders up to 8 em, `low` keeps labels next to
+  shrinks type and draws leaders up to 8 em, `low` keeps labels next to
   their marks with more room around them.
 - Presets `auto`, `scatter`, `map`, `graph`, `illustration` and `none`.
 - Warm starts and stability costs for interactive and animated views.
@@ -58,8 +58,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   panned; after a zoom, solve without the pin. A turned label is pinned with its
   rotation, and the region map, a raster that shifts with the view, does not unpin a
   label.
-- A deterministic solver (greedy pass, local search, exact search for small problems)
-  with a time budget that does not depend on the machine's speed.
+- A deterministic solver (greedy pass, local search) with a time budget that does not
+  depend on the machine's speed.
 - Text measurement with a bundled Noto Sans subset, with the host's fonts, or through a
   callback; line breaking, wrapping and truncation.
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.

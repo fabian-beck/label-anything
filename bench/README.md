@@ -24,7 +24,6 @@ bench/
   run.py           runner -> bench-report/results.json + index.html
   report.py        the report: tables, images, runtime plots, diff, parity, perf, gates
   gates.py         release gates (python -m bench.gates); gates-allow.json = ADR-backed exceptions
-  milestones.py    acceptance checks of the brief's milestones M3 and M4 (python -m bench.milestones)
   tests/           tests of the report, gates, perf generator and runner
   Dockerfile       one image with every toolchain (docker-run.sh is its entrypoint)
   validate_problems.py
@@ -166,8 +165,7 @@ Every scenario directory documents what and why, the configs and the rendering r
   dots, axes and printed labels were read off the raster images of the paper's PDF
   (`digitize.py`) into `figures.json`, which is committed (≈ 34 KB) instead of fetched.
 * **Everywhere — SVG `ignore`.** Elements that must not interact with labels are mapped
-  to the class `background` with `avoid.label/leader.background = "ignore"` because the
-  literal class `"ignore"` does not validate in v1 (see *Spec findings*).
+  to the class `background` with `avoid.label/leader.background = "ignore"`.
 
 ## Data sources and licenses
 
@@ -250,7 +248,7 @@ Text measurement for omitted items (removal test) and for the baselines re-imple
 the ink of the glyph outlines: a text box spans from the ink top of its first line to the
 ink bottom of its last, ADR text/measurement) and §5.3 line breaking with fontTools on the bundled Noto
 Sans; the label box is the first normal variant (`balanced(L_min)` under wrap settings),
-its lines aligned per `align` (default `center`, ADR text/line-breaking).
+its lines aligned per `align` (default `center`).
 
 Both re-implementations are held to the repository's conformance cases
 (`bench/tests/test_conformance.py`): the line breaking, wrapping, truncation and variants of
@@ -409,105 +407,14 @@ collection: a solve allocates about 355 MB of short-lived candidate objects, and
 ladder's candidates stay alive for the explanations; storing candidates as arrays of
 numbers instead of objects would remove most of it.
 
-The ink boxes, the label spacing and the stubs (ADR text/measurement, placement/margin,
-placement/stubs) made some solves slower: ellipse marks by far, then line-end labels and
-dense maps, whose local search meets more conflicts. A profile of 2026-10-24 took most of
-it back without changing a placement: an ellipse's distance to a box in closed form,
-relocation chains that reuse their first scan, occupancy marks applied only when the grid
-is read, and a CLI that keeps freed memory between solves. Single-threaded, the 97
-benchmark, sample, tutorial, showcase and playground problems within the time guards then
-took 5.5 % less time in all than before those changes; the 2,000-label problem took 11 %
-more (224 against 199 ms) for 994 labels instead of 871. The rule against standing nearer to
-an unlabeled point than to the own mark (ADR placement/unlabeled-points) added 4 % to both
-point problems on 2026-10-25 (228 against 220 ms, 14.3 against 13.7 ms; TypeScript 40
-against 36 ms for the 200 labels), with the same labels placed.
-
-A profile of 2026-10-25 by instruction counts (without a clock) found more work that
-changes no result. Explaining an omitted label (`reason`, `blocked_by`) generates its
-candidates again without the placed labels and keeps only the statically usable ones, but
-evaluated each of them completely: on the airports with strict omission that was 46 % of
-all instructions, on the class metrics 40 %. The evaluation now stops at the first rule
-that disqualifies a candidate. The schema check of the input looked up each keyword it
-knows in every schema object by hashing its name, up to a fifth of a CLI call on large
-inputs; it now reads each object once (2.8 times faster). And the static spatial index
-keeps, with each entry of a bucket, the bucket where its box begins, which every query
-reads (another 1 to 4 % of the instructions). On the 62 benchmark problems,
-single-threaded (medians of alternating runs, without the index change), the 41 that the
-native engine solves within its time guards took 8.8 % less engine time and 12 % less per
-CLI call, with the same results; the TypeScript engine's took as long as before, within the
-noise. The problems that reach a guard placed 143 (native) and 206 (TypeScript) more labels
-in 5.5 % and 9.2 % less time.
-
 ## Report
 
 `bench-report/index.html` (`bench/report_html.py`; static, no external scripts, Noto Sans
-copied next to it) reports the run in the structure of a research report, with numbered
-chapters, tables and figures (ADR project/benchmark-report). Its texts are concise and
-academic: declarative sentences, one term per concept (method, baseline, item, mark, placed,
-omitted), no idioms. The findings in the abstract, the results and the conclusion are
-computed from the run, with the rule the tables use for the best value.
-
-* **front matter**: the title, the run (suite, date, engine commit, machine), an abstract
-  with the main findings, and the contents. A bar at the top keeps the contents, the
-  methods compared with Label Anything — ggrepel, adjustText and textalloc by default, the
-  others added on demand, the choice kept in the address (`?vs=ggrepel,naive`) and in the
-  browser — and *all metrics*, which shows every column of the per-problem tables;
-* **1 Introduction**: the questions — validity (hard violations), completeness (usable
-  labels, priority), clarity (unclear labels, covered points, labels too close), efficiency
-  (runtime and its growth with the problem size) and stability (movement between frames);
-* **2 Benchmark design**: the methods (platform, approach, version; the configuration of
-  each baseline folded), the problems grouped by data type, the measures (the main ones;
-  further ones folded) and the procedure, with the legend of the result images;
-* **3 Results**: an overview — one strip per measure (usable labels, hard violations,
-  unclear labels, points covered, labels too close: means and sums over the problems a
-  method ran; time per problem: the median) with every method as a dot, further right
-  always better; folded, the table of all aggregated values (problems run / n/a / failed,
-  mean placed and usable rate, hard violations and conflicts, ambiguity, unclear labels,
-  covered points, close labels, clutter, inversions, summed runtimes, peak memory, and the
-  empirical scaling exponent k of runtime ∝ nᵏ over the stress scenario's sizes) — then one
-  section per question with its finding and a table of the measure per problem and method
-  (several measures as tabs; the last row counts the problems on which a method has the
-  best value): validity and completeness, clarity, priority (with the gallery's figures of
-  the omission modes), efficiency (with the runtime against the number of items, one panel
-  per method on shared log–log axes) and stability (the sequences' table, the gallery's
-  frames and, folded, the first, middle and last frame of every method);
-* **4 Results by problem**: per data type — maps, charts, photographs and illustrations,
-  embeddings and networks, priority, scale; a scenario that no data type names comes under
-  *Other problems* — every scenario of the run with its problems (one config at a time) and
-  the methods side by side: each result drawn by `bench/render.py` with its violations
-  marked (see *Renderer*), its main numbers under it, and its table (Label Anything rows
-  bold, baseline emulations marked ≈ with the details in the tooltip, n/a rows with the
-  reason). A canvas larger than 3.2 times 600 × 400 px shows the 600 × 400 px window
-  holding the most items, at about full size (*show full images* switches); selecting an
-  image opens a viewer on it — zoom, pan, and the arrows switch between the methods shown
-  and keep the view, for comparing the same spot;
-* **5 Case studies**: the gallery's figures of Label Anything on selected problems of the
-  full suite (see *Gallery*);
-* **6 Limitations**: the problems where a baseline does better than Label Anything by more
-  than a point (usable labels; unclear labels, points covered, labels too close with at
-  least as many usable labels) without more hard violations; the gallery's limits and
-  notes; the limitations of the benchmark — the features the baselines do not support, the
-  results that are not available, the size of the suite and how the runtimes were measured;
-* **7 Conclusion**: the finding on each question;
-* **appendices**: A, release engineering — the performance-target table (median, target,
-  ratio, every run), the release-gate summary when evaluated, implementation parity (per
-  problem the deltas of every metric between `rust` and `ts` / `wasm`, and whether the
-  placements are identical) and the changes vs. the previous release (`--previous`: every
-  changed metric, regressions beyond 2 % — relative; any change away from 0 counts;
-  direction per metric — highlighted, runtimes excluded); B, runtime measurements (log–log
-  small multiples — one panel for the Label Anything implementations and one per baseline
-  against the reference implementation — engine-reported and wall-clock, also as
-  `plots/runtime-*.svg`, with a table view); C, reproduction.
-
-The summary, per-problem, scenario and sequence tables color every value against the median
-of all solvers, whichever are shown — in the summary table of its column; in the others, of
-the solvers on the same problem or sequence — so that differences and similarities stand
-out: blue better, red worse, two steps each way, gray near the median, the best value bold
-when it is better than the median (direction per metric, as for the changes; the cell's tooltip names the class and the
-median). Counts, times and memory compare by ratio (log10(1 + v)), everything else by
-difference. Each side of the median spans to its farthest value, but at least 5 percentage
-points for rates, a factor of two on the log scale and a tenth of the largest value
-otherwise, so that small differences stay gray.
+copied next to it) reports the run as a research report: the questions, the benchmark
+design, the results per question and per problem with the labelers side by side, case
+studies, limitations and a conclusion, with the release engineering (performance targets,
+gates, parity, changes against `--previous`) and the runtime plots in appendices. The
+findings in its texts are computed from the run.
 
 `python -m bench.report bench-report/results.json [--previous OLD/results.json] [--gate]` rebuilds
 the analyses and `index.html` of an existing run without solving anything again. Comparisons
@@ -580,37 +487,6 @@ bench/.venv/bin/python bench/run.py --suite full --runs 7 \
 The `baselines` CI job checks the gates on the quick suite of each tag; this full run is the
 release run.
 
-## Milestone acceptance (M3, M4)
-
-`python -m bench.milestones results.json` checks two acceptance criteria of the design brief
-on a run: **M3**, 0 leader crossings on every problem and every sequence frame of every
-Label Anything solver; **M4**, on the dense problems (where the greedy pass omits labels)
-the full solve improves `placed_weighted` by at least 5 % over the greedy pass alone at the
-same budget, with no new priority inversions (in the sense of each problem's omission mode).
-Greedy is a twin solver `<name>-greedy` run with `--strategy greedy --degrade omit`: the
-degradation ladder belongs to M4 like the local search. `--baseline ladder` compares with a
-twin `<name>-ladder` (`--strategy greedy`, the ladder on) instead: the local search's own share.
-
-```sh
-E=rust/target/release/label-anything
-python bench/run.py --suite full --engine $E --runs 1 --warmup 0 --no-render --out /tmp/milestones \
-    --solver "rust-greedy=$E place {problem} -o {result} --strategy greedy --degrade omit" \
-    --solver "rust-ladder=$E place {problem} -o {result} --strategy greedy"
-python -m bench.milestones /tmp/milestones/results.json
-python -m bench.milestones /tmp/milestones/results.json --baseline ladder
-```
-
-At commit d80414b (2026-10-16): **M3 passed**, with 0 leader crossings on all 345 solves.
-**M4 passed against the greedy pass alone**: on the 36 dense problems the full solve's
-`placed_weighted` is 57.6 % above that of the greedy pass without the ladder on average
-(median 28.2 %; 5 % needed), with no new priority inversions. **Against the greedy pass with
-the ladder, M4 is not met**: the local search alone adds +0.7 % on average (median +0.1 %),
-and 20 times the iterations add at most 1.7 %. With strict priorities the greedy pass and
-the ladder already secure the high-priority labels that dominate `placed_weighted`; the
-local search mostly lowers costs. Eight problems were not compared because a solve hit the
-time guard (the three largest stress problems and five large priority problems), so their
-results depend on the machine.
-
 ## Docker and CI
 
 `bench/Dockerfile` builds one image with every toolchain — Python 3.13 with the bench and
@@ -644,14 +520,3 @@ truth and background files (checked for all scenarios). The t-SNE of scenario 04
 single-threaded BLAS/OpenMP so its float reductions do not depend on the thread count;
 results can still differ across numpy/scikit-learn versions or CPU architectures, which
 is why the embedding is cached and the versions are pinned.
-
-## Spec findings (reported, not changed here)
-
-* `svgClassRule.class`, `svgSource.default_class` and `rasterSource.classmap` values are
-  `oneOf [className, const "ignore"]`, but `"ignore"` also matches the `className`
-  pattern, so the documented value `"ignore"` never validates (oneOf requires exactly one
-  match). Fix: `anyOf`, or exclude `ignore` from `className`.
-* Composite labels: the defaults of `gap` and of the parts' `padding` are not specified
-  (the benchmark always sets both explicitly; the evaluator assumes 0 when absent).
-* The built-in priority terms (`outlierness`, `isolation`, `crowding`, …) have no normative
-  definition in spec.md; the evaluator's fallbacks are listed above.
