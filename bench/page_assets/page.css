@@ -262,3 +262,10 @@ html.la-viewing { overflow: hidden; }
 .la-bench .vpct { min-width: 4.5em; text-align: center; font-family: var(--lb-mono); font-size: 12px; color: var(--lb-scrim-muted);
   font-variant-numeric: tabular-nums; }
 @media print { .la-bench .tools, .la-bench dialog.viewer { display: none; } }
+/* a table with a column per method: the problem's name wraps and stays in view when the table scrolls sideways */
+.md-typeset .la-bench table.matrix { font-size: 0.6rem; }
+.md-typeset .la-bench table.matrix td, .md-typeset .la-bench table.matrix th { padding-left: 0.25rem; padding-right: 0.25rem; }
+.md-typeset .la-bench table.matrix td:first-child, .md-typeset .la-bench table.matrix th:first-child { position: sticky; left: 0;
+  z-index: 1; white-space: normal; min-width: 9rem; max-width: 12rem; background: var(--lb-surface); }
+.md-typeset .la-bench table.matrix tr:first-child th:first-child, .md-typeset .la-bench table.matrix tr.sum th:first-child { background: var(--lb-head); }
+.la-bench table.matrix td:first-child .src { display: block; }
