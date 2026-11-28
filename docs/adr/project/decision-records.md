@@ -15,7 +15,7 @@ decision itself was hard to find.
 - **As short and as understandable as possible.** A newcomer reads a record in a minute:
   a title, one or two sentences that state the decision, *Context* (the problem), *Decision*
   (the rule, a few bullets), *Consequences* (what it buys and costs), and *Alternatives*
-  only for options someone would propose again, one line each. At most 350 words, most need fewer. The spec
+  only for options someone would propose again, one line each. The spec
   has the details; a record has one or two numbers, those that justify it.
 - **Named, not numbered**: `docs/adr/<area>/<name>.md`, cited as "ADR <area>/<name>". The
   areas are `architecture`, `text`, `obstacles`, `placement`, `priority`, `solver`,

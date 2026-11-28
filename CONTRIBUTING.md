@@ -27,7 +27,7 @@ implementations (Rust and TypeScript) that follow one language-neutral spec.
    elsewhere: say a thing once, where it belongs, and state conclusions, not the work
    that led to them. A change that removes more than it adds is welcome.
 9. **Major decisions are recorded** in `docs/adr/<area>/<name>.md`: one short record per
-   topic (at most 350 words), kept current, deleted when it no longer matters. Small
+   topic, as short as it can be understood, kept current, deleted when it no longer matters. Small
    features, options and tunings need none. ADR project/decision-records has the format;
    the documentation build checks that every citation names a record.
 
