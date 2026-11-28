@@ -233,6 +233,22 @@ public final class Placement extends Spec {
     return with("distant_directions", n);
   }
 
+  /**
+   * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels
+   * may not cover, always ({@code true}) or never. Default: {@link #freeSpaceSeedsAuto()}.
+   */
+  public Placement freeSpaceSeeds(boolean enabled) {
+    return with("free_space_seeds", enabled);
+  }
+
+  /**
+   * Free-space seeds only on a region map, where they lie in open space
+   * ({@code free_space_seeds: "auto"}, the default).
+   */
+  public Placement freeSpaceSeedsAuto() {
+    return with("free_space_seeds", "auto");
+  }
+
   /** Internal label policy. */
   public Placement internal(Internal policy) {
     return with("internal", policy);

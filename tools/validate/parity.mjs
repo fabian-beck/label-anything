@@ -750,6 +750,7 @@ const KITCHEN_SINK = {
     k_distant: 10,
     distant_rings: 2,
     distant_directions: 8,
+    free_space_seeds: false,
     internal: "allow",
     inner_padding: "1px",
     internal_circle_ratio: 1.2,

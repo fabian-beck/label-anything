@@ -77,7 +77,7 @@ nothing changes.
 
 ## Alternatives
 - **`allow_outside`**: no edge either, but the grids end at the canvas, so coverage costs
-  do not see the overscan, a region bounds nothing, and whole areas
+  and free-space seeds do not see the overscan, a region bounds nothing, and whole areas
   cost their size.
 - **A soft `canvas_edge`**: the label still changes sides, a little later.
 - **A canvas larger than the view**, with every coordinate shifted by the host: the same

@@ -432,6 +432,13 @@ function fanMode(s: string): FanMode {
   return FanMode.Auto;
 }
 
+/**
+ * `placement.free_space_seeds`: when distant candidates get free-space seeds (spec §4.7);
+ * `Auto`: with a region map only.
+ */
+export const SeedMode = { Auto: 0, On: 1, Off: 2 } as const;
+export type SeedMode = (typeof SeedMode)[keyof typeof SeedMode];
+
 /** Placement options that do not depend on the label's font size. */
 export class PlacementOpts {
   constructor(
@@ -439,6 +446,7 @@ export class PlacementOpts {
     public kDistant: number,
     public distantRings: number,
     public distantDirections: number,
+    public freeSpaceSeeds: SeedMode,
     public internalCircleRatio: number,
     public pruneFactor: number,
     public boundary: BoundaryOpts,
@@ -460,11 +468,13 @@ export class PlacementOpts {
     const rings = asU64(o.get("placement.distant_rings")) ?? 4;
     const dirs = asU64(o.get("placement.distant_directions")) ?? 16;
     const prune = o.f64("placement.prune_factor");
+    const seeds = o.get("placement.free_space_seeds");
     return new PlacementOpts(
       asU64(o.get("placement.slider_per_quadrant")) ?? 4,
       asU64(o.get("placement.k_distant")) ?? 24,
       rings > 1 ? rings : 1,
       dirs > 4 ? dirs : 4,
+      seeds === true ? SeedMode.On : seeds === false ? SeedMode.Off : SeedMode.Auto,
       o.f64("placement.internal_circle_ratio"),
       maxf(prune, 1),
       { sides: o.strings("placement.boundary.sides"), spread: o.string("placement.boundary.align") === "spread" },

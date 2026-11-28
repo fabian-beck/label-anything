@@ -1,7 +1,8 @@
 # Ablation
 
-A feature of the engine stays only while switching it off costs something the benchmark
-measures; five that cost nothing were removed, and `bench/ablation.py` repeats the test.
+A feature of the engine stays only while switching it off costs something that can be
+measured; four that cost nothing were removed, a fifth is active only where it acts, and
+`bench/ablation.py` repeats the test.
 
 ## Context
 The engine grew by additions: each decision record adds a rule, a pass or an option, and
@@ -28,19 +29,32 @@ without a rule is still charged for what the rule prevents. The numbers are on t
     - the *exact search* (`solver.strategy: "exact"`, and `auto` with a budget of 500 ms or
       more): 10 of 115 results changed, no label more, 2.5 times the time. The local
       search already ends where a branch and bound over 24 candidates per item ends;
-    - *free-space seeds* (`placement.free_space_seeds`) and the distance transform they
-      came from: 12 labels more without them, on 11 problems better and on 9 worse, and
-      7 % less time. The 16 directions on 4 rings reach the same free space;
     - the *`soft_overlap` step* with `avoid.relaxable` and
       `degrade_options.soft_overlap_weight`: at `high` it acted on 1 of 111 problems,
       where it put 12 labels over a hard class that had clear positions. With it went the
-      second kind of feasibility that every candidate, move and repair carried;
+      second kind of feasibility that every candidate, move and repair carried. Where a
+      problem sets `points`, `ink` or `lines` hard it had placed 8 % more labels at `high`,
+      all of them over that class, and moved some 570 labels with a clear position onto it
+      as well; a label over a hard class as the last resort is no longer available, and a
+      weight instead of `hard` is the nearest thing;
     - the *buffer ring* (`defaults.buffer`, `avoid.buffer`): 10 labels of 13,736, the
       ambiguity rate unchanged at 11.8 %, leaders near each other 26 times with it and 22
       without. The label margin, the label spacing and the leader clearance, hard rules
       added after it (ADR placement/margin, ADR placement/leaders), keep what the ring
       only discouraged;
     - *`canvas.device_pixel_ratio`*, which no implementation read.
+- **Checked a second time against its purpose.** The benchmark has no measure for what
+  some features are for. Each removed feature was held against the purpose its record
+  states, on and off in the engine as it was, with measures of that purpose. The exact
+  search and the buffer ring did not do what they were for (the ring kept 1 % of the marks
+  out of itself). The seeds did one thing nothing else does and had been removed with the
+  rest: see the next point.
+- **Free-space seeds are automatic** (`placement.free_space_seeds: "auto"`): made when the
+  problem has a region map, where the distance transform counts the regions as occupied
+  and the seeds are the open water next to an area. On the Europe map they keep 3.7 % of
+  the `straddle` cost away and put names such as Morocco's into the sea on a leader.
+  Without a region map they changed 33 of 115 results for 14 labels fewer and 8 % more
+  time, so none are made there; `true` and `false` override the rule.
 - **Kept because measured**: the ladder and distant labels (−12 and −13 % of the usable
   labels without), slider positions (−5 %), the local search, the greedy lookahead and
   starvation terms and the priority repair (−0.7 to −0.9 % each), fan columns (−0.4 %,
@@ -59,17 +73,18 @@ without a rule is still charged for what the rule prevents. The numbers are on t
   problem's options. A new feature gets a variant, and its record the number.
 
 ## Consequences
-The format has six options and one ladder step fewer, each core about 400 lines fewer,
+The format has five options and one ladder step fewer, the Rust core about 800 lines fewer and the TypeScript core about 600,
 and a candidate is feasible or it is not. Results change where a removed feature acted:
-distant labels that stood on a seed, problems solved with a budget of 500 ms or more,
+distant labels that stood on a seed without a region map, problems solved with a budget of 500 ms or more,
 `high` over a hard class that was relaxable, and ties that the ring's cost used to break.
 Measured after the removals on the same 115 problems: 37 results changed, 13,741 usable
 labels instead of 13,736 (10 problems better, 8 worse), no conflict more, 8 inversions
-more, and 13 % less processor time on the benchmark problems. A problem that sets a
+more, and 13 to 17 % less processor time on the benchmark problems. A problem that sets a
 removed option is rejected by
 the validator with `unknown_property`, as any unknown key is.
 
-The ablation judges by the benchmark's measures and problems. A term whose effect the
+The ablation judges by the benchmark's measures and problems, and its first round removed
+the seeds on that ground alone; a feature's own purpose is now part of the test. A term whose effect the
 evaluator does not measure (`weights.edge`) and capabilities a user asks for by name
 (leader styles, raster modes, priority modes) were not judged and stay. Features were
 switched off one at a time; lookahead and starvation, switched off together as well, show

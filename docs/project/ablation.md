@@ -2,8 +2,9 @@
 
 What each feature of the engine is worth. Every feature was switched off in turn (or on,
 where it is off by default), the benchmark and the sample problems were solved again, and
-the benchmark's evaluator scored the results. Five features added nothing and were removed;
-the others stay, each with the number that justifies it (ADR project/ablation).
+the benchmark's evaluator scored the results. Four features added nothing and were removed,
+a fifth now switches itself on only where a second check found it at work, and the others
+stay, each with the number that justifies it (ADR project/ablation).
 
 The study ran on 28 November 2026 at commit `a4e0e1b`, before the removals.
 [`bench/ablation.py`](gh:bench/ablation.py) repeats it for the features that remain.
@@ -48,8 +49,8 @@ about as many.
 | Feature | Without it | Verdict |
 |---|---|---|
 | Exact search (`solver.strategy: "exact"`, and `auto` with a budget ≥ 500 ms) | 10 of 115 results change, no label more, 2.5 times the solve time (5.5 times on the sequences) | **removed** |
-| Free-space seeds (`placement.free_space_seeds`) and the distance transform | +12 labels (11 problems better, 9 worse), no measure moves, 7 % less time | **removed** |
-| Ladder step `soft_overlap`, `avoid.relaxable`, `degrade_options.soft_overlap_weight` | at `high`, used on 1 of 111 problems, for 12 labels that had a clear position: one conflict more, no label more | **removed** |
+| Free-space seeds (`placement.free_space_seeds`) and the distance transform | +12 labels (11 problems better, 9 worse), no measure moves, 7 % less time; on a region map they put names into open water ([second check](#second-check)) | **automatic**: with a region map only |
+| Ladder step `soft_overlap`, `avoid.relaxable`, `degrade_options.soft_overlap_weight` | at `high`, used on 1 of 111 problems, for 12 labels that had a clear position: one conflict more, no label more; with a relaxable class set hard, 8 % more labels, all over that class ([second check](#second-check)) | **removed** |
 | Buffer ring (`defaults.buffer`, `avoid.buffer`) | −10 labels (2 problems better, 7 worse), ambiguity +0.02 points, 4 near-crossings of leaders fewer, time unchanged | **removed** |
 | `canvas.device_pixel_ratio` | read by no implementation | **removed** |
 | Degradation ladder | −11.7 % usable labels, +509 inversions | kept |
@@ -192,13 +193,68 @@ have 350 conflicts and 38 usable labels fewer: a crossing costs a label.
 The uncrossing repair is worth having then: without it there are 444 conflicts and 110
 labels fewer. Both stay, for hosts that prefer a crossing to an omitted label.
 
-## After the removals
+## Second check
 
-The engine without the five features, against the engine as it was, on the same 115
-problems: 37 results change; 13,741 usable labels instead of 13,736, on 10 problems more
-and on 8 fewer; no conflict more; unclear labels +0.02 points, leaders −0.06 points,
-8 inversions more; on the sequences 0.1 points fewer labels placed and 83 fewer labels
-that appear or vanish. The benchmark problems take 13 % less processor time.
+The benchmark judges by its measures and its problems. Each removed feature was therefore
+held against what its record says it is for, with the engine as it was, the feature on
+and off, under the settings where it should matter most, and with measures the evaluator
+lacks: the marks and the leaders of other labels within the ring of 0.3 em around a label,
+the room around distant labels, the region terms of the cost, the labels placed as well as
+the usable ones, renderings of the results that differ, and the sequences solved without a
+clock.
+
+**Exact search.** At a budget of 1,000 ms, where `auto` used to run it, on the 67 problems
+of at most 400 items that it reached: 4 results differ, the total cost is 0.4 % lower, and
+one problem has a label fewer. Nothing lost.
+
+**Buffer ring.** What it was meant to keep out of the ring it did not keep out: 5,427
+marks in the ring of a label with it and 5,376 without, 1,287 leaders passing that close
+to another label with it and 1,275 without. With the margin, the spacing, the own-mark rule
+and the leader clearance all switched off, so that the ring is the only guard, the counts
+are 8,177 and 8,162. At four times its weights, 2 % fewer marks in the ring for 11 labels.
+Nothing lost.
+
+**Free-space seeds.** One thing was lost, and is back. On a region map the distance
+transform counts every region as occupied, so the seeds lie in open water, farther from an
+area than the rings reach. On the Europe map of the showcase the name of Morocco stood in
+the strait on a leader; without seeds it lay across the border to Algeria. Over 32 variants
+of that map (eight type sizes, two levels, with and without the cities) the labels lay
+across borders 3.7 % less with seeds (the `straddle` term), 16 names had a position clear
+of every region that they lost without, and 4 more labels were placed. The benchmark has
+no measure of where a label lies on a region map and two such problems. Elsewhere the
+seeds stay neutral: with every soft class made hard, 18 labels of 12,426 fewer without
+them (9 problems better, 12 worse), and one tutorial figure loses a label that a seed had
+placed. So `placement.free_space_seeds` is `"auto"`: seeds with a region map, none
+without, where they cost 7 % of the time; `true` and `false` override it.
+
+**`soft_overlap`.** It did what it was for where the benchmark did not look. With
+`points`, `ink` or `lines` set hard and the level `high`, it placed 14,545 labels where
+the ladder without it places 13,482, 8 % more, and labels reached 94 % of the populated
+parts of the pictures instead of 89 %. All of the gain lies over the class the problem
+calls hard, and about 570 labels that had a clear position moved onto it as well, because
+the local search took a relaxed position for a usable one: 431 usable labels fewer. No
+default or preset sets one of the three classes hard, and one problem of 111 does. It
+stays removed. What is no longer available is a label over a hard class *as the last
+resort*: the class at a weight of 10 instead of `hard` places 14,421 labels, but 2,199 of
+them over the class where `soft_overlap` had 1,672, since a cost applies from the first
+position on and not after every other means.
+
+**Stability and the other measures.** Without a clock, labels of the two zoom sequences
+move 2 % more per frame than before (0.332 and 0.394 em against 0.327 and 0.387), sides
+flip half a point more often, and the placed labels differ by 0.2 points at most; the two
+graph sequences are within that. Over the 111 problems, none of the 30 measures the
+evaluator reports moved by more than a tenth of a point on average.
+
+## After the changes
+
+The engine as it is now against the engine as it was, on the same 115 problems: 37
+results change; 13,741 usable labels instead of 13,736, on 10 problems more and on 8
+fewer; no conflict more; unclear labels +0.02 points, leaders −0.05 points, 8 inversions
+more; on the sequences 0.1 points fewer labels placed and 89 fewer labels that appear or
+vanish. The benchmark problems take 13 to 17 % less processor time (two runs). Of the two
+variants for the seeds, switching them off changes the Europe map alone, and switching
+them on everywhere changes 33 results for 14 labels fewer (9 problems better, 11 worse)
+and 8 % more time.
 
 ## What switches itself on and off
 
@@ -207,6 +263,7 @@ an option that overrides it.
 
 | Feature | Active when | Override | Measured |
 |---|---|---|---|
+| Free-space seeds | the problem has a region map: the seeds are the open space next to an area | `placement.free_space_seeds`: `true`, `false` | on the region map 3.7 % less of the labels across borders; without one, 7 % of the time for nothing |
 | Distant labels with leaders, preset `auto` | more than 30 % of the items have no free position next to their mark; single items get one from the ladder's `distant` step | `placement.models`, `degrade` | from the start: 3.2 points more leaders, +139 inversions |
 | Fan columns | a crowd is left without labels and the column places more of them | `placement.fan`: `off`, `always` | −0.4 % labels without, never better |
 | Wrapping | a label finds no free position on one line and has a place to break | `degrade` without `wrap`, `label.wrap` | 395 labels wrap, 89 of them would take a leader |
@@ -264,7 +321,8 @@ first to look at when the format is trimmed again.
 ## Limits
 
 The evaluator measures what it measures: a term that keeps labels off the canvas edge has
-no number here. The problem set is the benchmark's, with dense maps and scatterplots
+no number here, and neither had the place of a label on a region map, which the first
+round therefore got wrong. The problem set is the benchmark's, with dense maps and scatterplots
 weighing most; a feature for a kind of picture it lacks is judged on a handful of sample
 problems. Each feature was switched off alone, and the pair that was also switched off
 together (lookahead and starvation) shows that two features can stand in for each other.
@@ -279,7 +337,7 @@ bench/.venv/bin/python -m bench.scenarios fetch && bench/.venv/bin/python -m ben
 bench/.venv/bin/python -m bench.ablation run --engine rust/target/release/label-anything \
     --suite full --extra                                  # every variant, about 90 minutes on 4 cores
 bench/.venv/bin/python -m bench.ablation run --engine rust/target/release/label-anything \
-    --suite quick --extra --variant no-fan --variant stubs
+    --suite quick --extra --variant no-fan --variant no-seeds
 bench/.venv/bin/python -m bench.ablation report          # bench-report/ablation/summary.md
 bench/.venv/bin/python -m bench.ablation list            # the variants
 ```

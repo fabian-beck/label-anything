@@ -264,6 +264,7 @@ def place(
     k_distant: Optional[int] = None,
     distant_rings: Optional[int] = None,
     distant_directions: Optional[int] = None,
+    free_space_seeds: Union[bool, str, None] = None,
     internal: Optional[str] = None,
     inner_padding: Optional[Length] = None,
     internal_circle_ratio: Optional[float] = None,

@@ -1,13 +1,15 @@
-//! Obstacle preparation (spec §4): class policies, coverage grids with SATs and exact
-//! primitive indexes.
+//! Obstacle preparation (spec §4): class policies, coverage grids with SATs, exact
+//! primitive indexes and the distance transform of the static hard classes.
 
 use crate::geom::{dist_point_seg, dist_seg_rect, polygon, seg_overlaps_rect, Rect, EPS, P};
+use crate::grid::dt::{distance_transform, dt_maxima};
 use crate::grid::raster::MaskRaster;
 use crate::grid::regions::RegionMap;
 use crate::grid::{Backdrop, GridSpec, Sat};
 use crate::index::StaticIndex;
 use crate::labels::Variant;
 use crate::math::{maxf, minf};
+use crate::model::opts::SeedMode;
 use crate::model::{Item, Model, Prim};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -121,9 +123,21 @@ pub struct Obstacles {
     pub regions: Option<RegionMap>,
     /// The home region of every item (0 = open; all 0 without a region map).
     pub home: Vec<u32>,
+    /// Free space, computed on first use (see [`Obstacles::free_space`]).
+    free: std::sync::OnceLock<FreeSpace>,
     pub label_area: Option<Rect>,
     pub leader_area: Option<Rect>,
     pub index_cell: f64,
+}
+
+/// The distance transform of the static hard obstacles and its local maxima, the
+/// free-space seeds of distant candidates.
+pub struct FreeSpace {
+    /// Distance (px) from each cell center to the nearest static hard obstacle.
+    pub dt: Vec<f64>,
+    /// Local maxima of the distance transform: (cell center, clearance, col, row).
+    pub seeds: Vec<(P, f64, usize, usize)>,
+    pub seed_index: StaticIndex,
 }
 
 impl Obstacles {
@@ -244,6 +258,23 @@ impl Obstacles {
             })
             .collect();
         self.lower_rule = rule;
+    }
+
+    /// Whether distant candidates get free-space seeds (`placement.free_space_seeds`,
+    /// spec §4.7): always, never, or (`auto`) with a region map only, where the seeds lie
+    /// in open space.
+    pub fn free_space_seeds(&self, model: &Model) -> bool {
+        match model.placement.free_space_seeds {
+            SeedMode::On => true,
+            SeedMode::Off => false,
+            SeedMode::Auto => self.regions.is_some(),
+        }
+    }
+
+    /// The free space of the obstacles prepared from `model`. Only free-space seeds of
+    /// distant candidates need it, so it is computed on first use.
+    pub fn free_space(&self, model: &Model) -> &FreeSpace {
+        self.free.get_or_init(|| free_space(model, self))
     }
 }
 
@@ -526,6 +557,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         backdrop,
         regions,
         home,
+        free: std::sync::OnceLock::new(),
         label_area: model.label_area,
         leader_area: model.leader_area,
         index_cell,
@@ -573,6 +605,57 @@ fn unlabeled_points(
         }
     }
     flag
+}
+
+/// Distance transform of the static hard obstacles (incl. item marks when labels must
+/// avoid them, and the outside of the label area) and its local maxima.
+fn free_space(model: &Model, obs: &Obstacles) -> FreeSpace {
+    let (grid, classes, dynamic, index_cell) =
+        (obs.grid, &obs.classes, &obs.dynamic, obs.index_cell);
+    let mut hard_mask = MaskRaster::new(grid);
+    if dynamic.label_items.is_hard() {
+        for it in &model.items {
+            hard_mask.shape(&it.shape);
+        }
+    }
+    let hard_cov = hard_mask.into_coverage();
+    let hard_classes: Vec<usize> = (0..classes.len())
+        .filter(|&i| classes[i].label.is_hard())
+        .collect();
+    let la = model.label_area;
+    // on a region map, the free space is the open space (spec §4.8): seeds lie in the sea
+    let regions = obs.regions.as_ref().map(|rm| &rm.ids);
+    let dt = distance_transform(&grid, |i| {
+        if hard_cov[i] > 0 || regions.is_some_and(|ids| ids[i] != 0) {
+            return true;
+        }
+        let (c, r) = (i % grid.cols, i / grid.cols);
+        for &k in &hard_classes {
+            if let Some(s) = &classes[k].sat {
+                if s.cell(c, r) > 0 {
+                    return true;
+                }
+            }
+        }
+        match la {
+            Some(a) => !a.contains_point(grid.cell_center(c, r)),
+            None => false,
+        }
+    });
+    let seeds = dt_maxima(&grid, &dt, model.default_em * 0.4);
+    let seed_index = StaticIndex::new(
+        seeds
+            .iter()
+            .map(|s| Rect::from_center(s.0, 0.0, 0.0))
+            .collect(),
+        &model.extent,
+        index_cell * 2.0,
+    );
+    FreeSpace {
+        dt,
+        seeds,
+        seed_index,
+    }
 }
 
 /// Masks of the classes `0..n_classes` from their primitives (`None` for a class without

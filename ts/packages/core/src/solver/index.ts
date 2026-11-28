@@ -242,7 +242,7 @@ export class Solve {
         const rank = internalRank(item, v, m, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
-      if (Models.has(m, Models.DISTANT)) distant(model, item, vi, v, this.distantDirs, keep, fresh);
+      if (Models.has(m, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
       if (Models.has(m, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, [vi], keep, fresh);
       for (const c of fresh) {
         c.level = v.level;
@@ -415,7 +415,7 @@ export class Solve {
         const rank = internalRank(item, v, models, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
-      if (Models.has(models, Models.DISTANT)) distant(model, item, vi, v, this.distantDirs, keep, fresh);
+      if (Models.has(models, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
     }
     if (Models.has(models, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
     this.staticDropped[i] += dropped;

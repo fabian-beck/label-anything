@@ -1,6 +1,7 @@
 /**
- * Obstacle preparation (spec §4): class policies, coverage grids with SATs and exact
- * primitive indexes; port of `rust/crates/la-core/src/obstacles.rs`.
+ * Obstacle preparation (spec §4): class policies, coverage grids with SATs, exact
+ * primitive indexes and the distance transform of the static hard classes; port of
+ * `rust/crates/la-core/src/obstacles.rs`.
  *
  * @module
  */
@@ -18,6 +19,7 @@ import {
   segSegDistXY,
 } from "./geom/index.js";
 import * as polygon from "./geom/polygon.js";
+import { distanceTransform, dtMaxima, type Seed } from "./grid/dt.js";
 import { Backdrop, GridSpec, Sat } from "./grid/index.js";
 import { Occupancy } from "./grid/occupancy.js";
 import { RegionMap } from "./grid/regions.js";
@@ -27,7 +29,7 @@ import { clampf, cmpStr, maxf, minf, toIndex } from "./math.js";
 import type { Shape } from "./geom/shape.js";
 import { dirOf, touchCenter } from "./candidates.js";
 import type { Variant } from "./labels.js";
-import { type Item, type Model, type Prim, primBbox } from "./model/index.js";
+import { type Item, type Model, type Prim, SeedMode, primBbox } from "./model/index.js";
 import { parseRustF64 } from "./json.js";
 import { IdList, StaticIndex } from "./spatial.js";
 
@@ -159,6 +161,8 @@ export class Obstacles {
     private readonly itemShapes: readonly Shape[],
     /** `placement.own_nearest: true` (whether {@link pointFlags} flags any point). */
     private readonly ownNearestPoints: boolean,
+    /** Computes the free space ({@link dt}, {@link seeds}, {@link seedIndex}). */
+    private readonly freeSource: () => FreeSpace,
     public labelArea: Rect | null,
     public leaderArea: Rect | null,
     public indexCell: number,
@@ -172,6 +176,43 @@ export class Obstacles {
     /** The home region of every item (0 = open; all 0 without a region map). */
     public home: Uint32Array,
   ) {}
+
+  private free: FreeSpace | null = null;
+
+  /**
+   * The distance transform of the static hard obstacles, its maxima and their index:
+   * only free-space seeds of distant candidates need them, so they are computed on first
+   * use (Rust `Obstacles::free_space`).
+   */
+  private freeSpace(): FreeSpace {
+    if (this.free === null) this.free = this.freeSource();
+    return this.free;
+  }
+
+  /** Distance (px) from each cell center to the nearest static hard obstacle. */
+  get dt(): Float64Array {
+    return this.freeSpace().dt;
+  }
+
+  /** Local maxima of the distance transform: (cell center, clearance, col, row). */
+  get seeds(): Seed[] {
+    return this.freeSpace().seeds;
+  }
+
+  /** Index of {@link seeds}. */
+  get seedIndex(): StaticIndex {
+    return this.freeSpace().seedIndex;
+  }
+
+  /**
+   * Whether distant candidates get free-space seeds (`placement.free_space_seeds`, spec
+   * §4.7): always, never, or (`auto`) with a region map only, where the seeds lie in open
+   * space.
+   */
+  freeSpaceSeeds(model: Model): boolean {
+    const mode = model.placement.freeSpaceSeeds;
+    return mode === SeedMode.On || (mode === SeedMode.Auto && this.regions !== null);
+  }
 
   /**
    * Exact vector primitives (class index, primitive), in model order. Only hard classes
@@ -589,6 +630,9 @@ export function prepare(model: Model, minFont: number): Obstacles {
     occ.freeze();
     itemOcc = occ.isEmpty() ? null : occ;
   }
+  // distance transform of static hard obstacles (incl. items and outside the label area),
+  // computed on first use
+  const freeSource = (): FreeSpace => freeSpace(model, grid, classes, dynamic, indexCell, regions);
   return new Obstacles(
     grid,
     classes,
@@ -598,6 +642,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
     itemOcc,
     model.items.map((it) => it.shape),
     model.placement.ownNearestPoints,
+    freeSource,
     model.labelArea,
     model.leaderArea,
     indexCell,
@@ -605,6 +650,50 @@ export function prepare(model: Model, minFont: number): Obstacles {
     regions,
     home,
   );
+}
+
+/** The distance transform, its maxima and their index (Rust `free_space`). */
+interface FreeSpace {
+  dt: Float64Array;
+  seeds: Seed[];
+  seedIndex: StaticIndex;
+}
+
+function freeSpace(
+  model: Model,
+  grid: GridSpec,
+  classes: Class[],
+  dynamic: Dynamic,
+  indexCell: number,
+  regions: RegionMap | null,
+): FreeSpace {
+  const hardMask = new MaskRaster(grid);
+  if (dynamic.labelItems.isHard()) for (const it of model.items) hardMask.shape(it.shape);
+  const hardCov = hardMask.intoCoverage();
+  const hardSats: Sat[] = [];
+  for (const c of classes) if (c.label.isHard() && c.sat !== null) hardSats.push(c.sat);
+  const la = model.labelArea;
+  const cols = grid.cols;
+  // on a region map, the free space is the open space (spec §4.8): seeds lie in the sea
+  const ids = regions !== null ? regions.ids : null;
+  const dt = distanceTransform(grid, (i) => {
+    if (hardCov[i]! > 0 || (ids !== null && ids[i] !== 0)) return true;
+    const c = i % cols;
+    const r = Math.trunc(i / cols);
+    for (let k = 0; k < hardSats.length; k++) if (hardSats[k]!.cell(c, r) > 0) return true;
+    if (la === null) return false;
+    // !la.contains_point(grid.cell_center(c, r))
+    const x = grid.ox + (c + 0.5) * grid.cell;
+    const y = grid.oy + (r + 0.5) * grid.cell;
+    return !(x >= la.x0 && x <= la.x1 && y >= la.y0 && y <= la.y1);
+  });
+  const seeds = dtMaxima(grid, dt, model.defaultEm * 0.4);
+  const seedIndex = new StaticIndex(
+    seeds.map((s) => Rect.fromCenter(s[0], 0, 0)),
+    model.extent,
+    indexCell * 2,
+  );
+  return { dt, seeds, seedIndex };
 }
 
 function rasterizePrim(m: MaskRaster, p: Prim): void {

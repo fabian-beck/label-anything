@@ -53,6 +53,7 @@ are stale.
 | `placement.k_distant` | `24` | int 0…10000 | Distant candidates kept per item variant (lowest static cost). |
 | `placement.distant_rings` | `4` | int 1…100 | Rings between `min_distance` and `max_distance`. |
 | `placement.distant_directions` | `16` | int 4…3600 | Directions per ring for `straight` leaders. |
+| `placement.free_space_seeds` | `"auto"` | auto \| true \| false | Free-space seeds (spec §4.7): distant candidates at the local maxima of the distance transform, the places farthest from what labels may not cover. `auto`: only on a region map (spec §4.8), where they lie in open space; `true`: always; `false`: never. |
 | `placement.internal` | `"auto"` | auto \| prefer \| allow \| never | auto = prefer for rect/ellipse/polygon/path marks and areas, allow for circles. |
 | `placement.inner_padding` | `"0.2em"` | length ≥ 0 | Clearance of internal labels from the shape boundary. |
 | `placement.internal_circle_ratio` | `1.5` | ≥ 0 | Circles get internal candidates when r ≥ ratio × label height. |

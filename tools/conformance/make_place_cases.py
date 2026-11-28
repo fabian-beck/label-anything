@@ -1080,6 +1080,53 @@ CASES["regions-max-foreign-1"] = case(
      "items": [STRIP_ITEM]},
     {"placed": 1})
 
+# the strip between two regions that reach the bottom edge, and a round bay of open space
+# within the leader reach of the strip's dot that no ring position of the dot meets
+BAY = {"vector": [{"region": "west", "rects": [[0, 0, 140, 200]]},
+                  {"region": "east", "rects": [[160, 0, 140, 200]]},
+                  {"region": "each", "rects": [[140, 0, 20, 200]]},
+                  {"region": "open", "circles": [[172, 134, 22]]}]}
+BAY_ITEM = {"id": "s", "anchor": {"type": "area", "polygon": [[140, 0], [160, 0], [160, 200], [140, 200]]},
+            "label": {"type": "text", "text": "Stripland"}}
+
+CASES["regions-seed-open-space"] = case(
+    "free-space seeds: on a region map an area's name finds the open space that no ring position meets",
+    {"canvas": {"width": 300, "height": 200}, "obstacles": BAY, "items": [BAY_ITEM]},
+    {"placed": 1, "model": {"s": "distant"}, "has_leader": {"s": True},
+     "box": {"s": {"x": 145.212, "y": 125.7, "w": 54.576, "h": 15.6, "tol": 0.001}}},
+    "placement.free_space_seeds is auto: the problem has a region map, so the distance transform is "
+    "computed with every region as occupied (spec §4.7). Its maximum is the middle of the bay, and the "
+    "name is centred there, on a leader from the strip's dot. Every ring position (spec §6.4) lies "
+    "more than max_foreign in the west or the east.")
+
+CASES["regions-seed-off"] = case(
+    "free-space seeds off: the name that only a seed places is left out",
+    {"canvas": {"width": 300, "height": 200}, "obstacles": BAY, "placement": {"free_space_seeds": False},
+     "items": [BAY_ITEM]},
+    {"placed": 0, "reasons": {"s": "no_feasible_candidate"}},
+    "The problem of regions-seed-open-space without the seeds.")
+
+# walls all over the canvas but for a gap of 60 x 60 px within the leader reach of the point,
+# which no ring position of the point meets
+GAP = {"vector": [{"class": "walls", "rects": [[0, 0, 300, 108], [0, 168, 300, 32], [0, 108, 112, 60],
+                                               [172, 108, 128, 60]]}]}
+
+CASES["free-space-seeds-true"] = case(
+    "free-space seeds for every problem: a label finds the gap in a hard class that no ring position meets",
+    {"canvas": {"width": 300, "height": 200}, "obstacles": GAP, "avoid": {"label": {"walls": "hard"}},
+     "placement": {"free_space_seeds": True}, "items": [pt("a", 150, 100, "Stripland")]},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 115.212, "y": 131.7, "w": 54.576, "h": 15.6, "tol": 0.001}}},
+    "The distance transform of the walls has its maximum in the middle of the gap (spec §4.7); the "
+    "label is centred on that seed.")
+
+CASES["free-space-seeds-auto"] = case(
+    "free-space seeds are not made without a region map: the label that only a seed places is left out",
+    {"canvas": {"width": 300, "height": 200}, "obstacles": GAP, "avoid": {"label": {"walls": "hard"}},
+     "items": [pt("a", 150, 100, "Stripland")]},
+    {"placed": 0, "reasons": {"a": "no_feasible_candidate"}},
+    "The problem of free-space-seeds-true with the default, placement.free_space_seeds auto.")
+
 CASES["regions-svg"] = case(
     "the paths of an SVG background are regions, the rest open space",
     {"canvas": {"width": 300, "height": 120},

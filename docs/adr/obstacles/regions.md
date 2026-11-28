@@ -37,6 +37,12 @@ of similar luma.
   most a quarter in other regions (hard class `regions`).
   Labels of points without leaders keep only the cost: a capital near a border has its
   name next to its dot, wherever that is.
+- **Distant labels seek open space**: on a region map, free-space seeds (§4.7) treat region
+  cells as occupied, so a name on a leader goes to the sea, not onto the next country. The
+  seeds are made on a region map only (`placement.free_space_seeds: "auto"`): the ablation
+  study found them neutral elsewhere, at 7 % of the solve time, but the only source of
+  such positions here (ADR project/ablation). On the Europe example MOROCCO stands in the
+  strait on a leader with them and across the border to Algeria without.
 - Painting, splitting and sampling are integer and fixed binary64 arithmetic, identical in
   Rust and TypeScript. The map is built only when a source has regions and a region weight
   is positive.
@@ -72,10 +78,6 @@ scenarios have none.
   KOSOVO and LUXEMBOURG, whose names fit neither inside nor, on a leader, in the sea.
 - **Clipping boxes against the region polygons**: exact, but its cost per candidate grows
   with the polygons' vertices.
-- **Seeds for distant labels in open space**: extra candidates at the places farthest from
-  every region, so that a name on a leader goes to the sea. Removed with the free-space
-  seeds after the ablation study (ADR project/ablation): the hard rule and the `foreign`
-  cost already send the ring positions of distant labels there.
 - **Segmenting raster backgrounds by colour**: an SVG says which fill is which country; a
   raster needs thresholds for border lines, text and rivers, and merges neighbours of one
   colour. A raster mode producing the same region map is left open.

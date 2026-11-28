@@ -432,6 +432,15 @@ impl DegradeOpts {
     }
 }
 
+/// `placement.free_space_seeds`: when distant candidates get free-space seeds (spec §4.7).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SeedMode {
+    /// With a region map only.
+    Auto,
+    On,
+    Off,
+}
+
 /// When crowds get fan labels (spec §6.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FanMode {
@@ -456,6 +465,7 @@ pub struct PlacementOpts {
     pub k_distant: usize,
     pub distant_rings: usize,
     pub distant_directions: usize,
+    pub free_space_seeds: SeedMode,
     pub internal_circle_ratio: f64,
     pub prune_factor: f64,
     pub boundary: BoundaryOpts,
@@ -487,6 +497,11 @@ impl PlacementOpts {
                 .as_u64()
                 .unwrap_or(16)
                 .max(4) as usize,
+            free_space_seeds: match o.get("placement.free_space_seeds") {
+                Value::Bool(true) => SeedMode::On,
+                Value::Bool(false) => SeedMode::Off,
+                _ => SeedMode::Auto,
+            },
             internal_circle_ratio: o.f64("placement.internal_circle_ratio"),
             prune_factor: o.f64("placement.prune_factor").max(1.0),
             boundary: BoundaryOpts {

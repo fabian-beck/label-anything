@@ -94,7 +94,7 @@ at the edges. Then:
   (§4.1) cover it, so a label is placed in the overscan as it is on the canvas, and keeps
   its place when the view moves it across an edge.
 * Beyond the working extent, as beyond the canvas with `allow_outside`, the exact tests
-  hold (§4.3) and the grids are empty: no coverage costs.
+  hold (§4.3) and the grids are empty: no coverage costs, no free-space seeds.
 * An item with a point anchor whose mark lies entirely beyond the working extent (its
   bounding box does not touch it) is a **mark only**: it gets no candidates and no label
   (reason `outside`, §9.3), and its mark counts like every item's. Not so while its
@@ -589,6 +589,22 @@ and the term is 0; otherwise summed-area tables of `s` (`u32`, as in §4.1) and 
 (exact integer sums, below 2⁵³) are built. SVG backgrounds and vector layers carry no
 colours here: they do not change the backdrop.
 
+### 4.7 Distance transform
+
+**Free-space seeds** are further positions of distant labels (§6.4): the places farthest
+from everything a label may not cover. `placement.free_space_seeds` says when they are
+made (ADR project/ablation): `auto` (default) only when the problem has a region map
+(§4.8), `true` always, `false` never. Without seeds no distance transform is computed.
+
+The exact Euclidean distance transform (Felzenszwalb–Huttenlocher) of the union of all
+**static hard** classes for labels (cells with coverage > 0, the cells of the item marks
+while `avoid.label.items` is hard, plus `canvas_edge` outside the label area) is computed
+on the grid in cell units and stored in px. With a region map, every cell of a region (not
+open) belongs to the union too: free space is open space, and the seeds of distant labels
+lie in the sea, not on the land. The seeds are the local maxima of the transform: cell
+centres with a clearance of at least 0.4 × the default font size that no 8-neighbour
+exceeds (on a plateau, the first cell in row-major order).
+
 ### 4.8 Regions
 
 Regions (ADR obstacles/regions) are the parts of a picture a label belongs to: the countries of a
@@ -911,12 +927,20 @@ Positions on `distant_rings` rings with radii evenly spaced in
 `[min_distance, max_distance]` (measured from the shape boundary), in the directions of
 the leader style (`straight`: `distant_directions` evenly spaced; `angles`/`elbow`: the
 listed angles; `orthogonal`: 8 octilinear directions). For each target the label is
-attached by its port side facing the anchor and the leader is built per style (§7). The
+attached by its port side facing the anchor and the leader is built per style (§7).
+Where the solve makes free-space seeds (§4.7), they are further positions, but for the
+`angles` and `elbow` styles: of the seeds no farther from the reference point than
+`max_distance` plus half the larger side of the mark's bounding box, whose clearance is
+at least the label's half-height and that lie farther than that from the reference
+point, the 8 best by `clearance − 0.01 · distance` (ties in row-major order); the label is
+centred on the seed, and its leader ends at the point of the box nearest to its start
+(with the baseline port, §7, on the side edge facing the item). The
 `k_distant` cheapest (static cost) are kept. An item whose `position_order` lists fewer
-than the 8 fixed positions keeps its distant labels on those sides: only directions
-within 22.5° of a listed position's direction are used (`u·v ≥ cos 22.5° · |u|·|v|` less
-10⁻⁹, so that a direction between two octants belongs to both), e.g. `["right"]` keeps
-end labels of a line chart off the lines to the left.
+than the 8 fixed positions keeps its distant labels on those sides: only directions (and
+seeds, seen from the reference point) within 22.5° of a listed position's direction are
+used (`u·v ≥ cos 22.5° · |u|·|v|` less 10⁻⁹, so that a direction between two octants
+belongs to both), e.g. `["right"]` keeps end labels of a line chart off the lines to the
+left.
 
 ### 6.5 Area anchors
 

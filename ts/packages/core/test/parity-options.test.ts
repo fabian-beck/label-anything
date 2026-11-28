@@ -1,7 +1,7 @@
 // Parity with the Rust core beyond the fixtures: every sample problem of
 // conformance/problems/ with option changes that steer the solver into paths the fixtures
 // do not reach (soft item costs, a partial own-mark policy, hard point and line classes,
-// the other aggressiveness levels), solved by the Rust CLI without a clock and by the
+// free-space seeds for every problem, the other aggressiveness levels), solved by the Rust CLI without a clock and by the
 // TypeScript core with the Rust budget profile. Runs when the Rust CLI has been built
 // (`cargo build --release -p label-anything-cli`).
 import { readFileSync, readdirSync } from "node:fs";
@@ -40,6 +40,7 @@ const VARIANTS: [string, (p: Obj) => Obj][] = [
   ["soft items", (p) => withAvoid(p, "label", { items: 0.7 })],
   ["partial own mark", (p) => withAvoid(p, "label", { own_mark: "partial:0.3" })],
   ["hard points and lines", (p) => withAvoid(withAvoid(p, "label", { points: "hard", lines: "hard" }), "leader", { points: "hard", lines: "hard" })],
+  ["free-space seeds", (p) => withPlacement(p, { free_space_seeds: true })],
   ["aggressiveness low", (p) => withPlacement(p, { aggressiveness: "low" })],
   ["aggressiveness high", (p) => withPlacement(p, { aggressiveness: "high" })],
 ];

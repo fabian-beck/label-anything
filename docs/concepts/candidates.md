@@ -52,7 +52,9 @@ a slanted polygon, the same turned along its main axis (`placement.area_rotation
 `min_distance` (1.5 em) and `max_distance` (4 em; per [aggressiveness](#aggressiveness)),
 in `distant_directions` (16) directions
 (or the leader style's angles); the `k_distant` (24) cheapest are
-kept ([leaders](../tutorials/leaders.md)).
+kept ([leaders](../tutorials/leaders.md)). On a [region map](regions.md), free-space seeds
+add the places farthest from every region, in open space (`free_space_seeds`: `"auto"`
+by default, `true` for every problem, `false` never).
 
 **`boundary`** — in the canvas margins along `placement.boundary.sides`, stacked or
 spread, with leaders. A side's labels form one column, aligned toward the picture; after

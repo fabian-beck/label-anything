@@ -851,6 +851,10 @@ export interface Placement {
   k_distant?: number;
   distant_rings?: number;
   distant_directions?: number;
+  /**
+   * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels may not cover. auto: only on a region map (spec §4.8), where they lie in open space; true: always; false: never.
+   */
+  free_space_seeds?: "auto" | true | false;
   internal?: InternalPolicy;
   inner_padding?: NonNegLength;
   /**

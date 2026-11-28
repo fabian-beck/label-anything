@@ -1341,6 +1341,14 @@
           "minimum": 4,
           "maximum": 3600
         },
+        "free_space_seeds": {
+          "enum": [
+            "auto",
+            true,
+            false
+          ],
+          "description": "Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels may not cover. auto: only on a region map (spec §4.8), where they lie in open space; true: always; false: never."
+        },
         "internal": {
           "$ref": "#/$defs/internalPolicy"
         },

@@ -14,8 +14,8 @@ checked, are the other files of this folder;
 
 The notes describe the engine as it was on that day. Parts they mention were removed
 after the ablation study of 2026-11-28 ([ADR project/ablation](../../adr/project/ablation.md)): the exact search, the
-free-space seeds with their distance transform, the `soft_overlap` ladder step and the
-buffer ring.
+`soft_overlap` ladder step and the buffer ring; free-space seeds are now made on a region
+map only.
 
 ## The starting point
 

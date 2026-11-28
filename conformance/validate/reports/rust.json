@@ -304,6 +304,17 @@
         }
       ]
     },
+    "validate/free-space-seeds-enum.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/placement/free_space_seeds",
+          "code": "enum",
+          "message": "must be one of \"auto\", true, false"
+        }
+      ],
+      "warnings": []
+    },
     "validate/icon-missing-height.json": {
       "valid": false,
       "errors": [
