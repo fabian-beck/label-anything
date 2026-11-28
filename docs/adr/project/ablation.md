@@ -73,7 +73,7 @@ without a rule is still charged for what the rule prevents. The numbers are on t
   problem's options. A new feature gets a variant, and its record the number.
 
 ## Consequences
-The format has five options and one ladder step fewer, the Rust core about 800 lines fewer and the TypeScript core about 600,
+The format has five options and one ladder step fewer, the Rust core about 500 lines fewer and the TypeScript core about 450,
 and a candidate is feasible or it is not. Results change where a removed feature acted:
 distant labels that stood on a seed without a region map, problems solved with a budget of 500 ms or more,
 `high` over a hard class that was relaxable, and ties that the ring's cost used to break.
