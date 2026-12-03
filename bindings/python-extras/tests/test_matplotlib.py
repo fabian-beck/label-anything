@@ -336,13 +336,6 @@ def test_text_measure_matches_matplotlib() -> None:
     assert measure("", la.FontSpec("default", 400, False, 20.0)).width == 0.0
 
 
-def test_shim_module() -> None:
-    import label_anything.matplotlib as shim
-
-    assert shim.label_points is label_points
-    assert shim.svg_classes is svg_classes and shim.figure_background is figure_background
-
-
 @pytest.mark.parametrize("layout", ["constrained", "tight", "compressed"])
 def test_labels_stay_at_their_points_with_a_layout_engine(layout: str) -> None:
     """Reading the figure without its texts must not let the layout engine move the axes."""

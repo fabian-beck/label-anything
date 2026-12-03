@@ -22,6 +22,8 @@ be testable without I/O.
   same input and give the same results.
 - **TypeScript**: `@label-anything/text`, `/svg` and `/raster` have no dependencies;
   `@label-anything/core` builds on them.
+- **Python**: `label-anything-extras` (the plotting helpers) depends on `label-anything`
+  and uses only its public API; `label-anything` does not know the helpers.
 - **`@label-anything/wasm` installs alone**: it carries a copy of the core's type
   declarations instead of depending on the TypeScript engine.
 

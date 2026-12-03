@@ -72,9 +72,3 @@ def test_missing_column() -> None:
     ax = sns.scatterplot(data=df, x="gdp", y="life")
     with pytest.raises(KeyError, match="nope"):
         label_points(ax, data=df, x="gdp", y="life", label="nope")
-
-
-def test_shim_module() -> None:
-    import label_anything.seaborn as shim
-
-    assert shim.label_points is label_points

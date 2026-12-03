@@ -69,8 +69,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Rust: the crate `label-anything` and its parts (`label-anything-core`, `-text`,
   `-expr`, `-svg`, `-raster`, `-render`).
 - Command line: `label-anything` (`place`, `render`, `validate`, `bench`, `serve`).
-- Python ≥ 3.9: `label-anything`, with helpers for matplotlib, Plotly and seaborn in
-  `label-anything-extras`.
+- Python ≥ 3.9: `label-anything`, and `label-anything-extras`, which builds on it, with
+  helpers for matplotlib, Plotly and seaborn (`label_anything_extras.matplotlib`,
+  `.plotly`, `.seaborn`).
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements
   as the Rust engine), `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it
   installs without the TypeScript engine),

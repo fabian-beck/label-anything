@@ -139,9 +139,3 @@ def test_category_axes_are_rejected() -> None:
     fig.update_xaxes(type="category")
     with pytest.raises(ValueError, match="linear and log"):
         label_points(fig, [0, 1], [1, 2], ["a", "b"])
-
-
-def test_shim_module() -> None:
-    import label_anything.plotly as shim
-
-    assert shim.label_points is label_points
