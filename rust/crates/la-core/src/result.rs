@@ -293,7 +293,7 @@ pub fn build(
                     u
                 } else {
                     feas.iter()
-                        .take(crate::solver::greedy::EXPLAIN_CANDIDATES)
+                        .take(crate::solver::EXPLAIN_CANDIDATES)
                         .map(|&(_, cid)| s.cands[cid as usize].clone())
                         .collect()
                 };

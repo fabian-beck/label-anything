@@ -7,13 +7,6 @@ use crate::model::{
     FixedKind, FontSel, Item, LabelShape, LabelSpec, PartSpec, TextAlign, TextSpec, Truncate,
 };
 use la_text::{FontBook, WrapOptions};
-use std::sync::OnceLock;
-
-/// The bundled font book (parsed once).
-pub fn bundled_fonts() -> &'static FontBook {
-    static B: OnceLock<FontBook> = OnceLock::new();
-    B.get_or_init(FontBook::with_bundled)
-}
 
 /// Load the font files referenced by the items into a font book (bundled fonts first).
 /// Returns `None` when no item references a font file. Font families named `default` that
@@ -852,7 +845,7 @@ mod tests {
         let width = |_: &str| 0.0;
         let prepared = |env: &dyn Env, shaping: &str, text: &str| {
             let m = Measurer {
-                fonts: bundled_fonts(),
+                fonts: crate::fonts::bundled_fonts(),
                 env,
                 shaping,
             };

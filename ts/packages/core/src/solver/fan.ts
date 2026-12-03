@@ -33,7 +33,7 @@ import { Cand, Kind, SIDE_FAN } from "../candidates.js";
 import { EPS, P, Rect } from "../geom/index.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { FanMode, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
-import { WORK_MIN, WORK_PER_ITEM, hungarian, stack } from "./repair.js";
+import { WORK_MIN, WORK_PER_ITEM, hungarian, stack } from "./column.js";
 import { Reason, type Solve } from "./index.js";
 import { inverted } from "./verify.js";
 

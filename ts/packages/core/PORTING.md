@@ -19,13 +19,13 @@ hard-constraint guarantees never do.
 | `lib.rs` (pipeline) | `place.ts` (`solveValidated`, `place`, `validate`, `renderDebugSvg`); public exports in `index.ts` |
 | `env.rs` (`Env`, `NativeEnv` without files) | `env.ts` (`Env` with optional members, `BasicEnv`, `BUILTIN_SVG`); `place.ts` maps `PlaceOptions` to an `Env` |
 | `model/mod.rs`, `model/opts.rs` | `model/index.ts`, `model/opts.ts` |
-| `labels.rs`, `priority.rs`, `obstacles.rs`, `candidates.rs`, `leaders.rs`, `boundary.rs`, `cost.rs`, `result.rs` | same names `.ts` |
+| `fonts.rs`, `labels.rs`, `priority.rs`, `obstacles.rs`, `candidates.rs`, `cost.rs`, `leaders.rs`, `generate.rs`, `boundary.rs`, `result.rs` | same names `.ts` |
 | `grid/occupancy.rs` | `grid/occupancy.ts` (32-bit row words instead of 64-bit; same cells and answers) |
-| `solver/{mod,state,greedy,local,fan,repair,verify}.rs` | `solver/{index,state,greedy,local,fan,repair,verify}.ts` |
+| `solver/{mod,state,greedy,local,column,fan,repair,verify}.rs` | `solver/{index,state,greedy,local,column,fan,repair,verify}.ts` |
 | `la-render/src/lib.rs` (debug SVG) | `render.ts` |
 | `la-cli` (`place`, `validate`, `render`) | `ts/packages/cli` (`label-anything-ts`) |
 | `generated/spec_data.rs` | `generated/spec-data.ts` (by `tools/codegen.mjs`) |
-| `#[cfg(test)] mod tests` in `x.rs` | `test/x.test.ts` (same test names; `geom/` and `grid/` keep their directory, the tests of `solver/repair.rs` are in `test/repair.test.ts`) |
+| `#[cfg(test)] mod tests` in `x.rs` | `test/x.test.ts` (same test names; `geom/` and `grid/` keep their directory, the tests of `solver/column.rs` are in `test/column.test.ts`) |
 | `tests/random_problems.rs` | `test/random-problems.test.ts` (same generator and seeds) |
 
 `par.rs` (order-preserving parallel maps, feature `parallel`) and `sort.rs` (one shared copy

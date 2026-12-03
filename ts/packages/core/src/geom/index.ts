@@ -13,7 +13,7 @@
  * @module
  */
 
-import { clampf, len2d, maxf, minf, toIndex } from "../math.js";
+import { clampf, len2d, maxf, minf, sinCosDegInto, toIndex } from "../math.js";
 
 /** Geometric tolerance in pixels. Touching within this distance is not an overlap. */
 export const EPS = 1e-6;
@@ -307,6 +307,15 @@ export class Affine {
     return true;
   }
 }
+
+/** Screen direction for an angle in degrees (counter-clockwise on screen, 0 = right). */
+export function dirOf(angleDeg: number): P {
+  sinCosDegInto(angleDeg, SC);
+  return new P(SC[1]!, -SC[0]!);
+}
+
+/** Scratch `[sin, cos]` of {@link dirOf}. */
+const SC = new Float64Array(2);
 
 // ---------------------------------------------------------------------------------
 // Segments

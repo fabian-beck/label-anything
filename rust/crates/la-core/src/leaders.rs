@@ -1,7 +1,7 @@
 //! Distant candidates with leaders (spec §6.4, §7).
 
-use crate::candidates::{dir_of, Cand, Kind, Leader, Side};
-use crate::geom::{Rect, P};
+use crate::candidates::{Cand, Kind, Leader, Side};
+use crate::geom::{dir_of, Rect, P};
 use crate::labels::Variant;
 use crate::math::minf;
 use crate::model::opts::{Attach, LeaderStyle, Port};
@@ -103,18 +103,6 @@ pub fn stub_leader(item: &Item, r: &Rect) -> Option<Leader> {
     let mut l = Leader::new(vec![start, port], LeaderStyle::Straight);
     l.stub = true;
     Some(l)
-}
-
-/// Whether leader `l` hits the label box `r`: passes through it, or, for a stub, comes
-/// closer than `gap` (the space two labels keep, spec §6.9).
-pub fn leader_hits_label(l: &Leader, r: &Rect, gap: f64) -> bool {
-    if l.stub && gap > crate::geom::EPS {
-        l.segments()
-            .any(|(a, b)| crate::geom::dist_seg_rect(a, b, r) < gap - crate::geom::EPS)
-    } else {
-        l.segments()
-            .any(|(a, b)| crate::geom::seg_overlaps_rect(a, b, r))
-    }
 }
 
 /// Place a label of half size (hw, hh) so that its port side faces direction `d` at `t`.
@@ -528,6 +516,19 @@ pub fn cand_leaders_conflict(a: &Cand, b: &Cand, sp: Spacing) -> bool {
         b.leaders.iter().any(|lb| {
             leaders_conflict(la, lb, sp.clr)
                 || (angle && leaders_parallel(la, lb, sp.near, sp.cos_min))
+        })
+    })
+}
+
+/// Whether a leader segment of `a` intersects one of `b`: a crossing, whatever the policy
+/// on crossings.
+pub fn leaders_cross(a: &Cand, b: &Cand) -> bool {
+    a.leaders.iter().any(|la| {
+        la.segments().any(|(p, q)| {
+            b.leaders.iter().any(|lb| {
+                lb.segments()
+                    .any(|(r, t)| crate::geom::seg_intersects(p, q, r, t))
+            })
         })
     })
 }

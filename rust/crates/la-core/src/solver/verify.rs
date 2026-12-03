@@ -2,7 +2,8 @@
 
 use super::{Reason, Solve};
 use crate::candidates::Cand;
-use crate::geom::{seg_intersects, Rect};
+use crate::geom::Rect;
+use crate::leaders::leaders_cross;
 use crate::model::opts::Omission;
 
 #[derive(Clone, Debug, Default)]
@@ -85,14 +86,7 @@ pub fn verify(s: &mut Solve) -> Verification {
             if !bi.touches(&bj) {
                 continue;
             }
-            let crosses = ci.leaders.iter().any(|la| {
-                la.segments().any(|(p, q)| {
-                    cj.leaders
-                        .iter()
-                        .any(|lb| lb.segments().any(|(r, t)| seg_intersects(p, q, r, t)))
-                })
-            });
-            if crosses {
+            if leaders_cross(ci, cj) {
                 v.leader_crossings += 1;
             }
         }

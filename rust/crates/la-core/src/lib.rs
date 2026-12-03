@@ -11,6 +11,8 @@ pub mod boundary;
 pub mod candidates;
 pub mod cost;
 pub mod env;
+pub mod fonts;
+pub mod generate;
 pub mod generated;
 pub mod geom;
 pub mod grid;
@@ -107,7 +109,7 @@ pub fn place_validated(
     })?;
     let fonts: &la_text::FontBook = match &owned_fonts {
         Some(b) => b,
-        None => labels::bundled_fonts(),
+        None => crate::fonts::bundled_fonts(),
     };
     let measurer = labels::Measurer {
         fonts,

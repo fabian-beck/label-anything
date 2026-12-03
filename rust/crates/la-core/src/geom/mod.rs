@@ -7,7 +7,7 @@ pub mod path;
 pub mod polygon;
 pub mod shape;
 
-use crate::math::{len2d, maxf, minf};
+use crate::math::{len2d, maxf, minf, sin_cos_deg};
 use std::ops::{Add, Mul, Neg, Sub};
 
 /// Geometric tolerance in pixels. Touching within this distance is not an overlap.
@@ -288,6 +288,13 @@ impl Affine {
     pub fn is_identity(&self) -> bool {
         *self == Affine::IDENTITY
     }
+}
+
+/// Screen direction for an angle in degrees (counter-clockwise on screen, 0 = right).
+#[inline]
+pub fn dir_of(angle_deg: f64) -> P {
+    let (s, c) = sin_cos_deg(angle_deg);
+    P::new(c, -s)
 }
 
 // ---------------------------------------------------------------------------------

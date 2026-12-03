@@ -13,7 +13,7 @@ import { Omission, stepName } from "../model/index.js";
 import { AvoidKind, type Dynamic } from "../obstacles.js";
 import { keepWithSets } from "../priority.js";
 import { IdList } from "../spatial.js";
-import { Reason, type Solve } from "./index.js";
+import { EXPLAIN_CANDIDATES, Reason, type Solve } from "./index.js";
 import { leadersHitLabel } from "./state.js";
 
 /**
@@ -792,12 +792,6 @@ function evictLower(s: Solve, g: Greedy, i: number): number | null {
   if (s.trace !== null) s.trace.evicted(i, best[4]);
   return c;
 }
-
-/**
- * Statically feasible candidates an explanation looks at (the cheapest of the kept ones,
- * or the first ones found by `Solve.feasibleUnfiltered`).
- */
-export const EXPLAIN_CANDIDATES = 5;
 
 /**
  * Why item `i` could not be placed. Without a statically feasible candidate among its
