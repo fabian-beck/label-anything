@@ -526,11 +526,11 @@ export class App {
       ctx.beginPath();
       ctx.rect(x, 0, w - x, h);
       ctx.clip();
-      drawLabels(ctx, frame.result, this.view.labelStyle, frame.opacity, frame.leaderOpacity);
+      drawLabels(ctx, frame.result, this.view.labelStyle, frame.opacity, frame.leaderOpacity, undefined, (id) => this.scene?.labelColor?.(id));
       ctx.restore();
       drawDivider(ctx, x, h);
     } else {
-      drawLabels(ctx, frame.result, this.view.labelStyle, frame.opacity, frame.leaderOpacity);
+      drawLabels(ctx, frame.result, this.view.labelStyle, frame.opacity, frame.leaderOpacity, undefined, (id) => this.scene?.labelColor?.(id));
     }
     if (this.view.showBoxes) drawBoxes(ctx, frame.result);
     if (this.view.showOmitted && this.result) drawOmitted(ctx, this.result, anchors);

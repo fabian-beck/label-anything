@@ -284,10 +284,47 @@ export class LinesScene implements Scene {
     ctx.restore();
   }
 
+  /** Along the lines, a name is in the colour of its line (darkened, to read as text). */
+  labelColor(id: string): string | undefined {
+    if (this.params.mode !== "along") return undefined;
+    const s = this.#series.find((q) => q.id === id);
+    return s ? darken(s.color) : undefined;
+  }
+
   hit(x: number, y: number): string | null {
+    if (this.params.mode === "along") {
+      // the line under the pointer
+      const range = this.#range();
+      let best: string | null = null;
+      let bd = 6;
+      for (const s of this.#series) {
+        const pts = this.#points(s, range);
+        for (let k = 1; k < pts.length; k++) {
+          const d = distSeg(x, y, pts[k - 1]!, pts[k]!);
+          if (d < bd) [best, bd] = [s.id, d];
+        }
+      }
+      return best;
+    }
     for (const [id, e] of this.#ends()) if (Math.hypot(e[0] - x, e[1] - y) < 6) return id;
     return null;
   }
+}
+
+/** `#rrggbb` at 70 % of its lightness: a line's colour as a text colour. */
+function darken(hex: string): string {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const c = (v: number) => Math.round(v * 0.7).toString(16).padStart(2, "0");
+  return `#${c((n >> 16) & 255)}${c((n >> 8) & 255)}${c(n & 255)}`;
+}
+
+/** The distance of (x, y) from the segment a–b. */
+function distSeg(x: number, y: number, a: [number, number], b: [number, number]): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  const t = l2 > 0 ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
 }
 
 /** Every other point of a dense line (the obstacle needs no more detail than the drawing). */
