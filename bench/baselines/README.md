@@ -4,7 +4,7 @@ Third-party label placement tools run on the same scenario problems as Label Any
 scored by the same evaluator and renderer (brief §8.3). An adapter translates a problem into
 the tool's native input, runs the tool and converts its output back into a `result.v1`
 document; every emulation is written into the result's `warnings` (codes
-`baseline_emulation` / `baseline_unsupported`) and shown in the report (≈ marks, tooltips).
+`baseline_emulation` / `baseline_unsupported`) and shown on the Benchmark page (≈ marks, tooltips).
 
 | solver name | tool | pinned version | runs in | license | leaders | omits labels |
 |---|---|---|---|---|---|---|
@@ -177,7 +177,7 @@ as 7.5 × 10¹⁰ comparisons allow for the whole sequence (frames × iterations
 first iteration; about ten minutes here). Below 5 iterations per frame the sequence is **n/a**.
 The 41 frames of `drag-lesmis` get 18 iterations each (lines every 32 px): with 100, the sequence
 took 57 minutes of the CI run. The tool's own default would stop each solve after one second,
-about one iteration on these frames. The report notes the iterations of each frame.
+about one iteration on these frames. The Benchmark page notes the iterations of each frame.
 
 ## vega-label
 

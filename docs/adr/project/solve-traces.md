@@ -10,18 +10,16 @@ candidates a label rules out, why a label moves during the search. An animation 
 a description would explain a simplified algorithm and drift from the real one.
 
 ## Decision
-- `placeTraced(env, problem, profile)` solves like `placeWith` and also returns the
-  solver's decisions in order: the candidates and what became of each, the bands, every
-  greedy pick with its costs, placements and what they rule out, ladder steps, evictions,
+- **`placeTraced(env, problem)`** solves like `placeWith` and also returns the solver's
+  decisions in order: candidates, bands, greedy picks with their costs, ladder steps,
   local-search moves and the passes after the search. Each event carries the placement
-  changes since the previous one, so any step can be replayed.
-- A tracer only observes: it never changes the state or draws a random number, and an
-  untraced solve pays one null check per decision. A test requires traced solves to match
-  the Rust results bit for bit.
-- Traces exist in TypeScript only. They are a teaching and debugging tool, not part of the
-  problem or result format, so the Rust core and the bindings have no counterpart.
-- The explainer (`<site>/playground/explain.html`) solves small scenes with traces and
-  lets the reader step through them, drag marks and change options.
+  changes it made, so any step can be replayed.
+- **A tracer only observes**: it never changes the state or draws a random number. A test
+  requires traced solves to match the Rust results bit for bit.
+- **TypeScript only**: traces are a teaching and debugging tool, not part of the problem
+  or result format, so the Rust core and the bindings have no counterpart.
+- **The explainer** (`playground/explain.html` of the site) solves small scenes with
+  traces and lets the reader step through them, drag marks and change options.
 
 ## Consequences
 The explainer stays true to the solver, because it replays it. A trace holds every

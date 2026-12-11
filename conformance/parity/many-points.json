@@ -134,7 +134,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.17500000000000013,
+        "cost": 0.175,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -288,7 +288,7 @@
             161.4
           ]
         },
-        "cost": 2.636334446482906,
+        "cost": 2.1022718183905584,
         "degrade_steps": [
           "distant"
         ],
@@ -1218,7 +1218,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.2140904715233922,
+        "cost": 0.2140904715233921,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -1310,7 +1310,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.22843719667291304,
+        "cost": 0.2284371966729118,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -1356,7 +1356,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.4046726894067065,
+        "cost": 0.4040339941730536,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -1632,7 +1632,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.4190441176469484,
+        "cost": 0.41904411764694804,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -2064,7 +2064,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.689268885551211,
+        "cost": 0.6841992660285325,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -3260,7 +3260,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.5056685236959859,
+        "cost": 0.5045798039215685,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -3398,7 +3398,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.8073313977410548,
+        "cost": 0.7997739887692821,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -3674,7 +3674,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.4937499999998906,
+        "cost": 0.49374999999989055,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -3920,7 +3920,7 @@
             144.79720420448922
           ]
         },
-        "cost": 2.2108937491544354,
+        "cost": 2.0944165863974447,
         "degrade_steps": [
           "distant"
         ],
@@ -4078,7 +4078,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.12732392156862749,
+        "cost": 0.12732392156862735,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -4124,7 +4124,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.3324458306810258,
+        "cost": 0.33244583068102573,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -4320,10 +4320,10 @@
         "id": "m91",
         "placed": true,
         "box": {
-          "x": 124.69200000000001,
-          "y": 154.296,
+          "x": 174.40279579551077,
+          "y": 123.18920420448923,
           "w": 23.615999999999985,
-          "h": 12.408000000000015
+          "h": 12.408000000000001
         },
         "anchor": [
           159.2,
@@ -4356,21 +4356,21 @@
         "leader": {
           "points": [
             [
-              155.867454644269,
-              151.86964547958462
+              161.67487373415292,
+              148.32512626584708
             ],
             [
-              148.308,
-              154.296
+              174.40279579551077,
+              135.59720420448923
             ]
           ],
           "style": "straight",
           "port": [
-            148.308,
-            154.296
+            174.40279579551077,
+            135.59720420448923
           ]
         },
-        "cost": 1.9643116388005453,
+        "cost": 1.9759053462890508,
         "degrade_steps": [
           "distant"
         ],
@@ -4448,8 +4448,8 @@
         "id": "m93",
         "placed": true,
         "box": {
-          "x": 617.7890637327856,
-          "y": 293.3999999999967,
+          "x": 614.9567091551904,
+          "y": 293.39999999999776,
           "w": 23.615999999999985,
           "h": 12.408000000000015
         },
@@ -4457,7 +4457,7 @@
           621.1,
           290.4
         ],
-        "anchor_side": "bottom-right",
+        "anchor_side": "bottom",
         "model": "slider",
         "text": {
           "lines": [
@@ -4482,7 +4482,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.34286764705874107,
+        "cost": 0.34279121062898255,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -4758,7 +4758,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.6384910431999622,
+        "cost": 0.627972701074407,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -5245,7 +5245,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.3095803704014019,
+        "cost": 0.30955658403018876,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -5998,7 +5998,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.2133823529411749,
+        "cost": 0.21338235294117486,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -6090,7 +6090,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.29276583297689307,
+        "cost": 0.28027821112927687,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -6366,7 +6366,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.38731639489024644,
+        "cost": 0.37592518260388835,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -6954,7 +6954,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.0583333333333315,
+        "cost": 0.05833333333333143,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -7000,7 +7000,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.4348721710323614,
+        "cost": 0.43487217103236137,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -7964,7 +7964,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.1342409107663625,
+        "cost": 0.13018616470588282,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -8858,10 +8858,10 @@
         "id": "m187",
         "placed": true,
         "box": {
-          "x": 232.26,
-          "y": 19.296,
+          "x": 247.86,
+          "y": 65.8,
           "w": 30.480000000000018,
-          "h": 12.408000000000001
+          "h": 12.407999999999987
         },
         "anchor": [
           263.1,
@@ -8894,21 +8894,21 @@
         "leader": {
           "points": [
             [
-              262.4885198538503,
-              40.85382936712868
+              263.1,
+              47.8
             ],
             [
-              260.86499635640945,
-              31.704
+              263.1,
+              65.8
             ]
           ],
           "style": "straight",
           "port": [
-            260.86499635640945,
-            31.704
+            263.1,
+            65.8
           ]
         },
-        "cost": 1.9435989621802088,
+        "cost": 2.0230562745098037,
         "degrade_steps": [
           "distant"
         ],
@@ -8956,7 +8956,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.3356063492479873,
+        "cost": 0.3356063492479871,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -9018,7 +9018,7 @@
             174.70279579551078
           ]
         },
-        "cost": 2.702688409827421,
+        "cost": 2.239239256723603,
         "degrade_steps": [
           "distant"
         ],
@@ -9248,7 +9248,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.3872633171248776,
+        "cost": 0.38296595896191077,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -9443,15 +9443,11 @@
       {
         "id": "m199",
         "placed": false,
-        "reason": "omitted_by_priority",
+        "reason": "no_feasible_candidate",
         "blocking": [
-          "items",
-          "labels"
+          "items"
         ],
-        "blocked_by": [
-          "m37",
-          "m163"
-        ],
+        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -9478,7 +9474,7 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 6686,
+      "candidates": 6658,
       "omission_order": [
         "m199",
         "m193",
@@ -9487,7 +9483,7 @@
         "m107"
       ],
       "priority_inversions": 0,
-      "total_cost": 82.28440742600138,
+      "total_cost": 81.20426555507986,
       "degraded": {
         "distant": 20
       },

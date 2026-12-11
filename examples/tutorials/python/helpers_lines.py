@@ -9,7 +9,7 @@ matplotlib.use("Agg")
 
 # --8<-- [start:lines]
 import matplotlib.pyplot as plt
-from label_anything.matplotlib import label_lines
+from label_anything_extras.matplotlib import label_lines
 
 t = [i / 10 for i in range(101)]
 fig, ax = plt.subplots(figsize=(7, 4), dpi=100)

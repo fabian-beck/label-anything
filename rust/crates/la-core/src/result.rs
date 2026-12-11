@@ -179,12 +179,7 @@ pub fn build(
                     }
                 }
                 let dynamic = s.dynamic_cost(i, cid);
-                let relax = if s.state.relaxed[i] {
-                    c.relax_cost
-                } else {
-                    0.0
-                };
-                let cost = c.cost + dynamic + relax;
+                let cost = c.cost + dynamic;
                 total_cost += cost;
                 m.insert("cost".into(), json!(cost));
                 if model.output.cost_breakdown {
@@ -198,15 +193,9 @@ pub fn build(
                     if dynamic != 0.0 {
                         bm.insert("dynamic".into(), json!(dynamic));
                     }
-                    if relax != 0.0 {
-                        bm.insert("soft_overlap".into(), json!(relax));
-                    }
                     m.insert("cost_breakdown".into(), Value::Object(bm));
                 }
                 let mut steps = v.steps.clone();
-                if s.state.relaxed[i] {
-                    steps.push("soft_overlap".into());
-                }
                 if c.level > 0 {
                     let st = model.ladder[c.level as usize - 1].name();
                     if !steps.contains(&st)
@@ -223,7 +212,6 @@ pub fn build(
                             "wrap" => "wrapped",
                             "alternatives" => "alternative",
                             "truncate" => "truncated",
-                            "soft_overlap" => "soft_overlap",
                             "distant" => "distant",
                             "boundary" => "boundary",
                             _ => "other",
@@ -305,7 +293,7 @@ pub fn build(
                     u
                 } else {
                     feas.iter()
-                        .take(crate::solver::greedy::EXPLAIN_CANDIDATES)
+                        .take(crate::solver::EXPLAIN_CANDIDATES)
                         .map(|&(_, cid)| s.cands[cid as usize].clone())
                         .collect()
                 };

@@ -7,7 +7,7 @@
 
 use super::{verify, Reason, Solve};
 use crate::geom::Rect;
-use crate::model::opts::{Omission, Step};
+use crate::model::opts::Omission;
 use la_expr::det_math::{exp, Pcg32};
 
 /// Moves per millisecond of `time_budget_ms` (Rust). The TypeScript implementation uses
@@ -29,26 +29,26 @@ pub struct LocalStats {
 fn item_cost(s: &mut Solve, i: usize, c: u32) -> f64 {
     let d = s.dynamic_cost(i, c);
     let cand = &s.cands[c as usize];
-    cand.relaxed_cost() + d
+    cand.cost + d
 }
 
 /// Whether item `i` may use candidate `c` statically.
-fn usable(s: &mut Solve, c: u32, soft_ok: bool) -> bool {
+fn usable(s: &mut Solve, c: u32) -> bool {
     s.ensure_eval(c);
     let cand = &s.cands[c as usize];
-    cand.feasible || (soft_ok && cand.relaxed)
+    cand.feasible
 }
 
 /// The number of candidates [`try_insert`] tries for item `u` (it draws its random offset
 /// below this number).
-fn insert_tries(s: &mut Solve, u: usize, soft_ok: bool) -> u32 {
+fn insert_tries(s: &mut Solve, u: usize) -> u32 {
     let mut k = 0;
     for j in 0..s.by_item[u].len() {
         if k == INSERT_TRIES {
             break;
         }
         let c = s.by_item[u][j];
-        k += usable(s, c, soft_ok) as usize;
+        k += usable(s, c) as usize;
     }
     k as u32
 }
@@ -59,8 +59,7 @@ fn is_free(s: &mut Solve, i: usize, c: u32) -> bool {
 }
 
 fn place(s: &mut Solve, i: usize, c: u32) {
-    let relaxed = !s.cands[c as usize].feasible;
-    s.state.place(i, c, &s.cands, relaxed);
+    s.state.place(i, c, &s.cands);
     s.reasons[i] = None;
 }
 
@@ -73,7 +72,6 @@ pub fn run(s: &mut Solve, iterations: u64, deadline_ms: f64) -> LocalStats {
     if n == 0 || iterations == 0 {
         return st;
     }
-    let soft_ok = s.model.ladder.contains(&Step::SoftOverlap);
     let mode = s.model.omission;
     let mut rng = Pcg32::new(s.model.solver.seed ^ 0x9E37_79B9);
     let sets: Vec<bool> = {
@@ -97,7 +95,7 @@ pub fn run(s: &mut Solve, iterations: u64, deadline_ms: f64) -> LocalStats {
             continue;
         }
         let k = list[rng.next_below(list.len() as u32) as usize];
-        if k == cur || !usable(s, k, soft_ok) {
+        if k == cur || !usable(s, k) {
             continue;
         }
         let a = s.cands[cur as usize].cost;
@@ -190,21 +188,13 @@ pub fn run(s: &mut Solve, iterations: u64, deadline_ms: f64) -> LocalStats {
                 continue;
             }
             if failed_at[u] == Some(st.accepted) {
-                let tries = insert_tries(s, u, soft_ok);
+                let tries = insert_tries(s, u);
                 if tries > 0 {
                     rng.next_below(tries);
                 }
                 continue;
             }
-            if try_insert(
-                s,
-                u,
-                soft_ok,
-                &sets,
-                &mut rng,
-                &mut scratch,
-                guard.then_some(end),
-            ) {
+            if try_insert(s, u, &sets, &mut rng, &mut scratch, guard.then_some(end)) {
                 st.accepted += 1;
                 // the priority objective improved: this state becomes the new reference
                 cur = total(s);
@@ -226,7 +216,7 @@ pub fn run(s: &mut Solve, iterations: u64, deadline_ms: f64) -> LocalStats {
             continue;
         }
         let k = s.by_item[i][rng.next_below(list_len as u32) as usize];
-        if k == cur_c || !usable(s, k, soft_ok) {
+        if k == cur_c || !usable(s, k) {
             continue;
         }
         let old = item_cost(s, i, cur_c);
@@ -266,7 +256,7 @@ pub fn run(s: &mut Solve, iterations: u64, deadline_ms: f64) -> LocalStats {
             let mut best_j: Option<(f64, u32)> = None;
             let jlist = s.by_item[j].clone();
             for &kj in jlist.iter() {
-                if kj == jc || !usable(s, kj, soft_ok) || !is_free(s, j, kj) {
+                if kj == jc || !usable(s, kj) || !is_free(s, j, kj) {
                     continue;
                 }
                 let cj = item_cost(s, j, kj);
@@ -308,8 +298,9 @@ pub fn run(s: &mut Solve, iterations: u64, deadline_ms: f64) -> LocalStats {
     // Restore the best state if the walk ended above it. `best` adds up the moves' cost
     // changes, which count the moved labels' own costs (static, and dynamic against the
     // other labels) but not what a move changes in the dynamic costs of the other labels
-    // (a leader through another label's buffer ring): the snapshot stays only when its
-    // total is lower than the walk's.
+    // (where `labels` or `leaders` are soft: a label over another label, a leader through
+    // one or across another leader): the snapshot stays only when its total is lower than
+    // the walk's.
     if snapshot != s.state.placed {
         let end = total(s);
         if end > best + 1e-9 {
@@ -339,7 +330,7 @@ fn set_placement(s: &mut Solve, placed: &[Option<u32>]) {
     s.reasons = reasons;
 }
 
-/// Total cost of the current placement (static + relaxation + dynamic).
+/// Total cost of the current placement (static + dynamic).
 fn total(s: &mut Solve) -> f64 {
     let mut t = 0.0;
     for i in 0..s.model.items.len() {
@@ -388,7 +379,6 @@ impl Tx {
 fn try_insert(
     s: &mut Solve,
     u: usize,
-    soft_ok: bool,
     sets: &[bool],
     rng: &mut Pcg32,
     scratch: &mut Vec<u32>,
@@ -397,11 +387,11 @@ fn try_insert(
     let ids: Vec<u32> = s.by_item[u].clone();
     let mut scored: Vec<(f64, u32)> = Vec::new();
     for &c in &ids {
-        if !usable(s, c, soft_ok) {
+        if !usable(s, c) {
             continue;
         }
         let cand = &s.cands[c as usize];
-        scored.push((cand.relaxed_cost(), c));
+        scored.push((cand.cost, c));
     }
     crate::sort::sort_by(&mut scored, |a, b| {
         crate::math::cmp_f64(a.0, b.0).then(a.1.cmp(&b.1))
@@ -446,7 +436,7 @@ fn try_insert(
         tx.place(s, u, c);
         let mut ok = true;
         for &(j, jc) in &saved {
-            if !relocate_chain(s, j, jc, 2, soft_ok, &mut tx) {
+            if !relocate_chain(s, j, jc, 2, &mut tx) {
                 ok = false;
                 break;
             }
@@ -590,20 +580,13 @@ fn evict_one_lower(s: &mut Solve, u: usize, sets: &[bool], tx: &mut Tx) -> bool 
 
 /// Re-place item `j` (currently unplaced, previously at `old`) at another free candidate;
 /// if none is free, relocate one of its blockers recursively (`depth` levels).
-fn relocate_chain(
-    s: &mut Solve,
-    j: usize,
-    old: u32,
-    depth: u32,
-    soft_ok: bool,
-    tx: &mut Tx,
-) -> bool {
+fn relocate_chain(s: &mut Solve, j: usize, old: u32, depth: u32, tx: &mut Tx) -> bool {
     let list = s.by_item[j].clone();
     let mut best: Option<(f64, u32)> = None;
     // the first blocker of each of the first `CHAIN_TRIES` candidates
     let mut blocker = [None; CHAIN_TRIES];
     for (q, &k) in list.iter().enumerate() {
-        if k == old || !usable(s, k, soft_ok) {
+        if k == old || !usable(s, k) {
             continue;
         }
         let cand = &s.cands[k as usize];
@@ -639,7 +622,7 @@ fn relocate_chain(
         let bc = s.state.placed[b].unwrap();
         tx.unplace(s, b);
         tx.place(s, j, k);
-        if relocate_chain(s, b, bc, depth - 1, soft_ok, tx) {
+        if relocate_chain(s, b, bc, depth - 1, tx) {
             return true;
         }
         // undo this branch (b back to bc, j unplaced again)

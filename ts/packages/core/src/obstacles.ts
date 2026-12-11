@@ -11,6 +11,7 @@ import {
   EPS,
   P,
   Rect,
+  dirOf,
   distPointSegXY,
   distSegRectXY,
   rectDistPointXY,
@@ -19,17 +20,16 @@ import {
   segSegDistXY,
 } from "./geom/index.js";
 import * as polygon from "./geom/polygon.js";
-import { Backdrop, GridSpec, Sat } from "./grid/index.js";
 import { distanceTransform, dtMaxima, type Seed } from "./grid/dt.js";
+import { Backdrop, GridSpec, Sat } from "./grid/index.js";
 import { Occupancy } from "./grid/occupancy.js";
 import { RegionMap } from "./grid/regions.js";
 import { MaskRaster } from "./grid/raster.js";
-import { asF64, get } from "./json.js";
+import { get } from "./json.js";
 import { clampf, cmpStr, maxf, minf, toIndex } from "./math.js";
-import type { Shape } from "./geom/shape.js";
-import { dirOf, touchCenter } from "./candidates.js";
+import { type Shape, touchCenter } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { type Item, type Model, type Prim, primBbox } from "./model/index.js";
+import { type Item, type Model, type Prim, SeedMode, primBbox } from "./model/index.js";
 import { parseRustF64 } from "./json.js";
 import { IdList, StaticIndex } from "./spatial.js";
 
@@ -80,8 +80,6 @@ export interface Class {
   name: string;
   label: AvoidW;
   leader: AvoidW;
-  buffer: number;
-  relaxable: boolean;
   /** Coverage grid (absent when the class never costs anything on the grid). */
   sat: Sat | null;
   /** Exact primitives exist (vector classes). */
@@ -107,9 +105,6 @@ export interface Dynamic {
    * important item conflicts with that item's label.
    */
   lowerCover: boolean;
-  bufferItems: number;
-  bufferLeaders: number;
-  bufferLabels: number;
   ownMark: OwnMark;
 }
 
@@ -207,6 +202,16 @@ export class Obstacles {
   /** Index of {@link seeds}. */
   get seedIndex(): StaticIndex {
     return this.freeSpace().seedIndex;
+  }
+
+  /**
+   * Whether distant candidates get free-space seeds (`placement.free_space_seeds`, spec
+   * §4.7): always, never, or (`auto`) with a region map only, where the seeds lie in open
+   * space.
+   */
+  freeSpaceSeeds(model: Model): boolean {
+    const mode = model.placement.freeSpaceSeeds;
+    return mode === SeedMode.On || (mode === SeedMode.Auto && this.regions !== null);
   }
 
   /**
@@ -375,15 +380,7 @@ export class Obstacles {
   }
 
   /**
-   * Whether some relaxable class is hard (otherwise the `soft_overlap` ladder step cannot
-   * change anything: every relaxed-feasible candidate is feasible).
-   */
-  anyRelaxableHard(): boolean {
-    return this.classes.some((c) => c.relaxable && (c.label.isHard() || c.leader.isHard()));
-  }
-
-  /**
-   * Coverage of all item marks. Only soft `items` costs and buffers use it (and
+   * Coverage of all item marks. Only soft `items` costs use it (and
    * {@link own}), so it is built on first use.
    */
   itemsSat(): Sat {
@@ -538,13 +535,10 @@ export function prepare(model: Model, minFont: number): Obstacles {
   const names = Array.from(nameSet).sort(cmpStr);
   const pol = (map: Record<string, unknown>, k: string): AvoidW =>
     AvoidW.parse(get(map, k)) ?? AvoidW.parse(get(map, "*")) ?? AvoidW.soft(1);
-  const buf = (k: string): number => asF64(get(model.avoidBuffer, k)) ?? 0;
   const classes: Class[] = names.map((n) => ({
     name: n,
     label: pol(model.avoidLabel, n),
     leader: pol(model.avoidLeader, n),
-    buffer: buf(n),
-    relaxable: model.relaxable.includes(n),
     sat: null,
     hasPrims: false,
     hasRaster: false,
@@ -563,7 +557,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
     const ci = classIndex.get(e[0]);
     if (ci === undefined) continue;
     const c = classes[ci]!;
-    if (c.label.isIgnore() && c.leader.isIgnore() && c.buffer === 0) continue;
+    if (c.label.isIgnore() && c.leader.isIgnore()) continue;
     let m = masks[ci]!;
     if (m === null) {
       m = new MaskRaster(grid);
@@ -616,9 +610,6 @@ export function prepare(model: Model, minFont: number): Obstacles {
     leaderItems: pol(model.avoidLeader, "items"),
     leaderLower: lower(model.avoidLeader),
     lowerCover: lowerGiven !== null && !lowerGiven.isHard(),
-    bufferItems: buf("items"),
-    bufferLeaders: buf("leaders"),
-    bufferLabels: buf("labels"),
     ownMark,
   };
   // indexes

@@ -147,7 +147,7 @@
             65.917
           ]
         },
-        "cost": 2.2357205070836645,
+        "cost": 2.207810635995918,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -209,7 +209,7 @@
             84.661
           ]
         },
-        "cost": 2.108949917764416,
+        "cost": 2.0810400466766694,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -410,7 +410,7 @@
         "delta"
       ],
       "priority_inversions": 0,
-      "total_cost": 8.62602308773891,
+      "total_cost": 8.570203345563415,
       "degraded": {},
       "grid": {
         "cell": 3.0,

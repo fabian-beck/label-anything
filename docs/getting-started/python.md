@@ -1,14 +1,14 @@
 # Python
 
 `label-anything` is the Python binding of the Rust engine: one typed wheel for CPython
-≥ 3.9, without dependencies. The optional package `label-anything-extras` adds
+≥ 3.9, without dependencies. The package `label-anything-extras` builds on it and adds
 plotting helpers for matplotlib, Plotly and seaborn.
 
 ## Install
 
 ```sh
-pip install label-anything                 # the engine
-pip install "label-anything[matplotlib]"   # + label_anything.matplotlib (also: plotly, seaborn, all)
+pip install label-anything                        # the engine
+pip install "label-anything-extras[matplotlib]"   # + label_anything_extras.matplotlib (also: plotly, seaborn, all)
 ```
 
 Neither is on PyPI yet. Until then, build the wheel from a clone of the repository (Rust ≥
@@ -46,16 +46,16 @@ Every other keyword sets a field of the [problem](../concepts/problem.md). `None
 
 | Keywords | Problem field |
 |---|---|
-| `canvas=(w, h)` or a dict; `canvas_padding`, `allow_outside`, `overscan`, `region`, `device_pixel_ratio`, `canvas_background` | `canvas` |
+| `canvas=(w, h)` or a dict; `canvas_padding`, `allow_outside`, `overscan`, `region`, `canvas_background` | `canvas` |
 | `y_axis`, `transform`, `preset`, `weights`, `degrade`, `warm_start` (a `Result` works; `pin=True` pins its labels) | the field of that name; `warm_start.pin` |
 | `font` (`la.Font`), `font_family`, `font_size`, `font_weight`, `font_style`, `line_height`, `font_file` | `defaults.font` |
-| `padding`, `buffer`, `margin`, `spacing`, `side_margin`, `mark`, `wrap`, `truncate`, `align`; `shaping` | `defaults`; `text.shaping` |
+| `padding`, `margin`, `spacing`, `side_margin`, `mark`, `wrap`, `truncate`, `align`; `shaping` | `defaults`; `text.shaping` |
 | every field of `placement` (`aggressiveness`, `models`, `position_order`, `offset`, `max_distance`, `internal`, `boundary`, `fan`, …) | `placement` |
 | `leaders`: a style name or `la.Leaders(style="angles", angles=range(0, 360, 45))` | `leaders` |
-| `avoid` (labels, or a dict with `label`, `leader`, `buffer`), `avoid_leader`, `avoid_buffer`, `relaxable` | `avoid` |
+| `avoid` (labels, or a dict with `label`, `leader`), `avoid_leader` | `avoid` |
 | `priority`, `tiers`, `omission`, `coverage`, `ties`, `band`, `focus`, `font_classes`; `max_labels`, `max_ink_fraction` | `priority`; `priority.budget` |
 | `strategy`, `time_budget_ms`, `max_iterations`, `seed`, `grid_cell` | `solver` |
-| `min_scale`, `wrap_max_lines`, `soft_overlap_weight` | `degrade_options` |
+| `min_scale`, `wrap_max_lines` | `degrade_options` |
 | `debug_svg`, `cost_breakdown`, `candidates`, `item_shape` | `output` |
 | `background` and its options ([below](#backgrounds)), `vector=[{"class": …, "points": …}]`, `obstacles` | `obstacles` |
 | `defaults`, `text`, `placement`, `solver`, `degrade_options`, `output` | the whole section, merged; the keywords above win |
@@ -155,8 +155,8 @@ hold:
   (with the bundled font they fit the ink of the text). Results are cached per text and
   font during a solve.
 * `cost(candidate)` adds a cost ≥ 0 per candidate (`candidate.id`, `.box`, `.leader`).
-* `progress(phase, fraction)` reports `"greedy"`, `"local"` and `"exact"` as they start,
-  then `("done", 1.0)`.
+* `progress(phase, fraction)` reports `"greedy"` and `"local"` as they start, then
+  `("done", 1.0)`.
 * `cancelled` stops the solve early: a `la.CancelToken` (`token.cancel()` from any
   thread), a callable returning `True`, a `threading.Event`, or an object with a
   `cancelled` attribute. A cancelled solve raises `la.Cancelled`.
@@ -170,10 +170,11 @@ solve and is re-raised with its traceback, as is Ctrl-C on the main thread.
 
 ### matplotlib
 
-`label_points(ax, x, y, labels, **opts)` renders the figure without its texts as the
-background, adds its visible texts and legends as hard obstacles, measures the labels with
-the figure's renderer, solves, and adds the labels and leaders to the axes. `x` and `y` are
-in the units of the plotted data, dates and categories included.
+`label_anything_extras.matplotlib.label_points(ax, x, y, labels, **opts)` renders the
+figure without its texts as the background, adds its visible texts and legends as hard
+obstacles, measures the labels with the figure's renderer, solves, and adds the labels and
+leaders to the axes. `x` and `y` are in the units of the plotted data, dates and
+categories included.
 
 ```python
 --8<-- "examples/tutorials/python/helpers_matplotlib.py:matplotlib"
@@ -181,9 +182,10 @@ in the units of the plotted data, dates and categories included.
 
 ![Output of the matplotlib helper](../assets/figures/matplotlib.png){ width="560" }
 
-The default [degradation ladder](../concepts/candidates.md#the-degradation-ladder) may
-shrink a label that fits nowhere else or relax hard obstacle classes. The example's shorter
-ladder does neither: every label keeps its size, and labels that do not fit are omitted.
+With `aggressiveness="high"`, the
+[degradation ladder](../concepts/candidates.md#the-degradation-ladder) also shrinks a label
+that fits nowhere else. The example's ladder, the default, does not: every label keeps its
+size, and labels that do not fit are omitted.
 
 Call `label_points` when the figure is final: its size and layout (`tight_layout` or a
 layout engine such as `layout="constrained"`), axis scales and limits, colorbars and
@@ -234,10 +236,10 @@ with gaps (NaN), the longest run is labeled.
 
 ### Plotly
 
-`label_anything.plotly.label_points(fig, x, y, labels, **opts)` adds layout annotations
-and leader shapes, computed from the figure size, margins, axis domains and ranges, which
-it then fixes. It supports linear and log axes; other scatter traces on the same axes are
-obstacles.
+`label_anything_extras.plotly.label_points(fig, x, y, labels, **opts)` adds layout
+annotations and leader shapes, computed from the figure size, margins, axis domains and
+ranges, which it then fixes. It supports linear and log axes; other scatter traces on the
+same axes are obstacles.
 
 ```python
 --8<-- "examples/tutorials/python/helpers_plotly.py:plotly"
@@ -247,7 +249,7 @@ Its own options: `xref`/`yref` or `row`/`col`, `font_size` (px), `marker_size` (
 diameter in px), `avoid_traces`, `add`, `annotation_kw`, `line_kw` and `preset` (default
 `"scatter"`).
 
-`label_anything.plotly.label_lines(fig, **opts)` labels the line traces of these axes
+`label_anything_extras.plotly.label_lines(fig, **opts)` labels the line traces of these axes
 that have a name along their lines: one annotation per trace with `textangle`, in the
 trace's line colour. `traces=` (traces or their indices) and `labels=` choose them; the
 other options are those of `label_points`, without `marker_size`.
@@ -259,15 +261,15 @@ label_lines(fig, font_size=11)
 
 ### seaborn
 
-`label_anything.seaborn.label_points(ax, data=df, x=..., y=..., label=...)` takes column
-names, like seaborn's axes-level functions; `priority="pop"` ranks the points by that
-column.
+`label_anything_extras.seaborn.label_points(ax, data=df, x=..., y=..., label=...)` takes
+column names, like seaborn's axes-level functions; `priority="pop"` ranks the points by
+that column.
 
 ```python
 --8<-- "examples/tutorials/python/helpers_seaborn.py:seaborn"
 ```
 
-`label_anything.seaborn.label_lines(ax)` labels the lines of a `lineplot` with the names
+`label_anything_extras.seaborn.label_lines(ax)` labels the lines of a `lineplot` with the names
 of their `hue` levels and removes the legend they came from; with `lines=` and `labels=`
 it is the matplotlib helper.
 

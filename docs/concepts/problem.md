@@ -12,7 +12,7 @@ JavaScript objects.
 | [`canvas`](#canvas) | size, padding, label region; optional |
 | [`y_axis`, `transform`](#coordinates) | how input coordinates map to canvas pixels |
 | [`preset`](../reference/presets.md) | `auto` (default), `scatter`, `map`, `graph`, `illustration`, `none` |
-| [`defaults`](#label-defaults-and-fonts), `text` | label defaults: font, padding, buffer, margin, spacing, mark, wrap, truncate, align; text shaping |
+| [`defaults`](#label-defaults-and-fonts), `text` | label defaults: font, padding, margin, spacing, mark, wrap, truncate, align; text shaping |
 | [`items`](#items) | what to label: anchor, label, attributes, priority |
 | [`obstacles`](#obstacles) | what to avoid besides the items: vector layers, SVG, raster images |
 | [`avoid`](avoidance.md) | how hard to avoid each obstacle class, for labels and leaders |
@@ -163,8 +163,7 @@ supply; the label box is the text block plus `padding` (0.15 em) on every side.
   then uses instead of its own.
 * `align`: how the lines of a label of several lines align: `center` (the default, from
   `defaults.align`), `start` (flush left) or `end` (flush right). The result reports where
-  each line starts (`text.x_offsets`), so that you draw them aligned
-  ([ADR text/line-breaking](../adr/text/line-breaking.md)).
+  each line starts (`text.x_offsets`), so that you draw them aligned.
 
 **Icons and boxes** have a fixed `width` × `height` and a `shape` for the collision test:
 `rect`, `rounded:4`, `circle`, or `polygon` with a `polygon` silhouette.
@@ -200,7 +199,6 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
   "defaults": {
     "font": { "family": "default", "size": 12, "weight": 400, "style": "normal", "line_height": 1.2 },
     "padding": "0.15em",
-    "buffer": "0.3em",
     "mark": { "shape": "circle", "r": 2 },
     "wrap": null,
     "truncate": "none",
@@ -213,8 +211,6 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 * `font.family` `"default"` is the bundled Noto Sans (weights 400 and 700; italic falls
   back to upright). Other fonts: `font.file` with a TTF/OTF path or `data:` URL; the
   nearest available weight is used.
-* `buffer` is a soft ring around each label that keeps other items' marks and leaders at
-  a distance, so the label is not read as theirs.
 * `margin` (0.2 em) is the space a label keeps from other items' marks, as a hard rule
   while `avoid.label.items` is hard. It touches its own mark at `placement.offset` (1 px),
   so each label sits clearly closer to its own mark than to anything else. From a mark

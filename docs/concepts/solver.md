@@ -16,25 +16,20 @@ The solver picks one of each item's [candidates](candidates.md), or none, in pha
    its unlabeled items run the [degradation ladder](candidates.md#the-degradation-ladder).
 2. **Local search** relocates, swaps and re-inserts labels, accepting only changes that
    keep every hard constraint and never make the priority outcome worse.
-3. **Exact search**, for small problems with a large budget: a branch and bound that can
-   prove the best placement.
-4. **Columns and repairs.** Crowds with unlabeled items get
+3. **Columns and repairs.** Crowds with unlabeled items get
    [fan labels](candidates.md#fan-labels). With `strict` omission, a priority repair gives
    each omitted item a position that only less important labels hold, so no label is
    missing in favour of a less important one
    ([ADR priority/repair](../adr/priority/repair.md)).
-5. **Verification** re-checks every hard constraint exactly.
+4. **Verification** re-checks every hard constraint exactly.
 
 The [explainer](https://fabian-beck.github.io/label-anything/playground/explain.html) steps through these phases on a real
 solve; the [specification](../reference/spec.md#10-solver) defines them. `solver.strategy`
 sets how far a solve goes:
 
 * `greedy` — the greedy pass only.
-* `local` — greedy, then local search.
-* `exact` — local search, then the exact search
-  ([ADR solver/search](../adr/solver/search.md)).
-* `auto` (default) — `local`, or `exact` for problems with at most 3,000 candidates and a
-  budget of at least 500 ms.
+* `local` — greedy, then local search ([ADR solver/search](../adr/solver/search.md)).
+* `auto` (default) — the same as `local`.
 
 `stats.strategy_used` reports what ran.
 
@@ -58,8 +53,7 @@ the rest are `budget_exhausted`. Either guard sets `stats.time_guard_hit`, the o
 which results may depend on timing
 ([ADR solver/time-budget](../adr/solver/time-budget.md)).
 
-For interactive use, lower the budget; for publication graphics, raise it, to 500 ms or
-more to allow the exact search.
+For interactive use, lower the budget; for publication graphics, raise it.
 
 ## Determinism
 
@@ -86,8 +80,8 @@ the best state it has; the result is still repaired and verified, with `stats.ca
 set. `place` is synchronous, so in JavaScript, cancel from a callback or solve in a worker
 ([Web Workers](../getting-started/javascript.md#web-workers)).
 
-Progress is reported as `(phase, fraction)` when a phase starts (`greedy`, `local`,
-`exact`), per greedy band and every 256 local-search moves.
+Progress is reported as `(phase, fraction)` when a phase starts (`greedy`, `local`), per
+greedy band and every 256 local-search moves.
 
 ## The grid
 

@@ -27,8 +27,8 @@ res.to_svg("debug.svg")
 
 Three API styles: the one-call `la.place(...)`, the builder `la.Problem(...)`, and the
 raw JSON API `la.place_problem(dict | str)`. Plotting helpers for matplotlib, Plotly and
-seaborn are in the optional `label-anything-extras` package
-(`pip install "label-anything[matplotlib]"`).
+seaborn are in the package `label-anything-extras`
+(`pip install "label-anything-extras[matplotlib]"`, `import label_anything_extras.matplotlib`).
 
 Build from source with [maturin](https://www.maturin.rs/): `maturin build --release`
 in this directory. The guide:

@@ -401,7 +401,9 @@ def _layers(problem: dict, tx) -> dict[str, list[Primitive]]:
     dw = float(spec.element_default("obstacles.vector.width"))
     dfr = spec.element_default("obstacles.vector.fill_rule")
     for layer in obs.get("vector", []) or []:
-        cls = layer["class"]
+        cls = layer.get("class")
+        if cls is None:  # a layer of regions only (spec §4.8): no obstacle class
+            continue
         prims = out.setdefault(cls, [])
         r = float(layer.get("r", dr))
         for p in layer.get("points", []) or []:

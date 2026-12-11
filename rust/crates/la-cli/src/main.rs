@@ -6,7 +6,7 @@
 //!                      --background bg.png --preset map -o out.json
 //! label-anything render problem.json result.json -o overlay.svg
 //! label-anything validate problem.json
-//! label-anything bench [--suite full|quick] [--baselines] [--perf] [--gate] [--previous old.json] -o bench-report/ [-- ARGS]
+//! label-anything bench [--suite full|quick] [--baselines] [--gallery] [--perf] [--gate] [--previous old.json] -o bench-report/ [-- ARGS]
 //! label-anything serve --port 7077
 //! ```
 //! `-` reads stdin / writes stdout. Exit codes: 0 success, 1 invalid problem or input, 2
@@ -116,7 +116,7 @@ struct PlaceArgs {
     #[arg(long, help_heading = "Problem options")]
     seed: Option<u64>,
     /// Solver strategy (solver.strategy); greedy skips the local search.
-    #[arg(long, value_parser = ["auto", "greedy", "local", "exact"], help_heading = "Problem options")]
+    #[arg(long, value_parser = ["auto", "greedy", "local"], help_heading = "Problem options")]
     strategy: Option<String>,
     /// Degradation ladder, comma-separated steps (degrade), e.g. `wrap,distant,omit`;
     /// `omit` alone turns the ladder off.
@@ -126,7 +126,7 @@ struct PlaceArgs {
     #[arg(long, value_parser = ["auto", "scatter", "map", "graph", "illustration", "none"], help_heading = "Problem options")]
     preset: Option<String>,
     /// How hard to try to place every label (placement.aggressiveness); high also uses
-    /// long leaders, smaller type and relaxed overlaps [default: medium].
+    /// long leaders and smaller type [default: medium].
     #[arg(long, value_parser = ["low", "medium", "high"], help_heading = "Problem options")]
     aggressiveness: Option<String>,
     /// Canvas size as WxH, e.g. 800x600 (canvas.width and canvas.height; the other canvas
@@ -202,6 +202,10 @@ struct BenchArgs {
     /// ECharts, D3-Labeler, Mumtaz et al. 2019).
     #[arg(long)]
     baselines: bool,
+    /// Also solve the problems of the gallery's figures and draw every result as a vector image,
+    /// for the Benchmark page of the documentation (built with `mkdocs serve`).
+    #[arg(long)]
+    gallery: bool,
     /// Measure the performance targets.
     #[arg(long)]
     perf: bool,
@@ -214,7 +218,7 @@ struct BenchArgs {
     /// Runs per problem.
     #[arg(long)]
     runs: Option<u32>,
-    /// Report directory.
+    /// Output directory of the run (results.json, page.json for the documentation's Benchmark page).
     #[arg(short, long, default_value = "bench-report")]
     output: PathBuf,
     /// Repository root (defaults to the nearest ancestor containing bench/run.py).
@@ -622,6 +626,9 @@ fn bench(args: BenchArgs) -> Result<ExitCode, Failure> {
         .arg(exe);
     if args.baselines {
         cmd.arg("--baselines");
+    }
+    if args.gallery {
+        cmd.arg("--gallery");
     }
     if args.perf {
         cmd.arg("--perf");

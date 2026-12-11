@@ -25,7 +25,7 @@ describe("options", () => {
     const ladder = (p: unknown) => new Opts(p).strings("degrade");
     expect(ladder({})).toEqual(["alternatives", "wrap", "distant", "evict_lower", "omit"]);
     const high = { placement: { aggressiveness: "high" } };
-    expect(ladder(high).length).toBe(7);
+    expect(ladder(high)).toEqual(["alternatives", "wrap", "distant", "evict_lower", "shrink:0.85", "omit"]);
     const o = new Opts(high);
     expect(o.get("placement.max_distance")).toBe("8em");
     expect(o.get("defaults.margin")).toBe("0.2em");
@@ -78,7 +78,7 @@ describe("options", () => {
     expect(o.length("no.such.key")).toEqual(Length.Px(0));
     expect(o.get("no.such.key")).toBeNull();
     expect(o.bool("canvas.allow_outside")).toBe(false);
-    expect(o.bool("placement.free_space_seeds")).toBe(true);
+    expect(o.bool("placement.own_nearest")).toBe(true);
     expect(o.string("leaders.style")).toBe("straight");
     expect(o.string("leaders.width")).toBe("");
     expect(o.numbers("leaders.angles")).toEqual([0, 45, 90, 135, 180, 225, 270, 315]);
@@ -113,9 +113,9 @@ describe("options", () => {
     expect(defaultOf("solver.time_budget_ms", "rust")).toBe(100);
     expect(defaultOf("solver.time_budget_ms", "ts")).toBe(250);
     expect(defaultOf("constructor", "ts")).toBeNull();
-    const d = defaultOf("avoid.buffer", "ts") as Record<string, unknown>;
-    d["items"] = 5;
-    expect(defaultOf("avoid.buffer", "ts")).toEqual({ items: 1, leaders: 0.5 });
+    const d = defaultOf("avoid.leader", "ts") as Record<string, unknown>;
+    d["ink"] = 5;
+    expect(defaultOf("avoid.leader", "ts")).toEqual({ leaders: "hard", labels: "hard", items: "hard", ink: 0.05, "*": 0.2 });
     expect(sourceOpt({ mode: "alpha" }, "obstacles.raster", "mode")).toBe("alpha");
     expect(sourceOpt({ mode: null }, "obstacles.raster", "mode")).toBe("ink");
     expect(sourceOpt({ ink: { threshold: 0.3 } }, "obstacles.raster", "ink.threshold")).toBe(0.3);

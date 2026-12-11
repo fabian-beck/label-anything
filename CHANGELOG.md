@@ -3,8 +3,8 @@
 What changed for people who use Label Anything: the problem and result formats, the
 placements, the options and the APIs of the packages. One version covers every package
 (`node tools/version.mjs`). The reasons behind a change are in the decision records
-(`docs/adr/`), and the measured effect on the benchmark is in each release's
-[benchmark report](https://fabian-beck.github.io/label-anything/benchmark-report/).
+(`docs/adr/`), and the measured effect on the benchmark is on each release's
+[Benchmark page](https://fabian-beck.github.io/label-anything/project/benchmark/).
 
 While the version is 0.x, a minor version (0.2.0) may change formats, APIs and placements
 without deprecation; a patch version (0.1.1) changes none of them except to fix an error.
@@ -57,10 +57,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   along them instead of a legend. The matplotlib helper now also draws a turned label
   turned (the name of a slanted area).
 - A degradation ladder for labels that do not fit: alternative texts, wrapping, distant
-  placement, eviction of lower priorities, shrinking, soft overlap, omission.
+  placement, eviction of lower priorities, shrinking, omission.
 - How hard the engine tries to place every label is one option, `placement.aggressiveness`:
   `medium` (the default) keeps type at its size and leaders within 4 em, `high` also
-  shrinks type, relaxes overlaps and draws leaders up to 8 em, `low` keeps labels next to
+  shrinks type and draws leaders up to 8 em, `low` keeps labels next to
   their marks with more room around them.
 - Presets `auto`, `scatter`, `map`, `graph`, `illustration` and `none`.
 - Warm starts and stability costs for interactive and animated views.
@@ -76,8 +76,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   panned; after a zoom, solve without the pin. A turned label is pinned with its
   rotation, and the region map, a raster that shifts with the view, does not unpin a
   label.
-- A deterministic solver (greedy pass, local search, exact search for small problems)
-  with a time budget that does not depend on the machine's speed.
+- A deterministic solver (greedy pass, local search) with a time budget that does not
+  depend on the machine's speed.
 - Text measurement with a bundled Noto Sans subset, with the host's fonts, or through a
   callback; line breaking, wrapping and truncation.
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
@@ -87,8 +87,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Rust: the crate `label-anything` and its parts (`label-anything-core`, `-text`,
   `-expr`, `-svg`, `-raster`, `-render`).
 - Command line: `label-anything` (`place`, `render`, `validate`, `bench`, `serve`).
-- Python ≥ 3.9: `label-anything`, with helpers for matplotlib, Plotly and seaborn in
-  `label-anything-extras`.
+- Python ≥ 3.9: `label-anything`, and `label-anything-extras`, which builds on it, with
+  helpers for matplotlib, Plotly and seaborn (`label_anything_extras.matplotlib`,
+  `.plotly`, `.seaborn`).
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements
   as the Rust engine), `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it
   installs without the TypeScript engine),

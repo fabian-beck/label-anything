@@ -88,8 +88,10 @@ that rejected its candidates. Point labels without a leader keep only the cost: 
 near a border has its name next to its dot, wherever that is. Set `max_foreign` to 1 to
 leave everything to the weights.
 
-Distant labels look for free space in open space too: on a region map, a name on a leader
-goes to the sea rather than onto the next country.
+Distant labels look for free space in open space too: on a region map, the free-space seeds
+(`placement.free_space_seeds`, `"auto"`) add the places farthest from every region to an
+item's distant positions, so a name on a leader goes to the sea rather than onto the next
+country. `false` turns them off.
 
 The engine samples regions on the obstacle grid (`solver.grid_cell`, about ¼ em): exact to
 the cell, and in constant time for a label away from borders. The definitions are in the

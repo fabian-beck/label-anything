@@ -5,10 +5,10 @@
  * @module
  */
 
-import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT, dirOf } from "./candidates.js";
+import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT } from "./candidates.js";
 import { Evaluator, crowded } from "./cost.js";
 import { BasicEnv } from "./env.js";
-import { EPS, P, Rect, distPointSeg, distSegRect, segIntersects, segOverlapsRect } from "./geom/index.js";
+import { EPS, P, Rect, dirOf, distPointSeg, segIntersects, segSegDistXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, cmpF64, len2d, maxf, minf, signEps } from "./math.js";
 import { Attach, type Item, LeaderStyle, type Model, Port, posDir } from "./model/index.js";
@@ -132,20 +132,6 @@ export function stubLeader(item: Item, r: Rect): Leader | null {
   const l = new Leader([start, port], LeaderStyle.Straight);
   l.stub = true;
   return l;
-}
-
-/**
- * Whether leader `l` hits the label box `r`: passes through it, or, for a stub, comes closer
- * than `gap` (the space two labels keep, spec §6.9).
- */
-export function leaderHitsLabel(l: Leader, r: Rect, gap: number): boolean {
-  const n = l.segCount();
-  if (l.stub && gap > EPS) {
-    for (let k = 0; k < n; k++) if (distSegRect(l.segA(k), l.segB(k), r) < gap - EPS) return true;
-    return false;
-  }
-  for (let k = 0; k < n; k++) if (segOverlapsRect(l.segA(k), l.segB(k), r)) return true;
-  return false;
 }
 
 /** Output of {@link attachCenter}: the label center `[x, y]`. */
@@ -436,8 +422,9 @@ export function distant(
       }
     }
   }
-  // free-space seeds: local maxima of the distance transform near the item
-  if (model.placement.freeSpaceSeeds && obs.dt.length > 0) {
+  // free-space seeds: local maxima of the distance transform near the item (where the
+  // solve uses them, spec §4.7)
+  if (obs.freeSpaceSeeds(model) && obs.dt.length > 0) {
     for (const seed of freeSpaceSeeds(obs, item, hh)) {
       kb[0] = seed.x - hw;
       kb[1] = seed.y - hh;
@@ -612,6 +599,29 @@ export function leadersConflict(a: Leader, b: Leader, clr: number): boolean {
     for (let k = 0; k < nb; k++) if (segIntersects(p, q, b.segA(k), b.segB(k))) return true;
   }
   return clr > 0 && (vertexNear(a, b, clr) || vertexNear(b, a, clr));
+}
+
+/**
+ * Whether a leader segment of `a` intersects one of `b` (`seg_intersects`): a crossing,
+ * whatever the policy on crossings.
+ */
+export function leadersCross(a: Cand, b: Cand): boolean {
+  for (const la of a.leaders) {
+    const n = la.segCount();
+    for (let k = 0; k < n; k++) {
+      const p = la.segA(k);
+      const q = la.segB(k);
+      for (const lb of b.leaders) {
+        const m = lb.segCount();
+        for (let t = 0; t < m; t++) {
+          const r = lb.segA(t);
+          const u = lb.segB(t);
+          if (segSegDistXY(p.x, p.y, q.x, q.y, r.x, r.y, u.x, u.y) <= EPS) return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 /**

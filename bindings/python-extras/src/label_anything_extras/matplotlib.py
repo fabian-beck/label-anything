@@ -42,9 +42,8 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
 import label_anything as la
-from label_anything.problem import avoid_dict, merge
 
-from ._defaults import default_avoid, item_ids, take, take_per_item
+from ._defaults import default_avoid, item_ids, layered_avoid, take, take_per_item
 
 __all__ = [
     "FigureBackground",
@@ -445,13 +444,13 @@ def _place_options(
     vector = list(opts.pop("vector", None) or [])
     if avoid_texts and snap.text_rects:
         vector.append({"class": "text", "rects": snap.text_rects})
-    avoid = default_avoid(opts)
     if snap.legend_rects:
         vector.append({"class": "legend", "rects": snap.legend_rects})
-        merge(avoid, {"label": {"legend": "hard"}})
-    user_avoid = opts.pop("avoid", None)
-    if user_avoid is not None:
-        merge(avoid, avoid_dict(user_avoid))
+    avoid = layered_avoid(
+        default_avoid(opts),
+        {"label": {"legend": "hard"}} if snap.legend_rects else None,
+        opts.pop("avoid", None),
+    )
 
     place_opts: Dict[str, Any] = dict(snap.options)
     if explicit_bg is not None:

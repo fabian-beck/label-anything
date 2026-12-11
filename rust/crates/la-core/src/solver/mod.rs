@@ -1,7 +1,7 @@
 //! Solver pipeline (spec §10): candidates → greedy with ladder → local search →
 //! verification.
 
-pub mod exact;
+pub mod column;
 pub mod fan;
 pub mod greedy;
 pub mod local;
@@ -12,6 +12,7 @@ pub mod verify;
 use crate::candidates::{self, Cand, Kind};
 use crate::cost::Evaluator;
 use crate::env::Env;
+use crate::generate::{self, Supports};
 use crate::geom::Rect;
 use crate::index::StaticIndex;
 use crate::labels::{self, Measurer, Variant};
@@ -46,6 +47,10 @@ impl Reason {
         }
     }
 }
+
+/// Statically feasible candidates an explanation looks at (the cheapest of the kept
+/// ones, or the first ones found by [`Solve::feasible_unfiltered`]).
+pub const EXPLAIN_CANDIDATES: usize = 5;
 
 /// Everything the solver works on.
 pub struct Solve<'a> {
@@ -93,6 +98,8 @@ pub struct Solve<'a> {
     pub warm_nudge: Vec<Option<Vec<(usize, u32)>>>,
     /// Directions of distant candidates (see `leaders::distant_dirs`).
     pub distant_dirs: Vec<(f64, crate::geom::P)>,
+    /// Support points of each item's mark for adjacent and slider candidates, once needed.
+    pub supports: Vec<Supports>,
     /// Free-space seeds near each item (`leaders::item_seeds`), once needed.
     pub seeds: Vec<Option<Vec<crate::leaders::NearSeed>>>,
     /// Statically feasible candidates of unplaced items that the placed-label filter had
@@ -161,6 +168,7 @@ impl<'a> Solve<'a> {
             static_dropped: vec![0; n],
             pruned_level0: vec![false; n],
             distant_dirs: crate::leaders::distant_dirs(model),
+            supports: (0..n).map(|_| Supports::new()).collect(),
             seeds: vec![None; n],
             blocked_feasible: vec![Vec::new(); n],
             iterations: 0,
@@ -199,10 +207,10 @@ impl<'a> Solve<'a> {
     }
 
     /// Collect the free-space seeds near item `i` (once), when `models` has distant
-    /// candidates that use them.
+    /// candidates that use them (spec §4.7).
     fn ensure_seeds(&mut self, i: usize, models: Models) {
         if models.has(Models::DISTANT)
-            && self.model.placement.free_space_seeds
+            && self.obs.free_space_seeds(self.model)
             && self.seeds[i].is_none()
         {
             let fs = self.obs.free_space(self.model);
@@ -210,8 +218,8 @@ impl<'a> Solve<'a> {
         }
     }
 
-    /// Up to `k` statically feasible candidates of item `i` (or, with the `soft_overlap`
-    /// step, relaxed-feasible ones) among those that the placed-label filter of
+    /// Up to `k` statically feasible candidates of item `i` among those that the
+    /// placed-label filter of
     /// [`Solve::generate_mode`] may have dropped, generated again without that filter, in
     /// generation order: the distant candidates and the models added by ladder steps of the
     /// item's level-0 variants, and every candidate of its ladder variants. For the
@@ -224,7 +232,6 @@ impl<'a> Solve<'a> {
         // level-0 variants: their adjacent, slider, internal and boundary candidates were
         // generated before any label was placed (all kept); distant candidates on demand
         let level0 = Models((models.0 & !item.models.0) | (models.0 & Models::DISTANT));
-        let soft_ok = self.model.ladder.contains(&Step::SoftOverlap);
         let mut ev = Evaluator::new(self.model, self.obs, self.env);
         let mut out = Vec::new();
         for vi in 0..self.variants[i].len() {
@@ -237,6 +244,7 @@ impl<'a> Solve<'a> {
                 self.model,
                 self.obs,
                 item,
+                &self.supports[i],
                 &self.variants[i],
                 &[vi],
                 m,
@@ -246,8 +254,8 @@ impl<'a> Solve<'a> {
                 None,
             );
             for mut c in fresh {
-                ev.eval_usable(&mut c, v, soft_ok);
-                if c.feasible || (soft_ok && c.relaxed) {
+                ev.eval_usable(&mut c, v);
+                if c.feasible {
                     out.push(c);
                     if out.len() == k {
                         return out;
@@ -259,11 +267,11 @@ impl<'a> Solve<'a> {
     }
 
     /// The level-0 candidates of item `i` that the pruning of §6.7 dropped: generated
-    /// again (without distant ones) and statically usable (feasible, or relaxed with
-    /// `soft_ok`), none equal to one the item has. They are not added to the candidates.
-    pub fn unpruned_level0(&self, i: usize, soft_ok: bool) -> Vec<Cand> {
+    /// again (without distant ones) and statically feasible, none equal to one the item
+    /// has. They are not added to the candidates.
+    pub fn unpruned_level0(&self, i: usize) -> Vec<Cand> {
         let fresh = self.regenerated_level0(i);
-        self.usable_unpruned(i, fresh, soft_ok)
+        self.usable_unpruned(i, fresh)
     }
 
     /// The level-0 candidates of item `i` generated again (without distant ones), none
@@ -278,6 +286,7 @@ impl<'a> Solve<'a> {
             self.model,
             self.obs,
             item,
+            &self.supports[i],
             &self.variants[i],
             &vis,
             models,
@@ -298,14 +307,14 @@ impl<'a> Solve<'a> {
     }
 
     /// The candidates of `fresh` (regenerated candidates of item `i`) that are statically
-    /// usable once evaluated: feasible, or relaxed with `soft_ok`.
-    pub fn usable_unpruned(&self, i: usize, fresh: Vec<Cand>, soft_ok: bool) -> Vec<Cand> {
+    /// feasible once evaluated.
+    pub fn usable_unpruned(&self, i: usize, fresh: Vec<Cand>) -> Vec<Cand> {
         let mut ev = Evaluator::new(self.model, self.obs, self.env);
         let mut out = Vec::new();
         for mut c in fresh {
             let v = &self.variants[i][c.variant as usize];
-            ev.eval_usable(&mut c, v, soft_ok);
-            if c.feasible || soft_ok && c.relaxed {
+            ev.eval_usable(&mut c, v);
+            if c.feasible {
                 out.push(c);
             }
         }
@@ -348,6 +357,7 @@ impl<'a> Solve<'a> {
             self.model,
             self.obs,
             item,
+            &self.supports[i],
             &self.variants[i],
             vis,
             models,
@@ -394,8 +404,13 @@ impl<'a> Solve<'a> {
         // no label is placed yet, so the candidates of every item depend on the item
         // alone: generated per item (in parallel with the `parallel` feature, unless the
         // host evaluates costs itself) and numbered in item order
-        let (model, obs, variants, dirs) =
-            (self.model, self.obs, &self.variants, &self.distant_dirs);
+        let (model, obs, variants, dirs, supports) = (
+            self.model,
+            self.obs,
+            &self.variants,
+            &self.distant_dirs,
+            &self.supports,
+        );
         let models: Vec<Models> = self
             .models
             .iter()
@@ -411,6 +426,7 @@ impl<'a> Solve<'a> {
                 model,
                 obs,
                 item,
+                &supports[i],
                 &variants[i],
                 &vis,
                 models[i],
@@ -501,16 +517,13 @@ impl<'a> Solve<'a> {
     }
 
     /// Soft costs of candidate `c` of item `i` against the placed labels and leaders
-    /// (`State::dynamic_cost` with the item's buffer and clearance).
+    /// (`State::dynamic_cost`).
     #[inline]
     pub fn dynamic_cost(&mut self, i: usize, c: u32) -> f64 {
-        let item = &self.model.items[i];
         self.state.dynamic_cost(
             &self.cands[c as usize],
             &self.cands,
             self.obs,
-            item.len.buffer,
-            item.len.clearance,
             self.model.leaders.width,
             i,
         )
@@ -636,7 +649,7 @@ impl<'a> Solve<'a> {
         for (si, step) in steps.iter().enumerate() {
             match step {
                 Step::Omit => break,
-                Step::EvictLower | Step::SoftOverlap => continue,
+                Step::EvictLower => continue,
                 _ => {}
             }
             let level = (si + 1) as u8;
@@ -654,7 +667,7 @@ impl<'a> Solve<'a> {
             };
             let item = &self.model.items[i];
             let v = &self.variants[i][vi];
-            let mut c = candidates::warm(self.model, item, vi, v, b)?;
+            let mut c = generate::warm(self.model, item, vi, v, b)?;
             c.warm = true;
             c.pin = self.model.warm_pin;
             c.level = level;
@@ -685,7 +698,9 @@ impl<'a> Solve<'a> {
             let em = item.em();
             let steps = [0.05 * em, 0.1 * em, 0.2 * em, 0.4 * em, 0.8 * em];
             let v = &self.variants[i][vi];
-            for (si, mut c) in candidates::warm_nudges(item, vi, v, rect, &steps, self.models[i]) {
+            for (si, mut c) in
+                generate::warm_nudges(item, &self.supports[i], vi, v, rect, &steps, self.models[i])
+            {
                 c.level = 0;
                 c.warm = true;
                 c.set_lshape(&v.shape);
@@ -772,6 +787,7 @@ fn raw_candidates(
     model: &Model,
     obs: &Obstacles,
     item: &crate::model::Item,
+    supports: &Supports,
     variants: &[Variant],
     vis: &[usize],
     models: Models,
@@ -821,18 +837,19 @@ fn raw_candidates(
         let v = &variants[vi];
         let start = fresh.len();
         let internal_rank =
-            candidates::internal_rank(item, v, models, model.placement.internal_circle_ratio);
+            generate::internal_rank(item, v, models, model.placement.internal_circle_ratio);
         if item.area.is_some() {
             // area anchors: places inside the polygon; beside the dot at the pole only
             // when the label fits nowhere inside (spec §6.5). A pass for leaders alone
             // (the ladder's `distant` and `boundary` steps) makes none of them again.
             let mut inside: Vec<Cand> = Vec::new();
-            if let Some(rank) = candidates::area_rank(item) {
-                candidates::area(item, vi, v, rank, model.area_view(), &mut inside);
+            if let Some(rank) = generate::area_rank(item) {
+                generate::area(item, vi, v, rank, model.area_view(), &mut inside);
             }
             if inside.is_empty() {
-                candidates::adjacent(
+                generate::adjacent(
                     item,
+                    supports,
                     vi,
                     v,
                     model.placement.slider_per_gap,
@@ -850,12 +867,13 @@ fn raw_candidates(
             // line anchors: places along the line; beside the dot halfway along it only
             // when the label has none (spec §6.5a)
             let mut along: Vec<Cand> = Vec::new();
-            candidates::line(item, vi, v, model.area_view(), &mut along);
+            generate::line(item, vi, v, model.area_view(), &mut along);
             if along.is_empty() && item.line_only() {
                 // no place along the line: no label
             } else if along.is_empty() {
-                candidates::adjacent(
+                generate::adjacent(
                     item,
+                    supports,
                     vi,
                     v,
                     model.placement.slider_per_gap,
@@ -870,8 +888,9 @@ fn raw_candidates(
                 fresh.append(&mut along);
             }
         } else {
-            candidates::adjacent(
+            generate::adjacent(
                 item,
+                supports,
                 vi,
                 v,
                 model.placement.slider_per_gap,
@@ -880,7 +899,7 @@ fn raw_candidates(
                 &mut fresh,
             );
             if let Some(rank) = internal_rank {
-                candidates::internal(item, vi, v, rank, &mut fresh);
+                generate::internal(item, vi, v, rank, &mut fresh);
             }
         }
         if placed.is_some() || item_occ.is_some() {
@@ -1001,7 +1020,7 @@ fn warm_candidate(
         .iter()
         .position(|v| (v.w - b.w()).abs() <= 0.5 && (v.h - b.h()).abs() <= 0.5)?;
     let v = &variants[vi];
-    let mut c = candidates::warm(model, item, vi, v, *b)?;
+    let mut c = generate::warm(model, item, vi, v, *b)?;
     c.warm = true;
     c.pin = model.warm_pin;
     c.level = 0;

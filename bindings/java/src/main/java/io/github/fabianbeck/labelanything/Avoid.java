@@ -1,6 +1,5 @@
 package io.github.fabianbeck.labelanything;
 
-import java.util.Arrays;
 import java.util.Map;
 
 /**
@@ -11,8 +10,6 @@ import java.util.Map;
  * <pre>{@code
  * Avoid.label().hard("labels", "outliers").weight("ink", 0.5)
  * Avoid.leader().weight("items", 2.0).ignore("axes")
- * Avoid.buffer().weight("items", 1.0)
- * Avoid.relaxable("points", "ink")
  * }</pre>
  *
  * <p>Reserved classes: {@code items}, {@code labels}, {@code leaders}, {@code canvas_edge},
@@ -36,20 +33,7 @@ public final class Avoid extends Spec {
     return new Avoid("leader", Map.of());
   }
 
-  /** Soft ambiguity buffer ring around labels vs. classes (weights only). */
-  public static Avoid buffer() {
-    return new Avoid("buffer", Map.of());
-  }
-
-  /** Hard classes the {@code soft_overlap} ladder step may relax to a soft weight. */
-  public static Avoid relaxable(String... classes) {
-    return new Avoid("relaxable", obj("relaxable", Arrays.asList(classes)));
-  }
-
   private Avoid set(String cls, Object value) {
-    if (section.equals("relaxable")) {
-      throw new IllegalStateException("Avoid.relaxable() takes class names only");
-    }
     return new Avoid(section, Spec.with(json, cls, value));
   }
 
@@ -86,7 +70,7 @@ public final class Avoid extends Spec {
 
   /** The fragment as it appears under {@code avoid}. */
   Map<String, Object> fragment() {
-    return section.equals("relaxable") ? json : obj(section, json);
+    return obj(section, json);
   }
 
   @Override

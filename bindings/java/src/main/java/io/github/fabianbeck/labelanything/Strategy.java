@@ -2,14 +2,12 @@ package io.github.fabianbeck.labelanything;
 
 /** Solver strategy (spec §10). */
 public enum Strategy implements JsonName {
-  /** Greedy plus local search; exact when small and the budget allows (default). */
+  /** Greedy plus local search (default). */
   AUTO,
   /** Greedy with the degradation ladder only (fastest; no time-dependent search). */
   GREEDY,
   /** Greedy plus local search. */
-  LOCAL,
-  /** Exact search for small problems. */
-  EXACT;
+  LOCAL;
 
   @Override
   public String jsonName() {

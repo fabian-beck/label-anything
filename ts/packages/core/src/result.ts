@@ -27,8 +27,7 @@ import type { Shape } from "./geom/shape.js";
 import { type TextLayout, type Variant, partKindName } from "./labels.js";
 import { cmpF64, cmpStr, maxf } from "./math.js";
 import { labelGap, leaderStyleName, stepName } from "./model/index.js";
-import { EXPLAIN_CANDIDATES } from "./solver/greedy.js";
-import { Reason, type Solve, reasonName } from "./solver/index.js";
+import { EXPLAIN_CANDIDATES, Reason, type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 import { VERSION } from "./version.js";
 
@@ -180,8 +179,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
         m.leaders = c.leaders.map((l) => leaderJson(l, s));
       }
       const dynamic = s.dynamicCost(i, cid);
-      const relax = s.state.relaxed[i] === 1 ? c.relaxCost : 0;
-      const cost = c.cost + dynamic + relax;
+      const cost = c.cost + dynamic;
       totalCost += cost;
       m.cost = num(cost);
       if (model.output.costBreakdown) {
@@ -191,11 +189,9 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
         const bm: Json = {};
         for (const [k, val] of bd) setKey(bm, k, num(val));
         if (dynamic !== 0) bm.dynamic = num(dynamic);
-        if (relax !== 0) bm.soft_overlap = num(relax);
         m.cost_breakdown = bm;
       }
       const steps = v.steps.slice();
-      if (s.state.relaxed[i] === 1) steps.push("soft_overlap");
       if (c.level > 0) {
         const st = stepName(model.ladder[c.level - 1]!);
         if (!steps.includes(st) && (st === "distant" || st === "boundary" || st === "evict_lower")) steps.push(st);
@@ -213,9 +209,6 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
               break;
             case "truncate":
               k = "truncated";
-              break;
-            case "soft_overlap":
-              k = "soft_overlap";
               break;
             case "distant":
               k = "distant";

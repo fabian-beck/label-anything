@@ -256,11 +256,6 @@ public final class LabelProblem {
       return put("canvas.background", color);
     }
 
-    /** Informational device pixel ratio. */
-    public Builder devicePixelRatio(double ratio) {
-      return put("canvas.device_pixel_ratio", ratio);
-    }
-
     /** Input y grows upwards (y_px = canvas height − y, after the transform). */
     public Builder yAxisUp() {
       return put("y_axis", "up");
@@ -298,16 +293,6 @@ public final class LabelProblem {
     /** Default label box inflation ({@code "0.15em"}). */
     public Builder labelPadding(String length) {
       return put("defaults.padding", length);
-    }
-
-    /** Soft ambiguity buffer around labels in px (default 0.3 em). */
-    public Builder buffer(double px) {
-      return put("defaults.buffer", px);
-    }
-
-    /** Soft ambiguity buffer around labels ({@code "0.3em"}). */
-    public Builder buffer(String length) {
-      return put("defaults.buffer", length);
     }
 
     /** Space labels keep from other items' marks, in px (default 0.2 em). */
@@ -484,11 +469,7 @@ public final class LabelProblem {
     /** Merge avoidance settings (key by key over the defaults). */
     public Builder avoid(Avoid... settings) {
       for (Avoid a : settings) {
-        if (a.section.equals("relaxable")) {
-          put("avoid.relaxable", a.json.get("relaxable"));
-        } else {
-          merge("avoid." + a.section, a.json);
-        }
+        merge("avoid." + a.section, a.json);
       }
       return this;
     }
@@ -623,11 +604,6 @@ public final class LabelProblem {
     /** Line limit of the wrap step for labels without wrap settings (default 3). */
     public Builder wrapMaxLines(int lines) {
       return put("degrade_options.wrap_max_lines", lines);
-    }
-
-    /** Weight replacing {@code hard} for classes relaxed by soft_overlap (default 10). */
-    public Builder softOverlapWeight(double weight) {
-      return put("degrade_options.soft_overlap_weight", weight);
     }
 
     /**

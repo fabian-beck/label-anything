@@ -154,7 +154,7 @@ def test_svg_background_mode() -> None:
     ax.axvspan(-0.5, 0.5, color="black")  # a big filled band
     out = label_points(
         ax, x, y, [f"q{i}" for i in range(80)],
-        background="svg", avoid={"ink": "hard"}, relaxable=[], max_labels=30,
+        background="svg", avoid={"ink": "hard"}, max_labels=30,
     )
     res = out.result
     svg = res.problem["obstacles"]["svg"]
@@ -188,7 +188,7 @@ def test_matplotlib_svg_file_as_background() -> None:
     anchors = [(px, h - py) for px, py in tops]
     res = la.place(
         anchors, ["three", "one", "two"], canvas=(w, h), background=svg,
-        svg_classes=svg_classes(), avoid={"ink": "hard"}, relaxable=[], models=["adjacent"],
+        svg_classes=svg_classes(), avoid={"ink": "hard"}, models=["adjacent"],
     )
     assert res.stats["hard_violations"] == 0 and res.warnings == []
     assert "ink" in res.stats["grid"]["classes"]
@@ -336,13 +336,6 @@ def test_text_measure_matches_matplotlib() -> None:
     assert m.width == pytest.approx(bb.width, abs=1.0)
     assert m.ascent > m.descent > 0
     assert measure("", la.FontSpec("default", 400, False, 20.0)).width == 0.0
-
-
-def test_shim_module() -> None:
-    import label_anything.matplotlib as shim
-
-    assert shim.label_points is label_points
-    assert shim.svg_classes is svg_classes and shim.figure_background is figure_background
 
 
 @pytest.mark.parametrize("layout", ["constrained", "tight", "compressed"])

@@ -11,10 +11,16 @@
   tag) or at ``main``.
 * The JSON Schemas and presets of ``spec/`` are published with the site, under
   ``schema/`` and ``presets/``.
+* ``<!-- la:bench SLOT -->`` on a page becomes that part of a benchmark run: the fragment
+  ``bench/page.py`` wrote into ``page.json`` of the run directory (``bench-report/``, or
+  ``LA_BENCH_REPORT``), with the run's images published under ``assets/benchmark/``.
+  Without a run the Benchmark page says so; a run named by ``LA_BENCH_REPORT`` that cannot
+  be shown is a warning.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import posixpath
 import re
@@ -38,6 +44,22 @@ PROTECTED = re.compile(r"^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$|`[^`]+`|\[[^\]]*\]\
 # Files of the repository searched for citations.
 SOURCES = {".md", ".rs", ".ts", ".mjs", ".js", ".py", ".json", ".toml", ".yml", ".html"}
 
+# The benchmark run (bench/page.py): the page that shows it, where its files go, the version of page.json.
+BENCH_PAGE = "project/benchmark.md"
+BENCH_ASSETS = "assets/benchmark"
+BENCH_FORMAT = 1
+BENCH_SLOT = re.compile(r"<!-- la:bench ([a-z]+) -->")
+BENCH_FILE, BENCH_LINK = "la-bench:", "la-bench-page:"
+BENCH_NONE = {  # what a slot shows in a build without a run
+    "run": '<div class="admonition info"><p class="admonition-title">No benchmark run in this build</p>'
+           "<p>The summary, the gallery and the tables of this page come from a benchmark run. The "
+           '<a href="https://fabian-beck.github.io/label-anything/project/benchmark/">published site</a> shows '
+           "the latest one; to see your own, run the benchmark as described under <em>Running it</em> and build "
+           "the site again.</p></div>",
+    **{k: "<p><em>Shown when the site is built with a benchmark run.</em></p>"
+       for k in ("summary", "gallery", "results")},
+}
+
 log = get_plugin_logger(__name__)
 
 
@@ -53,6 +75,8 @@ class Adr:
 
 
 _adrs: list[Adr] = []
+_bench: dict = {}  # page.json of the run and "dir", its directory; empty without a run
+_urls: dict[str, str] = {}  # the site's pages: source path -> address within the site
 
 
 def _ref() -> str:
@@ -102,9 +126,33 @@ def _check_citations() -> None:
                 log.warning(f"{name}:{line}: ADR {m.group(1)} does not exist")
 
 
+def _load_bench() -> None:
+    """Read ``page.json`` of the benchmark run, if there is one this site can show."""
+    _bench.clear()
+    named = os.environ.get("LA_BENCH_REPORT", "")
+    run = Path(named) if named else ROOT / "bench-report"
+    path = run / "page.json"
+    note = log.warning if named else log.info  # a run asked for must be shown
+    if not path.is_file():
+        note(f"no benchmark run to show: {path} does not exist")
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        note(f"{path}: cannot be read ({e})")
+        return
+    if not isinstance(data, dict) or data.get("format") != BENCH_FORMAT or not isinstance(data.get("slots"), dict):
+        note(f"{path}: written for another version of the site (format {data.get('format')!r}, "
+             f"this site reads {BENCH_FORMAT}); build the run's page again with python -m bench.report")
+        return
+    _bench.update(data, dir=run)
+    log.info(f"benchmark run of {data.get('generated_at')} ({path}), {len(data.get('files') or [])} files")
+
+
 def on_config(config):
     _load_adrs()
     _check_citations()
+    _load_bench()
 
     def fill(entries: list) -> None:
         for entry in entries:
@@ -126,10 +174,20 @@ def on_config(config):
 
 
 def on_files(files: Files, config) -> Files:
+    _urls.clear()
+    _urls.update({f.src_uri: f.url for f in files if f.is_documentation_page()})
     published = [(f"schema/{p.name}", p) for p in sorted((ROOT / "spec" / "schema").glob("*.json"))]
     published += [(f"presets/{p.name}", p) for p in sorted((ROOT / "spec" / "presets").glob("*.json"))]
     for uri, src in published:
         files.append(File.generated(config, uri, abs_src_path=str(src)))
+    if _bench:
+        for kind in ("css", "js"):
+            files.append(File.generated(config, f"{BENCH_ASSETS}/page.{kind}", content=_bench.get(kind) or ""))
+        root = _bench["dir"].resolve()
+        for rel in _bench.get("files") or []:
+            src = (root / rel).resolve()
+            if src.is_file() and src.is_relative_to(root):  # the run's own files only
+                files.append(File.generated(config, f"{BENCH_ASSETS}/{rel}", abs_src_path=str(src)))
     return files
 
 
@@ -170,4 +228,71 @@ def on_page_markdown(markdown: str, page, config, files) -> str:
         markdown = markdown.replace("<!-- la:adr-index -->", _adr_index(page.file.src_uri))
     markdown = _link_adrs(markdown, page.file.src_uri)
     ref = _ref()
-    return GH_LINK.sub(lambda m: f"]({REPO}/blob/{ref}/{m.group(1)})", markdown)
+    return GH_LINK.sub(lambda m: f"]({_gh_url(m.group(1), ref)})", markdown)
+
+
+def _gh_url(path: str, ref: str) -> str:
+    """A file links as ``blob/<ref>/…``, a directory as ``tree/<ref>/…``."""
+    kind = "tree" if (ROOT / path.split("#", 1)[0]).is_dir() else "blob"
+    return f"{REPO}/{kind}/{ref}/{path}"
+
+
+TAG = re.compile(r"(<[^>]*>)")
+
+
+def _to(src_uri: str, here: str) -> str | None:
+    """The address of the page ``src_uri`` as seen from the directory ``here`` of the site."""
+    url = _urls.get(src_uri)
+    if url is None:
+        return None
+    rel = posixpath.relpath(url.rstrip("/") or ".", here)
+    return rel + "/" if url.endswith("/") or not url else rel
+
+
+def _link_adrs_html(html: str, here: str) -> str:
+    """"ADR <area>/<name>" in the text of ``html`` (not in tags, links or code) as links to the records."""
+    def link(m: re.Match) -> str:
+        to = _to(f"adr/{m.group(1)}.md", here)
+        return f'<a href="{to}">{m.group(0)}</a>' if to else m.group(0)
+
+    out, skip = [], 0
+    for part in TAG.split(html):
+        if part.startswith("<"):
+            name = re.match(r"</?([a-zA-Z0-9]+)", part)
+            if name and name.group(1).lower() in ("a", "code", "pre", "script", "style", "svg"):
+                skip += -1 if part.startswith("</") else 0 if part.endswith("/>") else 1
+        elif skip <= 0:
+            part = CITATION.sub(link, part)
+        out.append(part)
+    return "".join(out)
+
+
+def on_post_page(output: str, page, config) -> str:
+    """Fill the slots of a benchmark run (after the search index is built: its tables are not indexed)."""
+    if "<!-- la:bench " not in output:
+        return output
+    here = posixpath.dirname(page.file.dest_uri) or "."
+    assets = posixpath.relpath(BENCH_ASSETS, here)
+    link = "" if page.file.src_uri == BENCH_PAGE else _to(BENCH_PAGE, here) or ""
+    first = True
+
+    def fill(m: re.Match) -> str:
+        nonlocal first
+        slot = m.group(1)
+        if not _bench:
+            return BENCH_NONE.get(slot, "") if page.file.src_uri == BENCH_PAGE else ""
+        if slot not in _bench["slots"]:
+            log.warning(f"{page.file.src_uri}: the benchmark run has no slot {slot!r}")
+            return ""
+        html = _bench["slots"][slot]
+        if not html:
+            return ""
+        html = _link_adrs_html(html, here).replace(BENCH_FILE, assets + "/").replace(BENCH_LINK, link)
+        if first:  # once per page: the style sheet before the first fragment, the script when the page is parsed
+            first = False
+            html = (f'<link rel="stylesheet" href="{assets}/page.css">{html}'
+                    f'<script src="{assets}/page.js" defer></script>')
+        return html
+
+    return BENCH_SLOT.sub(fill, output)
+

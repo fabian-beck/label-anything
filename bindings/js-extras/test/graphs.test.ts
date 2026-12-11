@@ -41,7 +41,7 @@ describe("Cytoscape labels", () => {
     expect(vector.find((v) => v.class === "edges")!.polylines!.length).toBe(2);
     expect(problem.avoid?.label).toMatchObject({ nodes: "hard" });
     // Cytoscape draws the labels as styled: no step may wrap or shrink them
-    expect(problem.degrade).toEqual(["alternatives", "distant", "evict_lower", "soft_overlap", "omit"]);
+    expect(problem.degrade).toEqual(["alternatives", "distant", "evict_lower", "omit"]);
     const a = labels.result!.placements[0]!;
     const node = cy.getElementById("a");
     expect(node.style("text-valign")).toBe("center");

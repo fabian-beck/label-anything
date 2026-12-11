@@ -227,7 +227,7 @@ export function buildProblem<D>(
 }
 
 /** The default degradation ladder (`degrade` in spec/defaults.md). */
-const DEFAULT_DEGRADE = ["alternatives", "wrap", "distant", "evict_lower", "shrink:0.85", "soft_overlap", "omit"];
+const DEFAULT_DEGRADE = ["alternatives", "wrap", "distant", "evict_lower", "shrink:0.85", "omit"];
 
 /**
  * For helpers whose host draws the label text itself (Vega, Cytoscape) and only moves it:

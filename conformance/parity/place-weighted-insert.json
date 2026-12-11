@@ -1542,7 +1542,7 @@
             ]
           ]
         },
-        "cost": 2.9161809697151027,
+        "cost": 2.9156610759358186,
         "degrade_steps": [
           "distant"
         ],
@@ -1606,7 +1606,7 @@
             223.29421607048766
           ]
         },
-        "cost": 5.141302268727604,
+        "cost": 5.054676825879446,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -1640,7 +1640,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -1751,7 +1750,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -1780,7 +1778,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -2052,7 +2049,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.602452574525746,
+        "cost": 0.5500000000000006,
         "degrade_steps": [],
         "priority": {
           "required": true,
@@ -2085,7 +2082,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -2186,7 +2182,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -2218,7 +2213,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -2244,7 +2238,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -2333,7 +2326,7 @@
             ]
           ]
         },
-        "cost": 4.023996238468154,
+        "cost": 4.019089709924854,
         "degrade_steps": [
           "distant"
         ],
@@ -2510,7 +2503,7 @@
             ]
           ]
         },
-        "cost": 3.6857803844124652,
+        "cost": 3.631871659022261,
         "degrade_steps": [
           "shrink:0.7225"
         ],
@@ -2558,7 +2551,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.5131533113069691,
+        "cost": 0.5087499999999999,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -2585,7 +2578,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -2618,7 +2610,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -2644,7 +2635,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -2673,7 +2663,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -2766,7 +2755,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -2915,7 +2903,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -2957,7 +2944,7 @@
           "scale": 0.7224999999999999
         },
         "leader": null,
-        "cost": 0.6844955174106214,
+        "cost": 0.6732455907704603,
         "degrade_steps": [
           "shrink:0.7225"
         ],
@@ -2994,7 +2981,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -3030,7 +3016,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -3061,7 +3046,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -3090,7 +3074,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -3137,7 +3120,7 @@
             242.0702315254622
           ]
         },
-        "cost": 5.332636995502217,
+        "cost": 5.246011552654059,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -3249,7 +3232,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -3282,7 +3264,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -3358,7 +3339,7 @@
             ]
           ]
         },
-        "cost": 2.28414220613451,
+        "cost": 2.27006313953325,
         "degrade_steps": [
           "wrap",
           "distant"
@@ -3407,7 +3388,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.30674448767833984,
+        "cost": 0.24999999999999997,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -3511,7 +3492,7 @@
             ]
           ]
         },
-        "cost": 2.6856850326852393,
+        "cost": 2.6832689735140023,
         "degrade_steps": [
           "distant"
         ],
@@ -3547,7 +3528,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       },
@@ -3710,7 +3690,7 @@
             ]
           ]
         },
-        "cost": 3.2328641619637124,
+        "cost": 3.2292150987318,
         "degrade_steps": [
           "distant"
         ],
@@ -3747,7 +3727,6 @@
           "distant",
           "evict_lower",
           "shrink:0.85",
-          "soft_overlap",
           "omit"
         ]
       }
@@ -3764,7 +3743,7 @@
       "iterations": 3000,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 1486,
+      "candidates": 1461,
       "omission_order": [
         "i35",
         "i32",
@@ -3789,7 +3768,7 @@
         "i40"
       ],
       "priority_inversions": 0,
-      "total_cost": 75.54266918788903,
+      "total_cost": 75.1650886653243,
       "degraded": {
         "distant": 10,
         "shrunk": 2,

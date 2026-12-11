@@ -24,9 +24,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import label_anything as la
-from label_anything.problem import avoid_dict, merge
 
-from ._defaults import default_avoid, item_ids, take_per_item
+from ._defaults import default_avoid, item_ids, layered_avoid, take_per_item
 
 __all__ = ["PlotlyLabels", "label_lines", "label_points"]
 
@@ -352,10 +351,7 @@ def _label(
 
     avoid = default_avoid(opts)
     if avoid:
-        user_avoid = opts.pop("avoid", None)
-        if user_avoid is not None:
-            merge(avoid, avoid_dict(user_avoid))
-        opts["avoid"] = avoid
+        opts["avoid"] = layered_avoid(avoid, opts.pop("avoid", None))
     if font_size is None:
         fs = _layout(fig, "font", "size")
         font_size = float(fs) if fs else 12.0

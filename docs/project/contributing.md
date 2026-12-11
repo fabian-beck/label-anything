@@ -11,7 +11,7 @@ rust/          the core and its bindings: la-core, la-text, la-expr, la-svg, la-
 ts/            pure TypeScript implementation (@label-anything/core, text, svg, raster, cli)
                and the WebAssembly package (@label-anything/wasm)
 bindings/      Java (FFM/JNI), Python extras (matplotlib, Plotly, seaborn), JS extras
-bench/         real-world benchmark: scenarios, evaluator, baselines, report, gates
+bench/         real-world benchmark: scenarios, evaluator, baselines, the Benchmark page, gates
 docs/          this site and the architecture decision records
 examples/      runnable examples per language, the tutorials of this site
 tools/         code generation and maintenance scripts
@@ -75,7 +75,7 @@ python3 examples/showcase/make_showcase.py --cli rust/target/release/label-anyth
   next to the site, as on GitHub Pages: `mkdocs serve` shows its static logo. To see it
   live, build the playground (`npm run build -w @label-anything/playground`), copy
   `ts/packages/playground/dist/` to `site/playground/` after `mkdocs build` and serve
-  `site/` ([ADR project/playground](../adr/project/playground.md)).
+  `site/`.
 
 The site is deployed to GitHub Pages after the CI run of a release tag (`v*`), after the
 weekly CI run of `main`, and on demand (`.github/workflows/pages.yml`).

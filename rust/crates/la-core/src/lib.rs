@@ -11,6 +11,8 @@ pub mod boundary;
 pub mod candidates;
 pub mod cost;
 pub mod env;
+pub mod fonts;
+pub mod generate;
 pub mod generated;
 pub mod geom;
 pub mod grid;
@@ -107,7 +109,7 @@ pub fn place_validated(
     })?;
     let fonts: &la_text::FontBook = match &owned_fonts {
         Some(b) => b,
-        None => labels::bundled_fonts(),
+        None => crate::fonts::bundled_fonts(),
     };
     let measurer = labels::Measurer {
         fonts,
@@ -184,12 +186,7 @@ pub fn place_validated(
     // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy
     // pass; what follows it would move labels
     let pinned = s.pinned.iter().any(|&p| p);
-    if !pinned
-        && matches!(
-            m.solver.strategy,
-            Strategy::Local | Strategy::Auto | Strategy::Exact
-        )
-        && m.items.len() > 1
+    if !pinned && matches!(m.solver.strategy, Strategy::Local | Strategy::Auto) && m.items.len() > 1
     {
         let budget = m.solver.time_budget_ms;
         let iters = (m.solver.max_iterations as f64)
@@ -206,16 +203,6 @@ pub fn place_validated(
         s.iterations = ls.iterations;
         if ls.iterations > 0 {
             strategy = "local";
-        }
-        // exact search: explicitly requested, or auto with a small instance and a large budget
-        let small = s.cands.len() <= 3000;
-        if m.solver.strategy == Strategy::Exact
-            || (m.solver.strategy == Strategy::Auto && small && budget >= 500.0)
-        {
-            env.progress("exact", 0.0);
-            let max_nodes = (budget * 2000.0).max(10_000.0) as u64;
-            solver::exact::run(&mut s, max_nodes);
-            strategy = "exact";
         }
     }
     if !pinned {

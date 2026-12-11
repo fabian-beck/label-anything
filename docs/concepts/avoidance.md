@@ -49,16 +49,12 @@ source produces gets a validation **warning** (`unknown_class`); it is usually a
 
 The key `"*"` sets the value of every class the map does not list.
 
-## The four maps
+## The two maps
 
 | Map | Default | |
 |---|---|---|
 | `avoid.label` | `labels`, `items`, `text`, `canvas_edge`, `own_mark`: hard · `ink`: 0.1 · `*`: 1.0 | label box vs. class; hard `labels` also keep the label spacing (`defaults.spacing`, twice the margin: 0.4 em) from other labels, hard `items` the label margin (`defaults.margin`, 0.2 em) from other items' marks |
 | `avoid.leader` | `leaders`, `labels`, `items`: hard · `ink`: 0.05 · `*`: 0.2 | leader vs. class: `leaders` covers crossings and leaders closer than `leaders.clearance`, `labels` leaders through other labels, `items` leaders closer than `leaders.clearance` to other items' marks |
-| `avoid.buffer` | `items`: 1.0 · `leaders`: 0.5 | soft weights of the ring around each label (width `defaults.buffer`, 0.3 em), which keeps a label from sitting so close to another item that it reads as that item's label |
-| `avoid.relaxable` | `["points", "ink", "lines"]` | hard classes the `soft_overlap` ladder step may turn into a weight (`degrade_options.soft_overlap_weight`, 10) |
-
-`labels`, `leaders` and `items` are never relaxed.
 
 **Own mark.** `avoid.label.own_mark` is the policy between a label and its *own* mark:
 `"hard"` (default: never cover it), `"ignore"`, or `"partial:0.3"` (cover at most 30 % of

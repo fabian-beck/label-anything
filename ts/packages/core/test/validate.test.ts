@@ -165,12 +165,12 @@ describe("validate (TypeScript specifics)", () => {
       items: [],
       preset: "map",
       obstacles: { vector: [{ class: "roads" }], svg: [{ source: "<svg/>" }], raster: { source: "x.png", classmap: { "#fff": "water" } } },
-      avoid: { label: { roads: 1, water: 1, areas: 1, own_mark: "hard", "*": 1, ink: 1, foo: 1 }, relaxable: ["ignore", "lines"] },
+      avoid: { label: { roads: 1, water: 1, areas: 1, own_mark: "hard", "*": 1, ink: 1, foo: 1 }, leader: { ignore: 1, lines: 1 } },
     });
     expect(r.valid).toBe(true);
     expect(r.warnings.map((w) => [w.pointer, w.code])).toEqual([
       ["/avoid/label/foo", "unknown_class"],
-      ["/avoid/relaxable/0", "unknown_class"],
+      ["/avoid/leader/ignore", "unknown_class"],
     ]);
   });
 

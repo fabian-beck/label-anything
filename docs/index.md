@@ -213,7 +213,10 @@ open data. [The results](project/benchmark.md#what-the-results-show): no overlap
 crossing leaders anywhere, and with every means the most usable labels on 60 of the 62,
 often by only a few percent; the default gives up a few percent of them for a calmer
 picture. It falls short on dense data, moving labels and the speed of the largest
-problems.
+problems. The [gallery](project/benchmark.md#gallery) shows every problem as Label Anything
+labels it and, on demand, as each of the other labelers does.
+
+<!-- la:bench teaser -->
 
 ## Good to know
 
@@ -235,15 +238,16 @@ problems.
   along lines such as the edges of a graph, roads or rivers. A label is a straight box:
   text is not bent along a curve.
 * **Not for labeling data.** Despite its name, Label Anything is not a data-labeling tool,
-  and it is unrelated to the few-shot segmentation model of the same name (ECAI 2025).
+  and it is unrelated to the few-shot segmentation model of the same name
+  ([ECAI 2025](https://doi.org/10.3233/FAIA251289)).
 
 ## Where next
 
 * [Getting started](getting-started/index.md) in Python, JavaScript/TypeScript, Java,
   Rust, C, Go or on the command line.
 * [Tutorials](tutorials/index.md): one task each, with code and a figure of its result.
-* [The benchmark report](https://fabian-beck.github.io/label-anything/benchmark-report/):
-  charts, maps, photos, embeddings and networks from the benchmark, next to other labelers.
+* [The benchmark's gallery](project/benchmark.md#gallery): charts, maps, photos, embeddings
+  and networks from the benchmark, next to other labelers.
 * [Concepts](concepts/index.md): the problem and result formats, avoidance, candidates,
   presets, the solver.
 * [Reference](reference/index.md): the specification, defaults, presets, schemas and APIs.

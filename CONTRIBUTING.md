@@ -21,10 +21,15 @@ implementations (Rust and TypeScript) that follow one language-neutral spec.
    `node tools/check-licenses.mjs` enforces this.
 7. **Benchmark first, optimize second.** A performance change needs a profile note in its
    pull request, and an ADR when it changes a design.
-8. **Decisions are recorded** in `docs/adr/<area>/<name>.md`, one record per topic, kept
-   current: open points of the brief and deviations from it, changes of results, formats,
-   options or public APIs, accepted benchmark regressions. ADR project/decision-records
-   has the format; the documentation build checks that every citation names a record.
+8. **Less is more.** A feature, an option, a test, a script or a page stays only while it
+   earns its place, and what does not is removed, not kept in case (ADR project/ablation).
+   No one-off scripts, working notes, dated measurement logs or copies of what lives
+   elsewhere: say a thing once, where it belongs, and state conclusions, not the work
+   that led to them. A change that removes more than it adds is welcome.
+9. **Major decisions are recorded** in `docs/adr/<area>/<name>.md`: one short record per
+   topic, as short as it can be understood, kept current, deleted when it no longer matters. Small
+   features, options and tunings need none. ADR project/decision-records has the format;
+   the documentation build checks that every citation names a record.
 
 ## Development
 

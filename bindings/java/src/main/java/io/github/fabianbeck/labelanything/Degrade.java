@@ -20,8 +20,6 @@ public final class Degrade implements JsonName {
   public static final Degrade BOUNDARY = new Degrade("boundary");
   /** Remove conflicting labels of strictly lower priority. */
   public static final Degrade EVICT_LOWER = new Degrade("evict_lower");
-  /** Relax the hard classes of {@code avoid.relaxable} to a soft weight. */
-  public static final Degrade SOFT_OVERLAP = new Degrade("soft_overlap");
   /** Give up. */
   public static final Degrade OMIT = new Degrade("omit");
 
@@ -49,7 +47,7 @@ public final class Degrade implements JsonName {
     return switch (level) {
       case LOW -> List.of(ALTERNATIVES, WRAP, EVICT_LOWER, OMIT);
       case MEDIUM -> List.of(ALTERNATIVES, WRAP, DISTANT, EVICT_LOWER, OMIT);
-      case HIGH -> List.of(ALTERNATIVES, WRAP, DISTANT, EVICT_LOWER, shrink(0.85), SOFT_OVERLAP, OMIT);
+      case HIGH -> List.of(ALTERNATIVES, WRAP, DISTANT, EVICT_LOWER, shrink(0.85), OMIT);
     };
   }
 

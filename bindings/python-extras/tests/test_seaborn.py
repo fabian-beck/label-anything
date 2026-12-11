@@ -74,12 +74,6 @@ def test_missing_column() -> None:
         label_points(ax, data=df, x="gdp", y="life", label="nope")
 
 
-def test_shim_module() -> None:
-    import label_anything.seaborn as shim
-
-    assert shim.label_points is label_points
-
-
 def test_label_lines_replaces_the_legend_of_a_lineplot() -> None:
     import matplotlib.pyplot as plt
 

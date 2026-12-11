@@ -264,11 +264,6 @@
           ],
           "description": "A length makes the canvas a window on a larger drawing, for views that pan and zoom (spec §2.3): labels are placed this far beyond every edge as on the canvas and may cross the edges, where the host cuts them; they stay inside canvas.region when one is given. null: labels stay inside the canvas."
         },
-        "device_pixel_ratio": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "description": "Informational; rasters use obstacles.raster.scale."
-        },
         "region": {
           "oneOf": [
             {
@@ -375,10 +370,6 @@
         "padding": {
           "$ref": "#/$defs/nonNegLength",
           "description": "Label box inflation around the text (part of the reported box)."
-        },
-        "buffer": {
-          "$ref": "#/$defs/nonNegLength",
-          "description": "Width of the soft ambiguity buffer ring around each label."
         },
         "margin": {
           "$ref": "#/$defs/nonNegLength",
@@ -1299,24 +1290,6 @@
         "leader": {
           "$ref": "#/$defs/avoidMap",
           "description": "Leader vs. classes. leaders = crossings between leaders. Key lower_items sets the policy for the marks of items of lower priority key (default: that of items)."
-        },
-        "buffer": {
-          "type": "object",
-          "propertyNames": {
-            "$ref": "#/$defs/className"
-          },
-          "additionalProperties": {
-            "type": "number",
-            "minimum": 0
-          },
-          "description": "Soft weights of the ambiguity buffer ring vs. classes."
-        },
-        "relaxable": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/className"
-          },
-          "description": "Hard classes the soft_overlap ladder step may relax. labels, leaders and items are never relaxed."
         }
       }
     },
@@ -1369,7 +1342,7 @@
             "medium",
             "high"
           ],
-          "description": "How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type, relaxed overlaps); medium: labels keep their type size and the hard classes, distant labels stay within 4 em; low: no leaders but short ones of the models, more room around every label."
+          "description": "How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type); medium: labels keep their type size, distant labels stay within 4 em; low: no leaders but short ones of the models, more room around every label."
         },
         "models": {
           "$ref": "#/$defs/models"
@@ -1410,7 +1383,12 @@
           "maximum": 3600
         },
         "free_space_seeds": {
-          "type": "boolean"
+          "enum": [
+            "auto",
+            true,
+            false
+          ],
+          "description": "Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels may not cover. auto: only on a region map (spec §4.8), where they lie in open space; true: always; false: never."
         },
         "internal": {
           "$ref": "#/$defs/internalPolicy"
@@ -1803,8 +1781,7 @@
           "enum": [
             "auto",
             "greedy",
-            "local",
-            "exact"
+            "local"
           ]
         },
         "time_budget_ms": {
@@ -1835,7 +1812,7 @@
     },
     "degradeStep": {
       "type": "string",
-      "pattern": "^(alternatives|wrap|truncate|distant|boundary|evict_lower|soft_overlap|omit|shrink:(0(\\.[0-9]+)?|1(\\.0+)?|\\.[0-9]+))$"
+      "pattern": "^(alternatives|wrap|truncate|distant|boundary|evict_lower|omit|shrink:(0(\\.[0-9]+)?|1(\\.0+)?|\\.[0-9]+))$"
     },
     "degradeOptions": {
       "type": "object",
@@ -1851,11 +1828,6 @@
           "minimum": 1,
           "maximum": 1000,
           "description": "Line limit for the wrap step when the label has no wrap settings."
-        },
-        "soft_overlap_weight": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Weight that replaces 'hard' for relaxed classes."
         }
       }
     },

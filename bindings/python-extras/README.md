@@ -19,11 +19,10 @@ label placement engine:
 * `label_anything_extras.seaborn.label_points(ax, data=df, x=..., y=..., label=...)` for
   axes-level seaborn plots, and `label_lines(ax)` for the lines of a `lineplot`.
 
-The same functions are available as `label_anything.matplotlib`, `.plotly` and
-`.seaborn` once this package is installed:
+Install it with the plotting library you use; the engine, `label-anything`, comes with it:
 
 ```sh
-pip install "label-anything[matplotlib]"   # or [plotly], [seaborn], [all]
+pip install "label-anything-extras[matplotlib]"   # or [plotly], [seaborn], [all]
 ```
 
 The guide: [Python](https://fabian-beck.github.io/label-anything/getting-started/python/#plotting-helpers)

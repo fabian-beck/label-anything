@@ -1,7 +1,7 @@
 //! The shape kernel (spec §3.3): item marks and positioned obstacle shapes.
 //!
 //! Every shape has a reference point, a bounding box, an exact support function (used for
-//! shape-aware adjacent and slider candidates, ADR placement/positions), containment, signed
+//! shape-aware adjacent and slider candidates), containment, signed
 //! distance, exact rectangle and segment tests, and an outline polygon (exact for polygons and
 //! sharp rectangles, a circumscribed approximation for curved shapes) used for rasterization and
 //! distances.
@@ -69,6 +69,14 @@ pub fn sign_dir(d: P) -> (f64, f64) {
         crate::math::sign_eps(d.x, 1e-12),
         crate::math::sign_eps(d.y, 1e-12),
     )
+}
+
+/// Label center touching `S ⊕ o` in direction `d` (spec §6.1).
+#[inline]
+pub fn touch_center(shape: &Shape, o: f64, d: P, hw: f64, hh: f64) -> P {
+    let s = shape.support_inflated(d, o);
+    let (sx, sy) = sign_dir(d);
+    P::new(s.x + sx * hw, s.y + sy * hh)
 }
 
 impl Shape {

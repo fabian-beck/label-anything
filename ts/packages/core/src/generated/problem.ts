@@ -649,10 +649,6 @@ export interface Canvas {
    */
   overscan?: NonNegLength | null;
   /**
-   * Informational; rasters use obstacles.raster.scale.
-   */
-  device_pixel_ratio?: number;
-  /**
    * Rectangle [x,y,w,h] that labels must stay inside (leaders may leave it). In a window (canvas.overscan): the bounds of the whole drawing, which may reach beyond the canvas.
    */
   region?: Rect4 | null;
@@ -667,10 +663,6 @@ export interface ItemDefaults {
    * A non-negative length: number of pixels, or a string with unit px | pt | em.
    */
   padding?: number | string;
-  /**
-   * A non-negative length: number of pixels, or a string with unit px | pt | em.
-   */
-  buffer?: number | string;
   /**
    * A non-negative length: number of pixels, or a string with unit px | pt | em.
    */
@@ -911,16 +903,6 @@ export interface Avoid {
     [k: string]: (AvoidValue | OwnMarkValue) | undefined;
   };
   leader?: AvoidMap;
-  /**
-   * Soft weights of the ambiguity buffer ring vs. classes.
-   */
-  buffer?: {
-    [k: string]: number | undefined;
-  };
-  /**
-   * Hard classes the soft_overlap ladder step may relax. labels, leaders and items are never relaxed.
-   */
-  relaxable?: ClassName[];
 }
 /**
  * Leader vs. classes. leaders = crossings between leaders. Key lower_items sets the policy for the marks of items of lower priority key (default: that of items).
@@ -930,7 +912,7 @@ export interface AvoidMap {
 }
 export interface Placement {
   /**
-   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type, relaxed overlaps); medium: labels keep their type size and the hard classes, distant labels stay within 4 em; low: no leaders but short ones of the models, more room around every label.
+   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type); medium: labels keep their type size, distant labels stay within 4 em; low: no leaders but short ones of the models, more room around every label.
    */
   aggressiveness?: "low" | "medium" | "high";
   models?: Models;
@@ -951,7 +933,10 @@ export interface Placement {
   k_distant?: number;
   distant_rings?: number;
   distant_directions?: number;
-  free_space_seeds?: boolean;
+  /**
+   * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels may not cover. auto: only on a region map (spec §4.8), where they lie in open space; true: always; false: never.
+   */
+  free_space_seeds?: "auto" | true | false;
   internal?: InternalPolicy;
   inner_padding?: NonNegLength;
   /**
@@ -1072,7 +1057,7 @@ export interface FontClass {
   weight?: number | ("normal" | "bold");
 }
 export interface Solver {
-  strategy?: "auto" | "greedy" | "local" | "exact";
+  strategy?: "auto" | "greedy" | "local";
   time_budget_ms?: number;
   max_iterations?: number;
   seed?: number;
@@ -1084,10 +1069,6 @@ export interface DegradeOptions {
    * Line limit for the wrap step when the label has no wrap settings.
    */
   wrap_max_lines?: number;
-  /**
-   * Weight that replaces 'hard' for relaxed classes.
-   */
-  soft_overlap_weight?: number;
 }
 export interface Weights {
   position?: number;

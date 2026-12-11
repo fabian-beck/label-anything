@@ -141,12 +141,6 @@ def test_category_axes_are_rejected() -> None:
         label_points(fig, [0, 1], [1, 2], ["a", "b"])
 
 
-def test_shim_module() -> None:
-    import label_anything.plotly as shim
-
-    assert shim.label_points is label_points
-
-
 def test_label_lines_labels_line_traces_along_them() -> None:
     xs = list(range(50))
     fig = go.Figure()

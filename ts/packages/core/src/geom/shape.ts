@@ -3,7 +3,7 @@
  * `rust/crates/la-core/src/geom/shape.rs`).
  *
  * Every shape has a reference point, a bounding box, an exact support function (used for
- * shape-aware adjacent and slider candidates, ADR placement/positions), containment, signed
+ * shape-aware adjacent and slider candidates), containment, signed
  * distance, exact rectangle and segment tests, and an outline polygon (exact for polygons and sharp
  * rectangles, a circumscribed approximation for curved shapes) used for rasterization and
  * distances.
@@ -70,6 +70,52 @@ export class PolyShape {
 /** Unit-ish direction helpers for the 8 fixed positions (screen coordinates, y down). */
 export function signDir(d: P): [number, number] {
   return [signEps(d.x, 1e-12), signEps(d.y, 1e-12)];
+}
+
+/** Output of {@link touchCenterAt}: `[x, y]`. */
+export const TC = new Float64Array(2);
+/**
+ * Inputs `[o, hw, hh]` of {@link touchCenterAt} and the C-space paths (constant per label
+ * variant; in a typed array because doubles passed to calls that are not inlined are
+ * boxed, one allocation each).
+ */
+export const TC_ARGS = new Float64Array(3);
+
+/**
+ * {@link touchCenter} for the direction `d` and the offset and half sizes in
+ * {@link TC_ARGS}, into {@link TC}: the operations of `supportInflated` and `signDir`,
+ * without allocating for circles (the common mark).
+ */
+export function touchCenterAt(shape: Shape, d: P): void {
+  const o = TC_ARGS[0]!;
+  const hw = TC_ARGS[1]!;
+  const hh = TC_ARGS[2]!;
+  const dx = d.x;
+  const dy = d.y;
+  const l = len2d(dx, dy);
+  const nx = l > 0 ? dx / l : 0;
+  const ny = l > 0 ? dy / l : 0;
+  let px: number;
+  let py: number;
+  if (shape.kind === "circle") {
+    px = shape.c.x + nx * shape.r;
+    py = shape.c.y + ny * shape.r;
+  } else {
+    const p = shape.support(d);
+    px = p.x;
+    py = p.y;
+  }
+  TC[0] = px + nx * o + signEps(dx, 1e-12) * hw;
+  TC[1] = py + ny * o + signEps(dy, 1e-12) * hh;
+}
+
+/** Label center touching `S ⊕ o` in direction `d` (spec §6.1). */
+export function touchCenter(shape: Shape, o: number, d: P, hw: number, hh: number): P {
+  TC_ARGS[0] = o;
+  TC_ARGS[1] = hw;
+  TC_ARGS[2] = hh;
+  touchCenterAt(shape, d);
+  return new P(TC[0]!, TC[1]!);
 }
 
 /** A mark or obstacle shape (Rust `enum Shape`), discriminated by `kind`. */

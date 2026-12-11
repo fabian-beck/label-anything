@@ -1,7 +1,7 @@
 //! Distant candidates with leaders (spec §6.4, §7).
 
-use crate::candidates::{dir_of, Cand, Kind, Leader, Side};
-use crate::geom::{Rect, P};
+use crate::candidates::{Cand, Kind, Leader, Side};
+use crate::geom::{dir_of, Rect, P};
 use crate::labels::Variant;
 use crate::math::minf;
 use crate::model::opts::{Attach, LeaderStyle, Port};
@@ -103,18 +103,6 @@ pub fn stub_leader(item: &Item, r: &Rect) -> Option<Leader> {
     let mut l = Leader::new(vec![start, port], LeaderStyle::Straight);
     l.stub = true;
     Some(l)
-}
-
-/// Whether leader `l` hits the label box `r`: passes through it, or, for a stub, comes
-/// closer than `gap` (the space two labels keep, spec §6.9).
-pub fn leader_hits_label(l: &Leader, r: &Rect, gap: f64) -> bool {
-    if l.stub && gap > crate::geom::EPS {
-        l.segments()
-            .any(|(a, b)| crate::geom::dist_seg_rect(a, b, r) < gap - crate::geom::EPS)
-    } else {
-        l.segments()
-            .any(|(a, b)| crate::geom::seg_overlaps_rect(a, b, r))
-    }
 }
 
 /// Place a label of half size (hw, hh) so that its port side faces direction `d` at `t`.
@@ -353,40 +341,39 @@ pub fn distant(
             }
         }
     }
-    // free-space seeds: local maxima of the distance transform near the item
-    if model.placement.free_space_seeds {
-        for seed in free_space_seeds(seeds, hh) {
-            let rect = Rect::from_center(seed, hw, hh);
-            if !keeps_to_positions(item, seed - item.shape.reference()) || !keep(vi, &rect) {
-                continue;
-            }
-            let start = leader_start(model, item, seed);
-            let baseline = under.filter(|_| style != LeaderStyle::Orthogonal);
-            let port_pt = match baseline {
-                // the side edge facing the item, at the underline's height
-                Some(u) => P::new(
-                    if start.x <= seed.x { rect.x0 } else { rect.x1 },
-                    rect.y0 + u,
-                ),
-                None => rect.closest_point(start),
-            };
-            let start = leader_start(model, item, port_pt);
-            let pts = match style {
-                LeaderStyle::Orthogonal => {
-                    let bend = P::new(start.x, port_pt.y);
-                    if (bend.x - port_pt.x).abs() < 1e-9 || (bend.y - start.y).abs() < 1e-9 {
-                        vec![start, port_pt]
-                    } else {
-                        vec![start, bend, port_pt]
-                    }
-                }
-                _ => vec![start, port_pt],
-            };
-            if matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {
-                continue; // angle-restricted styles only use their rays
-            }
-            push(rect, pts, rings, baseline.is_some(), out);
+    // free-space seeds: local maxima of the distance transform near the item (none
+    // unless the solve uses them, spec §4.7)
+    for seed in free_space_seeds(seeds, hh) {
+        let rect = Rect::from_center(seed, hw, hh);
+        if !keeps_to_positions(item, seed - item.shape.reference()) || !keep(vi, &rect) {
+            continue;
         }
+        let start = leader_start(model, item, seed);
+        let baseline = under.filter(|_| style != LeaderStyle::Orthogonal);
+        let port_pt = match baseline {
+            // the side edge facing the item, at the underline's height
+            Some(u) => P::new(
+                if start.x <= seed.x { rect.x0 } else { rect.x1 },
+                rect.y0 + u,
+            ),
+            None => rect.closest_point(start),
+        };
+        let start = leader_start(model, item, port_pt);
+        let pts = match style {
+            LeaderStyle::Orthogonal => {
+                let bend = P::new(start.x, port_pt.y);
+                if (bend.x - port_pt.x).abs() < 1e-9 || (bend.y - start.y).abs() < 1e-9 {
+                    vec![start, port_pt]
+                } else {
+                    vec![start, bend, port_pt]
+                }
+            }
+            _ => vec![start, port_pt],
+        };
+        if matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {
+            continue; // angle-restricted styles only use their rays
+        }
+        push(rect, pts, rings, baseline.is_some(), out);
     }
 }
 
@@ -529,6 +516,19 @@ pub fn cand_leaders_conflict(a: &Cand, b: &Cand, sp: Spacing) -> bool {
         b.leaders.iter().any(|lb| {
             leaders_conflict(la, lb, sp.clr)
                 || (angle && leaders_parallel(la, lb, sp.near, sp.cos_min))
+        })
+    })
+}
+
+/// Whether a leader segment of `a` intersects one of `b`: a crossing, whatever the policy
+/// on crossings.
+pub fn leaders_cross(a: &Cand, b: &Cand) -> bool {
+    a.leaders.iter().any(|la| {
+        la.segments().any(|(p, q)| {
+            b.leaders.iter().any(|lb| {
+                lb.segments()
+                    .any(|(r, t)| crate::geom::seg_intersects(p, q, r, t))
+            })
         })
     })
 }

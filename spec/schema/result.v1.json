@@ -188,7 +188,7 @@
         "leader_crossings": { "type": "integer", "minimum": 0 },
         "runtime_ms": { "type": "number", "minimum": 0 },
         "phases_ms": { "type": "object", "additionalProperties": { "type": "number" } },
-        "strategy_used": { "enum": ["greedy", "local", "exact"] },
+        "strategy_used": { "enum": ["greedy", "local"] },
         "seed": { "type": "integer", "minimum": 0 },
         "iterations": { "type": "integer", "minimum": 0 },
         "time_guard_hit": { "type": "boolean", "description": "The wall-clock guard stopped a phase early (result may then depend on machine speed)." },
@@ -200,7 +200,7 @@
         "degraded": {
           "type": "object",
           "additionalProperties": { "type": "integer" },
-          "description": "Placed labels per degradation kind: wrapped, alternative, truncated, shrunk, soft_overlap, distant, boundary."
+          "description": "Placed labels per degradation kind: wrapped, alternative, truncated, shrunk, distant, boundary."
         },
         "pinned": { "type": "integer", "minimum": 0, "description": "Labels that kept their warm-start box as pinned labels (only with warm_start.pin)." },
         "flicker": {

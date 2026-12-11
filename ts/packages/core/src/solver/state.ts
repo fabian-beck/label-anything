@@ -53,8 +53,6 @@ export class LowerMarks {
 export class State {
   /** Placed candidate per item (-1: none). */
   placed: Int32Array;
-  /** Item placed with relaxed classes (soft_overlap step). */
-  relaxed: Uint8Array;
   private labelIx: DynIndex;
   private segIx: DynIndex;
   /** Leader segments: item and end points. */
@@ -71,7 +69,7 @@ export class State {
   private occ: Occupancy;
   /**
    * Label boxes placed (`pendAdd` 1) or removed (0) since {@link occ} was last brought up
-   * to date: only candidate generation reads the grid, so local search, exact search and
+   * to date: only candidate generation reads the grid, so local search and
    * repair, which place and remove labels all the time, never pay for marking it. A box
    * placed and removed again before that cancels out (`pendAt`: the pending placement of
    * each item, -1 for none). The grid counts boxes per cell, so applying the remaining
@@ -138,7 +136,6 @@ export class State {
     this.cosMin = cosMin;
     this.reach = reach;
     this.placed = new Int32Array(nItems).fill(-1);
-    this.relaxed = new Uint8Array(nItems);
     this.labelIx = new DynIndex(extent, cell);
     this.segIx = new DynIndex(extent, cell);
     this.itemSegs = [];
@@ -307,10 +304,9 @@ export class State {
     return this.segItem.length > this.freeSegs.length;
   }
 
-  place(item: number, cid: number, cands: readonly Cand[], relaxed: boolean): void {
+  place(item: number, cid: number, cands: readonly Cand[]): void {
     const c = cands[cid]!;
     this.placed[item] = cid;
-    this.relaxed[item] = relaxed ? 1 : 0;
     this.labelIx.insert(item, c.rect);
     if (c.lshape === null) {
       if (item < this.pendAt.length) this.pendAt[item] = this.pend.length;
@@ -392,7 +388,6 @@ export class State {
     }
     this.labelAreaSum -= c.rect.area();
     this.placed[item] = -1;
-    this.relaxed[item] = 0;
     this.labelIx.remove(item);
     const segs = this.itemSegs[item]!;
     this.itemSegs[item] = [];
@@ -513,33 +508,26 @@ export class State {
     );
   }
 
-  /** Soft costs of `c` against placed labels and leaders. */
-  dynamicCost(
-    c: Cand,
-    cands: readonly Cand[],
-    obs: Obstacles,
-    buffer: number,
-    clearance: number,
-    leaderW: number,
-    skip: number,
-  ): number {
+  /**
+   * Soft costs of `c` against placed labels and leaders: where `labels` is soft for labels
+   * or for leaders, or `leaders` for leaders (spec §8); 0 while all three are hard.
+   */
+  dynamicCost(c: Cand, cands: readonly Cand[], obs: Obstacles, leaderW: number, skip: number): number {
     const dy = obs.dynamic;
     const llSoft = dy.labelLabels.kind === AvoidKind.Soft;
     const lbSoft = dy.leaderLabels.kind === AvoidKind.Soft;
-    const needLabels = llSoft || dy.bufferLabels > 0 || lbSoft;
-    const needLeaders = this.hasSegs() && (dy.bufferLeaders > 0 || lbSoft || c.leaders.length > 0);
+    const leSoft = dy.leaderLeaders.kind === AvoidKind.Soft;
+    const needLabels = llSoft || lbSoft;
+    const needLeaders = this.hasSegs() && (lbSoft || (leSoft && c.leaders.length > 0));
     if (!needLabels && !needLeaders) return 0;
     let cost = 0;
     const r = c.rect;
-    const area = maxf(r.area(), 1e-9);
     // covered em² and em, as the static terms (spec §8)
     const em = this.em[c.item]!;
     const em2 = em * em;
-    const ring = r.inflate(buffer);
-    const ringArea = maxf(ring.area() - area, 1e-9);
     const buf = this.buf;
     if (needLabels) {
-      this.labelIx.query(ring.union(c.bbox()), buf);
+      this.labelIx.query(c.bbox(), buf);
       for (let q = 0; q < buf.len; q++) {
         const j = buf.get(q);
         if (j === skip) continue;
@@ -547,9 +535,6 @@ export class State {
         if (pid < 0) continue;
         const p = cands[pid]!;
         if (llSoft) cost += (dy.labelLabels.w * r.overlapArea(p.rect)) / em2;
-        if (dy.bufferLabels > 0) {
-          cost += (dy.bufferLabels * maxf(ring.overlapArea(p.rect) - r.overlapArea(p.rect), 0)) / ringArea;
-        }
         if (lbSoft) {
           const w = dy.leaderLabels.w;
           for (const l of c.leaders) {
@@ -560,10 +545,9 @@ export class State {
       }
     }
     if (needLeaders) {
-      const reach = maxf(buffer, clearance);
-      this.segIx.query(c.bbox().inflate(reach), buf);
+      // the leaders through the box and those that touch a leader of `c`
+      this.segIx.query(c.bbox().inflate(EPS), buf);
       const llw = maxf(leaderW, 1);
-      const leSoft = dy.leaderLeaders.kind === AvoidKind.Soft;
       for (let q = 0; q < buf.len; q++) {
         const s = buf.get(q);
         const j = this.segItem[s]!;
@@ -572,25 +556,14 @@ export class State {
         const ay = this.segAy[s]!;
         const bx = this.segBx[s]!;
         const by = this.segBy[s]!;
-        if (dy.bufferLeaders > 0 || lbSoft) {
-          const a = new P(ax, ay);
-          const b = new P(bx, by);
-          if (dy.bufferLeaders > 0) {
-            const inRing = maxf(segLenInRect(a, b, ring) - segLenInRect(a, b, r), 0);
-            cost += (dy.bufferLeaders * inRing * llw) / ringArea;
-          }
-          if (lbSoft) cost += (dy.leaderLabels.w * segLenInRect(a, b, r) * llw) / em2;
-        }
-        for (const l of c.leaders) {
-          const n = l.segCount();
-          for (let k = 0; k < n; k++) {
-            const p = l.segA(k);
-            const pq = l.segB(k);
-            const d = segSegDistXY(ax, ay, bx, by, p.x, p.y, pq.x, pq.y);
-            if (d <= EPS) {
-              if (leSoft) cost += dy.leaderLeaders.w;
-            } else if (d < clearance && dy.bufferLeaders > 0) {
-              cost += dy.bufferLeaders * (1 - d / clearance);
+        if (lbSoft) cost += (dy.leaderLabels.w * segLenInRect(new P(ax, ay), new P(bx, by), r) * llw) / em2;
+        if (leSoft) {
+          for (const l of c.leaders) {
+            const n = l.segCount();
+            for (let k = 0; k < n; k++) {
+              const p = l.segA(k);
+              const pq = l.segB(k);
+              if (segSegDistXY(ax, ay, bx, by, p.x, p.y, pq.x, pq.y) <= EPS) cost += dy.leaderLeaders.w;
             }
           }
         }
