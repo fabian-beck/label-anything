@@ -483,7 +483,8 @@ CHAPTERS = (  # id, title, subtitle, lede, scenarios; the gallery's section of t
      "Regions of photographs and drawings, labeled inside, adjacent or in the margin with leaders.",
      ("08-illustration",)),
     ("graphs", "Embeddings and networks", "clusters and nodes",
-     "Topic clusters of a text embedding with 50,000 points; nodes of graphs.", ("04-embedding", "07-node-link")),
+     "Topic clusters of a text embedding with 50,000 points; topic names in a view of hotel reviews; nodes of "
+     "graphs.", ("04-embedding", "14-topic-clusters", "07-node-link")),
     ("priority", "Priority", "selection under limited space",
      "When not all labels fit, priority determines which ones are placed.", ("12-priority",)),
     ("scale", "Scale", "hundreds to thousands of labels",

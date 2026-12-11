@@ -1,7 +1,8 @@
 # Label Anything — real-world benchmark
 
-Thirteen scenarios built from real, openly licensed data (one of them synthetic-from-real,
-one a synthetic camera path over real data, one digitized from a paper's figures), an
+Fourteen scenarios built from real, openly licensed data (one of them synthetic-from-real,
+one a synthetic camera path over real data, one digitized from a paper's figures, one from a
+screenshot), an
 implementation-independent evaluator, one
 renderer for every implementation, and a
 runner that produces `bench-report/`, which the documentation's Benchmark page shows.
@@ -13,8 +14,8 @@ on an engine implementation.
 bench/
   common/          shared library: sources + fetch, spec options, text measurement, geometry,
                    problem model, raster modes, scene/SVG builder, deterministic JSON
-  scenarios/NN-*/  fetch.py (not 13: its data is committed), build.py, README.md, LICENSE.md
-                   (+ data helpers, polygons.json, figures.json)
+  scenarios/NN-*/  fetch.py (not 13 and 14: their data is committed), build.py, README.md, LICENSE.md
+                   (+ data helpers, polygons.json, figures.json, view.json)
   eval/            evaluator package + CLI (python -m bench.eval) + tests/
   solvers/         built-in baselines: naive, greedy
   baselines/       third-party baselines: textalloc, adjustText, vega-label, ggrepel, d3fc, ECharts,
@@ -140,9 +141,10 @@ the definitions of spec §4.6. Item marks are defined by the problem's anchors (
 | 11 | interactive stability | sequences `zoom-pan-1000` (quick), `zoom-pan-3000` (30 frames each), `force-lesmis` (quick, 61 frames), `drag-lesmis` (quick, 41 frames) | scenarios 05 and 07 | camera path and force simulation only |
 | 12 | priority showcase | `metrics-attr-strict` (quick) + 17 more `<dataset>-<type>-<mode>` (types attr, outlier, coverage; modes strict, prefix, weighted), `europe-attr-strict`, `europe-attr-prefix` | scenarios 01 and 05 | no |
 | 13 | outlier labeling after Mumtaz et al. (2019) | `fig1-cbo-rfc` (quick), `fig3-cbo-wmc`, `fig4-cbo-wmc-more`, `fig8-income-disorders` | the paper's Figures 1, 3, 4 and 8, digitized (committed: `figures.json`); with the published layouts | no (digitized) |
+| 14 | topic names in a point cloud | `hotel-outliers` (quick), `hotel-topics` | a screenshot of a topic view of hotel reviews, digitized (committed: `view.json`); with the view's own layout | no (digitized) |
 
-228 problems in the full suite (incl. 162 sequence frames), all valid against the schema,
-each ≤ 3.5 MB; the quick suite (12 configs + the three quick sequences, 132 frames) is ≈ 7.6 MB.
+230 problems in the full suite (incl. 162 sequence frames), all valid against the schema,
+each ≤ 3.5 MB; the quick suite (13 configs + the three quick sequences, 132 frames) is ≈ 7.6 MB.
 Every scenario directory documents what and why, the configs and the rendering recipe
 (`README.md`) and the data licenses (`LICENSE.md`).
 
@@ -168,6 +170,10 @@ Every scenario directory documents what and why, the configs and the rendering r
 * **13 — digitized.** The data of Mumtaz et al.'s figures exists only as the figures: the
   dots, axes and printed labels were read off the raster images of the paper's PDF
   (`digitize.py`) into `figures.json`, which is committed (≈ 34 KB) instead of fetched.
+* **14 — digitized.** The topic view exists here only as a screenshot: its dots, names and
+  cloud were read off the pixels (`digitize.py`) into `view.json`, which is committed
+  (≈ 40 KB). The extent of a grey topic cannot be read off, so the zone of its printed name
+  stands for its area.
 * **Everywhere — SVG `ignore`.** Elements that must not interact with labels are mapped
   to the class `background` with `avoid.label/leader.background = "ignore"`.
 

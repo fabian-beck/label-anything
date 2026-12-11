@@ -109,10 +109,10 @@ problems of the full suite without animations, 2026-10-25):
 
 ## How it is measured
 
-The problems come from thirteen scenarios, each built from open data; the gallery shows
+The problems come from fourteen scenarios, each built from open data; the gallery shows
 one or more of each.
 
-??? note "The thirteen scenarios"
+??? note "The fourteen scenarios"
 
     | # | Scenario | Data |
     |---|---|---|
@@ -129,6 +129,7 @@ one or more of each.
     | 11 | interactive stability | a zoom-and-pan camera path over the airports |
     | 12 | priority showcase | metrics and airports with attribute, outlier and coverage priorities |
     | 13 | outlier labeling after Mumtaz et al. (2019) | the paper's four figures, digitized, with its published layouts |
+    | 14 | topic names in a point cloud | a topic view of hotel reviews, digitized from a screenshot, with the view's own layout |
 
 The evaluator re-checks every result with exact geometry. Its main measures:
 

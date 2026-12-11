@@ -132,10 +132,10 @@ presets (`auto`, `scatter`, `map`, `graph`, `illustration`, `none`) are in `spec
 
 ## Benchmark
 
-`bench/` is a real-world benchmark: thirteen scenarios built from open data (scatterplots,
+`bench/` is a real-world benchmark: fourteen scenarios built from open data (scatterplots,
 volcano plots, embeddings, airports on a world map, city POIs on map tiles, node-link
-diagrams, illustrations, line charts, stress sizes, interactive zooming, priority, and the
-outlier plots of a labeling paper), an implementation-independent evaluator, and ten
+diagrams, illustrations, line charts, stress sizes, interactive zooming, priority, the
+outlier plots of a labeling paper, and the topic names of a point cloud), an implementation-independent evaluator, and ten
 baselines — naive, greedy, textalloc, adjustText, vega-label, ggrepel, the label layouts of
 ECharts and d3fc, D3-Labeler, and the outlier labeling of Mumtaz et al. (2019) — scored the
 same way.
