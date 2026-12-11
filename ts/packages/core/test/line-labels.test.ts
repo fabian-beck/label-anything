@@ -261,4 +261,49 @@ describe("line labels", () => {
     expect(rep.errors[0]!.code).toBe("invalid_value");
     expect(rep.errors[0]!.pointer).toBe("/items/0/anchor/points");
   });
+
+  it("a_steep_line_reads_upwards_whichever_way_it_leans", () => {
+    for (const line of [[[190, 40], [210, 260]], [[210, 40], [190, 260]]] as Pt[][]) {
+      const rot = solve(problem(line)).placements[0]!.rotation!;
+      // 84.8° from the horizontal, read from the bottom
+      expect(rot).toBeLessThan(-84);
+      expect(rot).toBeGreaterThan(-96);
+    }
+    const line: Pt[] = [[190, 40], [210, 260]];
+    const right = solve(problem(line));
+    const p = right.placements[0]!;
+    expect(Math.abs(p.rotation! + 95.1944289077348)).toBeLessThan(1e-9);
+    // it still keeps clear of its line, and keeps its place as a warm start
+    const d = Math.min(...corners(p).map((q) => distSeg(q, line[0]!, line[1]!)));
+    expect(Math.abs(d - 1.5)).toBeLessThan(1e-6);
+    const q = solve({ ...problem(line), warm_start: { placements: right.placements } }).placements[0]!;
+    expect(q.box).toEqual(p.box);
+    expect(q.rotation).toBe(p.rotation);
+    // a limit on the rotation counts the steepness
+    expect(solve(problem(line, {}, { placement: { line_rotation: 80 } })).placements[0]!.rotation).toBeUndefined();
+  });
+
+  it("a_line_as_wide_as_the_type_carries_its_label", () => {
+    // 12 px type in a box 14 px high
+    const line: Pt[] = [[50, 150], [350, 150]];
+    expect(solve(problem(line, { width: 12 })).placements[0]!.anchor_side).toBe("internal");
+    expect(solve(problem(line, { width: 11.5 })).placements[0]!.anchor_side).toBe("top");
+    // larger type needs a wider line
+    const big = problem(line, { width: 12 }, {}, { label: { type: "text", text: "Line", width: 60, height: 14, padding: 0, font: { size: 13 } } });
+    expect(solve(big).placements[0]!.anchor_side).toBe("top");
+  });
+
+  it("without_a_fallback_a_line_is_labeled_along_it_or_not_at_all", () => {
+    const zigzag: Pt[] = [];
+    for (let k = 0; k <= 150; k++) zigzag.push([50 + 2 * k, k % 2 === 0 ? 140 : 160]);
+    const opts = { placement: { line_fallback: "none", models: ["adjacent", "slider", "distant"] } };
+    const r = solve(problem(zigzag, {}, opts));
+    const p = r.placements[0]! as unknown as { placed: boolean; reason: string };
+    expect(p.placed).toBe(false);
+    expect(p.reason).toBe("no_feasible_candidate");
+    expect(r.candidates.length).toBe(0);
+    // per item, and a straight line is labeled as ever
+    expect(solve(problem(zigzag, {}, {}, { placement: { line_fallback: "none" } })).placements[0]!.placed).toBe(false);
+    expect(solve(problem([[50, 150], [350, 150]], {}, opts)).placements[0]!.model).toBe("internal");
+  });
 });

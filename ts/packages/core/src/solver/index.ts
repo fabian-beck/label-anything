@@ -59,6 +59,14 @@ export function reasonName(r: Reason): string {
 }
 
 /** Everything the solver works on. */
+/**
+ * The models whose candidates an item gets: a line whose label lies along it or nowhere
+ * (`placement.line_fallback: none`) takes no label on a leader either.
+ */
+function lineModels(item: Item, models: Models): Models {
+  return item.lineOnly() ? ((models & ~(Models.DISTANT | Models.BOUNDARY)) as Models) : models;
+}
+
 export class Solve {
   cands: Cand[] = [];
   /** Candidate ids per item (all generated levels). */
@@ -235,8 +243,9 @@ export class Solve {
     const out: Cand[] = [];
     for (let vi = 0; vi < variants.length; vi++) {
       const v = variants[vi]!;
-      const m = v.level === 0 ? level0 : models;
-      if (m === 0) continue;
+      const m0 = v.level === 0 ? level0 : models;
+      if (m0 === 0) continue;
+      const m = lineModels(item, m0);
       const fresh: Cand[] = [];
       if (item.extended()) {
         this.areaCandidates(item, vi, v, m, fresh, adjKeep);
@@ -276,7 +285,9 @@ export class Solve {
       const rank = areaRank(item);
       if (rank !== null) area(item, vi, v, rank, this.model.areaView(), inside);
     }
-    if (inside.length === 0) {
+    if (inside.length === 0 && item.lineOnly()) {
+      // no place along the line: no label
+    } else if (inside.length === 0) {
       adjacent(item, vi, v, this.model.placement.sliderPerGap, models, this.stubs, fresh, adjKeep);
     } else if (Models.has(models, Models.ADJACENT) || Models.has(models, Models.SLIDER) || Models.has(models, Models.INTERNAL)) {
       for (const c of inside) fresh.push(c);
@@ -313,17 +324,18 @@ export class Solve {
     const vis: number[] = [];
     for (let vi = 0; vi < variants.length; vi++) if (variants[vi]!.level === 0) vis.push(vi);
     const fresh: Cand[] = [];
+    const gm = lineModels(item, models);
     for (const vi of vis) {
       const v = variants[vi]!;
       if (item.extended()) {
-        this.areaCandidates(item, vi, v, models, fresh, adjKeep);
+        this.areaCandidates(item, vi, v, gm, fresh, adjKeep);
       } else {
-        adjacent(item, vi, v, sliderPerGap, models, this.stubs, fresh, adjKeep);
-        const rank = internalRank(item, v, models, circleRatio);
+        adjacent(item, vi, v, sliderPerGap, gm, this.stubs, fresh, adjKeep);
+        const rank = internalRank(item, v, gm, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
     }
-    if (Models.has(models, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
+    if (Models.has(gm, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
     const out: Cand[] = [];
     for (const c of fresh) {
       c.level = 0;
@@ -416,18 +428,19 @@ export class Solve {
     const fresh: Cand[] = [];
     const sliderPerGap = model.placement.sliderPerGap;
     const circleRatio = model.placement.internalCircleRatio;
+    const gm = lineModels(item, models);
     for (const vi of vis) {
       const v = variants[vi]!;
       if (item.extended()) {
-        this.areaCandidates(item, vi, v, models, fresh, adjKeep);
+        this.areaCandidates(item, vi, v, gm, fresh, adjKeep);
       } else {
-        adjacent(item, vi, v, sliderPerGap, models, this.stubs, fresh, adjKeep);
-        const rank = internalRank(item, v, models, circleRatio);
+        adjacent(item, vi, v, sliderPerGap, gm, this.stubs, fresh, adjKeep);
+        const rank = internalRank(item, v, gm, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
-      if (Models.has(models, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
+      if (Models.has(gm, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
     }
-    if (Models.has(models, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
+    if (Models.has(gm, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
     this.staticDropped[i] += dropped;
     for (const c of fresh) {
       c.level = level;

@@ -499,7 +499,7 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
     // label beside the dot of a line without places keeps one
     const places: Cand[] = [];
     line(item, vi, v, model.areaView(), places);
-    if (places.length > 0) return null;
+    if (places.length > 0 || item.lineOnly()) return null;
   }
   const gap = item.shape.distRect(rect);
   if (gap < -1e-6 || item.shape.overlapsRect(rect)) return null; // on the own mark: internal candidates cover that
@@ -1428,9 +1428,18 @@ const LINE_PAIRS = 4.0;
 /** The chord of a stretch under a label is at least this share of the stretch's length (spec §6.5a). */
 const LINE_CHORD = 0.9;
 
+/** A stretch steeper than this reads upwards (degrees from the horizontal, spec §6.5a). */
+const LINE_UP = 80.0;
+
+/** How far a direction is from the horizontal (degrees, 0–90). */
+function steepness(angle: number): number {
+  const a = Math.abs(angle);
+  return minf(a, 180.0 - a);
+}
+
 /**
  * The rank of a line anchor's label on the line (spec §6.5a; null: it has none): with
- * `internal: auto`, a label goes on a line at least as wide as the label is high.
+ * `internal: auto`, a label goes on a line at least as wide as its type is high.
  */
 export function lineOnRank(item: Item, ln: Line, v: Variant): number | null {
   switch (item.internal) {
@@ -1440,8 +1449,12 @@ export function lineOnRank(item: Item, ln: Line, v: Variant): number | null {
       return 0.0;
     case InternalPolicy.Prefer:
       return -1.0;
-    default:
-      return ln.width >= v.h ? -1.0 : null;
+    default: {
+      // a line as wide as the type is high carries the text: the font size per line of
+      // text (the padded box of a label is higher), the height of any other label
+      const need = v.text !== null && v.parts.length === 0 ? v.text.fontSize * v.text.lines.length : v.h;
+      return ln.width >= need ? -1.0 : null;
+    }
   }
 }
 
@@ -1463,7 +1476,7 @@ function lineSides(item: Item): [Pos, number, number][] {
 interface Stretch {
   /** The middle of the chord between the stretch's ends. */
   m: P;
-  /** The chord's direction as text reads: degrees clockwise on screen, in [−90°, 90°). */
+  /** The chord's direction as text reads: degrees clockwise on screen, in (−100°, 80°]. */
   angle: number;
   cos: number;
   sin: number;
@@ -1493,7 +1506,9 @@ function lineStretch(ln: Line, s: number, w: number): Stretch | null {
   let u = d.norm();
   // text reads from left to right, and upwards on a vertical stretch
   if (u.x < 0.0 || (u.x === 0.0 && u.y > 0.0)) u = u.neg();
-  const angle = atan2Deg(u.y, u.x);
+  let angle = atan2Deg(u.y, u.x);
+  // and upwards on every steep stretch, whichever way it leans
+  if (angle > LINE_UP) angle -= 180.0;
   const [sin, cos] = sinCosDeg(angle);
   const [lo, hi] = ln.deviation(s0, s1, a, new P(-sin, cos));
   return { m: a.lerp(b, 0.5), angle, cos, sin, lo, hi, span: s1 - s0, chord: d.len() };
@@ -1559,7 +1574,7 @@ export function line(item: Item, vi: number, v: Variant, view: Rect | null, out:
     const bend = st.hi - st.lo;
     // a label is straight: not where the line leaves it or folds under it
     if (bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span) continue;
-    const turned = turnable && st.angle !== 0.0 && Math.abs(st.angle) <= ln.maxRotation;
+    const turned = turnable && st.angle !== 0.0 && steepness(st.angle) <= ln.maxRotation;
     const n = new P(-st.sin, st.cos);
     // how far the label reaches from its center towards the line
     const e = turned ? hh : hw * Math.abs(n.x) + hh * Math.abs(n.y);

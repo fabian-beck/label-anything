@@ -368,3 +368,79 @@ fn a_line_without_length_is_invalid() {
     assert_eq!(rep.errors[0].code, "invalid_value");
     assert_eq!(rep.errors[0].pointer, "/items/0/anchor/points");
 }
+
+#[test]
+fn a_steep_line_reads_upwards_whichever_way_it_leans() {
+    for line in [
+        [[190.0, 40.0], [210.0, 260.0]],
+        [[210.0, 40.0], [190.0, 260.0]],
+    ] {
+        let r = solve(&problem(&line, json!({}), json!({})));
+        let rot = r["placements"][0]["rotation"].as_f64().unwrap();
+        // 84.8° from the horizontal, read from the bottom
+        assert!(rot < -84.0 && rot > -96.0, "{rot}");
+    }
+    let right = solve(&problem(
+        &[[190.0, 40.0], [210.0, 260.0]],
+        json!({}),
+        json!({}),
+    ));
+    let p = &right["placements"][0];
+    assert!((p["rotation"].as_f64().unwrap() + 95.194_428_907_734_8).abs() < 1e-9);
+    // it still keeps clear of its line, and keeps its place as a warm start
+    let d = corners(p)
+        .iter()
+        .map(|&q| dist_seg(q, [190.0, 40.0], [210.0, 260.0]))
+        .fold(f64::INFINITY, f64::min);
+    assert!((d - 1.5).abs() < 1e-6, "{d}");
+    let mut again = problem(&[[190.0, 40.0], [210.0, 260.0]], json!({}), json!({}));
+    again["warm_start"] = json!({"placements": right["placements"]});
+    let q = &solve(&again)["placements"][0];
+    assert_eq!(q["box"], p["box"]);
+    assert_eq!(q["rotation"], p["rotation"]);
+    // a limit on the rotation counts the steepness
+    let lim = solve(&problem(
+        &[[190.0, 40.0], [210.0, 260.0]],
+        json!({}),
+        json!({"placement": {"line_rotation": 80}}),
+    ));
+    assert!(lim["placements"][0].get("rotation").is_none());
+}
+
+#[test]
+fn a_line_as_wide_as_the_type_carries_its_label() {
+    // 12 px type in a box 14 px high
+    let line = [[50.0, 150.0], [350.0, 150.0]];
+    let on = solve(&problem(&line, json!({"width": 12}), json!({})));
+    assert_eq!(on["placements"][0]["anchor_side"], "internal");
+    let off = solve(&problem(&line, json!({"width": 11.5}), json!({})));
+    assert_eq!(off["placements"][0]["anchor_side"], "top");
+    // larger type needs a wider line
+    let mut big = problem(&line, json!({"width": 12}), json!({}));
+    big["items"][0]["label"]["font"] = json!({"size": 13});
+    assert_eq!(solve(&big)["placements"][0]["anchor_side"], "top");
+}
+
+#[test]
+fn without_a_fallback_a_line_is_labeled_along_it_or_not_at_all() {
+    let zigzag: Vec<[f64; 2]> = (0..=150)
+        .map(|k| {
+            [
+                50.0 + 2.0 * k as f64,
+                if k % 2 == 0 { 140.0 } else { 160.0 },
+            ]
+        })
+        .collect();
+    let opts = json!({"placement": {"line_fallback": "none", "models": ["adjacent", "slider", "distant"]}});
+    let r = solve(&problem(&zigzag, json!({}), opts.clone()));
+    let p = &r["placements"][0];
+    assert_eq!(p["placed"], false);
+    assert_eq!(p["reason"], "no_feasible_candidate");
+    assert!(r["candidates"].as_array().unwrap().is_empty());
+    // per item, and a straight line is labeled as ever
+    let mut own = problem(&zigzag, json!({}), json!({}));
+    own["items"][0]["placement"] = json!({"line_fallback": "none"});
+    assert_eq!(solve(&own)["placements"][0]["placed"], false);
+    let straight = solve(&problem(&[[50.0, 150.0], [350.0, 150.0]], json!({}), opts));
+    assert_eq!(straight["placements"][0]["model"], "internal");
+}

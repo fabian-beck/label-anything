@@ -587,6 +587,9 @@ pub struct Item {
     pub class_scale: f64,
     pub models: Models,
     pub internal: InternalPolicy,
+    /// A line anchor whose label has no place along the line stands beside the point
+    /// halfway along it (`placement.line_fallback: point`); `false`: it gets no label.
+    pub line_fallback: bool,
     pub positions: Vec<Pos>,
     pub attrs: Value,
     pub explicit_priority: Option<f64>,
@@ -613,6 +616,12 @@ impl Item {
     /// `shape` is only the dot of a label that fits nowhere in or along it.
     pub fn extended(&self) -> bool {
         self.area.is_some() || self.line.is_some()
+    }
+
+    /// A line anchor whose label lies along the line or nowhere
+    /// (`placement.line_fallback: none`).
+    pub fn line_only(&self) -> bool {
+        self.line.is_some() && !self.line_fallback
     }
 
     /// Scale the label's text by `f` (font sizes, host-measured text sizes, wrap widths),
@@ -1715,7 +1724,8 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
             if let (true, Some(_), Some(r)) =
                 (placed, b, p.get("rotation").and_then(|v| v.as_f64()))
             {
-                if r != 0.0 && r.abs() <= 90.0 {
+                // (a label along a steep line reads upwards, up to 100° back)
+                if r != 0.0 && r.abs() <= 100.0 {
                     warm_rotation.insert(id.to_string(), r);
                 }
             }
@@ -2128,6 +2138,7 @@ struct ItemDefaults {
     position_order: Value,
     area_rotation: f64,
     line_rotation: f64,
+    line_fallback: String,
 }
 
 impl ItemDefaults {
@@ -2160,6 +2171,7 @@ impl ItemDefaults {
             position_order: o.get("placement.position_order"),
             area_rotation: o.f64("placement.area_rotation"),
             line_rotation: o.f64("placement.line_rotation"),
+            line_fallback: o.string("placement.line_fallback"),
         }
     }
 }
@@ -2427,6 +2439,11 @@ fn build_item(
             .and_then(|v| v.as_str())
             .unwrap_or(&defs.internal),
     );
+    let line_fallback = ip
+        .and_then(|p| p.get("line_fallback"))
+        .and_then(|v| v.as_str())
+        .unwrap_or(&defs.line_fallback)
+        != "none";
     let positions = position_order(
         ip.and_then(|p| p.get("position_order"))
             .unwrap_or(&defs.position_order),
@@ -2455,6 +2472,7 @@ fn build_item(
         class_scale: 1.0,
         models,
         internal,
+        line_fallback,
         positions,
         attrs: it
             .get("attrs")

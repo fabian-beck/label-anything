@@ -525,8 +525,43 @@ CASES["line-on-wide"] = case(
     {"placed": 2, "anchor_side": {"street": "internal", "lane": "top"},
      "box": {"street": {"x": 170, "y": 93, "w": 60, "h": 14, "tol": 0.01},
              "lane": {"x": 170, "y": 182, "w": 60, "h": 14, "tol": 0.01}}},
-    "placement.internal auto: the 14 px label lies on the 20 px street and above the 6 px "
-    "lane, 1 px clear of its stroke.")
+    "placement.internal auto: the label, 12 px type in a box 14 px high, lies on the 20 px "
+    "street and above the 6 px lane, 1 px clear of its stroke.")
+
+CASES["line-on-type-size"] = case(
+    "a label goes on a line as wide as its type, though its box is higher",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("wide", [[50, 100], [350, 100]], width=12),
+               _sized("narrow", [[50, 200], [350, 200]], width=11.5)]},
+    {"placed": 2, "anchor_side": {"wide": "internal", "narrow": "top"}},
+    "The font size is 12 px, the label box 14 px high: a stroke of 12 px carries the text "
+    "(spec §6.5a), one of 11.5 px does not.")
+
+CASES["line-steep-reads-up"] = case(
+    "the label of a steep line reads upwards, whichever way the line leans",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("right", [[90, 40], [110, 260]]), _sized("left", [[310, 40], [290, 260]]),
+               _sized("flat", [[150, 200], [250, 80]])]},
+    {"placed": 3, "rotation": {"right": -95.1944289077348, "left": -84.8055710922652, "flat": -50.19442890773481}},
+    "Both steep lines are 84.8° from the horizontal: the one leaning to the right would read "
+    "downwards at 84.8° and is turned by 180° less (-95.2°); the one leaning to the left "
+    "reads upwards as it is (-84.8°). A "
+    "line at 50° reads from the left as it is.")
+
+CASES["line-fallback-none"] = case(
+    "with line_fallback none, a line without a place for its label gets none",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none", "models": ["adjacent", "slider", "distant"]},
+     "items": [_sized("zigzag", [[50 + 2 * k, 140 if k % 2 == 0 else 160] for k in range(151)]),
+               {**_sized("point", [[50 + 2 * k, 40 if k % 2 == 0 else 60] for k in range(151)]),
+                "placement": {"line_fallback": "point"}},
+               _sized("straight", [[50, 250], [350, 250]])]},
+    {"placed": 2, "placed_ids": ["point", "straight"], "unplaced_ids": ["zigzag"],
+     "reasons": {"zigzag": "no_feasible_candidate"}, "model": {"straight": "internal"},
+     "has_leader": {"point": False}},
+    "The zigzag has no stretch straight enough for its label. With line_fallback none it is "
+    "not labeled beside a point halfway along it, nor on a leader (the distant model); the "
+    "item that sets line_fallback point for itself is.")
+
 
 CASES["line-internal-policy"] = case(
     "placement.internal puts a label on a thin line or keeps it off a wide one",

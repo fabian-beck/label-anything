@@ -501,6 +501,11 @@ export class Item {
     public lenSpec: ItemLengthSpec,
     public models: Models,
     public internal: InternalPolicy,
+    /**
+     * A line anchor whose label has no place along the line stands beside the point
+     * halfway along it (`placement.line_fallback: point`); `false`: it gets no label.
+     */
+    public lineFallback: boolean,
     public positions: Pos[],
     public attrs: unknown,
     public explicitPriority: number | null,
@@ -530,6 +535,11 @@ export class Item {
    */
   extended(): boolean {
     return this.area !== null || this.line !== null;
+  }
+
+  /** A line anchor whose label lies along the line or nowhere (`placement.line_fallback: none`). */
+  lineOnly(): boolean {
+    return this.line !== null && !this.lineFallback;
   }
 
   /**
@@ -1392,7 +1402,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust"): Mo
       }
     }
     const rot = asF64(get(p, "rotation"));
-    if (placed && rect !== null && rot !== null && rot !== 0 && Math.abs(rot) <= 90.0) warmRotation.set(id, rot);
+    if (placed && rect !== null && rot !== null && rot !== 0 && Math.abs(rot) <= 100.0) warmRotation.set(id, rot);
     warm.set(id, placed ? rect : null);
   }
 
@@ -1728,6 +1738,7 @@ interface ItemDefaults {
   positionOrder: unknown;
   areaRotation: number;
   lineRotation: number;
+  lineFallback: string;
 }
 
 function itemDefaults(o: Opts): ItemDefaults {
@@ -1759,6 +1770,7 @@ function itemDefaults(o: Opts): ItemDefaults {
     positionOrder: o.get("placement.position_order"),
     areaRotation: o.f64("placement.area_rotation"),
     lineRotation: o.f64("placement.line_rotation"),
+    lineFallback: o.string("placement.line_fallback"),
   };
 }
 
@@ -1896,6 +1908,7 @@ function buildItem(
   const mv = asArray(get(ip, "models"));
   const models = mv !== null ? Models.fromNames(mv.filter((s): s is string => typeof s === "string")) : globalModels;
   const internal = internalPolicyParse(asStr(get(ip, "internal")) ?? defs.internal);
+  const lineFallback = (asStr(get(ip, "line_fallback")) ?? defs.lineFallback) !== "none";
   const pov = get(ip, "position_order");
   const positions = positionOrder(pov !== undefined ? pov : defs.positionOrder);
   const kw = get(it, "keep_with");
@@ -1917,6 +1930,7 @@ function buildItem(
     lenSpec,
     models,
     internal,
+    lineFallback,
     positions,
     attrs !== undefined ? attrs : {},
     asF64(get(it, "priority")),

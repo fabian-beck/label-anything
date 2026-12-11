@@ -1051,12 +1051,14 @@ whole line when none lies in `E`). With `lo = r₀ + w/2` and `hi = r₁ − w/2
 
 **Direction.** The **chord** of a stretch runs between its two ends `a` and `b`; a place
 whose ends are less than 10⁻⁹ apart is not used. Its direction `u = (b − a) / |b − a|` is
-reversed when `u.x < 0`, or `u.x = 0` and `u.y > 0`: text reads from left to right, and
-upwards on a vertical stretch. The chord's angle is `α = atan2(u.y, u.x)` in degrees,
-clockwise on screen, in [−90°, 90°); with `(cos α, sin α)` of that angle, the normal
-`n = (−sin α, cos α)` points below the line as the text reads. The label is **turned**
-by `α` about its center when `α ≠ 0`, `|α| ≤ placement.line_rotation` (default 90°) and
-it is text in a rectangular box without parts (as in §6.5); else it is upright. `e` is
+reversed when `u.x < 0`, or `u.x = 0` and `u.y > 0`: text reads from left to right. The
+chord's angle is `α = atan2(u.y, u.x)` in degrees, clockwise on screen; an angle above
+80° is taken 180° less: on a steep stretch text reads upwards, whichever way the stretch
+leans, so `α` lies in (−100°, 80°]. With `(cos α, sin α)` of that angle, the normal
+`n = (−sin α, cos α)` points below the line as the text reads. The **steepness** of the
+stretch is `min(|α|, 180° − |α|)`. The label is **turned** by `α` about its center when
+`α ≠ 0`, the steepness is at most `placement.line_rotation` (default 90°) and it is text
+in a rectangular box without parts (as in §6.5); else it is upright. `e` is
 how far the label reaches from its center towards the line: `h/2` for a turned label,
 `(w/2)·|n.x| + (h/2)·|n.y|` for an upright one.
 
@@ -1070,9 +1072,14 @@ the line folds under the label, as a zigzag does, however little it leaves its c
 
 | position | center | `anchor_side` | rank | when |
 |---|---|---|---|---|
-| on the line | `c₀ + n · (d₀ + d₁)/2` | `internal` | −1 (`internal: allow`: 0) | `internal` is `prefer` or `allow`, or `auto` and `width ≥ h` |
+| on the line | `c₀ + n · (d₀ + d₁)/2` | `internal` | −1 (`internal: allow`: 0) | `internal` is `prefer` or `allow`, or `auto` and `width ≥ t` |
 | above | `c₀ + n · (d₀ − g − e)` | `top` | its place among `top` and `bottom` in the item's `position_order` (0 or 1) | `position_order` lists `top` |
 | below | `c₀ + n · (d₁ + g + e)` | `bottom` | likewise | `position_order` lists `bottom` |
+
+`t` is how high the label's type is: for a text label without parts its font size times
+its number of lines (the size of the variant: a shrunk label needs less), for any other
+label its height `h`. The box of a text is higher than its type by the padding and the
+room of ascenders and descenders, which a street's casing need not hold.
 
 A label beside the line is used only when it keeps `g − 10⁻⁶` from the whole line (the
 distance between the label's box, turned as the label is, and every segment), so that it
@@ -1093,11 +1100,16 @@ stands in the middle of its line, where the line is straight, and a line shorter
 its label is labeled at a price. A turned label adds `|α| / 180` to the shape penalty,
 and is tested as in §6.5 (*Tests of a turned label*).
 
-**Fallback.** A variant without a place (every stretch bent or folded too far, or no position
-allowed) makes the item point-like for that variant: a point halfway along the line with
-mark `anchor.dot` (default circle r = 2), with adjacent and slider candidates. Distant
-candidates and the ladder's leader steps lead to that point in either case. The dot is
-the item's mark (`items`, §4.4) in either case.
+**Fallback.** With `placement.line_fallback` `point` (the default; per item:
+`items[].placement.line_fallback`), a variant without a place (every stretch bent or
+folded too far, or no position allowed) makes the item point-like for that variant: a
+point halfway along the line with mark `anchor.dot` (default circle r = 2), with adjacent
+and slider candidates. Distant candidates and the ladder's leader steps lead to that
+point in either case. With `none`, the label lies along the line or nowhere: such a
+variant has no candidates, and the item gets no distant and no boundary candidates, from
+its models or from the ladder (reason `no_feasible_candidate` when no variant has a
+place, §9.3) — a street's name is not written beside a point of the street. The dot is the
+item's mark (`items`, §4.4) in every case.
 
 **Warm start.** The warm-start box of a line item (§6.7), turned by the `rotation` it
 came with, is an internal candidate when it still lies along the line. With `s` the arc
@@ -1110,8 +1122,8 @@ stretch from the box's center along `n`; the bend `d₁ − d₀` is at most `h 
 on the line when `|(d₀ + d₁)/2| ≤ t`, above it when `|d₀ − (g + e)| ≤ t`, below it when
 `|d₁ + g + e| ≤ t` (the first that holds, if the item has that position), and beside the
 line it keeps `max(g − t, 0)` from the whole line. A box that fails is no candidate at
-all while the variant has places along the line; the box of a point-like label is the
-candidate of §6.7.
+all while the variant has places along the line or the item's `line_fallback` is `none`;
+the box of a point-like label is the candidate of §6.7.
 
 ### 6.6 Boundary
 
@@ -1761,7 +1773,8 @@ label reports `anchor`, its item's reference point in canvas px (point items: th
 anchor; area items: the pole of their polygon, §6.5; line items: the point halfway along
 the line, §6.5a), so that a result passed as
 `warm_start` moves with the anchors (§6.7). A turned label (§6.5, §6.5a) reports `rotation`, in
-degrees clockwise on screen, and as `box` the label before it is turned about the box's
+degrees clockwise on screen (from −90° to 90°; down to −100° for a label along a steep
+line, which reads upwards), and as `box` the label before it is turned about the box's
 center: a host draws the text in `box` as for any label and turns it
 (SVG: `transform="rotate(rotation, box.x + box.w/2, box.y + box.h/2)"`). The same holds
 for `candidates`.

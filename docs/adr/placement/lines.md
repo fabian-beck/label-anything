@@ -27,11 +27,18 @@ with exact tests for a turned box.
   orthogonal edge with a leg through it.
 - **Three positions**: above and below the line, at `placement.offset` from the stroke,
   ranked by `top` and `bottom` of the item's `position_order`; and on the line, by
-  `placement.internal` — `auto` puts a label on a line that is at least as wide as the
-  label is high, a street's casing, and beside a thinner one. No new option names the
+  `placement.internal` — `auto` puts a text on a line that is at least as wide as its
+  font size (per line of text), a street's casing, and beside a thinner one. The rule
+  first compared the stroke with the height of the label's box; a box of 12 px type is
+  15 to 17 px high with its padding and the room of ascenders and descenders, so that on
+  a map drawn with Leaflet no street 16 px wide carried its name. No new option names the
   positions: `top` is above the text as it reads.
-- **Turned along the line**, reading from left to right and upwards on a vertical
-  stretch, by any angle up to `placement.line_rotation` (90° by default); a steeper
+- **Turned along the line**, reading from left to right, and upwards on every stretch
+  steeper than 80°, whichever way it leans (rotations down to −100°): at first only an
+  exactly vertical line read upwards, and of two edges at 84° and 96° in one diagram one
+  read downwards. The flip has to be somewhere; at 80° it is away from the verticals a
+  drawing is full of. The label is turned by any angle up to `placement.line_rotation`
+  (90° by default, counted from the horizontal); a steeper
   stretch gets an upright label beside or on it, and `0` keeps every label upright for
   hosts that cannot turn text. Unlike an area's main axis, a line's direction is not
   noise: there is no least angle, and the angle is not clamped — a label 45° off a 70°
@@ -47,6 +54,11 @@ with exact tests for a turned box.
   `obstacles` where other labels should keep off them; a label beside its line does not
   touch it. The dot halfway along the line is the item's mark, as an area's dot is: a
   label that has no place along the line stands beside it, and leaders lead to it.
+- **The fallback can be turned off**: with `placement.line_fallback: none` (per item as
+  well) a label lies along its line or is omitted, without a label on a leader either.
+  The name of a street beside a point of the street, where nothing is drawn, reads as a
+  stray label; the label of an edge that bends too much is still better beside the edge
+  than missing, so `point` stays the default and the map helpers set `none`.
 - **In a window** the places are spread over the longest piece of the line inside the
   working extent, so that a street far longer than the view is named where it shows; the
   reference point stays the middle of the whole line, which does not move with the view.

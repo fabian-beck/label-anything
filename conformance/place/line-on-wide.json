@@ -1,7 +1,7 @@
 {
   "kind": "place",
   "name": "a label goes on a line that is at least as wide as the label is high",
-  "$comment": "placement.internal auto: the 14 px label lies on the 20 px street and above the 6 px lane, 1 px clear of its stroke.",
+  "$comment": "placement.internal auto: the label, 12 px type in a box 14 px high, lies on the 20 px street and above the 6 px lane, 1 px clear of its stroke.",
   "problem": {
     "canvas": {
       "width": 400,

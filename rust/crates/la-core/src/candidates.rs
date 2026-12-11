@@ -521,7 +521,7 @@ pub fn warm(
         // the label beside the dot of a line without places keeps one
         let mut places = Vec::new();
         line(item, vi, v, model.area_view(), &mut places);
-        if !places.is_empty() {
+        if !places.is_empty() || item.line_only() {
             return None;
         }
     }
@@ -1571,14 +1571,31 @@ const LINE_PAIRS: f64 = 4.0;
 /// (spec §6.5a).
 const LINE_CHORD: f64 = 0.9;
 
+/// A stretch steeper than this reads upwards (degrees from the horizontal, spec §6.5a).
+const LINE_UP: f64 = 80.0;
+
+/// How far a direction is from the horizontal (degrees, 0–90).
+fn steepness(angle: f64) -> f64 {
+    let a = angle.abs();
+    minf(a, 180.0 - a)
+}
+
 /// The rank of a line anchor's label on the line (spec §6.5a; `None`: it has none): with
-/// `internal: auto`, a label goes on a line at least as wide as the label is high.
+/// `internal: auto`, a label goes on a line at least as wide as its type is high.
 pub fn line_on_rank(item: &Item, line: &crate::model::Line, v: &Variant) -> Option<f64> {
     match item.internal {
         InternalPolicy::Never => None,
         InternalPolicy::Allow => Some(0.0),
         InternalPolicy::Prefer => Some(-1.0),
-        InternalPolicy::Auto => (line.width >= v.h).then_some(-1.0),
+        InternalPolicy::Auto => {
+            // a line as wide as the type is high carries the text: the font size per line
+            // of text (the padded box of a label is higher), the height of any other label
+            let need = match &v.text {
+                Some(t) if v.parts.is_empty() => t.font_size * t.lines.len() as f64,
+                _ => v.h,
+            };
+            (line.width >= need).then_some(-1.0)
+        }
     }
 }
 
@@ -1604,7 +1621,7 @@ fn line_sides(item: &Item) -> Vec<(Pos, f64, f64)> {
 struct Stretch {
     /// The middle of the chord between the stretch's ends.
     m: P,
-    /// The chord's direction as text reads: degrees clockwise on screen, in [−90°, 90°).
+    /// The chord's direction as text reads: degrees clockwise on screen, in (−100°, 80°].
     angle: f64,
     cos: f64,
     sin: f64,
@@ -1633,7 +1650,11 @@ fn line_stretch(line: &crate::model::Line, s: f64, w: f64) -> Option<Stretch> {
     if u.x < 0.0 || (u.x == 0.0 && u.y > 0.0) {
         u = -u;
     }
-    let angle = la_expr::det_math::atan2_deg(u.y, u.x);
+    let mut angle = la_expr::det_math::atan2_deg(u.y, u.x);
+    // and upwards on every steep stretch, whichever way it leans
+    if angle > LINE_UP {
+        angle -= 180.0;
+    }
     let (sin, cos) = sin_cos_deg(angle);
     let (lo, hi) = line.deviation(s0, s1, a, P::new(-sin, cos));
     Some(Stretch {
@@ -1719,7 +1740,7 @@ pub fn line(item: &Item, vi: usize, v: &Variant, view: Option<Rect>, out: &mut V
         if bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span {
             continue;
         }
-        let turned = turnable && st.angle != 0.0 && st.angle.abs() <= line.max_rotation;
+        let turned = turnable && st.angle != 0.0 && steepness(st.angle) <= line.max_rotation;
         let n = P::new(-st.sin, st.cos);
         // how far the label reaches from its center towards the line
         let e = if turned {

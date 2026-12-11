@@ -331,6 +331,22 @@
       ],
       "warnings": []
     },
+    "validate/line-fallback-enum.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/0/placement/line_fallback",
+          "code": "enum",
+          "message": "must be one of \"point\", \"none\""
+        },
+        {
+          "pointer": "/placement/line_fallback",
+          "code": "enum",
+          "message": "must be one of \"point\", \"none\""
+        }
+      ],
+      "warnings": []
+    },
     "validate/line-one-point.json": {
       "valid": false,
       "errors": [
