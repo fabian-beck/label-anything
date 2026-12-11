@@ -289,7 +289,9 @@ def pct(vals: list[float], q: float) -> float:
 
 
 def digest(res: dict) -> str:
+    """A hash of the placements: ids, boxes and leaders, whole numbers written as 706 or as 706.0 alike."""
     keep = [{k: p.get(k) for k in ("id", "placed", "box", "leader")} for p in res.get("placements", [])]
+    keep = json.loads(json.dumps(keep), parse_int=float)
     return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:16]
 
 

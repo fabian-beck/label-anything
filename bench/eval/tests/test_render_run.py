@@ -61,6 +61,25 @@ def test_standalone_svg_vector_background_font_and_colors(tmp_path):
     assert root.find(f"{ns}g[@class='obstacles']") is not None
 
 
+def test_marks_of_overlapping_parts_and_areas_in_their_data_color():
+    def disc(x):
+        return f"M{x - 5} 50A5 5 0 1 0 {x + 5} 50A5 5 0 1 0 {x - 5} 50Z"
+
+    prob = problem([{"id": "C", "anchor": {"type": "point", "x": 50, "y": 50,
+                                           "mark": {"shape": "path", "d": disc(50) + disc(56)}},
+                     "label": {"type": "text", "text": "Cluster"}, "attrs": {"color": "#e15759"}},
+                    {"id": "Z", "anchor": {"type": "area", "polygon": [[100, 20], [190, 20], [190, 80], [100, 80]]},
+                     "label": {"type": "text", "text": "Zone"}, "attrs": {"color": "#9a9a9a"}}])
+    res = naive.solve(prob)
+    ns = "{http://www.w3.org/2000/svg}"
+    for svg in (render.render_svg(prob, res), render.standalone_svg(prob, res)):
+        cluster, zone = list(ET.fromstring(svg).find(f"{ns}g[@class='marks']"))
+        assert cluster.get("fill-rule") == "nonzero"        # two discs that overlap: no hole where they do
+        assert zone.get("fill") == "#9a9a9a" and zone.get("stroke-dasharray")
+    img = render.render_png(prob, res, scale=1.0)
+    assert img.getpixel((53, 50))[0] > 200 > img.getpixel((53, 50))[2]      # the overlap is filled
+
+
 def test_violations_are_drawn_over_the_result():
     # E's and F's labels overlap; A's label is about as near to B's mark as to its own
     prob = problem([item("A", 30, 50), item("B", 67, 50), item("E", 120, 80), item("F", 170, 80)])

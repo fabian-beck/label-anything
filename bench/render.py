@@ -138,7 +138,9 @@ def _shape_svg(shp, fill: str, stroke: str, opacity: float = 0.55, dash: str | N
                 f'height="{_fmt(shp.h)}" rx="{_fmt(shp.cr)}" '
                 f'transform="rotate({_fmt(shp.rotation)} {_fmt(shp.cx)} {_fmt(shp.cy)})" {style}/>')
     d = " ".join("M" + " L".join(f"{_fmt(x)} {_fmt(y)}" for x, y in r) + " Z" for r in shp.rings())
-    return f'<path d="{d}" fill-rule="evenodd" {style}/>'
+    # the shape's own rule: the subpaths of a path mark may overlap (nonzero), the rings of a polygon with
+    # holes are wound for either rule
+    return f'<path d="{d}" fill-rule="{getattr(shp, "fill_rule", "evenodd")}" {style}/>'
 
 
 def _turn(p: dict) -> str:
@@ -284,10 +286,10 @@ def render_svg(problem: dict, result: dict, font_href: str | None = None, show_o
         o.append("</g>")
     o.append('<g class="marks">')
     for it in prob.items:
+        c = mark_color(it)
         if it.anchor_type == "area":
-            o.append(_shape_svg(it.area, MARK_FILL, MARK_STROKE, 0.12, dash="4 3"))
+            o.append(_shape_svg(it.area, c or MARK_FILL, _darker(c) if c else MARK_STROKE, 0.12, dash="4 3"))
         else:
-            c = mark_color(it)
             o.append(_shape_svg(it.shape, c, _darker(c), 0.75) if c else _shape_svg(it.shape, MARK_FILL, MARK_STROKE))
     o.append("</g>")
     o.append(f'<g class="leaders" fill="none" stroke="{LEADER}" stroke-width="1">')
@@ -492,10 +494,10 @@ def render_png(problem: dict, result: dict, background_png: str | Path | None = 
                 else:
                     _shape_png(dr, p.shape, s, _hex(OBST, 150), None)
     for it in prob.items:
+        c = mark_color(it)
         if it.anchor_type == "area":
-            _shape_png(dr, it.area, s, _hex(MARK_FILL, 30), _hex(MARK_STROKE, 160))
+            _shape_png(dr, it.area, s, _hex(c or MARK_FILL, 30), _hex(_darker(c) if c else MARK_STROKE, 160))
         else:
-            c = mark_color(it)
             _shape_png(dr, it.shape, s, _hex(c or MARK_FILL, 190 if c else 150),
                        _hex(_darker(c) if c else MARK_STROKE))
     img.alpha_composite(over)
@@ -710,10 +712,10 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
         o.append("</g>")
     o.append('<g class="marks">')
     for it in prob.items:
+        c = mark_color(it)
         if it.anchor_type == "area":
-            o.append(_shape_svg(it.area, MARK_FILL, MARK_STROKE, 0.12, dash="4 3"))
+            o.append(_shape_svg(it.area, c or MARK_FILL, _darker(c) if c else MARK_STROKE, 0.12, dash="4 3"))
         else:
-            c = mark_color(it)
             o.append(_shape_svg(it.shape, c, _darker(c), 0.75) if c else _shape_svg(it.shape, MARK_FILL, MARK_STROKE))
     o.append("</g>")
     o.append(f'<g class="leaders" fill="none" stroke="{LEADER}" stroke-width="1" stroke-linejoin="round">')

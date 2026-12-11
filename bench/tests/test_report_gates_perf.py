@@ -128,6 +128,13 @@ def test_parity_deltas_between_rust_and_ts():
     assert report.parity(rep(entry("rust")))["pairs"] == []
 
 
+def test_digest_reads_a_whole_number_as_the_same_placement_however_it_is_written():
+    a = {"placements": [{"id": "a", "placed": True, "box": {"x": 706.0, "y": 1.5, "w": 2.0, "h": 3.0}, "leader": None}]}
+    b = json.loads(json.dumps(a).replace("706.0", "706"))       # as JavaScript writes it
+    assert isinstance(b["placements"][0]["box"]["x"], int)
+    assert run.digest(a) == run.digest(b) != run.digest({"placements": []})
+
+
 def test_sequence_table_notes_a_planned_baseline():
     metrics = {"frames": 3, "displacement_mean_px": 1.0, "displacement_median_px": 1.0, "flip_rate": 0.0,
                "nesting_rate": None, "nesting_fraction_mean": None, "added_total": 0, "removed_total": 0}
