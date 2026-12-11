@@ -36,3 +36,15 @@ The Benchmark page and, clutter aside, the release gate include these measures, 
 page's images mark every instance counted. The clutter measure agrees with the Canny edge
 density of the rendered labels and leaders (r = 0.991); the number of labels agrees much
 less (r = 0.601).
+
+## References
+- Chu, Qiu, Ling, Jiang, Laramee, Sedlmair, Chen (2025). What makes a visualization image
+  complex? *IEEE Transactions on Visualization and Computer Graphics*.
+  [doi:10.1109/TVCG.2025.3633827](https://doi.org/10.1109/TVCG.2025.3633827)
+- Henderson, Chanceaux, Smith (2009). The influence of clutter on real-world scene search.
+  *Journal of Vision* 9(1):32.
+  [doi:10.1167/9.1.32](https://doi.org/10.1167/9.1.32)
+- Mack, Oliva (2004). Computational estimation of visual complexity. Presentation at
+  Object, Perception, Attention, and Memory (OPAM) 2004; no DOI.
+- Rosenholtz, Li, Nakano (2007). Measuring visual clutter. *Journal of Vision* 7(2):17.
+  [doi:10.1167/7.2.17](https://doi.org/10.1167/7.2.17)

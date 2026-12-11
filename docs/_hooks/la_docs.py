@@ -228,7 +228,13 @@ def on_page_markdown(markdown: str, page, config, files) -> str:
         markdown = markdown.replace("<!-- la:adr-index -->", _adr_index(page.file.src_uri))
     markdown = _link_adrs(markdown, page.file.src_uri)
     ref = _ref()
-    return GH_LINK.sub(lambda m: f"]({REPO}/blob/{ref}/{m.group(1)})", markdown)
+    return GH_LINK.sub(lambda m: f"]({_gh_url(m.group(1), ref)})", markdown)
+
+
+def _gh_url(path: str, ref: str) -> str:
+    """A file links as ``blob/<ref>/…``, a directory as ``tree/<ref>/…``."""
+    kind = "tree" if (ROOT / path.split("#", 1)[0]).is_dir() else "blob"
+    return f"{REPO}/{kind}/{ref}/{path}"
 
 
 TAG = re.compile(r"(<[^>]*>)")
