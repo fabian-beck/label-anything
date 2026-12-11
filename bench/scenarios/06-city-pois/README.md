@@ -36,11 +36,13 @@ piece of at least 40 px is the street's line (one per name: the second carriagew
 boulevard and its detached pieces carry no name of their own). Its `width` is the width
 the street is drawn with, casing included (4–8.5 px). The name is plain text at 9 px with
 `placement.internal: prefer`: a map writes a name on its street although the street is
-narrower than the name is high, and beside it where that place is taken. Importance by
+narrower than its type, and beside it where that place is taken. A name has shorter
+`alternatives` as a map abbreviates it ("Av. Pcesse Grace", then without the articles:
+"R. Turbie"), and `placement.line_fallback: none`: it lies along its street or is left
+out, never beside a point of the street or on a leader. Importance by
 class on the scale of the POI categories: primary 4, secondary 3.5, tertiary 3,
 residential 2.5, pedestrian 2, service 1.5. Monaco's streets wind: many have no stretch as
-long as their name that stays within the name's height of its chord, and get the name
-beside the point halfway along or none.
+long as their name that stays within the name's height of its chord, and get no name.
 
 **Rendering recipe.** Land `#f2efe9`, land use per `LANDUSE`, water `#aad3df`,
 buildings `#d9d0c9`, roads with casings (widths 2.5–7 px by class), footways salmon

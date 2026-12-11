@@ -44,16 +44,47 @@ def items_for(pois, pins: bool) -> list[dict]:
     return out
 
 
+STREET_ABBREV = [("Avenue", "Av."), ("Boulevard", "Bd"), ("Rue", "R."), ("Place", "Pl."), ("Chemin", "Ch."),
+                 ("Impasse", "Imp."), ("Promenade", "Prom."), ("Square", "Sq."), ("Passage", "Pass."),
+                 ("Allées", "All."), ("Allée", "All."), ("Tunnel", "Tun."), ("Rond-Point", "Rd-Pt"),
+                 ("Sainte", "Ste"), ("Saint", "St"), ("Princesse", "Pcesse"), ("Prince", "Pce"),
+                 ("Président", "Prés."), ("Docteur", "Dr"), ("Général", "Gén.")]
+"""The usual abbreviations of French street names (a street sign's and a map's)."""
+
+
+def street_alternatives(name: str) -> list[str]:
+    """Shorter forms of a street's name, the longer first: its words abbreviated as a map does
+    (Avenue → Av., Saint → St), then also without the articles between the kind and the name
+    ("R. de la Turbie" → "R. Turbie"). None when nothing shortens the name."""
+    words = name.split()
+    short = [dict(STREET_ABBREV).get(w, w).replace("Sainte-", "Ste-").replace("Saint-", "St-") for w in words]
+    out = []
+    if short != words:
+        out.append(" ".join(short))
+    bare = [short[0]] + [w for w in short[1:] if w.lower() not in ("de", "du", "des", "la", "le", "les", "d'", "l'")]
+    if len(bare) >= 2 and bare != short and bare != words:
+        out.append(" ".join(bare))
+    return out
+
+
 def street_items(streets) -> list[dict]:
     """The named streets as line anchors with the width they are drawn with. A street of the map is
-    narrower than its name is high, and a map writes the name on it all the same: ``internal:
-    prefer``."""
-    return [{"id": f"street:{s['name']}",
-             "anchor": {"type": "line", "points": s["points"], "width": s["width"]},
-             "label": {"type": "text", "text": s["name"], "font": {"size": 9.0}},
-             "placement": {"internal": "prefer"},
-             "attrs": {"category": "street", "importance": s["rank"], "name": s["name"], "osm": s["osm"],
-                       "highway": s["highway"]}} for s in streets]
+    narrower than its type is high, and a map writes the name on it all the same (``internal:
+    prefer``), in a shorter form where the street is short (``alternatives``), and not at all
+    rather than beside a point of the street (``line_fallback: none``)."""
+    out = []
+    for s in streets:
+        label = {"type": "text", "text": s["name"], "font": {"size": 9.0}}
+        alternatives = street_alternatives(s["name"])
+        if alternatives:
+            label["alternatives"] = alternatives
+        out.append({"id": f"street:{s['name']}",
+                    "anchor": {"type": "line", "points": s["points"], "width": s["width"]},
+                    "label": label,
+                    "placement": {"internal": "prefer", "line_fallback": "none"},
+                    "attrs": {"category": "street", "importance": s["rank"], "name": s["name"], "osm": s["osm"],
+                              "highway": s["highway"]}})
+    return out
 
 
 def problem(items, png: bytes, mode: str) -> dict:
