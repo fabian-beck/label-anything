@@ -1,14 +1,14 @@
 # Python
 
 `label-anything` is the Python binding of the Rust engine: one typed wheel for CPython
-≥ 3.9, without dependencies. The optional package `label-anything-extras` adds
+≥ 3.9, without dependencies. The package `label-anything-extras` builds on it and adds
 plotting helpers for matplotlib, Plotly and seaborn.
 
 ## Install
 
 ```sh
-pip install label-anything                 # the engine
-pip install "label-anything[matplotlib]"   # + label_anything.matplotlib (also: plotly, seaborn, all)
+pip install label-anything                        # the engine
+pip install "label-anything-extras[matplotlib]"   # + label_anything_extras.matplotlib (also: plotly, seaborn, all)
 ```
 
 Neither is on PyPI yet. Until then, build the wheel from a clone of the repository (Rust ≥
@@ -165,10 +165,11 @@ solve and is re-raised with its traceback, as is Ctrl-C on the main thread.
 
 ### matplotlib
 
-`label_points(ax, x, y, labels, **opts)` renders the figure without its texts as the
-background, adds its visible texts and legends as hard obstacles, measures the labels with
-the figure's renderer, solves, and adds the labels and leaders to the axes. `x` and `y` are
-in the units of the plotted data, dates and categories included.
+`label_anything_extras.matplotlib.label_points(ax, x, y, labels, **opts)` renders the
+figure without its texts as the background, adds its visible texts and legends as hard
+obstacles, measures the labels with the figure's renderer, solves, and adds the labels and
+leaders to the axes. `x` and `y` are in the units of the plotted data, dates and
+categories included.
 
 ```python
 --8<-- "examples/tutorials/python/helpers_matplotlib.py:matplotlib"
@@ -211,10 +212,10 @@ It returns the `result` and the artists it added (`texts`, `leaders`).
 
 ### Plotly
 
-`label_anything.plotly.label_points(fig, x, y, labels, **opts)` adds layout annotations
-and leader shapes, computed from the figure size, margins, axis domains and ranges, which
-it then fixes. It supports linear and log axes; other scatter traces on the same axes are
-obstacles.
+`label_anything_extras.plotly.label_points(fig, x, y, labels, **opts)` adds layout
+annotations and leader shapes, computed from the figure size, margins, axis domains and
+ranges, which it then fixes. It supports linear and log axes; other scatter traces on the
+same axes are obstacles.
 
 ```python
 --8<-- "examples/tutorials/python/helpers_plotly.py:plotly"
@@ -226,9 +227,9 @@ diameter in px), `avoid_traces`, `add`, `annotation_kw`, `line_kw` and `preset` 
 
 ### seaborn
 
-`label_anything.seaborn.label_points(ax, data=df, x=..., y=..., label=...)` takes column
-names, like seaborn's axes-level functions; `priority="pop"` ranks the points by that
-column.
+`label_anything_extras.seaborn.label_points(ax, data=df, x=..., y=..., label=...)` takes
+column names, like seaborn's axes-level functions; `priority="pop"` ranks the points by
+that column.
 
 ```python
 --8<-- "examples/tutorials/python/helpers_seaborn.py:seaborn"

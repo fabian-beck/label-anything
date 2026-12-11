@@ -11,6 +11,7 @@ import {
   EPS,
   P,
   Rect,
+  dirOf,
   distPointSegXY,
   distSegRectXY,
   rectDistPointXY,
@@ -26,8 +27,7 @@ import { RegionMap } from "./grid/regions.js";
 import { MaskRaster } from "./grid/raster.js";
 import { get } from "./json.js";
 import { clampf, cmpStr, maxf, minf, toIndex } from "./math.js";
-import type { Shape } from "./geom/shape.js";
-import { dirOf, touchCenter } from "./candidates.js";
+import { type Shape, touchCenter } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
 import { type Item, type Model, type Prim, SeedMode, primBbox } from "./model/index.js";
 import { parseRustF64 } from "./json.js";

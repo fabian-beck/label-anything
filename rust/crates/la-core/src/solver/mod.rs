@@ -1,6 +1,7 @@
 //! Solver pipeline (spec §10): candidates → greedy with ladder → local search →
 //! verification.
 
+pub mod column;
 pub mod fan;
 pub mod greedy;
 pub mod local;
@@ -11,6 +12,7 @@ pub mod verify;
 use crate::candidates::{self, Cand, Kind};
 use crate::cost::Evaluator;
 use crate::env::Env;
+use crate::generate::{self, Supports};
 use crate::geom::Rect;
 use crate::index::StaticIndex;
 use crate::labels::{self, Measurer, Variant};
@@ -45,6 +47,10 @@ impl Reason {
         }
     }
 }
+
+/// Statically feasible candidates an explanation looks at (the cheapest of the kept
+/// ones, or the first ones found by [`Solve::feasible_unfiltered`]).
+pub const EXPLAIN_CANDIDATES: usize = 5;
 
 /// Everything the solver works on.
 pub struct Solve<'a> {
@@ -92,6 +98,8 @@ pub struct Solve<'a> {
     pub warm_nudge: Vec<Option<Vec<(usize, u32)>>>,
     /// Directions of distant candidates (see `leaders::distant_dirs`).
     pub distant_dirs: Vec<(f64, crate::geom::P)>,
+    /// Support points of each item's mark for adjacent and slider candidates, once needed.
+    pub supports: Vec<Supports>,
     /// Free-space seeds near each item (`leaders::item_seeds`), once needed.
     pub seeds: Vec<Option<Vec<crate::leaders::NearSeed>>>,
     /// Statically feasible candidates of unplaced items that the placed-label filter had
@@ -160,6 +168,7 @@ impl<'a> Solve<'a> {
             static_dropped: vec![0; n],
             pruned_level0: vec![false; n],
             distant_dirs: crate::leaders::distant_dirs(model),
+            supports: (0..n).map(|_| Supports::new()).collect(),
             seeds: vec![None; n],
             blocked_feasible: vec![Vec::new(); n],
             iterations: 0,
@@ -235,6 +244,7 @@ impl<'a> Solve<'a> {
                 self.model,
                 self.obs,
                 item,
+                &self.supports[i],
                 &self.variants[i],
                 &[vi],
                 m,
@@ -276,6 +286,7 @@ impl<'a> Solve<'a> {
             self.model,
             self.obs,
             item,
+            &self.supports[i],
             &self.variants[i],
             &vis,
             models,
@@ -346,6 +357,7 @@ impl<'a> Solve<'a> {
             self.model,
             self.obs,
             item,
+            &self.supports[i],
             &self.variants[i],
             vis,
             models,
@@ -392,8 +404,13 @@ impl<'a> Solve<'a> {
         // no label is placed yet, so the candidates of every item depend on the item
         // alone: generated per item (in parallel with the `parallel` feature, unless the
         // host evaluates costs itself) and numbered in item order
-        let (model, obs, variants, dirs) =
-            (self.model, self.obs, &self.variants, &self.distant_dirs);
+        let (model, obs, variants, dirs, supports) = (
+            self.model,
+            self.obs,
+            &self.variants,
+            &self.distant_dirs,
+            &self.supports,
+        );
         let models: Vec<Models> = self
             .models
             .iter()
@@ -409,6 +426,7 @@ impl<'a> Solve<'a> {
                 model,
                 obs,
                 item,
+                &supports[i],
                 &variants[i],
                 &vis,
                 models[i],
@@ -649,7 +667,7 @@ impl<'a> Solve<'a> {
             };
             let item = &self.model.items[i];
             let v = &self.variants[i][vi];
-            let mut c = candidates::warm(self.model, item, vi, v, b)?;
+            let mut c = generate::warm(self.model, item, vi, v, b)?;
             c.warm = true;
             c.pin = self.model.warm_pin;
             c.level = level;
@@ -680,7 +698,9 @@ impl<'a> Solve<'a> {
             let em = item.em();
             let steps = [0.05 * em, 0.1 * em, 0.2 * em, 0.4 * em, 0.8 * em];
             let v = &self.variants[i][vi];
-            for (si, mut c) in candidates::warm_nudges(item, vi, v, rect, &steps, self.models[i]) {
+            for (si, mut c) in
+                generate::warm_nudges(item, &self.supports[i], vi, v, rect, &steps, self.models[i])
+            {
                 c.level = 0;
                 c.warm = true;
                 c.set_lshape(&v.shape);
@@ -767,6 +787,7 @@ fn raw_candidates(
     model: &Model,
     obs: &Obstacles,
     item: &crate::model::Item,
+    supports: &Supports,
     variants: &[Variant],
     vis: &[usize],
     models: Models,
@@ -809,18 +830,19 @@ fn raw_candidates(
         let v = &variants[vi];
         let start = fresh.len();
         let internal_rank =
-            candidates::internal_rank(item, v, models, model.placement.internal_circle_ratio);
+            generate::internal_rank(item, v, models, model.placement.internal_circle_ratio);
         if item.area.is_some() {
             // area anchors: places inside the polygon; beside the dot at the pole only
             // when the label fits nowhere inside (spec §6.5). A pass for leaders alone
             // (the ladder's `distant` and `boundary` steps) makes none of them again.
             let mut inside: Vec<Cand> = Vec::new();
-            if let Some(rank) = candidates::area_rank(item) {
-                candidates::area(item, vi, v, rank, model.area_view(), &mut inside);
+            if let Some(rank) = generate::area_rank(item) {
+                generate::area(item, vi, v, rank, model.area_view(), &mut inside);
             }
             if inside.is_empty() {
-                candidates::adjacent(
+                generate::adjacent(
                     item,
+                    supports,
                     vi,
                     v,
                     model.placement.slider_per_gap,
@@ -835,8 +857,9 @@ fn raw_candidates(
                 fresh.append(&mut inside);
             }
         } else {
-            candidates::adjacent(
+            generate::adjacent(
                 item,
+                supports,
                 vi,
                 v,
                 model.placement.slider_per_gap,
@@ -845,7 +868,7 @@ fn raw_candidates(
                 &mut fresh,
             );
             if let Some(rank) = internal_rank {
-                candidates::internal(item, vi, v, rank, &mut fresh);
+                generate::internal(item, vi, v, rank, &mut fresh);
             }
         }
         if placed.is_some() || item_occ.is_some() {
@@ -966,7 +989,7 @@ fn warm_candidate(
         .iter()
         .position(|v| (v.w - b.w()).abs() <= 0.5 && (v.h - b.h()).abs() <= 0.5)?;
     let v = &variants[vi];
-    let mut c = candidates::warm(model, item, vi, v, *b)?;
+    let mut c = generate::warm(model, item, vi, v, *b)?;
     c.warm = true;
     c.pin = model.warm_pin;
     c.level = 0;

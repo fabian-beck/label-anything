@@ -27,8 +27,7 @@ import type { Shape } from "./geom/shape.js";
 import { type TextLayout, type Variant, partKindName } from "./labels.js";
 import { cmpF64, cmpStr, maxf } from "./math.js";
 import { labelGap, leaderStyleName, stepName } from "./model/index.js";
-import { EXPLAIN_CANDIDATES } from "./solver/greedy.js";
-import { Reason, type Solve, reasonName } from "./solver/index.js";
+import { EXPLAIN_CANDIDATES, Reason, type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 import { VERSION } from "./version.js";
 

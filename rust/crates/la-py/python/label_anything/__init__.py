@@ -11,8 +11,8 @@ Three ways to describe a problem:
 * the builder :class:`Problem` (fluent methods, ``build()`` gives the problem dict);
 * the raw JSON API :func:`place_problem` / :func:`validate` for anything else.
 
-Plotting helpers live in ``label_anything.matplotlib``, ``.plotly`` and ``.seaborn``
-(``pip install "label-anything[matplotlib]"``).
+Plotting helpers for matplotlib, Plotly and seaborn are in the package
+``label-anything-extras`` (``label_anything_extras.matplotlib``, ``.plotly``, ``.seaborn``).
 """
 
 from __future__ import annotations

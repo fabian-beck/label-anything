@@ -24,7 +24,7 @@
 //! Items that may not get leaders (neither their models nor the ladder have `distant` or
 //! `boundary`), items kept with another, area anchors and grouped items stay out.
 
-use super::repair::{hungarian, stack, WORK_MIN, WORK_PER_ITEM};
+use super::column::{hungarian, stack, WORK_MIN, WORK_PER_ITEM};
 use super::{verify, Reason, Solve};
 use crate::boundary::{boundary_leader, slot_area};
 use crate::candidates::{Cand, Kind, Side};

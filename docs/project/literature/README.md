@@ -212,7 +212,7 @@ the changes occur offscreen". Helps W4 as well.
 
 **L1 — Choose a column's members and slots together.** A fan or boundary column is
 stacked by isotonic regression and its slots assigned by the Hungarian method
-(`solver/repair.rs:13-121`) — the standard technique, which the `directlabels` R package
+(`solver/column.rs`) — the standard technique, which the `directlabels` R package
 uses too; members that do not fit are evicted and the column is laid out again. A
 one-dimensional dynamic program over the sorted anchors can select members by priority and
 place them in one pass, with each member's window given by `max_length` and the column's
@@ -328,7 +328,7 @@ as in the bibliography.
 | lookahead | `solver/greedy.rs:541`, spec §8 | no label-placement source found; value ordering in constraint satisfaction (Geelen 1992; Frost & Dechter 1995) | UNVERIFIED | ignores what the neighbours' killed candidates cost |
 | branch and bound | `solver/exact.rs` | Verweij & Aardal 1999; Klau & Mutzel 2003 | VERIFIED-REGISTRY; VERIFIED-SEARCH | same conflict-graph model, much weaker bound (O3) |
 | leader uncrossing by exchange | `solver/repair.rs:507` | the exchange argument of boundary labeling (Bekos et al. 2007) | UNVERIFIED for the argument | yes; runs only when leaders are soft |
-| column stacking, slot assignment | `solver/repair.rs:13-121` | pool adjacent violators (Ayer et al. 1955); Hungarian method (Kuhn 1955; Munkres 1957) | VERIFIED-REGISTRY | yes |
+| column stacking, slot assignment | `solver/column.rs` | pool adjacent violators (Ayer et al. 1955); Hungarian method (Kuhn 1955; Munkres 1957) | VERIFIED-REGISTRY | yes |
 | balanced wrapping | `la-text/src/wrap.rs:276` | contrast: Knuth & Plass 1981 | VERIFIED-REGISTRY | smallest maximum line width by search with greedy fitting, optimal for the box; lines come out top-heavy |
 | curve flattening, grid traversal | `la-svg/src/flatten.rs`, `grid/raster.rs` | Wang 1984 via Filip et al. 1986; Amanatides & Woo 1987 | VERIFIED-REGISTRY; UNVERIFIED | yes |
 | slider model | `candidates.rs` | van Kreveld et al. 1999 | VERIFIED-SEARCH | sampled (4 per quadrant), not continuous (O5) |

@@ -11,7 +11,8 @@
 import { PlaceError, type CandidateInfo, type LabelProblem, type LabelResult, type PlaceOptions, type ValidationReport } from "./api.js";
 import { type Env, envNow, envProgress } from "./env.js";
 import type { Rect } from "./geom/index.js";
-import { FontError, Measurer, baseVariants, bundledFonts, userFonts } from "./labels.js";
+import { bundledFonts } from "./fonts.js";
+import { FontError, Measurer, baseVariants, userFonts } from "./labels.js";
 import { maxf, minf, toIndex } from "./math.js";
 import { BuildError, type Model, Strategy, build } from "./model/index.js";
 import { MAX_GRID_CELLS, gridCell, gridCells, prepare } from "./obstacles.js";

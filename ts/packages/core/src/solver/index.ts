@@ -6,22 +6,10 @@
  */
 
 import { boundaryCandidates } from "../boundary.js";
-import {
-  Cand,
-  KEEP_BOX,
-  Kind,
-  type KeepFn,
-  adjacent,
-  area,
-  areaRank,
-  internal,
-  internalRank,
-  isRectShape,
-  warm,
-  warmNudges,
-} from "../candidates.js";
+import { Cand, KEEP_BOX, Kind, type KeepFn, isRectShape } from "../candidates.js";
 import { Evaluator } from "../cost.js";
 import { type Env, envCancelled, envNow } from "../env.js";
+import { adjacent, area, areaRank, internal, internalRank, warm, warmNudges } from "../generate.js";
 import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
 import { Stubs, distant, distantDirs } from "../leaders.js";
@@ -56,6 +44,12 @@ const REASON_NAMES = ["omitted_by_priority", "no_feasible_candidate", "budget_ex
 export function reasonName(r: Reason): string {
   return REASON_NAMES[r];
 }
+
+/**
+ * Statically feasible candidates an explanation looks at (the cheapest of the kept ones,
+ * or the first ones found by `Solve.feasibleUnfiltered`).
+ */
+export const EXPLAIN_CANDIDATES = 5;
 
 /** Everything the solver works on. */
 export class Solve {

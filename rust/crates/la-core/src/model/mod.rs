@@ -436,8 +436,6 @@ pub struct Item {
     pub raw: Value,
     /// Pole of inaccessibility of a polygon mark (computed on first use).
     pub pole: std::sync::OnceLock<P>,
-    /// Support points for adjacent and slider candidates (computed on first use).
-    pub supports: std::sync::OnceLock<Box<crate::candidates::SupportTable>>,
 }
 
 impl Item {
@@ -970,7 +968,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
             .unwrap_or(0.25);
         // SVG text is measured with the bundled fonts (simple shaping); its boxes span their
         // ascender and descender (the same for every bundled font), like label boxes
-        let book = crate::labels::bundled_fonts();
+        let book = crate::fonts::bundled_fonts();
         let measure = |t: &str, size: f64, fam: &str, w: u16| {
             book.font(book.resolve(fam, w, false)).width(t, size)
         };
@@ -2274,6 +2272,5 @@ fn build_item(
             .map(str::to_string),
         raw: it.clone(),
         pole: std::sync::OnceLock::new(),
-        supports: std::sync::OnceLock::new(),
     })
 }

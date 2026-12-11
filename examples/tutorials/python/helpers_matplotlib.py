@@ -10,7 +10,7 @@ matplotlib.use("Agg")
 # --8<-- [start:matplotlib]
 import matplotlib.pyplot as plt
 import label_anything as la
-from label_anything.matplotlib import label_points
+from label_anything_extras.matplotlib import label_points
 
 rows = list(csv.DictReader(open("points.csv")))          # 300 points: x, y, name
 x = [float(r["x"]) for r in rows]

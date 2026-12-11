@@ -185,8 +185,8 @@ impl Obstacles {
                 };
                 let (hw, hh) = (0.5 * v.w, 0.5 * v.h);
                 (0..8).any(|k| {
-                    let d = crate::candidates::dir_of(45.0 * k as f64);
-                    let c = crate::candidates::touch_center(&it.shape, it.len.offset, d, hw, hh);
+                    let d = crate::geom::dir_of(45.0 * k as f64);
+                    let c = crate::geom::shape::touch_center(&it.shape, it.len.offset, d, hw, hh);
                     let b = Rect::from_center(c, hw, hh);
                     let d_own = it.shape.dist_rect(&b);
                     self.point_nearer(it, &b, d_own, it.len.margin).is_none()
@@ -249,8 +249,8 @@ impl Obstacles {
                 };
                 let (hw, hh) = (0.5 * v.w, 0.5 * v.h);
                 (0..8).any(|k| {
-                    let d = crate::candidates::dir_of(45.0 * k as f64);
-                    let c = crate::candidates::touch_center(&it.shape, it.len.offset, d, hw, hh);
+                    let d = crate::geom::dir_of(45.0 * k as f64);
+                    let c = crate::geom::shape::touch_center(&it.shape, it.len.offset, d, hw, hh);
                     let b = Rect::from_center(c, hw, hh);
                     let d_own = it.shape.dist_rect(&b);
                     !self.lower_nearer(model, it, &b, d_own, it.len.margin)

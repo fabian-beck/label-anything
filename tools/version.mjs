@@ -38,12 +38,11 @@ const PLACES = [
   ["ts/packages/wasm-adapter/src/api.ts", String.raw`(VERSION = ")(${V})`, 1],
   ["ts/packages/wasm-adapter/test/init-browser.test.ts", String.raw`(VERSION\)\.toBe\(")(${V})`, 1],
   ["ts/packages/wasm-adapter/browser/smoke.pw.mjs", String.raw`(version\)\.toBe\(")(${V})`, 1],
-  // Python helpers (the wheel takes its version from the crate); each package needs the
-  // other at its own version
+  // Python helpers (the wheel takes its version from the crate); they need the engine at
+  // their own version
   ["bindings/python-extras/pyproject.toml", String.raw`(^version = ")(${V})`, 1],
   ["bindings/python-extras/src/label_anything_extras/__init__.py", String.raw`(^__version__ = ")(${V})`, 1],
   ["bindings/python-extras/pyproject.toml", String.raw`("label-anything==)(${V})`, 1],
-  ["rust/crates/la-py/pyproject.toml", String.raw`("label-anything-extras==)(${V})`, 4],
   // Java: the artifact, and the JAR's file name wherever a command names it
   ["bindings/java/pom.xml", String.raw`(<artifactId>label-anything</artifactId>\s*<version>)(${V})`, 1],
   ...[".github/workflows/ci.yml", "docs/getting-started/java.md", "examples/java/README.md",

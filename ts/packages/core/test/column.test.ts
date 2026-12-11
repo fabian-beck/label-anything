@@ -1,8 +1,8 @@
-// Port of the unit tests of rust/crates/la-core/src/solver/repair.rs.
+// Port of the unit tests of rust/crates/la-core/src/solver/column.rs.
 import { describe, expect, it } from "vitest";
-import { hungarian, stack } from "../src/solver/repair.js";
+import { hungarian, stack } from "../src/solver/column.js";
 
-describe("solver::repair", () => {
+describe("solver::column", () => {
   it("stacking_respects_gaps_and_bounds", () => {
     let y = stack([10, 11, 12], [5, 5], 0, 100);
     expect(Math.abs(y[1]! - y[0]! - 5) < 1e-9 && Math.abs(y[2]! - y[1]! - 5) < 1e-9).toBe(true);

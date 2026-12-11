@@ -71,6 +71,14 @@ pub fn sign_dir(d: P) -> (f64, f64) {
     )
 }
 
+/// Label center touching `S ⊕ o` in direction `d` (spec §6.1).
+#[inline]
+pub fn touch_center(shape: &Shape, o: f64, d: P, hw: f64, hh: f64) -> P {
+    let s = shape.support_inflated(d, o);
+    let (sx, sy) = sign_dir(d);
+    P::new(s.x + sx * hw, s.y + sy * hh)
+}
+
 impl Shape {
     /// Circle helper.
     pub fn circle(c: P, r: f64) -> Shape {

@@ -1,6 +1,6 @@
 //! Greedy placement with the degradation ladder (spec §10.1, ADR priority/key).
 
-use super::{Reason, Solve};
+use super::{Reason, Solve, EXPLAIN_CANDIDATES};
 use crate::candidates::Cand;
 use crate::leaders::{cand_leaders_conflict, Spacing};
 use crate::model::opts::{Omission, Step};
@@ -799,10 +799,6 @@ fn evict_lower(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
     }
     Some(c)
 }
-
-/// Statically feasible candidates an explanation looks at (the cheapest of the kept
-/// ones, or the first ones found by [`Solve::feasible_unfiltered`]).
-pub const EXPLAIN_CANDIDATES: usize = 5;
 
 /// Why item `i` could not be placed. Without a statically feasible candidate among its
 /// kept ones, the candidates that the placed labels blocked while they were generated

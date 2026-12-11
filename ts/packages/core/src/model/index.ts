@@ -30,7 +30,7 @@ import { clampf, len2d, maxf, minf, sinCosDeg } from "../math.js";
 import { Opts, lookup, sourceOpt } from "../options.js";
 import { Length } from "../units.js";
 import { Issue } from "../validate.js";
-import { bundledFonts } from "../labels.js";
+import { bundledFonts } from "../fonts.js";
 import {
   DegradeOpts,
   type InternalPolicy,
