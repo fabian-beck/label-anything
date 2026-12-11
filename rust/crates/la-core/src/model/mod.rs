@@ -352,8 +352,8 @@ impl Line {
         let da = (a - o).dot(n);
         let db = (b - o).dot(n);
         let (mut lo, mut hi) = (crate::math::minf(da, db), crate::math::maxf(da, db));
-        for k in ia + 1..=ib {
-            let d = (self.pts[k] - o).dot(n);
+        for &q in self.pts.iter().take(ib + 1).skip(ia + 1) {
+            let d = (q - o).dot(n);
             lo = crate::math::minf(lo, d);
             hi = crate::math::maxf(hi, d);
         }
