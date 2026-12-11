@@ -13,17 +13,16 @@ collide.
   (the topic's own points are grey like all others, so its extent cannot be read off). Its name
   stays in the zone or is left out (model ``internal`` only, no leader step in the ladder), and
   yields to the outlier topics (a lower tier).
-* The dots of clusters without a readable name and the interface's overlays are hard obstacles;
+* The dots of clusters without a readable name and the interface's two buttons are hard obstacles;
   the cloud is drawn and ignored.
-* The statement panel covers a part of the plot that the screenshot cannot show. ``BEHIND`` puts
-  made-up data there: more dots of the two clusters at the panel's edge, two clusters wholly
-  behind it, and the cloud. A name must not lie on the panel, so a cluster the panel cuts is
-  named beside its visible dots and a cluster behind it is not named at all.
+* In the screenshot a statement panel covers the lower right of the plot. The panel is left out
+  and its place filled with made-up topics (``MADE_UP``: clusters, grey names, and the cloud
+  continued), so that the plot has no hole.
 
 Every config also gets the view's own layout as a result next to the problem
 (``<config>.published.json``): each printed name in one line, its box centred on the printed text
-(a name the panel cuts: from its first letter), the names the view hides unplaced, for
-``python -m bench.eval``.
+(a name the panel cuts: from its first letter; a made-up name: on the centroid of its dots, as the
+view would print it), the names the view hides unplaced, for ``python -m bench.eval``.
 """
 from __future__ import annotations
 
@@ -50,19 +49,29 @@ SLACK = 1.5
 GREY = "#9a9a9a"
 WRAP = 10.0
 """An outlier topic's name wider than this, in em, takes two lines; any other name may."""
-BEHIND = {  # name: (hue, dots) -- made up, not in the screenshot: what the statement panel could be hiding
-    "Feather bedding": (51, [(941.0, 664.0), (950.5, 677.0), (946.0, 694.5), (959.0, 687.0)]),
-    "Short stay": (72, [(940.5, 565.0), (951.0, 575.5)]),
-    "Stained carpet floors": (18, [(1068.0, 588.0), (1079.5, 596.5), (1074.0, 611.0), (1090.0, 603.0), (1085.5, 619.5)]),
-    "Slow lift waits": (87, [(1196.0, 531.0), (1207.5, 538.0), (1215.0, 527.5), (1203.0, 549.5)]),
+PANEL = "statement panel"
+"""The overlay that is left out; ``MADE_UP`` fills its rectangle."""
+MADE_UP = {  # not in the screenshot: topics for the part of the plot that the statement panel covers there
+    "clusters": {  # name: (hue, dots)
+        "Weak wifi signal": (117, [(1012.0, 541.0), (1023.5, 546.5), (1017.0, 557.0)]),
+        "Slow lift waits": (87, [(1196.0, 531.0), (1207.5, 538.0), (1215.0, 527.5), (1203.0, 549.5)]),
+        "Stained carpet floors": (18, [(1068.0, 588.0), (1079.5, 596.5), (1074.0, 611.0), (1090.0, 603.0),
+                                       (1085.5, 619.5)]),
+        "Broken hair dryer": (0, [(1255.0, 622.0), (1266.5, 628.5), (1259.0, 639.5), (1272.0, 641.0)]),
+        "Noisy ice machine": (138, [(1141.0, 671.0), (1153.5, 676.5), (1147.0, 689.0), (1160.5, 684.0),
+                                    (1166.0, 695.0)]),
+    },
+    "context": {  # name: where it is printed (the centre)
+        "Slow room service": (1150.0, 581.5), "Parking garage fees": (1040.0, 652.5), "Late night noise": (1240.0, 707.5),
+    },
 }
 CONFIGS = {  # config: (with the grey topics, description)
-    "hotel-outliers": (False, "27 outlier topics of hotel reviews, each a cluster of 2 to 9 coloured dots named "
-                              "beside it, a long name in two lines; two clusters reach under the statement panel "
-                              "and two lie behind it (made up); five clusters without a name and the interface's "
-                              "panels are hard obstacles."),
-    "hotel-topics": (True, "The same clusters and the 22 grey topics around them: each grey name in the zone of "
-                           "its printed place or left out, below the outlier topics in priority."),
+    "hotel-outliers": (False, "30 outlier topics of hotel reviews, each a cluster of 2 to 9 coloured dots named "
+                              "beside it, a long name in two lines; five of them made up, where the view has a "
+                              "panel over the plot; five clusters without a name and the interface's two buttons "
+                              "are hard obstacles."),
+    "hotel-topics": (True, "The same clusters and the 25 grey topics around them (three made up): each grey name "
+                           "in the zone of its printed place or left out, below the outlier topics in priority."),
 }
 
 
@@ -81,31 +90,41 @@ def discs(pts, r: float) -> str:
                     for x, y in pts)
 
 
-def clusters(view: dict) -> list[dict]:
-    """The view's clusters with what the panel hides (``BEHIND``): more dots, and clusters of their own."""
-    out = [dict(c, dots=c["dots"] + [list(q) for q in BEHIND.get(c["name"], (0, []))[1]]) for c in view["clusters"]]
-    seen = {c["name"] for c in out}
-    return out + [{"name": n, "hue": hue, "dots": [list(q) for q in dots], "label": None, "printed": "covered"}
-                  for n, (hue, dots) in BEHIND.items() if n not in seen]
+def filled(view: dict) -> dict:
+    """The view without its statement panel, the made-up topics in the panel's place."""
+    def box(name, cx, cy):          # a name printed in one line, centred: about 0.52 em per letter
+        w = 0.52 * FONT["size"] * len(name)
+        return [round(cx - w / 2), round(cy - 6), round(cx + w / 2), round(cy + 6)]
+
+    out = dict(view, overlays=[o for o in view["overlays"] if o["name"] != PANEL])
+    out["clusters"] = view["clusters"] + [
+        {"name": n, "hue": hue, "dots": [list(q) for q in dots], "printed": "made up",
+         "label": box(n, sum(x for x, _ in dots) / len(dots), sum(y for _, y in dots) / len(dots))}
+        for n, (hue, dots) in MADE_UP["clusters"].items()]
+    out["context"] = view["context"] + [{"name": n, "label": box(n, cx, cy), "exact": False, "printed": "made up"}
+                                        for n, (cx, cy) in MADE_UP["context"].items()]
+    px0, py0, px1, py1 = next(o["rect"] for o in view["overlays"] if o["name"] == PANEL)
+    cloud = list(zip(view["cloud"][::2], view["cloud"][1::2]))
+    # the cloud goes on where the panel was: the strip left of the panel, mirrored at the panel's edge
+    cloud += [(2 * px0 - x, y) for x, y in cloud if 2 * px0 - px1 < x < px0 and py0 < y < py1]
+    out["cloud"] = [v for q in cloud for v in q]
+    return out
 
 
 def scene(view: dict) -> Scene:
     """What the view draws besides the items: the cloud, the dots of the clusters without a name, the overlays."""
     x0, y0, x1, y1 = view["plot"]
     sc = Scene(x1 - x0, y1 - y0)
-    px0, py0, px1, py1 = view["overlays"][0]["rect"]
-    cloud = list(zip(view["cloud"][::2], view["cloud"][1::2]))
-    # behind the panel the cloud goes on: the strip left of the panel, mirrored at the panel's edge
-    cloud += [(2 * px0 - x, y) for x, y in cloud if 2 * px0 - px1 < x < px0 and py0 < y < py1]
-    for x, y in cloud:
-        sc.circle(x - x0, y - y0, 0.8, "cloud", None, fill="#d0d0d0")
+    cloud = view["cloud"]
+    for i in range(0, len(cloud), 2):
+        sc.circle(cloud[i] - x0, cloud[i + 1] - y0, 0.8, "cloud", None, fill="#d0d0d0")
     for c in view["clusters"]:
         if c["name"] is None:
             for x, y in c["dots"]:
                 sc.circle(x - x0, y - y0, view["dot_radius"], "dot", "points", fill=colour(c["hue"], view["hue_steps"]))
     for o in view["overlays"]:
         ox0, oy0, ox1, oy1 = o["rect"]
-        sc.rect(ox0 - x0, oy0 - y0, ox1 - ox0, oy1 - oy0, "overlay", "panel", fill="#ececec", opacity=0.85)
+        sc.rect(ox0 - x0, oy0 - y0, ox1 - ox0, oy1 - oy0, "overlay", "panel", fill="#ececec")
     return sc
 
 
@@ -128,7 +147,7 @@ def problem(view: dict, sc: Scene, grey: bool) -> dict:
             items.append({"id": c["name"], "anchor": {"type": "area", "polygon": zone},
                           "label": {"type": "text", "text": c["name"]}, "tier": 0,
                           "placement": {"models": ["internal"]}, "attrs": {"color": GREY, "printed": c["printed"]}})
-    for c in clusters(view):
+    for c in view["clusters"]:
         if c["name"] is None or not c["dots"]:
             continue
         pts = [(x - x0, y - y0) for x, y in c["dots"]]
@@ -174,7 +193,7 @@ def published(problem_dict: dict, view: dict) -> dict:
 
 
 def main() -> None:
-    view = read_json(HERE / "view.json")
+    view = filled(read_json(HERE / "view.json"))
     sc = scene(view)
     png = png_bytes(sc.png())
     wr = Writer(SCENARIO, "Topic names in a point cloud", [],

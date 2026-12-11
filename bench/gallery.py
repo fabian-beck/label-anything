@@ -178,10 +178,9 @@ SECTIONS = (
             "Statements from hotel reviews in a 2-D embedding, after a screenshot of a topic view. The statements "
             "of {tier_total} selected topics are coloured dots; each cluster is one mark, and its name is placed "
             "beside it, a long name in two lines. Grey plates are the zones of {rest_total} further topics: a grey "
-            "name remains within 1.5 em of its topic's centroid or is omitted ({rest_placed} placed). The panel at "
-            "the lower right covers part of the plot (the data behind it is made up): a cluster at its edge is "
-            "named beside its visible dots, a cluster behind it is not named. Omitted: {omitted_ids}. The view "
-            "itself prints every name in one line on its centroid, over the dots it names.", wide=True),
+            "name remains within 1.5 em of its topic's centroid or is omitted ({rest_placed} placed; omitted: "
+            "{omitted_ids}). The topics at the lower right are made up: the screenshot has a panel there. The "
+            "view itself prints every name in one line on its centroid, over the dots it names.", wide=True),
     )),
     Section("priority", "Priority and omission", "",
             "Europe's 250 busiest airports compete for space at 9 px; all other airports are unlabeled points. "
