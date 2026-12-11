@@ -283,6 +283,15 @@ public final class Placement extends Spec {
     return with("line_rotation", degrees);
   }
 
+  /**
+   * What becomes of a line anchor whose label has no place along the line: {@code true} (the
+   * default) labels it beside a point halfway along the line or on a leader, {@code false}
+   * leaves it without a label ({@code placement.line_fallback}: {@code point} / {@code none}).
+   */
+  public Placement lineFallback(boolean point) {
+    return with("line_fallback", point ? "point" : "none");
+  }
+
   /** Drop candidates costing more than factor × the item's best + 1 (default 4). */
   public Placement pruneFactor(double factor) {
     return with("prune_factor", factor);

@@ -134,11 +134,14 @@ direction.
 ```
 
 * `width` is the width the street is drawn with. A name fits on a street at least as wide
-  as the label is high ("Main Street"); a narrower one has its name above or below it
+  as its font size ("Main Street"); a narrower one has its name above or below it
   ("Mill Lane"), 1 px clear of the stroke.
 * The name lies on a stretch that is straight enough for it: a label is a straight box,
   and text is not bent along a curve. A street that winds everywhere under its name gets
-  the name beside a dot halfway along it.
+  the name beside a dot halfway along it, or on a leader; with
+  `"placement": {"line_fallback": "none"}` (for all lines, or per item) it gets no name
+  instead, as on a printed map. The Leaflet and MapLibre helpers set that for their lines.
+  Shorter alternatives of a name (`label.alternatives`: "Main St.") fit more streets.
 * Pass a street whole, however far it runs beyond the view. In a window the name is
   placed on the longest piece inside the view and its overscan, so it stays readable
   while the street's ends are far away; with a [pinned](#a-pan-moves-no-label) pan it

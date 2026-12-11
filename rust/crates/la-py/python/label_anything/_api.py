@@ -274,6 +274,7 @@ def place(
     internal_circle_ratio: Optional[float] = None,
     area_rotation: Optional[float] = None,
     line_rotation: Optional[float] = None,
+    line_fallback: Optional[str] = None,
     max_foreign: Optional[float] = None,
     prune_factor: Optional[float] = None,
     boundary: Any = None,

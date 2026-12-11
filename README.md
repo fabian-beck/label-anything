@@ -62,7 +62,7 @@ steps through a real solve: candidates and their costs, the greedy pass, local s
   rectangles, polygons, paths or pins; labels touch the true shape, large shapes get
   internal labels, small ones external labels or leaders.
 * **Lines too.** The label of an edge or a street goes along its line, turned to its
-  direction, above or below it or on a line wide enough, clear of the line's corners.
+  direction, above or below it or on a line as wide as its type, clear of the line's corners.
 * **Deterministic, everywhere.** A Rust core (native, WASM, Python, C ABI, Java) and a
   pure TypeScript implementation pass the same conformance suite and give the same
   placements. Hundreds of labels take milliseconds, thousands a few hundred milliseconds.

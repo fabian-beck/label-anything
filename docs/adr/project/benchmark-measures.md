@@ -123,7 +123,10 @@ suite is affected.
 The line measures were first run on 2026-12-11, on two new problems. Of the 72 labeled
 edges of `07-node-link/lesmis-edges` the engine places 71, 69 of them along the edge (on
 average 0.11 of half the edge from its middle), without a conflict; of the 138 streets of
-`06-city-pois/monaco-streets-ink` it names 98, 53 along the street and the others beside a
-point of a street that winds under its name. The two built-in baselines label every line
+`06-city-pois/monaco-streets-ink` it named 98, 53 along the street and the others beside a
+point of a street that winds under its name or on a leader. Such names read as stray
+labels: the scenario now gives the streets abbreviated alternatives and
+`line_fallback: none`, and the engine names 68, all along their streets (14 abbreviated),
+while 110 instead of 99 of the 375 points of interest keep their labels. The two built-in baselines label every line
 as a point (none along). Evaluating the street map, 197 labels of which 53 are turned over
 a raster class, takes 3.4 s.

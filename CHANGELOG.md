@@ -42,7 +42,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   node-link diagram, a street or a river, and its label goes along it — above or below
   the line (`top` and `bottom` of `position_order`), or on a line wide enough for it
   (`placement.internal`) —, turned to the line's direction (`placement.line_rotation`,
-  90° by default; `0`: upright labels), at one of up to nine places from end to end. The
+  90° by default; `0`: upright labels), at one of up to nine places from end to end. A
+  text goes on a line as wide as its font size; on a steep line it reads upwards (the
+  `rotation` of a result may be as low as −100°); `placement.line_fallback: none` omits a
+  label that has no place along its line instead of putting it beside a point of it. The
   anchor type `line` was reserved and rejected before (`unsupported`); the Python
   (`la.Line`) and Java (`Item.line`) builders have it too.
 - The helpers label lines: `labelCytoscape` places the labels of edges along them

@@ -77,6 +77,7 @@ OPTION_PATHS: Dict[str, str] = {
     "internal_circle_ratio": "placement.internal_circle_ratio",
     "area_rotation": "placement.area_rotation",
     "line_rotation": "placement.line_rotation",
+    "line_fallback": "placement.line_fallback",
     "max_foreign": "placement.max_foreign",
     "prune_factor": "placement.prune_factor",
     "boundary": "placement.boundary",

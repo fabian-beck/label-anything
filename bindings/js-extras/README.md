@@ -70,7 +70,7 @@ labelLayer(L, cities, { latLng: (d) => [d.lat, d.lon], text: "name", id: (d) => 
 
 A line is labeled along it (a `line` anchor of the problem): the label is turned to the
 line's direction and stands above or below the line, or on a line at least as wide as the
-label is high. The helpers that know lines make them such anchors:
+label's font size. The helpers that know lines make them such anchors:
 
 | Helper | Lines | Options |
 |---|---|---|
@@ -88,7 +88,10 @@ labelLayer(L, streets, { line: (d) => d.latLngs, text: "name", id: (d) => d.id, 
 ```
 
 Pass a line whole, however far it runs beyond the view: on a map it is named on the
-longest piece in view. A labeled line is not an obstacle of other labels; list it under
+longest piece in view. On the maps a name lies along its line or is left out: the
+helpers set `line_fallback: "none"` on their line items, since a street's name beside a
+point of the street reads as a stray label. The graph helpers keep the fallback, a label
+beside the middle of an edge that bends too much. A labeled line is not an obstacle of other labels; list it under
 `obstacles` (`avoidEdges`, `avoidLayers`) where they should keep off it. `renderLabels`
 turns such a label about the center of its box (`placement.rotation`), and warm starts,
 pins and transitions treat it like any label: it follows the middle of its line.

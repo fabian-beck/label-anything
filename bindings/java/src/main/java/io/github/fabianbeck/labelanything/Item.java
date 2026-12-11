@@ -199,7 +199,7 @@ public final class Item extends Spec {
 
     /**
      * Stroke width of a line anchor in px (default 1): labels beside the line keep clear of the
-     * stroke, and a label goes on a line at least as wide as the label is high.
+     * stroke, and a text label goes on a line at least as wide as its font size.
      */
     public Builder width(double px) {
       requireAnchor("line", "width");

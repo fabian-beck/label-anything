@@ -82,7 +82,8 @@ is drawn, and the width of its stroke.
 ![A service graph whose edges are labeled along their lines](../assets/gallery/edge-labels.svg)
 
 * **Along the line.** The label stands above the middle of its edge, turned to the
-  edge's direction and reading from left to right (upwards on a vertical edge), at
+  edge's direction and reading from left to right (upwards on an edge steeper than 80°,
+  whichever way it leans), at
   `placement.offset` (1 px) from the stroke. The placement has a `rotation` about the
   center of its `box`, as the label of a [slanted area](shapes.md#area-anchors) has; with
   `"placement": {"line_rotation": 0}` every label stays upright beside its edge, and a
@@ -93,11 +94,12 @@ is drawn, and the width of its stroke.
   side below, `["top"]` allows only the one above.
 * **On the line.** `"placement": {"internal": "prefer"}` on the item centers the label on
   the edge, for a host that draws it on a background. By default (`auto`) only a line at
-  least as wide as its label is high carries it, such as a street on a map.
+  least as wide as the label's font size carries it, such as a street on a map.
 * **Corners.** A polyline may bend: an orthogonal or bundled edge is labeled on a stretch
   that is straight enough for the label (it leaves its chord by no more than the label's
   height), never across a corner. An edge without such a stretch gets its label beside
-  a small dot halfway along it (`anchor.dot`), like any point.
+  a small dot halfway along it (`anchor.dot`), like any point; with
+  `"placement": {"line_fallback": "none"}` it gets none.
 * **Edges are still obstacles.** A `line` anchor keeps no other label off its line. List
   the edges under `obstacles` as before, so that the node labels avoid them; an edge's
   own label stands clear of its line.

@@ -61,7 +61,7 @@ export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpti
   line?: (d: D, i: number) => readonly LatLngLike[] | null | undefined;
   /**
    * The width a line is drawn with, in px (default 1): a label goes on a line at least as
-   * wide as the label is high, and beside a thinner one.
+   * wide as the label's font size, and beside a thinner one.
    */
   strokeWidth?: number | ((d: D, i: number) => number | undefined);
   /** Mark at the anchor that labels must not cover (default: circle r = 4). */

@@ -135,6 +135,8 @@ export class Overlay<D> {
               ? { type: "point", x: it.x, y: it.y, mark: it.mark }
               : { type: "point", x: it.x, y: it.y },
           label: it.label,
+          // a street's name lies along the street or is left out: not beside a point of it
+          ...(it.line ? { placement: { line_fallback: "none" as const } } : {}),
           ...it.extras,
         })),
         ...(obstacles ? { obstacles } : {}),

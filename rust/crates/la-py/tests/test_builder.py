@@ -299,12 +299,12 @@ def test_anchor_forms() -> None:
     assert [it["anchor"]["type"] for it in items] == ["point", "area"]
     # a line: the class, or a dict with points
     items = (
-        la.Problem(line_rotation=45)
+        la.Problem(line_rotation=45, line_fallback="none")
         .item(la.Line([(0, 0), (40, 30)], width=6, dot=la.Mark.circle(1)), "edge")
         .item({"points": [(0, 0), (9, 0)]}, "street")
         .build()
     )
-    assert items["placement"] == {"line_rotation": 45}
+    assert items["placement"] == {"line_rotation": 45, "line_fallback": "none"}
     assert items["items"][0]["anchor"] == {
         "type": "line",
         "points": [[0.0, 0.0], [40.0, 30.0]],
