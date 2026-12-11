@@ -40,6 +40,11 @@ stays valid as you pan and zoom, and solves again after layouts, node drags and 
 changes. Unlabeled nodes are hard obstacles (`nodes`), edges soft ones (`edges`); leaders,
 if enabled, go into an SVG overlay.
 
+An edge with a label (its `label` style, or `edgeText`) is a line item: the helper sets
+the edge's `text-margin-x/y` and `text-rotation`, so that Cytoscape draws the label beside
+the edge, turned to its direction and clear of the nodes and the other labels
+(`edgeLabels: false` leaves the edge labels as styled).
+
 ```js
 --8<-- "examples/tutorials/js/browser/cytoscape.mjs:cytoscape"
 ```
@@ -59,6 +64,58 @@ their nodes; after one, they move and fade calmly
 ```js
 --8<-- "examples/tutorials/js/browser/sigma.mjs:sigma"
 ```
+
+With `edgeLabels` (default: sigma's `renderEdgeLabels` setting) the helper also replaces
+sigma's edge label renderer: an edge's label lies along the edge between the outlines of
+its two nodes and follows it between solves. In the result these labels have the ids
+`edge:<key>`.
+
+## Edge labels
+
+An edge with a label is an item too, with a `line` anchor: the points of the edge as it
+is drawn, and the width of its stroke.
+
+```json
+--8<-- "examples/tutorials/problems/edge-labels.json:16:17"
+```
+
+![A service graph whose edges are labeled along their lines](../assets/gallery/edge-labels.svg)
+
+* **Along the line.** The label stands above the middle of its edge, turned to the
+  edge's direction and reading from left to right (upwards on an edge steeper than 80°,
+  whichever way it leans), at
+  `placement.offset` (1 px) from the stroke. The placement has a `rotation` about the
+  center of its `box`, as the label of a [slanted area](shapes.md#area-anchors) has; with
+  `"placement": {"line_rotation": 0}` every label stays upright beside its edge, and a
+  smaller angle than the default 90° keeps the labels of steep edges upright.
+* **Out of the way.** When a node, another label or a hard obstacle is in the way, the
+  label moves along the edge (up to nine places from end to end) or to its other side.
+  `position_order` chooses the sides and their order: `["bottom", "top"]` prefers the
+  side below, `["top"]` allows only the one above.
+* **On the line.** `"placement": {"internal": "prefer"}` on the item centers the label on
+  the edge, for a host that draws it on a background. By default (`auto`) only a line at
+  least as wide as the label's font size carries it, such as a street on a map.
+* **Corners.** A polyline may bend: an orthogonal or bundled edge is labeled on a stretch
+  that is straight enough for the label (it leaves its chord by no more than the label's
+  height), never across a corner. An edge without such a stretch gets its label beside
+  a small dot halfway along it (`anchor.dot`), like any point; with
+  `"placement": {"line_fallback": "none"}` it gets none.
+* **Edges are still obstacles.** A `line` anchor keeps no other label off its line. List
+  the edges under `obstacles` as before, so that the node labels avoid them; an edge's
+  own label stands clear of its line.
+
+In Python the anchor is `la.Line(points, width=1.5)`, in Java `Item.line(id, points)`.
+
+With d3, `labelSelection` makes line anchors of the elements that draw a line when you
+pass `along: true`; the links stay part of the background, so the other labels avoid them
+as the preset says:
+
+```js
+--8<-- "examples/tutorials/js/browser/links.mjs:links"
+```
+
+The [Cytoscape](#cytoscapejs) and [sigma](#sigmajs) helpers label edges this way by
+themselves.
 
 ## Edges as obstacles
 

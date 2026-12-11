@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import L from "leaflet";
-import type { LabelResult } from "@label-anything/core";
+import { place as corePlace, type LabelProblem, type LabelResult } from "@label-anything/core";
 import { describe, expect, it, vi } from "vitest";
 import { labelLayer } from "../src/leaflet.js";
 import { labelMapLibre, type MapLibreLike } from "../src/maplibre.js";
@@ -343,5 +343,85 @@ describe("MapLibre labels", () => {
     labelMapLibre(map, data, { ...common, overscan: false }).remove();
     expect(engine.last.problem.canvas).toEqual({ width: 400, height: 300 });
     expect(engine.last.problem.items.map((i) => i.id)).toEqual(["ba", "n", "er"]);
+  });
+});
+
+describe("lines on maps", () => {
+  const streets = [
+    { id: "main", name: "Main Street", pts: [[49.7, 10.2], [49.6, 11.0], [49.55, 11.8]] as [number, number][], w: 18 },
+    { id: "lane", name: "Mill Lane", pts: [[49.9, 10.9], [49.75, 11.1]] as [number, number][], w: 3 },
+    { id: "away", name: "Elsewhere", pts: [[20, 10], [21, 11]] as [number, number][], w: 3 },
+    { id: "dot", name: "No length", pts: [[49.6, 11], [49.6, 11]] as [number, number][], w: 3 },
+  ];
+
+  it("Leaflet: a datum with a line is labeled along it, and its label follows the line", () => {
+    const map = leafletMap();
+    let problem: LabelProblem | undefined;
+    const engine = { place: (p: never, o: never) => ((problem = structuredClone(p)), corePlace(p, o)) };
+    const layer = labelLayer(L, streets, {
+      engine,
+      line: (d) => d.pts,
+      text: (d) => d.name,
+      id: (d) => d.id,
+      strokeWidth: (d) => d.w,
+      measure: false,
+    }).addTo(map);
+    // the street far away and the one without a length are left out
+    expect(problem!.items.map((i) => i.id)).toEqual(["main", "lane"]);
+    const anchor = problem!.items[0]!.anchor as { type: string; points: [number, number][]; width: number };
+    expect(anchor.type).toBe("line");
+    expect(anchor.width).toBe(18);
+    const first = map.latLngToContainerPoint([49.7, 10.2]);
+    expect(anchor.points[0]![0]).toBeCloseTo(first.x, 6);
+    expect(anchor.points.length).toBe(3);
+    const [main, lane] = layer.result!.placements;
+    // the wide street carries its name, the lane has it beside it; both are turned
+    expect([main!.model, main!.anchor_side]).toEqual(["internal", "internal"]);
+    expect([lane!.model, lane!.anchor_side]).toEqual(["internal", "top"]);
+    expect(lane!.rotation).toBeGreaterThan(10);
+    const g = map.getPane("labelAnything")!.querySelector('g[data-id="lane"]')!;
+    expect(g.getAttribute("transform")).toMatch(/^rotate\(/);
+    // after a pan the labels are pinned, each moved with the middle of its line
+    map.panBy([30, 10], { animate: false });
+    const warm = problem!.warm_start!;
+    expect(warm.pin).toBe(true);
+    expect(warm.placements.map((p) => p.id)).toEqual(["main", "lane"]);
+    expect(warm.placements[1]!.rotation).toBeCloseTo(lane!.rotation!, 9);
+    const again = layer.result!.placements[1]!;
+    expect(again.box!.x).toBeCloseTo(lane!.box!.x - 30, 6);
+    expect(again.rotation).toBeCloseTo(lane!.rotation!, 9);
+    layer.remove();
+  });
+
+  it("MapLibre: lines and points share a layer", () => {
+    const map = fakeMap();
+    let problem: LabelProblem | undefined;
+    const engine = { place: (p: never, o: never) => ((problem = structuredClone(p)), corePlace(p, o)) };
+    type Row = { id: string; name: string; lng?: number; lat?: number; pts?: [number, number][] };
+    // (the fake map shows 100 px per degree: the lane is 104 px long, clear of the towns)
+    const lines = [streets[0]!, { ...streets[1]!, pts: [[49.3, 9.6], [49.0, 10.6]] as [number, number][] }, streets[2]!, streets[3]!];
+    const rows: Row[] = [...towns.slice(0, 3), ...lines.map((s) => ({ id: s.id, name: s.name, pts: s.pts.map(([lat, lng]) => [lng, lat] as [number, number]) }))];
+    const labels = labelMapLibre(map, rows, {
+      engine,
+      lngLat: (d) => (d.pts ? null : [d.lng!, d.lat!]),
+      line: (d) => d.pts,
+      text: "name",
+      id: (d) => d.id,
+      strokeWidth: 4,
+      measure: false,
+    });
+    expect(problem!.items.map((i) => [i.id, i.anchor.type])).toEqual([["ba", "point"], ["n", "point"], ["er", "point"], ["main", "line"], ["lane", "line"]]);
+    expect((problem!.items[3]!.anchor as { width?: number }).width).toBe(4);
+    const lane = labels.result!.placements.find((p) => p.id === "lane")!;
+    expect(lane.placed).toBe(true);
+    expect(lane.model).toBe("internal");
+    // while the map moves, the label follows the middle of its line
+    const svg = map.getCanvasContainer().querySelector("svg")!;
+    const text = () => svg.querySelector('text[data-id="lane"]')!;
+    const x0 = Number(text().getAttribute("x"));
+    map.state.dx = 15;
+    map.fire("move");
+    expect(Number(text().getAttribute("x"))).toBeCloseTo(x0 + 15, 6);
+    labels.remove();
   });
 });

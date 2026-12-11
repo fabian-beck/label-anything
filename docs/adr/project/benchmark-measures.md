@@ -30,6 +30,12 @@ by the picture a reader sees, not by its own settings:
   the items.
 - **Measured as the engine does**: text boxes fit the ink, and the benchmark's line
   breaking is tested against the engines' conformance cases.
+- **Turned labels and lines**: a label with a `rotation` is tested as the box it is drawn
+  as, for every conflict, coverage and distance. The labels of line anchors have measures
+  of their own (`lines`): the share along its line, the distance from the line's middle,
+  the angle between label and line, and two conflicts counted with the hard violations (a
+  label far from the line it is said to lie along, a label beside its line that lies on
+  it). An omitted line item is untestable in the removal test, not an inversion.
 
 ## Consequences
 The Benchmark page and, clutter aside, the release gate include these measures, and the

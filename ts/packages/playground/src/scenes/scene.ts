@@ -111,6 +111,8 @@ export interface Scene {
   zoom?(x: number, y: number, factor: number): boolean;
   /** Cursor over empty space (CSS class of the canvas). */
   readonly cursor?: "grab" | "crosshair" | "default";
+  /** The text colour of an item's label (default: black), e.g. that of its line. */
+  labelColor?(id: string): string | undefined;
   /** A color legend shown over the drawing (an obstacle like the other controls). */
   legend?(): { label: string; color: string }[];
   /** Extra buttons for the bottom-right corner of the drawing (zoom). */

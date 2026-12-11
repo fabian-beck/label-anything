@@ -9,7 +9,7 @@ import { boundaryCandidates } from "../boundary.js";
 import { Cand, KEEP_BOX, Kind, type KeepFn, isRectShape } from "../candidates.js";
 import { Evaluator } from "../cost.js";
 import { type Env, envCancelled, envNow } from "../env.js";
-import { adjacent, area, areaRank, internal, internalRank, warm, warmNudges } from "../generate.js";
+import { adjacent, area, areaRank, internal, internalRank, line, warm, warmNudges } from "../generate.js";
 import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
 import { Stubs, distant, distantDirs } from "../leaders.js";
@@ -52,6 +52,14 @@ export function reasonName(r: Reason): string {
 export const EXPLAIN_CANDIDATES = 5;
 
 /** Everything the solver works on. */
+/**
+ * The models whose candidates an item gets: a line whose label lies along it or nowhere
+ * (`placement.line_fallback: none`) takes no label on a leader either.
+ */
+function lineModels(item: Item, models: Models): Models {
+  return item.lineOnly() ? ((models & ~(Models.DISTANT | Models.BOUNDARY)) as Models) : models;
+}
+
 export class Solve {
   cands: Cand[] = [];
   /** Candidate ids per item (all generated levels). */
@@ -226,10 +234,11 @@ export class Solve {
     const out: Cand[] = [];
     for (let vi = 0; vi < variants.length; vi++) {
       const v = variants[vi]!;
-      const m = v.level === 0 ? level0 : models;
-      if (m === 0) continue;
+      const m0 = v.level === 0 ? level0 : models;
+      if (m0 === 0) continue;
+      const m = lineModels(item, m0);
       const fresh: Cand[] = [];
-      if (item.area !== null) {
+      if (item.extended()) {
         this.areaCandidates(item, vi, v, m, fresh, adjKeep);
       } else {
         adjacent(item, vi, v, sliderPerGap, m, this.stubs, fresh, adjKeep);
@@ -259,9 +268,17 @@ export class Solve {
    */
   private areaCandidates(item: Item, vi: number, v: Variant, models: Models, fresh: Cand[], adjKeep: KeepFn | null): void {
     const inside: Cand[] = [];
-    const rank = areaRank(item);
-    if (rank !== null) area(item, vi, v, rank, this.model.areaView(), inside);
-    if (inside.length === 0) {
+    if (item.line !== null) {
+      // line anchors: places along the line; beside the dot halfway along it only when
+      // the label has none (spec §6.5a)
+      line(item, vi, v, this.model.areaView(), inside);
+    } else {
+      const rank = areaRank(item);
+      if (rank !== null) area(item, vi, v, rank, this.model.areaView(), inside);
+    }
+    if (inside.length === 0 && item.lineOnly()) {
+      // no place along the line: no label
+    } else if (inside.length === 0) {
       adjacent(item, vi, v, this.model.placement.sliderPerGap, models, this.stubs, fresh, adjKeep);
     } else if (Models.has(models, Models.ADJACENT) || Models.has(models, Models.SLIDER) || Models.has(models, Models.INTERNAL)) {
       for (const c of inside) fresh.push(c);
@@ -297,17 +314,18 @@ export class Solve {
     const vis: number[] = [];
     for (let vi = 0; vi < variants.length; vi++) if (variants[vi]!.level === 0) vis.push(vi);
     const fresh: Cand[] = [];
+    const gm = lineModels(item, models);
     for (const vi of vis) {
       const v = variants[vi]!;
-      if (item.area !== null) {
-        this.areaCandidates(item, vi, v, models, fresh, adjKeep);
+      if (item.extended()) {
+        this.areaCandidates(item, vi, v, gm, fresh, adjKeep);
       } else {
-        adjacent(item, vi, v, sliderPerGap, models, this.stubs, fresh, adjKeep);
-        const rank = internalRank(item, v, models, circleRatio);
+        adjacent(item, vi, v, sliderPerGap, gm, this.stubs, fresh, adjKeep);
+        const rank = internalRank(item, v, gm, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
     }
-    if (Models.has(models, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
+    if (Models.has(gm, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
     const out: Cand[] = [];
     for (const c of fresh) {
       c.level = 0;
@@ -400,18 +418,19 @@ export class Solve {
     const fresh: Cand[] = [];
     const sliderPerGap = model.placement.sliderPerGap;
     const circleRatio = model.placement.internalCircleRatio;
+    const gm = lineModels(item, models);
     for (const vi of vis) {
       const v = variants[vi]!;
-      if (item.area !== null) {
-        this.areaCandidates(item, vi, v, models, fresh, adjKeep);
+      if (item.extended()) {
+        this.areaCandidates(item, vi, v, gm, fresh, adjKeep);
       } else {
-        adjacent(item, vi, v, sliderPerGap, models, this.stubs, fresh, adjKeep);
-        const rank = internalRank(item, v, models, circleRatio);
+        adjacent(item, vi, v, sliderPerGap, gm, this.stubs, fresh, adjKeep);
+        const rank = internalRank(item, v, gm, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
-      if (Models.has(models, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
+      if (Models.has(gm, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
     }
-    if (Models.has(models, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
+    if (Models.has(gm, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
     this.staticDropped[i] += dropped;
     for (const c of fresh) {
       c.level = level;

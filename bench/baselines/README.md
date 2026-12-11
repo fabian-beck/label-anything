@@ -318,6 +318,7 @@ more than 5,000 labels are "n/a": in dense problems the method takes about 25 ms
 | SVG backgrounds | ≈ truth geometry | ≈ truth geometry | ≈ truth geometry | ≈ truth geometry |
 | soft costs (weights) | ≈ hard or left out | ≈ hard or left out | ≈ hard or left out | ≈ hard or left out |
 | area anchors, internal / boundary labels | ≈ pole as a point; n/a | same | same | same |
+| line anchors (labels along a line) | ≈ the point halfway along the line, upright label | same | same | same |
 | composite / icon labels | ≈ box size via measurement | same | same | ≈ padded text |
 | leader styles, angles, ports | straight connectors | straight arrows | n/a (no leaders) | straight segments |
 | warm start (sequences) | n/a: each frame from scratch | same | same | same |

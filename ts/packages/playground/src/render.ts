@@ -68,7 +68,10 @@ export function turned(ctx: CanvasRenderingContext2D, box: Box, rotation: number
   ctx.restore();
 }
 
-/** Draws placed labels with their leaders; `opacity` per id for labels fading in or out. */
+/**
+ * Draws placed labels with their leaders; `opacity` per id for labels fading in or out,
+ * `color` the text colour per id (default: black).
+ */
 export function drawLabels(
   ctx: CanvasRenderingContext2D,
   result: LabelResult,
@@ -76,6 +79,7 @@ export function drawLabels(
   opacity?: ReadonlyMap<string, number>,
   leaderOpacity?: ReadonlyMap<string, number>,
   dim?: (id: string) => number,
+  color?: (id: string) => string | undefined,
 ): void {
   ctx.save();
   ctx.lineWidth = 1;
@@ -119,7 +123,7 @@ export function drawLabels(
             ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
             ctx.strokeText(line, x, y);
           }
-          ctx.fillStyle = "#000000";
+          ctx.fillStyle = color?.(p.id) ?? "#000000";
           ctx.fillText(line, x, y);
         });
       }

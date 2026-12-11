@@ -285,6 +285,24 @@ public final class Placement extends Spec {
     return with("area_rotation", degrees);
   }
 
+  /**
+   * The label of a line anchor is turned along the line where the line is at most this many
+   * degrees from the horizontal, and upright elsewhere (0–90, default 90; 0: always upright).
+   * See {@link LabelPlacement#rotation()}.
+   */
+  public Placement lineRotation(double degrees) {
+    return with("line_rotation", degrees);
+  }
+
+  /**
+   * What becomes of a line anchor whose label has no place along the line: {@code true} (the
+   * default) labels it beside a point halfway along the line or on a leader, {@code false}
+   * leaves it without a label ({@code placement.line_fallback}: {@code point} / {@code none}).
+   */
+  public Placement lineFallback(boolean point) {
+    return with("line_fallback", point ? "point" : "none");
+  }
+
   /** Drop candidates costing more than factor × the item's best + 1 (default 4). */
   public Placement pruneFactor(double factor) {
     return with("prune_factor", factor);

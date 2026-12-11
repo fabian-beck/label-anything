@@ -35,7 +35,7 @@ from __future__ import annotations
 import math
 
 from ..common import spec
-from ..common.geom import Box, GridIndex, box_box_dist
+from ..common.geom import Box, GridIndex
 
 # margins of the clarity measure, em of the label's font: below 0 another point is nearer
 CLEAR_EM = {"misattributed": 0.0, "unclear": 0.2, "weak": 0.5}
@@ -110,7 +110,8 @@ def clarity(prob, placed: list, points: list[tuple], point_index: GridIndex, max
     below each threshold of ``CLEAR_EM`` (``m < min(τ·em, distance between the two points)``),
     split by the kind of the nearer point (an item's mark or a background circle). Points the
     label hides entirely do not compete (``points_covered`` counts them). Rates are of all
-    placed labels; internal labels are not measured. Leadered labels with another point
+    placed labels; internal labels are not measured (nor the labels along their lines, which are
+    internal ones: ``metrics["lines"]``). Leadered labels with another point
     nearer than the ``unclear`` margin count as ``leadered_unclear``. ``collect["ambiguous"]``
     receives the misattributed, unclear and leadered unclear labels with the point each may be
     taken for (of the worst level, the one with the smallest margin)."""
@@ -134,7 +135,7 @@ def clarity(prob, placed: list, points: list[tuple], point_index: GridIndex, max
             for k in point_index.query(p.box.grow(tau)):
                 shape, owner = points[k]
                 if (_others(prob, it, owner) and math.dist(shape.ref, it.ref) >= COINCIDENT_PX
-                        and not p.box.contains_box(shape.bbox()) and shape.sdist_box(p.box) < tau - EPS_PX):
+                        and not p.hides(shape.bbox()) and p.sdist(shape) < tau - EPS_PX):
                     leadered_unclear += 1
                     if len(leadered_examples) < max_list:
                         leadered_examples.append(p.id)
@@ -143,19 +144,19 @@ def clarity(prob, placed: list, points: list[tuple], point_index: GridIndex, max
                     break
             continue
         plain += 1
-        d_own = it.own_shape.sdist_box(p.box)
+        d_own = p.sdist(it.own_shape)
         reach = REACH_EM * em
         best = reach
         flags: dict[str, set[str]] = {}
         worst = None  # ((level, margin), shape): the point the label is most likely taken for
         for k in point_index.query(p.box.grow(max(d_own, 0.0) + reach)):
             shape, owner = points[k]
-            if not _others(prob, it, owner) or p.box.contains_box(shape.bbox()):
+            if not _others(prob, it, owner) or p.hides(shape.bbox()):
                 continue  # its own, its group's, or hidden under the label
             sep = math.dist(shape.ref, it.ref)
             if sep < COINCIDENT_PX:
                 continue
-            m = shape.sdist_box(p.box) - d_own
+            m = p.sdist(shape) - d_own
             best = min(best, m)
             hit = [name for name, tau in CLEAR_EM.items() if m < min(tau * em, sep) - EPS_PX]
             for name in hit:
@@ -203,9 +204,9 @@ def points_covered(prob, placed: list, points: list[tuple], box_index: GridIndex
             p = placed[j]
             if not _others(prob, p.item, owner):
                 continue
-            if shape.intersects_box(p.box.shrink(tol)):
+            if p.hits(shape, tol):
                 hit = True
-                inside = inside or p.box.contains_box(bb)
+                inside = inside or p.hides(bb)
                 labels.add(j)
                 if len(examples) < max_list:
                     examples.append([p.id, prob.items[owner].id if owner is not None else None])
@@ -252,14 +253,14 @@ def label_spacing(placed: list, box_index: GridIndex, collect: dict | None = Non
                 continue
             q = placed[j]
             e = max(em, q.item.label.em)
-            d = box_box_dist(p.box, q.box)
+            d = p.gap(q)
             best = min(best, d / e)
             close = close or d < CLOSE_EM["close"] * e - EPS_PX
             if j > k:
                 for name, tau in CLOSE_EM.items():
                     if d < tau * e - EPS_PX:
                         pairs[name] += 1
-                if collect is not None and d < CLOSE_EM["close"] * e - EPS_PX and p.box.intersection_area(q.box) <= 0:
+                if collect is not None and d < CLOSE_EM["close"] * e - EPS_PX and d > 0:
                     collect["close"].append(_gap_segment(p.box, q.box))  # (overlaps are drawn as such)
         nearest.append(best)
         close_labels += close

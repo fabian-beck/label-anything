@@ -9,6 +9,9 @@ the preset's octilinear ``angles`` style.
 Configs:
 * ``lesmis-circles`` (quick)  Les Misérables co-occurrence (77 nodes, 254 edges), circular nodes,
                               radius 3 + 1.5·sqrt(degree), every character labeled,
+* ``lesmis-edges``            same layout and nodes; the 72 pairs of characters that meet in four chapters or
+                              more are labeled along their edges with that number (line anchors, spec §6.5a:
+                              the edge from node outline to node outline, 8 px type),
 * ``lesmis-shapes``           same layout, UML/ER-like nodes: rounded rects (corner radius 4) sized to
                               hold the name for degree ≥ 8, ellipses for the others,
 * ``lesmis-force``            the layout of scenario 11's force sequences at rest (d3-force style, 300
@@ -197,6 +200,20 @@ def edge_layer(G, pos, width=0.8) -> dict:
     return {"class": "lines", "polylines": lines, "width": width}
 
 
+EDGE_LABEL_MIN = 4
+"""``lesmis-edges`` labels the pairs of characters that share at least this many chapters."""
+
+
+def edge_segment(pa, pb, ra: float, rb: float) -> list | None:
+    """The edge as it is drawn between two circular nodes: from outline to outline (None when the
+    nodes touch)."""
+    d = math.dist(pa, pb)
+    if d <= ra + rb + 1e-9:
+        return None
+    ux, uy = (pb[0] - pa[0]) / d, (pb[1] - pa[1]) / d
+    return [[round(pa[0] + ux * ra, 3), round(pa[1] + uy * ra, 3)], [round(pb[0] - ux * rb, 3), round(pb[1] - uy * rb, 3)]]
+
+
 def main() -> None:
     wr = Writer(SCENARIO, "Node-link diagrams", SOURCES,
                 notes="Deterministic networkx ForceAtlas2 layouts (strong gravity, seed 7), "
@@ -217,6 +234,24 @@ def main() -> None:
     p["priority"] = {"terms": [{"attr": "degree"}], "font_classes": FONT_CLASSES_SPARSE}
     wr.config("lesmis-circles", p, quick=True,
               description="Les Misérables, 77 circular nodes (radius by degree), all labeled, octilinear leaders.")
+    # the same diagram with labeled edges: the number of chapters two characters share, along the edge
+    items = [dict(it, attrs={**it["attrs"], "importance": it["attrs"]["degree"]}) for it in items]
+    for a, b in sorted(G.edges()):
+        v = G.edges[a, b]["weight"]
+        line = edge_segment(pos[a], pos[b], 3 + 1.5 * math.sqrt(G.degree(a)), 3 + 1.5 * math.sqrt(G.degree(b)))
+        if v < EDGE_LABEL_MIN or line is None:
+            continue
+        items.append({"id": f"{G.nodes[a]['name']}–{G.nodes[b]['name']}",
+                      "anchor": {"type": "line", "points": line, "width": 0.8},
+                      "label": {"type": "text", "text": str(v), "font": {"size": 8.0}},
+                      "attrs": {"chapters": v, "importance": round(v / 10, 3)}})
+    p = base_problem(1000.0, 760.0, "graph", font_size=10.0)
+    p["items"] = items
+    p["obstacles"] = {"vector": [edge_layer(G, pos)]}
+    p["priority"] = {"terms": [{"attr": "importance", "normalize": "none"}]}
+    wr.config("lesmis-edges", p, quick=True,
+              description="Les Misérables with labeled edges: the 72 pairs that share four chapters or more, the "
+                          "number along the edge (line anchors).")
     f = text.font(400)
     items = []
     for n in sorted(G.nodes()):

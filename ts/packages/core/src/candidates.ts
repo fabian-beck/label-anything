@@ -131,7 +131,10 @@ export function leaderHitsLabel(l: Leader, r: Rect, gap: number): boolean {
  */
 export const WARM_MARGIN = 0.5;
 
-/** A turned label (spec §6.5): the label of an area anchor along the polygon's main axis. */
+/**
+ * A turned label: the label of an area anchor along the polygon's main axis (spec §6.5) or
+ * of a line anchor along the line (spec §6.5a).
+ */
 export interface Turn {
   /** Degrees, clockwise on screen. */
   angle: number;

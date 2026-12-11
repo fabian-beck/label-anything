@@ -132,8 +132,8 @@ the definitions of spec §4.6. Item marks are defined by the problem's anchors (
 | 03 | Gapminder bubbles | `y2005-vector`, `y2005-svg`, `y1955-all-vector` | vega-datasets gapminder.json | no |
 | 04 | embedding map | `k40-ink`, `k40-saliency`, `k120-areas` | 50,000 WordNet 3.0 noun glosses, t-SNE computed here | no (computed embedding) |
 | 05 | airports on an SVG world map | `world-iata-300-none`, `world-iata-1000-vector`, `world-iata-1000-lower-vector`, `world-iata-3000-svg`, `europe-names-400-svg`, `europe-hubs-svg`, `world-hubs-100-svg` | OpenFlights airports/routes, Natural Earth countries | no |
-| 06 | city POIs on raster tiles | `monaco-ink`, `monaco-saliency`, `monaco-pins-ink` | OpenStreetMap extract of Monaco, map rendered here | no (rendered tiles) |
-| 07 | node-link | `lesmis-circles`, `lesmis-shapes`, `lesmis-force`, `flare-imports`, `cora-circles` | Les Misérables and Flare's imports (vega-datasets), Cora citation network | no |
+| 06 | city POIs and street names on raster tiles | `monaco-ink`, `monaco-saliency`, `monaco-pins-ink`, `monaco-streets-ink` (138 streets as line anchors) | OpenStreetMap extract of Monaco, map rendered here | no (rendered tiles) |
+| 07 | node-link | `lesmis-circles`, `lesmis-edges` (72 labeled edges as line anchors), `lesmis-shapes`, `lesmis-force`, `flare-imports`, `cora-circles` | Les Misérables and Flare's imports (vega-datasets), Cora citation network | no |
 | 08 | technical / anatomical illustration | `astronaut-boundary`, `retina-boundary`, `rocket-distant` | scikit-image sample photos + hand-made CC0 polygons | no |
 | 09 | line chart end labels | `unemployment-14-vector`, `stocks-5-svg`, `life-62-boundary` | vega-datasets unemployment, stocks, gapminder | no |
 | 10 | stress / scale | `n00200` … `n20000` (7 sizes) | scenario 05 at 10× density (jittered copies) | **yes** |
@@ -141,8 +141,8 @@ the definitions of spec §4.6. Item marks are defined by the problem's anchors (
 | 12 | priority showcase | `metrics-attr-strict` (quick) + 17 more `<dataset>-<type>-<mode>` (types attr, outlier, coverage; modes strict, prefix, weighted), `europe-attr-strict`, `europe-attr-prefix` | scenarios 01 and 05 | no |
 | 13 | outlier labeling after Mumtaz et al. (2019) | `fig1-cbo-rfc` (quick), `fig3-cbo-wmc`, `fig4-cbo-wmc-more`, `fig8-income-disorders` | the paper's Figures 1, 3, 4 and 8, digitized (committed: `figures.json`); with the published layouts | no (digitized) |
 
-228 problems in the full suite (incl. 162 sequence frames), all valid against the schema,
-each ≤ 3.5 MB; the quick suite (12 configs + the three quick sequences, 132 frames) is ≈ 7.6 MB.
+230 problems in the full suite (incl. 162 sequence frames), all valid against the schema,
+each ≤ 3.5 MB; the quick suite (13 configs + the three quick sequences, 132 frames) is ≈ 7.7 MB.
 Every scenario directory documents what and why, the configs and the rendering recipe
 (`README.md`) and the data licenses (`LICENSE.md`).
 
@@ -199,6 +199,12 @@ BSD-2-Clause, MIT, MIT-CMU or Apache-2.0 OR BSD-2-Clause.
 `bench/eval/` (`evaluate(problem, result, truth)`, CLI `python -m bench.eval`). All
 geometry is canvas px; tolerance **t = 0.5 px**: a box violates something only if the box
 shrunk by t on every side still intersects it (label–label: overlap > t in both axes).
+A **turned label** (`rotation`: the name of an area or of a line along it, spec §6.5, §6.5a)
+is the box it is drawn as: every test turns what it tests back about the box's center into
+the frame where the label is upright — marks, other labels, the primitives of a class,
+leaders — and reads a raster class under the turned box in cells of at most 1 px. Its
+bounding box stands for it only in the spatial queries, the canvas edge (exact for a
+rectangle), the contrast measure and the label boxes the removal test keeps clear of.
 Hard/soft/ignore come from the effective options (defaults.md ← preset ← problem).
 
 | group | metric | definition |
@@ -206,7 +212,7 @@ Hard/soft/ignore come from the effective options (defaults.md ← preset ← pro
 | placement | `placed_rate` | placed / items |
 | | `placed_weighted` | Σ_placed g(rank) / Σ_all g(rank), g(r) = 1/log2(r + 2); rank = the result's `priority.rank`, else the reference priority order (input order without priorities) |
 | | `required_placed` | every `required` item is placed |
-| hard | `hard.total` and breakdown | `label_label` (pairs), `label_item` (label vs another item's true mark, `items` hard; the marks of items of lower key follow `avoid.label.lower_items` where given), `label_lower` (a placed item whose mark a label of higher key covers, with `avoid.label.lower_items` given and not hard, spec §4.4), `own_mark` (external label vs own mark: `hard` = intersects, `partial:f` = covers > f + 0.01 of the mark), `internal_outside` (internal label not inside its shape), `class:<k>` (hard vector classes from the problem and truth.json; raster classes: integral of the §4.6 pixel mask over the shrunk box > 0), `canvas_edge` (outside the canvas/region minus padding, unless `allow_outside`; in a window, `canvas.overscan`: outside the region alone), `leader_leader` (proper crossings, contacts within t of an endpoint ignored), `leader_near` (leaders of two labels closer than the larger `leaders.clearance` − t without crossing, the start-start approach of neighbouring marks exempt, spec §7), `leader_angle` (distant leaders starting within 1 em that diverge by less than `leaders.min_angle_between`), `leader_label` (leader or underline through another label), `leader_own_label` (leader enters its own label; last segment exempt for `port: baseline`), `leader_item` (a leader within `leaders.clearance` − t of another item's mark, marks of its group and marks covering its anchor exempt) / `leader_class:<k>` (when hard for leaders), `leader_canvas` (a leader leaves the canvas; not in a window) |
+| hard | `hard.total` and breakdown | `label_label` (pairs), `label_item` (label vs another item's true mark, `items` hard; the marks of items of lower key follow `avoid.label.lower_items` where given), `label_lower` (a placed item whose mark a label of higher key covers, with `avoid.label.lower_items` given and not hard, spec §4.4), `own_mark` (external label vs own mark: `hard` = intersects, `partial:f` = covers > f + 0.01 of the mark; a label beside its line, side `top` or `bottom`, on the line's stroke), `internal_outside` (internal label not inside its shape; the label of a line anchor along its line: farther from the line's stroke than `placement.offset` plus its height), `class:<k>` (hard vector classes from the problem and truth.json; raster classes: integral of the §4.6 pixel mask over the shrunk box > 0), `canvas_edge` (outside the canvas/region minus padding, unless `allow_outside`; in a window, `canvas.overscan`: outside the region alone), `leader_leader` (proper crossings, contacts within t of an endpoint ignored), `leader_near` (leaders of two labels closer than the larger `leaders.clearance` − t without crossing, the start-start approach of neighbouring marks exempt, spec §7), `leader_angle` (distant leaders starting within 1 em that diverge by less than `leaders.min_angle_between`), `leader_label` (leader or underline through another label), `leader_own_label` (leader enters its own label; last segment exempt for `port: baseline`), `leader_item` (a leader within `leaders.clearance` − t of another item's mark, marks of its group and marks covering its anchor exempt) / `leader_class:<k>` (when hard for leaders), `leader_canvas` (a leader leaves the canvas; not in a window) |
 | | `hard.conflicts`, `hard.spacing` | the hard violations split into **conflicts** — geometric overlaps every labeler must avoid: labels over labels, marks, hard classes or the canvas edge, crossing leaders, leaders through labels or marks — and **spacing** rules of the engine: `leader_near`, `leader_angle` and `leader_item` pairs whose leader passes within the clearance of a mark without touching it |
 | usable labels | `usable.{count,rate,weighted,prefix,in_conflict}` | the labels a host keeps by dropping conflicts in priority order: a label in a conflict of its own (over a mark, a hard class or the canvas edge; its leader through a mark or its own label) is dropped, and of two conflicting labels (overlap, crossing leaders, a leader through a label, a label over the mark of a placed item) the more important one stays; `weighted` as `placed_weighted`; `prefix`: the items of the total order with a usable label before the first without (the measure of `prefix` omission); equals placed for a result without conflicts. Compares tools that never omit a label (adjustText, D3-Labeler) with tools that do |
 | spread | `spread.{regions,labeled,region_coverage}` | of the populated regions (cells of 8 em of the default font holding an item's reference point), the share with at least one label: whether labels spread over the data or crowd where it is sparse (even distribution; Imhof 1975) |
@@ -226,6 +232,10 @@ Hard/soft/ignore come from the effective options (defaults.md ← preset ← pro
 | shape fidelity | `adjacent_gap_mean`, `_abs_mean`, `_max_abs`, `adjacent_touch_rate` | gap = signed distance(box, own shape) − `placement.offset` for adjacent/slider labels without leader (target 0; touch = \|gap\| ≤ t) |
 | | `own_mark_violations`, `internal_outside` | as above |
 | | `internal_eligible`, `internal_rate` | placed items whose shape can contain the placed box grown by `placement.inner_padding` (circles exactly, rects/ellipses at the center, polygons at the pole of inaccessibility); rate = fraction of them placed internally |
+| lines (`metrics["lines"]`, null without line anchors) | `items`, `placed`, `along`, `on`, `beside_dot`, `leadered`, `turned`, `along_rate`, `placed_rate` | the labels of line anchors (spec §6.5a): **along** their line are the `internal` ones, on the line (`anchor_side` `internal`) or beside it; the others stand beside the dot halfway along the line or on a leader to it; `along_rate` = along / line items (a tool that labels the line as a point has 0) |
+| | `middle_offset_mean`, `middle_offset_max` | for labels along their line: the distance of the label's center (its nearest point of the line) from the middle of the line, along the line, as a share of half its length (0 the middle, 1 an end) |
+| | `angle_error_mean_deg`, `angle_error_max_deg` | for turned labels along their line: the angle between the label and the chord of the line under it (between the points half a label width before and after the point nearest to the label's center) |
+| | `off_line`, `over_line` | labels along their line that are too far from it (`internal_outside` above) or lie on its stroke while beside it (`own_mark` above, counted here whatever `avoid.label.own_mark` says) |
 | position | `position.rank_mean`, `hist` | rank in the `perceptual` order (top 0, right 1, bottom 2, left 3, top-right 4, bottom-right 5, top-left 6, bottom-left 7) of adjacent labels by `anchor_side` |
 | priority | `inversions` | **removal test**: an omitted h counts if any of its fixed adjacent positions (support-function placement around the true shape ⊕ offset, spec §6.1: the 8 positions, or only those of an explicit `position_order` list, when the `adjacent` model is enabled; area anchors also their pole unless `internal: never`) is free given only the placed labels/leaders of key ≥ key(h), the marks of all other items (those of lower key per `lower_items`) and the hard classes; with `avoid.label.lower_items` soft, h whose mark a placed label of higher key covers is not counted; hard labels keep the label gap (`defaults.spacing`, twice the margin unless set, at least the margin) and hard marks the label margin (spec §4.4) from the position, and with `placement.own_nearest` the position is nearer to the item's own mark than to any other mark it may not cover by the margin or the distance between the two marks (ADR placement/margin), likewise than to the mark of any less important item it may cover (`lower_items` given and not hard) but does not hide entirely, for items of which one of the 8 fixed positions hides or keeps clear of those marks by that test (ADR priority/lower-items), and (unless `"items"`) likewise than to any unlabeled circle it does not hide entirely, for items of which one of the 8 fixed positions keeps clear of those circles by that test (ADR placement/unlabeled-points) — granting the circles of an SVG background the engine's flattening tolerance (`tolerance`, 0.25 px): there they are polygons up to that much inside the circle; conservative: the candidate box is *grown* by t (and the gap, the margin and the clear margin by t); key = (required, tier, reserved, band(score)); items without such candidates (e.g. `models: ["distant"]`) are counted in `removal_untestable` |
 | | `prefix_length`, `prefix_rate` | items at the start of the priority order that are all placed |
@@ -265,7 +275,8 @@ platform's, not the engine's deterministic ones (spec §10.4), so their last bit
 `bench/render.py` draws, identically for every solver: background (embedded raster, SVG
 embedded as image in SVG output, `<config>.bg.png` for PNG output), vector obstacles
 (only without a background image), item marks with their true shapes (area anchors
-dashed), label boxes, text at the reported `baseline_offsets` and `x_offsets` with Noto Sans
+dashed, line anchors as their line with its width), a turned label turned about the center
+of its box, label boxes, text at the reported `baseline_offsets` and `x_offsets` with Noto Sans
 from `fonts/` (PNG: glyphs positioned with the same GPOS kerning as the measurement),
 composite icon parts, leaders and underlines, and unplaced items as red ×. PNG output uses
 Pillow (2× supersampling); no LGPL rasterizer is involved.
@@ -329,9 +340,9 @@ any solver failed on any problem ("n/a" is not a failure).
 
 `naive` and `greedy` exist so the pipeline is testable without the engine and as reference
 rows: `naive` puts every label top-right of its true shape (area anchors: internal at the
-pole) without collision handling; `greedy` processes items in the reference priority order
+pole; line anchors: beside the dot halfway along the line) without collision handling; `greedy` processes items in the reference priority order
 and takes the first position of the item's position order (area anchors: their pole
-first) that stays in the label area and is free of placed labels, other marks and hard
+first; line anchors: around the dot halfway along the line, upright) that stays in the label area and is free of placed labels, other marks and hard
 vector/raster classes. It always uses the adjacent model (no leaders, no degradation, it
 ignores `models`) and does not parse SVG backgrounds.
 

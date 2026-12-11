@@ -1,0 +1,72 @@
+{
+  "kind": "place",
+  "name": "a label goes on a line as wide as its type, though its box is higher",
+  "$comment": "The font size is 12 px, the label box 14 px high: a stroke of 12 px carries the text (spec §6.5a), one of 11.5 px does not.",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "items": [
+      {
+        "id": "wide",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              50,
+              100
+            ],
+            [
+              350,
+              100
+            ]
+          ],
+          "width": 12
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      },
+      {
+        "id": "narrow",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              50,
+              200
+            ],
+            [
+              350,
+              200
+            ]
+          ],
+          "width": 11.5
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 2,
+    "anchor_side": {
+      "wide": "internal",
+      "narrow": "top"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "kind": "validate",
-  "name": "line-anchor",
+  "name": "line-zero-length",
   "problem": {
     "items": [
       {
@@ -8,12 +8,16 @@
           "type": "line",
           "points": [
             [
-              0,
-              0
+              3,
+              4
             ],
             [
-              1,
-              1
+              3,
+              4
+            ],
+            [
+              3,
+              4
             ]
           ]
         },
@@ -28,8 +32,8 @@
     "valid": false,
     "errors": [
       {
-        "pointer": "/items/0/anchor/type",
-        "code": "unsupported"
+        "pointer": "/items/0/anchor/points",
+        "code": "invalid_value"
       }
     ],
     "warnings": []

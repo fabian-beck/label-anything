@@ -133,7 +133,8 @@ pub fn leader_hits_label(l: &Leader, r: &Rect, gap: f64) -> bool {
     }
 }
 
-/// A turned label (spec §6.5): the label of an area anchor along the polygon's main axis.
+/// A turned label: the label of an area anchor along the polygon's main axis (spec §6.5)
+/// or of a line anchor along the line (spec §6.5a).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Turn {
     /// Degrees, clockwise on screen.

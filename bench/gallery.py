@@ -61,7 +61,7 @@ class Fig:
     """A benchmark problem (``scenario/config``) and its caption. ``text`` is HTML; it may use the
     figure's numbers (``{placed}``, ``{total}``, ``{leaders}``, ``{omitted}``, ``{fans}``,
     ``{tier_placed}``, ``{tier_total}``, ``{omitted_ids}``, ``{top_omitted}``, ``{top_placed}``, ``{first_cut}``,
-    ``{first_cut_rank}``, …; see ``solve_figure``) as in str.format. ``limit``: the figure shows a
+    ``{first_cut_rank}``, ``{lines}``, ``{lines_placed}``, ``{lines_along}``, ``{lines_beside}``, ``{points_placed}``, ``{points_total}``, …; see ``solve_figure``) as in str.format. ``limit``: the figure shows a
     shortcoming (drawn with the notes of the "Limitations" section)."""
     key: str
     title: str
@@ -113,6 +113,14 @@ SECTIONS = (
                     "Where pins overlap, {omitted} labels are omitted."),
                 Fig("06-city-pois/monaco-ink", "Monaco with dot marks",
                     "Composite labels (icon and name) over the same raster, with dots instead of pins."),
+                Fig("06-city-pois/monaco-streets-ink", "Monaco with street names",
+                    "The same points of interest and the names of {lines} streets, each a line with the width "
+                    "the street is drawn with. A name lies along a stretch of its street that is straight enough "
+                    "for it, on the street or beside it, turned to its direction: {lines_along} names do. {lines_beside} "
+                    "more stand beside a point halfway along their street or on a leader to it, where the street "
+                    "winds under its name or the places along it are taken; the other streets are not named. The "
+                    "names take room from the points of interest ({points_placed} of {points_total} labeled).",
+                    wide=True),
             )),
     Section("charts", "Charts", "scatterplots, bubble charts, line charts", "", (
         Fig("03-gapminder/y2005-svg", "Gapminder 2005",
@@ -164,6 +172,11 @@ SECTIONS = (
             "number of co-occurring characters, colour the community, edge width the number of co-occurrences. "
             "Labeled: {placed} of {total} characters, the most connected in larger type; edges are soft "
             "obstacles."),
+        Fig("07-node-link/lesmis-edges", "Les Misérables with labeled edges",
+            "The 77 characters and the {lines} pairs that share four chapters or more: the number of shared "
+            "chapters stands along the edge, turned to its direction, above the line and clear of the nodes at "
+            "its ends. Labeled: {points_placed} of {points_total} characters and {lines_placed} of {lines} edges, "
+            "{lines_along} of them along the edge.", wide=True),
         Fig("04-embedding/k40-ink", "40 cluster names over 50,000 points",
             "Long topic names are wrapped; the point cloud is a raster that the engine reads in ink mode."),
         Fig("07-node-link/flare-imports", "Flare: classes and imports",
@@ -370,6 +383,12 @@ def solve_figure(fig: Fig, files: dict, solve: Solve, out: Path, tmp: Path) -> d
             "top_placed": sum(1 for p in pl if p.get("placed") and rank.get(p["id"], 0) < 10),
             "first_cut": texts.get(first, "") if first else "", "first_cut_rank": rank.get(first, -1) + 1,
             "split_words": split,
+            # line anchors (spec §6.5a): how many there are, are labeled, and are labeled along their line
+            "lines": (ev.get("lines") or {}).get("items", 0), "lines_placed": (ev.get("lines") or {}).get("placed", 0),
+            "lines_along": (ev.get("lines") or {}).get("along", 0),
+            "lines_beside": (ev.get("lines") or {}).get("placed", 0) - (ev.get("lines") or {}).get("along", 0),
+            "points_placed": s["placed"] - (ev.get("lines") or {}).get("placed", 0),
+            "points_total": s["total"] - (ev.get("lines") or {}).get("items", 0),
             "settings": settings(problem),
             "hard_violations": s["hard_violations"], "leader_len_max_em": s.get("leader_len_max_em"),
             "misattributed": clarity["misattributed"], "unclear": clarity["unclear"] + clarity["leadered_unclear"],

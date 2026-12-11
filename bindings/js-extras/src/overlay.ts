@@ -7,19 +7,27 @@
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { errorHandler, LatestRunner, resolveEngine } from "./engine.js";
 import type { CssFont } from "./measure.js";
-import { buildProblem, placeOptionsOf, type Item, type Label, type LabelOptions, type Mark } from "./options.js";
+import { buildProblem, lineAnchor, placeOptionsOf, type Item, type Label, type LabelOptions, type Mark } from "./options.js";
 import { LabelMotion } from "./motion.js";
 import { renderLabels, type RenderOptions } from "./render.js";
 import { LabelMemory, type Anchors } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
-/** One item of the current view, in overlay px. */
+/**
+ * One item of the current view, in overlay px: a point with its mark, or a line (a
+ * street, an edge), whose label goes along it. For a line, (`x`, `y`) is the point
+ * halfway along it (`lineMiddle`), which its label follows between solves.
+ */
 export interface OverlayItem {
   id: string;
   x: number;
   y: number;
   label: Label;
   mark?: Mark;
+  /** The points of a line anchor, whole (the engine labels the piece in view). */
+  line?: [number, number][];
+  /** The stroke width of the line in px (default 1). */
+  width?: number;
   extras?: Partial<Item>;
 }
 
@@ -121,8 +129,14 @@ export class Overlay<D> {
         canvas: typeof c.overscan === "number" ? { width: w, height: h, overscan: c.overscan } : { width: w, height: h },
         items: items.map((it) => ({
           id: it.id,
-          anchor: it.mark ? { type: "point", x: it.x, y: it.y, mark: it.mark } : { type: "point", x: it.x, y: it.y },
+          anchor: it.line
+            ? lineAnchor(it.line, it.width)
+            : it.mark
+              ? { type: "point", x: it.x, y: it.y, mark: it.mark }
+              : { type: "point", x: it.x, y: it.y },
           label: it.label,
+          // a street's name lies along the street or is left out: not beside a point of it
+          ...(it.line ? { placement: { line_fallback: "none" as const } } : {}),
           ...it.extras,
         })),
         ...(obstacles ? { obstacles } : {}),

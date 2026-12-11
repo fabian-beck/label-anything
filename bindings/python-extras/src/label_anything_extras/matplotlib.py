@@ -1,4 +1,6 @@
-"""Matplotlib helpers: place labels for data points of an ``Axes`` and draw them.
+"""Matplotlib helpers: place labels for data points and lines of an ``Axes`` and draw them.
+
+``label_lines(ax, **opts)`` labels the plotted lines of an axes along them (below).
 
 ``label_points(ax, x, y, labels, **opts)``
 
@@ -48,6 +50,7 @@ __all__ = [
     "Frame",
     "MatplotlibLabels",
     "figure_background",
+    "label_lines",
     "label_points",
     "svg_classes",
     "text_measure",
@@ -404,6 +407,73 @@ def _split_text_kw(text_kw: Optional[Mapping[str, Any]], font: Dict[str, Any]) -
     return rest
 
 
+def _background_kind(background: Any) -> Tuple[Optional[str], Any]:
+    """``background=`` as the kind to render (``raster``, ``svg`` or none) and an explicit
+    background to pass on instead."""
+    if background is None or background is False:
+        return None, None
+    if isinstance(background, str) and background in ("raster", "svg"):
+        return background, None
+    return None, background
+
+
+def _place_options(
+    fig: Figure,
+    snap: FigureBackground,
+    opts: Dict[str, Any],
+    explicit_bg: Any,
+    fontsize: Union[float, str, None],
+    fontfamily: Optional[str],
+    fontweight: Union[int, str, None],
+    fontstyle: Optional[str],
+    measure: Union[bool, Callable[[str, la.FontSpec], Any]],
+    avoid_texts: bool,
+    preset: Optional[str],
+) -> Dict[str, Any]:
+    """The keyword options of :func:`label_anything.place` for a rendered figure: canvas,
+    background, the figure's texts and legends as obstacles, the label font and its
+    measurement, then the caller's ``opts``."""
+    dpi = float(fig.dpi)
+    font_px = _font_px(fontsize, dpi)
+    measure_fn: Any = None
+    if measure is True:
+        measure_fn = text_measure(fig, snap.renderer)
+    elif callable(measure):
+        measure_fn = measure
+
+    vector = list(opts.pop("vector", None) or [])
+    if avoid_texts and snap.text_rects:
+        vector.append({"class": "text", "rects": snap.text_rects})
+    if snap.legend_rects:
+        vector.append({"class": "legend", "rects": snap.legend_rects})
+    avoid = layered_avoid(
+        default_avoid(opts),
+        {"label": {"legend": "hard"}} if snap.legend_rects else None,
+        opts.pop("avoid", None),
+    )
+
+    place_opts: Dict[str, Any] = dict(snap.options)
+    if explicit_bg is not None:
+        place_opts["background"] = explicit_bg
+    elif snap.background is not None:
+        place_opts["background"] = snap.background
+    for k in ("background_options", "svg_classes", "region"):
+        if k in opts:
+            place_opts[k] = opts.pop(k)
+    place_opts.update(
+        font_size=font_px,
+        font_family=fontfamily,
+        font_weight=_engine_weight(fontweight),
+        font_style="italic" if fontstyle in ("italic", "oblique") else None,
+        preset=preset,
+        vector=vector or None,
+        avoid=avoid or None,
+        measure=measure_fn,
+    )
+    place_opts.update(opts)
+    return place_opts
+
+
 def _font_px(fontsize: Union[float, str, None], dpi: float) -> float:
     pt = FontProperties(size=fontsize).get_size_in_points()
     return float(pt) * dpi / 72.0
@@ -482,14 +552,7 @@ def label_points(
     ax.set_xlim(ax.get_xlim())
     ax.set_ylim(ax.get_ylim())
 
-    kind: Optional[str]
-    explicit_bg: Any = None
-    if background is None or background is False:
-        kind = None
-    elif isinstance(background, str) and background in ("raster", "svg"):
-        kind = background
-    else:
-        kind, explicit_bg = None, background
+    kind, explicit_bg = _background_kind(background)
     snap = figure_background(ax, kind=kind, region=region)
     frame = snap.frame
     dpi = float(fig.dpi)
@@ -519,43 +582,9 @@ def label_points(
         sizes = np.broadcast_to(np.asarray(marker_size, dtype=float), (n,))
         marks = [la.Mark.circle(math.sqrt(max(float(sizes[i]), 0.0)) / 2.0 * dpi / 72.0) for i in idx]
 
-    font_px = _font_px(fontsize, dpi)
-    measure_fn: Any = None
-    if measure is True:
-        measure_fn = text_measure(fig, snap.renderer)
-    elif callable(measure):
-        measure_fn = measure
-
-    vector = list(opts.pop("vector", None) or [])
-    if avoid_texts and snap.text_rects:
-        vector.append({"class": "text", "rects": snap.text_rects})
-    if snap.legend_rects:
-        vector.append({"class": "legend", "rects": snap.legend_rects})
-    avoid = layered_avoid(
-        default_avoid(opts),
-        {"label": {"legend": "hard"}} if snap.legend_rects else None,
-        opts.pop("avoid", None),
+    place_opts = _place_options(
+        fig, snap, opts, explicit_bg, fontsize, fontfamily, fontweight, fontstyle, measure, avoid_texts, preset
     )
-
-    place_opts: Dict[str, Any] = dict(snap.options)
-    if explicit_bg is not None:
-        place_opts["background"] = explicit_bg
-    elif snap.background is not None:
-        place_opts["background"] = snap.background
-    for k in ("background_options", "svg_classes", "region"):
-        if k in opts:
-            place_opts[k] = opts.pop(k)
-    place_opts.update(
-        font_size=font_px,
-        font_family=fontfamily,
-        font_weight=_engine_weight(fontweight),
-        font_style="italic" if fontstyle in ("italic", "oblique") else None,
-        preset=preset,
-        vector=vector or None,
-        avoid=avoid or None,
-        measure=measure_fn,
-    )
-    place_opts.update(opts)
     res = la.place(
         [tuple(canvas_xy[i]) for i in idx],
         [label_list[i] for i in idx],
@@ -570,6 +599,133 @@ def label_points(
         texts, leaders = _draw(ax, res, frame, dpi, fontfamily, fontweight, fontstyle, text_kw, leader_kw)
     _refresh(fig)
     return MatplotlibLabels(res, texts, leaders)
+
+
+def label_lines(
+    ax: Axes,
+    lines: Optional[Sequence[Any]] = None,
+    labels: Optional[Sequence[Any]] = None,
+    *,
+    region: str = "axes",
+    background: Any = "raster",
+    fontsize: Union[float, str, None] = None,
+    fontfamily: Optional[str] = None,
+    fontweight: Union[int, str, None] = None,
+    fontstyle: Optional[str] = None,
+    linewidth: Any = None,
+    measure: Union[bool, Callable[[str, la.FontSpec], Any]] = True,
+    avoid_texts: bool = True,
+    draw: bool = True,
+    text_kw: Optional[Mapping[str, Any]] = None,
+    leader_kw: Optional[Mapping[str, Any]] = None,
+    preset: Optional[str] = "scatter",
+    **opts: Any,
+) -> MatplotlibLabels:
+    """Place and draw labels along the lines of ``ax``, instead of a legend.
+
+    Every label goes along its line (a line anchor, spec §6.5a): above or below it,
+    turned to the direction of the stretch under it, where the line is straight enough
+    and nothing else is in the way; the labels avoid each other, the other lines and
+    everything else drawn, as the labels of :func:`label_points` do.
+
+    * ``lines``: the lines to label: ``Line2D`` artists (default: the lines of ``ax``
+      with a label, as a legend would list them), or ``(N, 2)`` arrays of data
+      coordinates.
+    * ``labels``: one label per line (default: the artists' labels).
+    * ``linewidth``: the stroke width in points, a scalar or one per line (default: the
+      artists' own, else ``rcParams["lines.linewidth"]``). Labels beside a line keep
+      clear of its stroke.
+    * the other arguments are those of :func:`label_points`. A text is drawn in the
+      colour of its line unless ``text_kw`` sets a ``color``. With
+      ``item_placement={"internal": "prefer"}`` the labels lie on their lines (give them
+      a background with ``text_kw={"bbox": ...}``); ``line_rotation=0`` keeps them
+      upright.
+
+    Call it when the figure is final, as :func:`label_points`. Lines with fewer than two
+    finite points in the units of the axes are skipped; of a line with gaps (NaN), the
+    longest run is labeled.
+    """
+    for k in ("canvas", "anchors", "labels", "marks"):
+        if k in opts:
+            raise TypeError(f"label_lines computes {k!r} itself")
+    fig = _root_figure(ax)
+    font: Dict[str, Any] = dict(fontsize=fontsize, fontfamily=fontfamily, fontweight=fontweight, fontstyle=fontstyle)
+    text_kw = _split_text_kw(text_kw, font)
+    fontsize, fontfamily = font["fontsize"], font["fontfamily"]
+    fontweight, fontstyle = font["fontweight"], font["fontstyle"]
+    if lines is None:
+        lines = [ln for ln in ax.get_lines() if ln.get_visible() and not str(ln.get_label()).startswith("_")]
+    line_list = list(lines)
+    n = len(line_list)
+    if labels is None:
+        label_list: List[Any] = [ln.get_label() if isinstance(ln, Line2D) else None for ln in line_list]
+        if any(v is None for v in label_list):
+            raise ValueError("labels is required for lines given as arrays")
+    else:
+        label_list = list(labels)
+    if len(label_list) != n:
+        raise ValueError(f"lines and labels must have the same length ({n}, {len(label_list)})")
+    ax.set_xlim(ax.get_xlim())
+    ax.set_ylim(ax.get_ylim())
+
+    kind, explicit_bg = _background_kind(background)
+    snap = figure_background(ax, kind=kind, region=region)
+    frame = snap.frame
+    dpi = float(fig.dpi)
+
+    widths = None if linewidth is None else np.broadcast_to(np.asarray(linewidth, dtype=float), (n,))
+    anchors: List[Any] = []
+    colors: Dict[str, Any] = {}
+    idx: List[int] = []
+    ids = item_ids(opts, n)
+    for i, ln in enumerate(line_list):
+        if isinstance(ln, Line2D):
+            disp = ln.get_transform().transform(np.asarray(ln.get_xydata(), dtype=float))
+            lw = float(ln.get_linewidth())
+            colors[ids[i]] = ln.get_color()
+        else:
+            xy = np.asarray(ln, dtype=float).reshape(-1, 2)
+            disp = ax.transData.transform(xy)
+            lw = float(rcParams["lines.linewidth"])
+        if widths is not None:
+            lw = float(widths[i])
+        pts = _longest_run(frame.to_canvas(disp))
+        if len(pts) < 2 or bool((pts == pts[0]).all()):
+            continue
+        idx.append(i)
+        anchors.append(la.Line([(float(a), float(b)) for a, b in pts], width=lw * dpi / 72.0))
+    per_item = take_per_item(opts, idx, n, ("attrs", "required", "groups", "keep_with", "item_placement"))
+    place_opts = _place_options(
+        fig, snap, opts, explicit_bg, fontsize, fontfamily, fontweight, fontstyle, measure, avoid_texts, preset
+    )
+    res = la.place(
+        anchors,
+        [label_list[i] for i in idx],
+        ids=[ids[i] for i in idx],
+        **per_item,
+        **place_opts,
+    )
+    texts: List[Text] = []
+    leaders: List[Line2D] = []
+    if draw:
+        texts, leaders = _draw(ax, res, frame, dpi, fontfamily, fontweight, fontstyle, text_kw, leader_kw, colors)
+    _refresh(fig)
+    return MatplotlibLabels(res, texts, leaders)
+
+
+def _longest_run(pts: Any) -> Any:
+    """The longest run of consecutive finite points (the first on ties)."""
+    ok = np.isfinite(pts).all(axis=1)
+    best = (0, 0)
+    start = None
+    for k, good in enumerate([*ok, False]):
+        if good and start is None:
+            start = k
+        elif not good and start is not None:
+            if k - start > best[1] - best[0]:
+                best = (start, k)
+            start = None
+    return pts[best[0] : best[1]]
 
 
 def _axis_units(axis: Any, v: Any) -> Any:
@@ -598,7 +754,10 @@ def _draw(
     fontstyle: Optional[str],
     text_kw: Optional[Mapping[str, Any]],
     leader_kw: Optional[Mapping[str, Any]],
+    colors: Optional[Mapping[str, Any]] = None,
 ) -> Tuple[List[Text], List[Line2D]]:
+    """Draw the placed labels and leaders. ``colors``: a text colour per item id, for
+    labels whose ``text_kw`` sets none."""
     inv = ax.transData.inverted()
     aligns = _label_aligns(res)
     texts: List[Text] = []
@@ -611,7 +770,7 @@ def _draw(
     def to_data(pts: Any) -> Any:
         return inv.transform(frame.to_display(pts))
 
-    def add_text(box: la.BBox, info: Mapping[str, Any], align: str) -> None:
+    def add_text(box: la.BBox, info: Mapping[str, Any], align: str, whole: la.BBox, rotation: float, color: Any) -> None:
         lines = list(info.get("lines", []))
         offsets = list(info.get("baseline_offsets", []))
         x_off = float(info.get("x_offset", 0.0))
@@ -629,8 +788,18 @@ def _draw(
                 cx, ha = box.x + box.w - x_off, "right"
             else:
                 cx, ha = box.x + x_off, "left"
-            (dx, dy), = to_data([[cx, box.y + float(off)]])
+            ax_, ay_ = cx, box.y + float(off)
             kw = dict(tkw)
+            if rotation:
+                # a turned label (along an area or a line): every line's anchor turns about
+                # the center of the label's box, clockwise on screen, and the text with it
+                ox, oy = whole.x + whole.w / 2.0, whole.y + whole.h / 2.0
+                c, s = math.cos(math.radians(rotation)), math.sin(math.radians(rotation))
+                ax_, ay_ = ox + (cx - ox) * c - (ay_ - oy) * s, oy + (cx - ox) * s + (ay_ - oy) * c
+                kw.update(rotation=-rotation, rotation_mode="anchor")
+            if color is not None:
+                kw.setdefault("color", color)
+            (dx, dy), = to_data([[ax_, ay_]])
             kw.setdefault("fontsize", size_pt)
             if family:
                 kw.setdefault("fontfamily", family)
@@ -655,12 +824,14 @@ def _draw(
         if p.box is None:
             continue
         align = aligns.get(p.id, "start")
+        rotation = float(getattr(p, "rotation", 0.0) or 0.0)
+        color = (colors or {}).get(p.id)
         if p.text:
-            add_text(p.box, p.text, align)
+            add_text(p.box, p.text, align, p.box, rotation, color)
         for part in p.parts:
             b, info = part.get("box"), part.get("text")
             if b and info:
-                add_text(la.BBox(b["x"], b["y"], b["w"], b["h"]), info, "start")
+                add_text(la.BBox(b["x"], b["y"], b["w"], b["h"]), info, "start", p.box, rotation, color)
         for ld in p.all_leaders:
             add_line(ld.points)
             if ld.underline:

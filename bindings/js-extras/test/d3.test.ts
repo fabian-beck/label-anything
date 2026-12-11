@@ -113,3 +113,51 @@ describe("labelSelection", () => {
     expect(svg.selectAll("g[data-la-labels] text").size()).toBe(result.placements.filter((p) => p.placed).length);
   });
 });
+
+describe("labelSelection along lines", () => {
+  const links = [
+    { id: "ab", relation: "knows", x1: 20, y1: 30, x2: 220, y2: 130 },
+    { id: "bc", relation: "works with", x1: 220, y1: 130, x2: 60, y2: 170 },
+  ];
+
+  function graph() {
+    document.body.innerHTML = "";
+    const svg = select(document.body).append("svg").attr("width", 300).attr("height", 200);
+    const lines = svg
+      .append("g")
+      .attr("stroke", "gray")
+      .attr("stroke-width", 2)
+      .selectAll("line")
+      .data(links)
+      .join("line")
+      .attr("x1", (d) => d.x1)
+      .attr("y1", (d) => d.y1)
+      .attr("x2", (d) => d.x2)
+      .attr("y2", (d) => d.y2);
+    return { svg, lines };
+  }
+
+  it("labels line elements along their lines, turned to their direction", () => {
+    const { svg, lines } = graph();
+    const r = labelSelection(lines, (d) => d.relation, { id: (d) => d.id, along: true, measure: false });
+    const [ab, bc] = r.placements;
+    expect(ab!.placed && bc!.placed).toBe(true);
+    expect(ab!.model).toBe("internal");
+    expect(ab!.rotation).toBeCloseTo((Math.atan2(100, 200) * 180) / Math.PI, 6);
+    // read from the left: the edge drawn from right to left is turned the other way
+    expect(bc!.rotation).toBeCloseTo((Math.atan2(-40, 160) * 180) / Math.PI, 6);
+    expect(ab!.anchor).toEqual([120, 80]);
+    const g = svg.node()!.querySelector('g[data-id="ab"]')!;
+    expect(g.getAttribute("transform")).toMatch(/^rotate\(26\.565 /);
+  });
+
+  it("without along, a line is a mark with its label beside it", () => {
+    const { lines } = graph();
+    const engine = fakeEngine();
+    labelSelection(lines, (d) => d.relation, { engine, measure: false });
+    expect(engine.last.problem.items.map((i) => i.anchor.type)).toEqual(["point", "point"]);
+    labelSelection(lines, (d) => d.relation, { engine, along: (d) => d.id === "bc", measure: false });
+    expect(engine.last.problem.items.map((i) => i.anchor.type)).toEqual(["point", "line"]);
+    expect(engine.last.problem.items[1]!.anchor).toMatchObject({ points: [[220, 130], [60, 170]], width: 2 });
+  });
+});

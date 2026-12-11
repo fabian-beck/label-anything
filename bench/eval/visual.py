@@ -237,9 +237,9 @@ def evaluate_visual(prob, placed, classes: dict, a_label: dict, a_leader: dict, 
         hit: set[int] = set()
         lines_len = 0.0
         for p in placed:
-            b = p.box.shrink(TOL)
-            for pi in oc.index().query(b):
-                prim = oc.prims[pi]
+            b = p.upright.shrink(TOL)
+            for pi in oc.index().query(p.box.shrink(TOL)):
+                prim = p.frame(oc.prims[pi])  # (a turned label: in its own frame)
                 if prim.kind == "polyline":
                     if prim.intersects_box(b):
                         hit.add(pi)

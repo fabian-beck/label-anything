@@ -12,7 +12,7 @@ go = pytest.importorskip("plotly.graph_objects")
 from plotly.subplots import make_subplots  # noqa: E402
 
 import label_anything as la  # noqa: E402
-from label_anything_extras.plotly import PlotlyLabels, label_points  # noqa: E402
+from label_anything_extras.plotly import PlotlyLabels, label_lines, label_points  # noqa: E402
 
 
 def data(n: int = 60, seed: int = 2) -> Tuple[Any, Any]:
@@ -139,3 +139,41 @@ def test_category_axes_are_rejected() -> None:
     fig.update_xaxes(type="category")
     with pytest.raises(ValueError, match="linear and log"):
         label_points(fig, [0, 1], [1, 2], ["a", "b"])
+
+
+def test_label_lines_labels_line_traces_along_them() -> None:
+    xs = list(range(50))
+    fig = go.Figure()
+    fig.add_scatter(x=xs, y=[0.2 * v for v in xs], mode="lines", name="rising", line={"color": "#1f77b4", "width": 3})
+    fig.add_scatter(x=xs, y=[8 - 0.1 * v for v in xs], mode="lines", name="falling")
+    fig.add_scatter(x=[5, 10], y=[1, 2], mode="markers", name="points")   # no line: not labeled
+    fig.add_scatter(x=xs, y=[4.0] * 50, mode="lines")                       # no name: not labeled
+    out = label_lines(fig)
+    assert isinstance(out, PlotlyLabels)
+    items = out.result.problem["items"]
+    assert [it["anchor"]["type"] for it in items] == ["line", "line"]
+    assert [it["label"]["text"] for it in items] == ["rising", "falling"]
+    assert items[0]["anchor"]["width"] == 3 and items[1]["anchor"]["width"] == 2
+    assert out.result.stats["placed"] == 2
+    rising, falling = out.annotations
+    # up to the right on screen is counter-clockwise: a negative angle, as Plotly counts
+    assert rising["textangle"] < 0 < falling["textangle"]
+    assert rising["textangle"] == pytest.approx(out.result.placements[0].rotation)
+    assert rising["font"]["color"] == "#1f77b4" and "color" not in falling["font"]
+    assert len(fig.layout.annotations) == 2
+    # the label stands beside its line: near it, at the x of its annotation
+    assert abs(rising["y"] - 0.2 * rising["x"]) < 1.5
+
+
+def test_label_lines_takes_traces_labels_and_options() -> None:
+    xs = list(range(20))
+    fig = go.Figure()
+    fig.add_scatter(x=xs, y=xs, mode="lines", name="a")
+    fig.add_scatter(x=xs, y=[19 - v for v in xs], mode="lines+markers", name="b")
+    out = label_lines(fig, [1], ["the second"], add=False, line_rotation=0, annotation_kw={"font": {"color": "red"}})
+    assert [a["text"] for a in out.annotations] == ["the second"]
+    assert "textangle" not in out.annotations[0] and out.annotations[0]["font"]["color"] == "red"
+    assert not fig.layout.annotations
+    with pytest.raises(ValueError, match="one entry per trace"):
+        label_lines(fig, [0, 1], ["only one"])
+    assert label_lines(fig, []).annotations == []

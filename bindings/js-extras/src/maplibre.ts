@@ -1,5 +1,5 @@
 /**
- * MapLibre GL (and Mapbox GL): labels for point data in an SVG overlay. Labels follow
+ * MapLibre GL (and Mapbox GL): labels for point and line data in an SVG overlay. Labels follow
  * their anchors while the map moves and are re-solved (warm-started) on `moveend`. The map
  * is a window on a larger drawing: points a little beyond its edge are labeled too
  * (`overscan`), and a label at the edge is cut there instead of being pushed inside.
@@ -16,10 +16,17 @@
  *   avoid: { label: { roads: 0.5, rivers: "hard" } },
  * });
  * ```
+ *
+ * A datum with a `line` (a street, a river, a route) is labeled along it: its name follows
+ * the line's direction, on a line wide enough for it (`strokeWidth`) or beside it.
+ *
+ * ```js
+ * labelMapLibre(map, streets, { line: (d) => d.geometry.coordinates, text: (d) => d.properties.name, strokeWidth: 6 });
+ * ```
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan, VectorLayer } from "./options.js";
-import { idOf, inView, itemExtras, labelOf, marksMargin, obstacleClass, resolveFont, resolveOverscan } from "./options.js";
+import { idOf, inView, itemExtras, labelOf, lineInView, lineMiddle, marksMargin, obstacleClass, resolveFont, resolveOverscan, usableLine } from "./options.js";
 import { Overlay, type OverlayItem } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
@@ -46,8 +53,19 @@ export interface MapLibreLike {
 }
 
 export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOptions, "font"> {
-  /** Position of a datum. */
-  lngLat: (d: D, i: number) => LngLatLike | null | undefined;
+  /** Position of a datum (not needed for data that are lines). */
+  lngLat?: (d: D, i: number) => LngLatLike | null | undefined;
+  /**
+   * The line of a datum that is one (a street, a river; the coordinates of a GeoJSON
+   * `LineString`): its label goes along the line, turned to its direction. A datum without
+   * a line is a point at `lngLat`. Pass a line whole: it is labeled on the piece in view.
+   */
+  line?: (d: D, i: number) => readonly (LngLatLike | Position)[] | null | undefined;
+  /**
+   * The width a line is drawn with, in px (default 1): a label goes on a line at least as
+   * wide as the label's font size, and beside a thinner one.
+   */
+  strokeWidth?: number | ((d: D, i: number) => number | undefined);
   /** Mark at the anchor that labels must not cover (default: circle r = 4). */
   mark?: Mark | ((d: D, i: number) => Mark | undefined);
   /**
@@ -64,7 +82,7 @@ export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpt
   pin?: boolean;
   /** Style layers whose rendered features are obstacles (class = layer id). */
   avoidLayers?: string[];
-  /** Stroke width of line features (px, default 2) and radius of point features (default 3). */
+  /** Stroke width of the line features of `avoidLayers` (px, default 2) and radius of their point features (default 3). */
   lineWidth?: number;
   pointRadius?: number;
   /** Further obstacles in container px. */
@@ -95,7 +113,22 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     const [w, h] = size();
     const out: OverlayItem[] = [];
     rows.forEach((d, i) => {
-      const ll = options.lngLat(d, i);
+      const lls = options.line?.(d, i);
+      if (lls) {
+        const label = labelOf(options, d, i);
+        const pts = usableLine(
+          lls.map((ll) => {
+            const q = map.project(ll as LngLatLike);
+            return [q.x, q.y] as const;
+          }),
+        );
+        if (!label || !pts || (!all && !lineInView(pts, w, h, marksMargin(overscan)))) return;
+        const [x, y] = lineMiddle(pts);
+        const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
+        out.push({ id: idOf(options, d, i), x, y, label, line: pts, ...(width !== undefined ? { width } : {}), extras: itemExtras(options, d, i) });
+        return;
+      }
+      const ll = options.lngLat?.(d, i);
       const label = ll ? labelOf(options, d, i) : null;
       if (!ll || !label) return;
       const p = map.project(ll);

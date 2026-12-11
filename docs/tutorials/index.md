@@ -11,9 +11,9 @@ what runs.
 | [Raster backgrounds](raster-backgrounds.md) | the ink, alpha, cost, classmap and saliency modes | JSON, Python |
 | [Leaders and leader styles](leaders.md) | distant labels, the five leader styles, boundary labels | JSON, Python |
 | [Priority and omission](priority.md) | what is dropped when not everything fits, and why | JSON, Python |
-| [Shapes](shapes.md) | true mark shapes, internal labels, icons, area anchors | JSON, Python |
-| [Interactive maps and stability](interactive-maps.md) | warm starts, nesting, force layouts and drags, Leaflet and MapLibre | Python, JavaScript |
-| [Node-link diagrams](node-link.md) | nodes as items, edges as obstacles, Cytoscape and sigma | JSON, Python, JavaScript |
+| [Shapes](shapes.md) | true mark shapes, internal labels, icons, area and line anchors | JSON, Python |
+| [Interactive maps and stability](interactive-maps.md) | warm starts, nesting, street names, force layouts and drags, Leaflet and MapLibre | Python, JavaScript |
+| [Node-link diagrams](node-link.md) | nodes as items, edges as obstacles, labels along edges, Cytoscape, sigma and d3 | JSON, Python, JavaScript |
 
 To run them yourself:
 

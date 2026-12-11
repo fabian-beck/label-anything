@@ -2,7 +2,8 @@
 
 The label box touches the item's true shape inflated by ``placement.offset``
 (spec §6.1 support-function position); area anchors get an internal label at
-their pole of inaccessibility. This exists so the whole pipeline (problems →
+their pole of inaccessibility, line anchors an upright label beside the point
+halfway along the line. This exists so the whole pipeline (problems →
 results → evaluator → renderer → report) is testable without the engine, and as
 the "no placement intelligence" reference row of the report.
 
@@ -32,7 +33,8 @@ def solve(problem: dict) -> dict:
             out.append(placement(it, Box(c[0] - w / 2, c[1] - h / 2, c[0] + w / 2, c[1] + h / 2),
                                  "internal", "internal"))
         else:
-            out.append(placement(it, adjacent_box(it.shape, it.offset, w, h, "top-right"), "top-right", "adjacent"))
+            # (a line anchor: beside the dot halfway along the line, like a point)
+            out.append(placement(it, adjacent_box(it.mark, it.offset, w, h, "top-right"), "top-right", "adjacent"))
     return result(out, (time.perf_counter() - t0) * 1000.0, IMPLEMENTATION)
 
 
