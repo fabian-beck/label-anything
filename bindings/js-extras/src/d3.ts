@@ -11,13 +11,20 @@
  * obstacle background (with the preset's SVG class rules), the selected elements are the
  * labeled marks (their true outlines), and the labels are drawn into a `<g>` of that
  * `<svg>`. No d3 import is needed: any object with `nodes()` and `data()` works.
+ *
+ * With `along`, elements that draw a line (the `<line>`s of a force graph's links, the
+ * `<path>`s of roads) are labeled along it, turned to its direction:
+ *
+ * ```js
+ * labelSelection(links, (d) => d.relation, { along: true });
+ * ```
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { andThen, resolveEngine, type AnyEngine, type AsyncEngine, type Engine } from "./engine.js";
 import { numericWeight } from "./measure.js";
-import { buildProblem, idOf, itemExtras, labelOf, placeOptionsOf, resolveFont, type Label, type LabelOptions } from "./options.js";
+import { buildProblem, idOf, itemExtras, labelOf, lineAnchor, placeOptionsOf, resolveFont, usableLine, type Label, type LabelOptions } from "./options.js";
 import { renderLabels, type RenderOptions } from "./render.js";
-import { inverseTransform, markBoxes, snapshotSvg, SVG_NS, viewBoxMatrix } from "./svg.js";
+import { inverseTransform, markBoxes, markLine, snapshotSvg, SVG_NS, viewBoxMatrix } from "./svg.js";
 
 /**
  * The parts of a d3 selection used here. `nodes()` may hold entries that are not elements
@@ -37,6 +44,14 @@ export interface LabelSelectionOptions<D> extends LabelOptions<D>, Omit<RenderOp
    * the labeled marks themselves.
    */
   background?: boolean;
+  /**
+   * Label the elements that draw a line along it (default `false`): an element that draws
+   * one open stroked line and fills nothing (`<line>`, `<polyline>`, an unfilled `<path>`
+   * of one subpath) becomes a line anchor, and its label is turned to the line's direction
+   * (spec §6.5a). Other elements, and all of them without `along`, are labeled as marks.
+   * The lines stay part of the background: other labels avoid them as the preset says.
+   */
+  along?: boolean | ((d: D, i: number) => boolean);
   /** Group to draw into (default: a `<g data-la-labels>` appended to the owner `<svg>`). */
   container?: SVGGElement | Element;
   /** Name of the default container, to label several selections of one `<svg>` independently. */
@@ -73,13 +88,14 @@ export function labelSelection<D>(
 
   // Keep only elements with a label; they become items with their own outline as mark.
   const marks: Element[] = [];
-  const meta: { id: string; label: Label; extras: Partial<LabelProblem["items"][number]> }[] = [];
+  const meta: { id: string; label: Label; extras: Partial<LabelProblem["items"][number]>; along: boolean }[] = [];
   nodes.forEach((node, i) => {
     const d = data[i] as D;
     const label = labelOf(opts, d, i, (dd) => (dd as { label?: unknown } | null)?.label);
     if (!label || !node) return;
     marks.push(node);
-    meta.push({ id: idOf(opts, d, i), label, extras: itemExtras(opts, d, i) });
+    const along = typeof opts.along === "function" ? opts.along(d, i) : opts.along === true;
+    meta.push({ id: idOf(opts, d, i), label, extras: itemExtras(opts, d, i), along });
   });
 
   const snapshot = snapshotSvg(svg, { marks, exclude: inLabels, inlineStyles: opts.inlineStyles });
@@ -88,6 +104,12 @@ export function labelSelection<D>(
   meta.forEach((m, k) => {
     const b = boxes[k];
     if (!b) return; // draws nothing: cannot be labeled
+    const drawn = m.along ? markLine(scene, snapshot.ids[k]!) : null;
+    const line = drawn ? usableLine(drawn.points) : null;
+    if (drawn && line) {
+      items.push({ id: m.id, anchor: lineAnchor(line, drawn.width), label: m.label, ...m.extras });
+      return;
+    }
     items.push({ id: m.id, anchor: { type: "point", x: b.x + b.w / 2, y: b.y + b.h / 2 }, label: m.label, svg_id: snapshot.ids[k], ...m.extras });
   });
 

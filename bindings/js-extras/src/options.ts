@@ -18,6 +18,57 @@ export interface PointAnchor {
   mark?: Mark;
 }
 
+/**
+ * A line anchor: the `type: "line"` variant of the problem's `Anchor` (spec §6.5a). The
+ * label goes along the polyline (an edge, a street), turned to its direction.
+ */
+export type LineAnchor = Extract<Item["anchor"], { type: "line" }>;
+
+/** `points` (at least two, see `usableLine`) as the points of a line anchor. */
+export function lineAnchor(points: [number, number][], width?: number): LineAnchor {
+  return { type: "line", points: points as LineAnchor["points"], ...(width !== undefined ? { width } : {}) };
+}
+
+/**
+ * The point halfway along a polyline: the reference point of a line anchor, which results
+ * report as the item's `anchor`.
+ */
+export function lineMiddle(points: readonly (readonly [number, number])[]): [number, number] {
+  let total = 0;
+  for (let k = 1; k < points.length; k++) total += Math.hypot(points[k]![0] - points[k - 1]![0], points[k]![1] - points[k - 1]![1]);
+  let half = total / 2;
+  for (let k = 1; k < points.length; k++) {
+    const a = points[k - 1]!;
+    const b = points[k]!;
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (half <= d && d > 0) return [a[0] + ((b[0] - a[0]) * half) / d, a[1] + ((b[1] - a[1]) * half) / d];
+    half -= d;
+  }
+  const last = points[points.length - 1] ?? [0, 0];
+  return [last[0], last[1]];
+}
+
+/** A polyline of at least two finite points with a length, else `null`. */
+export function usableLine(points: readonly (readonly [number, number])[] | null | undefined): [number, number][] | null {
+  if (!points || points.length < 2) return null;
+  const out = points.map((p) => [p[0], p[1]] as [number, number]);
+  if (!out.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) return null;
+  return out.some((p) => p[0] !== out[0]![0] || p[1] !== out[0]![1]) ? out : null;
+}
+
+/** Whether the bounding box of a polyline touches a view of w × h px grown by `margin` px. */
+export function lineInView(points: readonly (readonly [number, number])[], w: number, h: number, margin: number | null): boolean {
+  const m = margin ?? 0;
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of points) {
+    x0 = Math.min(x0, p[0]);
+    x1 = Math.max(x1, p[0]);
+    y0 = Math.min(y0, p[1]);
+    y1 = Math.max(y1, p[1]);
+  }
+  return x1 >= -m && y1 >= -m && x0 <= w + m && y0 <= h + m;
+}
+
 /** Font options: CSS family list, size in px, weight, style. */
 export interface FontOptions {
   family?: string;

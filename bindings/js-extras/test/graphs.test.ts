@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import cytoscape from "cytoscape";
-import type { LabelResult } from "@label-anything/core";
+import { place as corePlace, type LabelResult } from "@label-anything/core";
 import { describe, expect, it, vi } from "vitest";
 import { labelCytoscape } from "../src/cytoscape.js";
 import { labelSigma, type SigmaLike } from "../src/sigma.js";
@@ -183,5 +183,88 @@ describe("sigma labels", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("edge labels", () => {
+  function labeledGraph() {
+    return cytoscape({
+      headless: true,
+      styleEnabled: true,
+      layout: { name: "preset" },
+      elements: [
+        { data: { id: "a", label: "Alpha" }, position: { x: 0, y: 0 } },
+        { data: { id: "b", label: "Beta" }, position: { x: 200, y: 100 } },
+        { data: { id: "c", label: "Gamma" }, position: { x: 0, y: 160 } },
+        { data: { id: "ab", source: "a", target: "b", label: "knows" } },
+        { data: { id: "ac", source: "a", target: "c" } },
+      ],
+      style: [
+        { selector: "node", style: { label: "data(label)", width: 20, height: 20, "font-size": 12 } },
+        { selector: "edge", style: { width: 2, "font-size": 10 } },
+        { selector: "edge[label]", style: { label: "data(label)" } },
+      ],
+    });
+  }
+
+  it("Cytoscape: an edge with a label is a line, and its label is moved and turned along it", () => {
+    const cy = labeledGraph();
+    let problem: { items: { id?: string; anchor: Record<string, unknown>; label: Record<string, unknown> }[] } | undefined;
+    const engine = { place: (p: never, o: never) => ((problem = structuredClone(p)), corePlace(p, o)) };
+    const labels = labelCytoscape(cy as never, { engine, measure: false });
+    const item = problem!.items.find((i) => i.id === "ab")!;
+    // (headless: the edge runs between the node centres)
+    expect(item.anchor).toEqual({ type: "line", points: [[0, 0], [200, 100]], width: 2 });
+    expect(item.label).toMatchObject({ type: "text", text: "knows", font: { size: 10 } });
+    expect(problem!.items.some((i) => i.id === "ac")).toBe(false); // no label: an obstacle only
+    const p = labels.result!.placements.find((q) => q.id === "ab")!;
+    expect(p.placed).toBe(true);
+    expect(p.model).toBe("internal");
+    expect(p.rotation).toBeCloseTo((Math.atan2(100, 200) * 180) / Math.PI, 6);
+    const edge = cy.getElementById("ab");
+    // Cytoscape draws the label at the edge's midpoint plus the margins, turned about it
+    expect(100 + Number.parseFloat(edge.style("text-margin-x"))).toBeCloseTo(p.box!.x + p.box!.w / 2, 6);
+    expect(50 + Number.parseFloat(edge.style("text-margin-y"))).toBeCloseTo(p.box!.y + p.box!.h / 2, 6);
+    expect((edge as unknown as { pstyle(name: string): { pfValue: number } }).pstyle("text-rotation").pfValue).toBeCloseTo((p.rotation! * Math.PI) / 180, 6);
+    expect(overlaps(labels.result!)).toEqual([]);
+    labels.remove();
+    expect(Number.parseFloat(edge.style("text-margin-x"))).toBe(0);
+    expect(edge.style("text-rotation")).toBe("none");
+  });
+
+  it("Cytoscape: edgeLabels: false leaves edge labels alone", () => {
+    const cy = labeledGraph();
+    const engine = fakeEngine();
+    labelCytoscape(cy as never, { engine, measure: false, edgeLabels: false });
+    expect(engine.last.problem.items.map((i) => i.id)).toEqual(["a", "b", "c"]);
+    expect(cy.getElementById("ab").style("text-rotation")).toBe("none");
+  });
+
+  it("sigma: edge labels are lines between the nodes' outlines, drawn turned and following the edge", () => {
+    const r = fakeSigma();
+    let problem: { items: { id?: string; anchor: Record<string, unknown> }[] } | undefined;
+    const engine = { place: (p: never, o: never) => ((problem = structuredClone(p)), corePlace(p, o)) };
+    const labels = labelSigma(r, { engine, measure: false, edgeLabels: true, edgeText: () => "links" });
+    expect(r.settings.renderEdgeLabels).toBe(true);
+    const item = problem!.items.find((i) => i.id === "edge:ab")!;
+    // from (10, 10) to (100, 10), less the node radius of 5 at either end
+    expect(item.anchor).toEqual({ type: "line", points: [[15, 10], [95, 10]], width: 1 });
+    const p = labels.result!.placements.find((q) => q.id === "edge:ab")!;
+    expect(p.placed).toBe(true);
+    expect(p.anchor).toEqual([55, 10]);
+    const reducer = r.settings.edgeReducer as (k: string, d: object) => { forceLabel?: boolean; label?: string | null };
+    expect(reducer("ab", { label: "links" }).forceLabel).toBe(true);
+    expect(reducer("zz", { label: "x" }).label).toBeNull();
+    const calls: [string, number, number][] = [];
+    const ctx = { save() {}, restore() {}, translate() {}, rotate() {}, fillText: (t: string, x: number, y: number) => calls.push([t, x, y]) } as unknown as CanvasRenderingContext2D;
+    const draw = r.settings.defaultDrawEdgeLabel as (c: CanvasRenderingContext2D, e: object, s: object, t: object, st: object) => void;
+    draw(ctx, { key: "ab" }, { x: 10, y: 10 }, { x: 100, y: 10 }, {});
+    draw(ctx, { key: "ab" }, { x: 10, y: 30 }, { x: 100, y: 30 }, {});
+    expect(calls[0]![0]).toBe("links");
+    expect(calls[0]![1]).toBeCloseTo(p.box!.x + (p.text!.x_offsets?.[0] ?? p.text!.x_offset ?? 0), 6);
+    expect(calls[1]![2] - calls[0]![2]).toBeCloseTo(20, 6);
+    labels.remove();
+    expect(r.settings.edgeReducer).toBeNull();
+    expect(r.settings.renderEdgeLabels).toBeUndefined();
   });
 });

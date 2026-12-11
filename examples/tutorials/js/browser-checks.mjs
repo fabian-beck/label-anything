@@ -10,7 +10,8 @@ import cytoscape from "cytoscape";
 import { scatterplot } from "./browser/d3.mjs";
 import { chart } from "./browser/plot.mjs";
 import { render } from "./browser/vega.mjs";
-import { addCityLabels } from "./browser/leaflet.mjs";
+import { addCityLabels, addStreetLabels } from "./browser/leaflet.mjs";
+import { linkLabels } from "./browser/links.mjs";
 import { addStationLabels } from "./browser/maplibre.mjs";
 import { labelNodes } from "./browser/cytoscape.mjs";
 import { labelGraph } from "./browser/sigma.mjs";
@@ -29,6 +30,16 @@ const ok = (what, result, min = 1) => {
 const d3Result = scatterplot(document.body, cities);
 ok("d3", d3Result, 20);
 assert.equal(document.querySelectorAll("svg g[data-la-labels] text").length >= d3Result.stats.placed, true);
+
+// d3: the links of a graph labeled along their lines
+const linkNodes = [{ id: "a", x: 60, y: 60 }, { id: "b", x: 400, y: 100 }, { id: "c", x: 220, y: 270 }];
+const linkResult = linkLabels(document.body, linkNodes, [
+  { source: linkNodes[0], target: linkNodes[1], relation: "knows" },
+  { source: linkNodes[1], target: linkNodes[2], relation: "works with" },
+  { source: linkNodes[2], target: linkNodes[0], relation: "reports to" },
+]);
+ok("d3 links", linkResult, 3);
+assert.ok(linkResult.placements.every((p) => p.model === "internal" && p.rotation), "link labels lie along their lines");
 
 // Observable Plot
 const cars = Array.from({ length: 14 }, (_, i) => ({ name: `Car ${i}`, power: 60 + ((i * 37) % 140), economy: 15 + ((i * 11) % 25) }));
@@ -53,6 +64,14 @@ const layer = addCityLabels(L, map, towns);
 ok("leaflet", layer.result, 10);
 map.panBy([40, 10], { animate: false });          // re-solved, warm-started from the last result
 ok("leaflet after a pan", layer.result, 10);
+const streets = [
+  { id: "main", name: "Hauptstraße", latLngs: [[49.9, 10.3], [49.62, 10.9], [49.5, 11.7]], width: 16 },
+  { id: "quay", name: "Am Kanal", latLngs: [[49.3, 10.5], [49.42, 11.0], [49.36, 11.5]], width: 3 },
+];
+const streetLayer = addStreetLabels(L, map, streets);
+ok("leaflet streets", streetLayer.result, 2);
+assert.deepEqual(streetLayer.result.placements.map((p) => p.anchor_side), ["internal", "top"], "a wide street carries its name, a lane has it beside it");
+streetLayer.remove();
 
 // MapLibre (stand-in map: a linear projection, one road layer)
 const listeners = new Map();
@@ -80,12 +99,18 @@ const cy = cytoscape({
   styleEnabled: true,
   elements: [
     ...graph.items.map((n) => ({ data: { id: n.id, label: n.id }, position: { x: n.anchor.x, y: n.anchor.y } })),
-    ...edges.map(([s, t]) => ({ data: { id: `${s}-${t}`, source: s, target: t } })),
+    ...edges.map(([s, t]) => ({ data: { id: `${s}-${t}`, source: s, target: t, label: "calls" } })),
   ],
-  style: [{ selector: "node", style: { label: "data(label)", width: 24, height: 24, "font-size": 12 } }],
+  style: [
+    { selector: "node", style: { label: "data(label)", width: 24, height: 24, "font-size": 12 } },
+    { selector: "edge", style: { label: "data(label)", "font-size": 9 } },
+  ],
 });
 const graphLabels = labelNodes(cy);
 ok("cytoscape", graphLabels.result, 10);
+const edgeLabel = graphLabels.result.placements.find((p) => p.id === "core-api");
+assert.ok(edgeLabel.placed && edgeLabel.model === "internal", "an edge's label lies along its line");
+assert.notEqual(cy.getElementById("core-api").style("text-rotation"), "none", "Cytoscape turns the edge's label");
 
 // sigma (stand-in renderer with a graphology-like graph)
 const settings = { labelFont: "Arial", labelSize: 14, labelWeight: "normal", defaultDrawNodeLabel: () => {}, nodeReducer: null };
@@ -93,7 +118,7 @@ const nodes = Object.fromEntries(graph.items.map((n) => [n.id, { x: n.anchor.x, 
 const renderer = {
   getGraph: () => ({
     forEachNode: (f) => Object.entries(nodes).forEach(([k, v]) => f(k, { ...v })),
-    forEachEdge: (f) => edges.forEach(([s, t]) => f(`${s}-${t}`, {}, s, t)),
+    forEachEdge: (f) => edges.forEach(([s, t]) => f(`${s}-${t}`, { label: "calls" }, s, t)),
   }),
   getNodeDisplayData: (k) => nodes[k] && { ...nodes[k] },
   framedGraphToViewport: (p) => ({ x: p.x * 0.75, y: p.y * 0.8 }),
@@ -106,6 +131,7 @@ const renderer = {
 };
 const sigmaLabels = labelGraph(renderer);
 ok("sigma", sigmaLabels.result, 10);
+assert.ok(sigmaLabels.result.placements.some((p) => p.id === "edge:core-api" && p.placed), "sigma: edge labels are placed");
 sigmaLabels.remove();
 
 // d3-force with smooth transitions (the graph of force.mjs): the simulation runs on d3's

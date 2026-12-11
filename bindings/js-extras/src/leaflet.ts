@@ -1,5 +1,5 @@
 /**
- * Leaflet: a layer of labels for point data, re-solved after every move and warm-started
+ * Leaflet: a layer of labels for point and line data, re-solved after every move and warm-started
  * from the previous result, so labels keep their places while you pan and zoom. The map is
  * a window on a larger drawing: points a little beyond its edge are labeled too
  * (`overscan`), and a label at the edge is cut there instead of being pushed inside.
@@ -16,10 +16,17 @@
  *   mark: { shape: "icon", w: 25, h: 41 },        // the default marker pin
  * }).addTo(map);
  * ```
+ *
+ * A datum with a `line` (a street, a river, a route) is labeled along it: its name follows
+ * the line's direction, on a line wide enough for it (`strokeWidth`) or beside it.
+ *
+ * ```js
+ * labelLayer(L, streets, { line: (d) => d.latLngs, text: (d) => d.name, strokeWidth: 6 }).addTo(map);
+ * ```
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
-import { idOf, inView, itemExtras, labelOf, marksMargin, resolveFont, resolveOverscan } from "./options.js";
+import { idOf, inView, itemExtras, labelOf, lineInView, lineMiddle, marksMargin, resolveFont, resolveOverscan, usableLine } from "./options.js";
 import { Overlay, type OverlayItem } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
@@ -44,8 +51,19 @@ export interface LeafletLike {
 }
 
 export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOptions, "font"> {
-  /** Position of a datum. */
-  latLng: (d: D, i: number) => LatLngLike | null | undefined;
+  /** Position of a datum (not needed for data that are lines). */
+  latLng?: (d: D, i: number) => LatLngLike | null | undefined;
+  /**
+   * The line of a datum that is one (a street, a river): its label goes along the line,
+   * turned to its direction. A datum without a line is a point at `latLng`. Pass a line
+   * whole: it is labeled on the piece in view.
+   */
+  line?: (d: D, i: number) => readonly LatLngLike[] | null | undefined;
+  /**
+   * The width a line is drawn with, in px (default 1): a label goes on a line at least as
+   * wide as the label is high, and beside a thinner one.
+   */
+  strokeWidth?: number | ((d: D, i: number) => number | undefined);
   /** Mark at the anchor that labels must not cover (default: circle r = 4). */
   mark?: Mark | ((d: D, i: number) => Mark | undefined);
   /**
@@ -101,7 +119,22 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
     const size = map.getSize();
     const out: OverlayItem[] = [];
     rows.forEach((d, i) => {
-      const ll = options.latLng(d, i);
+      const lls = options.line?.(d, i);
+      if (lls) {
+        const label = labelOf(options, d, i);
+        const pts = usableLine(
+          lls.map((ll) => {
+            const q = map!.latLngToLayerPoint(ll);
+            return [q.x - origin.x, q.y - origin.y] as const;
+          }),
+        );
+        if (!label || !pts || !lineInView(pts, size.x, size.y, marksMargin(overscan))) return;
+        const [x, y] = lineMiddle(pts);
+        const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
+        out.push({ id: idOf(options, d, i), x, y, label, line: pts, ...(width !== undefined ? { width } : {}), extras: itemExtras(options, d, i) });
+        return;
+      }
+      const ll = options.latLng?.(d, i);
       const label = ll ? labelOf(options, d, i) : null;
       if (!ll || !label) return;
       const layer = map!.latLngToLayerPoint(ll);
