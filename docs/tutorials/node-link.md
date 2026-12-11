@@ -40,6 +40,11 @@ stays valid as you pan and zoom, and solves again after layouts, node drags and 
 changes. Unlabeled nodes are hard obstacles (`nodes`), edges soft ones (`edges`); leaders,
 if enabled, go into an SVG overlay.
 
+An edge with a label (its `label` style, or `edgeText`) is a line item: the helper sets
+the edge's `text-margin-x/y` and `text-rotation`, so that Cytoscape draws the label beside
+the edge, turned to its direction and clear of the nodes and the other labels
+(`edgeLabels: false` leaves the edge labels as styled).
+
 ```js
 --8<-- "examples/tutorials/js/browser/cytoscape.mjs:cytoscape"
 ```
@@ -59,6 +64,11 @@ their nodes; after one, they move and fade calmly
 ```js
 --8<-- "examples/tutorials/js/browser/sigma.mjs:sigma"
 ```
+
+With `edgeLabels` (default: sigma's `renderEdgeLabels` setting) the helper also replaces
+sigma's edge label renderer: an edge's label lies along the edge between the outlines of
+its two nodes and follows it between solves. In the result these labels have the ids
+`edge:<key>`.
 
 ## Edge labels
 
@@ -93,6 +103,17 @@ is drawn, and the width of its stroke.
   own label stands clear of its line.
 
 In Python the anchor is `la.Line(points, width=1.5)`, in Java `Item.line(id, points)`.
+
+With d3, `labelSelection` makes line anchors of the elements that draw a line when you
+pass `along: true`; the links stay part of the background, so the other labels avoid them
+as the preset says:
+
+```js
+--8<-- "examples/tutorials/js/browser/links.mjs:links"
+```
+
+The [Cytoscape](#cytoscapejs) and [sigma](#sigmajs) helpers label edges this way by
+themselves.
 
 ## Edges as obstacles
 

@@ -29,7 +29,10 @@ pip install matplotlib plotly seaborn      # the plotting libraries you use
 --8<-- "examples/tutorials/python/basics.py:one-call"
 ```
 
-Anchors are `(x, y)` pairs, an `(N, 2)` array or a two-column DataFrame; labels are
+Anchors are `(x, y)` pairs, an `(N, 2)` array or a two-column DataFrame, and may be mixed
+with `la.Area(polygon)` for a region labeled inside it and `la.Line(points, width=...)`
+for an edge or a street labeled along it ([shapes](../tutorials/shapes.md),
+[edge labels](../tutorials/node-link.md#edge-labels)); labels are
 strings or `la.Text`, `la.Icon`, `la.Box` and `la.Composite` objects. These keywords take
 one entry per anchor: `ids`, `attrs` (a list of dicts, a dict of columns or a DataFrame),
 `marks`, `required`, `groups`, `keep_with`, `svg_ids`, `item_placement`, and `priority` or
@@ -92,7 +95,9 @@ A `Placement` has the fields of the [result format](../concepts/result.md):
 
 * `id`, `placed`, `box` (a `BBox` with `x, y, w, h` in canvas px, y down, and
   `x1, y1, cx, cy`), `anchor`, `anchor_side`, `model`, `leader` (`points`, `style`,
-  `port`, `underline`, `curve`, `stub`), `lines`, `baselines`, `priority`, `degrade_steps`;
+  `port`, `underline`, `curve`, `stub`), `lines`, `baselines`, `priority`, `degrade_steps`,
+  `rotation` (degrees clockwise about the center of `box`; 0 unless the label is turned
+  along an area or a line);
 * for omitted items: `reason`, `blocking`, `blocked_by`;
 * for group labels: `members`, `leaders`; for composite labels: `parts`;
 * the JSON object: `raw`.
@@ -208,6 +213,25 @@ The helper's own options (all others go to `la.place`):
 
 It returns the `result` and the artists it added (`texts`, `leaders`).
 
+`label_lines(ax, **opts)` labels the lines of an axes along them, instead of a legend:
+each label follows its line, turned to the direction of the stretch under it, in the
+line's colour, where the line is straight enough and nothing is in the way.
+
+```python
+--8<-- "examples/tutorials/python/helpers_lines.py:lines"
+```
+
+![Three lines labeled along them by the matplotlib helper](../assets/figures/matplotlib-lines.png){ width="560" }
+
+By default it labels the `Line2D` artists of the axes that have a label, as a legend
+would list them. `lines=` takes the artists to label, or `(N, 2)` arrays of data
+coordinates with `labels=`; `linewidth` (points) overrides the stroke the labels keep
+clear of. The other options are those of `label_points`, and the keywords of `la.place`
+apply: `position_order=["bottom", "top"]` prefers the side below the line,
+`item_placement={"internal": "prefer"}` puts the labels on their lines (give them a
+background with `text_kw={"bbox": ...}`), `line_rotation=0` keeps them upright. Of a line
+with gaps (NaN), the longest run is labeled.
+
 ### Plotly
 
 `label_anything.plotly.label_points(fig, x, y, labels, **opts)` adds layout annotations
@@ -223,6 +247,16 @@ Its own options: `xref`/`yref` or `row`/`col`, `font_size` (px), `marker_size` (
 diameter in px), `avoid_traces`, `add`, `annotation_kw`, `line_kw` and `preset` (default
 `"scatter"`).
 
+`label_anything.plotly.label_lines(fig, **opts)` labels the line traces of these axes
+that have a name along their lines: one annotation per trace with `textangle`, in the
+trace's line colour. `traces=` (traces or their indices) and `labels=` choose them; the
+other options are those of `label_points`, without `marker_size`.
+
+```python
+fig.update_layout(showlegend=False)
+label_lines(fig, font_size=11)
+```
+
 ### seaborn
 
 `label_anything.seaborn.label_points(ax, data=df, x=..., y=..., label=...)` takes column
@@ -233,6 +267,10 @@ column.
 --8<-- "examples/tutorials/python/helpers_seaborn.py:seaborn"
 ```
 
+`label_anything.seaborn.label_lines(ax)` labels the lines of a `lineplot` with the names
+of their `hue` levels and removes the legend they came from; with `lines=` and `labels=`
+it is the matplotlib helper.
+
 ## Limitations
 
 * The Plotly helper measures text with the bundled font, not the browser's, and assumes
@@ -240,6 +278,8 @@ column.
   area.
 * The matplotlib helper draws text labels and the text parts of composites; you draw icons
   and boxes from the result.
+* A label along a line is a straight box: on a line that curves under it everywhere it
+  stands beside a point halfway along the line, like the label of a point.
 
 The programs on this page are in [`examples/tutorials/python`](gh:examples/tutorials/python).
 They read their data (`points.csv`, …) from the working directory: run them in

@@ -146,6 +146,14 @@ direction.
 * A street is not an obstacle by being labeled. If the place names should keep off the
   streets, the streets are part of the background (`obstacles`) as before.
 
+The [Leaflet](#leaflet) and [MapLibre](#maplibre-gl-and-mapbox-gl) helpers take such data
+with `line` (the street's coordinates) and `strokeWidth` (how wide it is drawn, in px) in
+place of `latLng` / `lngLat`; one layer may hold points and lines:
+
+```js
+--8<-- "examples/tutorials/js/browser/leaflet.mjs:streets"
+```
+
 ## Moving points
 
 The same works when the points move: a running force-directed layout, a node the user

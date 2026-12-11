@@ -171,6 +171,10 @@ drawn in the same `<svg>` is an obstacle.
 --8<-- "examples/tutorials/js/browser/d3.mjs:d3"
 ```
 
+With `along: true`, selected elements that draw a line (the `<line>`s of a graph's links,
+the `<path>`s of roads) are labeled along it, turned to its direction
+([edge labels](../tutorials/node-link.md#edge-labels)).
+
 ### Observable Plot
 
 `labelAnything(data, options)` is a text mark whose labels avoid each other and the marks
@@ -196,8 +200,11 @@ Vega's `label` transform; avoided marks become obstacle classes named after the 
 ### Maps and graphs
 
 Leaflet and MapLibre layers solve again after every move, starting from the previous
-result ([interactive maps](../tutorials/interactive-maps.md)). Cytoscape and sigma:
-[node-link diagrams](../tutorials/node-link.md).
+result ([interactive maps](../tutorials/interactive-maps.md)); data with a `line` are
+streets and rivers, named along them
+([street names](../tutorials/interactive-maps.md#street-names)). Cytoscape and sigma:
+[node-link diagrams](../tutorials/node-link.md), with the labels of edges along their
+lines.
 
 ### Web Workers
 

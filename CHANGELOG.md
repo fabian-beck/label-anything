@@ -45,6 +45,14 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   90° by default; `0`: upright labels), at one of up to nine places from end to end. The
   anchor type `line` was reserved and rejected before (`unsupported`); the Python
   (`la.Line`) and Java (`Item.line`) builders have it too.
+- The helpers label lines: `labelCytoscape` places the labels of edges along them
+  (`edgeLabels`, on by default: it now sets `text-margin-x/y` and `text-rotation` of
+  edges with a label) and `labelSigma` does with `edgeLabels`; `labelLayer` (Leaflet)
+  and `labelMapLibre` take data with a `line` and a `strokeWidth`, for street names;
+  `labelSelection` (d3) labels line elements along them with `along`. In Python,
+  `label_lines` of the matplotlib, Plotly and seaborn helpers labels the lines of a chart
+  along them instead of a legend. The matplotlib helper now also draws a turned label
+  turned (the name of a slanted area).
 - A degradation ladder for labels that do not fit: alternative texts, wrapping, distant
   placement, eviction of lower priorities, shrinking, soft overlap, omission.
 - How hard the engine tries to place every label is one option, `placement.aggressiveness`:
