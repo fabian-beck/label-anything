@@ -12,7 +12,7 @@ import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 
 import label_anything as la  # noqa: E402
-from label_anything_extras.seaborn import label_points  # noqa: E402
+from label_anything_extras.seaborn import label_lines, label_points  # noqa: E402
 
 
 def frame(n: int = 50) -> "pd.DataFrame":
@@ -78,3 +78,32 @@ def test_shim_module() -> None:
     import label_anything.seaborn as shim
 
     assert shim.label_points is label_points
+
+
+def test_label_lines_replaces_the_legend_of_a_lineplot() -> None:
+    import matplotlib.pyplot as plt
+
+    t = np.arange(30)
+    df = pd.DataFrame(
+        {
+            "t": np.tile(t, 3),
+            "v": np.concatenate([0.5 * t, 12 - 0.3 * t, 2 * np.sqrt(t)]),
+            "series": np.repeat(["north", "south", "east"], 30),
+        }
+    )
+    fig, ax = plt.subplots(figsize=(6, 4), dpi=100)
+    sns.lineplot(df, x="t", y="v", hue="series", ax=ax)
+    out = label_lines(ax)
+    assert [x.get_text() for x in out.texts] == ["north", "south", "east"]
+    assert out.result.stats["placed"] == 3
+    assert all(p.model == "internal" for p in out.result.placements)
+    assert ax.get_legend() is None
+    # each label in the colour of its line
+    colors = {str(ln.get_color()) for ln in ax.get_lines() if len(ln.get_xdata()) > 1}
+    assert {str(x.get_color()) for x in out.texts} == colors
+    # chosen lines: the legend stays
+    fig2, ax2 = plt.subplots(figsize=(6, 4), dpi=100)
+    sns.lineplot(df, x="t", y="v", hue="series", ax=ax2)
+    first = [ln for ln in ax2.get_lines() if len(ln.get_xdata()) > 1][0]
+    assert [x.get_text() for x in label_lines(ax2, lines=[first], labels=["only this"]).texts] == ["only this"]
+    assert ax2.get_legend() is not None
