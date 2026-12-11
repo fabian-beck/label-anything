@@ -36,7 +36,7 @@ def is_internal(lab: LabelItem, box: Box) -> bool:
     labels) and the problem allows internal labels for the item: an internal label, not one covering its
     own mark."""
     it = lab.item
-    if it.internal == "never" or "internal" not in (it.models or []):
+    if it.internal == "never" or "internal" not in (it.models or []) or it.line is not None:
         return False
     return it.own_shape.contains_box(box.shrink(TOL))
 

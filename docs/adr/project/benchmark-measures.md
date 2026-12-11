@@ -59,6 +59,22 @@ in both.
   benchmark's own line breaking is tested against the conformance cases of the engines
   (`conformance/text/wrap-*.json`), and so is its expression evaluator
   (`conformance/expr/`).
+- **Turned labels and lines.** A label with a `rotation` is tested as the box it is drawn
+  as: what it is tested against is turned back into the frame where the label is upright,
+  for every conflict, coverage, distance and gap. Before, the evaluator read the reported
+  box as if it were upright, which tests a place the label does not take. The labels of
+  line anchors (spec §6.5a) get measures of their own, `lines`: the share that lies along
+  its line (the others stand beside a point of it, as every tool without line labels puts
+  them), the distance from the middle of the line, the angle between label and line, and
+  two conflicts counted with the hard violations — a label "along" a line it is farther
+  from than its own height, and a label beside its line that lies on it. A label along its
+  line is an internal one and takes no part in the clarity measure, as a label inside its
+  mark does not. An omitted line item has no candidate in the removal test, whose boxes
+  are upright: it counts as untestable, not as an inversion. The bounding box of a turned
+  label, the engine's stand-in for soft costs, would count the edge under every label
+  along an edge as covered by it; upright candidates for line items would count every
+  omitted edge with room beside its middle as an inversion, at a place the engine does
+  not use.
 - The report and the regression check of the release gate include the new measures, and
   the images of the report mark every instance where it happens, with the
   conflicts: a reader sees what a number counts.
@@ -103,3 +119,11 @@ class names broke one segment early (`uimanager.` · `UIImplementationProvider` 
 66 instead of 68, adjustText 55 instead of 59, the others as before; ggrepel not measured),
 still behind the engine's 74, whose own numbers do not change. No problem of the quick
 suite is affected.
+
+The line measures were first run on 2026-12-11, on two new problems. Of the 72 labeled
+edges of `07-node-link/lesmis-edges` the engine places 71, 69 of them along the edge (on
+average 0.11 of half the edge from its middle), without a conflict; of the 138 streets of
+`06-city-pois/monaco-streets-ink` it names 98, 53 along the street and the others beside a
+point of a street that winds under its name. The two built-in baselines label every line
+as a point (none along). Evaluating the street map, 197 labels of which 53 are turned over
+a raster class, takes 3.4 s.

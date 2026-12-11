@@ -243,6 +243,14 @@ GLOSSARY = {
                                               "label of another item."),
     "labels_close_rate": ("labels too close", "Share of placed labels less than 0.4 em from the nearest other "
                                               "label; such labels are read as one."),
+    "line_along_rate": ("lines along", "Of the lines with a label of their own (edges, streets): the share whose "
+                                       "label lies along the line, on it or beside it, rather than beside a "
+                                       "point halfway along it, on a leader, or nowhere."),
+    "line_middle_offset": ("line middle offset", "For labels along their line: the mean distance from the middle "
+                                                 "of the line, as a share of half its length (0: the middle, "
+                                                 "1: an end)."),
+    "line_angle_error_deg": ("line angle error", "For turned labels along their line: the largest angle between "
+                                                 "a label and the line under it, in degrees."),
     "clutter": ("clutter", "Edge density added by labels and leaders: outline length of the glyphs, twice the "
                            "length of each leader and the perimeter of icon and box labels, per canvas pixel; "
                            "informational, since more labels add clutter."),
@@ -586,6 +594,9 @@ def _card_chips(r: dict) -> list[tuple[str, str]]:
     ur = s.get("clarity_unclear_rate")
     if ur:
         out.append((f"{ur:.0%} unclear", "warn"))
+    ln = s.get("line_labels")
+    if ln:
+        out.append((f"{round((s.get('line_along_rate') or 0) * ln):,} of {ln:,} lines labeled along the line", ""))
     t = engine_ms(r)
     if t is not None:
         out.append((dur(t), ""))

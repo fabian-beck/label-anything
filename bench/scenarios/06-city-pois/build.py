@@ -9,7 +9,9 @@ importance (sights 5 … shops/artworks 1), ties by name.
 Configs:
 * ``monaco-ink`` (quick)  raster mode ``ink`` (soft 0.5 under preset ``map``), circle marks r = 3,
 * ``monaco-saliency``     raster mode ``saliency`` (soft), same items,
-* ``monaco-pins-ink``     POIs as map pins: ``icon`` marks with a pin silhouette, tip on the location.
+* ``monaco-pins-ink``     POIs as map pins: ``icon`` marks with a pin silhouette, tip on the location,
+* ``monaco-streets-ink``  the POIs of ``monaco-ink`` and the names of the streets, along their lines
+                          (line anchors, spec §6.5a; a name lies on its street: ``internal: prefer``).
 """
 from __future__ import annotations
 
@@ -42,6 +44,18 @@ def items_for(pois, pins: bool) -> list[dict]:
     return out
 
 
+def street_items(streets) -> list[dict]:
+    """The named streets as line anchors with the width they are drawn with. A street of the map is
+    narrower than its name is high, and a map writes the name on it all the same: ``internal:
+    prefer``."""
+    return [{"id": f"street:{s['name']}",
+             "anchor": {"type": "line", "points": s["points"], "width": s["width"]},
+             "label": {"type": "text", "text": s["name"], "font": {"size": 9.0}},
+             "placement": {"internal": "prefer"},
+             "attrs": {"category": "street", "importance": s["rank"], "name": s["name"], "osm": s["osm"],
+                       "highway": s["highway"]}} for s in streets]
+
+
 def problem(items, png: bytes, mode: str) -> dict:
     p = base_problem(O.VIEW.width, O.VIEW.height, "map", font_size=10.0)
     p["items"] = items
@@ -64,6 +78,10 @@ def main() -> None:
     wr.config("monaco-pins-ink", problem(items_for(pois, True), png, "ink"), png=png,
               description="Points of interest as pin icons (silhouette marks, tip at the location) over the raster "
                           "(ink mode).")
+    streets = O.streets(d)
+    wr.config("monaco-streets-ink", problem(items_for(pois, False) + street_items(streets), png, "ink"), png=png,
+              description=f"The points of interest and the names of {len(streets)} streets, along the streets "
+                          "(line anchors) over the raster (ink mode).")
     wr.finish()
 
 

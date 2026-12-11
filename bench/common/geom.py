@@ -303,6 +303,13 @@ def _apply_rot(p: Point, cs: tuple[float, float]) -> Point:
     return (c * p[0] - s * p[1], s * p[0] + c * p[1])
 
 
+def turn_point(p: Point, c: Point, deg: float) -> Point:
+    """``p`` turned about ``c`` by ``deg`` degrees, clockwise on screen (y down)."""
+    co, si = _rot(deg)
+    dx, dy = p[0] - c[0], p[1] - c[1]
+    return (c[0] + co * dx - si * dy, c[1] + si * dx + co * dy)
+
+
 def _unit(d: Point) -> Point:
     n = math.hypot(d[0], d[1])
     if n == 0:
@@ -386,6 +393,13 @@ class Shape:
     def inner_center(self) -> Point:
         return self.ref
 
+    def turned(self, c: Point, deg: float) -> "Shape":
+        """The shape turned about ``c`` by ``deg`` degrees (clockwise on screen): a polygon of its
+        outline. Turning a shape back by a label's rotation gives the shape as the label sees it,
+        in the frame where the label is its upright box."""
+        return _turned_polygon(self.rings(), self.ref, getattr(self, "fill_rule", "nonzero"),
+                               getattr(self, "has_holes", False), c, deg)
+
     def contains_box(self, b: Box) -> bool:
         if not all(self.contains(p) for p in b.corners()):
             return False
@@ -452,6 +466,10 @@ class Circle(Shape):
 
     def fits_box(self, w: float, h: float, pad: float) -> bool:
         return math.hypot(w / 2 + pad, h / 2 + pad) <= self.r + 1e-9
+
+    def turned(self, c: Point, deg: float) -> "Circle":
+        x, y = turn_point(self.ref, c, deg)
+        return Circle(x, y, self.r)
 
     def contains_box(self, b: Box) -> bool:
         return all(self.contains(p) for p in b.corners())
@@ -779,6 +797,38 @@ class RoundedRect(Polygon):
 # ---------------------------------------------------------------------------
 # Pole of inaccessibility (polylabel, Mapbox algorithm)
 # ---------------------------------------------------------------------------
+def _turned_polygon(rings, ref: Point, fill_rule: str, has_holes: bool, c: Point, deg: float) -> Polygon:
+    """A polygon of ``rings`` turned about ``c`` by ``deg`` degrees; the rings keep their order and
+    winding, and with them their holes."""
+    p = Polygon([[turn_point(q, c, deg) for q in r] for r in rings], ref=turn_point(ref, c, deg),
+                fill_rule=fill_rule, holes=False)
+    p.has_holes = has_holes
+    return p
+
+
+STROKE_MIN = 0.5
+"""The least width a stroke has as a shape (px): a hairline still has an outline."""
+
+
+def stroke_polygon(pts: Sequence[Point], width: float, ref: Point | None = None) -> Polygon:
+    """The stroke of a polyline of ``width`` px as a shape: one quad per segment and a 12-gon at
+    every point, all wound alike, so that the nonzero rule fills their union (round joins and
+    caps). Its ``area`` counts the overlaps at the joins twice."""
+    r = max(float(width), STROKE_MIN) / 2
+    rings = []
+    for a, b in zip(pts, pts[1:]):
+        d = math.hypot(b[0] - a[0], b[1] - a[1])
+        if d <= 0:
+            continue
+        nx, ny = -(b[1] - a[1]) / d * r, (b[0] - a[0]) / d * r
+        rings.append([(a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny), (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)])
+    for q in pts:
+        rings.append([(q[0] + r * math.cos(2 * math.pi * k / 12), q[1] + r * math.sin(2 * math.pi * k / 12))
+                      for k in range(12)])
+    rings = [ring if ring_area(ring) >= 0 else ring[::-1] for ring in rings]
+    return Polygon(rings, ref=ref, fill_rule="nonzero", holes=False)
+
+
 def polylabel(poly: Polygon, precision: float = 0.5) -> Point:
     b = poly.bbox()
     w, h = b.w, b.h

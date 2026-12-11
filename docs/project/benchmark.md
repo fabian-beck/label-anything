@@ -19,8 +19,8 @@ and TypeScript implementations of Label Anything and ten baselines — `naive`, 
 | 03 | Gapminder bubbles | vega-datasets gapminder |
 | 04 | embedding map | 50,000 WordNet glosses, t-SNE |
 | 05 | airports on an SVG world map | OpenFlights, Natural Earth |
-| 06 | city POIs on raster tiles | OpenStreetMap (Monaco) |
-| 07 | node-link | Les Misérables, Cora |
+| 06 | city POIs and street names on raster tiles | OpenStreetMap (Monaco) |
+| 07 | node-link, with labeled edges | Les Misérables, Flare, Cora |
 | 08 | technical / anatomical illustration | scikit-image sample photos |
 | 09 | line chart end labels | vega-datasets |
 | 10 | stress / scale | airports at 10× density, up to 20,000 anchors |
@@ -42,6 +42,9 @@ The evaluator re-checks every result with exact geometry. Its main measures:
   point, labeled or not; the data points labels cover, whatever the avoidance settings;
   and how close labels stand to each other
   ([ADR project/benchmark-measures](../adr/project/benchmark-measures.md)).
+* **Labels of lines**: how many edges and streets have their label along the line rather
+  than beside a point of it, how far from the middle of the line, and how well turned to
+  it; a turned label is tested as the box it is drawn as.
 * **Readability**: how evenly labels spread over the data, leader length, clutter (the
   edge density the labels and leaders add), the gap between a label and its mark.
 * **Cost**: runtime, peak memory, how runtime grows with the problem size; and for

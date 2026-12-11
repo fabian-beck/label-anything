@@ -127,9 +127,9 @@ class Item:
     id: str
     anchor_type: str
     ref: Point
-    shape: Shape | None          # mark (None for area anchors)
+    shape: Shape | None          # mark (None for area and line anchors)
     area: Polygon | None         # area polygon (area anchors)
-    dot: Shape | None            # fallback mark at the pole (area anchors)
+    dot: Shape | None            # fallback mark at the pole (area anchors) or halfway along the line (line anchors)
     label: LabelSpec
     attrs: dict
     priority: float | None
@@ -143,14 +143,51 @@ class Item:
     font_class: int | None = None  # priority.font_classes entry (spec §9.4)
     line: list | None = None       # the polyline of a line anchor (spec §6.5a), in px
     line_width: float = 1.0        # its stroke width
+    _stroke: Shape | None = field(default=None, repr=False, compare=False)
 
     @property
     def own_shape(self) -> Shape:
-        """Shape used for adjacency/ambiguity: the mark, or for area anchors the area polygon."""
+        """Shape used for adjacency/ambiguity: the mark, for area anchors the area polygon, for
+        line anchors the stroke of the line."""
         if self.shape is not None:
             return self.shape
+        if self.line is not None:
+            if self._stroke is None:
+                self._stroke = geom.stroke_polygon(self.line, self.line_width, self.ref)
+            return self._stroke
         assert self.area is not None
         return self.area
+
+    @property
+    def mark(self) -> Shape:
+        """The mark a label stands beside: the item's mark, or the dot of an area or a line."""
+        return self.shape if self.shape is not None else self.dot
+
+    def line_length(self) -> float:
+        return geom.polyline_length(self.line) if self.line else 0.0
+
+    def line_at(self, s: float) -> Point:
+        """The point at arc length ``s`` of a line anchor (clamped to the line)."""
+        pts = self.line
+        for a, b in zip(pts, pts[1:]):
+            d = math.dist(a, b)
+            if s <= d and d > 0:
+                t = max(s, 0.0) / d
+                return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            s -= d
+        return pts[-1]
+
+    def line_project(self, p: Point) -> float:
+        """The arc length of the point of a line anchor nearest to ``p`` (the first on ties)."""
+        best, at, run = math.inf, 0.0, 0.0
+        for a, b in zip(self.line, self.line[1:]):
+            d = math.dist(a, b)
+            t = 0.0 if d <= 0 else min(1.0, max(0.0, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (d * d)))
+            q = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            if math.dist(p, q) < best:
+                best, at = math.dist(p, q), run + t * d
+            run += d
+        return at
 
 
 @dataclass
@@ -192,6 +229,13 @@ class Primitive:
                     return True
             return False
         return self.shape.intersects_box(b)
+
+    def turned(self, c: Point, deg: float) -> "Primitive":
+        """The primitive turned about ``c`` by ``deg`` degrees (clockwise on screen)."""
+        if self.kind == "polyline":
+            return Primitive("polyline", points=[geom.turn_point(q, c, deg) for q in self.points], width=self.width)
+        s = self.shape.turned(c, deg)
+        return Primitive("circle" if isinstance(s, Circle) else "polygon", s)
 
     def intersects_segment(self, a: Point, c: Point, radius: float = 0.0) -> bool:
         if self.kind == "polyline":
@@ -419,12 +463,14 @@ def load_problem(problem: dict, ranks: dict[str, int] | None = None) -> Problem:
             shape = make_mark(mark, ref, tx, float(dmark.get("r", 2)) if dmark.get("shape") == "circle" else 2.0)
             items.append(Item(i, iid, "point", ref, shape, None, None, **common))
         elif a["type"] == "line":
-            # a line anchor (spec §6.5a): drawn as its polyline; for the measures it is the
-            # point halfway along it, with its dot as the mark
+            # a line anchor (spec §6.5a): the label belongs to the line (``own_shape``: its
+            # stroke); like an area it has no mark but the dot of a label that falls back to
+            # a point, here the one halfway along the line
             pts = [tx(p[0], p[1]) for p in a["points"]]
+            pts = [q for k, q in enumerate(pts) if k == 0 or q != pts[k - 1]]
             ref = _midpoint(pts)
             dot = make_mark(a.get("dot", {"shape": "circle", "r": 2}), ref, tx)
-            items.append(Item(i, iid, "line", ref, dot, None, dot, **common, line=pts,
+            items.append(Item(i, iid, "line", ref, None, None, dot, **common, line=pts,
                               line_width=float(a.get("width", 1))))
         else:
             rings = [[tx(p[0], p[1]) for p in a["polygon"]]] + [[tx(p[0], p[1]) for p in h]

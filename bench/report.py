@@ -65,6 +65,9 @@ METRICS = [
     ("clutter", "clutter", "{:.2%}", 0),
     ("clutter_leader_share", "clutter by leaders", "{:.1%}", 0),
     ("clutter_per_label_em", "edges per label em", "{:.1f}", 0),
+    ("line_along_rate", "lines along", "{:.1%}", +1),
+    ("line_middle_offset", "line middle offset", "{:.2f}", -1),
+    ("line_angle_error_deg", "line angle err. °", "{:.1f}", -1),
     ("schema_errors", "schema err.", "{:d}", -1),
 ]
 TABLE_COLS = ["placed_rate", "usable_rate", "hard_violations", "hard_conflicts", "leader_crossings",
