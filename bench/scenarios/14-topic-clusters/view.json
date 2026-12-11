@@ -63,7 +63,8 @@
   {"name": "Bathroom privacy issues", "label": [481, 541, 632, 555], "exact": true, "printed": "full"},
   {"name": "Thin Small Towels", "label": [718, 640, 831, 653], "exact": false, "printed": "faded"},
   {"name": "Shower flooding room", "label": [571, 657, 706, 671], "exact": true, "printed": "full"},
-  {"name": "Shower flooding", "label": [600, 673, 701, 687], "exact": false, "printed": "faded"}
+  {"name": "Shower flooding", "label": [600, 673, 701, 687], "exact": false, "printed": "faded"},
+  {"name": "Pillow and bedding shortage", "label": [786, 703, 960, 716], "exact": false, "printed": "cut"}
  ],
  "cloud": [
   339, 96, 346, 321, 346, 324, 346, 328, 348, 322, 348, 327, 350, 324, 352, 93, 353, 326, 355, 136, 356, 142, 357, 139, 362, 596, 362, 604, 364, 602,

@@ -173,7 +173,8 @@ Every scenario directory documents what and why, the configs and the rendering r
 * **14 — digitized.** The topic view exists here only as a screenshot: its dots, names and
   cloud were read off the pixels (`digitize.py`) into `view.json`, which is committed
   (≈ 40 KB). The extent of a grey topic cannot be read off, so the zone of its printed name
-  stands for its area.
+  stands for its area. What the view's statement panel covers is not in the screenshot:
+  `build.py` puts made-up dots and two made-up topics there, so that the panel hides data.
 * **Everywhere — SVG `ignore`.** Elements that must not interact with labels are mapped
   to the class `background` with `avoid.label/leader.background = "ignore"`.
 

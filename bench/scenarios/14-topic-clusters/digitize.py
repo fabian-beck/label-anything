@@ -21,7 +21,8 @@ What it reads off the plot (right of the sidebar), in screenshot px:
 * **printed names**: the box of the name's pixels (two typed in, ``MANUAL``), and whether it is
   printed in full strength, faded, or cut by the statement panel;
 * **grey names**: typed in below with a window each; the box of the dark grey pixels in it, or the
-  window itself for a name too faint or too overlapped to measure (``exact: false``);
+  window itself for a name too faint or too overlapped to measure (``exact: false``), or cut by
+  the statement panel (``CUT_GREY``);
 * **cloud**: the centres of the small grey specks;
 * **overlays**: the rectangles the interface puts over the plot, typed in below.
 
@@ -82,9 +83,13 @@ GREY = {
     "Thin Small Towels": ((718, 640, 831, 653), False),
     "Shower flooding room": ((567, 654, 710, 674), True),
     "Shower flooding": ((600, 673, 701, 687), False),
+    "Pillow and bedding shortage": ((786, 703, 960, 716), False),
 }
 FADED = {"Missing Tea Coffee Facilities", "Missing Minibar Facilities", "Extra Charges", "Paid rooftop access",
          "Thin Small Towels", "Shower flooding"}
+# the statement panel hides its end ("Pillow and bedding shor"): the ending is a guess, the window as wide as the
+# whole name would print
+CUT_GREY = {"Pillow and bedding shortage"}
 
 
 def disc(r: float) -> np.ndarray:
@@ -181,7 +186,7 @@ def digitize(path: Path) -> dict:
             ys, xs = np.nonzero(m)
             box = [int(xs.min()) + wx0, int(ys.min()) + wy0, int(xs.max()) + 1 + wx0, int(ys.max()) + 1 + wy0]
         context.append({"name": name, "label": box, "exact": measured,
-                        "printed": "faded" if name in FADED else "full"})
+                        "printed": "cut" if name in CUT_GREY else "faded" if name in FADED else "full"})
     specks = np.isin(lab, np.nonzero(sizes <= 6)[0] + 1)
     sl, sn = ndimage.label(specks, structure=np.ones((3, 3)))
     cloud = sorted((int(round(x)) + x0, int(round(y)) + y0)
