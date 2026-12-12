@@ -338,6 +338,41 @@ export class Line {
     return true;
   }
 
+  /**
+   * How near the line comes to the label box of half size (`hw`, `hh`) around `c`, turned
+   * by (`cos`, `sin`): its distance (`reach` for a line at least that far away), and how
+   * far along the text its parts within `near` of the box run.
+   */
+  nearLabel(c: P, hw: number, hh: number, cos: number, sin: number, reach: number, near: number): [number, number] {
+    if (this.pts.length === 0) return [reach, 0.0];
+    const r = new Rect(-hw, -hh, hw, hh);
+    const rx = hw + reach;
+    const ry = hh + reach;
+    const nx = hw + near;
+    const ny = hh + near;
+    let best = reach;
+    let lo = hw;
+    let hi = -hw;
+    let a = this.pts[0]!.sub(c).unrotate(cos, sin);
+    for (let k = 1; k < this.pts.length; k++) {
+      const b = this.pts[k]!.sub(c).unrotate(cos, sin);
+      const away = (a.x < -rx && b.x < -rx) || (a.x > rx && b.x > rx) || (a.y < -ry && b.y < -ry) || (a.y > ry && b.y > ry);
+      if (!away) {
+        best = minf(best, distSegRect(a, b, r));
+        const t = clipSeg(a, b, nx, ny);
+        if (t !== null) {
+          const x0 = a.x + t[0] * (b.x - a.x);
+          const x1 = a.x + t[1] * (b.x - a.x);
+          lo = minf(lo, minf(x0, x1));
+          hi = maxf(hi, maxf(x0, x1));
+        }
+      }
+      a = b;
+    }
+    const run = minf(hi, hw) - maxf(lo, -hw);
+    return [best, maxf(run, 0.0)];
+  }
+
   bbox(): Rect {
     return bboxOf(this.pts);
   }
@@ -1933,4 +1968,34 @@ function buildItem(
     asStr(get(it, "region")),
     it,
   );
+}
+
+/**
+ * The part of the segment `a`–`b` inside the box of half size (`x`, `y`) around the origin,
+ * as its two parameters along the segment.
+ */
+function clipSeg(a: P, b: P, x: number, y: number): [number, number] | null {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  let t0 = 0.0;
+  let t1 = 1.0;
+  const ps = [-dx, dx, -dy, dy];
+  const qs = [a.x + x, x - a.x, a.y + y, y - a.y];
+  for (let k = 0; k < 4; k++) {
+    const p = ps[k]!;
+    const q = qs[k]!;
+    if (p === 0.0) {
+      if (q < 0.0) return null;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0.0) {
+      if (t > t1) return null;
+      if (t > t0) t0 = t;
+    } else {
+      if (t < t0) return null;
+      if (t < t1) t1 = t;
+    }
+  }
+  return [t0, t1];
 }

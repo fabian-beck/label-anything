@@ -149,6 +149,11 @@ export class Obstacles {
     public dynamic: Dynamic,
     /** The exact vector primitives ({@link prims}), not yet materialized. */
     private readonly primSource: PrimSource,
+    /**
+     * The items with a line anchor, each with the bounding box of its line's stroke (spec
+     * §6.5a, other lines).
+     */
+    public lineItems: [number, Rect][],
     /** Item marks. */
     public itemIndex: StaticIndex,
     /**
@@ -638,6 +643,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
     classes,
     dynamic,
     { vector, at: primAt, cls: primCls, n: nPrims, extent: model.extent },
+    model.items.filter((it) => it.line !== null).map((it): [number, Rect] => [it.index, it.line!.bbox().inflate(0.5 * it.line!.width)]),
     itemIndex,
     itemOcc,
     model.items.map((it) => it.shape),

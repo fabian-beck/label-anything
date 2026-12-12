@@ -50,6 +50,17 @@ with exact tests for a turned box.
 - **Internal candidates.** A line label belongs to its line as an area label to its
   area: no gap to a mark, no rule about other marks being nearer, no stub. It is
   reported with model `internal` and `anchor_side` `top`, `bottom` or `internal`.
+- **Not along another line.** A label that lies between its own line and another line
+  item's line, as near to the one as to the other, names neither: the name of a river
+  squeezed against the river of the next valley, of a street between two parallel
+  streets. A candidate is infeasible when another line runs along half its width or
+  more within the distance the label keeps from its own line plus `defaults.margin`
+  (under `placement.own_nearest`, as the rule for points), and a line within 1 em costs
+  `weights.ambiguity` by its nearness. A line that only crosses the label does not
+  forbid it: in a dense graph every place of an edge label is crossed by other edges,
+  and a crossed label along its edge reads better than one on a leader. The first
+  version of the rule forbade every line within the margin; it moved a quarter of the
+  edge labels of the benchmark graph (`lesmis-edges`) onto leaders.
 - **The line is not an obstacle**, as an area is not. Hosts list edges and streets under
   `obstacles` where other labels should keep off them; a label beside its line does not
   touch it. The dot halfway along the line is the item's mark, as an area's dot is: a

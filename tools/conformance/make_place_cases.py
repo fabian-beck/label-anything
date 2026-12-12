@@ -563,6 +563,27 @@ CASES["line-fallback-none"] = case(
     "item that sets line_fallback point for itself is.")
 
 
+CASES["line-other-alongside"] = case(
+    "a label along its line does not stand against another line that runs along it",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none"},
+     "items": [_sized("lower", [[50, 150], [350, 150]]), _sized("upper", [[50, 134], [350, 134]])]},
+    {"placed": 2, "anchor_side": {"lower": "bottom", "upper": "top"},
+     "box": {"lower": {"x": 170, "y": 151.5, "w": 60, "h": 14, "tol": 0.01},
+             "upper": {"x": 170, "y": 118.5, "w": 60, "h": 14, "tol": 0.01}}},
+    "Above the lower line (y 134.5 to 148.5) the label would touch the upper line, which "
+    "runs along all of it: it could be either line's. Each label stands on the far side of "
+    "its line from the other (spec §6.5a, other lines).")
+
+CASES["line-other-crossing"] = case(
+    "a line that only crosses a label does not forbid it",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none"},
+     "items": [_sized("street", [[170, 150], [230, 150]]), _sized("cross", [[200, 100], [200, 290]])]},
+    {"placed": 2, "model": {"street": "internal", "cross": "internal"},
+     "box": {"street": {"x": 170, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}},
+    "The street is as long as its label, so the label has one place, and the other line "
+    "crosses it at a right angle on both sides of the street. It runs along none of the "
+    "label's width: the label stays (spec §6.5a, other lines).")
+
 CASES["line-internal-policy"] = case(
     "placement.internal puts a label on a thin line or keeps it off a wide one",
     {"canvas": {"width": 400, "height": 300},

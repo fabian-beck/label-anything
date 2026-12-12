@@ -1097,8 +1097,33 @@ distance between the label's box, turned as the label is, and every segment), so
 does not stand where the line comes back to it beyond the stretch, e.g. past a corner.
 The candidates of a place come in this order, the places in the order above. All are
 `internal` candidates (§6.3): the label belongs to the line as an area's label to its
-area, without a gap to its mark or a rule about other marks being nearer; they are made
-when the item's models include `adjacent`, `slider` or `internal`.
+area, without a gap to its mark or a rule about other marks being nearer (the lines of
+other items have a rule of their own, below); they are made when the item's models
+include `adjacent`, `slider` or `internal`.
+
+**Other lines.** A label along its line must read as that line's, not as the label of
+another line item's line: of the river in the next valley, the parallel street, the edge
+that leaves the same node. With `q = 0` for a label on its line and `q = placement.offset`
+for one beside it, `k` the item's `defaults.margin` (half of it for a warm-start
+candidate, §6.7), and for every other line item `j` with the half stroke
+`h_j = width_j / 2`:
+
+* `gap_j` is the distance between the label's box, turned as the label is, and `j`'s
+  polyline, less `h_j`.
+* `run_j` measures how far `j` runs along the label. In the label's frame (origin at
+  its center, x along the text), the parts of `j`'s segments inside the rectangle
+  `|x| ≤ w/2 + q + k + h_j`, `|y| ≤ h/2 + q + k + h_j` (Liang–Barsky clipping) have a
+  least and a largest x; cut to `[−w/2, w/2]`, their difference is `run_j` (0 when no
+  part lies inside).
+
+With `placement.own_nearest`, a candidate with `run_j ≥ w/2` for some `j` is infeasible
+(blocked by items): a line that passes along half the label as near as the label's own
+makes it anybody's. A line that only crosses the label does not: an edge label in a
+dense graph is crossed, and still lies along its edge. With `gap = min_j gap_j`, a
+candidate with `gap < q + em` (`em` the item's font size) costs
+`w_ambiguity · (1 − max(gap − q, 0) / em)`: among the places of a line the label takes
+one that other lines leave alone, crossed or not. Lines listed as obstacles only have no
+part in this rule.
 
 **Cost.** The `w_distance` term of a line label is `w_distance · lack` with
 

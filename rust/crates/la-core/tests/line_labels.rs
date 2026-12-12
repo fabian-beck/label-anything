@@ -444,3 +444,88 @@ fn without_a_fallback_a_line_is_labeled_along_it_or_not_at_all() {
     let straight = solve(&problem(&[[50.0, 150.0], [350.0, 150.0]], json!({}), opts));
     assert_eq!(straight["placements"][0]["model"], "internal");
 }
+
+fn lines(items: &[(&str, &[[f64; 2]])], extra: Value) -> Value {
+    let items: Vec<Value> = items
+        .iter()
+        .map(|(id, pts)| {
+            json!({"id": id, "anchor": {"type": "line", "points": pts},
+                   "label": {"type": "text", "text": "Line", "width": 60, "height": 14, "padding": 0}})
+        })
+        .collect();
+    let mut p = json!({"version": "1", "canvas": {"width": 400, "height": 300}, "items": items,
+        "placement": {"line_fallback": "none"}});
+    for (k, v) in extra.as_object().into_iter().flatten() {
+        p[k] = v.clone();
+    }
+    p
+}
+
+#[test]
+fn a_label_does_not_stand_against_another_line_that_runs_along_it() {
+    let lower: &[[f64; 2]] = &[[50.0, 150.0], [350.0, 150.0]];
+    let r = solve(&lines(
+        &[
+            ("lower", lower),
+            ("upper", &[[50.0, 134.0], [350.0, 134.0]]),
+        ],
+        json!({}),
+    ));
+    assert_eq!(r["placements"][0]["anchor_side"], "bottom");
+    assert_eq!(r["placements"][1]["anchor_side"], "top");
+    // between two lines neither side is the label's own
+    let between = solve(&lines(
+        &[
+            ("lower", lower),
+            ("upper", &[[50.0, 134.0], [350.0, 134.0]]),
+            ("below", &[[50.0, 166.0], [350.0, 166.0]]),
+        ],
+        json!({}),
+    ));
+    assert_eq!(between["placements"][0]["placed"], false);
+    // the rule is part of own_nearest
+    let free = solve(&lines(
+        &[
+            ("lower", lower),
+            ("upper", &[[50.0, 134.0], [350.0, 134.0]]),
+            ("below", &[[50.0, 166.0], [350.0, 166.0]]),
+        ],
+        json!({"placement": {"line_fallback": "none", "own_nearest": false}}),
+    ));
+    assert_eq!(free["placements"][0]["model"], "internal");
+    // a line farther than the margin (0.2 em of 12 px) beyond the offset leaves the place
+    let far = solve(&lines(
+        &[
+            ("lower", lower),
+            ("upper", &[[50.0, 130.0], [350.0, 130.0]]),
+        ],
+        json!({}),
+    ));
+    assert_eq!(far["placements"][1]["anchor_side"], "top");
+    assert_eq!(far["placements"][0]["placed"], true);
+}
+
+#[test]
+fn a_line_that_crosses_a_label_leaves_it_and_one_along_half_of_it_does_not() {
+    let street: &[[f64; 2]] = &[[170.0, 150.0], [230.0, 150.0]];
+    let steep = solve(&lines(
+        &[
+            ("street", street),
+            ("cross", &[[200.0, 100.0], [200.0, 290.0]]),
+        ],
+        json!({}),
+    ));
+    assert_eq!(steep["placements"][0]["model"], "internal");
+    let leaning = solve(&lines(
+        &[
+            ("street", street),
+            ("cross", &[[180.0, 100.0], [212.0, 290.0]]),
+        ],
+        json!({}),
+    ));
+    assert_eq!(leaning["placements"][0]["model"], "internal");
+    // a shallow line passes along more than half of the label, on either side
+    let shallow: &[[f64; 2]] = &[[130.0, 140.0], [290.0, 164.0]];
+    let r = solve(&lines(&[("street", street), ("cross", shallow)], json!({})));
+    assert_eq!(r["placements"][0]["placed"], false);
+}

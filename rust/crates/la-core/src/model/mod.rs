@@ -418,6 +418,49 @@ impl Line {
         true
     }
 
+    /// How near the line comes to the label box of half size (`hw`, `hh`) around `c`,
+    /// turned by (`cos`, `sin`): its distance (`reach` for a line at least that far
+    /// away), and how far along the text its parts within `near` of the box run.
+    #[allow(clippy::too_many_arguments)]
+    pub fn near_label(
+        &self,
+        c: P,
+        hw: f64,
+        hh: f64,
+        cos: f64,
+        sin: f64,
+        reach: f64,
+        near: f64,
+    ) -> (f64, f64) {
+        let r = Rect::new(-hw, -hh, hw, hh);
+        let (rx, ry) = (hw + reach, hh + reach);
+        let (nx, ny) = (hw + near, hh + near);
+        let Some(&first) = self.pts.first() else {
+            return (reach, 0.0);
+        };
+        let mut best = reach;
+        let (mut lo, mut hi) = (hw, -hw);
+        let mut a = (first - c).unrotate(cos, sin);
+        for &q in &self.pts[1..] {
+            let b = (q - c).unrotate(cos, sin);
+            let away = (a.x < -rx && b.x < -rx)
+                || (a.x > rx && b.x > rx)
+                || (a.y < -ry && b.y < -ry)
+                || (a.y > ry && b.y > ry);
+            if !away {
+                best = crate::math::minf(best, crate::geom::dist_seg_rect(a, b, &r));
+                if let Some((t0, t1)) = clip_seg(a, b, nx, ny) {
+                    let (x0, x1) = (a.x + t0 * (b.x - a.x), a.x + t1 * (b.x - a.x));
+                    lo = crate::math::minf(lo, crate::math::minf(x0, x1));
+                    hi = crate::math::maxf(hi, crate::math::maxf(x0, x1));
+                }
+            }
+            a = b;
+        }
+        let run = crate::math::minf(hi, hw) - crate::math::maxf(lo, -hw);
+        (best, crate::math::maxf(run, 0.0))
+    }
+
     pub fn bbox(&self) -> Rect {
         crate::geom::bbox_of(&self.pts)
     }
@@ -2483,4 +2526,36 @@ fn build_item(
         raw: it.clone(),
         pole: std::sync::OnceLock::new(),
     })
+}
+
+/// The part of the segment `a`–`b` inside the box of half size (`x`, `y`) around the
+/// origin, as its two parameters along the segment.
+fn clip_seg(a: P, b: P, x: f64, y: f64) -> Option<(f64, f64)> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let (mut t0, mut t1) = (0.0, 1.0);
+    for (p, q) in [(-dx, a.x + x), (dx, x - a.x), (-dy, a.y + y), (dy, y - a.y)] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None;
+            }
+            continue;
+        }
+        let t = q / p;
+        if p < 0.0 {
+            if t > t1 {
+                return None;
+            }
+            if t > t0 {
+                t0 = t;
+            }
+        } else {
+            if t < t0 {
+                return None;
+            }
+            if t < t1 {
+                t1 = t;
+            }
+        }
+    }
+    Some((t0, t1))
 }
