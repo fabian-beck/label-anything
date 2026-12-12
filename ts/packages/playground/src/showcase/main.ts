@@ -11,7 +11,7 @@
 import type { LabelProblem } from "@label-anything/core";
 import { createWorkerEngine, type WorkerEngine } from "@label-anything/extras/worker";
 import { Economies, type WorldCountry } from "./economies.js";
-import { Europe } from "./europe.js";
+import { Europe, type WorldRiver } from "./europe.js";
 import { Modules } from "./modules.js";
 import { Retina, pixelsOf, type Picture } from "./retina.js";
 import { Stage, type Example } from "./stage.js";
@@ -24,7 +24,7 @@ const loadWorld = (): Promise<WorldCountry[]> => (world ??= fetchJson<{ countrie
 
 const EXAMPLES: Record<string, () => Promise<Example>> = {
   economies: async () => new Economies(await loadWorld()),
-  europe: async () => new Europe(await loadWorld()),
+  europe: async () => new Europe(await loadWorld(), (await fetchJson<{ rivers: WorldRiver[] }>(at("data/rivers.json"))).rivers),
   modules: async () => new Modules(await fetchJson<LabelProblem>(at("data/showcase/modules.json"))),
   retina: async () => {
     const image = at("data/pictures/retina.jpg").href;

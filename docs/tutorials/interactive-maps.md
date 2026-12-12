@@ -116,7 +116,8 @@ map helpers below do that whenever you give them a priority.
 
 Streets and rivers are items with a `line` anchor, like the
 [edges of a graph](node-link.md#edge-labels): the name runs along the line, turned to its
-direction.
+direction. The rivers of the [map of Europe](../index.md#gallery) on the home page are
+such items ([its script](gh:examples/showcase/europe.py)).
 
 ```json
 {

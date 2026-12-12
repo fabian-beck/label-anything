@@ -87,6 +87,11 @@ SOURCES: dict[str, Source] = {
         "natural-earth", "ne_50m_admin_0_breakaway_disputed_areas.geojson",
         f"{GH}/nvkelso/natural-earth-vector/{NATURAL_EARTH_COMMIT}/geojson/ne_50m_admin_0_breakaway_disputed_areas.geojson",
         "e91f0f9518b24355ceec6668f4df874d6f39db7d0bc9ec22d9b14429bfb6be01", "public-domain", "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com."),
+    # river centerlines: the rivers of the documentation's map of Europe (ts/packages/playground/tools/make_rivers.py)
+    "ne-50m-rivers": Source(
+        "natural-earth", "ne_50m_rivers_lake_centerlines.geojson",
+        f"{GH}/nvkelso/natural-earth-vector/{NATURAL_EARTH_COMMIT}/geojson/ne_50m_rivers_lake_centerlines.geojson",
+        "f286e0ce978fde999ca2d7a78c764be08542e19b63cded52b05c12d5173ccc51", "public-domain", "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com."),
     # 06 city POIs: OpenStreetMap extract of Monaco (ODbL 1.0), test resource of planetiler.
     "osm-monaco": Source(
         "osm-monaco", "monaco-latest.osm.pbf",
