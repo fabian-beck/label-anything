@@ -56,7 +56,10 @@ with exact tests for a turned box.
   streets. A candidate is infeasible when another line runs along half its width or
   more within the distance the label keeps from its own line plus `defaults.margin`
   (under `placement.own_nearest`, as the rule for points), and a line within 1 em costs
-  `weights.ambiguity` by its nearness. A line that only crosses the label does not
+  half of `weights.ambiguity` by its nearness — half, so that a place another line
+  touches stays cheaper than a leader: with the full weight the third curve of a line
+  chart got its name on a leader, every free place along it being touched by another
+  curve. A line that only crosses the label does not
   forbid it: in a dense graph every place of an edge label is crossed by other edges,
   and a crossed label along its edge reads better than one on a leader. The first
   version of the rule forbade every line within the margin; it moved a quarter of the

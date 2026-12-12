@@ -328,7 +328,9 @@ export class Evaluator {
         acc.violate(BLOCK_ITEMS);
         return finish(c, acc);
       }
-      if (nearest < g + em) acc.add("ambiguity", w.ambiguity * (1.0 - maxf(nearest - g, 0.0) / em));
+      // (half the weight: crossed or not, the label lies along its own line, and a leader
+      // would say less)
+      if (nearest < g + em) acc.add("ambiguity", 0.5 * w.ambiguity * (1.0 - maxf(nearest - g, 0.0) / em));
     }
     // 3. static classes (an internal label of a mark covers only the mark, which hides what
     // lies under it: no soft coverage costs)

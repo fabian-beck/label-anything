@@ -98,7 +98,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 1.0,
+        "cost": 0.5,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -169,7 +169,7 @@
       "candidates": 20,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 1.25,
+      "total_cost": 0.75,
       "degraded": {},
       "grid": {
         "cell": 3.0,
