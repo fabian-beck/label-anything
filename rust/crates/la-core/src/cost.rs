@@ -1,6 +1,6 @@
 //! Static candidate cost and hard feasibility (spec §8, §6.7).
 
-use crate::candidates::{Block, Cand, Kind, Leader};
+use crate::candidates::{Block, Cand, Kind, Leader, Side};
 use crate::env::Env;
 use crate::geom::{Rect, EPS, P};
 use crate::labels::Variant;
@@ -378,6 +378,53 @@ impl<'a> Evaluator<'a> {
         }
         if !acc.feasible {
             return finish(c, acc);
+        }
+        // 2a. other lines (spec §6.5a): a label along its line is clearly that line's.
+        // Another line may cross it, but none runs along it as near as its own, and one
+        // within 1 em of that is as unclear as it is near
+        if c.kind == Kind::Internal && item.line.is_some() && obs.line_items.len() > 1 {
+            let g = if c.side == Side::Internal {
+                0.0
+            } else {
+                item.len.offset
+            };
+            let k = if c.warm {
+                crate::candidates::WARM_MARGIN * item.len.margin
+            } else {
+                item.len.margin
+            };
+            let reach = g + maxf(k, em);
+            let b = c.upright();
+            let (hw, hh) = (0.5 * b.w(), 0.5 * b.h());
+            let (sin, cos) = match &c.turn {
+                Some(t) => crate::math::sin_cos_deg(t.angle),
+                None => (0.0, 1.0),
+            };
+            let mut nearest = reach;
+            let mut along = false;
+            for &(j, bb) in &obs.line_items {
+                if j as usize == i || bb.dist_rect(&r) >= reach {
+                    continue;
+                }
+                let Some(lj) = &model.items[j as usize].line else {
+                    continue;
+                };
+                let half = 0.5 * lj.width;
+                let (d, run) =
+                    lj.near_label(b.center(), hw, hh, cos, sin, reach + half, g + k + half);
+                nearest = minf(nearest, d - half);
+                along = along || run >= hw;
+            }
+            if along && model.placement.own_nearest {
+                acc.violate(Block::Items);
+                return finish(c, acc);
+            }
+            if nearest < g + em {
+                acc.add(
+                    "ambiguity",
+                    w.ambiguity * (1.0 - maxf(nearest - g, 0.0) / em),
+                );
+            }
         }
         // 3. static classes (an internal label of a mark covers only the mark, which hides
         // what lies under it: no soft coverage costs)

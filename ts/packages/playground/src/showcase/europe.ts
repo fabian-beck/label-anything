@@ -1,5 +1,5 @@
 /**
- * A map: the countries and capitals of Europe (examples/showcase/europe.py, live).
+ * A map: the countries, capitals and main rivers of Europe (examples/showcase/europe.py, live).
  *
  * The countries of Natural Earth (internationally recognized borders) in a Lambert azimuthal
  * equal-area projection centred on Europe. The map can be panned and zoomed; every view is
@@ -7,6 +7,9 @@
  * map's regions (spec §4.8): a country's name stays inside its country or goes out on a
  * leader into the sea, its type size growing with the country's area. Capitals are points,
  * every one with its dot; zoomed in, more cities, the smallest states and more seas come.
+ * Rivers are lines (spec §6.5a): a river's name goes along the river, turned to its
+ * direction, or is left out; zoomed in, more rivers come, and a river longer than the view
+ * is named on the piece that shows.
  * The countries and the seas' names are an SVG the engine reads: no label covers a sea's
  * name. At the first view the problem is that of the static figure. A zoomed view is a
  * window on the map (`canvas.overscan`): what lies a little beyond it is labeled as well,
@@ -38,6 +41,9 @@ const BORDER = "#8c8273";
 const COUNTRY_TEXT = "#6e5f4f";
 const CITY_TEXT = "#1f2328";
 const SEA_TEXT = "#5a7fa8";
+const RIVER = "#7aa7d2";
+const RIVER_TEXT = "#3c6c9c";
+const RIVER_WIDTH = 1.1;
 
 const MAX_ZOOM = 5;
 /** From these zoom factors on: more cities and seas, the smallest states. */
@@ -121,6 +127,46 @@ interface Land {
   shapes: Ring[][];
   bounds: [number, number, number, number];
   colour: string;
+}
+
+/** A river of data/rivers.json (tools/make_rivers.py). */
+export interface WorldRiver {
+  id: string;
+  name: string;
+  /** The zoom factor of the map from which the river is shown and named. */
+  zoom: number;
+  km: number;
+  /** lon, lat */
+  line: Pt[];
+}
+
+interface River {
+  id: string;
+  name: string;
+  zoom: number;
+  km: number;
+  /** The river in the map's px at zoom 1: what is drawn. */
+  points: Pt[];
+  /** Its longest run of points on the map (3 px inside its edges), which carries the name. */
+  line: Pt[];
+}
+
+/** The rivers on the map, in the data's order (europe.py: `rivers`). */
+function riversOf(data: WorldRiver[]): River[] {
+  const out: River[] = [];
+  for (const r of data) {
+    const points = r.line.map(([lon, lat]) => project(lon, lat));
+    const runs: Pt[][] = [[]];
+    for (const p of points) {
+      if (p[0] > 3 && p[0] < W - 3 && p[1] > 3 && p[1] < H - 3) runs[runs.length - 1]!.push(p);
+      else if (runs[runs.length - 1]!.length) runs.push([]);
+    }
+    // (the first of the longest, as Python's max)
+    let line = runs[0]!;
+    for (const run of runs) if (run.length > line.length) line = run;
+    if (line.length >= 2) out.push({ id: `river-${r.id}`, name: r.name, zoom: r.zoom, km: r.km, points, line });
+  }
+  return out;
 }
 
 interface Place {
@@ -218,8 +264,8 @@ export class Europe implements Example {
   readonly name = "europe";
   readonly width = W;
   readonly height = H;
-  readonly title = "The countries and capitals of Europe, labeled live by Label Anything";
-  readonly hint = "Drag to pan; zoom with the buttons, a double click, a pinch or Ctrl + scroll: more cities come as there is room, and names at the border stay where they are. Hover or tap a country or a city.";
+  readonly title = "The countries, capitals and main rivers of Europe, labeled live by Label Anything";
+  readonly hint = "Drag to pan; zoom with the buttons, a double click, a pinch or Ctrl + scroll: more cities and rivers come as there is room, and names at the border stay where they are. Hover or tap a country or a city.";
   readonly render = {
     font: { family: LABEL_FAMILY, size: 9.5, weight: 400, italic: false },
     fill: CITY_TEXT,
@@ -228,7 +274,8 @@ export class Europe implements Example {
     leaderStroke: "#5f5a52",
     leaderWidth: 0.7,
     decorate: (text: SVGTextElement, p: { id: string }) => {
-      if (!this.#places.has(p.id)) set(text, { fill: COUNTRY_TEXT, stroke: "none" });
+      if (this.#rivers.has(p.id)) set(text, { fill: RIVER_TEXT });
+      else if (!this.#places.has(p.id)) set(text, { fill: COUNTRY_TEXT, stroke: "none" });
     },
   };
   readonly motion = { duration: 260, appearDelay: 150, holdTime: 250, moveDelay: 200 };
@@ -237,6 +284,8 @@ export class Europe implements Example {
   #lands: Land[];
   #byId: Map<string, Land>;
   #places = new Map<string, Place>();
+  #rivers = new Map<string, River>();
+  #riverPaths = new Map<string, SVGPathElement>();
   #stage!: Stage;
   #map!: SVGGElement;
   #coast!: SVGGElement;
@@ -255,7 +304,8 @@ export class Europe implements Example {
   #pointers = new Map<number, Pt>();
   #moved = false;
 
-  constructor(world: WorldCountry[]) {
+  constructor(world: WorldCountry[], rivers: WorldRiver[] = []) {
+    for (const r of riversOf(rivers)) this.#rivers.set(r.id, r);
     this.#lands = lands(world);
     this.#byId = new Map(this.#lands.map((c) => [c.id, c]));
     for (const [name, lon, lat, iso] of CAPITALS) {
@@ -386,6 +436,22 @@ export class Europe implements Example {
         priority: p.priority,
       });
     }
+    // the rivers: lines, each passed whole (the engine names a river on the piece in view);
+    // zoomed in, those that reach the view or its surroundings
+    for (const r of this.#rivers.values()) {
+      if (v.k < r.zoom) continue;
+      const pts = r.line.map((p) => this.#to(v, p));
+      if (window && !pts.some(([x, y]) => x > -m && x < W + m && y > -m && y < H + m)) continue;
+      items.push({
+        id: r.id,
+        anchor: { type: "line", points: pts.map(([x, y]) => [at(x), at(y)]), width: RIVER_WIDTH },
+        label: { type: "text", text: r.name, font: { size: 7.5 } },
+        // after the countries and the cities, the longer river first
+        priority: r.km,
+        // along the river or not at all
+        placement: { line_fallback: "none" },
+      });
+    }
     return {
       version: "1",
       preset: "map",
@@ -400,7 +466,8 @@ export class Europe implements Example {
       obstacles: {
         svg: {
           source: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">\n${land.markup}\n${this.#seaMarkup(v)}\n</svg>\n`,
-          // nothing in the picture is an obstacle but the seas' names; the countries are the regions
+          // nothing in the picture is an obstacle but the seas' names (the rivers neither: names
+          // cross them); the countries are the regions
           classes: [{ selector: ".seas text", class: "seas" }, { selector: "*", class: "ignore" }],
           regions: ".land path",
         },
@@ -424,6 +491,11 @@ export class Europe implements Example {
       const d = c.shapes.map(ringsPath).join("");
       svg("path", { d }, this.#coast);
       svg("path", { d, fill: c.colour, "fill-rule": "evenodd", "vector-effect": "non-scaling-stroke" }, land);
+    }
+    const rivers = svg("g", { fill: "none", stroke: RIVER, "stroke-width": RIVER_WIDTH, "stroke-linecap": "round", "stroke-linejoin": "round" }, this.#map);
+    for (const r of this.#rivers.values()) {
+      const d = "M" + r.points.map(([x, y]) => `${f2(x)} ${f2(y)}`).join("L");
+      this.#riverPaths.set(r.id, svg("path", { d, "vector-effect": "non-scaling-stroke" }, rivers));
     }
     this.#seas = svg("g", {}, stage.picture);
     this.#dots = svg("g", { fill: "#ffffff", stroke: CITY_TEXT }, stage.top);
@@ -498,6 +570,7 @@ export class Europe implements Example {
     set(this.#coast, { "stroke-width": round(6 / k, 3) });
     set(this.#blur, { stdDeviation: round(2.2 / k, 3) });
     this.#seas.innerHTML = this.#seaMarkup(this.view);
+    for (const [id, path] of this.#riverPaths) set(path, { display: k >= this.#rivers.get(id)!.zoom ? undefined : "none" });
     const whole = k === 1 && x === 0 && y === 0;
     if (this.#buttons.reset) this.#buttons.reset.disabled = whole;
     if (this.#buttons.out) this.#buttons.out.disabled = k <= 1;
@@ -607,6 +680,8 @@ export class Europe implements Example {
   #home(id: string): Pt {
     const p = this.#places.get(id);
     if (p) return p.at;
+    const r = this.#rivers.get(id);
+    if (r) return r.line[r.line.length >> 1]!;
     const b = this.#byId.get(id)?.bounds;
     return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : [0, 0];
   }

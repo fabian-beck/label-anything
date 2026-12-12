@@ -106,6 +106,9 @@ pub struct Obstacles {
     /// clear of them ([`Obstacles::set_lower_rule`]). Empty when labels may not cover such
     /// marks, or without `placement.own_nearest`.
     pub lower_rule: Vec<bool>,
+    /// The items with a line anchor, each with the bounding box of its line's stroke (spec
+    /// §6.5a, other lines).
+    pub line_items: Vec<(u32, Rect)>,
     /// Item marks.
     pub item_index: StaticIndex,
     /// Cells inside item marks, when labels may overlap no mark at all (`label_items`,
@@ -550,6 +553,14 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         point_flag,
         points_rule: Vec::new(),
         lower_rule: Vec::new(),
+        line_items: model
+            .items
+            .iter()
+            .filter_map(|it| {
+                let l = it.line.as_ref()?;
+                Some((it.index as u32, l.bbox().inflate(0.5 * l.width)))
+            })
+            .collect(),
         item_index,
         item_occ,
         items_sat,

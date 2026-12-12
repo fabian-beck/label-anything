@@ -135,15 +135,19 @@ examples on this page are live: the engine runs in your browser, so hover a labe
 mark, and change, zoom or drag what is shown.
 
 <figure markdown data-la-example="europe">
-[![The countries and capitals of Europe, labeled](assets/figures/europe.svg)](assets/figures/europe.svg)
-<figcaption markdown>**A map.** The countries and capitals of Europe (Natural Earth,
-internationally recognized borders). The countries are the picture's
+[![The countries, capitals and main rivers of Europe, labeled](assets/figures/europe.svg)](assets/figures/europe.svg)
+<figcaption markdown>**A map.** The countries, capitals and main rivers of Europe (Natural
+Earth, internationally recognized borders). The countries are the picture's
 [regions](concepts/regions.md): each name inside its country where it fits, else out on a
 leader into the sea, never in a neighbouring country, its type size growing with the
 country's area; the capitals beside their dots, all in one size; no label covers the name
-of a sea. 86 of the 90 labels placed: the names LUXEMBOURG and SLOVENIA (their capitals
-are labeled), Brussels and Podgorica find no room. Pan and zoom: every view is labeled
-again, the labels stay where they can, and more cities come as there is room.</figcaption>
+of a sea. The rivers are [lines](tutorials/interactive-maps.md#street-names): each name
+runs along its river, above or below it and turned to its direction, on a stretch straight
+enough for it, and would be left out rather than stand beside a point of the river. 103 of
+the 106 labels placed, all 16 rivers among them: the names LUXEMBOURG and SLOVENIA (their
+capitals are labeled) and Belgrade find no room. Pan and zoom: every view is labeled again,
+the labels stay where they can, more cities and rivers come as there is room, and a river
+longer than the view is named on the piece that shows.</figcaption>
 </figure>
 
 <figure markdown data-la-example="retina">

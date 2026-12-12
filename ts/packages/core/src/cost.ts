@@ -14,13 +14,14 @@ import {
   type Cand,
   Kind,
   type Leader,
+  SIDE_INTERNAL,
   WARM_MARGIN,
 } from "./candidates.js";
 import type { Env } from "./env.js";
 import type { SplitScratch } from "./grid/regions.js";
 import { EPS, P, Rect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
-import { clampf, maxf, minf } from "./math.js";
+import { clampf, maxf, minf, sinCosDeg } from "./math.js";
 import type { Item, Model } from "./model/index.js";
 import { AvoidKind, type Obstacles, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
@@ -299,6 +300,36 @@ export class Evaluator {
     }
     if (lowerRule && dy.labelLower.kind === AvoidKind.Soft) acc.add("lower_items", (dy.labelLower.w * lowerCov) / em2);
     if (!acc.feasible) return finish(c, acc);
+    // 2a. other lines (spec §6.5a): a label along its line is clearly that line's. Another
+    // line may cross it, but none runs along it as near as its own, and one within 1 em of
+    // that is as unclear as it is near
+    if (c.kind === Kind.Internal && item.line !== null && obs.lineItems.length > 1) {
+      const g = c.side === SIDE_INTERNAL ? 0.0 : item.len.offset;
+      const k = c.warm ? WARM_MARGIN * item.len.margin : item.len.margin;
+      const reach = g + maxf(k, em);
+      const b = c.upright();
+      const hw = 0.5 * b.w();
+      const hh = 0.5 * b.h();
+      let sin = 0.0;
+      let cos = 1.0;
+      if (c.turn !== null) [sin, cos] = sinCosDeg(c.turn.angle);
+      let nearest = reach;
+      let along = false;
+      for (const [j, bb] of obs.lineItems) {
+        if (j === i || bb.distRect(r) >= reach) continue;
+        const lj = model.items[j]!.line;
+        if (lj === null) continue;
+        const half = 0.5 * lj.width;
+        const [d, run] = lj.nearLabel(b.center(), hw, hh, cos, sin, reach + half, g + k + half);
+        nearest = minf(nearest, d - half);
+        along = along || run >= hw;
+      }
+      if (along && model.placement.ownNearest) {
+        acc.violate(BLOCK_ITEMS);
+        return finish(c, acc);
+      }
+      if (nearest < g + em) acc.add("ambiguity", w.ambiguity * (1.0 - maxf(nearest - g, 0.0) / em));
+    }
     // 3. static classes (an internal label of a mark covers only the mark, which hides what
     // lies under it: no soft coverage costs)
     const onMark = c.kind === Kind.Internal && !item.extended();

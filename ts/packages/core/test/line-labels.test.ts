@@ -306,4 +306,48 @@ describe("line labels", () => {
     expect(solve(problem(zigzag, {}, {}, { placement: { line_fallback: "none" } })).placements[0]!.placed).toBe(false);
     expect(solve(problem([[50, 150], [350, 150]], {}, opts)).placements[0]!.model).toBe("internal");
   });
+
+  function lines(items: [string, Pt[]][], extra: Obj = {}): Obj {
+    return {
+      version: "1",
+      canvas: { width: 400, height: 300 },
+      items: items.map(([id, points]) => ({
+        id,
+        anchor: { type: "line", points },
+        label: { type: "text", text: "Line", width: 60, height: 14, padding: 0 },
+      })),
+      placement: { line_fallback: "none" },
+      ...extra,
+    };
+  }
+
+  it("a_label_does_not_stand_against_another_line_that_runs_along_it", () => {
+    const lower: Pt[] = [[50, 150], [350, 150]];
+    const upper: Pt[] = [[50, 134], [350, 134]];
+    const r = solve(lines([["lower", lower], ["upper", upper]]));
+    expect(r.placements[0]!.anchor_side).toBe("bottom");
+    expect(r.placements[1]!.anchor_side).toBe("top");
+    // between two lines neither side is the label's own
+    const three: [string, Pt[]][] = [["lower", lower], ["upper", upper], ["below", [[50, 166], [350, 166]]]];
+    const between = solve(lines(three));
+    expect(between.placements[0]!.placed).toBe(false);
+    // the rule is part of own_nearest
+    const free = solve(lines(three, { placement: { line_fallback: "none", own_nearest: false } }));
+    expect(free.placements[0]!.model).toBe("internal");
+    // a line farther than the margin (0.2 em of 12 px) beyond the offset leaves the place
+    const far = solve(lines([["lower", lower], ["upper", [[50, 130], [350, 130]]]]));
+    expect(far.placements[1]!.anchor_side).toBe("top");
+    expect(far.placements[0]!.placed).toBe(true);
+  });
+
+  it("a_line_that_crosses_a_label_leaves_it_and_one_along_half_of_it_does_not", () => {
+    const street: Pt[] = [[170, 150], [230, 150]];
+    const steep = solve(lines([["street", street], ["cross", [[200, 100], [200, 290]]]]));
+    expect(steep.placements[0]!.model).toBe("internal");
+    const leaning = solve(lines([["street", street], ["cross", [[180, 100], [212, 290]]]]));
+    expect(leaning.placements[0]!.model).toBe("internal");
+    // a shallow line passes along more than half of the label, on either side
+    const shallow: Pt[] = [[130, 140], [290, 164]];
+    expect(solve(lines([["street", street], ["cross", shallow]])).placements[0]!.placed).toBe(false);
+  });
 });

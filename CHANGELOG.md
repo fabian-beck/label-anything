@@ -45,7 +45,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   90° by default; `0`: upright labels), at one of up to nine places from end to end. A
   text goes on a line as wide as its font size; on a steep line it reads upwards (the
   `rotation` of a result may be as low as −100°); `placement.line_fallback: none` omits a
-  label that has no place along its line instead of putting it beside a point of it. The
+  label that has no place along its line instead of putting it beside a point of it. A
+  label along its line keeps off the lines of the other line items that run along it —
+  it does not stand between two rivers, as near to the neighbour as to its own — and
+  prefers a place they do not cross. The
   anchor type `line` was reserved and rejected before (`unsupported`); the Python
   (`la.Line`) and Java (`Item.line`) builders have it too.
 - The helpers label lines: `labelCytoscape` places the labels of edges along them
