@@ -419,10 +419,12 @@ impl<'a> Evaluator<'a> {
                 acc.violate(Block::Items);
                 return finish(c, acc);
             }
+            // (half the weight: crossed or not, the label lies along its own line, and a
+            // leader would say less)
             if nearest < g + em {
                 acc.add(
                     "ambiguity",
-                    w.ambiguity * (1.0 - maxf(nearest - g, 0.0) / em),
+                    0.5 * w.ambiguity * (1.0 - maxf(nearest - g, 0.0) / em),
                 );
             }
         }

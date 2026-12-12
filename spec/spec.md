@@ -1121,8 +1121,9 @@ With `placement.own_nearest`, a candidate with `run_j ≥ w/2` for some `j` is i
 makes it anybody's. A line that only crosses the label does not: an edge label in a
 dense graph is crossed, and still lies along its edge. With `gap = min_j gap_j`, a
 candidate with `gap < q + em` (`em` the item's font size) costs
-`w_ambiguity · (1 − max(gap − q, 0) / em)`: among the places of a line the label takes
-one that other lines leave alone, crossed or not. Lines listed as obstacles only have no
+`0.5 · w_ambiguity · (1 − max(gap − q, 0) / em)`: among the places of a line the label
+takes one that other lines leave alone, but a place another line touches stays cheaper
+than a leader. Lines listed as obstacles only have no
 part in this rule.
 
 **Cost.** The `w_distance` term of a line label is `w_distance · lack` with
