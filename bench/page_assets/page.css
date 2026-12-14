@@ -135,7 +135,6 @@ html.la-allm .la-bench .x, html:not(.la-js) .la-bench .x { display: table-cell; 
 .la-bench .case { display: grid; align-content: start; min-width: 0; background: var(--lb-surface); border: 1px solid var(--lb-line);
   border-radius: 0.3rem; overflow: hidden; scroll-margin-top: 4.5rem; }
 .la-bench .case.wide, .la-bench .case.open, .la-bench .case:has(> details.vs[open]) { grid-column: 1 / -1; }
-.la-bench .case.limit { border-left: 3px solid var(--lb-bad); }
 .la-bench .case:target { border-color: var(--lb-accent); box-shadow: 0 0 0 1px var(--lb-accent); }
 /* unfolded, the first card of the comparison is the result the card showed */
 .la-bench .case.open > .hero, .la-bench .case:has(> details.vs[open]) > .hero { display: none; }
@@ -198,7 +197,7 @@ html:not(.la-js) .la-bench .tools { display: none; }
 
 /* notes on known weaknesses */
 .la-bench .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.7rem; }
-.la-bench .notecard { background: var(--lb-surface); border: 1px solid var(--lb-line); border-left: 3px solid var(--lb-bad);
+.la-bench .notecard { background: var(--lb-surface); border: 1px solid var(--lb-line);
   border-radius: 0.3rem; padding: 0.55rem 0.75rem 0.65rem; display: grid; gap: 0.3rem; align-content: start; min-width: 0; }
 .md-typeset .la-bench .notecard h4 { margin: 0; font-size: 0.8rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--lb-ink); }
 .md-typeset .la-bench .notecard p { color: var(--lb-ink2); font-size: 0.7rem; }
