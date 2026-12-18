@@ -87,22 +87,31 @@ def obstacles(problem: dict) -> dict[str, int]:
 # measures
 # ---------------------------------------------------------------------------
 def measures(m: dict) -> dict:
-    """The benchmark's measures of one evaluated result (``bench/eval``): what the result is worth to a reader, not
-    how a method got there (where it puts labels, whether it draws leaders), and all defined without reference to
-    any tool's settings:
+    """The benchmark's measures of one evaluated result (``bench/eval``, with ``hidden``): what the result is
+    worth to a reader, not how a method got there (where it puts labels, whether it draws leaders), and all
+    defined without reference to any tool's settings. One says how many points get a label, the others what the
+    picture as drawn costs the reader:
 
-    * ``placed``: labels the method drew; ``usable``: those left when every conflict is resolved in priority order
-      (a label over a mark or off the label area goes; of two labels that overlap, or whose leaders cross, the
-      less important one goes); ``conflicts``: the conflicts as drawn,
-    * ``misattributed``: the share of placed labels without a leader that stand nearer to another data point,
-      labeled or not, than to their own,
-    * ``cover``: the mean share of a label's area that lies over unlabeled points or edges.
-    """
+    * ``usable_rate``: the share of the points with a usable label (``usable``): the labels left when every
+      conflict is resolved in priority order (a label over a mark or off the label area goes; of two labels that
+      overlap, or whose leaders cross, the less important one goes),
+    * ``in_conflict``: the share of the labels drawn (``placed``) that are in a conflict (``conflicting``),
+    * ``misattributed``: the share of the labels drawn that stand nearer to another data point, labeled or not,
+      than to their own (a leader attributes its label),
+    * ``hidden``: the share of the unlabeled points and edges that lies under labels: the mean share of a point's
+      mark, every point counting the same, and the share of the edges' length (their mean in a problem with both).
+
+    The three measures of the picture are no merit of a method that draws fewer labels: they are read next to
+    the usable labels."""
     s = m["summary"]
-    cov = [v["mean"] for k, v in m["coverage"].items() if k in ("points", "lines") and v["mean"] is not None]
-    return {"total": s["total"], "placed": s["placed"], "usable": s["usable"], "usable_rate": s["usable_rate"],
-            "usable_weighted": s["usable_weighted"], "conflicts": s["hard_conflicts"],
-            "misattributed": s["clarity_misattributed_rate"], "cover": sum(cov) / len(cov) if cov else 0.0}
+    placed, conflicting = s["placed"], m["usable"]["in_conflict"]
+    hidden = [v[k] for c, v in m["coverage"].items() if c in ("points", "lines")
+              for k in ("hidden_marks", "hidden_strokes") if v.get(k) is not None]
+    return {"total": s["total"], "placed": placed, "usable": s["usable"], "usable_rate": s["usable_rate"],
+            "usable_weighted": s["usable_weighted"], "conflicting": conflicting,
+            "in_conflict": conflicting / placed if placed else None,
+            "misattributed": s["clarity_misattributed_rate"],
+            "hidden": sum(hidden) / len(hidden) if hidden else None}
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +173,7 @@ def run_one(solver, p: dict, out: Path, runs: int, slow_ms: float, timeout: floa
     except Exception as e:  # noqa: BLE001 - reported on the page; the run goes on
         return {**entry, "error": f"{type(e).__name__}: {e}"}
     write_json(res_path, res, nd=3)
-    m = evaluate(problem, res, truth, marks=True, removal_test=False)
+    m = evaluate(problem, res, truth, marks=True, removal_test=False, hidden=True)
     marks = m.pop("marks", None)
     write_json(out / "metrics" / solver.name / rel, m, nd=6, indent=1)
     from ..gallery import write_svg
@@ -256,7 +265,7 @@ def main(argv=None) -> int:
             report["results"].append(r)
             if "measures" in r:
                 m = r["measures"]
-                msg = (f"usable {m['usable']}/{m['total']}, placed {m['placed']}, conflicts {m['conflicts']}, "
+                msg = (f"usable {m['usable']}/{m['total']}, placed {m['placed']}, in conflict {m['conflicting']}, "
                        f"{r['time_ms']['median']:.1f} ms")
             else:
                 msg = ("n/a: " + r["skipped"]) if "skipped" in r else r["error"]

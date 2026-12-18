@@ -87,11 +87,16 @@ Computed by the suite's evaluator (`bench/eval`) from the result as the method r
 
 | Measure | Definition |
 |---|---|
-| usable labels | labels left when every conflict is resolved in priority order (a label over a mark or outside the region is dropped; of two that overlap, or whose leaders cross, the less important one) |
-| conflicts as drawn | the evaluator's `hard.conflicts`: overlaps and crossings in the result |
-| misattributed | share of the labels without a leader that stand nearer to another data point than to their own |
-| covered | mean share of a label's area over unlabeled points and edges |
+| usable | share of the points with a usable label: the labels left when every conflict is resolved in priority order (a label over a mark or outside the region is dropped; of two that overlap, or whose leaders cross, the less important one) |
+| in conflict | share of the labels drawn that are in a conflict as returned (the evaluator's `usable.in_conflict`): over another label or a labeled point's mark, outside the region, or with a leader that crosses a leader, a label or a mark |
+| misattributed | share of the labels drawn that stand nearer to another data point than to their own; a leader attributes its label |
+| hidden | share of the unlabeled points and edges under labels (`evaluate(..., hidden=True)`): the mean share of a point's mark, every point counting the same; the share of the edges' length |
 | time | see below |
+
+Every quality measure is a share, and a method's aggregate is the mean of the shares over
+the problems (the median of the time). Usable is the only one that rewards drawing a
+label; the other three describe the picture as drawn and fall for a method that draws
+fewer labels, so they are read next to it.
 
 They measure what a result is worth to a reader, not how a method got there: where labels
 stand and whether they have leaders is not reported. None of them uses a threshold from

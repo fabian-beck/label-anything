@@ -65,20 +65,26 @@ ABOUT = {  # method: (platform, what it does, how it ran)
 LABEL_ONLY = ("echarts", "d3fc")
 """Tools that compare labels only with each other: marks and obstacles are not part of their model."""
 
+# what each share is a share of (the time: how it is aggregated), under the headings of the summary
+OF = {"usable_rate": "of the points", "in_conflict": "of the labels", "misattributed": "of the labels",
+      "hidden": "of the unlabeled marks", "time_ms": "median"}
+
 # key of ``measures``, heading, format, direction (+1: more is better), colours on a log scale, definition
 MEASURES = (
     ("usable_rate", "Usable", "{:.0%}", +1, False,
      "Share of the points whose label remains when every conflict is resolved in priority order: a label over a "
      "mark or off the label area is dropped; of two labels that overlap, or whose leaders cross, the less "
      "important one is dropped. For a result without conflicts: the labels placed."),
-    ("conflicts", "Conflicts", "{:d}", -1, False,
-     "Conflicts in the result as the method returns it: pairs of overlapping labels, labels over a labeled "
-     "point's mark or off the label area, crossing leaders, leaders through labels or marks."),
+    ("in_conflict", "In conflict", "{:.0%}", -1, False,
+     "Share of the labels drawn that are in a conflict in the result as the method returns it: the label overlaps "
+     "another label or a labeled point's mark or lies off the label area, or its leader crosses another leader, a "
+     "label or a mark."),
     ("misattributed", "Misattributed", "{:.0%}", -1, False,
-     "Share of the placed labels without a leader that stand nearer to another data point, labeled or not, than "
-     "to their own."),
-    ("cover", "Covered", "{:.1%}", -1, False,
-     "Mean share of a label's area that lies over unlabeled points or edges."),
+     "Share of the labels drawn that stand nearer to another data point, labeled or not, than to their own. A "
+     "leader attributes its label."),
+    ("hidden", "Hidden", "{:.1%}", -1, False,
+     "Share of the unlabeled points and edges that lies under labels: a point counts with the part of its mark "
+     "that labels cover, every point the same; edges count by their length."),
     ("time_ms", "Time", None, -1, True,
      "Median time of the method's own solve call after a warm-up solve, on one thread; without process start, "
      "input and output."),
@@ -102,11 +108,19 @@ def show(v, key: str) -> str:
     return dur(v) if key == "time_ms" else fmt(v, META[key][1])
 
 
+def stated(v, key: str):
+    """A share rounded as ``show`` prints it; any other value as it is."""
+    digits = re.fullmatch(r"\{:\.(\d)%\}", META[key][1] or "")
+    return round(v, int(digits.group(1)) + 2) if digits and isinstance(v, (int, float)) else v
+
+
 def scale(values: list, key: str) -> list[str]:
     """The attributes of the cells of one column: each value's place between the worst and the best of ``values``
     (min-max normalization; the time on a log scale, where the methods are orders of magnitude apart) as a colour
-    from red over neutral to blue, and ``best`` for the best value. No colour where all values are equal."""
+    from red over neutral to blue, and ``best`` for the best value. The values count as the table states them
+    (``stated``): the same number has the same colour, and there is no colour where all are equal."""
     d, log = META[key][2], META[key][3]
+    values = [stated(v, key) for v in values]
     nums = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
     out = [""] * len(values)
     if not d or len(nums) < 2:
@@ -165,12 +179,11 @@ class Run:
         return [v for v in (value(self.by.get((method, p)), key) for p in self.common) if v is not None]
 
     def aggregate(self, method: str) -> dict:
-        """One method over the common problems: means of the rates, the sum of the conflicts, the median time."""
+        """One method over the common problems: the mean of each share, the median time."""
         row = {}
         for key, _l, _f, _d, _lg, _t in MEASURES:
             v = self.values(method, key)
-            row[key] = (None if not v else sum(v) if key == "conflicts" else statistics.median(v) if key == "time_ms"
-                        else sum(v) / len(v))
+            row[key] = None if not v else statistics.median(v) if key == "time_ms" else sum(v) / len(v)
         return row
 
 
@@ -220,18 +233,21 @@ def findings(run: Run) -> list[str]:
     else:
         s += f" No tool keeps more on any of the {n} problems."
     out.append(s)
-    clean = [m for m in run.others if agg[m]["conflicts"] == 0]
-    s = (f"<b>Conflicts.</b> Label Anything's results hold {me['conflicts']:,} conflicts as drawn over all problems; "
-         f"those of the other tools {_range([agg[m]['conflicts'] for m in run.others], 'conflicts')}")
+    clean = [m for m in run.others if agg[m]["in_conflict"] == 0]
+    mine = "none" if me["in_conflict"] == 0 else show(me["in_conflict"], "in_conflict")
+    s = (f"<b>Conflicts.</b> As the methods return their results, {mine} of Label Anything's labels are in a "
+         f"conflict (over another label or a mark, off the label area, or with a leader that crosses); of the other "
+         f"tools' labels, "
+         f"{_range([agg[m]['in_conflict'] for m in run.others], 'in_conflict')}")
     s += (" (none: " + ", ".join(esc(name(m)) for m in clean) + ")." if clean else ".")
     out.append(s)
     who, v = best("misattributed", -1)
-    who2, v2 = best("cover", -1)
+    who2, v2 = best("hidden", -1)
     out.append(f"<b>Reading.</b> {show(me['misattributed'], 'misattributed')} of its labels stand nearer to another "
                f"point than to their own (other tools: "
                f"{_range([agg[m]['misattributed'] for m in run.others], 'misattributed')}; fewest: {esc(name(who))}), "
-               f"and {show(me['cover'], 'cover')} of its label area lies over unlabeled points or edges (other tools: "
-               f"{_range([agg[m]['cover'] for m in run.others], 'cover')}; least: {esc(name(who2))}).")
+               f"and its labels hide {show(me['hidden'], 'hidden')} of the unlabeled points and edges (other tools: "
+               f"{_range([agg[m]['hidden'] for m in run.others], 'hidden')}; least: {esc(name(who2))}).")
     who, v = best("time_ms", -1)
     out.append(f"<b>Time.</b> Label Anything solves a problem in {dur(me['time_ms'])} (median); the other tools take "
                f"{_range([agg[m]['time_ms'] for m in run.others], 'time_ms')} (fastest: {esc(name(who))}).")
@@ -244,9 +260,8 @@ def summary_html(run: Run) -> str:
     agg = {m: run.aggregate(m) for m in run.methods}
     keys = [k for k, *_ in MEASURES]
     attrs = scale_attrs([agg[m] for m in run.methods], keys)
-    how = {"usable_rate": "mean", "conflicts": "sum", "misattributed": "mean", "cover": "mean", "time_ms": "median"}
     head = ("<tr><th class='l'>method</th>"
-            + "".join(f"<th title='{esc(META[k][4])}'>{esc(META[k][0])}<br><small>{how[k]}</small></th>" for k in keys)
+            + "".join(f"<th title='{esc(META[k][4])}'>{esc(META[k][0])}<br><small>{OF[k]}</small></th>" for k in keys)
             + "</tr>")
     rows = []
     for m, a in zip(run.methods, attrs):
@@ -257,7 +272,8 @@ def summary_html(run: Run) -> str:
             else f"over the {n} of {total} problems that every method solved")
     fd = findings(run)
     return (("<ul class='findings'>" + "".join(f"<li>{s}</li>" for s in fd) + "</ul>" if fd else "")
-            + f"<p class='cap'>Every method {over}. Hover over a heading for its definition.</p>"
+            + f"<p class='cap'>Every method {over}: the mean of each share, the median of the time. Hover over a "
+              "heading for its definition.</p>"
             + f"<div class='scroll'><table class='metrics'>{head}{''.join(rows)}</table></div>"
             + scale_key("each column"))
 
@@ -283,7 +299,7 @@ def card(run: Run, p: dict, m: str, crop, canvas) -> str:
     img = shot(r["image"], cap, cap, crop=crop, canvas=canvas)
     facts = [(f"{ms['usable']} of {ms['total']} usable", ""),
              (f"{ms['placed']} placed", ""),
-             (f"{ms['conflicts']} conflict{'' if ms['conflicts'] == 1 else 's'}", "bad" if ms["conflicts"] else "ok"),
+             (f"{ms['conflicting']} in conflict", "bad" if ms["conflicting"] else "ok"),
              (dur(r["time_ms"]["median"]), "")]
     return f"<figure class='card{la}'>{head}{img}{chips(facts)}</figure>"
 

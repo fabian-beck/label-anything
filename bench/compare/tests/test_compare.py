@@ -65,12 +65,36 @@ def test_measures_count_what_is_drawn():
     pr = problem([item("A", 50, 50, priority=2), item("B", 60, 50, priority=1), item("C", 150, 50, priority=0)])
     # A and B overlap: the less important B is not usable; C is omitted
     res = result([placed("A", 54, 38), placed("B", 64, 40), omitted("C")])
-    m = run.measures(evaluate(pr, res, None))
-    assert (m["total"], m["placed"], m["usable"], m["conflicts"]) == (3, 2, 1, 1)
-    assert m["usable_rate"] == pytest.approx(1 / 3) and m["cover"] == 0 and m["misattributed"] is not None
+    m = run.measures(evaluate(pr, res, None, hidden=True))
+    assert (m["total"], m["placed"], m["usable"], m["conflicting"]) == (3, 2, 1, 2)
+    assert m["usable_rate"] == pytest.approx(1 / 3) and m["in_conflict"] == 1.0  # both labels drawn collide
+    assert m["misattributed"] is not None and m["hidden"] is None  # nothing unlabeled in the picture
     # quality only: how a method gets there (distances, leaders) is not a measure
-    assert set(m) == {"total", "placed", "usable", "usable_rate", "usable_weighted", "conflicts", "misattributed",
-                      "cover"}
+    assert set(m) == {"total", "placed", "usable", "usable_rate", "usable_weighted", "conflicting", "in_conflict",
+                      "misattributed", "hidden"}
+    # nothing drawn: no label is in a conflict, and there is no share of the labels to state
+    none = run.measures(evaluate(pr, result([omitted("A"), omitted("B"), omitted("C")]), None, hidden=True))
+    assert (none["usable_rate"], none["conflicting"], none["in_conflict"]) == (0, 0, None)
+
+
+def test_hidden_is_the_share_of_the_unlabeled_marks_under_labels():
+    # the labels of A (x 54..84, y 20..30) and B (x 64..94, y 22..32) overlap; under them: two points at the same
+    # place, each half under A; one point under both labels, hidden once; one point in the open
+    points = {"class": "points", "r": 2, "points": [[60, 30], [60, 30], [70, 26], [150, 80]]}
+    edge = {"class": "lines", "polylines": [[[20, 25], [120, 25]]], "width": 1}  # 40 of 100 px under the labels
+    res = result([placed("A", 54, 20), placed("B", 64, 22)])
+
+    def hidden(*layers):
+        pr = problem([item("A", 50, 50), item("B", 60, 50)], obstacles={"vector": list(layers)})
+        return run.measures(evaluate(pr, res, None, hidden=True))["hidden"]
+
+    assert hidden(points) == pytest.approx((0.5 + 0.5 + 1.0 + 0.0) / 4, abs=0.01)
+    assert hidden(edge) == pytest.approx(0.4)
+    assert hidden(points, edge) == pytest.approx((0.5 + 0.4) / 2, abs=0.01)
+    # a method that draws fewer labels hides less: the measure is read next to the usable labels
+    pr = problem([item("A", 50, 50), item("B", 60, 50)], obstacles={"vector": [points]})
+    fewer = run.measures(evaluate(pr, result([placed("B", 64, 22), omitted("A")]), None, hidden=True))
+    assert fewer["hidden"] == pytest.approx(0.25, abs=0.01) and fewer["usable_rate"] <= 0.5
 
 
 # ---------------------------------------------------------------------------
@@ -109,7 +133,7 @@ def test_run_and_page(tmp_path, monkeypatch):
     (p,) = rep["problems"]
     assert (p["name"], p["points"], p["lines"], p["group_title"]) == ("tiny", 2, 0, "Charts")
     for r in rep["results"]:
-        assert r["measures"]["usable"] == 3 and r["measures"]["conflicts"] == 0
+        assert r["measures"]["usable"] == 3 and r["measures"]["in_conflict"] == 0
         assert len(r["time_ms"]["runs"]) == 2 and r["time_ms"]["warmup"] and r["time_ms"]["median"] >= 0
         assert (out / r["image"]["img"]).is_file() and (out / r["result"]).is_file()
     pg = read_json(out / "page.json")
@@ -139,8 +163,9 @@ def _report(usable: dict[str, dict[str, float]], skipped=()) -> dict:
                             "time_ms": {"median": 5.0 if m == "rust" else 50.0, "runs": [5.0], "warmup": True},
                             "measures": {"total": 10, "placed": 10, "usable": round(usable[m][p] * 10),
                                          "usable_rate": usable[m][p], "usable_weighted": usable[m][p],
-                                         "conflicts": 0 if m == "rust" else 3, "misattributed": 0.0,
-                                         "cover": 0.01}})
+                                         "conflicting": 0 if m == "rust" else 3,
+                                         "in_conflict": 0.0 if m == "rust" else 0.3, "misattributed": 0.0,
+                                         "hidden": 0.01}})
     return {"generated_at": "2026-01-01 00:00:00", "commit": "abc1234", "methods": methods, "missing": {},
             "versions": {}, "slow_ms": 2000.0, "runs": 5, "results": results,
             "problems": [{"group": "charts", "group_title": "Charts", "name": p, "title": p.upper(), "kind": "chart",
@@ -153,8 +178,8 @@ def test_summary_says_where_another_tool_is_ahead():
                           "greedy": {"a": 0.5, "b": 0.5}}))
     assert r.common == ["a", "b"] and r.others == ["ggrepel"]
     agg = r.aggregate("rust")
-    assert agg["usable_rate"] == pytest.approx(0.8) and agg["conflicts"] == 0
-    assert r.aggregate("ggrepel")["conflicts"] == 6
+    assert agg["usable_rate"] == pytest.approx(0.8) and agg["in_conflict"] == 0
+    assert r.aggregate("ggrepel")["in_conflict"] == pytest.approx(0.3)  # the mean of the shares, not a sum
     text = page.summary_html(r)
     assert "On 1 of the 2 problems another tool keeps more" in text and "#bench-b" in text and "#bench-a'" not in text
     ahead = page.summary_html(page.Run(_report({"rust": {"a": 0.9, "b": 0.9}, "ggrepel": {"a": 0.8, "b": 0.9}})))
@@ -181,8 +206,12 @@ def test_colours_are_min_max_normalized_per_column():
     assert [k(x) for x in a] == [("cw", 100), ("cb", 0), ("cb", 100), ("", 0)]
     assert "'cb best'" in a[2] and "class='cb' " in a[1] and "worst value" in a[0]
     # fewer is better
-    assert [k(x) for x in page.scale([0, 25, 100], "conflicts")] == [("cb", 100), ("cb", 50), ("cw", 100)]
+    assert [k(x) for x in page.scale([0.0, 0.25, 1.0], "in_conflict")] == [("cb", 100), ("cb", 50), ("cw", 100)]
     # the time on a log scale: 10 ms is halfway between 1 ms and 100 ms
     assert [k(x) for x in page.scale([1.0, 10.0, 100.0], "time_ms")] == [("cb", 100), ("cb", 0), ("cw", 100)]
     # nothing to tell apart: no colour
-    assert page.scale([3, 3, 3], "conflicts") == ["", "", ""]
+    assert page.scale([0.3, 0.3, 0.3], "in_conflict") == ["", "", ""]
+    # the same number as stated, the same colour: 0.0004 and 0 are both "0.0%"
+    assert page.scale([0.0004, 0.0, 0.0], "hidden") == ["", "", ""]
+    tie = page.scale([0.0004, 0.0, 0.02], "hidden")
+    assert tie[0] == tie[1] and "best" in tie[0] and "cw" in tie[2]

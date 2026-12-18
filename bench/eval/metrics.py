@@ -192,6 +192,56 @@ def _coverage_entry(vals: list[float], a_label: dict, name: str) -> dict:
             "hard": spec.is_hard(a_label, name), "weight": spec.avoid_value(a_label, name)}
 
 
+def _disjoint(boxes: list[Box]) -> list[Box]:
+    """The union of the boxes as rectangles that do not overlap: between two neighbouring box edges in x, the
+    merged y extents of the boxes over that strip."""
+    boxes = sorted((b for b in boxes if b.w > 0 and b.h > 0), key=lambda b: b.x0)
+    xs = sorted({b.x0 for b in boxes} | {b.x1 for b in boxes})
+    out: list[Box] = []
+    active: list[Box] = []
+    nxt = 0
+    for x0, x1 in zip(xs, xs[1:]):
+        while nxt < len(boxes) and boxes[nxt].x0 <= x0:
+            active.append(boxes[nxt])
+            nxt += 1
+        active = [b for b in active if b.x1 >= x1]
+        cur: list[float] | None = None
+        for y0, y1 in sorted((b.y0, b.y1) for b in active):
+            if cur is not None and y0 <= cur[1]:
+                cur[1] = max(cur[1], y1)
+                continue
+            if cur is not None:
+                out.append(Box(x0, cur[0], x1, cur[1]))
+            cur = [y0, y1]
+        if cur is not None:
+            out.append(Box(x0, cur[0], x1, cur[1]))
+    return out
+
+
+def _hidden(oc: clsmod.ObstacleClass, parts: list[Box], index: GridIndex) -> dict:
+    """How much of the class's vector primitives lies under the labels (``parts``: their union as disjoint
+    rectangles), each primitive on its own, so that two marks drawn over each other are two data points:
+
+    * ``hidden_marks``: of the closed shapes (a point's circle, an area), the mean share of a shape's area under
+      a label: every mark counts the same, whatever its size (``marks``: how many there are);
+    * ``hidden_strokes``: of the strokes, the share of their length under a label (``stroke_length``, px).
+    """
+    shares: list[float] = []
+    length = under = 0.0
+    for prim in oc.prims:
+        near = [parts[k] for k in index.query(prim.bbox())]
+        if prim.kind == "polyline":
+            segs = list(zip(prim.points, prim.points[1:]))
+            length += sum(math.dist(a, c) for a, c in segs)
+            under += sum(clsmod.clip_len(a, c, b) for b in near for a, c in segs)
+        else:
+            area = prim.shape.area()
+            if area > 0:
+                shares.append(min(1.0, sum(prim.shape.clip_area(b) for b in near) / area))
+    return {"marks": len(shares), "hidden_marks": _mean(shares), "stroke_length": length,
+            "hidden_strokes": min(1.0, under / length) if length > 0 else None}
+
+
 def _prefix_len(order: list[Item], ids: set[str]) -> int:
     """How many items at the start of ``order`` are in ``ids``."""
     n = 0
@@ -237,8 +287,10 @@ def _parse_placed(prob: Problem, result: dict, checks: dict) -> tuple[list[Place
 
 
 def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: float = TOL,
-             removal_test: bool = True, max_list: int = 25, marks: bool = False) -> dict:
-    """The metrics of one result. With ``marks``, ``out["marks"]`` also lists every violation the
+             removal_test: bool = True, max_list: int = 25, marks: bool = False, hidden: bool = False) -> dict:
+    """The metrics of one result. With ``hidden``, each entry of ``out["coverage"]`` for a class of vector
+    primitives also says how much of the class the placed labels hide (``_hidden``: ``hidden_marks``,
+    ``hidden_strokes``; a turned label counts with its bounding box). With ``marks``, ``out["marks"]`` also lists every violation the
     metrics count, with what a renderer needs to draw it (``bench/render.py``):
 
     * ``labels``, ``leaders``: ids of the labels in a conflict (over another label, a mark, a
@@ -579,6 +631,14 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
             continue
         coverage[c] = _coverage_entry([oc.label_covered(p) / p.upright.area for p in placed if p.upright.area > 0],
                                       a_label, c)
+    if hidden:
+        parts = _disjoint([p.box for p in placed])
+        part_index = GridIndex(32.0)
+        for k, b in enumerate(parts):
+            part_index.insert(k, b)
+        for c, oc in classes.items():
+            if oc.prims:
+                coverage[c].update(_hidden(oc, parts, part_index))
     vals_items, vals_labels = [], []
     for k, p in enumerate(placed):
         if p.upright.area <= 0:

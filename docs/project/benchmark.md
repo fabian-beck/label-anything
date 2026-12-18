@@ -80,23 +80,39 @@ describes each adapter).
 ### The measures
 
 The measures say how good a result is for a reader, not how a method reaches it: where it
-puts a label and whether it draws a leader are means, not results. The evaluator counts in
-the result as each method returns it, and nothing in the measures depends on a setting of
-Label Anything:
+puts a label and whether it draws a leader are means, not results. Nothing in them depends
+on a setting of Label Anything. Each is a share, so that problems of different sizes
+compare, and each answers one question:
 
-* **Usable labels**, the main measure: the labels that remain when every conflict is
-  resolved in priority order. A label over a mark or outside the plot is dropped; of two
-  labels that overlap or whose leaders cross, the less important one is dropped. This puts
-  tools that omit labels and tools that draw every label on one scale.
-* **Conflicts as drawn**: the overlaps and crossings in the result before that.
-* **Misattributed**: labels without a leader that stand nearer to another data point than
-  to their own.
-* **Obstacles covered**: the share of the label area over unlabeled points and edges.
-* **Time.**
+| Measure | Question | Share of |
+|---|---|---|
+| **Usable** | How many points get a label a reader can use? | the points to label |
+| **In conflict** | How many of the labels collide in the picture as the method returns it? | the labels drawn |
+| **Misattributed** | How many of the labels would a reader take for another point's? | the labels drawn |
+| **Hidden** | How much of the rest of the data do the labels cover? | the unlabeled points and edges |
 
-A method's row in the summary aggregates only the problems that every method solved. The
-colour of a value shows where it lies between the worst and the best value of its column,
-on a continuous scale (the time on a logarithmic one).
+* **Usable**, the main measure: the labels that remain when every conflict is resolved in
+  priority order. A label over a mark or outside the plot is dropped; of two labels that
+  overlap or whose leaders cross, the less important one is dropped. This puts tools that
+  omit labels and tools that draw every label on one scale.
+* **In conflict**: a label counts when it overlaps another label or a labeled point's
+  mark, lies outside the plot, or has a leader that crosses another leader, a label or a
+  mark. Usable says what is left after cleaning up; this says how much there is to clean
+  up.
+* **Misattributed**: a label counts when it stands nearer to another data point, labeled
+  or not, than to its own. A leader attributes its label.
+* **Hidden**: of the unlabeled points, the mean share of a point's mark that lies under a
+  label, every point counting the same; of the edges of the network, the share of their
+  length under a label.
+
+Usable is the only measure that rewards drawing a label. The other three describe the
+picture as drawn, and a method that draws fewer labels collides less and hides less, so
+they are read next to Usable, never alone. **Time** is the fifth column.
+
+A method's row in the summary is the mean of each share over the problems that every
+method solved, and the median of the time. The colour of a value shows where it lies
+between the worst and the best value of its column, on a continuous scale (the time on a
+logarithmic one).
 
 ### Time
 
