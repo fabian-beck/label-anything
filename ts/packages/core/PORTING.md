@@ -74,6 +74,13 @@ there the host measurement alone decides; both measures give identical results.
   not mark it at all. The free-space seeds near an item are collected once per item, not
   once per variant. Frozen occupancy grids scan their bitset for small windows (cheaper
   than the summed-area table's cache misses in V8).
+* **Tables of sample masks.** Rust builds the summed-area tables of coverage and of
+  sample masks with one generic `Sat::of_cells`; here they are `Sat.fromCoverage` and
+  `Sat.fromSamples` (two loops the JIT keeps monomorphic). `MaskRaster.span` sets its
+  samples cell by cell, Rust's the first cell, the last and the full ones between: the
+  same bits.
+* **The temperature of a move.** Local search computes it where a move that costs more
+  asks for it, as Rust does, and for every move of a traced solve (the trace reports it).
 * `Cand.bbox()` is cached; the measurer caches fonts; `FontBook.resolve` is memoized.
 * **Solve traces** (`trace.ts`, [ADR project/solve-traces](../../../docs/adr/project/solve-traces.md)) exist only here: `Solve.trace` is null unless
   `placeTraced` attaches a `Tracer`, and the calls to it (in `solver/`, `place.ts`) are

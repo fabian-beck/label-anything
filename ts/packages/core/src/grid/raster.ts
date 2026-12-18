@@ -16,7 +16,7 @@
 import { ceilFast, cmpF64, floorFast, len2d, maxf, minf, toIndex } from "../math.js";
 import type { P } from "../geom/index.js";
 import type { Shape } from "../geom/shape.js";
-import { GridSpec, quantize } from "./index.js";
+import { GridSpec, Sat, quantize } from "./index.js";
 
 const TOUCH = 1 << 16;
 
@@ -577,14 +577,24 @@ export class MaskRaster {
     const out = new Uint8Array(mask.length);
     for (let i = 0; i < mask.length; i++) {
       const m = mask[i]!;
+      if (m === 0) continue;
       // popcount of the 16 sample bits
       let v = m & 0xffff;
       v = v - ((v >>> 1) & 0x5555);
       v = (v & 0x3333) + ((v >>> 2) & 0x3333);
       v = (v + (v >>> 4)) & 0x0f0f;
       const s = (v + (v >>> 8)) & 0x1f;
-      out[i] = s > 0 ? Q16[s]! : (m & TOUCH) !== 0 ? 1 : 0;
+      // (a cell without samples is a touched one)
+      out[i] = s > 0 ? Q16[s]! : 1;
     }
     return out;
+  }
+
+  /**
+   * The summed-area table of the final coverage (`Sat.fromCoverage` of
+   * {@link intoCoverage}, without the coverage in between).
+   */
+  intoSat(): Sat {
+    return Sat.fromSamples(this.spec.cols, this.spec.rows, this.mask, Q16);
   }
 }

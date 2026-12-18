@@ -5,7 +5,7 @@
 //! `(ox + (4·col + sx + 0.5)·c/4, oy + (4·row + sy + 0.5)·c/4)` and maps to bit `4·sy + sx`.
 //! Bit 16 marks a cell touched by geometry.
 
-use super::{quantize, GridSpec};
+use super::{quantize, GridSpec, Sat};
 use crate::geom::{shape::Shape, P};
 use crate::math::{maxf, minf};
 
@@ -105,20 +105,25 @@ impl MaskRaster {
         if k1 <= k0 {
             return;
         }
-        let row = j / 4;
-        let sy = (j % 4) as u32;
-        let base = row * self.spec.cols;
         let (k0, k1) = (k0 as usize, k1 as usize);
-        let mut k = k0;
-        while k < k1 {
-            let col = k / 4;
-            let sx0 = k % 4;
-            let end = minf(((col + 1) * 4) as f64, k1 as f64) as usize;
-            let sx1 = end - col * 4;
-            // bits sx0..sx1 in row sy
-            let bits = ((1u32 << (sx1 - sx0)) - 1) << (sx0 as u32 + 4 * sy);
-            self.mask[base + col] |= bits;
-            k = end;
+        if k1 <= k0 {
+            return;
+        }
+        let shift = 4 * (j % 4) as u32;
+        let base = (j / 4) * self.spec.cols;
+        // samples k0..k1 of the row: the bits from sample k0 on in the first cell, the
+        // bits up to sample k1 − 1 in the last one, and all four in the cells between
+        let (c0, c1) = (k0 / 4, (k1 - 1) / 4);
+        let first = (0xF << (k0 % 4)) & 0xF;
+        let last = 0xF >> (3 - (k1 - 1) % 4);
+        if c0 == c1 {
+            self.mask[base + c0] |= (first & last) << shift;
+        } else {
+            self.mask[base + c0] |= first << shift;
+            for m in &mut self.mask[base + c0 + 1..base + c1] {
+                *m |= 0xF << shift;
+            }
+            self.mask[base + c1] |= last << shift;
         }
     }
 
@@ -435,19 +440,43 @@ impl MaskRaster {
 
     /// Final `u8` coverage (0..255; touched cells without samples get 1).
     pub fn into_coverage(self) -> Vec<u8> {
-        self.mask
-            .iter()
-            .map(|&m| {
-                let s = (m & 0xFFFF).count_ones();
-                if s > 0 {
-                    quantize(s as f64 / 16.0)
-                } else if m & TOUCH != 0 {
-                    1
-                } else {
-                    0
-                }
-            })
-            .collect()
+        let of = sample_coverage();
+        let mut cov = vec![0u8; self.mask.len()];
+        for (c, &m) in cov.iter_mut().zip(&self.mask) {
+            *c = cell_coverage(m, &of);
+        }
+        cov
+    }
+
+    /// The summed-area table of the final coverage ([`Sat::from_coverage`] of
+    /// [`MaskRaster::into_coverage`], without the coverage in between).
+    pub fn into_sat(self) -> Sat {
+        let of = sample_coverage();
+        Sat::of_cells(self.spec.cols, self.spec.rows, &self.mask, |m| {
+            cell_coverage(m, &of)
+        })
+    }
+}
+
+/// The coverage of a cell with 0..=16 samples set.
+fn sample_coverage() -> [u8; 17] {
+    let mut of = [0u8; 17];
+    for (s, q) in of.iter_mut().enumerate().skip(1) {
+        *q = quantize(s as f64 / 16.0);
+    }
+    of
+}
+
+/// The coverage of a cell with mask `m` (`of`: [`sample_coverage`]).
+#[inline]
+fn cell_coverage(m: u32, of: &[u8; 17]) -> u8 {
+    if m == 0 {
+        return 0;
+    }
+    match (m & 0xFFFF).count_ones() {
+        // a touched cell without samples
+        0 => 1,
+        s => of[s as usize],
     }
 }
 
@@ -570,6 +599,33 @@ mod tests {
             (P::new(f64::NAN, 5.0), P::new(5.0, 5.0)),
         ]);
         assert!(none.iter().all(|&v| v == 0));
+    }
+
+    #[test]
+    fn sat_of_the_coverage() {
+        // empty rows, touched cells without samples, partly and fully covered cells
+        let fill = |m: &mut MaskRaster| {
+            m.disc(P::new(11.0, 9.5), 4.3);
+            m.capsule(P::new(2.0, 30.0), P::new(37.0, 33.0), 0.01);
+            m.rect(20.0, 40.0, 36.0, 47.0);
+        };
+        let spec = g(20, 30, 2.0);
+        let (mut a, mut b) = (MaskRaster::new(spec), MaskRaster::new(spec));
+        fill(&mut a);
+        fill(&mut b);
+        let cov = a.into_coverage();
+        assert!(cov.contains(&1) && cov.contains(&255) && cov[..20].iter().all(|&v| v == 0));
+        let (sat, want) = (b.into_sat(), Sat::from_coverage(20, 30, &cov));
+        for r in 0..30 {
+            for c in 0..20 {
+                assert_eq!(sat.cell(c, r), cov[r * 20 + c]);
+                assert_eq!(
+                    sat.block(0, c + 1, 0, r + 1),
+                    want.block(0, c + 1, 0, r + 1)
+                );
+            }
+        }
+        assert!(!MaskRaster::new(spec).into_sat().nonempty);
     }
 
     #[test]
