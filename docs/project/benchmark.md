@@ -91,14 +91,14 @@ usable share and the three reasons add up to 100%. The bars in the tables show t
 
 | Not usable | because the label |
 |---|---|
-| **Misattributed** | stands nearer to another data point, labeled or not, than to its own: a reader takes it for that point's. A leader attributes its label. |
+| **Ambiguous** | stands nearer to another data point, labeled or not, than to its own: a reader cannot tell whose it is. A leader attributes its label. |
 | **In conflict** | lies over a labeled point's mark or outside the plot, or is the less important of two labels that overlap or whose leaders cross. |
 | **Not labeled** | is not drawn. |
 
 A label with more than one fault counts once: a conflict of its own first (over a mark,
-outside the plot), then misattribution, then a collision with another label. Of two
+outside the plot), then ambiguity, then a collision with another label. Of two
 labels that collide only the less important one is lost, as if the host removed it: this
-puts tools that omit labels and tools that draw every label on one scale. A misattributed
+puts tools that omit labels and tools that draw every label on one scale. An ambiguous
 label is removed before that, so that it costs no other label its place.
 
 **Two measures beside it.**
@@ -133,9 +133,9 @@ handed the boxes.
   these tools, but by the authors of one of the methods.
 * Every tool runs at its defaults. Tuned by an expert for a problem, each of them, Label
   Anything included, can do better than shown.
-* A label counts as misattributed when another data point is nearer to it than its own.
+* A label counts as ambiguous when another data point is nearer to it than its own.
   Label Anything follows this rule by default (`placement.own_nearest`); the other tools
-  do not know it. Usable and Misattributed together are the labels that are drawn and free
+  do not know it. Usable and Ambiguous together are the labels that are drawn and free
   of conflicts, the measure without this rule.
 * The measures count geometry. Whether a reader finds a picture clearer is a question for
   a study with readers.

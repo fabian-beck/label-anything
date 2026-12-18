@@ -68,7 +68,7 @@ LABEL_ONLY = ("echarts", "d3fc")
 MARKS = (
     ("conflict", "in conflict: overlapping labels (filled); label over a labeled point's mark or off the label area "
                  "(outlined); leader through a label or a mark; crossing leaders (ring)"),
-    ("ambiguous", "misattributed label (outlined), with a line to the data point that is nearer than its own"),
+    ("ambiguous", "ambiguous label (outlined), with a line to the data point that is nearer than its own"),
     ("covered", "data point under the label of another point: an unlabeled one counts as hidden"),
 )
 """What the images mark (``run.shown``): what the measures count, nothing else."""
@@ -76,7 +76,7 @@ MARKS = (
 # What becomes of each label to be placed: the key of its share in ``measures``, its style class, its name in a
 # sentence. Every label is in exactly one of them, so the shares add up to 1: the usable ones, and three reasons
 # why the rest is not.
-OUTCOMES = (("usable_rate", "u", "usable"), ("misattributed", "m", "misattributed"),
+OUTCOMES = (("usable_rate", "u", "usable"), ("ambiguous", "m", "ambiguous"),
             ("in_conflict", "c", "in conflict"), ("unlabeled", "n", "not labeled"))
 REASONS = tuple(k for k, _c, _w in OUTCOMES[1:])
 HEAT = ("usable_rate", "hidden", "time_ms")
@@ -88,9 +88,9 @@ MEASURES = (
     ("usable_rate", "Usable", "{:.0%}", +1, False,
      "Share of the labels to be placed that a reader can use: drawn, nearer to its own point than to any other, "
      "and not lost to a conflict."),
-    ("misattributed", "Misattributed", "{:.0%}", -1, False,
+    ("ambiguous", "Ambiguous", "{:.0%}", -1, False,
      "Not usable: the label stands nearer to another data point, labeled or not, than to its own, so a reader "
-     "takes it for that point's. A leader attributes its label."),
+     "cannot tell whose it is. A leader attributes its label."),
     ("in_conflict", "In conflict", "{:.0%}", -1, False,
      "Not usable: the label lies over a labeled point's mark or off the label area, or it is the less important "
      "of two labels that overlap or whose leaders cross."),
@@ -308,10 +308,10 @@ def findings(run: Run) -> list[str]:
 
     out.append(f"<b>The rest.</b> The other {show(rest(me), 'usable_rate')} of Label Anything's labels are not "
                f"usable: {show(me['unlabeled'], 'unlabeled')} are not drawn, "
-               f"{show(me['misattributed'], 'misattributed')} stand nearer to another point than to their own, and "
+               f"{show(me['ambiguous'], 'ambiguous')} are ambiguous (nearer to another point than to their own), and "
                f"{show(me['in_conflict'], 'in_conflict')} are lost to a conflict. Of the other tools' labels "
                f"{_range([rest(agg[m]) for m in run.others], 'usable_rate')} are not usable: {others('unlabeled')} "
-               f"not drawn, {others('misattributed')} misattributed, {others('in_conflict')} in conflict.")
+               f"not drawn, {others('ambiguous')} ambiguous, {others('in_conflict')} in conflict.")
     who, v = best("hidden", -1)
     out.append(f"<b>Data hidden.</b> Label Anything's labels cover {show(me['hidden'], 'hidden')} of the unlabeled "
                f"points and edges; those of the other tools {others('hidden')} (least: {esc(name(who))}).")
@@ -360,7 +360,7 @@ def card(run: Run, p: dict, m: str, crop, canvas) -> str:
     cap = f"{name(m)} · {p['title']}"
     img = shot(r["image"], cap, cap, crop=crop, canvas=canvas)
     c = ms["counts"]
-    said = {"usable_rate": f"{c['usable']} of {ms['total']} usable", "misattributed": f"{c['misattributed']} misattributed",
+    said = {"usable_rate": f"{c['usable']} of {ms['total']} usable", "ambiguous": f"{c['ambiguous']} ambiguous",
             "in_conflict": f"{c['in_conflict']} in conflict", "unlabeled": f"{c['unlabeled']} not labeled"}
     facts = ("<ul class='chips'>" + "".join(f"<li>{swatch(k)}{esc(t)}</li>" for k, t in said.items())
              + f"<li>{esc(dur(r['time_ms']['median']))}</li></ul>")

@@ -70,18 +70,18 @@ def test_every_point_has_one_outcome():
     res = result([placed("A", 54, 38), placed("B", 66, 38), omitted("C"), placed("D", 124, 68)])
     m = run.measures(evaluate(pr, res, None, hidden=True))
     assert (m["total"], m["placed"]) == (4, 3)
-    assert m["counts"] == {"usable": 1, "misattributed": 1, "in_conflict": 1, "unlabeled": 1}
-    shares = [m[k] for k in ("usable_rate", "misattributed", "in_conflict", "unlabeled")]
-    assert shares == [0.25] * 4 and sum(shares) == 1  # a misattributed label is not a usable one
+    assert m["counts"] == {"usable": 1, "ambiguous": 1, "in_conflict": 1, "unlabeled": 1}
+    shares = [m[k] for k in ("usable_rate", "ambiguous", "in_conflict", "unlabeled")]
+    assert shares == [0.25] * 4 and sum(shares) == 1  # an ambiguous label is not a usable one
     # quality only: how a method gets there (distances, leaders) is not a measure
-    assert set(m) == {"total", "placed", "counts", "usable_rate", "misattributed", "in_conflict", "unlabeled",
+    assert set(m) == {"total", "placed", "counts", "usable_rate", "ambiguous", "in_conflict", "unlabeled",
                       "hidden"}
-    # a misattributed label costs no other label its place: A, drawn beside an unlabeled point far from its own,
+    # an ambiguous label costs no other label its place: A, drawn beside an unlabeled point far from its own,
     # is no use to a reader, so the less important B that it overlaps stays usable
     pr2 = problem([item("A", 150, 80, priority=3), item("B", 100, 50, priority=2)],
                   obstacles={"vector": [{"class": "points", "r": 2, "points": [[50, 50]]}]})
     m2 = run.measures(evaluate(pr2, result([placed("A", 54, 38), placed("B", 66, 38)]), None, hidden=True))
-    assert m2["counts"] == {"usable": 1, "misattributed": 1, "in_conflict": 0, "unlabeled": 0}
+    assert m2["counts"] == {"usable": 1, "ambiguous": 1, "in_conflict": 0, "unlabeled": 0}
     # the images mark what the measures count, not the regression suite's thresholds
     marks = run.shown(evaluate(pr, res, None, marks=True)["marks"])
     assert [a["label"] for a in marks["ambiguous"]] == ["D"] and marks["close"] == [] == marks["tight_leaders"]
@@ -176,9 +176,9 @@ def _report(usable: dict[str, dict[str, float]], skipped=()) -> dict:
             results.append({"method": m, "group": "charts", "problem": p, "image": {"img": f"img/{m}/{p}.svg"},
                             "time_ms": {"median": 5.0 if m == "rust" else 50.0, "runs": [5.0], "warmup": True},
                             "measures": {"total": 10, "placed": 10,
-                                         "counts": {"usable": round(usable[m][p] * 10), "misattributed": 0,
+                                         "counts": {"usable": round(usable[m][p] * 10), "ambiguous": 0,
                                                     "in_conflict": 10 - round(usable[m][p] * 10), "unlabeled": 0},
-                                         "usable_rate": usable[m][p], "misattributed": 0.0,
+                                         "usable_rate": usable[m][p], "ambiguous": 0.0,
                                          "in_conflict": 1 - usable[m][p], "unlabeled": 0.0, "hidden": 0.01}})
     return {"generated_at": "2026-01-01 00:00:00", "commit": "abc1234", "methods": methods, "missing": {},
             "versions": {}, "slow_ms": 2000.0, "runs": 5, "results": results,
@@ -208,15 +208,15 @@ def test_tables_show_the_usable_share_and_explain_the_rest():
     # one whole: the labels to be placed; the usable share, then the rest by reason
     assert "Labels to be placed = 100%" in text and "not usable, because" in text
     assert "The other 20% of Label Anything's labels are not usable" in text
-    vals = {"usable_rate": 0.8, "misattributed": 0.0, "in_conflict": 0.15, "unlabeled": 0.05}
+    vals = {"usable_rate": 0.8, "ambiguous": 0.0, "in_conflict": 0.15, "unlabeled": 0.05}
     b = page.bar(vals)
-    assert "aria-label='80% usable, 0% misattributed, 15% in conflict, 5% not labeled'" in b
+    assert "aria-label='80% usable, 0% ambiguous, 15% in conflict, 5% not labeled'" in b
     grow = [int(g) for g in re.findall(r"flex-grow:(\d+)", b)]
     assert grow == [800, 150, 50] and "o-m" not in b  # the parts fill the bar; a part of nothing is not drawn
     assert page.bar({**vals, "unlabeled": None}) == "" == page.bar(None)
     # the reasons are parts of the rest, not measures of their own: no colour scale, no best value
     row = page.measures_table([("<td>A</td>", "", {**vals, "hidden": 0.01, "time_ms": 5.0}, ""),
-                               ("<td>B</td>", "", {"usable_rate": 0.5, "misattributed": 0.5, "in_conflict": 0.0,
+                               ("<td>B</td>", "", {"usable_rate": 0.5, "ambiguous": 0.5, "in_conflict": 0.0,
                                                    "unlabeled": 0.0, "hidden": 0.03, "time_ms": 50.0}, ""),
                                ("<td>C</td>", "na", None, "cannot")])
     assert row.count("class='cb best'") == 3 and row.count("class='rest'") == 6

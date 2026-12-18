@@ -9,7 +9,7 @@
   --lb-bad: #c0352f; --lb-bad-bg: #fbeaea; --lb-good: #006300; --lb-good-bg: #e7f4e7; --lb-warn: #a35200; --lb-warn-bg: #fdf3dc;
   --lb-hw2: #ea9a93; --lb-hw1: #f4c2be; --lb-h0: #f0efec; --lb-hb1: #b7d3f6; --lb-hb2: #86b6ef;
   --lb-ghost: #c3c2b7; --lb-dot: #52514e;
-  /* what becomes of the labels to be placed (Benchmark page): usable, misattributed, in conflict, and a neutral for
+  /* what becomes of the labels to be placed (Benchmark page): usable, ambiguous, in conflict, and a neutral for
      the labels not drawn; told apart with reduced colour vision in both schemes (validated) */
   --lb-o-u: #257de0; --lb-o-m: #f2a600; --lb-o-c: #ec4647; --lb-o-n: #bdbcb5;
   --lb-mono: var(--md-code-font-family, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);

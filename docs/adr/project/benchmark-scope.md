@@ -39,8 +39,8 @@ outlier-labeling method reimplemented from its paper).
   with and without the unlabeled points and edges; the result with more usable labels
   counts.
 - **Measures of quality, without an engine threshold.** Every point's label has one of
-  four outcomes, whose shares add up to 100%: usable, misattributed (nearer to another
-  point than to its own), lost to a conflict, not drawn. A misattributed label is not a
+  four outcomes, whose shares add up to 100%: usable, ambiguous (nearer to another
+  point than to its own), lost to a conflict, not drawn. An ambiguous label is not a
   usable one, although Label Anything is the only method that follows this rule: the page
   says so, and the sum of the first two is the measure without it. The fifth measure is
   the share of the unlabeled points and edges under labels, the sixth the time. How a

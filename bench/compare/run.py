@@ -96,7 +96,7 @@ def measures(m: dict) -> dict:
 
     * ``usable_rate``: a label a reader can use: drawn, nearer to its own point than to any other, and not lost
       to a conflict,
-    * ``misattributed``: a label that stands nearer to another data point, labeled or not, than to its own (a
+    * ``ambiguous``: a label that stands nearer to another data point, labeled or not, than to its own (a
       leader attributes its label),
     * ``in_conflict``: a label lost to a conflict: over a labeled point's mark or off the label area, or the less
       important of two labels that overlap or whose leaders cross,
@@ -112,15 +112,15 @@ def measures(m: dict) -> dict:
     hidden = [v[k] for c, v in m["coverage"].items() if c in ("points", "lines")
               for k in ("hidden_marks", "hidden_strokes") if v.get(k) is not None]
     return {"total": n, "placed": m["summary"]["placed"],
-            "counts": {"usable": o["usable"], "misattributed": o["misattributed"], "in_conflict": o["conflict"],
+            "counts": {"usable": o["usable"], "ambiguous": o["ambiguous"], "in_conflict": o["conflict"],
                        "unlabeled": o["omitted"]},
-            "usable_rate": o["usable"] / n if n else None, "misattributed": o["misattributed"] / n if n else None,
+            "usable_rate": o["usable"] / n if n else None, "ambiguous": o["ambiguous"] / n if n else None,
             "in_conflict": o["conflict"] / n if n else None, "unlabeled": o["omitted"] / n if n else None,
             "hidden": sum(hidden) / len(hidden) if hidden else None}
 
 
 def shown(marks: dict | None) -> dict | None:
-    """The evaluator's marks that the benchmark's images draw: what its measures count (conflicts, misattributed
+    """The evaluator's marks that the benchmark's images draw: what its measures count (conflicts, ambiguous
     labels, covered points), not what only the regression suite measures by thresholds of Label Anything
     (labels a little nearer to their own point, labels or leaders close to each other)."""
     if marks is None:
@@ -283,7 +283,7 @@ def main(argv=None) -> int:
             if "measures" in r:
                 m = r["measures"]
                 c = m["counts"]
-                msg = (f"usable {c['usable']}/{m['total']}, misattributed {c['misattributed']}, "
+                msg = (f"usable {c['usable']}/{m['total']}, ambiguous {c['ambiguous']}, "
                        f"in conflict {c['in_conflict']}, not labeled {c['unlabeled']}, "
                        f"{r['time_ms']['median']:.1f} ms")
             else:
