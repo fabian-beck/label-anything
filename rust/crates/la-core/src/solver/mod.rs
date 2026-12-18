@@ -539,6 +539,17 @@ impl<'a> Solve<'a> {
         {
             return vec![];
         }
+        if let Ok(g) = std::env::var("LA_GATE") {
+            let mut it = g.split(',').map(|x| x.parse::<usize>().unwrap_or(0));
+            let (lo, hi) = (it.next().unwrap_or(0), it.next().unwrap_or(usize::MAX));
+            let first = self.by_item[i]
+                .iter()
+                .filter(|&&k| self.cands[k as usize].kind == Kind::Distant)
+                .count();
+            if self.refined[i] == 0 && (first < lo || first >= hi) {
+                return vec![];
+            }
+        }
         self.refined[i] += 1;
         let item = &self.model.items[i];
         let mut dirs: Vec<(f64, crate::geom::P)> = Vec::new();
@@ -641,9 +652,6 @@ impl<'a> Solve<'a> {
         self.distant_dirs = first;
         self.seeds[i] = seeds;
         crate::leaders::RINGS.with(|r| r.set(None));
-        if std::env::var_os("LA_REFLOG").is_some() {
-            eprintln!("REFINE {} cands {}", self.model.items[i].id, ids.len());
-        }
         ids
     }
 
