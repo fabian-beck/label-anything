@@ -29,8 +29,8 @@ outlier-labeling method reimplemented from its paper).
   labels may cover. Nothing else: no wrapping, no label inside its mark, no lines or areas
   to label, no images as obstacles, no animation, no series of growing sizes.
 - **Widely used tools.** ggrepel, adjustText, textalloc, vega-label and the label layouts
-  of ECharts and d3fc, with `greedy`, a simplified variant of Label Anything (its priority
-  order and positions, the first free one taken), as a reference row.
+  of ECharts and d3fc. No reference row of our own (the greedy baseline of the regression
+  suite): the benchmark compares Label Anything with tools people use.
 - **Defaults for everyone.** No preset and no per-problem setting for Label Anything; the
   tools' defaults for the tools. A tool is told what the problem states (boxes, marks,
   distances, priority order) and gets the switches for rules of the problem that are off by

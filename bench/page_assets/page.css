@@ -293,6 +293,3 @@ html.la-viewing { overflow: hidden; }
   z-index: 1; white-space: normal; min-width: 9rem; max-width: 12rem; background: var(--lb-surface); }
 .md-typeset .la-bench table.matrix tr:first-child th:first-child, .md-typeset .la-bench table.matrix tr.sum th:first-child { background: var(--lb-head); }
 .la-bench table.matrix td:first-child .src { display: block; }
-/* what a method is a variant of, under its name (Benchmark page) */
-.la-bench td.solver small, .la-bench table.matrix th small, .la-bench figure.card .ch small {
-  color: var(--lb-muted); font-size: 0.58rem; font-weight: 400; }

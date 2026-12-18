@@ -50,9 +50,7 @@ alone.
 
 ### The methods
 
-Label Anything, then `greedy`, a simplified variant of it as a reference row (Label
-Anything's priority order and its eight positions around a point, the first free one
-taken; no costs, no leaders, no local search), then the six tools.
+Label Anything and the six tools.
 
 <!-- la:bench methods -->
 

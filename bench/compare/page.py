@@ -34,9 +34,7 @@ from ..report import esc, fmt
 SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser")
 
 NAMES = {"rust": "Label Anything", "ggrepel": "ggrepel", "adjusttext": "adjustText", "textalloc": "textalloc",
-         "vega-label": "vega-label", "echarts": "ECharts", "d3fc": "d3fc", "greedy": "greedy"}
-VARIANT = {"greedy": "simplified Label Anything"}
-"""What a method is a variant of, said under its name."""
+         "vega-label": "vega-label", "echarts": "ECharts", "d3fc": "d3fc"}
 ABOUT = {  # method: (platform, what it does, how it ran)
     "rust": ("Rust (also TypeScript, WebAssembly)",
              "candidate positions with costs; greedy placement in priority order, then local search; labels it "
@@ -61,13 +59,7 @@ ABOUT = {  # method: (platform, what it does, how it ran)
                 "scatter series, labels at the top, with <code>labelLayout: {hideOverlap: true}</code>"),
     "d3fc": ("JavaScript, d3fc", "greedy choice among eight positions, then overlap removal",
              "<code>layoutRemoveOverlaps(layoutGreedy())</code>, the strategy of its documentation"),
-    "greedy": ("Python, this benchmark",
-               "a simplified variant of Label Anything: its priority order and its eight positions around a point, "
-               "the first free one taken; no costs, no leaders, no local search",
-               "a reference row, not a tool: what Label Anything's rules achieve without its search. Written for "
-               "this benchmark in Python, so its time is not that of a simplified engine"),
 }
-FIRST = ("rust", "greedy")
 LABEL_ONLY = ("echarts", "d3fc")
 """Tools that compare labels only with each other: marks and obstacles are not part of their model."""
 
@@ -113,11 +105,6 @@ META = {k: (label, f, d, lg, text) for k, label, f, d, lg, text in MEASURES}
 
 def name(m: str) -> str:
     return NAMES.get(m, m)
-
-
-def named(m: str, sep: str = "<br>") -> str:
-    """The method's name as HTML, with what it is a variant of in small type (``VARIANT``)."""
-    return esc(name(m)) + (f"{sep}<small>{esc(VARIANT[m])}</small>" if m in VARIANT else "")
 
 
 def value(r: dict | None, key: str):
@@ -254,14 +241,13 @@ class Run:
 
     def __init__(self, report: dict):
         self.report = report
-        # Label Anything first, then its simplified variant, then the tools
-        self.methods = sorted(report["methods"], key=lambda m: FIRST.index(m) if m in FIRST else len(FIRST))
+        self.methods = list(report["methods"])
         self.problems = list(report["problems"])
         self.by = {(r["method"], r["problem"]): r for r in report["results"]}
         # the problems every method solved: only over these are the methods' aggregates comparable
         self.common = [p["name"] for p in self.problems
                        if all("measures" in self.by.get((m, p["name"]), {}) for m in self.methods)]
-        self.others = [m for m in self.methods if m not in ("rust", "greedy")]
+        self.others = [m for m in self.methods if m != "rust"]
 
     def values(self, method: str, key: str) -> list:
         return [v for v in (value(self.by.get((method, p)), key) for p in self.common) if v is not None]
@@ -282,7 +268,7 @@ def run_html(run: Run) -> str:
     rep = run.report
     m = rep.get("machine") or {}
     machine = ", ".join(x for x in (m.get("cpu"), f"{m['cores']} cores" if m.get("cores") else "") if x)
-    tools = len([x for x in run.methods if x not in ("rust", "greedy")])
+    tools = len(run.others)
     return (f"<p class='run'>The results below are those of one run: {count(len(run.problems), 'problem')}, solved "
             f"by Label Anything and {count(tools, 'other tool')} on {esc(str(rep['generated_at'])[:10])}"
             + (f" at commit <code>{esc(rep['commit'])}</code>" if rep.get("commit") else "")
@@ -348,7 +334,7 @@ def summary_html(run: Run) -> str:
     if not run.common:
         return "<p>No problem was solved by every method.</p>"
     agg = {m: run.aggregate(m) for m in run.methods}
-    rows = [(f"<td class='l solver'>{named(m)}</td>", "la" if m == "rust" else "", agg[m], "")
+    rows = [(f"<td class='l solver'>{esc(name(m))}</td>", "la" if m == "rust" else "", agg[m], "")
             for m in run.methods]
     n, total = len(run.common), len(run.problems)
     over = (f"over the {n} problems" if n == total
@@ -374,7 +360,7 @@ def _soft_note(r: dict) -> str:
 def card(run: Run, p: dict, m: str, crop, canvas) -> str:
     r = run.by.get((m, p["name"]))
     la = " la" if m == "rust" else ""
-    head = f"<figcaption class='ch'><span>{named(m, ' ')}</span>{_soft_note(r or {})}</figcaption>"
+    head = f"<figcaption class='ch'><span>{esc(name(m))}</span>{_soft_note(r or {})}</figcaption>"
     if not r or "measures" not in r:
         why = (r or {}).get("skipped") or (r or {}).get("error") or "no result"
         return (f"<figure class='card{la}'>{head}<p class='naw'>"
@@ -397,7 +383,7 @@ def problem_table(run: Run, p: dict) -> str:
         ok = bool(r) and "measures" in r
         vals = {k: value(r, k) for k, *_ in MEASURES} if ok else None
         why = "" if ok else (r or {}).get("skipped") or (r or {}).get("error") or ""
-        rows.append((f"<td class='l solver'>{named(m)}{_soft_note(r or {})}</td>",
+        rows.append((f"<td class='l solver'>{esc(name(m))}{_soft_note(r or {})}</td>",
                      " ".join(c for c in ("la" if m == "rust" else "", "" if ok else "na") if c), vals, why))
     return measures_table(rows)
 
@@ -457,7 +443,7 @@ def measures_html(run: Run) -> str:
     of the obstacles the labels cover, and the time."""
     def matrix(cell) -> str:
         head = ("<tr><th class='l'>problem</th>"
-                + "".join(f"<th{' class=la' if m == 'rust' else ''}>{named(m)}</th>" for m in run.methods)
+                + "".join(f"<th{' class=la' if m == 'rust' else ''}>{esc(name(m))}</th>" for m in run.methods)
                 + "</tr>")
         rows, group = [], None
         for p in run.problems:
@@ -510,7 +496,7 @@ def methods_html(run: Run) -> str:
     for m in run.methods:
         plat, what, how = ABOUT.get(m, ("", "", ""))
         ver = f"commit {run.report['commit']}" if m == "rust" and run.report.get("commit") else vers.get(m) or "–"
-        rows.append(f"<tr{' class=la' if m == 'rust' else ''}><td class='l solver'>{named(m)}</td>"
+        rows.append(f"<tr{' class=la' if m == 'rust' else ''}><td class='l solver'>{esc(name(m))}</td>"
                     f"<td class='l'>{esc(plat)}</td><td class='l wrap'>{esc(what)}</td>"
                     f"<td class='l wrap'>{how}</td><td class='l'>{esc(ver)}</td></tr>")
     return ("<div class='scroll'><table class='metrics'><tr><th class='l'>method</th><th class='l'>platform</th>"

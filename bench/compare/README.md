@@ -60,9 +60,7 @@ The sources and licenses are those of the regression suite
 ## The methods and their settings
 
 `rust` (Label Anything's Rust engine), `ggrepel`, `adjusttext`, `textalloc`, `vega-label`,
-`echarts`, `d3fc`, and `greedy` as a reference row: a simplified variant of Label Anything
-(its priority order and its eight positions around a point, the first free one taken; no
-costs, no leaders, no local search), written for the benchmark in Python. Each runs at its defaults. The exceptions hold for every problem:
+`echarts` and `d3fc`. Each runs at its defaults. The exceptions hold for every problem:
 
 * what a tool needs to solve the problem at all: the measured boxes, the marks and points
   as obstacles, the problem's distance between mark and label, the priority order, and the
@@ -124,7 +122,7 @@ takes longer than `--slow` seconds, it is the only one and the page says so.
 
 * Label Anything: the CLI's `--warmup 1`, the time the engine reports for the solve that
   follows; it includes measuring the texts.
-* Python tools (adjustText, textalloc, greedy): repeated calls in the runner's process.
+* Python tools (adjustText, textalloc): repeated calls in the runner's process.
 * Node.js and R tools (vega-label, d3fc, ECharts, ggrepel): the adapter's script repeats
   the solve within one process and reports every time.
 

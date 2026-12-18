@@ -2,10 +2,9 @@
 
     python -m bench.compare run --engine rust/target/release/label-anything [--runs 5] [--out bench-report/compare]
 
-**Methods** (``METHODS``): Label Anything (the native engine at its defaults), six well-known tools — ggrepel,
-adjustText, textalloc, Vega's label transform, ECharts and d3fc — and ``greedy``, a simplified variant of
-Label Anything (its priority order and positions, the first free one taken), as a reference row. Each tool runs with its defaults (``bench/baselines/README.md`` lists the few
-settings that differ and why).
+**Methods** (``METHODS``): Label Anything (the native engine at its defaults), and six well-known tools: ggrepel,
+adjustText, textalloc, Vega's label transform, ECharts and d3fc. Each tool runs with its defaults
+(``bench/baselines/README.md`` lists the few settings that differ and why).
 
 **The same input.** Every method gets the problem's label boxes, the points in priority order and the label area.
 The unlabeled points and the edges are told to the tools that can avoid obstacles in their own way (as points,
@@ -41,7 +40,7 @@ from ..common import paths
 from ..common.jsonio import read_json, write_json
 from ..eval import evaluate
 
-METHODS = ("rust", "greedy", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc")
+METHODS = ("rust", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc")
 """Label Anything (``rust``: the native engine), the tools in the order of the page, the reference row."""
 THREADS = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
            "VECLIB_MAXIMUM_THREADS")

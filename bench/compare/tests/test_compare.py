@@ -144,6 +144,8 @@ def test_run_and_page(tmp_path, monkeypatch):
     for k in run.THREADS:  # the run sets them for its children; the test session keeps its own
         monkeypatch.setenv(k, os.environ.get(k, ""))
     root, out = _tiny(tmp_path / "problems"), tmp_path / "out"
+    # a second method that needs no installed tool: the regression suite's built-in greedy solver
+    monkeypatch.setattr(run, "METHODS", ("rust", "greedy"))
     assert run.main(["--problems", str(root), "--out", str(out), "--engine", str(_engine(tmp_path)),
                      "--only", "rust", "--only", "greedy", "--runs", "2"]) == 0
     assert all(os.environ[k] == "1" for k in run.THREADS)
@@ -194,8 +196,8 @@ def _report(readable: dict[str, dict[str, float]], skipped=()) -> dict:
 
 def test_summary_says_where_another_tool_is_ahead():
     r = page.Run(_report({"rust": {"a": 0.9, "b": 0.7}, "ggrepel": {"a": 0.8, "b": 0.8},
-                          "greedy": {"a": 0.5, "b": 0.5}}))
-    assert r.common == ["a", "b"] and r.others == ["ggrepel"]
+                          "d3fc": {"a": 0.5, "b": 0.5}}))
+    assert r.common == ["a", "b"] and r.others == ["ggrepel", "d3fc"]
     agg = r.aggregate("rust")
     assert agg["readable_rate"] == pytest.approx(0.8) and agg["in_conflict"] == pytest.approx(0.2)
     assert r.aggregate("ggrepel")["in_conflict"] == pytest.approx(0.2)  # the mean of the shares, not a sum
