@@ -3,15 +3,15 @@
     python -m bench.compare run --engine rust/target/release/label-anything [--runs 5] [--out bench-report/compare]
 
 **Methods** (``METHODS``): Label Anything (the native engine at its defaults), six well-known tools — ggrepel,
-adjustText, textalloc, Vega's label transform, ECharts and d3fc — and ``greedy``, the textbook first-free-of-8
-baseline, as a reference row. Each tool runs with its defaults (``bench/baselines/README.md`` lists the few
+adjustText, textalloc, Vega's label transform, ECharts and d3fc — and ``greedy``, a simplified variant of
+Label Anything (its priority order and positions, the first free one taken), as a reference row. Each tool runs with its defaults (``bench/baselines/README.md`` lists the few
 settings that differ and why).
 
 **The same input.** Every method gets the problem's label boxes, the points in priority order and the label area.
 The unlabeled points and the edges are told to the tools that can avoid obstacles in their own way (as points,
 circles or lines). A tool that treats them as forbidden can lose most of its labels to them where another tool
 merely pays a cost, so each of those tools solves a problem twice, with the obstacles and without, and the
-result with more usable labels counts (``soft``: ``hard`` = told, ``ignore`` = left out); the page says which.
+result with more readable labels counts (``soft``: ``hard`` = told, ``ignore`` = left out); the page says which.
 
 **The same clock.** The time of a method is that of its own solve call, without starting a process, reading the
 problem or translating it: the median of ``--runs`` solves after one warm-up solve in the same process, on one
@@ -41,7 +41,7 @@ from ..common import paths
 from ..common.jsonio import read_json, write_json
 from ..eval import evaluate
 
-METHODS = ("rust", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "greedy")
+METHODS = ("rust", "greedy", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc")
 """Label Anything (``rust``: the native engine), the tools in the order of the page, the reference row."""
 THREADS = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
            "VECLIB_MAXIMUM_THREADS")
@@ -87,15 +87,15 @@ def obstacles(problem: dict) -> dict[str, int]:
 # measures
 # ---------------------------------------------------------------------------
 def measures(m: dict) -> dict:
-    """The benchmark's measures of one evaluated result (``bench/eval``, with ``hidden``): what the result is
+    """The benchmark's measures of one evaluated result (``bench/eval``, with ``obstacle_cover``): what the result is
     worth to a reader, not how a method got there (where it puts labels, whether it draws leaders), and all
     defined without reference to any tool's settings.
 
     Four shares say what becomes of each point's label (the evaluator's ``outcome``); every point is in exactly
     one of them, so they add up to 1:
 
-    * ``usable_rate``: a label a reader can use: drawn, nearer to its own point than to any other, and not lost
-      to a conflict,
+    * ``readable_rate``: a label a reader can read and assign to its point: drawn, nearer to its own point than
+      to any other, and not lost to a conflict,
     * ``ambiguous``: a label that stands nearer to another data point, labeled or not, than to its own (a
       leader attributes its label),
     * ``in_conflict``: a label lost to a conflict: over a labeled point's mark or off the label area, or the less
@@ -104,19 +104,20 @@ def measures(m: dict) -> dict:
 
     One says what the labels cost the rest of the picture:
 
-    * ``hidden``: the share of the unlabeled points and edges that lies under labels: the mean share of a point's
-      mark, every point counting the same, and the share of the edges' length (their mean in a problem with both).
+    * ``covered``: the share of the obstacles' area that lies under labels. The obstacles are what a label may
+      cover but should not (the classes that are not hard: here the unlabeled points and the edges of the graph);
+      a point counts with the area of its mark, an edge with its length × its width, whatever the kind of obstacle.
 
     ``total``, ``placed`` and ``counts`` hold the numbers of points behind the shares."""
     o, n = m["outcome"], m["summary"]["total"]
-    hidden = [v[k] for c, v in m["coverage"].items() if c in ("points", "lines")
-              for k in ("hidden_marks", "hidden_strokes") if v.get(k) is not None]
+    soft = [v for v in m["coverage"].values() if v.get("area") and not v.get("hard")]
+    area = sum(v["area"] for v in soft)
     return {"total": n, "placed": m["summary"]["placed"],
-            "counts": {"usable": o["usable"], "ambiguous": o["ambiguous"], "in_conflict": o["conflict"],
+            "counts": {"readable": o["readable"], "ambiguous": o["ambiguous"], "in_conflict": o["conflict"],
                        "unlabeled": o["omitted"]},
-            "usable_rate": o["usable"] / n if n else None, "ambiguous": o["ambiguous"] / n if n else None,
+            "readable_rate": o["readable"] / n if n else None, "ambiguous": o["ambiguous"] / n if n else None,
             "in_conflict": o["conflict"] / n if n else None, "unlabeled": o["omitted"] / n if n else None,
-            "hidden": sum(hidden) / len(hidden) if hidden else None}
+            "covered": sum(v["covered_area"] for v in soft) / area if area else None}
 
 
 def shown(marks: dict | None) -> dict | None:
@@ -158,7 +159,7 @@ def solve_timed(solver, problem: dict, path: Path, res_path: Path, truth: dict |
         if solver.baseline.uses_obstacles and has_soft_classes(problem, path):
             mode, first, _wall, choice = choose_soft(
                 solver, problem, path, res_path, timeout, truth,
-                score=lambda m: (m["outcome"]["usable"], -m["outcome"]["conflict"]))
+                score=lambda m: (m["outcome"]["readable"], -m["outcome"]["conflict"]))
             options = {"soft": mode}
     scripted = solver.kind == "baseline" and solver.baseline.name in ("vega-label", "ggrepel", "d3fc", "echarts")
     if first is not None and (_reported(first) or 0.0) > slow_ms:
@@ -190,7 +191,7 @@ def run_one(solver, p: dict, out: Path, runs: int, slow_ms: float, timeout: floa
     except Exception as e:  # noqa: BLE001 - reported on the page; the run goes on
         return {**entry, "error": f"{type(e).__name__}: {e}"}
     write_json(res_path, res, nd=3)
-    m = evaluate(problem, res, truth, marks=True, removal_test=False, hidden=True)
+    m = evaluate(problem, res, truth, marks=True, removal_test=False, obstacle_cover=True)
     marks = shown(m.pop("marks", None))
     write_json(out / "metrics" / solver.name / rel, m, nd=6, indent=1)
     from ..gallery import write_svg
@@ -283,7 +284,7 @@ def main(argv=None) -> int:
             if "measures" in r:
                 m = r["measures"]
                 c = m["counts"]
-                msg = (f"usable {c['usable']}/{m['total']}, ambiguous {c['ambiguous']}, "
+                msg = (f"readable {c['readable']}/{m['total']}, ambiguous {c['ambiguous']}, "
                        f"in conflict {c['in_conflict']}, not labeled {c['unlabeled']}, "
                        f"{r['time_ms']['median']:.1f} ms")
             else:

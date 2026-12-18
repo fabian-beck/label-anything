@@ -60,8 +60,9 @@ The sources and licenses are those of the regression suite
 ## The methods and their settings
 
 `rust` (Label Anything's Rust engine), `ggrepel`, `adjusttext`, `textalloc`, `vega-label`,
-`echarts`, `d3fc`, and `greedy` as a reference row (the first free of eight positions, in
-priority order). Each runs at its defaults. The exceptions hold for every problem:
+`echarts`, `d3fc`, and `greedy` as a reference row: a simplified variant of Label Anything
+(its priority order and its eight positions around a point, the first free one taken; no
+costs, no leaders, no local search), written for the benchmark in Python. Each runs at its defaults. The exceptions hold for every problem:
 
 * what a tool needs to solve the problem at all: the measured boxes, the marks and points
   as obstacles, the problem's distance between mark and label, the priority order, and the
@@ -77,7 +78,7 @@ priority order). Each runs at its defaults. The exceptions hold for every proble
 **Soft obstacles.** Label Anything pays a cost for covering an unlabeled point or an edge;
 the tools that avoid obstacles can only forbid it. Each such tool therefore solves every
 problem twice, with these obstacles (`hard`) and without them (`ignore`), and the result
-with more usable labels counts (on a tie, the one with the obstacles). The page marks a
+with more readable labels counts (on a tie, the one with the obstacles). The page marks a
 result without them with ≈.
 
 ## The measures
@@ -87,21 +88,22 @@ Computed by the suite's evaluator (`bench/eval`) from the result as the method r
 
 | Measure | Definition |
 |---|---|
-| usable | share of the points with a label a reader can use: drawn, nearer to its own point than to any other, and not lost to a conflict |
+| readable | share of the points with a label a reader can read and assign to its point: drawn, nearer to its own point than to any other, and not lost to a conflict |
 | ambiguous | share of the points whose label stands nearer to another data point, labeled or not, than to its own, so that a reader cannot tell whose it is; a leader attributes its label |
 | in conflict | share of the points whose label is lost to a conflict: over a labeled point's mark or outside the region, or the less important of two labels that overlap or whose leaders cross |
 | not labeled | share of the points without a label |
-| hidden | share of the unlabeled points and edges under labels (`evaluate(..., hidden=True)`): the mean share of a point's mark, every point counting the same; the share of the edges' length |
+| obstacles covered | share of the obstacles' area under labels (`evaluate(..., obstacle_cover=True)`). Obstacles are what a label may cover but should not (the classes that are not hard: the unlabeled points, the edges); a point counts with the area of its mark, an edge with its length × its width |
 | time | see below |
 
 The first four are the evaluator's `outcome`: every point is in exactly one of them, so
 they add up to 1. An ambiguous label is dropped first, then the conflicts are resolved
-in priority order, so that a label of no use costs no other label its place. A method's
-aggregate is the mean of each share over the problems (the median of the time). Hidden
-falls for a method that draws fewer labels and is read next to the usable labels.
+in priority order, so that a label that is not readable costs no other label its place.
+A method's aggregate is the mean of each share over the problems (the median of the
+time). The covered share falls for a method that draws fewer labels and is read next to
+the readable labels.
 
 Label Anything follows the rule behind "ambiguous" by default
-(`placement.own_nearest`); the other tools do not know it. Usable plus ambiguous is
+(`placement.own_nearest`); the other tools do not know it. Readable plus ambiguous is
 the measure without it: the labels drawn and free of conflicts.
 
 They measure what a result is worth to a reader, not how a method got there: where labels

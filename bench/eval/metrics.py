@@ -218,28 +218,26 @@ def _disjoint(boxes: list[Box]) -> list[Box]:
     return out
 
 
-def _hidden(oc: clsmod.ObstacleClass, parts: list[Box], index: GridIndex) -> dict:
+def _obstacle_cover(oc: clsmod.ObstacleClass, parts: list[Box], index: GridIndex) -> dict:
     """How much of the class's vector primitives lies under the labels (``parts``: their union as disjoint
-    rectangles), each primitive on its own, so that two marks drawn over each other are two data points:
+    rectangles, so that what two labels cover together counts once), as area, whatever the primitives are:
 
-    * ``hidden_marks``: of the closed shapes (a point's circle, an area), the mean share of a shape's area under
-      a label: every mark counts the same, whatever its size (``marks``: how many there are);
-    * ``hidden_strokes``: of the strokes, the share of their length under a label (``stroke_length``, px).
+    * ``area``: the area of the primitives, px²: a closed shape's (a point's circle, a polygon), a stroke's
+      length × its width; each primitive on its own, so two drawn over each other count twice;
+    * ``covered_area``: the part of that under a label, px².
     """
-    shares: list[float] = []
-    length = under = 0.0
+    area = under = 0.0
     for prim in oc.prims:
         near = [parts[k] for k in index.query(prim.bbox())]
         if prim.kind == "polyline":
             segs = list(zip(prim.points, prim.points[1:]))
-            length += sum(math.dist(a, c) for a, c in segs)
-            under += sum(clsmod.clip_len(a, c, b) for b in near for a, c in segs)
+            area += prim.width * sum(math.dist(a, c) for a, c in segs)
+            under += prim.width * sum(clsmod.clip_len(a, c, b) for b in near for a, c in segs)
         else:
-            area = prim.shape.area()
-            if area > 0:
-                shares.append(min(1.0, sum(prim.shape.clip_area(b) for b in near) / area))
-    return {"marks": len(shares), "hidden_marks": _mean(shares), "stroke_length": length,
-            "hidden_strokes": min(1.0, under / length) if length > 0 else None}
+            a = prim.shape.area()
+            area += a
+            under += min(a, sum(prim.shape.clip_area(b) for b in near))
+    return {"area": area, "covered_area": min(area, under)}
 
 
 def _prefix_len(order: list[Item], ids: set[str]) -> int:
@@ -287,12 +285,12 @@ def _parse_placed(prob: Problem, result: dict, checks: dict) -> tuple[list[Place
 
 
 def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: float = TOL,
-             removal_test: bool = True, max_list: int = 25, marks: bool = False, hidden: bool = False) -> dict:
+             removal_test: bool = True, max_list: int = 25, marks: bool = False, obstacle_cover: bool = False) -> dict:
     """The metrics of one result. ``out["outcome"]`` says what becomes of each item's label for a reader:
-    ``usable``, ``ambiguous`` (nearer to another data point than to its own), lost to a ``conflict`` or
-    ``omitted``. With ``hidden``, each entry of ``out["coverage"]`` for a class of vector
-    primitives also says how much of the class the placed labels hide (``_hidden``: ``hidden_marks``,
-    ``hidden_strokes``; a turned label counts with its bounding box). With ``marks``, ``out["marks"]`` also lists every violation the
+    ``readable``, ``ambiguous`` (nearer to another data point than to its own), lost to a ``conflict`` or
+    ``omitted``. With ``obstacle_cover``, each entry of ``out["coverage"]`` for a
+    class of vector primitives also says how much of the class's area lies under the placed labels
+    (``_obstacle_cover``: ``area``, ``covered_area``; a turned label counts with its bounding box). With ``marks``, ``out["marks"]`` also lists every violation the
     metrics count, with what a renderer needs to draw it (``bench/render.py``):
 
     * ``labels``, ``leaders``: ids of the labels in a conflict (over another label, a mark, a
@@ -633,14 +631,14 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
             continue
         coverage[c] = _coverage_entry([oc.label_covered(p) / p.upright.area for p in placed if p.upright.area > 0],
                                       a_label, c)
-    if hidden:
+    if obstacle_cover:
         parts = _disjoint([p.box for p in placed])
         part_index = GridIndex(32.0)
         for k, b in enumerate(parts):
             part_index.insert(k, b)
         for c, oc in classes.items():
             if oc.prims:
-                coverage[c].update(_hidden(oc, parts, part_index))
+                coverage[c].update(_obstacle_cover(oc, parts, part_index))
     vals_items, vals_labels = [], []
     for k, p in enumerate(placed):
         if p.upright.area <= 0:
@@ -823,7 +821,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
         "result_check": {k: v[:max_list] for k, v in checks.items()},
         "visual": vis.evaluate_visual(prob, placed, classes, a_label, a_leader, max_list),
         "association": association,
-        "outcome": {"usable": len(readable), "ambiguous": len(mis),
+        "outcome": {"readable": len(readable), "ambiguous": len(mis),
                     "conflict": n_placed - len(readable) - len(mis), "omitted": n - n_placed},
         "clutter": cluttermod.evaluate_clutter(prob, placed),
         "lines": _line_labels(prob, placed, tol, max_list),

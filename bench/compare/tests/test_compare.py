@@ -2,6 +2,7 @@
 evaluator, a run becomes the Benchmark page's fragments."""
 from __future__ import annotations
 
+import math
 import os
 import re
 import stat
@@ -68,47 +69,51 @@ def test_every_point_has_one_outcome():
                   item("D", 20, 80, priority=0)],
                  obstacles={"vector": [{"class": "points", "r": 2, "points": [[120, 80]]}]})
     res = result([placed("A", 54, 38), placed("B", 66, 38), omitted("C"), placed("D", 124, 68)])
-    m = run.measures(evaluate(pr, res, None, hidden=True))
+    m = run.measures(evaluate(pr, res, None, obstacle_cover=True))
     assert (m["total"], m["placed"]) == (4, 3)
-    assert m["counts"] == {"usable": 1, "ambiguous": 1, "in_conflict": 1, "unlabeled": 1}
-    shares = [m[k] for k in ("usable_rate", "ambiguous", "in_conflict", "unlabeled")]
-    assert shares == [0.25] * 4 and sum(shares) == 1  # an ambiguous label is not a usable one
+    assert m["counts"] == {"readable": 1, "ambiguous": 1, "in_conflict": 1, "unlabeled": 1}
+    shares = [m[k] for k in ("readable_rate", "ambiguous", "in_conflict", "unlabeled")]
+    assert shares == [0.25] * 4 and sum(shares) == 1  # an ambiguous label is not a readable one
     # quality only: how a method gets there (distances, leaders) is not a measure
-    assert set(m) == {"total", "placed", "counts", "usable_rate", "ambiguous", "in_conflict", "unlabeled",
-                      "hidden"}
+    assert set(m) == {"total", "placed", "counts", "readable_rate", "ambiguous", "in_conflict", "unlabeled",
+                      "covered"}
     # an ambiguous label costs no other label its place: A, drawn beside an unlabeled point far from its own,
-    # is no use to a reader, so the less important B that it overlaps stays usable
+    # is not readable, so the less important B that it overlaps stays readable
     pr2 = problem([item("A", 150, 80, priority=3), item("B", 100, 50, priority=2)],
                   obstacles={"vector": [{"class": "points", "r": 2, "points": [[50, 50]]}]})
-    m2 = run.measures(evaluate(pr2, result([placed("A", 54, 38), placed("B", 66, 38)]), None, hidden=True))
-    assert m2["counts"] == {"usable": 1, "ambiguous": 1, "in_conflict": 0, "unlabeled": 0}
+    m2 = run.measures(evaluate(pr2, result([placed("A", 54, 38), placed("B", 66, 38)]), None, obstacle_cover=True))
+    assert m2["counts"] == {"readable": 1, "ambiguous": 1, "in_conflict": 0, "unlabeled": 0}
     # the images mark what the measures count, not the regression suite's thresholds
     marks = run.shown(evaluate(pr, res, None, marks=True)["marks"])
     assert [a["label"] for a in marks["ambiguous"]] == ["D"] and marks["close"] == [] == marks["tight_leaders"]
     assert run.shown({"ambiguous": [{"label": "X", "level": "unclear"}], "close": [[0, 0, 1, 1]]})["ambiguous"] == []
     # nothing drawn
-    none = run.measures(evaluate(pr, result([omitted(i) for i in "ABCD"]), None, hidden=True))
-    assert (none["usable_rate"], none["unlabeled"], none["hidden"]) == (0, 1, 0)
+    none = run.measures(evaluate(pr, result([omitted(i) for i in "ABCD"]), None, obstacle_cover=True))
+    assert (none["readable_rate"], none["unlabeled"], none["covered"]) == (0, 1, 0)
 
 
-def test_hidden_is_the_share_of_the_unlabeled_marks_under_labels():
+def test_covered_is_the_share_of_the_obstacle_area_under_labels():
     # the labels of A (x 54..84, y 20..30) and B (x 64..94, y 22..32) overlap; under them: two points at the same
-    # place, each half under A; one point under both labels, hidden once; one point in the open
+    # place, each half under A; one point under both labels, covered once; one point in the open
     points = {"class": "points", "r": 2, "points": [[60, 30], [60, 30], [70, 26], [150, 80]]}
     edge = {"class": "lines", "polylines": [[[20, 25], [120, 25]]], "width": 1}  # 40 of 100 px under the labels
     res = result([placed("A", 54, 20), placed("B", 64, 22)])
 
-    def hidden(*layers):
+    def covered(*layers):
         pr = problem([item("A", 50, 50), item("B", 60, 50)], obstacles={"vector": list(layers)})
-        return run.measures(evaluate(pr, res, None, hidden=True))["hidden"]
+        return run.measures(evaluate(pr, res, None, obstacle_cover=True))["covered"]
 
-    assert hidden(points) == pytest.approx((0.5 + 0.5 + 1.0 + 0.0) / 4, abs=0.01)
-    assert hidden(edge) == pytest.approx(0.4)
-    assert hidden(points, edge) == pytest.approx((0.5 + 0.4) / 2, abs=0.01)
-    # a method that draws fewer labels hides less: the measure is read next to the usable labels
+    assert covered(points) == pytest.approx((0.5 + 0.5 + 1.0 + 0.0) / 4, abs=0.01)
+    assert covered(edge) == pytest.approx(0.4)
+    # one reference for every kind of obstacle, its area: a point's mark, an edge's length x width
+    dots, line = 4 * math.pi * 2 ** 2, 100 * 1
+    assert covered(points, edge) == pytest.approx((0.5 * dots + 0.4 * line) / (dots + line), abs=0.01)
+    big = {"class": "points", "r": 10, "points": [[150, 80]]}  # a large mark in the open weighs by its area
+    assert covered(points, big) == pytest.approx(0.5 * dots / (dots + math.pi * 10 ** 2), abs=0.01)
+    # a method that draws fewer labels covers less: the measure is read next to the readable labels
     pr = problem([item("A", 50, 50), item("B", 60, 50)], obstacles={"vector": [points]})
-    fewer = run.measures(evaluate(pr, result([placed("B", 64, 22), omitted("A")]), None, hidden=True))
-    assert fewer["hidden"] == pytest.approx(0.25, abs=0.01) and fewer["unlabeled"] == 0.5
+    fewer = run.measures(evaluate(pr, result([placed("B", 64, 22), omitted("A")]), None, obstacle_cover=True))
+    assert fewer["covered"] == pytest.approx(0.25, abs=0.01) and fewer["unlabeled"] == 0.5
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +152,7 @@ def test_run_and_page(tmp_path, monkeypatch):
     (p,) = rep["problems"]
     assert (p["name"], p["points"], p["lines"], p["group_title"]) == ("tiny", 2, 0, "Charts")
     for r in rep["results"]:
-        assert r["measures"]["counts"]["usable"] == 3 and r["measures"]["in_conflict"] == 0
+        assert r["measures"]["counts"]["readable"] == 3 and r["measures"]["in_conflict"] == 0
         assert len(r["time_ms"]["runs"]) == 2 and r["time_ms"]["warmup"] and r["time_ms"]["median"] >= 0
         assert (out / r["image"]["img"]).is_file() and (out / r["result"]).is_file()
     pg = read_json(out / "page.json")
@@ -164,9 +169,9 @@ def test_run_and_page(tmp_path, monkeypatch):
         run.main(["--problems", str(root), "--out", str(out), "--only", "rust", "--require-tools"])
 
 
-def _report(usable: dict[str, dict[str, float]], skipped=()) -> dict:
-    methods = list(usable)
-    names = list(next(iter(usable.values())))
+def _report(readable: dict[str, dict[str, float]], skipped=()) -> dict:
+    methods = list(readable)
+    names = list(next(iter(readable.values())))
     results = []
     for m in methods:
         for p in names:
@@ -176,10 +181,10 @@ def _report(usable: dict[str, dict[str, float]], skipped=()) -> dict:
             results.append({"method": m, "group": "charts", "problem": p, "image": {"img": f"img/{m}/{p}.svg"},
                             "time_ms": {"median": 5.0 if m == "rust" else 50.0, "runs": [5.0], "warmup": True},
                             "measures": {"total": 10, "placed": 10,
-                                         "counts": {"usable": round(usable[m][p] * 10), "ambiguous": 0,
-                                                    "in_conflict": 10 - round(usable[m][p] * 10), "unlabeled": 0},
-                                         "usable_rate": usable[m][p], "ambiguous": 0.0,
-                                         "in_conflict": 1 - usable[m][p], "unlabeled": 0.0, "hidden": 0.01}})
+                                         "counts": {"readable": round(readable[m][p] * 10), "ambiguous": 0,
+                                                    "in_conflict": 10 - round(readable[m][p] * 10), "unlabeled": 0},
+                                         "readable_rate": readable[m][p], "ambiguous": 0.0,
+                                         "in_conflict": 1 - readable[m][p], "unlabeled": 0.0, "covered": 0.01}})
     return {"generated_at": "2026-01-01 00:00:00", "commit": "abc1234", "methods": methods, "missing": {},
             "versions": {}, "slow_ms": 2000.0, "runs": 5, "results": results,
             "problems": [{"group": "charts", "group_title": "Charts", "name": p, "title": p.upper(), "kind": "chart",
@@ -192,7 +197,7 @@ def test_summary_says_where_another_tool_is_ahead():
                           "greedy": {"a": 0.5, "b": 0.5}}))
     assert r.common == ["a", "b"] and r.others == ["ggrepel"]
     agg = r.aggregate("rust")
-    assert agg["usable_rate"] == pytest.approx(0.8) and agg["in_conflict"] == pytest.approx(0.2)
+    assert agg["readable_rate"] == pytest.approx(0.8) and agg["in_conflict"] == pytest.approx(0.2)
     assert r.aggregate("ggrepel")["in_conflict"] == pytest.approx(0.2)  # the mean of the shares, not a sum
     text = page.summary_html(r)
     assert "On 1 of the 2 problems another tool has more" in text and "#bench-b" in text and "#bench-a'" not in text
@@ -202,22 +207,22 @@ def test_summary_says_where_another_tool_is_ahead():
     assert ">Best<" not in text and "problems)</th>" not in page.measures_html(r) and "wins" not in agg
 
 
-def test_tables_show_the_usable_share_and_explain_the_rest():
+def test_tables_show_the_readable_share_and_explain_the_rest():
     r = page.Run(_report({"rust": {"a": 0.9, "b": 0.7}, "ggrepel": {"a": 0.8, "b": 0.8}}))
     text = page.summary_html(r)
-    # one whole: the labels to be placed; the usable share, then the rest by reason
-    assert "Labels to be placed = 100%" in text and "not usable, because" in text
-    assert "The other 20% of Label Anything's labels are not usable" in text
-    vals = {"usable_rate": 0.8, "ambiguous": 0.0, "in_conflict": 0.15, "unlabeled": 0.05}
+    # one whole: the labels to be placed; the readable share, then the rest by reason
+    assert "Labels to be placed = 100%" in text and "not readable, because" in text
+    assert "The other 20% of Label Anything's labels are not readable" in text
+    vals = {"readable_rate": 0.8, "ambiguous": 0.0, "in_conflict": 0.15, "unlabeled": 0.05}
     b = page.bar(vals)
-    assert "aria-label='80% usable, 0% ambiguous, 15% in conflict, 5% not labeled'" in b
+    assert "aria-label='80% readable, 0% ambiguous, 15% in conflict, 5% not labeled'" in b
     grow = [int(g) for g in re.findall(r"flex-grow:(\d+)", b)]
     assert grow == [800, 150, 50] and "o-m" not in b  # the parts fill the bar; a part of nothing is not drawn
     assert page.bar({**vals, "unlabeled": None}) == "" == page.bar(None)
     # the reasons are parts of the rest, not measures of their own: no colour scale, no best value
-    row = page.measures_table([("<td>A</td>", "", {**vals, "hidden": 0.01, "time_ms": 5.0}, ""),
-                               ("<td>B</td>", "", {"usable_rate": 0.5, "ambiguous": 0.5, "in_conflict": 0.0,
-                                                   "unlabeled": 0.0, "hidden": 0.03, "time_ms": 50.0}, ""),
+    row = page.measures_table([("<td>A</td>", "", {**vals, "covered": 0.01, "time_ms": 5.0}, ""),
+                               ("<td>B</td>", "", {"readable_rate": 0.5, "ambiguous": 0.5, "in_conflict": 0.0,
+                                                   "unlabeled": 0.0, "covered": 0.03, "time_ms": 50.0}, ""),
                                ("<td>C</td>", "na", None, "cannot")])
     assert row.count("class='cb best'") == 3 and row.count("class='rest'") == 6
     assert "<td class='l' colspan='7'>cannot</td>" in row
@@ -226,7 +231,7 @@ def test_tables_show_the_usable_share_and_explain_the_rest():
 def test_aggregates_cover_the_problems_every_method_solved():
     r = page.Run(_report({"rust": {"a": 1.0, "b": 0.5}, "d3fc": {"a": 0.5, "b": 1.0}}, skipped={("d3fc", "b")}))
     assert r.common == ["a"]
-    assert r.aggregate("rust")["usable_rate"] == 1.0 and r.aggregate("d3fc")["usable_rate"] == 0.5
+    assert r.aggregate("rust")["readable_rate"] == 1.0 and r.aggregate("d3fc")["readable_rate"] == 0.5
     assert "the 1 of 2 problems that every method solved" in page.summary_html(r)
     assert "d3fc has no result for b" in page.limits_html(r)
 
@@ -237,7 +242,7 @@ def test_colours_are_min_max_normalized_per_column():
         return (m.group(1), int(m.group(2))) if m else ("", 0)
 
     # more is better: the smallest value is the worst end, the largest the best, the middle neutral
-    a = page.scale([0.5, 0.75, 1.0, None], "usable_rate")
+    a = page.scale([0.5, 0.75, 1.0, None], "readable_rate")
     assert [k(x) for x in a] == [("cw", 100), ("cb", 0), ("cb", 100), ("", 0)]
     assert "'cb best'" in a[2] and "class='cb' " in a[1] and "worst value" in a[0]
     # fewer is better
@@ -247,6 +252,6 @@ def test_colours_are_min_max_normalized_per_column():
     # nothing to tell apart: no colour
     assert page.scale([0.3, 0.3, 0.3], "in_conflict") == ["", "", ""]
     # the same number as stated, the same colour: 0.0004 and 0 are both "0.0%"
-    assert page.scale([0.0004, 0.0, 0.0], "hidden") == ["", "", ""]
-    tie = page.scale([0.0004, 0.0, 0.02], "hidden")
+    assert page.scale([0.0004, 0.0, 0.0], "covered") == ["", "", ""]
+    tie = page.scale([0.0004, 0.0, 0.02], "covered")
     assert tie[0] == tie[1] and "best" in tie[0] and "cw" in tie[2]

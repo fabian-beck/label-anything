@@ -29,21 +29,23 @@ outlier-labeling method reimplemented from its paper).
   labels may cover. Nothing else: no wrapping, no label inside its mark, no lines or areas
   to label, no images as obstacles, no animation, no series of growing sizes.
 - **Widely used tools.** ggrepel, adjustText, textalloc, vega-label and the label layouts
-  of ECharts and d3fc, with `greedy` as a reference row.
+  of ECharts and d3fc, with `greedy`, a simplified variant of Label Anything (its priority
+  order and positions, the first free one taken), as a reference row.
 - **Defaults for everyone.** No preset and no per-problem setting for Label Anything; the
   tools' defaults for the tools. A tool is told what the problem states (boxes, marks,
   distances, priority order) and gets the switches for rules of the problem that are off by
   default (omit rather than overlap). Default time limits become iteration limits, so that
   a result does not depend on the machine.
 - **Soft obstacles both ways.** A tool that can only forbid an obstacle solves each problem
-  with and without the unlabeled points and edges; the result with more usable labels
+  with and without the unlabeled points and edges; the result with more readable labels
   counts.
 - **Measures of quality, without an engine threshold.** Every point's label has one of
-  four outcomes, whose shares add up to 100%: usable, ambiguous (nearer to another
+  four outcomes, whose shares add up to 100%: readable, ambiguous (nearer to another
   point than to its own), lost to a conflict, not drawn. An ambiguous label is not a
-  usable one, although Label Anything is the only method that follows this rule: the page
+  readable one, although Label Anything is the only method that follows this rule: the page
   says so, and the sum of the first two is the measure without it. The fifth measure is
-  the share of the unlabeled points and edges under labels, the sixth the time. How a
+  the share of the obstacles' area (the unlabeled points and edges) under labels, the sixth
+  the time. How a
   method reaches its result (the distance of its labels, its leaders) is not reported, and
   neither are counts that grow with the size of a problem or tallies of problems won.
   Aggregates are means over the problems every method solved.
@@ -58,7 +60,7 @@ The benchmark is eight problems instead of sixty and says nothing about the feat
 Label Anything has; the Test suite page shows those without a comparison. At its defaults
 and without wrapping or internal labels, Label Anything keeps fewer labels than with a
 preset, and on crowded scatterplots a tool that accepts longer distances or overlaps can
-keep more usable labels. The embedding scenario, the digitized figures of the
+keep more readable labels. The embedding scenario, the digitized figures of the
 outlier-labeling paper, the maps with 1,000 and 3,000 labeled airports, D3-Labeler and the
 reimplementation of Mumtaz et al. are removed. Scale and motion remain tests of the
 regression suite (scenarios 10 and 11), not benchmark results.

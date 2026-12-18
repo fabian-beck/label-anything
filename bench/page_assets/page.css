@@ -9,7 +9,7 @@
   --lb-bad: #c0352f; --lb-bad-bg: #fbeaea; --lb-good: #006300; --lb-good-bg: #e7f4e7; --lb-warn: #a35200; --lb-warn-bg: #fdf3dc;
   --lb-hw2: #ea9a93; --lb-hw1: #f4c2be; --lb-h0: #f0efec; --lb-hb1: #b7d3f6; --lb-hb2: #86b6ef;
   --lb-ghost: #c3c2b7; --lb-dot: #52514e;
-  /* what becomes of the labels to be placed (Benchmark page): usable, ambiguous, in conflict, and a neutral for
+  /* what becomes of the labels to be placed (Benchmark page): readable, ambiguous, in conflict, and a neutral for
      the labels not drawn; told apart with reduced colour vision in both schemes (validated) */
   --lb-o-u: #257de0; --lb-o-m: #f2a600; --lb-o-c: #ec4647; --lb-o-n: #bdbcb5;
   --lb-mono: var(--md-code-font-family, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
@@ -77,7 +77,7 @@ html.la-allm .la-bench .x, html:not(.la-js) .la-bench .x { display: table-cell; 
 .la-bench td.cb { background: color-mix(in oklab, var(--lb-hb2) var(--k, 0%), var(--lb-h0)); }
 .md-typeset .la-bench td.cw, .md-typeset .la-bench td.cb { border: 2px solid var(--lb-surface); color: var(--md-default-fg-color); }
 .la-bench .key .sw.ramp { width: 6rem; background: linear-gradient(to right, var(--lb-hw2), var(--lb-h0), var(--lb-hb2)); }
-/* the labels to be placed as one bar: the usable part, then the rest by reason; 2 px of surface between the parts */
+/* the labels to be placed as one bar: the readable part, then the rest by reason; 2 px of surface between the parts */
 .la-bench .obar { display: inline-flex; gap: 2px; width: 9rem; height: 0.62rem; vertical-align: middle; }
 .la-bench .obar i { flex: 1 0 0; min-width: 2px; border-radius: 2px; }
 .la-bench .o-u { background: var(--lb-o-u); } .la-bench .o-m { background: var(--lb-o-m); }
@@ -294,3 +294,6 @@ html.la-viewing { overflow: hidden; }
   z-index: 1; white-space: normal; min-width: 9rem; max-width: 12rem; background: var(--lb-surface); }
 .md-typeset .la-bench table.matrix tr:first-child th:first-child, .md-typeset .la-bench table.matrix tr.sum th:first-child { background: var(--lb-head); }
 .la-bench table.matrix td:first-child .src { display: block; }
+/* what a method is a variant of, under its name (Benchmark page) */
+.la-bench td.solver small, .la-bench table.matrix th small, .la-bench figure.card .ch small {
+  color: var(--lb-muted); font-size: 0.58rem; font-weight: 400; }

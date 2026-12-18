@@ -50,8 +50,9 @@ alone.
 
 ### The methods
 
-Label Anything, the six tools, and `greedy` as a reference row: the first free of eight
-positions around each point, in priority order.
+Label Anything, then `greedy`, a simplified variant of it as a reference row (Label
+Anything's priority order and its eight positions around a point, the first free one
+taken; no costs, no leaders, no local search), then the six tools.
 
 <!-- la:bench methods -->
 
@@ -74,7 +75,7 @@ problem. Two kinds of exceptions apply to every problem alike:
 Unlabeled points and edges are *soft* obstacles for Label Anything: covering them costs,
 but is allowed. The tools that avoid obstacles know only forbidden areas, so each of them
 solves every problem twice, with these obstacles and without them, and the result with
-more usable labels counts ([`bench/baselines/README.md`](gh:bench/baselines/README.md)
+more readable labels counts ([`bench/baselines/README.md`](gh:bench/baselines/README.md)
 describes each adapter).
 
 ### The measures
@@ -82,14 +83,14 @@ describes each adapter).
 The measures say how good a result is for a reader, not how a method reaches it: where it
 puts a label and whether it draws a leader are means, not results.
 
-**One number: the usable labels.** Of the labels to be placed, the share that a reader
-can use: the label is drawn, stands nearer to its own point than to any other, and is not
-lost to a conflict.
+**One number: the readable labels.** Of the labels to be placed, the share that a reader
+can read and assign to its point: the label is drawn, stands nearer to its own point
+than to any other, and is not lost to a conflict.
 
-**The rest, by reason.** Every label that is not usable has exactly one reason, so the
-usable share and the three reasons add up to 100%. The bars in the tables show this split.
+**The rest, by reason.** Every label that is not readable has exactly one reason, so the
+readable share and the three reasons add up to 100%. The bars in the tables show this split.
 
-| Not usable | because the label |
+| Not readable | because the label |
 |---|---|
 | **Ambiguous** | stands nearer to another data point, labeled or not, than to its own: a reader cannot tell whose it is. A leader attributes its label. |
 | **In conflict** | lies over a labeled point's mark or outside the plot, or is the less important of two labels that overlap or whose leaders cross. |
@@ -103,15 +104,17 @@ label is removed before that, so that it costs no other label its place.
 
 **Two measures beside it.**
 
-* **Hidden**: what the labels cost the rest of the picture, the share of the unlabeled
-  points and edges under labels. A point counts with the part of its mark that labels
-  cover, every point the same; the edges of the network count by their length. A method
-  that draws fewer labels hides less, so this is read next to the usable labels.
+* **Obstacles covered**: what the labels cost the rest of the picture. Obstacles are what
+  a label may cover but should not: here the unlabeled points and the edges of the
+  network. The measure is the share of their area that lies under labels, whatever the
+  kind of obstacle: a point counts with the area of its mark, an edge with its length
+  times its width. A method that draws fewer labels covers less, so this is read next to
+  the readable labels.
 * **Time**, below.
 
 A method's row in the summary is the mean of each share over the problems that every
-method solved, and the median of the time. Usable, Hidden and Time are coloured by where
-a value lies between the worst and the best of its column, on a continuous scale (the time
+method solved, and the median of the time. Readable, Obstacles covered and Time are
+coloured by where a value lies between the worst and the best of its column, on a continuous scale (the time
 on a logarithmic one); the reasons are parts of the rest and have no scale of their own.
 
 ### Time
@@ -135,7 +138,7 @@ handed the boxes.
   Anything included, can do better than shown.
 * A label counts as ambiguous when another data point is nearer to it than its own.
   Label Anything follows this rule by default (`placement.own_nearest`); the other tools
-  do not know it. Usable and Ambiguous together are the labels that are drawn and free
+  do not know it. Readable and Ambiguous together are the labels that are drawn and free
   of conflicts, the measure without this rule.
 * The measures count geometry. Whether a reader finds a picture clearer is a question for
   a study with readers.
