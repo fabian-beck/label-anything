@@ -1,9 +1,14 @@
-"""The Benchmark page of the documentation (``docs/project/benchmark.md``): what a run contributes to it.
+"""The Test suite page of the documentation (``docs/project/test-suite.md``): what a run contributes to it.
+
+The run is one of the regression suite (``bench/run.py``); the comparison with other labeling tools has its own
+page generator, ``bench/compare/page.py``, which uses the helpers and the style sheet of this one. The page shows
+the slots ``run``, ``gallery`` and ``details``; the others compare the solvers of the run (the reference solvers,
+or an adapter of ``bench/baselines`` run ad hoc) and remain for pages built from them.
 
 There is no report page of its own. A run (``results.json``) and its gallery (``gallery/gallery.json``, written by
 ``python -m bench.gallery``: captions and vector drawings of the run's problems by every method, frames of the
 stability sequences, notes on known limitations) become ``page.json`` in the run directory: HTML fragments for the
-slots the page names (``<!-- la:bench SLOT -->``), the style sheet and script they need, and the list of the run's
+slots the page names (``<!-- la:suite SLOT -->``), the style sheet and script they need, and the list of the run's
 files they show. The documentation's hook (``docs/_hooks/la_docs.py``) fills the slots and publishes those files
 when the site is built with a run directory (``bench-report/``, or ``LA_BENCH_REPORT``); without one the page says
 so.
@@ -27,7 +32,7 @@ The slots (``SLOTS``):
   release and the runtime against the problem size.
 * ``teaser``: four of the gallery's cards as links, for the home page.
 
-A fragment names a file of the run as ``la-bench:<path relative to the run directory>`` and the Benchmark page as
+A fragment names a file of the run as ``la-bench:<path relative to the run directory>`` and the Test suite page as
 ``la-bench-page:``; the hook turns both into addresses. The texts are concise: declarative sentences, one term per
 concept (method, item, mark, placed, omitted), no idioms. Nothing is loaded from other servers; without JavaScript
 the page shows everything but the image viewer.
@@ -54,14 +59,14 @@ FORMAT = 1
 """The version of ``page.json``; the documentation's hook shows a run only in the version it knows."""
 SLOTS = ("run", "summary", "gallery", "results", "limits", "methods", "details", "teaser")
 FILE, PAGE = "la-bench:", "la-bench-page:"
-"""How a fragment names a file of the run (``la-bench:gallery/img/x.svg``) and the Benchmark page."""
+"""How a fragment names a file of the run (``la-bench:gallery/img/x.svg``) and the Test suite page."""
 
 # ---------------------------------------------------------------------------
 # labelers
 # ---------------------------------------------------------------------------
 NAMES = {"rust": "Label Anything", "ts": "Label Anything (TypeScript)", "wasm": "Label Anything (WebAssembly)",
          "ggrepel": "ggrepel", "adjusttext": "adjustText", "textalloc": "textalloc", "vega-label": "vega-label",
-         "echarts": "ECharts", "d3fc": "d3fc", "d3-labeler": "D3-Labeler", "mumtaz2019": "Mumtaz et al.",
+         "echarts": "ECharts", "d3fc": "d3fc",
          "greedy": "greedy", "naive": "naive", "rust-low": "Label Anything (low)",
          "rust-high": "Label Anything (high)"}
 APPROACH = {  # solver: (platform, approach) for the table of methods and the tooltips
@@ -71,9 +76,6 @@ APPROACH = {  # solver: (platform, approach) for the table of methods and the to
     "vega-label": ("JavaScript, Vega", "candidate positions with an occupancy bitmap"),
     "echarts": ("JavaScript, Apache ECharts", "one position per label; overlapping labels hidden"),
     "d3fc": ("JavaScript, d3fc", "greedy placement with overlap removal"),
-    "d3-labeler": ("JavaScript, D3", "simulated annealing; never omits labels"),
-    "mumtaz2019": ("Python, reimplementation", "cost-based outlier labeling with leaders (Mumtaz et al., EuroVis "
-                                               "2019); never omits labels"),
     "greedy": ("Python, this benchmark", "the first free of 8 positions, in priority order"),
     "naive": ("Python, this benchmark", "every label at the top right; no collision test"),
 }
@@ -81,8 +83,7 @@ LA_APPROACH = ("candidate positions with costs: greedy placement in priority ord
                "constraints verified exactly")
 
 
-ORDER = ("ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "d3-labeler", "mumtaz2019", "greedy",
-         "naive")
+ORDER = ("ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "greedy", "naive")
 """The order of the other methods: the most used tools (R, Python, JavaScript) first, the reference rows last."""
 
 
@@ -287,8 +288,11 @@ def heat_key(where: str, detail: bool = False) -> str:
             + "<span><b>bold</b>&nbsp;best value</span></div>")
 
 
-def marks_key() -> str:
-    """How to read the images: label boxes, marks, leaders, omitted items and the violations drawn over them."""
+def marks_key(violations=None) -> str:
+    """How to read the images: label boxes, marks, leaders, omitted items and the violations drawn over them
+    (``violations``: ``(key, text)`` of those a page draws, by default all of ``render.VIOLATIONS``)."""
+    if violations is None:
+        violations = [(k, text) for k, _c, text in render.VIOLATIONS]
     mark, lead, omit = render.MARK_STROKE, render.LEADER, render.UNPLACED
     base = [
         f'<svg width="44" height="18" viewBox="0 0 44 18" aria-hidden="true"><rect width="44" height="18" '
@@ -304,7 +308,7 @@ def marks_key() -> str:
         f'stroke="{omit}" stroke-width="2.2"/></svg>item with omitted label',
     ]
     return ("<div class='key marks'>" + "".join(f"<span>{b}</span>" for b in base)
-            + "".join(f"<span>{render.violation_icon(k)}{esc(text)}</span>" for k, _c, text in render.VIOLATIONS)
+            + "".join(f"<span>{render.violation_icon(k)}{esc(text)}</span>" for k, text in violations)
             + "</div>")
 
 
@@ -486,12 +490,12 @@ CHAPTERS = (  # id, title, subtitle, lede, scenarios; the gallery's section of t
     ("charts", "Charts", "scatterplots, bubble charts, line charts",
      "Labels adjacent to their marks and clear of axes, legends and other labels: scatterplot outliers, Gapminder "
      "bubbles, genes in a volcano plot and line ends.",
-     ("03-gapminder", "02-volcano", "09-line-end-labels", "01-software-metrics", "13-outlier-paper")),
+     ("03-gapminder", "02-volcano", "09-line-end-labels", "01-software-metrics")),
     ("images", "Photographs and illustrations", "area anchors, leaders, margin labels",
      "Regions of photographs and drawings, labeled inside, adjacent or in the margin with leaders.",
      ("08-illustration",)),
-    ("graphs", "Embeddings and networks", "clusters and nodes",
-     "Topic clusters of a text embedding with 50,000 points; nodes of graphs.", ("04-embedding", "07-node-link")),
+    ("graphs", "Networks", "nodes of graphs",
+     "Nodes of node-link diagrams, between the edges.", ("07-node-link",)),
     ("priority", "Priority", "selection under limited space",
      "When not all labels fit, priority determines which ones are placed.", ("12-priority",)),
     ("scale", "Scale", "hundreds to thousands of labels",
@@ -878,12 +882,6 @@ BASELINE_METHODS = {
             "obstacles); no leaders.",
     "echarts": "ECharts scatter series rendered server-side; every label at one position at the offset; "
                "labelLayout.hideOverlap (larger symbols first, then priority order); avoids labels only; no leaders.",
-    "d3-labeler": "D3-Labeler simulated annealing (labeler.js, vendored), 1,000 sweeps, seeded; labels start at "
-                  "their anchors; avoids labels and labeled anchors only; never omits labels; leaders to the anchor.",
-    "mumtaz2019": "Mumtaz et al. (EuroVis 2019), reimplemented: labels in priority order, each at the lowest-cost "
-                  "of 20 × 100 positions on rings around its point (radius + 30 % per ring); cost terms: covered "
-                  "outliers, points and labels, label and leader buffers, leader length, outward position; "
-                  "never omits labels; leaders to the box centre.",
 }
 
 

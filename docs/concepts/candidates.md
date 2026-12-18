@@ -144,7 +144,7 @@ label next to its mark, or on a short leader where the models ask for distant la
 more room around it; the `illustration` preset's margin columns keep their leaders at every
 level.
 
-On the 59 static problems of the [benchmark](../project/benchmark.md) (up to 3,221 items),
+On 59 static problems of the [test suite](../project/test-suite.md) (up to 3,221 items),
 `medium` places 5.5 % fewer labels than `high` with 10.4 % less clutter (the outline length
 of the labels and leaders per canvas pixel) and 16 % fewer leaders; `low` places 19.5 %
 fewer labels with 22.4 % less clutter and 89 % fewer leaders. The labels left out are those

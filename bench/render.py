@@ -76,7 +76,7 @@ VIOLATIONS = [
     ("close", CLOSE, "labels less than 0.4 em apart (line across the gap; dot where they touch); leader within the "
                      "clearance of another leader or a mark (dashed)"),
 ]
-"""The violation marks: key, color and meaning (for the legend of the Benchmark page)."""
+"""The violation marks: key, color and meaning (for the legend of the Test suite page)."""
 
 
 def violation_icon(key: str) -> str:

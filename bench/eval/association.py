@@ -104,7 +104,7 @@ def _others(prob, it, owner) -> bool:
 
 
 def clarity(prob, placed: list, points: list[tuple], point_index: GridIndex, max_list: int = 25,
-            collect: dict | None = None) -> dict:
+            collect: dict | None = None, misattributed: list | None = None) -> dict:
     """The margin by which each label without a leader is nearer to its own point than to any
     other data point: ``m = d_other − d_own`` (signed distances from the label box), counted
     below each threshold of ``CLEAR_EM`` (``m < min(τ·em, distance between the two points)``),
@@ -114,7 +114,8 @@ def clarity(prob, placed: list, points: list[tuple], point_index: GridIndex, max
     internal ones: ``metrics["lines"]``). Leadered labels with another point
     nearer than the ``unclear`` margin count as ``leadered_unclear``. ``collect["ambiguous"]``
     receives the misattributed, unclear and leadered unclear labels with the point each may be
-    taken for (of the worst level, the one with the smallest margin)."""
+    taken for (of the worst level, the one with the smallest margin); ``misattributed`` the id of every
+    misattributed label."""
     counts = {k: 0 for k in CLEAR_EM}
     by_item = {k: 0 for k in CLEAR_EM}
     by_background = {k: 0 for k in CLEAR_EM}
@@ -166,6 +167,8 @@ def clarity(prob, placed: list, points: list[tuple], point_index: GridIndex, max
         if worst is not None and LEVELS[worst[0][0]] in DRAWN:
             collect["ambiguous"].append({"label": p.id, "level": LEVELS[worst[0][0]], "point": _center(worst[1])})
         margins.append(best / em)
+        if misattributed is not None and "misattributed" in flags:
+            misattributed.append(p.id)
         for name, kinds in flags.items():
             counts[name] += 1
             if "item" in kinds:
@@ -272,10 +275,10 @@ def label_spacing(placed: list, box_index: GridIndex, collect: dict | None = Non
 
 
 def evaluate_association(prob, placed: list, classes: dict, a_label: dict, box_index: GridIndex, tol: float,
-                         max_list: int = 25, collect: dict | None = None) -> dict:
+                         max_list: int = 25, collect: dict | None = None, misattributed: list | None = None) -> dict:
     points = data_points(prob, classes, a_label)
     ix = _index(points)
-    return {"clarity": clarity(prob, placed, points, ix, max_list, collect),
+    return {"clarity": clarity(prob, placed, points, ix, max_list, collect, misattributed),
             "points": points_covered(prob, placed, points, box_index, tol, max_list, collect),
             "spacing": label_spacing(placed, box_index, collect)}
 

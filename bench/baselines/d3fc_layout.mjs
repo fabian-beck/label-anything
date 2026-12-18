@@ -37,13 +37,30 @@ const pkgVersion = (name) =>
   JSON.parse(readFileSync(new URL(`./node_modules/${name}/package.json`, import.meta.url), 'utf8')).version;
 const versions = { 'd3fc-label-layout': pkgVersion('@d3fc/d3fc-label-layout'), node: process.versions.node };
 
-const data = sc.labels.map((l) => ({ x: l.x, y: l.y, width: l.w + 2 * l.m, height: l.h + 2 * l.m }));
+// Timing (bench/compare): with `repeat` in the scene, the first solve is the warm-up of `repeat` timed ones
+// in this process, unless it took longer than `slow_ms` (then it is the one measurement).
+async function timed(solve, dispose = () => {}) {
+  let [res, ms] = await solve();
+  const runs = [];
+  if (sc.repeat > 0 && ms <= (sc.slow_ms ?? Infinity)) {
+    for (let i = 0; i < sc.repeat; i++) {
+      dispose(res);
+      [res, ms] = await solve();
+      runs.push(ms);
+    }
+  }
+  return [res, runs.length ? runs : [ms]];
+}
 const [x0, y0, x1, y1] = sc.area;
 const strategy = layoutRemoveOverlaps(layoutGreedy().bounds({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }));
-const t0 = performance.now();
-const out = strategy(data);
-const runtimeMs = performance.now() - t0;
+const [out, runs] = await timed(() => {
+  const data = sc.labels.map((l) => ({ x: l.x, y: l.y, width: l.w + 2 * l.m, height: l.h + 2 * l.m }));
+  const t0 = performance.now();
+  const placed = strategy(data);
+  return [placed, performance.now() - t0];
+});
+const runtimeMs = runs[runs.length - 1];
 const labels = out.map((r, k) => ({
   id: sc.labels[k].id, x: r.x + sc.labels[k].m, y: r.y + sc.labels[k].m, location: r.location, hidden: !!r.hidden,
 }));
-writeFileSync(outPath, JSON.stringify({ versions, runtime_ms: runtimeMs, labels }));
+writeFileSync(outPath, JSON.stringify({ versions, runtime_ms: runtimeMs, runtime_runs: runs, labels }));

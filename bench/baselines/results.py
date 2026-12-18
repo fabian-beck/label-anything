@@ -41,9 +41,18 @@ def is_internal(lab: LabelItem, box: Box) -> bool:
     return it.own_shape.contains_box(box.shrink(TOL))
 
 
+def timing(options: dict | None) -> dict:
+    """What an adapter hands its script of the timing options (``repeat``, ``slow_ms``; ``bench/compare``): the
+    script then solves ``repeat`` more times in its process after the first solve (the warm-up), unless that
+    took longer than ``slow_ms``, and reports every timed solve (``runtime_runs``)."""
+    o = options or {}
+    return {k: o[k] for k in ("repeat", "slow_ms") if o.get(k) is not None}
+
+
 def build_result(scene: Scene, boxes: dict[str, Box], ports: dict[str, Point | None], runtime_ms: float,
-                 implementation: str, tool_notes: list | None = None) -> dict:
-    """``boxes``: placed labels (canvas px); ``ports``: end point of the tool's connector on the box (or None)."""
+                 implementation: str, tool_notes: list | None = None, runs: list | None = None) -> dict:
+    """``boxes``: placed labels (canvas px); ``ports``: end point of the tool's connector on the box (or None);
+    ``runs``: the times of the solves a script timed in one process (``timing``)."""
     by_id = {lab.id: lab for lab in scene.labels}
     omitted = {it.id: reason for it, reason in scene.omitted}
     placements = []
@@ -78,6 +87,8 @@ def build_result(scene: Scene, boxes: dict[str, Box], ports: dict[str, Point | N
              "leader_crossings": 0, "runtime_ms": max(0.0, float(runtime_ms)), "seed": 0,
              "omission_order": [p["id"] for p in omitted_order], "priority_inversions": 0,
              "implementation": implementation}
+    if runs:
+        stats["runtime_runs"] = [max(0.0, float(v)) for v in runs]
     warnings = []
     for n in list(scene.notes) + list(tool_notes or []):
         warnings.append({"code": f"baseline_{n.kind}", "pointer": n.pointer, "message": f"{n.feature}: {n.message}"})

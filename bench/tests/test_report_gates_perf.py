@@ -1,4 +1,4 @@
-"""Performance-target problems, the analyses of a run (diff, parity, runtime plots), the Benchmark page's
+"""Performance-target problems, the analyses of a run (diff, parity, runtime plots), the Test suite page's
 fragments (bench/page.py), release gates and the runner."""
 from __future__ import annotations
 
@@ -249,10 +249,19 @@ def test_page_lists_the_files_it_shows(tmp_path):
 def test_the_documentation_names_the_slots_the_page_writes():
     import re
 
+    from bench.compare import page as benchmark
+
     docs = paths.REPO / "docs"
-    used = {m for f in ("project/benchmark.md", "index.md")
-            for m in re.findall(r"<!-- la:bench ([a-z]+) -->", (docs / f).read_text(encoding="utf-8"))}
-    assert used == set(page.SLOTS)
+
+    def used(kind: str, *files: str) -> set[str]:
+        return {m for f in files
+                for m in re.findall(rf"<!-- la:{kind} ([a-z]+) -->", (docs / f).read_text(encoding="utf-8"))}
+
+    # the Test suite page shows the run, its gallery and the details; the other slots compare the run's solvers
+    assert {"run", "gallery", "details"} == used("suite", "project/test-suite.md") <= set(page.SLOTS)
+    # the Benchmark page and the home page show every slot of the comparison with other tools
+    assert used("bench", "project/benchmark.md", "index.md") == set(benchmark.SLOTS)
+    assert not used("suite", "project/benchmark.md") and not used("bench", "project/test-suite.md")
     # the site's hook reads the version of page.json that the page writes, and the same names for files and links
     hook = (docs / "_hooks" / "la_docs.py").read_text(encoding="utf-8")
     assert f"BENCH_FORMAT = {page.FORMAT}\n" in hook
@@ -362,7 +371,7 @@ def test_runner_end_to_end(tmp_path, monkeypatch):
     by = {r["solver"]: r for r in res["results"]}
     assert by["rust"]["kind"] == "label-anything" and by["naive"]["kind"] == "baseline"
     assert by["rust"]["deterministic"] and len(by["rust"]["runtime"]["runs"]) == 2
-    # no report page: what the documentation's Benchmark page shows of the run
+    # no report page: what the documentation's Test suite page shows of the run
     assert not (out / "index.html").exists() and not (out / "plots").exists()
     slots = read_json(out / "page.json")["slots"]
     assert "id='99-tiny--tiny'" in slots["gallery"] and "id='bench-runtime'" in slots["details"]
@@ -444,7 +453,7 @@ def test_engine_wall_time_comes_from_a_cold_single_solve():
 
 def test_levels_judge_each_run_against_the_problem_it_solved():
     a = argparse.Namespace(solver=None, overlay=None, engine="/bin/la", warmup=3, levels=True, ts=False,
-                           wasm=False, baselines=False)
+                           wasm=False, references=False)
     solvers, _ = run.build_solvers(a, log=lambda *_: None)
     assert [s.name for s in solvers] == ["rust", "rust-low", "rust-high"]
     assert solvers[2].cmd.endswith("--warmup 3 --aggressiveness high")

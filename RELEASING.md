@@ -5,7 +5,7 @@ and the JAR. A release is a tag `vX.Y.Z` on `main` whose CI run is green.
 
 ## Before the tag
 
-1. **The benchmark.** Run the full suite with every implementation and baseline against
+1. **The regression suite.** Run the full suite with every implementation against
    the results of the previous release, and keep its `results.json` with the release
    (`bench/README.md`, *Release gates*). The gates must pass: no hard violations, no
    metric more than 2 % worse unless a decision record accepts it, the performance targets
@@ -30,9 +30,10 @@ distributions (`tools/check-wheels.py`).
 git tag -a vX.Y.Z -m "Label Anything X.Y.Z" && git push origin vX.Y.Z
 ```
 
-The CI run of the tag runs the full benchmark and, with the baselines, the release gates;
-when it succeeds, the Pages workflow publishes the documentation of the tag, with that
-benchmark run on its Benchmark page, and the playground.
+The CI run of the tag runs the full regression suite, the release gates and the benchmark
+against other labeling tools (`bench/compare`); when it succeeds, the Pages workflow
+publishes the documentation of the tag, with these runs on its Test suite and Benchmark
+pages, and the playground.
 
 ## Publishing
 

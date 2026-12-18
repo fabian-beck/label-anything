@@ -171,7 +171,7 @@ drags, animated data. A d3-force layout, labeled every 4th tick:
 30 frames; labels move 0.7 px per frame warm-started, 5.0 px from scratch
 ```
 
-The [benchmark](../project/benchmark.md) measures this on larger sequences — a running
+The [test suite](../project/test-suite.md) measures this on larger sequences — a running
 force layout, a dragged node, a camera path over 1,000 airports — where warm starts more
 than halve the share of labels that jump.
 

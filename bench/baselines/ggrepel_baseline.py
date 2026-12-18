@@ -36,7 +36,7 @@ from pathlib import Path
 from ..common import paths
 from ..common import text as textmod
 from ..common.geom import Box
-from .results import build_result
+from .results import build_result, timing
 from .scene import Note, Scene, build_scene, nearest_on_box, polygon_points, sample_polyline, segment_entry
 
 HERE = Path(__file__).resolve().parent
@@ -179,7 +179,7 @@ def solve(problem: dict, problem_path=None, options: dict | None = None) -> dict
         if matched is not None and Path(matched).name not in ("NotoSans-Regular.ttf", "NotoSans-Bold.ttf"):
             notes.append(Note("emulation", "ggrepel-font", f"fontconfig resolved {FAMILY!r} to {matched}"))
         sp, op = tmp / "scene.json", tmp / "out.json"
-        sp.write_text(json.dumps(js), encoding="utf-8")
+        sp.write_text(json.dumps({**js, **timing(options)}), encoding="utf-8")
         env = {**os.environ, "FONTCONFIG_FILE": str(conf), "R_DEFAULT_DEVICE": "png"}
         r = subprocess.run([_rscript() or "Rscript", "--vanilla", str(SCRIPT), str(sp), str(op)], capture_output=True,
                            text=True, timeout=TIMEOUT, env=env, cwd=d)
@@ -212,4 +212,4 @@ def solve(problem: dict, problem_path=None, options: dict | None = None) -> dict
     notes.append(Note("emulation", "ggrepel-box", f"box.padding = {out.get('box_padding', 0):.2f} px (smallest value "
                                                   "whose ggrepel boxes contain every label box)"))
     impl = f"ggrepel/{v.get('ggrepel')} (ggplot2 {v.get('ggplot2')}, R {v.get('R')})"
-    return build_result(scene, boxes, ports, float(out.get("runtime_ms", 0.0)), impl, notes)
+    return build_result(scene, boxes, ports, float(out.get("runtime_ms", 0.0)), impl, notes, out.get("runtime_runs"))

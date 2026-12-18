@@ -154,6 +154,7 @@ nav:
       - JSON Schemas: reference/schemas.md
   - Benchmark: project/benchmark.md
   - Project:
+      - Test suite: project/test-suite.md
       - Ablation study: project/ablation.md
       - Architecture decisions:
           - project/decisions/index.md

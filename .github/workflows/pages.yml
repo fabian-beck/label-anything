@@ -2,15 +2,16 @@ name: Pages
 
 # Builds the documentation site (mkdocs.yml, docs/) with a benchmark run and deploys it to
 # GitHub Pages (brief §8.4: the benchmark's results are published with the docs site on each
-# release). The run has no page of its own: the site's Benchmark page shows it
-# (docs/_hooks/la_docs.py fills the page from the run's page.json and publishes its images).
+# release). The run has no page of its own: the site's Benchmark page shows the comparison
+# with other labeling tools, its Test suite page the regression suite
+# (docs/_hooks/la_docs.py fills the pages from the runs' page.json and publishes their images).
 #
-# * after the CI run of a release tag (v*) succeeded. Its `baselines` job ran the benchmark
-#   with every baseline, the gallery and the performance targets, passed the release gates
-#   and uploaded the run (artifact bench-report-baselines). The site's links into the
-#   repository point to that tag.
+# * after the CI run of a release tag (v*) succeeded. Its `benchmark` job ran the benchmark
+#   with every tool and the regression suite with the gallery and the performance targets,
+#   passed the release gates and uploaded both (artifact bench-report-site). The site's
+#   links into the repository point to that tag.
 # * after a weekly or dispatched CI run of main succeeded: the site of main with that run
-#   (its `baselines` job runs on schedule and dispatch too).
+#   (its `benchmark` job runs on schedule and dispatch too).
 # * on demand (workflow dispatch): the site of the dispatched ref, with the benchmark run of
 #   the CI run given as `report_run_id`, else the latest one that has not expired.
 #
@@ -27,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       report_run_id:
-        description: "ID of a CI run whose benchmark run (artifact bench-report-baselines) the site shows"
+        description: "ID of a CI run whose benchmark run (artifact bench-report-site) the site shows"
         required: false
         default: ""
 
@@ -70,7 +71,7 @@ jobs:
         run: |
           # the CI run that triggered this one or the one given, else the latest benchmark run
           if [ -z "$RUN_ID" ]; then
-            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=bench-report-baselines&per_page=30" \
+            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=bench-report-site&per_page=30" \
               --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
           fi
           echo "benchmark run of CI run: ${RUN_ID:-none}"
@@ -79,11 +80,11 @@ jobs:
         if: steps.report.outputs.run_id != ''
         uses: actions/download-artifact@v4
         with:
-          name: bench-report-baselines
+          name: bench-report-site
           path: bench-report
           run-id: ${{ steps.report.outputs.run_id }}
           github-token: ${{ github.token }}
-      - name: Build the site (its Benchmark page shows the run)
+      - name: Build the site (its Benchmark and Test suite pages show the run)
         # with a run, LA_BENCH_REPORT makes a run the site cannot show an error (--strict)
         # instead of a page without results
         run: |

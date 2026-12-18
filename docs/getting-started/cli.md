@@ -118,11 +118,12 @@ codes, but has no CSV input, PNG output or server:
 --8<-- "examples/tutorials/cli/ts-cli.sh:ts"
 ```
 
-## Benchmark
+## Test suite
 
-`label-anything bench` runs the [real-world benchmark](../project/benchmark.md)
-(`bench/run.py`) with this binary as the `rust` solver; options: `--suite quick|full`,
-`--baselines`, `--gallery`, `--perf`, `--gate`, `--previous results.json`. The run is shown
-on the Benchmark page of a site built with it.
+`label-anything bench` runs the [test suite](../project/test-suite.md) (`bench/run.py`)
+with this binary as the `rust` solver; options: `--suite quick|full`, `--references`,
+`--gallery`, `--perf`, `--gate`, `--previous results.json`. The run is shown on the Test
+suite page of a site built with it. The [benchmark](../project/benchmark.md) against
+other labeling tools is run with `python -m bench.compare`.
 
 The scripts on this page are in [`examples/tutorials/cli`](gh:examples/tutorials/cli).

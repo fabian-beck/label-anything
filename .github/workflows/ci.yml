@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   schedule:
     # weekly: everything, plus coverage-guided fuzzing (job `fuzz`) and the benchmark
-    # with the baselines (job `baselines`)
+    # against other labeling tools (job `benchmark`)
     - cron: "23 4 * * 1"
 
 concurrency:
@@ -398,10 +398,10 @@ jobs:
           python3 examples/tutorials/run.py java --jar bindings/java/target/label-anything-0.1.0.jar --java "$JAVA_HOME_17_X64/bin/java"
 
   bench:
-    # Quick on pull requests and pushes to main, full on tags. The runs on main save the caches
+    # The regression suite: quick on pull requests and pushes to main, full on tags. The runs on main save the caches
     # (scenario data, Rust build) that pull requests restore: a pull request's own caches are
     # visible only to that pull request.
-    name: Benchmark (${{ startsWith(github.ref, 'refs/tags/') && 'full' || 'quick' }})
+    name: Regression suite (${{ startsWith(github.ref, 'refs/tags/') && 'full' || 'quick' }})
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -418,16 +418,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Restore fetched data, the t-SNE embedding and the Cora layout
+      - name: Restore fetched data and the Cora layout
         # bench/data: downloads (checked against their SHA-256) and the slow derived data the build
-        # caches there (scenario 04's embedding, ≈ 8 min; scenario 07's Cora layout, ≈ 2 min). The
+        # caches there (scenario 07's Cora layout, ≈ 2 min). The
         # key names what that data depends on, so editing a scenario keeps it. The built problems
         # are not cached: the build rewrites them (< 1 min with this data).
         id: bench-data
         uses: actions/cache/restore@v4
         with:
           path: bench/data
-          key: bench-data-${{ hashFiles('bench/requirements.txt', 'bench/common/sources.py', 'bench/scenarios/04-embedding/embedding.py', 'bench/scenarios/07-node-link/cora.py') }}
+          key: bench-data-${{ hashFiles('bench/requirements.txt', 'bench/common/sources.py', 'bench/scenarios/07-node-link/cora.py') }}
       - run: cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
       - name: Fetch and build scenarios
         run: |
@@ -435,16 +435,16 @@ jobs:
           bench/.venv/bin/pip install -r bench/requirements.txt
           bench/.venv/bin/python -m bench.scenarios fetch
           bench/.venv/bin/python -m bench.scenarios build
-      - name: Save fetched data, the t-SNE embedding and the Cora layout
+      - name: Save fetched data and the Cora layout
         # right after the build, so that a failing benchmark run below does not lose them
         if: steps.bench-data.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: bench/data
           key: ${{ steps.bench-data.outputs.cache-primary-key }}
-      - name: Evaluator, page and gate tests
-        # the tests of the baseline adapters need the baselines: job `baselines`
-        run: bench/.venv/bin/python -m pytest -q bench/eval/tests bench/tests
+      - name: Evaluator, benchmark, page and gate tests
+        # the tests of the tool adapters need the tools: job `benchmark`
+        run: bench/.venv/bin/python -m pytest -q bench/eval/tests bench/compare/tests bench/tests
       - name: Run
         run: >
           bench/.venv/bin/python bench/run.py
@@ -479,16 +479,18 @@ jobs:
           name: fuzz-artifacts
           path: rust/fuzz/artifacts/
 
-  baselines:
-    # The quick suite and the gallery's problems with the Rust engine and every baseline (textalloc,
-    # adjustText, vega-label, ggrepel, d3fc, ECharts, D3-Labeler, the outlier labeling of Mumtaz et al.
-    # 2019, naive, greedy) plus the performance targets; on tags also the release gates. The Pages
-    # workflow builds the documentation site with this run: its Benchmark page shows it.
-    # The same setup as one image: bench/Dockerfile.
-    name: Benchmark with baselines (quick)
+  benchmark:
+    # What the documentation site shows, as one run directory (artifact bench-report-site):
+    # * the benchmark (bench/compare): Label Anything and six other labeling tools (ggrepel,
+    #   adjustText, textalloc, vega-label, ECharts, d3fc) on the problems all of them solve,
+    #   in bench-report/compare;
+    # * the regression suite (quick, with the gallery's problems and the performance targets),
+    #   in bench-report; on tags also the release gates.
+    # The Pages workflow builds the site with this run. The same setup as one image: bench/Dockerfile.
+    name: Benchmark and regression suite for the site
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    timeout-minutes: 240 # the gallery's problems add about 18 to the quick suite's 12, two with 1,000 items
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -509,13 +511,13 @@ jobs:
           cache-dependency-path: bench/baselines/package-lock.json
       - name: R, ggplot2 and ggrepel (Ubuntu 24.04 packages at the pinned versions)
         run: sudo bash bench/baselines/install-r.sh
-      - name: Restore fetched data, the t-SNE embedding and the Cora layout
+      - name: Restore fetched data and the Cora layout
         # the cache of the job bench (see there)
         id: bench-data
         uses: actions/cache/restore@v4
         with:
           path: bench/data
-          key: bench-data-${{ hashFiles('bench/requirements.txt', 'bench/common/sources.py', 'bench/scenarios/04-embedding/embedding.py', 'bench/scenarios/07-node-link/cora.py') }}
+          key: bench-data-${{ hashFiles('bench/requirements.txt', 'bench/common/sources.py', 'bench/scenarios/07-node-link/cora.py') }}
       - run: cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
       - name: Python and Node dependencies
         run: |
@@ -527,26 +529,30 @@ jobs:
         run: |
           bench/.venv/bin/python -m bench.scenarios fetch
           bench/.venv/bin/python -m bench.scenarios build
-      - name: Save fetched data, the t-SNE embedding and the Cora layout
+      - name: Save fetched data and the Cora layout
         # right after the build, as in the job bench
         if: steps.bench-data.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: bench/data
           key: ${{ steps.bench-data.outputs.cache-primary-key }}
-      - name: Adapter, page and gate tests
-        run: bench/.venv/bin/python -m pytest -q bench/eval/tests bench/baselines/tests bench/tests
-      - name: Run (quick suite and the gallery's problems, Rust engine, all baselines, performance targets)
+      - name: Adapter, benchmark, page and gate tests
+        run: bench/.venv/bin/python -m pytest -q bench/eval/tests bench/baselines/tests bench/compare/tests bench/tests
+      - name: Benchmark (Label Anything and the six tools, every one required)
+        run: |
+          bench/.venv/bin/python -m bench.compare build
+          bench/.venv/bin/python -m bench.compare run --engine "$PWD/rust/target/release/label-anything" --require-tools
+      - name: Regression suite (quick suite and the gallery's problems, performance targets)
         # --gallery also draws every result as a vector image (bench-report/gallery) and writes
-        # bench-report/page.json, what the documentation's Benchmark page shows of the run
+        # bench-report/page.json, what the documentation's Test suite page shows of the run
         run: >
           bench/.venv/bin/python bench/run.py --suite quick --gallery --runs 3
           --engine "$PWD/rust/target/release/label-anything"
-          --baselines --require-baselines --perf
+          --references --perf
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bench-report-baselines
+          name: bench-report-site
           path: bench-report/
       - name: Release gates
         if: startsWith(github.ref, 'refs/tags/')

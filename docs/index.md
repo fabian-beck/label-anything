@@ -211,14 +211,11 @@ All six build the same problem and get the same boxes.
 
 ## Benchmark
 
-The [real-world benchmark](project/benchmark.md) compares Label Anything with nine other
-labelers, among them adjustText, ggrepel, vega-label and textalloc, on 62 problems from
-open data. [The results](project/benchmark.md#what-the-results-show): no overlaps and no
-crossing leaders anywhere, and with every means the most usable labels on 60 of the 62,
-often by only a few percent; the default gives up a few percent of them for a calmer
-picture. It falls short on dense data, moving labels and the speed of the largest
-problems. The [gallery](project/benchmark.md#gallery) shows every problem as Label Anything
-labels it and, on demand, as each of the other labelers does.
+The [benchmark](project/benchmark.md) compares Label Anything with six widely used
+labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts and d3fc — on charts,
+maps and a network from open data: the problem all of them solve, every tool at its
+defaults, one evaluator and one renderer for all. The page shows every problem as every
+tool labels it, and where another tool does better.
 
 <!-- la:bench teaser -->
 
@@ -250,8 +247,10 @@ labels it and, on demand, as each of the other labelers does.
 * [Getting started](getting-started/index.md) in Python, JavaScript/TypeScript, Java,
   Rust, C, Go or on the command line.
 * [Tutorials](tutorials/index.md): one task each, with code and a figure of its result.
-* [The benchmark's gallery](project/benchmark.md#gallery): charts, maps, photos, embeddings
-  and networks from the benchmark, next to other labelers.
+* [The benchmark](project/benchmark.md): charts, maps and a network, next to other
+  labeling tools.
+* [The test suite's gallery](project/test-suite.md#gallery): maps, charts, photos and
+  networks with labels for points, lines and areas.
 * [Concepts](concepts/index.md): the problem and result formats, avoidance, candidates,
   presets, the solver.
 * [Reference](reference/index.md): the specification, defaults, presets, schemas and APIs.

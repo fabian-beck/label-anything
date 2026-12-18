@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from ..common.geom import Box
 from . import node
-from .results import build_result
+from .results import build_result, timing
 from .scene import Note, Scene, build_scene, without_obstacles
 
 OBSTACLES = False  # the tool is told no obstacle classes: soft emulations do not differ
@@ -54,7 +54,7 @@ def solve(problem: dict, problem_path=None, options: dict | None = None) -> dict
         raise Unsupported(f"{len(scene.labels):,} labels: d3fc's removeOverlaps compares every visible pair "
                           f"once per hidden label (limit {MAX_N:,} labels)")
     js, notes = scene_json(scene)
-    out = node.run("d3fc_layout.mjs", js, "la-d3fc-")
+    out = node.run("d3fc_layout.mjs", {**js, **timing(options)}, "la-d3fc-")
     by_id = {lab.id: lab for lab in scene.labels}
     boxes = {}
     for e in out["labels"]:
@@ -64,4 +64,4 @@ def solve(problem: dict, problem_path=None, options: dict | None = None) -> dict
         boxes[lab.id] = Box(float(e["x"]), float(e["y"]), float(e["x"]) + lab.w, float(e["y"]) + lab.h)
     v = out.get("versions", {})
     return build_result(scene, boxes, {}, float(out.get("runtime_ms", 0.0)),
-                        f"d3fc-label-layout/{v.get('d3fc-label-layout')}", notes)
+                        f"d3fc-label-layout/{v.get('d3fc-label-layout')}", notes, out.get("runtime_runs"))

@@ -27,7 +27,7 @@ import math
 
 from ..common.geom import Box, Circle
 from . import node
-from .results import build_result
+from .results import build_result, timing
 from .scene import Note, Scene, build_scene
 
 MAX_RUNS = 400_000  # pixel runs per raster mask before falling back to 2-px cells
@@ -124,7 +124,7 @@ def solve(problem: dict, problem_path=None, options: dict | None = None) -> dict
     """``options``: ``soft`` (``hard`` or ``ignore``), how soft classes reach the tool (``build_scene``)."""
     scene = build_scene(problem, problem_path, soft=(options or {}).get("soft", "hard"))
     js, notes = scene_json(scene)
-    out = node.run("vega_label.mjs", js, "la-vega-")
+    out = node.run("vega_label.mjs", {**js, **timing(options)}, "la-vega-")
     by_id = {lab.id: lab for lab in scene.labels}
     boxes = {}
     for e in out["labels"]:
@@ -135,4 +135,4 @@ def solve(problem: dict, problem_path=None, options: dict | None = None) -> dict
                                        e.get("baseline") or "top", lab.w, lab.h, (scene.area.x0, scene.area.y0))
     v = out.get("versions", {})
     impl = f"vega-label/{v.get('vega-label')} (vega {v.get('vega')}, canvas {v.get('canvas')})"
-    return build_result(scene, boxes, {}, float(out.get("runtime_ms", 0.0)), impl, notes)
+    return build_result(scene, boxes, {}, float(out.get("runtime_ms", 0.0)), impl, notes, out.get("runtime_runs"))
