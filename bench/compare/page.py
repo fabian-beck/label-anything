@@ -73,23 +73,29 @@ MARKS = (
 )
 """What the images mark (``run.shown``): what the measures count, nothing else."""
 
-# what each share is a share of (the time: how it is aggregated), under the headings of the summary
-OF = {"usable_rate": "of the points", "misattributed": "of the points", "in_conflict": "of the points",
-      "unlabeled": "of the points", "hidden": "of the unlabeled marks", "time_ms": "median"}
+# What becomes of each label to be placed: the key of its share in ``measures``, its style class, its name in a
+# sentence. Every label is in exactly one of them, so the shares add up to 1: the usable ones, and three reasons
+# why the rest is not.
+OUTCOMES = (("usable_rate", "u", "usable"), ("misattributed", "m", "misattributed"),
+            ("in_conflict", "c", "in conflict"), ("unlabeled", "n", "not labeled"))
+REASONS = tuple(k for k, _c, _w in OUTCOMES[1:])
+HEAT = ("usable_rate", "hidden", "time_ms")
+"""The columns with a colour scale: the share of usable labels and the two measures beside it. The reasons are
+parts of the rest, not measures of their own."""
 
 # key of ``measures``, heading, format, direction (+1: more is better), colours on a log scale, definition
 MEASURES = (
     ("usable_rate", "Usable", "{:.0%}", +1, False,
-     "Share of the points with a label a reader can use: drawn, nearer to its own point than to any other, and "
-     "not lost to a conflict."),
+     "Share of the labels to be placed that a reader can use: drawn, nearer to its own point than to any other, "
+     "and not lost to a conflict."),
     ("misattributed", "Misattributed", "{:.0%}", -1, False,
-     "Share of the points whose label stands nearer to another data point, labeled or not, than to its own: a "
-     "reader takes it for that point's. A leader attributes its label."),
+     "Not usable: the label stands nearer to another data point, labeled or not, than to its own, so a reader "
+     "takes it for that point's. A leader attributes its label."),
     ("in_conflict", "In conflict", "{:.0%}", -1, False,
-     "Share of the points whose label is lost to a conflict: it lies over a labeled point's mark or off the label "
-     "area, or it is the less important of two labels that overlap or whose leaders cross."),
+     "Not usable: the label lies over a labeled point's mark or off the label area, or it is the less important "
+     "of two labels that overlap or whose leaders cross."),
     ("unlabeled", "Not labeled", "{:.0%}", -1, False,
-     "Share of the points for which the method draws no label."),
+     "Not usable: the method draws no label for the point."),
     ("hidden", "Hidden", "{:.1%}", -1, False,
      "Share of the unlabeled points and edges that lies under labels: a point counts with the part of its mark "
      "that labels cover, every point the same; edges count by their length."),
@@ -170,6 +176,58 @@ def scale_key(where: str) -> str:
             "<span><b>bold</b>&nbsp;best value</span></div>")
 
 
+def swatch(key: str) -> str:
+    cls = {k: c for k, c, _w in OUTCOMES}.get(key)
+    return f"<i class='osw o-{cls}'></i>" if cls else ""
+
+
+def outcome_key() -> str:
+    """The legend of the bars: the labels to be placed, split into the usable ones and why the rest is not."""
+    return ("<div class='key'><span class='lead'><b>Labels to be placed = 100%:</b></span>"
+            + "".join(f"<span>{swatch(k)}{esc(w)}</span>" for k, _c, w in OUTCOMES) + "</div>")
+
+
+def bar(vals: dict | None) -> str:
+    """All labels to be placed as one bar: the usable part, then the rest by reason (``OUTCOMES``). ``vals``: the
+    shares by key."""
+    if not vals or any(vals.get(k) is None for k, _c, _w in OUTCOMES):
+        return ""
+    said = ", ".join(f"{show(vals[k], k)} {w}" for k, _c, w in OUTCOMES)
+    parts = "".join(f"<i class='o-{c}' style='flex-grow:{vals[k] * 1000:.0f}' title='{esc(show(vals[k], k))} {esc(w)}'>"
+                    "</i>" for k, c, w in OUTCOMES if vals[k] > 0)
+    return f"<span class='obar' role='img' aria-label='{esc(said)}' title='{esc(said)}'>{parts}</span>"
+
+
+def measures_table(rows: list[tuple], summary: bool = False) -> str:
+    """The table of a set of results: per row ``(heading cell, row class, shares by key or None, why not)``. The
+    labels to be placed are 100%: the usable share, the bar of all of them, and the rest by reason; beside them
+    what the labels hide, and the time. Only ``HEAT`` has a colour scale."""
+    attrs = scale_attrs([v or {} for _h, _c, v, _w in rows], HEAT)
+
+    def th(k: str, span: str = "", sub: str = "") -> str:
+        return (f"<th{span} title='{esc(META[k][4])}'>{swatch(k)}{esc(META[k][0])}"
+                + (f"<br><small>{sub}</small>" if sub else "") + "</th>")
+
+    head = ("<tr><th class='l' rowspan='3'>method</th><th class='grp' colspan='5'>Labels to be placed = 100%</th>"
+            + th("hidden", " rowspan='3'", "of the unlabeled marks" if summary else "")
+            + th("time_ms", " rowspan='3'", "median" if summary else "") + "</tr>"
+            "<tr>" + th("usable_rate", " rowspan='2'") + "<th class='l' rowspan='2'>all labels</th>"
+            "<th class='grp' colspan='3'>not usable, because</th></tr>"
+            "<tr>" + "".join(th(k) for k in REASONS) + "</tr>")
+    body = []
+    for (heading, cls, vals, why), a in zip(rows, attrs):
+        tr = f"<tr class='{cls}'>" if cls else "<tr>"
+        if vals is None:
+            body.append(f"{tr}{heading}<td class='l' colspan='7'>{esc(why)}</td></tr>")
+            continue
+        body.append(f"{tr}{heading}<td{a.get('usable_rate', '')}>{esc(show(vals['usable_rate'], 'usable_rate'))}</td>"
+                    f"<td class='l'>{bar(vals)}</td>"
+                    + "".join(f"<td class='rest'>{esc(show(vals[k], k))}</td>" for k in REASONS)
+                    + "".join(f"<td{a.get(k, '')}>{esc(show(vals[k], k))}</td>" for k in ("hidden", "time_ms"))
+                    + "</tr>")
+    return f"<div class='scroll'><table class='metrics split'>{head}{''.join(body)}</table></div>"
+
+
 class Run:
     """A run by method and problem."""
 
@@ -230,10 +288,10 @@ def findings(run: Run) -> list[str]:
     who, v = best("usable_rate", +1)
     lost = [p for p in run.common if value(run.by[("rust", p)], "usable_rate") < max(
         value(run.by[(m, p)], "usable_rate") for m in run.others) - 1e-9]
-    s = (f"<b>Usable labels.</b> Label Anything gives {show(me['usable_rate'], 'usable_rate')} of the points a "
-         f"label a reader can use, on average; the other tools "
-         f"{_range([agg[m]['usable_rate'] for m in run.others], 'usable_rate')}"
-         f" (best: {esc(name(who))}, {show(v, 'usable_rate')}).")
+    s = (f"<b>Usable labels.</b> Of the labels to be placed, a reader can use "
+         f"{show(me['usable_rate'], 'usable_rate')} of Label Anything's, on average over the problems, and "
+         f"{_range([agg[m]['usable_rate'] for m in run.others], 'usable_rate')} of the other tools' "
+         f"(best: {esc(name(who))}, {show(v, 'usable_rate')}).")
     if lost:
         titles = {p["name"]: p["title"] for p in run.problems}
         s += (f" On {len(lost)} of the {n} problems another tool has more: "
@@ -241,14 +299,19 @@ def findings(run: Run) -> list[str]:
     else:
         s += f" No tool has more on any of the {n} problems."
     out.append(s)
+
     def others(key: str) -> str:
         return _range([agg[m][key] for m in run.others], key)
 
-    out.append(f"<b>Labels lost.</b> Of Label Anything's points, {show(me['unlabeled'], 'unlabeled')} get no label, "
-               f"{show(me['misattributed'], 'misattributed')} a label that stands nearer to another point than to "
-               f"its own, and {show(me['in_conflict'], 'in_conflict')} a label lost to a conflict. The other tools "
-               f"leave {others('unlabeled')} without a label, misattribute {others('misattributed')} and lose "
-               f"{others('in_conflict')} to conflicts.")
+    def rest(a: dict) -> float:
+        return 1.0 - a["usable_rate"]
+
+    out.append(f"<b>The rest.</b> The other {show(rest(me), 'usable_rate')} of Label Anything's labels are not "
+               f"usable: {show(me['unlabeled'], 'unlabeled')} are not drawn, "
+               f"{show(me['misattributed'], 'misattributed')} stand nearer to another point than to their own, and "
+               f"{show(me['in_conflict'], 'in_conflict')} are lost to a conflict. Of the other tools' labels "
+               f"{_range([rest(agg[m]) for m in run.others], 'usable_rate')} are not usable: {others('unlabeled')} "
+               f"not drawn, {others('misattributed')} misattributed, {others('in_conflict')} in conflict.")
     who, v = best("hidden", -1)
     out.append(f"<b>Data hidden.</b> Label Anything's labels cover {show(me['hidden'], 'hidden')} of the unlabeled "
                f"points and edges; those of the other tools {others('hidden')} (least: {esc(name(who))}).")
@@ -262,25 +325,19 @@ def summary_html(run: Run) -> str:
     if not run.common:
         return "<p>No problem was solved by every method.</p>"
     agg = {m: run.aggregate(m) for m in run.methods}
-    keys = [k for k, *_ in MEASURES]
-    attrs = scale_attrs([agg[m] for m in run.methods], keys)
-    head = ("<tr><th class='l'>method</th>"
-            + "".join(f"<th title='{esc(META[k][4])}'>{esc(META[k][0])}<br><small>{OF[k]}</small></th>" for k in keys)
-            + "</tr>")
-    rows = []
-    for m, a in zip(run.methods, attrs):
-        cells = "".join(f"<td{a.get(k, '')}>{esc(show(agg[m][k], k))}</td>" for k in keys)
-        rows.append(f"<tr{' class=la' if m == 'rust' else ''}><td class='l solver'>{esc(name(m))}</td>{cells}</tr>")
+    rows = [(f"<td class='l solver'>{esc(name(m))}</td>", "la" if m == "rust" else "", agg[m], "")
+            for m in run.methods]
     n, total = len(run.common), len(run.problems)
     over = (f"over the {n} problems" if n == total
             else f"over the {n} of {total} problems that every method solved")
     fd = findings(run)
     return (("<ul class='findings'>" + "".join(f"<li>{s}</li>" for s in fd) + "</ul>" if fd else "")
-            + f"<p class='cap'>Every method {over}: the mean of each share, the median of the time. The first four "
-              "columns say what becomes of each point's label and add up to 100%. Hover over a heading for its "
-              "definition.</p>"
-            + f"<div class='scroll'><table class='metrics'>{head}{''.join(rows)}</table></div>"
-            + scale_key("each column"))
+            + f"<p class='cap'>Every method {over}: the mean of each share, the median of the time. <b>Usable</b> is "
+              "the share of the labels to be placed that a reader can use; the three columns after the bar say why "
+              "the rest is not usable, and the four add up to 100% (but for rounding). <b>Hidden</b> and "
+              "<b>Time</b> are measured beside that. Hover over a heading for its definition.</p>"
+            + measures_table(rows, summary=True) + outcome_key()
+            + scale_key("the columns Usable, Hidden and Time"))
 
 
 def _soft_note(r: dict) -> str:
@@ -303,30 +360,23 @@ def card(run: Run, p: dict, m: str, crop, canvas) -> str:
     cap = f"{name(m)} · {p['title']}"
     img = shot(r["image"], cap, cap, crop=crop, canvas=canvas)
     c = ms["counts"]
-    facts = [(f"{c['usable']} of {ms['total']} usable", ""),
-             (f"{c['misattributed']} misattributed", "bad" if c["misattributed"] else "ok"),
-             (f"{c['in_conflict']} in conflict", "bad" if c["in_conflict"] else "ok"),
-             (dur(r["time_ms"]["median"]), "")]
-    return f"<figure class='card{la}'>{head}{img}{chips(facts)}</figure>"
+    said = {"usable_rate": f"{c['usable']} of {ms['total']} usable", "misattributed": f"{c['misattributed']} misattributed",
+            "in_conflict": f"{c['in_conflict']} in conflict", "unlabeled": f"{c['unlabeled']} not labeled"}
+    facts = ("<ul class='chips'>" + "".join(f"<li>{swatch(k)}{esc(t)}</li>" for k, t in said.items())
+             + f"<li>{esc(dur(r['time_ms']['median']))}</li></ul>")
+    return f"<figure class='card{la}'>{head}{img}<div class='split'>{bar(ms)}</div>{facts}</figure>"
 
 
 def problem_table(run: Run, p: dict) -> str:
-    keys = [k for k, *_ in MEASURES]
-    rs = [run.by.get((m, p["name"])) for m in run.methods]
-    attrs = scale_attrs([{k: value(r, k) for k in keys} for r in rs], keys)
-    head = ("<tr><th class='l'>method</th>"
-            + "".join(f"<th title='{esc(META[k][4])}'>{esc(META[k][0])}</th>" for k in keys) + "</tr>")
     rows = []
-    for m, r, a in zip(run.methods, rs, attrs):
-        if not r or "measures" not in r:
-            why = (r or {}).get("skipped") or (r or {}).get("error") or ""
-            rows.append(f"<tr class='na'><td class='l solver'>{esc(name(m))}</td>"
-                        f"<td class='l' colspan='{len(keys)}'>{esc(why)}</td></tr>")
-            continue
-        cells = "".join(f"<td{a.get(k, '')}>{esc(show(value(r, k), k))}</td>" for k in keys)
-        rows.append(f"<tr{' class=la' if m == 'rust' else ''}><td class='l solver'>{esc(name(m))}{_soft_note(r)}</td>"
-                    f"{cells}</tr>")
-    return f"<div class='scroll'><table class='metrics'>{head}{''.join(rows)}</table></div>"
+    for m in run.methods:
+        r = run.by.get((m, p["name"]))
+        ok = bool(r) and "measures" in r
+        vals = {k: value(r, k) for k, *_ in MEASURES} if ok else None
+        why = "" if ok else (r or {}).get("skipped") or (r or {}).get("error") or ""
+        rows.append((f"<td class='l solver'>{esc(name(m))}{_soft_note(r or {})}</td>",
+                     " ".join(c for c in ("la" if m == "rust" else "", "" if ok else "na") if c), vals, why))
+    return measures_table(rows)
 
 
 def problem_html(run: Run, p: dict, out: Path) -> str:
@@ -370,7 +420,8 @@ def problems_html(run: Run, out: Path) -> str:
          f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
          "<details class='more legend'><summary><b>Reading the images</b><span>label boxes, marks, leaders, omitted "
          "labels, and what the measures count</span></summary><div class='in'>" + marks_key(MARKS)
-         + scale_key("each column: the methods on the same problem") + "</div></details>"]
+         + outcome_key() + scale_key("the columns Usable, Hidden and Time: the methods on the same problem")
+         + "</div></details>"]
     for g, ps in groups.items():
         o.append(f"<h3 class='grp' id='bench-group-{esc(g.lower())}'>{esc(g)}</h3><div class='cases'>"
                  + "".join(problem_html(run, p, out) for p in ps) + "</div>")
@@ -379,9 +430,9 @@ def problems_html(run: Run, out: Path) -> str:
 
 
 def measures_html(run: Run) -> str:
-    """Per measure, problems against methods."""
-    panes, tabs = [], []
-    for k, (key, label, _f, _d, _lg, text) in enumerate(MEASURES):
+    """Problems against methods: the usable share, the split of all labels to be placed (``bar``), what the labels
+    hide, and the time."""
+    def matrix(cell) -> str:
         head = ("<tr><th class='l'>problem</th>"
                 + "".join(f"<th{' class=la' if m == 'rust' else ''}>{esc(name(m))}</th>" for m in run.methods)
                 + "</tr>")
@@ -393,22 +444,41 @@ def measures_html(run: Run) -> str:
                             + "<td></td>" * len(run.methods) + "</tr>")
             rs = [run.by.get((m, p["name"])) for m in run.methods]
             cells = []
-            for r, at in zip(rs, scale([value(r, key) for r in rs], key)):
+            for r, c in zip(rs, cell(rs)):
                 if not r or "measures" not in r:
                     why = (r or {}).get("skipped") or (r or {}).get("error") or ""
                     cells.append(f"<td class='na' title='{esc(why)}'>"
                                  f"{'n/a' if (r or {}).get('skipped') else 'error'}</td>")
                 else:
-                    cells.append(f"<td{at}>{esc(show(value(r, key), key))}</td>")
+                    cells.append(c)
             rows.append(f"<tr><td class='l'><a href='#bench-{esc(p['name'])}'>{esc(p['title'])}</a></td>"
                         + "".join(cells) + "</tr>")
+        return f"<div class='scroll'><table class='matrix'>{head}{''.join(rows)}</table></div>"
+
+    def numbers(key: str):
+        def cell(rs: list) -> list[str]:
+            return [f"<td{at}>{esc(show(value(r, key), key))}</td>"
+                    for r, at in zip(rs, scale([value(r, key) for r in rs], key))]
+        return cell
+
+    def bars(rs: list) -> list[str]:
+        return [f"<td class='l'>{bar((r or {}).get('measures'))}</td>" for r in rs]
+
+    views = [("usable_rate", META["usable_rate"][0], META["usable_rate"][4], numbers("usable_rate"), ""),
+             ("rest", "Usable and the rest",
+              "All labels to be placed of a problem as one bar: the usable ones, and why the rest is not usable. "
+              "Hover over a bar for the shares; the tables of the problems above state them.", bars, outcome_key()),
+             ("hidden", META["hidden"][0], META["hidden"][4], numbers("hidden"), ""),
+             ("time_ms", META["time_ms"][0], META["time_ms"][4], numbers("time_ms"), "")]
+    panes, tabs = [], []
+    for k, (key, label, text, cell, key_html) in enumerate(views):
         pid = f"bench-m-{key}"
-        panes.append(f"<div class='cfg' id='{pid}' role='tabpanel'><p class='cap'>{esc(text)}</p><div class='scroll'>"
-                     f"<table class='matrix'>{head}{''.join(rows)}</table></div></div>")
+        panes.append(f"<div class='cfg' id='{pid}' role='tabpanel'><p class='cap'>{esc(text)}</p>{matrix(cell)}"
+                     f"{key_html}</div>")
         tabs.append(f"<button type='button' class='tab' role='tab' aria-controls='{pid}' "
                     f"aria-selected='{'true' if k == 0 else 'false'}'>{esc(label)}</button>")
     return (f"<div class='tabs' role='tablist' aria-label='Measures'>{''.join(tabs)}</div>" + "".join(panes)
-            + scale_key("each row: the methods on the same problem"))
+            + scale_key("each row of Usable, Hidden and Time: the methods on the same problem"))
 
 
 def methods_html(run: Run) -> str:

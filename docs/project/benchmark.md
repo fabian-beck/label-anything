@@ -80,37 +80,39 @@ describes each adapter).
 ### The measures
 
 The measures say how good a result is for a reader, not how a method reaches it: where it
-puts a label and whether it draws a leader are means, not results. Each is a share, so
-that problems of different sizes compare.
+puts a label and whether it draws a leader are means, not results.
 
-Four of them say what becomes of each point's label. Every point is in exactly one of
-them, so they add up to 100%:
+**One number: the usable labels.** Of the labels to be placed, the share that a reader
+can use: the label is drawn, stands nearer to its own point than to any other, and is not
+lost to a conflict.
 
-| Outcome | The point's label |
+**The rest, by reason.** Every label that is not usable has exactly one reason, so the
+usable share and the three reasons add up to 100%. The bars in the tables show this split.
+
+| Not usable | because the label |
 |---|---|
-| **Usable** | is drawn, stands nearer to its own point than to any other, and is not lost to a conflict: a reader can use it. |
 | **Misattributed** | stands nearer to another data point, labeled or not, than to its own: a reader takes it for that point's. A leader attributes its label. |
 | **In conflict** | lies over a labeled point's mark or outside the plot, or is the less important of two labels that overlap or whose leaders cross. |
 | **Not labeled** | is not drawn. |
 
-Usable is the main measure; the other three say where the rest went. Of two labels that
-collide only the less important one is lost, as if the host removed it: this puts tools
-that omit labels and tools that draw every label on one scale. A misattributed label is
-removed before that, so that it costs no other label its place.
+A label with more than one fault counts once: a conflict of its own first (over a mark,
+outside the plot), then misattribution, then a collision with another label. Of two
+labels that collide only the less important one is lost, as if the host removed it: this
+puts tools that omit labels and tools that draw every label on one scale. A misattributed
+label is removed before that, so that it costs no other label its place.
 
-The fifth measure is what the labels cost the rest of the picture:
+**Two measures beside it.**
 
-* **Hidden**: the share of the unlabeled points and edges under labels. A point counts
-  with the part of its mark that labels cover, every point the same; the edges of the
-  network count by their length. A method that draws fewer labels hides less, so this is
-  read next to Usable.
-
-**Time** is the sixth column.
+* **Hidden**: what the labels cost the rest of the picture, the share of the unlabeled
+  points and edges under labels. A point counts with the part of its mark that labels
+  cover, every point the same; the edges of the network count by their length. A method
+  that draws fewer labels hides less, so this is read next to the usable labels.
+* **Time**, below.
 
 A method's row in the summary is the mean of each share over the problems that every
-method solved, and the median of the time. The colour of a value shows where it lies
-between the worst and the best value of its column, on a continuous scale (the time on a
-logarithmic one).
+method solved, and the median of the time. Usable, Hidden and Time are coloured by where
+a value lies between the worst and the best of its column, on a continuous scale (the time
+on a logarithmic one); the reasons are parts of the rest and have no scale of their own.
 
 ### Time
 

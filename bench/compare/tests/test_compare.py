@@ -202,6 +202,27 @@ def test_summary_says_where_another_tool_is_ahead():
     assert ">Best<" not in text and "problems)</th>" not in page.measures_html(r) and "wins" not in agg
 
 
+def test_tables_show_the_usable_share_and_explain_the_rest():
+    r = page.Run(_report({"rust": {"a": 0.9, "b": 0.7}, "ggrepel": {"a": 0.8, "b": 0.8}}))
+    text = page.summary_html(r)
+    # one whole: the labels to be placed; the usable share, then the rest by reason
+    assert "Labels to be placed = 100%" in text and "not usable, because" in text
+    assert "The other 20% of Label Anything's labels are not usable" in text
+    vals = {"usable_rate": 0.8, "misattributed": 0.0, "in_conflict": 0.15, "unlabeled": 0.05}
+    b = page.bar(vals)
+    assert "aria-label='80% usable, 0% misattributed, 15% in conflict, 5% not labeled'" in b
+    grow = [int(g) for g in re.findall(r"flex-grow:(\d+)", b)]
+    assert grow == [800, 150, 50] and "o-m" not in b  # the parts fill the bar; a part of nothing is not drawn
+    assert page.bar({**vals, "unlabeled": None}) == "" == page.bar(None)
+    # the reasons are parts of the rest, not measures of their own: no colour scale, no best value
+    row = page.measures_table([("<td>A</td>", "", {**vals, "hidden": 0.01, "time_ms": 5.0}, ""),
+                               ("<td>B</td>", "", {"usable_rate": 0.5, "misattributed": 0.5, "in_conflict": 0.0,
+                                                   "unlabeled": 0.0, "hidden": 0.03, "time_ms": 50.0}, ""),
+                               ("<td>C</td>", "na", None, "cannot")])
+    assert row.count("class='cb best'") == 3 and row.count("class='rest'") == 6
+    assert "<td class='l' colspan='7'>cannot</td>" in row
+
+
 def test_aggregates_cover_the_problems_every_method_solved():
     r = page.Run(_report({"rust": {"a": 1.0, "b": 0.5}, "d3fc": {"a": 0.5, "b": 1.0}}, skipped={("d3fc", "b")}))
     assert r.common == ["a"]
