@@ -14,6 +14,24 @@ use crate::model::{Item, Model, Prim};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+/// How far the rule of the own mark nearest holds against the unlabeled points for an item
+/// (spec §4.4, [`Obstacles::set_points_rule`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointsRule {
+    /// No place beside the mark is nearer to it than to every point, or the points around
+    /// it are a dense field ([`POINTS_FIELD`]): no rule.
+    Off,
+    /// Some place is, but none by the margin: the rule without the margin.
+    Nearer,
+    /// Some place keeps clear of the points by the margin: the rule in full.
+    Clear,
+}
+
+/// The most unlabeled points around an item's mark, within the margin of its fixed
+/// positions, for which the rule against them can hold when no fixed position keeps clear
+/// (spec §4.4): a denser field is one where no place beside the mark could meet it.
+pub const POINTS_FIELD: usize = 64;
+
 /// Interaction policy of one class with labels or leaders.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AvoidW {
@@ -98,9 +116,9 @@ pub struct Obstacles {
     /// Which primitives are unlabeled points, which a label beside its mark must not stand
     /// nearer to than to its own mark (spec §4.4, own mark nearest); empty without any.
     pub point_flag: Vec<bool>,
-    /// Per item, whether the rule holds against the unlabeled points: one of the fixed
-    /// positions of its first variant keeps clear of them ([`Obstacles::set_points_rule`]).
-    pub points_rule: Vec<bool>,
+    /// Per item, how far the rule holds against the unlabeled points: as far as one of the
+    /// places beside the mark of its first variant can meet it ([`Obstacles::set_points_rule`]).
+    pub points_rule: Vec<PointsRule>,
     /// Per item, whether the rule holds against the marks of less important items that its
     /// labels may cover: one of the fixed positions of its first variant hides or keeps
     /// clear of them ([`Obstacles::set_lower_rule`]). Empty when labels may not cover such
@@ -170,11 +188,21 @@ impl Obstacles {
             .map(|k| self.prims[k as usize].0)
     }
 
-    /// Whether the rule holds against the unlabeled points, per item (spec §4.4): when one
-    /// of the 8 fixed positions (spec §6.1) of the item's first variant keeps clear of them
-    /// by its margin. In a field of points so dense that none does, no place beside the mark
-    /// could, and the item's labels follow the rule for items' marks only.
-    pub fn set_points_rule(&mut self, model: &Model, variants: &[Vec<Variant>]) {
+    /// How far the rule holds against the unlabeled points, per item (spec §4.4): in full
+    /// when one of the 8 fixed positions (spec §6.1) of the item's first variant keeps clear
+    /// of them by its margin. Where none does and at most [`POINTS_FIELD`] points lie
+    /// around the mark, its slider positions (spec §6.2) count as well: in full when one of
+    /// them keeps clear, without the margin when a fixed or slider position is at least
+    /// nearer to its own mark than to any point. Else — a field of points so dense that no
+    /// place beside the mark could be — the item's labels follow the rule for items' marks
+    /// only. `sliders` gives the boxes of an item's slider positions
+    /// ([`crate::generate::slider_boxes`]).
+    pub fn set_points_rule(
+        &mut self,
+        model: &Model,
+        variants: &[Vec<Variant>],
+        sliders: impl Fn(&Item, &Variant) -> Vec<Rect>,
+    ) {
         if self.point_flag.is_empty() {
             return;
         }
@@ -184,16 +212,53 @@ impl Obstacles {
             .zip(variants)
             .map(|(it, vs)| {
                 let Some(v) = vs.first() else {
-                    return false;
+                    return PointsRule::Off;
                 };
                 let (hw, hh) = (0.5 * v.w, 0.5 * v.h);
-                (0..8).any(|k| {
+                let margin = it.len.margin;
+                let mut fixed = [(Rect::EMPTY, 0.0); 8];
+                for (k, f) in fixed.iter_mut().enumerate() {
                     let d = crate::geom::dir_of(45.0 * k as f64);
                     let c = crate::geom::shape::touch_center(&it.shape, it.len.offset, d, hw, hh);
                     let b = Rect::from_center(c, hw, hh);
                     let d_own = it.shape.dist_rect(&b);
-                    self.point_nearer(it, &b, d_own, it.len.margin).is_none()
-                })
+                    if self.point_nearer(it, &b, d_own, margin).is_none() {
+                        return PointsRule::Clear;
+                    }
+                    *f = (b, d_own);
+                }
+                // no fixed position is clear. In a field too dense for another place to be,
+                // that settles it: more points than `POINTS_FIELD` within the margin of one
+                let reach = fixed
+                    .iter()
+                    .fold(Rect::EMPTY, |r, (b, d)| r.union(&b.inflate(d + margin)));
+                let mut n = 0;
+                let dense = self.prim_index.find(&reach, |k| {
+                    n += usize::from(self.point_flag[k as usize]);
+                    n > POINTS_FIELD
+                });
+                if dense.is_some() {
+                    return PointsRule::Off;
+                }
+                let mut rule = if fixed
+                    .iter()
+                    .any(|(b, d)| self.point_nearer(it, b, *d, 0.0).is_none())
+                {
+                    PointsRule::Nearer
+                } else {
+                    PointsRule::Off
+                };
+                // the item's slider positions: made only here
+                for b in &sliders(it, v) {
+                    let d = it.shape.dist_rect(b);
+                    if self.point_nearer(it, b, d, margin).is_none() {
+                        return PointsRule::Clear;
+                    }
+                    if rule == PointsRule::Off && self.point_nearer(it, b, d, 0.0).is_none() {
+                        rule = PointsRule::Nearer;
+                    }
+                }
+                rule
             })
             .collect();
         self.points_rule = rule;

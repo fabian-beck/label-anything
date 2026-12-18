@@ -454,6 +454,16 @@ export function adjacent(
 }
 
 /**
+ * The boxes of the slider positions of `item` for the variant `v` (spec §6.2): none for an
+ * item without the `slider` model (Rust `slider_boxes`).
+ */
+export function sliderBoxes(item: Item, v: Variant, sliderPerGap: number): Rect[] {
+  const out: Cand[] = [];
+  adjacent(item, 0, v, sliderPerGap, item.models & Models.SLIDER, null, out);
+  return out.map((c) => c.rect);
+}
+
+/**
  * A vertex of the configuration-space boundary: position, angle, and whether the segment
  * to the next vertex is straight (exact) or curved (re-evaluate by angle).
  */

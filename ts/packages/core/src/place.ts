@@ -12,6 +12,7 @@ import { PlaceError, type CandidateInfo, type LabelProblem, type LabelResult, ty
 import { type Env, envNow, envProgress } from "./env.js";
 import type { Rect } from "./geom/index.js";
 import { bundledFonts } from "./fonts.js";
+import { sliderBoxes } from "./generate.js";
 import { FontError, Measurer, baseVariants, userFonts } from "./labels.js";
 import { maxf, minf, toIndex } from "./math.js";
 import { BuildError, type Model, Strategy, build } from "./model/index.js";
@@ -114,7 +115,7 @@ export function solveValidated(
     ]);
   }
   const obs = prepare(m, minFont);
-  obs.setPointsRule(m, variants);
+  obs.setPointsRule(m, variants, (it, v) => sliderBoxes(it, v, m.placement.sliderPerGap));
   obs.setLowerRule(m, variants);
   const t1 = envNow(env);
   const s = new Solve(m, obs, env, pri, measurer, variants);
