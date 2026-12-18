@@ -1,5 +1,5 @@
-"""The public benchmark (bench/compare): its problems are the task every tool supports, its measures come from the
-evaluator, a run becomes the Benchmark page's fragments."""
+"""The public comparison (bench/compare): its problems are the task every tool supports, its measures come from the
+evaluator, a run becomes the Comparison page's fragments."""
 from __future__ import annotations
 
 import math

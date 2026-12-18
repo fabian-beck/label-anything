@@ -32,7 +32,7 @@ git tag -a vX.Y.Z -m "Label Anything X.Y.Z" && git push origin vX.Y.Z
 
 The CI run of the tag runs the full regression suite, the release gates and the benchmark
 against other labeling tools (`bench/compare`); when it succeeds, the Pages workflow
-publishes the documentation of the tag, with these runs on its Test suite and Benchmark
+publishes the documentation of the tag, with these runs on its Test suite and Comparison
 pages, and the playground.
 
 ## Publishing

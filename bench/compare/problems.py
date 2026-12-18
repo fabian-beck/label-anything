@@ -1,4 +1,4 @@
-"""The problems of the public benchmark (``python -m bench.compare build``).
+"""The problems of the public comparison (``python -m bench.compare build``).
 
 Every problem is the one task all compared tools support: **points with a round mark, one fixed text box per
 point, labels that keep off each other and off the marks**. A problem holds nothing but data:

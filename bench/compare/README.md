@@ -1,8 +1,8 @@
-# The benchmark: Label Anything and other labeling tools
+# The comparison: Label Anything and other labeling tools
 
 `bench/compare` compares Label Anything with six widely used labeling tools on the problem
-all of them solve. It is the benchmark the documentation's
-[Benchmark page](../../docs/project/benchmark.md) shows. Everything else in `bench/` is the
+all of them solve. It is what the documentation's
+[Comparison page](../../docs/project/comparison.md) shows. Everything else in `bench/` is the
 regression suite that checks Label Anything itself ([`bench/README.md`](../README.md)); the
 two share the evaluator, the renderer and the tool adapters, and nothing else.
 
@@ -42,7 +42,7 @@ size by importance, no tier and no tuning per problem.
 
 Left out because only some tools support them: labels for lines and areas, labels inside
 marks, wrapped or shortened text, raster and SVG backgrounds as obstacles, margin labels,
-sequences. Left out because they are experiments, not a benchmark: problems at growing
+sequences. Left out because they are experiments, not a comparison: problems at growing
 sizes and animations. The regression suite covers all of these for Label Anything alone.
 
 | Group | Problem | Labels | Also in the picture | Data |
@@ -108,7 +108,7 @@ They measure what a result is worth to a reader, not how a method got there: whe
 stand and whether they have leaders is not reported. None of them uses a threshold from
 Label Anything's defaults; the regression suite's
 measures that do (labels too close, unclear labels, the engine's own spacing rules) are
-not part of the benchmark. A method's aggregate covers only the problems that every method
+not part of the comparison. A method's aggregate covers only the problems that every method
 solved. In the page's tables, a value's colour is its place between the worst and the best
 value of its column (min–max normalization; the time on a log scale).
 
@@ -131,11 +131,11 @@ takes longer than `--slow` seconds, it is the only one and the page says so.
 ```
 bench/out/compare/<group>/<problem>.json, .truth.json, .bg.svg, .bg.png, scenario.json
 bench-report/compare/results.json     the run: methods, problems, measures and times per result
-bench-report/compare/page.json        the Benchmark page's fragments (bench/compare/page.py)
+bench-report/compare/page.json        the Comparison page's fragments (bench/compare/page.py)
 bench-report/compare/results/<method>/<group>/<problem>.json     the placements
 bench-report/compare/metrics/<method>/<group>/<problem>.json     every metric of the evaluator
 bench-report/compare/img/<method>/<group>__<problem>.svg         the drawing
 ```
 
 The documentation site built with a run directory (`bench-report/`, or `LA_BENCH_REPORT`)
-shows `compare/page.json` on its Benchmark page.
+shows `compare/page.json` on its Comparison page.

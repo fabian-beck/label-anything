@@ -124,7 +124,7 @@ CI runs):
   result formats, avoidance, candidates and the degradation ladder, presets, the solver;
 * [Reference](https://fabian-beck.github.io/label-anything/reference/) — specification,
   defaults, presets, expressions, JSON Schemas, the API of each language;
-* [Benchmark](https://fabian-beck.github.io/label-anything/project/benchmark/),
+* [Comparison with other tools](https://fabian-beck.github.io/label-anything/project/comparison/),
   [test suite](https://fabian-beck.github.io/label-anything/project/test-suite/) and
   [architecture decisions](https://fabian-beck.github.io/label-anything/project/decisions/).
 
@@ -133,14 +133,14 @@ CI runs):
 Every option has a default: the table is [`spec/defaults.md`](spec/defaults.md), and the
 presets (`auto`, `scatter`, `map`, `graph`, `illustration`, `none`) are in `spec/presets/`.
 
-## Benchmark
+## Comparison with other tools
 
 `bench/compare` compares Label Anything with six widely used labeling tools — ggrepel,
 adjustText, textalloc, vega-label and the label layouts of ECharts and d3fc — on eight
 problems from open data (scatterplots, a bubble chart, airport maps, a network): the
 problem all of them solve, every tool at its defaults, scored by one evaluator and drawn
 by one renderer. The documentation's
-[Benchmark page](https://fabian-beck.github.io/label-anything/project/benchmark/) shows the
+[Comparison page](https://fabian-beck.github.io/label-anything/project/comparison/) shows the
 run of each release: every problem as every tool labels it, with its numbers, and where
 another tool does better. `python -m bench.compare run --engine PATH` runs it
 (`bench/compare/README.md`).

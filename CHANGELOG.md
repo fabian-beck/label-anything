@@ -5,7 +5,7 @@ placements, the options and the APIs of the packages. One version covers every p
 (`node tools/version.mjs`). The reasons behind a change are in the decision records
 (`docs/adr/`), and the measured effect is on each release's
 [Test suite page](https://fabian-beck.github.io/label-anything/project/test-suite/); the
-[Benchmark page](https://fabian-beck.github.io/label-anything/project/benchmark/) compares
+[Comparison page](https://fabian-beck.github.io/label-anything/project/comparison/) compares
 the release with other labeling tools.
 
 While the version is 0.x, a minor version (0.2.0) may change formats, APIs and placements

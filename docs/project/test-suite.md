@@ -9,7 +9,7 @@ hide:
 The regression suite ([`bench/`](gh:bench/README.md)) checks Label Anything itself before
 every release, on problems built from open data: maps, charts, photographs and networks,
 with labels for points, lines and areas. It is not a comparison with other tools; that is
-the [benchmark](benchmark.md), on the smaller problem every tool solves.
+the [comparison](comparison.md), on the smaller problem every tool solves.
 
 <!-- la:suite run -->
 

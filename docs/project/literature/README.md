@@ -4,7 +4,7 @@ What the research literature on label placement suggests for Label Anything: whe
 engine stands against known methods, which of its algorithmic parts could still improve,
 and where its building blocks come from. These are notes for the people who work on the
 engine, not decisions and not part of the documentation site: an idea below becomes a
-change only with a measurement on the [benchmark](../benchmark.md) and an ADR.
+change only with a measurement on the [benchmark](../comparison.md) and an ADR.
 
 The notes were compiled on 2026-10-18 with an AI coding assistant (Claude Code): five
 literature searches, one per topic, and a reading of the code. The working notes of the

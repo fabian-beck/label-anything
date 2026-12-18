@@ -65,7 +65,7 @@ class Report:
 
 
 REPORTS = {
-    "bench": Report("benchmark run", "project/benchmark.md", "compare", "assets/benchmark",
+    "bench": Report("run of the comparison", "project/comparison.md", "compare", "assets/benchmark",
                     "python -m bench.compare page", ("summary", "problems", "measures")),
     "suite": Report("run of the regression suite", "project/test-suite.md", "", "assets/suite",
                     "python -m bench.report", ("gallery",)),

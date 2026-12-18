@@ -1,4 +1,4 @@
-"""The public benchmark on the documentation's Benchmark page (``docs/project/benchmark.md``).
+"""The public comparison on the documentation's Comparison page (``docs/project/comparison.md``).
 
 A run (``results.json`` of ``bench/compare/run.py``) becomes ``page.json`` in its directory: HTML fragments for
 the slots the page names (``<!-- la:bench SLOT -->``), their style sheet and script (those of ``bench/page_assets``)
@@ -35,30 +35,44 @@ SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser"
 
 NAMES = {"rust": "Label Anything", "ggrepel": "ggrepel", "adjusttext": "adjustText", "textalloc": "textalloc",
          "vega-label": "vega-label", "echarts": "ECharts", "d3fc": "d3fc"}
-ABOUT = {  # method: (platform, what it does, how it ran)
-    "rust": ("Rust (also TypeScript, WebAssembly)",
-             "candidate positions with costs; greedy placement in priority order, then local search; labels it "
-             "cannot place without a conflict are omitted",
-             "the engine's defaults; the problems only fix the label box (no wrapping, no label inside its mark)"),
-    "ggrepel": ("R, ggplot2", "force-based repulsion of labels from each other and from all data points",
+ABOUT = {  # method: (where to find it, what it is, how it was configured)
+    "rust": (None,
+             "The library of this documentation: a label placement engine in Rust (also TypeScript and "
+             "WebAssembly). It rates candidate positions by cost, places labels in priority order and improves the "
+             "result by local search; a label without a conflict-free position is omitted.",
+             "The engine's defaults, no preset. The problems only fix the label box: no wrapping, no label inside "
+             "its mark."),
+    "ggrepel": ("https://ggrepel.slowkow.com/",
+                "R package for ggplot2, widely used to label points in R charts. Labels repel each other and the "
+                "data points by simulated forces; a line connects a moved label with its point.",
                 "<code>geom_text_repel</code> at its defaults (<code>max.overlaps = 10</code>, 10,000 iterations), "
-                "seed 1, the padding around a point set to the problem's distance between mark and label; the 0.5 s "
-                "time limit is lifted, so the iterations end the solve, not the machine"),
-    "adjusttext": ("Python, matplotlib", "iterative repulsion; never omits a label",
+                "seed 1, the padding around a point set to the problem's distance between mark and label. The 0.5 s "
+                "time limit is lifted, so the iterations end the solve, not the machine."),
+    "adjusttext": ("https://github.com/Phlya/adjustText",
+                   "Python library for matplotlib, inspired by ggrepel. It moves labels step by step away from each "
+                   "other and from the points and never omits a label.",
                    "<code>adjust_text</code> at its defaults, with connector lines drawn; at most 100 iterations "
-                   "in place of the 1 s time limit, for the same reason"),
-    "textalloc": ("Python, matplotlib", "candidate positions around each point, the first free one taken",
+                   "in place of the 1 s time limit, for the same reason."),
+    "textalloc": ("https://github.com/ckjellson/textalloc",
+                  "Python library for matplotlib. It tries candidate positions around each point and takes the "
+                  "first free one, with a line to the point.",
                   "<code>allocate</code> at its defaults, except: <code>draw_all=False</code> (a label without a "
                   "free position is omitted instead of drawn over others), <code>avoid_label_lines_overlap</code> and "
                   "<code>avoid_crossing_label_lines</code> on (its lines keep off labels and each other), "
-                  "<code>min_distance=0</code>"),
-    "vega-label": ("JavaScript, Vega", "eight positions per point tested on an occupancy bitmap",
-                   "the <code>label</code> transform at its defaults (eight anchors, <code>avoidBaseMark</code>), "
-                   "the obstacles as <code>avoidMarks</code>, sorted by priority"),
-    "echarts": ("JavaScript, Apache ECharts", "one position for every label; overlapping labels hidden",
-                "scatter series, labels at the top, with <code>labelLayout: {hideOverlap: true}</code>"),
-    "d3fc": ("JavaScript, d3fc", "greedy choice among eight positions, then overlap removal",
-             "<code>layoutRemoveOverlaps(layoutGreedy())</code>, the strategy of its documentation"),
+                  "<code>min_distance=0</code>."),
+    "vega-label": ("https://vega.github.io/vega/docs/transforms/label/",
+                   "The label transform of Vega, the JavaScript visualization grammar. It tests eight positions per "
+                   "point on an occupancy bitmap and omits a label without room.",
+                   "The <code>label</code> transform at its defaults (eight anchors, <code>avoidBaseMark</code>), "
+                   "the obstacles as <code>avoidMarks</code>, sorted by priority."),
+    "echarts": ("https://echarts.apache.org/",
+                "Apache ECharts, a JavaScript charting library. Its label layout draws every label at one position "
+                "and can hide those that overlap.",
+                "A scatter series with labels at the top and <code>labelLayout: {hideOverlap: true}</code>."),
+    "d3fc": ("https://github.com/d3fc/d3fc/tree/master/packages/d3fc-label-layout",
+             "d3fc-label-layout, a label layout component for D3 (JavaScript). It chooses greedily among eight "
+             "positions per point, then removes labels that still overlap.",
+             "<code>layoutRemoveOverlaps(layoutGreedy())</code>, the strategy of its documentation."),
 }
 LABEL_ONLY = ("echarts", "d3fc")
 """Tools that compare labels only with each other: marks and obstacles are not part of their model."""
@@ -491,16 +505,18 @@ def measures_html(run: Run) -> str:
 
 
 def methods_html(run: Run) -> str:
+    """The methods of the run: each with a link to the library, what it is, how it was configured, its version."""
     vers = run.report.get("versions") or {}
     rows = []
     for m in run.methods:
-        plat, what, how = ABOUT.get(m, ("", "", ""))
+        url, what, how = ABOUT.get(m, (None, "", ""))
         ver = f"commit {run.report['commit']}" if m == "rust" and run.report.get("commit") else vers.get(m) or "–"
-        rows.append(f"<tr{' class=la' if m == 'rust' else ''}><td class='l solver'>{esc(name(m))}</td>"
-                    f"<td class='l'>{esc(plat)}</td><td class='l wrap'>{esc(what)}</td>"
-                    f"<td class='l wrap'>{how}</td><td class='l'>{esc(ver)}</td></tr>")
-    return ("<div class='scroll'><table class='metrics'><tr><th class='l'>method</th><th class='l'>platform</th>"
-            "<th class='l'>approach</th><th class='l'>how it ran</th><th class='l'>version</th></tr>"
+        link = f"<a href='{esc(url)}'>{esc(name(m))}</a>" if url else esc(name(m))
+        rows.append(f"<tr{' class=la' if m == 'rust' else ''}><td class='l solver'>{link}</td>"
+                    f"<td class='l wrap'>{esc(what)}</td><td class='l wrap'>{how}</td>"
+                    f"<td class='l wrap ver'>{esc(ver)}</td></tr>")
+    return ("<div class='scroll'><table class='metrics'><tr><th class='l'>tool</th><th class='l'>what it is</th>"
+            "<th class='l'>how it was configured</th><th class='l'>version</th></tr>"
             + "".join(rows) + "</table></div>")
 
 

@@ -1,4 +1,4 @@
-"""The run of the public benchmark: every method on every problem, measured the same way.
+"""The run of the public comparison: every method on every problem, measured the same way.
 
     python -m bench.compare run --engine rust/target/release/label-anything [--runs 5] [--out bench-report/compare]
 
@@ -17,11 +17,11 @@ problem or translating it: the median of ``--runs`` solves after one warm-up sol
 thread. A method whose first solve takes longer than ``--slow`` seconds is measured by that one solve (warming up
 changes nothing at that scale). Tools that run as a script (Node, R) repeat the solve inside the script.
 
-**The same judge.** ``bench/eval`` scores every result with exact geometry (``measures`` picks what the benchmark
+**The same judge.** ``bench/eval`` scores every result with exact geometry (``measures`` picks what the comparison
 reports); ``bench/render.py`` draws it with what it counts marked.
 
 Output: ``results.json`` (every measure), ``results/``, ``metrics/``, ``img/`` (one vector drawing per result) and
-``page.json``, what the documentation's Benchmark page shows (``bench/compare/page.py``).
+``page.json``, what the documentation's Comparison page shows (``bench/compare/page.py``).
 """
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def obstacles(problem: dict) -> dict[str, int]:
 # measures
 # ---------------------------------------------------------------------------
 def measures(m: dict) -> dict:
-    """The benchmark's measures of one evaluated result (``bench/eval``, with ``obstacle_cover``): what the result is
+    """The comparison's measures of one evaluated result (``bench/eval``, with ``obstacle_cover``): what the result is
     worth to a reader, not how a method got there (where it puts labels, whether it draws leaders), and all
     defined without reference to any tool's settings.
 
@@ -120,7 +120,7 @@ def measures(m: dict) -> dict:
 
 
 def shown(marks: dict | None) -> dict | None:
-    """The evaluator's marks that the benchmark's images draw: what its measures count (conflicts, ambiguous
+    """The evaluator's marks that the comparison's images draw: what its measures count (conflicts, ambiguous
     labels, covered points), not what only the regression suite measures by thresholds of Label Anything
     (labels a little nearer to their own point, labels or leaders close to each other)."""
     if marks is None:
@@ -297,5 +297,5 @@ def main(argv=None) -> int:
 
     page = write_page(out, report)
     shutil.rmtree(out / "tmp", ignore_errors=True)
-    print(f"wrote {out / 'results.json'} and {page} (the documentation's Benchmark page: mkdocs serve)")
+    print(f"wrote {out / 'results.json'} and {page} (the documentation's Comparison page: mkdocs serve)")
     return 1 if any("error" in r for r in report["results"]) else 0
