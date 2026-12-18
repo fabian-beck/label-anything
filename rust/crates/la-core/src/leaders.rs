@@ -169,6 +169,27 @@ pub fn distant_dirs(model: &Model) -> Vec<(f64, P)> {
         .collect()
 }
 
+/// The directions of pass `pass` (1, 2, …) of the refined search (spec §6.4,
+/// `placement.distant_refine`): halfway between `distant_directions · 2^(pass − 1)` evenly
+/// spaced ones, so that no pass repeats a direction of the first search or of another
+/// pass. None for the leader styles whose directions are given (`angles`, `elbow`,
+/// `orthogonal`).
+pub fn refined_dirs(model: &Model, pass: usize) -> Vec<(f64, P)> {
+    if !matches!(
+        model.leaders.style,
+        LeaderStyle::Straight | LeaderStyle::Curved
+    ) {
+        return Vec::new();
+    }
+    let n = model.placement.distant_directions.max(4) << (pass - 1);
+    (0..n)
+        .map(|k| {
+            let t = 360.0 * (k as f64 + 0.5) / n as f64;
+            (t, dir_of(t))
+        })
+        .collect()
+}
+
 fn directions(model: &Model) -> Vec<f64> {
     match model.leaders.style {
         LeaderStyle::Angles | LeaderStyle::Elbow => {

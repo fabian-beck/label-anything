@@ -553,6 +553,13 @@ function placeItem(s: Solve, g: Greedy, i: number): boolean {
     } else {
       ids = s.ladderCandidates(i, si);
       choice = bestFree(s, ids);
+      // no place in the directions of the first search: those between them
+      while (step.kind === "distant" && choice === null) {
+        const more = s.refineDistant(i, si + 1);
+        if (more === null) break;
+        choice = bestFree(s, more);
+        ids = ids.concat(more);
+      }
     }
     if (s.trace !== null) s.trace.ladder(i, stepName(step), ids, choice);
     if (choice !== null) {

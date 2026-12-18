@@ -64,6 +64,7 @@ describe("hostile inputs", { timeout: 20_000 }, () => {
     for (const [section, key, value] of [
       ["placement", "slider_per_quadrant", 1e9],
       ["placement", "distant_directions", 1e9],
+      ["placement", "distant_refine", 1e9],
       ["placement", "distant_rings", 1e9],
       ["degrade_options", "wrap_max_lines", 1e15],
     ] as const) {

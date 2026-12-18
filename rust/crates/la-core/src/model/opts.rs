@@ -466,6 +466,9 @@ pub struct PlacementOpts {
     pub k_distant: usize,
     pub distant_rings: usize,
     pub distant_directions: usize,
+    /// `placement.distant_refine`: passes of finer directions for an item that the
+    /// ladder's `distant` step leaves without a place (spec §6.4).
+    pub distant_refine: usize,
     pub free_space_seeds: SeedMode,
     pub internal_circle_ratio: f64,
     pub prune_factor: f64,
@@ -498,6 +501,7 @@ impl PlacementOpts {
                 .as_u64()
                 .unwrap_or(16)
                 .max(4) as usize,
+            distant_refine: o.get("placement.distant_refine").as_u64().unwrap_or(0) as usize,
             free_space_seeds: match o.get("placement.free_space_seeds") {
                 Value::Bool(true) => SeedMode::On,
                 Value::Bool(false) => SeedMode::Off,

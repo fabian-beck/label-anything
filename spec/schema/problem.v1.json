@@ -1382,6 +1382,12 @@
           "minimum": 4,
           "maximum": 3600
         },
+        "distant_refine": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Passes of a finer search for an item that the ladder's distant step leaves without a place: each tries the leader directions between those tried so far (straight and curved leaders; spec §6.4). 0: none."
+        },
         "free_space_seeds": {
           "enum": [
             "auto",

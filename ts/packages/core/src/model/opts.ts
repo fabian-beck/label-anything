@@ -449,6 +449,11 @@ export class PlacementOpts {
     public kDistant: number,
     public distantRings: number,
     public distantDirections: number,
+    /**
+     * `placement.distant_refine`: passes of finer directions for an item that the ladder's
+     * `distant` step leaves without a place (spec §6.4).
+     */
+    public distantRefine: number,
     public freeSpaceSeeds: SeedMode,
     public internalCircleRatio: number,
     public pruneFactor: number,
@@ -477,6 +482,7 @@ export class PlacementOpts {
       asU64(o.get("placement.k_distant")) ?? 24,
       rings > 1 ? rings : 1,
       dirs > 4 ? dirs : 4,
+      asU64(o.get("placement.distant_refine")) ?? 0,
       seeds === true ? SeedMode.On : seeds === false ? SeedMode.Off : SeedMode.Auto,
       o.f64("placement.internal_circle_ratio"),
       maxf(prune, 1),

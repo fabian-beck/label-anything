@@ -958,6 +958,16 @@ used (`u·v ≥ cos 22.5° · |u|·|v|` less 10⁻⁹, so that a direction betwe
 belongs to both), e.g. `["right"]` keeps end labels of a line chart off the lines to the
 left.
 
+**Refined directions** (`placement.distant_refine` = n > 0; `straight` and `curved` leaders
+only). When the ladder's `distant` step leaves an item without a live candidate (§10.1),
+the item gets further distant candidates, in up to n passes: pass p = 1 … n takes the
+`m = distant_directions · 2^(p−1)` directions at the angles `360° · (k + ½) / m`,
+k = 0 … m − 1 — those halfway between `m` evenly spaced ones, so that no pass repeats a
+direction — on the same rings, for every variant the item has by then, without free-space
+seeds. They are candidates of the `distant` step's level, generated like a ladder step's
+(§6.7: none is cut by `k_distant`). A pass runs only when the one before left the item
+without a live candidate, and each pass at most once per item (ADR placement/leader-search).
+
 ### 6.5 Area anchors
 
 The label of an area anchor lies inside the polygon, where it has room, and not beside a
@@ -1610,7 +1620,8 @@ dropped while they were generated because placed labels blocked them (§6.7) cou
 no kept candidate of an omitted item is statically feasible, its dropped candidates are
 generated again without the placed labels — the distant candidates and the models added
 by ladder steps of its level-0 variants, then all candidates of its ladder variants, in
-generation order — and evaluated until 5 statically feasible ones are found; with one,
+generation order, then those of the passes of the refined search that ran for it (§6.4),
+pass by pass — and evaluated until 5 statically feasible ones are found; with one,
 the reason is `omitted_by_priority` and those candidates stand for the best feasible
 ones. `stats.omission_order` lists omitted ids from the lowest
 total-order position upward.
@@ -1657,7 +1668,9 @@ best total so far (the lookahead is never negative, so it cannot win; ties by ca
 id). After a
 band's level-0 pass, every unplaced item of the band runs the degradation ladder in
 total order: for each step, candidates of that level are generated and the cheapest live
-one is taken. `evict_lower` removes placed labels of strictly lower key that conflict
+one is taken. After a `distant` step without a live candidate, the passes of the refined
+search (§6.4) run until one makes a live candidate, which is taken (the cheapest of that
+pass). `evict_lower` removes placed labels of strictly lower key that conflict
 with the item's best candidate (fewest evictions, then cost) and re-queues them.
 `omit` gives up. Required items are a band of their own above everything and therefore
 run first.

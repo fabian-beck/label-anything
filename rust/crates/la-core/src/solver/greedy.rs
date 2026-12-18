@@ -517,6 +517,18 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
                     None
                 }
             }
+            Step::Distant => {
+                let ids = s.ladder_candidates(i, si);
+                let mut c = best_free(s, &ids);
+                // no place in the directions of the first search: those between them
+                while c.is_none() {
+                    let Some(ids) = s.refine_distant(i, (si + 1) as u8) else {
+                        break;
+                    };
+                    c = best_free(s, &ids);
+                }
+                c
+            }
             _ => {
                 let ids = s.ladder_candidates(i, si);
                 best_free(s, &ids)

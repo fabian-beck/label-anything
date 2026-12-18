@@ -435,6 +435,48 @@ CASES["area-internal"] = case(
                 "label": {"type": "text", "text": "Lake"}}]},
     {"placed": 1, "model": {"lake": "internal"}})
 
+# Alpha's label goes on a leader, tried in 4 directions on one ring: right, above, left and
+# below its point, 18 px from the mark. A hard obstacle lies in each of these four boxes. The
+# box of the first pass of the refined search, up and to the right (45°), spans x 165.2–201.1
+# and y 69.2–84.8.
+REFINE_WALLS = [[180, 99.5, 15, 1], [105, 99.5, 15, 1], [149.5, 70, 1, 8], [149.5, 122, 1, 8]]
+
+
+def refine(passes, walls):
+    return {"canvas": {"width": 300, "height": 200}, "degrade": ["distant", "omit"],
+            "placement": {"models": ["distant"], "distant_directions": 4, "distant_rings": 1,
+                          "distant_refine": passes},
+            "obstacles": {"vector": [{"class": "wall", "rects": walls}]},
+            "avoid": {"label": {"wall": "hard"}},
+            "items": [pt("a", 150, 100, "Alpha")]}
+
+
+CASES["distant-refine-off"] = case(
+    "without the refined search, an item whose leader directions are all blocked gets no label",
+    refine(0, REFINE_WALLS),
+    {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}})
+CASES["distant-refine"] = case(
+    "the refined search tries the directions between those of the distant step",
+    refine(1, REFINE_WALLS),
+    {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 165.203, "y": 69.197, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The first pass takes the 4 directions halfway between the 4 of the distant step (spec "
+    "§6.4): the label stands up and to the right of its point, the first of them that is free.")
+# A further obstacle in each of the four boxes of the first pass, clear of the boxes of the
+# second: at 22.5° the box spans x 169.9–205.8 and y 76.2–91.8.
+REFINE_WALLS_2 = [*REFINE_WALLS, [196, 71, 3, 3], [101, 71, 3, 3], [196, 126, 3, 3], [101, 126, 3, 3]]
+CASES["distant-refine-one-pass"] = case(
+    "a pass of the refined search that finds no place is the last one unless another is asked for",
+    refine(1, REFINE_WALLS_2),
+    {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}})
+CASES["distant-refine-second-pass"] = case(
+    "the second pass of the refined search halves the directions again",
+    refine(2, REFINE_WALLS_2),
+    {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 169.863, "y": 76.172, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The second pass takes the 8 directions halfway between 8 evenly spaced ones (22.5°, "
+    "67.5°, …; spec §6.4), none of them a direction of the distant step or of the first pass.")
+
 # --- area labels (spec §6.5) --------------------------------------------------------------
 def _slab(cx, cy, w, h, deg):
     """A w × h rectangle around (cx, cy), turned by deg (clockwise on screen)."""

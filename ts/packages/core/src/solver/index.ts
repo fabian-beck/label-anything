@@ -12,7 +12,7 @@ import { type Env, envCancelled, envNow } from "../env.js";
 import { adjacent, area, areaRank, internal, internalRank, line, warm, warmNudges } from "../generate.js";
 import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
-import { Stubs, distant, distantDirs } from "../leaders.js";
+import { Stubs, distant, distantDirs, refinedDirs } from "../leaders.js";
 import { cosDeg } from "../detmath.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
@@ -109,6 +109,14 @@ export class Solve {
   warmNudge: ([number, number][] | null)[];
   /** Directions of distant candidates (see `distantDirs`). */
   distantDirs: [number, P][];
+  /**
+   * Directions of each pass of the refined search for distant candidates (see
+   * `refinedDirs`): `placement.distant_refine` passes, none for the leader styles without
+   * them.
+   */
+  refinedDirs: [number, P][][];
+  /** Passes of the refined search run per item (see {@link refineDistant}). */
+  refined: number[];
   /** Stubs (spec §6.9), when `placement.stubs` is `auto`. */
   readonly stubs: Stubs | null;
   /**
@@ -174,6 +182,12 @@ export class Solve {
     this.staticDropped = new Array<number>(n).fill(0);
     this.prunedLevel0 = new Array<boolean>(n).fill(false);
     this.distantDirs = distantDirs(model);
+    this.refinedDirs = [];
+    for (let pass = 1; pass <= model.placement.distantRefine; pass++) {
+      const dirs = refinedDirs(model, pass);
+      if (dirs.length > 0) this.refinedDirs.push(dirs);
+    }
+    this.refined = new Array<number>(n).fill(0);
     this.stubs = Stubs.of(model, obs);
     this.blockedFeasible = [];
     for (let i = 0; i < n; i++) this.blockedFeasible.push([]);
@@ -203,14 +217,15 @@ export class Solve {
   /** Generate and evaluate candidates for `variants[vis]` of item `i` with `models`. */
   generate(i: number, vis: readonly number[], models: Models, level: number): number[] {
     if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return [];
-    return this.generateMode(i, vis, models, level, false);
+    return this.generateMode(i, vis, models, level, false, 0);
   }
 
   /**
    * Up to `k` statically feasible candidates of item `i` among those that the
    * placed-label filter of {@link generateMode} may have dropped, generated again without that filter, in
    * generation order: the distant candidates and the models added by ladder steps of the
-   * item's level-0 variants, and every candidate of its ladder variants. For the
+   * item's level-0 variants, and every candidate of its ladder variants, then those of the
+   * passes of the refined search that ran for it. For the
    * explanation of an omitted item (spec §9.3) whose kept candidates all violate a static
    * hard constraint: it was blocked by placed labels when one of these exists.
    */
@@ -232,28 +247,32 @@ export class Solve {
     const sliderPerGap = model.placement.sliderPerGap;
     const circleRatio = model.placement.internalCircleRatio;
     const out: Cand[] = [];
-    for (let vi = 0; vi < variants.length; vi++) {
-      const v = variants[vi]!;
-      const m0 = v.level === 0 ? level0 : models;
-      if (m0 === 0) continue;
-      const m = lineModels(item, m0);
-      const fresh: Cand[] = [];
-      if (item.extended()) {
-        this.areaCandidates(item, vi, v, m, fresh, adjKeep);
-      } else {
-        adjacent(item, vi, v, sliderPerGap, m, this.stubs, fresh, adjKeep);
-        const rank = internalRank(item, v, m, circleRatio);
-        if (rank !== null) internal(item, vi, v, rank, fresh);
-      }
-      if (Models.has(m, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
-      if (Models.has(m, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, [vi], keep, fresh);
-      for (const c of fresh) {
-        c.level = v.level;
-        c.setVariantShape(v);
-        this.evaluator.evalUsable(c, v);
-        if (c.feasible) {
-          out.push(c);
-          if (out.length === k) return out;
+    // then the passes of the refined search that ran for the item (spec §6.4)
+    for (let pass = 0; pass <= this.refined[i]!; pass++) {
+      for (let vi = 0; vi < variants.length; vi++) {
+        const v = variants[vi]!;
+        const m0 = pass > 0 ? Models.DISTANT : v.level === 0 ? level0 : models;
+        const dirs = pass > 0 ? this.refinedDirs[pass - 1]! : this.distantDirs;
+        if (m0 === 0) continue;
+        const m = lineModels(item, m0);
+        const fresh: Cand[] = [];
+        if (item.extended()) {
+          this.areaCandidates(item, vi, v, m, fresh, adjKeep);
+        } else {
+          adjacent(item, vi, v, sliderPerGap, m, this.stubs, fresh, adjKeep);
+          const rank = internalRank(item, v, m, circleRatio);
+          if (rank !== null) internal(item, vi, v, rank, fresh);
+        }
+        if (Models.has(m, Models.DISTANT)) distant(model, obs, item, vi, v, dirs, pass === 0, keep, fresh);
+        if (Models.has(m, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, [vi], keep, fresh);
+        for (const c of fresh) {
+          c.level = v.level;
+          c.setVariantShape(v);
+          this.evaluator.evalUsable(c, v);
+          if (c.feasible) {
+            out.push(c);
+            if (out.length === k) return out;
+          }
         }
       }
     }
@@ -375,9 +394,14 @@ export class Solve {
     else this.evaluator.evalUsable(c, v);
   }
 
-  /** `lazy`: skip static evaluation and pruning (ladder candidates; see `ensureEval`). */
-  generateMode(i: number, vis: readonly number[], models: Models, level: number, lazy: boolean): number[] {
+  /**
+   * `lazy`: skip static evaluation and pruning (ladder candidates; see `ensureEval`).
+   * `pass`: 0, or the pass of the refined search whose directions the distant candidates
+   * take, without free-space seeds (see {@link refineDistant}).
+   */
+  generateMode(i: number, vis: readonly number[], models: Models, level: number, lazy: boolean, pass: number): number[] {
     const model = this.model;
+    const dirs = pass === 0 ? this.distantDirs : this.refinedDirs[pass - 1]!;
     const obs = this.obs;
     const item = model.items[i]!;
     // While labels are placed (ladder steps, on-demand distant candidates), candidates
@@ -432,7 +456,7 @@ export class Solve {
         const rank = internalRank(item, v, gm, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
-      if (Models.has(gm, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
+      if (Models.has(gm, Models.DISTANT)) distant(model, obs, item, vi, v, dirs, pass === 0, keep, fresh);
     }
     if (Models.has(gm, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
     this.staticDropped[i] += dropped;
@@ -605,6 +629,19 @@ export class Solve {
   }
 
   /**
+   * The next pass of the refined search for item `i` (spec §6.4): distant candidates of
+   * ladder level `level` for all its variants, in the directions between those tried so
+   * far, generated like a ladder step's. `null` once `placement.distant_refine` passes
+   * have run for the item.
+   */
+  refineDistant(i: number, level: number): number[] | null {
+    const pass = this.refined[i]! + 1;
+    if (pass > this.refinedDirs.length) return null;
+    this.refined[i] = pass;
+    return this.generateMode(i, range(this.variants[i]!.length), Models.DISTANT, level, true, pass);
+  }
+
+  /**
    * Soft costs of candidate `c` of item `i` against the placed labels and leaders
    * (`State.dynamicCost`).
    */
@@ -675,17 +712,17 @@ export class Solve {
         }
         const vis: number[] = [];
         for (let k = start; k < vs.length; k++) vis.push(k);
-        return this.generateMode(i, vis, this.models[i]!, level, true);
+        return this.generateMode(i, vis, this.models[i]!, level, true, 0);
       }
       case "distant": {
         if (Models.has(this.models[i]!, Models.DISTANT)) return this.ensureDistant(i);
         this.models[i] = Models.with(this.models[i]!, Models.DISTANT);
-        return this.generateMode(i, range(this.variants[i]!.length), Models.DISTANT, level, true);
+        return this.generateMode(i, range(this.variants[i]!.length), Models.DISTANT, level, true, 0);
       }
       case "boundary": {
         if (Models.has(this.models[i]!, Models.BOUNDARY)) return [];
         this.models[i] = Models.with(this.models[i]!, Models.BOUNDARY);
-        return this.generateMode(i, range(this.variants[i]!.length), Models.BOUNDARY, level, true);
+        return this.generateMode(i, range(this.variants[i]!.length), Models.BOUNDARY, level, true, 0);
       }
       default:
         return [];

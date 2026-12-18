@@ -64,7 +64,11 @@ halfway along the line, or is omitted with `placement.line_fallback: none`
 `min_distance` (1.5 em) and `max_distance` (4 em; per [aggressiveness](#aggressiveness)),
 in `distant_directions` (16) directions
 (or the leader style's angles); the `k_distant` (24) cheapest are
-kept ([leaders](../tutorials/leaders.md)). On a [region map](regions.md), free-space seeds
+kept ([leaders](../tutorials/leaders.md)). With `distant_refine` (0 by default), an item
+that finds no free place among them tries the directions in between, in that many passes
+of ever finer directions: a few more labels in crowded pictures, for more solve time
+([ADR placement/leader-search](../adr/placement/leader-search.md)). On a
+[region map](regions.md), free-space seeds
 add the places farthest from every region, in open space (`free_space_seeds`: `"auto"`
 by default, `true` for every problem, `false` never).
 

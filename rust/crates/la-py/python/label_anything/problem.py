@@ -69,6 +69,7 @@ OPTION_PATHS: Dict[str, str] = {
     "k_distant": "placement.k_distant",
     "distant_rings": "placement.distant_rings",
     "distant_directions": "placement.distant_directions",
+    "distant_refine": "placement.distant_refine",
     "free_space_seeds": "placement.free_space_seeds",
     "internal": "placement.internal",
     "inner_padding": "placement.inner_padding",
