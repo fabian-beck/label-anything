@@ -113,9 +113,9 @@ label is removed before that, so that it costs no other label its place.
 * **Time**, below.
 
 A method's row in the summary is the mean of each share over the problems that every
-method solved, and the median of the time. Readable, Obstacles covered and Time are
-coloured by where a value lies between the worst and the best of its column, on a continuous scale (the time
-on a logarithmic one); the reasons are parts of the rest and have no scale of their own.
+method solved, and the median of the time. Every column is coloured by where a value lies
+between the worst and the best of that column, on a continuous scale (the time on a
+logarithmic one).
 
 ### Time
 

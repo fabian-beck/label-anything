@@ -219,12 +219,12 @@ def test_tables_show_the_readable_share_and_explain_the_rest():
     grow = [int(g) for g in re.findall(r"flex-grow:(\d+)", b)]
     assert grow == [800, 150, 50] and "o-m" not in b  # the parts fill the bar; a part of nothing is not drawn
     assert page.bar({**vals, "unlabeled": None}) == "" == page.bar(None)
-    # the reasons are parts of the rest, not measures of their own: no colour scale, no best value
+    # every column has its colour scale and its best value, the reasons too
     row = page.measures_table([("<td>A</td>", "", {**vals, "covered": 0.01, "time_ms": 5.0}, ""),
                                ("<td>B</td>", "", {"readable_rate": 0.5, "ambiguous": 0.5, "in_conflict": 0.0,
                                                    "unlabeled": 0.0, "covered": 0.03, "time_ms": 50.0}, ""),
                                ("<td>C</td>", "na", None, "cannot")])
-    assert row.count("class='cb best'") == 3 and row.count("class='rest'") == 6
+    assert row.count("class='cb best'") == 6 and "class='rest'" not in row
     assert "<td class='l' colspan='7'>cannot</td>" in row
 
 
@@ -247,6 +247,9 @@ def test_colours_are_min_max_normalized_per_column():
     assert "'cb best'" in a[2] and "class='cb' " in a[1] and "worst value" in a[0]
     # fewer is better
     assert [k(x) for x in page.scale([0.0, 0.25, 1.0], "in_conflict")] == [("cb", 100), ("cb", 50), ("cw", 100)]
+    # one unit for every time
+    assert [page.millis(v) for v in (0.42, 5.04, 343.2, 1812.0, 24500.0)] == [
+        "0.42 ms", "5.0 ms", "343 ms", "1,800 ms", "24,000 ms"]
     # the time on a log scale: 10 ms is halfway between 1 ms and 100 ms
     assert [k(x) for x in page.scale([1.0, 10.0, 100.0], "time_ms")] == [("cb", 100), ("cb", 0), ("cw", 100)]
     # nothing to tell apart: no colour

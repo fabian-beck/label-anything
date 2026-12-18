@@ -28,7 +28,7 @@ import statistics
 from pathlib import Path
 
 from ..common.jsonio import read_json, write_json
-from ..page import ASSETS, FILE, FORMAT, PAGE, TABLE, VIEWER_HTML, chips, count, crop_window, dur, marks_key, shot
+from ..page import ASSETS, FILE, FORMAT, PAGE, TABLE, VIEWER_HTML, chips, count, crop_window, marks_key, shot
 from ..report import esc, fmt
 
 SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser")
@@ -85,9 +85,8 @@ MARKS = (
 OUTCOMES = (("readable_rate", "u", "readable"), ("ambiguous", "m", "ambiguous"),
             ("in_conflict", "c", "in conflict"), ("unlabeled", "n", "not labeled"))
 REASONS = tuple(k for k, _c, _w in OUTCOMES[1:])
-HEAT = ("readable_rate", "covered", "time_ms")
-"""The columns with a colour scale: the share of readable labels and the two measures beside it. The reasons are
-parts of the rest, not measures of their own."""
+HEAT = ("readable_rate", *REASONS, "covered", "time_ms")
+"""The columns of a table of results with a colour scale: all of them, each on its own."""
 
 # key of ``measures``, heading, format, direction (+1: more is better), colours on a log scale, definition
 MEASURES = (
@@ -127,10 +126,22 @@ def value(r: dict | None, key: str):
     return r["time_ms"]["median"] if key == "time_ms" else r["measures"].get(key)
 
 
+def millis(v: float | None) -> str:
+    """A time in milliseconds, the one unit of the page, so that the methods' times compare at a glance: 0.42 ms,
+    8.5 ms, 85 ms, 1,800 ms (two significant digits from a second on)."""
+    if v is None:
+        return "–"
+    if v < 1:
+        return f"{v:.2f} ms"
+    if v < 10:
+        return f"{v:.1f} ms"
+    return f"{v:.0f} ms" if v < 1000 else f"{float(f'{v:.2g}'):,.0f} ms"
+
+
 def show(v, key: str) -> str:
     if v is None:
         return "–"
-    return dur(v) if key == "time_ms" else fmt(v, META[key][1])
+    return millis(v) if key == "time_ms" else fmt(v, META[key][1])
 
 
 def stated(v, key: str):
@@ -212,7 +223,7 @@ def bar(vals: dict | None) -> str:
 def measures_table(rows: list[tuple], summary: bool = False) -> str:
     """The table of a set of results: per row ``(heading cell, row class, shares by key or None, why not)``. The
     labels to be placed are 100%: the readable share, the bar of all of them, and the rest by reason; beside them
-    how much of the obstacles the labels cover, and the time. Only ``HEAT`` has a colour scale."""
+    how much of the obstacles the labels cover, and the time. Every column has its colour scale (``HEAT``)."""
     attrs = scale_attrs([v or {} for _h, _c, v, _w in rows], HEAT)
 
     def th(k: str, span: str = "", sub: str = "") -> str:
@@ -233,8 +244,7 @@ def measures_table(rows: list[tuple], summary: bool = False) -> str:
             continue
         body.append(f"{tr}{heading}<td{a.get('readable_rate', '')}>{esc(show(vals['readable_rate'], 'readable_rate'))}</td>"
                     f"<td class='l'>{bar(vals)}</td>"
-                    + "".join(f"<td class='rest'>{esc(show(vals[k], k))}</td>" for k in REASONS)
-                    + "".join(f"<td{a.get(k, '')}>{esc(show(vals[k], k))}</td>" for k in ("covered", "time_ms"))
+                    + "".join(f"<td{a.get(k, '')}>{esc(show(vals[k], k))}</td>" for k in (*REASONS, "covered", "time_ms"))
                     + "</tr>")
     return f"<div class='scroll'><table class='metrics split'>{head}{''.join(body)}</table></div>"
 
@@ -329,7 +339,7 @@ def findings(run: Run) -> list[str]:
                f"area of the obstacles (the unlabeled points and the edges); those of the other tools "
                f"{others('covered')} (least: {esc(name(who))}).")
     who, v = best("time_ms", -1)
-    out.append(f"<b>Time.</b> Label Anything solves a problem in {dur(me['time_ms'])} (median); the other tools take "
+    out.append(f"<b>Time.</b> Label Anything solves a problem in {millis(me['time_ms'])} (median); the other tools take "
                f"{_range([agg[m]['time_ms'] for m in run.others], 'time_ms')} (fastest: {esc(name(who))}).")
     return out
 
@@ -350,7 +360,7 @@ def summary_html(run: Run) -> str:
               "the bar say why the rest is not readable, and the four add up to 100% (but for rounding). "
               "<b>Obstacles covered</b> and <b>Time</b> are measured beside that. Hover over a heading for its definition.</p>"
             + measures_table(rows, summary=True) + outcome_key()
-            + scale_key("the columns Readable, Obstacles covered and Time"))
+            + scale_key("each column"))
 
 
 def _soft_note(r: dict) -> str:
@@ -376,7 +386,7 @@ def card(run: Run, p: dict, m: str, crop, canvas) -> str:
     said = {"readable_rate": f"{c['readable']} of {ms['total']} readable", "ambiguous": f"{c['ambiguous']} ambiguous",
             "in_conflict": f"{c['in_conflict']} in conflict", "unlabeled": f"{c['unlabeled']} not labeled"}
     facts = ("<ul class='chips'>" + "".join(f"<li>{swatch(k)}{esc(t)}</li>" for k, t in said.items())
-             + f"<li>{esc(dur(r['time_ms']['median']))}</li></ul>")
+             + f"<li>{esc(millis(r['time_ms']['median']))}</li></ul>")
     return f"<figure class='card{la}'>{head}{img}<div class='split'>{bar(ms)}</div>{facts}</figure>"
 
 
@@ -433,7 +443,7 @@ def problems_html(run: Run, out: Path) -> str:
          f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
          "<details class='more legend'><summary><b>Reading the images</b><span>label boxes, marks, leaders, omitted "
          "labels, and what the measures count</span></summary><div class='in'>" + marks_key(MARKS)
-         + outcome_key() + scale_key("the columns Readable, Obstacles covered and Time: the methods on the same problem")
+         + outcome_key() + scale_key("each column: the methods on the same problem")
          + "</div></details>"]
     for g, ps in groups.items():
         o.append(f"<h3 class='grp' id='bench-group-{esc(g.lower())}'>{esc(g)}</h3><div class='cases'>"
@@ -491,7 +501,7 @@ def measures_html(run: Run) -> str:
         tabs.append(f"<button type='button' class='tab' role='tab' aria-controls='{pid}' "
                     f"aria-selected='{'true' if k == 0 else 'false'}'>{esc(label)}</button>")
     return (f"<div class='tabs' role='tablist' aria-label='Measures'>{''.join(tabs)}</div>" + "".join(panes)
-            + scale_key("each row of Readable, Obstacles covered and Time: the methods on the same problem"))
+            + scale_key("each row: the methods on the same problem"))
 
 
 def methods_html(run: Run) -> str:
@@ -538,7 +548,7 @@ def limits_html(run: Run) -> str:
                    if "time_ms" in r and not r["time_ms"].get("warmup", True)})
     if slow:
         o.append("<li>Timed by a single solve without warm-up on the problems where a solve takes longer than "
-                 f"{run.report['slow_ms'] / 1000:g} s: " + ", ".join(esc(name(m)) for m in slow) + ".</li>")
+                 f"{millis(run.report['slow_ms'])}: " + ", ".join(esc(name(m)) for m in slow) + ".</li>")
     na = [r for r in run.report["results"] if "measures" not in r]
     for r in na:
         o.append(f"<li>{esc(name(r['method']))} has no result for {esc(r['problem'])}: "
