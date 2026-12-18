@@ -493,8 +493,9 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
                 let ids = s.ladder_candidates(i, si);
                 let mut c = best_free(s, &ids);
                 while c.is_none() {
+                    let stage = s.refined[i];
                     let ids = s.refine_distant(i, (si + 1) as u8);
-                    if ids.is_empty() && s.refined_out(i) {
+                    if s.refined[i] == stage {
                         break;
                     }
                     c = best_free(s, &ids);

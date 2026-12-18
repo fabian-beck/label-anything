@@ -519,11 +519,6 @@ impl<'a> Solve<'a> {
         self.generate(i, &vis, Models(Models::DISTANT), 0)
     }
 
-    pub fn refined_out(&self, i: usize) -> bool {
-        let modes = std::env::var("LA_REF").unwrap_or_default();
-        modes.is_empty() || self.refined[i] as usize >= modes.split(',').count()
-    }
-
     /// PROTOTYPE: more distant candidates of item `i` at ladder level `level`, in
     /// directions between those of the first batch (once per item).
     pub fn refine_distant(&mut self, i: usize, level: u8) -> Vec<u32> {
