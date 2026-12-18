@@ -489,44 +489,6 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
                     None
                 }
             }
-            Step::Distant => {
-                let ids = s.ladder_candidates(i, si);
-                let mut c = best_free(s, &ids);
-                while c.is_none() {
-                    let stage = s.refined[i];
-                    let ids = s.refine_distant(i, (si + 1) as u8);
-                    if s.refined[i] == stage {
-                        break;
-                    }
-                    c = best_free(s, &ids);
-                    if c.is_none() && std::env::var_os("LA_TRANSIENT").is_some() {
-                        // none is free now: the batch is not kept
-                        if let Some(&first) = ids.first() {
-                            debug_assert_eq!(ids.len(), s.cands.len() - first as usize);
-                            s.cands.truncate(first as usize);
-                            let keep = s.by_item[i].len() - ids.len();
-                            s.by_item[i].truncate(keep);
-                        }
-                    }
-                    if std::env::var_os("LA_REFLOG").is_some() {
-                        let first = s.by_item[i]
-                            .iter()
-                            .filter(|&&k| {
-                                s.cands[k as usize].kind == crate::candidates::Kind::Distant
-                                    && !ids.contains(&k)
-                            })
-                            .count();
-                        eprintln!(
-                            "R {} {} {} {}",
-                            s.refined[i],
-                            ids.len(),
-                            c.is_some() as u8,
-                            first
-                        );
-                    }
-                }
-                c
-            }
             _ => {
                 let ids = s.ladder_candidates(i, si);
                 best_free(s, &ids)

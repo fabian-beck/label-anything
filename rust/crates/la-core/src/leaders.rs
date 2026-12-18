@@ -186,8 +186,6 @@ fn directions(model: &Model) -> Vec<f64> {
     }
 }
 
-thread_local! { pub static RINGS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) }; }
-
 /// Distant candidates of one variant. Label boxes for which `keep(vi, box)` is false are
 /// skipped before their leaders are built.
 #[allow(clippy::too_many_arguments)]
@@ -205,9 +203,7 @@ pub fn distant(
     let hh = v.h * 0.5;
     let em = item.em();
     let len = &item.len;
-    let rings = RINGS
-        .with(|r| r.get())
-        .unwrap_or(model.placement.distant_rings.max(1));
+    let rings = model.placement.distant_rings.max(1);
     let style = model.leaders.style;
     let port = model.leaders.port;
     let it = item.index as u32;

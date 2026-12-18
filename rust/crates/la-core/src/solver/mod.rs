@@ -76,8 +76,6 @@ pub struct Solve<'a> {
     pub level_done: Vec<u8>,
     /// Level-0 distant candidates not generated yet (they are created on demand).
     pub distant_pending: Vec<bool>,
-    /// Items whose leader search was refined (see [`Solve::refine_distant`]).
-    pub refined: Vec<u8>,
     /// Candidates of each item dropped during generation because their box covers an item
     /// mark (reported as `items` among the blocking classes).
     pub static_dropped: Vec<u32>,
@@ -162,7 +160,6 @@ impl<'a> Solve<'a> {
             steps_tried: vec![Vec::new(); n],
             level_done: vec![0; n],
             distant_pending: vec![false; n],
-            refined: vec![0; n],
             warm_cand: vec![None; n],
             pinned: vec![false; n],
             warm_ladder: vec![None; n],
@@ -517,142 +514,6 @@ impl<'a> Solve<'a> {
             .filter(|&v| self.variants[i][v].level == 0)
             .collect();
         self.generate(i, &vis, Models(Models::DISTANT), 0)
-    }
-
-    /// PROTOTYPE: more distant candidates of item `i` at ladder level `level`, in
-    /// directions between those of the first batch (once per item).
-    pub fn refine_distant(&mut self, i: usize, level: u8) -> Vec<u32> {
-        use crate::model::opts::LeaderStyle;
-        let modes = std::env::var("LA_REF").unwrap_or_default();
-        let mode = modes
-            .split(',')
-            .nth(self.refined[i] as usize)
-            .unwrap_or("")
-            .to_string();
-        if mode.is_empty()
-            || !matches!(
-                self.model.leaders.style,
-                LeaderStyle::Straight | LeaderStyle::Curved
-            )
-            || self.model.is_group_member(i)
-            || self.model.is_beyond(i)
-        {
-            return vec![];
-        }
-        if let Ok(g) = std::env::var("LA_GATE") {
-            let mut it = g.split(',').map(|x| x.parse::<usize>().unwrap_or(0));
-            let (lo, hi) = (it.next().unwrap_or(0), it.next().unwrap_or(usize::MAX));
-            let first = self.by_item[i]
-                .iter()
-                .filter(|&&k| self.cands[k as usize].kind == Kind::Distant)
-                .count();
-            if self.refined[i] == 0 && (first < lo || first >= hi) {
-                return vec![];
-            }
-        }
-        self.refined[i] += 1;
-        let item = &self.model.items[i];
-        let mut dirs: Vec<(f64, crate::geom::P)> = Vec::new();
-        if mode.contains("gap") {
-            // the middle of the widest gaps between the neighbouring marks
-            let c = item.shape.reference();
-            let bb = item.shape.bbox();
-            let reach = item.len.max_distance + bb.w().max(bb.h()) * 0.5;
-            let mut ids = Vec::new();
-            self.obs
-                .item_index
-                .query(&Rect::from_center(c, reach, reach), &mut ids);
-            // (pseudo-angle, unit vector) of every neighbour
-            let mut ns: Vec<(f64, crate::geom::P)> = Vec::new();
-            for id in ids {
-                let j = id as usize;
-                if j == i
-                    || (self.model.group_rep(j).is_some()
-                        && self.model.group_rep(j) == self.model.group_rep(i))
-                {
-                    continue;
-                }
-                let v = self.model.items[j].shape.reference() - c;
-                let l = crate::math::len2d(v.x, v.y);
-                if l < 1e-9 || l > reach {
-                    continue;
-                }
-                let u = crate::geom::P::new(v.x / l, v.y / l);
-                let p = u.y / (u.x.abs() + u.y.abs());
-                let pa = if u.x >= 0.0 { p } else { 2.0 - p };
-                ns.push((pa, u));
-            }
-            crate::sort::sort_by(&mut ns, |a, b| crate::math::cmp_f64(a.0, b.0));
-            let n = ns.len();
-            let mut gaps: Vec<(f64, usize, crate::geom::P)> = Vec::new();
-            for k in 0..n {
-                let (a, b) = (ns[k].1, ns[(k + 1) % n].1);
-                let dot = a.x * b.x + a.y * b.y;
-                let cross = a.x * b.y - a.y * b.x;
-                // width key, monotone in the gap's angle from a to b (increasing pseudo-angle)
-                let (w, m) = if n == 1 {
-                    (4.0, crate::geom::P::new(-a.x, -a.y))
-                } else if cross > 0.0 || (cross == 0.0 && dot > 0.0) {
-                    (1.0 - dot, a + b)
-                } else {
-                    (3.0 + dot, crate::geom::P::new(-(a.x + b.x), -(a.y + b.y)))
-                };
-                let l = crate::math::len2d(m.x, m.y);
-                let m = if l < 1e-9 {
-                    crate::geom::P::new(-a.y, a.x)
-                } else {
-                    crate::geom::P::new(m.x / l, m.y / l)
-                };
-                gaps.push((w, k, m));
-            }
-            crate::sort::sort_by(&mut gaps, |a, b| {
-                crate::math::cmp_f64(b.0, a.0).then(a.1.cmp(&b.1))
-            });
-            let take: usize = std::env::var("LA_GAPS")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(8);
-            dirs.extend(gaps.iter().take(take).map(|g| (0.0, g.2)));
-        }
-        if mode.contains("half") {
-            let n = self.model.placement.distant_directions.max(4);
-            dirs.extend((0..n).map(|k| {
-                let t = 360.0 * (k as f64 + 0.5) / n as f64;
-                (t, crate::geom::dir_of(t))
-            }));
-        }
-        if mode.contains("quarter") {
-            let n = 2 * self.model.placement.distant_directions.max(4);
-            dirs.extend((0..n).map(|k| {
-                let t = 360.0 * (k as f64 + 0.5) / n as f64;
-                (t, crate::geom::dir_of(t))
-            }));
-        }
-        let envn = |k: &str, d: usize| -> usize {
-            std::env::var(k)
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(d)
-        };
-        if mode.contains("dense") {
-            let n = envn("LA_DN", 64);
-            dirs.extend((0..n).map(|k| {
-                let t = 360.0 * (k as f64 + 0.5) / n as f64;
-                (t, crate::geom::dir_of(t))
-            }));
-            crate::leaders::RINGS.with(|r| r.set(Some(envn("LA_DR", 8))));
-        }
-        if dirs.is_empty() {
-            return vec![];
-        }
-        let first = std::mem::replace(&mut self.distant_dirs, dirs);
-        let seeds = self.seeds[i].replace(Vec::new());
-        let vis: Vec<usize> = (0..self.variants[i].len()).collect();
-        let ids = self.generate_mode(i, &vis, Models(Models::DISTANT), level, true);
-        self.distant_dirs = first;
-        self.seeds[i] = seeds;
-        crate::leaders::RINGS.with(|r| r.set(None));
-        ids
     }
 
     /// Soft costs of candidate `c` of item `i` against the placed labels and leaders
