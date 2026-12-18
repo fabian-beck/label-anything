@@ -165,16 +165,12 @@ class Run:
         return [v for v in (value(self.by.get((method, p)), key) for p in self.common) if v is not None]
 
     def aggregate(self, method: str) -> dict:
-        """One method over the common problems: means of the rates, the sum of the conflicts, the median time,
-        and on how many problems it has the most usable labels (ties count for each)."""
+        """One method over the common problems: means of the rates, the sum of the conflicts, the median time."""
         row = {}
         for key, _l, _f, _d, _lg, _t in MEASURES:
             v = self.values(method, key)
             row[key] = (None if not v else sum(v) if key == "conflicts" else statistics.median(v) if key == "time_ms"
                         else sum(v) / len(v))
-        row["wins"] = sum(1 for p in self.common
-                          if value(self.by[(method, p)], "usable_rate") >= max(
-                              value(self.by[(m, p)], "usable_rate") for m in self.methods) - 1e-9)
         return row
 
 
@@ -251,20 +247,17 @@ def summary_html(run: Run) -> str:
     how = {"usable_rate": "mean", "conflicts": "sum", "misattributed": "mean", "cover": "mean", "time_ms": "median"}
     head = ("<tr><th class='l'>method</th>"
             + "".join(f"<th title='{esc(META[k][4])}'>{esc(META[k][0])}<br><small>{how[k]}</small></th>" for k in keys)
-            + "<th title='Problems on which the method has the most usable labels; ties count for each.'>Best"
-              "<br><small>problems</small></th></tr>")
+            + "</tr>")
     rows = []
     for m, a in zip(run.methods, attrs):
         cells = "".join(f"<td{a.get(k, '')}>{esc(show(agg[m][k], k))}</td>" for k in keys)
-        rows.append(f"<tr{' class=la' if m == 'rust' else ''}><td class='l solver'>{esc(name(m))}</td>{cells}"
-                    f"<td>{agg[m]['wins']}</td></tr>")
+        rows.append(f"<tr{' class=la' if m == 'rust' else ''}><td class='l solver'>{esc(name(m))}</td>{cells}</tr>")
     n, total = len(run.common), len(run.problems)
     over = (f"over the {n} problems" if n == total
             else f"over the {n} of {total} problems that every method solved")
     fd = findings(run)
     return (("<ul class='findings'>" + "".join(f"<li>{s}</li>" for s in fd) + "</ul>" if fd else "")
-            + f"<p class='cap'>Every method {over}. <i>Best</i>: the problems on which the method keeps the most "
-              "usable labels, ties included. Hover over a heading for its definition.</p>"
+            + f"<p class='cap'>Every method {over}. Hover over a heading for its definition.</p>"
             + f"<div class='scroll'><table class='metrics'>{head}{''.join(rows)}</table></div>"
             + scale_key("each column"))
 
@@ -364,14 +357,13 @@ def problems_html(run: Run, out: Path) -> str:
 
 
 def measures_html(run: Run) -> str:
-    """Per measure, problems against methods; the last row counts the problems on which a method has the best
-    value."""
+    """Per measure, problems against methods."""
     panes, tabs = [], []
-    for k, (key, label, _f, d, _lg, text) in enumerate(MEASURES):
+    for k, (key, label, _f, _d, _lg, text) in enumerate(MEASURES):
         head = ("<tr><th class='l'>problem</th>"
                 + "".join(f"<th{' class=la' if m == 'rust' else ''}>{esc(name(m))}</th>" for m in run.methods)
                 + "</tr>")
-        best, rows, group = dict.fromkeys(run.methods, 0), [], None
+        rows, group = [], None
         for p in run.problems:
             if p["group_title"] != group:
                 group = p["group_title"]
@@ -379,8 +371,7 @@ def measures_html(run: Run) -> str:
                             + "<td></td>" * len(run.methods) + "</tr>")
             rs = [run.by.get((m, p["name"])) for m in run.methods]
             cells = []
-            for m, r, at in zip(run.methods, rs, scale([value(r, key) for r in rs], key)):
-                best[m] += " best'" in at  # the class, not the word in the cell's title
+            for r, at in zip(rs, scale([value(r, key) for r in rs], key)):
                 if not r or "measures" not in r:
                     why = (r or {}).get("skipped") or (r or {}).get("error") or ""
                     cells.append(f"<td class='na' title='{esc(why)}'>"
@@ -389,11 +380,9 @@ def measures_html(run: Run) -> str:
                     cells.append(f"<td{at}>{esc(show(value(r, key), key))}</td>")
             rows.append(f"<tr><td class='l'><a href='#bench-{esc(p['name'])}'>{esc(p['title'])}</a></td>"
                         + "".join(cells) + "</tr>")
-        foot = ("<tr class='sum'><th class='l'>best value (problems)</th>"
-                + "".join(f"<td>{best[m]}</td>" for m in run.methods) + "</tr>") if d else ""
         pid = f"bench-m-{key}"
         panes.append(f"<div class='cfg' id='{pid}' role='tabpanel'><p class='cap'>{esc(text)}</p><div class='scroll'>"
-                     f"<table class='matrix'>{head}{''.join(rows)}{foot}</table></div></div>")
+                     f"<table class='matrix'>{head}{''.join(rows)}</table></div></div>")
         tabs.append(f"<button type='button' class='tab' role='tab' aria-controls='{pid}' "
                     f"aria-selected='{'true' if k == 0 else 'false'}'>{esc(label)}</button>")
     return (f"<div class='tabs' role='tablist' aria-label='Measures'>{''.join(tabs)}</div>" + "".join(panes)

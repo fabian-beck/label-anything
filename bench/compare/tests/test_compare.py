@@ -153,15 +153,14 @@ def test_summary_says_where_another_tool_is_ahead():
                           "greedy": {"a": 0.5, "b": 0.5}}))
     assert r.common == ["a", "b"] and r.others == ["ggrepel"]
     agg = r.aggregate("rust")
-    assert agg["usable_rate"] == pytest.approx(0.8) and agg["conflicts"] == 0 and agg["wins"] == 1
-    assert r.aggregate("ggrepel")["wins"] == 1 and r.aggregate("ggrepel")["conflicts"] == 6
+    assert agg["usable_rate"] == pytest.approx(0.8) and agg["conflicts"] == 0
+    assert r.aggregate("ggrepel")["conflicts"] == 6
     text = page.summary_html(r)
     assert "On 1 of the 2 problems another tool keeps more" in text and "#bench-b" in text and "#bench-a'" not in text
     ahead = page.summary_html(page.Run(_report({"rust": {"a": 0.9, "b": 0.9}, "ggrepel": {"a": 0.8, "b": 0.9}})))
     assert "No tool keeps more on any of the 2 problems" in ahead
-    # the per-measure table counts the problems on which a method has the best value, here for the usable labels
-    foot = re.search(r"best value \(problems\)</th>(.*?)</tr>", page.measures_html(r)).group(1)
-    assert re.findall(r"<td>(\d+)</td>", foot) == ["1", "1", "0"]
+    # no tally of best values: it counts ties for every method and ignores by how much a method is ahead
+    assert ">Best<" not in text and "problems)</th>" not in page.measures_html(r) and "wins" not in agg
 
 
 def test_aggregates_cover_the_problems_every_method_solved():
