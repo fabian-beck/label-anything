@@ -6,7 +6,7 @@ use crate::geom::{Rect, EPS, P};
 use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
 use crate::model::{Item, Model};
-use crate::obstacles::{AvoidW, Obstacles, OwnMark};
+use crate::obstacles::{AvoidW, Obstacles, OwnMark, PointsRule};
 
 /// Named cost terms (for `cost_breakdown`).
 pub type Breakdown = Vec<(String, f64)>;
@@ -350,9 +350,15 @@ impl<'a> Evaluator<'a> {
                 }
             }
         }
-        // nor to an unlabeled point, where some place beside the mark keeps clear of them
-        // (spec §4.4)
-        if near_rule && acc.feasible && obs.points_rule.get(i).copied().unwrap_or(false) {
+        // nor to an unlabeled point, as far as some place beside the mark can be: by the
+        // margin, or only nearer to its own mark (spec §4.4)
+        let points_rule = obs.points_rule.get(i).copied().unwrap_or(PointsRule::Off);
+        if near_rule && acc.feasible && points_rule != PointsRule::Off {
+            let clear = if points_rule == PointsRule::Clear {
+                clear
+            } else {
+                0.0
+            };
             if let Some(pc) = obs.point_nearer(item, &r, d_own, clear) {
                 acc.violate(Block::Class(pc as u16));
                 if acc.unusable(quick) {

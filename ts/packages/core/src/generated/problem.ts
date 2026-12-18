@@ -976,7 +976,7 @@ export interface Placement {
    */
   fan?: "auto" | "always" | "off";
   /**
-   * A label without a distant leader comes no closer to another item's mark, or to an unlabeled point (a disc of a vector layer, a shape of class points) it does not hide, than to its own, and without a stub it is nearer to its own by its margin (at most by the distance between the two marks; marks it may not cover; marks of less important items it may cover (lower_items) but does not hide, and unlabeled points, each only where some fixed position beside the mark keeps clear of them). items: other items' marks only; false: no such rule.
+   * A label without a distant leader comes no closer to another item's mark, or to an unlabeled point (a disc of a vector layer, a shape of class points) it does not hide, than to its own, and without a stub it is nearer to its own by its margin (at most by the distance between the two marks; marks it may not cover; marks of less important items it may cover (lower_items) but does not hide, where some fixed position beside the mark keeps clear of them; and unlabeled points, by the margin where some fixed or slider position beside the mark keeps clear of them, else without it where one is at least nearer to its own mark, and not in a dense field of them). items: other items' marks only; false: no such rule.
    */
   own_nearest?: true | false | "items";
   /**

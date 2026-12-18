@@ -74,6 +74,14 @@
       "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
     },
     {
+      "metric": "label_lines_em",
+      "scenario": "05-airports",
+      "config": "world-hubs-100-svg",
+      "solver": "rust*",
+      "adr": "placement/unlabeled-points",
+      "reason": "labels leave places nearer an unlabeled point than their mark, where the rule holds without the margin"
+    },
+    {
       "metric": "label_points_hidden",
       "scenario": "01-software-metrics",
       "config": "cbo-rfc-100-svg",

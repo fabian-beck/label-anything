@@ -23,7 +23,7 @@ import { EPS, P, Rect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, maxf, minf, sinCosDeg } from "./math.js";
 import type { Item, Model } from "./model/index.js";
-import { AvoidKind, type Obstacles, primDistSegment, primOverlapsRect } from "./obstacles.js";
+import { AvoidKind, type Obstacles, PointsRule, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
 /** Named cost terms (for `cost_breakdown`), in insertion order. */
@@ -283,10 +283,11 @@ export class Evaluator {
         if (acc.unusable(quick)) return finish(c, acc);
       }
     }
-    // nor to an unlabeled point, where some place beside the mark keeps clear of them (spec
-    // §4.4)
-    if (nearRule && acc.feasible && obs.pointsRule[i] === true) {
-      const pc = obs.pointNearer(item, r, dOwn, clear);
+    // nor to an unlabeled point, as far as some place beside the mark can be: by the margin,
+    // or only nearer to its own mark (spec §4.4)
+    const pointsRule = obs.pointsRule[i] ?? PointsRule.Off;
+    if (nearRule && acc.feasible && pointsRule !== PointsRule.Off) {
+      const pc = obs.pointNearer(item, r, dOwn, pointsRule === PointsRule.Clear ? clear : 0);
       if (pc !== null) {
         acc.violate(pc);
         if (acc.unusable(quick)) return finish(c, acc);

@@ -33,6 +33,24 @@ import { type Item, type Model, type Prim, SeedMode, primBbox } from "./model/in
 import { parseRustF64 } from "./json.js";
 import { IdList, StaticIndex } from "./spatial.js";
 
+/**
+ * How far the rule of the own mark nearest holds against the unlabeled points for an item
+ * (spec §4.4, {@link Obstacles.setPointsRule}; Rust `enum PointsRule`). `Off`: no place
+ * beside the mark is nearer to it than to every point, or the points around it are a dense
+ * field ({@link POINTS_FIELD}), no rule. `Nearer`: some place is, but none by the margin, the
+ * rule without the margin. `Clear`: some place keeps clear of the points by the margin, the
+ * rule in full.
+ */
+export const PointsRule = { Off: 0, Nearer: 1, Clear: 2 } as const;
+export type PointsRule = (typeof PointsRule)[keyof typeof PointsRule];
+
+/**
+ * The most unlabeled points around an item's mark, within the margin of its fixed positions,
+ * for which the rule against them can hold when no fixed position keeps clear (spec §4.4):
+ * a denser field is one where no place beside the mark could meet it (Rust `POINTS_FIELD`).
+ */
+export const POINTS_FIELD = 64;
+
 export const AvoidKind = { Hard: 0, Ignore: 1, Soft: 2 } as const;
 export type AvoidKind = (typeof AvoidKind)[keyof typeof AvoidKind];
 
@@ -128,10 +146,10 @@ export class Obstacles {
   /** {@link pointFlags} once built. */
   private pointFlag: Uint8Array | null = null;
   /**
-   * Per item, whether the rule holds against the unlabeled points: one of the fixed
-   * positions of its first variant keeps clear of them ({@link setPointsRule}).
+   * Per item, how far the rule holds against the unlabeled points: as far as one of the
+   * places beside the mark of its first variant can meet it ({@link setPointsRule}).
    */
-  pointsRule: boolean[] = [];
+  pointsRule: PointsRule[] = [];
   /**
    * Per item, whether the rule holds against the marks of less important items that its
    * labels may cover: one of the fixed positions of its first variant hides or keeps clear
@@ -318,25 +336,58 @@ export class Obstacles {
   }
 
   /**
-   * Whether the rule holds against the unlabeled points, per item (spec §4.4): when one of
-   * the 8 fixed positions (spec §6.1) of the item's first variant keeps clear of them by its
-   * margin. In a field of points so dense that none does, no place beside the mark could,
-   * and the item's labels follow the rule for items' marks only (Rust
+   * How far the rule holds against the unlabeled points, per item (spec §4.4): in full when
+   * one of the 8 fixed positions (spec §6.1) of the item's first variant keeps clear of them
+   * by its margin. Where none does and at most {@link POINTS_FIELD} points lie around the
+   * mark, its slider positions (spec §6.2) count as well: in full when one of them keeps
+   * clear, without the margin when a fixed or slider position is at least nearer to its own
+   * mark than to any point. Else — a field of points so dense that no place beside the mark
+   * could be — the item's labels follow the rule for items' marks only. `sliders` gives the
+   * boxes of an item's slider positions (`sliderBoxes` of `generate.ts`; Rust
    * `Obstacles::set_points_rule`).
    */
-  setPointsRule(model: Model, variants: readonly (readonly Variant[])[]): void {
-    if (this.pointFlags().length === 0) return;
+  setPointsRule(
+    model: Model,
+    variants: readonly (readonly Variant[])[],
+    sliders: (item: Item, v: Variant) => Rect[],
+  ): void {
+    const flag = this.pointFlags();
+    if (flag.length === 0) return;
     this.pointsRule = model.items.map((it, i) => {
       const v = variants[i]?.[0];
-      if (v === undefined) return false;
+      if (v === undefined) return PointsRule.Off;
       const hw = 0.5 * v.w;
       const hh = 0.5 * v.h;
+      const margin = it.len.margin;
+      const fixed: Rect[] = [];
+      const dOwn: number[] = [];
       for (let k = 0; k < 8; k++) {
-        const c = touchCenter(it.shape, it.len.offset, dirOf(45 * k), hw, hh);
-        const b = Rect.fromCenter(c, hw, hh);
-        if (this.pointNearer(it, b, it.shape.distRect(b), it.len.margin) === null) return true;
+        const b = Rect.fromCenter(touchCenter(it.shape, it.len.offset, dirOf(45 * k), hw, hh), hw, hh);
+        const d = it.shape.distRect(b);
+        if (this.pointNearer(it, b, d, margin) === null) return PointsRule.Clear;
+        fixed.push(b);
+        dOwn.push(d);
       }
-      return false;
+      // no fixed position is clear. In a field too dense for another place to be, that
+      // settles it: more points than `POINTS_FIELD` within the margin of one
+      let reach = Rect.EMPTY;
+      for (let k = 0; k < 8; k++) reach = reach.union(fixed[k]!.inflate(dOwn[k]! + margin));
+      let n = 0;
+      const dense = this.primIndex().find(reach, (k) => {
+        n += flag[k] === 1 ? 1 : 0;
+        return n > POINTS_FIELD;
+      });
+      if (dense >= 0) return PointsRule.Off;
+      let rule: PointsRule = fixed.some((b, k) => this.pointNearer(it, b, dOwn[k]!, 0) === null)
+        ? PointsRule.Nearer
+        : PointsRule.Off;
+      // the item's slider positions: made only here
+      for (const b of sliders(it, v)) {
+        const d = it.shape.distRect(b);
+        if (this.pointNearer(it, b, d, margin) === null) return PointsRule.Clear;
+        if (rule === PointsRule.Off && this.pointNearer(it, b, d, 0) === null) rule = PointsRule.Nearer;
+      }
+      return rule;
     });
   }
 
