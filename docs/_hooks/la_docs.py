@@ -11,11 +11,13 @@
   tag) or at ``main``.
 * The JSON Schemas and presets of ``spec/`` are published with the site, under
   ``schema/`` and ``presets/``.
-* ``<!-- la:bench SLOT -->`` on a page becomes that part of a benchmark run: the fragment
-  ``bench/page.py`` wrote into ``page.json`` of the run directory (``bench-report/``, or
-  ``LA_BENCH_REPORT``), with the run's images published under ``assets/benchmark/``.
-  Without a run the Benchmark page says so; a run named by ``LA_BENCH_REPORT`` that cannot
-  be shown is a warning.
+* ``<!-- la:bench SLOT -->`` on a page becomes that part of a run of the benchmark, the
+  comparison with other labeling tools: the fragment ``bench/compare/page.py`` wrote into
+  ``compare/page.json`` of the run directory (``bench-report/``, or ``LA_BENCH_REPORT``),
+  with the run's images published under ``assets/benchmark/``. ``<!-- la:suite SLOT -->``
+  does the same for a run of the regression suite (``bench/page.py``, ``page.json`` of the
+  same directory, ``assets/suite/``). Without a run the two pages say so; with
+  ``LA_BENCH_REPORT``, a run that cannot be shown is a warning.
 """
 
 from __future__ import annotations
@@ -44,21 +46,42 @@ PROTECTED = re.compile(r"^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$|`[^`]+`|\[[^\]]*\]\
 # Files of the repository searched for citations.
 SOURCES = {".md", ".rs", ".ts", ".mjs", ".js", ".py", ".json", ".toml", ".yml", ".html"}
 
-# The benchmark run (bench/page.py): the page that shows it, where its files go, the version of page.json.
-BENCH_PAGE = "project/benchmark.md"
-BENCH_ASSETS = "assets/benchmark"
+# The runs a site shows (page.json, written by bench/compare/page.py and bench/page.py).
 BENCH_FORMAT = 1
-BENCH_SLOT = re.compile(r"<!-- la:bench ([a-z]+) -->")
 BENCH_FILE, BENCH_LINK = "la-bench:", "la-bench-page:"
-BENCH_NONE = {  # what a slot shows in a build without a run
-    "run": '<div class="admonition info"><p class="admonition-title">No benchmark run in this build</p>'
-           "<p>The summary, the gallery and the tables of this page come from a benchmark run. The "
-           '<a href="https://fabian-beck.github.io/label-anything/project/benchmark/">published site</a> shows '
-           "the latest one; to see your own, run the benchmark as described under <em>Running it</em> and build "
-           "the site again.</p></div>",
-    **{k: "<p><em>Shown when the site is built with a benchmark run.</em></p>"
-       for k in ("summary", "gallery", "results")},
+BENCH_SLOT = re.compile(r"<!-- la:(bench|suite) ([a-z]+) -->")
+
+
+@dataclass(frozen=True)
+class Report:
+    """One run: the page that shows it, its directory below the run directory, where its files go."""
+
+    what: str
+    page: str
+    sub: str
+    assets: str
+    rebuild: str
+    slots: tuple[str, ...]  # filled with a note in a build without the run
+
+
+REPORTS = {
+    "bench": Report("benchmark run", "project/benchmark.md", "compare", "assets/benchmark",
+                    "python -m bench.compare page", ("summary", "problems", "measures")),
+    "suite": Report("run of the regression suite", "project/test-suite.md", "", "assets/suite",
+                    "python -m bench.report", ("gallery",)),
 }
+
+
+def _none(r: Report, slot: str) -> str:
+    """What a slot of the run's own page shows in a build without the run."""
+    if slot == "run":
+        address = "https://fabian-beck.github.io/label-anything/" + r.page.removesuffix(".md") + "/"
+        return (f'<div class="admonition info"><p class="admonition-title">No {r.what} in this build</p>'
+                f'<p>The tables and pictures of this page come from a {r.what}. The <a href="{address}">published '
+                "site</a> shows the latest one; to see your own, run it as described under <em>Running it</em> and "
+                "build the site again.</p></div>")
+    return "<p><em>Shown when the site is built with a run.</em></p>" if slot in r.slots else ""
+
 
 log = get_plugin_logger(__name__)
 
@@ -75,7 +98,7 @@ class Adr:
 
 
 _adrs: list[Adr] = []
-_bench: dict = {}  # page.json of the run and "dir", its directory; empty without a run
+_bench: dict[str, dict] = {}  # per report: page.json of its run and "dir", its directory; none without a run
 _urls: dict[str, str] = {}  # the site's pages: source path -> address within the site
 
 
@@ -127,26 +150,28 @@ def _check_citations() -> None:
 
 
 def _load_bench() -> None:
-    """Read ``page.json`` of the benchmark run, if there is one this site can show."""
+    """Read ``page.json`` of the runs, where there are ones this site can show."""
     _bench.clear()
     named = os.environ.get("LA_BENCH_REPORT", "")
-    run = Path(named) if named else ROOT / "bench-report"
-    path = run / "page.json"
+    root = Path(named) if named else ROOT / "bench-report"
     note = log.warning if named else log.info  # a run asked for must be shown
-    if not path.is_file():
-        note(f"no benchmark run to show: {path} does not exist")
-        return
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        note(f"{path}: cannot be read ({e})")
-        return
-    if not isinstance(data, dict) or data.get("format") != BENCH_FORMAT or not isinstance(data.get("slots"), dict):
-        note(f"{path}: written for another version of the site (format {data.get('format')!r}, "
-             f"this site reads {BENCH_FORMAT}); build the run's page again with python -m bench.report")
-        return
-    _bench.update(data, dir=run)
-    log.info(f"benchmark run of {data.get('generated_at')} ({path}), {len(data.get('files') or [])} files")
+    for key, r in REPORTS.items():
+        run = root / r.sub if r.sub else root
+        path = run / "page.json"
+        if not path.is_file():
+            note(f"no {r.what} to show: {path} does not exist")
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            note(f"{path}: cannot be read ({e})")
+            continue
+        if not isinstance(data, dict) or data.get("format") != BENCH_FORMAT or not isinstance(data.get("slots"), dict):
+            note(f"{path}: written for another version of the site (format {data.get('format')!r}, "
+                 f"this site reads {BENCH_FORMAT}); build the run's page again with {r.rebuild}")
+            continue
+        _bench[key] = {**data, "dir": run}
+        log.info(f"{r.what} of {data.get('generated_at')} ({path}), {len(data.get('files') or [])} files")
 
 
 def on_config(config):
@@ -180,14 +205,15 @@ def on_files(files: Files, config) -> Files:
     published += [(f"presets/{p.name}", p) for p in sorted((ROOT / "spec" / "presets").glob("*.json"))]
     for uri, src in published:
         files.append(File.generated(config, uri, abs_src_path=str(src)))
-    if _bench:
+    for key, run in _bench.items():
+        assets = REPORTS[key].assets
         for kind in ("css", "js"):
-            files.append(File.generated(config, f"{BENCH_ASSETS}/page.{kind}", content=_bench.get(kind) or ""))
-        root = _bench["dir"].resolve()
-        for rel in _bench.get("files") or []:
+            files.append(File.generated(config, f"{assets}/page.{kind}", content=run.get(kind) or ""))
+        root = run["dir"].resolve()
+        for rel in run.get("files") or []:
             src = (root / rel).resolve()
             if src.is_file() and src.is_relative_to(root):  # the run's own files only
-                files.append(File.generated(config, f"{BENCH_ASSETS}/{rel}", abs_src_path=str(src)))
+                files.append(File.generated(config, f"{assets}/{rel}", abs_src_path=str(src)))
     return files
 
 
@@ -268,28 +294,28 @@ def _link_adrs_html(html: str, here: str) -> str:
 
 
 def on_post_page(output: str, page, config) -> str:
-    """Fill the slots of a benchmark run (after the search index is built: its tables are not indexed)."""
-    if "<!-- la:bench " not in output:
+    """Fill the slots of the runs (after the search index is built: their tables are not indexed)."""
+    if "<!-- la:bench " not in output and "<!-- la:suite " not in output:
         return output
     here = posixpath.dirname(page.file.dest_uri) or "."
-    assets = posixpath.relpath(BENCH_ASSETS, here)
-    link = "" if page.file.src_uri == BENCH_PAGE else _to(BENCH_PAGE, here) or ""
-    first = True
+    started: set[str] = set()
 
     def fill(m: re.Match) -> str:
-        nonlocal first
-        slot = m.group(1)
-        if not _bench:
-            return BENCH_NONE.get(slot, "") if page.file.src_uri == BENCH_PAGE else ""
-        if slot not in _bench["slots"]:
-            log.warning(f"{page.file.src_uri}: the benchmark run has no slot {slot!r}")
+        key, slot = m.group(1), m.group(2)
+        r, run = REPORTS[key], _bench.get(key)
+        if run is None:
+            return _none(r, slot) if page.file.src_uri == r.page else ""
+        if slot not in run["slots"]:
+            log.warning(f"{page.file.src_uri}: the {r.what} has no slot {slot!r}")
             return ""
-        html = _bench["slots"][slot]
+        html = run["slots"][slot]
         if not html:
             return ""
+        assets = posixpath.relpath(r.assets, here)
+        link = "" if page.file.src_uri == r.page else _to(r.page, here) or ""
         html = _link_adrs_html(html, here).replace(BENCH_FILE, assets + "/").replace(BENCH_LINK, link)
-        if first:  # once per page: the style sheet before the first fragment, the script when the page is parsed
-            first = False
+        if key not in started:  # once per page: the style sheet before the first fragment, the script when parsed
+            started.add(key)
             html = (f'<link rel="stylesheet" href="{assets}/page.css">{html}'
                     f'<script src="{assets}/page.js" defer></script>')
         return html

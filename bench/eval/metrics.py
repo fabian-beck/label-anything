@@ -617,6 +617,11 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
         if nearest_other < d_own - 1e-6:
             ambiguous.append(p.id)
 
+    # ---------------------------------------------------------------- distance to the own mark
+    # how far a label stands from what it names, whatever joins them (nothing, a stub, a leader): the price of
+    # the room a method finds away from the mark
+    dists = sorted(max(0.0, p.sdist(p.item.own_shape)) / p.item.label.em for p in placed if not p.internal)
+
     # ---------------------------------------------------------------- shape fidelity
     gaps = []
     eligible = internal_ok = 0
@@ -736,6 +741,9 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                   "own_mark_violations": hard["own_mark"], "internal_outside": hard["internal_outside"],
                   "internal_eligible": eligible,
                   "internal_rate": (internal_ok / eligible) if eligible else None},
+        "distance": {"n": len(dists), "mean_em": _mean(dists),
+                     "p90_em": dists[min(len(dists) - 1, math.ceil(0.9 * len(dists)) - 1)] if dists else None,
+                     "max_em": dists[-1] if dists else None},
         "position": {"n": len(pos_ranks), "rank_mean": _mean(pos_ranks), "hist": hist},
         "spread": region,
         "priority": {"rank_source": rank_source, "prefix_length": prefix, "prefix_rate": prefix / n if n else None,
@@ -887,6 +895,7 @@ def summary(m: dict) -> dict:
         "ambiguity_rate": m["ambiguity"]["rate"],
         "adjacent_gap_abs_mean": m["shape"]["adjacent_gap_abs_mean"], "internal_rate": m["shape"]["internal_rate"],
         "region_coverage": (m.get("spread") or {}).get("region_coverage"),
+        "distance_mean_em": m["distance"]["mean_em"], "distance_p90_em": m["distance"]["p90_em"],
         "position_rank_mean": m["position"]["rank_mean"], "priority_inversions": m["priority"]["inversions"],
         "prefix_rate": m["priority"]["prefix_rate"], "ndcg_at_k": m["priority"]["ndcg_at_k"],
         "coverage_satisfaction": (m["priority"]["coverage"] or {}).get("satisfaction"),

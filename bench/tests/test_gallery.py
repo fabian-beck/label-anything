@@ -1,5 +1,5 @@
 """The gallery (bench/gallery.py): figures drawn from a run or solved, a run's comparisons and frames, and the
-cards of the Benchmark page they become (bench/page.py)."""
+cards of the Test suite page they become (bench/page.py)."""
 from __future__ import annotations
 
 import sys
@@ -43,6 +43,7 @@ def _solve(problem_path: Path, result_path: Path) -> dict:
 
 def test_gallery_from_a_run(tmp_path, monkeypatch):
     monkeypatch.chdir(paths.REPO)
+    monkeypatch.setattr(gallery, "COMPARISONS", (("03-gapminder", "y2005-vector", "Identical bubbles."),))
     problems = _problems(tmp_path / "problems")
     rep = tmp_path / "rep"
     ext = f"rust={sys.executable} -m bench.solvers.greedy {{problem}} -o {{result}}"

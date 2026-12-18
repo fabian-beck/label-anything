@@ -1,9 +1,8 @@
 # syntax=docker/dockerfile:1.7
 #
-# The Label Anything benchmark with every baseline, reproducible in one image:
+# The Label Anything benchmark (bench/compare) and regression suite, reproducible in one image:
 #   Python 3.13 + bench/requirements.txt + bench/baselines/requirements.txt (textalloc, adjustText),
-#   Node 22 + bench/baselines/package-lock.json (vega, vega-label, canvas, d3fc-label-layout, echarts;
-#   D3-Labeler is vendored in bench/baselines/vendor),
+#   Node 22 + bench/baselines/package-lock.json (vega, vega-label, canvas, d3fc-label-layout, echarts),
 #   R 4.3.3 + ggrepel 0.9.5 + ggplot2 3.4.4 + jsonlite 1.8.8 (Ubuntu 24.04 packages, pinned),
 #   a JDK (scenario 01 builds its metrics with CkLite.java) and Rust (builds the engine CLI).
 #
@@ -12,14 +11,15 @@
 #   docker build -f bench/Dockerfile -t label-anything-bench .
 #
 # Run: fetched data and built problems live in volumes (the first run fetches ≈ 85 MB and builds
-# the scenarios, ≈ 12 min); the run is written to the mounted bench-report directory.
+# the problems, a few minutes); the runs are written to the mounted bench-report directory.
 #
 #   docker run --rm -v la-bench-data:/la/bench/data -v la-bench-out:/la/bench/out \
-#              -v "$PWD/bench-report:/la/bench-report" label-anything-bench               # quick suite
+#              -v "$PWD/bench-report:/la/bench-report" label-anything-bench   # benchmark + quick suite
 #   docker run ... label-anything-bench --suite full --runs 7 --gate --previous /la/bench-report/prev.json
 #
-# Arguments are passed to bench/run.py after the defaults
-#   --suite quick --engine rust/target/release/label-anything --baselines --require-baselines --perf
+# The benchmark runs first (python -m bench.compare run --require-tools). Arguments are passed to the
+# regression suite's bench/run.py after the defaults
+#   --suite quick --engine rust/target/release/label-anything --references --gallery --perf
 FROM ubuntu:24.04
 
 ARG NODE_VERSION=22.22.0

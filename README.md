@@ -124,7 +124,8 @@ CI runs):
   result formats, avoidance, candidates and the degradation ladder, presets, the solver;
 * [Reference](https://fabian-beck.github.io/label-anything/reference/) — specification,
   defaults, presets, expressions, JSON Schemas, the API of each language;
-* [Benchmark](https://fabian-beck.github.io/label-anything/project/benchmark/) and
+* [Benchmark](https://fabian-beck.github.io/label-anything/project/benchmark/),
+  [test suite](https://fabian-beck.github.io/label-anything/project/test-suite/) and
   [architecture decisions](https://fabian-beck.github.io/label-anything/project/decisions/).
 
 ## Defaults
@@ -134,25 +135,22 @@ presets (`auto`, `scatter`, `map`, `graph`, `illustration`, `none`) are in `spec
 
 ## Benchmark
 
-`bench/` is a real-world benchmark: thirteen scenarios built from open data (scatterplots,
-volcano plots, embeddings, airports on a world map, city POIs on map tiles, node-link
-diagrams, illustrations, line charts, stress sizes, interactive zooming, priority, and the
-outlier plots of a labeling paper), an implementation-independent evaluator, and ten
-baselines — naive, greedy, textalloc, adjustText, vega-label, ggrepel, the label layouts of
-ECharts and d3fc, D3-Labeler, and the outlier labeling of Mumtaz et al. (2019) — scored the
-same way.
-`label-anything bench --baselines --gallery --perf` runs it (`bench/README.md`); the
-documentation's [Benchmark page](https://fabian-beck.github.io/label-anything/project/benchmark/)
-shows the run of each release: a summary, a gallery of every problem as Label Anything
-labels it and, on demand, each of them next to the other tools with their numbers.
+`bench/compare` compares Label Anything with six widely used labeling tools — ggrepel,
+adjustText, textalloc, vega-label and the label layouts of ECharts and d3fc — on eight
+problems from open data (scatterplots, a bubble chart, airport maps, a network): the
+problem all of them solve, every tool at its defaults, scored by one evaluator and drawn
+by one renderer. The documentation's
+[Benchmark page](https://fabian-beck.github.io/label-anything/project/benchmark/) shows the
+run of each release: every problem as every tool labels it, with its numbers, and where
+another tool does better. `python -m bench.compare run --engine PATH` runs it
+(`bench/compare/README.md`).
 
-How good the results are, in short: no overlaps and no crossing leaders anywhere in the
-benchmark, and more usable labels than any other tool on every problem of the quick suite but
-one at the default aggressiveness, and with every means (`high`) on 60 of the 62 of the full
-suite — often by a few percent only, once their overlapping labels are discounted; but in dense
-data many labels are left out or need leaders, labels in animations move a few pixels per
-frame, and the largest performance problems miss their targets. The numbers are on the
-[benchmark page](https://fabian-beck.github.io/label-anything/project/benchmark/#what-the-results-show).
+The rest of `bench/` is the regression suite that checks Label Anything itself before a
+release: eleven scenarios with labels for points, lines and areas, an
+implementation-independent evaluator, release gates, the parity of the implementations
+and performance targets (`label-anything bench --references --gallery --perf`,
+`bench/README.md`; the documentation's
+[Test suite page](https://fabian-beck.github.io/label-anything/project/test-suite/)).
 
 ## License
 

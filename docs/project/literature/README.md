@@ -20,9 +20,8 @@ map only.
 
 ## The starting point
 
-The benchmark page lists what the engine does badly
-([what the results show](../benchmark.md#what-the-results-show),
-[where the time goes](../../../bench/README.md#where-they-stand)). The searches
+Runs of the [test suite](../test-suite.md) showed what the engine does badly
+([where the time goes](../../../bench/README.md#where-they-stand)). The searches
 targeted these weaknesses:
 
 | # | Weakness | Measured |

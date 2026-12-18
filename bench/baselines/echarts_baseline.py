@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from ..common.geom import Box, Circle
 from . import node
-from .results import build_result
+from .results import build_result, timing
 from .scene import Note, Scene, build_scene, without_obstacles
 
 OBSTACLES = False  # the tool is told no obstacle classes: soft emulations do not differ
@@ -77,7 +77,7 @@ def solve(problem: dict, problem_path=None, options: dict | None = None) -> dict
     """``options``: ``soft`` (``hard`` or ``ignore``), how soft classes reach the tool (``build_scene``)."""
     scene = without_obstacles(build_scene(problem, problem_path, soft=(options or {}).get("soft", "hard")))
     js, notes = scene_json(scene)
-    out = node.run("echarts_layout.mjs", js, "la-echarts-")
+    out = node.run("echarts_layout.mjs", {**js, **timing(options)}, "la-echarts-")
     by_id = {lab.id: lab for lab in scene.labels}
     boxes = {}
     for e in out["labels"]:
@@ -86,4 +86,5 @@ def solve(problem: dict, problem_path=None, options: dict | None = None) -> dict
             continue
         boxes[lab.id] = Box(float(e["x"]), float(e["y"]), float(e["x"]) + lab.w, float(e["y"]) + lab.h)
     v = out.get("versions", {})
-    return build_result(scene, boxes, {}, float(out.get("runtime_ms", 0.0)), f"echarts/{v.get('echarts')}", notes)
+    return build_result(scene, boxes, {}, float(out.get("runtime_ms", 0.0)), f"echarts/{v.get('echarts')}", notes,
+                        out.get("runtime_runs"))

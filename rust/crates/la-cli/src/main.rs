@@ -6,7 +6,7 @@
 //!                      --background bg.png --preset map -o out.json
 //! label-anything render problem.json result.json -o overlay.svg
 //! label-anything validate problem.json
-//! label-anything bench [--suite full|quick] [--baselines] [--gallery] [--perf] [--gate] [--previous old.json] -o bench-report/ [-- ARGS]
+//! label-anything bench [--suite full|quick] [--references] [--gallery] [--perf] [--gate] [--previous old.json] -o bench-report/ [-- ARGS]
 //! label-anything serve --port 7077
 //! ```
 //! `-` reads stdin / writes stdout. Exit codes: 0 success, 1 invalid problem or input, 2
@@ -74,7 +74,7 @@ enum Cmd {
     /// Errors and warnings go to stderr, the report with --json to stdout. Files referenced
     /// by the problem (backgrounds, fonts) are read only by `place`.
     Validate(ValidateArgs),
-    /// Run the real-world benchmark (delegates to bench/run.py with this binary as the `rust` solver).
+    /// Run the regression suite (delegates to bench/run.py with this binary as the `rust` solver).
     ///
     /// Python: $LA_BENCH_PYTHON, else bench/.venv's interpreter when present, else python3.
     /// Arguments after `--` are passed to bench/run.py unchanged.
@@ -198,12 +198,11 @@ struct BenchArgs {
     /// Problem suite: quick or full.
     #[arg(long, default_value = "quick", value_parser = ["quick", "full"])]
     suite: String,
-    /// Also run the baselines (naive, greedy, textalloc, adjustText, vega-label, ggrepel, d3fc,
-    /// ECharts, D3-Labeler, Mumtaz et al. 2019).
+    /// Also run the built-in reference solvers, naive and greedy.
     #[arg(long)]
-    baselines: bool,
+    references: bool,
     /// Also solve the problems of the gallery's figures and draw every result as a vector image,
-    /// for the Benchmark page of the documentation (built with `mkdocs serve`).
+    /// for the Test suite page of the documentation (built with `mkdocs serve`).
     #[arg(long)]
     gallery: bool,
     /// Measure the performance targets.
@@ -218,7 +217,7 @@ struct BenchArgs {
     /// Runs per problem.
     #[arg(long)]
     runs: Option<u32>,
-    /// Output directory of the run (results.json, page.json for the documentation's Benchmark page).
+    /// Output directory of the run (results.json, page.json for the documentation's Test suite page).
     #[arg(short, long, default_value = "bench-report")]
     output: PathBuf,
     /// Repository root (defaults to the nearest ancestor containing bench/run.py).
@@ -624,8 +623,8 @@ fn bench(args: BenchArgs) -> Result<ExitCode, Failure> {
         .arg(&args.output)
         .arg("--engine")
         .arg(exe);
-    if args.baselines {
-        cmd.arg("--baselines");
+    if args.references {
+        cmd.arg("--references");
     }
     if args.gallery {
         cmd.arg("--gallery");

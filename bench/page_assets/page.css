@@ -1,4 +1,4 @@
-/* The benchmark run on the documentation's Benchmark page (bench/page.py writes the fragments, the docs hook
+/* A run on the documentation's Test suite and Benchmark pages (bench/page.py and bench/compare/page.py write the fragments, the docs hook
    places them). Everything lives in .la-bench inside Material for MkDocs' article: sizes in rem as the theme's,
    the theme's text and link colours, and own tokens for lines, table colours and states in both colour schemes
    (selected, not inverted). The selectors start at .md-typeset where the theme styles the same elements. */
@@ -173,6 +173,9 @@ html.la-allm .la-bench .x, html:not(.la-js) .la-bench .x { display: table-cell; 
 .la-bench details.vs > summary b { color: var(--lb-accent-ink); font-size: 0.7rem; }
 .la-bench details.vs > summary span { font-size: 0.62rem; }
 .la-bench details.vs > .in { padding-top: 0.6rem; }
+/* a problem of the benchmark (bench/compare): every method's drawing and the numbers, always shown */
+.la-bench .case > .cmp { display: grid; gap: 0.6rem; min-width: 0; padding: 0.6rem 0.7rem 0.7rem; border-top: 1px solid var(--lb-line); }
+.la-bench .case > .cmp > * { min-width: 0; }
 .la-bench .tools { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; align-items: center; justify-content: flex-end; }
 .la-bench .allm { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.66rem; color: var(--lb-ink2); cursor: pointer; }
 .la-bench .allm input { accent-color: var(--lb-accent); margin: 0; }

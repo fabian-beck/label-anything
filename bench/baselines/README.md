@@ -1,10 +1,16 @@
-# Baselines of the benchmark
+# Adapters of other labeling tools
 
-Third-party label placement tools run on the same scenario problems as Label Anything and
-scored by the same evaluator and renderer (brief §8.3). An adapter translates a problem into
-the tool's native input, runs the tool and converts its output back into a `result.v1`
-document; every emulation is written into the result's `warnings` (codes
-`baseline_emulation` / `baseline_unsupported`) and shown on the Benchmark page (≈ marks, tooltips).
+Third-party label placement tools, run on the same problems as Label Anything and scored by
+the same evaluator and renderer (brief §8.3). An adapter translates a problem into the tool's
+native input, runs the tool and converts its output back into a `result.v1` document.
+
+The adapters serve **the benchmark** ([`bench/compare`](../compare/README.md)): eight problems
+that every tool here can express as they are — points with round marks, one text box each,
+unlabeled points and edges as obstacles. On those, the only emulation is that of soft
+obstacles (below). The adapters also accept the problems of the regression suite
+(`bench/run.py --solver NAME`), which use features most tools lack; there every emulation is
+written into the result's `warnings` (codes `baseline_emulation` / `baseline_unsupported`), and
+much of this document describes those emulations.
 
 | solver name | tool | pinned version | runs in | license | leaders | omits labels |
 |---|---|---|---|---|---|---|
@@ -14,16 +20,11 @@ document; every emulation is written into the result's `warnings` (codes
 | `ggrepel` | [ggrepel](https://github.com/slowkow/ggrepel) `geom_text_repel` | ggrepel 0.9.5, ggplot2 3.4.4, R 4.3.3 | Rscript, subprocess | GPL-3 (tool only) | segments | yes (`max.overlaps`) |
 | `d3fc` | [d3fc-label-layout](https://github.com/d3fc/d3fc/tree/master/packages/d3fc-label-layout) `layoutRemoveOverlaps(layoutGreedy())` | 7.0.4 (d3-array 3.2.4) | Node ≥ 20, subprocess | MIT | none | yes (hidden) |
 | `echarts` | [Apache ECharts](https://echarts.apache.org/) scatter labels, `labelLayout.hideOverlap` | echarts 6.1.0 (zrender 6.1.0), server-side rendering | Node ≥ 20, subprocess | Apache-2.0 | none | yes (hidden) |
-| `d3-labeler` | [D3-Labeler](https://github.com/tinker10/D3-Labeler) (simulated annealing) | `labeler.js` at commit `6de8670`, vendored (`vendor/d3-labeler`) | Node ≥ 20, subprocess | MIT | lines to the anchor | never |
-| `mumtaz2019` | [Mumtaz et al. 2019](https://doi.org/10.2312/evs.20191161) (cost-based greedy), reimplemented here | `bench/baselines/mumtaz2019_baseline.py` | Python, in-process | MIT (this repository) | lines towards the box centre | never |
 
 `naive` and `greedy` (`bench/solvers/`) are the built-in reference baselines.
 
-The first four tools avoid obstacles; d3fc, ECharts and D3-Labeler — the label layouts of
-two widely used chart libraries and the classic simulated-annealing labeler of D3 — avoid
-only other labels (D3-Labeler also the labeled anchors), which is how they are used.
-`mumtaz2019` is a published method without published code, reimplemented from the paper
-(below).
+The first four tools avoid obstacles; d3fc and ECharts — the label layouts of two widely used
+chart libraries — avoid only other labels, which is how they are used.
 
 ## Installation and use
 
@@ -34,7 +35,7 @@ sudo bench/baselines/install-r.sh                     # Ubuntu 24.04: R + r-cran
 bench/baselines/install-r.sh --cran                   # elsewhere (R ≥ 4.1 installed): CRAN archive versions
 bench/.venv/bin/python -m bench.baselines --list      # which toolchains are present
 
-bench/.venv/bin/python bench/run.py --baselines --engine rust/target/release/label-anything
+bench/.venv/bin/python -m bench.compare run --engine rust/target/release/label-anything   # the benchmark
 bench/.venv/bin/python bench/run.py --solver textalloc --solver vega-label --scenario 05
 bench/.venv/bin/python -m bench.baselines ggrepel problem.json -o result.json      # one problem
 ```
@@ -110,7 +111,7 @@ better by its own numbers — more usable labels, priority-weighted (`usable_wei
 fewer conflicts, then `hard` (`bench/run.py --baseline-soft best`, the default; `hard` or
 `ignore` force one way; a sequence takes the way chosen on its first frame). The result's
 warnings say which (`soft-classes`), and `results.json` keeps what both gave
-(`baseline.soft_choice`). Tools told no obstacles (d3fc, ECharts, D3-Labeler) run once.
+(`baseline.soft_choice`). Tools told no obstacles (d3fc, ECharts) run once.
 
 **Internal labels.** A box that lies inside the item's own shape (shrunk by the 0.5 px
 tolerance), where the problem allows internal labels, is reported as an internal label — a
@@ -177,7 +178,7 @@ as 7.5 × 10¹⁰ comparisons allow for the whole sequence (frames × iterations
 first iteration; about ten minutes here). Below 5 iterations per frame the sequence is **n/a**.
 The 41 frames of `drag-lesmis` get 18 iterations each (lines every 32 px): with 100, the sequence
 took 57 minutes of the CI run. The tool's own default would stop each solve after one second,
-about one iteration on these frames. The Benchmark page notes the iterations of each frame.
+about one iteration on these frames. The run's page notes the iterations of each frame.
 
 ## vega-label
 
@@ -254,58 +255,15 @@ ssr: true})`, no DOM) and reads every label's rect and visibility from the scene
 ECharts compares labels only and gives every label the same position: marks and obstacle
 classes are not avoided, there are no alternatives and no leaders. Deterministic.
 
-## D3-Labeler
+## Timing in the benchmark
 
-`d3_labeler.mjs` loads the original `labeler.js` (Evan Wang, 2013; MIT; vendored at commit
-`6de8670`, `vendor/d3-labeler`) into a `d3` global and runs it as its README shows:
-
-| element | value |
-|---|---|
-| labels / anchors | the labels in priority order, each starting with its baseline-left corner at its anchor; anchors with the mark radius (the tool's label–anchor overlap uses the square of side 2r); layout coordinates = canvas px minus the label area's origin |
-| `width`, `height` | the label area (walls keep a label's baseline-left corner inside, not its box) |
-| `start(nsweeps)` | 1,000 sweeps (the README's value); fewer when 2 n² energy terms per sweep would exceed 4 × 10⁹ for the run (noted), **n/a** below 100 sweeps (above about 4,500 labels) |
-| randomness | `Math.random` replaced by a seeded generator (mulberry32, seed 1): reproducible runs |
-
-Its energy weighs leader length, leader crossings, label–label and label–anchor overlap and an
-orientation bias; it never omits a label. A label whose box is away from its mark gets a
-straight leader from the mark to the box edge facing it, as the tool's demo draws one. Other
-marks and obstacle classes are not avoided.
-
-## mumtaz2019
-
-H. Mumtaz, M. van Garderen, F. Beck, D. Weiskopf: *Label Placement for Outliers in
-Scatterplots*, EuroVis 2019 short paper, [doi:10.2312/evs.20191161](https://doi.org/10.2312/evs.20191161).
-The paper publishes no code; `mumtaz2019_baseline.py` implements its §3 as written. Labels are
-placed one after the other in priority order and never moved. Each label is put at the
-cheapest of the positions of a radial grid around its point: the label's centre on 20 circles,
-each radius 30 % larger than the last, at 100 angles each. The cost (Table 1 of the paper)
-adds up these terms:
-
-| term | criterion | weight |
-|---|---|---|
-| `C_overlap` | outliers (the items' marks, the own one included) under the label | 1000 per point |
-| | non-outliers (obstacle points) under the label | 100 per point |
-| | placed labels under the label | 1000 per label |
-| `C_buffer` | other outliers in the label buffer (30 % of the label height around the box) | 100 per point |
-| | other outliers, non-outliers and placed labels in the leader buffer (the same width on both sides of the leader) | 300, 30, 300 |
-| `C_distance` | leader length: point to box edge on the line to the box centre | 1 per px |
-| `C_position` | the label's centre on the side of its point towards the chart centre, per axis (the paper prefers labels *outward*) | 15 per axis |
-| | the label (partly) outside the chart area | 10,000 |
-
-The paper leaves out the first radius, which point of the label sits on the circle and the
-weights. The baseline takes 1/8 of the label height for the first radius, so the outermost
-circle lies 18 label heights out, and the label's centre. Its weights follow the order §5
-gives: overlaps first, then buffers, then leader length. A leader is drawn when the gap
-between point and box exceeds the label buffer. Nothing is added that the paper does not
-have: no omission, no hard constraints, no leader–leader term.
-
-Emulations: the method knows points only. Polylines, rects, polygons and raster cells reach
-the cost as non-outlier points every 4 px, those of hard classes with the outliers' weights
-(the paper tailors its weights to the scenario, §5). Item marks are circles of their
-bounding radius. Deterministic, pure Python + numpy: the points under a label are
-counted on summed-area tables of their centres (a 1 px grid), and the exact leader-buffer
-terms are evaluated, in cost order, only for candidates that can still win. Problems with
-more than 5,000 labels are "n/a": in dense problems the method takes about 25 ms per label.
+An adapter reports the time of the tool's own call as `stats.runtime_ms`: the layout call
+between building the tool's input and reading its output, without starting Python, Node.js or
+R and without reading or writing files. With the options `repeat` (N) and `slow_ms`, the
+scripts of the Node.js and R tools repeat the call in their process: one warm-up call, then N
+timed ones, reported as `stats.runtime_runs`; if the first call takes longer than `slow_ms`,
+it is the only one. The Python tools are repeated by the benchmark's runner in its own
+process (`bench/compare/run.py`), which also sets every thread count to 1.
 
 ## Emulations at a glance
 
@@ -330,5 +288,5 @@ textalloc and adjustText MIT, matplotlib (PSF-style matplotlib license) and its 
 BSD / MIT / Apache-2.0 / MPL-2.0 (`requirements.txt`). npm (105 packages in
 `package-lock.json`): vega BSD-3-Clause, canvas MIT, d3fc-label-layout MIT, echarts and
 zrender Apache-2.0, the rest MIT / ISC / BSD-3-Clause / Apache-2.0 / Unlicense / 0BSD.
-Vendored: D3-Labeler MIT (`vendor/d3-labeler/LICENSE`). R: R GPL-2 | GPL-3, ggrepel GPL-3,
+R: R GPL-2 | GPL-3, ggrepel GPL-3,
 ggplot2 MIT, jsonlite MIT.

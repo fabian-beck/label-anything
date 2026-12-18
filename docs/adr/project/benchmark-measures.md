@@ -1,6 +1,6 @@
 # Benchmark measures
 
-The benchmark measures for every solver whose a label is, what it hides, how close labels
+The evaluator measures for every solver whose a label is, what it hides, how close labels
 stand and how much clutter they add, with the engine's defaults as thresholds, and measures
 text as the engine does.
 
@@ -38,8 +38,9 @@ by the picture a reader sees, not by its own settings:
   it). An omitted line item is untestable in the removal test, not an inversion.
 
 ## Consequences
-The Benchmark page and, clutter aside, the release gate include these measures, and the
-page's images mark every instance counted. The clutter measure agrees with the Canny edge
+The Test suite page and, clutter aside, the release gate include these measures, and the
+page's images mark every instance counted. The benchmark against other tools reports only
+measures without one of the engine's thresholds (ADR project/benchmark-scope). The clutter measure agrees with the Canny edge
 density of the rendered labels and leaders (r = 0.991); the number of labels agrees much
 less (r = 0.601).
 

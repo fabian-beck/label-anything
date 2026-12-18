@@ -1,0 +1,228 @@
+"""The problems of the public benchmark (``python -m bench.compare build``).
+
+Every problem is the one task all compared tools support: **points with a round mark, one fixed text box per
+point, labels that keep off each other and off the marks**. A problem holds nothing but data:
+
+* the canvas and, on a chart, the plot area the labels stay in (``canvas.region``),
+* the labeled points in one type size, each with its mark radius and an explicit importance
+  (``item.priority``; every tool gets the points in that order),
+* the unlabeled data points (class ``points``) and, in the graph, the edges (class ``lines``): what labels
+  should rather not cover,
+* two settings that keep the task the same for every tool: ``placement.internal: "never"`` (no label inside
+  its own mark) and a ladder without ``alternatives`` and ``wrap`` (the label box is fixed).
+
+No preset, no type sizes by importance, no tiers, no per-problem tuning: Label Anything runs these problems
+with its defaults, as the other tools run them with theirs. Axes, grid lines, thresholds and country outlines
+are drawn behind the result and told to no tool.
+
+The data is that of the regression suite's scenarios (``bench/scenarios``: fetch it with
+``python -m bench.scenarios fetch``); the problems are written to ``bench/out/compare/<group>/``.
+"""
+from __future__ import annotations
+
+import math
+
+from ..common import paths
+from ..common.geo import Equirect
+from ..common.scenario import Axes, Writer, png_bytes
+from ..common.scene import Scene
+from ..scenarios import load_module
+
+FIXED = {"placement": {"internal": "never"}, "degrade": ["distant", "evict_lower", "omit"]}
+"""The two settings every problem carries (see the module text)."""
+GREY = "#8d98a3"
+
+
+def problem(width: float, height: float, font_size: float, items: list[dict], layers: list[dict],
+            region: tuple[float, float, float, float] | None = None) -> dict:
+    canvas = {"width": width, "height": height}
+    if region is not None:
+        x0, y0, x1, y1 = region
+        canvas["region"] = [x0, y0, x1 - x0, y1 - y0]
+    p = {"version": "1", "canvas": canvas, "defaults": {"font": {"size": font_size}}, "items": items,
+         "placement": dict(FIXED["placement"]), "degrade": list(FIXED["degrade"])}
+    if layers:
+        p["obstacles"] = {"vector": layers}
+    return p
+
+
+def point_item(iid: str, x: float, y: float, r: float, text: str, priority: float, color: str | None = None) -> dict:
+    it = {"id": iid, "anchor": {"type": "point", "x": round(x, 3), "y": round(y, 3),
+                                "mark": {"shape": "circle", "r": r}},
+          "label": {"type": "text", "text": text}, "priority": round(priority, 6)}
+    if color:
+        it["attrs"] = {"color": color}  # drawn by the renderer, read by no tool
+    return it
+
+
+def points_layer(pts, r: float) -> dict:
+    return {"class": "points", "r": r, "points": [[round(x, 3), round(y, 3)] for x, y in pts]}
+
+
+def backdrop(sc: Scene, pts=(), r: float = 0.0, fill: str = GREY, opacity: float = 0.7) -> dict:
+    """The drawing behind a result: the scene with the unlabeled points on it."""
+    for x, y in pts:
+        sc.circle(x, y, r, "pt", "points", fill=fill, opacity=opacity)
+    return {"svg": sc.svg(), "png": png_bytes(sc.png())}
+
+
+# ---------------------------------------------------------------------------
+# charts
+# ---------------------------------------------------------------------------
+METRICS_N = (30, 100)
+GAPMINDER_N = 20
+
+
+def metrics(wr: Writer) -> None:
+    """Outliers of a software-metrics scatterplot (the data of scenario 01), named by their class."""
+    B = load_module("01", "build")
+    M = B.M
+    ms = M.load_metrics()
+    ax, pts, xt, yt = B.chart(ms, lambda m: m.cbo, lambda m: m.rfc, "CBO", "RFC")
+    outl = M.knn_outlierness(pts, 5)
+    order = sorted(range(len(ms)), key=lambda k: (-outl[k], ms[k].name))
+    for n in METRICS_N:
+        sel = order[:n]
+        rest = [pts[k] for k in range(len(ms)) if k not in set(sel)]
+        items = [point_item(ms[k].name, *pts[k], 3.0, ms[k].name.rsplit(".", 1)[-1], outl[k]) for k in sel]
+        sc = B.decorated_scene(ax, xt, yt, "Coupling between objects (CBO)", "Response for a class (RFC)")
+        wr.config(f"metrics-{n}", problem(B.W, B.H, 10.0, items, [points_layer(rest, 2.5)], B.PLOT),
+                  **backdrop(sc, rest, 2.5), kind="scatterplot",
+                  title=f"Software metrics: {n} outlier classes",
+                  description=f"Coupling against response for the {len(ms):,} Java classes of React Native; the "
+                              f"{n} classes farthest from their neighbours are named.")
+
+
+def volcano(wr: Writer) -> None:
+    """The most significant genes of a volcano plot (the data of scenario 02)."""
+    B = load_module("02", "build")
+    rows = B.load_galaxy()
+    ax = B.axes_for(rows)
+    order = B.ranked(rows)
+
+    def pos(r):
+        return ax.px(r["fc"], -math.log10(r["p"]))
+
+    for n in (20, 50):
+        sel = set(order[:n])
+        rest = [pos(r) for k, r in enumerate(rows) if k not in sel]
+        items, seen = [], {}
+        for k in order[:n]:
+            r = rows[k]
+            seen[r["gene"]] = seen.get(r["gene"], 0) + 1
+            iid = r["gene"] if seen[r["gene"]] == 1 else f"{r['gene']}#{seen[r['gene']]}"
+            items.append(point_item(iid, *pos(r), 3.0, r["gene"], -math.log10(r["p"]), B.gene_color(r)))
+        sc = Scene(B.W, B.H, background="#ffffff")
+        ax.decorate(sc, xlabel="log2 fold change", ylabel="-log10 p value", size=10.0)
+        wr.config(f"volcano-{n}", problem(B.W, B.H, 10.0, items, [points_layer(rest, 1.8)], B.PLOT),
+                  **backdrop(sc, rest, 1.8), kind="scatterplot", title=f"Volcano plot: the top {n} genes",
+                  description=f"A differential expression table of {len(rows):,} genes; the {n} most significant "
+                              "are named.")
+
+
+def gapminder(wr: Writer) -> None:
+    """A bubble chart with marks of very different sizes (the data of scenario 03)."""
+    B = load_module("03", "build")
+    rows = B.load(2005)
+    labeled = {r["country"] for r in rows[:GAPMINDER_N]}
+    ax = Axes(*B.PLOT, (0.8, 8.4), (30.0, 86.0))
+    pmax = rows[0]["pop"]
+    items, layers = [], []
+    sc = Scene(B.W, B.H, background="#ffffff")
+    ax.decorate(sc, xlabel="Fertility (babies per woman)", ylabel="Life expectancy (years)", size=10.0)
+    for r in rows:  # largest first
+        x, y = ax.px(r["fertility"], r["life_expect"])
+        rad = B.radius(r["pop"], pmax)
+        if r["country"] in labeled:
+            items.append(point_item(r["country"], x, y, rad, r["country"], math.log1p(r["pop"]),
+                                    B.COLORS[r["cluster"]]))
+        else:
+            layers.append({"class": "points", "r": rad, "points": [[round(x, 3), round(y, 3)]]})
+            sc.circle(x, y, rad, "bubble", "points", fill=B.COLORS[r["cluster"]], opacity=0.55, stroke="#ffffff",
+                      stroke_width=0.5)
+    wr.config("gapminder-2005", problem(B.W, B.H, 11.0, items, layers, B.PLOT), **backdrop(sc),
+              kind="bubble chart", title=f"Gapminder 2005: {GAPMINDER_N} countries",
+              description=f"Life expectancy against fertility for {len(rows)} countries, bubble area by population; "
+                          f"the {GAPMINDER_N} most populous countries are named, beside their bubbles.")
+
+
+# ---------------------------------------------------------------------------
+# maps
+# ---------------------------------------------------------------------------
+def airports(wr: Writer) -> None:
+    """The busiest airports of the world and of Europe (the data of scenario 05), the others as dots."""
+    A = load_module("05", "airports")
+    B = load_module("05", "build")
+    aps = [a for a in A.load_airports() if A.WORLD.lat1 + 0.5 <= a.lat <= A.WORLD.lat0 - 0.5]
+    countries = A.load_countries()
+    ids = B.unique_ids(aps)
+
+    def config(name, proj, vis, n, label_fn, font, graticule, tol, title, description):
+        sc = A.map_scene(proj, proj.width, proj.height, countries, graticule=graticule, tol=tol)
+        rest = [proj(a.lon, a.lat) for a in vis[n:]]
+        items = [point_item(ids[a.id], *proj(a.lon, a.lat), B.hub_radius(a.routes), label_fn(a),
+                            math.log1p(a.routes)) for a in vis[:n]]
+        wr.config(name, problem(proj.width, proj.height, font, items, [points_layer(rest, 1.2)]),
+                  **backdrop(sc, rest, 1.2, fill="#8a8a8a", opacity=1.0), kind="map", title=title,
+                  description=description)
+
+    world = Equirect(-180.0, 180.0, 84.0, -58.0, 2160.0, 852.0)
+    vis = [a for a in aps if B.in_window(a, world, world.width, world.height)]
+    config("airports-world-100", world, vis, 100, lambda a: a.code, 8.0, 30.0, 0.35,
+           "The world's 100 busiest airports",
+           f"IATA codes of the 100 airports with the most routes; the other {len(vis) - 100:,} airports are dots.")
+    eu = Equirect(-12.0, 32.0, 61.0, 35.0, 1320.0, 780.0)
+    vis = [a for a in aps if B.in_window(a, eu, eu.width, eu.height)]
+    cities: dict[str, int] = {}
+    for a in vis[:100]:
+        cities[a.city] = cities.get(a.city, 0) + 1
+    config("airports-europe-100", eu, vis, 100,
+           lambda a: a.city if cities.get(a.city, 0) == 1 else f"{a.city} ({a.code})", 10.0, 10.0, 0.4,
+           "Europe's 100 busiest airports",
+           f"City names of the 100 European airports with the most routes; the other {len(vis) - 100:,} are dots.")
+
+
+# ---------------------------------------------------------------------------
+# graph
+# ---------------------------------------------------------------------------
+def lesmis(wr: Writer) -> None:
+    """The characters of Les Misérables as a node-link diagram (the data of scenario 07); the edges are what
+    labels should rather not cover."""
+    B = load_module("07", "build")
+    G, pos = B.lesmis()
+    W, H = 1000.0, 760.0
+    items = []
+    for n in sorted(G.nodes()):
+        deg = G.degree(n)
+        items.append(point_item(G.nodes[n]["name"], *pos[n], round(3 + 1.5 * math.sqrt(deg), 3),
+                                B.display_name(G.nodes[n]["name"]), float(deg),
+                                B.GROUP_COLORS[G.nodes[n]["group"] % len(B.GROUP_COLORS)]))
+    edges = B.edge_layer(G, pos)
+    sc = Scene(W, H, background="#ffffff")
+    for line in edges["polylines"]:
+        sc.polyline([tuple(q) for q in line], "edge", "lines", stroke="#b9c0c7", width=edges["width"])
+    wr.config("lesmis", problem(W, H, 10.0, items, [edges]), **backdrop(sc), kind="node-link diagram",
+              title="Les Misérables: 77 characters",
+              description="The co-occurrence network of the novel's characters in a force layout, node size by "
+                          "the number of neighbours; every character is named, the 254 edges are obstacles.")
+
+
+GROUPS = (
+    ("charts", "Charts", (metrics, volcano, gapminder),
+     ["react-native-0.63.5", "galaxy-volcano-input", "vega-datasets-3.2.1"]),
+    ("maps", "Maps", (airports,),
+     ["openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed"]),
+    ("graphs", "Graphs", (lesmis,), ["vega-datasets-3.2.1"]),
+)
+
+
+def build(root=None) -> int:
+    """Write every problem; returns how many."""
+    n = 0
+    for name, title, makers, sources in GROUPS:
+        wr = Writer(name, title, sources, root=root or paths.COMPARE)
+        for make in makers:
+            make(wr)
+        wr.finish()
+        n += len(wr.configs)
+    return n

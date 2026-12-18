@@ -1,4 +1,4 @@
-// The benchmark run on the documentation's Benchmark page (bench/page.py): a card of the gallery unfolded, all
+// A run on the documentation's Test suite and Benchmark pages (bench/page.py, bench/compare/page.py): a card of the gallery unfolded, all
 // metrics, the tabs of a table, the image viewer. Without JavaScript the page shows everything but the viewer;
 // nothing is loaded from other servers.
 (() => {
@@ -60,7 +60,7 @@
 
   // --- a comparison's images whole or their densest part
   document.querySelectorAll(".la-bench button.whole").forEach((b) => b.addEventListener("click", () => {
-    const vs = b.closest("details.vs");
+    const vs = b.closest("details.vs, .cmp");
     const on = !vs.classList.contains("whole");
     vs.classList.toggle("whole", on);
     b.setAttribute("aria-pressed", on ? "true" : "false");

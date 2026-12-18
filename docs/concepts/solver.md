@@ -93,6 +93,6 @@ coarser. Hard tests against vector geometry do not use the grid: they are exact
 
 ## Performance
 
-The [benchmark](../project/benchmark.md) checks the performance targets on every release,
+The [test suite](../project/test-suite.md) checks the performance targets on every release,
 for example 200 labels over 10,000 points in at most 15 ms (Rust), 30 ms (WebAssembly) and
 60 ms (TypeScript).

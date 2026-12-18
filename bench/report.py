@@ -1,4 +1,4 @@
-"""The analyses of a benchmark run, written to ``results.json`` and shown on the documentation's Benchmark page
+"""The analyses of a benchmark run, written to ``results.json`` and shown on the documentation's Test suite page
 (``bench/page.py`` turns a run into that page's fragments, ``page.json``).
 
 * colour classes for tables: every value against the median of its column (``heat``); baseline rows that rely on
@@ -47,6 +47,8 @@ METRICS = [
     ("prefix_rate", "prefix", "{:.1%}", +1),
     ("ndcg_at_k", "NDCG@k", "{:.3f}", +1),
     ("coverage_satisfaction", "cov. groups", "{:.1%}", +1),
+    ("distance_mean_em", "distance em", "{:.2f}", -1),
+    ("distance_p90_em", "distance p90 em", "{:.2f}", -1),
     ("adjacent_gap_abs_mean", "gap px", "{:.2f}", -1),
     ("internal_rate", "internal", "{:.1%}", 0),
     ("position_rank_mean", "pos. rank", "{:.2f}", -1),
@@ -538,7 +540,7 @@ BETTER_MARGIN = 0.01
 
 
 def write_page(out: Path, report: dict) -> Path:
-    """``out/page.json``: what the run shows on the documentation's Benchmark page (``bench/page.py``)."""
+    """``out/page.json``: what the run shows on the documentation's Test suite page (``bench/page.py``)."""
     from .page import write_page as write
 
     return write(out, report)
@@ -552,7 +554,7 @@ def main(argv=None) -> int:
 
     ap = argparse.ArgumentParser(prog="python -m bench.report",
                                  description="Rebuild bench-report/page.json (the run on the documentation's "
-                                             "Benchmark page) from an existing results.json: parity, optionally "
+                                             "Test suite page) from an existing results.json: parity, optionally "
                                              "the changes against --previous and the release gates (exit 1 when "
                                              "they fail).")
     ap.add_argument("results", help="results.json of the run (page.json is written next to it)")

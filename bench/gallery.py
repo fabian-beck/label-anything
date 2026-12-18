@@ -1,4 +1,4 @@
-"""Gallery: the drawings and captions of the documentation's Benchmark page — the problems of a run drawn as
+"""Gallery: the drawings and captions of the documentation's Test suite page — the problems of a run drawn as
 vector images for every solver, and Label Anything's figures with their captions.
 
     python -m bench.gallery --run bench-report [--engine rust/target/release/label-anything] [--out DIR]
@@ -21,7 +21,7 @@ gives and why the omitted labels were left out.
 Output (default ``<run>/gallery``): ``gallery.json`` (the sections, the captions and numbers of the figures, the
 drawings of the run's problems, the frames, the notes on known limitations) and ``img/*.svg``. Written into the
 run directory, the gallery rebuilds that run's ``page.json`` (``bench/page.py``), from which the documentation
-site shows the run on its Benchmark page. CI's ``baselines`` job does that, and the Pages workflow builds the
+site shows the run on its Test suite page. CI's ``benchmark`` job does that, and the Pages workflow builds the
 site with it.
 """
 from __future__ import annotations
@@ -101,12 +101,6 @@ SECTIONS = (
                     "{tier_placed} of {tier_total} hubs and {rest_placed} of the next {rest_total}; omitted: "
                     "{omitted_ids}. In western Europe, eight hubs lie within an area smaller than two labels; the "
                     "vector image can be enlarged without loss.", wide=True),
-                Fig("05-airports/world-iata-1000-lower-vector", "All 1,000 airports as items, hubs first",
-                    "The 1,000 busiest airports, all as items (cf. the figure under Limitations). Labels may cover "
-                    "the marks of less important airports (<code>avoid.label.lower_items: 10</code>); such airports "
-                    "remain unlabeled, so no label covers the mark of another labeled item. Labeled: {top_placed} "
-                    "of the 10 busiest airports (omitted: {top_omitted}) and {placed:,} of {total:,} in total.",
-                    wide=True),
                 Fig("06-city-pois/monaco-pins-ink", "375 points of interest in Monaco",
                     "Icon-and-name labels over an OpenStreetMap raster; main sights one size larger. The engine "
                     "detects streets and buildings in the raster (ink mode) and keeps labels off the busiest areas. "
@@ -166,7 +160,7 @@ SECTIONS = (
             "Twelve parts labeled with straight leaders to positions off the rocket; duplicate label texts are "
             "permitted."),
     )),
-    Section("graphs", "Embeddings and networks", "", "", (
+    Section("graphs", "Networks", "", "", (
         Fig("07-node-link/lesmis-force", "Les Misérables, force layout at rest",
             "77 characters in the d3-force layout of the moving-node sequences, at rest. Circle size encodes the "
             "number of co-occurring characters, colour the community, edge width the number of co-occurrences. "
@@ -177,16 +171,11 @@ SECTIONS = (
             "chapters stands along the edge, turned to its direction, above the line and clear of the nodes at "
             "its ends. Labeled: {points_placed} of {points_total} characters and {lines_placed} of {lines} edges, "
             "{lines_along} of them along the edge.", wide=True),
-        Fig("04-embedding/k40-ink", "40 cluster names over 50,000 points",
-            "Long topic names are wrapped; the point cloud is a raster that the engine reads in ink mode."),
         Fig("07-node-link/flare-imports", "Flare: classes and imports",
             "220 classes of the Flare visualization toolkit in a force layout, coloured by top-level package. The "
             "100 most connected classes are labeled; the other 120 nodes must not be covered. In the dense core of "
             "<code>flare.vis</code> and <code>flare.util</code>, {omitted} labels are omitted and some are reduced "
             "in size.", wide=True),
-        Fig("04-embedding/k120-areas", "120 topics of WordNet",
-            "50,000 noun glosses embedded with t-SNE; 120 clusters as area anchors (hulls of their cores), labeled "
-            "inside or adjacent, over a raster of the points.", wide=True),
     )),
     Section("priority", "Priority and omission", "",
             "Europe's 250 busiest airports compete for space at 9 px; all other airports are unlabeled points. "
@@ -200,16 +189,6 @@ SECTIONS = (
                     "{first_cut} (rank {first_cut_rank}) has no free position, so no lower-ranked airport is "
                     "labeled. Hence every airport busier than a labeled one is itself labeled.", wide=True),
             )),
-    Section("weak", "Limitations", "", "Known weaknesses of the current defaults and models.", (
-        Fig("05-airports/world-iata-1000-vector", "All 1,000 airports as items: hubs may remain unlabeled",
-            "The 1,000 busiest airports, all as items. Labels may cover the marks of less important airports "
-            "(preset <code>map</code>) but never those of more important ones; the busiest 5 % are set in larger "
-            "type. In dense hub regions, the label of one hub may cover the mark of the next, which then remains "
-            "unlabeled. Unlabeled among the 10 busiest airports: {top_omitted}; in total, {placed:,} of {total:,} "
-            "airports are labeled. Moving the busier label would displace two other labels here; the priority "
-            "repair does so only if at most one label is displaced (ADR priority/repair). A uniform type size "
-            "(<code>priority.font_classes</code>) or fewer items would free space.", wide=True, limit=True),
-    )),
 )
 
 def figure_keys(sections=SECTIONS) -> list[str]:
@@ -218,17 +197,10 @@ def figure_keys(sections=SECTIONS) -> list[str]:
 
 
 # (scenario, config, caption) of the problems the page shows with a caption on the comparison
-COMPARISONS = (
-    ("03-gapminder", "y2005-vector",
-     "Identical bubbles and obstacles for all methods. Hard violations count labels that overlap other labels, "
-     "bubbles or axes. adjustText never omits labels and therefore produces overlaps; ggrepel's repulsion does not "
-     "resolve all overlaps."),
-    ("02-volcano", "top20-vector",
-     "A sparse problem: most methods place all or nearly all labels; they differ mainly in overlaps."),
-)
+COMPARISONS: tuple[tuple[str, str, str], ...] = ()
 NAMES = {"rust": "Label Anything", "ggrepel": "ggrepel (R)", "adjusttext": "adjustText", "textalloc": "textalloc",
          "vega-label": "vega-label", "echarts": "ECharts (hideOverlap)", "d3fc": "d3fc label layout",
-         "d3-labeler": "D3-Labeler", "mumtaz2019": "Mumtaz et al. (2019)", "greedy": "Greedy baseline",
+         "greedy": "Greedy baseline",
          "naive": "Naive (no collision test)"}
 REASONS = {"omitted_by_priority": "blocked by more important labels", "no_feasible_candidate": "no free position",
            "budget_exhausted": "time budget exhausted", "keep_with": "with linked items",
@@ -716,7 +688,7 @@ def build(out: Path, solve: Solve | None, problems: Path = paths.PROBLEMS, run: 
         log(f"wrote {out / 'gallery.json'} and {page}: {len(figs)} figures, {len(cmps)} problems by "
             f"every solver" + (", stability frames" if stab else ""))
     else:
-        log(f"wrote {out / 'gallery.json'}: {len(figs)} figures; the Benchmark page shows them with a run "
+        log(f"wrote {out / 'gallery.json'}: {len(figs)} figures; the Test suite page shows them with a run "
             "(--run DIR, written into DIR/gallery)")
     return 1 if failed or not (figs or cmps) else 0
 

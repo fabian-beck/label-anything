@@ -1,0 +1,169 @@
+"""The public benchmark (bench/compare): its problems are the task every tool supports, its measures come from the
+evaluator, a run becomes the Benchmark page's fragments."""
+from __future__ import annotations
+
+import os
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+
+from bench.common import paths
+from bench.common.jsonio import read_json, write_json
+from bench.compare import page, problems, run
+from bench.eval import evaluate
+from bench.eval.tests.helpers import item, omitted, placed, problem, result
+
+
+# ---------------------------------------------------------------------------
+# problems
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def built(tmp_path_factory) -> Path:
+    root = tmp_path_factory.mktemp("compare")
+    try:
+        n = problems.build(root)
+    except (FileNotFoundError, SystemExit) as e:  # the data is fetched by `python -m bench.scenarios fetch`
+        pytest.skip(f"scenario data not fetched: {e}")
+    assert n == 8
+    return root
+
+
+def test_problems_are_the_task_every_tool_supports(built):
+    from bench import validate_problems
+
+    assert validate_problems.main(["--root", str(built), "--quiet"]) == 0  # valid against problem.v1
+    found = run.discover(built)
+    assert [p["name"] for p in found] == ["metrics-30", "metrics-100", "volcano-20", "volcano-50", "gapminder-2005",
+                                          "airports-world-100", "airports-europe-100", "lesmis"]
+    for p in found:
+        pr = read_json(p["problem"])
+        # nothing but data and the two settings that fix the task: no preset, no tuning
+        assert set(pr) <= {"version", "canvas", "defaults", "items", "obstacles", "placement", "degrade"}, p["name"]
+        assert pr["placement"] == {"internal": "never"} and pr["degrade"] == ["distant", "evict_lower", "omit"]
+        assert set(pr["defaults"]) == {"font"} and set(pr["defaults"]["font"]) == {"size"}
+        assert len(pr["items"]) == p["n_items"]
+        prios = []
+        for it in pr["items"]:
+            assert it["anchor"]["type"] == "point" and it["anchor"]["mark"]["shape"] == "circle"
+            assert set(it["label"]) == {"type", "text"} and it["label"]["type"] == "text"
+            assert "\n" not in it["label"]["text"] and "priority" in it
+            prios.append(it["priority"])
+        assert len(set(prios)) > 1
+        layers = (pr.get("obstacles") or {}).get("vector", [])
+        assert {layer["class"] for layer in layers} <= {"points", "lines"}
+        assert set(pr.get("obstacles") or {}) <= {"vector"}  # no image is told to any tool
+        assert p["truth"].exists() and p["background_svg"].exists()
+
+
+# ---------------------------------------------------------------------------
+# measures
+# ---------------------------------------------------------------------------
+def test_measures_count_what_is_drawn():
+    pr = problem([item("A", 50, 50, priority=2), item("B", 60, 50, priority=1), item("C", 150, 50, priority=0)])
+    # A and B overlap: the less important B is not usable; C is omitted
+    res = result([placed("A", 54, 38), placed("B", 64, 40), omitted("C")])
+    m = run.measures(evaluate(pr, res, None))
+    assert (m["total"], m["placed"], m["usable"], m["conflicts"]) == (3, 2, 1, 1)
+    assert m["usable_rate"] == pytest.approx(1 / 3) and m["leaders"] == 0 and m["cover"] == 0
+    assert 0 < m["distance_em"] < 1 and m["misattributed"] is not None
+    # a label far from its mark counts by its distance, in em of the type size
+    far = run.measures(evaluate(pr, result([placed("A", 54, 8), omitted("B"), omitted("C")]), None))
+    assert far["distance_em"] > m["distance_em"]
+
+
+# ---------------------------------------------------------------------------
+# a run and its page
+# ---------------------------------------------------------------------------
+def _tiny(root: Path) -> Path:
+    d = root / "charts"
+    pr = problem([item("A", 50, 50, priority=3), item("B", 120, 50, priority=2), item("C", 160, 70, priority=1)],
+                 obstacles={"vector": [{"class": "points", "r": 2, "points": [[80, 20], [30, 80]]}]})
+    write_json(d / "tiny.json", pr)
+    write_json(d / "scenario.json", {"scenario": "charts", "title": "Charts", "configs": [
+        {"name": "tiny", "quick": True, "n_items": 3, "kind": "scatterplot", "title": "Tiny & small",
+         "description": "Three points.", "files": {"problem": "tiny.json"}}]})
+    return root
+
+
+def _engine(tmp: Path) -> Path:
+    """A stand-in for the engine's CLI: ``place PROBLEM -o RESULT --warmup 1`` solved by the greedy reference."""
+    exe = tmp / "engine"
+    exe.write_text(f'#!/bin/sh\ncd "{paths.REPO}" && exec "{sys.executable}" -m bench.solvers.greedy "$2" -o "$4"\n',
+                   encoding="utf-8")
+    exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
+    return exe
+
+
+def test_run_and_page(tmp_path, monkeypatch):
+    monkeypatch.chdir(paths.REPO)
+    for k in run.THREADS:  # the run sets them for its children; the test session keeps its own
+        monkeypatch.setenv(k, os.environ.get(k, ""))
+    root, out = _tiny(tmp_path / "problems"), tmp_path / "out"
+    assert run.main(["--problems", str(root), "--out", str(out), "--engine", str(_engine(tmp_path)),
+                     "--only", "rust", "--only", "greedy", "--runs", "2"]) == 0
+    assert all(os.environ[k] == "1" for k in run.THREADS)
+    rep = read_json(out / "results.json")
+    assert rep["methods"] == ["rust", "greedy"] and rep["missing"] == {} and rep["runs"] == 2
+    (p,) = rep["problems"]
+    assert (p["name"], p["points"], p["lines"], p["group_title"]) == ("tiny", 2, 0, "Charts")
+    for r in rep["results"]:
+        assert r["measures"]["usable"] == 3 and r["measures"]["conflicts"] == 0
+        assert len(r["time_ms"]["runs"]) == 2 and r["time_ms"]["warmup"] and r["time_ms"]["median"] >= 0
+        assert (out / r["image"]["img"]).is_file() and (out / r["result"]).is_file()
+    pg = read_json(out / "page.json")
+    assert pg["format"] == 1 and set(pg["slots"]) == set(page.SLOTS) and pg["css"] and pg["js"]
+    assert sorted(pg["files"]) == sorted(r["image"]["img"] for r in rep["results"])
+    assert "Tiny &amp; small" in pg["slots"]["problems"] and "Label Anything" in pg["slots"]["summary"]
+    assert "id='bench-tiny'" in pg["slots"]["problems"] and "#bench-tiny" in pg["slots"]["teaser"]
+    # a method that is not installed is left out and named
+    assert run.main(["--problems", str(root), "--out", str(out), "--only", "rust", "--only", "greedy"]) == 0
+    rep = read_json(out / "results.json")
+    assert rep["methods"] == ["greedy"] and "rust" in rep["missing"]
+    assert "Label Anything is not in this run" in read_json(out / "page.json")["slots"]["limits"]
+    with pytest.raises(SystemExit):
+        run.main(["--problems", str(root), "--out", str(out), "--only", "rust", "--require-tools"])
+
+
+def _report(usable: dict[str, dict[str, float]], skipped=()) -> dict:
+    methods = list(usable)
+    names = list(next(iter(usable.values())))
+    results = []
+    for m in methods:
+        for p in names:
+            if (m, p) in skipped:
+                results.append({"method": m, "group": "charts", "problem": p, "skipped": "cannot"})
+                continue
+            results.append({"method": m, "group": "charts", "problem": p, "image": {"img": f"img/{m}/{p}.svg"},
+                            "time_ms": {"median": 5.0 if m == "rust" else 50.0, "runs": [5.0], "warmup": True},
+                            "measures": {"total": 10, "placed": 10, "usable": round(usable[m][p] * 10),
+                                         "usable_rate": usable[m][p], "usable_weighted": usable[m][p],
+                                         "conflicts": 0 if m == "rust" else 3, "distance_em": 0.5, "leaders": 0.1,
+                                         "misattributed": 0.0, "cover": 0.01}})
+    return {"generated_at": "2026-01-01 00:00:00", "commit": "abc1234", "methods": methods, "missing": {},
+            "versions": {}, "slow_ms": 2000.0, "runs": 5, "results": results,
+            "problems": [{"group": "charts", "group_title": "Charts", "name": p, "title": p.upper(), "kind": "chart",
+                          "description": "", "n_items": 10, "canvas": {"width": 100, "height": 100}, "points": 0,
+                          "lines": 0} for p in names]}
+
+
+def test_summary_says_where_another_tool_is_ahead():
+    r = page.Run(_report({"rust": {"a": 0.9, "b": 0.7}, "ggrepel": {"a": 0.8, "b": 0.8},
+                          "greedy": {"a": 0.5, "b": 0.5}}))
+    assert r.common == ["a", "b"] and r.others == ["ggrepel"]
+    agg = r.aggregate("rust")
+    assert agg["usable_rate"] == pytest.approx(0.8) and agg["conflicts"] == 0 and agg["wins"] == 1
+    assert r.aggregate("ggrepel")["wins"] == 1 and r.aggregate("ggrepel")["conflicts"] == 6
+    text = page.summary_html(r)
+    assert "On 1 of the 2 problems another tool keeps more" in text and "#bench-b" in text and "#bench-a'" not in text
+    ahead = page.summary_html(page.Run(_report({"rust": {"a": 0.9, "b": 0.9}, "ggrepel": {"a": 0.8, "b": 0.9}})))
+    assert "No tool keeps more on any of the 2 problems" in ahead
+
+
+def test_aggregates_cover_the_problems_every_method_solved():
+    r = page.Run(_report({"rust": {"a": 1.0, "b": 0.5}, "d3fc": {"a": 0.5, "b": 1.0}}, skipped={("d3fc", "b")}))
+    assert r.common == ["a"]
+    assert r.aggregate("rust")["usable_rate"] == 1.0 and r.aggregate("d3fc")["usable_rate"] == 0.5
+    assert "the 1 of 2 problems that every method solved" in page.summary_html(r)
+    assert "d3fc has no result for b" in page.limits_html(r)

@@ -24,7 +24,6 @@ GH = "https://raw.githubusercontent.com"
 OPENFLIGHTS_COMMIT = "56a3cce4d50309cb79948103a48c7f87d09b3056"
 NATURAL_EARTH_COMMIT = "ca96624a56bd078437bca8184e78163e5039ad19"
 NFCORE_MODULES_COMMIT = "618f1541382c4ad49eff566dadf13d5ccbd0ebb4"
-NLTK_DATA_COMMIT = "550b6625bcef1f2abff2ff770a5a0d272c9c6b2a"
 PLANETILER_COMMIT = "7a5e0c59fb1e91e0663bd4c0ec1c61c8a73d1bee"
 PYGCN_COMMIT = "1600b5b748b3976413d1e307540ccc62605b4d6d"
 TOOLS_IUC_COMMIT = "3b052d865cec46aa69e2b3c12d5f26e61ee7f7cd"
@@ -61,12 +60,6 @@ SOURCES: dict[str, Source] = {
         "6f72fda460a9863fae5fcb32f85bcd49e1761fdea6dc6cf9f4962472881cc5a3",
         "BSD-3-Clause (package); datasets: see scenario LICENSE.md",
         "vega-datasets 3.2.1 (https://github.com/vega/vega-datasets)."),
-    # 04 embedding: WordNet 3.0 as distributed by NLTK (WordNet license, permissive).
-    "nltk-wordnet": Source(
-        "nltk-wordnet", "wordnet.zip",
-        f"{GH}/nltk/nltk_data/{NLTK_DATA_COMMIT}/packages/corpora/wordnet.zip",
-        "cbda5ea6eef7f36a97a43d4a75f85e07fccbb4f23657d27b4ccbc93e2646ab59", "WordNet-3.0",
-        "Princeton University \"About WordNet.\" WordNet. Princeton University. 2010."),
     # 05/10/11/12 airports: OpenFlights (ODbL 1.0) + Natural Earth (public domain).
     "openflights-airports": Source(
         "openflights", "airports.dat",

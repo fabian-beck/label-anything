@@ -88,10 +88,29 @@ Label.prototype.transform = function (...args) {
   }
 };
 
-const view = new vega.View(vega.parse(spec), { renderer: 'none' });
-const t0 = performance.now();
-await view.runAsync();
-const totalMs = performance.now() - t0;
+// Timing (bench/compare): with `repeat` in the scene, the first solve is the warm-up of `repeat` timed ones
+// in this process, unless it took longer than `slow_ms` (then it is the one measurement).
+async function timed(solve, dispose = () => {}) {
+  let [res, ms] = await solve();
+  const runs = [];
+  if (sc.repeat > 0 && ms <= (sc.slow_ms ?? Infinity)) {
+    for (let i = 0; i < sc.repeat; i++) {
+      dispose(res);
+      [res, ms] = await solve();
+      runs.push(ms);
+    }
+  }
+  return [res, runs.length ? runs : [ms]];
+}
+let totalMs = 0;
+const [view, runs] = await timed(async () => {
+  labelMs = 0;
+  const v = new vega.View(vega.parse(spec), { renderer: 'none' });
+  const t0 = performance.now();
+  await v.runAsync();
+  totalMs = performance.now() - t0;
+  return [v, labelMs];
+}, (v) => v.finalize());
 
 function findMark(node, name) {
   if (!node) return null;
@@ -106,5 +125,5 @@ const mark = findMark(view.scenegraph().root, 'labels');
 const labels = (mark ? mark.items : []).map((it) => ({
   id: it.datum.datum.id, x: it.x, y: it.y, align: it.align, baseline: it.baseline, opacity: it.opacity,
 }));
-writeFileSync(outPath, JSON.stringify({ versions, runtime_ms: labelMs, total_ms: totalMs, labels }));
+writeFileSync(outPath, JSON.stringify({ versions, runtime_ms: labelMs, runtime_runs: runs, total_ms: totalMs, labels }));
 view.finalize();
