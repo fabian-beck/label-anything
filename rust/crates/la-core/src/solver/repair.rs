@@ -151,7 +151,8 @@ fn column_cands(
             None => step_level,
         };
         c.set_lshape(&v.shape);
-        ev.eval(&mut c, v, None);
+        // (the callers drop a column with an infeasible label)
+        ev.eval_usable(&mut c, v);
         fresh.push((j, c));
     }
     fresh

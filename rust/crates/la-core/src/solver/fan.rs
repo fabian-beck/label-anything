@@ -494,7 +494,8 @@ fn layout(
             c.leaders.push(l);
         }
         c.set_lshape(&v.shape);
-        ev.eval(&mut c, v, None);
+        // (a column with an infeasible label is not laid out: `Err` below)
+        ev.eval_usable(&mut c, v);
         // fan leaders keep to leaders.max_length like distant ones
         if too_long {
             c.feasible = false;

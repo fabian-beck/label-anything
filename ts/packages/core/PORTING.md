@@ -63,6 +63,9 @@ there the host measurement alone decides; both measures give identical results.
   from the same inputs in the same order.
 * **Early-exit scans.** `State.firstConflict` walks `DynIndex.scanStart/scanNext`, which
   yield the ids of `query` in the same order, and stops at the first conflict.
+  `Evaluator` walks the marks near a label the same way (`StaticIndex.scanStart/scanNext`
+  for Rust's `StaticIndex::scan`): one scan of an index at a time, and no `query` of it
+  in between.
   `DynIndex` creates its buckets on first insert (a 4096 × 4096 grid of empty arrays
   costs seconds of garbage collection in JavaScript).
 * **Deferred occupancy marks.** Only candidate generation reads the placed-label

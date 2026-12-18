@@ -108,6 +108,15 @@ export class StaticIndex {
   private readonly bx: Float64Array;
   private readonly stamp: Uint32Array;
   private gen = 0;
+  /** Scan state ({@link scanStart}): box, bucket range, position. */
+  private readonly sbox = new Float64Array(4);
+  private sc0 = 0;
+  private sc1 = 0;
+  private sr1 = 0;
+  private srow = 0;
+  private scol = 0;
+  private si = 0;
+  private send = 0;
 
   /**
    * Index `boxes` (ids are their positions; empty boxes are skipped) on buckets of size
@@ -272,6 +281,67 @@ export class StaticIndex {
       }
     }
     return -1;
+  }
+
+  /**
+   * Start a scan of the ids whose boxes touch `r`: the ids of {@link query} in the same
+   * order, one at a time from {@link scanNext}, so that a caller that stops early does not
+   * pay for the rest (Rust `StaticIndex::scan`). One scan per index at a time, and no
+   * {@link query} or {@link find} of it meanwhile.
+   */
+  scanStart(r: Rect): void {
+    const b = this.b;
+    b.range(r);
+    const c0 = RANGE[0]!;
+    const r0 = RANGE[2]!;
+    let gen = (this.gen + 1) >>> 0;
+    if (gen === 0) {
+      this.stamp.fill(0);
+      gen = 1;
+    }
+    this.gen = gen;
+    const sb = this.sbox;
+    sb[0] = r.x0;
+    sb[1] = r.y0;
+    sb[2] = r.x1;
+    sb[3] = r.y1;
+    this.sc0 = c0;
+    this.sc1 = RANGE[1]!;
+    this.sr1 = RANGE[3]!;
+    this.srow = r0;
+    this.scol = c0;
+    const k = r0 * b.cols + c0;
+    this.si = this.offsets[k]!;
+    this.send = this.offsets[k + 1]!;
+  }
+
+  /** The next id of the scan started by {@link scanStart}, or -1 when it is done. */
+  scanNext(): number {
+    const stamp = this.stamp;
+    const gen = this.gen;
+    const bx = this.bx;
+    const ids = this.ids;
+    const sb = this.sbox;
+    for (;;) {
+      const end = this.send;
+      while (this.si < end) {
+        const id = ids[this.si++]!;
+        if (stamp[id] === gen) continue;
+        stamp[id] = gen;
+        const o = 4 * id;
+        if (bx[o]! <= sb[2]! && sb[0]! <= bx[o + 2]! && bx[o + 1]! <= sb[3]! && sb[1]! <= bx[o + 3]!) return id;
+      }
+      if (this.scol < this.sc1) this.scol++;
+      else if (this.srow < this.sr1) {
+        this.srow++;
+        this.scol = this.sc0;
+      } else {
+        return -1;
+      }
+      const k = this.srow * this.b.cols + this.scol;
+      this.si = this.offsets[k]!;
+      this.send = this.offsets[k + 1]!;
+    }
   }
 }
 

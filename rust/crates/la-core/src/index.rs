@@ -198,6 +198,72 @@ impl StaticIndex {
     }
 }
 
+impl StaticIndex {
+    /// The ids of [`StaticIndex::query`] in the same order, one at a time: a caller that
+    /// stops early does not pay for the rest.
+    pub fn scan(&self, r: &Rect) -> Scan<'_> {
+        let (c0, c1, r0, r1) = self.b.range(r);
+        let k = r0 * self.b.cols + c0;
+        Scan {
+            ix: self,
+            r: *r,
+            c0,
+            c1,
+            r0,
+            r1,
+            col: c0,
+            row: r0,
+            pos: self.offsets[k] as usize,
+            end: self.offsets[k + 1] as usize,
+        }
+    }
+}
+
+/// The lazy query of a [`StaticIndex`] ([`StaticIndex::scan`]).
+pub struct Scan<'a> {
+    ix: &'a StaticIndex,
+    r: Rect,
+    c0: usize,
+    c1: usize,
+    r0: usize,
+    r1: usize,
+    col: usize,
+    row: usize,
+    /// The entries of the current bucket still to visit.
+    pos: usize,
+    end: usize,
+}
+
+impl Iterator for Scan<'_> {
+    type Item = u32;
+
+    fn next(&mut self) -> Option<u32> {
+        loop {
+            for e in &self.ix.entries[self.pos..self.end] {
+                self.pos += 1;
+                // a box is met first (in scan order) in its first row and column of the range
+                if (e.col as usize).max(self.c0) == self.col
+                    && (e.row as usize).max(self.r0) == self.row
+                    && self.ix.boxes[e.id as usize].touches(&self.r)
+                {
+                    return Some(e.id);
+                }
+            }
+            if self.col < self.c1 {
+                self.col += 1;
+            } else if self.row < self.r1 {
+                self.row += 1;
+                self.col = self.c0;
+            } else {
+                return None;
+            }
+            let k = self.row * self.ix.b.cols + self.col;
+            self.pos = self.ix.offsets[k] as usize;
+            self.end = self.ix.offsets[k + 1] as usize;
+        }
+    }
+}
+
 /// Dynamic index (placed labels, leader segments). Removal is O(bucket size).
 #[derive(Clone, Debug)]
 pub struct DynIndex {
@@ -307,6 +373,38 @@ mod tests {
         ix.query(&Rect::xywh(0.0, 0.0, 60.0, 60.0), &mut out);
         out.sort_unstable();
         assert_eq!(out, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn scan_yields_the_query() {
+        // boxes over several buckets, on bucket borders and beyond the extent
+        let mut boxes = Vec::new();
+        for k in 0..60u32 {
+            let (x, y) = (
+                f64::from(k * 37 % 230) - 10.0,
+                f64::from(k * 53 % 220) - 5.0,
+            );
+            boxes.push(Rect::xywh(
+                x,
+                y,
+                f64::from(k % 7) * 9.0,
+                f64::from(k % 5) * 8.0,
+            ));
+        }
+        boxes.push(Rect::EMPTY);
+        let ix = StaticIndex::new(boxes, &Rect::xywh(0.0, 0.0, 200.0, 200.0), 16.0);
+        let mut out = Vec::new();
+        for k in 0..80u32 {
+            let (x, y) = (
+                f64::from(k * 29 % 240) - 20.0,
+                f64::from(k * 41 % 240) - 20.0,
+            );
+            let r = Rect::xywh(x, y, f64::from(k % 9) * 11.0, f64::from(k % 4) * 17.0);
+            ix.query(&r, &mut out);
+            assert_eq!(ix.scan(&r).collect::<Vec<_>>(), out);
+        }
+        let empty = StaticIndex::new(vec![], &Rect::xywh(0.0, 0.0, 200.0, 200.0), 16.0);
+        assert_eq!(empty.scan(&Rect::xywh(0.0, 0.0, 50.0, 50.0)).count(), 0);
     }
 
     #[test]
