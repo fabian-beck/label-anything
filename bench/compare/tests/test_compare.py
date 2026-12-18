@@ -61,20 +61,34 @@ def test_problems_are_the_task_every_tool_supports(built):
 # ---------------------------------------------------------------------------
 # measures
 # ---------------------------------------------------------------------------
-def test_measures_count_what_is_drawn():
-    pr = problem([item("A", 50, 50, priority=2), item("B", 60, 50, priority=1), item("C", 150, 50, priority=0)])
-    # A and B overlap: the less important B is not usable; C is omitted
-    res = result([placed("A", 54, 38), placed("B", 64, 40), omitted("C")])
+def test_every_point_has_one_outcome():
+    # A and B overlap: the less important B is lost to the conflict; C is not drawn; D stands beside the mark of
+    # the unlabeled point at (120, 80), far from its own: a reader takes it for that point's
+    pr = problem([item("A", 50, 50, priority=3), item("B", 100, 50, priority=2), item("C", 150, 20, priority=1),
+                  item("D", 20, 80, priority=0)],
+                 obstacles={"vector": [{"class": "points", "r": 2, "points": [[120, 80]]}]})
+    res = result([placed("A", 54, 38), placed("B", 66, 38), omitted("C"), placed("D", 124, 68)])
     m = run.measures(evaluate(pr, res, None, hidden=True))
-    assert (m["total"], m["placed"], m["usable"], m["conflicting"]) == (3, 2, 1, 2)
-    assert m["usable_rate"] == pytest.approx(1 / 3) and m["in_conflict"] == 1.0  # both labels drawn collide
-    assert m["misattributed"] is not None and m["hidden"] is None  # nothing unlabeled in the picture
+    assert (m["total"], m["placed"]) == (4, 3)
+    assert m["counts"] == {"usable": 1, "misattributed": 1, "in_conflict": 1, "unlabeled": 1}
+    shares = [m[k] for k in ("usable_rate", "misattributed", "in_conflict", "unlabeled")]
+    assert shares == [0.25] * 4 and sum(shares) == 1  # a misattributed label is not a usable one
     # quality only: how a method gets there (distances, leaders) is not a measure
-    assert set(m) == {"total", "placed", "usable", "usable_rate", "usable_weighted", "conflicting", "in_conflict",
-                      "misattributed", "hidden"}
-    # nothing drawn: no label is in a conflict, and there is no share of the labels to state
-    none = run.measures(evaluate(pr, result([omitted("A"), omitted("B"), omitted("C")]), None, hidden=True))
-    assert (none["usable_rate"], none["conflicting"], none["in_conflict"]) == (0, 0, None)
+    assert set(m) == {"total", "placed", "counts", "usable_rate", "misattributed", "in_conflict", "unlabeled",
+                      "hidden"}
+    # a misattributed label costs no other label its place: A, drawn beside an unlabeled point far from its own,
+    # is no use to a reader, so the less important B that it overlaps stays usable
+    pr2 = problem([item("A", 150, 80, priority=3), item("B", 100, 50, priority=2)],
+                  obstacles={"vector": [{"class": "points", "r": 2, "points": [[50, 50]]}]})
+    m2 = run.measures(evaluate(pr2, result([placed("A", 54, 38), placed("B", 66, 38)]), None, hidden=True))
+    assert m2["counts"] == {"usable": 1, "misattributed": 1, "in_conflict": 0, "unlabeled": 0}
+    # the images mark what the measures count, not the regression suite's thresholds
+    marks = run.shown(evaluate(pr, res, None, marks=True)["marks"])
+    assert [a["label"] for a in marks["ambiguous"]] == ["D"] and marks["close"] == [] == marks["tight_leaders"]
+    assert run.shown({"ambiguous": [{"label": "X", "level": "unclear"}], "close": [[0, 0, 1, 1]]})["ambiguous"] == []
+    # nothing drawn
+    none = run.measures(evaluate(pr, result([omitted(i) for i in "ABCD"]), None, hidden=True))
+    assert (none["usable_rate"], none["unlabeled"], none["hidden"]) == (0, 1, 0)
 
 
 def test_hidden_is_the_share_of_the_unlabeled_marks_under_labels():
@@ -94,7 +108,7 @@ def test_hidden_is_the_share_of_the_unlabeled_marks_under_labels():
     # a method that draws fewer labels hides less: the measure is read next to the usable labels
     pr = problem([item("A", 50, 50), item("B", 60, 50)], obstacles={"vector": [points]})
     fewer = run.measures(evaluate(pr, result([placed("B", 64, 22), omitted("A")]), None, hidden=True))
-    assert fewer["hidden"] == pytest.approx(0.25, abs=0.01) and fewer["usable_rate"] <= 0.5
+    assert fewer["hidden"] == pytest.approx(0.25, abs=0.01) and fewer["unlabeled"] == 0.5
 
 
 # ---------------------------------------------------------------------------
@@ -133,7 +147,7 @@ def test_run_and_page(tmp_path, monkeypatch):
     (p,) = rep["problems"]
     assert (p["name"], p["points"], p["lines"], p["group_title"]) == ("tiny", 2, 0, "Charts")
     for r in rep["results"]:
-        assert r["measures"]["usable"] == 3 and r["measures"]["in_conflict"] == 0
+        assert r["measures"]["counts"]["usable"] == 3 and r["measures"]["in_conflict"] == 0
         assert len(r["time_ms"]["runs"]) == 2 and r["time_ms"]["warmup"] and r["time_ms"]["median"] >= 0
         assert (out / r["image"]["img"]).is_file() and (out / r["result"]).is_file()
     pg = read_json(out / "page.json")
@@ -161,11 +175,11 @@ def _report(usable: dict[str, dict[str, float]], skipped=()) -> dict:
                 continue
             results.append({"method": m, "group": "charts", "problem": p, "image": {"img": f"img/{m}/{p}.svg"},
                             "time_ms": {"median": 5.0 if m == "rust" else 50.0, "runs": [5.0], "warmup": True},
-                            "measures": {"total": 10, "placed": 10, "usable": round(usable[m][p] * 10),
-                                         "usable_rate": usable[m][p], "usable_weighted": usable[m][p],
-                                         "conflicting": 0 if m == "rust" else 3,
-                                         "in_conflict": 0.0 if m == "rust" else 0.3, "misattributed": 0.0,
-                                         "hidden": 0.01}})
+                            "measures": {"total": 10, "placed": 10,
+                                         "counts": {"usable": round(usable[m][p] * 10), "misattributed": 0,
+                                                    "in_conflict": 10 - round(usable[m][p] * 10), "unlabeled": 0},
+                                         "usable_rate": usable[m][p], "misattributed": 0.0,
+                                         "in_conflict": 1 - usable[m][p], "unlabeled": 0.0, "hidden": 0.01}})
     return {"generated_at": "2026-01-01 00:00:00", "commit": "abc1234", "methods": methods, "missing": {},
             "versions": {}, "slow_ms": 2000.0, "runs": 5, "results": results,
             "problems": [{"group": "charts", "group_title": "Charts", "name": p, "title": p.upper(), "kind": "chart",
@@ -178,12 +192,12 @@ def test_summary_says_where_another_tool_is_ahead():
                           "greedy": {"a": 0.5, "b": 0.5}}))
     assert r.common == ["a", "b"] and r.others == ["ggrepel"]
     agg = r.aggregate("rust")
-    assert agg["usable_rate"] == pytest.approx(0.8) and agg["in_conflict"] == 0
-    assert r.aggregate("ggrepel")["in_conflict"] == pytest.approx(0.3)  # the mean of the shares, not a sum
+    assert agg["usable_rate"] == pytest.approx(0.8) and agg["in_conflict"] == pytest.approx(0.2)
+    assert r.aggregate("ggrepel")["in_conflict"] == pytest.approx(0.2)  # the mean of the shares, not a sum
     text = page.summary_html(r)
-    assert "On 1 of the 2 problems another tool keeps more" in text and "#bench-b" in text and "#bench-a'" not in text
+    assert "On 1 of the 2 problems another tool has more" in text and "#bench-b" in text and "#bench-a'" not in text
     ahead = page.summary_html(page.Run(_report({"rust": {"a": 0.9, "b": 0.9}, "ggrepel": {"a": 0.8, "b": 0.9}})))
-    assert "No tool keeps more on any of the 2 problems" in ahead
+    assert "No tool has more on any of the 2 problems" in ahead
     # no tally of best values: it counts ties for every method and ignores by how much a method is ahead
     assert ">Best<" not in text and "problems)</th>" not in page.measures_html(r) and "wins" not in agg
 

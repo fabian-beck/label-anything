@@ -80,34 +80,32 @@ describes each adapter).
 ### The measures
 
 The measures say how good a result is for a reader, not how a method reaches it: where it
-puts a label and whether it draws a leader are means, not results. Nothing in them depends
-on a setting of Label Anything. Each is a share, so that problems of different sizes
-compare, and each answers one question:
+puts a label and whether it draws a leader are means, not results. Each is a share, so
+that problems of different sizes compare.
 
-| Measure | Question | Share of |
-|---|---|---|
-| **Usable** | How many points get a label a reader can use? | the points to label |
-| **In conflict** | How many of the labels collide in the picture as the method returns it? | the labels drawn |
-| **Misattributed** | How many of the labels would a reader take for another point's? | the labels drawn |
-| **Hidden** | How much of the rest of the data do the labels cover? | the unlabeled points and edges |
+Four of them say what becomes of each point's label. Every point is in exactly one of
+them, so they add up to 100%:
 
-* **Usable**, the main measure: the labels that remain when every conflict is resolved in
-  priority order. A label over a mark or outside the plot is dropped; of two labels that
-  overlap or whose leaders cross, the less important one is dropped. This puts tools that
-  omit labels and tools that draw every label on one scale.
-* **In conflict**: a label counts when it overlaps another label or a labeled point's
-  mark, lies outside the plot, or has a leader that crosses another leader, a label or a
-  mark. Usable says what is left after cleaning up; this says how much there is to clean
-  up.
-* **Misattributed**: a label counts when it stands nearer to another data point, labeled
-  or not, than to its own. A leader attributes its label.
-* **Hidden**: of the unlabeled points, the mean share of a point's mark that lies under a
-  label, every point counting the same; of the edges of the network, the share of their
-  length under a label.
+| Outcome | The point's label |
+|---|---|
+| **Usable** | is drawn, stands nearer to its own point than to any other, and is not lost to a conflict: a reader can use it. |
+| **Misattributed** | stands nearer to another data point, labeled or not, than to its own: a reader takes it for that point's. A leader attributes its label. |
+| **In conflict** | lies over a labeled point's mark or outside the plot, or is the less important of two labels that overlap or whose leaders cross. |
+| **Not labeled** | is not drawn. |
 
-Usable is the only measure that rewards drawing a label. The other three describe the
-picture as drawn, and a method that draws fewer labels collides less and hides less, so
-they are read next to Usable, never alone. **Time** is the fifth column.
+Usable is the main measure; the other three say where the rest went. Of two labels that
+collide only the less important one is lost, as if the host removed it: this puts tools
+that omit labels and tools that draw every label on one scale. A misattributed label is
+removed before that, so that it costs no other label its place.
+
+The fifth measure is what the labels cost the rest of the picture:
+
+* **Hidden**: the share of the unlabeled points and edges under labels. A point counts
+  with the part of its mark that labels cover, every point the same; the edges of the
+  network count by their length. A method that draws fewer labels hides less, so this is
+  read next to Usable.
+
+**Time** is the sixth column.
 
 A method's row in the summary is the mean of each share over the problems that every
 method solved, and the median of the time. The colour of a value shows where it lies
@@ -133,6 +131,10 @@ handed the boxes.
   these tools, but by the authors of one of the methods.
 * Every tool runs at its defaults. Tuned by an expert for a problem, each of them, Label
   Anything included, can do better than shown.
+* A label counts as misattributed when another data point is nearer to it than its own.
+  Label Anything follows this rule by default (`placement.own_nearest`); the other tools
+  do not know it. Usable and Misattributed together are the labels that are drawn and free
+  of conflicts, the measure without this rule.
 * The measures count geometry. Whether a reader finds a picture clearer is a question for
   a study with readers.
 

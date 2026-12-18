@@ -288,8 +288,11 @@ def heat_key(where: str, detail: bool = False) -> str:
             + "<span><b>bold</b>&nbsp;best value</span></div>")
 
 
-def marks_key() -> str:
-    """How to read the images: label boxes, marks, leaders, omitted items and the violations drawn over them."""
+def marks_key(violations=None) -> str:
+    """How to read the images: label boxes, marks, leaders, omitted items and the violations drawn over them
+    (``violations``: ``(key, text)`` of those a page draws, by default all of ``render.VIOLATIONS``)."""
+    if violations is None:
+        violations = [(k, text) for k, _c, text in render.VIOLATIONS]
     mark, lead, omit = render.MARK_STROKE, render.LEADER, render.UNPLACED
     base = [
         f'<svg width="44" height="18" viewBox="0 0 44 18" aria-hidden="true"><rect width="44" height="18" '
@@ -305,7 +308,7 @@ def marks_key() -> str:
         f'stroke="{omit}" stroke-width="2.2"/></svg>item with omitted label',
     ]
     return ("<div class='key marks'>" + "".join(f"<span>{b}</span>" for b in base)
-            + "".join(f"<span>{render.violation_icon(k)}{esc(text)}</span>" for k, _c, text in render.VIOLATIONS)
+            + "".join(f"<span>{render.violation_icon(k)}{esc(text)}</span>" for k, text in violations)
             + "</div>")
 
 

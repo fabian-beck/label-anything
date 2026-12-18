@@ -65,23 +65,31 @@ ABOUT = {  # method: (platform, what it does, how it ran)
 LABEL_ONLY = ("echarts", "d3fc")
 """Tools that compare labels only with each other: marks and obstacles are not part of their model."""
 
+MARKS = (
+    ("conflict", "in conflict: overlapping labels (filled); label over a labeled point's mark or off the label area "
+                 "(outlined); leader through a label or a mark; crossing leaders (ring)"),
+    ("ambiguous", "misattributed label (outlined), with a line to the data point that is nearer than its own"),
+    ("covered", "data point under the label of another point: an unlabeled one counts as hidden"),
+)
+"""What the images mark (``run.shown``): what the measures count, nothing else."""
+
 # what each share is a share of (the time: how it is aggregated), under the headings of the summary
-OF = {"usable_rate": "of the points", "in_conflict": "of the labels", "misattributed": "of the labels",
-      "hidden": "of the unlabeled marks", "time_ms": "median"}
+OF = {"usable_rate": "of the points", "misattributed": "of the points", "in_conflict": "of the points",
+      "unlabeled": "of the points", "hidden": "of the unlabeled marks", "time_ms": "median"}
 
 # key of ``measures``, heading, format, direction (+1: more is better), colours on a log scale, definition
 MEASURES = (
     ("usable_rate", "Usable", "{:.0%}", +1, False,
-     "Share of the points whose label remains when every conflict is resolved in priority order: a label over a "
-     "mark or off the label area is dropped; of two labels that overlap, or whose leaders cross, the less "
-     "important one is dropped. For a result without conflicts: the labels placed."),
-    ("in_conflict", "In conflict", "{:.0%}", -1, False,
-     "Share of the labels drawn that are in a conflict in the result as the method returns it: the label overlaps "
-     "another label or a labeled point's mark or lies off the label area, or its leader crosses another leader, a "
-     "label or a mark."),
+     "Share of the points with a label a reader can use: drawn, nearer to its own point than to any other, and "
+     "not lost to a conflict."),
     ("misattributed", "Misattributed", "{:.0%}", -1, False,
-     "Share of the labels drawn that stand nearer to another data point, labeled or not, than to their own. A "
-     "leader attributes its label."),
+     "Share of the points whose label stands nearer to another data point, labeled or not, than to its own: a "
+     "reader takes it for that point's. A leader attributes its label."),
+    ("in_conflict", "In conflict", "{:.0%}", -1, False,
+     "Share of the points whose label is lost to a conflict: it lies over a labeled point's mark or off the label "
+     "area, or it is the less important of two labels that overlap or whose leaders cross."),
+    ("unlabeled", "Not labeled", "{:.0%}", -1, False,
+     "Share of the points for which the method draws no label."),
     ("hidden", "Hidden", "{:.1%}", -1, False,
      "Share of the unlabeled points and edges that lies under labels: a point counts with the part of its mark "
      "that labels cover, every point the same; edges count by their length."),
@@ -222,32 +230,28 @@ def findings(run: Run) -> list[str]:
     who, v = best("usable_rate", +1)
     lost = [p for p in run.common if value(run.by[("rust", p)], "usable_rate") < max(
         value(run.by[(m, p)], "usable_rate") for m in run.others) - 1e-9]
-    s = (f"<b>Usable labels.</b> Label Anything keeps a usable label for {show(me['usable_rate'], 'usable_rate')} "
-         f"of the points on average; the other tools keep "
+    s = (f"<b>Usable labels.</b> Label Anything gives {show(me['usable_rate'], 'usable_rate')} of the points a "
+         f"label a reader can use, on average; the other tools "
          f"{_range([agg[m]['usable_rate'] for m in run.others], 'usable_rate')}"
          f" (best: {esc(name(who))}, {show(v, 'usable_rate')}).")
     if lost:
         titles = {p["name"]: p["title"] for p in run.problems}
-        s += (f" On {len(lost)} of the {n} problems another tool keeps more: "
+        s += (f" On {len(lost)} of the {n} problems another tool has more: "
               + "; ".join(f"<a href='#bench-{esc(p)}'>{esc(titles[p])}</a>" for p in lost) + ".")
     else:
-        s += f" No tool keeps more on any of the {n} problems."
+        s += f" No tool has more on any of the {n} problems."
     out.append(s)
-    clean = [m for m in run.others if agg[m]["in_conflict"] == 0]
-    mine = "none" if me["in_conflict"] == 0 else show(me["in_conflict"], "in_conflict")
-    s = (f"<b>Conflicts.</b> As the methods return their results, {mine} of Label Anything's labels are in a "
-         f"conflict (over another label or a mark, off the label area, or with a leader that crosses); of the other "
-         f"tools' labels, "
-         f"{_range([agg[m]['in_conflict'] for m in run.others], 'in_conflict')}")
-    s += (" (none: " + ", ".join(esc(name(m)) for m in clean) + ")." if clean else ".")
-    out.append(s)
-    who, v = best("misattributed", -1)
-    who2, v2 = best("hidden", -1)
-    out.append(f"<b>Reading.</b> {show(me['misattributed'], 'misattributed')} of its labels stand nearer to another "
-               f"point than to their own (other tools: "
-               f"{_range([agg[m]['misattributed'] for m in run.others], 'misattributed')}; fewest: {esc(name(who))}), "
-               f"and its labels hide {show(me['hidden'], 'hidden')} of the unlabeled points and edges (other tools: "
-               f"{_range([agg[m]['hidden'] for m in run.others], 'hidden')}; least: {esc(name(who2))}).")
+    def others(key: str) -> str:
+        return _range([agg[m][key] for m in run.others], key)
+
+    out.append(f"<b>Labels lost.</b> Of Label Anything's points, {show(me['unlabeled'], 'unlabeled')} get no label, "
+               f"{show(me['misattributed'], 'misattributed')} a label that stands nearer to another point than to "
+               f"its own, and {show(me['in_conflict'], 'in_conflict')} a label lost to a conflict. The other tools "
+               f"leave {others('unlabeled')} without a label, misattribute {others('misattributed')} and lose "
+               f"{others('in_conflict')} to conflicts.")
+    who, v = best("hidden", -1)
+    out.append(f"<b>Data hidden.</b> Label Anything's labels cover {show(me['hidden'], 'hidden')} of the unlabeled "
+               f"points and edges; those of the other tools {others('hidden')} (least: {esc(name(who))}).")
     who, v = best("time_ms", -1)
     out.append(f"<b>Time.</b> Label Anything solves a problem in {dur(me['time_ms'])} (median); the other tools take "
                f"{_range([agg[m]['time_ms'] for m in run.others], 'time_ms')} (fastest: {esc(name(who))}).")
@@ -272,8 +276,9 @@ def summary_html(run: Run) -> str:
             else f"over the {n} of {total} problems that every method solved")
     fd = findings(run)
     return (("<ul class='findings'>" + "".join(f"<li>{s}</li>" for s in fd) + "</ul>" if fd else "")
-            + f"<p class='cap'>Every method {over}: the mean of each share, the median of the time. Hover over a "
-              "heading for its definition.</p>"
+            + f"<p class='cap'>Every method {over}: the mean of each share, the median of the time. The first four "
+              "columns say what becomes of each point's label and add up to 100%. Hover over a heading for its "
+              "definition.</p>"
             + f"<div class='scroll'><table class='metrics'>{head}{''.join(rows)}</table></div>"
             + scale_key("each column"))
 
@@ -297,9 +302,10 @@ def card(run: Run, p: dict, m: str, crop, canvas) -> str:
     ms = r["measures"]
     cap = f"{name(m)} · {p['title']}"
     img = shot(r["image"], cap, cap, crop=crop, canvas=canvas)
-    facts = [(f"{ms['usable']} of {ms['total']} usable", ""),
-             (f"{ms['placed']} placed", ""),
-             (f"{ms['conflicting']} in conflict", "bad" if ms["conflicting"] else "ok"),
+    c = ms["counts"]
+    facts = [(f"{c['usable']} of {ms['total']} usable", ""),
+             (f"{c['misattributed']} misattributed", "bad" if c["misattributed"] else "ok"),
+             (f"{c['in_conflict']} in conflict", "bad" if c["in_conflict"] else "ok"),
              (dur(r["time_ms"]["median"]), "")]
     return f"<figure class='card{la}'>{head}{img}{chips(facts)}</figure>"
 
@@ -308,18 +314,18 @@ def problem_table(run: Run, p: dict) -> str:
     keys = [k for k, *_ in MEASURES]
     rs = [run.by.get((m, p["name"])) for m in run.methods]
     attrs = scale_attrs([{k: value(r, k) for k in keys} for r in rs], keys)
-    head = ("<tr><th class='l'>method</th><th>placed</th>"
+    head = ("<tr><th class='l'>method</th>"
             + "".join(f"<th title='{esc(META[k][4])}'>{esc(META[k][0])}</th>" for k in keys) + "</tr>")
     rows = []
     for m, r, a in zip(run.methods, rs, attrs):
         if not r or "measures" not in r:
             why = (r or {}).get("skipped") or (r or {}).get("error") or ""
             rows.append(f"<tr class='na'><td class='l solver'>{esc(name(m))}</td>"
-                        f"<td class='l' colspan='{len(keys) + 1}'>{esc(why)}</td></tr>")
+                        f"<td class='l' colspan='{len(keys)}'>{esc(why)}</td></tr>")
             continue
         cells = "".join(f"<td{a.get(k, '')}>{esc(show(value(r, k), k))}</td>" for k in keys)
         rows.append(f"<tr{' class=la' if m == 'rust' else ''}><td class='l solver'>{esc(name(m))}{_soft_note(r)}</td>"
-                    f"<td>{r['measures']['placed']} of {r['measures']['total']}</td>{cells}</tr>")
+                    f"{cells}</tr>")
     return f"<div class='scroll'><table class='metrics'>{head}{''.join(rows)}</table></div>"
 
 
@@ -363,7 +369,7 @@ def problems_html(run: Run, out: Path) -> str:
          "tool's result without the unlabeled points and edges, where that gave it more usable labels.</p>",
          f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
          "<details class='more legend'><summary><b>Reading the images</b><span>label boxes, marks, leaders, omitted "
-         "labels, and what the measures count</span></summary><div class='in'>" + marks_key()
+         "labels, and what the measures count</span></summary><div class='in'>" + marks_key(MARKS)
          + scale_key("each column: the methods on the same problem") + "</div></details>"]
     for g, ps in groups.items():
         o.append(f"<h3 class='grp' id='bench-group-{esc(g.lower())}'>{esc(g)}</h3><div class='cases'>"

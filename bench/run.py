@@ -260,11 +260,12 @@ def has_soft_classes(problem: dict, problem_path: Path) -> bool:
 
 
 def choose_soft(solver: Solver, problem: dict, problem_path: Path, result_path: Path, timeout: float,
-                truth: dict | None) -> tuple[str, dict, float, dict]:
+                truth: dict | None, score=None) -> tuple[str, dict, float, dict]:
     """Solve with soft classes avoided like hard ones and with them left out, and keep the emulation under which
     the tool does better by its own result: more usable labels (priority-weighted, ``usable_weighted``), then
-    fewer conflicts, then ``hard``. Returns the mode, its result and wall time and what both gave; raises
-    ``Unsupported`` only when the tool cannot run the problem either way."""
+    fewer conflicts, then ``hard``; or by ``score``, a function of the result's metrics that returns what to
+    maximize. Returns the mode, its result and wall time and what both gave; raises ``Unsupported`` only when
+    the tool cannot run the problem either way."""
     runs, why = {}, None
     for mode in SOFT_MODES:
         try:
@@ -272,14 +273,17 @@ def choose_soft(solver: Solver, problem: dict, problem_path: Path, result_path: 
         except Unsupported as e:
             why = e
             continue
-        s = evaluate(problem, res, truth, removal_test=False)["summary"]
-        runs[mode] = (res, wall, s)
+        m = evaluate(problem, res, truth, removal_test=False)
+        runs[mode] = (res, wall, m["summary"], m)
     if not runs:
         raise why
-    best = max(runs, key=lambda m: (round(runs[m][2]["usable_weighted"] or 0.0, 9),
-                                     -(runs[m][2]["hard_conflicts"] or 0), m == "hard"))
+    if score is None:
+        def score(m):
+            return round(m["summary"]["usable_weighted"] or 0.0, 9), -(m["summary"]["hard_conflicts"] or 0)
+    best = max(runs, key=lambda mode: (*score(runs[mode][3]), mode == "hard"))
     write_json(result_path, runs[best][0], nd=3)
-    tried = {m: {k: runs[m][2][k] for k in ("placed", "usable", "usable_weighted", "hard_conflicts")} for m in runs}
+    tried = {m: {**{k: runs[m][2][k] for k in ("placed", "usable", "usable_weighted", "hard_conflicts")},
+                 "outcome": runs[m][3]["outcome"]} for m in runs}
     return best, runs[best][0], runs[best][1], {"soft": best, "tried": tried}
 
 

@@ -89,29 +89,44 @@ def obstacles(problem: dict) -> dict[str, int]:
 def measures(m: dict) -> dict:
     """The benchmark's measures of one evaluated result (``bench/eval``, with ``hidden``): what the result is
     worth to a reader, not how a method got there (where it puts labels, whether it draws leaders), and all
-    defined without reference to any tool's settings. One says how many points get a label, the others what the
-    picture as drawn costs the reader:
+    defined without reference to any tool's settings.
 
-    * ``usable_rate``: the share of the points with a usable label (``usable``): the labels left when every
-      conflict is resolved in priority order (a label over a mark or off the label area goes; of two labels that
-      overlap, or whose leaders cross, the less important one goes),
-    * ``in_conflict``: the share of the labels drawn (``placed``) that are in a conflict (``conflicting``),
-    * ``misattributed``: the share of the labels drawn that stand nearer to another data point, labeled or not,
-      than to their own (a leader attributes its label),
+    Four shares say what becomes of each point's label (the evaluator's ``outcome``); every point is in exactly
+    one of them, so they add up to 1:
+
+    * ``usable_rate``: a label a reader can use: drawn, nearer to its own point than to any other, and not lost
+      to a conflict,
+    * ``misattributed``: a label that stands nearer to another data point, labeled or not, than to its own (a
+      leader attributes its label),
+    * ``in_conflict``: a label lost to a conflict: over a labeled point's mark or off the label area, or the less
+      important of two labels that overlap or whose leaders cross,
+    * ``unlabeled``: no label.
+
+    One says what the labels cost the rest of the picture:
+
     * ``hidden``: the share of the unlabeled points and edges that lies under labels: the mean share of a point's
       mark, every point counting the same, and the share of the edges' length (their mean in a problem with both).
 
-    The three measures of the picture are no merit of a method that draws fewer labels: they are read next to
-    the usable labels."""
-    s = m["summary"]
-    placed, conflicting = s["placed"], m["usable"]["in_conflict"]
+    ``total``, ``placed`` and ``counts`` hold the numbers of points behind the shares."""
+    o, n = m["outcome"], m["summary"]["total"]
     hidden = [v[k] for c, v in m["coverage"].items() if c in ("points", "lines")
               for k in ("hidden_marks", "hidden_strokes") if v.get(k) is not None]
-    return {"total": s["total"], "placed": placed, "usable": s["usable"], "usable_rate": s["usable_rate"],
-            "usable_weighted": s["usable_weighted"], "conflicting": conflicting,
-            "in_conflict": conflicting / placed if placed else None,
-            "misattributed": s["clarity_misattributed_rate"],
+    return {"total": n, "placed": m["summary"]["placed"],
+            "counts": {"usable": o["usable"], "misattributed": o["misattributed"], "in_conflict": o["conflict"],
+                       "unlabeled": o["omitted"]},
+            "usable_rate": o["usable"] / n if n else None, "misattributed": o["misattributed"] / n if n else None,
+            "in_conflict": o["conflict"] / n if n else None, "unlabeled": o["omitted"] / n if n else None,
             "hidden": sum(hidden) / len(hidden) if hidden else None}
+
+
+def shown(marks: dict | None) -> dict | None:
+    """The evaluator's marks that the benchmark's images draw: what its measures count (conflicts, misattributed
+    labels, covered points), not what only the regression suite measures by thresholds of Label Anything
+    (labels a little nearer to their own point, labels or leaders close to each other)."""
+    if marks is None:
+        return None
+    return {**marks, "ambiguous": [a for a in marks.get("ambiguous", []) if a["level"] == "misattributed"],
+            "close": [], "tight_leaders": []}
 
 
 # ---------------------------------------------------------------------------
@@ -141,7 +156,9 @@ def solve_timed(solver, problem: dict, path: Path, res_path: Path, truth: dict |
     if solver.kind == "baseline":
         options = {"soft": "hard"}
         if solver.baseline.uses_obstacles and has_soft_classes(problem, path):
-            mode, first, _wall, choice = choose_soft(solver, problem, path, res_path, timeout, truth)
+            mode, first, _wall, choice = choose_soft(
+                solver, problem, path, res_path, timeout, truth,
+                score=lambda m: (m["outcome"]["usable"], -m["outcome"]["conflict"]))
             options = {"soft": mode}
     scripted = solver.kind == "baseline" and solver.baseline.name in ("vega-label", "ggrepel", "d3fc", "echarts")
     if first is not None and (_reported(first) or 0.0) > slow_ms:
@@ -174,7 +191,7 @@ def run_one(solver, p: dict, out: Path, runs: int, slow_ms: float, timeout: floa
         return {**entry, "error": f"{type(e).__name__}: {e}"}
     write_json(res_path, res, nd=3)
     m = evaluate(problem, res, truth, marks=True, removal_test=False, hidden=True)
-    marks = m.pop("marks", None)
+    marks = shown(m.pop("marks", None))
     write_json(out / "metrics" / solver.name / rel, m, nd=6, indent=1)
     from ..gallery import write_svg
 
@@ -265,7 +282,9 @@ def main(argv=None) -> int:
             report["results"].append(r)
             if "measures" in r:
                 m = r["measures"]
-                msg = (f"usable {m['usable']}/{m['total']}, placed {m['placed']}, in conflict {m['conflicting']}, "
+                c = m["counts"]
+                msg = (f"usable {c['usable']}/{m['total']}, misattributed {c['misattributed']}, "
+                       f"in conflict {c['in_conflict']}, not labeled {c['unlabeled']}, "
                        f"{r['time_ms']['median']:.1f} ms")
             else:
                 msg = ("n/a: " + r["skipped"]) if "skipped" in r else r["error"]

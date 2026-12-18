@@ -38,12 +38,15 @@ outlier-labeling method reimplemented from its paper).
 - **Soft obstacles both ways.** A tool that can only forbid an obstacle solves each problem
   with and without the unlabeled points and edges; the result with more usable labels
   counts.
-- **Measures of quality, without an engine threshold.** Four shares and the time: the
-  points with a usable label; of the labels drawn, those in a conflict and those nearer to
-  another point than to their own; of the unlabeled points and edges, what lies under
-  labels. How a method reaches its result (the distance of its labels, its leaders) is not
-  reported, and neither are counts that grow with the size of a problem or tallies of
-  problems won. Aggregates are means over the problems every method solved.
+- **Measures of quality, without an engine threshold.** Every point's label has one of
+  four outcomes, whose shares add up to 100%: usable, misattributed (nearer to another
+  point than to its own), lost to a conflict, not drawn. A misattributed label is not a
+  usable one, although Label Anything is the only method that follows this rule: the page
+  says so, and the sum of the first two is the measure without it. The fifth measure is
+  the share of the unlabeled points and edges under labels, the sixth the time. How a
+  method reaches its result (the distance of its labels, its leaders) is not reported, and
+  neither are counts that grow with the size of a problem or tallies of problems won.
+  Aggregates are means over the problems every method solved.
 - **One timing protocol.** The method's own solve call, one thread, the median of five
   solves after a warm-up solve in the same process; a solve longer than two seconds is
   measured once.

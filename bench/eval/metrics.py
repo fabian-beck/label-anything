@@ -288,7 +288,8 @@ def _parse_placed(prob: Problem, result: dict, checks: dict) -> tuple[list[Place
 
 def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: float = TOL,
              removal_test: bool = True, max_list: int = 25, marks: bool = False, hidden: bool = False) -> dict:
-    """The metrics of one result. With ``hidden``, each entry of ``out["coverage"]`` for a class of vector
+    """The metrics of one result. ``out["outcome"]`` says what becomes of each item's label for a reader:
+    ``usable``, ``misattributed``, lost to a ``conflict`` or ``omitted``. With ``hidden``, each entry of ``out["coverage"]`` for a class of vector
     primitives also says how much of the class the placed labels hide (``_hidden``: ``hidden_marks``,
     ``hidden_strokes``; a turned label counts with its bounding box). With ``marks``, ``out["marks"]`` also lists every violation the
     metrics count, with what a renderer needs to draw it (``bench/render.py``):
@@ -766,6 +767,14 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     n_placed = len(placed)
     stubs = sum(1 for p in placed if (p.raw.get("leader") or {}).get("stub"))
     found: dict | None = {"ambiguous": [], "covered": [], "close": []} if marks else None
+    mis_ids: list[str] = []
+    association = assoc.evaluate_association(prob, placed, classes, a_label, box_index, tol, max_list, collect=found,
+                                             misattributed=mis_ids)
+    # what becomes of each item's label for a reader: a misattributed label is no more use than one in a
+    # conflict, and is dropped before the conflicts between two labels are resolved, so that it costs no other
+    # label its place
+    mis = {pidx[i] for i in mis_ids} - conf_unary
+    readable = _usable(placed, ranks, conf_unary | mis, conf_pairs)
     out = {
         "problem": {"n_items": n, "canvas": [prob.width, prob.height] if prob.bounded else None,
                     "preset": opts.get("preset"), "omission": opts.get("priority", {}).get("omission", "strict"),
@@ -812,8 +821,9 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                                                 "priority_inversions", "placed_weighted")},
         "result_check": {k: v[:max_list] for k, v in checks.items()},
         "visual": vis.evaluate_visual(prob, placed, classes, a_label, a_leader, max_list),
-        "association": assoc.evaluate_association(prob, placed, classes, a_label, box_index, tol, max_list,
-                                                  collect=found),
+        "association": association,
+        "outcome": {"usable": len(readable), "misattributed": len(mis),
+                    "conflict": n_placed - len(readable) - len(mis), "omitted": n - n_placed},
         "clutter": cluttermod.evaluate_clutter(prob, placed),
         "lines": _line_labels(prob, placed, tol, max_list),
     }
