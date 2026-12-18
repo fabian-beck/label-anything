@@ -208,6 +208,25 @@ export function distantDirs(model: Model): [number, P][] {
   return directions(model).map((t) => [t, dirOf(t)]);
 }
 
+/**
+ * The directions of pass `pass` (1, 2, …) of the refined search (spec §6.4,
+ * `placement.distant_refine`): halfway between `distant_directions · 2^(pass − 1)` evenly
+ * spaced ones, so that no pass repeats a direction of the first search or of another pass.
+ * None for the leader styles whose directions are given (`angles`, `elbow`, `orthogonal`).
+ */
+export function refinedDirs(model: Model, pass: number): [number, P][] {
+  const style = model.leaders.style;
+  if (style !== LeaderStyle.Straight && style !== LeaderStyle.Curved) return [];
+  const nd = model.placement.distantDirections;
+  const n = (nd > 4 ? nd : 4) * 2 ** (pass - 1);
+  const out: [number, P][] = [];
+  for (let k = 0; k < n; k++) {
+    const t = (360 * (k + 0.5)) / n;
+    out.push([t, dirOf(t)]);
+  }
+  return out;
+}
+
 function directions(model: Model): number[] {
   const out: number[] = [];
   switch (model.leaders.style) {
@@ -230,7 +249,8 @@ function directions(model: Model): number[] {
 
 /**
  * Distant candidates of one variant. Label boxes for which `keep(vi, box)` is false are
- * skipped before their leaders are built.
+ * skipped before their leaders are built. `seeds`: whether the free-space seeds are further
+ * positions, where the solve uses them (not in a pass of the refined search).
  */
 export function distant(
   model: Model,
@@ -239,6 +259,7 @@ export function distant(
   vi: number,
   v: Variant,
   dirs: readonly [number, P][],
+  seeds: boolean,
   keep: KeepFn,
   out: Cand[],
 ): void {
@@ -424,7 +445,7 @@ export function distant(
   }
   // free-space seeds: local maxima of the distance transform near the item (where the
   // solve uses them, spec §4.7)
-  if (obs.freeSpaceSeeds(model) && obs.dt.length > 0) {
+  if (seeds && obs.freeSpaceSeeds(model) && obs.dt.length > 0) {
     for (const seed of freeSpaceSeeds(obs, item, hh)) {
       kb[0] = seed.x - hw;
       kb[1] = seed.y - hh;

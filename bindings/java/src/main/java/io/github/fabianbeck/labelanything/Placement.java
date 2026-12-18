@@ -234,6 +234,15 @@ public final class Placement extends Spec {
   }
 
   /**
+   * Passes of a finer search for an item that the ladder's distant step leaves without a
+   * place: each tries the leader directions between those tried so far (straight and curved
+   * leaders; spec §6.4). Default 0: none.
+   */
+  public Placement distantRefine(int passes) {
+    return with("distant_refine", passes);
+  }
+
+  /**
    * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels
    * may not cover, always ({@code true}) or never. Default: {@link #freeSpaceSeedsAuto()}.
    */

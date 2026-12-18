@@ -934,6 +934,10 @@ export interface Placement {
   distant_rings?: number;
   distant_directions?: number;
   /**
+   * Passes of a finer search for an item that the ladder's distant step leaves without a place: each tries the leader directions between those tried so far (straight and curved leaders; spec §6.4). 0: none.
+   */
+  distant_refine?: number;
+  /**
    * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels may not cover. auto: only on a region map (spec §4.8), where they lie in open space; true: always; false: never.
    */
   free_space_seeds?: "auto" | true | false;

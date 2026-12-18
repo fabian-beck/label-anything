@@ -98,6 +98,12 @@ pub struct Solve<'a> {
     pub warm_nudge: Vec<Option<Vec<(usize, u32)>>>,
     /// Directions of distant candidates (see `leaders::distant_dirs`).
     pub distant_dirs: Vec<(f64, crate::geom::P)>,
+    /// Directions of each pass of the refined search for distant candidates (see
+    /// `leaders::refined_dirs`): `placement.distant_refine` passes, none for the leader
+    /// styles without them.
+    pub refined_dirs: Vec<Vec<(f64, crate::geom::P)>>,
+    /// Passes of the refined search run per item (see [`Solve::refine_distant`]).
+    pub refined: Vec<u8>,
     /// Support points of each item's mark for adjacent and slider candidates, once needed.
     pub supports: Vec<Supports>,
     /// Free-space seeds near each item (`leaders::item_seeds`), once needed.
@@ -168,6 +174,11 @@ impl<'a> Solve<'a> {
             static_dropped: vec![0; n],
             pruned_level0: vec![false; n],
             distant_dirs: crate::leaders::distant_dirs(model),
+            refined_dirs: (1..=model.placement.distant_refine)
+                .map(|pass| crate::leaders::refined_dirs(model, pass))
+                .filter(|dirs| !dirs.is_empty())
+                .collect(),
+            refined: vec![0; n],
             supports: (0..n).map(|_| Supports::new()).collect(),
             seeds: vec![None; n],
             blocked_feasible: vec![Vec::new(); n],
@@ -203,7 +214,7 @@ impl<'a> Solve<'a> {
         if self.model.is_group_member(i) || self.model.is_beyond(i) {
             return vec![];
         }
-        self.generate_mode(i, vis, models, level, false)
+        self.generate_mode(i, vis, models, level, false, 0)
     }
 
     /// Collect the free-space seeds near item `i` (once), when `models` has distant
@@ -222,7 +233,8 @@ impl<'a> Solve<'a> {
     /// placed-label filter of
     /// [`Solve::generate_mode`] may have dropped, generated again without that filter, in
     /// generation order: the distant candidates and the models added by ladder steps of the
-    /// item's level-0 variants, and every candidate of its ladder variants. For the
+    /// item's level-0 variants, and every candidate of its ladder variants, then those of
+    /// the passes of the refined search that ran for it. For the
     /// explanation of an omitted item (spec §9.3) whose kept candidates all violate a
     /// static hard constraint: it was blocked by placed labels when one of these exists.
     pub fn feasible_unfiltered(&mut self, i: usize, k: usize) -> Vec<Cand> {
@@ -234,31 +246,46 @@ impl<'a> Solve<'a> {
         let level0 = Models((models.0 & !item.models.0) | (models.0 & Models::DISTANT));
         let mut ev = Evaluator::new(self.model, self.obs, self.env);
         let mut out = Vec::new();
-        for vi in 0..self.variants[i].len() {
-            let v = &self.variants[i][vi];
-            let m = if v.level == 0 { level0 } else { models };
-            if m.0 == 0 {
-                continue;
-            }
-            let (fresh, _) = raw_candidates(
-                self.model,
-                self.obs,
-                item,
-                &self.supports[i],
-                &self.variants[i],
-                &[vi],
-                m,
-                v.level,
-                self.seeds[i].as_deref().unwrap_or(&[]),
-                &self.distant_dirs,
-                None,
-            );
-            for mut c in fresh {
-                ev.eval_usable(&mut c, v);
-                if c.feasible {
-                    out.push(c);
-                    if out.len() == k {
-                        return out;
+        // then the passes of the refined search that ran for the item (spec §6.4)
+        for pass in 0..=self.refined[i] as usize {
+            for vi in 0..self.variants[i].len() {
+                let v = &self.variants[i][vi];
+                let (m, seeds, dirs) = if pass > 0 {
+                    (
+                        Models(Models::DISTANT),
+                        &[][..],
+                        &self.refined_dirs[pass - 1],
+                    )
+                } else {
+                    (
+                        if v.level == 0 { level0 } else { models },
+                        self.seeds[i].as_deref().unwrap_or(&[]),
+                        &self.distant_dirs,
+                    )
+                };
+                if m.0 == 0 {
+                    continue;
+                }
+                let (fresh, _) = raw_candidates(
+                    self.model,
+                    self.obs,
+                    item,
+                    &self.supports[i],
+                    &self.variants[i],
+                    &[vi],
+                    m,
+                    v.level,
+                    seeds,
+                    dirs,
+                    None,
+                );
+                for mut c in fresh {
+                    ev.eval_usable(&mut c, v);
+                    if c.feasible {
+                        out.push(c);
+                        if out.len() == k {
+                            return out;
+                        }
                     }
                 }
             }
@@ -332,6 +359,8 @@ impl<'a> Solve<'a> {
     }
 
     /// `lazy`: skip static evaluation and pruning (ladder candidates; see `ensure_eval`).
+    /// `pass`: 0, or the pass of the refined search whose directions the distant
+    /// candidates take, without free-space seeds (see [`Solve::refine_distant`]).
     pub fn generate_mode(
         &mut self,
         i: usize,
@@ -339,9 +368,17 @@ impl<'a> Solve<'a> {
         models: Models,
         level: u8,
         lazy: bool,
+        pass: usize,
     ) -> Vec<u32> {
         let item = &self.model.items[i];
-        self.ensure_seeds(i, models);
+        if pass == 0 {
+            self.ensure_seeds(i, models);
+        }
+        let (seeds, dirs) = if pass == 0 {
+            (self.seeds[i].as_deref().unwrap_or(&[]), &self.distant_dirs)
+        } else {
+            (&[][..], &self.refined_dirs[pass - 1])
+        };
         // While labels are placed (ladder steps, on-demand distant candidates), candidates
         // blocked (hard) by a placed label or leader of higher or equal priority are
         // dropped (spec §6.7): they cannot be used while that label stays, and they can
@@ -362,8 +399,8 @@ impl<'a> Solve<'a> {
             vis,
             models,
             level,
-            self.seeds[i].as_deref().unwrap_or(&[]),
-            &self.distant_dirs,
+            seeds,
+            dirs,
             quick.then(|| self.state.occupancy()),
         );
         self.static_dropped[i] += dropped;
@@ -516,6 +553,20 @@ impl<'a> Solve<'a> {
         self.generate(i, &vis, Models(Models::DISTANT), 0)
     }
 
+    /// The next pass of the refined search for item `i` (spec §6.4): distant candidates
+    /// of ladder level `level` for all its variants, in the directions between those tried
+    /// so far, generated like a ladder step's. `None` once `placement.distant_refine`
+    /// passes have run for the item.
+    pub fn refine_distant(&mut self, i: usize, level: u8) -> Option<Vec<u32>> {
+        let pass = self.refined[i] as usize + 1;
+        if pass > self.refined_dirs.len() {
+            return None;
+        }
+        self.refined[i] = pass as u8;
+        let vis: Vec<usize> = (0..self.variants[i].len()).collect();
+        Some(self.generate_mode(i, &vis, Models(Models::DISTANT), level, true, pass))
+    }
+
     /// Soft costs of candidate `c` of item `i` against the placed labels and leaders
     /// (`State::dynamic_cost`).
     #[inline]
@@ -601,7 +652,7 @@ impl<'a> Solve<'a> {
                 }
                 let vis: Vec<usize> = (start..self.variants[i].len()).collect();
                 let m = self.models[i];
-                self.generate_mode(i, &vis, m, level, true)
+                self.generate_mode(i, &vis, m, level, true, 0)
             }
             Step::Distant => {
                 if self.models[i].has(Models::DISTANT) {
@@ -609,7 +660,7 @@ impl<'a> Solve<'a> {
                 }
                 self.models[i] = self.models[i].with(Models::DISTANT);
                 let vis: Vec<usize> = (0..self.variants[i].len()).collect();
-                self.generate_mode(i, &vis, Models(Models::DISTANT), level, true)
+                self.generate_mode(i, &vis, Models(Models::DISTANT), level, true, 0)
             }
             Step::Boundary => {
                 if self.models[i].has(Models::BOUNDARY) {
@@ -617,7 +668,7 @@ impl<'a> Solve<'a> {
                 }
                 self.models[i] = self.models[i].with(Models::BOUNDARY);
                 let vis: Vec<usize> = (0..self.variants[i].len()).collect();
-                self.generate_mode(i, &vis, Models(Models::BOUNDARY), level, true)
+                self.generate_mode(i, &vis, Models(Models::BOUNDARY), level, true, 0)
             }
             _ => vec![],
         }
