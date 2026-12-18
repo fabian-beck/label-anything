@@ -79,22 +79,24 @@ describes each adapter).
 
 ### The measures
 
-The evaluator counts in the result as each method returns it. Nothing in the measures
-depends on a setting of Label Anything:
+The measures say how good a result is for a reader, not how a method reaches it: where it
+puts a label and whether it draws a leader are means, not results. The evaluator counts in
+the result as each method returns it, and nothing in the measures depends on a setting of
+Label Anything:
 
 * **Usable labels**, the main measure: the labels that remain when every conflict is
   resolved in priority order. A label over a mark or outside the plot is dropped; of two
   labels that overlap or whose leaders cross, the less important one is dropped. This puts
   tools that omit labels and tools that draw every label on one scale.
 * **Conflicts as drawn**: the overlaps and crossings in the result before that.
-* **Distance to the mark**, in em of the type size, and the share of labels on a
-  **leader**: what the room found away from the mark costs.
 * **Misattributed**: labels without a leader that stand nearer to another data point than
   to their own.
 * **Obstacles covered**: the share of the label area over unlabeled points and edges.
 * **Time.**
 
-A method's row in the summary aggregates only the problems that every method solved.
+A method's row in the summary aggregates only the problems that every method solved. The
+colour of a value shows where it lies between the worst and the best value of its column,
+on a continuous scale (the time on a logarithmic one).
 
 ### Time
 

@@ -16,19 +16,20 @@ The slots (``SLOTS``):
 * ``limits``: what each tool was not told or cannot do, and which results are missing.
 * ``teaser``: Label Anything's drawing of one problem per kind of data, as links to the page (the home page).
 
-Every value is coloured against the median of the methods on the same problem. The texts state what the run
-shows, where Label Anything is behind as well as where it is ahead.
+The measures say how good a result is, not how a method reaches it. Every value is coloured on a continuous scale
+between the worst and the best value of its column (of the methods on the same problem). The texts state what the
+run shows, where Label Anything is behind as well as where it is ahead.
 """
 from __future__ import annotations
 
+import math
 import re
 import statistics
 from pathlib import Path
 
 from ..common.jsonio import read_json, write_json
-from ..page import (ASSETS, FILE, FORMAT, PAGE, TABLE, VIEWER_HTML, chips, count, crop_window, dur, heat_key,
-                    marks_key, shot)
-from ..report import esc, fmt, heat_attrs
+from ..page import ASSETS, FILE, FORMAT, PAGE, TABLE, VIEWER_HTML, chips, count, crop_window, dur, marks_key, shot
+from ..report import esc, fmt
 
 SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser")
 
@@ -64,20 +65,15 @@ ABOUT = {  # method: (platform, what it does, how it ran)
 LABEL_ONLY = ("echarts", "d3fc")
 """Tools that compare labels only with each other: marks and obstacles are not part of their model."""
 
-# key of ``measures``, heading, format, direction (+1: more is better; 0: informational), log scale, definition
+# key of ``measures``, heading, format, direction (+1: more is better), colours on a log scale, definition
 MEASURES = (
     ("usable_rate", "Usable", "{:.0%}", +1, False,
      "Share of the points whose label remains when every conflict is resolved in priority order: a label over a "
      "mark or off the label area is dropped; of two labels that overlap, or whose leaders cross, the less "
      "important one is dropped. For a result without conflicts: the labels placed."),
-    ("conflicts", "Conflicts", "{:d}", -1, True,
+    ("conflicts", "Conflicts", "{:d}", -1, False,
      "Conflicts in the result as the method returns it: pairs of overlapping labels, labels over a labeled "
      "point's mark or off the label area, crossing leaders, leaders through labels or marks."),
-    ("distance_em", "Distance", "{:.2f}", -1, False,
-     "Mean distance between a label and its own mark, in em of the type size: what the room found away from the "
-     "mark costs in reading."),
-    ("leaders", "Leaders", "{:.0%}", 0, False,
-     "Share of the placed labels joined to their mark by a line; informational."),
     ("misattributed", "Misattributed", "{:.0%}", -1, False,
      "Share of the placed labels without a leader that stand nearer to another data point, labeled or not, than "
      "to their own."),
@@ -103,13 +99,53 @@ def value(r: dict | None, key: str):
 def show(v, key: str) -> str:
     if v is None:
         return "–"
-    if key == "time_ms":
-        return dur(v)
-    return fmt(v, META[key][1]) + (" em" if key == "distance_em" else "")
+    return dur(v) if key == "time_ms" else fmt(v, META[key][1])
 
 
-def _cols(keys) -> list[tuple[str, str, int, bool]]:
-    return [(k, META[k][1] or "{:.1f}", META[k][2], META[k][3]) for k in keys]
+def scale(values: list, key: str) -> list[str]:
+    """The attributes of the cells of one column: each value's place between the worst and the best of ``values``
+    (min-max normalization; the time on a log scale, where the methods are orders of magnitude apart) as a colour
+    from red over neutral to blue, and ``best`` for the best value. No colour where all values are equal."""
+    d, log = META[key][2], META[key][3]
+    nums = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    out = [""] * len(values)
+    if not d or len(nums) < 2:
+        return out
+
+    def at(v: float) -> float:
+        return math.log(max(v, 1e-6)) if log else float(v)
+
+    lo, hi = min(map(at, nums)), max(map(at, nums))
+    if hi - lo <= 0:
+        return out
+    worst, best = (min(nums), max(nums)) if d > 0 else (max(nums), min(nums))
+    tip = f"between the worst ({show(worst, key)}) and the best value ({show(best, key)})"
+    for i, v in enumerate(values):
+        if not isinstance(v, (int, float)) or isinstance(v, bool):
+            continue
+        g = (at(v) - lo) / (hi - lo)  # 0 at the smallest value, 1 at the largest
+        g = g if d > 0 else 1.0 - g   # 0 = worst, 1 = best
+        cls, k = ("cb", (g - 0.5) * 2.0) if g >= 0.5 else ("cw", (0.5 - g) * 2.0)
+        top = v == best
+        out[i] = (f" class='{cls}{' best' if top else ''}' style='--k:{k * 100:.0f}%' "
+                  f"title='{esc('best value' if top else 'worst value' if v == worst else tip)}'")
+    return out
+
+
+def scale_attrs(rows: list[dict], keys) -> list[dict[str, str]]:
+    """``scale`` for every column of a table: per row, the cell attributes by key."""
+    out: list[dict[str, str]] = [{} for _ in rows]
+    for k in keys:
+        for a, attr in zip(out, scale([r.get(k) for r in rows], k)):
+            a[k] = attr
+    return out
+
+
+def scale_key(where: str) -> str:
+    """The legend of the table colours."""
+    return (f"<div class='key heat'><span class='lead'><b>Colour scale</b>&nbsp;from the worst to the best value of "
+            f"{esc(where)}:</span><span>worst<i class='sw ramp'></i>best</span>"
+            "<span><b>bold</b>&nbsp;best value</span></div>")
 
 
 class Run:
@@ -193,10 +229,6 @@ def findings(run: Run) -> list[str]:
          f"those of the other tools {_range([agg[m]['conflicts'] for m in run.others], 'conflicts')}")
     s += (" (none: " + ", ".join(esc(name(m)) for m in clean) + ")." if clean else ".")
     out.append(s)
-    who, v = best("distance_em", -1)
-    out.append(f"<b>Distance.</b> Its labels stand {show(me['distance_em'], 'distance_em')} from their marks on "
-               f"average, {show(me['leaders'], 'leaders')} of them on a leader; the other tools "
-               f"{_range([agg[m]['distance_em'] for m in run.others], 'distance_em')} (nearest: {esc(name(who))}).")
     who, v = best("misattributed", -1)
     who2, v2 = best("cover", -1)
     out.append(f"<b>Reading.</b> {show(me['misattributed'], 'misattributed')} of its labels stand nearer to another "
@@ -215,9 +247,8 @@ def summary_html(run: Run) -> str:
         return "<p>No problem was solved by every method.</p>"
     agg = {m: run.aggregate(m) for m in run.methods}
     keys = [k for k, *_ in MEASURES]
-    attrs = heat_attrs([agg[m] for m in run.methods], _cols(keys))
-    how = {"usable_rate": "mean", "conflicts": "sum", "distance_em": "mean", "leaders": "mean",
-           "misattributed": "mean", "cover": "mean", "time_ms": "median"}
+    attrs = scale_attrs([agg[m] for m in run.methods], keys)
+    how = {"usable_rate": "mean", "conflicts": "sum", "misattributed": "mean", "cover": "mean", "time_ms": "median"}
     head = ("<tr><th class='l'>method</th>"
             + "".join(f"<th title='{esc(META[k][4])}'>{esc(META[k][0])}<br><small>{how[k]}</small></th>" for k in keys)
             + "<th title='Problems on which the method has the most usable labels; ties count for each.'>Best"
@@ -235,13 +266,13 @@ def summary_html(run: Run) -> str:
             + f"<p class='cap'>Every method {over}. <i>Best</i>: the problems on which the method keeps the most "
               "usable labels, ties included. Hover over a heading for its definition.</p>"
             + f"<div class='scroll'><table class='metrics'>{head}{''.join(rows)}</table></div>"
-            + heat_key("the methods"))
+            + scale_key("each column"))
 
 
 def _soft_note(r: dict) -> str:
     t = r.get("tool") or {}
     if t.get("soft") == "ignore":
-        return ("<span class='x' title='More usable labels with the unlabeled points and edges left out than with "
+        return ("<span class='soft' title='More usable labels with the unlabeled points and edges left out than with "
                 "them as obstacles: this result is the one without.'>≈</span>")
     return ""
 
@@ -267,7 +298,7 @@ def card(run: Run, p: dict, m: str, crop, canvas) -> str:
 def problem_table(run: Run, p: dict) -> str:
     keys = [k for k, *_ in MEASURES]
     rs = [run.by.get((m, p["name"])) for m in run.methods]
-    attrs = heat_attrs([{k: value(r, k) for k in keys} for r in rs], _cols(keys))
+    attrs = scale_attrs([{k: value(r, k) for k in keys} for r in rs], keys)
     head = ("<tr><th class='l'>method</th><th>placed</th>"
             + "".join(f"<th title='{esc(META[k][4])}'>{esc(META[k][0])}</th>" for k in keys) + "</tr>")
     rows = []
@@ -324,7 +355,7 @@ def problems_html(run: Run, out: Path) -> str:
          f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
          "<details class='more legend'><summary><b>Reading the images</b><span>label boxes, marks, leaders, omitted "
          "labels, and what the measures count</span></summary><div class='in'>" + marks_key()
-         + heat_key("the methods on the same problem") + "</div></details>"]
+         + scale_key("each column: the methods on the same problem") + "</div></details>"]
     for g, ps in groups.items():
         o.append(f"<h3 class='grp' id='bench-group-{esc(g.lower())}'>{esc(g)}</h3><div class='cases'>"
                  + "".join(problem_html(run, p, out) for p in ps) + "</div>")
@@ -347,10 +378,8 @@ def measures_html(run: Run) -> str:
                 rows.append(f"<tr class='grp'><th class='l'>{esc(group)}</th>"
                             + "<td></td>" * len(run.methods) + "</tr>")
             rs = [run.by.get((m, p["name"])) for m in run.methods]
-            attrs = heat_attrs([{key: value(r, key)} for r in rs], _cols([key]))
             cells = []
-            for m, r, a in zip(run.methods, rs, attrs):
-                at = a.get(key, "")
+            for m, r, at in zip(run.methods, rs, scale([value(r, key) for r in rs], key)):
                 best[m] += " best" in at
                 if not r or "measures" not in r:
                     why = (r or {}).get("skipped") or (r or {}).get("error") or ""
@@ -368,7 +397,7 @@ def measures_html(run: Run) -> str:
         tabs.append(f"<button type='button' class='tab' role='tab' aria-controls='{pid}' "
                     f"aria-selected='{'true' if k == 0 else 'false'}'>{esc(label)}</button>")
     return (f"<div class='tabs' role='tablist' aria-label='Measures'>{''.join(tabs)}</div>" + "".join(panes)
-            + heat_key("the methods on the same problem"))
+            + scale_key("each row: the methods on the same problem"))
 
 
 def methods_html(run: Run) -> str:

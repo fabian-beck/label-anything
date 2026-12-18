@@ -67,6 +67,13 @@ html.la-allm .la-bench .x, html:not(.la-js) .la-bench .x { display: table-cell; 
 .la-bench .hb1 { background: var(--lb-hb1); } .la-bench .hb2 { background: var(--lb-hb2); }
 .md-typeset .la-bench td.hw2, .md-typeset .la-bench td.hw1, .md-typeset .la-bench td.h0, .md-typeset .la-bench td.hb1,
 .md-typeset .la-bench td.hb2 { border: 2px solid var(--lb-surface); color: var(--md-default-fg-color); }
+/* the benchmark's continuous scale: --k is how far a value is from the middle of its column towards the worst
+   (cw) or the best (cb) value */
+.la-bench td.cw { background: color-mix(in oklab, var(--lb-hw2) var(--k, 0%), var(--lb-h0)); }
+.la-bench td.cb { background: color-mix(in oklab, var(--lb-hb2) var(--k, 0%), var(--lb-h0)); }
+.md-typeset .la-bench td.cw, .md-typeset .la-bench td.cb { border: 2px solid var(--lb-surface); color: var(--md-default-fg-color); }
+.la-bench .key .sw.ramp { width: 6rem; background: linear-gradient(to right, var(--lb-hw2), var(--lb-h0), var(--lb-hb2)); }
+.la-bench .soft { margin-left: 0.25em; color: var(--lb-ink2); cursor: help; }
 .la-bench td.best { font-weight: 700; }
 .la-bench table.matrix th.la { color: var(--lb-accent-ink); font-weight: 700; }
 .md-typeset .la-bench table.matrix tr.grp th, .md-typeset .la-bench table.matrix tr.grp td { background: var(--lb-surface);

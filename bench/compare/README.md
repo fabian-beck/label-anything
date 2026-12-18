@@ -89,16 +89,17 @@ Computed by the suite's evaluator (`bench/eval`) from the result as the method r
 |---|---|
 | usable labels | labels left when every conflict is resolved in priority order (a label over a mark or outside the region is dropped; of two that overlap, or whose leaders cross, the less important one) |
 | conflicts as drawn | the evaluator's `hard.conflicts`: overlaps and crossings in the result |
-| distance | mean distance between a label and its own mark, in em |
-| leaders | share of the placed labels with a leader (informational) |
 | misattributed | share of the labels without a leader that stand nearer to another data point than to their own |
 | covered | mean share of a label's area over unlabeled points and edges |
 | time | see below |
 
-None of them uses a threshold from Label Anything's defaults; the regression suite's
+They measure what a result is worth to a reader, not how a method got there: where labels
+stand and whether they have leaders is not reported. None of them uses a threshold from
+Label Anything's defaults; the regression suite's
 measures that do (labels too close, unclear labels, the engine's own spacing rules) are
 not part of the benchmark. A method's aggregate covers only the problems that every method
-solved.
+solved. In the page's tables, a value's colour is its place between the worst and the best
+value of its column (min–max normalization; the time on a log scale).
 
 ## Time
 

@@ -87,14 +87,13 @@ def obstacles(problem: dict) -> dict[str, int]:
 # measures
 # ---------------------------------------------------------------------------
 def measures(m: dict) -> dict:
-    """The benchmark's measures of one evaluated result (``bench/eval``), all defined without reference to any
-    tool's settings:
+    """The benchmark's measures of one evaluated result (``bench/eval``): what the result is worth to a reader, not
+    how a method got there (where it puts labels, whether it draws leaders), and all defined without reference to
+    any tool's settings:
 
     * ``placed``: labels the method drew; ``usable``: those left when every conflict is resolved in priority order
       (a label over a mark or off the label area goes; of two labels that overlap, or whose leaders cross, the
       less important one goes); ``conflicts``: the conflicts as drawn,
-    * ``distance_em``: the mean distance between a label and its own mark, in em of the label's type size;
-      ``leaders``: the share of placed labels joined to their mark by a line,
     * ``misattributed``: the share of placed labels without a leader that stand nearer to another data point,
       labeled or not, than to their own,
     * ``cover``: the mean share of a label's area that lies over unlabeled points or edges.
@@ -103,7 +102,6 @@ def measures(m: dict) -> dict:
     cov = [v["mean"] for k, v in m["coverage"].items() if k in ("points", "lines") and v["mean"] is not None]
     return {"total": s["total"], "placed": s["placed"], "usable": s["usable"], "usable_rate": s["usable_rate"],
             "usable_weighted": s["usable_weighted"], "conflicts": s["hard_conflicts"],
-            "distance_em": s["distance_mean_em"], "leaders": s["leader_rate"],
             "misattributed": s["clarity_misattributed_rate"], "cover": sum(cov) / len(cov) if cov else 0.0}
 
 

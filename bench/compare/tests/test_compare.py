@@ -66,11 +66,10 @@ def test_measures_count_what_is_drawn():
     res = result([placed("A", 54, 38), placed("B", 64, 40), omitted("C")])
     m = run.measures(evaluate(pr, res, None))
     assert (m["total"], m["placed"], m["usable"], m["conflicts"]) == (3, 2, 1, 1)
-    assert m["usable_rate"] == pytest.approx(1 / 3) and m["leaders"] == 0 and m["cover"] == 0
-    assert 0 < m["distance_em"] < 1 and m["misattributed"] is not None
-    # a label far from its mark counts by its distance, in em of the type size
-    far = run.measures(evaluate(pr, result([placed("A", 54, 8), omitted("B"), omitted("C")]), None))
-    assert far["distance_em"] > m["distance_em"]
+    assert m["usable_rate"] == pytest.approx(1 / 3) and m["cover"] == 0 and m["misattributed"] is not None
+    # quality only: how a method gets there (distances, leaders) is not a measure
+    assert set(m) == {"total", "placed", "usable", "usable_rate", "usable_weighted", "conflicts", "misattributed",
+                      "cover"}
 
 
 # ---------------------------------------------------------------------------
@@ -139,8 +138,8 @@ def _report(usable: dict[str, dict[str, float]], skipped=()) -> dict:
                             "time_ms": {"median": 5.0 if m == "rust" else 50.0, "runs": [5.0], "warmup": True},
                             "measures": {"total": 10, "placed": 10, "usable": round(usable[m][p] * 10),
                                          "usable_rate": usable[m][p], "usable_weighted": usable[m][p],
-                                         "conflicts": 0 if m == "rust" else 3, "distance_em": 0.5, "leaders": 0.1,
-                                         "misattributed": 0.0, "cover": 0.01}})
+                                         "conflicts": 0 if m == "rust" else 3, "misattributed": 0.0,
+                                         "cover": 0.01}})
     return {"generated_at": "2026-01-01 00:00:00", "commit": "abc1234", "methods": methods, "missing": {},
             "versions": {}, "slow_ms": 2000.0, "runs": 5, "results": results,
             "problems": [{"group": "charts", "group_title": "Charts", "name": p, "title": p.upper(), "kind": "chart",
@@ -167,3 +166,22 @@ def test_aggregates_cover_the_problems_every_method_solved():
     assert r.aggregate("rust")["usable_rate"] == 1.0 and r.aggregate("d3fc")["usable_rate"] == 0.5
     assert "the 1 of 2 problems that every method solved" in page.summary_html(r)
     assert "d3fc has no result for b" in page.limits_html(r)
+
+
+def test_colours_are_min_max_normalized_per_column():
+    import re
+
+    def k(attr: str) -> tuple[str, int]:
+        m = re.search(r"class='(c[wb])[^']*' style='--k:(\d+)%'", attr)
+        return (m.group(1), int(m.group(2))) if m else ("", 0)
+
+    # more is better: the smallest value is the worst end, the largest the best, the middle neutral
+    a = page.scale([0.5, 0.75, 1.0, None], "usable_rate")
+    assert [k(x) for x in a] == [("cw", 100), ("cb", 0), ("cb", 100), ("", 0)]
+    assert "'cb best'" in a[2] and "class='cb' " in a[1] and "worst value" in a[0]
+    # fewer is better
+    assert [k(x) for x in page.scale([0, 25, 100], "conflicts")] == [("cb", 100), ("cb", 50), ("cw", 100)]
+    # the time on a log scale: 10 ms is halfway between 1 ms and 100 ms
+    assert [k(x) for x in page.scale([1.0, 10.0, 100.0], "time_ms")] == [("cb", 100), ("cb", 0), ("cw", 100)]
+    # nothing to tell apart: no colour
+    assert page.scale([3, 3, 3], "conflicts") == ["", "", ""]

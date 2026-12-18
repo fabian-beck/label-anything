@@ -47,8 +47,6 @@ METRICS = [
     ("prefix_rate", "prefix", "{:.1%}", +1),
     ("ndcg_at_k", "NDCG@k", "{:.3f}", +1),
     ("coverage_satisfaction", "cov. groups", "{:.1%}", +1),
-    ("distance_mean_em", "distance em", "{:.2f}", -1),
-    ("distance_p90_em", "distance p90 em", "{:.2f}", -1),
     ("adjacent_gap_abs_mean", "gap px", "{:.2f}", -1),
     ("internal_rate", "internal", "{:.1%}", 0),
     ("position_rank_mean", "pos. rank", "{:.2f}", -1),

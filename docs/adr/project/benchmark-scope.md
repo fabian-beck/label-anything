@@ -38,9 +38,10 @@ outlier-labeling method reimplemented from its paper).
 - **Soft obstacles both ways.** A tool that can only forbid an obstacle solves each problem
   with and without the unlabeled points and edges; the result with more usable labels
   counts.
-- **Measures without an engine threshold.** Usable labels, conflicts as drawn, distance to
-  the mark, share of leaders, misattributed labels, obstacle area covered, time. Aggregates
-  cover only the problems every method solved.
+- **Measures of quality, without an engine threshold.** Usable labels, conflicts as drawn,
+  misattributed labels, obstacle area covered, time. How a method reaches its result (the
+  distance of its labels, its leaders) is not reported. Aggregates cover only the problems
+  every method solved.
 - **One timing protocol.** The method's own solve call, one thread, the median of five
   solves after a warm-up solve in the same process; a solve longer than two seconds is
   measured once.
