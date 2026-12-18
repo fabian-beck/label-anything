@@ -380,7 +380,7 @@ def measures_html(run: Run) -> str:
             rs = [run.by.get((m, p["name"])) for m in run.methods]
             cells = []
             for m, r, at in zip(run.methods, rs, scale([value(r, key) for r in rs], key)):
-                best[m] += " best" in at
+                best[m] += " best'" in at  # the class, not the word in the cell's title
                 if not r or "measures" not in r:
                     why = (r or {}).get("skipped") or (r or {}).get("error") or ""
                     cells.append(f"<td class='na' title='{esc(why)}'>"

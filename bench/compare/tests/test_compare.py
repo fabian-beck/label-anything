@@ -3,6 +3,7 @@ evaluator, a run becomes the Benchmark page's fragments."""
 from __future__ import annotations
 
 import os
+import re
 import stat
 import sys
 from pathlib import Path
@@ -158,6 +159,9 @@ def test_summary_says_where_another_tool_is_ahead():
     assert "On 1 of the 2 problems another tool keeps more" in text and "#bench-b" in text and "#bench-a'" not in text
     ahead = page.summary_html(page.Run(_report({"rust": {"a": 0.9, "b": 0.9}, "ggrepel": {"a": 0.8, "b": 0.9}})))
     assert "No tool keeps more on any of the 2 problems" in ahead
+    # the per-measure table counts the problems on which a method has the best value, here for the usable labels
+    foot = re.search(r"best value \(problems\)</th>(.*?)</tr>", page.measures_html(r)).group(1)
+    assert re.findall(r"<td>(\d+)</td>", foot) == ["1", "1", "0"]
 
 
 def test_aggregates_cover_the_problems_every_method_solved():
@@ -169,8 +173,6 @@ def test_aggregates_cover_the_problems_every_method_solved():
 
 
 def test_colours_are_min_max_normalized_per_column():
-    import re
-
     def k(attr: str) -> tuple[str, int]:
         m = re.search(r"class='(c[wb])[^']*' style='--k:(\d+)%'", attr)
         return (m.group(1), int(m.group(2))) if m else ("", 0)
