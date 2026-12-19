@@ -18,10 +18,10 @@ use std::collections::BTreeSet;
 /// (spec §4.4, [`Obstacles::set_points_rule`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointsRule {
-    /// No place beside the mark is nearer to it than to every point, or the points around
-    /// it are a dense field ([`POINTS_FIELD`]): no rule.
+    /// The points around the mark are a dense field ([`POINTS_FIELD`]): no rule.
     Off,
-    /// Some place is, but none by the margin: the rule without the margin.
+    /// No place beside the mark keeps clear of the points by the margin: the rule without
+    /// the margin, which a label on a leader meets where no place beside the mark does.
     Nearer,
     /// Some place keeps clear of the points by the margin: the rule in full.
     Clear,
@@ -192,11 +192,10 @@ impl Obstacles {
     /// when one of the 8 fixed positions (spec §6.1) of the item's first variant keeps clear
     /// of them by its margin. Where none does and at most [`POINTS_FIELD`] points lie
     /// around the mark, its slider positions (spec §6.2) count as well: in full when one of
-    /// them keeps clear, without the margin when a fixed or slider position is at least
-    /// nearer to its own mark than to any point. Else — a field of points so dense that no
-    /// place beside the mark could be — the item's labels follow the rule for items' marks
-    /// only. `sliders` gives the boxes of an item's slider positions
-    /// ([`crate::generate::slider_boxes`]).
+    /// them keeps clear, else without the margin, which a label on a leader meets where no
+    /// place beside the mark does. In a denser field, where a leader would end among the
+    /// same points, the item's labels follow the rule for items' marks only. `sliders`
+    /// gives the boxes of an item's slider positions ([`crate::generate::slider_boxes`]).
     pub fn set_points_rule(
         &mut self,
         model: &Model,
@@ -240,25 +239,18 @@ impl Obstacles {
                 if dense.is_some() {
                     return PointsRule::Off;
                 }
-                let mut rule = if fixed
-                    .iter()
-                    .any(|(b, d)| self.point_nearer(it, b, *d, 0.0).is_none())
-                {
-                    PointsRule::Nearer
-                } else {
-                    PointsRule::Off
-                };
                 // the item's slider positions: made only here
-                for b in &sliders(it, v) {
-                    let d = it.shape.dist_rect(b);
-                    if self.point_nearer(it, b, d, margin).is_none() {
-                        return PointsRule::Clear;
-                    }
-                    if rule == PointsRule::Off && self.point_nearer(it, b, d, 0.0).is_none() {
-                        rule = PointsRule::Nearer;
-                    }
+                let clear = sliders(it, v).iter().any(|b| {
+                    self.point_nearer(it, b, it.shape.dist_rect(b), margin)
+                        .is_none()
+                });
+                if clear {
+                    PointsRule::Clear
+                } else {
+                    // beside the mark where a place is nearer to it than to every point, else
+                    // on a leader: never beside a neighbour's point as if it were its label
+                    PointsRule::Nearer
                 }
-                rule
             })
             .collect();
         self.points_rule = rule;
