@@ -47,8 +47,13 @@ outlier-labeling method reimplemented from its paper).
 - **Defaults for everyone.** No preset and no per-problem setting for Label Anything; the
   tools' defaults for the tools. A tool is told what the problem states (boxes, marks,
   distances, priority order) and gets the switches for rules of the problem that are off by
-  default (omit rather than overlap). Default time limits become iteration limits, so that
-  a result does not depend on the machine.
+  default (omit rather than overlap). Every tool reserves exactly the label box at the
+  problem's distance from its mark: a tool's own space around labels, which would also keep
+  a label off its own point (textalloc's margin, ggrepel's box padding, MapLibre's
+  paddings), is set as small as the box allows. The tools that try fixed positions in an
+  order try the problem's order, not their own. Default time limits become iteration
+  limits, so that a result does not depend on the machine: the tool's own limit where it
+  has one (ggrepel), else one beyond which its results hardly change (adjustText, 100).
 - **Soft obstacles both ways.** A tool that can only forbid an obstacle solves each problem
   with and without the unlabeled points and edges; the result with more readable labels
   counts.

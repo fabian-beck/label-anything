@@ -68,7 +68,7 @@ alone.
 ### Settings
 
 Every method runs at its defaults, Label Anything included: no preset, no tuning per
-problem. Two kinds of exceptions apply to every problem alike:
+problem. The exceptions apply to every problem alike:
 
 * **What a tool must be told to solve the problem at all**: the label boxes, the marks and
   points to avoid, the distance between a mark and its label, the order of priority, and
@@ -78,11 +78,25 @@ problem. Two kinds of exceptions apply to every problem alike:
   table of [the tools](#the-tools) names them for every tool. Label Anything is told not
   to wrap the text and not to place a label inside its mark, which the other tools cannot
   do.
+* **The same box at the same distance.** Every tool reserves exactly the label box and
+  keeps it the problem's distance (1 px) from its mark. A tool's own space around a label
+  would also keep the label off its own point, so it is set as small as the box allows:
+  textalloc's `margin` (0.5 px instead of 0.8% of the plot's width), ggrepel's
+  `box.padding` (1.6–3.2 px instead of 3.6 px), MapLibre's `text-padding` and
+  `icon-padding` (0 instead of 2 px). Label Anything keeps its own spacing: 0.4 em between
+  labels, 0.2 em from other marks.
+* **One order of positions.** The tools that try fixed positions in an order (vega-label,
+  QGIS, MapLibre GL JS; ECharts takes the first one it has) try the problem's: top, right,
+  bottom, left, then the corners. On these problems vega-label and QGIS keep more readable
+  labels with it than with their own orders.
 * **Time limits become iteration limits.** ggrepel and adjustText stop after half a second
-  and a second by default; then the result depends on the machine. Both run to their
-  iteration limits instead (10,000 and 100).
-* **The map engines get what a map maker would set.** QGIS gets the order of positions, the
-  priorities and the obstacles at its highest weight; it moves labels above and below a point
+  and a second by default; then the result depends on the machine. ggrepel runs to its own
+  limit of 10,000 iterations instead. adjustText has no limit of its own; it runs 100
+  iterations, after which more iterations change its results by at most one readable
+  label on these problems.
+* **The map engines get what a map maker would set.** QGIS labels points in its
+  cartographic mode at a distance from the symbol's bounds, its defaults for points, and
+  gets the priorities and the obstacles at its highest weight; it moves labels above and below a point
   toward it by its own margins, so each label gets the distance that keeps it off its point.
   MapLibre GL JS gets the positions as variable anchors and the priority as sort key; it
   collides only labels and icons, so the points, the edges and the outside of the plot reach
@@ -92,7 +106,8 @@ Unlabeled points and edges are *soft* obstacles for Label Anything: covering the
 but is allowed. The tools that avoid obstacles know only forbidden areas, so each of them
 solves every problem twice, with these obstacles and without them, and the result with
 more readable labels counts ([`bench/baselines/README.md`](gh:bench/baselines/README.md)
-describes each adapter).
+describes each adapter). This is the only choice made per problem, and it is made only for
+the other tools, in their favour: Label Anything solves every problem once, at its defaults.
 
 ### The measures
 
