@@ -22,10 +22,11 @@ venv/
 # Java
 /bindings/java/target/
 *.class
-# Benchmark outputs and fetched data
+# Benchmark outputs, fetched data and the comparison's cache of the other tools' results
 /bench/data/
 /bench-report/
 /bench/out/
+/bench/cache/
 # Documentation site (mkdocs build) and its virtual environment
 /site/
 /.venv-docs/

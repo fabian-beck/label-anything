@@ -1,19 +1,20 @@
 name: Pages
 
-# Builds the documentation site (mkdocs.yml, docs/) with a benchmark run and deploys it to
-# GitHub Pages (brief §8.4: the benchmark's results are published with the docs site on each
-# release). The run has no page of its own: the site's Comparison page shows the comparison
-# with other labeling tools, its Test suite page the regression suite
-# (docs/_hooks/la_docs.py fills the pages from the runs' page.json and publishes their images).
+# Builds the documentation site (mkdocs.yml, docs/) with a run of the comparison and the
+# regression suite and deploys it to GitHub Pages (brief §8.4: the benchmark's results are
+# published with the docs site on each release). The run has no page of its own: the site's
+# Comparison page shows the comparison with other labeling tools, its Test suite page the
+# regression suite (docs/_hooks/la_docs.py fills the pages from the run's page.json files and
+# publishes their images).
 #
-# * after the CI run of a release tag (v*) succeeded. Its `benchmark` job ran the benchmark
-#   with every tool and the regression suite with the gallery and the performance targets,
-#   passed the release gates and uploaded both (artifact bench-report-site). The site's
+# * after the CI run of a release tag (v*) succeeded. Its job `benchmark` made the run with every
+#   tool solved again, the suite and the release gates (artifact bench-report-site). The site's
 #   links into the repository point to that tag.
-# * after a weekly or dispatched CI run of main succeeded: the site of main with that run
-#   (its `benchmark` job runs on schedule and dispatch too).
-# * on demand (workflow dispatch): the site of the dispatched ref, with the benchmark run of
-#   the CI run given as `report_run_id`, else the latest one that has not expired.
+# * after a weekly or dispatched CI run of main succeeded, and on demand (workflow dispatch, of a
+#   commit whose CI passed): the site of that commit. The run is made here (site-run.yml), and
+#   only what changed is run again: Label Anything is solved, another tool only on a problem whose
+#   problem, tool or protocol changed, the suite only when the engine or the suite changed.
+# * on demand with `report_run_id`: the site of the dispatched ref with the run of that CI run.
 #
 # The playground (ts/packages/playground) is published at <site>/playground/: the build its
 # CI run made and tested (artifact `playground` of the `wasm` job), else the latest one.
@@ -28,21 +29,21 @@ on:
   workflow_dispatch:
     inputs:
       report_run_id:
-        description: "ID of a CI run whose benchmark run (artifact bench-report-site) the site shows"
+        description: "ID of a CI run whose site run (artifact bench-report-site) the site shows, instead of one made here"
         required: false
         default: ""
 
 permissions:
   contents: read
-  actions: read # the benchmark run and the playground of the CI run
+  actions: read # the site run and the playground of the CI run, the CI runs of the commit
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build the site
+  which:
+    name: Which commit and which run
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -51,11 +52,52 @@ jobs:
         (contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event.workflow_run.event) &&
          github.event.workflow_run.head_branch == 'main')))
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.which.outputs.sha }}
+      run_id: ${{ steps.which.outputs.run_id }}
+    steps:
+      - name: Which commit and which run
+        id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # a release: the run its CI run made; a dispatch: the CI run given, if any
+          RUN_ID: >-
+            ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.id ||
+                inputs.report_run_id }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ -z "$RUN_ID" ]; then
+            # only a commit whose CI passed is published
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success&per_page=1" \
+              --jq '.total_count')
+            if [ "${n:-0}" -eq 0 ]; then
+              echo "::error::no successful CI run of $SHA (yet): publish it when its CI has passed"
+              exit 1
+            fi
+          fi
+          echo "commit $SHA, run: ${RUN_ID:-made here}"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+  run:
+    name: Site run
+    needs: which
+    if: needs.which.outputs.run_id == ''
+    uses: ./.github/workflows/site-run.yml
+    with:
+      ref: ${{ needs.which.outputs.sha }}
+
+  build:
+    name: Build the site
+    needs: [which, run]
+    if: ${{ !cancelled() && needs.which.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.run.result) }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ needs.which.outputs.sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -63,36 +105,27 @@ jobs:
           cache-dependency-path: docs/requirements.txt
       - run: pip install -r docs/requirements.txt
       - uses: actions/configure-pages@v5
-      - name: Which benchmark run
-        id: report
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id || inputs.report_run_id }}
-        run: |
-          # the CI run that triggered this one or the one given, else the latest benchmark run
-          if [ -z "$RUN_ID" ]; then
-            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=bench-report-site&per_page=30" \
-              --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
-          fi
-          echo "benchmark run of CI run: ${RUN_ID:-none}"
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-      - name: The benchmark run of that CI run
-        if: steps.report.outputs.run_id != ''
+      - name: The run made here
+        if: needs.which.outputs.run_id == ''
         uses: actions/download-artifact@v4
         with:
           name: bench-report-site
           path: bench-report
-          run-id: ${{ steps.report.outputs.run_id }}
+      - name: The run of that CI run
+        if: needs.which.outputs.run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: bench-report-site
+          path: bench-report
+          run-id: ${{ needs.which.outputs.run_id }}
           github-token: ${{ github.token }}
       - name: Build the site (its Comparison and Test suite pages show the run)
-        # with a run, LA_BENCH_REPORT makes a run the site cannot show an error (--strict)
-        # instead of a page without results
-        run: |
-          if [ -n "$RUN_ID" ]; then export LA_BENCH_REPORT="$PWD/bench-report"; fi
-          mkdocs build --strict --site-dir site
+        # LA_BENCH_REPORT makes a run the site cannot show an error (--strict) instead of a page
+        # without results
+        run: mkdocs build --strict --site-dir site
         env:
-          LA_DOCS_TAG: ${{ github.event.workflow_run.head_branch }}
-          RUN_ID: ${{ steps.report.outputs.run_id }}
+          LA_BENCH_REPORT: ${{ github.workspace }}/bench-report
+          LA_DOCS_TAG: ${{ github.event.workflow_run.head_branch || github.ref_name }}
       - name: Which playground build
         id: playground
         env:

@@ -261,12 +261,11 @@ def has_soft_classes(problem: dict, problem_path: Path) -> bool:
 
 
 def choose_soft(solver: Solver, problem: dict, problem_path: Path, result_path: Path, timeout: float,
-                truth: dict | None, score=None) -> tuple[str, dict, float, dict]:
+                truth: dict | None, score=None, trials: dict | None = None) -> tuple[str, dict, float, dict]:
     """Solve with soft classes avoided like hard ones and with them left out, and keep the emulation under which
-    the tool does better by its own result: more usable labels (priority-weighted, ``usable_weighted``), then
-    fewer conflicts, then ``hard``; or by ``score``, a function of the result's metrics that returns what to
-    maximize. Returns the mode, its result and wall time and what both gave; raises ``Unsupported`` only when
-    the tool cannot run the problem either way."""
+    the tool does better by its own result (``pick_soft``). Returns the mode, its result and wall time and what
+    both gave; raises ``Unsupported`` only when the tool cannot run the problem either way. ``trials``, when
+    given, receives the result of each mode that ran."""
     runs, why = {}, None
     for mode in SOFT_MODES:
         try:
@@ -274,18 +273,28 @@ def choose_soft(solver: Solver, problem: dict, problem_path: Path, result_path: 
         except Unsupported as e:
             why = e
             continue
-        m = evaluate(problem, res, truth, removal_test=False)
-        runs[mode] = (res, wall, m["summary"], m)
+        runs[mode] = (res, wall, evaluate(problem, res, truth, removal_test=False))
     if not runs:
         raise why
+    best, choice = pick_soft({m: r[2] for m, r in runs.items()}, score)
+    write_json(result_path, runs[best][0], nd=3)
+    if trials is not None:
+        trials.update({m: r[0] for m, r in runs.items()})
+    return best, runs[best][0], runs[best][1], choice
+
+
+def pick_soft(metrics: dict[str, dict], score=None) -> tuple[str, dict]:
+    """Of the metrics of a tool's results under each soft emulation (``{mode: metrics}``), the mode under which
+    the tool does better by its own result: more usable labels (priority-weighted, ``usable_weighted``), then
+    fewer conflicts, then ``hard``; or by ``score``, a function of the metrics that returns what to maximize.
+    Returns the mode and ``{"soft": mode, "tried": what each mode gave}``."""
     if score is None:
         def score(m):
             return round(m["summary"]["usable_weighted"] or 0.0, 9), -(m["summary"]["hard_conflicts"] or 0)
-    best = max(runs, key=lambda mode: (*score(runs[mode][3]), mode == "hard"))
-    write_json(result_path, runs[best][0], nd=3)
-    tried = {m: {**{k: runs[m][2][k] for k in ("placed", "usable", "usable_weighted", "hard_conflicts")},
-                 "outcome": runs[m][3]["outcome"]} for m in runs}
-    return best, runs[best][0], runs[best][1], {"soft": best, "tried": tried}
+    best = max(metrics, key=lambda mode: (*score(metrics[mode]), mode == "hard"))
+    tried = {m: {**{k: metrics[m]["summary"][k] for k in ("placed", "usable", "usable_weighted", "hard_conflicts")},
+                 "outcome": metrics[m]["outcome"]} for m in metrics}
+    return best, {"soft": best, "tried": tried}
 
 
 def pct(vals: list[float], q: float) -> float:

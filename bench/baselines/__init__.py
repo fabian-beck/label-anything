@@ -32,9 +32,18 @@ class Unsupported(Exception):
 
 @dataclass(frozen=True)
 class Baseline:
+    """A tool and what its results depend on besides the problem (the key of its results in the comparison's
+    cache, ``bench/compare/cache.py``): its adapter module, the files of this directory the adapter runs
+    (``scripts``) and what pins the tool: its own PyPI packages in ``requirements.txt`` (``pip``; the shared
+    pins there count for every tool that lists one), the npm packages its script imports (``npm``; their entries in
+    ``package-lock.json``, dependencies included) or the scripts that install it (``install``)."""
     name: str
     module: str
     toolchain: str
+    scripts: tuple[str, ...] = ()
+    pip: tuple[str, ...] = ()
+    npm: tuple[str, ...] = ()
+    install: tuple[str, ...] = ()
 
     def load(self):
         return importlib.import_module(self.module)
@@ -69,21 +78,29 @@ class Baseline:
 
 BASELINES: dict[str, Baseline] = {
     "textalloc": Baseline("textalloc", "bench.baselines.textalloc_baseline",
-                          "Python: matplotlib + textalloc (pip install -r bench/baselines/requirements.txt)"),
+                          "Python: matplotlib + textalloc (pip install -r bench/baselines/requirements.txt)",
+                          pip=("textalloc",)),
     "adjusttext": Baseline("adjusttext", "bench.baselines.adjusttext_baseline",
-                           "Python: matplotlib + adjustText ≥ 1.0 (pip install -r bench/baselines/requirements.txt)"),
+                           "Python: matplotlib + adjustText ≥ 1.0 (pip install -r bench/baselines/requirements.txt)",
+                           pip=("adjustText",)),
     "vega-label": Baseline("vega-label", "bench.baselines.vega_label_baseline",
-                           "Node ≥ 20 + vega + canvas (npm ci --prefix bench/baselines)"),
+                           "Node ≥ 20 + vega + canvas (npm ci --prefix bench/baselines)",
+                           scripts=("vega_label.mjs",), npm=("vega", "canvas")),
     "ggrepel": Baseline("ggrepel", "bench.baselines.ggrepel_baseline",
-                        "R: Rscript + ggplot2 + ggrepel + jsonlite (bench/baselines/install-r.sh)"),
+                        "R: Rscript + ggplot2 + ggrepel + jsonlite (bench/baselines/install-r.sh)",
+                        scripts=("ggrepel.R",), install=("install-r.sh", "install-r.R")),
     "d3fc": Baseline("d3fc", "bench.baselines.d3fc_baseline",
-                     "Node ≥ 20 + @d3fc/d3fc-label-layout (npm ci --prefix bench/baselines)"),
+                     "Node ≥ 20 + @d3fc/d3fc-label-layout (npm ci --prefix bench/baselines)",
+                     scripts=("d3fc_layout.mjs",), npm=("@d3fc/d3fc-label-layout",)),
     "echarts": Baseline("echarts", "bench.baselines.echarts_baseline",
-                        "Node ≥ 20 + echarts (npm ci --prefix bench/baselines)"),
+                        "Node ≥ 20 + echarts (npm ci --prefix bench/baselines)",
+                        scripts=("echarts_layout.mjs",), npm=("echarts",)),
     "qgis": Baseline("qgis", "bench.baselines.qgis_baseline",
-                     "PyQGIS: Python with the qgis module (bench/baselines/install-qgis.sh)"),
+                     "PyQGIS: Python with the qgis module (bench/baselines/install-qgis.sh)",
+                     scripts=("qgis_layout.py",), install=("install-qgis.sh",)),
     "maplibre": Baseline("maplibre", "bench.baselines.maplibre_baseline",
                          "Node ≥ 20 + maplibre-gl + playwright-core and its Chromium "
                          "(npm ci --prefix bench/baselines; npx --prefix bench/baselines playwright-core "
-                         "install chromium)"),
+                         "install chromium)",
+                         scripts=("maplibre_layout.mjs",), npm=("maplibre-gl", "playwright-core")),
 }

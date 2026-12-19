@@ -480,8 +480,9 @@ every method solves them and each figure's card unfolds into the comparison. A f
 problem the run did not solve is solved by `python -m bench.gallery --engine
 rust/target/release/label-anything` (`--warmup 3`, as by the runner) and shown without a
 comparison, or left out without `--engine`; one whose problem is not built
-(`python -m bench.scenarios build` builds every config) is left out. The CI `benchmark` job
-runs with `--gallery`, and the Pages workflow builds the site with that run.
+(`python -m bench.scenarios build` builds every config) is left out. The site run
+(`.github/workflows/site-run.yml`) runs with `--gallery`, and the Pages workflow builds the
+site with that run.
 
 **Data colors.** An item whose `attrs.color` is a `#rrggbb` string is drawn in that color by the
 renderer (PNG, SVG and standalone SVG) — the region of a bubble, the series of a line end, the
@@ -516,8 +517,8 @@ bench/.venv/bin/python bench/run.py --suite full --runs 7 \
     --references --gate --previous path/to/previous-release/results.json
 ```
 
-The `benchmark` CI job checks the gates on the quick suite of each tag; this full run is the
-release run.
+The site run of each tag (CI job `benchmark`) checks the gates on the quick suite; this full
+run is the release run.
 
 ## Docker and CI
 
@@ -538,12 +539,17 @@ data stays cached in the data volume), runs the benchmark (`python -m bench.comp
 --require-tools`, into `bench-report/compare`) and then the regression suite
 (`bench/run.py --suite quick --engine … --references --gallery --perf` plus the given
 arguments). In CI, the `bench` job runs the quick suite with the engine on pull requests
-and pushes to main (full suite on tags); the `benchmark` job (tags, manual dispatch, weekly)
-runs the benchmark with every tool, then the quick suite and the gallery's problems with the
-performance targets, uploads both runs as one directory and, on tags, checks the release gates.
-When the CI run of a release tag succeeds, the Pages workflow (`.github/workflows/pages.yml`)
-builds the documentation site with that directory: its Comparison page shows the benchmark, its
-Test suite page the suite.
+and pushes to main (full suite on tags). The site run (`.github/workflows/site-run.yml`) runs
+the comparison, then the quick suite and the gallery's problems with the performance targets,
+and uploads both runs as one directory. On a release tag, CI's `benchmark` job makes it with
+everything run again and checks the release gates; when the tag's CI run succeeds, the Pages
+workflow (`.github/workflows/pages.yml`) builds the documentation site with that directory: its
+Comparison page shows the comparison, its Test suite page the suite. For the site of main (after
+the weekly CI run, or a dispatch of the Pages workflow), the Pages workflow makes the site run
+itself and runs again only what changed: Label Anything is solved, another tool only on a
+problem whose key changed (`bench/compare/README.md`, *Only what changed is solved again*), and
+the suite only when the engine or the suite changed (`rust/`, `spec/`, `fonts/`, `bench/` but
+the comparison and the adapters).
 
 ## Determinism and reproducibility
 

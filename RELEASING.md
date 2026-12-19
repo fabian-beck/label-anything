@@ -31,9 +31,14 @@ git tag -a vX.Y.Z -m "Label Anything X.Y.Z" && git push origin vX.Y.Z
 ```
 
 The CI run of the tag runs the full regression suite, the release gates and the benchmark
-against other labeling tools (`bench/compare`); when it succeeds, the Pages workflow
-publishes the documentation of the tag, with these runs on its Test suite and Comparison
-pages, and the playground.
+against other labeling tools (`bench/compare`, every tool solved again); when it succeeds, the
+Pages workflow publishes the documentation of the tag, with these runs on its Test suite and
+Comparison pages, and the playground.
+
+Between releases, dispatch the Pages workflow on `main` to publish the site of a commit whose
+CI passed (the weekly CI run does the same). It runs again only what changed since the last
+site run: Label Anything, the other tools on the problems whose tool, problem or protocol
+changed, and the regression suite when the engine or the suite changed.
 
 ## Publishing
 

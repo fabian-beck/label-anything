@@ -79,4 +79,6 @@ python3 examples/showcase/make_showcase.py --cli rust/target/release/label-anyth
   `site/`.
 
 The site is deployed to GitHub Pages after the CI run of a release tag (`v*`), after the
-weekly CI run of `main`, and on demand (`.github/workflows/pages.yml`).
+weekly CI run of `main`, and on demand: dispatch the Pages workflow on `main`
+(`.github/workflows/pages.yml`) to publish a commit whose CI passed. Its run of the comparison
+and the test suite runs again only what changed (`.github/workflows/site-run.yml`).
