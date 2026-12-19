@@ -5,6 +5,7 @@ import math
 
 import pytest
 
+from bench.common.text import font
 from bench.eval import evaluate
 from bench.eval.tests.helpers import item, omitted, placed, problem, result
 
@@ -54,11 +55,45 @@ def test_a_leader_near_a_mark_breaks_a_spacing_rule_only():
     assert m["usable"]["count"] == 1
 
 
-def test_a_leader_through_a_mark_is_a_conflict():
+def test_a_leader_through_a_mark_breaks_a_spacing_rule_only():
+    # the leader runs through B's mark: it still ends at A's, whose label stays usable
     m = _leadered(51)
     assert m["hard"]["leader_item"] == 1
+    assert m["hard"]["spacing"] == 1 and m["hard"]["conflicts"] == 0
+    assert m["usable"]["count"] == 1 and m["outcome"]["readable"] == 1
+
+
+def _through_text(ax: float, port_x: float, second: str = "a") -> dict:
+    """A (r = 2 at (``ax``, 82)) labeled by a leader up to (``port_x``, 10); B's label "Paris" over
+    ``second``, measured at 10 px, left aligned, in the box its ink fills, at (102, 30). A short second line
+    leaves the lower right corner of the box empty, below "Paris" (bottom 37.47) and right of the line."""
+    f = font(400)
+    top, _ = f.ink("Paris", 10)
+    _, bottom = f.ink(second, 10)
+    prob = problem([item("A", ax, 82), item("B", 100, 20)], height=120, padding=0)
+    t = {"lines": ["Paris", second], "used": "original", "baseline_offsets": [top, top + 12],
+         "x_offsets": [0.0, 0.0], "font_size": 10}
+    lead = {"points": [[ax, 80], [port_x, 10]], "style": "straight", "port": [port_x, 10]}
+    res = result([placed("A", port_x - 30, 0, side="distant", model="distant", leader=lead),
+                  placed("B", 102, 30, w=max(f.width("Paris", 10), f.width(second, 10)), h=top + 12 + bottom,
+                         side="bottom-right", text=t)])
+    return evaluate(prob, res, removal_test=False)
+
+
+def test_a_leader_through_a_label_is_a_conflict_only_through_its_text():
+    # up through "Paris": B, the less important, is lost
+    m = _through_text(100, 130)
+    assert m["hard"]["leader_label"] == 1 and m["leaders"]["label_intersections"] == 1
     assert m["hard"]["conflicts"] == 1 and m["hard"]["spacing"] == 0
-    assert m["usable"]["count"] == 0 and m["usable"]["weighted"] == 0.0
+    assert m["outcome"]["readable"] == 1
+    # across the empty lower right corner of the box only (from (120.5, 49.5) to (125.2, 44.8)): no
+    # violation, both are readable
+    m = _through_text(90, 160)
+    assert m["hard"]["leader_label"] == 0 and m["hard"]["total"] == 0
+    assert m["outcome"]["readable"] == 2
+    # a second line as long as the first fills that corner
+    m = _through_text(90, 160, "Paris")
+    assert m["hard"]["leader_label"] == 1 and m["outcome"]["readable"] == 1
 
 
 def test_without_violations_every_placed_label_is_usable():

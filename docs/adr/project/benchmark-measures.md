@@ -28,6 +28,11 @@ by the picture a reader sees, not by its own settings:
   Chu et al. 2025). Reported, not gated, since more labels add clutter.
 - **Leader pairs** (near crossings, parallel leaders) are counted whatever the order of
   the items.
+- **Leaders over marks and labels**: a leader through another label's text is a conflict.
+  Through another mark, or across a corner of a label's box that its text leaves empty, it
+  is none: the leader still ends at its own point, and the text stays legible. The text is
+  outlined as the engine outlines it (spec §7). A leader that passes or crosses a mark only
+  breaks the engine's clearance, a spacing rule.
 - **Measured as the engine does**: text boxes fit the ink, and the benchmark's line
   breaking is tested against the engines' conformance cases.
 - **Turned labels and lines**: a label with a `rotation` is tested as the box it is drawn
@@ -42,7 +47,9 @@ The Test suite page and, clutter aside, the release gate include these measures,
 page's images mark every instance counted. The benchmark against other tools reports only
 measures without one of the engine's thresholds (ADR project/benchmark-scope). The clutter measure agrees with the Canny edge
 density of the rendered labels and leaders (r = 0.991); the number of labels agrees much
-less (r = 0.601).
+less (r = 0.601). Since leaders over marks and empty corners are no conflicts, textalloc
+keeps 40 more readable labels on the comparison (519 instead of 479), adjustText 9 and
+ggrepel 5.
 
 ## References
 - Chu, Qiu, Ling, Jiang, Laramee, Sedlmair, Chen (2025). What makes a visualization image

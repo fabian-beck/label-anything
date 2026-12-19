@@ -109,7 +109,7 @@ LABEL_ONLY = ("echarts", "d3fc")
 
 MARKS = (
     ("conflict", "in conflict: overlapping labels (filled); label over a labeled point's mark or off the label area "
-                 "(outlined); leader through a label or a mark; crossing leaders (ring)"),
+                 "(outlined); leader through the text of a label; crossing leaders (ring)"),
     ("ambiguous", "ambiguous label (outlined), with a line to the data point that is nearer than its own"),
     ("covered", "data point under the label of another point: an unlabeled one is a covered obstacle"),
 )
@@ -134,7 +134,8 @@ MEASURES = (
      "cannot tell whose it is. A leader attributes its label."),
     ("in_conflict", "In conflict", "{:.0%}", -1, False,
      "Not readable: the label lies over a labeled point's mark or off the label area, or it is the less important "
-     "of two labels that overlap or whose leaders cross."),
+     "of two labels that overlap, whose leaders cross or one of which has a leader through the other's text. A "
+     "leader may pass through a point or the empty corner of a label's box."),
     ("unlabeled", "Not labeled", "{:.0%}", -1, False,
      "Not readable: the method draws no label for the point."),
     ("covered", "Obstacles covered", "{:.1%}", -1, False,

@@ -124,8 +124,12 @@ readable share and the three reasons add up to 100%. The bars in the tables show
 | Not readable | because the label |
 |---|---|
 | **Ambiguous** | stands nearer to another data point, labeled or not, than to its own: a reader cannot tell whose it is. A leader attributes its label. |
-| **In conflict** | lies over a labeled point's mark or outside the plot, or is the less important of two labels that overlap or whose leaders cross. |
+| **In conflict** | lies over a labeled point's mark or outside the plot, or is the less important of two labels that overlap, whose leaders cross, or one of which has a leader through the other's text. |
 | **Not labeled** | is not drawn. |
+
+A leader may pass through another point, or across a corner of a label's box that the text
+leaves empty, such as the space above the lowercase letters after a capital: the leader
+still ends at its own point, and the text stays legible.
 
 A label with more than one fault counts once: a conflict of its own first (over a mark,
 outside the plot), then ambiguity, then a collision with another label. Of two

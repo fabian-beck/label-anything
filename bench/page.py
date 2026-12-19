@@ -225,9 +225,11 @@ GLOSSARY = {
                               "overlap score low."),
     "hard_violations": ("hard violations", "Violations of hard constraints: labels overlapping labels, marks or hard "
                                            "obstacles; labels outside the canvas; crossing leaders; leaders through "
-                                           "labels or marks; and Label Anything's clearance rules for leaders."),
-    "hard_conflicts": ("conflicts", "Hard violations that apply to every method: overlaps and crossings, without "
-                                    "Label Anything's clearance rules."),
+                                           "the text of labels; and Label Anything's clearance rules for leaders "
+                                           "(near or through marks)."),
+    "hard_conflicts": ("conflicts", "Hard violations that apply to every method: overlaps, crossings and leaders "
+                                    "through the text of a label, without Label Anything's clearance rules (a "
+                                    "leader through another mark or the empty corner of a label's box is none)."),
     "clarity_unclear_rate": ("unclear", "Share of placed labels without a leader whose own mark is not unambiguously "
                                         "the nearest data point: another point is nearer, or less than 0.2 em "
                                         "farther away."),
