@@ -49,6 +49,7 @@ RENDERINGS = [
     ("priority-cities", "problems/priority-cities.json"),
     ("shapes", "problems/shapes.json"),
     ("node-link", "problems/graph.json"),
+    ("edge-labels", "problems/edge-labels.json"),
 ]
 COMPOSITES = [
     ("outliers", "data/outliers.json"),
@@ -105,7 +106,10 @@ def python_figure(python: str, program: str, output: str, name: str, tmp: Path) 
 
 
 # (output name, Python program, the image it writes)
-PYTHON_FIGURES = [("matplotlib", "helpers_matplotlib.py", "matplotlib.png")]
+PYTHON_FIGURES = [
+    ("matplotlib", "helpers_matplotlib.py", "matplotlib.png"),
+    ("matplotlib-lines", "helpers_lines.py", "matplotlib-lines.png"),
+]
 
 
 def main() -> int:

@@ -6,7 +6,7 @@ import csv
 # --8<-- [start:plotly]
 import plotly.graph_objects as go
 import label_anything as la
-from label_anything.plotly import label_points
+from label_anything_extras.plotly import label_points
 
 rows = list(csv.DictReader(open("points.csv")))
 x = [float(r["x"]) for r in rows]

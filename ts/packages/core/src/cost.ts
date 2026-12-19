@@ -14,15 +14,16 @@ import {
   type Cand,
   Kind,
   type Leader,
+  SIDE_INTERNAL,
   WARM_MARGIN,
 } from "./candidates.js";
 import type { Env } from "./env.js";
 import type { SplitScratch } from "./grid/regions.js";
 import { EPS, P, Rect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
-import { clampf, maxf, minf } from "./math.js";
+import { clampf, maxf, minf, sinCosDeg } from "./math.js";
 import type { Item, Model } from "./model/index.js";
-import { AvoidKind, type Obstacles, primDistSegment, primOverlapsRect } from "./obstacles.js";
+import { AvoidKind, type Obstacles, PointsRule, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
 /** Named cost terms (for `cost_breakdown`), in insertion order. */
@@ -31,8 +32,6 @@ export type Breakdown = [string, number][];
 class Acc {
   cost = 0;
   feasible = true;
-  relaxed = true;
-  relaxCost = 0;
   blocked: Block | null = null;
   breakdown: Breakdown | null = null;
 
@@ -53,21 +52,16 @@ class Acc {
     else if (v !== 0) this.cost += v;
   }
 
-  violate(why: Block, relaxable: boolean, extra: number): void {
+  violate(why: Block): void {
     if (this.feasible) {
       this.feasible = false;
       this.blocked = why;
     }
-    if (relaxable) this.relaxCost += extra;
-    else this.relaxed = false;
   }
 
-  /**
-   * With `quick = softOk` (not null): whether the candidate can no longer be used — not even
-   * relaxed, or infeasible where relaxed candidates do not count.
-   */
-  unusable(quick: boolean | null): boolean {
-    return quick !== null && (!this.relaxed || (!quick && !this.feasible));
+  /** With `quick`: whether the candidate can no longer be used (it is infeasible). */
+  unusable(quick: boolean): boolean {
+    return quick && !this.feasible;
   }
 }
 
@@ -130,8 +124,6 @@ function finish(c: Cand, acc: Acc): void {
   c.evaluated = true;
   c.cost = acc.cost;
   c.feasible = acc.feasible;
-  c.relaxed = acc.relaxed;
-  c.relaxCost = acc.relaxCost;
   c.blocked = acc.blocked;
 }
 
@@ -141,8 +133,8 @@ export class Evaluator {
   private readonly buf2 = new IdList();
   /** Per-region areas of a label box. */
   private readonly split: SplitScratch = { ids: [], areas: [] };
-  /** `softOk` while {@link evalUsable} runs, else null. */
-  private quick: boolean | null = null;
+  /** While {@link evalUsable} runs. */
+  private quick = false;
   /**
    * Less important items whose marks a label covers, while {@link evalUsable} runs: their
    * coverage is summed once the hard rules let the label be used.
@@ -156,17 +148,17 @@ export class Evaluator {
   ) {}
 
   /**
-   * {@link eval} for a caller that keeps a candidate only when it is usable (feasible, or
-   * relaxed with `softOk`): the evaluation stops at the first violation that leaves it
-   * unusable, so the cost of a candidate it returns unusable is partial.
+   * {@link eval} for a caller that keeps a candidate only when it is feasible: the
+   * evaluation stops at the first violation, so the cost of a candidate it returns
+   * infeasible is partial.
    */
-  evalUsable(c: Cand, v: Variant, softOk: boolean): void {
-    this.quick = softOk;
+  evalUsable(c: Cand, v: Variant): void {
+    this.quick = true;
     this.eval(c, v, null);
-    this.quick = null;
+    this.quick = false;
   }
 
-  /** Fill `c.cost`, `c.feasible`, `c.relaxed`, `c.relaxCost`, `c.blocked`. */
+  /** Fill `c.cost`, `c.feasible`, `c.blocked`. */
   eval(c: Cand, v: Variant, breakdown: Breakdown | null = null): void {
     const model = this.model;
     const obs = this.obs;
@@ -181,7 +173,6 @@ export class Evaluator {
     const em2 = em * em;
     const w = model.weights;
     const dy = obs.dynamic;
-    const softW = model.degrade.softOverlapWeight;
     const quick = this.quick;
     const acc = new Acc();
     acc.breakdown = breakdown;
@@ -190,12 +181,11 @@ export class Evaluator {
     const la = obs.labelArea;
     if (la !== null && !la.containsRect(r)) {
       const e = dy.labelEdge;
-      if (e.kind === AvoidKind.Hard) acc.violate(BLOCK_EDGE, false, 0);
+      if (e.kind === AvoidKind.Hard) acc.violate(BLOCK_EDGE);
       else if (e.kind === AvoidKind.Soft) acc.add("canvas_edge", (e.w * (area - la.overlapArea(r))) / em2);
     }
-    if (!acc.relaxed) return finish(c, acc);
-    // 2. items (exact); one query serves the buffer ring and the ambiguity term
-    const ring = r.inflate(item.len.buffer);
+    if (!acc.feasible) return finish(c, acc);
+    // 2. items (exact); the query also serves the ambiguity term
     const gapGuess = item.len.offset + 0.5 * em;
     const margin = c.warm ? WARM_MARGIN * item.len.margin : item.len.margin;
     // a label without a distant leader comes no closer to another item's mark than to its
@@ -210,11 +200,9 @@ export class Evaluator {
     const ownFacing = side > clear ? facing(r, item.shape.reference()) : 1;
     // no other mark needs more than the side margin's share the own mark leaves
     const reach = maxf(
-      maxf(item.len.buffer > gapGuess ? item.len.buffer : gapGuess, margin),
+      maxf(gapGuess, margin),
       dOwn + clear + (side - clear) * (1 - ownFacing),
     );
-    const buf = this.buf;
-    obs.itemIndex.query(r.inflate(reach), buf);
     const labelItemsHard = dy.labelItems.kind === AvoidKind.Hard;
     // the marks of less important items follow `lower_items` where it differs from `items`
     const lowerRule = !dy.labelLower.equals(dy.labelItems);
@@ -222,36 +210,46 @@ export class Evaluator {
     let lowerCov = 0;
     const lowerJs = this.lower;
     lowerJs.length = 0;
-    let otherFound = false;
-    for (let q = 0; q < buf.len; q++) {
-      const j = buf.get(q);
-      const sj = model.items[j]!.shape;
+    // (the marks are met one at a time and kept in `buf` for the ambiguity term: most labels
+    // in a crowd of marks violate a rule at one of the first)
+    const buf = this.buf;
+    buf.clear();
+    const marks = obs.itemIndex;
+    marks.scanStart(r.inflate(reach));
+    for (let j = marks.scanNext(); j >= 0; j = marks.scanNext()) {
+      buf.push(j);
       const lower = lowerRule && j !== i && model.isLower(i, j);
       if (lower) {
-        if (quick !== null) lowerJs.push(j);
+        if (quick) lowerJs.push(j);
         else lowerCov += obs.ownCovered(j, r);
       }
+      if (!acc.feasible) {
+        // the label violates a rule already: of the marks that follow, only the coverage
+        // above still counts
+        if (!lowerRule) break;
+        continue;
+      }
+      const sj = model.items[j]!.shape;
       if (j === i) {
         if (c.kind === Kind.Internal) continue;
         const om = dy.ownMark;
         if (om.kind === "hard") {
-          if (c.labelOverlapsShape(sj)) acc.violate(BLOCK_ITEMS, false, 0);
+          if (c.labelOverlapsShape(sj)) acc.violate(BLOCK_ITEMS);
         } else if (om.kind === "partial") {
           if (c.labelOverlapsShape(sj)) {
             const own = obs.own(i);
             const frac = own[1].coveredArea(own[0], r) / maxf(sj.area(), 1e-9);
-            if (frac > om.f) acc.violate(BLOCK_ITEMS, false, 0);
+            if (frac > om.f) acc.violate(BLOCK_ITEMS);
           }
         }
         if (acc.unusable(quick)) return finish(c, acc);
         continue;
       }
-      otherFound = true;
       const hard = lower ? labelLowerHard : labelItemsHard;
       let d: number;
       if (hard) {
         if (c.labelOverlapsShape(sj)) {
-          acc.violate(BLOCK_ITEMS, false, 0);
+          acc.violate(BLOCK_ITEMS);
           if (acc.unusable(quick)) return finish(c, acc);
           continue;
         }
@@ -259,7 +257,7 @@ export class Evaluator {
         // the margin (up to rounding), but never more than the mark keeps from the own
         // mark's box
         if (margin > EPS && d < margin - EPS && d < sj.distRect(item.shape.bbox())) {
-          acc.violate(BLOCK_ITEMS, false, 0);
+          acc.violate(BLOCK_ITEMS);
           if (acc.unusable(quick)) return finish(c, acc);
         }
       } else {
@@ -285,22 +283,23 @@ export class Evaluator {
       let sep = 0;
       if (clear > 0) {
         const need =
-          hard && side > clear && model.items[j]!.area === null
+          hard && side > clear && !model.items[j]!.extended()
             ? clear + (side - clear) * maxf(facing(r, sj.reference()) - ownFacing, 0)
             : clear;
         sep = minf(need, sj.reference().dist(item.shape.reference()));
       }
       if (nearRule && d < dOwn + sep - EPS && model.groupRep(j) !== i) {
-        acc.violate(BLOCK_ITEMS, false, 0);
+        acc.violate(BLOCK_ITEMS);
         if (acc.unusable(quick)) return finish(c, acc);
       }
     }
-    // nor to an unlabeled point, where some place beside the mark keeps clear of them (spec
-    // §4.4)
-    if (nearRule && acc.feasible && obs.pointsRule[i] === true) {
-      const pc = obs.pointNearer(item, r, dOwn, clear);
+    // nor to an unlabeled point, as far as some place beside the mark can be: by the margin,
+    // or only nearer to its own mark (spec §4.4)
+    const pointsRule = obs.pointsRule[i] ?? PointsRule.Off;
+    if (nearRule && acc.feasible && pointsRule !== PointsRule.Off) {
+      const pc = obs.pointNearer(item, r, dOwn, pointsRule === PointsRule.Clear ? clear : 0);
       if (pc !== null) {
-        acc.violate(pc, false, 0);
+        acc.violate(pc);
         if (acc.unusable(quick)) return finish(c, acc);
       }
     }
@@ -311,16 +310,42 @@ export class Evaluator {
       acc.add("items", (dy.labelItems.w * (lowerRule ? maxf(cov - lowerCov, 0) : cov)) / em2);
     }
     if (lowerRule && dy.labelLower.kind === AvoidKind.Soft) acc.add("lower_items", (dy.labelLower.w * lowerCov) / em2);
-    // the ring only sees other items when the item query found any besides the own
-    if (dy.bufferItems > 0 && otherFound) {
-      const ringArea = maxf(ring.area() - area, 1e-9);
-      const cov = maxf(obs.otherItemsCovered(i, ring) - obs.otherItemsCovered(i, r), 0);
-      acc.add("buffer:items", (dy.bufferItems * cov) / ringArea);
+    if (!acc.feasible) return finish(c, acc);
+    // 2a. other lines (spec §6.5a): a label along its line is clearly that line's. Another
+    // line may cross it, but none runs along it as near as its own, and one within 1 em of
+    // that is as unclear as it is near
+    if (c.kind === Kind.Internal && item.line !== null && obs.lineItems.length > 1) {
+      const g = c.side === SIDE_INTERNAL ? 0.0 : item.len.offset;
+      const k = c.warm ? WARM_MARGIN * item.len.margin : item.len.margin;
+      const reach = g + maxf(k, em);
+      const b = c.upright();
+      const hw = 0.5 * b.w();
+      const hh = 0.5 * b.h();
+      let sin = 0.0;
+      let cos = 1.0;
+      if (c.turn !== null) [sin, cos] = sinCosDeg(c.turn.angle);
+      let nearest = reach;
+      let along = false;
+      for (const [j, bb] of obs.lineItems) {
+        if (j === i || bb.distRect(r) >= reach) continue;
+        const lj = model.items[j]!.line;
+        if (lj === null) continue;
+        const half = 0.5 * lj.width;
+        const [d, run] = lj.nearLabel(b.center(), hw, hh, cos, sin, reach + half, g + k + half);
+        nearest = minf(nearest, d - half);
+        along = along || run >= hw;
+      }
+      if (along && model.placement.ownNearest) {
+        acc.violate(BLOCK_ITEMS);
+        return finish(c, acc);
+      }
+      // (half the weight: crossed or not, the label lies along its own line, and a leader
+      // would say less)
+      if (nearest < g + em) acc.add("ambiguity", 0.5 * w.ambiguity * (1.0 - maxf(nearest - g, 0.0) / em));
     }
-    if (!acc.relaxed) return finish(c, acc);
     // 3. static classes (an internal label of a mark covers only the mark, which hides what
     // lies under it: no soft coverage costs)
-    const onMark = c.kind === Kind.Internal && item.area === null;
+    const onMark = c.kind === Kind.Internal && !item.extended();
     let hardPrimsChecked = false;
     const classes = obs.classes;
     const grid = obs.grid;
@@ -348,8 +373,7 @@ export class Evaluator {
           }
         }
         if (hit) {
-          const cov = turned ? covered(c, (b) => sat.coveredArea(grid, b)) : sat.coveredArea(grid, r);
-          acc.violate(ci, cl.relaxable, (softW * cov) / em2);
+          acc.violate(ci);
           if (acc.unusable(quick)) return finish(c, acc);
         }
       } else if (lk === AvoidKind.Soft) {
@@ -358,13 +382,8 @@ export class Evaluator {
           acc.add(cl.name, (cl.label.w * cov) / em2);
         }
       }
-      if (cl.buffer > 0 && sat.any(grid, ring)) {
-        const ringArea = maxf(ring.area() - area, 1e-9);
-        const cov = maxf(sat.coveredArea(grid, ring) - sat.coveredArea(grid, r), 0);
-        acc.addNamed("buffer:", cl.name, (cl.buffer * cov) / ringArea);
-      }
     }
-    if (!acc.relaxed) return finish(c, acc);
+    if (!acc.feasible) return finish(c, acc);
     // 3b. backdrop contrast: the luma variance under the box (none on a mark)
     const bd = obs.backdrop;
     if (bd !== null && !onMark) {
@@ -380,7 +399,7 @@ export class Evaluator {
       // leader) lies mostly at home or in open space. Not so the box of a pinned solve: the
       // view has moved, and with it the map's cells under a box that had its place
       if (sp.foreign > model.placement.maxForeign * sp.area && c.kind !== Kind.Internal && (item.area !== null || c.leaders.length > 0) && !c.pin) {
-        acc.violate(BLOCK_REGIONS, false, 0);
+        acc.violate(BLOCK_REGIONS);
         return finish(c, acc);
       }
       const c2 = rm.grid.cell * rm.grid.cell;
@@ -392,7 +411,7 @@ export class Evaluator {
       this.leaderTerms(i, l, r, c.kind === Kind.Fan || c.kind === Kind.Boundary, acc);
       if (acc.unusable(quick)) return finish(c, acc);
     }
-    if (!acc.relaxed) return finish(c, acc);
+    if (!acc.feasible) return finish(c, acc);
     // 5. position
     acc.add("position", (w.position * c.rank) / 8);
     // 6. distance from own shape (the rule of step 2 measured it already)
@@ -497,7 +516,7 @@ export class Evaluator {
     // leaders stay on the canvas
     const ca = obs.leaderArea;
     if (ca !== null && !l.pts.every((p) => ca.containsPoint(p))) {
-      acc.violate(BLOCK_EDGE, false, 0);
+      acc.violate(BLOCK_EDGE);
       if (acc.unusable(this.quick)) return;
     }
     const nseg = l.segCount();
@@ -512,9 +531,9 @@ export class Evaluator {
       const b = l.segB(k);
       // not through the own shape (skip a tiny start piece for tips/boundary starts)
       const a2 = k === 0 ? a.lerp(b, minf(0.5 / maxf(a.dist(b), 1e-9), 0.5)) : a;
-      if ((!item.tip || k > 0) && item.shape.distSegment(a2, b) <= EPS) acc.violate(BLOCK_ITEMS, false, 0);
+      if ((!item.tip || k > 0) && item.shape.distSegment(a2, b) <= EPS) acc.violate(BLOCK_ITEMS);
       // not into the own label except at the port (underline is on the label edge)
-      if (k < nMain && segOverlapsRectXY(a.x, a.y, b.x, b.y, ox0, oy0, ox1, oy1)) acc.violate(BLOCK_LABELS, false, 0);
+      if (k < nMain && segOverlapsRectXY(a.x, a.y, b.x, b.y, ox0, oy0, ox1, oy1)) acc.violate(BLOCK_LABELS);
       if (acc.unusable(this.quick)) return;
     }
     // other items: clearance (not from the group's members, and not from a mark that
@@ -548,7 +567,7 @@ export class Evaluator {
         const crossOnly = sj.signedDistance(start) < clearance && (column || sj.distRect(ownBox) <= EPS);
         const lim = crossOnly ? EPS : clearance - EPS;
         if (dmin < lim) {
-          acc.violate(BLOCK_ITEMS, false, 0);
+          acc.violate(BLOCK_ITEMS);
           if (acc.unusable(this.quick)) return;
         }
       } else if (dmin < clearance) {
@@ -589,10 +608,7 @@ export class Evaluator {
           }
         }
         if (hit) {
-          let sum = -0;
-          for (let k = 0; k < nseg; k++) sum += obs.coveredLen(sat, l.segA(k), l.segB(k));
-          const extra = sum / em;
-          acc.violate(ci, cl.relaxable, model.degrade.softOverlapWeight * extra);
+          acc.violate(ci);
           if (acc.unusable(this.quick)) return;
         }
       } else if (lk === AvoidKind.Soft) {

@@ -1,0 +1,89 @@
+{
+  "kind": "place",
+  "name": "a label along its line does not stand against another line that runs along it",
+  "$comment": "Above the lower line (y 134.5 to 148.5) the label would touch the upper line, which runs along all of it: it could be either line's. Each label stands on the far side of its line from the other (spec §6.5a, other lines).",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "placement": {
+      "line_fallback": "none"
+    },
+    "items": [
+      {
+        "id": "lower",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              50,
+              150
+            ],
+            [
+              350,
+              150
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      },
+      {
+        "id": "upper",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              50,
+              134
+            ],
+            [
+              350,
+              134
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 2,
+    "anchor_side": {
+      "lower": "bottom",
+      "upper": "top"
+    },
+    "box": {
+      "lower": {
+        "x": 170,
+        "y": 151.5,
+        "w": 60,
+        "h": 14,
+        "tol": 0.01
+      },
+      "upper": {
+        "x": 170,
+        "y": 118.5,
+        "w": 60,
+        "h": 14,
+        "tol": 0.01
+      }
+    }
+  }
+}

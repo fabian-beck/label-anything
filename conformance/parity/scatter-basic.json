@@ -238,8 +238,8 @@
         "id": "p5",
         "placed": true,
         "box": {
-          "x": 405.4,
-          "y": 302.918,
+          "x": 405.3999999999987,
+          "y": 301.19084542240483,
           "w": 42.94799999999998,
           "h": 12.563999999999965
         },
@@ -248,7 +248,7 @@
           309.2
         ],
         "anchor_side": "right",
-        "model": "adjacent",
+        "model": "slider",
         "text": {
           "lines": [
             "Point 5"
@@ -272,7 +272,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.16842147712418312,
+        "cost": 0.23722876634483092,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -564,7 +564,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.4071793721706982,
+        "cost": 0.40374999999989913,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -956,7 +956,7 @@
       "candidates": 755,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 3.828474961717179,
+      "total_cost": 3.8938528787670283,
       "degraded": {},
       "grid": {
         "cell": 3.0,

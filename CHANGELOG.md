@@ -3,8 +3,10 @@
 What changed for people who use Label Anything: the problem and result formats, the
 placements, the options and the APIs of the packages. One version covers every package
 (`node tools/version.mjs`). The reasons behind a change are in the decision records
-(`docs/adr/`), and the measured effect on the benchmark is in each release's
-[benchmark report](https://fabian-beck.github.io/label-anything/benchmark-report/).
+(`docs/adr/`), and the measured effect is on each release's
+[Test suite page](https://fabian-beck.github.io/label-anything/project/test-suite/); the
+[Comparison page](https://fabian-beck.github.io/label-anything/project/comparison/) compares
+the release with other labeling tools.
 
 While the version is 0.x, a minor version (0.2.0) may change formats, APIs and placements
 without deprecation; a patch version (0.1.1) changes none of them except to fix an error.
@@ -30,7 +32,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `placement.max_foreign`).
 - A label beside its mark stands clearly nearer to it than to any other mark or unlabeled
   point, and farther still from one beside its side (`placement.own_nearest`,
-  `defaults.side_margin`).
+  `defaults.side_margin`). Where no place beside the mark is nearer to it, as among the
+  touching dots of a beeswarm, the label takes a leader.
 - Priority and omission: explicit priorities, attribute expressions, outlierness, tiers
   and per-category coverage decide which labels are left out; the result gives the reason
   for every omitted label. Font classes set important labels larger or bold.
@@ -38,11 +41,32 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   part they fit in, and are turned along a slanted area where an upright label has less
   room (`placement.area_rotation`, 45° at most by default; the placement then has a
   `rotation` about the center of its `box`).
+- Labels of lines: an item with a `line` anchor (`points`, `width`) is an edge of a
+  node-link diagram, a street or a river, and its label goes along it — above or below
+  the line (`top` and `bottom` of `position_order`), or on a line wide enough for it
+  (`placement.internal`) —, turned to the line's direction (`placement.line_rotation`,
+  90° by default; `0`: upright labels), at one of up to nine places from end to end. A
+  text goes on a line as wide as its font size; on a steep line it reads upwards (the
+  `rotation` of a result may be as low as −100°); `placement.line_fallback: none` omits a
+  label that has no place along its line instead of putting it beside a point of it. A
+  label along its line keeps off the lines of the other line items that run along it —
+  it does not stand between two rivers, as near to the neighbour as to its own — and
+  prefers a place they do not cross. The
+  anchor type `line` was reserved and rejected before (`unsupported`); the Python
+  (`la.Line`) and Java (`Item.line`) builders have it too.
+- The helpers label lines: `labelCytoscape` places the labels of edges along them
+  (`edgeLabels`, on by default: it now sets `text-margin-x/y` and `text-rotation` of
+  edges with a label) and `labelSigma` does with `edgeLabels`; `labelLayer` (Leaflet)
+  and `labelMapLibre` take data with a `line` and a `strokeWidth`, for street names;
+  `labelSelection` (d3) labels line elements along them with `along`. In Python,
+  `label_lines` of the matplotlib, Plotly and seaborn helpers labels the lines of a chart
+  along them instead of a legend. The matplotlib helper now also draws a turned label
+  turned (the name of a slanted area).
 - A degradation ladder for labels that do not fit: alternative texts, wrapping, distant
-  placement, eviction of lower priorities, shrinking, soft overlap, omission.
+  placement, eviction of lower priorities, shrinking, omission.
 - How hard the engine tries to place every label is one option, `placement.aggressiveness`:
   `medium` (the default) keeps type at its size and leaders within 4 em, `high` also
-  shrinks type, relaxes overlaps and draws leaders up to 8 em, `low` keeps labels next to
+  shrinks type and draws leaders up to 8 em, `low` keeps labels next to
   their marks with more room around them.
 - Presets `auto`, `scatter`, `map`, `graph`, `illustration` and `none`.
 - Warm starts and stability costs for interactive and animated views.
@@ -58,9 +82,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   panned. A turned label is pinned with its rotation, and the region map, a raster that
   shifts with the view, does not unpin a label. For a view that was zoomed,
   `pin: "yield"` keeps the labels likewise but lets one give way to a more important
-  label, and `pin: false` on a warm-start placement leaves that label free.
-- A deterministic solver (greedy pass, local search, exact search for small problems)
-  with a time budget that does not depend on the machine's speed.
+  label, a line's label stays at its place along the line, and `pin: false` on a
+  warm-start placement leaves that label free.
+- A deterministic solver (greedy pass, local search) with a time budget that does not
+  depend on the machine's speed.
 - Text measurement with a bundled Noto Sans subset, with the host's fonts, or through a
   callback; line breaking, wrapping and truncation.
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
@@ -70,10 +95,12 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Rust: the crate `label-anything` and its parts (`label-anything-core`, `-text`,
   `-expr`, `-svg`, `-raster`, `-render`).
 - Command line: `label-anything` (`place`, `render`, `validate`, `bench`, `serve`).
-- Python ≥ 3.9: `label-anything`, with helpers for matplotlib, Plotly and seaborn in
-  `label-anything-extras`.
+- Python ≥ 3.9: `label-anything`, and `label-anything-extras`, which builds on it, with
+  helpers for matplotlib, Plotly and seaborn (`label_anything_extras.matplotlib`,
+  `.plotly`, `.seaborn`).
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements
-  as the Rust engine), `@label-anything/wasm` (the Rust engine as WebAssembly),
+  as the Rust engine), `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it
+  installs without the TypeScript engine),
   `@label-anything/cli`, and `@label-anything/extras` for d3, Observable Plot, Vega,
   Leaflet, MapLibre, Cytoscape, sigma and Web Workers. The Leaflet, MapLibre and sigma
   helpers treat the view as a window (option `overscan`, 8 times the font size by

@@ -36,14 +36,14 @@ export interface LocalStats {
 function itemCost(s: Solve, i: number, c: number): number {
   const d = s.dynamicCost(i, c);
   const cand = s.cands[c]!;
-  return cand.relaxedCost() + d;
+  return cand.cost + d;
 }
 
 /** Whether item `i` may use candidate `c` statically. */
-function usable(s: Solve, c: number, softOk: boolean): boolean {
+function usable(s: Solve, c: number): boolean {
   s.ensureEval(c);
   const cand = s.cands[c]!;
-  return cand.feasible || (softOk && cand.relaxed);
+  return cand.feasible;
 }
 
 /** Candidates an insertion tries (the cheapest usable ones, from a random offset). */
@@ -56,10 +56,10 @@ const CHAIN_TRIES = 16;
  * The number of candidates {@link tryInsert} tries for item `u` (it draws its random
  * offset below this number).
  */
-function insertTries(s: Solve, u: number, softOk: boolean): number {
+function insertTries(s: Solve, u: number): number {
   const list = s.byItem[u]!;
   let k = 0;
-  for (let j = 0; j < list.length && k < INSERT_TRIES; j++) if (usable(s, list[j]!, softOk)) k += 1;
+  for (let j = 0; j < list.length && k < INSERT_TRIES; j++) if (usable(s, list[j]!)) k += 1;
   return k;
 }
 
@@ -68,8 +68,7 @@ function isFree(s: Solve, i: number, c: number): boolean {
 }
 
 function place(s: Solve, i: number, c: number): void {
-  const relaxed = !s.cands[c]!.feasible;
-  s.state.place(i, c, s.cands, relaxed);
+  s.state.place(i, c, s.cands);
   s.reasons[i] = null;
 }
 
@@ -90,7 +89,6 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
   const n = s.model.items.length;
   const st: LocalStats = { iterations: 0, accepted: 0 };
   if (n === 0 || iterations === 0) return st;
-  const softOk = s.model.ladder.some((x) => x.kind === "soft_overlap");
   const mode = s.model.omission;
   const rng = new Pcg32(seedXor(s.model.solver.seed));
   const sets = new Array<boolean>(n).fill(false);
@@ -104,7 +102,7 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
     const list = s.byItem[i]!;
     if (list.length < 2) continue;
     const k = list[rng.nextBelow(list.length)]!;
-    if (k === cur || !usable(s, k, softOk)) continue;
+    if (k === cur || !usable(s, k)) continue;
     const a = s.cands[cur]!.cost;
     const b = s.cands[k]!.cost;
     if (b > a) probes.push(b - a);
@@ -132,6 +130,8 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
   const coverBuf: number[] = [];
   const tr = s.trace;
   if (tr !== null) tr.anneal(iterations, t0, cur);
+  // the temperature of move `it`
+  const tempAt = (it: number): number => t0 * exp((lnRatio * it) / iterations);
   for (let it = 0; it < iterations; it++) {
     if (it % 256 === 0) {
       if (envNow(s.env) > deadlineMs && deadlineMs > 0) {
@@ -142,7 +142,8 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
       envProgress(s.env, "local", it / iterations);
     }
     st.iterations += 1;
-    const temp = t0 * exp((lnRatio * it) / iterations);
+    // (only a move that costs more asks for the temperature, and the trace)
+    const temp = tr !== null ? tempAt(it) : 0;
     const r = rng.nextF64();
     const anyUnplaced = s.state.nPlaced < n;
     if (r < 0.2 && anyUnplaced) {
@@ -173,12 +174,12 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
         continue;
       }
       if (failedAt[u] === st.accepted) {
-        const tries = insertTries(s, u, softOk);
+        const tries = insertTries(s, u);
         if (tries > 0) rng.nextBelow(tries);
         if (tr !== null) tr.move(it, "insert", u, -1, -1, -1, -1, 0, null, temp, "idle", "known", cur, best);
         continue;
       }
-      if (tryInsert(s, u, softOk, sets, rng, scratch, guard ? end : null)) {
+      if (tryInsert(s, u, sets, rng, scratch, guard ? end : null)) {
         st.accepted += 1;
         // the priority objective improved: this state becomes the new reference
         cur = total(s);
@@ -205,7 +206,7 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
       continue;
     }
     const k = s.byItem[i]![rng.nextBelow(listLen)]!;
-    if (k === curC || !usable(s, k, softOk)) {
+    if (k === curC || !usable(s, k)) {
       if (tr !== null) tr.move(it, "relocate", i, curC, k, -1, -1, 0, null, temp, "idle", "same", cur, best);
       continue;
     }
@@ -215,7 +216,7 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
     if (scratch.length === 0) {
       const nw = itemCost(s, i, k);
       const delta = nw - old;
-      if (delta <= 0 || rng.nextF64() < exp(-delta / temp)) {
+      if (delta <= 0 || rng.nextF64() < exp(-delta / tempAt(it))) {
         place(s, i, k);
         if (guard && s.uncovers([curC], end, coverBuf)) {
           s.state.unplace(i, s.cands);
@@ -249,7 +250,7 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
       let bestJ = -1;
       const jlist = s.byItem[j]!.slice();
       for (const kj of jlist) {
-        if (kj === jc || !usable(s, kj, softOk) || !isFree(s, j, kj)) continue;
+        if (kj === jc || !usable(s, kj) || !isFree(s, j, kj)) continue;
         const cj = itemCost(s, j, kj);
         if (bestJ < 0 || cj < bestJc) {
           bestJc = cj;
@@ -259,7 +260,7 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
       if (bestJ >= 0) {
         const delta = newI + bestJc - old - oldJ;
         let outcome: "rejected" | "uncovers" = "rejected";
-        if (delta <= 0 || rng.nextF64() < exp(-delta / temp)) {
+        if (delta <= 0 || rng.nextF64() < exp(-delta / tempAt(it))) {
           place(s, j, bestJ);
           if (!(guard && s.uncovers([curC, jc], end, coverBuf))) {
             st.accepted += 1;
@@ -292,9 +293,9 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
   }
   // Restore the best state if the walk ended above it. `best` adds up the moves' cost
   // changes, which count the moved labels' own costs (static, and dynamic against the other
-  // labels) but not what a move changes in the dynamic costs of the other labels (a leader
-  // through another label's buffer ring): the snapshot stays only when its total is lower
-  // than the walk's.
+  // labels) but not what a move changes in the dynamic costs of the other labels (where
+  // `labels` or `leaders` are soft: a label over another label, a leader through one or
+  // across another leader): the snapshot stays only when its total is lower than the walk's.
   if (!sameArray(snapshot, s.state.placed)) {
     const end = total(s);
     if (end > best + 1e-9) {
@@ -323,7 +324,7 @@ function setPlacement(s: Solve, placed: Int32Array): void {
   s.reasons = reasons;
 }
 
-/** Total cost of the current placement (static + relaxation + dynamic). */
+/** Total cost of the current placement (static + dynamic). */
 function total(s: Solve): number {
   let t = 0;
   for (let i = 0; i < s.model.items.length; i++) {
@@ -372,14 +373,14 @@ class Tx {
  * improves the priority objective. `guard`: with `prefix` omission, the position of `u`,
  * before which the chain may uncover no mark (see {@link Solve.uncovers}).
  */
-function tryInsert(s: Solve, u: number, softOk: boolean, sets: readonly boolean[], rng: Pcg32, scratch: number[], guard: number | null): boolean {
+function tryInsert(s: Solve, u: number, sets: readonly boolean[], rng: Pcg32, scratch: number[], guard: number | null): boolean {
   const ids = s.byItem[u]!.slice();
   const scoredCost: number[] = [];
   const scoredId: number[] = [];
   for (const c of ids) {
-    if (!usable(s, c, softOk)) continue;
+    if (!usable(s, c)) continue;
     const cand = s.cands[c]!;
-    scoredCost.push(cand.relaxedCost());
+    scoredCost.push(cand.cost);
     scoredId.push(c);
   }
   const idx: number[] = [];
@@ -411,7 +412,7 @@ function tryInsert(s: Solve, u: number, softOk: boolean, sets: readonly boolean[
     tx.place(s, u, c);
     let ok = true;
     for (const [j, jc] of saved) {
-      if (!relocateChain(s, j, jc, 2, softOk, tx)) {
+      if (!relocateChain(s, j, jc, 2, tx)) {
         ok = false;
         break;
       }
@@ -531,7 +532,7 @@ function evictOneLower(s: Solve, u: number, sets: readonly boolean[], tx: Tx): b
  * Re-place item `j` (currently unplaced, previously at `old`) at another free candidate;
  * if none is free, relocate one of its blockers recursively (`depth` levels).
  */
-function relocateChain(s: Solve, j: number, old: number, depth: number, softOk: boolean, tx: Tx): boolean {
+function relocateChain(s: Solve, j: number, old: number, depth: number, tx: Tx): boolean {
   const list = s.byItem[j]!.slice();
   let bestCost = 0;
   let bestK = -1;
@@ -539,7 +540,7 @@ function relocateChain(s: Solve, j: number, old: number, depth: number, softOk: 
   const blocker = new Int32Array(Math.min(list.length, CHAIN_TRIES)).fill(-1);
   for (let q = 0; q < list.length; q++) {
     const k = list[q]!;
-    if (k === old || !usable(s, k, softOk)) continue;
+    if (k === old || !usable(s, k)) continue;
     const b = s.state.firstConflict(s.cands[k]!, s.cands, s.obs, j, Infinity);
     if (b >= 0) {
       if (q < CHAIN_TRIES) blocker[q] = b;
@@ -566,7 +567,7 @@ function relocateChain(s: Solve, j: number, old: number, depth: number, softOk: 
     const bc = s.state.placed[b]!;
     tx.unplace(s, b);
     tx.place(s, j, k);
-    if (relocateChain(s, b, bc, depth - 1, softOk, tx)) return true;
+    if (relocateChain(s, b, bc, depth - 1, tx)) return true;
     // undo this branch (b back to bc, j unplaced again)
     s.state.unplace(j, s.cands);
     place(s, b, bc);

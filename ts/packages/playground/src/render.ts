@@ -68,7 +68,10 @@ export function turned(ctx: CanvasRenderingContext2D, box: Box, rotation: number
   ctx.restore();
 }
 
-/** Draws placed labels with their leaders; `opacity` per id for labels fading in or out. */
+/**
+ * Draws placed labels with their leaders; `opacity` per id for labels fading in or out,
+ * `color` the text colour per id (default: black).
+ */
 export function drawLabels(
   ctx: CanvasRenderingContext2D,
   result: LabelResult,
@@ -76,6 +79,7 @@ export function drawLabels(
   opacity?: ReadonlyMap<string, number>,
   leaderOpacity?: ReadonlyMap<string, number>,
   dim?: (id: string) => number,
+  color?: (id: string) => string | undefined,
 ): void {
   ctx.save();
   ctx.lineWidth = 1;
@@ -88,24 +92,12 @@ export function drawLabels(
     if (a <= 0) continue;
     ctx.globalAlpha = a;
     for (const l of leadersOf(p)) {
-      // a stub (placement.stubs) is drawn lighter, without the dot at its start
-      if (l.stub) {
-        ctx.globalAlpha = a * 0.7;
-        leaderPath(ctx, l);
-        ctx.stroke();
-        ctx.globalAlpha = a;
-        continue;
-      }
+      // a stub (placement.stubs) is drawn lighter
+      ctx.globalAlpha = l.stub ? a * 0.7 : a;
       leaderPath(ctx, l);
       ctx.stroke();
-      const s = l.points[0];
-      if (s) {
-        ctx.beginPath();
-        ctx.arc(s[0]!, s[1]!, 1.4, 0, Math.PI * 2);
-        ctx.fillStyle = "#2b2f36";
-        ctx.fill();
-      }
     }
+    ctx.globalAlpha = a;
   }
   ctx.textBaseline = "alphabetic";
   for (const p of result.placements) {
@@ -131,7 +123,7 @@ export function drawLabels(
             ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
             ctx.strokeText(line, x, y);
           }
-          ctx.fillStyle = "#000000";
+          ctx.fillStyle = color?.(p.id) ?? "#000000";
           ctx.fillText(line, x, y);
         });
       }

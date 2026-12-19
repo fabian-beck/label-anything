@@ -289,9 +289,6 @@ fn bound(v: &mut Value) {
         if let Some(s) = solver.as_object_mut() {
             s.insert("time_budget_ms".into(), json!(50));
             s.insert("max_iterations".into(), json!(2000));
-            if s.get("strategy").and_then(|x| x.as_str()) == Some("exact") {
-                s.insert("strategy".into(), json!("local"));
-            }
         }
     }
 }

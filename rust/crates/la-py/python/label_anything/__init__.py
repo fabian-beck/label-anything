@@ -11,8 +11,8 @@ Three ways to describe a problem:
 * the builder :class:`Problem` (fluent methods, ``build()`` gives the problem dict);
 * the raw JSON API :func:`place_problem` / :func:`validate` for anything else.
 
-Plotting helpers live in ``label_anything.matplotlib``, ``.plotly`` and ``.seaborn``
-(``pip install "label-anything[matplotlib]"``).
+Plotting helpers for matplotlib, Plotly and seaborn are in the package
+``label-anything-extras`` (``label_anything_extras.matplotlib``, ``.plotly``, ``.seaborn``).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from ._errors import Cancelled, LabelAnythingError, ValidationError
 from ._native import CancelToken, capabilities
 from ._native import version as _version
 from ._types import BBox, Candidate, FontSpec, Issue, TextMetrics
-from .labels import Area, Box, Composite, Font, Icon, Leaders, Mark, Text, Wrap
+from .labels import Area, Box, Composite, Font, Icon, Leaders, Line, Mark, Text, Wrap
 from .priority import Priority
 from .problem import Problem
 from .result import Leader, Placement, Report, Result
@@ -50,6 +50,7 @@ __all__ = [
     "LabelAnythingError",
     "Leader",
     "Leaders",
+    "Line",
     "Mark",
     "Placement",
     "Priority",

@@ -896,20 +896,6 @@ fn with_article(t: &str) -> String {
 fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
     let Some(root) = p.as_object() else { return };
     let items = root.get("items").and_then(|v| v.as_array());
-    // anchor type "line" is reserved for v2
-    if let Some(items) = items {
-        for (i, it) in items.iter().enumerate() {
-            if it.pointer("/anchor/type").and_then(|t| t.as_str()) == Some("line") {
-                let base = format!("/items/{i}/anchor");
-                errors.retain(|e| e.pointer != base && !e.pointer.starts_with(&format!("{base}/")));
-                errors.push(Issue::new(
-                    format!("{base}/type"),
-                    "unsupported",
-                    "anchor type 'line' is reserved for v2",
-                ));
-            }
-        }
-    }
     // ids
     let mut ids: BTreeMap<String, usize> = BTreeMap::new();
     if let Some(items) = items {
@@ -985,6 +971,23 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                     }
                 }
             }
+            // line anchors must have a length
+            if it.pointer("/anchor/type").and_then(|t| t.as_str()) == Some("line") {
+                if let Some(Value::Array(line)) = it.pointer("/anchor/points") {
+                    let pts: Vec<(f64, f64)> = line
+                        .iter()
+                        .filter_map(|q| Some((q.get(0)?.as_f64()?, q.get(1)?.as_f64()?)))
+                        .collect();
+                    if pts.len() >= 2 && pts.len() == line.len() && pts.iter().all(|q| *q == pts[0])
+                    {
+                        errors.push(Issue::new(
+                            format!("/items/{i}/anchor/points"),
+                            "invalid_value",
+                            "line has zero length",
+                        ));
+                    }
+                }
+            }
         }
     }
     // expressions
@@ -1031,12 +1034,12 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
     // unknown classes in avoid → warnings
     let known = known_classes(root);
     if let Some(av) = root.get("avoid").and_then(|a| a.as_object()) {
-        for section in ["label", "leader", "buffer"] {
+        for section in ["label", "leader"] {
             if let Some(Value::Object(m)) = av.get(section) {
                 for k in m.keys() {
                     if k == "*"
                         || (section == "label" && k == "own_mark")
-                        || (section != "buffer" && k == "lower_items")
+                        || k == "lower_items"
                         || known.contains(k.as_str())
                     {
                         continue;
@@ -1049,29 +1052,15 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                 }
             }
         }
-        if let Some(Value::Array(rel)) = av.get("relaxable") {
-            for (i, k) in rel.iter().enumerate() {
-                if let Some(k) = k.as_str() {
-                    if !known.contains(k) {
-                        warnings.push(Issue::new(
-                            format!("/avoid/relaxable/{i}"),
-                            "unknown_class",
-                            format!("class '{k}' is not produced by any obstacle source"),
-                        ));
-                    }
-                }
-            }
-        }
     }
     // degradation steps: name the steps instead of quoting the pattern
-    const STEPS: [&str; 8] = [
+    const STEPS: [&str; 7] = [
         "alternatives",
         "wrap",
         "truncate",
         "distant",
         "boundary",
         "evict_lower",
-        "soft_overlap",
         "omit",
     ];
     for e in errors.iter_mut() {
@@ -1276,7 +1265,7 @@ mod tests {
             "{c:?}"
         );
         assert!(
-            c.contains(&("/items/2/anchor/type".into(), "unsupported".into())),
+            c.contains(&("/items/2/anchor/points".into(), "required".into())),
             "{c:?}"
         );
         assert!(

@@ -5,7 +5,7 @@ and the JAR. A release is a tag `vX.Y.Z` on `main` whose CI run is green.
 
 ## Before the tag
 
-1. **The benchmark.** Run the full suite with every implementation and baseline against
+1. **The regression suite.** Run the full suite with every implementation against
    the results of the previous release, and keep its `results.json` with the release
    (`bench/README.md`, *Release gates*). The gates must pass: no hard violations, no
    metric more than 2 % worse unless a decision record accepts it, the performance targets
@@ -17,7 +17,7 @@ and the JAR. A release is a tag `vX.Y.Z` on `main` whose CI run is green.
    and open a new *Unreleased* section.
 4. **The names.** Before the first release, check again that `label-anything` is free on
    crates.io and PyPI, the scope `@label-anything` on npm and the namespace
-   `io.github.fabian-beck` on Maven Central (ADR project/name).
+   `io.github.fabian-beck` on Maven Central.
 
 CI builds what would be published on every change and checks its contents, so a commit
 that is green can be released: the crates (`cargo package`, each built from the files it
@@ -30,9 +30,10 @@ distributions (`tools/check-wheels.py`).
 git tag -a vX.Y.Z -m "Label Anything X.Y.Z" && git push origin vX.Y.Z
 ```
 
-The CI run of the tag runs the full benchmark and, with the baselines, the release gates;
-when it succeeds, the Pages workflow publishes the documentation, the playground and the
-benchmark report of the tag.
+The CI run of the tag runs the full regression suite, the release gates and the benchmark
+against other labeling tools (`bench/compare`); when it succeeds, the Pages workflow
+publishes the documentation of the tag, with these runs on its Test suite and Comparison
+pages, and the playground.
 
 ## Publishing
 

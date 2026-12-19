@@ -24,7 +24,7 @@ per class how much covering it matters, separately for labels and for leaders:
 
 | Class | Contents |
 |---|---|
-| `items` | the marks of all items (their true shapes); area anchors contribute nothing |
+| `items` | the marks of all items (their true shapes); area and line anchors contribute only their dot, not the polygon or the line |
 | `labels`, `leaders` | the labels and leaders placed so far (dynamic) |
 | `canvas_edge` | everything outside the label area (canvas or `region` minus `padding`) |
 | `ink`, `text` | produced by SVG and raster backgrounds (the default class of drawn SVG elements and raster modes; SVG text) |
@@ -49,16 +49,12 @@ source produces gets a validation **warning** (`unknown_class`); it is usually a
 
 The key `"*"` sets the value of every class the map does not list.
 
-## The four maps
+## The two maps
 
 | Map | Default | |
 |---|---|---|
 | `avoid.label` | `labels`, `items`, `text`, `canvas_edge`, `own_mark`: hard · `ink`: 0.1 · `*`: 1.0 | label box vs. class; hard `labels` also keep the label spacing (`defaults.spacing`, twice the margin: 0.4 em) from other labels, hard `items` the label margin (`defaults.margin`, 0.2 em) from other items' marks |
 | `avoid.leader` | `leaders`, `labels`, `items`: hard · `ink`: 0.05 · `*`: 0.2 | leader vs. class: `leaders` covers crossings and leaders closer than `leaders.clearance`, `labels` leaders through other labels, `items` leaders closer than `leaders.clearance` to other items' marks |
-| `avoid.buffer` | `items`: 1.0 · `leaders`: 0.5 | soft weights of the ring around each label (width `defaults.buffer`, 0.3 em), which keeps a label from sitting so close to another item that it reads as that item's label |
-| `avoid.relaxable` | `["points", "ink", "lines"]` | hard classes the `soft_overlap` ladder step may turn into a weight (`degrade_options.soft_overlap_weight`, 10) |
-
-`labels`, `leaders` and `items` are never relaxed.
 
 **Own mark.** `avoid.label.own_mark` is the policy between a label and its *own* mark:
 `"hard"` (default: never cover it), `"ignore"`, or `"partial:0.3"` (cover at most 30 % of
@@ -85,9 +81,12 @@ The unlabeled points of a chart count too: the discs of vector layers and the sh
 background puts in class `points`. A label is never nearer to one of them than to its own
 mark, by the same margin, unless it hides the point entirely; what hiding it costs is the
 point's class weight. A label beside an outlier at the edge of a cloud of other points thus
-takes a clear side or a leader rather than seem to name a neighbour. Inside a field of points
-so dense that none of an item's fixed positions keeps clear of them, the rule cannot be met
-and does not hold for that item. Where the labeled marks look unlike the other points, so
+takes a clear side or a leader rather than seem to name a neighbour. Where no fixed or
+slider position of an item keeps clear of the points by the margin, its labels are still
+never nearer to a point than to their own mark; where no place beside the mark is, as in a
+beeswarm whose dots touch, the label takes a leader. Only inside a dense field of points
+(more than 64 around the mark), where a leader would end among the same points, does the
+rule not hold for that item. Where the labeled marks look unlike the other points, so
 that a reader never takes a label for theirs, `placement.own_nearest: "items"` keeps the
 rule to items' marks ([ADR placement/unlabeled-points](../adr/placement/unlabeled-points.md)).
 

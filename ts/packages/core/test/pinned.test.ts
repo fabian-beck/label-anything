@@ -192,9 +192,10 @@ describe("pinned labels (warm_start.pin)", () => {
     return [same, moved];
   };
 
-  // all of them when the points move apart. When the points come together, a label whose
-  // place another point's mark or a more important label takes gives way; more stay than
-  // with the warm start alone
+  // nearly all of them when the points move apart (a label among minor marks so dense that
+  // the own-mark rule did not hold for them may have to keep off them now that there is
+  // room, spec §4.4). When the points come together, a label whose place another point's
+  // mark or a more important label takes gives way. More stay than with the warm start alone
   it("a zoom keeps the labels beside their points (pin: yield)", () => {
     const all = places(1400);
     // (the placements of a result have their anchors: the engine moves the boxes along)
@@ -207,8 +208,8 @@ describe("pinned labels (warm_start.pin)", () => {
     };
     const [pinnedIn, warmIn] = zoom(1.4);
     expect(pinnedIn[0]).toBeGreaterThan(40);
-    expect(pinnedIn[1]).toBe(0);
-    expect(warmIn[1]).toBeGreaterThan(0);
+    expect(pinnedIn[1]).toBeLessThanOrEqual(2);
+    expect(warmIn[1]).toBeGreaterThan(pinnedIn[1]);
     const [pinnedOut, warmOut] = zoom(1.0 / 1.4);
     expect(pinnedOut[0]).toBeGreaterThan(warmOut[0]);
   });

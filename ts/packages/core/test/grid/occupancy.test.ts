@@ -111,30 +111,33 @@ describe("occupancy", () => {
   });
 
   it("frozen_answers_equal_the_bitset_answers", () => {
+    // with marks all over the grid, and with a few that leave most rows empty
     const extent = new Rect(0, 0, 640, 480);
-    const live = new Occupancy(extent);
-    const frozen = new Occupancy(extent);
     const rng = new Pcg32(11);
-    for (let n = 0; n < 150; n++) {
-      const r = randomBox(rng, 640, 480);
-      live.mark(r, true);
-      frozen.mark(r, true);
+    for (const marks of [150, 5]) {
+      const live = new Occupancy(extent);
+      const frozen = new Occupancy(extent);
+      for (let n = 0; n < marks; n++) {
+        const r = randomBox(rng, 640, 480);
+        live.mark(r, true);
+        frozen.mark(r, true);
+      }
+      frozen.freeze();
+      expect(frozen.sameCells(live)).toBe(true);
+      const w = newWindow();
+      let hits = 0;
+      for (let n = 0; n < 3000; n++) {
+        // small boxes (bitset scan) and large ones (the frozen grid's summed-area table)
+        let r = randomBox(rng, 640, 480);
+        if (n % 3 === 0) r = new Rect(r.x0, r.y0, r.x0 + (r.x1 - r.x0) * 6, r.y0 + (r.y1 - r.y0) * 6);
+        const a = live.blocked(r);
+        expect(frozen.blocked(r)).toBe(a);
+        if (live.window(r, w)) expect(frozen.blockedIn(w)).toBe(live.blockedIn(w));
+        if (a) hits++;
+      }
+      expect(hits).toBeGreaterThan(50);
+      expect(hits).toBeLessThan(2950);
     }
-    frozen.freeze();
-    expect(frozen.sameCells(live)).toBe(true);
-    const w = newWindow();
-    let hits = 0;
-    for (let n = 0; n < 3000; n++) {
-      // small boxes (bitset scan) and large ones (the frozen grid's summed-area table)
-      let r = randomBox(rng, 640, 480);
-      if (n % 3 === 0) r = new Rect(r.x0, r.y0, r.x0 + (r.x1 - r.x0) * 6, r.y0 + (r.y1 - r.y0) * 6);
-      const a = live.blocked(r);
-      expect(frozen.blocked(r)).toBe(a);
-      if (live.window(r, w)) expect(frozen.blockedIn(w)).toBe(live.blockedIn(w));
-      if (a) hits++;
-    }
-    expect(hits).toBeGreaterThan(100);
-    expect(hits).toBeLessThan(2900);
   });
 
   it("marks_are_counted", () => {

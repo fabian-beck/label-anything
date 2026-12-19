@@ -3,6 +3,7 @@
 //! one, every line goes through `Measurer::width`. The two paths must give bit-identical label
 //! variants and byte-identical results.
 use label_anything_core::env::{BasicEnv, Env};
+use label_anything_core::fonts::bundled_fonts;
 use label_anything_core::labels::{self, Measurer};
 use label_anything_core::{model, place};
 use serde_json::{json, Value};
@@ -30,7 +31,7 @@ fn assert_same_results(name: &str, problem: &Value) {
 fn assert_same_variants(name: &str, problem: &Value) -> usize {
     let mut m = model::build(problem, &BasicEnv).unwrap_or_else(|e| panic!("{name}: {e:?}"));
     let owned = labels::user_fonts(&mut m, &BasicEnv).unwrap();
-    let fonts = owned.as_ref().unwrap_or_else(|| labels::bundled_fonts());
+    let fonts = owned.as_ref().unwrap_or_else(|| bundled_fonts());
     let measurer = |env| Measurer {
         fonts,
         env,

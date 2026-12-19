@@ -4,7 +4,10 @@
 problem/result pair (and the scenario's ``truth.json``): it never trusts the
 result's own ``stats`` except for reporting them next to the re-verified values.
 Hard tests use exact geometry with a tolerance of ``TOL`` = 0.5 px: a label box
-violates something only if the box *shrunk by 0.5 px* still intersects it.
+violates something only if the box *shrunk by 0.5 px* still intersects it. A turned
+label (``rotation``: the name of an area or a line along it) is tested as the box it
+is drawn as: whatever it is tested against is turned back about the box's center into
+the frame where the label is upright (``Placed``).
 Metric definitions are documented in bench/README.md.
 """
 from __future__ import annotations
@@ -16,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..common import geom, spec
-from ..common.geom import TOL, Box, GridIndex, Point
+from ..common.geom import TOL, Box, GridIndex, Point, Polygon
 from ..common.model import (DIRECTIONS, PERCEPTUAL, Item, Problem, adjacent_box, load_problem,
                             position_order)
 from . import association as assoc
@@ -49,6 +52,10 @@ def same_group(a: Item, b: Item) -> bool:
 
 @dataclass
 class Placed:
+    """A placed label. ``box`` is the label's bounding box; a turned label (``rot`` degrees
+    clockwise about its center) is the box ``upright`` turned, and its tests turn what they
+    test back into the frame of that box."""
+
     id: str
     item: Item
     box: Box
@@ -58,10 +65,95 @@ class Placed:
     underlines: list[list[Point]] = field(default_factory=list)
     ports: list[Point] = field(default_factory=list)
     raw: dict = field(default_factory=dict)
+    rot: float = 0.0
+    upright: Box | None = None     # the reported box (``box`` unless the label is turned)
+
+    def __post_init__(self):
+        if self.upright is None:
+            self.upright = self.box
+
+    @staticmethod
+    def of(pid: str, item: Item, p: dict, leaders=(), underlines=(), ports=()) -> "Placed":
+        up = Box.from_dict(p["box"])
+        rot = float(p.get("rotation") or 0.0)
+        box = up
+        if rot:
+            c = (up.cx, up.cy)
+            q = [geom.turn_point(v, c, rot) for v in up.corners()]
+            box = Box(min(v[0] for v in q), min(v[1] for v in q), max(v[0] for v in q), max(v[1] for v in q))
+        return Placed(pid, item, box, p.get("anchor_side"), p.get("model"), list(leaders), list(underlines),
+                      list(ports), p, rot, up)
 
     @property
     def internal(self) -> bool:
         return self.model == "internal" or self.side == "internal"
+
+    @property
+    def along(self) -> bool:
+        """The label of a line anchor that lies along its line (on it or beside it, spec §6.5a)."""
+        return self.item.line is not None and self.model == "internal"
+
+    @property
+    def center(self) -> Point:
+        return (self.upright.cx, self.upright.cy)
+
+    def local(self, q: Point) -> Point:
+        """``q`` in the frame where the label is its upright box."""
+        return geom.turn_point(q, self.center, -self.rot) if self.rot else q
+
+    def frame(self, shape):
+        """``shape`` (a shape or a primitive) in the frame where the label is its upright box."""
+        return shape.turned(self.center, -self.rot) if self.rot else shape
+
+    def quad(self, shrink: float = 0.0) -> list[Point]:
+        """The corners of the label as drawn, the box shrunk by ``shrink`` first."""
+        b = self.upright.shrink(shrink) if shrink else self.upright
+        return [geom.turn_point(v, self.center, self.rot) for v in b.corners()] if self.rot else b.corners()
+
+    def hits(self, shape, tol: float = 0.0) -> bool:
+        """The label shrunk by ``tol`` intersects ``shape``."""
+        return self.frame(shape).intersects_box(self.upright.shrink(tol))
+
+    def within(self, shape, tol: float = 0.0) -> bool:
+        """The label shrunk by ``tol`` lies inside ``shape``."""
+        return self.frame(shape).contains_box(self.upright.shrink(tol))
+
+    def sdist(self, shape) -> float:
+        """The signed distance between the label and ``shape`` (≤ 0 when they overlap)."""
+        return self.frame(shape).sdist_box(self.upright)
+
+    def clip_area(self, shape) -> float:
+        return self.frame(shape).clip_area(self.upright)
+
+    def seg_hits(self, a: Point, b: Point, tol: float = 0.0) -> bool:
+        """The segment ``a``–``b`` runs through the label shrunk by ``tol``."""
+        return geom.seg_box_intersects(self.local(a), self.local(b), self.upright.shrink(tol))
+
+    def hides(self, bb: Box) -> bool:
+        """The box ``bb`` lies inside the label."""
+        if not self.rot:
+            return self.box.contains_box(bb)
+        return all(self.upright.contains_point(self.local(v)) for v in bb.corners())
+
+    def overlaps(self, o: "Placed", tol: float) -> bool:
+        """The two labels overlap by more than ``tol`` both ways (each shrunk by half of it)."""
+        if not self.rot and not o.rot:
+            ox, oy = self.box.overlap_extent(o.box)
+            return ox > tol and oy > tol
+        if self.upright.w <= tol or self.upright.h <= tol:
+            return False
+        return o.hits(Polygon([self.quad(tol / 2)]), tol / 2)
+
+    def gap(self, o: "Placed") -> float:
+        """The distance between the two labels (0 when they overlap)."""
+        if not self.rot and not o.rot:
+            return geom.box_box_dist(self.box, o.box)
+        return o.frame(Polygon([self.quad()])).dist_box(o.upright)
+
+    def overlap_area(self, o: "Placed") -> float:
+        if not self.rot and not o.rot:
+            return self.box.intersection_area(o.box)
+        return o.clip_area(Polygon([self.quad()]))
 
     @property
     def has_leader(self) -> bool:
@@ -98,6 +190,54 @@ def _coverage_entry(vals: list[float], a_label: dict, name: str) -> dict:
     return {"mean": _mean(vals), "max": max(vals) if vals else None,
             "touching": (sum(1 for v in vals if v > 1e-3) / len(vals)) if vals else None,
             "hard": spec.is_hard(a_label, name), "weight": spec.avoid_value(a_label, name)}
+
+
+def _disjoint(boxes: list[Box]) -> list[Box]:
+    """The union of the boxes as rectangles that do not overlap: between two neighbouring box edges in x, the
+    merged y extents of the boxes over that strip."""
+    boxes = sorted((b for b in boxes if b.w > 0 and b.h > 0), key=lambda b: b.x0)
+    xs = sorted({b.x0 for b in boxes} | {b.x1 for b in boxes})
+    out: list[Box] = []
+    active: list[Box] = []
+    nxt = 0
+    for x0, x1 in zip(xs, xs[1:]):
+        while nxt < len(boxes) and boxes[nxt].x0 <= x0:
+            active.append(boxes[nxt])
+            nxt += 1
+        active = [b for b in active if b.x1 >= x1]
+        cur: list[float] | None = None
+        for y0, y1 in sorted((b.y0, b.y1) for b in active):
+            if cur is not None and y0 <= cur[1]:
+                cur[1] = max(cur[1], y1)
+                continue
+            if cur is not None:
+                out.append(Box(x0, cur[0], x1, cur[1]))
+            cur = [y0, y1]
+        if cur is not None:
+            out.append(Box(x0, cur[0], x1, cur[1]))
+    return out
+
+
+def _obstacle_cover(oc: clsmod.ObstacleClass, parts: list[Box], index: GridIndex) -> dict:
+    """How much of the class's vector primitives lies under the labels (``parts``: their union as disjoint
+    rectangles, so that what two labels cover together counts once), as area, whatever the primitives are:
+
+    * ``area``: the area of the primitives, px²: a closed shape's (a point's circle, a polygon), a stroke's
+      length × its width; each primitive on its own, so two drawn over each other count twice;
+    * ``covered_area``: the part of that under a label, px².
+    """
+    area = under = 0.0
+    for prim in oc.prims:
+        near = [parts[k] for k in index.query(prim.bbox())]
+        if prim.kind == "polyline":
+            segs = list(zip(prim.points, prim.points[1:]))
+            area += prim.width * sum(math.dist(a, c) for a, c in segs)
+            under += prim.width * sum(clsmod.clip_len(a, c, b) for b in near for a, c in segs)
+        else:
+            a = prim.shape.area()
+            area += a
+            under += min(a, sum(prim.shape.clip_area(b) for b in near))
+    return {"area": area, "covered_area": min(area, under)}
 
 
 def _prefix_len(order: list[Item], ids: set[str]) -> int:
@@ -140,14 +280,17 @@ def _parse_placed(prob: Problem, result: dict, checks: dict) -> tuple[list[Place
                 unders.append([tuple(q) for q in L["underline"]])
             if L.get("port"):
                 ports.append(tuple(L["port"]))
-        placed.append(Placed(it.id, it, Box.from_dict(p["box"]), p.get("anchor_side"), p.get("model"),
-                             leaders, unders, ports, p))
+        placed.append(Placed.of(it.id, it, p, leaders, unders, ports))
     return placed, by_id
 
 
 def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: float = TOL,
-             removal_test: bool = True, max_list: int = 25, marks: bool = False) -> dict:
-    """The metrics of one result. With ``marks``, ``out["marks"]`` also lists every violation the
+             removal_test: bool = True, max_list: int = 25, marks: bool = False, obstacle_cover: bool = False) -> dict:
+    """The metrics of one result. ``out["outcome"]`` says what becomes of each item's label for a reader:
+    ``readable``, ``ambiguous`` (nearer to another data point than to its own), lost to a ``conflict`` or
+    ``omitted``. With ``obstacle_cover``, each entry of ``out["coverage"]`` for a
+    class of vector primitives also says how much of the class's area lies under the placed labels
+    (``_obstacle_cover``: ``area``, ``covered_area``; a turned label counts with its bounding box). With ``marks``, ``out["marks"]`` also lists every violation the
     metrics count, with what a renderer needs to draw it (``bench/render.py``):
 
     * ``labels``, ``leaders``: ids of the labels in a conflict (over another label, a mark, a
@@ -239,8 +382,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
         for j in box_index.query(p.box):
             if j <= k:
                 continue
-            ox, oy = p.box.overlap_extent(placed[j].box)
-            if ox > tol and oy > tol:
+            if p.overlaps(placed[j], tol):
                 overlap_pairs.append((p.id, placed[j].id))
     if labels_hard:
         hard["label_label"] = len(overlap_pairs)
@@ -250,11 +392,10 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
 
     # -- label vs items, own mark, internal containment, classes, canvas edge
     for p in placed:
-        sb = p.box.shrink(tol)
         if items_hard or lower_hard or covers_lower:
-            for j in item_index.query(sb):
+            for j in item_index.query(p.box.shrink(tol)):
                 other = prob.items[j]
-                if other.id == p.id or not other.shape.intersects_box(sb):
+                if other.id == p.id or not p.hits(other.shape, tol):
                     continue
                 # the marks of less important items follow lower_items; a label covering one
                 # excludes that item's label
@@ -268,28 +409,40 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                     hard["label_item"] += 1
                     note("label_item", [p.id, other.id])
                     conf_unary.add(pidx[p.id])
-        own = p.item.shape if p.item.shape is not None else p.item.dot
-        if p.internal:
+        own = p.item.mark
+        if p.along:
+            # along its line (spec §6.5a): no farther from it than the offset and the bend a place
+            # allows, the label's height; beside the line (side top or bottom), not on it
+            stroke = p.item.own_shape
+            if p.sdist(stroke) > p.item.offset + p.upright.h + tol:
+                hard["internal_outside"] += 1
+                note("internal_outside", p.id)
+                conf_unary.add(pidx[p.id])
+            elif p.side != "internal" and own_policy == "hard" and p.hits(stroke, tol):
+                hard["own_mark"] += 1
+                note("own_mark", p.id)
+                conf_unary.add(pidx[p.id])
+        elif p.internal:
             shp = p.item.own_shape
-            if not shp.contains_box(sb):
+            if not p.within(shp, tol):
                 hard["internal_outside"] += 1
                 note("internal_outside", p.id)
                 conf_unary.add(pidx[p.id])
         elif own is not None and own_policy != "ignore":
             if own_policy == "hard":
-                if own.intersects_box(sb):
+                if p.hits(own, tol):
                     hard["own_mark"] += 1
                     note("own_mark", p.id)
                     conf_unary.add(pidx[p.id])
             elif isinstance(own_policy, str) and own_policy.startswith("partial:"):
                 f = float(own_policy.split(":", 1)[1])
                 a = own.area()
-                if a > 0 and own.clip_area(p.box) / a > f + 0.01:
+                if a > 0 and p.clip_area(own) / a > f + 0.01:
                     hard["own_mark"] += 1
                     note("own_mark", p.id)
                     conf_unary.add(pidx[p.id])
         for c in hard_classes:
-            if classes[c].box_hits(sb):
+            if classes[c].label_hits(p, tol):
                 key = f"class:{c}"
                 hard[key] = hard.get(key, 0) + 1
                 note(key, p.id)
@@ -388,12 +541,11 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     for k, p in enumerate(placed):
         if not p.leaders:
             continue
-        own_sb = p.box.shrink(tol)
         for pl in p.underlines:  # the underline is part of the leader (spec §7): other labels only
             for a, b in _segments(pl):
                 q = geom.segment_bbox(a, b)
                 for j in box_index.query(q):
-                    if j != k and geom.seg_box_intersects(a, b, placed[j].box.shrink(tol)):
+                    if j != k and placed[j].seg_hits(a, b, tol):
                         leader_label_pairs.add((k, j))
         for pl in p.leaders:
             lengths_em.append(geom.polyline_length(pl) / p.item.label.em)
@@ -411,9 +563,9 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                 for j in box_index.query(q):
                     if j == k:
                         continue
-                    if geom.seg_box_intersects(a, b, placed[j].box.shrink(tol)):
+                    if placed[j].seg_hits(a, b, tol):
                         leader_label_pairs.add((k, j))
-                if not (baseline_port and si == len(seglist) - 1) and geom.seg_box_intersects(a, b, own_sb):
+                if not (baseline_port and si == len(seglist) - 1) and p.seg_hits(a, b, tol):
                     hard["leader_own_label"] += 1
                     note("leader_own_label", p.id)
                     conf_unary.add(k)
@@ -477,22 +629,31 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
         if spec.avoid_value(a_label, c) == "ignore":
             coverage[c] = {"mean": None, "max": None, "touching": None, "hard": False, "weight": "ignore"}
             continue
-        coverage[c] = _coverage_entry([oc.covered(p.box) / p.box.area for p in placed if p.box.area > 0], a_label, c)
+        coverage[c] = _coverage_entry([oc.label_covered(p) / p.upright.area for p in placed if p.upright.area > 0],
+                                      a_label, c)
+    if obstacle_cover:
+        parts = _disjoint([p.box for p in placed])
+        part_index = GridIndex(32.0)
+        for k, b in enumerate(parts):
+            part_index.insert(k, b)
+        for c, oc in classes.items():
+            if oc.prims:
+                coverage[c].update(_obstacle_cover(oc, parts, part_index))
     vals_items, vals_labels = [], []
     for k, p in enumerate(placed):
-        if p.box.area <= 0:
+        if p.upright.area <= 0:
             continue
         s = 0.0
         for j in item_index.query(p.box):
             other = prob.items[j]
             if other.id != p.id:
-                s += other.shape.clip_area(p.box)
-        vals_items.append(min(1.0, s / p.box.area))
+                s += p.clip_area(other.shape)
+        vals_items.append(min(1.0, s / p.upright.area))
         s = 0.0
         for j in box_index.query(p.box):
             if j != k:
-                s += p.box.intersection_area(placed[j].box)
-        vals_labels.append(min(1.0, s / p.box.area))
+                s += p.overlap_area(placed[j])
+        vals_labels.append(min(1.0, s / p.upright.area))
     for name, vals in (("items", vals_items), ("labels", vals_labels)):
         coverage[name] = _coverage_entry(vals, a_label, name)
 
@@ -509,9 +670,9 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
             nearest_other = min((abs(prob.items[j].own_shape.sdist(q)) for j in shape_index.query(probe)
                                  if prob.items[j].id != p.id), default=math.inf)
         else:
-            d_own = own.sdist_box(p.box)
+            d_own = p.sdist(own)
             probe = p.box.grow(max(d_own, 0.0) + 1e-6)
-            nearest_other = min((prob.items[j].own_shape.sdist_box(p.box) for j in shape_index.query(probe)
+            nearest_other = min((p.sdist(prob.items[j].own_shape) for j in shape_index.query(probe)
                                  if prob.items[j].id != p.id), default=math.inf)
         if nearest_other < d_own - 1e-6:
             ambiguous.append(p.id)
@@ -523,10 +684,12 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     for p in placed:
         own = p.item.own_shape if p.item.shape is not None or p.internal else p.item.dot
         if not p.internal and not p.has_leader and p.model in ("adjacent", "slider", None) and own is not None:
-            gaps.append(own.sdist_box(p.box) - p.item.offset)
+            gaps.append(p.sdist(own) - p.item.offset)
+        if p.item.line is not None:
+            continue  # a line holds no label inside (its labels along it: ``lines``)
         shp = p.item.own_shape
         pad = spec.length(inner_pad_opt, p.item.label.em)
-        if shp.fits_box(p.box.w, p.box.h, pad):
+        if shp.fits_box(p.upright.w, p.upright.h, pad):
             eligible += 1
             if p.internal:
                 internal_ok += 1
@@ -603,6 +766,14 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     n_placed = len(placed)
     stubs = sum(1 for p in placed if (p.raw.get("leader") or {}).get("stub"))
     found: dict | None = {"ambiguous": [], "covered": [], "close": []} if marks else None
+    mis_ids: list[str] = []
+    association = assoc.evaluate_association(prob, placed, classes, a_label, box_index, tol, max_list, collect=found,
+                                             misattributed=mis_ids)
+    # what becomes of each item's label for a reader: a label nearer to another data point than to its own is
+    # ambiguous, no more use than one in a conflict, and is dropped before the conflicts between two labels are resolved, so that it costs no other
+    # label its place
+    mis = {pidx[i] for i in mis_ids} - conf_unary
+    readable = _usable(placed, ranks, conf_unary | mis, conf_pairs)
     out = {
         "problem": {"n_items": n, "canvas": [prob.width, prob.height] if prob.bounded else None,
                     "preset": opts.get("preset"), "omission": opts.get("priority", {}).get("omission", "strict"),
@@ -649,22 +820,83 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                                                 "priority_inversions", "placed_weighted")},
         "result_check": {k: v[:max_list] for k, v in checks.items()},
         "visual": vis.evaluate_visual(prob, placed, classes, a_label, a_leader, max_list),
-        "association": assoc.evaluate_association(prob, placed, classes, a_label, box_index, tol, max_list,
-                                                  collect=found),
+        "association": association,
+        "outcome": {"readable": len(readable), "ambiguous": len(mis),
+                    "conflict": n_placed - len(readable) - len(mis), "omitted": n - n_placed},
         "clutter": cluttermod.evaluate_clutter(prob, placed),
+        "lines": _line_labels(prob, placed, tol, max_list),
     }
     out["summary"] = summary(out)
     if found is not None:
         overlaps = []
         if labels_hard:
             for a, b in overlap_pairs:
-                p, q = placed[pidx[a]].box, placed[pidx[b]].box
+                p, q = placed[pidx[a]].box, placed[pidx[b]].box  # (of turned labels: their bounding boxes)
                 overlaps.append([max(p.x0, q.x0), max(p.y0, q.y0), min(p.x1, q.x1), min(p.y1, q.y1)])
         out["marks"] = {"labels": [placed[k].id for k in sorted(label_bad)],
                         "leaders": [placed[k].id for k in sorted(leader_bad)],
                         "tight_leaders": [placed[k].id for k in sorted(leader_tight - leader_bad)],
                         "overlaps": overlaps, "crossings": [list(q) for q in cross_points], **found}
     return out
+
+
+def _line_labels(prob: Problem, placed: list[Placed], tol: float, max_list: int = 25) -> dict | None:
+    """The labels of line anchors (spec §6.5a; None for a problem without any). A label lies
+    **along** its line when it is an ``internal`` one: ``on`` the line (side ``internal``) or
+    beside it; the others stand ``beside_dot``, the point halfway along the line, or on a leader
+    to it (``leadered``). For the labels along their lines:
+
+    * ``middle_offset``: how far the label's center lies from the middle of the line, along the
+      line, as a share of half its length (0: the middle, 1: an end);
+    * ``angle_error``: for a turned label, the angle between the label and the line under it (the
+      chord between the points half a label width before and after the point of the line nearest
+      to the label's center), in degrees;
+    * ``off_line``: labels farther from their line than ``placement.offset`` plus their height
+      (counted as ``internal_outside`` among the hard violations);
+    * ``over_line``: labels beside their line whose box (shrunk by the tolerance) lies on its
+      stroke (counted as ``own_mark`` where ``avoid.label.own_mark`` is hard)."""
+    lines = [it for it in prob.items if it.line is not None]
+    if not lines:
+        return None
+    by_id = {p.id: p for p in placed}
+    along = on = beside = leadered = turned = off = over = 0
+    middle, angle = [], []
+    off_ids, over_ids = [], []
+    for it in lines:
+        p = by_id.get(it.id)
+        if p is None:
+            continue
+        if not p.along:
+            leadered += p.has_leader
+            beside += not p.has_leader
+            continue
+        along += 1
+        on += p.side == "internal"
+        stroke = it.own_shape
+        if p.sdist(stroke) > it.offset + p.upright.h + tol:
+            off += 1
+            off_ids.append(p.id)
+        elif p.side != "internal" and p.hits(stroke, tol):
+            over += 1
+            over_ids.append(p.id)
+        length = it.line_length()
+        s = it.line_project(p.center)
+        if length > 0:
+            middle.append(abs(s - length / 2) / (length / 2))
+        if p.rot:
+            turned += 1
+            a, b = it.line_at(s - p.upright.w / 2), it.line_at(s + p.upright.w / 2)
+            if a != b:
+                d = (math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) - p.rot) % 180.0
+                angle.append(min(d, 180.0 - d))
+    n_placed = along + beside + leadered
+    return {"items": len(lines), "placed": n_placed, "along": along, "on": on, "beside_dot": beside,
+            "leadered": leadered, "turned": turned,
+            "along_rate": along / len(lines), "placed_rate": n_placed / len(lines),
+            "middle_offset_mean": _mean(middle), "middle_offset_max": max(middle, default=None),
+            "angle_error_mean_deg": _mean(angle), "angle_error_max_deg": max(angle, default=None),
+            "off_line": off, "over_line": over,
+            "examples": {"off_line": off_ids[:max_list], "over_line": over_ids[:max_list]}}
 
 
 REGION_EM = 8.0
@@ -732,15 +964,24 @@ def summary(m: dict) -> dict:
         **(vis.summary_fields(m["visual"]) if "visual" in m else {}),
         **(assoc.summary_fields(m["association"]) if "association" in m else {}),
         **(cluttermod.summary_fields(m["clutter"]) if "clutter" in m else {}),
+        "line_labels": (m.get("lines") or {}).get("items"),
+        "line_along_rate": (m.get("lines") or {}).get("along_rate"),
+        "line_middle_offset": (m.get("lines") or {}).get("middle_offset_mean"),
+        "line_angle_error_deg": (m.get("lines") or {}).get("angle_error_max_deg"),
     }
 
 
 def _candidate_positions(it: Item) -> list[tuple[str, Box]]:
     """Candidates of the removal test that the item may actually use: the fixed adjacent positions of
     its position order (when the ``adjacent`` model is enabled; an explicit list restricts them, spec
-    §6.1) and, for area anchors, the pole of inaccessibility (unless ``internal: never``)."""
+    §6.1) and, for area anchors, the pole of inaccessibility (unless ``internal: never``). A line
+    anchor has none: its labels go along the line, turned to it (spec §6.5a), where the test's
+    upright boxes do not stand for them, and beside the dot halfway along it only when no stretch
+    of the line takes the label — an omitted line item is untestable."""
     w, h = it.label.w, it.label.h
     out = []
+    if it.line is not None:
+        return out
     if it.anchor_type == "area":
         if it.internal != "never":
             c = it.area.inner_center()

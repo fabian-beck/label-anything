@@ -9,20 +9,12 @@
       },
       "leader": {
         "lower_items": "hard"
-      },
-      "buffer": {
-        "lower_items": 1.0
       }
     }
   },
   "expect": {
     "valid": true,
     "errors": [],
-    "warnings": [
-      {
-        "pointer": "/avoid/buffer/lower_items",
-        "code": "unknown_class"
-      }
-    ]
+    "warnings": []
   }
 }

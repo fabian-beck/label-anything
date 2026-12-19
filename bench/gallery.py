@@ -1,27 +1,28 @@
-"""Gallery: the figures of the benchmark report, benchmark problems solved by Label Anything, and the run's
-problems drawn as vector images by every solver.
+"""Gallery: the drawings and captions of the documentation's Test suite page — the problems of a run drawn as
+vector images for every solver, and Label Anything's figures with their captions.
 
-    python -m bench.gallery --engine rust/target/release/label-anything [--run bench-report] [--out DIR]
+    python -m bench.gallery --run bench-report [--engine rust/target/release/label-anything] [--out DIR]
 
-Every figure is a problem of the benchmark (``bench/out/problems``, built by ``python -m
-bench.scenarios build``), solved with that problem's settings and the engine's defaults
-(``ENGINE place PROBLEM -o RESULT --warmup 3``, the command of ``bench/run.py --engine``) and
-drawn by the benchmark's renderer as one self-contained SVG (``bench/render.py``,
-``standalone_svg``: the background's vectors inlined, raster backgrounds embedded, the label text
-set in an embedded subset of Noto Sans at the measured glyph positions), so that zooming in stays
-sharp. The numbers under a figure come from the evaluator (``bench/eval``, independent of the
-engine), the runtime from the engine (``stats.runtime_ms``); every figure also shows the
-settings its problem gives and why the omitted labels were left out. With ``--run``, the output
-directory of a ``bench/run.py`` run that rendered its results, every problem of the run is drawn the
-same way for every solver that ran it (the report shows them side by side), with frames of its
-stability sequences.
+``--run`` is the output directory of a ``bench/run.py`` run that rendered its results. Every problem of the run
+is drawn for every solver that ran it, by the benchmark's renderer, as one self-contained SVG (``bench/render.py``,
+``standalone_svg``: the background's vectors inlined, raster backgrounds embedded, the label text set in an
+embedded subset of Noto Sans at the measured glyph positions), so that zooming in stays sharp; the page shows
+them side by side. Three frames of the run's stability sequences are drawn the same way.
 
-Output (default ``<run>/gallery``, else ``bench-report/gallery``): ``gallery.json`` (the sections, the
-captions and numbers of the figures, the drawings of the run's problems, the frames, the notes on known
-limitations) and ``img/*.svg``. Written into a run directory, the gallery rebuilds that
-run's report (``index.html``), whose chapters show it; ``gallery/index.html`` leads there. CI's
-``baselines`` job does that, so the Pages workflow publishes it with the report at
-``<site>/benchmark-report/``.
+The figures (``SECTIONS``) are benchmark problems (``bench/out/problems``, built by ``python -m bench.scenarios
+build``) with a title and a caption that uses the numbers of Label Anything's result: the run's result where the
+run solved the problem (``bench/run.py --gallery`` adds the figures' problems to a suite, so that the other
+methods solve them too), else, with ``--engine``, one solved here with the problem's settings and the engine's
+defaults (``ENGINE place PROBLEM -o RESULT --warmup 3``, the command of ``bench/run.py --engine``); such a
+figure has no comparison. The numbers under a figure come from the evaluator (``bench/eval``, independent of the
+engine), the runtime from the engine (``stats.runtime_ms``); every figure also shows the settings its problem
+gives and why the omitted labels were left out.
+
+Output (default ``<run>/gallery``): ``gallery.json`` (the sections, the captions and numbers of the figures, the
+drawings of the run's problems, the frames, the notes on known limitations) and ``img/*.svg``. Written into the
+run directory, the gallery rebuilds that run's ``page.json`` (``bench/page.py``), from which the documentation
+site shows the run on its Test suite page. CI's ``benchmark`` job does that, and the Pages workflow builds the
+site with it.
 """
 from __future__ import annotations
 
@@ -60,7 +61,7 @@ class Fig:
     """A benchmark problem (``scenario/config``) and its caption. ``text`` is HTML; it may use the
     figure's numbers (``{placed}``, ``{total}``, ``{leaders}``, ``{omitted}``, ``{fans}``,
     ``{tier_placed}``, ``{tier_total}``, ``{omitted_ids}``, ``{top_omitted}``, ``{top_placed}``, ``{first_cut}``,
-    ``{first_cut_rank}``, …; see ``solve_figure``) as in str.format. ``limit``: the figure shows a
+    ``{first_cut_rank}``, ``{lines}``, ``{lines_placed}``, ``{lines_along}``, ``{lines_beside}``, ``{points_placed}``, ``{points_total}``, …; see ``solve_figure``) as in str.format. ``limit``: the figure shows a
     shortcoming (drawn with the notes of the "Limitations" section)."""
     key: str
     title: str
@@ -100,18 +101,20 @@ SECTIONS = (
                     "{tier_placed} of {tier_total} hubs and {rest_placed} of the next {rest_total}; omitted: "
                     "{omitted_ids}. In western Europe, eight hubs lie within an area smaller than two labels; the "
                     "vector image can be enlarged without loss.", wide=True),
-                Fig("05-airports/world-iata-1000-lower-vector", "All 1,000 airports as items, hubs first",
-                    "The 1,000 busiest airports, all as items (cf. the figure under Limitations). Labels may cover "
-                    "the marks of less important airports (<code>avoid.label.lower_items: 10</code>); such airports "
-                    "remain unlabeled, so no label covers the mark of another labeled item. Labeled: {top_placed} "
-                    "of the 10 busiest airports (omitted: {top_omitted}) and {placed:,} of {total:,} in total.",
-                    wide=True),
                 Fig("06-city-pois/monaco-pins-ink", "375 points of interest in Monaco",
                     "Icon-and-name labels over an OpenStreetMap raster; main sights one size larger. The engine "
                     "detects streets and buildings in the raster (ink mode) and keeps labels off the busiest areas. "
                     "Where pins overlap, {omitted} labels are omitted."),
                 Fig("06-city-pois/monaco-ink", "Monaco with dot marks",
                     "Composite labels (icon and name) over the same raster, with dots instead of pins."),
+                Fig("06-city-pois/monaco-streets-ink", "Monaco with street names",
+                    "The same points of interest and the names of {lines} streets, each a line with the width "
+                    "the street is drawn with. A name lies along a stretch of its street that is straight enough "
+                    "for it, on the street or beside it, turned to its direction: {lines_along} names do. {lines_beside} "
+                    "more stand beside a point halfway along their street or on a leader to it, where the street "
+                    "winds under its name or the places along it are taken; the other streets are not named. The "
+                    "names take room from the points of interest ({points_placed} of {points_total} labeled).",
+                    wide=True),
             )),
     Section("charts", "Charts", "scatterplots, bubble charts, line charts", "", (
         Fig("03-gapminder/y2005-svg", "Gapminder 2005",
@@ -157,22 +160,22 @@ SECTIONS = (
             "Twelve parts labeled with straight leaders to positions off the rocket; duplicate label texts are "
             "permitted."),
     )),
-    Section("graphs", "Embeddings and networks", "", "", (
+    Section("graphs", "Networks", "", "", (
         Fig("07-node-link/lesmis-force", "Les Misérables, force layout at rest",
             "77 characters in the d3-force layout of the moving-node sequences, at rest. Circle size encodes the "
             "number of co-occurring characters, colour the community, edge width the number of co-occurrences. "
             "Labeled: {placed} of {total} characters, the most connected in larger type; edges are soft "
             "obstacles."),
-        Fig("04-embedding/k40-ink", "40 cluster names over 50,000 points",
-            "Long topic names are wrapped; the point cloud is a raster that the engine reads in ink mode."),
+        Fig("07-node-link/lesmis-edges", "Les Misérables with labeled edges",
+            "The 77 characters and the {lines} pairs that share four chapters or more: the number of shared "
+            "chapters stands along the edge, turned to its direction, above the line and clear of the nodes at "
+            "its ends. Labeled: {points_placed} of {points_total} characters and {lines_placed} of {lines} edges, "
+            "{lines_along} of them along the edge.", wide=True),
         Fig("07-node-link/flare-imports", "Flare: classes and imports",
             "220 classes of the Flare visualization toolkit in a force layout, coloured by top-level package. The "
             "100 most connected classes are labeled; the other 120 nodes must not be covered. In the dense core of "
             "<code>flare.vis</code> and <code>flare.util</code>, {omitted} labels are omitted and some are reduced "
             "in size.", wide=True),
-        Fig("04-embedding/k120-areas", "120 topics of WordNet",
-            "50,000 noun glosses embedded with t-SNE; 120 clusters as area anchors (hulls of their cores), labeled "
-            "inside or adjacent, over a raster of the points.", wide=True),
     )),
     Section("priority", "Priority and omission", "",
             "Europe's 250 busiest airports compete for space at 9 px; all other airports are unlabeled points. "
@@ -186,30 +189,18 @@ SECTIONS = (
                     "{first_cut} (rank {first_cut_rank}) has no free position, so no lower-ranked airport is "
                     "labeled. Hence every airport busier than a labeled one is itself labeled.", wide=True),
             )),
-    Section("weak", "Limitations", "", "Known weaknesses of the current defaults and models.", (
-        Fig("05-airports/world-iata-1000-vector", "All 1,000 airports as items: hubs may remain unlabeled",
-            "The 1,000 busiest airports, all as items. Labels may cover the marks of less important airports "
-            "(preset <code>map</code>) but never those of more important ones; the busiest 5 % are set in larger "
-            "type. In dense hub regions, the label of one hub may cover the mark of the next, which then remains "
-            "unlabeled. Unlabeled among the 10 busiest airports: {top_omitted}; in total, {placed:,} of {total:,} "
-            "airports are labeled. Moving the busier label would displace two other labels here; the priority "
-            "repair does so only if at most one label is displaced (ADR priority/repair). A uniform type size "
-            "(<code>priority.font_classes</code>) or fewer items would free space.", wide=True, limit=True),
-    )),
 )
 
-# (scenario, config, caption) of the problems the report shows with a caption next to the other methods
-COMPARISONS = (
-    ("03-gapminder", "y2005-vector",
-     "Identical bubbles and obstacles for all methods. Hard violations count labels that overlap other labels, "
-     "bubbles or axes. adjustText never omits labels and therefore produces overlaps; ggrepel's repulsion does not "
-     "resolve all overlaps."),
-    ("02-volcano", "top20-vector",
-     "A sparse problem: most methods place all or nearly all labels; they differ mainly in overlaps."),
-)
+def figure_keys(sections=SECTIONS) -> list[str]:
+    """The problems of the figures, ``scenario/config``: what ``bench/run.py --gallery`` adds to a suite."""
+    return list(dict.fromkeys(f.key for sec in sections for f in sec.figs))
+
+
+# (scenario, config, caption) of the problems the page shows with a caption on the comparison
+COMPARISONS: tuple[tuple[str, str, str], ...] = ()
 NAMES = {"rust": "Label Anything", "ggrepel": "ggrepel (R)", "adjusttext": "adjustText", "textalloc": "textalloc",
          "vega-label": "vega-label", "echarts": "ECharts (hideOverlap)", "d3fc": "d3fc label layout",
-         "d3-labeler": "D3-Labeler", "mumtaz2019": "Mumtaz et al. (2019)", "greedy": "Greedy baseline",
+         "qgis": "QGIS (PAL)", "maplibre": "MapLibre GL JS", "greedy": "Greedy baseline",
          "naive": "Naive (no collision test)"}
 REASONS = {"omitted_by_priority": "blocked by more important labels", "no_feasible_candidate": "no free position",
            "budget_exhausted": "time budget exhausted", "keep_with": "with linked items",
@@ -232,6 +223,17 @@ def problem_files(problems: Path, key: str) -> dict | None:
     return {"problem": files["problem"], "truth": files.get("truth"),
             "background_svg": files.get("background_svg"),
             "background": files.get("background_png") or render.default_background_png(files["problem"])}
+
+
+def run_solve(run: Path, report: dict, solver: str = "rust") -> dict[str, Solve]:
+    """Per problem of the run that ``solver`` solved (``scenario/config``), a ``Solve`` that hands out the run's
+    result: the figure then shows the result the comparison shows."""
+    out = {}
+    for r in report.get("results", []):
+        res = run / r["result"] if r.get("result") else None
+        if r.get("solver") == solver and "summary" in r and res is not None and res.exists():
+            out[f"{r['scenario']}/{r['config']}"] = lambda _problem, _result, res=res: read_json(res)
+    return out
 
 
 def engine_solve(engine: str, warmup: int, timeout: float) -> Solve:
@@ -353,6 +355,12 @@ def solve_figure(fig: Fig, files: dict, solve: Solve, out: Path, tmp: Path) -> d
             "top_placed": sum(1 for p in pl if p.get("placed") and rank.get(p["id"], 0) < 10),
             "first_cut": texts.get(first, "") if first else "", "first_cut_rank": rank.get(first, -1) + 1,
             "split_words": split,
+            # line anchors (spec §6.5a): how many there are, are labeled, and are labeled along their line
+            "lines": (ev.get("lines") or {}).get("items", 0), "lines_placed": (ev.get("lines") or {}).get("placed", 0),
+            "lines_along": (ev.get("lines") or {}).get("along", 0),
+            "lines_beside": (ev.get("lines") or {}).get("placed", 0) - (ev.get("lines") or {}).get("along", 0),
+            "points_placed": s["placed"] - (ev.get("lines") or {}).get("placed", 0),
+            "points_total": s["total"] - (ev.get("lines") or {}).get("items", 0),
             "settings": settings(problem),
             "hard_violations": s["hard_violations"], "leader_len_max_em": s.get("leader_len_max_em"),
             "misattributed": clarity["misattributed"], "unclear": clarity["unclear"] + clarity["leadered_unclear"],
@@ -365,10 +373,12 @@ def solve_figure(fig: Fig, files: dict, solve: Solve, out: Path, tmp: Path) -> d
 # ---------------------------------------------------------------------------
 # the run's baselines and stability frames
 # ---------------------------------------------------------------------------
-def comparisons(run: Path, report: dict, out: Path, problems: Path = paths.PROBLEMS) -> list[dict]:
+def comparisons(run: Path, report: dict, out: Path, problems: Path = paths.PROBLEMS,
+                drawn: dict[str, dict] | None = None) -> list[dict]:
     """Every problem of the run drawn for every solver that rendered it, like the figures (the run's own raster
-    rendering when its result or problem file is gone); the captions of COMPARISONS where they apply. The report
-    shows them side by side."""
+    rendering when its result or problem file is gone); the captions of COMPARISONS where they apply. The page
+    shows them side by side. A figure of ``drawn`` that shows the run's result is Label Anything's drawing of its
+    problem."""
     rows = {(r["solver"], r["scenario"], r["config"]): r for r in report.get("results", [])}
     texts = {(sc, cfg): text for sc, cfg, text in COMPARISONS}
     keys = sorted({(r["scenario"], r["config"]) for r in report.get("results", [])})
@@ -381,11 +391,14 @@ def comparisons(run: Path, report: dict, out: Path, problems: Path = paths.PROBL
                 continue
             cell = {"solver": s, "name": NAMES.get(s, s)}
             src = run / r["image"] if r.get("image") else None
+            fig = (drawn or {}).get(f"{scenario}/{config}") if s == "rust" else None
             if src is not None and src.exists() and "summary" in r:
                 rel = f"img/cmp/{s}/{scenario}__{config}"
                 res = run / r["result"] if r.get("result") else None
                 prob = paths.REPO / r["problem"] if r.get("problem") else None
-                if res is not None and res.exists() and prob is not None and prob.exists():
+                if fig and fig.get("in_run"):
+                    cell.update({k: fig[k] for k in ("img", "size", "full", "full_size")})
+                elif res is not None and res.exists() and prob is not None and prob.exists():
                     files = problem_files(problems, f"{scenario}/{config}") or {
                         "background": render.default_background_png(prob)}
                     problem, result = read_json(prob), read_json(res)
@@ -408,9 +421,9 @@ def comparisons(run: Path, report: dict, out: Path, problems: Path = paths.PROBL
     return figs
 
 
-SEQUENCES = ("zoom-pan-1000", "force-lesmis")
-"""The stability sequences the page shows (when the run has them): a map zoomed and panned, a force layout
-running (the moving nodes)."""
+SEQUENCES = ("zoom-pan-1000", "force-lesmis", "drag-lesmis")
+"""The stability sequences the page shows with vector frames and a caption (when the run has them): a map zoomed
+and panned, a force layout running (the moving nodes), a node dragged through the settled layout."""
 
 
 def stability(run: Path, report: dict, out: Path, problems: Path = paths.PROBLEMS,
@@ -464,7 +477,7 @@ def stability(run: Path, report: dict, out: Path, problems: Path = paths.PROBLEM
 
 
 # ---------------------------------------------------------------------------
-# captions, chips and notes: the report (bench/report_html.py) draws them
+# captions, chips and notes: the page (bench/page.py) draws them
 # ---------------------------------------------------------------------------
 def fig_chips(m: dict) -> list[list[str]]:
     """The numbers under a figure: [text, kind], kind "" (neutral), "ok", "warn" or "bad"."""
@@ -519,7 +532,12 @@ def stability_text(st: dict) -> dict:
     flips = ""
     if st["flips_zoom"] is not None and st["flips_zoom"] > 0.1:
         flips = f" At each zoom step, {st['flips_zoom'] * 100:.0f}% of the labels still change sides."
-    if moving:
+    if moving and st.get("drag_steps"):
+        title = "Dragging a node through a force layout"
+        text = (f"{n} frames of the settled Les Misérables layout while one node (Valjean) is dragged along a half "
+                "circle and the layout follows at every tick. Each frame is solved with the previous result as warm "
+                "start: the labels of the nodes that give way move with them.")
+    elif moving:
         title = "Force layout in motion"
         text = (f"{n} frames of the Les Misérables graph during its d3-force simulation (every fourth tick from the "
                 "start, as in the tutorial's moving-node demo). Each frame is solved with the previous result as "
@@ -530,7 +548,8 @@ def stability_text(st: dict) -> dict:
         text = (f"{n} frames of an interactive map: {st['zoom_steps']} zoom steps followed by {st['pan_steps']} pan "
                 "steps. Each frame is solved with the previous result as warm start, so most labels keep their "
                 f"position.{flips}")
-    return {"title": title, "text": text, "chips": chips, "kind": "Force layout" if moving else "Zoom sequence"}
+    kind = "Dragged node" if moving and st.get("drag_steps") else "Force layout" if moving else "Zoom sequence"
+    return {"title": title, "text": text, "chips": chips, "kind": kind}
 
 
 def notes(figs: dict[str, dict]) -> list[dict]:
@@ -585,23 +604,6 @@ def notes(figs: dict[str, dict]) -> list[dict]:
     return [{"title": t, "html": h} for t, h in out]
 
 
-REDIRECT = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Label Anything benchmark report</title>
-<meta http-equiv="refresh" content="0; url=../#cases">
-<link rel="canonical" href="../">
-</head>
-<body>
-<p>The gallery is now part of the <a href="../#cases">benchmark report</a>.</p>
-</body>
-</html>
-"""
-"""``gallery/index.html``: the gallery's address of earlier versions leads to the report."""
-
-
 # ---------------------------------------------------------------------------
 # build
 # ---------------------------------------------------------------------------
@@ -623,33 +625,40 @@ def machine_text(m: dict | None) -> str:
     return ", ".join(x for x in (cpu, f"{cores} cores" if cores else "") if x)
 
 
-def build(out: Path, solve: Solve, problems: Path = paths.PROBLEMS, run: Path | None = None,
+def build(out: Path, solve: Solve | None, problems: Path = paths.PROBLEMS, run: Path | None = None,
           sections=SECTIONS, log=print) -> int:
-    """Solve and draw the figures into ``out`` (``gallery.json``, ``img/``), with ``run`` also the run's problems by
-    every solver and its stability frames; then rebuild the report of the run directory ``out`` lies in, which shows
-    them (``index.html`` here leads there). 1 if a figure failed (it is left out), else 0."""
+    """Draw the figures into ``out`` (``gallery.json``, ``img/``) — from the results of the run ``run`` where it
+    solved their problems, else solved by ``solve`` (left out without one) — and with ``run`` its problems by every
+    solver and its stability frames; then rebuild ``page.json`` of the run directory ``out`` lies in, which shows
+    them. 1 if a figure failed (it is left out), else 0."""
     out.mkdir(parents=True, exist_ok=True)
     for old in ("img", "fonts"):
         if (out / old).is_dir():
             shutil.rmtree(out / old)  # images of an earlier build, fonts of the earlier gallery page
+    if (out / "index.html").exists():
+        (out / "index.html").unlink()  # the gallery page of earlier versions
     report = read_json(run / "results.json") if run is not None and (run / "results.json").exists() else None
+    solved = run_solve(run, report) if report is not None else {}
     figs, failed = {}, []
     with tempfile.TemporaryDirectory(prefix="la-gallery-") as tmp:
-        for sec in sections:
-            for f in sec.figs:
-                files = problem_files(problems, f.key)
-                if files is None:
-                    log(f"{f.key}: not built, skipped")
-                    continue
-                t0 = time.time()
-                try:
-                    figs[f.key] = m = solve_figure(f, files, solve, out, Path(tmp))
-                except Exception as e:  # noqa: BLE001 - report, leave the figure out
-                    failed.append(f.key)
-                    log(f"{f.key}: FAILED: {type(e).__name__}: {e}")
-                    continue
-                log(f"{f.key}: placed {m['placed']}/{m['total']}, {m['leaders']} leaders, "
-                    f"hard {m['hard_violations']} ({time.time() - t0:.1f} s)")
+        for f in dict.fromkeys(f for sec in sections for f in sec.figs):
+            if f.key in figs:
+                continue
+            files = problem_files(problems, f.key)
+            how = solved.get(f.key) or solve
+            if files is None or how is None:
+                log(f"{f.key}: {'not built' if files is None else 'not in the run and no engine given'}, skipped")
+                continue
+            t0 = time.time()
+            try:
+                figs[f.key] = m = solve_figure(f, files, how, out, Path(tmp))
+            except Exception as e:  # noqa: BLE001 - report, leave the figure out
+                failed.append(f.key)
+                log(f"{f.key}: FAILED: {type(e).__name__}: {e}")
+                continue
+            m["in_run"] = f.key in solved
+            log(f"{f.key}: placed {m['placed']}/{m['total']}, {m['leaders']} leaders, "
+                f"hard {m['hard_violations']} ({time.time() - t0:.1f} s)")
     for m in figs.values():
         m["chips"] = fig_chips(m)
         m["settings_json"] = settings_json(m["settings"])
@@ -657,7 +666,7 @@ def build(out: Path, solve: Solve, problems: Path = paths.PROBLEMS, run: Path | 
              "figures": [{"key": f.key, "title": f.title.format(**figs[f.key]), "text": f.text.format(**figs[f.key]),
                           "wide": f.wide, "limit": f.limit} for f in sec.figs if f.key in figs]}
             for sec in sections]
-    cmps = comparisons(run, report, out, problems) if report is not None else []
+    cmps = comparisons(run, report, out, problems, figs) if report is not None else []
     stab = []
     if report is not None:
         stab = [st for st in (stability(run, report, out, problems, q) for q in SEQUENCES) if st]
@@ -675,14 +684,13 @@ def build(out: Path, solve: Solve, problems: Path = paths.PROBLEMS, run: Path | 
 
         data = report if run is not None and host == run.resolve() and report is not None else \
             read_json(host / "results.json")
-        (out / "index.html").write_text(REDIRECT, encoding="utf-8")
-        page = rep.write_html(host, data, data.get("plots"))
-        log(f"wrote {out / 'gallery.json'} and the report {page}: {len(figs)} figures, {len(cmps)} problems by "
+        page = rep.write_page(host, data)
+        log(f"wrote {out / 'gallery.json'} and {page}: {len(figs)} figures, {len(cmps)} problems by "
             f"every solver" + (", stability frames" if stab else ""))
     else:
-        log(f"wrote {out / 'gallery.json'}: {len(figs)} figures; the report of a run shows them "
+        log(f"wrote {out / 'gallery.json'}: {len(figs)} figures; the Test suite page shows them with a run "
             "(--run DIR, written into DIR/gallery)")
-    return 1 if failed or not figs else 0
+    return 1 if failed or not (figs or cmps) else 0
 
 
 def _machine() -> dict:
@@ -694,19 +702,24 @@ def _machine() -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m bench.gallery", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--engine", required=True, help="the label-anything CLI binary (or a command) that solves the figures")
-    ap.add_argument("--run", help="output directory of a bench/run.py run with renderings (results.json): adds "
-                                  "its problems drawn for every solver and its stability frames")
+    ap.add_argument("--run", help="output directory of a bench/run.py run with renderings (results.json): its "
+                                  "problems drawn for every solver, its stability frames, and the figures whose "
+                                  "problems it solved (bench/run.py --gallery)")
+    ap.add_argument("--engine", help="the label-anything CLI binary (or a command): solves the figures whose "
+                                     "problems the run did not solve (without it they are left out)")
     ap.add_argument("--problems", default=str(paths.PROBLEMS), help="built problems (default bench/out/problems)")
     ap.add_argument("--out", help="output directory (default <run>/gallery, else bench-report/gallery)")
     ap.add_argument("--warmup", type=int, default=3, help="warm-up solves before the reported one (default 3)")
     ap.add_argument("--timeout", type=float, default=600.0, help="seconds per solve")
     a = ap.parse_args(argv)
+    if not a.run and not a.engine:
+        ap.error("give --run (a run's directory), --engine (to solve the figures), or both")
     run = Path(a.run) if a.run else None
     out = Path(a.out) if a.out else (run / "gallery" if run is not None else paths.REPORT / "gallery")
     if run is not None and out.resolve() == run.resolve():
-        ap.error("--out must not be the run directory (its index.html is the report)")
-    return build(out, engine_solve(a.engine, a.warmup, a.timeout), Path(a.problems), run)
+        ap.error("--out must not be the run directory")
+    solve = engine_solve(a.engine, a.warmup, a.timeout) if a.engine else None
+    return build(out, solve, Path(a.problems), run)
 
 
 if __name__ == "__main__":

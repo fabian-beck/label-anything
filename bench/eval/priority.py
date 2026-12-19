@@ -84,7 +84,8 @@ def _builtin_values(name: str, prob: Problem, term: dict) -> list[float | None]:
     if name == "label_size":
         return [it.label.w * it.label.h for it in items]
     if name == "mark_size":
-        return [it.own_shape.area() for it in items]
+        # (a line anchor's mark is its dot, as in the engine: the stroke is not a mark)
+        return [(it.dot if it.line is not None else it.own_shape).area() for it in items]
     if name == "centrality":
         focus = prob.raw.get("priority", {}).get("focus")
         if focus:

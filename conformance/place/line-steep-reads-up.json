@@ -1,0 +1,94 @@
+{
+  "kind": "place",
+  "name": "the label of a steep line reads upwards, whichever way the line leans",
+  "$comment": "Both steep lines are 84.8° from the horizontal: the one leaning to the right would read downwards at 84.8° and is turned by 180° less (-95.2°); the one leaning to the left reads upwards as it is (-84.8°). A line at 50° reads from the left as it is.",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "items": [
+      {
+        "id": "right",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              90,
+              40
+            ],
+            [
+              110,
+              260
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      },
+      {
+        "id": "left",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              310,
+              40
+            ],
+            [
+              290,
+              260
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      },
+      {
+        "id": "flat",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              150,
+              200
+            ],
+            [
+              250,
+              80
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 3,
+    "rotation": {
+      "right": -95.1944289077348,
+      "left": -84.8055710922652,
+      "flat": -50.19442890773481
+    }
+  }
+}

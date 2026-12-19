@@ -74,7 +74,7 @@ def solve(problem: dict) -> dict:
             cands.append(("internal", "internal", Box(c[0] - w / 2, c[1] - h / 2, c[0] + w / 2, c[1] + h / 2)))
             shape = it.dot
         else:
-            shape = it.shape
+            shape = it.mark  # (a line anchor: the dot halfway along the line)
         for side in position_order(it.position_order):
             cands.append((side, "adjacent", adjacent_box(shape, it.offset, w, h, side)))
         chosen = None

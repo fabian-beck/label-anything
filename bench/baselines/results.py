@@ -36,14 +36,21 @@ def is_internal(lab: LabelItem, box: Box) -> bool:
     labels) and the problem allows internal labels for the item: an internal label, not one covering its
     own mark."""
     it = lab.item
-    if it.internal == "never" or "internal" not in (it.models or []):
+    if it.internal == "never" or "internal" not in (it.models or []) or it.line is not None:
         return False
     return it.own_shape.contains_box(box.shrink(TOL))
 
 
+def timing(options: dict | None) -> dict:
+    """Pass the number of timed solves after the script's untimed warm-up."""
+    repeat = (options or {}).get("repeat")
+    return {"repeat": repeat} if repeat is not None else {}
+
+
 def build_result(scene: Scene, boxes: dict[str, Box], ports: dict[str, Point | None], runtime_ms: float,
-                 implementation: str, tool_notes: list | None = None) -> dict:
-    """``boxes``: placed labels (canvas px); ``ports``: end point of the tool's connector on the box (or None)."""
+                 implementation: str, tool_notes: list | None = None, runs: list | None = None) -> dict:
+    """``boxes``: placed labels (canvas px); ``ports``: end point of the tool's connector on the box (or None);
+    ``runs``: the times of the solves a script timed in one process (``timing``)."""
     by_id = {lab.id: lab for lab in scene.labels}
     omitted = {it.id: reason for it, reason in scene.omitted}
     placements = []
@@ -78,6 +85,8 @@ def build_result(scene: Scene, boxes: dict[str, Box], ports: dict[str, Point | N
              "leader_crossings": 0, "runtime_ms": max(0.0, float(runtime_ms)), "seed": 0,
              "omission_order": [p["id"] for p in omitted_order], "priority_inversions": 0,
              "implementation": implementation}
+    if runs:
+        stats["runtime_runs"] = [max(0.0, float(v)) for v in runs]
     warnings = []
     for n in list(scene.notes) + list(tool_notes or []):
         warnings.append({"code": f"baseline_{n.kind}", "pointer": n.pointer, "message": f"{n.feature}: {n.message}"})

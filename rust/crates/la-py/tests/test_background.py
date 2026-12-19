@@ -19,7 +19,7 @@ W, H = 240, 160
 PTS = [(40.0 + 23.0 * (i % 8), 30.0 + 25.0 * (i // 8)) for i in range(24)]
 NAMES = [f"n{i}" for i in range(24)]
 BLOCK = (90, 50, 150, 110)  # x0, y0, x1, y1 of an ink block
-HARD_INK: Dict[str, Any] = {"avoid": {"ink": "hard"}, "relaxable": []}
+HARD_INK: Dict[str, Any] = {"avoid": {"ink": "hard"}}
 
 
 def image() -> Any:
@@ -44,8 +44,7 @@ def raw_problem(**extra: Any) -> Dict[str, Any]:
     p: Dict[str, Any] = {
         "canvas": {"width": W, "height": H},
         "items": [{"anchor": {"type": "point", "x": x, "y": y}, "label": {"type": "text", "text": t}} for (x, y), t in zip(PTS, NAMES)],
-        # ink is hard and never relaxed by the soft_overlap ladder step
-        "avoid": {"label": {"ink": "hard"}, "relaxable": []},
+        "avoid": {"label": {"ink": "hard"}},
     }
     p.update(extra)
     return p

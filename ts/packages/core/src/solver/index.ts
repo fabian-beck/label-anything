@@ -6,22 +6,10 @@
  */
 
 import { boundaryCandidates } from "../boundary.js";
-import {
-  Cand,
-  KEEP_BOX,
-  Kind,
-  type KeepFn,
-  adjacent,
-  area,
-  areaRank,
-  internal,
-  internalRank,
-  isRectShape,
-  warm,
-  warmNudges,
-} from "../candidates.js";
+import { Cand, KEEP_BOX, Kind, type KeepFn, isRectShape } from "../candidates.js";
 import { Evaluator } from "../cost.js";
 import { type Env, envCancelled, envNow } from "../env.js";
+import { adjacent, area, areaRank, internal, internalRank, line, warm, warmNudges } from "../generate.js";
 import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
 import { Stubs, distant, distantDirs } from "../leaders.js";
@@ -57,7 +45,21 @@ export function reasonName(r: Reason): string {
   return REASON_NAMES[r];
 }
 
+/**
+ * Statically feasible candidates an explanation looks at (the cheapest of the kept ones,
+ * or the first ones found by `Solve.feasibleUnfiltered`).
+ */
+export const EXPLAIN_CANDIDATES = 5;
+
 /** Everything the solver works on. */
+/**
+ * The models whose candidates an item gets: a line whose label lies along it or nowhere
+ * (`placement.line_fallback: none`) takes no label on a leader either.
+ */
+function lineModels(item: Item, models: Models): Models {
+  return item.lineOnly() ? ((models & ~(Models.DISTANT | Models.BOUNDARY)) as Models) : models;
+}
+
 export class Solve {
   cands: Cand[] = [];
   /** Candidate ids per item (all generated levels). */
@@ -205,9 +207,8 @@ export class Solve {
   }
 
   /**
-   * Up to `k` statically feasible candidates of item `i` (or, with the `soft_overlap`
-   * step, relaxed-feasible ones) among those that the placed-label filter of
-   * {@link generateMode} may have dropped, generated again without that filter, in
+   * Up to `k` statically feasible candidates of item `i` among those that the
+   * placed-label filter of {@link generateMode} may have dropped, generated again without that filter, in
    * generation order: the distant candidates and the models added by ladder steps of the
    * item's level-0 variants, and every candidate of its ladder variants. For the
    * explanation of an omitted item (spec §9.3) whose kept candidates all violate a static
@@ -221,7 +222,6 @@ export class Solve {
     // level-0 variants: their adjacent, slider, internal and boundary candidates were
     // generated before any label was placed (all kept); distant candidates on demand
     const level0 = (models & ~item.models) | (models & Models.DISTANT);
-    const softOk = model.ladder.some((st) => st.kind === "soft_overlap");
     const variants = this.variants[i]!;
     const itemOcc = obs.itemOcc;
     const box = KEEP_BOX;
@@ -234,10 +234,11 @@ export class Solve {
     const out: Cand[] = [];
     for (let vi = 0; vi < variants.length; vi++) {
       const v = variants[vi]!;
-      const m = v.level === 0 ? level0 : models;
-      if (m === 0) continue;
+      const m0 = v.level === 0 ? level0 : models;
+      if (m0 === 0) continue;
+      const m = lineModels(item, m0);
       const fresh: Cand[] = [];
-      if (item.area !== null) {
+      if (item.extended()) {
         this.areaCandidates(item, vi, v, m, fresh, adjKeep);
       } else {
         adjacent(item, vi, v, sliderPerGap, m, this.stubs, fresh, adjKeep);
@@ -249,8 +250,8 @@ export class Solve {
       for (const c of fresh) {
         c.level = v.level;
         c.setLshape(v.shape);
-        this.evaluator.evalUsable(c, v, softOk);
-        if (c.feasible || (softOk && c.relaxed)) {
+        this.evaluator.evalUsable(c, v);
+        if (c.feasible) {
           out.push(c);
           if (out.length === k) return out;
         }
@@ -267,9 +268,17 @@ export class Solve {
    */
   private areaCandidates(item: Item, vi: number, v: Variant, models: Models, fresh: Cand[], adjKeep: KeepFn | null): void {
     const inside: Cand[] = [];
-    const rank = areaRank(item);
-    if (rank !== null) area(item, vi, v, rank, this.model.areaView(), inside);
-    if (inside.length === 0) {
+    if (item.line !== null) {
+      // line anchors: places along the line; beside the dot halfway along it only when
+      // the label has none (spec §6.5a)
+      line(item, vi, v, this.model.areaView(), inside);
+    } else {
+      const rank = areaRank(item);
+      if (rank !== null) area(item, vi, v, rank, this.model.areaView(), inside);
+    }
+    if (inside.length === 0 && item.lineOnly()) {
+      // no place along the line: no label
+    } else if (inside.length === 0) {
       adjacent(item, vi, v, this.model.placement.sliderPerGap, models, this.stubs, fresh, adjKeep);
     } else if (Models.has(models, Models.ADJACENT) || Models.has(models, Models.SLIDER) || Models.has(models, Models.INTERNAL)) {
       for (const c of inside) fresh.push(c);
@@ -278,11 +287,10 @@ export class Solve {
 
   /**
    * The level-0 candidates of item `i` that the pruning of §6.7 dropped: generated again
-   * (without distant ones) and statically usable (feasible, or relaxed with `softOk`),
-   * none equal to one the item has. They are not added to the candidates.
+   * (without distant ones) and statically feasible, none equal to one the item has. They are not added to the candidates.
    */
-  unprunedLevel0(i: number, softOk: boolean): Cand[] {
-    return this.usableUnpruned(i, this.regeneratedLevel0(i), softOk);
+  unprunedLevel0(i: number): Cand[] {
+    return this.usableUnpruned(i, this.regeneratedLevel0(i));
   }
 
   /**
@@ -306,17 +314,18 @@ export class Solve {
     const vis: number[] = [];
     for (let vi = 0; vi < variants.length; vi++) if (variants[vi]!.level === 0) vis.push(vi);
     const fresh: Cand[] = [];
+    const gm = lineModels(item, models);
     for (const vi of vis) {
       const v = variants[vi]!;
-      if (item.area !== null) {
-        this.areaCandidates(item, vi, v, models, fresh, adjKeep);
+      if (item.extended()) {
+        this.areaCandidates(item, vi, v, gm, fresh, adjKeep);
       } else {
-        adjacent(item, vi, v, sliderPerGap, models, this.stubs, fresh, adjKeep);
-        const rank = internalRank(item, v, models, circleRatio);
+        adjacent(item, vi, v, sliderPerGap, gm, this.stubs, fresh, adjKeep);
+        const rank = internalRank(item, v, gm, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
     }
-    if (Models.has(models, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
+    if (Models.has(gm, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
     const out: Cand[] = [];
     for (const c of fresh) {
       c.level = 0;
@@ -343,14 +352,14 @@ export class Solve {
 
   /**
    * The candidates of `fresh` (regenerated candidates of item `i`) that are statically
-   * usable once evaluated: feasible, or relaxed with `softOk`.
+   * feasible once evaluated.
    */
-  usableUnpruned(i: number, fresh: readonly Cand[], softOk: boolean): Cand[] {
+  usableUnpruned(i: number, fresh: readonly Cand[]): Cand[] {
     const variants = this.variants[i]!;
     const out: Cand[] = [];
     for (const c of fresh) {
-      this.evaluator.evalUsable(c, variants[c.variant]!, softOk);
-      if (c.feasible || (softOk && c.relaxed)) out.push(c);
+      this.evaluator.evalUsable(c, variants[c.variant]!);
+      if (c.feasible) out.push(c);
     }
     return out;
   }
@@ -359,7 +368,11 @@ export class Solve {
   ensureEval(cid: number): void {
     const c = this.cands[cid]!;
     if (c.evaluated) return;
-    this.evaluator.eval(c, this.variants[c.item]![c.variant]!, null);
+    const v = this.variants[c.item]![c.variant]!;
+    // nothing compares the cost of an infeasible candidate evaluated here: the evaluation
+    // stops at its first violation, unless the candidates are listed (or traced)
+    if (this.model.output.candidates || this.trace !== null) this.evaluator.eval(c, v, null);
+    else this.evaluator.evalUsable(c, v);
   }
 
   /** `lazy`: skip static evaluation and pruning (ladder candidates; see `ensureEval`). */
@@ -409,18 +422,19 @@ export class Solve {
     const fresh: Cand[] = [];
     const sliderPerGap = model.placement.sliderPerGap;
     const circleRatio = model.placement.internalCircleRatio;
+    const gm = lineModels(item, models);
     for (const vi of vis) {
       const v = variants[vi]!;
-      if (item.area !== null) {
-        this.areaCandidates(item, vi, v, models, fresh, adjKeep);
+      if (item.extended()) {
+        this.areaCandidates(item, vi, v, gm, fresh, adjKeep);
       } else {
-        adjacent(item, vi, v, sliderPerGap, models, this.stubs, fresh, adjKeep);
-        const rank = internalRank(item, v, models, circleRatio);
+        adjacent(item, vi, v, sliderPerGap, gm, this.stubs, fresh, adjKeep);
+        const rank = internalRank(item, v, gm, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
-      if (Models.has(models, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
+      if (Models.has(gm, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
     }
-    if (Models.has(models, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
+    if (Models.has(gm, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
     this.staticDropped[i] += dropped;
     for (const c of fresh) {
       c.level = level;
@@ -442,7 +456,15 @@ export class Solve {
       return ids;
     }
     const ev = this.evaluator;
-    for (const c of kept) ev.eval(c, this.variants[c.item]![c.variant]!, null);
+    // the cost of an infeasible candidate is that of the rules up to the one it violates: it
+    // ranks the distant candidates below and is listed with `output.candidates` (or traced).
+    // Every other candidate stops at its first violation (most of those in a crowd of marks)
+    const listed = model.output.candidates || this.trace !== null;
+    for (const c of kept) {
+      const v = this.variants[c.item]![c.variant]!;
+      if (listed || c.kind === Kind.Distant) ev.eval(c, v, null);
+      else ev.evalUsable(c, v);
+    }
     // keep the k_distant cheapest distant candidates per variant
     const kd = model.placement.kDistant;
     const keepFlags = new Uint8Array(kept.length).fill(1);
@@ -584,11 +606,10 @@ export class Solve {
 
   /**
    * Soft costs of candidate `c` of item `i` against the placed labels and leaders
-   * (`State.dynamicCost` with the item's buffer and clearance).
+   * (`State.dynamicCost`).
    */
   dynamicCost(i: number, c: number): number {
-    const item = this.model.items[i]!;
-    return this.state.dynamicCost(this.cands[c]!, this.cands, this.obs, item.len.buffer, item.len.clearance, this.model.leaders.width, i);
+    return this.state.dynamicCost(this.cands[c]!, this.cands, this.obs, this.model.leaders.width, i);
   }
 
   /** Whether `priority.budget.max_labels` labels are placed. */
@@ -702,7 +723,7 @@ export class Solve {
     for (let si = 0; si < steps.length; si++) {
       const step = steps[si]!;
       if (step.kind === "omit") break;
-      if (step.kind === "evict_lower" || step.kind === "soft_overlap") continue;
+      if (step.kind === "evict_lower") continue;
       const level = (si + 1) & 0xff;
       this.ladderCandidates(i, si);
       if (step.kind !== "alternatives" && step.kind !== "wrap" && step.kind !== "truncate" && step.kind !== "shrink") {

@@ -9,7 +9,7 @@ matplotlib.use("Agg")
 import pandas as pd
 import seaborn as sns
 import label_anything as la
-from label_anything.seaborn import label_points
+from label_anything_extras.seaborn import label_points
 
 df = pd.read_csv("points.csv")                             # columns x, y, name
 df["y"] = 600 - df["y"]

@@ -210,6 +210,110 @@ def render(d, view=VIEW, supersample: int = 2) -> Image.Image:
     return img
 
 
+STREET_RANK = {"motorway": 4.5, "trunk": 4.5, "primary": 4.0, "primary_link": 3.5, "secondary": 3.5,
+               "secondary_link": 3.0, "tertiary": 3.0, "residential": 2.5, "unclassified": 2.5,
+               "living_street": 2.5, "pedestrian": 2.0, "service": 1.5}
+"""Importance of a street by its class, on the scale of the POI categories (sights 5 … shops 1)."""
+
+
+def _chains(ways: list[list[int]]) -> list[list[int]]:
+    """Ways (node id lists) joined end to end where they share an end node: the first way in the
+    list that continues a chain is appended, until none does."""
+    segs = [list(w) for w in ways]
+    out = []
+    while segs:
+        cur = segs.pop(0)
+        changed = True
+        while changed and cur[0] != cur[-1]:
+            changed = False
+            for k, s in enumerate(segs):
+                if s[0] == cur[-1]:
+                    cur += s[1:]
+                elif s[-1] == cur[-1]:
+                    cur += s[::-1][1:]
+                elif s[-1] == cur[0]:
+                    cur = s + cur[1:]
+                elif s[0] == cur[0]:
+                    cur = s[::-1] + cur[1:]
+                else:
+                    continue
+                segs.pop(k)
+                changed = True
+                break
+        out.append(cur)
+    return out
+
+
+def _pieces_in(pts: list, x0: float, y0: float, x1: float, y1: float) -> list[list]:
+    """The pieces of a polyline inside a rectangle (Liang–Barsky per segment)."""
+    out, cur = [], []
+    for a, b in zip(pts, pts[1:]):
+        t0, t1 = 0.0, 1.0
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        inside = True
+        for p, q in ((-dx, a[0] - x0), (dx, x1 - a[0]), (-dy, a[1] - y0), (dy, y1 - a[1])):
+            if p == 0:
+                if q < 0:
+                    inside = False
+                    break
+            else:
+                r = q / p
+                if p < 0:
+                    t0 = max(t0, r)
+                else:
+                    t1 = min(t1, r)
+        if not inside or t1 <= t0:
+            if len(cur) >= 2:
+                out.append(cur)
+            cur = []
+            continue
+        pa = (a[0] + t0 * dx, a[1] + t0 * dy)
+        pb = (a[0] + t1 * dx, a[1] + t1 * dy)
+        if not cur or t0 > 0:
+            if len(cur) >= 2:
+                out.append(cur)
+            cur = [pa]
+        cur.append(pb)
+        if t1 < 1:
+            out.append(cur)
+            cur = []
+    if len(cur) >= 2:
+        out.append(cur)
+    return out
+
+
+def _length(pts: list) -> float:
+    return sum(((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5 for a, b in zip(pts, pts[1:]))
+
+
+def streets(d, view=VIEW, margin: float = 6.0, min_length: float = 40.0) -> list[dict]:
+    """The named streets in the viewport, one line each: the ways of a name (roads of ``ROADS``)
+    joined end to end, cut to the viewport less ``margin``, and of the pieces the longest (at least
+    ``min_length`` px; ties: the first in way-id order). ``width`` is the width the street is drawn
+    with (the widest of its ways, with the casing), ``rank`` its importance by class."""
+    by_name: dict[str, list] = {}
+    for wid, (refs, t) in sorted(d.ways.items()):
+        if t.get("highway") in ROADS and t.get("name") and len(refs) >= 2:
+            by_name.setdefault(t["name"], []).append((wid, refs, t["highway"]))
+    out = []
+    for name, ways in sorted(by_name.items()):
+        best = None
+        for chain in _chains([refs for _w, refs, _h in ways]):
+            pts = _proj(d, chain, view)
+            for piece in _pieces_in(pts, margin, margin, view.width - margin, view.height - margin):
+                n = _length(piece)
+                if n >= min_length and (best is None or n > best[0]):
+                    best = (n, piece)
+        if best is None:
+            continue
+        cls = max((h for _w, _r, h in ways), key=lambda h: (STREET_RANK[h], h))
+        out.append({"name": name, "osm": f"w{ways[0][0]}", "highway": cls, "rank": STREET_RANK[cls],
+                    "width": max(ROADS[h][2] for _w, _r, h in ways) + 1.5,
+                    "points": [[round(x, 2), round(y, 2)] for x, y in best[1]]})
+    out.sort(key=lambda s: (-s["rank"], s["name"]))
+    return out
+
+
 def pois(d, view=VIEW, margin: float = 12.0) -> list[dict]:
     """Named POIs inside the viewport: tagged nodes and the centroids of named POI areas."""
     out = []

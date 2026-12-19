@@ -35,20 +35,37 @@ const data = sc.labels.map((l, k) => ({
   symbol: l.rect ? 'rect' : 'circle', symbolSize: l.rect ? [l.rect[0], l.rect[1]] : l.d,
   label: { lineHeight: l.h, fontSize: l.font_size, fontWeight: l.bold ? 'bold' : 'normal' },
 }));
-const t0 = performance.now();
-const chart = echarts.init(null, null, { renderer: 'svg', ssr: true, width: sc.width, height: sc.height });
-chart.setOption({
-  animation: false,
-  grid: { left: 0, right: 0, top: 0, bottom: 0 },
-  xAxis: { type: 'value', min: 0, max: sc.width, show: false },
-  yAxis: { type: 'value', min: 0, max: sc.height, show: false, inverse: true },
-  series: [{
-    type: 'scatter', data, clip: false,
-    label: { show: true, position: sc.position, distance: sc.distance, formatter: '{b}', padding: 0 },
-    labelLayout: { hideOverlap: true },
-  }],
-});
-const runtimeMs = performance.now() - t0;
+// Timing (bench/compare): with `repeat` in the scene, the first solve is the warm-up of `repeat` timed ones
+// in this process.
+async function timed(solve, dispose = () => {}) {
+  let [res, ms] = await solve();
+  const runs = [];
+  if (sc.repeat > 0) {
+    for (let i = 0; i < sc.repeat; i++) {
+      dispose(res);
+      [res, ms] = await solve();
+      runs.push(ms);
+    }
+  }
+  return [res, runs.length ? runs : [ms]];
+}
+const [chart, runs] = await timed(() => {
+  const t0 = performance.now();
+  const c = echarts.init(null, null, { renderer: 'svg', ssr: true, width: sc.width, height: sc.height });
+  c.setOption({
+    animation: false,
+    grid: { left: 0, right: 0, top: 0, bottom: 0 },
+    xAxis: { type: 'value', min: 0, max: sc.width, show: false },
+    yAxis: { type: 'value', min: 0, max: sc.height, show: false, inverse: true },
+    series: [{
+      type: 'scatter', data, clip: false,
+      label: { show: true, position: sc.position, distance: sc.distance, formatter: '{b}', padding: 0 },
+      labelLayout: { hideOverlap: true },
+    }],
+  });
+  return [c, performance.now() - t0];
+}, (c) => c.dispose());
+const runtimeMs = runs[runs.length - 1];
 const byKey = new Map(sc.labels.map((l, k) => [key(k), l.id]));
 const labels = [];
 chart.getZr().storage.traverse((el) => {
@@ -59,4 +76,4 @@ chart.getZr().storage.traverse((el) => {
   labels.push({ id: byKey.get(t.style.text), x: r.x, y: r.y, w: r.width, h: r.height, hidden: !!t.ignore });
 });
 chart.dispose();
-writeFileSync(outPath, JSON.stringify({ versions, runtime_ms: runtimeMs, labels }));
+writeFileSync(outPath, JSON.stringify({ versions, runtime_ms: runtimeMs, runtime_runs: runs, labels }));

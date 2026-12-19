@@ -28,7 +28,7 @@
     },
     "transform": {
       "$ref": "#/$defs/affine",
-      "description": "Affine map [a,b,c,d,e,f] from input units to canvas pixels: x' = a*x + c*y + e, y' = b*x + d*y + f (SVG matrix order). Applied to anchors, item polygons with absolute coordinates, area polygons and vector obstacles. Lengths (radii, widths, sizes) are never transformed."
+      "description": "Affine map [a,b,c,d,e,f] from input units to canvas pixels: x' = a*x + c*y + e, y' = b*x + d*y + f (SVG matrix order). Applied to anchors, item polygons with absolute coordinates, area polygons and vector obstacles. Lengths (radii, widths, sizes) are never transformed; the rects of a vector layer are geometry (both corners are mapped)."
     },
     "preset": {
       "enum": [
@@ -264,11 +264,6 @@
           ],
           "description": "A length makes the canvas a window on a larger drawing, for views that pan and zoom (spec §2.3): labels are placed this far beyond every edge as on the canvas and may cross the edges, where the host cuts them; they stay inside canvas.region when one is given. null: labels stay inside the canvas."
         },
-        "device_pixel_ratio": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "description": "Informational; rasters use obstacles.raster.scale."
-        },
         "region": {
           "oneOf": [
             {
@@ -376,10 +371,6 @@
           "$ref": "#/$defs/nonNegLength",
           "description": "Label box inflation around the text (part of the reported box)."
         },
-        "buffer": {
-          "$ref": "#/$defs/nonNegLength",
-          "description": "Width of the soft ambiguity buffer ring around each label."
-        },
         "margin": {
           "$ref": "#/$defs/nonNegLength",
           "description": "Space a label keeps from other items' marks while avoid.label.items is hard (spec §4.4): not from its own mark (placement.offset), never more than another mark keeps from the own mark's box, half for warm-start candidates; also the least space from other labels."
@@ -472,9 +463,9 @@
         "type": {
           "enum": [
             "point",
-            "area"
-          ],
-          "description": "\"line\" is reserved for v2 and rejected in v1."
+            "area",
+            "line"
+          ]
         }
       },
       "allOf": [
@@ -539,6 +530,40 @@
               "dot": {
                 "$ref": "#/$defs/mark",
                 "description": "Mark drawn at the pole when the label falls back to an external position. Default: circle r=2."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "line"
+              }
+            }
+          },
+          "then": {
+            "additionalProperties": false,
+            "required": [
+              "points"
+            ],
+            "properties": {
+              "type": true,
+              "points": {
+                "$ref": "#/$defs/polyline",
+                "description": "The line: an edge of a node-link diagram, a street, a river. The label goes along it."
+              },
+              "width": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Stroke width of the line (px). Labels beside the line keep clear of the stroke; with placement.internal auto, a text label goes on a line at least as wide as its font size (per line of text). Default: 1."
+              },
+              "dot": {
+                "$ref": "#/$defs/mark",
+                "description": "Mark drawn halfway along the line when the label falls back to a position beside that point. Default: circle r=2."
               }
             }
           }
@@ -752,6 +777,13 @@
         },
         "position_order": {
           "$ref": "#/$defs/positionOrder"
+        },
+        "line_fallback": {
+          "enum": [
+            "point",
+            "none"
+          ],
+          "description": "For a line anchor: as placement.line_fallback, for this item."
         }
       }
     },
@@ -907,6 +939,7 @@
           ]
         },
         "rects": {
+          "description": "[x, y, w, h] in input units: both corners are mapped by transform, so w and h scale with it.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/rect4"
@@ -1257,24 +1290,6 @@
         "leader": {
           "$ref": "#/$defs/avoidMap",
           "description": "Leader vs. classes. leaders = crossings between leaders. Key lower_items sets the policy for the marks of items of lower priority key (default: that of items)."
-        },
-        "buffer": {
-          "type": "object",
-          "propertyNames": {
-            "$ref": "#/$defs/className"
-          },
-          "additionalProperties": {
-            "type": "number",
-            "minimum": 0
-          },
-          "description": "Soft weights of the ambiguity buffer ring vs. classes."
-        },
-        "relaxable": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/className"
-          },
-          "description": "Hard classes the soft_overlap ladder step may relax. labels, leaders and items are never relaxed."
         }
       }
     },
@@ -1327,7 +1342,7 @@
             "medium",
             "high"
           ],
-          "description": "How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type, relaxed overlaps); medium: labels keep their type size and the hard classes, distant labels stay within 4 em; low: no leaders but short ones of the models, more room around every label."
+          "description": "How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type); medium: labels keep their type size, distant labels stay within 4 em; low: no leaders but short ones of the models, more room around every label."
         },
         "models": {
           "$ref": "#/$defs/models"
@@ -1368,7 +1383,12 @@
           "maximum": 3600
         },
         "free_space_seeds": {
-          "type": "boolean"
+          "enum": [
+            "auto",
+            true,
+            false
+          ],
+          "description": "Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels may not cover. auto: only on a region map (spec §4.8), where they lie in open space; true: always; false: never."
         },
         "internal": {
           "$ref": "#/$defs/internalPolicy"
@@ -1386,6 +1406,19 @@
           "minimum": 0,
           "maximum": 90,
           "description": "Degrees: the label of an area anchor may be turned along the polygon's main axis by this angle at most (0: always horizontal). A turned label is reported with its rotation."
+        },
+        "line_rotation": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 90,
+          "description": "Degrees: the label of a line anchor is turned along the line where the line is at most this far from the horizontal, and upright elsewhere (0: always upright; 90: always along the line). A turned label is reported with its rotation."
+        },
+        "line_fallback": {
+          "enum": [
+            "point",
+            "none"
+          ],
+          "description": "What becomes of a line anchor whose label has no place along the line. point: a point halfway along the line, with labels beside it and on leaders. none: the label lies along the line or is omitted."
         },
         "prune_factor": {
           "type": "number",
@@ -1438,7 +1471,7 @@
             false,
             "items"
           ],
-          "description": "A label without a distant leader comes no closer to another item's mark, or to an unlabeled point (a disc of a vector layer, a shape of class points) it does not hide, than to its own, and without a stub it is nearer to its own by its margin (at most by the distance between the two marks; marks it may not cover; marks of less important items it may cover (lower_items) but does not hide, and unlabeled points, each only where some fixed position beside the mark keeps clear of them). items: other items' marks only; false: no such rule."
+          "description": "A label without a distant leader comes no closer to another item's mark, or to an unlabeled point (a disc of a vector layer, a shape of class points) it does not hide, than to its own, and without a stub it is nearer to its own by its margin (at most by the distance between the two marks; marks it may not cover; marks of less important items it may cover (lower_items) but does not hide, where some fixed position beside the mark keeps clear of them; and unlabeled points, by the margin where some fixed or slider position beside the mark keeps clear of them, else without it — on a leader where no place beside the mark is nearer to it — and not in a dense field of them). items: other items' marks only; false: no such rule."
         },
         "stubs": {
           "enum": [
@@ -1748,8 +1781,7 @@
           "enum": [
             "auto",
             "greedy",
-            "local",
-            "exact"
+            "local"
           ]
         },
         "time_budget_ms": {
@@ -1780,7 +1812,7 @@
     },
     "degradeStep": {
       "type": "string",
-      "pattern": "^(alternatives|wrap|truncate|distant|boundary|evict_lower|soft_overlap|omit|shrink:(0(\\.[0-9]+)?|1(\\.0+)?|\\.[0-9]+))$"
+      "pattern": "^(alternatives|wrap|truncate|distant|boundary|evict_lower|omit|shrink:(0(\\.[0-9]+)?|1(\\.0+)?|\\.[0-9]+))$"
     },
     "degradeOptions": {
       "type": "object",
@@ -1796,11 +1828,6 @@
           "minimum": 1,
           "maximum": 1000,
           "description": "Line limit for the wrap step when the label has no wrap settings."
-        },
-        "soft_overlap_weight": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Weight that replaces 'hard' for relaxed classes."
         }
       }
     },
@@ -1928,7 +1955,7 @@
               },
               "rotation": {
                 "type": "number",
-                "description": "The rotation the box was placed with, as in a result (a turned area label)."
+                "description": "The rotation the box was placed with, as in a result (a label turned along an area or a line)."
               },
               "pin": {
                 "type": "boolean",

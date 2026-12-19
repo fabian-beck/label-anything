@@ -229,6 +229,30 @@ problems["area-anchor"] = {
     ],
 }
 
+problems["line-anchor"] = {
+    "canvas": {"width": 400, "height": 300},
+    "preset": "graph",
+    "items": [
+        {"id": "a", "anchor": {"type": "point", "x": 60, "y": 60, "mark": {"shape": "circle", "r": 8}},
+         "label": {"type": "text", "text": "Alpha"}},
+        {"id": "b", "anchor": {"type": "point", "x": 340, "y": 90, "mark": {"shape": "circle", "r": 8}},
+         "label": {"type": "text", "text": "Beta"}},
+        {"id": "c", "anchor": {"type": "point", "x": 200, "y": 250, "mark": {"shape": "circle", "r": 8}},
+         "label": {"type": "text", "text": "Gamma"}},
+        {"id": "ab", "anchor": {"type": "line", "points": [[60, 60], [340, 90]]},
+         "label": {"type": "text", "text": "knows"}},
+        {"id": "bc", "anchor": {"type": "line", "points": [[340, 90], [200, 250]]},
+         "label": {"type": "text", "text": "works with"}},
+        {"id": "ca", "anchor": {"type": "line", "points": [[200, 250], [60, 60]], "width": 20},
+         "label": {"type": "text", "text": "Main Street"}},
+        {"id": "bend", "anchor": {"type": "line", "points": [[100, 285], [300, 285], [300, 200], [385, 200]]},
+         "label": {"type": "text", "text": "orthogonal edge"}},
+    ],
+    "obstacles": {"vector": [{"class": "lines", "width": 1,
+                              "polylines": [[[60, 60], [340, 90]], [[340, 90], [200, 250]],
+                                            [[100, 285], [300, 285], [300, 200], [385, 200]]]}]},
+}
+
 problems["y-up-transform"] = {
     "canvas": {"width": 400, "height": 300},
     "transform": [40, 0, 0, 30, 0, 0],
@@ -275,7 +299,7 @@ problems["warm-start"] = {
 
 problems["units"] = {
     "canvas": {"width": "800" and 800, "height": 600, "padding": "0.5em"},
-    "defaults": {"font": {"family": "default", "size": 14, "weight": "bold", "line_height": 1.3}, "padding": "2pt", "buffer": "0.25em"},
+    "defaults": {"font": {"family": "default", "size": 14, "weight": "bold", "line_height": 1.3}, "padding": "2pt"},
     "items": [pt("u1", 400, 300, "Units everywhere", label={"type": "text", "text": "Units everywhere", "font": {"size": 10, "weight": 400}, "padding": "1px"}),
               pt("u2", 420, 310, "Bold label")],
     "placement": {"offset": "3px", "max_distance": "6em"},
@@ -362,7 +386,13 @@ invalid = {
     "negative-length": ({"items": [], "placement": {"offset": -2}}, [("/placement/offset", "range")], []),
     "bad-enum": ({"items": [], "leaders": {"style": "zigzag"}}, [("/leaders/style", "enum")], []),
     "svg-source-and-path": ({"items": [], "obstacles": {"svg": {"source": "<svg/>", "path": "a.svg"}}}, [("/obstacles/svg", "exclusive")], []),
-    "line-anchor": ({"items": [{"anchor": {"type": "line", "points": [[0, 0], [1, 1]]}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/type", "unsupported")], []),
+    "line-zero-length": ({"items": [{"anchor": {"type": "line", "points": [[3, 4], [3, 4], [3, 4]]}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/points", "invalid_value")], []),
+    "line-one-point": ({"items": [{"anchor": {"type": "line", "points": [[0, 0]]}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/points", "length")], []),
+    "line-width-range": ({"items": [{"anchor": {"type": "line", "points": [[0, 0], [9, 9]], "width": -1}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/width", "range")], []),
+    "line-rotation-range": ({"items": [], "placement": {"line_rotation": 120}}, [("/placement/line_rotation", "range")], []),
+    "line-fallback-enum": ({"items": [{"anchor": {"type": "line", "points": [[0, 0], [9, 9]]}, "label": {"type": "text", "text": "A"},
+                                       "placement": {"line_fallback": "dot"}}], "placement": {"line_fallback": "leader"}},
+                           [("/placement/line_fallback", "enum"), ("/items/0/placement/line_fallback", "enum")], []),
     "keep-with-unknown": ({"items": [pt("a", 1, 1, "A", keep_with=["zz"])]}, [("/items/0/keep_with/0", "unknown_ref")], []),
     "type-error": ({"items": [{"anchor": {"type": "point", "x": "1", "y": 2}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/x", "type")], []),
     "canvas-range": ({"canvas": {"width": 0, "height": 10}, "items": []}, [("/canvas/width", "range")], []),
@@ -375,10 +405,9 @@ invalid = {
     "unknown-attr-warning": ({"items": [pt("a", 1, 1, "A", attrs={"pop": 3})],
                               "priority": {"terms": [{"attr": "pop"}, {"attr": "poop"}]}},
                              [], [("/priority/terms/1/attr", "unknown_attr")]),
-    # lower_items is a key of the label and leader maps (spec §4.4), a class name elsewhere
-    "lower-items-key": ({"items": [], "avoid": {"label": {"lower_items": 2.0}, "leader": {"lower_items": "hard"},
-                                               "buffer": {"lower_items": 1.0}}},
-                        [], [("/avoid/buffer/lower_items", "unknown_class")]),
+    # lower_items is a key of the label and leader maps (spec §4.4), not an unknown class
+    "lower-items-key": ({"items": [], "avoid": {"label": {"lower_items": 2.0}, "leader": {"lower_items": "hard"}}},
+                        [], []),
     "y-up-no-canvas": ({"items": [], "y_axis": "up"}, [("/canvas", "required")], []),
     "mark-extra-prop": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1, "mark": {"shape": "circle", "r": 2, "rx": 3}}, "label": {"type": "text", "text": "A"}}]},
                         [("/items/0/anchor/mark/rx", "unknown_property")], []),
@@ -395,6 +424,8 @@ invalid = {
                                                                        "regions": [{"selector": "path", "kind": "each"}]}}},
                                      [("/obstacles/svg/regions/0/kind", "unknown_property")], []),
     "max-foreign-range": ({"items": [], "placement": {"max_foreign": 1.5}}, [("/placement/max_foreign", "range")], []),
+    "free-space-seeds-enum": ({"items": [], "placement": {"free_space_seeds": "always"}},
+                              [("/placement/free_space_seeds", "enum")], []),
     "side-margin-range": ({"items": [], "defaults": {"side_margin": -1}}, [("/defaults/side_margin", "range")], []),
     # a missing discriminator is one error, not the requirements of every variant
     "anchor-missing-type": ({"items": [{"anchor": {"x": 1, "y": 1}, "label": {"type": "text", "text": "A"}}]},

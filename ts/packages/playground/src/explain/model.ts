@@ -22,7 +22,7 @@ export const GROUP_DEFS: { id: GroupId; title: string; phases: TracePhase[] }[] 
   { id: "prepare", title: "Prepare", phases: ["prepare"] },
   { id: "candidates", title: "Candidates", phases: ["candidates"] },
   { id: "greedy", title: "Greedy", phases: ["greedy"] },
-  { id: "search", title: "Local search", phases: ["local", "exact"] },
+  { id: "search", title: "Local search", phases: ["local"] },
   { id: "repairs", title: "Repairs", phases: ["fan", "boundary", "uncross", "repair"] },
   { id: "verify", title: "Verify", phases: ["verify"] },
 ];

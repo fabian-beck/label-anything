@@ -87,7 +87,8 @@ impl Pos {
     }
 }
 
-/// Perceptual order (Bobák et al. 2026, PerceptPPO-like).
+/// Perceptual order: the engine's own, inspired by Bobák et al. (2026) in putting top
+/// first; not their measured PerceptPPO order (top, bottom, right, top-right, ...).
 pub const PERCEPTUAL: [Pos; 8] = [
     Pos::Top,
     Pos::Right,
@@ -98,7 +99,7 @@ pub const PERCEPTUAL: [Pos; 8] = [
     Pos::TopLeft,
     Pos::BottomLeft,
 ];
-/// Cartographic (Imhof) order.
+/// Cartographic order (Yoeli 1972).
 pub const CARTOGRAPHIC: [Pos; 8] = [
     Pos::TopRight,
     Pos::TopLeft,
@@ -288,7 +289,6 @@ pub enum Strategy {
     Auto,
     Greedy,
     Local,
-    Exact,
 }
 
 /// One degradation-ladder step.
@@ -301,7 +301,6 @@ pub enum Step {
     Boundary,
     EvictLower,
     Shrink(f64),
-    SoftOverlap,
     Omit,
 }
 
@@ -314,7 +313,6 @@ impl Step {
             "distant" => Step::Distant,
             "boundary" => Step::Boundary,
             "evict_lower" => Step::EvictLower,
-            "soft_overlap" => Step::SoftOverlap,
             "omit" => Step::Omit,
             _ => Step::Shrink(s.strip_prefix("shrink:")?.parse().ok()?),
         })
@@ -328,7 +326,6 @@ impl Step {
             Step::Boundary => "boundary".into(),
             Step::EvictLower => "evict_lower".into(),
             Step::Shrink(f) => format!("shrink:{f}"),
-            Step::SoftOverlap => "soft_overlap".into(),
             Step::Omit => "omit".into(),
         }
     }
@@ -389,7 +386,6 @@ impl SolverOpts {
             strategy: match o.string("solver.strategy").as_str() {
                 "greedy" => Strategy::Greedy,
                 "local" => Strategy::Local,
-                "exact" => Strategy::Exact,
                 _ => Strategy::Auto,
             },
             time_budget_ms: o.f64("solver.time_budget_ms"),
@@ -422,7 +418,6 @@ impl OutputOpts {
 pub struct DegradeOpts {
     pub min_scale: f64,
     pub wrap_max_lines: usize,
-    pub soft_overlap_weight: f64,
 }
 
 impl DegradeOpts {
@@ -434,9 +429,17 @@ impl DegradeOpts {
                 .as_u64()
                 .unwrap_or(3)
                 .max(1) as usize,
-            soft_overlap_weight: o.f64("degrade_options.soft_overlap_weight"),
         }
     }
+}
+
+/// `placement.free_space_seeds`: when distant candidates get free-space seeds (spec §4.7).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SeedMode {
+    /// With a region map only.
+    Auto,
+    On,
+    Off,
 }
 
 /// When crowds get fan labels (spec §6.8).
@@ -463,7 +466,7 @@ pub struct PlacementOpts {
     pub k_distant: usize,
     pub distant_rings: usize,
     pub distant_directions: usize,
-    pub free_space_seeds: bool,
+    pub free_space_seeds: SeedMode,
     pub internal_circle_ratio: f64,
     pub prune_factor: f64,
     pub boundary: BoundaryOpts,
@@ -495,7 +498,11 @@ impl PlacementOpts {
                 .as_u64()
                 .unwrap_or(16)
                 .max(4) as usize,
-            free_space_seeds: o.bool("placement.free_space_seeds"),
+            free_space_seeds: match o.get("placement.free_space_seeds") {
+                Value::Bool(true) => SeedMode::On,
+                Value::Bool(false) => SeedMode::Off,
+                _ => SeedMode::Auto,
+            },
             internal_circle_ratio: o.f64("placement.internal_circle_ratio"),
             prune_factor: o.f64("placement.prune_factor").max(1.0),
             boundary: BoundaryOpts {

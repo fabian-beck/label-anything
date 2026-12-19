@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import math
 from typing import Any, List, Tuple
 
 import pytest
@@ -18,6 +19,7 @@ import label_anything as la  # noqa: E402
 from label_anything_extras.matplotlib import (  # noqa: E402
     MatplotlibLabels,
     figure_background,
+    label_lines,
     label_points,
     svg_classes,
     text_measure,
@@ -152,7 +154,7 @@ def test_svg_background_mode() -> None:
     ax.axvspan(-0.5, 0.5, color="black")  # a big filled band
     out = label_points(
         ax, x, y, [f"q{i}" for i in range(80)],
-        background="svg", avoid={"ink": "hard"}, relaxable=[], max_labels=30,
+        background="svg", avoid={"ink": "hard"}, max_labels=30,
     )
     res = out.result
     svg = res.problem["obstacles"]["svg"]
@@ -186,7 +188,7 @@ def test_matplotlib_svg_file_as_background() -> None:
     anchors = [(px, h - py) for px, py in tops]
     res = la.place(
         anchors, ["three", "one", "two"], canvas=(w, h), background=svg,
-        svg_classes=svg_classes(), avoid={"ink": "hard"}, relaxable=[], models=["adjacent"],
+        svg_classes=svg_classes(), avoid={"ink": "hard"}, models=["adjacent"],
     )
     assert res.stats["hard_violations"] == 0 and res.warnings == []
     assert "ink" in res.stats["grid"]["classes"]
@@ -336,13 +338,6 @@ def test_text_measure_matches_matplotlib() -> None:
     assert measure("", la.FontSpec("default", 400, False, 20.0)).width == 0.0
 
 
-def test_shim_module() -> None:
-    import label_anything.matplotlib as shim
-
-    assert shim.label_points is label_points
-    assert shim.svg_classes is svg_classes and shim.figure_background is figure_background
-
-
 @pytest.mark.parametrize("layout", ["constrained", "tight", "compressed"])
 def test_labels_stay_at_their_points_with_a_layout_engine(layout: str) -> None:
     """Reading the figure without its texts must not let the layout engine move the axes."""
@@ -371,3 +366,71 @@ def test_matplotlib_weight_names(weight: Any) -> None:
     out = label_points(ax, x, y, [f"p{i}" for i in range(20)], fontweight=weight)
     number = {"semibold": 600, "light": 200, "bold": 700}.get(weight, weight)
     assert out.texts and all(t.get_fontweight() in (weight, number) for t in out.texts)
+
+
+def line_chart() -> Tuple[Any, Any, List[Line2D]]:
+    fig, ax = plt.subplots(figsize=(6, 4), dpi=100)
+    x = np.linspace(0, 10, 200)
+    lines = [
+        ax.plot(x, np.sin(x) + 0.3 * x, label="signal alpha", lw=1.5)[0],
+        ax.plot(x, 4 - 0.35 * x, label="trend beta", lw=1.5)[0],
+        ax.plot(x, 0.05 * x**2, label="growth gamma", lw=1.5)[0],
+    ]
+    ax.plot(x, 0 * x + 5.5, color="0.8")  # no label: not labeled, like in a legend
+    return fig, ax, lines
+
+
+def test_label_lines_labels_the_lines_of_an_axes_along_them() -> None:
+    fig, ax, lines = line_chart()
+    out = label_lines(ax)
+    assert isinstance(out, MatplotlibLabels)
+    res = out.result
+    assert [it["anchor"]["type"] for it in res.problem["items"]] == ["line"] * 3
+    assert [it["label"]["text"] for it in res.problem["items"]] == ["signal alpha", "trend beta", "growth gamma"]
+    # the stroke width in px: 1.5 pt at 100 dpi
+    assert res.problem["items"][0]["anchor"]["width"] == pytest.approx(1.5 * 100 / 72)
+    assert res.stats["placed"] == 3 and res.stats["hard_violations"] == 0
+    assert all(p.model == "internal" and p.rotation != 0 for p in res.placements)
+    # one text per label, turned with its line (matplotlib turns counter-clockwise), in its colour
+    assert len(out.texts) == 3
+    for text, p, line in zip(out.texts, res.placements, lines):
+        assert text.get_rotation() == pytest.approx(-p.rotation % 360)
+        assert text.get_rotation_mode() == "anchor"
+        assert text.get_color() == line.get_color()
+    # the straight line falls to the right on screen: 0.35 data units per x unit
+    (x0, y0), (x1, y1) = ax.transData.transform([(0, 4), (10, 0.5)])
+    assert res.placements[1].rotation == pytest.approx(math.degrees(math.atan2(y0 - y1, x1 - x0)), abs=0.01)
+    # the drawn text is centered where the engine put the label
+    fig.canvas.draw()
+    bb = out.texts[1].get_window_extent(fig.canvas.get_renderer())
+    box = res.placements[1].box
+    ax_box = ax.get_window_extent(fig.canvas.get_renderer())
+    cx = box.x + box.w / 2 + math.floor(ax_box.x0)
+    assert (bb.x0 + bb.x1) / 2 == pytest.approx(cx, abs=1.5)
+
+
+def test_label_lines_takes_arrays_widths_and_place_options() -> None:
+    # (empty axes: nothing drawn that a label on its line would cover)
+    fig, ax = plt.subplots(figsize=(6, 4), dpi=100)
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 4)
+    xy = np.column_stack([np.linspace(0, 10, 50), np.linspace(1, 3, 50)])
+    gap = np.array([[0.0, 0.0], [1.0, 0.2], [np.nan, np.nan], [2.0, 1.0], [5.0, 1.5], [9.0, 2.5]])
+    out = label_lines(
+        ax, [xy, gap], ["rising", "after the gap"], linewidth=[9.0, 1.0], line_rotation=0,
+        item_placement=[{"internal": "prefer"}, None], text_kw={"color": "black"}, ids=["r", "g"],
+    )
+    res = out.result
+    assert res.problem["placement"]["line_rotation"] == 0
+    assert res.problem["items"][0]["anchor"]["width"] == pytest.approx(9.0 * 100 / 72)
+    # of a line with a gap, the longest run of finite points
+    assert len(res.problem["items"][1]["anchor"]["points"]) == 3
+    assert res["r"].anchor_side == "internal" and res["r"].rotation == 0
+    assert all(t.get_rotation() == 0 and t.get_color() == "black" for t in out.texts)
+    with pytest.raises(ValueError, match="labels is required"):
+        label_lines(ax, [xy])
+    with pytest.raises(TypeError, match="computes 'marks' itself"):
+        label_lines(ax, marks=[])
+    # nothing to label: no artists
+    empty = label_lines(ax, [])
+    assert empty.result.placements == [] and empty.texts == []

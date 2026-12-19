@@ -76,8 +76,8 @@ The result (numbers rounded, `b` shortened):
 |---|---|
 | `id`, `placed` | the item and whether its label is placed |
 | `box` | the label box `{x, y, w, h}`: the collision box, including the label's padding; a text measured with the bundled fonts spans its lines' advance widths and, vertically, their ink, from the top of the first line's letters to the bottom of the last line's ([spec §5.2](../reference/spec.md#52-text-measurement)) |
-| `rotation` | only for a turned label (the label of an [area](../tutorials/shapes.md#area-anchors) along it): degrees, clockwise on screen, about the center of `box`, which is the label before it is turned; draw the label in `box` and rotate it |
-| `anchor` | `[x, y]`: the item's anchor in canvas px (area items: the pole of the polygon); a result passed back as `warm_start` moves each box with its anchor ([interactive maps](../tutorials/interactive-maps.md#warm-starts)) |
+| `rotation` | only for a turned label (the label of an [area](../tutorials/shapes.md#area-anchors) or of a [line](../tutorials/node-link.md#edge-labels) along it): degrees, clockwise on screen (−90 to 90; down to −100 along a steep line, read upwards), about the center of `box`, which is the label before it is turned; draw the label in `box` and rotate it |
+| `anchor` | `[x, y]`: the item's anchor in canvas px (area items: the pole of the polygon; line items: the point halfway along the line); a result passed back as `warm_start` moves each box with its anchor ([interactive maps](../tutorials/interactive-maps.md#warm-starts)) |
 | `anchor_side` | `top`, `right`, `bottom`, `left`, `top-right`, `bottom-right`, `top-left`, `bottom-left`; `internal`, `distant`, `boundary` or `fan` |
 | `model` | the candidate model: `adjacent`, `slider`, `internal`, `distant`, `boundary`, or `fan` for a label in a crowd's column ([fan labels](candidates.md#fan-labels)) |
 | `text` | the text as placed: `lines` (wrapped, truncated or an alternative), `used` (`original`, `alternative:i`, `truncated`, `group`), `baseline_offsets` (y of each baseline relative to `box.y`), `x_offsets` (x where each line starts relative to `box.x`: the lines aligned per `align`, centered by default), `align` (`center`, `start` or `end`), `x_offset` (the text block's left edge: the padding), `line_widths`, `font_size`, `font_family`, `font_weight`, `scale` (< 1 when shrunk) |
@@ -110,12 +110,12 @@ the `box` is optional; a halo or a background behind the text usually looks bett
 | `hard_violations`, `leader_crossings` | counted by an independent check; 0 (leaders cross only if you make crossings soft) |
 | `priority_inversions` | omitted items that would fit next to the more important labels; 0 in `strict` and `prefix` mode |
 | `omission_order` | omitted ids, lowest priority first |
-| `runtime_ms`, `phases_ms` | wall-clock time, per phase (`prepare`, `candidates`, `greedy`, `local`, `exact`, `verify`) |
+| `runtime_ms`, `phases_ms` | wall-clock time, per phase (`prepare`, `candidates`, `greedy`, `local`, `verify`) |
 | `strategy_used`, `iterations`, `seed` | what the [solver](solver.md) did |
 | `time_guard_hit`, `cancelled` | the wall-clock guard stopped a phase; the host cancelled the solve |
 | `candidates` | number of candidates generated |
 | `total_cost` | the sum of the placed labels' costs |
-| `degraded` | placed labels per degradation kind (`wrapped`, `alternative`, `truncated`, `shrunk`, `soft_overlap`, `distant`, `boundary`) |
+| `degraded` | placed labels per degradation kind (`wrapped`, `alternative`, `truncated`, `shrunk`, `distant`, `boundary`) |
 | `flicker` | with `warm_start`: labels `moved`, `added`, `removed`, `mean_displacement` |
 | `pinned` | with `warm_start.pin`: the labels that kept their box as [pinned labels](../tutorials/interactive-maps.md#a-pan-moves-no-label) |
 | `grid` | the coverage grid: `cell` size, `cols`, `rows`, the obstacle `classes` that occur |

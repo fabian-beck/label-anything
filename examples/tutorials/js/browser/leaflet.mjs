@@ -15,3 +15,17 @@ export function addCityLabels(L, map, cities) {
   }).addTo(map);
 }
 // --8<-- [end:leaflet]
+
+// --8<-- [start:streets]
+// streets: [{ id, name, latLngs: [[lat, lon], ...], width }]
+export function addStreetLabels(L, map, streets) {
+  return labelLayer(L, streets, {
+    line: (d) => d.latLngs,                    // the whole street: it is named on the piece in view
+    text: (d) => d.name,
+    id: (d) => d.id,
+    strokeWidth: (d) => d.width,               // as drawn, in px: a wide street carries its name
+    font: { family: "sans-serif", size: 11 },
+    halo: "white",
+  }).addTo(map);
+}
+// --8<-- [end:streets]

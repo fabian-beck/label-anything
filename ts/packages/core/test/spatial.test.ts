@@ -64,6 +64,30 @@ describe("index", () => {
     expect(new StaticIndex([], Rect.xywh(0, 0, 1, 1), 1).isEmpty()).toBe(true);
   });
 
+  it("scan_yields_the_query", () => {
+    // boxes over several buckets, on bucket borders and beyond the extent
+    const boxes: Rect[] = [];
+    for (let k = 0; k < 60; k++) {
+      boxes.push(Rect.xywh(((k * 37) % 230) - 10, ((k * 53) % 220) - 5, (k % 7) * 9, (k % 5) * 8));
+    }
+    boxes.push(Rect.EMPTY);
+    const ix = new StaticIndex(boxes, Rect.xywh(0, 0, 200, 200), 16);
+    const out = new IdList();
+    const scan = (index: StaticIndex, r: Rect): number[] => {
+      const ids: number[] = [];
+      index.scanStart(r);
+      for (let j = index.scanNext(); j >= 0; j = index.scanNext()) ids.push(j);
+      return ids;
+    };
+    for (let k = 0; k < 80; k++) {
+      const r = Rect.xywh(((k * 29) % 240) - 20, ((k * 41) % 240) - 20, (k % 9) * 11, (k % 4) * 17);
+      ix.query(r, out);
+      expect(scan(ix, r)).toEqual(out.toArray());
+    }
+    const empty = new StaticIndex([], Rect.xywh(0, 0, 200, 200), 16);
+    expect(scan(empty, Rect.xywh(0, 0, 50, 50))).toEqual([]);
+  });
+
   // TypeScript only: the early-exit scan of DynIndex yields the ids of `query` in order.
   it("dynamic_scan_yields_the_query_ids_in_order", () => {
     const rng = new Pcg32(5);

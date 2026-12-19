@@ -274,7 +274,7 @@ test("the map zooms and pans: more cities come, and the whole map has its first 
   expect(errors).toEqual([]);
 });
 
-test("the map is zoomed: the names that sit at their item stay there, and Whole map brings the first labels back", async ({ page }) => {
+test("the map is zoomed: the names that sit at their item or along their river stay there, and Whole map brings the first labels back", async ({ page }) => {
   const { fig, errors } = await open(page, "europe");
   const first = await state(page, "europe");
   // every label with where it is: beside its item's anchor, and on the map (px at zoom 1)
@@ -293,16 +293,20 @@ test("the map is zoomed: the names that sit at their item stay there, and Whole 
       };
     });
   // of the labels both views have, without a leader: the cities' names that kept their
-  // place beside their dot, and the countries' names inside that kept theirs on the map
+  // place beside their dot, the countries' names inside that kept theirs on the map, and
+  // the rivers' names that kept theirs along the river (re-seated by a few px: a name
+  // keeps its gap from the river in px, whatever the scale)
   const compare = (a, b) => {
     const now = new Map(b.list.map((l) => [l.id, l]));
-    const t = { cities: 0, citiesMoved: 0, inside: 0, insideMoved: 0 };
+    const t = { cities: 0, citiesMoved: 0, inside: 0, insideMoved: 0, rivers: 0, riversMoved: 0 };
     for (const l of a.list) {
       const m = now.get(l.id);
       if (!m || l.leader || m.leader) continue;
+      const onMap = Math.hypot(m.map[0] - l.map[0], m.map[1] - l.map[1]) * b.v.k;
       // (the whole map has its coordinates rounded to 0.1 px, a zoomed view has not)
       if (/^(capital|city)-/.test(l.id)) t[Math.hypot(m.off[0] - l.off[0], m.off[1] - l.off[1]) < 0.2 ? "cities" : "citiesMoved"]++;
-      else if (l.model === "internal" && m.model === "internal") t[Math.hypot(m.map[0] - l.map[0], m.map[1] - l.map[1]) * b.v.k < 0.5 ? "inside" : "insideMoved"]++;
+      else if (l.id.startsWith("river-")) t[onMap < 8 ? "rivers" : "riversMoved"]++;
+      else if (l.model === "internal" && m.model === "internal") t[onMap < 0.5 ? "inside" : "insideMoved"]++;
     }
     return t;
   };
@@ -317,6 +321,9 @@ test("the map is zoomed: the names that sit at their item stay there, and Whole 
   expect(into.citiesMoved).toBeLessThanOrEqual(6);
   expect(into.inside).toBeGreaterThan(10);
   expect(into.insideMoved).toBeLessThanOrEqual(2);
+  expect(into.rivers).toBeGreaterThan(8);
+  // (a river whose stretch under the name has no place at the new scale: its name is placed anew)
+  expect(into.riversMoved).toBeLessThanOrEqual(3);
   // zoomed out again, the names shown stay like after any zoom; "Whole map" is there to
   // bring the first labels back
   await fig.getByRole("button", { name: "Zoom out" }).click();
@@ -379,6 +386,9 @@ test("the photograph's names go to the chosen margins, on the chosen leaders", a
   let s = await state(page, "retina");
   expect(s.placed.length).toBe(s.total);
   for (const p of s.placed) expect(p.box.x + p.box.w, p.id).toBeLessThan(480);
+  await fig.getByRole("button", { name: "straight", exact: true }).click();
+  await rest(page, "retina");
+  s = await state(page, "retina");
   expect(s.placed.every((p) => p.leader.length === 2)).toBe(true);
   await fig.getByRole("button", { name: "right angles" }).click();
   await rest(page, "retina");

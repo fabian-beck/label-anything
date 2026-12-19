@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..common import geom
 from ..common import raster as rmod
 from ..common.geom import Box, Circle, GridIndex, Point, Polygon, RoundedRect
 from ..common.model import Primitive, Problem
@@ -95,6 +96,44 @@ class ObstacleClass:
             if r.integral(b.x0, b.y0, b.x1, b.y1) > 1e-9:
                 return True
         return False
+
+    def _turned(self, p) -> "ObstacleClass":
+        """The primitives near the turned label ``p``, in the frame where it is its upright box."""
+        return ObstacleClass(self.name, [self.prims[k].turned(p.center, -p.rot) for k in self.index().query(p.box)])
+
+    def _raster_turned(self, p, b: Box) -> float:
+        """The integral of the raster values over the box ``b`` of the frame of the turned label
+        ``p``: summed over cells of at most 1 px, each read where it lies on the canvas."""
+        if not self.rasters or b.w <= 0 or b.h <= 0:
+            return 0.0
+        nx, ny = max(1, int(np.ceil(b.w))), max(1, int(np.ceil(b.h)))
+        sx, sy = b.w / nx, b.h / ny
+        total = 0.0
+        for i in range(nx):
+            for j in range(ny):
+                x, y = geom.turn_point((b.x0 + (i + 0.5) * sx, b.y0 + (j + 0.5) * sy), p.center, p.rot)
+                for r in self.rasters:
+                    total += r.integral(x - sx / 2, y - sy / 2, x + sx / 2, y + sy / 2)
+        return total
+
+    def label_hits(self, p, tol: float) -> bool:
+        """Does the placed label ``p`` (the evaluator's ``Placed``), shrunk by ``tol``, touch this
+        class? A turned label is tested in its own frame."""
+        b = p.upright.shrink(tol)
+        if not p.rot:
+            return self.box_hits(b)
+        if b.w <= 0 or b.h <= 0:
+            return False
+        if self.prims and any(q.intersects_box(b) for q in self._turned(p).prims):
+            return True
+        return self._raster_turned(p, b) > 1e-9
+
+    def label_covered(self, p) -> float:
+        """Covered area of the placed label ``p`` (px², capped at its area)."""
+        if not p.rot:
+            return self.covered(p.box)
+        a = self._turned(p).vector_covered(p.upright) if self.prims else 0.0
+        return min(a + self._raster_turned(p, p.upright), p.upright.area)
 
     def segment_hits(self, a: Point, c: Point, radius: float = 0.0) -> bool:
         if self.prims:

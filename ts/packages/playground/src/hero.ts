@@ -632,7 +632,6 @@ export class Hero {
         distant_rings: 3,
         distant_directions: 12,
         k_distant: 12,
-        free_space_seeds: false,
       },
       leaders: { style: this.leaderStyle, max_length: "8em", width: 1.5 },
       degrade: ["alternatives", "wrap", "distant", "evict_lower", "omit"],

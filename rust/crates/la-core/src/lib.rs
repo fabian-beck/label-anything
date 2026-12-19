@@ -11,6 +11,8 @@ pub mod boundary;
 pub mod candidates;
 pub mod cost;
 pub mod env;
+pub mod fonts;
+pub mod generate;
 pub mod generated;
 pub mod geom;
 pub mod grid;
@@ -107,7 +109,7 @@ pub fn place_validated(
     })?;
     let fonts: &la_text::FontBook = match &owned_fonts {
         Some(b) => b,
-        None => labels::bundled_fonts(),
+        None => crate::fonts::bundled_fonts(),
     };
     let measurer = labels::Measurer {
         fonts,
@@ -170,7 +172,9 @@ pub fn place_validated(
         });
     }
     let mut obs = obstacles::prepare(&m, min_font);
-    obs.set_points_rule(&m, &variants);
+    obs.set_points_rule(&m, &variants, |it, v| {
+        generate::slider_boxes(it, v, m.placement.slider_per_gap)
+    });
     obs.set_lower_rule(&m, &variants);
     let t1 = env.now_ms();
     let mut s = solver::Solve::new(&m, &obs, env, &pri, measurer, variants);
@@ -185,12 +189,7 @@ pub fn place_validated(
     // pass; what follows it would move labels, but for the first rule of the priority
     // repair, kept from the pinned ones
     let pinned = s.pinned.iter().any(|&p| p);
-    if !pinned
-        && matches!(
-            m.solver.strategy,
-            Strategy::Local | Strategy::Auto | Strategy::Exact
-        )
-        && m.items.len() > 1
+    if !pinned && matches!(m.solver.strategy, Strategy::Local | Strategy::Auto) && m.items.len() > 1
     {
         let budget = m.solver.time_budget_ms;
         let iters = (m.solver.max_iterations as f64)
@@ -207,16 +206,6 @@ pub fn place_validated(
         s.iterations = ls.iterations;
         if ls.iterations > 0 {
             strategy = "local";
-        }
-        // exact search: explicitly requested, or auto with a small instance and a large budget
-        let small = s.cands.len() <= 3000;
-        if m.solver.strategy == Strategy::Exact
-            || (m.solver.strategy == Strategy::Auto && small && budget >= 500.0)
-        {
-            env.progress("exact", 0.0);
-            let max_nodes = (budget * 2000.0).max(10_000.0) as u64;
-            solver::exact::run(&mut s, max_nodes);
-            strategy = "exact";
         }
     }
     if !pinned {

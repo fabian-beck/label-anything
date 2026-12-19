@@ -1,0 +1,81 @@
+{
+  "kind": "place",
+  "name": "pin yield: a line's label that the zoom took off the line stays at its place along it",
+  "$comment": "With warm_start.pin every label keeps its warm-start box, moved with its anchor, where the hard rules still allow it, whatever its priority; the solve only adds labels around the pinned ones. The line [[60, 190], [200, 140], [340, 190]], its label above it at zoom 1, zoomed by 1.6 about (200, 150) with the label's centre: the box is no longer beside the line (its gap grew with the scale), so it is re-seated at the point of the line nearest to its centre, above it, turned as the line runs there (spec §10.1). Placed anew it would stand 1.7 px farther along.",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "items": [
+      {
+        "id": "river",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              -24,
+              214
+            ],
+            [
+              200,
+              134
+            ],
+            [
+              424,
+              214
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      }
+    ],
+    "warm_start": {
+      "pin": "yield",
+      "placements": [
+        {
+          "id": "river",
+          "placed": true,
+          "rotation": -19.451020329818853,
+          "box": {
+            "x": 120.66,
+            "y": 130.002,
+            "w": 60,
+            "h": 14
+          }
+        }
+      ]
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 1,
+    "model": {
+      "river": "internal"
+    },
+    "anchor_side": {
+      "river": "top"
+    },
+    "rotation": {
+      "river": -19.654
+    },
+    "box": {
+      "river": {
+        "x": 122.432,
+        "y": 134.963,
+        "w": 60,
+        "h": 14,
+        "tol": 0.01
+      }
+    }
+  }
+}

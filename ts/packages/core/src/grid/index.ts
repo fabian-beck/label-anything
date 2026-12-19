@@ -133,14 +133,60 @@ export class Sat {
     const data = new Uint32Array(w * (rows + 1));
     let nonempty = false;
     for (let r = 0; r < rows; r++) {
-      let rowSum = 0;
       const src = r * cols;
       const prev = r * w;
       const cur = (r + 1) * w;
-      for (let c = 0; c < cols; c++) {
-        const v = cov[src + c]!;
-        if (v !== 0) nonempty = true;
-        rowSum = (rowSum + v) >>> 0;
+      // an empty row repeats the sums of the row above
+      let c = 0;
+      while (c < cols && cov[src + c] === 0) c++;
+      if (c === cols) {
+        data.copyWithin(cur + 1, prev + 1, prev + w);
+        continue;
+      }
+      nonempty = true;
+      let rowSum = 0;
+      for (c = 0; c < cols; c++) {
+        rowSum = (rowSum + cov[src + c]!) >>> 0;
+        data[cur + c + 1] = (data[prev + c + 1]! + rowSum) >>> 0;
+      }
+    }
+    return new Sat(cols, rows, data, nonempty);
+  }
+
+  /**
+   * The table of a `cols × rows` grid of sample masks (row-major): the coverage of a cell
+   * is `of[s]` with `s` of its 16 sample bits set, 1 with only other bits set, else 0.
+   * (Rust builds both tables with `Sat::of_cells`.)
+   */
+  static fromSamples(cols: number, rows: number, mask: Uint32Array, of: Uint8Array): Sat {
+    if (mask.length < cols * rows) throw new RangeError("masks shorter than cols * rows");
+    const w = cols + 1;
+    const data = new Uint32Array(w * (rows + 1));
+    let nonempty = false;
+    for (let r = 0; r < rows; r++) {
+      const src = r * cols;
+      const prev = r * w;
+      const cur = (r + 1) * w;
+      // an empty row repeats the sums of the row above
+      let c = 0;
+      while (c < cols && mask[src + c] === 0) c++;
+      if (c === cols) {
+        data.copyWithin(cur + 1, prev + 1, prev + w);
+        continue;
+      }
+      nonempty = true;
+      let rowSum = 0;
+      for (c = 0; c < cols; c++) {
+        const m = mask[src + c]!;
+        if (m !== 0) {
+          // popcount of the 16 sample bits
+          let v = m & 0xffff;
+          v = v - ((v >>> 1) & 0x5555);
+          v = (v & 0x3333) + ((v >>> 2) & 0x3333);
+          v = (v + (v >>> 4)) & 0x0f0f;
+          const n = (v + (v >>> 8)) & 0x1f;
+          rowSum = (rowSum + (n > 0 ? of[n]! : 1)) >>> 0;
+        }
         data[cur + c + 1] = (data[prev + c + 1]! + rowSum) >>> 0;
       }
     }

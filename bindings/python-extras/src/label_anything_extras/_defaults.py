@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from typing import Any, Dict, Iterable, List, Mapping, MutableMapping
+from typing import Any, Dict, Iterable, List, Mapping, MutableMapping, Optional
 
 import label_anything as la
 
@@ -17,6 +17,18 @@ def default_avoid(opts: Mapping[str, Any]) -> Dict[str, Any]:
     if opts.get("priority") is None and opts.get("tiers") is None:
         return {}
     return copy.deepcopy(LOWER_ITEMS)
+
+
+def layered_avoid(*layers: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    """One ``avoid`` from several, later layers over earlier ones: the helper's own and
+    then the caller's. Each is the full object or the flat ``avoid.label`` map; the
+    builder of the engine merges them as it does for repeated ``set(avoid=...)``."""
+    problem = la.Problem()
+    for layer in layers:
+        if layer:
+            problem.set(avoid=layer)
+    avoid: Dict[str, Any] = problem.build().get("avoid", {})
+    return avoid
 
 
 def item_ids(opts: MutableMapping[str, Any], n: int) -> List[str]:

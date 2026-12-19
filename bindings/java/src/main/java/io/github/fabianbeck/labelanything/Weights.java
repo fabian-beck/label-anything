@@ -42,7 +42,7 @@ public final class Weights extends Spec {
     return with("bends", w);
   }
 
-  /** × shape penalty: wrap, alternative, truncate, shrink, relaxed overlap (default 0.5). */
+  /** × shape penalty: wrap, alternative, truncate, shrink (default 0.5). */
   public Weights shape(double w) {
     return with("shape", w);
   }

@@ -9,9 +9,28 @@ use crate::grid::{Backdrop, GridSpec, Sat};
 use crate::index::StaticIndex;
 use crate::labels::Variant;
 use crate::math::{maxf, minf};
+use crate::model::opts::SeedMode;
 use crate::model::{Item, Model, Prim};
 use serde_json::Value;
 use std::collections::BTreeSet;
+
+/// How far the rule of the own mark nearest holds against the unlabeled points for an item
+/// (spec §4.4, [`Obstacles::set_points_rule`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointsRule {
+    /// The points around the mark are a dense field ([`POINTS_FIELD`]): no rule.
+    Off,
+    /// No place beside the mark keeps clear of the points by the margin: the rule without
+    /// the margin, which a label on a leader meets where no place beside the mark does.
+    Nearer,
+    /// Some place keeps clear of the points by the margin: the rule in full.
+    Clear,
+}
+
+/// The most unlabeled points around an item's mark, within the margin of its fixed
+/// positions, for which the rule against them can hold when no fixed position keeps clear
+/// (spec §4.4): a denser field is one where no place beside the mark could meet it.
+pub const POINTS_FIELD: usize = 64;
 
 /// Interaction policy of one class with labels or leaders.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,8 +76,6 @@ pub struct Class {
     pub name: String,
     pub label: AvoidW,
     pub leader: AvoidW,
-    pub buffer: f64,
-    pub relaxable: bool,
     /// Coverage grid (absent when the class never costs anything on the grid).
     pub sat: Option<Sat>,
     /// Exact primitives exist (vector classes).
@@ -85,9 +102,6 @@ pub struct Dynamic {
     /// `avoid.label.lower_items` is given and not hard: a label covering the mark of a
     /// less important item conflicts with that item's label.
     pub lower_cover: bool,
-    pub buffer_items: f64,
-    pub buffer_leaders: f64,
-    pub buffer_labels: f64,
     pub own_mark: OwnMark,
 }
 
@@ -102,14 +116,17 @@ pub struct Obstacles {
     /// Which primitives are unlabeled points, which a label beside its mark must not stand
     /// nearer to than to its own mark (spec §4.4, own mark nearest); empty without any.
     pub point_flag: Vec<bool>,
-    /// Per item, whether the rule holds against the unlabeled points: one of the fixed
-    /// positions of its first variant keeps clear of them ([`Obstacles::set_points_rule`]).
-    pub points_rule: Vec<bool>,
+    /// Per item, how far the rule holds against the unlabeled points: as far as one of the
+    /// places beside the mark of its first variant can meet it ([`Obstacles::set_points_rule`]).
+    pub points_rule: Vec<PointsRule>,
     /// Per item, whether the rule holds against the marks of less important items that its
     /// labels may cover: one of the fixed positions of its first variant hides or keeps
     /// clear of them ([`Obstacles::set_lower_rule`]). Empty when labels may not cover such
     /// marks, or without `placement.own_nearest`.
     pub lower_rule: Vec<bool>,
+    /// The items with a line anchor, each with the bounding box of its line's stroke (spec
+    /// §6.5a, other lines).
+    pub line_items: Vec<(u32, Rect)>,
     /// Item marks.
     pub item_index: StaticIndex,
     /// Cells inside item marks, when labels may overlap no mark at all (`label_items`,
@@ -171,11 +188,20 @@ impl Obstacles {
             .map(|k| self.prims[k as usize].0)
     }
 
-    /// Whether the rule holds against the unlabeled points, per item (spec §4.4): when one
-    /// of the 8 fixed positions (spec §6.1) of the item's first variant keeps clear of them
-    /// by its margin. In a field of points so dense that none does, no place beside the mark
-    /// could, and the item's labels follow the rule for items' marks only.
-    pub fn set_points_rule(&mut self, model: &Model, variants: &[Vec<Variant>]) {
+    /// How far the rule holds against the unlabeled points, per item (spec §4.4): in full
+    /// when one of the 8 fixed positions (spec §6.1) of the item's first variant keeps clear
+    /// of them by its margin. Where none does and at most [`POINTS_FIELD`] points lie
+    /// around the mark, its slider positions (spec §6.2) count as well: in full when one of
+    /// them keeps clear, else without the margin, which a label on a leader meets where no
+    /// place beside the mark does. In a denser field, where a leader would end among the
+    /// same points, the item's labels follow the rule for items' marks only. `sliders`
+    /// gives the boxes of an item's slider positions ([`crate::generate::slider_boxes`]).
+    pub fn set_points_rule(
+        &mut self,
+        model: &Model,
+        variants: &[Vec<Variant>],
+        sliders: impl Fn(&Item, &Variant) -> Vec<Rect>,
+    ) {
         if self.point_flag.is_empty() {
             return;
         }
@@ -185,16 +211,46 @@ impl Obstacles {
             .zip(variants)
             .map(|(it, vs)| {
                 let Some(v) = vs.first() else {
-                    return false;
+                    return PointsRule::Off;
                 };
                 let (hw, hh) = (0.5 * v.w, 0.5 * v.h);
-                (0..8).any(|k| {
-                    let d = crate::candidates::dir_of(45.0 * k as f64);
-                    let c = crate::candidates::touch_center(&it.shape, it.len.offset, d, hw, hh);
+                let margin = it.len.margin;
+                let mut fixed = [(Rect::EMPTY, 0.0); 8];
+                for (k, f) in fixed.iter_mut().enumerate() {
+                    let d = crate::geom::dir_of(45.0 * k as f64);
+                    let c = crate::geom::shape::touch_center(&it.shape, it.len.offset, d, hw, hh);
                     let b = Rect::from_center(c, hw, hh);
                     let d_own = it.shape.dist_rect(&b);
-                    self.point_nearer(it, &b, d_own, it.len.margin).is_none()
-                })
+                    if self.point_nearer(it, &b, d_own, margin).is_none() {
+                        return PointsRule::Clear;
+                    }
+                    *f = (b, d_own);
+                }
+                // no fixed position is clear. In a field too dense for another place to be,
+                // that settles it: more points than `POINTS_FIELD` within the margin of one
+                let reach = fixed
+                    .iter()
+                    .fold(Rect::EMPTY, |r, (b, d)| r.union(&b.inflate(d + margin)));
+                let mut n = 0;
+                let dense = self.prim_index.find(&reach, |k| {
+                    n += usize::from(self.point_flag[k as usize]);
+                    n > POINTS_FIELD
+                });
+                if dense.is_some() {
+                    return PointsRule::Off;
+                }
+                // the item's slider positions: made only here
+                let clear = sliders(it, v).iter().any(|b| {
+                    self.point_nearer(it, b, it.shape.dist_rect(b), margin)
+                        .is_none()
+                });
+                if clear {
+                    PointsRule::Clear
+                } else {
+                    // beside the mark where a place is nearer to it than to every point, else
+                    // on a leader: never beside a neighbour's point as if it were its label
+                    PointsRule::Nearer
+                }
             })
             .collect();
         self.points_rule = rule;
@@ -253,8 +309,8 @@ impl Obstacles {
                 };
                 let (hw, hh) = (0.5 * v.w, 0.5 * v.h);
                 (0..8).any(|k| {
-                    let d = crate::candidates::dir_of(45.0 * k as f64);
-                    let c = crate::candidates::touch_center(&it.shape, it.len.offset, d, hw, hh);
+                    let d = crate::geom::dir_of(45.0 * k as f64);
+                    let c = crate::geom::shape::touch_center(&it.shape, it.len.offset, d, hw, hh);
                     let b = Rect::from_center(c, hw, hh);
                     let d_own = it.shape.dist_rect(&b);
                     !self.lower_nearer(model, it, &b, d_own, it.len.margin)
@@ -264,24 +320,30 @@ impl Obstacles {
         self.lower_rule = rule;
     }
 
+    /// Whether distant candidates get free-space seeds (`placement.free_space_seeds`,
+    /// spec §4.7): always, never, or (`auto`) with a region map only, where the seeds lie
+    /// in open space.
+    pub fn free_space_seeds(&self, model: &Model) -> bool {
+        match model.placement.free_space_seeds {
+            SeedMode::On => true,
+            SeedMode::Off => false,
+            SeedMode::Auto => self.regions.is_some(),
+        }
+    }
+
     /// The free space of the obstacles prepared from `model`. Only free-space seeds of
     /// distant candidates need it, so it is computed on first use.
     pub fn free_space(&self, model: &Model) -> &FreeSpace {
         self.free.get_or_init(|| free_space(model, self))
-    }
-
-    /// Whether some relaxable class is hard (otherwise the `soft_overlap` ladder step
-    /// cannot change anything: every relaxed-feasible candidate is feasible).
-    pub fn any_relaxable_hard(&self) -> bool {
-        self.classes
-            .iter()
-            .any(|c| c.relaxable && (c.label.is_hard() || c.leader.is_hard()))
     }
 }
 
 /// Most grid cells (spec §4.1): enough for any practical canvas, and SAT sums of `u8`
 /// coverage stay exact (below 2³² / 255 ≈ 16.8 M cells).
 pub const MAX_GRID_CELLS: f64 = 16_000_000.0;
+
+/// [`Obstacles::covered_len`] tests this many samples at once for cells without coverage.
+const COVER_RUN: usize = 8;
 
 /// Number of cells of the grid covering the model extent with cell size `c`.
 pub fn grid_cells(model: &Model, c: f64) -> f64 {
@@ -404,21 +466,12 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
             .or_else(|| AvoidW::parse(map.get("*")))
             .unwrap_or(AvoidW::Soft(1.0))
     };
-    let buf = |k: &str| {
-        model
-            .avoid_buffer
-            .get(k)
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0)
-    };
     let mut classes: Vec<Class> = names
         .iter()
         .map(|n| Class {
             name: n.clone(),
             label: pol(&model.avoid_label, n),
             leader: pol(&model.avoid_leader, n),
-            buffer: buf(n),
-            relaxable: model.relaxable.iter().any(|r| r == n),
             sat: None,
             has_prims: false,
             has_raster: false,
@@ -440,7 +493,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
             continue;
         };
         let c = &classes[ci];
-        if c.label == AvoidW::Ignore && c.leader == AvoidW::Ignore && c.buffer == 0.0 {
+        if c.label == AvoidW::Ignore && c.leader == AvoidW::Ignore {
             continue;
         }
         prims.push((ci, prim.clone()));
@@ -451,7 +504,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     {
         if let Some(m) = m {
             classes[ci].has_prims = true;
-            classes[ci].sat = Some(Sat::from_coverage(grid.cols, grid.rows, &m.into_coverage()));
+            classes[ci].sat = Some(m.into_sat());
         }
     }
     // merge raster coverage (max with vector coverage)
@@ -497,9 +550,6 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
             AvoidW::parse(model.avoid_label.get("lower_items")),
             None | Some(AvoidW::Hard)
         ),
-        buffer_items: buf("items"),
-        buffer_leaders: buf("leaders"),
-        buffer_labels: buf("labels"),
         own_mark,
     };
     // indexes
@@ -534,12 +584,9 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         };
         let mut m = MaskRaster::new(local);
         m.shape(&it.shape);
-        (
-            local,
-            Sat::from_coverage(local.cols, local.rows, &m.into_coverage()),
-        )
+        (local, m.into_sat())
     });
-    let items_sat = Sat::from_coverage(grid.cols, grid.rows, &all_items.into_coverage());
+    let items_sat = all_items.into_sat();
     let item_occ = if dynamic.label_items.is_hard()
         && dynamic.label_lower.is_hard()
         && dynamic.own_mark == OwnMark::Hard
@@ -563,6 +610,14 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         point_flag,
         points_rule: Vec::new(),
         lower_rule: Vec::new(),
+        line_items: model
+            .items
+            .iter()
+            .filter_map(|it| {
+                let l = it.line.as_ref()?;
+                Some((it.index as u32, l.bbox().inflate(0.5 * l.width)))
+            })
+            .collect(),
         item_index,
         item_occ,
         items_sat,
@@ -848,24 +903,125 @@ impl Obstacles {
     /// Mean class coverage (0..1) sampled along segment `ab` once per cell length, times
     /// the length.
     pub fn covered_len(&self, sat: &Sat, a: P, b: P) -> f64 {
+        covered_len(&self.grid, sat, a, b)
+    }
+}
+
+/// [`Obstacles::covered_len`] for the table `sat` of a class on `grid`.
+fn covered_len(grid: &GridSpec, sat: &Sat, a: P, b: P) -> f64 {
+    let len = a.dist(b);
+    if len <= 0.0 || !sat.nonempty {
+        return 0.0;
+    }
+    let step = grid.cell;
+    let n = ((len / step).ceil() as usize).max(1);
+    // only the samples that can fall on the grid (the others never count; the margin
+    // of one cell absorbs rounding)
+    let area = grid.extent().inflate(step);
+    let (k0, k1) = crate::geom::sample_range_in_rect(a, b, n, &area);
+    let (cols, rows) = (grid.cols as f64, grid.rows as f64);
+    let cell_at = |k: usize| grid.to_cell(a.lerp(b, (k as f64 + 0.5) / n as f64));
+    let mut acc = 0.0;
+    let mut k = k0;
+    while k < k1 {
+        // A run of samples: each coordinate goes one way along the segment, so the run
+        // stays in the cells between its first and its last sample. Where the class
+        // covers none of them (or they are off the grid), the run adds nothing.
+        let end = (k + COVER_RUN).min(k1);
+        if end - k > 2 {
+            let ((ua, va), (ub, vb)) = (cell_at(k), cell_at(end - 1));
+            let (u0, u1, v0, v1) = (minf(ua, ub), maxf(ua, ub), minf(va, vb), maxf(va, vb));
+            if u0.is_finite() && u1.is_finite() && v0.is_finite() && v1.is_finite() {
+                let off = u1 < 0.0 || v1 < 0.0 || u0 >= cols || v0 >= rows;
+                if off
+                    || sat.block(
+                        maxf(u0, 0.0) as usize,
+                        (u1 as usize).min(grid.cols - 1) + 1,
+                        maxf(v0, 0.0) as usize,
+                        (v1 as usize).min(grid.rows - 1) + 1,
+                    ) == 0
+                {
+                    k = end;
+                    continue;
+                }
+            }
+        }
+        while k < end {
+            let (u, v) = cell_at(k);
+            if u >= 0.0 && v >= 0.0 && u < cols && v < rows {
+                acc += sat.cell(u as usize, v as usize) as f64 / 255.0;
+            }
+            k += 1;
+        }
+    }
+    acc * len / n as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use la_expr::det_math::Pcg32;
+
+    /// Every sample of the segment, one by one.
+    fn covered_len_ref(grid: &GridSpec, sat: &Sat, a: P, b: P) -> f64 {
         let len = a.dist(b);
-        if len <= 0.0 || !sat.nonempty {
+        if len <= 0.0 {
             return 0.0;
         }
-        let step = self.grid.cell;
-        let n = ((len / step).ceil() as usize).max(1);
-        // only the samples that can fall on the grid (the others never count; the margin
-        // of one cell absorbs rounding)
-        let area = self.grid.extent().inflate(step);
-        let (k0, k1) = crate::geom::sample_range_in_rect(a, b, n, &area);
+        let n = ((len / grid.cell).ceil() as usize).max(1);
         let mut acc = 0.0;
-        for k in k0..k1 {
-            let p = a.lerp(b, (k as f64 + 0.5) / n as f64);
-            let (u, v) = self.grid.to_cell(p);
-            if u >= 0.0 && v >= 0.0 && u < self.grid.cols as f64 && v < self.grid.rows as f64 {
+        for k in 0..n {
+            let (u, v) = grid.to_cell(a.lerp(b, (k as f64 + 0.5) / n as f64));
+            if u >= 0.0 && v >= 0.0 && u < grid.cols as f64 && v < grid.rows as f64 {
                 acc += sat.cell(u as usize, v as usize) as f64 / 255.0;
             }
         }
         acc * len / n as f64
+    }
+
+    /// Skipping the runs of samples in cells without coverage leaves the sum as it is, bit
+    /// for bit: on sparse and dense coverage, for segments along the axes and across, on
+    /// the grid, through its edges and off it.
+    #[test]
+    fn covered_len_sums_every_sample() {
+        let grid = GridSpec {
+            ox: -3.0,
+            oy: 2.0,
+            cell: 2.5,
+            cols: 60,
+            rows: 40,
+        };
+        let mut rng = Pcg32::new(5);
+        for filled in [12, 300, 2400] {
+            let mut cov = vec![0u8; 60 * 40];
+            for _ in 0..filled {
+                cov[rng.next_below(2400) as usize] = 1 + rng.next_below(255) as u8;
+            }
+            let sat = Sat::from_coverage(60, 40, &cov);
+            let mut hits = 0;
+            for t in 0..3000 {
+                let mut p = || P::new(rng.next_f64() * 230.0 - 40.0, rng.next_f64() * 170.0 - 30.0);
+                let (a, mut b) = (p(), p());
+                match t % 4 {
+                    0 => b.x = a.x,
+                    1 => b.y = a.y,
+                    _ => {}
+                }
+                let (got, want) = (
+                    covered_len(&grid, &sat, a, b),
+                    covered_len_ref(&grid, &sat, a, b),
+                );
+                assert_eq!(
+                    got.to_bits(),
+                    want.to_bits(),
+                    "{a:?} {b:?}: {got} vs {want}"
+                );
+                hits += usize::from(want > 0.0);
+            }
+            assert!(
+                hits > 100 && (filled > 12 || hits < 2900),
+                "{filled}: {hits}"
+            );
+        }
     }
 }

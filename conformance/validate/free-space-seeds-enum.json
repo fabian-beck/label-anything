@@ -1,0 +1,20 @@
+{
+  "kind": "validate",
+  "name": "free-space-seeds-enum",
+  "problem": {
+    "items": [],
+    "placement": {
+      "free_space_seeds": "always"
+    }
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/placement/free_space_seeds",
+        "code": "enum"
+      }
+    ],
+    "warnings": []
+  }
+}

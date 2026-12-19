@@ -1,6 +1,6 @@
 """Label the outliers of a scatter plot with Label Anything (matplotlib).
 
-    pip install "label-anything[matplotlib]"
+    pip install "label-anything-extras[matplotlib]"
     python examples/python/scatter.py [--out DIR]
 
 Plots classes of a (synthetic) code base by size and coupling, labels the most
@@ -25,7 +25,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 import label_anything as la  # noqa: E402
-from label_anything.matplotlib import label_points  # noqa: E402
+from label_anything_extras.matplotlib import label_points  # noqa: E402
 
 PACKAGES = ["billing", "core", "io", "net", "ui", "auth", "report", "sync"]
 WORDS = ["Invoice", "Session", "Cache", "Parser", "Account", "Stream", "Token", "Layout", "Queue", "Index", "Policy", "Socket"]

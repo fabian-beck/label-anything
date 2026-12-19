@@ -27,14 +27,6 @@
     },
     {
       "metric": "ambiguity_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
-    },
-    {
-      "metric": "ambiguity_rate",
       "scenario": "12-priority",
       "config": "europe-attr-prefix",
       "solver": "rust*",
@@ -84,10 +76,10 @@
     {
       "metric": "label_lines_em",
       "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
+      "config": "world-hubs-100-svg",
       "solver": "rust*",
       "adr": "placement/unlabeled-points",
-      "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
+      "reason": "labels leave places nearer an unlabeled point than their mark, where the rule holds without the margin"
     },
     {
       "metric": "label_points_hidden",
@@ -98,25 +90,9 @@
       "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
     },
     {
-      "metric": "label_points_hidden",
-      "scenario": "13-outlier-paper",
-      "config": "fig1-cbo-rfc",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
-    },
-    {
       "metric": "labels_covering_points_rate",
       "scenario": "05-airports",
       "config": "europe-names-400-svg",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
-    },
-    {
-      "metric": "labels_covering_points_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
       "solver": "rust*",
       "adr": "placement/unlabeled-points",
       "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
@@ -164,31 +140,7 @@
     {
       "metric": "leader_mark_touches",
       "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
-    },
-    {
-      "metric": "leader_mark_touches",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
-    },
-    {
-      "metric": "leader_mark_touches",
-      "scenario": "05-airports",
       "config": "world-iata-300-none",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
-    },
-    {
-      "metric": "leader_near_crossings",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
       "solver": "rust*",
       "adr": "placement/unlabeled-points",
       "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
@@ -244,31 +196,7 @@
     {
       "metric": "leadered_unclear_rate",
       "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
-    },
-    {
-      "metric": "leadered_unclear_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
-    },
-    {
-      "metric": "leadered_unclear_rate",
-      "scenario": "05-airports",
       "config": "world-iata-300-none",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
-    },
-    {
-      "metric": "leadered_unclear_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
       "solver": "rust*",
       "adr": "placement/unlabeled-points",
       "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
@@ -306,30 +234,6 @@
       "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
     },
     {
-      "metric": "leadered_unclear_rate",
-      "scenario": "13-outlier-paper",
-      "config": "fig1-cbo-rfc",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
-    },
-    {
-      "metric": "leadered_unclear_rate",
-      "scenario": "13-outlier-paper",
-      "config": "fig4-cbo-wmc-more",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
-    },
-    {
-      "metric": "leadered_unclear_rate",
-      "scenario": "13-outlier-paper",
-      "config": "fig8-income-disorders",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "more labels on leaders: places beside a mark near unlabeled points are infeasible"
-    },
-    {
       "metric": "placed_rate",
       "scenario": "01-software-metrics",
       "config": "cbo-rfc-30-vector",
@@ -354,22 +258,6 @@
       "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
     },
     {
-      "metric": "placed_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
-    },
-    {
-      "metric": "placed_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
-    },
-    {
       "metric": "placed_weighted",
       "scenario": "01-software-metrics",
       "config": "cbo-rfc-30-vector",
@@ -386,22 +274,6 @@
       "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
     },
     {
-      "metric": "placed_weighted",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
-    },
-    {
-      "metric": "placed_weighted",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
-    },
-    {
       "metric": "points_covered_rate",
       "scenario": "01-software-metrics",
       "config": "cbo-rfc-100-svg",
@@ -413,14 +285,6 @@
       "metric": "points_covered_rate",
       "scenario": "05-airports",
       "config": "europe-names-400-svg",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
-    },
-    {
-      "metric": "points_covered_rate",
-      "scenario": "13-outlier-paper",
-      "config": "fig1-cbo-rfc",
       "solver": "rust*",
       "adr": "placement/unlabeled-points",
       "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
@@ -459,48 +323,8 @@
     },
     {
       "metric": "points_inside_labels",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
-    },
-    {
-      "metric": "points_inside_labels",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
-    },
-    {
-      "metric": "points_inside_labels",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
-    },
-    {
-      "metric": "points_inside_labels",
       "scenario": "12-priority",
       "config": "europe-attr-prefix",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
-    },
-    {
-      "metric": "points_inside_labels",
-      "scenario": "13-outlier-paper",
-      "config": "fig1-cbo-rfc",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
-    },
-    {
-      "metric": "points_inside_labels",
-      "scenario": "13-outlier-paper",
-      "config": "fig8-income-disorders",
       "solver": "rust*",
       "adr": "placement/unlabeled-points",
       "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
@@ -523,14 +347,6 @@
     },
     {
       "metric": "position_rank_mean",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "labels leave preferred places that stand nearer an unlabeled point than their mark"
-    },
-    {
-      "metric": "position_rank_mean",
       "scenario": "07-node-link",
       "config": "cora-circles",
       "solver": "rust*",
@@ -541,30 +357,6 @@
       "metric": "position_rank_mean",
       "scenario": "07-node-link",
       "config": "flare-imports",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "labels leave preferred places that stand nearer an unlabeled point than their mark"
-    },
-    {
-      "metric": "position_rank_mean",
-      "scenario": "13-outlier-paper",
-      "config": "fig1-cbo-rfc",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "labels leave preferred places that stand nearer an unlabeled point than their mark"
-    },
-    {
-      "metric": "position_rank_mean",
-      "scenario": "13-outlier-paper",
-      "config": "fig4-cbo-wmc-more",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "labels leave preferred places that stand nearer an unlabeled point than their mark"
-    },
-    {
-      "metric": "position_rank_mean",
-      "scenario": "13-outlier-paper",
-      "config": "fig8-income-disorders",
       "solver": "rust*",
       "adr": "placement/unlabeled-points",
       "reason": "labels leave preferred places that stand nearer an unlabeled point than their mark"
@@ -626,22 +418,6 @@
       "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
     },
     {
-      "metric": "soft_coverage_mean",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
-    },
-    {
-      "metric": "soft_coverage_mean",
-      "scenario": "13-outlier-paper",
-      "config": "fig1-cbo-rfc",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "a label may hide an unlabeled point entirely but not stand nearer to it than to its mark"
-    },
-    {
       "metric": "usable_rate",
       "scenario": "01-software-metrics",
       "config": "cbo-rfc-30-vector",
@@ -666,22 +442,6 @@
       "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
     },
     {
-      "metric": "usable_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
-    },
-    {
-      "metric": "usable_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
-    },
-    {
       "metric": "usable_weighted",
       "scenario": "01-software-metrics",
       "config": "cbo-rfc-30-vector",
@@ -693,22 +453,6 @@
       "metric": "usable_weighted",
       "scenario": "02-volcano",
       "config": "nfcore-top20-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
-    },
-    {
-      "metric": "usable_weighted",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/unlabeled-points",
-      "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
-    },
-    {
-      "metric": "usable_weighted",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
       "solver": "rust*",
       "adr": "placement/unlabeled-points",
       "reason": "an item whose only places stand nearer an unlabeled point than its mark is left out"
@@ -805,22 +549,6 @@
       "metric": "ambiguity_rate",
       "scenario": "12-priority",
       "config": "metrics-outlier-weighted",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
-    },
-    {
-      "metric": "clarity_misattributed_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
-    },
-    {
-      "metric": "clarity_misattributed_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
       "solver": "rust*",
       "adr": "placement/aggressiveness",
       "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
@@ -925,22 +653,6 @@
       "metric": "clarity_unclear_rate",
       "scenario": "05-airports",
       "config": "europe-names-400-svg",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
-    },
-    {
-      "metric": "clarity_unclear_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
-    },
-    {
-      "metric": "clarity_unclear_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
       "solver": "rust*",
       "adr": "placement/aggressiveness",
       "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
@@ -1061,22 +773,6 @@
       "metric": "clarity_weak_rate",
       "scenario": "03-gapminder",
       "config": "y2005-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
-    },
-    {
-      "metric": "clarity_weak_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
-    },
-    {
-      "metric": "clarity_weak_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
       "solver": "rust*",
       "adr": "placement/aggressiveness",
       "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
@@ -1307,30 +1003,6 @@
     },
     {
       "metric": "label_points_hidden",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "labels keep their type size: larger labels cover more"
-    },
-    {
-      "metric": "label_points_hidden",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "labels keep their type size: larger labels cover more"
-    },
-    {
-      "metric": "label_points_hidden",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "labels keep their type size: larger labels cover more"
-    },
-    {
-      "metric": "label_points_hidden",
       "scenario": "12-priority",
       "config": "europe-attr-strict",
       "solver": "rust*",
@@ -1373,22 +1045,6 @@
       "metric": "labels_covering_points_rate",
       "scenario": "05-airports",
       "config": "europe-hubs-svg",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "labels keep their type size: larger labels cover more"
-    },
-    {
-      "metric": "labels_covering_points_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "labels keep their type size: larger labels cover more"
-    },
-    {
-      "metric": "labels_covering_points_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
       "solver": "rust*",
       "adr": "placement/aggressiveness",
       "reason": "labels keep their type size: larger labels cover more"
@@ -1491,22 +1147,6 @@
     },
     {
       "metric": "leader_near_crossings",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "other positions once smaller type, relaxed overlaps and long leaders are left to aggressiveness high"
-    },
-    {
-      "metric": "leader_near_crossings",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "other positions once smaller type, relaxed overlaps and long leaders are left to aggressiveness high"
-    },
-    {
-      "metric": "leader_near_crossings",
       "scenario": "10-stress",
       "config": "n05000",
       "solver": "rust*",
@@ -1588,31 +1228,7 @@
     {
       "metric": "leadered_unclear_rate",
       "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
-    },
-    {
-      "metric": "leadered_unclear_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
-    },
-    {
-      "metric": "leadered_unclear_rate",
-      "scenario": "05-airports",
       "config": "world-iata-300-none",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
-    },
-    {
-      "metric": "leadered_unclear_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
       "solver": "rust*",
       "adr": "placement/aggressiveness",
       "reason": "fewer labels on leaders, which are rarely unclear: a larger share of the labels stands among other points"
@@ -2277,30 +1893,6 @@
       "metric": "points_inside_labels",
       "scenario": "02-volcano",
       "config": "top50-svg",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "labels keep their type size: larger labels cover more"
-    },
-    {
-      "metric": "points_inside_labels",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "labels keep their type size: larger labels cover more"
-    },
-    {
-      "metric": "points_inside_labels",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "placement/aggressiveness",
-      "reason": "labels keep their type size: larger labels cover more"
-    },
-    {
-      "metric": "points_inside_labels",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
       "solver": "rust*",
       "adr": "placement/aggressiveness",
       "reason": "labels keep their type size: larger labels cover more"
@@ -3348,31 +2940,7 @@
     {
       "metric": "clarity_unclear_background",
       "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "labels that leave places beside less important marks stand by unlabeled points where the rule for those does not hold"
-    },
-    {
-      "metric": "clarity_unclear_background",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "labels that leave places beside less important marks stand by unlabeled points where the rule for those does not hold"
-    },
-    {
-      "metric": "clarity_unclear_background",
-      "scenario": "05-airports",
       "config": "world-iata-300-none",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "labels that leave places beside less important marks stand by unlabeled points where the rule for those does not hold"
-    },
-    {
-      "metric": "clarity_unclear_background",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
       "solver": "rust*",
       "adr": "priority/lower-items",
       "reason": "labels that leave places beside less important marks stand by unlabeled points where the rule for those does not hold"
@@ -3541,14 +3109,6 @@
       "metric": "leader_mark_touches",
       "scenario": "05-airports",
       "config": "world-hubs-100-svg",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "more labels on leaders: places beside a mark that stand beside or partly on a less important mark are infeasible"
-    },
-    {
-      "metric": "leader_mark_touches",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
       "solver": "rust*",
       "adr": "priority/lower-items",
       "reason": "more labels on leaders: places beside a mark that stand beside or partly on a less important mark are infeasible"
@@ -3747,14 +3307,6 @@
     },
     {
       "metric": "placed_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "an item whose places beside its mark all stand beside or partly on a less important mark takes a leader or is left out"
-    },
-    {
-      "metric": "placed_rate",
       "scenario": "06-city-pois",
       "config": "monaco-ink",
       "solver": "rust*",
@@ -3811,14 +3363,6 @@
     },
     {
       "metric": "placed_weighted",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "an item whose places beside its mark all stand beside or partly on a less important mark takes a leader or is left out"
-    },
-    {
-      "metric": "placed_weighted",
       "scenario": "06-city-pois",
       "config": "monaco-ink",
       "solver": "rust*",
@@ -3864,22 +3408,6 @@
       "solver": "rust*",
       "adr": "priority/lower-items",
       "reason": "an item whose places beside its mark all stand beside or partly on a less important mark takes a leader or is left out"
-    },
-    {
-      "metric": "points_covered_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "a label hides a less important mark entirely rather than stand beside it or partly on it"
-    },
-    {
-      "metric": "points_covered_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "a label hides a less important mark entirely rather than stand beside it or partly on it"
     },
     {
       "metric": "points_covered_rate",
@@ -3984,22 +3512,6 @@
       "solver": "rust*",
       "adr": "priority/lower-items",
       "reason": "a label hides a less important mark entirely rather than stand beside it or partly on it"
-    },
-    {
-      "metric": "position_rank_mean",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-lower-vector",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "labels leave preferred places that stand beside or partly on a less important mark"
-    },
-    {
-      "metric": "position_rank_mean",
-      "scenario": "05-airports",
-      "config": "world-iata-1000-vector",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "labels leave preferred places that stand beside or partly on a less important mark"
     },
     {
       "metric": "position_rank_mean",
@@ -4187,14 +3699,6 @@
     },
     {
       "metric": "usable_rate",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "an item whose places beside its mark all stand beside or partly on a less important mark takes a leader or is left out"
-    },
-    {
-      "metric": "usable_rate",
       "scenario": "06-city-pois",
       "config": "monaco-ink",
       "solver": "rust*",
@@ -4251,14 +3755,6 @@
     },
     {
       "metric": "usable_weighted",
-      "scenario": "05-airports",
-      "config": "world-iata-3000-svg",
-      "solver": "rust*",
-      "adr": "priority/lower-items",
-      "reason": "an item whose places beside its mark all stand beside or partly on a less important mark takes a leader or is left out"
-    },
-    {
-      "metric": "usable_weighted",
       "scenario": "06-city-pois",
       "config": "monaco-ink",
       "solver": "rust*",
@@ -4304,6 +3800,46 @@
       "solver": "rust*",
       "adr": "priority/lower-items",
       "reason": "an item whose places beside its mark all stand beside or partly on a less important mark takes a leader or is left out"
+    },
+    {
+      "metric": "ambiguity_rate",
+      "scenario": "05-airports",
+      "config": "world-hubs-100-svg",
+      "solver": "rust*",
+      "adr": "placement/unlabeled-points",
+      "reason": "a leader that replaces a label beside a neighbouring point may start beside a touching mark"
+    },
+    {
+      "metric": "points_covered_rate",
+      "scenario": "05-airports",
+      "config": "world-hubs-100-svg",
+      "solver": "rust*",
+      "adr": "placement/unlabeled-points",
+      "reason": "more labels on leaders where no place beside a mark is nearer to it than to every unlabeled point"
+    },
+    {
+      "metric": "labels_covering_points_rate",
+      "scenario": "05-airports",
+      "config": "world-hubs-100-svg",
+      "solver": "rust*",
+      "adr": "placement/unlabeled-points",
+      "reason": "more labels on leaders where no place beside a mark is nearer to it than to every unlabeled point"
+    },
+    {
+      "metric": "soft_coverage_mean",
+      "scenario": "05-airports",
+      "config": "world-hubs-100-svg",
+      "solver": "rust*",
+      "adr": "placement/unlabeled-points",
+      "reason": "more labels on leaders where no place beside a mark is nearer to it than to every unlabeled point"
+    },
+    {
+      "metric": "label_points_hidden",
+      "scenario": "05-airports",
+      "config": "world-hubs-100-svg",
+      "solver": "rust*",
+      "adr": "placement/unlabeled-points",
+      "reason": "more labels on leaders where no place beside a mark is nearer to it than to every unlabeled point"
     }
   ]
 }

@@ -100,11 +100,11 @@ public final class Placement extends Spec {
      * (within 2.5 em), with more room around it (margin 0.3 em); no fans.
      */
     LOW,
-    /** Labels keep their type size and the hard classes; distant labels within 4 em (default). */
+    /** Labels keep their type size; distant labels within 4 em (default). */
     MEDIUM,
     /**
      * Every means that keeps a label clear: distant labels up to 8 em away, leaders from the
-     * ladder, fans, smaller type, relaxed overlaps.
+     * ladder, fans, smaller type.
      */
     HIGH;
 
@@ -233,9 +233,20 @@ public final class Placement extends Spec {
     return with("distant_directions", n);
   }
 
-  /** Add distant candidates at free-space maxima (default true). */
+  /**
+   * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels
+   * may not cover, always ({@code true}) or never. Default: {@link #freeSpaceSeedsAuto()}.
+   */
   public Placement freeSpaceSeeds(boolean enabled) {
     return with("free_space_seeds", enabled);
+  }
+
+  /**
+   * Free-space seeds only on a region map, where they lie in open space
+   * ({@code free_space_seeds: "auto"}, the default).
+   */
+  public Placement freeSpaceSeedsAuto() {
+    return with("free_space_seeds", "auto");
   }
 
   /** Internal label policy. */
@@ -272,6 +283,24 @@ public final class Placement extends Spec {
    */
   public Placement areaRotation(double degrees) {
     return with("area_rotation", degrees);
+  }
+
+  /**
+   * The label of a line anchor is turned along the line where the line is at most this many
+   * degrees from the horizontal, and upright elsewhere (0–90, default 90; 0: always upright).
+   * See {@link LabelPlacement#rotation()}.
+   */
+  public Placement lineRotation(double degrees) {
+    return with("line_rotation", degrees);
+  }
+
+  /**
+   * What becomes of a line anchor whose label has no place along the line: {@code true} (the
+   * default) labels it beside a point halfway along the line or on a leader, {@code false}
+   * leaves it without a label ({@code placement.line_fallback}: {@code point} / {@code none}).
+   */
+  public Placement lineFallback(boolean point) {
+    return with("line_fallback", point ? "point" : "none");
   }
 
   /** Drop candidates costing more than factor × the item's best + 1 (default 4). */

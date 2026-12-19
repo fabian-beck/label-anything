@@ -33,7 +33,7 @@ import { Cand, Kind, SIDE_FAN } from "../candidates.js";
 import { EPS, P, Rect } from "../geom/index.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { FanMode, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
-import { WORK_MIN, WORK_PER_ITEM, hungarian, stack } from "./repair.js";
+import { WORK_MIN, WORK_PER_ITEM, hungarian, stack } from "./column.js";
 import { Reason, type Solve } from "./index.js";
 import { inverted } from "./verify.js";
 
@@ -90,7 +90,7 @@ export function fanPass(s: Solve): void {
       !leaders ||
         s.variants[i]!.length === 0 ||
         it.keepWith !== null ||
-        it.area !== null ||
+        it.extended() ||
         model.groupRep(i) !== null,
     );
   }
@@ -408,7 +408,8 @@ function layout(
     const tooLong = l.len > items[j]!.len.leaderMax + 1e-9;
     if (l.len > 0) c.leaders.push(l);
     c.setLshape(v.shape);
-    s.evaluator.eval(c, v, null);
+    // (a column with an infeasible label is not laid out: the failure below)
+    s.evaluator.evalUsable(c, v);
     // fan leaders keep to leaders.max_length like distant ones
     if (tooLong) c.feasible = false;
     fresh.push([j, c]);
@@ -433,13 +434,13 @@ function layout(
     else {
       const id = s.cands.length;
       s.cands.push(c.clone());
-      s.state.place(j, id, s.cands, false);
+      s.state.place(j, id, s.cands);
       placedNow.push(j);
     }
   }
   for (const j of placedNow) s.state.unplace(j, s.cands);
   s.cands.length = base;
-  for (const [j, c] of saved) s.state.place(j, c, s.cands, !s.cands[c]!.feasible);
+  for (const [j, c] of saved) s.state.place(j, c, s.cands);
   return failed.length === 0 ? { cands: fresh, fails: null } : { cands: fresh, fails: failed };
 }
 
@@ -485,7 +486,7 @@ export function applyUnlessInverting(s: Solve, plan: Plan): boolean {
   }
   s.cands.length = base;
   for (const [j, c, r] of old) {
-    if (c >= 0) s.state.place(j, c, s.cands, !s.cands[c]!.feasible);
+    if (c >= 0) s.state.place(j, c, s.cands);
     s.reasons[j] = r;
   }
   return false;
@@ -497,7 +498,7 @@ function apply(s: Solve, plan: Plan): void {
     const id = s.cands.length;
     s.cands.push(c);
     s.byItem[j]!.push(id);
-    s.state.place(j, id, s.cands, false);
+    s.state.place(j, id, s.cands);
     s.reasons[j] = null;
   }
 }

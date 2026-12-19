@@ -42,12 +42,14 @@ def data_url(png: bytes, mime: str = "image/png") -> str:
 class Writer:
     """Collects the configs of one scenario and writes files + manifest."""
 
-    def __init__(self, scenario: str, title: str, sources: Iterable[str], notes: str = ""):
+    def __init__(self, scenario: str, title: str, sources: Iterable[str], notes: str = "", root: Path | None = None):
+        """``root``: where the scenario's directory goes (default: ``bench/out/problems``, the regression suite)."""
         self.scenario = scenario
         self.title = title
         self.sources = list(sources)
         self.notes = notes
-        self.dir = paths.scenario_out(scenario)
+        self.dir = paths.scenario_out(scenario) if root is None else Path(root) / scenario
+        self.dir.mkdir(parents=True, exist_ok=True)
         self.configs: list[dict] = []
         self.extra: dict = {}
 

@@ -10,13 +10,13 @@ problem, solves it, and draws or applies the result:
 
 | Import | For | What it does |
 |---|---|---|
-| `@label-anything/extras/d3` | d3 | `labelSelection(selection, text, options)` labels the selected SVG elements; the rest of the `<svg>` is the obstacle background |
+| `@label-anything/extras/d3` | d3 | `labelSelection(selection, text, options)` labels the selected SVG elements, lines along their direction with `along`; the rest of the `<svg>` is the obstacle background |
 | `@label-anything/extras/plot` | Observable Plot | `labelAnything(data, options)`: a text mark whose labels avoid each other and the marks drawn before it |
 | `@label-anything/extras/vega` | Vega | `registerVegaTransform(vega)` adds a `labelAnything` transform (a drop-in for Vega's `label`) |
-| `@label-anything/extras/leaflet` | Leaflet | `labelLayer(L, data, options)`: a layer re-solved after every move, warm-started from the previous result, its labels cut at the map's edge |
-| `@label-anything/extras/maplibre` | MapLibre GL / Mapbox GL | `labelMapLibre(map, data, options)`: an SVG overlay that follows the map and avoids rendered features of chosen layers |
-| `@label-anything/extras/cytoscape` | Cytoscape.js | `labelCytoscape(cy, options)` positions Cytoscape's own node labels |
-| `@label-anything/extras/sigma` | sigma.js v2/v3 | `labelSigma(renderer, options)` replaces sigma's label renderer |
+| `@label-anything/extras/leaflet` | Leaflet | `labelLayer(L, data, options)`: a layer for points and lines (streets, rivers), re-solved after every move, warm-started from the previous result, its labels cut at the map's edge |
+| `@label-anything/extras/maplibre` | MapLibre GL / Mapbox GL | `labelMapLibre(map, data, options)`: an SVG overlay for points and lines that follows the map and avoids rendered features of chosen layers |
+| `@label-anything/extras/cytoscape` | Cytoscape.js | `labelCytoscape(cy, options)` positions Cytoscape's own node labels, and its edge labels along the edges |
+| `@label-anything/extras/sigma` | sigma.js v2/v3 | `labelSigma(renderer, options)` replaces sigma's label renderer, and its edge label renderer with `edgeLabels` |
 | `@label-anything/extras/worker` | any | `createWorkerEngine(worker)` / `serveEngine(engine)`: solve in a Web Worker |
 
 None of the libraries is a dependency: the helpers use only the methods listed in their
@@ -65,6 +65,39 @@ labelLayer(L, cities, { latLng: (d) => [d.lat, d.lon], text: "name", id: (d) => 
   "transform": [{ "type": "labelAnything", "size": {"signal": "[width, height]"},
                   "avoidMarks": ["trend"], "priority": "datum.datum.population" }] }
 ```
+
+## Lines: edges, streets, rivers
+
+A line is labeled along it (a `line` anchor of the problem): the label is turned to the
+line's direction and stands above or below the line, or on a line at least as wide as the
+label's font size. The helpers that know lines make them such anchors:
+
+| Helper | Lines | Options |
+|---|---|---|
+| `labelSelection` (d3) | selected elements that draw one open stroked line (`<line>`, `<polyline>`, an unfilled `<path>` of one subpath) | `along: true` or `(d, i) => boolean` (default `false`: every element is a mark with its label beside it) |
+| `labelLayer` (Leaflet), `labelMapLibre` | data with a `line` | `line: (d) => [[lat, lng], …]` (MapLibre: `[[lng, lat], …]`, the coordinates of a `LineString`), `strokeWidth` in px (a number or `(d) => number`, default 1); `latLng` / `lngLat` is then needed only for data that are points |
+| `labelCytoscape` | every visible edge with a label | `edgeLabels` (default `true`), `edgeText: (edge) => string` (default: the edge's `label` style); the helper sets the edge's `text-margin-x/y` and `text-rotation` |
+| `labelSigma` | the edges with a label | `edgeLabels` (default: sigma's `renderEdgeLabels` setting), `edgeText: (key, attrs) => string`; their ids in the result are `edge:<key>` |
+
+```js
+// d3: the links of a graph
+labelSelection(links, (d) => d.relation, { along: true, preset: "graph" });
+
+// Leaflet: street names; a street 16 px wide carries its name, a lane has it beside it
+labelLayer(L, streets, { line: (d) => d.latLngs, text: "name", id: (d) => d.id, strokeWidth: (d) => d.width }).addTo(map);
+```
+
+Pass a line whole, however far it runs beyond the view: on a map it is named on the
+longest piece in view. On the maps a name lies along its line or is left out: the
+helpers set `line_fallback: "none"` on their line items, since a street's name beside a
+point of the street reads as a stray label. The graph helpers keep the fallback, a label
+beside the middle of an edge that bends too much. A labeled line is not an obstacle of other labels; list it under
+`obstacles` (`avoidEdges`, `avoidLayers`) where they should keep off it. `renderLabels`
+turns such a label about the center of its box (`placement.rotation`), and warm starts,
+pins and transitions treat it like any label: it follows the middle of its line.
+`placement: { line_rotation: 0 }` keeps every label upright. For an overlay of your own,
+an `OverlayItem` takes `line` (its points) and `width`, with `lineMiddle(points)` as its
+`x`, `y`.
 
 ## Options shared by all helpers
 

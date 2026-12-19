@@ -12,7 +12,7 @@ JavaScript objects.
 | [`canvas`](#canvas) | size, padding, label region; optional |
 | [`y_axis`, `transform`](#coordinates) | how input coordinates map to canvas pixels |
 | [`preset`](../reference/presets.md) | `auto` (default), `scatter`, `map`, `graph`, `illustration`, `none` |
-| [`defaults`](#label-defaults-and-fonts), `text` | label defaults: font, padding, buffer, margin, spacing, mark, wrap, truncate, align; text shaping |
+| [`defaults`](#label-defaults-and-fonts), `text` | label defaults: font, padding, margin, spacing, mark, wrap, truncate, align; text shaping |
 | [`items`](#items) | what to label: anchor, label, attributes, priority |
 | [`obstacles`](#obstacles) | what to avoid besides the items: vector layers, SVG, raster images |
 | [`avoid`](avoidance.md) | how hard to avoid each obstacle class, for labels and leaders |
@@ -35,7 +35,7 @@ validation error (`unit`).
 ## Coordinates
 
 Output is always in **canvas pixels, origin top-left, y down**. Input coordinates
-(anchors, absolute polygons and paths, area polygons, vector obstacles, `priority.focus`)
+(anchors, absolute polygons and paths, area polygons, the points of lines, vector obstacles, `priority.focus`)
 are mapped by
 
 1. `transform` `[a, b, c, d, e, f]` (SVG matrix order): `x' = a·x + c·y + e`,
@@ -44,6 +44,13 @@ are mapped by
 
 Radii, widths, sizes and offsets are pixel lengths and are never transformed. SVG and
 raster backgrounds are in canvas pixels already.
+
+!!! note "Rect obstacles scale, rect marks do not"
+    The `rects` of a vector layer (`[x, y, w, h]`) are geometry: both corners are mapped,
+    so their width and height scale with `transform`. A mark's `w`, `h` and radii, the
+    radius of a layer's `points` and `circles` and the `width` of its `polylines` stay in
+    pixels; a host that zooms through `transform` multiplies those by the zoom factor
+    itself.
 
 ```json
 {
@@ -109,7 +116,7 @@ canvas edge, and the working area is the bounding box of everything plus a margi
 | Key | |
 |---|---|
 | `id` | unique; default the index as a string (`"0"`, `"1"`, …) |
-| `anchor` | `{"type": "point", "x", "y", "mark"}` or `{"type": "area", "polygon", "holes", "dot"}` — see [shapes](../tutorials/shapes.md) |
+| `anchor` | `{"type": "point", "x", "y", "mark"}`, `{"type": "area", "polygon", "holes", "dot"}` or `{"type": "line", "points", "width", "dot"}` — see [shapes](../tutorials/shapes.md) and [edge labels](../tutorials/node-link.md#edge-labels) |
 | `label` | text, icon, box or composite — see [labels](#labels) |
 | `attrs` | free data for priority terms and expressions |
 | `priority`, `tier`, `required` | an explicit score, tier, or "never omit while a non-required label is placed" |
@@ -156,8 +163,7 @@ supply; the label box is the text block plus `padding` (0.15 em) on every side.
   then uses instead of its own.
 * `align`: how the lines of a label of several lines align: `center` (the default, from
   `defaults.align`), `start` (flush left) or `end` (flush right). The result reports where
-  each line starts (`text.x_offsets`), so that you draw them aligned
-  ([ADR text/line-breaking](../adr/text/line-breaking.md)).
+  each line starts (`text.x_offsets`), so that you draw them aligned.
 
 **Icons and boxes** have a fixed `width` × `height` and a `shape` for the collision test:
 `rect`, `rounded:4`, `circle`, or `polygon` with a `polygon` silhouette.
@@ -193,7 +199,6 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
   "defaults": {
     "font": { "family": "default", "size": 12, "weight": 400, "style": "normal", "line_height": 1.2 },
     "padding": "0.15em",
-    "buffer": "0.3em",
     "mark": { "shape": "circle", "r": 2 },
     "wrap": null,
     "truncate": "none",
@@ -206,8 +211,6 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 * `font.family` `"default"` is the bundled Noto Sans (weights 400 and 700; italic falls
   back to upright). Other fonts: `font.file` with a TTF/OTF path or `data:` URL; the
   nearest available weight is used.
-* `buffer` is a soft ring around each label that keeps other items' marks and leaders at
-  a distance, so the label is not read as theirs.
 * `margin` (0.2 em) is the space a label keeps from other items' marks, as a hard rule
   while `avoid.label.items` is hard. It touches its own mark at `placement.offset` (1 px),
   so each label sits clearly closer to its own mark than to anything else. From a mark

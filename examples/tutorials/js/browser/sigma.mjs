@@ -8,6 +8,7 @@ export function labelGraph(renderer) {
   return labelSigma(renderer, {
     priority: (key, attrs) => attrs.size,  // larger nodes first
     debounce: 120,
+    edgeLabels: true,                      // edge labels along their lines (default: renderEdgeLabels)
   });
 }
 // --8<-- [end:sigma]

@@ -3,7 +3,7 @@
  * rules such as `path.line { fill: none }` are seen by the engine's SVG parser), the label
  * layer itself is left out, and labeled marks get ids for `svg_id` / `auto_mark_items`.
  */
-import { elementById, parseSvg, type Scene } from "@label-anything/svg";
+import { elementById, elementGeometry, parseSvg, type Scene } from "@label-anything/svg";
 
 export const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -154,6 +154,19 @@ export interface ParsedMarks {
   scene: Scene;
   /** Bounding box (canvas px) per requested id, or null when the element draws nothing. */
   boxes: ({ x: number; y: number; w: number; h: number } | null)[];
+}
+
+/**
+ * The line an element draws, in canvas px: its points and stroke width when the element
+ * (with its descendants) draws exactly one open stroked line and fills nothing — a
+ * `<line>`, a `<polyline>`, an unfilled `<path>` of one subpath. Else `null`.
+ */
+export function markLine(scene: Scene, id: string): { points: [number, number][]; width: number } | null {
+  const prims = id ? elementGeometry(scene, id) : undefined;
+  if (!prims || prims.length !== 1) return null;
+  const p = prims[0]!;
+  if (p.type !== "polyline" || p.closed || p.points.length < 2) return null;
+  return { points: p.points.map((q) => [q[0], q[1]] as [number, number]), width: p.width };
 }
 
 /** Parses the snapshot with the engine's own SVG parser and looks up the marks' boxes. */

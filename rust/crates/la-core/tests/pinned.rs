@@ -265,10 +265,11 @@ fn kept(a: &Value, b: &Value) -> (usize, usize) {
     (same, moved)
 }
 
-/// After a zoom the labels keep their places beside their points (`pin: "yield"`): all of
-/// them when the points move apart. When the points come together, a label whose place
-/// another point's mark or a more important label takes gives way; more stay than with
-/// the warm start alone.
+/// After a zoom the labels keep their places beside their points (`pin: "yield"`): nearly
+/// all of them when the points move apart (a label among minor marks so dense that the
+/// own-mark rule did not hold for them may have to keep off them now that there is room,
+/// spec §4.4). When the points come together, a label whose place another point's mark or
+/// a more important label takes gives way. More stay than with the warm start alone.
 #[test]
 fn a_zoom_keeps_the_labels_beside_their_points() {
     let all = places(1400);
@@ -286,10 +287,13 @@ fn a_zoom_keeps_the_labels_beside_their_points() {
     };
     let (pinned, warm) = zoom(1.4);
     assert!(
-        pinned.0 > 40 && pinned.1 == 0,
+        pinned.0 > 40 && pinned.1 <= 2,
         "zoomed in, pinned: {pinned:?}"
     );
-    assert!(warm.1 > 0, "zoomed in, warm-started: {warm:?}");
+    assert!(
+        warm.1 > pinned.1,
+        "zoomed in: {pinned:?} pinned, {warm:?} warm-started"
+    );
     let (pinned, warm) = zoom(1.0 / 1.4);
     assert!(
         pinned.0 > warm.0,

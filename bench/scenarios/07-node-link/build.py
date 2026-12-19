@@ -9,6 +9,9 @@ the preset's octilinear ``angles`` style.
 Configs:
 * ``lesmis-circles`` (quick)  Les Misérables co-occurrence (77 nodes, 254 edges), circular nodes,
                               radius 3 + 1.5·sqrt(degree), every character labeled,
+* ``lesmis-edges``            same layout and nodes; the 72 pairs of characters that meet in four chapters or
+                              more are labeled along their edges with that number (line anchors, spec §6.5a:
+                              the edge from node outline to node outline, 8 px type),
 * ``lesmis-shapes``           same layout, UML/ER-like nodes: rounded rects (corner radius 4) sized to
                               hold the name for degree ≥ 8, ellipses for the others,
 * ``lesmis-force``            the layout of scenario 11's force sequences at rest (d3-force style, 300
@@ -185,6 +188,38 @@ def flare():
     return G
 
 
+FLARE_W, FLARE_H = 1400.0, 1000.0
+FLARE_LABELED = 100
+"""``flare-imports`` labels the 100 most connected of Flare's 220 classes."""
+
+
+def flare_force(F, ticks: int = 300) -> dict:
+    """Flare in the force simulation of scenario 11 (``bench.common.forcesim``, charge −150) after ``ticks`` ticks,
+    rotated so that its principal axis is horizontal and fitted to the 1400 × 1000 canvas with a 40 px margin."""
+    nodes = sorted(F.nodes())
+    idx = {n: k for k, n in enumerate(nodes)}
+    sim = Simulation(len(nodes), [(idx[a], idx[b]) for a, b in sorted(F.edges())], charge=-150.0)
+    for _ in range(ticks):
+        sim.tick()
+    return fit(orient({n: (float(sim.x[idx[n]][0]), float(sim.x[idx[n]][1])) for n in nodes}), FLARE_W, FLARE_H,
+               40.0)
+
+
+def flare_labeled(F, n: int = FLARE_LABELED) -> set:
+    """The ``n`` classes with the most imports (either way); ties by name."""
+    return set(sorted(F.nodes(), key=lambda v: (-F.degree(v), F.nodes[v]["name"], v))[:n])
+
+
+def flare_radius(F, n) -> float:
+    return round(2 + 0.8 * math.sqrt(F.degree(n)), 3)
+
+
+def package_colors(F) -> dict:
+    """One color per top-level package of Flare, in the order of their names."""
+    packages = sorted({F.nodes[n]["package"] for n in F})
+    return {pk: GROUP_COLORS[k % len(GROUP_COLORS)] for k, pk in enumerate(packages)}
+
+
 def cora():
     H, topic, citations = C.load()
     pos = fit(orient(C.layout(H)), 1600.0, 1200.0, 30.0)
@@ -195,6 +230,20 @@ def cora():
 def edge_layer(G, pos, width=0.8) -> dict:
     lines = [[list(pos[a]), list(pos[b])] for a, b in sorted(G.edges(), key=lambda e: (str(e[0]), str(e[1])))]
     return {"class": "lines", "polylines": lines, "width": width}
+
+
+EDGE_LABEL_MIN = 4
+"""``lesmis-edges`` labels the pairs of characters that share at least this many chapters."""
+
+
+def edge_segment(pa, pb, ra: float, rb: float) -> list | None:
+    """The edge as it is drawn between two circular nodes: from outline to outline (None when the
+    nodes touch)."""
+    d = math.dist(pa, pb)
+    if d <= ra + rb + 1e-9:
+        return None
+    ux, uy = (pb[0] - pa[0]) / d, (pb[1] - pa[1]) / d
+    return [[round(pa[0] + ux * ra, 3), round(pa[1] + uy * ra, 3)], [round(pb[0] - ux * rb, 3), round(pb[1] - uy * rb, 3)]]
 
 
 def main() -> None:
@@ -217,6 +266,24 @@ def main() -> None:
     p["priority"] = {"terms": [{"attr": "degree"}], "font_classes": FONT_CLASSES_SPARSE}
     wr.config("lesmis-circles", p, quick=True,
               description="Les Misérables, 77 circular nodes (radius by degree), all labeled, octilinear leaders.")
+    # the same diagram with labeled edges: the number of chapters two characters share, along the edge
+    items = [dict(it, attrs={**it["attrs"], "importance": it["attrs"]["degree"]}) for it in items]
+    for a, b in sorted(G.edges()):
+        v = G.edges[a, b]["weight"]
+        line = edge_segment(pos[a], pos[b], 3 + 1.5 * math.sqrt(G.degree(a)), 3 + 1.5 * math.sqrt(G.degree(b)))
+        if v < EDGE_LABEL_MIN or line is None:
+            continue
+        items.append({"id": f"{G.nodes[a]['name']}–{G.nodes[b]['name']}",
+                      "anchor": {"type": "line", "points": line, "width": 0.8},
+                      "label": {"type": "text", "text": str(v), "font": {"size": 8.0}},
+                      "attrs": {"chapters": v, "importance": round(v / 10, 3)}})
+    p = base_problem(1000.0, 760.0, "graph", font_size=10.0)
+    p["items"] = items
+    p["obstacles"] = {"vector": [edge_layer(G, pos)]}
+    p["priority"] = {"terms": [{"attr": "importance", "normalize": "none"}]}
+    wr.config("lesmis-edges", p, quick=True,
+              description="Les Misérables with labeled edges: the 72 pairs that share four chapters or more, the "
+                          "number along the edge (line anchors).")
     f = text.font(400)
     items = []
     for n in sorted(G.nodes()):
@@ -263,15 +330,11 @@ def main() -> None:
     # Flare: a software dependency network in the same force layout
     F = flare()
     fnodes = sorted(F.nodes())
-    fidx = {n: k for k, n in enumerate(fnodes)}
-    sim = Simulation(len(fnodes), [(fidx[a], fidx[b]) for a, b in sorted(F.edges())], charge=-150.0)
-    for _ in range(300):
-        sim.tick()
-    W, Hh = 1400.0, 1000.0
-    fpos = fit(orient({n: (float(sim.x[fidx[n]][0]), float(sim.x[fidx[n]][1])) for n in fnodes}), W, Hh, 40.0)
-    labeled = set(sorted(fnodes, key=lambda n: (-F.degree(n), F.nodes[n]["name"], n))[:100])
-    packages = sorted({F.nodes[n]["package"] for n in F})
-    pcolor = {pk: GROUP_COLORS[k % len(GROUP_COLORS)] for k, pk in enumerate(packages)}
+    W, Hh = FLARE_W, FLARE_H
+    fpos = flare_force(F)
+    labeled = flare_labeled(F)
+    pcolor = package_colors(F)
+    packages = sorted(pcolor)
     sc = Scene(W, Hh, background="#ffffff")
     for a, b in sorted(F.edges()):
         sc.polyline([fpos[a], fpos[b]], "edge", "lines", stroke="#b4bcc4", width=0.6, opacity=0.7)
@@ -283,7 +346,7 @@ def main() -> None:
         deg = F.degree(n)
         x, y = fpos[n]
         pk = F.nodes[n]["package"]
-        r = round(2 + 0.8 * math.sqrt(deg), 3)
+        r = flare_radius(F, n)
         if n not in labeled:
             sc.circle(x, y, r, "node", "nodes", fill=pcolor[pk], opacity=0.75, stroke="#ffffff", stroke_width=0.6)
             continue

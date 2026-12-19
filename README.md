@@ -23,15 +23,15 @@
 
 **Label placement for charts, maps and diagrams, from any language.** Label Anything
 decides where labels go: it places text, icons, or anything with a size next to selected
-points and areas of scatterplots, maps, node-link diagrams and illustrations. It avoids
+points, lines and areas of scatterplots, maps, node-link diagrams and illustrations. It avoids
 whatever you say should not be covered, draws leader lines when labels must sit at a
 distance, and never lets leaders cross.
 
 The *anything* is the host and the label: one engine and one problem format for any
 chart, map or diagram, any label with a size and every language, where adjustText
 (matplotlib), ggrepel (ggplot2) or vega-label (Vega) each serve one plotting library.
-Labels go to points and areas of any shape; lines such as roads or rivers are obstacles,
-not labeled features. Label Anything places labels in graphics: it is not a tool for
+Labels go to points and areas of any shape and along lines such as the edges of a graph,
+roads or rivers. Label Anything places labels in graphics: it is not a tool for
 labeling data, and it is unrelated to the few-shot segmentation model of the same name
 (De Marinis et al., ECAI 2025).
 
@@ -61,6 +61,8 @@ steps through a real solve: candidates and their costs, the greedy pass, local s
 * **Shape-aware.** Labeled items can be circles, ellipses, (rounded, rotated)
   rectangles, polygons, paths or pins; labels touch the true shape, large shapes get
   internal labels, small ones external labels or leaders.
+* **Lines too.** The label of an edge or a street goes along its line, turned to its
+  direction, above or below it or on a line as wide as its type, clear of the line's corners.
 * **Deterministic, everywhere.** A Rust core (native, WASM, Python, C ABI, Java) and a
   pure TypeScript implementation pass the same conformance suite and give the same
   placements. Hundreds of labels take milliseconds, thousands a few hundred milliseconds.
@@ -122,70 +124,34 @@ CI runs):
   result formats, avoidance, candidates and the degradation ladder, presets, the solver;
 * [Reference](https://fabian-beck.github.io/label-anything/reference/) — specification,
   defaults, presets, expressions, JSON Schemas, the API of each language;
-* [Benchmark](https://fabian-beck.github.io/label-anything/project/benchmark/) and
+* [Comparison with other tools](https://fabian-beck.github.io/label-anything/project/comparison/),
+  [test suite](https://fabian-beck.github.io/label-anything/project/test-suite/) and
   [architecture decisions](https://fabian-beck.github.io/label-anything/project/decisions/).
 
 ## Defaults
 
-| Topic | Default |
-|---|---|
-| Aggressiveness | `medium`: labels keep their type size and the hard classes, distant labels stay within 4 em · `low`: no leaders but short ones of the models, 0.6 em between labels · `high`: every means (long leaders, fans, smaller type, relaxed overlaps) |
-| Priority | explicit `item.priority`, else input order; omission `strict`; `evict_lower` on |
-| Text | 12 px bundled sans (Noto Sans) · padding 0.15 em · buffer 0.3 em |
-| Spacing | 1 px from the own mark · 0.2 em from other marks · 0.4 em from other labels · clearly nearer to the own mark than to any other, by 0.5 em where another point faces a side of the label more squarely |
-| Candidates | models adjacent + slider + distant up to 4 em (preset `auto`: distant only when crowded) · perceptual position order (top first) · fan labels for crowds left without labels |
-| Leaders | straight, crossings hard, 0.4 em clear of other marks and leaders |
-| Label vs. | labels, items, text, canvas edge: **hard** · ink 0.1 per em² · across a light–dark border of a raster background 0.5 per em² · across a region border or in another region 0.5 per em², an area's or a leader's label at most ¼ in other regions |
-| Views that pan and zoom | `canvas.overscan` makes the canvas a window on a larger drawing: labels cross its edges and are cut there, so they keep their place at the border (off by default; the Leaflet, MapLibre and sigma helpers use 8 em) · `warm_start.pin` keeps every label where it is, for a view that was only panned; `"yield"`, for one that was zoomed, lets a label give way to a more important one (off by default; the helpers pin after a pan and a zoom) |
-| Leader vs. | labels, items, leaders **hard** |
-| Solver | time budget 100 ms (Rust) / 250 ms (TS) · seed 0 · deterministic |
-| Degradation | alternatives → wrap → distant → evict_lower → omit (`high`: … → shrink 0.85 → soft_overlap → omit) |
+Every option has a default: the table is [`spec/defaults.md`](spec/defaults.md), and the
+presets (`auto`, `scatter`, `map`, `graph`, `illustration`, `none`) are in `spec/presets/`.
 
-The complete table is `spec/defaults.md`; presets (`auto`, `scatter`, `map`, `graph`,
-`illustration`, `none`) are in `spec/presets/`.
+## Comparison with other tools
 
-## Benchmark
+`bench/compare` compares Label Anything with eight widely used labeling tools — ggrepel,
+adjustText, textalloc, vega-label, the label layouts of ECharts and d3fc, and the labeling
+engines of QGIS and MapLibre GL JS — on eleven
+problems from open data (scatterplots, a bubble chart, a beeswarm, a line chart, airport
+maps, two networks): the problem all of them solve, every tool at its defaults, scored by
+one evaluator and drawn by one renderer. The documentation's
+[Comparison page](https://fabian-beck.github.io/label-anything/project/comparison/) shows the
+run of each release: every problem as every tool labels it, with its numbers, and where
+another tool does better. `python -m bench.compare run --engine PATH` runs it
+(`bench/compare/README.md`).
 
-`bench/` is a real-world benchmark: thirteen scenarios built from open data (scatterplots,
-volcano plots, embeddings, airports on a world map, city POIs on map tiles, node-link
-diagrams, illustrations, line charts, stress sizes, interactive zooming, priority, and the
-outlier plots of a labeling paper), an implementation-independent evaluator, and ten
-baselines — naive, greedy, textalloc, adjustText, vega-label, ggrepel, the label layouts of
-ECharts and d3fc, D3-Labeler, and the outlier labeling of Mumtaz et al. (2019) — scored the
-same way.
-`label-anything bench --baselines --perf` writes `bench-report/index.html`, an interactive
-report: the questions and the benchmark design, the results per question and per problem
-with the labelers side by side, case studies, the limitations, runtime-vs-size plots,
-Rust/TypeScript parity and the performance targets; `--gate`
-enforces the release gates (`bench/README.md`, which also has the release procedure and where
-the performance targets stand). `python -m bench.gallery` adds its figures; the
-[latest report](https://fabian-beck.github.io/label-anything/benchmark-report/) is published
-with each release.
-
-How good the results are, in short: no overlaps and no crossing leaders anywhere in the
-benchmark, and more usable labels than any other tool on every problem of the quick suite but
-one at the default aggressiveness, and with every means (`high`) on 60 of the 62 of the full
-suite — often by a few percent only, once their overlapping labels are discounted; but in dense
-data many labels are left out or need leaders, labels in animations move a few pixels per
-frame, and the largest performance problems miss their targets. The numbers are on the
-[benchmark page](https://fabian-beck.github.io/label-anything/project/benchmark/#what-the-results-show).
-
-## Repository layout
-
-```
-spec/          JSON Schemas, prose spec, defaults table, presets, expression grammar
-conformance/   language-neutral test cases used by every implementation
-fonts/         bundled Noto Sans subset (SIL OFL 1.1)
-rust/          performance core: la-core, la-text, la-expr, la-svg, la-raster, la-render,
-               la-cli, la-wasm, la-py, la-capi, and the label-anything facade crate
-ts/            pure TypeScript implementation (@label-anything/core, text, svg, raster, the
-               label-anything-ts CLI) and the WebAssembly package (@label-anything/wasm)
-bindings/      Java (FFM/JNI), Python extras (matplotlib, Plotly), JS extras (d3, Vega, …)
-bench/         real-world benchmark: scenarios, evaluator, baselines, report, perf targets, gates
-docs/          documentation and architecture decision records (docs/adr)
-examples/      runnable examples per language and background type
-tools/         code generation and maintenance scripts
-```
+The rest of `bench/` is the regression suite that checks Label Anything itself before a
+release: eleven scenarios with labels for points, lines and areas, an
+implementation-independent evaluator, release gates, the parity of the implementations
+and performance targets (`label-anything bench --references --gallery --perf`,
+`bench/README.md`; the documentation's
+[Test suite page](https://fabian-beck.github.io/label-anything/project/test-suite/)).
 
 ## License
 

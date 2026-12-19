@@ -91,7 +91,6 @@ export const STEP_TEXT: Record<string, string> = {
   distant: "positions away from the mark, with a leader",
   boundary: "positions in the canvas margins, with a leader",
   evict_lower: "removing labels of strictly less important items that are in the way",
-  soft_overlap: "the hard rules of relaxable classes as costs",
   omit: "giving up",
 };
 
@@ -259,7 +258,6 @@ export function narrate(ex: Explained, k: number): Narration {
       const gen = prev.type === "generate" && prev.item === e.item && prev.level > 0 ? prev : null;
       let none: string;
       if (fresh > 0) none = "None of them is free";
-      else if (e.step === "soft_overlap") none = "No candidate becomes free when the relaxable classes turn soft";
       else if (gen && gen.cands.length > 0) none = `Labels already placed block all ${plural(gen.cands.length, "candidate")} it made`;
       else none = EMPTY_STEP[e.step.split(":")[0]!] ?? "Nothing new to try";
       return {
@@ -377,11 +375,6 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
           : "<p>No moves to make.</p>",
       };
     }
-    case "exact":
-      return {
-        title: "Exact search",
-        html: `<p>The problem is small and the budget large: a branch and bound over the 24 cheapest candidates of each item looks for the best placement and proves it optimal when it finishes.</p>`,
-      };
     case "fan":
       return {
         title: "Fan labels",
@@ -474,8 +467,6 @@ function narratePass(ex: Explained, e: Extract<TraceEvent, { type: "pass" }>): N
         html: `<p>The walk ended above the best placement it saw, so that one is restored (cost ${fmtCost(best?.best)}).</p>`,
       };
     }
-    case "exact":
-      return { title: "Exact search result", html: `<p>The branch and bound found a better placement and applied it.</p>` };
     case "fan":
       return {
         title: e.kept ? "A fan column" : "A fan column, undone",

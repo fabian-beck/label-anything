@@ -19,8 +19,8 @@ Every implementation runs the same steps:
 4. **Measure labels** and build their variants (wrapped, alternative, truncated, shrunk).
 5. **Generate candidates** per item: adjacent, slider, internal, distant, boundary
    ([candidates](candidates.md)).
-6. **Choose**: a greedy pass in priority order with the degradation ladder, local search,
-   and an exact search for small problems; then columns for crowds and repairs
+6. **Choose**: a greedy pass in priority order with the degradation ladder and local
+   search; then columns for crowds and repairs
    ([the solver](solver.md)).
 7. **Verify** every hard constraint independently, and **report** the placements, the
    explanations and the statistics ([result](result.md)).

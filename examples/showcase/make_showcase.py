@@ -15,7 +15,7 @@ graph and the photograph start from ``modules.json`` and ``retina.json``. Change
 and its port together.
 
 * ``economies.py``: a chart, the world's economies as a bubble chart;
-* ``europe.py``: a map, the countries and capitals of Europe;
+* ``europe.py``: a map, the countries, capitals and main rivers of Europe;
 * ``retina.py``: a photograph, the parts of the eye's fundus, labeled in the margins;
 * ``modules.py``: a diagram, the module graph of this repository's TypeScript packages.
 """

@@ -48,7 +48,7 @@ class BuilderJsonTest {
     var problem = LabelProblem.builder()
         .canvas(800, 600).canvasPadding("0.5em")
         .font(Font.of("default").size(14).bold().lineHeight(1.3))
-        .labelPadding("2pt").buffer("0.25em")
+        .labelPadding("2pt")
         .item("u1", 400, 300, Label.text("Units everywhere").font(Font.ofSize(10).weight(400))
             .padding("1px"))
         .item("u2", 420, 310, Label.text("Bold label"))
@@ -146,6 +146,9 @@ class BuilderJsonTest {
         .item(Item.area("isle", new double[][] {{20, 20}, {30, 20}, {30, 30}})
             .holes(new double[][] {{22, 22}, {24, 22}, {24, 24}}).dot(Mark.circle(1))
             .label(Label.text("Isle")))
+        .line("edge", new double[][] {{0, 0}, {40, 30}}, Label.text("Edge"))
+        .item(Item.line("street", new double[][] {{0, 50}, {40, 50}, {80, 60}}).width(12)
+            .dot(Mark.circle(1)).label(Label.text("Street")))
         .vector(VectorLayer.of("points").point(5, 5).points(new double[][] {{6, 6}}).r(2.5)
             .circle(7, 7, 1).polyline(0, 0, 10, 10).width(2)
             .polygon(new double[][] {{0, 0}, {1, 0}, {1, 1}})
@@ -179,7 +182,12 @@ class BuilderJsonTest {
             {"id": "isle", "anchor": {"type": "area", "polygon": [[20, 20], [30, 20], [30, 30]],
                                       "holes": [[[22, 22], [24, 22], [24, 24]]],
                                       "dot": {"shape": "circle", "r": 1}},
-             "label": {"type": "text", "text": "Isle"}}
+             "label": {"type": "text", "text": "Isle"}},
+            {"id": "edge", "anchor": {"type": "line", "points": [[0, 0], [40, 30]]},
+             "label": {"type": "text", "text": "Edge"}},
+            {"id": "street", "anchor": {"type": "line", "points": [[0, 50], [40, 50], [80, 60]],
+                                        "width": 12, "dot": {"shape": "circle", "r": 1}},
+             "label": {"type": "text", "text": "Street"}}
           ],
           "obstacles": {
             "vector": [{"class": "points", "points": [[5, 5], [6, 6]], "r": 2.5,
@@ -246,9 +254,9 @@ class BuilderJsonTest {
         .ties(Ties.ANCHOR_X).band(0.05).maxLabels(10).maxInkFraction(0.4).focus(100, 50)
         .timeBudgetMs(200).seed(7).strategy(Strategy.GREEDY).maxIterations(1000).gridCell(2)
         .degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.9), Degrade.OMIT)
-        .minScale(0.8).wrapMaxLines(2).softOverlapWeight(5)
+        .minScale(0.8).wrapMaxLines(2)
         .weights(Weights.defaults().position(1).leaderLength(0.5))
-        .avoid(Avoid.buffer().weight("items", 2), Avoid.relaxable("points", "ink"),
+        .avoid(Avoid.leader().weight("items", 2),
             Avoid.label().ownMarkPartial(0.25).weight("*", 2))
         .debugSvg(true).costBreakdown(true).reportCandidates(false).itemShape(true)
         .option("placement.k_distant", 12)
@@ -257,7 +265,7 @@ class BuilderJsonTest {
         {
           "items": [{"id": "a", "anchor": {"type": "point", "x": 1, "y": 2},
                      "label": {"type": "text", "text": "A"}}],
-          "avoid": {"buffer": {"items": 2}, "relaxable": ["points", "ink"],
+          "avoid": {"leader": {"items": 2},
                     "label": {"own_mark": "partial:0.25", "*": 2}},
           "placement": {"k_distant": 12},
           "priority": {
@@ -276,7 +284,7 @@ class BuilderJsonTest {
           "solver": {"time_budget_ms": 200, "seed": 7, "strategy": "greedy",
                      "max_iterations": 1000, "grid_cell": 2},
           "degrade": ["alternatives", "shrink:0.9", "omit"],
-          "degrade_options": {"min_scale": 0.8, "wrap_max_lines": 2, "soft_overlap_weight": 5},
+          "degrade_options": {"min_scale": 0.8, "wrap_max_lines": 2},
           "weights": {"position": 1, "leader_length": 0.5},
           "output": {"debug_svg": true, "cost_breakdown": true, "candidates": false,
                      "item_shape": true}

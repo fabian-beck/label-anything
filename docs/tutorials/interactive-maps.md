@@ -29,7 +29,9 @@ a **window** on a larger drawing ([ADR motion/windows](../adr/motion/windows.md)
   that by itself);
 * pass the points farther than that, three times the overscan say: those beyond the
   overscan are **marks only** (reason `outside`). The labels in the overscan keep off
-  them, so that none has to make way when they come in. Pass areas and lines whole;
+  them, so that none has to make way when they come in. Pass areas and lines whole: an
+  area is labeled where it shows, and a [street](#street-names) on its longest piece in
+  the view;
 * `canvas.region`, if the drawing has bounds of its own (a map that ends somewhere),
   gives them in view coordinates: labels stay on the map, however far it reaches beyond
   the view.
@@ -61,17 +63,17 @@ zoom 1.0: <Result placed=34/40 hard_violations=0 omitted=6> {'moved': 0, 'added'
 zoom 1.3: <Result placed=37/40 hard_violations=0 omitted=3> {'moved': 0, 'added': 3, 'removed': 0, 'mean_displacement': 0.0}
 zoom 1.7: <Result placed=40/40 hard_violations=0 omitted=0> {'moved': 1, 'added': 3, 'removed': 0, 'mean_displacement': 1.0}
 zoom 1.7: <Result placed=40/40 hard_violations=0 omitted=0> {'moved': 0, 'added': 0, 'removed': 0, 'mean_displacement': 0.0}
-zoom 2.2: <Result placed=38/40 hard_violations=0 omitted=2> {'moved': 1, 'added': 0, 'removed': 2, 'mean_displacement': 0.0}
+zoom 2.2: <Result placed=38/40 hard_violations=0 omitted=2> {'moved': 0, 'added': 0, 'removed': 2, 'mean_displacement': 0.0}
 ```
 
 `stats.flicker` counts the labels moved, added and removed since the previous frame; each
 placement reports its `displacement`. The counts include the labels in the overscan and
 the cities that are marks only (the two without a label at zoom 2.2 have left the
 overscan). The two frames after a pan are pinned: nothing moved. The three after a zoom
-are pinned with `"yield"`: two labels move in all, each for a more important one, and
-labels come as space opens. Measured by how much each label's offset from its point
-changes, labels move 0.2 px per frame so, and 8.6 px placed from scratch; with warm
-starts alone, without a pin, ten labels moved at the first zoom step.
+are pinned with `"yield"`: one label moves in all, for a more important one, and labels
+come as space opens. Measured by how much each label's offset from its point changes,
+labels move 0.2 px per frame so, and 7.3 px placed from scratch; with warm starts alone,
+without a pin, seven labels moved at the first zoom step.
 
 On a pan in steps of 6 px, the same cities pinned, warm-started in a window, and with
 every label kept inside the view:
@@ -83,10 +85,10 @@ every label kept inside the view:
 ```text
 pinned: of 307 labels in view, 0 moved and 0 went
 window: of 307 labels in view, 0 moved and 0 went
-contained: of 310 labels in view, 8 moved and 3 went
+contained: of 310 labels in view, 7 moved and 3 went
 ```
 
-Kept inside the view, eight labels change their place beside their point as it comes to
+Kept inside the view, seven labels change their place beside their point as it comes to
 the border, and three go while still in view, with their points. In the window none
 does on this small map; on a dense one the warm start alone still moves labels, and the
 pin does not ([ADR motion/pinned-labels](../adr/motion/pinned-labels.md) has the
@@ -116,6 +118,52 @@ In a dense region, also let important labels cover the dots of less important pl
 ([important labels over minor marks](priority.md#important-labels-over-minor-marks)); the
 map helpers below do that whenever you give them a priority.
 
+## Street names
+
+Streets and rivers are items with a `line` anchor, like the
+[edges of a graph](node-link.md#edge-labels): the name runs along the line, turned to its
+direction. The rivers of the [map of Europe](../index.md#gallery) on the home page are
+such items ([its script](gh:examples/showcase/europe.py)).
+
+```json
+{
+  "canvas": { "width": 800, "height": 600, "overscan": "8em" },
+  "preset": "map",
+  "items": [
+    { "id": "main-street",
+      "anchor": { "type": "line", "points": [[-340, 420], [180, 395], [520, 310], [1150, 240]], "width": 18 },
+      "label": { "type": "text", "text": "Main Street" } },
+    { "id": "mill-lane",
+      "anchor": { "type": "line", "points": [[300, 40], [330, 180], [410, 290]], "width": 4 },
+      "label": { "type": "text", "text": "Mill Lane" } }
+  ]
+}
+```
+
+* `width` is the width the street is drawn with. A name fits on a street at least as wide
+  as its font size ("Main Street"); a narrower one has its name above or below it
+  ("Mill Lane"), 1 px clear of the stroke.
+* The name lies on a stretch that is straight enough for it: a label is a straight box,
+  and text is not bent along a curve. A street that winds everywhere under its name gets
+  the name beside a dot halfway along it, or on a leader; with
+  `"placement": {"line_fallback": "none"}` (for all lines, or per item) it gets no name
+  instead, as on a printed map. The Leaflet and MapLibre helpers set that for their lines.
+  Shorter alternatives of a name (`label.alternatives`: "Main St.") fit more streets.
+* Pass a street whole, however far it runs beyond the view. In a window the name is
+  placed on the longest piece inside the view and its overscan, so it stays readable
+  while the street's ends are far away; with a [pinned](#a-pan-moves-no-label) pan it
+  keeps its place like every label.
+* A street is not an obstacle by being labeled. If the place names should keep off the
+  streets, the streets are part of the background (`obstacles`) as before.
+
+The [Leaflet](#leaflet) and [MapLibre](#maplibre-gl-and-mapbox-gl) helpers take such data
+with `line` (the street's coordinates) and `strokeWidth` (how wide it is drawn, in px) in
+place of `latLng` / `lngLat`; one layer may hold points and lines:
+
+```js
+--8<-- "examples/tutorials/js/browser/leaflet.mjs:streets"
+```
+
 ## Moving points
 
 The same works when the points move: a running force-directed layout, a node the user
@@ -129,7 +177,7 @@ drags, animated data. A d3-force layout, labeled every 4th tick:
 30 frames; labels move 0.7 px per frame warm-started, 5.0 px from scratch
 ```
 
-The [benchmark](../project/benchmark.md) measures this on larger sequences — a running
+The [test suite](../project/test-suite.md) measures this on larger sequences — a running
 force layout, a dragged node, a camera path over 1,000 airports — where warm starts more
 than halve the share of labels that jump.
 

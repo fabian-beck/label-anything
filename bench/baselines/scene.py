@@ -227,12 +227,8 @@ def build_scene(problem: dict, problem_path: str | Path | None = None, truth: di
     for it in order:
         lab = it.label
         kinds.add(lab.kind)
-        if it.anchor_type == "area":
-            shape = it.dot
-            x, y = it.ref
-        else:
-            shape = it.shape
-            x, y = it.ref
+        shape = it.mark  # (area and line anchors: the dot at the pole or halfway along the line)
+        x, y = it.ref
         txt = lab.text if lab.kind in ("text", "composite") else ""
         if not txt.strip():
             txt = PLACEHOLDER
@@ -243,6 +239,9 @@ def build_scene(problem: dict, problem_path: str | Path | None = None, truth: di
     if any(it.anchor_type == "area" for it in prob.items):
         notes.append(Note("emulation", "area-anchors", "area anchors are labeled as points at their pole of "
                                                        "inaccessibility (the dot mark); no internal labels"))
+    if any(it.anchor_type == "line" for it in prob.items):
+        notes.append(Note("emulation", "line-anchors", "line anchors are labeled as points halfway along the "
+                                                       "line (the dot mark), upright; no labels along the line"))
     if "composite" in kinds:
         notes.append(Note("emulation", "composite", "composite labels (icon + text) reserve their full box; the "
                                                     "tool only knows the text part"))

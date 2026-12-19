@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "in a field of points where no place beside the mark is clear, the rule for unlabeled points does not hold",
-  "$comment": "Every one of Alpha's 8 fixed positions has a point within its margin that it does not hide: the rule could not be met anywhere beside the mark (spec §4.4).",
+  "name": "in a dense field of points where no place beside the mark is nearer to it, the rule for unlabeled points does not hold",
+  "$comment": "At every one of Alpha's 8 fixed positions a point that the label does not hide is nearer to it than Alpha's mark, and more than 64 points lie around the mark: the rule could not be met anywhere beside the mark, and a leader would end among the same points (spec §4.4).",
   "problem": {
     "canvas": {
       "width": 200,
@@ -19,7 +19,7 @@
       "vector": [
         {
           "class": "points",
-          "r": 0.5,
+          "r": 2.6,
           "points": [
             [
               40,

@@ -1,0 +1,47 @@
+{
+  "kind": "validate",
+  "name": "line-fallback-enum",
+  "problem": {
+    "items": [
+      {
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              9,
+              9
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "A"
+        },
+        "placement": {
+          "line_fallback": "dot"
+        }
+      }
+    ],
+    "placement": {
+      "line_fallback": "leader"
+    }
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/placement/line_fallback",
+        "code": "enum"
+      },
+      {
+        "pointer": "/items/0/placement/line_fallback",
+        "code": "enum"
+      }
+    ],
+    "warnings": []
+  }
+}

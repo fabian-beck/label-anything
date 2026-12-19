@@ -24,7 +24,6 @@ GH = "https://raw.githubusercontent.com"
 OPENFLIGHTS_COMMIT = "56a3cce4d50309cb79948103a48c7f87d09b3056"
 NATURAL_EARTH_COMMIT = "ca96624a56bd078437bca8184e78163e5039ad19"
 NFCORE_MODULES_COMMIT = "618f1541382c4ad49eff566dadf13d5ccbd0ebb4"
-NLTK_DATA_COMMIT = "550b6625bcef1f2abff2ff770a5a0d272c9c6b2a"
 PLANETILER_COMMIT = "7a5e0c59fb1e91e0663bd4c0ec1c61c8a73d1bee"
 PYGCN_COMMIT = "1600b5b748b3976413d1e307540ccc62605b4d6d"
 TOOLS_IUC_COMMIT = "3b052d865cec46aa69e2b3c12d5f26e61ee7f7cd"
@@ -61,12 +60,6 @@ SOURCES: dict[str, Source] = {
         "6f72fda460a9863fae5fcb32f85bcd49e1761fdea6dc6cf9f4962472881cc5a3",
         "BSD-3-Clause (package); datasets: see scenario LICENSE.md",
         "vega-datasets 3.2.1 (https://github.com/vega/vega-datasets)."),
-    # 04 embedding: WordNet 3.0 as distributed by NLTK (WordNet license, permissive).
-    "nltk-wordnet": Source(
-        "nltk-wordnet", "wordnet.zip",
-        f"{GH}/nltk/nltk_data/{NLTK_DATA_COMMIT}/packages/corpora/wordnet.zip",
-        "cbda5ea6eef7f36a97a43d4a75f85e07fccbb4f23657d27b4ccbc93e2646ab59", "WordNet-3.0",
-        "Princeton University \"About WordNet.\" WordNet. Princeton University. 2010."),
     # 05/10/11/12 airports: OpenFlights (ODbL 1.0) + Natural Earth (public domain).
     "openflights-airports": Source(
         "openflights", "airports.dat",
@@ -87,6 +80,11 @@ SOURCES: dict[str, Source] = {
         "natural-earth", "ne_50m_admin_0_breakaway_disputed_areas.geojson",
         f"{GH}/nvkelso/natural-earth-vector/{NATURAL_EARTH_COMMIT}/geojson/ne_50m_admin_0_breakaway_disputed_areas.geojson",
         "e91f0f9518b24355ceec6668f4df874d6f39db7d0bc9ec22d9b14429bfb6be01", "public-domain", "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com."),
+    # river centerlines: the rivers of the documentation's map of Europe (ts/packages/playground/tools/make_rivers.py)
+    "ne-50m-rivers": Source(
+        "natural-earth", "ne_50m_rivers_lake_centerlines.geojson",
+        f"{GH}/nvkelso/natural-earth-vector/{NATURAL_EARTH_COMMIT}/geojson/ne_50m_rivers_lake_centerlines.geojson",
+        "f286e0ce978fde999ca2d7a78c764be08542e19b63cded52b05c12d5173ccc51", "public-domain", "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com."),
     # 06 city POIs: OpenStreetMap extract of Monaco (ODbL 1.0), test resource of planetiler.
     "osm-monaco": Source(
         "osm-monaco", "monaco-latest.osm.pbf",

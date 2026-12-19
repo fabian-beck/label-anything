@@ -13,7 +13,7 @@ import java.util.Map;
  * @param hardViolations hard constraint violations found by the independent verification (0)
  * @param leaderCrossings leader crossings found by the verification
  * @param runtimeMs wall-clock time of the solve
- * @param strategyUsed the strategy that ran (greedy, local, exact)
+ * @param strategyUsed the strategy that ran (greedy, local)
  * @param seed the PCG32 seed
  * @param iterations local search iterations
  * @param timeGuardHit whether the wall-clock guard stopped a phase early

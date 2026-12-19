@@ -1,47 +1,53 @@
-"""Benchmark runner: solve every problem with every solver, evaluate, render, report.
+"""Runner of the regression suite: solve every problem with every solver, evaluate, render, report.
 
-    python bench/run.py [--suite quick|full] [--solver SPEC ...] [--engine PATH [--levels]] [--baselines]
+    python bench/run.py [--suite quick|full] [--gallery] [--solver SPEC ...] [--engine PATH [--levels]]
                         [--runs 7] [--baseline-runs 1] [--scenario NN ...] [--out bench-report]
                         [--perf] [--previous OLD/results.json] [--gate] [--no-render] [--timeout 600]
 
-Solvers (``--solver``, repeatable; default: the built-in baselines ``naive`` and ``greedy``):
+The suite tests Label Anything itself, release by release: every feature on problems from open
+data, the release gates, the parity of the implementations and the performance targets. The
+comparison with other labeling tools is a separate, smaller benchmark: ``bench/compare``.
 
-* ``naive`` / ``greedy``                 built-in Python baselines (bench/solvers/),
-* ``textalloc`` / ``adjusttext`` /       third-party baselines (bench/baselines/; skipped with a
-  ``vega-label`` / ``ggrepel`` /         message when their toolchain is missing),
-  ``d3fc`` / ``echarts`` / ``d3-labeler``
-* ``mumtaz2019``                         reimplementation of Mumtaz et al. (2019), outlier labeling
-                                         (bench/baselines/mumtaz2019_baseline.py),
+Solvers (``--solver``, repeatable; default: the built-in references ``naive`` and ``greedy``):
+
+* ``naive`` / ``greedy``                 built-in Python references (bench/solvers/),
 * ``NAME=COMMAND``                       external command template with ``{problem}`` and
                                          ``{result}`` placeholders, e.g.
-                                         ``rust=label-anything place {problem} -o {result}``.
+                                         ``rust=label-anything place {problem} -o {result}``,
+* ``textalloc`` / ``adjusttext`` /       an adapter of bench/baselines, to look at one tool on one
+  ``vega-label`` / ``ggrepel`` /         of the suite's problems (skipped with a message when its
+  ``d3fc`` / ``echarts`` / ``qgis`` /    toolchain is missing; ``--require-baselines`` fails instead).
+  ``maplibre``
 
 Solvers named ``rust``, ``wasm`` or ``ts`` (optionally ``-suffix``) are Label Anything
 implementations: they get the performance targets, the parity table and the release
 gates. ``--engine PATH`` adds ``rust=PATH place {problem} -o {result} --warmup N`` and its debug
 overlay, ``--levels`` with it ``rust-low`` and ``rust-high``, the engine at the other
-aggressiveness levels (``rust`` runs the default, ``medium``); ``--baselines`` adds all ten
-baselines (what ``label-anything bench --baselines`` passes). ``--overlay NAME=COMMAND``
+aggressiveness levels (``rust`` runs the default, ``medium``); ``--references`` adds ``naive``
+and ``greedy`` (what ``label-anything bench --references`` passes). ``--overlay NAME=COMMAND``
 (placeholders ``{problem}``, ``{result}``, ``{svg}``) renders an engine debug overlay next to
 the benchmark rendering, from one extra untimed run.
 
 Problems are discovered from ``bench/out/problems/*/scenario.json``: the quick suite
 takes the configs marked ``quick`` (one small config per scenario) and the quick
-sequences of scenario 11; the full suite takes everything. Each (solver, problem) is
-run ``--runs`` times (built-in and third-party baselines ``--baseline-runs`` times);
+sequences of scenario 11; the full suite takes everything; ``--gallery`` adds the problems of
+the gallery's figures and, after the run, writes the gallery (``bench/gallery.py``: every
+result as a vector drawing, the figures' captions), so that the documentation's Test suite
+page shows the figures. Each (solver, problem) is
+run ``--runs`` times (the Python solvers ``--baseline-runs`` times);
 runtime = median and p95 (nearest rank) of the wall time and of ``stats.runtime_ms``;
 the last result is evaluated (and compared with the first for determinism). Sequences
 are solved frame by frame with ``warm_start`` = the previous result, every previous
-box and leader shifted by its anchor's movement. A baseline that cannot express a problem at all
+box and leader shifted by its anchor's movement. A solver that cannot express a problem at all
 is reported "n/a" with the reason.
 
 ``--perf`` measures the performance targets (bench/perf), ``--previous`` adds the
 changes against an earlier results.json, ``--gate`` evaluates the release gates
 (bench/gates.py; implies ``--perf``) and makes the exit code reflect them.
 
-Output: ``<out>/results.json`` (all metrics), ``<out>/index.html`` (report),
-``<out>/results/…`` (result JSON), ``<out>/metrics/…``, ``<out>/img/…``, ``<out>/overlay/…``,
-``<out>/plots/…``.
+Output: ``<out>/results.json`` (all metrics), ``<out>/page.json`` (the run as the documentation's
+Test suite page shows it, ``bench/page.py``: build the site with ``mkdocs serve`` to read it),
+``<out>/results/…`` (result JSON), ``<out>/metrics/…``, ``<out>/img/…``, ``<out>/overlay/…``.
 """
 from __future__ import annotations
 
@@ -78,15 +84,16 @@ from bench.solvers import greedy, naive  # noqa: E402
 
 BUILTIN = {"naive": naive.solve, "greedy": greedy.solve}
 BUILTIN_NAMES = set(BUILTIN) | set(BASELINES)
-ALL_BASELINES = ["naive", "greedy", "textalloc", "adjusttext", "vega-label", "ggrepel", "d3fc", "echarts", "d3-labeler",
-                 "mumtaz2019"]
+REFERENCES = ["naive", "greedy"]
 fmt = rep.fmt
 
 
 # ---------------------------------------------------------------------------
 # discovery
 # ---------------------------------------------------------------------------
-def discover(root: Path, suite: str, scenarios: list[str] | None):
+def discover(root: Path, suite: str, scenarios: list[str] | None, also: frozenset[str] = frozenset()):
+    """The problems and sequences of ``suite`` under ``root``, with the problems named in ``also``
+    (``scenario/config``) whatever the suite."""
     problems, sequences = [], []
     for man_path in sorted(root.glob("*/scenario.json")):
         man = read_json(man_path)
@@ -97,7 +104,7 @@ def discover(root: Path, suite: str, scenarios: list[str] | None):
         for c in man.get("configs", []):
             if c.get("sequence_frame"):
                 continue
-            if suite == "full" or c.get("quick"):
+            if suite == "full" or c.get("quick") or f"{sc}/{c['name']}" in also:
                 problems.append({"scenario": sc, "title": man.get("title", sc), "config": c["name"],
                                  "description": c.get("description", ""), "n_items": c.get("n_items"),
                                  "path": man_path.parent / c["files"]["problem"],
@@ -254,11 +261,12 @@ def has_soft_classes(problem: dict, problem_path: Path) -> bool:
 
 
 def choose_soft(solver: Solver, problem: dict, problem_path: Path, result_path: Path, timeout: float,
-                truth: dict | None) -> tuple[str, dict, float, dict]:
+                truth: dict | None, score=None) -> tuple[str, dict, float, dict]:
     """Solve with soft classes avoided like hard ones and with them left out, and keep the emulation under which
     the tool does better by its own result: more usable labels (priority-weighted, ``usable_weighted``), then
-    fewer conflicts, then ``hard``. Returns the mode, its result and wall time and what both gave; raises
-    ``Unsupported`` only when the tool cannot run the problem either way."""
+    fewer conflicts, then ``hard``; or by ``score``, a function of the result's metrics that returns what to
+    maximize. Returns the mode, its result and wall time and what both gave; raises ``Unsupported`` only when
+    the tool cannot run the problem either way."""
     runs, why = {}, None
     for mode in SOFT_MODES:
         try:
@@ -266,14 +274,17 @@ def choose_soft(solver: Solver, problem: dict, problem_path: Path, result_path: 
         except Unsupported as e:
             why = e
             continue
-        s = evaluate(problem, res, truth, removal_test=False)["summary"]
-        runs[mode] = (res, wall, s)
+        m = evaluate(problem, res, truth, removal_test=False)
+        runs[mode] = (res, wall, m["summary"], m)
     if not runs:
         raise why
-    best = max(runs, key=lambda m: (round(runs[m][2]["usable_weighted"] or 0.0, 9),
-                                     -(runs[m][2]["hard_conflicts"] or 0), m == "hard"))
+    if score is None:
+        def score(m):
+            return round(m["summary"]["usable_weighted"] or 0.0, 9), -(m["summary"]["hard_conflicts"] or 0)
+    best = max(runs, key=lambda mode: (*score(runs[mode][3]), mode == "hard"))
     write_json(result_path, runs[best][0], nd=3)
-    tried = {m: {k: runs[m][2][k] for k in ("placed", "usable", "usable_weighted", "hard_conflicts")} for m in runs}
+    tried = {m: {**{k: runs[m][2][k] for k in ("placed", "usable", "usable_weighted", "hard_conflicts")},
+                 "outcome": runs[m][3]["outcome"]} for m in runs}
     return best, runs[best][0], runs[best][1], {"soft": best, "tried": tried}
 
 
@@ -484,7 +495,7 @@ def run_sequence(solver: Solver, seq: dict, out: Path, timeout: float, do_render
 
 
 def build_solvers(a, log=print) -> tuple[list[Solver], dict[str, str]]:
-    """Solvers from --solver / --engine / --baselines; baselines whose toolchain is missing are skipped."""
+    """Solvers from --solver / --engine / --references; adapters whose toolchain is missing are skipped."""
     specs: list[str] = list(a.solver or [])
     overlays = dict(o.split("=", 1) for o in (a.overlay or []) if "=" in o)
     if a.engine:
@@ -508,8 +519,8 @@ def build_solvers(a, log=print) -> tuple[list[Solver], dict[str, str]]:
         specs.append(f"ts=node {ts_main} {js}")
     if a.wasm and not any(s.split("=", 1)[0] == "wasm" for s in specs):
         specs.append(f"wasm=node {ts_main} {js} --engine wasm")
-    if a.baselines:
-        specs += [b for b in ALL_BASELINES if b not in specs]
+    if a.references:
+        specs += [b for b in REFERENCES if b not in specs]
     if not specs:
         specs = ["naive", "greedy"]
     solvers, skipped = [], {}
@@ -533,10 +544,11 @@ def build_solvers(a, log=print) -> tuple[list[Solver], dict[str, str]]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite", choices=["quick", "full"], default="quick")
+    ap.add_argument("--gallery", action="store_true",
+                    help="also solve the problems of the gallery's figures and write the gallery (bench/gallery.py: "
+                         "vector drawings of every result, the figures' captions) for the Test suite page")
     ap.add_argument("--solver", action="append",
-                    help="naive | greedy | textalloc | adjusttext | vega-label | ggrepel | d3fc | echarts | d3-labeler | "
-                         "mumtaz2019 | "
-                         "NAME=COMMAND (repeatable)")
+                    help="naive | greedy | NAME=COMMAND | an adapter of bench/baselines (repeatable)")
     ap.add_argument("--engine", help="Rust CLI binary: adds rust=ENGINE place {problem} -o {result} and its overlay")
     ap.add_argument("--levels", action="store_true",
                     help="with --engine, also run it at the other aggressiveness levels as rust-low and rust-high "
@@ -547,7 +559,7 @@ def main(argv=None) -> int:
                     help="add wasm= the WebAssembly engine through the TypeScript CLI (npm run build:wasm)")
     ap.add_argument("--warmup", type=int, default=3,
                     help="warm-up solves before each timed rust/ts/wasm solve (steady state; default 3)")
-    ap.add_argument("--baselines", action="store_true", help="add all baselines (naive, greedy and the eight others)")
+    ap.add_argument("--references", action="store_true", help="add the built-in references naive and greedy")
     ap.add_argument("--require-baselines", action="store_true",
                     help="fail instead of skipping a requested baseline whose toolchain is missing")
     ap.add_argument("--overlay", action="append",
@@ -579,14 +591,20 @@ def main(argv=None) -> int:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     solvers, skipped = build_solvers(a)
-    problems, sequences = discover(Path(a.problems), a.suite, a.scenario)
+    also = frozenset()
+    if a.gallery:
+        from bench.gallery import figure_keys
+
+        also = frozenset(figure_keys())
+    problems, sequences = discover(Path(a.problems), a.suite, a.scenario, also)
     if not problems and not sequences:
         print("no problems found; run `python -m bench.scenarios build` first", file=sys.stderr)
         return 1
     previous = read_json(a.previous) if a.previous else None
     from bench.perf.runner import machine
 
-    report = {"generated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "suite": a.suite, "runs": a.runs,
+    report = {"generated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "suite": a.suite, "gallery": a.gallery,
+              "runs": a.runs,
               "baseline_runs": a.baseline_runs, "solvers": [s.name for s in solvers], "python": sys.version.split()[0],
               "machine": machine(), "skipped_solvers": skipped,
               "baseline_versions": {s.name: s.baseline.version() for s in solvers if s.baseline is not None},
@@ -635,15 +653,25 @@ def main(argv=None) -> int:
     fonts.mkdir(exist_ok=True)
     shutil.copy2(paths.FONTS / "NotoSans-Regular.ttf", fonts / "NotoSans-Regular.ttf")
     shutil.copy2(paths.FONTS / "OFL.txt", fonts / "OFL.txt")
-    report["plots"] = rep.write_plots(out, report)
     write_json(out / "results.json", report, nd=6, indent=1)
-    page = rep.write_html(out, report, report["plots"])
+    drawn = 0
+    if a.gallery and not a.no_render:
+        from bench import gallery
+
+        try:  # the drawings, the captions and page.json; a failure must not lose the run or the gates' verdict
+            drawn = gallery.build(out / "gallery", None, Path(a.problems), out)
+        except Exception as e:  # noqa: BLE001 - reported, and the exit code says so
+            print(f"gallery: FAILED: {type(e).__name__}: {e}", file=sys.stderr)
+            drawn = 1
+    page = out / "page.json"
+    if drawn or not (a.gallery and not a.no_render):
+        page = rep.write_page(out, report)
     shutil.rmtree(out / "tmp", ignore_errors=True)
-    print(f"wrote {out / 'results.json'} and {page}")
+    print(f"wrote {out / 'results.json'} and {page} (the run on the documentation's Test suite page: mkdocs serve)")
     if gate is not None:
         print("\n".join(gates.summary_lines(gate)))
-        return 0 if gate["passed"] else 1
-    return 0 if not any("error" in r for r in report["results"] + report["sequences"]) else 1
+        return 0 if gate["passed"] and not drawn else 1
+    return 0 if not drawn and not any("error" in r for r in report["results"] + report["sequences"]) else 1
 
 
 if __name__ == "__main__":

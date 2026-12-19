@@ -76,10 +76,27 @@ p <- ggplot(rows, aes(x = x, y = y, label = label)) +
   theme_void() +
   theme(plot.margin = margin(0, 0, 0, 0), legend.position = "none")
 
-g <- ggplotGrob(p)
-t0 <- proc.time()[["elapsed"]]
-fg <- grid.force(g)
-runtime <- (proc.time()[["elapsed"]] - t0) * 1000
+# Timing (bench/compare): with `repeat` in the scene, the first solve is the warm-up of `repeat` timed ones in
+# this process. The seed is fixed, so
+# every solve gives the same layout.
+solve <- function() {
+  g <- ggplotGrob(p)
+  t0 <- proc.time()[["elapsed"]]
+  fg <- grid.force(g)
+  list(fg = fg, ms = (proc.time()[["elapsed"]] - t0) * 1000)
+}
+s <- solve()
+runs <- numeric(0)
+rep_n <- if (is.null(sc[["repeat"]])) 0 else sc[["repeat"]]
+if (rep_n > 0) {
+  for (i in seq_len(rep_n)) {
+    s <- solve()
+    runs <- c(runs, s$ms)
+  }
+}
+if (length(runs) == 0) runs <- s$ms
+fg <- s$fg
+runtime <- s$ms
 grid.newpage()
 grid.draw(fg)
 
@@ -125,6 +142,6 @@ res <- list(
                   ggrepel = as.character(packageVersion("ggrepel")),
                   ggplot2 = as.character(packageVersion("ggplot2")),
                   jsonlite = as.character(packageVersion("jsonlite"))),
-  runtime_ms = runtime, box_padding = bp, labels = out, segments = segs
+  runtime_ms = runtime, runtime_runs = as.list(runs), box_padding = bp, labels = out, segments = segs
 )
 writeLines(toJSON(res, auto_unbox = TRUE, digits = NA), args[2])

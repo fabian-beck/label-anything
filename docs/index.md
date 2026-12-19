@@ -15,7 +15,7 @@ hide:
 
     ---
 
-    The items to label — points, shapes, areas — with their labels (text, icons, any
+    The items to label — points, shapes, lines, areas — with their labels (text, icons, any
     box), and what must stay visible: marks, lines, or the whole chart as SVG or image.
 
 -   :material-numeric-2-circle:{ .lg .middle } **It places**
@@ -92,8 +92,9 @@ problem format for any chart, map or diagram, any label with a size and every la
 
     ---
 
-    Circles, ellipses, rotated rectangles, polygons, paths, pins, areas. Large shapes hold
-    their labels inside, small ones get them outside or on leaders.
+    Circles, ellipses, rotated rectangles, polygons, paths, pins, areas, lines. Large
+    shapes hold their labels inside, small ones get them outside or on leaders; edges and
+    streets are labeled along their line.
     [Shapes](tutorials/shapes.md)
 
 -   :material-layers-outline:{ .lg .middle } **Any background**
@@ -134,15 +135,19 @@ examples on this page are live: the engine runs in your browser, so hover a labe
 mark, and change, zoom or drag what is shown.
 
 <figure markdown data-la-example="europe">
-[![The countries and capitals of Europe, labeled](assets/figures/europe.svg)](assets/figures/europe.svg)
-<figcaption markdown>**A map.** The countries and capitals of Europe (Natural Earth,
-internationally recognized borders). The countries are the picture's
+[![The countries, capitals and main rivers of Europe, labeled](assets/figures/europe.svg)](assets/figures/europe.svg)
+<figcaption markdown>**A map.** The countries, capitals and main rivers of Europe (Natural
+Earth, internationally recognized borders). The countries are the picture's
 [regions](concepts/regions.md): each name inside its country where it fits, else out on a
 leader into the sea, never in a neighbouring country, its type size growing with the
 country's area; the capitals beside their dots, all in one size; no label covers the name
-of a sea. 86 of the 90 labels placed: the names LUXEMBOURG and SLOVENIA (their capitals
-are labeled), Brussels and Podgorica find no room. Pan and zoom: every view is labeled
-again, the labels stay where they can, and more cities come as there is room.</figcaption>
+of a sea. The rivers are [lines](tutorials/interactive-maps.md#street-names): each name
+runs along its river, above or below it and turned to its direction, on a stretch straight
+enough for it, and would be left out rather than stand beside a point of the river. 103 of
+the 106 labels placed, all 16 rivers among them: the names LUXEMBOURG and SLOVENIA (their
+capitals are labeled) and Belgrade find no room. Pan and zoom: every view is labeled again,
+the labels stay where they can, more cities and rivers come as there is room, and a river
+longer than the view is named on the piece that shows.</figcaption>
 </figure>
 
 <figure markdown data-la-example="retina">
@@ -204,15 +209,16 @@ drawn dots, the axes and the trend line ([the tutorial](tutorials/outliers.md)).
 
 All six build the same problem and get the same boxes.
 
-## Benchmark
+## Comparison
 
-The [real-world benchmark](project/benchmark.md) compares Label Anything with nine other
-labelers, among them adjustText, ggrepel, vega-label and textalloc, on 62 problems from
-open data. [The results](project/benchmark.md#what-the-results-show): no overlaps and no
-crossing leaders anywhere, and with every means the most usable labels on 60 of the 62,
-often by only a few percent; the default gives up a few percent of them for a calmer
-picture. It falls short on dense data, moving labels and the speed of the largest
-problems.
+The [comparison](project/comparison.md) puts Label Anything next to eight widely used
+labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS and
+MapLibre GL JS — on charts,
+maps and networks from open data: the problem all of them solve, every tool at its
+defaults, one evaluator and one renderer for all. The page shows every problem as every
+tool labels it, and where another tool does better.
+
+<!-- la:bench teaser -->
 
 ## Good to know
 
@@ -230,18 +236,22 @@ problems.
 * **Open source.** MIT License; the bundled font, Noto Sans, is under the SIL Open Font
   License 1.1. In research, please cite the methods it builds on
   ([`CITATION.cff`](gh:CITATION.cff)).
-* **Labels for points and areas.** Labels go to points and areas of any shape; lines such
-  as roads or rivers are obstacles, not labeled features.
+* **Labels for points, lines and areas.** Labels go to points and areas of any shape and
+  along lines such as the edges of a graph, roads or rivers. A label is a straight box:
+  text is not bent along a curve.
 * **Not for labeling data.** Despite its name, Label Anything is not a data-labeling tool,
-  and it is unrelated to the few-shot segmentation model of the same name (ECAI 2025).
+  and it is unrelated to the few-shot segmentation model of the same name
+  ([ECAI 2025](https://doi.org/10.3233/FAIA251289)).
 
 ## Where next
 
 * [Getting started](getting-started/index.md) in Python, JavaScript/TypeScript, Java,
   Rust, C, Go or on the command line.
 * [Tutorials](tutorials/index.md): one task each, with code and a figure of its result.
-* [The benchmark report](https://fabian-beck.github.io/label-anything/benchmark-report/):
-  charts, maps, photos, embeddings and networks from the benchmark, next to other labelers.
+* [The comparison](project/comparison.md): charts, maps and networks, next to other
+  labeling tools.
+* [The test suite's gallery](project/test-suite.md#gallery): maps, charts, photos and
+  networks with labels for points, lines and areas.
 * [Concepts](concepts/index.md): the problem and result formats, avoidance, candidates,
   presets, the solver.
 * [Reference](reference/index.md): the specification, defaults, presets, schemas and APIs.

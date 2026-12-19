@@ -792,19 +792,6 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
   const root = p;
   const itemsValue = get(root, "items");
   const items = Array.isArray(itemsValue) ? itemsValue : null;
-  // anchor type "line" is reserved for v2
-  if (items !== null) {
-    for (let i = 0; i < items.length; i++) {
-      if (getPath(items[i], "anchor", "type") === "line") {
-        const base = `/items/${i}/anchor`;
-        const below = `${base}/`;
-        let w = 0;
-        for (const e of errors) if (e.pointer !== base && !e.pointer.startsWith(below)) errors[w++] = e;
-        errors.length = w;
-        errors.push(new Issue(`${base}/type`, "unsupported", "anchor type 'line' is reserved for v2"));
-      }
-    }
-  }
   // ids
   const ids = new Map<string, number>();
   if (items !== null) {
@@ -862,6 +849,28 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
           }
         }
       }
+      // line anchors must have a length
+      if (getPath(it, "anchor", "type") === "line") {
+        const line = getPath(it, "anchor", "points");
+        if (Array.isArray(line)) {
+          let n = 0;
+          let same = true;
+          let x0 = 0;
+          let y0 = 0;
+          for (const q of line) {
+            if (Array.isArray(q) && typeof q[0] === "number" && typeof q[1] === "number") {
+              if (n === 0) {
+                x0 = q[0];
+                y0 = q[1];
+              } else if (q[0] !== x0 || q[1] !== y0) same = false;
+              n++;
+            }
+          }
+          if (n >= 2 && n === line.length && same) {
+            errors.push(new Issue(`/items/${i}/anchor/points`, "invalid_value", "line has zero length"));
+          }
+        }
+      }
     }
   }
   // expressions
@@ -894,29 +903,20 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
   const known = knownClasses(root);
   const av = get(root, "avoid");
   if (isObject(av)) {
-    for (const section of ["label", "leader", "buffer"]) {
+    for (const section of ["label", "leader"]) {
       const m = get(av, section);
       if (!isObject(m)) continue;
       for (const k of Object.keys(m)) {
         if (m[k] === undefined) continue;
-        if (k === "*" || (section === "label" && k === "own_mark") || (section !== "buffer" && k === "lower_items") || known.has(k)) continue;
+        if (k === "*" || (section === "label" && k === "own_mark") || k === "lower_items" || known.has(k)) continue;
         warnings.push(
           new Issue(`/avoid/${section}/${ptrToken(k)}`, "unknown_class", `class '${k}' is not produced by any obstacle source`),
         );
       }
     }
-    const rel = get(av, "relaxable");
-    if (Array.isArray(rel)) {
-      for (let i = 0; i < rel.length; i++) {
-        const k = rel[i];
-        if (typeof k === "string" && !known.has(k)) {
-          warnings.push(new Issue(`/avoid/relaxable/${i}`, "unknown_class", `class '${k}' is not produced by any obstacle source`));
-        }
-      }
-    }
   }
   // degradation steps: name the steps instead of quoting the pattern
-  const steps = ["alternatives", "wrap", "truncate", "distant", "boundary", "evict_lower", "soft_overlap", "omit"];
+  const steps = ["alternatives", "wrap", "truncate", "distant", "boundary", "evict_lower", "omit"];
   const degrade = get(root, "degrade");
   for (const e of errors) {
     if (!e.pointer.startsWith("/degrade/") || e.code !== "pattern" || e.pointer.indexOf("/", "/degrade/".length) >= 0) continue;

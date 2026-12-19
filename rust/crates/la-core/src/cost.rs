@@ -1,12 +1,12 @@
 //! Static candidate cost and hard feasibility (spec §8, §6.7).
 
-use crate::candidates::{Block, Cand, Kind, Leader};
+use crate::candidates::{Block, Cand, Kind, Leader, Side};
 use crate::env::Env;
 use crate::geom::{Rect, EPS, P};
 use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
 use crate::model::{Item, Model};
-use crate::obstacles::{AvoidW, Obstacles, OwnMark};
+use crate::obstacles::{AvoidW, Obstacles, OwnMark, PointsRule};
 
 /// Named cost terms (for `cost_breakdown`).
 pub type Breakdown = Vec<(String, f64)>;
@@ -20,8 +20,8 @@ pub struct Evaluator<'a> {
     buf2: Vec<u32>,
     /// Per-region areas of a label box.
     split: Vec<(u32, f64)>,
-    /// `Some(soft_ok)` while [`Evaluator::eval_usable`] runs.
-    quick: Option<bool>,
+    /// While [`Evaluator::eval_usable`] runs.
+    quick: bool,
     /// Less important items whose marks a label covers, while [`Evaluator::eval_usable`]
     /// runs: their coverage is summed once the hard rules let the label be used.
     lower: Vec<u32>,
@@ -30,8 +30,6 @@ pub struct Evaluator<'a> {
 struct Acc<'b> {
     cost: f64,
     feasible: bool,
-    relaxed: bool,
-    relax_cost: f64,
     blocked: Option<Block>,
     breakdown: Option<&'b mut Breakdown>,
 }
@@ -60,25 +58,16 @@ impl Acc<'_> {
         }
     }
     #[inline]
-    fn violate(&mut self, why: Block, relaxable: bool, extra: f64) {
+    fn violate(&mut self, why: Block) {
         if self.feasible {
             self.feasible = false;
             self.blocked = Some(why);
         }
-        if relaxable {
-            self.relax_cost += extra;
-        } else {
-            self.relaxed = false;
-        }
     }
-    /// With `quick = Some(soft_ok)`: whether the candidate can no longer be used — not even
-    /// relaxed, or infeasible where relaxed candidates do not count.
+    /// With `quick`: whether the candidate can no longer be used (it is infeasible).
     #[inline]
-    fn unusable(&self, quick: Option<bool>) -> bool {
-        match quick {
-            Some(soft_ok) => !self.relaxed || (!soft_ok && !self.feasible),
-            None => false,
-        }
+    fn unusable(&self, quick: bool) -> bool {
+        quick && !self.feasible
     }
 }
 
@@ -150,8 +139,6 @@ fn finish(c: &mut Cand, acc: Acc) {
     c.evaluated = true;
     c.cost = acc.cost;
     c.feasible = acc.feasible;
-    c.relaxed = acc.relaxed;
-    c.relax_cost = acc.relax_cost;
     c.blocked = acc.blocked;
 }
 
@@ -164,21 +151,21 @@ impl<'a> Evaluator<'a> {
             buf: Vec::new(),
             buf2: Vec::new(),
             split: Vec::new(),
-            quick: None,
+            quick: false,
             lower: Vec::new(),
         }
     }
 
-    /// [`Evaluator::eval`] for a caller that keeps a candidate only when it is usable
-    /// (feasible, or relaxed with `soft_ok`): the evaluation stops at the first violation
-    /// that leaves it unusable, so the cost of a candidate it returns unusable is partial.
-    pub fn eval_usable(&mut self, c: &mut Cand, v: &Variant, soft_ok: bool) {
-        self.quick = Some(soft_ok);
+    /// [`Evaluator::eval`] for a caller that keeps a candidate only when it is feasible:
+    /// the evaluation stops at the first violation, so the cost of a candidate it returns
+    /// infeasible is partial.
+    pub fn eval_usable(&mut self, c: &mut Cand, v: &Variant) {
+        self.quick = true;
         self.eval(c, v, None);
-        self.quick = None;
+        self.quick = false;
     }
 
-    /// Fill `c.cost`, `c.feasible`, `c.relaxed`, `c.relax_cost`, `c.blocked`.
+    /// Fill `c.cost`, `c.feasible`, `c.blocked`.
     pub fn eval(&mut self, c: &mut Cand, v: &Variant, breakdown: Option<&mut Breakdown>) {
         let model = self.model;
         let obs = self.obs;
@@ -191,13 +178,10 @@ impl<'a> Evaluator<'a> {
         let em2 = em * em;
         let w = &model.weights;
         let dy = &obs.dynamic;
-        let soft_w = model.degrade.soft_overlap_weight;
         let quick = self.quick;
         let mut acc = Acc {
             cost: 0.0,
             feasible: true,
-            relaxed: true,
-            relax_cost: 0.0,
             blocked: None,
             breakdown,
         };
@@ -206,7 +190,7 @@ impl<'a> Evaluator<'a> {
         if let Some(la) = obs.label_area {
             if !la.contains_rect(&r) {
                 match dy.label_edge {
-                    AvoidW::Hard => acc.violate(Block::Edge, false, 0.0),
+                    AvoidW::Hard => acc.violate(Block::Edge),
                     AvoidW::Soft(wt) => {
                         acc.add("canvas_edge", wt * (area - la.overlap_area(&r)) / em2)
                     }
@@ -214,11 +198,10 @@ impl<'a> Evaluator<'a> {
                 }
             }
         }
-        if !acc.relaxed {
+        if !acc.feasible {
             return finish(c, acc);
         }
-        // 2. items (exact); one query serves the buffer ring and the ambiguity term
-        let ring = r.inflate(item.len.buffer);
+        // 2. items (exact); the query also serves the ambiguity term
         let gap_guess = item.len.offset + 0.5 * em;
         let margin = if c.warm {
             crate::candidates::WARM_MARGIN * item.len.margin
@@ -258,34 +241,37 @@ impl<'a> Evaluator<'a> {
             1.0
         };
         let reach = maxf(
-            maxf(
-                if item.len.buffer > gap_guess {
-                    item.len.buffer
-                } else {
-                    gap_guess
-                },
-                margin,
-            ),
+            maxf(gap_guess, margin),
             // no other mark needs more than the side margin's share the own mark leaves
             d_own + clear + (side - clear) * (1.0 - own_facing),
         );
-        self.buf.clear();
-        obs.item_index.query(&r.inflate(reach), &mut self.buf);
         // the marks of less important items follow `lower_items` where it differs from `items`
         let lower_rule = dy.label_lower != dy.label_items;
         let mut lower_cov = 0.0;
         self.lower.clear();
-        for &j in &self.buf {
+        // (the marks are met one at a time and kept in `self.buf` for the ambiguity term:
+        // most labels in a crowd of marks violate a rule at one of the first)
+        self.buf.clear();
+        for j in obs.item_index.scan(&r.inflate(reach)) {
+            self.buf.push(j);
             let j = j as usize;
-            let sj = &model.items[j].shape;
             let lower = lower_rule && j != i && model.is_lower(i, j);
             if lower {
-                if quick.is_some() {
+                if quick {
                     self.lower.push(j as u32);
                 } else {
                     lower_cov += obs.own_covered(j, &r);
                 }
             }
+            if !acc.feasible {
+                // the label violates a rule already: of the marks that follow, only the
+                // coverage above still counts
+                if !lower_rule {
+                    break;
+                }
+                continue;
+            }
+            let sj = &model.items[j].shape;
             if j == i {
                 if c.kind == Kind::Internal {
                     continue;
@@ -293,7 +279,7 @@ impl<'a> Evaluator<'a> {
                 match dy.own_mark {
                     OwnMark::Hard => {
                         if c.label_overlaps_shape(sj) {
-                            acc.violate(Block::Items, false, 0.0);
+                            acc.violate(Block::Items);
                         }
                     }
                     OwnMark::Partial(f) => {
@@ -301,7 +287,7 @@ impl<'a> Evaluator<'a> {
                             let (g, s) = &obs.own[i];
                             let frac = s.covered_area(g, &r) / maxf(sj.area(), 1e-9);
                             if frac > f {
-                                acc.violate(Block::Items, false, 0.0);
+                                acc.violate(Block::Items);
                             }
                         }
                     }
@@ -319,7 +305,7 @@ impl<'a> Evaluator<'a> {
             };
             let d = if hard {
                 if c.label_overlaps_shape(sj) {
-                    acc.violate(Block::Items, false, 0.0);
+                    acc.violate(Block::Items);
                     if acc.unusable(quick) {
                         return finish(c, acc);
                     }
@@ -332,7 +318,7 @@ impl<'a> Evaluator<'a> {
                     && d < margin - crate::geom::EPS
                     && d < sj.dist_rect(&item.shape.bbox())
                 {
-                    acc.violate(Block::Items, false, 0.0);
+                    acc.violate(Block::Items);
                     if acc.unusable(quick) {
                         return finish(c, acc);
                     }
@@ -358,7 +344,7 @@ impl<'a> Evaluator<'a> {
             // more squarely beside a side than the own (at most as far as the two marks'
             // reference points lie apart; the marks of the item's group aside)
             let sep = if clear > 0.0 {
-                let need = if hard && side > clear && model.items[j].area.is_none() {
+                let need = if hard && side > clear && !model.items[j].extended() {
                     clear + (side - clear) * maxf(facing(&r, sj.reference()) - own_facing, 0.0)
                 } else {
                     clear
@@ -368,17 +354,23 @@ impl<'a> Evaluator<'a> {
                 0.0
             };
             if near_rule && d < d_own + sep - crate::geom::EPS && model.group_rep(j) != Some(i) {
-                acc.violate(Block::Items, false, 0.0);
+                acc.violate(Block::Items);
                 if acc.unusable(quick) {
                     return finish(c, acc);
                 }
             }
         }
-        // nor to an unlabeled point, where some place beside the mark keeps clear of them
-        // (spec §4.4)
-        if near_rule && acc.feasible && obs.points_rule.get(i).copied().unwrap_or(false) {
+        // nor to an unlabeled point, as far as some place beside the mark can be: by the
+        // margin, or only nearer to its own mark (spec §4.4)
+        let points_rule = obs.points_rule.get(i).copied().unwrap_or(PointsRule::Off);
+        if near_rule && acc.feasible && points_rule != PointsRule::Off {
+            let clear = if points_rule == PointsRule::Clear {
+                clear
+            } else {
+                0.0
+            };
             if let Some(pc) = obs.point_nearer(item, &r, d_own, clear) {
-                acc.violate(Block::Class(pc as u16), false, 0.0);
+                acc.violate(Block::Class(pc as u16));
                 if acc.unusable(quick) {
                     return finish(c, acc);
                 }
@@ -400,21 +392,61 @@ impl<'a> Evaluator<'a> {
         if let (true, AvoidW::Soft(wt)) = (lower_rule, dy.label_lower) {
             acc.add("lower_items", wt * lower_cov / em2);
         }
-        // the ring only sees other items when the item query found any besides the own
-        if dy.buffer_items > 0.0 && self.buf.iter().any(|&j| j as usize != i) {
-            let ring_area = maxf(ring.area() - area, 1e-9);
-            let cov = maxf(
-                obs.other_items_covered(i, &ring) - obs.other_items_covered(i, &r),
-                0.0,
-            );
-            acc.add("buffer:items", dy.buffer_items * cov / ring_area);
-        }
-        if !acc.relaxed {
+        if !acc.feasible {
             return finish(c, acc);
+        }
+        // 2a. other lines (spec §6.5a): a label along its line is clearly that line's.
+        // Another line may cross it, but none runs along it as near as its own, and one
+        // within 1 em of that is as unclear as it is near
+        if c.kind == Kind::Internal && item.line.is_some() && obs.line_items.len() > 1 {
+            let g = if c.side == Side::Internal {
+                0.0
+            } else {
+                item.len.offset
+            };
+            let k = if c.warm {
+                crate::candidates::WARM_MARGIN * item.len.margin
+            } else {
+                item.len.margin
+            };
+            let reach = g + maxf(k, em);
+            let b = c.upright();
+            let (hw, hh) = (0.5 * b.w(), 0.5 * b.h());
+            let (sin, cos) = match &c.turn {
+                Some(t) => crate::math::sin_cos_deg(t.angle),
+                None => (0.0, 1.0),
+            };
+            let mut nearest = reach;
+            let mut along = false;
+            for &(j, bb) in &obs.line_items {
+                if j as usize == i || bb.dist_rect(&r) >= reach {
+                    continue;
+                }
+                let Some(lj) = &model.items[j as usize].line else {
+                    continue;
+                };
+                let half = 0.5 * lj.width;
+                let (d, run) =
+                    lj.near_label(b.center(), hw, hh, cos, sin, reach + half, g + k + half);
+                nearest = minf(nearest, d - half);
+                along = along || run >= hw;
+            }
+            if along && model.placement.own_nearest {
+                acc.violate(Block::Items);
+                return finish(c, acc);
+            }
+            // (half the weight: crossed or not, the label lies along its own line, and a
+            // leader would say less)
+            if nearest < g + em {
+                acc.add(
+                    "ambiguity",
+                    0.5 * w.ambiguity * (1.0 - maxf(nearest - g, 0.0) / em),
+                );
+            }
         }
         // 3. static classes (an internal label of a mark covers only the mark, which hides
         // what lies under it: no soft coverage costs)
-        let on_mark = c.kind == Kind::Internal && item.area.is_none();
+        let on_mark = c.kind == Kind::Internal && !item.extended();
         let mut hard_prims_checked = false;
         for (ci, cl) in obs.classes.iter().enumerate() {
             let Some(sat) = &cl.sat else { continue };
@@ -435,8 +467,7 @@ impl<'a> Evaluator<'a> {
                         });
                     }
                     if hit {
-                        let cov = covered(c, |b| sat.covered_area(&obs.grid, b));
-                        acc.violate(Block::Class(ci as u16), cl.relaxable, soft_w * cov / em2);
+                        acc.violate(Block::Class(ci as u16));
                         if acc.unusable(quick) {
                             return finish(c, acc);
                         }
@@ -450,16 +481,8 @@ impl<'a> Evaluator<'a> {
                 }
                 AvoidW::Ignore => {}
             }
-            if cl.buffer > 0.0 && sat.any(&obs.grid, &ring) {
-                let ring_area = maxf(ring.area() - area, 1e-9);
-                let cov = maxf(
-                    sat.covered_area(&obs.grid, &ring) - sat.covered_area(&obs.grid, &r),
-                    0.0,
-                );
-                acc.add_named("buffer:", &cl.name, cl.buffer * cov / ring_area);
-            }
         }
-        if !acc.relaxed {
+        if !acc.feasible {
             return finish(c, acc);
         }
         // 3b. backdrop contrast: the luma variance under the box (none on a mark)
@@ -487,7 +510,7 @@ impl<'a> Evaluator<'a> {
                     && (item.area.is_some() || !c.leaders.is_empty())
                     && !c.pin
                 {
-                    acc.violate(Block::Regions, false, 0.0);
+                    acc.violate(Block::Regions);
                     return finish(c, acc);
                 }
                 let c2 = rm.grid.cell * rm.grid.cell;
@@ -508,7 +531,7 @@ impl<'a> Evaluator<'a> {
                 return finish(c, acc);
             }
         }
-        if !acc.relaxed {
+        if !acc.feasible {
             return finish(c, acc);
         }
         // 5. position
@@ -653,7 +676,7 @@ impl<'a> Evaluator<'a> {
         // leaders stay on the canvas
         if let Some(ca) = obs.leader_area {
             if !l.pts.iter().all(|p| ca.contains_point(*p)) {
-                acc.violate(Block::Edge, false, 0.0);
+                acc.violate(Block::Edge);
                 if acc.unusable(self.quick) {
                     return;
                 }
@@ -669,11 +692,11 @@ impl<'a> Evaluator<'a> {
                 a
             };
             if (!item.tip || k > 0) && item.shape.dist_segment(a2, b) <= EPS {
-                acc.violate(Block::Items, false, 0.0);
+                acc.violate(Block::Items);
             }
             // not into the own label except at the port (underline is on the label edge)
             if k < n_main && crate::geom::seg_overlaps_rect(a, b, &own_rect.inflate(-0.5)) {
-                acc.violate(Block::Labels, false, 0.0);
+                acc.violate(Block::Labels);
             }
             if acc.unusable(self.quick) {
                 return;
@@ -725,7 +748,7 @@ impl<'a> Evaluator<'a> {
                         clearance - EPS
                     };
                     if dmin < lim {
-                        acc.violate(Block::Items, false, 0.0);
+                        acc.violate(Block::Items);
                         if acc.unusable(self.quick) {
                             return;
                         }
@@ -770,16 +793,7 @@ impl<'a> Evaluator<'a> {
                         });
                     }
                     if hit {
-                        let extra: f64 = segs
-                            .iter()
-                            .map(|&(a, b)| obs.covered_len(sat, a, b))
-                            .sum::<f64>()
-                            / em;
-                        acc.violate(
-                            Block::Class(ci as u16),
-                            cl.relaxable,
-                            model.degrade.soft_overlap_weight * extra,
-                        );
+                        acc.violate(Block::Class(ci as u16));
                         if acc.unusable(self.quick) {
                             return;
                         }

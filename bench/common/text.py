@@ -532,7 +532,7 @@ class TextLayout:
     align: str = "start"  # how the lines are aligned within the widest (spec §5.1)
 
     def x_offsets(self, padding: float) -> list[float]:
-        """Where each line starts from the box's left edge (``text.x_offsets``, ADR text/line-breaking)."""
+        """Where each line starts from the box's left edge (``text.x_offsets``)."""
         f = {"center": 0.5, "end": 1.0}.get(self.align, 0.0)
         return [padding + (self.width - w) * f for w in self.line_widths]
 

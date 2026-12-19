@@ -77,7 +77,7 @@ export interface PlaceOptions {
    * `null` to fall back to the built-in measurement for this text.
    */
   measure?: (text: string, font: FontSpec) => TextMetrics | null;
-  /** Progress notifications (`phase` is "greedy", "local" or "exact"). */
+  /** Progress notifications (`phase` is "greedy" or "local"). */
   progress?: (phase: string, fraction: number) => void;
   /**
    * Cancellation: when aborted, the solver stops improving and returns the best valid

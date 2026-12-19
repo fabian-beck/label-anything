@@ -39,14 +39,6 @@ import {
   textAlignFactor,
 } from "./model/index.js";
 
-let BUNDLED: FontBook | null = null;
-
-/** The bundled font book (parsed once). */
-export function bundledFonts(): FontBook {
-  BUNDLED ??= FontBook.withBundled();
-  return BUNDLED;
-}
-
 /** A font-loading failure: the pointer of the font file and a message. */
 export class FontError extends Error {
   readonly pointer: string;

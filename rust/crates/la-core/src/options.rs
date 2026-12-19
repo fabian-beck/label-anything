@@ -254,7 +254,17 @@ mod tests {
             vec!["alternatives", "wrap", "distant", "evict_lower", "omit"]
         );
         let high = json!({"placement": {"aggressiveness": "high"}});
-        assert_eq!(ladder(high.clone()).len(), 7);
+        assert_eq!(
+            ladder(high.clone()),
+            vec![
+                "alternatives",
+                "wrap",
+                "distant",
+                "evict_lower",
+                "shrink:0.85",
+                "omit"
+            ]
+        );
         let o = Opts::new(&high);
         assert_eq!(o.get("placement.max_distance"), json!("8em"));
         assert_eq!(o.get("defaults.margin"), json!("0.2em"));

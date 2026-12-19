@@ -30,8 +30,15 @@ npm pack -w @label-anything/text -w @label-anything/svg -w @label-anything/raste
 cd ../my-project && npm install ../la-packages/*.tgz
 ```
 
-`@label-anything/wasm` also needs a Rust toolchain for WebAssembly
-([its README](gh:ts/packages/wasm-adapter/README.md#building-from-source)).
+`@label-anything/wasm` has no dependencies, so its tarball installs on its own, without
+`core` and its siblings. Building it also needs a Rust toolchain for WebAssembly
+([its README](gh:ts/packages/wasm-adapter/README.md#building-from-source)):
+
+```sh
+npm run build:wasm -w @label-anything/wasm
+npm pack -w @label-anything/wasm --pack-destination ../la-packages
+cd ../my-project && npm install ../la-packages/label-anything-wasm-*.tgz
+```
 
 ## Place labels
 
@@ -64,7 +71,7 @@ The second argument of `place` takes functions and data that JSON cannot hold:
 | `measure(text, font)` | measures text with the page's fonts (`font = {family, weight, italic, size}`), e.g. with `CanvasRenderingContext2D.measureText`. Returns `{width, ascent, descent}` in px, or `null` for the built-in measurement; called with `""` for a font's vertical metrics, which label boxes then span (with the bundled fonts they fit the ink of the text). |
 | `priority(item, index)` | returns a score or `[tier, score]` per item, called once before the solve. It replaces `priority.terms`; tier rules, `required` and ties still apply ([a priority function](../tutorials/priority.md#a-priority-function)). |
 | `cost(candidate)` | returns an extra cost (a finite number) per candidate `{itemId, box, leader}` |
-| `progress(phase, fraction)` | called as each phase starts (`"greedy"`, `"local"`, `"exact"`), per priority band and every 256 local-search moves |
+| `progress(phase, fraction)` | called as each phase starts (`"greedy"`, `"local"`), per priority band and every 256 local-search moves |
 | `signal` | an `AbortSignal` or any object with `aborted`: the solve stops improving and returns a valid result with `stats.cancelled` ([cancellation](../concepts/solver.md#cancellation-and-progress)) |
 | `raster` | background pixels ([below](#raster-pixels-and-files)) |
 | `readFile(path)` | the engine's only file access ([below](#raster-pixels-and-files)) |
@@ -164,6 +171,10 @@ drawn in the same `<svg>` is an obstacle.
 --8<-- "examples/tutorials/js/browser/d3.mjs:d3"
 ```
 
+With `along: true`, selected elements that draw a line (the `<line>`s of a graph's links,
+the `<path>`s of roads) are labeled along it, turned to its direction
+([edge labels](../tutorials/node-link.md#edge-labels)).
+
 ### Observable Plot
 
 `labelAnything(data, options)` is a text mark whose labels avoid each other and the marks
@@ -189,8 +200,11 @@ Vega's `label` transform; avoided marks become obstacle classes named after the 
 ### Maps and graphs
 
 Leaflet and MapLibre layers solve again after every move, starting from the previous
-result ([interactive maps](../tutorials/interactive-maps.md)). Cytoscape and sigma:
-[node-link diagrams](../tutorials/node-link.md).
+result ([interactive maps](../tutorials/interactive-maps.md)); data with a `line` are
+streets and rivers, named along them
+([street names](../tutorials/interactive-maps.md#street-names)). Cytoscape and sigma:
+[node-link diagrams](../tutorials/node-link.md), with the labels of edges along their
+lines.
 
 ### Web Workers
 

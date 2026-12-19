@@ -24,7 +24,7 @@
 //! Items that may not get leaders (neither their models nor the ladder have `distant` or
 //! `boundary`), items kept with another, area anchors and grouped items stay out.
 
-use super::repair::{hungarian, stack, WORK_MIN, WORK_PER_ITEM};
+use super::column::{hungarian, stack, WORK_MIN, WORK_PER_ITEM};
 use super::{verify, Reason, Solve};
 use crate::boundary::{boundary_leader, slot_area};
 use crate::candidates::{Cand, Kind, Side};
@@ -86,7 +86,7 @@ pub fn fan_pass(s: &mut Solve) {
                 !leaders
                     || s.variants[i].is_empty()
                     || it.keep_with.is_some()
-                    || it.area.is_some()
+                    || it.extended()
                     || model.group_rep(i).is_some()
             })
             .collect(),
@@ -494,7 +494,8 @@ fn layout(
             c.leaders.push(l);
         }
         c.set_lshape(&v.shape);
-        ev.eval(&mut c, v, None);
+        // (a column with an infeasible label is not laid out: `Err` below)
+        ev.eval_usable(&mut c, v);
         // fan leaders keep to leaders.max_length like distant ones
         if too_long {
             c.feasible = false;
@@ -522,7 +523,7 @@ fn layout(
             None => {
                 let id = s.cands.len() as u32;
                 s.cands.push(c.clone());
-                s.state.place(*j, id, &s.cands, false);
+                s.state.place(*j, id, &s.cands);
                 placed_now.push(*j);
             }
         }
@@ -532,8 +533,7 @@ fn layout(
     }
     s.cands.truncate(base);
     for &(j, c) in &saved {
-        let relaxed = !s.cands[c as usize].feasible;
-        s.state.place(j, c, &s.cands, relaxed);
+        s.state.place(j, c, &s.cands);
     }
     if failed.is_empty() {
         Ok(fresh)
@@ -594,8 +594,7 @@ pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan) -> bool {
     s.cands.truncate(base);
     for &(j, c, r) in &old {
         if let Some(c) = c {
-            let relaxed = !s.cands[c as usize].feasible;
-            s.state.place(j, c, &s.cands, relaxed);
+            s.state.place(j, c, &s.cands);
         }
         s.reasons[j] = r;
     }
@@ -612,7 +611,7 @@ fn apply(s: &mut Solve, plan: Plan) {
         let id = s.cands.len() as u32;
         s.cands.push(c);
         s.by_item[j].push(id);
-        s.state.place(j, id, &s.cands, false);
+        s.state.place(j, id, &s.cands);
         s.reasons[j] = None;
     }
 }

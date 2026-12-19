@@ -1,7 +1,8 @@
 // Port of the unit tests of rust/crates/la-core/src/labels.rs.
 import { describe, expect, it } from "vitest";
 import { BasicEnv, type Env } from "../src/env.js";
-import { Measurer, bundledFonts } from "../src/labels.js";
+import { bundledFonts } from "../src/fonts.js";
+import { Measurer } from "../src/labels.js";
 import { FontSel } from "../src/model/index.js";
 import { OptionsEnv } from "../src/place.js";
 

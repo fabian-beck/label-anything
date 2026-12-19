@@ -19,13 +19,13 @@ hard-constraint guarantees never do.
 | `lib.rs` (pipeline) | `place.ts` (`solveValidated`, `place`, `validate`, `renderDebugSvg`); public exports in `index.ts` |
 | `env.rs` (`Env`, `NativeEnv` without files) | `env.ts` (`Env` with optional members, `BasicEnv`, `BUILTIN_SVG`); `place.ts` maps `PlaceOptions` to an `Env` |
 | `model/mod.rs`, `model/opts.rs` | `model/index.ts`, `model/opts.ts` |
-| `labels.rs`, `priority.rs`, `obstacles.rs`, `candidates.rs`, `leaders.rs`, `boundary.rs`, `cost.rs`, `result.rs` | same names `.ts` |
+| `fonts.rs`, `labels.rs`, `priority.rs`, `obstacles.rs`, `candidates.rs`, `cost.rs`, `leaders.rs`, `generate.rs`, `boundary.rs`, `result.rs` | same names `.ts` |
 | `grid/occupancy.rs` | `grid/occupancy.ts` (32-bit row words instead of 64-bit; same cells and answers) |
-| `solver/{mod,state,greedy,local,exact,fan,repair,verify}.rs` | `solver/{index,state,greedy,local,exact,fan,repair,verify}.ts` |
+| `solver/{mod,state,greedy,local,column,fan,repair,verify}.rs` | `solver/{index,state,greedy,local,column,fan,repair,verify}.ts` |
 | `la-render/src/lib.rs` (debug SVG) | `render.ts` |
 | `la-cli` (`place`, `validate`, `render`) | `ts/packages/cli` (`label-anything-ts`) |
 | `generated/spec_data.rs` | `generated/spec-data.ts` (by `tools/codegen.mjs`) |
-| `#[cfg(test)] mod tests` in `x.rs` | `test/x.test.ts` (same test names; `geom/` and `grid/` keep their directory, the tests of `solver/repair.rs` are in `test/repair.test.ts`) |
+| `#[cfg(test)] mod tests` in `x.rs` | `test/x.test.ts` (same test names; `geom/` and `grid/` keep their directory, the tests of `solver/column.rs` are in `test/column.test.ts`) |
 | `tests/random_problems.rs` | `test/random-problems.test.ts` (same generator and seeds) |
 
 `par.rs` (order-preserving parallel maps, feature `parallel`) and `sort.rs` (one shared copy
@@ -59,18 +59,28 @@ there the host measurement alone decides; both measures give identical results.
   rejected boxes cost no allocation.
 * **Lazy obstacle structures.** The exact primitive list and index (queried only for
   hard classes) and the item-mark coverages (`itemsSat`, per-item `own`; used only by
-  soft item costs, item buffers and partial own-mark policies) are built on first use,
+  soft item costs and partial own-mark policies) are built on first use,
   from the same inputs in the same order.
 * **Early-exit scans.** `State.firstConflict` walks `DynIndex.scanStart/scanNext`, which
   yield the ids of `query` in the same order, and stops at the first conflict.
+  `Evaluator` walks the marks near a label the same way (`StaticIndex.scanStart/scanNext`
+  for Rust's `StaticIndex::scan`): one scan of an index at a time, and no `query` of it
+  in between.
   `DynIndex` creates its buckets on first insert (a 4096 × 4096 grid of empty arrays
   costs seconds of garbage collection in JavaScript).
 * **Deferred occupancy marks.** Only candidate generation reads the placed-label
   occupancy grid, so `State` logs placed and removed boxes and applies them when the grid
-  is read (a box placed and removed in between cancels out): local search, exact search
-  and repair do not mark it at all. The free-space seeds near an item are collected once
-  per item, not once per variant. Frozen occupancy grids scan their bitset for small
-  windows (cheaper than the summed-area table's cache misses in V8).
+  is read (a box placed and removed in between cancels out): local search and repair do
+  not mark it at all. The free-space seeds near an item are collected once per item, not
+  once per variant. Frozen occupancy grids scan their bitset for small windows (cheaper
+  than the summed-area table's cache misses in V8).
+* **Tables of sample masks.** Rust builds the summed-area tables of coverage and of
+  sample masks with one generic `Sat::of_cells`; here they are `Sat.fromCoverage` and
+  `Sat.fromSamples` (two loops the JIT keeps monomorphic). `MaskRaster.span` sets its
+  samples cell by cell, Rust's the first cell, the last and the full ones between: the
+  same bits.
+* **The temperature of a move.** Local search computes it where a move that costs more
+  asks for it, as Rust does, and for every move of a traced solve (the trace reports it).
 * `Cand.bbox()` is cached; the measurer caches fonts; `FontBook.resolve` is memoized.
 * **Solve traces** (`trace.ts`, [ADR project/solve-traces](../../../docs/adr/project/solve-traces.md)) exist only here: `Solve.trace` is null unless
   `placeTraced` attaches a `Tracer`, and the calls to it (in `solver/`, `place.ts`) are

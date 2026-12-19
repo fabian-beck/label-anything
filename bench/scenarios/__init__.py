@@ -1,5 +1,5 @@
-"""Benchmark scenarios. Each ``NN-name/`` directory has ``fetch.py`` (download and
-verify the data; none where the data is committed, scenario 13), ``build.py`` (write
+"""Scenarios of the regression suite. Each ``NN-name/`` directory has ``fetch.py`` (download and
+verify the data), ``build.py`` (write
 problems, truths and backgrounds to ``bench/out/problems/NN-name/``), ``LICENSE.md`` and
 ``README.md``.
 

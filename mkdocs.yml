@@ -77,13 +77,18 @@ plugins:
         try.md: https://fabian-beck.github.io/label-anything/playground/
         explainer.md: https://fabian-beck.github.io/label-anything/playground/explain.html
         benchmark.md: https://github.com/fabian-beck/label-anything/blob/main/bench/README.md
+        # the benchmark report had its own page; the Comparison page now shows the run
+        benchmark-report/index.md: project/comparison.md
+        benchmark-report/gallery/index.md: project/comparison.md
         bindings/python.md: getting-started/python.md
         bindings/java.md: getting-started/java.md
         bindings/wasm.md: getting-started/javascript.md#webassembly
         reference/javascript-api.md: getting-started/javascript.md#api
         reference/c-api.md: getting-started/c-go.md#the-header
         concepts/presets-defaults.md: reference/presets.md
-        project/index.md: project/benchmark.md
+        project/index.md: project/comparison.md
+        # the Comparison page was called Benchmark
+        project/benchmark.md: project/comparison.md
         project/literature.md: https://github.com/fabian-beck/label-anything/blob/main/docs/project/literature/README.md
         dev/porting.md: https://github.com/fabian-beck/label-anything/blob/main/ts/packages/core/PORTING.md
 
@@ -149,8 +154,10 @@ nav:
       - Presets: reference/presets.md
       - Expression language: reference/expressions.md
       - JSON Schemas: reference/schemas.md
+  - Comparison: project/comparison.md
   - Project:
-      - Benchmark: project/benchmark.md
+      - Test suite: project/test-suite.md
+      - Ablation study: project/ablation.md
       - Architecture decisions:
           - project/decisions/index.md
       - Contributing: project/contributing.md

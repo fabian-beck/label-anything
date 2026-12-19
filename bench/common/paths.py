@@ -10,8 +10,10 @@ FONTS = REPO / "fonts"
 SCENARIOS = BENCH / "scenarios"
 DATA = BENCH / "data"          # fetched third-party data (gitignored)
 OUT = BENCH / "out"            # generated problems, truths, backgrounds (gitignored)
-PROBLEMS = OUT / "problems"
-REPORT = REPO / "bench-report"  # runner output (gitignored)
+PROBLEMS = OUT / "problems"   # the regression suite's problems
+COMPARE = OUT / "compare"     # the public benchmark's problems (bench/compare)
+REPORT = REPO / "bench-report"  # runner output (gitignored): the regression run
+COMPARE_REPORT = REPORT / "compare"  # the public benchmark's run
 
 
 def scenario_out(scenario: str) -> Path:

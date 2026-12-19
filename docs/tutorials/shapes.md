@@ -26,7 +26,7 @@ enough holds its label inside.
 | `from_svg` | the outline of an SVG element (`svg_id` or `selector`) | the anchor as given |
 
 Sizes and offsets are in pixels and never transformed by `transform`; absolute polygon and
-path coordinates are.
+path coordinates are, and so are both corners of the `rects` of a vector layer.
 
 **Touching the true shape.** The eight adjacent positions put the label's corner (diagonal
 positions) or side midpoint (top, right, bottom, left) onto the outermost point of the mark
@@ -82,6 +82,12 @@ for (const p of result.placements) {
 ```
 
 The renderers of the packages (`renderSvg`, the debug overlay) do this already.
+
+## Line anchors
+
+An item with a `line` anchor labels a line: an edge of a diagram, a street, a river. Its
+label goes along the line and is turned the same way; [edge labels](node-link.md#edge-labels)
+shows them in a graph, [street names](interactive-maps.md#street-names) on a map.
 
 ## Covering one's own mark
 

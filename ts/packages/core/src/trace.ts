@@ -25,8 +25,8 @@ import { blockName, leaderJson, shapeJson, textJson } from "./result.js";
 import { type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 
-/** The phases of a solve, in order (`exact` runs only for small problems with a large budget). */
-export type TracePhase = "prepare" | "candidates" | "greedy" | "local" | "exact" | "fan" | "boundary" | "uncross" | "repair" | "verify";
+/** The phases of a solve, in order. */
+export type TracePhase = "prepare" | "candidates" | "greedy" | "local" | "fan" | "boundary" | "uncross" | "repair" | "verify";
 
 /** A change of the placement: the item and the trace candidate it has now (-1: no label). */
 export type TraceChange = [item: number, cand: number];
@@ -204,7 +204,7 @@ export type TraceEvent = Base &
         best: number;
       }
     | {
-        /** A pass after the search changed the placement (`what`: `restore`, `exact`, `fan`, `boundary`, `fill`, `uncross`, `repair`). */
+        /** A pass after the search changed the placement (`what`: `restore`, `fan`, `boundary`, `fill`, `uncross`, `repair`). */
         type: "pass";
         phase: TracePhase;
         what: string;

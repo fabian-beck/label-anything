@@ -12,7 +12,7 @@ export type NonNegLength = number | string;
  */
 export type Rect4 = [number, number, number, number];
 /**
- * Affine map [a,b,c,d,e,f] from input units to canvas pixels: x' = a*x + c*y + e, y' = b*x + d*y + f (SVG matrix order). Applied to anchors, item polygons with absolute coordinates, area polygons and vector obstacles. Lengths (radii, widths, sizes) are never transformed.
+ * Affine map [a,b,c,d,e,f] from input units to canvas pixels: x' = a*x + c*y + e, y' = b*x + d*y + f (SVG matrix order). Applied to anchors, item polygons with absolute coordinates, area polygons and vector obstacles. Lengths (radii, widths, sizes) are never transformed; the rects of a vector layer are geometry (both corners are mapped).
  *
  * @minItems 6
  * @maxItems 6
@@ -179,7 +179,85 @@ export type Anchor =
             svg_id?: string;
             selector: string;
           };
+    }
+  | {
+      type: "line";
+      points: Polyline;
+      /**
+       * Stroke width of the line (px). Labels beside the line keep clear of the stroke; with placement.internal auto, a text label goes on a line at least as wide as its font size (per line of text). Default: 1.
+       */
+      width?: number;
+      /**
+       * Geometry of a labeled feature (or of an unlabeled obstacle shape). Reference point = the anchor (center for circle/ellipse/rect).
+       */
+      dot?:
+        | {
+            shape: "circle";
+            r?: number;
+          }
+        | {
+            shape: "ellipse";
+            rx: number;
+            ry: number;
+            /**
+             * Degrees, clockwise on screen (SVG convention).
+             */
+            rotation?: number;
+          }
+        | {
+            shape: "rect";
+            w: number;
+            h: number;
+            corner_radius?: number;
+            /**
+             * Degrees, clockwise on screen, around the anchor.
+             */
+            rotation?: number;
+          }
+        | {
+            shape: "polygon";
+            points: Ring;
+            holes?: Ring[];
+            /**
+             * true: points are px offsets from the anchor; false (default): absolute input coordinates.
+             */
+            relative?: boolean;
+          }
+        | {
+            shape: "path";
+            /**
+             * SVG path data, flattened with 0.25 px tolerance.
+             */
+            d: string;
+            /**
+             * true: path coordinates are px offsets from the anchor.
+             */
+            relative?: boolean;
+          }
+        | {
+            shape: "icon";
+            w: number;
+            h: number;
+            tip?: Point1;
+            silhouette?: Ring1;
+          }
+        | {
+            shape: "from_svg";
+            svg_id: string;
+            selector?: string;
+          }
+        | {
+            shape: "from_svg";
+            svg_id?: string;
+            selector: string;
+          };
     };
+/**
+ * The line: an edge of a node-link diagram, a street, a river. The label goes along it.
+ *
+ * @minItems 2
+ */
+export type Polyline = [Point, Point, ...Point[]];
 export type Label = TextLabel | SizedLabel | CompositeLabel;
 export type TextLabel = TextLabel1 & {
   type: "text";
@@ -239,13 +317,16 @@ export type VectorLayer = VectorLayer1 & {
    * [x, y, r] triples.
    */
   circles?: [number, number, number][];
-  polylines?: Polyline[];
+  polylines?: Polyline1[];
   /**
    * Stroke width for polylines (px).
    */
   width?: number;
   polygons?: Ring[];
   fill_rule?: "nonzero" | "evenodd";
+  /**
+   * [x, y, w, h] in input units: both corners are mapped by transform, so w and h scale with it.
+   */
   rects?: Rect4[];
   shapes?: PositionedShape[];
 };
@@ -259,7 +340,7 @@ export type ClassName = string;
 /**
  * @minItems 2
  */
-export type Polyline = [Point, Point, ...Point[]];
+export type Polyline1 = [Point, Point, ...Point[]];
 /**
  * A mark shape whose reference point (center for circle/ellipse/rect, tip for icons) is at (x, y). Used for unlabeled obstacles.
  */
@@ -471,7 +552,7 @@ export type WarmStart = {
       style?: string;
     } | null;
     /**
-     * The rotation the box was placed with, as in a result (a turned area label).
+     * The rotation the box was placed with, as in a result (a label turned along an area or a line).
      */
     rotation?: number;
     /**
@@ -510,7 +591,7 @@ export type WarmStart1 = {
       style?: string;
     } | null;
     /**
-     * The rotation the box was placed with, as in a result (a turned area label).
+     * The rotation the box was placed with, as in a result (a label turned along an area or a line).
      */
     rotation?: number;
     /**
@@ -576,10 +657,6 @@ export interface Canvas {
    */
   overscan?: NonNegLength | null;
   /**
-   * Informational; rasters use obstacles.raster.scale.
-   */
-  device_pixel_ratio?: number;
-  /**
    * Rectangle [x,y,w,h] that labels must stay inside (leaders may leave it). In a window (canvas.overscan): the bounds of the whole drawing, which may reach beyond the canvas.
    */
   region?: Rect4 | null;
@@ -594,10 +671,6 @@ export interface ItemDefaults {
    * A non-negative length: number of pixels, or a string with unit px | pt | em.
    */
   padding?: number | string;
-  /**
-   * A non-negative length: number of pixels, or a string with unit px | pt | em.
-   */
-  buffer?: number | string;
   /**
    * A non-negative length: number of pixels, or a string with unit px | pt | em.
    */
@@ -802,6 +875,10 @@ export interface ItemPlacement {
   offset?: NonNegLength;
   internal?: InternalPolicy;
   position_order?: PositionOrder;
+  /**
+   * For a line anchor: as placement.line_fallback, for this item.
+   */
+  line_fallback?: "point" | "none";
 }
 export interface Obstacles {
   vector?: VectorLayer[];
@@ -834,16 +911,6 @@ export interface Avoid {
     [k: string]: (AvoidValue | OwnMarkValue) | undefined;
   };
   leader?: AvoidMap;
-  /**
-   * Soft weights of the ambiguity buffer ring vs. classes.
-   */
-  buffer?: {
-    [k: string]: number | undefined;
-  };
-  /**
-   * Hard classes the soft_overlap ladder step may relax. labels, leaders and items are never relaxed.
-   */
-  relaxable?: ClassName[];
 }
 /**
  * Leader vs. classes. leaders = crossings between leaders. Key lower_items sets the policy for the marks of items of lower priority key (default: that of items).
@@ -853,7 +920,7 @@ export interface AvoidMap {
 }
 export interface Placement {
   /**
-   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type, relaxed overlaps); medium: labels keep their type size and the hard classes, distant labels stay within 4 em; low: no leaders but short ones of the models, more room around every label.
+   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type); medium: labels keep their type size, distant labels stay within 4 em; low: no leaders but short ones of the models, more room around every label.
    */
   aggressiveness?: "low" | "medium" | "high";
   models?: Models;
@@ -874,7 +941,10 @@ export interface Placement {
   k_distant?: number;
   distant_rings?: number;
   distant_directions?: number;
-  free_space_seeds?: boolean;
+  /**
+   * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels may not cover. auto: only on a region map (spec §4.8), where they lie in open space; true: always; false: never.
+   */
+  free_space_seeds?: "auto" | true | false;
   internal?: InternalPolicy;
   inner_padding?: NonNegLength;
   /**
@@ -885,6 +955,14 @@ export interface Placement {
    * Degrees: the label of an area anchor may be turned along the polygon's main axis by this angle at most (0: always horizontal). A turned label is reported with its rotation.
    */
   area_rotation?: number;
+  /**
+   * Degrees: the label of a line anchor is turned along the line where the line is at most this far from the horizontal, and upright elsewhere (0: always upright; 90: always along the line). A turned label is reported with its rotation.
+   */
+  line_rotation?: number;
+  /**
+   * What becomes of a line anchor whose label has no place along the line. point: a point halfway along the line, with labels beside it and on leaders. none: the label lies along the line or is omitted.
+   */
+  line_fallback?: "point" | "none";
   prune_factor?: number;
   boundary?: {
     /**
@@ -906,7 +984,7 @@ export interface Placement {
    */
   fan?: "auto" | "always" | "off";
   /**
-   * A label without a distant leader comes no closer to another item's mark, or to an unlabeled point (a disc of a vector layer, a shape of class points) it does not hide, than to its own, and without a stub it is nearer to its own by its margin (at most by the distance between the two marks; marks it may not cover; marks of less important items it may cover (lower_items) but does not hide, and unlabeled points, each only where some fixed position beside the mark keeps clear of them). items: other items' marks only; false: no such rule.
+   * A label without a distant leader comes no closer to another item's mark, or to an unlabeled point (a disc of a vector layer, a shape of class points) it does not hide, than to its own, and without a stub it is nearer to its own by its margin (at most by the distance between the two marks; marks it may not cover; marks of less important items it may cover (lower_items) but does not hide, where some fixed position beside the mark keeps clear of them; and unlabeled points, by the margin where some fixed or slider position beside the mark keeps clear of them, else without it — on a leader where no place beside the mark is nearer to it — and not in a dense field of them). items: other items' marks only; false: no such rule.
    */
   own_nearest?: true | false | "items";
   /**
@@ -987,7 +1065,7 @@ export interface FontClass {
   weight?: number | ("normal" | "bold");
 }
 export interface Solver {
-  strategy?: "auto" | "greedy" | "local" | "exact";
+  strategy?: "auto" | "greedy" | "local";
   time_budget_ms?: number;
   max_iterations?: number;
   seed?: number;
@@ -999,10 +1077,6 @@ export interface DegradeOptions {
    * Line limit for the wrap step when the label has no wrap settings.
    */
   wrap_max_lines?: number;
-  /**
-   * Weight that replaces 'hard' for relaxed classes.
-   */
-  soft_overlap_weight?: number;
 }
 export interface Weights {
   position?: number;

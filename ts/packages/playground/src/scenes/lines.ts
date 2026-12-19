@@ -1,8 +1,10 @@
 /**
  * A racing line chart: series whose ends are labeled while time runs. Crowded ends get a
  * column with fanning leaders (fan labels), or every label goes to a column in the right
- * margin (boundary labels); the lines are soft obstacles. Generated data.
+ * margin (boundary labels); the lines are soft obstacles. Or the names go along the lines
+ * themselves (line anchors), each turned to its line's direction. Generated data.
  */
+import { lineMiddle } from "@label-anything/extras";
 import type { Control } from "../controls.js";
 import { gauss, nameGen, rng, round2, type Obj } from "../util.js";
 import type { Anchors, DrawState, Item, Scene, SceneHost } from "./scene.js";
@@ -24,7 +26,7 @@ export class LinesScene implements Scene {
   readonly title = "Line chart";
   readonly hint = "Time runs: the ends of the lines move, their labels follow; crowded ends fan out.";
   readonly about =
-    "The end of each line is an item; the lines are soft obstacles. Ends that crowd get a column of labels with fanning leaders (fan labels), or every label goes to a column in the margin (boundary labels).";
+    "The end of each line is an item; the lines are soft obstacles. Ends that crowd get a column of labels with fanning leaders (fan labels), or every label goes to a column in the margin (boundary labels). Along the lines, each series is a line item instead: its name follows the trend of the line, turned to its direction, where the line is straight enough.";
   readonly credits = "Generated data (random walks).";
   readonly classes: readonly string[] = ["lines"];
   readonly animated = true;
@@ -37,6 +39,7 @@ export class LinesScene implements Scene {
       options: [
         { value: "ends", label: "at the ends", title: "Next to each end, fanning out where crowded" },
         { value: "column", label: "margin column", title: "Boundary labels in a column at the right edge" },
+        { value: "along", label: "along the lines", title: "Each name along its line, turned to its direction (line anchors)" },
       ],
     },
     { key: "values", label: "Show values", kind: "toggle", hint: "Labels change text (and width) every step" },
@@ -125,6 +128,21 @@ export class LinesScene implements Scene {
     return pts.filter((p) => p[0] >= x0 - 0.01);
   }
 
+  /**
+   * The line a series' name goes along: its trend, the moving average over nine values. A
+   * label is straight, and the walk itself turns at every step.
+   */
+  #trend(s: Series, range: [number, number]): [number, number][] {
+    const pts = this.#points(s, range);
+    return pts.map((p, i): [number, number] => {
+      const lo = Math.max(0, i - 4);
+      const hi = Math.min(pts.length - 1, i + 4);
+      let sum = 0;
+      for (let k = lo; k <= hi; k++) sum += pts[k]![1];
+      return [round2(p[0]), round2(sum / (hi - lo + 1))];
+    });
+  }
+
   #ends(): Map<string, [number, number]> {
     const range = this.#range();
     return new Map(this.#series.map((s) => {
@@ -136,6 +154,14 @@ export class LinesScene implements Scene {
 
   options() {
     const p = this.#plot;
+    if (this.params.mode === "along") {
+      return {
+        preset: "auto" as const,
+        canvas: { region: [p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0] as [number, number, number, number] },
+        placement: { models: ["adjacent", "slider"] as ("adjacent" | "slider")[], fan: "off" as const },
+        avoid: { label: { lines: 1 } },
+      };
+    }
     if (this.params.mode === "column") {
       return {
         preset: "auto" as const,
@@ -157,12 +183,18 @@ export class LinesScene implements Scene {
   items(): Item[] {
     const ends = this.#ends();
     const vals = this.params.values === true;
+    const along = this.params.mode === "along";
+    const range = this.#range();
     return this.#series.map((s) => {
       const e = ends.get(s.id)!;
       const v = s.values[s.values.length - 2]! + (s.values[s.values.length - 1]! - s.values[s.values.length - 2]!) * this.#frac;
+      const trend = along ? this.#trend(s, range) : [];
       return {
         id: s.id,
-        anchor: { type: "point", x: e[0], y: e[1], mark: { shape: "circle", r: 2.5 } },
+        anchor:
+          trend.length >= 2
+            ? { type: "line", points: trend as never, width: 1.5 }
+            : { type: "point", x: e[0], y: e[1], mark: { shape: "circle", r: 2.5 } },
         label: { type: "text", text: vals ? `${s.name} ${v.toFixed(0)}` : s.name },
         priority: round2(v),
       };
@@ -181,7 +213,13 @@ export class LinesScene implements Scene {
   }
 
   anchors(): Anchors {
-    return this.#ends();
+    if (this.params.mode !== "along") return this.#ends();
+    // a line item's reference point: the point halfway along its line
+    const range = this.#range();
+    return new Map(this.#series.map((s) => {
+      const trend = this.#trend(s, range);
+      return [s.id, trend.length >= 2 ? lineMiddle(trend) : this.#ends().get(s.id)!];
+    }));
   }
 
   step(dt: number): boolean {
@@ -246,10 +284,47 @@ export class LinesScene implements Scene {
     ctx.restore();
   }
 
+  /** Along the lines, a name is in the colour of its line (darkened, to read as text). */
+  labelColor(id: string): string | undefined {
+    if (this.params.mode !== "along") return undefined;
+    const s = this.#series.find((q) => q.id === id);
+    return s ? darken(s.color) : undefined;
+  }
+
   hit(x: number, y: number): string | null {
+    if (this.params.mode === "along") {
+      // the line under the pointer
+      const range = this.#range();
+      let best: string | null = null;
+      let bd = 6;
+      for (const s of this.#series) {
+        const pts = this.#points(s, range);
+        for (let k = 1; k < pts.length; k++) {
+          const d = distSeg(x, y, pts[k - 1]!, pts[k]!);
+          if (d < bd) [best, bd] = [s.id, d];
+        }
+      }
+      return best;
+    }
     for (const [id, e] of this.#ends()) if (Math.hypot(e[0] - x, e[1] - y) < 6) return id;
     return null;
   }
+}
+
+/** `#rrggbb` at 70 % of its lightness: a line's colour as a text colour. */
+function darken(hex: string): string {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const c = (v: number) => Math.round(v * 0.7).toString(16).padStart(2, "0");
+  return `#${c((n >> 16) & 255)}${c((n >> 8) & 255)}${c(n & 255)}`;
+}
+
+/** The distance of (x, y) from the segment a–b. */
+function distSeg(x: number, y: number, a: [number, number], b: [number, number]): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  const t = l2 > 0 ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
 }
 
 /** Every other point of a dense line (the obstacle needs no more detail than the drawing). */

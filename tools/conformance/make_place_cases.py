@@ -467,6 +467,189 @@ CASES["area-upright-preferred"] = case(
     "Turning costs a quarter of weights.shape per 45°: a label that has 1 em of room around "
     "it upright gains nothing from it.")
 
+# --- line labels (spec §6.5a) -------------------------------------------------------------
+def _line(id_, points, text, **anchor):
+    return {"id": id_, "anchor": {"type": "line", "points": points, **anchor},
+            "label": {"type": "text", "text": text}}
+
+
+def _sized(id_, points, **anchor):
+    """A line with a label of 60 × 14 px."""
+    return {"id": id_, "anchor": {"type": "line", "points": points, **anchor},
+            "label": {"type": "text", "text": "Line", "width": 60, "height": 14, "padding": 0}}
+
+
+CASES["line-above"] = case(
+    "the label of a line stands above its middle",
+    {"canvas": {"width": 400, "height": 300}, "items": [_sized("edge", [[50, 150], [350, 150]])]},
+    {"placed": 1, "model": {"edge": "internal"}, "anchor_side": {"edge": "top"}, "rotation": {"edge": 0},
+     "has_leader": {"edge": False}, "box": {"edge": {"x": 170, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}},
+    "The label is centered on the point halfway along the line, its lower edge "
+    "placement.offset (1 px) above the stroke (1 px wide): y = 150 - 0.5 - 1 - 14 (spec §6.5a).")
+
+CASES["line-turned"] = case(
+    "the label of a slanted line is turned along it and reads from the left",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("down", [[100, 60], [300, 160]]), _sized("back", [[300, 240], [100, 140]])]},
+    {"placed": 2, "model": {"down": "internal", "back": "internal"},
+     "rotation": {"down": 26.56505117707799, "back": 26.56505117707799},
+     "anchor_side": {"down": "top", "back": "top"}},
+    "Both lines fall by 1 in 2 to the right (atan(1/2) = 26.565°), one given from its right "
+    "end: the labels have the same rotation, and above is the same side.")
+
+CASES["line-vertical"] = case(
+    "the label of a vertical line reads upwards",
+    {"canvas": {"width": 400, "height": 300}, "items": [_sized("pole", [[200, 40], [200, 260]])]},
+    {"placed": 1, "model": {"pole": "internal"}, "rotation": {"pole": -90},
+     "box": {"pole": {"x": 161.5, "y": 143, "w": 60, "h": 14, "tol": 0.01}}},
+    "The box is the label before it is turned by -90° about its center (191.5, 150): 1.5 px "
+    "to the left of the line, the side above the text.")
+
+CASES["line-rotation-off"] = case(
+    "without rotation, the label of a slanted line is upright beside it",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"line_rotation": 0},
+     "items": [_sized("down", [[100, 60], [300, 160]])]},
+    {"placed": 1, "model": {"down": "internal"}, "rotation": {"down": 0}, "anchor_side": {"down": "top"}})
+
+CASES["line-rotation-limit"] = case(
+    "a line steeper than placement.line_rotation gets an upright label",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"line_rotation": 45},
+     "items": [_sized("steep", [[150, 40], [250, 260]]), _sized("flat", [[20, 250], [180, 200]])]},
+    {"placed": 2, "rotation": {"steep": 0, "flat": -17.354024636261322}})
+
+CASES["line-on-wide"] = case(
+    "a label goes on a line that is at least as wide as the label is high",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("street", [[50, 100], [350, 100]], width=20),
+               _sized("lane", [[50, 200], [350, 200]], width=6)]},
+    {"placed": 2, "anchor_side": {"street": "internal", "lane": "top"},
+     "box": {"street": {"x": 170, "y": 93, "w": 60, "h": 14, "tol": 0.01},
+             "lane": {"x": 170, "y": 182, "w": 60, "h": 14, "tol": 0.01}}},
+    "placement.internal auto: the label, 12 px type in a box 14 px high, lies on the 20 px "
+    "street and above the 6 px lane, 1 px clear of its stroke.")
+
+CASES["line-on-type-size"] = case(
+    "a label goes on a line as wide as its type, though its box is higher",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("wide", [[50, 100], [350, 100]], width=12),
+               _sized("narrow", [[50, 200], [350, 200]], width=11.5)]},
+    {"placed": 2, "anchor_side": {"wide": "internal", "narrow": "top"}},
+    "The font size is 12 px, the label box 14 px high: a stroke of 12 px carries the text "
+    "(spec §6.5a), one of 11.5 px does not.")
+
+CASES["line-steep-reads-up"] = case(
+    "the label of a steep line reads upwards, whichever way the line leans",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("right", [[90, 40], [110, 260]]), _sized("left", [[310, 40], [290, 260]]),
+               _sized("flat", [[150, 200], [250, 80]])]},
+    {"placed": 3, "rotation": {"right": -95.1944289077348, "left": -84.8055710922652, "flat": -50.19442890773481}},
+    "Both steep lines are 84.8° from the horizontal: the one leaning to the right would read "
+    "downwards at 84.8° and is turned by 180° less (-95.2°); the one leaning to the left "
+    "reads upwards as it is (-84.8°). A "
+    "line at 50° reads from the left as it is.")
+
+CASES["line-fallback-none"] = case(
+    "with line_fallback none, a line without a place for its label gets none",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none", "models": ["adjacent", "slider", "distant"]},
+     "items": [_sized("zigzag", [[50 + 2 * k, 140 if k % 2 == 0 else 160] for k in range(151)]),
+               {**_sized("point", [[50 + 2 * k, 40 if k % 2 == 0 else 60] for k in range(151)]),
+                "placement": {"line_fallback": "point"}},
+               _sized("straight", [[50, 250], [350, 250]])]},
+    {"placed": 2, "placed_ids": ["point", "straight"], "unplaced_ids": ["zigzag"],
+     "reasons": {"zigzag": "no_feasible_candidate"}, "model": {"straight": "internal"},
+     "has_leader": {"point": False}},
+    "The zigzag has no stretch straight enough for its label. With line_fallback none it is "
+    "not labeled beside a point halfway along it, nor on a leader (the distant model); the "
+    "item that sets line_fallback point for itself is.")
+
+
+CASES["line-other-alongside"] = case(
+    "a label along its line does not stand against another line that runs along it",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none"},
+     "items": [_sized("lower", [[50, 150], [350, 150]]), _sized("upper", [[50, 134], [350, 134]])]},
+    {"placed": 2, "anchor_side": {"lower": "bottom", "upper": "top"},
+     "box": {"lower": {"x": 170, "y": 151.5, "w": 60, "h": 14, "tol": 0.01},
+             "upper": {"x": 170, "y": 118.5, "w": 60, "h": 14, "tol": 0.01}}},
+    "Above the lower line (y 134.5 to 148.5) the label would touch the upper line, which "
+    "runs along all of it: it could be either line's. Each label stands on the far side of "
+    "its line from the other (spec §6.5a, other lines).")
+
+CASES["line-other-crossing"] = case(
+    "a line that only crosses a label does not forbid it",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none"},
+     "items": [_sized("street", [[170, 150], [230, 150]]), _sized("cross", [[200, 100], [200, 290]])]},
+    {"placed": 2, "model": {"street": "internal", "cross": "internal"},
+     "box": {"street": {"x": 170, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}},
+    "The street is as long as its label, so the label has one place, and the other line "
+    "crosses it at a right angle on both sides of the street. It runs along none of the "
+    "label's width: the label stays (spec §6.5a, other lines).")
+
+CASES["line-internal-policy"] = case(
+    "placement.internal puts a label on a thin line or keeps it off a wide one",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [{**_sized("edge", [[50, 100], [350, 100]]), "placement": {"internal": "prefer"}},
+               {**_sized("street", [[50, 200], [350, 200]], width=20), "placement": {"internal": "never"}}]},
+    {"placed": 2, "anchor_side": {"edge": "internal", "street": "top"}})
+
+CASES["line-position-order"] = case(
+    "position_order chooses the side of the line",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"position_order": ["bottom", "top"]},
+     "items": [_sized("edge", [[50, 150], [350, 150]])]},
+    {"placed": 1, "anchor_side": {"edge": "bottom"},
+     "box": {"edge": {"x": 170, "y": 151.5, "w": 60, "h": 14, "tol": 0.01}}})
+
+CASES["line-avoids-marks"] = case(
+    "a mark on the middle of a line moves the line's label along the line",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("edge", [[20, 150], [380, 150]]),
+               {"id": "node", "anchor": {"type": "point", "x": 200, "y": 150, "mark": {"shape": "circle", "r": 12}},
+                "label": {"type": "text", "text": "N", "width": 8, "height": 8, "padding": 0}}]},
+    {"placed": 2, "model": {"edge": "internal"}, "anchor_side": {"edge": "top"},
+     "box": {"edge": {"x": 95, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}},
+    "The places lie 37.5 px apart along the line (nine from end to end). The mark of 12 px "
+    "radius reaches into the labels of the middle and of the places next to it on either "
+    "side: the label stands two places from the middle.")
+
+CASES["line-corner"] = case(
+    "a label lies along one leg of an orthogonal edge, clear of the corner",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("edge", [[40, 200], [220, 200], [220, 60]])]},
+    {"placed": 1, "model": {"edge": "internal"}, "rotation": {"edge": 0}, "anchor_side": {"edge": "top"},
+     "box": {"edge": {"x": 137.5, "y": 184.5, "w": 60, "h": 14, "tol": 0.01}}},
+    "Halfway along the line the stretch under the label goes around the corner: a label "
+    "above it would lie across the vertical leg (no candidate), one below it pays for the "
+    "bend. The next place towards the start lies on the horizontal leg alone, its label "
+    "22.5 px short of the vertical leg.")
+
+CASES["line-bent"] = case(
+    "a line that bends everywhere under its label gets the label beside its middle",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("zigzag", [[50 + 2 * k, 140 if k % 2 == 0 else 160] for k in range(151)])]},
+    {"placed": 1, "model": {"zigzag": "adjacent"}, "rotation": {"zigzag": 0}},
+    "Every 60 px of the zigzag bend by more than the label's 14 px or fold to a chord of a "
+    "third of their length: the item is point-like, a dot halfway along the line (spec §6.5a).")
+
+CASES["line-short"] = case(
+    "a line shorter than its label is labeled at its middle",
+    {"canvas": {"width": 400, "height": 300}, "items": [_sized("stub", [[190, 150], [210, 150]])]},
+    {"placed": 1, "model": {"stub": "internal"},
+     "box": {"stub": {"x": 170, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}})
+
+CASES["line-window"] = case(
+    "in a window, the label of a long line lies on the piece in view",
+    {"canvas": {"width": 400, "height": 300, "overscan": 0},
+     "items": [_sized("street", [[-2000, 150], [300, 150]])]},
+    {"placed": 1, "model": {"street": "internal"},
+     "box": {"street": {"x": 120, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}},
+    "The view shows the line from x = 0 to 300: the label is centered on that piece, "
+    "although the point halfway along the line lies far to the left.")
+
+CASES["line-graph"] = case(
+    "the edges and the nodes of a node-link diagram are labeled together",
+    {"problem_file": "../problems/line-anchor.json"},
+    {"placed": 7, "model": {"ab": "internal", "bc": "internal", "ca": "internal", "bend": "internal"},
+     "anchor_side": {"ca": "internal"}, "inside_canvas": True})
+
 CASES["area-avoids-marks"] = case(
     "the label of an area moves inside it, away from the marks in its middle",
     {"canvas": {"width": 400, "height": 300},
@@ -735,16 +918,70 @@ CASES["own-nearest-points-items"] = case(
     "with own_nearest items an unlabeled point may come nearer to a label than its own mark",
     {**POINTS, "placement": {**POINTS["placement"], "own_nearest": "items"}},
     {"placed_ids": ["a"], "anchor_side": {"a": "top"}})
-# A field of points every 6 px around Alpha's mark: no fixed position beside the mark keeps
-# clear of them, so the rule does not hold for Alpha, and its label stands above its mark among
-# them (covering points at their class's cost).
+# A field of points of radius 2.6 px every 6 px around Alpha's mark: beside every box some
+# point lies or shows from under its edge, nearer than Alpha's own mark, and 134 points lie
+# around the mark, a dense field. The rule does not hold for Alpha, and its label stands above
+# its mark among the points (covering points at their class's cost).
 FIELD = [[x, y] for x in range(40, 161, 6) for y in range(12, 109, 6) if math.hypot(x - 100, y - 60) > 4]
 CASES["own-nearest-points-field"] = case(
-    "in a field of points where no place beside the mark is clear, the rule for unlabeled points does not hold",
-    {**POINTS, "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": FIELD}]}},
+    "in a dense field of points where no place beside the mark is nearer to it, the rule for unlabeled points does not hold",
+    {**POINTS, "obstacles": {"vector": [{"class": "points", "r": 2.6, "points": FIELD}]}},
     {"placed_ids": ["a"], "anchor_side": {"a": "top"}},
-    "Every one of Alpha's 8 fixed positions has a point within its margin that it does not hide: "
-    "the rule could not be met anywhere beside the mark (spec §4.4).")
+    "At every one of Alpha's 8 fixed positions a point that the label does not hide is nearer to "
+    "it than Alpha's mark, and more than 64 points lie around the mark: the rule could not be met "
+    "anywhere beside the mark, and a leader would end among the same points (spec §4.4).")
+# A point 2 px beyond the far edge of each of Alpha's 8 fixed positions (1.5 px from that
+# box, within the margin of 2.4 px, but farther than Alpha's own mark at 1 px), and for the
+# box above the mark the point beyond its left edge: no fixed position keeps clear by the margin.
+RING = [[80.054, 49.2], [140.013, 50.08], [140.892, 60], [140.013, 69.92], [100, 80.6], [59.987, 69.92],
+        [59.108, 60], [59.987, 50.08]]
+CASES["own-nearest-points-slider"] = case(
+    "where no fixed position keeps clear of the unlabeled points but a slider position does, the rule holds",
+    {"canvas": {"width": 200, "height": 120}, "degrade": ["omit"],
+     "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": RING}]},
+     "items": [pt("a", 100, 60, "Alpha")]},
+    {"placed_ids": ["a"], "model": {"a": "slider"}},
+    "Every fixed position has a point within its margin; the slider positions right of the one "
+    "above the mark are more than the margin from every point. The rule holds in full for Alpha "
+    "(spec §4.4), so its label takes a slider position, not the place above its mark.")
+# The same ring, and 57 more points in the top left corner of the area that is counted (the
+# 8 boxes, each inflated by its distance from the mark plus the margin: x 57.7–142.3, y 38–82),
+# none of them within the margin of the place above the mark: 65 points, a dense field.
+DENSE = [[58 + 0.3 * i, 38.3 + 0.3 * j] for i in range(19) for j in range(3)]
+CASES["own-nearest-points-dense"] = case(
+    "with more than 64 unlabeled points around the mark, a slider position does not make the rule hold",
+    {"canvas": {"width": 200, "height": 120}, "degrade": ["omit"],
+     "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": [*RING, *DENSE]}]},
+     "items": [pt("a", 100, 60, "Alpha")]},
+    {"placed_ids": ["a"], "anchor_side": {"a": "top"}, "model": {"a": "adjacent"}},
+    "No fixed position keeps clear by the margin, and 65 points lie around the mark: the slider "
+    "positions are not tried, and the rule does not hold for Alpha (spec §4.4). Its label "
+    "stands above its mark, 1.5 px from the point beyond its left edge.")
+CASES["own-nearest-points-nearer"] = case(
+    "where no position keeps clear by the margin, a label is still no nearer to a point than to its own mark",
+    {"canvas": {"width": 200, "height": 120}, "degrade": ["omit"], "placement": {"models": ["adjacent"]},
+     "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": [[100, 39.4], *RING[1:], [119, 50]]}]},
+     "items": [pt("a", 100, 60, "Alpha", placement={"position_order": ["top", "right"]})]},
+    {"placed_ids": ["a"], "anchor_side": {"a": "right"}},
+    "Every fixed position has a point within its margin, so the rule cannot hold with it. Right "
+    "of the mark the nearest point is 1.5 px from the label and its own mark 1 px: the rule holds "
+    "without the margin (spec §4.4). Above the mark the point at (119, 50) would be 0.554 px "
+    "from the label, nearer than its own mark, so the label stands right of it.")
+# Alpha's mark (r 5) in a band of dots of its size 1 px apart, five rows 9.5 px apart, as in a
+# beeswarm: 44 points, no dense field.
+SWARM = [[round(100 + 11 * k + (5.5 if row % 2 else 0), 3), 60 + dy]
+         for row, dy in enumerate((-19, -9.5, 0, 9.5, 19)) for k in range(-4, 5)
+         if (k, row) != (0, 2)]
+CASES["own-nearest-points-leader"] = case(
+    "where no place beside the mark is nearer to it than to every unlabeled point, the label takes a leader",
+    {"canvas": {"width": 200, "height": 140},
+     "obstacles": {"vector": [{"class": "points", "r": 5, "points": SWARM}]},
+     "items": [pt("a", 100, 60, "Alpha", anchor={"type": "point", "x": 100, "y": 60,
+                                                  "mark": {"shape": "circle", "r": 5}})]},
+    {"placed_ids": ["a"], "model": {"a": "distant"}},
+    "Beside every fixed and slider position a dot that the label does not hide is nearer to it "
+    "than Alpha's mark, 1 px away: a label there could be any of them. The rule holds without "
+    "the margin (spec §4.4), and the label stands on a leader above the band.")
 CASES["own-nearest-points-hidden"] = case(
     "an unlabeled point entirely under a label does not compete with the label's own mark",
     {**POINTS, "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": [[100, 50]]}]}},
@@ -1080,6 +1317,39 @@ CASES["regions-max-foreign-1"] = case(
      "items": [STRIP_ITEM]},
     {"placed": 1})
 
+# the strip between two regions that reach the bottom edge, and a round bay of open space
+# within the leader reach of the strip's dot that no ring position of the dot meets
+BAY = {"vector": [{"region": "west", "rects": [[0, 0, 140, 200]]},
+                  {"region": "east", "rects": [[160, 0, 140, 200]]},
+                  {"region": "each", "rects": [[140, 0, 20, 200]]},
+                  {"region": "open", "circles": [[172, 134, 22]]}]}
+BAY_ITEM = {"id": "s", "anchor": {"type": "area", "polygon": [[140, 0], [160, 0], [160, 200], [140, 200]]},
+            "label": {"type": "text", "text": "Stripland"}}
+
+CASES["regions-seed-open-space"] = case(
+    "free-space seeds: on a region map an area's name finds the open space that no ring position meets",
+    {"canvas": {"width": 300, "height": 200}, "obstacles": BAY, "items": [BAY_ITEM]},
+    {"placed": 1, "model": {"s": "distant"}, "has_leader": {"s": True},
+     "box": {"s": {"x": 145.212, "y": 125.7, "w": 54.576, "h": 15.6, "tol": 0.001}}},
+    "placement.free_space_seeds is auto: the problem has a region map, so the distance transform is "
+    "computed with every region as occupied (spec §4.7). Its maximum is the middle of the bay, and the "
+    "name is centred there, on a leader from the strip's dot. Every ring position (spec §6.4) lies "
+    "more than max_foreign in the west or the east.")
+
+# walls all over the canvas but for a gap of 60 x 60 px within the leader reach of the point,
+# which no ring position of the point meets
+GAP = {"vector": [{"class": "walls", "rects": [[0, 0, 300, 108], [0, 168, 300, 32], [0, 108, 112, 60],
+                                               [172, 108, 128, 60]]}]}
+
+CASES["free-space-seeds-true"] = case(
+    "free-space seeds for every problem: a label finds the gap in a hard class that no ring position meets",
+    {"canvas": {"width": 300, "height": 200}, "obstacles": GAP, "avoid": {"label": {"walls": "hard"}},
+     "placement": {"free_space_seeds": True}, "items": [pt("a", 150, 100, "Stripland")]},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 115.212, "y": 131.7, "w": 54.576, "h": 15.6, "tol": 0.001}}},
+    "The distance transform of the walls has its maximum in the middle of the gap (spec §4.7); the "
+    "label is centred on that seed.")
+
 CASES["regions-svg"] = case(
     "the paths of an SVG background are regions, the rest open space",
     {"canvas": {"width": 300, "height": 120},
@@ -1091,6 +1361,20 @@ CASES["regions-svg"] = case(
      "items": [pt("a", 154, 40, "Border")]},
     {"placed": 1, "anchor_side": {"a": "right"}, "inside_canvas": True},
     "The point lies in the eastern path, 4 px from the western one: the label goes right.")
+
+CASES["transform-rect-obstacle"] = case(
+    "transform maps both corners of a rect obstacle: its width and height scale with it",
+    {"canvas": {"width": 400, "height": 300}, "transform": [2, 0, 0, 2, 200, 100],
+     "placement": ONE_SLOT, "degrade": ["omit"],
+     "obstacles": {"vector": [{"class": "blocker",
+                               "rects": [[-20, -3, 25, 6], [-20, 47, 12, 6]]}]},
+     "avoid": {"label": {"blocker": "hard"}},
+     "items": [pt("reached", 0, 0, "Alpha"), pt("clear", 0, 50, "Alpha")]},
+    {"placed_ids": ["clear"], "unplaced_ids": ["reached"],
+     "reasons": {"reached": "no_feasible_candidate"}},
+    comment="Both labels start right of x = 200 (canvas). The first rect spans x 160..210 "
+            "when its width is scaled (160..185 if it were not) and blocks its label; the "
+            "second spans 160..184 and does not.")
 
 CASES["y-up-transform"] = case(
     "y-up input coordinates",
@@ -1246,6 +1530,22 @@ CASES["pin-yield"] = case(
     "evicts the pinned label of the less important a from the only place b has; a is placed again, "
     "to the right. c, in nobody's way, keeps its box. With pin: true b would wait (pin-outranks-priority).")
 
+CASES["pin-yield-line"] = case(
+    "pin yield: a line's label that the zoom took off the line stays at its place along it",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("river", [[-24, 214], [200, 134], [424, 214]])],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "river", "placed": True, "rotation": -19.451020329818853,
+          "box": {"x": 120.66, "y": 130.002, "w": 60, "h": 14}}]}},
+    {"placed": 1, "model": {"river": "internal"}, "anchor_side": {"river": "top"},
+     "rotation": {"river": -19.654},
+     "box": {"river": {"x": 122.432, "y": 134.963, "w": 60, "h": 14, "tol": 0.01}}},
+    PIN_ABOUT + " The line [[60, 190], [200, 140], [340, 190]], its label above it at zoom 1, "
+    "zoomed by 1.6 about (200, 150) with the label's centre: the box is no longer beside the line "
+    "(its gap grew with the scale), so it is re-seated at the point of the line nearest to its centre, "
+    "above it, turned as the line runs there (spec §10.1). Placed anew it would stand 1.7 px "
+    "farther along.")
+
 CASES["pin-not-this-label"] = case(
     "pin: a label whose placement says pin: false is placed like in a solve without the pin",
     {"canvas": {"width": 300, "height": 120}, "degrade": ["evict_lower", "omit"],
@@ -1337,8 +1637,7 @@ CASES["outliers-hard"] = case(
     {"placed": 12})
 
 CASES["search-restore-true-total"] = case(
-    "local search keeps the best state it saw only when its total cost is lower than the walk's (leaders in "
-    "other labels' buffer rings make the running sum drift)",
+    "local search keeps the best state it saw only when its total cost is lower than the walk's",
     {"canvas": {"width": 400, "height": 300}, "placement": {"models": ["adjacent", "slider", "distant"]},
      "items": [pt("p0", 205.8, 159, "Ash"), pt("p1", 203.2, 179, "Birch"), pt("p2", 189.1, 62.1, "Cedar"),
                pt("p3", 156.3, 140.7, "Elm"), pt("p4", 169.7, 105.9, "Fir"), pt("p5", 138.8, 165.7, "Hazel"),

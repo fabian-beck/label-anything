@@ -27,7 +27,7 @@ class RasterPixelsIT {
     var b = LabelProblem.builder()
         .canvas(W, H)
         .item(Item.point("p", 60, 40).mark(Mark.circle(2)).label(Label.text("Label")))
-        .avoid(Avoid.label().hard("ink"), Avoid.relaxable()) // ink stays hard on every ladder step
+        .avoid(Avoid.label().hard("ink"))
         .strategy(Strategy.GREEDY);
     return (raster == null ? b : b.background(raster)).build();
   }
@@ -118,7 +118,7 @@ class RasterPixelsIT {
     Function<Raster, LabelProblem> withSecond = second -> LabelProblem.builder()
         .canvas(W, H)
         .item(Item.point("p", 60, 40).mark(Mark.circle(2)).label(Label.text("Label")))
-        .avoid(Avoid.label().hard("ink"), Avoid.relaxable())
+        .avoid(Avoid.label().hard("ink"))
         .strategy(Strategy.GREEDY)
         .background(Raster.pixels(W, H, TestSupport.imageWithBlock(W, H, 0, 0, 0, 0)))
         .background(second)

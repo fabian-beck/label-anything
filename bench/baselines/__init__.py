@@ -14,8 +14,8 @@ vega-label     Vega's label transform, headless (Node)         npm ci --prefix b
 ggrepel        ggplot2 + ggrepel, positions after grid.force   Rscript + bench/baselines/install-r.sh
 d3fc           d3fc-label-layout removeOverlaps(greedy) (Node) npm ci --prefix bench/baselines
 echarts        ECharts scatter labels, hideOverlap (Node, SSR) npm ci --prefix bench/baselines
-d3-labeler     D3-Labeler simulated annealing (Node, vendored) bench/baselines/vendor/d3-labeler
-mumtaz2019     Mumtaz et al. 2019, reimplemented (Python)      numpy (bench/requirements.txt)
+qgis           QGIS's labeling engine (PAL), headless PyQGIS   bench/baselines/install-qgis.sh
+maplibre       MapLibre GL JS symbols, headless Chromium      npm ci + playwright-core install
 =============  ==============================================  ===============================
 
     python -m bench.baselines NAME problem.json -o result.json
@@ -80,8 +80,10 @@ BASELINES: dict[str, Baseline] = {
                      "Node ≥ 20 + @d3fc/d3fc-label-layout (npm ci --prefix bench/baselines)"),
     "echarts": Baseline("echarts", "bench.baselines.echarts_baseline",
                         "Node ≥ 20 + echarts (npm ci --prefix bench/baselines)"),
-    "d3-labeler": Baseline("d3-labeler", "bench.baselines.d3_labeler_baseline",
-                           "Node ≥ 20 + the vendored labeler.js (bench/baselines/vendor/d3-labeler)"),
-    "mumtaz2019": Baseline("mumtaz2019", "bench.baselines.mumtaz2019_baseline",
-                           "Python: numpy (bench/requirements.txt)"),
+    "qgis": Baseline("qgis", "bench.baselines.qgis_baseline",
+                     "PyQGIS: Python with the qgis module (bench/baselines/install-qgis.sh)"),
+    "maplibre": Baseline("maplibre", "bench.baselines.maplibre_baseline",
+                         "Node ≥ 20 + maplibre-gl + playwright-core and its Chromium "
+                         "(npm ci --prefix bench/baselines; npx --prefix bench/baselines playwright-core "
+                         "install chromium)"),
 }
