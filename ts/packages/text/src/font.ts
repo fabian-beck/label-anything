@@ -1,6 +1,7 @@
 import { CharMap } from "./cmap.js";
 import { TextError } from "./errors.js";
 import { Kerning, type KerningRanges } from "./kern.js";
+import { MeasuredText } from "./measured.js";
 import { Malformed, Reader } from "./reader.js";
 
 const tag = (name: string): number =>
@@ -202,6 +203,39 @@ export class Font {
       }
     }
     return any ? [lo, hi] : null;
+  }
+
+  /**
+   * The cells of the glyphs of `text` at `size` px under simple shaping (spec §5.2), one per
+   * code point whose glyph has an outline, in order: `[x0, x1, up, down]`, the cell spanning
+   * from `x0`, the width of the code points before it, to `x1`, the width through it, and from
+   * `up` above the baseline to `down` below it (its glyph's `yMax` and `−yMin`, in px as
+   * {@link Font.width} scales). Null when the font has no glyph bounds. What the text draws
+   * lies in their convex hull, but for the rare overhang of a glyph beyond its advance.
+   */
+  inkCells(text: string, size: number): Array<[number, number, number, number]> | null {
+    const b = this.vbounds;
+    if (b === null) return null;
+    const measured = new MeasuredText(this, text);
+    const upm = this.unitsPerEm;
+    const cells: Array<[number, number, number, number]> = [];
+    let k = 0;
+    for (let i = 0; i < text.length; i++, k++) {
+      let cp = text.charCodeAt(i);
+      if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < text.length) {
+        const low = text.charCodeAt(i + 1);
+        if (low >= 0xdc00 && low <= 0xdfff) {
+          cp = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00);
+          i++;
+        }
+      }
+      const g = this.cmap.glyph(cp);
+      const y0 = b[2 * g]!;
+      const y1 = b[2 * g + 1]!;
+      if (y0 === y1) continue;
+      cells.push([measured.width(0, k, size), measured.width(0, k + 1, size), (y1 * size) / upm, (-y0 * size) / upm]);
+    }
+    return cells;
   }
 
   /**

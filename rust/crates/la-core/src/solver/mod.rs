@@ -686,7 +686,7 @@ impl<'a> Solve<'a> {
             c.warm = true;
             c.pin = self.model.pins(i) && !self.model.warm_yield;
             c.level = level;
-            c.set_lshape(&v.shape);
+            c.set_variant_shape(v);
             Evaluator::new(self.model, self.obs, self.env).eval(&mut c, v, None);
             if !c.feasible {
                 return None;
@@ -718,7 +718,7 @@ impl<'a> Solve<'a> {
             {
                 c.level = 0;
                 c.warm = true;
-                c.set_lshape(&v.shape);
+                c.set_variant_shape(v);
                 Evaluator::new(self.model, self.obs, self.env).eval(&mut c, v, None);
                 if c.feasible {
                     let id = self.cands.len() as u32;
@@ -936,7 +936,7 @@ fn raw_candidates(
     }
     for c in &mut fresh {
         c.level = level;
-        c.set_lshape(&variants[c.variant as usize].shape);
+        c.set_variant_shape(&variants[c.variant as usize]);
     }
     (fresh, dropped.get())
 }
@@ -1048,7 +1048,7 @@ fn warm_candidate(
     c.warm = true;
     c.pin = model.pins(item.index) && !model.warm_yield;
     c.level = 0;
-    c.set_lshape(&v.shape);
+    c.set_variant_shape(v);
     Evaluator::new(model, obs, env).eval(&mut c, v, None);
     c.feasible.then_some(c)
 }

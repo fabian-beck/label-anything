@@ -246,6 +246,33 @@ impl Font {
         ink
     }
 
+    /// The cells of the glyphs of `text` at `size` px under simple shaping (spec §5.2), one
+    /// per code point whose glyph has an outline, in order: `(x0, x1, up, down)`, the cell
+    /// spanning from `x0`, the width of the code points before it, to `x1`, the width
+    /// through it, and from `up` above the baseline to `down` below it (its glyph's `yMax`
+    /// and `−yMin`, in px as [`Font::width`] scales). `None` when the font has no glyph
+    /// bounds. What the text draws lies in their convex hull, but for the rare overhang of
+    /// a glyph beyond its advance.
+    pub fn ink_cells(&self, text: &str, size: f64) -> Option<Vec<(f64, f64, f64, f64)>> {
+        let bounds = self.vbounds.as_ref()?;
+        let measured = crate::MeasuredText::new(self, text);
+        let upm = f64::from(self.units_per_em);
+        let mut cells = Vec::new();
+        for (k, c) in text.chars().enumerate() {
+            let (y0, y1) = bounds[usize::from(self.glyph(c))];
+            if y0 == y1 {
+                continue;
+            }
+            cells.push((
+                measured.width(0, k, size),
+                measured.width(0, k + 1, size),
+                f64::from(y1) * size / upm,
+                -f64::from(y0) * size / upm,
+            ));
+        }
+        Some(cells)
+    }
+
     /// Font design units per em (`head.unitsPerEm`).
     pub fn units_per_em(&self) -> u16 {
         self.units_per_em
@@ -390,6 +417,26 @@ mod tests {
         assert_eq!(
             font.advance_units(&long),
             20 * font.advance_units(&long[..45])
+        );
+    }
+
+    #[test]
+    fn ink_cells_cover_the_glyphs_with_outlines() {
+        let font = Font::from_bytes(REGULAR.to_vec()).unwrap();
+        let cells = font.ink_cells("Pa is", 10.0).unwrap();
+        // the space has no outline; the cells run from the start to the width of the text
+        assert_eq!(cells.len(), 4);
+        assert_eq!(cells[0].0, 0.0);
+        assert_eq!(cells[1].0, cells[0].1);
+        assert_eq!(cells[3].1, font.width("Pa is", 10.0));
+        assert_eq!(cells[2].0, font.width("Pa ", 10.0));
+        // a capital and the dot of the "i" reach higher than the "a" and the "s"
+        let (_, _, up_p, down_p) = cells[0];
+        assert!(up_p > cells[1].2 && cells[2].2 > cells[3].2);
+        assert_eq!((up_p, down_p), (7.14, -0.0));
+        assert_eq!(
+            cells[2].2,
+            f64::from(font.ink_units("i").unwrap().1) * 10.0 / 1000.0
         );
     }
 

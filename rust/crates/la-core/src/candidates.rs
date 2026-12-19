@@ -3,8 +3,10 @@
 
 use crate::geom::shape::Shape;
 use crate::geom::{Rect, P};
+use crate::labels::Variant;
 use crate::math::minf;
 use crate::model::opts::{LeaderStyle, Pos};
+use std::sync::Arc;
 
 /// Candidate model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,6 +219,10 @@ pub struct Cand {
     /// Exact label shape for non-rectangular labels (icons with circle, rounded or
     /// polygon shapes); `None` = the box itself.
     pub lshape: Option<Box<Shape>>,
+    /// The outline of the label's text relative to the box's top-left corner
+    /// ([`Variant::ink`]); other labels' leaders may cross the box outside it. `None`:
+    /// the box itself.
+    pub ink: Option<Arc<[P]>>,
     /// A warm-start candidate: the previous box (at any size) or a nudge of it; it keeps
     /// [`WARM_MARGIN`] of the margin.
     pub warm: bool,
@@ -336,15 +342,27 @@ impl Cand {
         }
         d
     }
-    /// Whether leader `l` hits the label ([`leader_hits_label`] for its boxes).
+    /// Whether leader `l` of another label hits the label: passes through the outline of
+    /// its text or, without one, through its boxes; a stub comes closer than `gap` to
+    /// its boxes ([`leader_hits_label`]).
     pub fn leader_hits(&self, l: &Leader, gap: f64) -> bool {
+        if let (None, Some(ink)) = (&self.turn, &self.ink) {
+            if !(l.stub && gap > crate::geom::EPS) {
+                let o = P::new(self.rect.x0, self.rect.y0);
+                return l.segments().any(|(a, b)| {
+                    crate::geom::seg_overlaps_rect(a, b, &self.rect)
+                        && crate::geom::seg_overlaps_convex(a - o, b - o, ink)
+                });
+            }
+        }
         self.boxes().iter().any(|b| leader_hits_label(l, b, gap))
     }
-    /// Set the exact shape of the label for the label shape `shape` (a turned label keeps
-    /// its own).
-    pub fn set_lshape(&mut self, shape: &crate::model::LabelShape) {
+    /// Take the label's exact shape and text outline from its variant `v` (a turned label
+    /// keeps its own shape and has no outline).
+    pub fn set_variant_shape(&mut self, v: &Variant) {
         if self.turn.is_none() {
-            self.lshape = label_shape(&self.rect, shape);
+            self.lshape = label_shape(&self.rect, &v.shape);
+            self.ink = v.ink.clone();
         }
     }
     /// The label's interior overlaps shape `s`.
@@ -383,6 +401,7 @@ impl Cand {
             evaluated: false,
             bside: 255,
             lshape: None,
+            ink: None,
             warm: false,
             pin: false,
         }
@@ -442,5 +461,41 @@ mod tests {
             let sb = shape.bbox();
             assert!((sb.x0 - bbox.x0).abs() < 1e-9 && (sb.y1 - bbox.y1).abs() < 1e-9);
         }
+    }
+
+    #[test]
+    fn leaders_cross_a_label_where_its_text_leaves_the_box_empty() {
+        let leader = |a: (f64, f64), b: (f64, f64), stub: bool| Leader {
+            stub,
+            ..Leader::new(
+                vec![P::new(a.0, a.1), P::new(b.0, b.1)],
+                LeaderStyle::Straight,
+            )
+        };
+        // a capital at the left, lowercase letters to its right: the box's top right
+        // corner is empty
+        let r = Rect::xywh(100.0, 30.0, 40.0, 10.0);
+        let mut c = Cand::new(0, 0, 0, Kind::Distant, Side::Distant, 0.0, r);
+        let corner = leader((130.0, 25.0), (145.0, 40.0), false);
+        let middle = leader((120.0, 25.0), (120.0, 45.0), false);
+        assert!(c.leader_hits(&corner, 2.0) && c.leader_hits(&middle, 2.0));
+        let cells: Arc<[P]> = polygon_hull(&[
+            (0.0, 0.0),
+            (8.0, 0.0),
+            (40.0, 6.0),
+            (40.0, 10.0),
+            (0.0, 10.0),
+        ]);
+        c.ink = Some(cells);
+        assert!(!c.leader_hits(&corner, 2.0));
+        assert!(c.leader_hits(&middle, 2.0));
+        // a stub keeps the margin from the box
+        assert!(c.leader_hits(&leader((141.0, 25.0), (141.0, 45.0), true), 2.0));
+        assert!(!c.leader_hits(&leader((141.0, 25.0), (141.0, 45.0), false), 2.0));
+    }
+
+    fn polygon_hull(pts: &[(f64, f64)]) -> Arc<[P]> {
+        let pts: Vec<P> = pts.iter().map(|&(x, y)| P::new(x, y)).collect();
+        crate::geom::polygon::convex_hull(&pts).into()
     }
 }

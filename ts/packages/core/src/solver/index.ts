@@ -249,7 +249,7 @@ export class Solve {
       if (Models.has(m, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, [vi], keep, fresh);
       for (const c of fresh) {
         c.level = v.level;
-        c.setLshape(v.shape);
+        c.setVariantShape(v);
         this.evaluator.evalUsable(c, v);
         if (c.feasible) {
           out.push(c);
@@ -329,7 +329,7 @@ export class Solve {
     const out: Cand[] = [];
     for (const c of fresh) {
       c.level = 0;
-      c.setLshape(variants[c.variant]!.shape);
+      c.setVariantShape(variants[c.variant]!);
       let known = false;
       for (const k of this.byItem[i]!) {
         const o = this.cands[k]!;
@@ -438,7 +438,7 @@ export class Solve {
     this.staticDropped[i] += dropped;
     for (const c of fresh) {
       c.level = level;
-      c.setLshape(variants[c.variant]!.shape);
+      c.setVariantShape(variants[c.variant]!);
     }
     let kept: Cand[] = fresh;
     if (filter) {
@@ -584,7 +584,7 @@ export class Solve {
     c.warm = true;
     c.pin = this.model.pins(i) && !this.model.warmYield;
     c.level = 0;
-    c.setLshape(v.shape);
+    c.setVariantShape(v);
     this.evaluator.eval(c, v, null);
     if (c.feasible) {
       this.warmCand[i] = this.cands.length;
@@ -738,7 +738,7 @@ export class Solve {
       c.warm = true;
       c.pin = this.model.pins(i) && !this.model.warmYield;
       c.level = level;
-      c.setLshape(v.shape);
+      c.setVariantShape(v);
       this.evaluator.eval(c, v, null);
       if (!c.feasible) return null;
       const id = this.cands.length;
@@ -769,7 +769,7 @@ export class Solve {
       for (const [si, c] of warmNudges(item, vi, v, rect, steps, this.models[i]!)) {
         c.level = 0;
         c.warm = true;
-        c.setLshape(v.shape);
+        c.setVariantShape(v);
         this.evaluator.eval(c, v, null);
         if (c.feasible) {
           const id = this.cands.length;

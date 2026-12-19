@@ -22,7 +22,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Labels for points and areas of any shape — circles, ellipses, rectangles, polygons,
   paths, pins — placed adjacent, on a slider around the mark, or at a distance with a
   leader; internal labels for shapes that have room. Leaders are straight, angled,
-  orthogonal, elbowed or curved, and they do not cross.
+  orthogonal, elbowed or curved, and they do not cross. A leader keeps out of the text of
+  other labels, not their whole box: it may cross a corner the text leaves empty.
 - Avoidance by class: other labels, items, text, the canvas edge, vector obstacles, SVG
   backgrounds and raster backgrounds (ink, alpha, cost, class map, saliency), each either
   forbidden or at a cost.

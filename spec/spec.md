@@ -1415,6 +1415,19 @@ label's side.
   (`avoid.leader.leaders`, default hard). Leaders shorter than `min_length` are dropped
   (the label is then reported as adjacent) and longer than `max_length` are not
   generated, except those of boundary labels (§6.6).
+* **Text outline.** A leader passes through another text label when a segment passes
+  through the label's box and its *text outline*, shrunk by `EPS` (each edge moved inwards
+  by `EPS`): the convex hull of the cells of its glyphs. Line `i` has a cell for each code
+  point `k` whose glyph has an outline (`yMin ≠ yMax`, §5.2), from `x_offsets[i] + W(k)` to
+  `x_offsets[i] + W(k + 1)` and from `baselines[i] − yMax·s/upm` to
+  `baselines[i] − yMin·s/upm`, where `W(k)` is the simple-shaping width of the line's first
+  `k` code points at the font size `s` (§5.2). A leader may thus cross a corner of the box
+  that the text leaves empty, such as the space above the lowercase letters after a
+  capital. Labels without an outline use their box: icons, boxes and composite labels,
+  turned labels, text the host measures, lines measured with full shaping, fonts without
+  glyph bounds and text without any glyph outline. A stub keeps the label gap from the box
+  (§6.9), and the soft cost of `avoid.leader.labels` (§8) measures a leader's length in the
+  box.
 * **Clearance from marks** (`avoid.leader.items`, default hard): every segment of a
   leader stays at least `clearance` (the item's `leaders.clearance`) away from the marks of
   other items — a leader passing a mark seems to point at it. Exempt are the marks of

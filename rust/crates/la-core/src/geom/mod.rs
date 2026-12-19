@@ -436,6 +436,49 @@ pub fn seg_overlaps_rect(a: P, b: P, r: &Rect) -> bool {
     }
 }
 
+/// Segment `ab` passes through the interior of the convex polygon `hull` (vertices
+/// counter-clockwise in math orientation, as [`polygon::convex_hull`] gives them; fewer
+/// than three: no interior) shrunk by `EPS`: Cyrus–Beck clipping against the half-planes
+/// of its edges, each moved inwards by `EPS`.
+pub fn seg_overlaps_convex(a: P, b: P, hull: &[P]) -> bool {
+    let n = hull.len();
+    if n < 3 {
+        return false;
+    }
+    let d = b - a;
+    let mut t0 = 0.0f64;
+    let mut t1 = 1.0f64;
+    for k in 0..n {
+        let p = hull[k];
+        let e = hull[(k + 1) % n] - p;
+        let len = e.len();
+        if len <= 0.0 {
+            continue;
+        }
+        // inside where e × (a + t·d − p) > EPS·|e|: f + t·g > 0
+        let f = e.cross(a - p) - EPS * len;
+        let g = e.cross(d);
+        if g == 0.0 {
+            if f <= 0.0 {
+                return false;
+            }
+        } else {
+            let t = -f / g;
+            if g > 0.0 {
+                if t > t0 {
+                    t0 = t;
+                }
+            } else if t < t1 {
+                t1 = t;
+            }
+            if t1 < t0 {
+                return false;
+            }
+        }
+    }
+    (t1 - t0) * a.dist(b) > EPS
+}
+
 /// Distance between segment `ab` and rectangle `r` (0 if they touch or intersect).
 pub fn dist_seg_rect(a: P, b: P, r: &Rect) -> f64 {
     if clip_seg_rect(a, b, r).is_some() {
@@ -511,6 +554,41 @@ mod tests {
             dist_seg_rect(P::new(12.0, -5.0), P::new(12.0, 15.0), &r),
             2.0
         );
+    }
+
+    #[test]
+    fn segment_through_a_convex_polygon() {
+        // a box with its top right corner cut off: the corner's triangle is outside
+        let hull = polygon::convex_hull(&[
+            P::new(0.0, 0.0),
+            P::new(6.0, 0.0),
+            P::new(10.0, 4.0),
+            P::new(10.0, 10.0),
+            P::new(0.0, 10.0),
+            P::new(3.0, 3.0),
+        ]);
+        assert_eq!(hull.len(), 5);
+        let through = |a: (f64, f64), b: (f64, f64)| {
+            seg_overlaps_convex(P::new(a.0, a.1), P::new(b.0, b.1), &hull)
+        };
+        assert!(through((-5.0, 5.0), (15.0, 5.0)));
+        assert!(through((2.0, 2.0), (3.0, 3.0)));
+        // across the cut corner, inside the box but not the polygon
+        assert!(!through((7.0, -1.0), (11.0, 3.0)));
+        assert!(seg_overlaps_rect(
+            P::new(7.0, -1.0),
+            P::new(11.0, 3.0),
+            &Rect::xywh(0.0, 0.0, 10.0, 10.0)
+        ));
+        // along an edge, through a vertex, or a point only: no interior
+        assert!(!through((-5.0, 10.0), (15.0, 10.0)));
+        assert!(!through((-1.0, 1.0), (1.0, -1.0)));
+        assert!(!through((5.0, 5.0), (5.0, 5.0)));
+        assert!(!seg_overlaps_convex(
+            P::new(0.0, 0.0),
+            P::new(9.0, 9.0),
+            &hull[..2]
+        ));
     }
 
     #[test]

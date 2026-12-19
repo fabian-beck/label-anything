@@ -34,7 +34,23 @@ describe("Font", () => {
     expect(font.advanceUnits("\u{1F600}")).toBe(font.advanceUnits("￿"));
   });
 
-  it("measures long texts without losing precision", () => {
+  it("gives the cells of the glyphs with outlines", () => {
+    const font = Font.fromBytes(regular());
+    const cells = font.inkCells("Pa is", 10)!;
+    // the space has no outline; the cells run from the start to the width of the text
+    expect(cells.length).toBe(4);
+    expect(cells[0]![0]).toBe(0);
+    expect(cells[1]![0]).toBe(cells[0]![1]);
+    expect(cells[3]![1]).toBe(font.width("Pa is", 10));
+    expect(cells[2]![0]).toBe(font.width("Pa ", 10));
+    // a capital and the dot of the "i" reach higher than the "a" and the "s"
+    const [, , upP, downP] = cells[0]!;
+    expect(upP > cells[1]![2] && cells[2]![2] > cells[3]![2]).toBe(true);
+    expect([upP, downP]).toEqual([7.14, -0]);
+    expect(cells[2]![2]).toBe((font.inkUnits("i")![1] * 10) / 1000);
+  });
+
+    it("measures long texts without losing precision", () => {
     const font = FontBook.withBundled().font(0);
     const text = "The quick brown fox jumps over the lazy dog. ".repeat(50);
     expect(font.advanceUnits(text)).toBe(50 * font.advanceUnits("The quick brown fox jumps over the lazy dog. "));

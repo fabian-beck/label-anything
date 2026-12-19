@@ -65,7 +65,7 @@ impl<'a> Stubs<'a> {
     /// otherwise.
     pub fn stubbed(&self, item: &Item, v: &Variant, mut c: Cand) -> Option<Cand> {
         c.leaders.push(stub_leader(item, &c.rect)?);
-        c.set_lshape(&v.shape);
+        c.set_variant_shape(v);
         self.ev.borrow_mut().eval_usable(&mut c, v);
         // evaluated again with the item's other candidates
         c.evaluated = false;

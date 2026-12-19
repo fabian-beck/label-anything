@@ -395,6 +395,18 @@ CASES["leader-baseline-elbow"] = case(
      "items": [pt("a", 150, 100, "Alpha"), pt("b", 150, 95, "Beta")]},
     {"placed": 2, "has_leader": {"a": True, "b": True}, "underline": {"a": True, "b": True}})
 
+CASES["leader-past-empty-corner"] = case(
+    "a leader may cross the corner of another label's box that its text leaves empty",
+    {"canvas": {"width": 260, "height": 160}, "placement": {"position_order": ["right"], "aggressiveness": "high"},
+     "items": [pt("b", 60, 60, "Alexandria\nEg", priority=2),
+               pt("a", 75, 86, "Zed", priority=1,
+                  placement={"models": ["distant"], "position_order": ["top-right"]})]},
+    {"placed": 2, "model": {"b": "adjacent", "a": "distant"}, "has_leader": {"a": True}},
+    "b's label stands right of its point; its centred second line leaves the box's lower right "
+    "corner empty. a's label may only go up and to the right, which takes a leader through b's "
+    "box: below the first line and right of the second, outside the outline of the text, so a "
+    "is placed (spec §7, text outline).")
+
 CASES["boundary-labels"] = case(
     "boundary model: labels in the margins with leaders",
     {"canvas": {"width": 400, "height": 240}, "placement": {"models": ["boundary"],

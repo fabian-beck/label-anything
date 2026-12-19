@@ -1233,8 +1233,7 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "labels",
-          "leaders"
+          "labels"
         ],
         "blocked_by": [
           "m9",
@@ -1286,12 +1285,10 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "labels",
-          "leaders"
+          "labels"
         ],
         "blocked_by": [
           "m6",
-          "m11",
           "m14",
           "m32"
         ],
@@ -1383,7 +1380,6 @@
         ],
         "blocked_by": [
           "m13",
-          "m16",
           "m24",
           "m29",
           "m34"
@@ -1476,8 +1472,8 @@
         "id": "m24",
         "placed": true,
         "box": {
-          "x": 196.58986373278557,
-          "y": 146.09999999999675,
+          "x": 193.5079091551904,
+          "y": 146.09999999999783,
           "w": 26.112000000000023,
           "h": 12.839999999999975
         },
@@ -1485,7 +1481,7 @@
           200.4,
           143.1
         ],
-        "anchor_side": "bottom-right",
+        "anchor_side": "bottom",
         "model": "slider",
         "text": {
           "lines": [
@@ -1510,7 +1506,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.32874999999991894,
+        "cost": 0.28392423706723274,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -1522,8 +1518,8 @@
         "id": "m25",
         "placed": true,
         "box": {
-          "x": 131.45000000000002,
-          "y": 40.69600000000001,
+          "x": 138.0195091551904,
+          "y": 59.196000000002144,
           "w": 28.139999999999986,
           "h": 12.563999999999993
         },
@@ -1531,8 +1527,8 @@
           145.52,
           74.76
         ],
-        "anchor_side": "distant",
-        "model": "distant",
+        "anchor_side": "top",
+        "model": "slider",
         "text": {
           "lines": [
             "Pine"
@@ -1555,27 +1551,9 @@
           "font_weight": 400,
           "scale": 1.0
         },
-        "leader": {
-          "points": [
-            [
-              145.52,
-              71.26
-            ],
-            [
-              145.52,
-              53.260000000000005
-            ]
-          ],
-          "style": "straight",
-          "port": [
-            145.52,
-            53.260000000000005
-          ]
-        },
-        "cost": 1.975,
-        "degrade_steps": [
-          "distant"
-        ],
+        "leader": null,
+        "cost": 0.32620909626563444,
+        "degrade_steps": [],
         "priority": {
           "tier": 0,
           "score": 11.0,
@@ -1659,12 +1637,10 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "labels",
-          "leaders"
+          "labels"
         ],
         "blocked_by": [
-          "m15",
-          "m20"
+          "m15"
         ],
         "priority": {
           "tier": 0,
@@ -1747,8 +1723,8 @@
         "id": "m30",
         "placed": true,
         "box": {
-          "x": 166.7751091551904,
-          "y": 53.95000000000218,
+          "x": 172.6342183103808,
+          "y": 53.95000000000435,
           "w": 24.588000000000022,
           "h": 12.719999999999999
         },
@@ -1756,7 +1732,7 @@
           173.21,
           69.67
         ],
-        "anchor_side": "top",
+        "anchor_side": "top-right",
         "model": "slider",
         "text": {
           "lines": [
@@ -1781,7 +1757,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.16374999999994566,
+        "cost": 0.28374999999989126,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -1991,7 +1967,7 @@
       "iterations": 10000,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 1609,
+      "candidates": 1617,
       "omission_order": [
         "m35",
         "m31",
@@ -2009,9 +1985,9 @@
         "m3"
       ],
       "priority_inversions": 0,
-      "total_cost": 34.43760909370372,
+      "total_cost": 32.86399242703662,
       "degraded": {
-        "distant": 6
+        "distant": 5
       },
       "grid": {
         "cell": 3.0,

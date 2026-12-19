@@ -150,7 +150,7 @@ fn column_cands(
             None if item.models.has(Models::BOUNDARY) => v.level,
             None => step_level,
         };
-        c.set_lshape(&v.shape);
+        c.set_variant_shape(v);
         // (the callers drop a column with an infeasible label)
         ev.eval_usable(&mut c, v);
         fresh.push((j, c));

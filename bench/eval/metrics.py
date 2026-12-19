@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..common import geom, spec
+from ..common import text as textmod
 from ..common.geom import TOL, Box, GridIndex, Point, Polygon
 from ..common.model import (DIRECTIONS, PERCEPTUAL, Item, Problem, adjacent_box, load_problem,
                             position_order)
@@ -128,6 +129,48 @@ class Placed:
     def seg_hits(self, a: Point, b: Point, tol: float = 0.0) -> bool:
         """The segment ``a``–``b`` runs through the label shrunk by ``tol``."""
         return geom.seg_box_intersects(self.local(a), self.local(b), self.upright.shrink(tol))
+
+    @functools.cached_property
+    def ink(self) -> list[Point] | None:
+        """The outline of what the label draws, in the frame where it is upright, as the engine outlines
+        text for leaders (spec §7): the convex hull of the cells of the glyphs of its text (bundled
+        Noto Sans, at the reported font size, line starts and baselines) and of a composite's text
+        parts, and of the boxes of its icon and box parts; None for a label drawn as its box (one
+        without text, or without the text's lines)."""
+        pts: list[Point] = []
+
+        def text_points(t: dict, x0: float, y0: float):
+            lines = t.get("lines") or []
+            bases = t.get("baseline_offsets") or []
+            xs = t.get("x_offsets") or [t.get("x_offset", 0.0)] * len(lines)
+            f = textmod.font(textmod.resolve_weight(t.get("font_weight", 400)))
+            size = float(t.get("font_size", 12))
+            for line, base, xo in zip(lines, bases, xs):
+                for c0, c1, up, down in f.ink_cells(line, size) or ():
+                    x, y = x0 + xo, y0 + base
+                    pts.extend(((x + c0, y - up), (x + c1, y - up), (x + c1, y + down), (x + c0, y + down)))
+
+        up = self.upright
+        if self.raw.get("text"):
+            text_points(self.raw["text"], up.x0, up.y0)
+        for part in self.raw.get("parts") or []:
+            b = part.get("box")
+            if not b:
+                continue
+            if part.get("text"):
+                text_points(part["text"], b["x"], b["y"])
+            else:
+                pts.extend(Box.xywh(b["x"], b["y"], b["w"], b["h"]).corners())
+        hull = geom.convex_hull(pts)
+        return hull if len(hull) >= 3 else None
+
+    def seg_hits_ink(self, a: Point, b: Point, tol: float = 0.0) -> bool:
+        """The segment ``a``–``b`` runs through what the label draws (``ink``, shrunk by ``tol``):
+        through its text, not only an empty corner of its box; for a label drawn as its box, through
+        the box."""
+        if self.ink is None:
+            return self.seg_hits(a, b, tol)
+        return geom.seg_hull_intersects(self.local(a), self.local(b), self.ink, tol)
 
     def hides(self, bb: Box) -> bool:
         """The box ``bb`` lies inside the label."""
@@ -295,11 +338,12 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
 
     * ``labels``, ``leaders``: ids of the labels in a conflict (over another label, a mark, a
       hard class, the canvas edge; its own mark) and of those whose leader is in one (crossing,
-      through a label, a mark, a hard class or its own label; off the canvas);
+      through the text of a label, its own or another's, or a hard class; off the canvas);
     * ``overlaps``: the ``[x0, y0, x1, y1]`` areas two labels share, ``crossings``: the ``[x, y]``
       where leaders cross;
     * ``tight_leaders``: ids of labels whose leader comes nearer than the clearance to another leader
-      or a mark, or starts beside another in nearly the same direction;
+      or a mark (or runs through a mark), enters its own label's box beside its text, or starts beside
+      another in nearly the same direction;
     * ``ambiguous``: ``{"label", "level", "point"}`` for labels another data point is nearer to
       (``misattributed``), about as near (``unclear``) or, with a leader, nearer than the margin
       (``leadered``): the point it may be taken for (``association.clarity``);
@@ -349,8 +393,10 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
             "leader_item": 0, "leader_canvas": 0}
     examples: dict[str, list] = {}
     # conflicts (geometric overlaps every labeler must avoid) per placed label: unary (the label against
-    # marks, classes, the canvas) and pairs of labels; leader_item splits into leaders through a mark
-    # (conflict) and leaders within the clearance only (a spacing rule, like leader_near/leader_angle)
+    # marks, classes, the canvas) and pairs of labels. A leader through another item's mark and a leader
+    # through its own label's box but not its text break spacing rules of the engine (like leader_near
+    # and leader_angle), not conflicts: the leader still ends at its own mark, the text stays legible.
+    # A leader may cross another label's box where its text leaves it empty (spec §7)
     conf_unary: set[int] = set()
     conf_pairs: set[tuple[int, int]] = set()
     # for ``marks``: the labels and leaders in a conflict, leaders breaking a spacing rule
@@ -526,9 +572,9 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
             note("leader_near", [placed[a].id, placed[b].id])
         for a, b in sorted(angle_pairs)[:max_list]:
             note("leader_angle", [placed[a].id, placed[b].id])
-    leader_label_pairs = set()
+    leader_label_pairs = set()   # through another label's text
+    own_label_box = own_label_text = 0
     leader_item_pairs = set()
-    leader_item_touch = set()
     leader_class_hits: dict[str, int] = {}
     lengths_em, bends = [], []
     leader_items_hard = spec.is_hard(a_leader, "items")
@@ -541,12 +587,14 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     for k, p in enumerate(placed):
         if not p.leaders:
             continue
+        def through_labels(a, b, q):
+            for j in box_index.query(q):
+                if j != k and placed[j].seg_hits(a, b, tol) and placed[j].seg_hits_ink(a, b, tol):
+                    leader_label_pairs.add((k, j))
+
         for pl in p.underlines:  # the underline is part of the leader (spec §7): other labels only
             for a, b in _segments(pl):
-                q = geom.segment_bbox(a, b)
-                for j in box_index.query(q):
-                    if j != k and placed[j].seg_hits(a, b, tol):
-                        leader_label_pairs.add((k, j))
+                through_labels(a, b, geom.segment_bbox(a, b))
         for pl in p.leaders:
             lengths_em.append(geom.polyline_length(pl) / p.item.label.em)
             bends.append(max(0, len(pl) - 2))
@@ -560,16 +608,17 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
             seglist = list(_segments(pl))
             for si, (a, b) in enumerate(seglist):
                 q = geom.segment_bbox(a, b)
-                for j in box_index.query(q):
-                    if j == k:
-                        continue
-                    if placed[j].seg_hits(a, b, tol):
-                        leader_label_pairs.add((k, j))
+                through_labels(a, b, q)
                 if not (baseline_port and si == len(seglist) - 1) and p.seg_hits(a, b, tol):
                     hard["leader_own_label"] += 1
                     note("leader_own_label", p.id)
-                    conf_unary.add(k)
-                    leader_bad.add(k)
+                    own_label_box += 1
+                    if p.seg_hits_ink(a, b, tol):
+                        own_label_text += 1
+                        conf_unary.add(k)
+                        leader_bad.add(k)
+                    else:
+                        leader_tight.add(k)
                 if leader_items_hard or leader_lower_hard:
                     # leaders keep the clearance from other marks (spec §7); a leader must only not
                     # cross a mark closer than the clearance to its start when it is a fan or boundary
@@ -579,7 +628,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                     own_box = _leader_own_shape(p, start, group_members).bbox()
                     for j in (item_index.query(q.grow(r)) if r > 0 else ()):
                         other = prob.items[j]
-                        if (j, k) in leader_item_touch or vis.exempt_mark(p.item, other):
+                        if (j, k) in leader_item_pairs or vis.exempt_mark(p.item, other):
                             continue
                         if not (leader_lower_hard if item_keys[other.id] < item_keys[p.id] else leader_items_hard):
                             continue
@@ -592,22 +641,17 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                         elif other.own_shape.sdist(start) < clearance(p.item) and other.shape.dist_box(own_box) <= tol:
                             rr = 0.0
                         if other.shape.intersects_segment(a, b, rr):
-                            if (j, k) not in leader_item_pairs:
-                                leader_item_pairs.add((j, k))
-                                note("leader_item", [p.id, other.id])
-                            if other.shape.intersects_segment(a, b, 0.0):
-                                leader_item_touch.add((j, k))
-                                conf_unary.add(k)
-                                leader_bad.add(k)
-                            else:
-                                leader_tight.add(k)
+                            leader_item_pairs.add((j, k))
+                            note("leader_item", [p.id, other.id])
+                            leader_tight.add(k)
                 for c in leader_hard_classes:
                     if classes[c].segment_hits(a, b):
                         leader_class_hits[c] = leader_class_hits.get(c, 0) + 1
                         note(f"leader_class:{c}", p.id)
                         conf_unary.add(k)
                         leader_bad.add(k)
-    if spec.is_hard(a_leader, "labels"):
+    leader_labels_hard = spec.is_hard(a_leader, "labels")
+    if leader_labels_hard:
         hard["leader_label"] = len(leader_label_pairs)
         conf_pairs.update(leader_label_pairs)
         leader_bad.update(k for k, _j in leader_label_pairs)
@@ -618,8 +662,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     for c, v in leader_class_hits.items():
         hard[f"leader_class:{c}"] = v
     hard_total = int(sum(v for v in hard.values()))
-    spacing = hard["leader_near"] + hard["leader_angle"] + (hard["leader_item"] - len(leader_item_touch)
-                                                             if leader_items_hard or leader_lower_hard else 0)
+    spacing = hard["leader_near"] + hard["leader_angle"] + hard["leader_item"] + own_label_box - own_label_text
     usable = _usable(placed, ranks, conf_unary, conf_pairs)
     usable_weighted = (sum(pr.gain(ranks[placed[k].id]) for k in usable) / gsum) if gsum > 0 else 0.0
 
@@ -918,9 +961,10 @@ def _region_coverage(prob: Problem, placed_ids: set[str], em: float) -> dict:
 
 def _usable(placed: list[Placed], ranks: dict[str, int], unary: set[int], pairs: set[tuple[int, int]]) -> list[int]:
     """The placed labels a host keeps by dropping conflicts in priority order: a label in a unary conflict
-    (over a mark, a hard class, the canvas edge; its leader through a mark or its own label) is dropped,
-    and of two conflicting labels (overlap, crossing leaders, a leader through a label, a label over the
-    mark of a placed item) the more important one is kept. Equals every placed label without conflicts."""
+    (over a mark, a hard class, the canvas edge; its leader through a hard class or its own text, or off
+    the canvas) is dropped, and of two conflicting labels (overlap, crossing leaders, a leader through the
+    other's text, a label over the mark of a placed item) the more important one is kept. Equals every
+    placed label without conflicts."""
     other: dict[int, set[int]] = {}
     for a, b in pairs:
         other.setdefault(a, set()).add(b)

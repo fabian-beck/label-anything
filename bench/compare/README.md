@@ -123,7 +123,7 @@ Computed by the suite's evaluator (`bench/eval`) from the result as the method r
 |---|---|
 | readable | share of the points with a label a reader can read and assign to its point: drawn, nearer to its own point than to any other, and not lost to a conflict |
 | ambiguous | share of the points whose label stands nearer to another data point, labeled or not, than to its own, so that a reader cannot tell whose it is; a leader attributes its label |
-| in conflict | share of the points whose label is lost to a conflict: over a labeled point's mark or outside the region, or the less important of two labels that overlap or whose leaders cross |
+| in conflict | share of the points whose label is lost to a conflict: over a labeled point's mark or outside the region, or the less important of two labels that overlap, whose leaders cross or one of which has a leader through the other's text. A leader through a point, or across a corner of a label's box that its text leaves empty, is no conflict: it still ends at its own point, and the text stays legible |
 | not labeled | share of the points without a label |
 | obstacles covered | share of the obstacles' area under labels (`evaluate(..., obstacle_cover=True)`). Obstacles are what a label may cover but should not (the classes that are not hard: the unlabeled points, the edges); a point counts with the area of its mark, an edge with its length × its width |
 | time | see below |
