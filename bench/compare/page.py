@@ -109,9 +109,10 @@ LABEL_ONLY = ("echarts", "d3fc")
 
 MARKS = (
     ("conflict", "in conflict: overlapping labels (filled); label over a labeled point's mark or off the label area "
-                 "(outlined); leader through the text of a label; crossing leaders (ring)"),
+                 "(outlined); leader through the text of a label; crossing leaders (dot)"),
     ("ambiguous", "ambiguous label (outlined), with a line to the data point that is nearer than its own"),
-    ("covered", "data point under the label of another point: an unlabeled one is a covered obstacle"),
+    ("covered", "data point under the label of another point (ring): an unlabeled one is a covered obstacle, a cost "
+                "of a readable label, not a conflict"),
 )
 """What the images mark (``run.shown``): what the measures count, nothing else."""
 

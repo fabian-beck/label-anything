@@ -88,6 +88,59 @@ def test_violations_are_drawn_over_the_result():
     assert all(render.violation_icon(k).startswith("<svg") for k, _c, _t in render.VIOLATIONS)
 
 
+def _oklab(c: str) -> tuple[float, float, float]:
+    def lin(v):
+        v /= 255
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(int(c[k:k + 2], 16)) for k in (1, 3, 5))
+    l, m, s = (v ** (1 / 3) for v in (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+                                      0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+                                      0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b))
+    return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+
+
+def test_violation_colours_say_what_a_violation_costs():
+    # every two colours of the legend apart (OKLab ΔE × 100 ≥ 15); red and orange, what costs a label, warm;
+    # teal and violet, what a readable label costs the picture, cool (no covered point that looks like a conflict)
+    colours = {k: c for k, c, _t in render.VIOLATIONS}
+    lab = {k: _oklab(c) for k, c in colours.items()}
+    keys = sorted(lab)
+    for i, a in enumerate(keys):
+        for b in keys[i + 1:]:
+            assert 100 * sum((p - q) ** 2 for p, q in zip(lab[a], lab[b])) ** 0.5 >= 15, (a, b)
+    assert all(lab[k][1] > 0.1 for k in ("conflict", "ambiguous"))  # red to orange
+    assert lab["covered"][1] < 0 and lab["close"][2] < 0              # teal (green-blue), violet (blue)
+
+
+def test_a_ring_is_a_covered_point_and_crossing_leaders_a_dot():
+    # A's and B's leaders cross; C's label covers an unlabeled point
+    prob = problem([item("A", 20, 80), item("B", 80, 80), item("C", 160, 80)], height=130,
+                   obstacles={"vector": [{"class": "points", "r": 2.0, "points": [[175, 60]]}]})
+    la = {"points": [[22, 78], [100, 30]], "style": "straight", "port": [100, 30]}
+    lb = {"points": [[78, 78], [20, 30]], "style": "straight", "port": [20, 30]}
+    res = result([placed("A", 100, 25, side="distant", model="distant", leader=la),
+                  placed("B", 10, 25, side="distant", model="distant", leader=lb), placed("C", 163, 55)])
+    marks = evaluate(prob, res, removal_test=False, marks=True)["marks"]
+    (cx, cy), = marks["crossings"]
+    assert [c["point"] for c in marks["covered"]] == [[175, 60]]
+    ns = "{http://www.w3.org/2000/svg}"
+    for svg in (render.render_svg(prob, res, marks=marks), render.standalone_svg(prob, res, marks=marks)):
+        g = ET.fromstring(svg).find(f"{ns}g[@class='violations']")
+        circles = [e for e in g if e.tag == ns + "circle"]
+        rings = [e for e in circles if e.get("fill") is None]  # the group's fill: none
+        assert [(e.get("cx"), e.get("cy"), e.get("stroke")) for e in rings] == [("175", "60", render.COVERED)]
+        dots = [e for e in circles if e.get("fill") == render.CONFLICT]
+        assert len(dots) == 1 and abs(float(dots[0].get("cx")) - cx) < 0.01
+    img = render.render_png(prob, res, marks=marks)
+    r, g, b = img.getpixel((round(cx), round(cy)))
+    assert r > 200 and g < 170                                        # the crossing: tinted red
+    ring = [img.getpixel((x, y)) for x in range(170, 181) for y in range(55, 66)]
+    assert any(g > r + 40 and b > r + 30 for r, g, b in ring)         # the covered point: a teal ring
+    assert not any(r > g + 60 for r, g, b in ring)                    # nothing red about it
+
+
 def test_warm_start_shift_and_percentile():
     p0 = problem([item("A", 50, 50), item("B", 100, 50)])
     p1 = problem([item("A", 80, 60), item("C", 10, 10)])
