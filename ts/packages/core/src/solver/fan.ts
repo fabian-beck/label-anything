@@ -407,7 +407,7 @@ function layout(
     const l = boundaryLeader(model, items[j]!, right ? 1 : 0, new P(x, y));
     const tooLong = l.len > items[j]!.len.leaderMax + 1e-9;
     if (l.len > 0) c.leaders.push(l);
-    c.setLshape(v.shape);
+    c.setVariantShape(v);
     // (a column with an infeasible label is not laid out: the failure below)
     s.evaluator.evalUsable(c, v);
     // fan leaders keep to leaders.max_length like distant ones

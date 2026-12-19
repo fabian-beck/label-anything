@@ -1,8 +1,10 @@
 // Port of the unit tests of rust/crates/la-core/src/candidates.rs.
 import { describe, expect, it } from "vitest";
-import { turnOf } from "../src/candidates.js";
+import { Cand, Kind, Leader, SIDE_DISTANT, turnOf } from "../src/candidates.js";
+import { LeaderStyle } from "../src/model/index.js";
 import { sinCosDeg } from "../src/math.js";
 import { P, Rect } from "../src/geom/index.js";
+import { convexHull } from "../src/geom/polygon.js";
 
 describe("candidates", () => {
   it("cover_of_a_turned_label", () => {
@@ -29,5 +31,25 @@ describe("candidates", () => {
       const sb = shape.bbox();
       expect(Math.abs(sb.x0 - bbox.x0) < 1e-9 && Math.abs(sb.y1 - bbox.y1) < 1e-9).toBe(true);
     }
+  });
+
+  it("leaders_cross_a_label_where_its_text_leaves_the_box_empty", () => {
+    const leader = (a: [number, number], b: [number, number], stub: boolean): Leader => {
+      const l = new Leader([new P(a[0], a[1]), new P(b[0], b[1])], LeaderStyle.Straight);
+      l.stub = stub;
+      return l;
+    };
+    // a capital at the left, lowercase letters to its right: the box's top right corner is
+    // empty
+    const c = new Cand(0, 0, 0, Kind.Distant, SIDE_DISTANT, 0, new Rect(100, 30, 140, 40));
+    const corner = leader([130, 25], [145, 40], false);
+    const middle = leader([120, 25], [120, 45], false);
+    expect(c.leaderHits(corner, 2) && c.leaderHits(middle, 2)).toBe(true);
+    c.ink = convexHull([new P(0, 0), new P(8, 0), new P(40, 6), new P(40, 10), new P(0, 10)]);
+    expect(c.leaderHits(corner, 2)).toBe(false);
+    expect(c.leaderHits(middle, 2)).toBe(true);
+    // a stub keeps the margin from the box
+    expect(c.leaderHits(leader([141, 25], [141, 45], true), 2)).toBe(true);
+    expect(c.leaderHits(leader([141, 25], [141, 45], false), 2)).toBe(false);
   });
 });

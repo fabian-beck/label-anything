@@ -6,8 +6,9 @@
  * @module
  */
 
-import { EPS, P, Rect, bboxOf, distSegRect, segOverlapsRect } from "./geom/index.js";
+import { EPS, P, Rect, bboxOf, distSegRect, segOverlapsConvex, segOverlapsRect } from "./geom/index.js";
 import { RoundRectShape, Shape, shapesOverlap } from "./geom/shape.js";
+import type { Variant } from "./labels.js";
 import { ceilFast, clampf, minf } from "./math.js";
 import { type LabelShape, type LeaderStyle, Pos, posName } from "./model/index.js";
 
@@ -200,6 +201,12 @@ export class Cand {
    */
   lshape: Shape | null = null;
   /**
+   * The outline of the label's text relative to the box's top-left corner
+   * ({@link Variant.ink}); other labels' leaders may cross the box outside it. Null: the box
+   * itself.
+   */
+  ink: readonly P[] | null = null;
+  /**
    * A warm-start candidate: the previous box (at any size) or a nudge of it; it keeps
    * {@link WARM_MARGIN} of the margin.
    */
@@ -299,19 +306,38 @@ export class Cand {
     return d;
   }
 
-  /** Whether leader `l` hits the label (`leaderHitsLabel` for its boxes). */
+  /**
+   * Whether leader `l` of another label hits the label: passes through the outline of its
+   * text or, without one, through its boxes; a stub comes closer than `gap` to its boxes
+   * ({@link leaderHitsLabel}).
+   */
   leaderHits(l: Leader, gap: number): boolean {
-    if (this.turn === null) return leaderHitsLabel(l, this.rect, gap);
+    if (this.turn === null) {
+      const ink = this.ink;
+      if (ink !== null && !(l.stub && gap > EPS)) {
+        const o = new P(this.rect.x0, this.rect.y0);
+        for (let k = 0; k < l.segCount(); k++) {
+          const a = l.segA(k);
+          const b = l.segB(k);
+          if (segOverlapsRect(a, b, this.rect) && segOverlapsConvex(a.sub(o), b.sub(o), ink)) return true;
+        }
+        return false;
+      }
+      return leaderHitsLabel(l, this.rect, gap);
+    }
     for (const b of this.turn.cover) if (leaderHitsLabel(l, b, gap)) return true;
     return false;
   }
 
   /**
-   * Set the exact shape of the label for the label shape `shape` (a turned label keeps its
-   * own).
+   * Take the label's exact shape and text outline from its variant `v` (a turned label keeps
+   * its own shape and has no outline).
    */
-  setLshape(shape: LabelShape): void {
-    if (this.turn === null) this.lshape = labelShape(this.rect, shape);
+  setVariantShape(v: Variant): void {
+    if (this.turn === null) {
+      this.lshape = labelShape(this.rect, v.shape);
+      this.ink = v.ink;
+    }
   }
 
   /** The label's interior overlaps shape `s`. */
@@ -329,6 +355,7 @@ export class Cand {
     c.evaluated = this.evaluated;
     c.bside = this.bside;
     c.lshape = this.lshape;
+    c.ink = this.ink;
     c.warm = this.warm;
     c.pin = this.pin;
     c.turn = this.turn;

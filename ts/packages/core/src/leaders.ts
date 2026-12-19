@@ -91,7 +91,7 @@ export class Stubs {
     const l = stubLeader(item, c.rect);
     if (l === null) return null;
     c.leaders.push(l);
-    c.setLshape(v.shape);
+    c.setVariantShape(v);
     this.ev.evalUsable(c, v);
     // evaluated again with the item's other candidates
     c.evaluated = false;
