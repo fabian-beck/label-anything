@@ -111,7 +111,8 @@ The exceptions hold for every problem:
 the tools that avoid obstacles can only forbid it. Each such tool therefore solves every
 problem twice, with these obstacles (`hard`) and without them (`ignore`), and the result
 with more readable labels counts (on a tie, the one with the obstacles). The page marks a
-result without them with ≈.
+result without them with ≈. This is the only choice made per problem, and only for the other
+tools, in their favour: Label Anything solves every problem once, at its defaults.
 
 ## The measures
 

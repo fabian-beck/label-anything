@@ -106,7 +106,8 @@ Unlabeled points and edges are *soft* obstacles for Label Anything: covering the
 but is allowed. The tools that avoid obstacles know only forbidden areas, so each of them
 solves every problem twice, with these obstacles and without them, and the result with
 more readable labels counts ([`bench/baselines/README.md`](gh:bench/baselines/README.md)
-describes each adapter).
+describes each adapter). This is the only choice made per problem, and it is made only for
+the other tools, in their favour: Label Anything solves every problem once, at its defaults.
 
 ### The measures
 
