@@ -5,13 +5,17 @@ Translation (see bench/baselines/README.md):
 * anchors: the labels' anchor points, in priority order (textalloc processes
   ``text_list`` in input order with ``priority_strategy=None``);
   ``text_scatter_sizes`` = mark radius + ``placement.offset`` and
-  ``min_distance = 0`` so the 12 fixed positions touch the mark's offset ring,
+  ``min_distance = 0`` (default 0.013 of the axes) so the 12 fixed positions touch
+  the mark's offset ring,
 * ``x_scatter``/``y_scatter`` + ``scatter_sizes``: every item's mark (radius) and
   the circles of the obstacle classes; raster classes as occupied cells (centre,
   half-size; emulation); rects as their centre (half the shorter side) plus their
   outline as lines,
 * ``x_lines``/``y_lines``: polylines (stroke width not representable; the
   0.5 px ``margin`` covers thin strokes), rect and polygon outlines,
+* ``margin`` 0.5 px instead of the default 0.008 of the axes: the margin also
+  keeps a label off its own point (a scatter point like every mark), so above
+  the offset it would rule out every place next to the point,
 * connector lines on (``draw_lines``), ``avoid_label_lines_overlap`` and
   ``avoid_crossing_label_lines`` on (leaders vs labels and leader crossings are
   hard in the problems), ``draw_all=False`` (labels without a free candidate

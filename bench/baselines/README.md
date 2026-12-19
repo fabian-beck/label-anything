@@ -89,7 +89,10 @@ tool the box:
   which is all the transform reads;
 * ggrepel: R measures the texts itself (Pango, Noto Sans); `box.padding` is the smallest value
   for which every ggrepel box (text extent + padding on each side) contains the label box
-  centred on it — about 0.47 em, because grid's text height is the cap height. A label overlap
+  centred on it — 1.6–3.2 px on the benchmark's problems (0.16–0.29 em), set by the height,
+  because grid's text height is that of the ink. ggrepel's default, 0.25 lines, is 3.6 px on this
+  device; it holds the box too, but it also lies between a label and its own point (with
+  `point.padding`), so the smallest padding keeps the problem's distance best. A label overlap
   the evaluator finds is therefore also an overlap of ggrepel's own, larger boxes;
 * QGIS: Qt measures the text at whole px (`ascent + descent` of the font at the rounded size, no
   padding). Each label's font size is the problem's, rounded, raised until that line height holds
@@ -158,10 +161,10 @@ adjustText so far, see below), not as an error.
 |---|---|---|
 | `x`, `y`, `text_list` | anchors and texts, priority order | |
 | `text_scatter_sizes` | mark radius + `placement.offset` | the 12 fixed candidates then touch the mark's offset ring |
-| `min_distance` | 0 | (the offset comes from `text_scatter_sizes`) |
+| `min_distance` | 0 (default 0.013 of the axes, 10–28 px on the benchmark's problems) | (the offset comes from `text_scatter_sizes`) |
 | `x_scatter`, `y_scatter`, `scatter_sizes` | every mark (half its bbox), obstacle circles (radius), rect centres (half the shorter side), raster cells (centre, half size; cells of 4 px, doubled until ≤ 25,000) | |
 | `x_lines`, `y_lines` | polylines, rect and polygon outlines | lines have no width in textalloc (emulation) |
-| `margin` | 0.5 px (as a fraction of the axes width) | covers thin strokes; labels may touch, as in the problems |
+| `margin` | 0.5 px (as a fraction of the axes width; default 0.008, 6–17 px on the benchmark's problems) | the margin also keeps a label off its own point, which is a scatter point like every mark: above the offset it would rule out every place next to the point. 0.5 px covers thin strokes; labels may touch, as in the problems |
 | `xlims`, `ylims` | the label area | |
 | `draw_lines` | on | connector lines |
 | `avoid_label_lines_overlap`, `avoid_crossing_label_lines` | on | leaders vs labels and leader crossings are hard in the problems |
@@ -181,7 +184,7 @@ Deterministic. Cost grows with candidates × (points + lines) per label.
 | `x`, `y` | points along polylines and polygon outlines | emulation: no line obstacles |
 | `avoid_self`, `prevent_crossings`, `ensure_inside_axes` | True | axes = label area |
 | `arrowprops` | `{"arrowstyle": "-"}`, `min_arrow_len` 5 (default) | arrows on |
-| `iter_lim` | 100 (sequences: see below), `time_lim=None` | deterministic, instead of the default 1-second wall-clock limit |
+| `iter_lim` | 100 (sequences: see below), `time_lim=None` | deterministic, instead of the default 1-second wall-clock limit (adjustText has no default iteration limit). adjustText stops early only when no overlap is left, which it does not reach on the benchmark's problems; beyond 100 iterations its readable labels change by at most one there (tried up to 1,000) |
 | other forces, `expand` | defaults | |
 
 The sampling step of lines (2, 4, 8, 16, 32 px) and the raster cell size (twice that, at least
@@ -210,8 +213,8 @@ A headless Vega view (`vega_label.mjs`, renderer `none`):
 |---|---|
 | base mark | `path` mark with every labeled item's true mark outline; `avoidBaseMark: true` |
 | `avoidMarks` | one mark per obstacle layer: `symbol` circles (area π r²), `rect`s, stroked `path`s for polylines (their width), filled `path`s for polygons, one filled `path` per raster class made of its horizontal pixel runs (exact at raster resolution; 2-px cells beyond 400,000 runs), marks of unlabeled items |
-| `anchor` | the 8 adjacent positions in the problem's position order (perceptual unless the preset or problem says otherwise; per-item orders are not supported) |
-| `offset` | `placement.offset` |
+| `anchor` | the 8 adjacent positions in the problem's position order (perceptual unless the preset or problem says otherwise; per-item orders are not supported), not vega-label's default order (top-left, left, bottom-left, top, bottom, top-right, right, bottom-right) |
+| `offset` | `placement.offset` (1 px, also vega-label's default) |
 | `sort` | the priority rank |
 | `size`, `padding` | the label area, 0 |
 
@@ -314,8 +317,8 @@ collision box from the collision index once the map is idle:
 
 | element | value |
 |---|---|
-| layer `labels` | one symbol per label: `text-field` an inline image of the box, `text-size` the box height, `text-line-height` 1, `text-padding` 0, `symbol-sort-key` = rank (placed in priority order), `text-variable-anchor-offset` = the problem's positions in order, each the anchor opposite the position (top → `bottom`) with the offset that puts the box at the support point of the mark's bounding square inflated by `placement.offset` (spec §6.1) |
-| layer `marks` (placed before the labels) | icons (`icon-allow-overlap`, not `icon-ignore-placement`, padding 0): a disc of each mark's diameter, obstacle circles, and squares sampled every 2 px (or the line width) along polylines, over rect and polygon areas and raster cells |
+| layer `labels` | one symbol per label: `text-field` an inline image of the box, `text-size` the box height, `text-line-height` 1, `text-padding` 0 (default 2 px: with the marks' default `icon-padding` of 2 px every anchor, at the problem's distance from the mark, would collide with the label's own mark), `symbol-sort-key` = rank (placed in priority order), `text-variable-anchor-offset` = the problem's positions in order, each the anchor opposite the position (top → `bottom`) with the offset that puts the box at the support point of the mark's bounding square inflated by `placement.offset` (spec §6.1) |
+| layer `marks` (placed before the labels) | icons (`icon-allow-overlap`, not `icon-ignore-placement`, `icon-padding` 0 instead of 2 px): a disc of each mark's diameter, obstacle circles, and squares sampled every 2 px (or the line width) along polylines, over rect and polygon areas and raster cells |
 | layer `walls` (placed first) | invisible square icons over everything outside the label area up to the end of MapLibre's collision grid, 100 px past the viewport |
 
 MapLibre places each label at the first of its anchors whose box hits nothing placed before it,

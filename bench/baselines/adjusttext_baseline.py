@@ -16,7 +16,10 @@ Translation (see bench/baselines/README.md):
   ``prevent_crossings=True``, ``ensure_inside_axes=True`` (= the label area),
   arrows on (``arrowprops={"arrowstyle": "-"}``, default ``min_arrow_len=5``);
 * a fixed iteration budget ``iter_lim=ITER_LIM`` instead of the default
-  1-second wall-clock limit, so results do not depend on machine speed;
+  1-second wall-clock limit, so results do not depend on machine speed
+  (adjustText has no default iteration limit; on the comparison's problems it
+  never reaches its own stopping rule, no overlap left, and beyond 100
+  iterations its readable labels change by at most one);
 * in a sequence (``sequence_options``): one sampling step for all frames, and
   as many iterations per frame (at most ``ITER_LIM``) as ``SEQ_BUDGET``
   comparisons allow for the whole sequence.

@@ -52,29 +52,35 @@ ABOUT = {  # method: (where to find it, what it is, how it was configured)
                 "R package for ggplot2, widely used to label points in R charts. Labels repel each other and the "
                 "data points by simulated forces; a line connects a moved label with its point.",
                 "<code>geom_text_repel</code> at its defaults (<code>max.overlaps = 10</code>, 10,000 iterations), "
-                "seed 1, the padding around a point set to the problem's distance between mark and label. The 0.5 s "
-                "time limit is lifted, so the iterations end the solve, not the machine."),
+                "seed 1, the padding around a point set to the problem's distance between mark and label and the "
+                "padding around a label as small as holds the label box (1.6–3.2 px; default 0.25 lines, 3.6 px "
+                "here). The 0.5 s time limit is lifted, so the iterations end the solve, not the machine."),
     "adjusttext": ("https://github.com/Phlya/adjustText",
                    "Python library for matplotlib, inspired by ggrepel. It moves labels step by step away from each "
                    "other and from the points and never omits a label.",
-                   "<code>adjust_text</code> at its defaults, with connector lines drawn; at most 100 iterations "
-                   "in place of the 1 s time limit, for the same reason."),
+                   "<code>adjust_text</code> at its defaults, with connector lines drawn as in its documentation; 100 "
+                   "iterations in place of the 1 s time limit, for the same reason. adjustText has no iteration limit "
+                   "of its own; beyond 100, its results change by at most one readable label on these problems."),
     "textalloc": ("https://github.com/ckjellson/textalloc",
                   "Python library for matplotlib. It tries candidate positions around each point and takes the "
                   "first free one, with a line to the point.",
                   "<code>allocate</code> at its defaults, except: <code>draw_all=False</code> (a label without a "
                   "free position is omitted instead of drawn over others), <code>avoid_label_lines_overlap</code> and "
                   "<code>avoid_crossing_label_lines</code> on (its lines keep off labels and each other), "
-                  "<code>min_distance=0</code>."),
+                  "<code>min_distance=0</code> with the mark's radius and the problem's distance as the point's size, "
+                  "and <code>margin</code> 0.5 px instead of 0.8% of the plot's width, which would keep every label "
+                  "off the places next to its own point."),
     "vega-label": ("https://vega.github.io/vega/docs/transforms/label/",
                    "The label transform of Vega, the JavaScript visualization grammar. It tests eight positions per "
                    "point on an occupancy bitmap and omits a label without room.",
-                   "The <code>label</code> transform at its defaults (eight anchors, <code>avoidBaseMark</code>), "
+                   "The <code>label</code> transform at its defaults (eight anchors, offset 1 px, "
+                   "<code>avoidBaseMark</code>), the anchors in the problem's order of positions instead of its own, "
                    "the obstacles as <code>avoidMarks</code>, sorted by priority."),
     "echarts": ("https://echarts.apache.org/",
                 "Apache ECharts, a JavaScript charting library. Its label layout draws every label at one position "
                 "and can hide those that overlap.",
-                "A scatter series with labels at the top and <code>labelLayout: {hideOverlap: true}</code>."),
+                "A scatter series with labels at the top at the problem's distance (defaults: inside the symbol, "
+                "5 px) and <code>labelLayout: {hideOverlap: true}</code>."),
     "d3fc": ("https://github.com/d3fc/d3fc/tree/master/packages/d3fc-label-layout",
              "d3fc-label-layout, a label layout component for D3 (JavaScript). It chooses greedily among eight "
              "positions per point, then removes labels that still overlap.",
@@ -83,7 +89,8 @@ ABOUT = {  # method: (where to find it, what it is, how it was configured)
              "QGIS, the open-source desktop GIS, with its labeling engine PAL (C++, run headless through PyQGIS). "
              "It generates candidate positions per point, weighs them with costs, label priorities and obstacle "
              "weights, and solves for all labels at once; a label without room is omitted.",
-             "Point labels in the cartographic mode with the problem's order of positions, placement engine version "
+             "Point labels in the cartographic mode at a distance from the symbol's bounds (QGIS's defaults for "
+             "points) with the problem's order of positions instead of its own, placement engine version "
              "2, the priorities by rank, the marks, unlabeled points and edges as obstacles of the highest weight. "
              "Each label's distance is chosen so that labels above and below a point keep the problem's distance "
              "despite QGIS's visual margins."),
@@ -92,9 +99,10 @@ ABOUT = {  # method: (where to find it, what it is, how it was configured)
                  "symbol placement puts each label at the first of its anchors whose box is free, in priority "
                  "order, and hides the rest.",
                  "A symbol layer with <code>text-variable-anchor-offset</code> in the problem's order of positions "
-                 "and <code>symbol-sort-key</code> = priority; the label boxes as inline images. MapLibre collides "
-                 "only labels and icons, so the marks, unlabeled points, sampled edges and the outside of the label "
-                 "area are blocking icons."),
+                 "and <code>symbol-sort-key</code> = priority; the label boxes as inline images, "
+                 "<code>text-padding</code> and <code>icon-padding</code> 0 (default 2 px, which would keep every "
+                 "label off the places next to its own point). MapLibre collides only labels and icons, so the marks, "
+                 "unlabeled points, sampled edges and the outside of the label area are blocking icons."),
 }
 LABEL_ONLY = ("echarts", "d3fc")
 """Tools that compare labels only with each other: marks and obstacles are not part of their model."""

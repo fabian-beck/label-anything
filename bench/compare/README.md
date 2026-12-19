@@ -77,11 +77,30 @@ The exceptions hold for every problem:
   switches for rules of the problem that are off by default: omission instead of overlap
   (textalloc `draw_all=False`, ECharts `hideOverlap`) and leader lines that keep off labels
   and each other (textalloc `avoid_label_lines_overlap`, `avoid_crossing_label_lines`);
-* the default time limits of ggrepel (0.5 s) and adjustText (1 s) are lifted, so that
-  their iteration limits (10,000 and 100) end the solve and the result does not depend on
-  the machine;
-* the two map engines get what a map maker would set: QGIS the problem's order of positions,
-  priorities by rank and the obstacles at its highest weight, each label at the distance that
+* the same box at the same distance: every tool reserves exactly the label box at the
+  problem's distance from its mark (1 px). A tool's own space around a label would also keep
+  the label off its own point (textalloc, MapLibre) or off the problem's distance (ggrepel),
+  so it is set as small as the box allows: textalloc `margin` 0.5 px (default 0.008 of the
+  axes, 6–17 px here, with `min_distance` 0 instead of 0.013 of the axes and the problem's
+  distance in `text_scatter_sizes`), ggrepel `box.padding` the smallest that holds the box
+  (1.6–3.2 px; default 0.25 lines, 3.6 px here), MapLibre `text-padding` and `icon-padding` 0
+  (default 2 px). Label Anything keeps its default spacing (0.4 em between labels, 0.2 em
+  from other marks);
+* one order of positions: the tools that try fixed positions in an order get the problem's
+  (perceptual: top, right, bottom, left, then the corners) instead of their own: vega-label
+  (default top-left, left, bottom-left, top, …), QGIS (default top-right, top-left,
+  bottom-right, bottom-left, right, left, …), MapLibre (no default) and ECharts, which takes
+  the first one it has (default: inside the symbol). On these problems the problem's order
+  gives vega-label 415 and QGIS 383 readable labels in all, their own orders 370 and 320;
+* the default time limits of ggrepel (0.5 s) and adjustText (1 s) are lifted, so that the
+  result does not depend on the machine: ggrepel runs to its own iteration limit (10,000);
+  adjustText, which has none, runs 100 iterations. It never reaches its own stopping rule (no
+  overlap left) on these problems, and from 100 to 1,000 iterations its readable labels change
+  by at most one (tried on gapminder, metrics-30, volcano-20, lesmis, airports-europe; more
+  iterations only cost time);
+* the two map engines get what a map maker would set: QGIS its defaults for point labels
+  (the cartographic mode, the distance from the symbol's bounds), the problem's order of
+  positions, priorities by rank and the obstacles at its highest weight, each label at the distance that
   keeps it off its point above and below; MapLibre GL JS the order as variable anchors with
   their offsets, the rank as sort key, and the points, edges and the outside of the plot as
   icons it collides with (it collides nothing else).
