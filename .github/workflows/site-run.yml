@@ -1,0 +1,183 @@
+name: Site run
+
+# The run the documentation site shows, as one directory (artifact bench-report-site):
+# * the comparison (bench/compare): Label Anything and eight other labeling tools (ggrepel,
+#   adjustText, textalloc, vega-label, ECharts, d3fc, QGIS, MapLibre GL JS) on the problems
+#   all of them solve, in bench-report/compare;
+# * the regression suite (quick, with the gallery's problems and the performance targets),
+#   in bench-report.
+#
+# Only what changed is run again. Label Anything is solved in every run. Another tool is solved
+# on a problem only when the problem, the tool or the way it is solved and timed changed
+# (bench/compare/cache.py, the cache compare-tools-*), and only the toolchains of the tools that
+# have something to solve are installed. The regression suite runs only when the engine or the
+# suite changed (rust/, spec/, fonts/, bench/ but the comparison; the cache site-suite-*).
+# A release (`release: true`) runs everything again and checks the release gates.
+#
+# Called by the CI workflow on a release tag and by the Pages workflow for the site of main.
+# The same setup as one image: bench/Dockerfile.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "The commit to run"
+        required: true
+        type: string
+      release:
+        description: "Solve every tool on every problem again, run the suite and check the release gates"
+        required: false
+        default: false
+        type: boolean
+
+env:
+  CARGO_TERM_COLOR: always
+  # the regression suite of the site (part of the key of its cache)
+  SUITE_ARGS: --suite quick --gallery --runs 3 --references --perf
+  COMPARE_CACHE: bench/cache/compare
+
+jobs:
+  site-run:
+    name: Comparison and regression suite for the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - name: What the regression suite's run depends on
+        id: suite
+        # git's hashes of the trees of the engine and of the suite (bench/ but the comparison and
+        # the other tools' adapters): a change of any file in them gives another key
+        run: |
+          key=$({ git rev-parse HEAD:rust HEAD:spec HEAD:fonts
+                  git ls-tree HEAD bench/ | grep -vE $'\tbench/(compare|baselines)$'
+                  echo "$SUITE_ARGS"; } | sha256sum | cut -c1-40)
+          echo "key=site-suite-$key" >> "$GITHUB_OUTPUT"
+      - name: The regression suite's run of the same engine and suite
+        if: ${{ !inputs.release }}
+        id: suite-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            bench-report
+            !bench-report/compare
+          key: ${{ steps.suite.outputs.key }}
+      - name: The other tools' results of earlier runs
+        if: ${{ !inputs.release }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.COMPARE_CACHE }}
+          key: compare-tools-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: compare-tools-
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            bench/baselines/package-lock.json
+      - name: Restore fetched data and the Cora layout
+        # the cache of the job bench of CI (see there)
+        id: bench-data
+        uses: actions/cache/restore@v4
+        with:
+          path: bench/data
+          key: bench-data-${{ hashFiles('bench/requirements.txt', 'bench/common/sources.py', 'bench/scenarios/07-node-link/cora.py') }}
+      - name: Label Anything (the Rust CLI and the TypeScript CLI)
+        run: |
+          cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Python dependencies
+        run: |
+          python3 -m venv bench/.venv
+          bench/.venv/bin/pip install -r bench/requirements.txt
+      - name: Fetch the data and build the comparison's problems
+        run: |
+          bench/.venv/bin/python -m bench.scenarios fetch
+          bench/.venv/bin/python -m bench.compare build
+      - name: Save fetched data and the Cora layout
+        # right after the build, as in the job bench of CI
+        if: steps.bench-data.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: bench/data
+          key: ${{ steps.bench-data.outputs.cache-primary-key }}
+      - name: Which tools have something to solve
+        id: plan
+        # `tools`: their names between commas (",adjusttext,qgis,"); `any`: whether there is one
+        run: |
+          tools=$(bench/.venv/bin/python -m bench.compare plan --cache "$COMPARE_CACHE" ${{ inputs.release && '--fresh' || '' }})
+          echo "to solve: ${tools:-nothing}"
+          echo "tools=,${tools// /,}," >> "$GITHUB_OUTPUT"
+          echo "any=$([ -n "$tools" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: adjustText and textalloc
+        if: contains(steps.plan.outputs.tools, ',adjusttext,') || contains(steps.plan.outputs.tools, ',textalloc,')
+        run: bench/.venv/bin/pip install -r bench/baselines/requirements.txt
+      - name: R, ggplot2 and ggrepel (Ubuntu 24.04 packages at the pinned versions)
+        if: contains(steps.plan.outputs.tools, ',ggrepel,')
+        run: sudo bash bench/baselines/install-r.sh
+      - name: QGIS with its Python bindings (Ubuntu 24.04 packages at the pinned version)
+        if: contains(steps.plan.outputs.tools, ',qgis,')
+        run: sudo bash bench/baselines/install-qgis.sh
+      - name: vega-label, d3fc, ECharts and MapLibre GL JS
+        if: >-
+          contains(steps.plan.outputs.tools, ',vega-label,') || contains(steps.plan.outputs.tools, ',d3fc,') ||
+          contains(steps.plan.outputs.tools, ',echarts,') || contains(steps.plan.outputs.tools, ',maplibre,')
+        run: npm ci --prefix bench/baselines --no-audit --no-fund
+      - name: Chromium for MapLibre GL JS
+        if: contains(steps.plan.outputs.tools, ',maplibre,')
+        run: npx --prefix bench/baselines playwright-core install --with-deps --only-shell chromium
+      - name: Adapter tests (of the tools installed above)
+        if: steps.plan.outputs.any == 'true'
+        run: |
+          bench/.venv/bin/python -m bench.baselines --list
+          bench/.venv/bin/python -m pytest -q bench/baselines/tests
+      - name: Comparison (Label Anything, and the other tools where something changed)
+        id: compare
+        run: >
+          bench/.venv/bin/python -m bench.compare run --engine "$PWD/rust/target/release/label-anything"
+          --require-tools --cache "$COMPARE_CACHE" ${{ inputs.release && '--fresh' || '' }}
+      - name: Keep the other tools' results
+        # also after a failed comparison: every entry it wrote is a finished solve
+        if: ${{ !cancelled() && !inputs.release && steps.plan.outputs.any == 'true' && steps.compare.outcome != 'skipped' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.COMPARE_CACHE }}
+          key: compare-tools-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Regression suite (quick suite and the gallery's problems, performance targets)
+        # --gallery also draws every result as a vector image (bench-report/gallery) and writes
+        # bench-report/page.json, what the documentation's Test suite page shows of the run
+        if: inputs.release || steps.suite-cache.outputs.cache-hit != 'true'
+        id: regression
+        run: |
+          bench/.venv/bin/python -m bench.scenarios build
+          bench/.venv/bin/python bench/run.py $SUITE_ARGS --engine "$PWD/rust/target/release/label-anything"
+      - name: Keep the regression suite's run
+        if: ${{ !inputs.release && steps.regression.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            bench-report
+            !bench-report/compare
+          key: ${{ steps.suite.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-report-site
+          path: bench-report/
+      - name: Release gates
+        if: inputs.release
+        run: bench/.venv/bin/python -m bench.gates bench-report/results.json

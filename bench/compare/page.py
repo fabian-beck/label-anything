@@ -306,15 +306,29 @@ class Run:
 # ---------------------------------------------------------------------------
 # slots
 # ---------------------------------------------------------------------------
+def reused(run: Run) -> list[dict]:
+    """The rows that a run took over from earlier runs (``--cache``: their problem, tool and protocol unchanged)."""
+    return [r for r in run.report["results"] if r.get("measured")]
+
+
 def run_html(run: Run) -> str:
     rep = run.report
     m = rep.get("machine") or {}
     machine = ", ".join(x for x in (m.get("cpu"), f"{m['cores']} cores" if m.get("cores") else "") if x)
     tools = len(run.others)
-    return (f"<p class='run'>The results below are those of one run: {count(len(run.problems), 'problem')}, solved "
-            f"by Label Anything and {count(tools, 'other tool')} on {esc(str(rep['generated_at'])[:10])}"
+    old = reused(run)
+    dates = sorted({str(r["measured"].get("generated_at", ""))[:10] for r in old})
+    return (f"<p class='run'>The results below are those of {'a' if old else 'one'} run: "
+            f"{count(len(run.problems), 'problem')}, solved by Label Anything and {count(tools, 'other tool')} on "
+            f"{esc(str(rep['generated_at'])[:10])}"
             + (f" at commit <code>{esc(rep['commit'])}</code>" if rep.get("commit") else "")
-            + (f" ({esc(machine)}, one thread)" if machine else "") + ".</p>")
+            + (f" ({esc(machine)}, one thread)" if machine else "")
+            + (f". It took over {count(len(old), 'result')} of the other tools, with "
+               f"{'its' if len(old) == 1 else 'their'} times, from earlier runs "
+               f"({esc(dates[0] if len(dates) == 1 else dates[0] + ' to ' + dates[-1])}) with the same problem, "
+               "the same tool and the same way of solving and timing; a release solves every one again"
+               if old else "")
+            + ".</p>")
 
 
 def _range(vals: list, key: str) -> str:
@@ -582,7 +596,9 @@ def limits_html(run: Run) -> str:
                  f"{esc(r.get('skipped') or r.get('error') or '')}</li>")
     for m, why in (run.report.get("missing") or {}).items():
         o.append(f"<li>{esc(name(m))} is not in this run: {esc(why)}</li>")
-    o.append(f"<li>One run on one machine; {count(len(run.problems), 'problem')}. Label Anything's time includes "
+    o.append(("<li>Each result comes from one run on one machine (some of the other tools' from an earlier run than "
+              "Label Anything's, see above)" if reused(run) else "<li>One run on one machine")
+             + f"; {count(len(run.problems), 'problem')}. Label Anything's time includes "
              "measuring the label texts; the other tools are handed the measured boxes. The time of ECharts is "
              "that of laying out its chart, of which the labels are a part.</li>")
     return "<ul class='findings'>" + "".join(o) + "</ul>"

@@ -608,14 +608,14 @@ def notes(figs: dict[str, dict]) -> list[dict]:
 # build
 # ---------------------------------------------------------------------------
 def commit() -> str:
-    sha = os.environ.get("GITHUB_SHA", "")
-    if not sha:
-        try:
-            sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=paths.REPO, capture_output=True, text=True,
-                                 check=True).stdout.strip()
-        except (OSError, subprocess.CalledProcessError):
-            sha = "unknown"
-    return sha[:7]
+    """The commit checked out (in a workflow started by another one, ``GITHUB_SHA`` names the newest commit of the
+    default branch instead), else ``GITHUB_SHA``."""
+    try:
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=paths.REPO, capture_output=True, text=True,
+                             check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        sha = ""
+    return (sha or os.environ.get("GITHUB_SHA", "") or "unknown")[:7]
 
 
 def machine_text(m: dict | None) -> str:

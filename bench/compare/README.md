@@ -23,9 +23,42 @@ bench/.venv/bin/python -m bench.compare page    # page.json again, from results.
 
 `run` options: `--runs N` (timed solves, default 5), `--only METHOD` and `--problem NAME`
 (repeatable), `--require-tools` (fail when a toolchain is missing instead of leaving the
-tool out), `--out DIR` (default `bench-report/compare`).
+tool out), `--out DIR` (default `bench-report/compare`), `--cache DIR` and `--fresh` (below).
 
 Use `--only rust --only ts` to compare just the two implementations on the same inputs.
+
+## Only what changed is solved again
+
+The other tools take minutes (adjustText alone about ten), and their result on a problem
+changes only when the problem, the tool or the way it is solved and timed changes. With
+`--cache DIR`, a run keeps each tool's result and times on each problem in DIR and solves a
+tool on a problem again only when the key of the pair changed ([`cache.py`](cache.py)).
+Label Anything is solved in every run. The key hashes:
+
+* the problem file the tool is handed (the build writes the same bytes for the same problem);
+* the tool: what pins it (its lines of `bench/baselines/requirements.txt`, its packages in
+  `bench/baselines/package-lock.json` with their dependencies, or its install script),
+  `bench/requirements.txt`, its adapter with every file of `bench/` the adapter imports
+  (the evaluator's scoring is not among them) and the script it runs;
+* the protocol: `--runs` and the code that solves and times.
+
+The scores are not in the key: every run scores and draws every result again, so a change of
+the evaluator reaches every row without solving anything. The choice between a tool's two
+obstacle trials (below) is made again from the stored results of both; a pair whose choice
+changes is solved again. A row taken over from an earlier run carries that run (`measured`:
+date, commit, machine), and the page says how many rows were taken over. `--fresh` solves
+every pair again and writes its entry anew.
+
+```sh
+bench/.venv/bin/python -m bench.compare plan --cache bench/cache/compare   # the tools with something to solve
+bench/.venv/bin/python -m bench.compare run --engine rust/target/release/label-anything --cache bench/cache/compare
+```
+
+`plan` takes the arguments of `run` and prints the tools that the run would solve something
+for (what each reuses and solves, and why, on stderr), so that CI installs only their
+toolchains. The site of main is built this way (`.github/workflows/site-run.yml`, called by the
+Pages workflow), with the cache kept between workflow runs; a release solves everything again
+(`--fresh`), so that its page compares results and times of one run.
 
 ## The problem
 

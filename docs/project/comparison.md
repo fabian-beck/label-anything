@@ -199,7 +199,10 @@ A run writes `bench-report/compare/`: every result and measure (`results.json`),
 drawings, and what this page shows of them (`page.json`). A tool whose toolchain is not
 installed is left out and named as missing. The site built with a run directory —
 `bench-report/`, or the one `LA_BENCH_REPORT` names — shows that run here; the published
-site shows the run of the latest release or of the weekly run of `main`.
+site shows the run of the latest release or of `main`. A release solves every tool again; a
+run of `main` solves Label Anything and takes over the other tools' results on the problems
+for which nothing they depend on changed (`--cache`, see `bench/compare/README.md`), and says
+so above.
 
 The comparison is separate from the [test suite](test-suite.md), which checks Label
 Anything itself before every release: all its features, the parity of its
