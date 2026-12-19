@@ -1,0 +1,307 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 200,
+      "height": 140
+    },
+    "obstacles": {
+      "vector": [
+        {
+          "class": "points",
+          "r": 5,
+          "points": [
+            [
+              56,
+              41
+            ],
+            [
+              67,
+              41
+            ],
+            [
+              78,
+              41
+            ],
+            [
+              89,
+              41
+            ],
+            [
+              100,
+              41
+            ],
+            [
+              111,
+              41
+            ],
+            [
+              122,
+              41
+            ],
+            [
+              133,
+              41
+            ],
+            [
+              144,
+              41
+            ],
+            [
+              61.5,
+              50.5
+            ],
+            [
+              72.5,
+              50.5
+            ],
+            [
+              83.5,
+              50.5
+            ],
+            [
+              94.5,
+              50.5
+            ],
+            [
+              105.5,
+              50.5
+            ],
+            [
+              116.5,
+              50.5
+            ],
+            [
+              127.5,
+              50.5
+            ],
+            [
+              138.5,
+              50.5
+            ],
+            [
+              149.5,
+              50.5
+            ],
+            [
+              56,
+              60
+            ],
+            [
+              67,
+              60
+            ],
+            [
+              78,
+              60
+            ],
+            [
+              89,
+              60
+            ],
+            [
+              111,
+              60
+            ],
+            [
+              122,
+              60
+            ],
+            [
+              133,
+              60
+            ],
+            [
+              144,
+              60
+            ],
+            [
+              61.5,
+              69.5
+            ],
+            [
+              72.5,
+              69.5
+            ],
+            [
+              83.5,
+              69.5
+            ],
+            [
+              94.5,
+              69.5
+            ],
+            [
+              105.5,
+              69.5
+            ],
+            [
+              116.5,
+              69.5
+            ],
+            [
+              127.5,
+              69.5
+            ],
+            [
+              138.5,
+              69.5
+            ],
+            [
+              149.5,
+              69.5
+            ],
+            [
+              56,
+              79
+            ],
+            [
+              67,
+              79
+            ],
+            [
+              78,
+              79
+            ],
+            [
+              89,
+              79
+            ],
+            [
+              100,
+              79
+            ],
+            [
+              111,
+              79
+            ],
+            [
+              122,
+              79
+            ],
+            [
+              133,
+              79
+            ],
+            [
+              144,
+              79
+            ]
+          ]
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 60,
+          "mark": {
+            "shape": "circle",
+            "r": 5
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "a",
+        "placed": true,
+        "box": {
+          "x": 82.054,
+          "y": 19.9,
+          "w": 35.891999999999996,
+          "h": 15.600000000000001
+        },
+        "anchor": [
+          100.0,
+          60.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Alpha"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            32.292
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              100.0,
+              53.5
+            ],
+            [
+              100.0,
+              35.5
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            100.0,
+            35.5
+          ]
+        },
+        "cost": 2.1906862745098037,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 1,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "greedy",
+      "seed": 0,
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 64,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 2.1906862745098037,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 67,
+        "rows": 47,
+        "classes": [
+          "points"
+        ]
+      }
+    },
+    "debug_svg": null
+  }
+}

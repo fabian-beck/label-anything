@@ -1,11 +1,10 @@
-"""The run of the public benchmark: every method on every problem, measured the same way.
+"""The run of the public comparison: every method on every problem, measured the same way.
 
     python -m bench.compare run --engine rust/target/release/label-anything [--runs 5] [--out bench-report/compare]
 
-**Methods** (``METHODS``): Label Anything (Rust and TypeScript at their defaults), eight well-known tools —
-ggrepel, adjustText, textalloc, Vega's label transform, ECharts, d3fc, QGIS and MapLibre GL JS — and ``greedy``, a simplified variant of
-Label Anything (its priority order and positions, the first free one taken), as a reference row. Each tool runs with its defaults (``bench/baselines/README.md`` lists the few
-settings that differ and why).
+**Methods** (``METHODS``): Label Anything (Rust and TypeScript at their defaults) and eight well-known tools:
+ggrepel, adjustText, textalloc, Vega's label transform, ECharts, d3fc, QGIS and MapLibre GL JS. Each tool runs with its defaults
+(``bench/baselines/README.md`` lists the few settings that differ and why).
 
 **The same input.** Every method gets the problem's label boxes, the points in priority order and the label area.
 The unlabeled points and the edges are told to the tools that can avoid obstacles in their own way (as points,
@@ -17,11 +16,11 @@ result with more readable labels counts (``soft``: ``hard`` = told, ``ignore`` =
 problem or translating it: the median of ``--runs`` solves after one warm-up solve in the same process, on one
 thread. Tools that run as a script (Node, R, PyQGIS) repeat the solve inside the script.
 
-**The same judge.** ``bench/eval`` scores every result with exact geometry (``measures`` picks what the benchmark
+**The same judge.** ``bench/eval`` scores every result with exact geometry (``measures`` picks what the comparison
 reports); ``bench/render.py`` draws it with what it counts marked.
 
 Output: ``results.json`` (every measure), ``results/``, ``metrics/``, ``img/`` (one vector drawing per result) and
-``page.json``, what the documentation's Benchmark page shows (``bench/compare/page.py``).
+``page.json``, what the documentation's Comparison page shows (``bench/compare/page.py``).
 """
 from __future__ import annotations
 
@@ -40,9 +39,8 @@ from ..common import paths
 from ..common.jsonio import read_json, write_json
 from ..eval import evaluate
 
-METHODS = ("rust", "ts", "greedy", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "qgis",
-           "maplibre")
-"""Label Anything (Rust and TypeScript), the tools in the order of the page, the reference row."""
+METHODS = ("rust", "ts", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "qgis", "maplibre")
+"""Label Anything (Rust and TypeScript), then the tools in the order of the page."""
 SCRIPTED = ("vega-label", "ggrepel", "d3fc", "echarts", "qgis", "maplibre")
 """Tools that run as a script (Node, R, PyQGIS): the script warms up and repeats the solve itself."""
 THREADS = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
@@ -77,7 +75,7 @@ def discover(root: Path, only: list[str] | None = None) -> list[dict]:
 
 
 def obstacles(problem: dict) -> dict[str, int]:
-    """How many unlabeled points and edges a problem has."""
+    """How many unlabeled points and edges (the lines of a line chart) a problem has."""
     n = {"points": 0, "lines": 0}
     for layer in (problem.get("obstacles") or {}).get("vector", []):
         n["points"] += len(layer.get("points", []))
@@ -89,7 +87,7 @@ def obstacles(problem: dict) -> dict[str, int]:
 # measures
 # ---------------------------------------------------------------------------
 def measures(m: dict) -> dict:
-    """The benchmark's measures of one evaluated result (``bench/eval``, with ``obstacle_cover``): what the result is
+    """The comparison's measures of one evaluated result (``bench/eval``, with ``obstacle_cover``): what the result is
     worth to a reader, not how a method got there (where it puts labels, whether it draws leaders), and all
     defined without reference to any tool's settings.
 
@@ -107,8 +105,9 @@ def measures(m: dict) -> dict:
     One says what the labels cost the rest of the picture:
 
     * ``covered``: the share of the obstacles' area that lies under labels. The obstacles are what a label may
-      cover but should not (the classes that are not hard: here the unlabeled points and the edges of the graph);
-      a point counts with the area of its mark, an edge with its length × its width, whatever the kind of obstacle.
+      cover but should not (the classes that are not hard: here the unlabeled points, the edges of the graphs and
+      the lines of the line chart); a point counts with the area of its mark, an edge with its length × its width,
+      whatever the kind of obstacle.
 
     ``total``, ``placed`` and ``counts`` hold the numbers of points behind the shares."""
     o, n = m["outcome"], m["summary"]["total"]
@@ -123,7 +122,7 @@ def measures(m: dict) -> dict:
 
 
 def shown(marks: dict | None) -> dict | None:
-    """The evaluator's marks that the benchmark's images draw: what its measures count (conflicts, ambiguous
+    """The evaluator's marks that the comparison's images draw: what its measures count (conflicts, ambiguous
     labels, covered points), not what only the regression suite measures by thresholds of Label Anything
     (labels a little nearer to their own point, labels or leaders close to each other)."""
     if marks is None:
@@ -304,5 +303,5 @@ def main(argv=None) -> int:
 
     page = write_page(out, report)
     shutil.rmtree(out / "tmp", ignore_errors=True)
-    print(f"wrote {out / 'results.json'} and {page} (the documentation's Benchmark page: mkdocs serve)")
+    print(f"wrote {out / 'results.json'} and {page} (the documentation's Comparison page: mkdocs serve)")
     return 1 if any("error" in r for r in report["results"]) else 0

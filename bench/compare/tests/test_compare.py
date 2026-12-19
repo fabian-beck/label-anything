@@ -1,5 +1,5 @@
-"""The public benchmark (bench/compare): its problems are the task every tool supports, its measures come from the
-evaluator, a run becomes the Benchmark page's fragments."""
+"""The public comparison (bench/compare): its problems are the task every tool supports, its measures come from the
+evaluator, a run becomes the Comparison page's fragments."""
 from __future__ import annotations
 
 import math
@@ -28,7 +28,7 @@ def built(tmp_path_factory) -> Path:
         n = problems.build(root)
     except (FileNotFoundError, SystemExit) as e:  # the data is fetched by `python -m bench.scenarios fetch`
         pytest.skip(f"scenario data not fetched: {e}")
-    assert n == 8
+    assert n == 11
     return root
 
 
@@ -38,7 +38,8 @@ def test_problems_are_the_task_every_tool_supports(built):
     assert validate_problems.main(["--root", str(built), "--quiet"]) == 0  # valid against problem.v1
     found = run.discover(built)
     assert [p["name"] for p in found] == ["metrics-30", "metrics-100", "volcano-20", "volcano-50", "gapminder-2005",
-                                          "airports-world-100", "airports-europe-100", "lesmis"]
+                                          "income-beeswarm", "life-expectancy-62",
+                                          "airports-world-100", "airports-europe-100", "lesmis", "flare-imports"]
     for p in found:
         pr = read_json(p["problem"])
         # nothing but data and the two settings that fix the task: no preset, no tuning
@@ -148,6 +149,8 @@ def test_run_and_page(tmp_path, monkeypatch):
     for k in run.THREADS:  # the run sets them for its children; the test session keeps its own
         monkeypatch.setenv(k, os.environ.get(k, ""))
     root, out = _tiny(tmp_path / "problems"), tmp_path / "out"
+    # a second method that needs no installed tool: the regression suite's built-in greedy solver
+    monkeypatch.setattr(run, "METHODS", ("rust", "greedy"))
     assert run.main(["--problems", str(root), "--out", str(out), "--engine", str(_engine(tmp_path)),
                      "--only", "rust", "--only", "greedy", "--runs", "2"]) == 0
     assert all(os.environ[k] == "1" for k in run.THREADS)
@@ -267,8 +270,8 @@ def test_typescript_comparison(monkeypatch):
 
 def test_summary_says_where_another_tool_is_ahead():
     r = page.Run(_report({"rust": {"a": 0.9, "b": 0.7}, "ggrepel": {"a": 0.8, "b": 0.8},
-                          "greedy": {"a": 0.5, "b": 0.5}}))
-    assert r.common == ["a", "b"] and r.others == ["ggrepel"]
+                          "d3fc": {"a": 0.5, "b": 0.5}}))
+    assert r.common == ["a", "b"] and r.others == ["ggrepel", "d3fc"]
     agg = r.aggregate("rust")
     assert agg["readable_rate"] == pytest.approx(0.8) and agg["in_conflict"] == pytest.approx(0.2)
     assert r.aggregate("ggrepel")["in_conflict"] == pytest.approx(0.2)  # the mean of the shares, not a sum

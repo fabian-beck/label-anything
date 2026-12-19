@@ -1,0 +1,227 @@
+{
+  "kind": "place",
+  "name": "where no place beside the mark is nearer to it than to every unlabeled point, the label takes a leader",
+  "$comment": "Beside every fixed and slider position a dot that the label does not hide is nearer to it than Alpha's mark, 1 px away: a label there could be any of them. The rule holds without the margin (spec §4.4), and the label stands on a leader above the band.",
+  "problem": {
+    "canvas": {
+      "width": 200,
+      "height": 140
+    },
+    "obstacles": {
+      "vector": [
+        {
+          "class": "points",
+          "r": 5,
+          "points": [
+            [
+              56,
+              41
+            ],
+            [
+              67,
+              41
+            ],
+            [
+              78,
+              41
+            ],
+            [
+              89,
+              41
+            ],
+            [
+              100,
+              41
+            ],
+            [
+              111,
+              41
+            ],
+            [
+              122,
+              41
+            ],
+            [
+              133,
+              41
+            ],
+            [
+              144,
+              41
+            ],
+            [
+              61.5,
+              50.5
+            ],
+            [
+              72.5,
+              50.5
+            ],
+            [
+              83.5,
+              50.5
+            ],
+            [
+              94.5,
+              50.5
+            ],
+            [
+              105.5,
+              50.5
+            ],
+            [
+              116.5,
+              50.5
+            ],
+            [
+              127.5,
+              50.5
+            ],
+            [
+              138.5,
+              50.5
+            ],
+            [
+              149.5,
+              50.5
+            ],
+            [
+              56,
+              60
+            ],
+            [
+              67,
+              60
+            ],
+            [
+              78,
+              60
+            ],
+            [
+              89,
+              60
+            ],
+            [
+              111,
+              60
+            ],
+            [
+              122,
+              60
+            ],
+            [
+              133,
+              60
+            ],
+            [
+              144,
+              60
+            ],
+            [
+              61.5,
+              69.5
+            ],
+            [
+              72.5,
+              69.5
+            ],
+            [
+              83.5,
+              69.5
+            ],
+            [
+              94.5,
+              69.5
+            ],
+            [
+              105.5,
+              69.5
+            ],
+            [
+              116.5,
+              69.5
+            ],
+            [
+              127.5,
+              69.5
+            ],
+            [
+              138.5,
+              69.5
+            ],
+            [
+              149.5,
+              69.5
+            ],
+            [
+              56,
+              79
+            ],
+            [
+              67,
+              79
+            ],
+            [
+              78,
+              79
+            ],
+            [
+              89,
+              79
+            ],
+            [
+              100,
+              79
+            ],
+            [
+              111,
+              79
+            ],
+            [
+              122,
+              79
+            ],
+            [
+              133,
+              79
+            ],
+            [
+              144,
+              79
+            ]
+          ]
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 60,
+          "mark": {
+            "shape": "circle",
+            "r": 5
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed_ids": [
+      "a"
+    ],
+    "model": {
+      "a": "distant"
+    }
+  }
+}

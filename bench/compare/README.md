@@ -1,8 +1,8 @@
-# The benchmark: Label Anything and other labeling tools
+# The comparison: Label Anything and other labeling tools
 
 `bench/compare` compares Label Anything with eight widely used labeling tools on the problem
-all of them solve. It is the benchmark the documentation's
-[Benchmark page](../../docs/project/benchmark.md) shows. Everything else in `bench/` is the
+all of them solve. It is what the documentation's
+[Comparison page](../../docs/project/comparison.md) shows. Everything else in `bench/` is the
 regression suite that checks Label Anything itself ([`bench/README.md`](../README.md)); the
 two share the evaluator, the renderer and the tool adapters, and nothing else.
 
@@ -35,10 +35,10 @@ Every problem is the one task all compared tools support
 * points with a round mark and one line of text in one type size; the text box is measured
   once and handed to every tool;
 * labels keep off each other and off the marks of the labeled points, and stay inside the
-  plot or map (`canvas.region`);
+  plot or map (`canvas.region`; the line chart's has a strip right of the plot for them);
 * every point has an explicit priority, which is also the order the tools get them in;
-* unlabeled data points (class `points`) and the edges of the graph (class `lines`) are
-  what labels should rather not cover.
+* unlabeled data points (class `points`), and the edges of the graphs and the lines of the
+  line chart (class `lines`) are what labels should rather not cover.
 
 A problem carries two settings that keep the task the same for everyone:
 `placement.internal: "never"` (no label inside its own mark) and a degradation ladder
@@ -47,7 +47,7 @@ size by importance, no tier and no tuning per problem.
 
 Left out because only some tools support them: labels for lines and areas, labels inside
 marks, wrapped or shortened text, raster and SVG backgrounds as obstacles, margin labels,
-sequences. Left out because they are experiments, not a benchmark: problems at growing
+sequences. Left out because they are experiments, not a comparison: problems at growing
 sizes and animations. The regression suite covers all of these for Label Anything alone.
 
 | Group | Problem | Labels | Also in the picture | Data |
@@ -55,19 +55,22 @@ sizes and animations. The regression suite covers all of these for Label Anythin
 | charts | `metrics-30`, `metrics-100` | 30, 100 outlier classes | the other classes of 1,206 | React Native 0.63.5 |
 | charts | `volcano-20`, `volcano-50` | the 20, 50 most significant genes | 16,406 genes | Galaxy training data |
 | charts | `gapminder-2005` | the 20 most populous countries | the other 42 bubbles | vega-datasets |
+| charts | `income-beeswarm` | the 40 most populous countries | the other 147 countries | vega-datasets |
+| charts | `life-expectancy-62` | 62 countries at the ends of their lines | the 62 lines | vega-datasets |
 | maps | `airports-world-100` | the 100 busiest airports, IATA codes | all other airports | OpenFlights, Natural Earth |
 | maps | `airports-europe-100` | Europe's 100 busiest, city names | all other airports | OpenFlights, Natural Earth |
 | graphs | `lesmis` | 77 characters | 254 edges | vega-datasets |
+| graphs | `flare-imports` | the 100 most connected of Flare's 220 classes | the other 120 classes, 708 edges | vega-datasets |
 
 The sources and licenses are those of the regression suite
 ([`bench/README.md`](../README.md#data-sources-and-licenses)).
 
 ## The methods and their settings
 
-`rust` and `ts` (Label Anything in native Rust and TypeScript on Node.js),
-`ggrepel`, `adjusttext`, `textalloc`, `vega-label`, `echarts`, `d3fc`, `qgis`, `maplibre`, and `greedy` as a reference row: a simplified variant of Label Anything
-(its priority order and its eight positions around a point, the first free one taken; no
-costs, no leaders, no local search), written for the benchmark in Python. Each runs at its defaults. The exceptions hold for every problem:
+`rust` and `ts` (Label Anything in native Rust and TypeScript on Node.js), `ggrepel`,
+`adjusttext`, `textalloc`, `vega-label`, `echarts`, `d3fc`, `qgis` and `maplibre`. Each runs at
+its defaults.
+The exceptions hold for every problem:
 
 * what a tool needs to solve the problem at all: the measured boxes, the marks and points
   as obstacles, the problem's distance between mark and label, the priority order, and the
@@ -120,7 +123,7 @@ They measure what a result is worth to a reader, not how a method got there: whe
 stand and whether they have leaders is not reported. None of them uses a threshold from
 Label Anything's defaults; the regression suite's
 measures that do (labels too close, unclear labels, the engine's own spacing rules) are
-not part of the benchmark. A method's aggregate covers only the problems that every method
+not part of the comparison. A method's aggregate covers only the problems that every method
 solved. In the page's tables, a value's colour is its place between the worst and the best
 value of its column (min–max normalization; the time on a log scale).
 
@@ -134,7 +137,7 @@ one untimed warm-up in each process. The summary reports the arithmetic mean of 
 
 * Rust and TypeScript: each timed solve runs in a fresh CLI process with `--warmup 1`.
   The engine reports the time of the following solve, including text measurement.
-* Python tools (adjustText, textalloc, greedy): repeated calls in the runner's process.
+* Python tools (adjustText, textalloc): repeated calls in the runner's process.
 * Node.js, R and PyQGIS tools (vega-label, d3fc, ECharts, MapLibre GL JS, ggrepel, QGIS): the
   adapter's script repeats the solve within one process and reports every time. QGIS's time is
   one rendering job of the map (its labeling included); MapLibre's runs from setting the data to
@@ -146,11 +149,11 @@ one untimed warm-up in each process. The summary reports the arithmetic mean of 
 ```
 bench/out/compare/<group>/<problem>.json, .truth.json, .bg.svg, .bg.png, scenario.json
 bench-report/compare/results.json     the run: methods, problems, measures and times per result
-bench-report/compare/page.json        the Benchmark page's fragments (bench/compare/page.py)
+bench-report/compare/page.json        the Comparison page's fragments (bench/compare/page.py)
 bench-report/compare/results/<method>/<group>/<problem>.json     the placements
 bench-report/compare/metrics/<method>/<group>/<problem>.json     every metric of the evaluator
 bench-report/compare/img/<method>/<group>__<problem>.svg         the drawing
 ```
 
 The documentation site built with a run directory (`bench-report/`, or `LA_BENCH_REPORT`)
-shows `compare/page.json` on its Benchmark page.
+shows `compare/page.json` on its Comparison page.

@@ -1,23 +1,38 @@
 ---
-description: Label Anything compared with eight widely used labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS and MapLibre GL JS — on charts, maps and a network from open data, on the problem all of them solve, at every tool's defaults.
+description: Label Anything compared with eight widely used labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS and MapLibre GL JS — on charts, maps and networks from open data, on the problem all of them solve, at every tool's defaults.
 hide:
   - navigation
 ---
 
-# Benchmark
+# Comparison
 
-The benchmark ([`bench/compare`](gh:bench/compare/README.md)) compares Label Anything with
-eight widely used labeling tools on the problem all of them solve: a set of points, each with
-a mark and one line of text, and labels that must not overlap each other or the marks. The
-problems are charts, maps and a network built from open data. Every method gets the same
-input and runs at its defaults; one evaluator scores every result with exact geometry, and
-one renderer draws it.
+This page compares Label Anything with eight widely used labeling tools:
+[ggrepel](https://ggrepel.slowkow.com/), [adjustText](https://github.com/Phlya/adjustText),
+[textalloc](https://github.com/ckjellson/textalloc), Vega's
+[label transform](https://vega.github.io/vega/docs/transforms/label/) (vega-label), the
+label layouts of [Apache ECharts](https://echarts.apache.org/) and
+[d3fc](https://github.com/d3fc/d3fc/tree/master/packages/d3fc-label-layout), and the labeling
+engines of the desktop GIS [QGIS](https://qgis.org/) and the web map library
+[MapLibre GL JS](https://maplibre.org/maplibre-gl-js/docs/). All of them
+solve the same problem: a set of points, each with a mark and one line of text, and labels
+that must not overlap each other or the marks. The problems are charts, maps and networks
+built from open data. Every tool gets the same input and runs at its defaults
+([what each tool is and how it was configured](#the-tools)); one evaluator scores every
+result with exact geometry, and one renderer draws it. The code is in
+[`bench/compare`](gh:bench/compare/README.md).
 
 <!-- la:bench run -->
 
 ## Summary
 
 <!-- la:bench summary -->
+
+## The tools
+
+What each tool is and how it was configured for the comparison; [Settings](#settings)
+gives the rules behind the configurations.
+
+<!-- la:bench methods -->
 
 ## The problems
 
@@ -31,32 +46,24 @@ one renderer draws it.
 
 ### One problem for every method
 
-A benchmark problem is what every tool in the comparison can express:
+A problem of the comparison is what every tool in the comparison can express:
 
 * **Points with marks.** Each item is a point with a round mark and one line of text; the
   box of the text is measured once and handed to every tool.
 * **Labels beside their marks.** A label may stand anywhere outside the marks, with or
   without a line to its point. It may not overlap another label or the mark of a labeled
-  point, and it stays inside the plot or map.
+  point, and it stays inside the plot or map (the line chart keeps a strip to the right
+  of its plot free for the labels).
 * **Priorities.** Every item has a priority; a tool that omits labels is told the order.
 * **Unlabeled points and edges** are in the picture of most problems: the other points of
-  a scatterplot, the other airports of a map, the edges of the network. A label may cover
-  them, at a cost to the reader that the benchmark measures.
+  a scatterplot, the other airports of a map, the other nodes and the edges of a network,
+  the lines of a line chart. A label may cover them, at a cost to the reader that the
+  comparison measures.
 
 What only some tools do is left out: labels for lines and areas, labels inside their
 marks, wrapped or shortened text, several type sizes, images as background, labels that
 move with their points. The [test suite](test-suite.md) shows these for Label Anything
 alone.
-
-### The methods
-
-Label Anything in Rust and TypeScript (Node.js), then `greedy`, a simplified variant of it as a reference row (Label
-Anything's priority order and its eight positions around a point, the first free one
-taken; no costs, no leaders, no local search), then the eight tools: six from charting and
-data analysis, and the labeling engines of a desktop GIS (QGIS) and of a web map library
-(MapLibre GL JS).
-
-<!-- la:bench methods -->
 
 ### Settings
 
@@ -68,8 +75,9 @@ problem. Two kinds of exceptions apply to every problem alike:
   the switches for rules of the problem that are off by default: that a label without room
   is omitted instead of drawn over others (textalloc's `draw_all=False`, ECharts'
   `hideOverlap`), and that leader lines keep off labels and each other (textalloc). The
-  table above names them for every tool. Label Anything is told not to wrap the text and
-  not to place a label inside its mark, which the other tools cannot do.
+  table of [the tools](#the-tools) names them for every tool. Label Anything is told not
+  to wrap the text and not to place a label inside its mark, which the other tools cannot
+  do.
 * **Time limits become iteration limits.** ggrepel and adjustText stop after half a second
   and a second by default; then the result depends on the machine. Both run to their
   iteration limits instead (10,000 and 100).
@@ -113,11 +121,11 @@ label is removed before that, so that it costs no other label its place.
 **Two measures beside it.**
 
 * **Obstacles covered**: what the labels cost the rest of the picture. Obstacles are what
-  a label may cover but should not: here the unlabeled points and the edges of the
-  network. The measure is the share of their area that lies under labels, whatever the
-  kind of obstacle: a point counts with the area of its mark, an edge with its length
-  times its width. A method that draws fewer labels covers less, so this is read next to
-  the readable labels.
+  a label may cover but should not: here the unlabeled points, the edges of the networks
+  and the lines of the line chart. The measure is the share of their area that lies under
+  labels, whatever the kind of obstacle: a point counts with the area of its mark, an edge
+  with its length times its width. A method that draws fewer labels covers less, so this
+  is read next to the readable labels.
 * **Time**, below.
 
 The summary averages each share and each method's median solve time across the problems
@@ -140,7 +148,7 @@ measured boxes.
 * The comparison covers one problem, point labels of one size. It says nothing about the
   features only some of the tools have; a tool built for one of them may do better there
   than here.
-* Eight problems from five datasets are a sample. They were chosen as typical uses of
+* Eleven problems from seven datasets are a sample. They were chosen as typical uses of
   these tools, but by the authors of one of the methods.
 * Every tool runs at its defaults. Tuned by an expert for a problem, each of them, Label
   Anything included, can do better than shown.
@@ -174,6 +182,6 @@ installed is left out and named as missing. The site built with a run directory 
 `bench-report/`, or the one `LA_BENCH_REPORT` names — shows that run here; the published
 site shows the run of the latest release or of the weekly run of `main`.
 
-The benchmark is separate from the [test suite](test-suite.md), which checks Label
+The comparison is separate from the [test suite](test-suite.md), which checks Label
 Anything itself before every release: all its features, the parity of its
 implementations, and its performance targets.

@@ -188,6 +188,38 @@ def flare():
     return G
 
 
+FLARE_W, FLARE_H = 1400.0, 1000.0
+FLARE_LABELED = 100
+"""``flare-imports`` labels the 100 most connected of Flare's 220 classes."""
+
+
+def flare_force(F, ticks: int = 300) -> dict:
+    """Flare in the force simulation of scenario 11 (``bench.common.forcesim``, charge −150) after ``ticks`` ticks,
+    rotated so that its principal axis is horizontal and fitted to the 1400 × 1000 canvas with a 40 px margin."""
+    nodes = sorted(F.nodes())
+    idx = {n: k for k, n in enumerate(nodes)}
+    sim = Simulation(len(nodes), [(idx[a], idx[b]) for a, b in sorted(F.edges())], charge=-150.0)
+    for _ in range(ticks):
+        sim.tick()
+    return fit(orient({n: (float(sim.x[idx[n]][0]), float(sim.x[idx[n]][1])) for n in nodes}), FLARE_W, FLARE_H,
+               40.0)
+
+
+def flare_labeled(F, n: int = FLARE_LABELED) -> set:
+    """The ``n`` classes with the most imports (either way); ties by name."""
+    return set(sorted(F.nodes(), key=lambda v: (-F.degree(v), F.nodes[v]["name"], v))[:n])
+
+
+def flare_radius(F, n) -> float:
+    return round(2 + 0.8 * math.sqrt(F.degree(n)), 3)
+
+
+def package_colors(F) -> dict:
+    """One color per top-level package of Flare, in the order of their names."""
+    packages = sorted({F.nodes[n]["package"] for n in F})
+    return {pk: GROUP_COLORS[k % len(GROUP_COLORS)] for k, pk in enumerate(packages)}
+
+
 def cora():
     H, topic, citations = C.load()
     pos = fit(orient(C.layout(H)), 1600.0, 1200.0, 30.0)
@@ -298,15 +330,11 @@ def main() -> None:
     # Flare: a software dependency network in the same force layout
     F = flare()
     fnodes = sorted(F.nodes())
-    fidx = {n: k for k, n in enumerate(fnodes)}
-    sim = Simulation(len(fnodes), [(fidx[a], fidx[b]) for a, b in sorted(F.edges())], charge=-150.0)
-    for _ in range(300):
-        sim.tick()
-    W, Hh = 1400.0, 1000.0
-    fpos = fit(orient({n: (float(sim.x[fidx[n]][0]), float(sim.x[fidx[n]][1])) for n in fnodes}), W, Hh, 40.0)
-    labeled = set(sorted(fnodes, key=lambda n: (-F.degree(n), F.nodes[n]["name"], n))[:100])
-    packages = sorted({F.nodes[n]["package"] for n in F})
-    pcolor = {pk: GROUP_COLORS[k % len(GROUP_COLORS)] for k, pk in enumerate(packages)}
+    W, Hh = FLARE_W, FLARE_H
+    fpos = flare_force(F)
+    labeled = flare_labeled(F)
+    pcolor = package_colors(F)
+    packages = sorted(pcolor)
     sc = Scene(W, Hh, background="#ffffff")
     for a, b in sorted(F.edges()):
         sc.polyline([fpos[a], fpos[b]], "edge", "lines", stroke="#b4bcc4", width=0.6, opacity=0.7)
@@ -318,7 +346,7 @@ def main() -> None:
         deg = F.degree(n)
         x, y = fpos[n]
         pk = F.nodes[n]["package"]
-        r = round(2 + 0.8 * math.sqrt(deg), 3)
+        r = flare_radius(F, n)
         if n not in labeled:
             sc.circle(x, y, r, "node", "nodes", fill=pcolor[pk], opacity=0.75, stroke="#ffffff", stroke_width=0.6)
             continue

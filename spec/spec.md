@@ -327,21 +327,21 @@ centre (of the bounding box) lies at least 0.5 px from every item's reference po
 point drawn under an item's mark is that mark. The label is infeasible when
 `dist(point, box) < dist(mark_i, box) + s − EPS`, `s` as above with the point's centre for
 `p_j` but without the side margin (`k = m`). A point entirely inside the label box is hidden, not a competitor: what hiding it
-costs is its class's cost (§8). The rule holds against the unlabeled points as far as a
-place beside the item's mark can meet it, by the positions of its first variant. When one
-of the 8 fixed positions (§6.1) keeps clear of the points by this test with its margin, the
-rule holds as stated. When none does, the points around the mark are counted: the unlabeled
-points whose bounding box touches the bounding box of the 8 fixed positions' boxes, each
-inflated by its distance from the mark plus the margin. More than 64 of them are a field of
-points so dense that no place beside the mark could meet the rule: the item's labels follow
-the rule for items' marks only. With at most 64, the item's slider positions (§6.2; none
-without the `slider` model) count as well as the fixed ones. When a slider position keeps
-clear of the points by the test with the margin, the rule holds as stated. When none does
-but a fixed or slider position passes the test with `s = 0` (no point it does not hide is
-nearer to it than its own mark), the rule holds with `s = 0` for the item's labels: none of
-them is nearer to an unlabeled point than to its own mark, though not by the margin. When
-none passes that either, its labels follow the rule for items' marks only. With `false` the rule
-does not apply at all.
+costs is its class's cost (§8). How far the rule holds against the unlabeled points is
+decided per item, by the positions of its first variant. When one of the 8 fixed positions
+(§6.1) keeps clear of the points by this test with its margin, the rule holds as stated.
+When none does, the points around the mark are counted: the unlabeled points whose bounding
+box touches the bounding box of the 8 fixed positions' boxes, each inflated by its distance
+from the mark plus the margin. More than 64 of them are a field of points so dense that no
+place beside the mark could meet the rule, and a leader would end among the same points:
+the item's labels follow the rule for items' marks only. With at most 64, the item's slider
+positions (§6.2; none without the `slider` model) count as well as the fixed ones. When a
+slider position keeps clear of the points by the test with the margin, the rule holds as
+stated. When none does, the rule holds with `s = 0` for the item's labels: none of them is
+nearer to an unlabeled point than to its own mark, though not by the margin. Where no place
+beside the mark passes even that test, the label hides the points, takes a leader, which
+says whose it is, or is left out, as under any other hard rule. With `false` the rule does
+not apply at all.
 
 ### 4.5 SVG backgrounds
 

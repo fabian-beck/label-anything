@@ -3800,6 +3800,46 @@
       "solver": "rust*",
       "adr": "priority/lower-items",
       "reason": "an item whose places beside its mark all stand beside or partly on a less important mark takes a leader or is left out"
+    },
+    {
+      "metric": "ambiguity_rate",
+      "scenario": "05-airports",
+      "config": "world-hubs-100-svg",
+      "solver": "rust*",
+      "adr": "placement/unlabeled-points",
+      "reason": "a leader that replaces a label beside a neighbouring point may start beside a touching mark"
+    },
+    {
+      "metric": "points_covered_rate",
+      "scenario": "05-airports",
+      "config": "world-hubs-100-svg",
+      "solver": "rust*",
+      "adr": "placement/unlabeled-points",
+      "reason": "more labels on leaders where no place beside a mark is nearer to it than to every unlabeled point"
+    },
+    {
+      "metric": "labels_covering_points_rate",
+      "scenario": "05-airports",
+      "config": "world-hubs-100-svg",
+      "solver": "rust*",
+      "adr": "placement/unlabeled-points",
+      "reason": "more labels on leaders where no place beside a mark is nearer to it than to every unlabeled point"
+    },
+    {
+      "metric": "soft_coverage_mean",
+      "scenario": "05-airports",
+      "config": "world-hubs-100-svg",
+      "solver": "rust*",
+      "adr": "placement/unlabeled-points",
+      "reason": "more labels on leaders where no place beside a mark is nearer to it than to every unlabeled point"
+    },
+    {
+      "metric": "label_points_hidden",
+      "scenario": "05-airports",
+      "config": "world-hubs-100-svg",
+      "solver": "rust*",
+      "adr": "placement/unlabeled-points",
+      "reason": "more labels on leaders where no place beside a mark is nearer to it than to every unlabeled point"
     }
   ]
 }

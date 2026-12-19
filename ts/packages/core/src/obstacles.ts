@@ -35,11 +35,11 @@ import { IdList, StaticIndex } from "./spatial.js";
 
 /**
  * How far the rule of the own mark nearest holds against the unlabeled points for an item
- * (spec §4.4, {@link Obstacles.setPointsRule}; Rust `enum PointsRule`). `Off`: no place
- * beside the mark is nearer to it than to every point, or the points around it are a dense
- * field ({@link POINTS_FIELD}), no rule. `Nearer`: some place is, but none by the margin, the
- * rule without the margin. `Clear`: some place keeps clear of the points by the margin, the
- * rule in full.
+ * (spec §4.4, {@link Obstacles.setPointsRule}; Rust `enum PointsRule`). `Off`: the points
+ * around the mark are a dense field ({@link POINTS_FIELD}), no rule. `Nearer`: no place
+ * beside the mark keeps clear of the points by the margin, the rule without the margin,
+ * which a label on a leader meets where no place beside the mark does. `Clear`: some place
+ * keeps clear of the points by the margin, the rule in full.
  */
 export const PointsRule = { Off: 0, Nearer: 1, Clear: 2 } as const;
 export type PointsRule = (typeof PointsRule)[keyof typeof PointsRule];
@@ -340,10 +340,10 @@ export class Obstacles {
    * one of the 8 fixed positions (spec §6.1) of the item's first variant keeps clear of them
    * by its margin. Where none does and at most {@link POINTS_FIELD} points lie around the
    * mark, its slider positions (spec §6.2) count as well: in full when one of them keeps
-   * clear, without the margin when a fixed or slider position is at least nearer to its own
-   * mark than to any point. Else — a field of points so dense that no place beside the mark
-   * could be — the item's labels follow the rule for items' marks only. `sliders` gives the
-   * boxes of an item's slider positions (`sliderBoxes` of `generate.ts`; Rust
+   * clear, else without the margin, which a label on a leader meets where no place beside
+   * the mark does. In a denser field, where a leader would end among the same points, the
+   * item's labels follow the rule for items' marks only. `sliders` gives the boxes of an
+   * item's slider positions (`sliderBoxes` of `generate.ts`; Rust
    * `Obstacles::set_points_rule`).
    */
   setPointsRule(
@@ -378,16 +378,11 @@ export class Obstacles {
         return n > POINTS_FIELD;
       });
       if (dense >= 0) return PointsRule.Off;
-      let rule: PointsRule = fixed.some((b, k) => this.pointNearer(it, b, dOwn[k]!, 0) === null)
-        ? PointsRule.Nearer
-        : PointsRule.Off;
       // the item's slider positions: made only here
-      for (const b of sliders(it, v)) {
-        const d = it.shape.distRect(b);
-        if (this.pointNearer(it, b, d, margin) === null) return PointsRule.Clear;
-        if (rule === PointsRule.Off && this.pointNearer(it, b, d, 0) === null) rule = PointsRule.Nearer;
-      }
-      return rule;
+      const clear = sliders(it, v).some((b) => this.pointNearer(it, b, it.shape.distRect(b), margin) === null);
+      // beside the mark where a place is nearer to it than to every point, else on a leader:
+      // never beside a neighbour's point as if it were its label
+      return clear ? PointsRule.Clear : PointsRule.Nearer;
     });
   }
 

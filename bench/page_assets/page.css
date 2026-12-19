@@ -1,4 +1,4 @@
-/* A run on the documentation's Test suite and Benchmark pages (bench/page.py and bench/compare/page.py write the fragments, the docs hook
+/* A run on the documentation's Test suite and Comparison pages (bench/page.py and bench/compare/page.py write the fragments, the docs hook
    places them). Everything lives in .la-bench inside Material for MkDocs' article: sizes in rem as the theme's,
    the theme's text and link colours, and own tokens for lines, table colours and states in both colour schemes
    (selected, not inverted). The selectors start at .md-typeset where the theme styles the same elements. */
@@ -9,7 +9,7 @@
   --lb-bad: #c0352f; --lb-bad-bg: #fbeaea; --lb-good: #006300; --lb-good-bg: #e7f4e7; --lb-warn: #a35200; --lb-warn-bg: #fdf3dc;
   --lb-hw2: #ea9a93; --lb-hw1: #f4c2be; --lb-h0: #f0efec; --lb-hb1: #b7d3f6; --lb-hb2: #86b6ef;
   --lb-ghost: #c3c2b7; --lb-dot: #52514e;
-  /* what becomes of the labels to be placed (Benchmark page): readable, ambiguous, in conflict, and a neutral for
+  /* what becomes of the labels to be placed (Comparison page): readable, ambiguous, in conflict, and a neutral for
      the labels not drawn; told apart with reduced colour vision in both schemes (validated) */
   --lb-o-u: #257de0; --lb-o-m: #f2a600; --lb-o-c: #ec4647; --lb-o-n: #bdbcb5;
   --lb-mono: var(--md-code-font-family, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace);
@@ -60,6 +60,7 @@
 .la-bench th[title], .la-bench td[title] { cursor: help; }
 .md-typeset .la-bench td.l, .md-typeset .la-bench th.l { text-align: left; }
 .md-typeset .la-bench td.wrap { white-space: normal; min-width: 14rem; max-width: 26rem; }
+.md-typeset .la-bench td.wrap.ver { min-width: 6rem; max-width: 9rem; color: var(--lb-ink2); }
 .la-bench tr.la td.solver { font-weight: 700; color: var(--lb-accent-ink); }
 .la-bench tr.na td, .la-bench td.na { color: var(--lb-muted); font-style: italic; }
 .la-bench td.bad { color: var(--lb-bad); background: var(--lb-bad-bg); font-weight: 700; }
@@ -293,6 +294,3 @@ html.la-viewing { overflow: hidden; }
   z-index: 1; white-space: normal; min-width: 9rem; max-width: 12rem; background: var(--lb-surface); }
 .md-typeset .la-bench table.matrix tr:first-child th:first-child, .md-typeset .la-bench table.matrix tr.sum th:first-child { background: var(--lb-head); }
 .la-bench table.matrix td:first-child .src { display: block; }
-/* what a method is a variant of, under its name (Benchmark page) */
-.la-bench td.solver small, .la-bench table.matrix th small, .la-bench figure.card .ch small {
-  color: var(--lb-muted); font-size: 0.58rem; font-weight: 400; }

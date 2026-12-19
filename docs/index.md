@@ -209,12 +209,12 @@ drawn dots, the axes and the trend line ([the tutorial](tutorials/outliers.md)).
 
 All six build the same problem and get the same boxes.
 
-## Benchmark
+## Comparison
 
-The [benchmark](project/benchmark.md) compares Label Anything with eight widely used
+The [comparison](project/comparison.md) puts Label Anything next to eight widely used
 labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS and
 MapLibre GL JS — on charts,
-maps and a network from open data: the problem all of them solve, every tool at its
+maps and networks from open data: the problem all of them solve, every tool at its
 defaults, one evaluator and one renderer for all. The page shows every problem as every
 tool labels it, and where another tool does better.
 
@@ -248,7 +248,7 @@ tool labels it, and where another tool does better.
 * [Getting started](getting-started/index.md) in Python, JavaScript/TypeScript, Java,
   Rust, C, Go or on the command line.
 * [Tutorials](tutorials/index.md): one task each, with code and a figure of its result.
-* [The benchmark](project/benchmark.md): charts, maps and a network, next to other
+* [The comparison](project/comparison.md): charts, maps and networks, next to other
   labeling tools.
 * [The test suite's gallery](project/test-suite.md#gallery): maps, charts, photos and
   networks with labels for points, lines and areas.
