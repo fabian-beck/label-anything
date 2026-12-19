@@ -286,18 +286,21 @@ Pillow (2× supersampling); no LGPL rasterizer is involved.
 Over the result it marks the violations the evaluator counts, where they happen
 (`evaluate(..., marks=True)["marks"]`, every one, not the examples of the metrics; the
 runner, the gallery and `render.py --violations` draw them, with the legend
-`render.VIOLATIONS`):
+`render.VIOLATIONS`). The colour says what a violation costs, the shape what it is: warm
+colours mark what costs a label (it is lost or may be misread), cool ones what a readable label
+costs the picture. The four colours stay apart for every colour vision (checked under simulated
+protan, deutan and tritan vision), and a ring always means a covered point:
 
 * **conflicts**, red: the area two labels share; the outline of a label over a mark, a hard
   class, the canvas edge or its own mark; a leader through the text of a label (its own or
-  another's) or a hard class, or off the canvas; a ring where two leaders cross;
+  another's) or a hard class, or off the canvas; a dot where two leaders cross;
 * **ambiguous labels**, orange: the label's outline and a line from it to the data point it
   may be taken for — solid where that point is nearer than its own (`misattributed`), dashed
   where it is less than 0.2 em farther (`unclear`) or comes that near a label with a leader
   (`leadered unclear`); weak labels (0.5 em) are not marked;
-* **covered points**, magenta: a ring around each data point a label other than its own
+* **covered points**, teal: a ring around each data point a label other than its own
   covers;
-* **too close**, purple: a line across the gap of two labels less than 0.4 em apart (a dot
+* **too close**, violet: a line across the gap of two labels less than 0.4 em apart (a dot
   where they touch; overlapping labels are conflicts), and, dashed, a leader nearer than the
   clearance to another leader or a mark (or through a mark), into its own label's box beside
   its text, or starting beside another in nearly the same direction.

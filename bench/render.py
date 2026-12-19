@@ -14,13 +14,14 @@ The same renderer is used for every implementation and baseline of a run:
   kerning as the measurement, so drawn text matches the reported boxes),
 * leaders (polylines, underlines) and unplaced items as red ×,
 * with ``marks`` (``evaluate(..., marks=True)["marks"]``), the violations the evaluator counts,
-  drawn over the result (``VIOLATIONS``): conflicts in red (the area two labels share, the
-  outline of a label over a mark, an obstacle or the canvas edge, a leader through the text of a
-  label, a ring where leaders cross), ambiguous labels in orange (outlined, with a line to the
-  point a label may be taken for: solid where that point is nearer than its own, dashed where it
-  is about as near), covered data points with a magenta ring, and labels too close to each
-  other in purple (a line across the gap; leaders too close to another leader or a mark, through
-  a mark or into their own label's box beside its text dashed).
+  drawn over the result (``VIOLATIONS``). Warm colours mark what costs a label, cool ones what a
+  readable label costs the picture: conflicts in red (the area two labels share, the outline of
+  a label over a mark, an obstacle or the canvas edge, a leader through the text of a label, a
+  dot where leaders cross), ambiguous labels in orange (outlined, with a line to the point a
+  label may be taken for: solid where that point is nearer than its own, dashed where it is
+  about as near), covered data points with a teal ring (the only ring), and labels too close to
+  each other in violet (a line across the gap; leaders too close to another leader or a mark,
+  through a mark or into their own label's box beside its text dashed).
 
 ``standalone_svg`` draws the same picture as one self-contained vector image (the gallery's
 images): SVG backgrounds inlined, raster backgrounds embedded, the label text set in a subset
@@ -58,23 +59,35 @@ LABEL_TEXT = "#000000"
 LEADER = "#333333"
 OBST = "#b8b8b8"
 UNPLACED = "#d62728"
+# The violation marks. Colour says how much a violation costs, shape what it is:
+# * warm, what costs a label: red, a conflict (the label is lost), orange, an ambiguous label (lost
+#   when another point is nearer, solid; at risk when one is about as near, dashed);
+# * cool, what a readable label costs the picture: teal, a data point it covers, violet, a label or
+#   leader too close to another.
+# A ring is always a covered point, so a crossing of leaders is a dot. The four colours stay apart
+# for every colour vision (OKLab ΔE × 100: ≥ 17 for normal vision, ≥ 10 under simulated protan, deutan
+# and tritan vision), and the teal of the rings apart from the grey of unlabeled points and the blue of
+# the item marks it surrounds.
 CONFLICT = "#e31a1c"
 AMBIGUOUS = "#ff7f00"
-COVERED = "#c51b7d"
+COVERED = "#008571"
 CLOSE = "#6a3d9a"
 MARK_W = 1.5
 """Stroke width of the violation marks (px of the canvas)."""
 RING_W = 1.0
 """Stroke width of the rings around covered points (often many: thinner)."""
+CROSSING_R = 3.0
+"""Radius of the dot where two leaders cross (filled like the area two labels share)."""
 VIOLATIONS = [
-    ("conflict", CONFLICT, "conflict: overlapping labels (filled); label over a mark, an obstacle or the canvas "
-                           "edge (outlined); leader through the text of a label; crossing leaders (ring)"),
+    ("conflict", CONFLICT, "conflict, the label is lost: overlapping labels (filled); label over a mark, an "
+                           "obstacle or the canvas edge (outlined); leader through the text of a label; crossing "
+                           "leaders (dot)"),
     ("ambiguous", AMBIGUOUS, "ambiguous label (outlined), with a line to the competing data point: solid if that "
-                             "point is nearer than the label's own (misattributed); dashed if it is less than 0.2 em "
-                             "farther (unclear), also for labels with leaders"),
-    ("covered", COVERED, "data point covered by the label of another item"),
+                             "point is nearer than the label's own (misattributed, the label is lost); dashed if it "
+                             "is less than 0.2 em farther (unclear), also for labels with leaders"),
+    ("covered", COVERED, "data point covered by the label of another item (ring), a cost of a readable label"),
     ("close", CLOSE, "labels less than 0.4 em apart (line across the gap; dot where they touch); leader within the "
-                     "clearance of another leader or a mark, or through a mark (dashed)"),
+                     "clearance of another leader or a mark, or through a mark (dashed), a cost of a readable label"),
 ]
 """The violation marks: key, color and meaning (for the legend of the Test suite page)."""
 
@@ -266,7 +279,8 @@ def _marks_svg(marks: dict | None, by_id: dict) -> list[str]:
         for pts in _leader_lines(by_id.get(lid)):
             o.append(f'<polyline points="{_pts(pts)}" stroke="{CONFLICT}"/>')
     for x, y in marks.get("crossings", []):
-        o.append(f'<circle cx="{_fmt(x)}" cy="{_fmt(y)}" r="4" stroke="{CONFLICT}"/>')
+        o.append(f'<circle cx="{_fmt(x)}" cy="{_fmt(y)}" r="{_fmt(CROSSING_R)}" fill="{CONFLICT}" '
+                 f'fill-opacity="0.45" stroke="{CONFLICT}"/>')
     o.append("</g>")
     return o
 
@@ -416,6 +430,9 @@ def _marks_png(size: tuple[int, int], marks: dict, by_id: dict, s: float) -> Ima
     fd = ImageDraw.Draw(fills)
     for x0, y0, x1, y1 in marks.get("overlaps", []):
         fd.rectangle([x0 * s, y0 * s, x1 * s, y1 * s], fill=_hex(CONFLICT, round(255 * 0.45)))
+    for x, y in marks.get("crossings", []):
+        r = CROSSING_R * s
+        fd.ellipse([x * s - r, y * s - r, x * s + r, y * s + r], fill=_hex(CONFLICT, round(255 * 0.45)))
     layer.alpha_composite(fills)
     dr = ImageDraw.Draw(layer)
     for lid in marks.get("labels", []):
@@ -427,7 +444,7 @@ def _marks_png(size: tuple[int, int], marks: dict, by_id: dict, s: float) -> Ima
         for pts in _leader_lines(by_id.get(lid)):
             line(pts, CONFLICT)
     for x, y in marks.get("crossings", []):
-        ring(x, y, 4, CONFLICT)
+        ring(x, y, CROSSING_R, CONFLICT)
     return layer
 
 
