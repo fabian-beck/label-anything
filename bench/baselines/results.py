@@ -42,11 +42,9 @@ def is_internal(lab: LabelItem, box: Box) -> bool:
 
 
 def timing(options: dict | None) -> dict:
-    """What an adapter hands its script of the timing options (``repeat``, ``slow_ms``; ``bench/compare``): the
-    script then solves ``repeat`` more times in its process after the first solve (the warm-up), unless that
-    took longer than ``slow_ms``, and reports every timed solve (``runtime_runs``)."""
-    o = options or {}
-    return {k: o[k] for k in ("repeat", "slow_ms") if o.get(k) is not None}
+    """Pass the number of timed solves after the script's untimed warm-up."""
+    repeat = (options or {}).get("repeat")
+    return {"repeat": repeat} if repeat is not None else {}
 
 
 def build_result(scene: Scene, boxes: dict[str, Box], ports: dict[str, Point | None], runtime_ms: float,

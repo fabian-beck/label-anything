@@ -36,11 +36,11 @@ const data = sc.labels.map((l, k) => ({
   label: { lineHeight: l.h, fontSize: l.font_size, fontWeight: l.bold ? 'bold' : 'normal' },
 }));
 // Timing (bench/compare): with `repeat` in the scene, the first solve is the warm-up of `repeat` timed ones
-// in this process, unless it took longer than `slow_ms` (then it is the one measurement).
+// in this process.
 async function timed(solve, dispose = () => {}) {
   let [res, ms] = await solve();
   const runs = [];
-  if (sc.repeat > 0 && ms <= (sc.slow_ms ?? Infinity)) {
+  if (sc.repeat > 0) {
     for (let i = 0; i < sc.repeat; i++) {
       dispose(res);
       [res, ms] = await solve();

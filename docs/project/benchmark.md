@@ -50,7 +50,7 @@ alone.
 
 ### The methods
 
-Label Anything, then `greedy`, a simplified variant of it as a reference row (Label
+Label Anything in Rust and TypeScript (Node.js), then `greedy`, a simplified variant of it as a reference row (Label
 Anything's priority order and its eight positions around a point, the first free one
 taken; no costs, no leaders, no local search), then the six tools.
 
@@ -112,18 +112,18 @@ label is removed before that, so that it costs no other label its place.
   the readable labels.
 * **Time**, below.
 
-A method's row in the summary is the mean of each share over the problems that every
-method solved, and the median of the time. Every column is coloured by where a value lies
+The summary averages each share and each method's median solve time across the problems
+that every method solved. Every column is coloured by where a value lies
 between the worst and the best of that column, on a continuous scale (the time on a
 logarithmic one).
 
 ### Time
 
-The time is that of the method's own solve call, on one thread, without starting a
-process and without reading and writing files: the median of five solves after one
-warm-up solve in the same process. A solve that takes longer than two seconds is measured
-once. Label Anything's time includes measuring the label texts; the other tools are
-handed the boxes.
+Each method runs on one thread. We time only the solve call, excluding process startup
+and file I/O. For each problem we take the median of five timed solves, with one untimed
+warm-up per process. The summary reports the arithmetic mean of the problem medians.
+Label Anything's time includes measuring the label texts. The other tools receive the
+measured boxes.
 
 ## What the comparison does not show
 
@@ -148,6 +148,8 @@ handed the boxes.
 ```sh
 python3 -m venv bench/.venv
 bench/.venv/bin/pip install -r bench/requirements.txt -r bench/baselines/requirements.txt
+cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
+npm ci && npm run build                              # TypeScript CLI
 npm ci --prefix bench/baselines                        # vega-label, d3fc, ECharts (Node.js)
 sudo bash bench/baselines/install-r.sh                 # ggrepel (R)
 bench/.venv/bin/python -m bench.scenarios fetch        # download and verify the data

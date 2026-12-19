@@ -132,6 +132,10 @@ def _tiny(root: Path) -> Path:
 
 def _engine(tmp: Path) -> Path:
     """A stand-in for the engine's CLI: ``place PROBLEM -o RESULT --warmup 1`` solved by the greedy reference."""
+    if os.name == "nt":
+        exe = tmp / "engine.cmd"
+        exe.write_text(f'@"{sys.executable}" -m bench.solvers.greedy "%~2" -o "%~4"\n', encoding="utf-8")
+        return exe
     exe = tmp / "engine"
     exe.write_text(f'#!/bin/sh\ncd "{paths.REPO}" && exec "{sys.executable}" -m bench.solvers.greedy "$2" -o "$4"\n',
                    encoding="utf-8")
@@ -164,7 +168,7 @@ def test_run_and_page(tmp_path, monkeypatch):
     assert run.main(["--problems", str(root), "--out", str(out), "--only", "rust", "--only", "greedy"]) == 0
     rep = read_json(out / "results.json")
     assert rep["methods"] == ["greedy"] and "rust" in rep["missing"]
-    assert "Label Anything is not in this run" in read_json(out / "page.json")["slots"]["limits"]
+    assert "Label Anything (Rust) is not in this run" in read_json(out / "page.json")["slots"]["limits"]
     with pytest.raises(SystemExit):
         run.main(["--problems", str(root), "--out", str(out), "--only", "rust", "--require-tools"])
 
@@ -186,10 +190,79 @@ def _report(readable: dict[str, dict[str, float]], skipped=()) -> dict:
                                          "readable_rate": readable[m][p], "ambiguous": 0.0,
                                          "in_conflict": 1 - readable[m][p], "unlabeled": 0.0, "covered": 0.01}})
     return {"generated_at": "2026-01-01 00:00:00", "commit": "abc1234", "methods": methods, "missing": {},
-            "versions": {}, "slow_ms": 2000.0, "runs": 5, "results": results,
+            "versions": {}, "runs": 5, "results": results,
             "problems": [{"group": "charts", "group_title": "Charts", "name": p, "title": p.upper(), "kind": "chart",
                           "description": "", "n_items": 10, "canvas": {"width": 100, "height": 100}, "points": 0,
                           "lines": 0} for p in names]}
+
+
+def test_summary_averages_problem_medians():
+    report = _report({"rust": {"a": 1.0, "b": 1.0, "c": 1.0}})
+    for row, ms in zip(report["results"], (1, 2, 27)):
+        row["time_ms"] = {"median": ms, "runs": [ms, ms, ms, ms, 1000], "warmup": True}
+    summary = page.Run(report)
+    assert summary.aggregate("rust")["time_ms"] == 10
+    assert "arithmetic mean" in page.summary_html(summary)
+
+
+def test_long_warmup_is_excluded(tmp_path):
+    class Solver:
+        kind = "python"
+        calls = 0
+
+        def solve(self, *_):
+            self.calls += 1
+            return {"stats": {"runtime_ms": 3000 + self.calls}}, 0
+
+    solver = Solver()
+    _, timing, _ = run.solve_timed(solver, {}, tmp_path, tmp_path, None, 5, 60)
+    assert solver.calls == 6
+    assert timing == {"median": 3004, "runs": [3002, 3003, 3004, 3005, 3006], "warmup": True}
+
+
+def test_incomplete_script_timings_rejected(tmp_path):
+    class Solver:
+        kind = "baseline"
+        name = "ggrepel"
+        uses_obstacles = False
+
+        def solve(self, problem, path, res_path, timeout, options):
+            assert options == {"soft": "hard", "repeat": 5}
+            return {"stats": {"runtime_ms": 5000, "runtime_runs": [5000]}}, 0
+
+    solver = Solver()
+    solver.baseline = solver
+    with pytest.raises(ValueError, match="expected 5 solve times"):
+        run.solve_timed(solver, {}, tmp_path, tmp_path, None, 5, 60)
+
+
+def test_both_engines_on_same_problem(tmp_path):
+    engine = paths.REPO / "rust/target/release" / ("label-anything.exe" if os.name == "nt" else "label-anything")
+    if not engine.is_file() or not (paths.REPO / "ts/packages/cli/dist/main.js").is_file():
+        pytest.skip("requires both built CLIs")
+    solvers, missing = run.build_solvers(str(engine), ["rust", "ts"], True)
+    assert not missing and [s.name for s in solvers] == ["rust", "ts"]
+    problem, = run.discover(_tiny(tmp_path / "problems"))
+    rows = [run.run_one(s, problem, tmp_path, 2, 60) for s in solvers]
+    for row in rows:
+        assert "error" not in row, row
+        assert row["implementation"].startswith(row["method"] + "/")
+        assert row["time_ms"]["warmup"] and len(row["time_ms"]["runs"]) == 2
+    assert rows[0]["measures"]["counts"] == rows[1]["measures"]["counts"]
+
+
+def test_typescript_comparison(monkeypatch):
+    monkeypatch.setattr(run.shutil, "which", lambda _: None)
+    with pytest.raises(SystemExit, match="Node.js"):
+        run.build_solvers(None, ["ts"], True)
+    monkeypatch.setattr(run.shutil, "which", lambda _: "node")
+    monkeypatch.setattr(Path, "is_file", lambda path: path.name == "main.js")
+    (solver,), missing = run.build_solvers(None, ["ts"], True)
+    assert not missing and solver.name == "ts" and solver.kind == "external"
+    assert "--warmup 1" in solver.cmd and "--engine wasm" not in solver.cmd
+    r = page.Run(_report({"ts": {"a": 0.9}, "rust": {"a": 0.9}, "d3fc": {"a": 0.8}}))
+    assert r.methods == ["rust", "ts", "d3fc"] and r.others == ["d3fc"]
+    assert "TypeScript" in page.summary_html(r) and "1 other tool" in page.run_html(r)
 
 
 def test_summary_says_where_another_tool_is_ahead():
@@ -248,8 +321,8 @@ def test_colours_are_min_max_normalized_per_column():
     # fewer is better
     assert [k(x) for x in page.scale([0.0, 0.25, 1.0], "in_conflict")] == [("cb", 100), ("cb", 50), ("cw", 100)]
     # one unit for every time
-    assert [page.millis(v) for v in (0.42, 5.04, 343.2, 1812.0, 24500.0)] == [
-        "0.42 ms", "5.0 ms", "343 ms", "1,800 ms", "24,000 ms"]
+    assert [page.millis(v) for v in (0.42, 5.04, 343.2, 1812.0, 5432.5)] == [
+        "<1 ms", "5 ms", "343 ms", "1,812 ms", "5,433 ms"]
     # the time on a log scale: 10 ms is halfway between 1 ms and 100 ms
     assert [k(x) for x in page.scale([1.0, 10.0, 100.0], "time_ms")] == [("cb", 100), ("cb", 0), ("cw", 100)]
     # nothing to tell apart: no colour

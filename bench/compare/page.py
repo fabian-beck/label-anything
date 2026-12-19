@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import math
 import re
-import statistics
 from pathlib import Path
 
 from ..common.jsonio import read_json, write_json
@@ -33,12 +32,12 @@ from ..report import esc, fmt
 
 SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser")
 
-NAMES = {"rust": "Label Anything", "ggrepel": "ggrepel", "adjusttext": "adjustText", "textalloc": "textalloc",
+NAMES = {"rust": "Label Anything (Rust)", "ts": "Label Anything (TypeScript)", "ggrepel": "ggrepel", "adjusttext": "adjustText", "textalloc": "textalloc",
          "vega-label": "vega-label", "echarts": "ECharts", "d3fc": "d3fc", "greedy": "greedy"}
 VARIANT = {"greedy": "simplified Label Anything"}
 """What a method is a variant of, said under its name."""
 ABOUT = {  # method: (platform, what it does, how it ran)
-    "rust": ("Rust (also TypeScript, WebAssembly)",
+    "rust": ("Rust",
              "candidate positions with costs; greedy placement in priority order, then local search; labels it "
              "cannot place without a conflict are omitted",
              "the engine's defaults; the problems only fix the label box (no wrapping, no label inside its mark)"),
@@ -67,7 +66,9 @@ ABOUT = {  # method: (platform, what it does, how it ran)
                "a reference row, not a tool: what Label Anything's rules achieve without its search. Written for "
                "this benchmark in Python, so its time is not that of a simplified engine"),
 }
-FIRST = ("rust", "greedy")
+ABOUT["ts"] = ("TypeScript (Node.js)", *ABOUT["rust"][1:])
+ENGINES = ("rust", "ts")
+FIRST = (*ENGINES, "greedy")
 LABEL_ONLY = ("echarts", "d3fc")
 """Tools that compare labels only with each other: marks and obstacles are not part of their model."""
 
@@ -106,7 +107,7 @@ MEASURES = (
      "not: the unlabeled points and the edges of the graph."),
     ("time_ms", "Time", None, -1, True,
      "Median time of the method's own solve call after a warm-up solve, on one thread; without process start, "
-     "input and output."),
+     "input and output. The summary averages these medians across problems."),
 )
 META = {k: (label, f, d, lg, text) for k, label, f, d, lg, text in MEASURES}
 
@@ -127,15 +128,10 @@ def value(r: dict | None, key: str):
 
 
 def millis(v: float | None) -> str:
-    """A time in milliseconds, the one unit of the page, so that the methods' times compare at a glance: 0.42 ms,
-    8.5 ms, 85 ms, 1,800 ms (two significant digits from a second on)."""
+    """Display whole milliseconds, keeping sub-millisecond solves distinct from zero."""
     if v is None:
         return "–"
-    if v < 1:
-        return f"{v:.2f} ms"
-    if v < 10:
-        return f"{v:.1f} ms"
-    return f"{v:.0f} ms" if v < 1000 else f"{float(f'{v:.2g}'):,.0f} ms"
+    return "<1 ms" if 0 < v < 1 else f"{math.floor(v + 0.5):,} ms"
 
 
 def show(v, key: str) -> str:
@@ -232,7 +228,7 @@ def measures_table(rows: list[tuple], summary: bool = False) -> str:
 
     head = ("<tr><th class='l' rowspan='3'>method</th><th class='grp' colspan='5'>Labels to be placed = 100%</th>"
             + th("covered", " rowspan='3'", "share of their area" if summary else "")
-            + th("time_ms", " rowspan='3'", "median" if summary else "") + "</tr>"
+            + th("time_ms", " rowspan='3'", "mean" if summary else "") + "</tr>"
             "<tr>" + th("readable_rate", " rowspan='2'") + "<th class='l' rowspan='2'>all labels</th>"
             "<th class='grp' colspan='3'>not readable, because</th></tr>"
             "<tr>" + "".join(th(k) for k in REASONS) + "</tr>")
@@ -261,17 +257,18 @@ class Run:
         # the problems every method solved: only over these are the methods' aggregates comparable
         self.common = [p["name"] for p in self.problems
                        if all("measures" in self.by.get((m, p["name"]), {}) for m in self.methods)]
-        self.others = [m for m in self.methods if m not in ("rust", "greedy")]
+        self.engines = [m for m in self.methods if m in ENGINES]
+        self.others = [m for m in self.methods if m not in FIRST]
 
     def values(self, method: str, key: str) -> list:
         return [v for v in (value(self.by.get((method, p)), key) for p in self.common) if v is not None]
 
     def aggregate(self, method: str) -> dict:
-        """One method over the common problems: the mean of each share, the median time."""
+        """One method over the common problems: the mean of each share and of the per-problem median times."""
         row = {}
         for key, _l, _f, _d, _lg, _t in MEASURES:
             v = self.values(method, key)
-            row[key] = None if not v else statistics.median(v) if key == "time_ms" else sum(v) / len(v)
+            row[key] = sum(v) / len(v) if v else None
         return row
 
 
@@ -282,7 +279,7 @@ def run_html(run: Run) -> str:
     rep = run.report
     m = rep.get("machine") or {}
     machine = ", ".join(x for x in (m.get("cpu"), f"{m['cores']} cores" if m.get("cores") else "") if x)
-    tools = len([x for x in run.methods if x not in ("rust", "greedy")])
+    tools = len(run.others)
     return (f"<p class='run'>The results below are those of one run: {count(len(run.problems), 'problem')}, solved "
             f"by Label Anything and {count(tools, 'other tool')} on {esc(str(rep['generated_at'])[:10])}"
             + (f" at commit <code>{esc(rep['commit'])}</code>" if rep.get("commit") else "")
@@ -297,10 +294,11 @@ def _range(vals: list, key: str) -> str:
 def findings(run: Run) -> list[str]:
     """What the run shows about Label Anything against the tools, measure by measure: each sentence is computed,
     and says so when a tool does better."""
-    if "rust" not in run.methods or not run.others or not run.common:
+    if not run.engines or not run.others or not run.common:
         return []
     agg = {m: run.aggregate(m) for m in run.methods}
-    me, n = agg["rust"], len(run.common)
+    engine = run.engines[0]
+    me, n = agg[engine], len(run.common)
     out = []
 
     def best(key: str, d: int) -> tuple[str, float]:
@@ -308,7 +306,7 @@ def findings(run: Run) -> list[str]:
         return m, agg[m][key]
 
     who, v = best("readable_rate", +1)
-    lost = [p for p in run.common if value(run.by[("rust", p)], "readable_rate") < max(
+    lost = [p for p in run.common if value(run.by[(engine, p)], "readable_rate") < max(
         value(run.by[(m, p)], "readable_rate") for m in run.others) - 1e-9]
     s = (f"<b>Readable labels.</b> Of the labels to be placed, a reader can read and assign "
          f"{show(me['readable_rate'], 'readable_rate')} of Label Anything's, on average over the problems, and "
@@ -339,7 +337,8 @@ def findings(run: Run) -> list[str]:
                f"area of the obstacles (the unlabeled points and the edges); those of the other tools "
                f"{others('covered')} (least: {esc(name(who))}).")
     who, v = best("time_ms", -1)
-    out.append(f"<b>Time.</b> Label Anything solves a problem in {millis(me['time_ms'])} (median); the other tools take "
+    times = ", ".join(f"{millis(agg[m]['time_ms'])} ({ABOUT[m][0]})" for m in run.engines)
+    out.append(f"<b>Time.</b> Label Anything took {times} per problem on average. The other tools take "
                f"{_range([agg[m]['time_ms'] for m in run.others], 'time_ms')} (fastest: {esc(name(who))}).")
     return out
 
@@ -348,14 +347,14 @@ def summary_html(run: Run) -> str:
     if not run.common:
         return "<p>No problem was solved by every method.</p>"
     agg = {m: run.aggregate(m) for m in run.methods}
-    rows = [(f"<td class='l solver'>{named(m)}</td>", "la" if m == "rust" else "", agg[m], "")
+    rows = [(f"<td class='l solver'>{named(m)}</td>", "la" if m in ENGINES else "", agg[m], "")
             for m in run.methods]
     n, total = len(run.common), len(run.problems)
     over = (f"over the {n} problems" if n == total
             else f"over the {n} of {total} problems that every method solved")
     fd = findings(run)
     return (("<ul class='findings'>" + "".join(f"<li>{s}</li>" for s in fd) + "</ul>" if fd else "")
-            + f"<p class='cap'>Every method {over}: the mean of each share, the median of the time. <b>Readable</b> is "
+            + f"<p class='cap'>Every method {over}: mean shares and the arithmetic mean of per-problem median times. <b>Readable</b> is "
               "the share of the labels to be placed that a reader can read and assign to its point; the three columns after "
               "the bar say why the rest is not readable, and the four add up to 100% (but for rounding). "
               "<b>Obstacles covered</b> and <b>Time</b> are measured beside that. Hover over a heading for its definition.</p>"
@@ -373,7 +372,7 @@ def _soft_note(r: dict) -> str:
 
 def card(run: Run, p: dict, m: str, crop, canvas) -> str:
     r = run.by.get((m, p["name"]))
-    la = " la" if m == "rust" else ""
+    la = " la" if m in ENGINES else ""
     head = f"<figcaption class='ch'><span>{named(m, ' ')}</span>{_soft_note(r or {})}</figcaption>"
     if not r or "measures" not in r:
         why = (r or {}).get("skipped") or (r or {}).get("error") or "no result"
@@ -398,7 +397,7 @@ def problem_table(run: Run, p: dict) -> str:
         vals = {k: value(r, k) for k, *_ in MEASURES} if ok else None
         why = "" if ok else (r or {}).get("skipped") or (r or {}).get("error") or ""
         rows.append((f"<td class='l solver'>{named(m)}{_soft_note(r or {})}</td>",
-                     " ".join(c for c in ("la" if m == "rust" else "", "" if ok else "na") if c), vals, why))
+                     " ".join(c for c in ("la" if m in ENGINES else "", "" if ok else "na") if c), vals, why))
     return measures_table(rows)
 
 
@@ -457,7 +456,7 @@ def measures_html(run: Run) -> str:
     of the obstacles the labels cover, and the time."""
     def matrix(cell) -> str:
         head = ("<tr><th class='l'>problem</th>"
-                + "".join(f"<th{' class=la' if m == 'rust' else ''}>{named(m)}</th>" for m in run.methods)
+                + "".join(f"<th{' class=la' if m in ENGINES else ''}>{named(m)}</th>" for m in run.methods)
                 + "</tr>")
         rows, group = [], None
         for p in run.problems:
@@ -509,8 +508,8 @@ def methods_html(run: Run) -> str:
     rows = []
     for m in run.methods:
         plat, what, how = ABOUT.get(m, ("", "", ""))
-        ver = f"commit {run.report['commit']}" if m == "rust" and run.report.get("commit") else vers.get(m) or "–"
-        rows.append(f"<tr{' class=la' if m == 'rust' else ''}><td class='l solver'>{named(m)}</td>"
+        ver = f"commit {run.report['commit']}" if m in ENGINES and run.report.get("commit") else vers.get(m) or "–"
+        rows.append(f"<tr{' class=la' if m in ENGINES else ''}><td class='l solver'>{named(m)}</td>"
                     f"<td class='l'>{esc(plat)}</td><td class='l wrap'>{esc(what)}</td>"
                     f"<td class='l wrap'>{how}</td><td class='l'>{esc(ver)}</td></tr>")
     return ("<div class='scroll'><table class='metrics'><tr><th class='l'>method</th><th class='l'>platform</th>"
@@ -544,11 +543,6 @@ def limits_html(run: Run) -> str:
                 emul.setdefault(r["method"], set()).add(e.split(": ", 1)[-1])
     for m, es in emul.items():
         o.append(f"<li>{esc(name(m))}: " + "; ".join(esc(e) for e in sorted(es)) + ".</li>")
-    slow = sorted({r["method"] for r in run.report["results"]
-                   if "time_ms" in r and not r["time_ms"].get("warmup", True)})
-    if slow:
-        o.append("<li>Timed by a single solve without warm-up on the problems where a solve takes longer than "
-                 f"{millis(run.report['slow_ms'])}: " + ", ".join(esc(name(m)) for m in slow) + ".</li>")
     na = [r for r in run.report["results"] if "measures" not in r]
     for r in na:
         o.append(f"<li>{esc(name(r['method']))} has no result for {esc(r['problem'])}: "
@@ -565,7 +559,7 @@ def teaser_html(run: Run) -> str:
     """Label Anything's result of the first problem of each kind of data, as links to the problems on the page."""
     items, seen = [], set()
     for p in run.problems:
-        img = (run.by.get(("rust", p["name"])) or {}).get("image")
+        img = next((r["image"] for m in run.engines if "image" in (r := run.by.get((m, p["name"]), {}))), None)
         if p["group"] in seen or not img:
             continue
         seen.add(p["group"])
