@@ -317,6 +317,9 @@ test("the photograph's names go to the chosen margins, on the chosen leaders", a
   let s = await state(page, "retina");
   expect(s.placed.length).toBe(s.total);
   for (const p of s.placed) expect(p.box.x + p.box.w, p.id).toBeLessThan(480);
+  await fig.getByRole("button", { name: "straight", exact: true }).click();
+  await rest(page, "retina");
+  s = await state(page, "retina");
   expect(s.placed.every((p) => p.leader.length === 2)).toBe(true);
   await fig.getByRole("button", { name: "right angles" }).click();
   await rest(page, "retina");

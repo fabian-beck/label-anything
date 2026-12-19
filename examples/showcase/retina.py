@@ -2,8 +2,8 @@
 
 A fundus photograph (M. Häggström, CC0; the playground's ``pictures/retina.jpg``) with its
 parts outlined (``pictures.json``, CC0), as an anatomy atlas would label it: the names
-stacked in columns in the margins (the ``boundary`` model), a leader from each name to a
-dot inside its part. The photograph is the problem's raster background (``saliency``): the
+stacked in columns in the margins (the ``boundary`` model), an elbow leader from each name
+to a dot inside its part (a first segment at 45° or vertical, then horizontal into the name). The photograph is the problem's raster background (``saliency``): the
 leaders keep off its detail where they can.
 """
 
@@ -98,7 +98,7 @@ def problem(parts: list[dict]) -> dict:
         } for p in parts],
         "placement": {"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack",
                                                            "margin": 16, "gap": 10}},
-        "leaders": {"style": "straight"},
+        "leaders": {"style": "elbow"},
         "solver": {"seed": 1},
     }
 

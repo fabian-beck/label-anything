@@ -3,8 +3,8 @@
  * (examples/showcase/retina.py, live).
  *
  * It starts from the problem of the static figure (examples/showcase/retina.json): the
- * names stacked in the margins (the `boundary` model), a leader from each to a dot inside
- * its part, the photograph the problem's raster background (`saliency`). The margins the
+ * names stacked in the margins (the `boundary` model), an elbow leader from each to a dot
+ * inside its part, the photograph the problem's raster background (`saliency`). The margins the
  * names go to and the style of the leaders can be chosen; hovering a name or a part shows
  * the part's outline.
  */
@@ -69,7 +69,7 @@ export class Retina implements Example {
   readonly motion = { duration: 350, appearDelay: 0, holdTime: 0, moveDelay: 0, jump: Infinity };
 
   sides: Sides = "sides";
-  style: Style = "straight";
+  style: Style = "elbow";
   #base: LabelProblem;
   #parts: Part[];
   #pixels: RgbaPixels;
