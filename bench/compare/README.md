@@ -33,10 +33,10 @@ Every problem is the one task all compared tools support
 * points with a round mark and one line of text in one type size; the text box is measured
   once and handed to every tool;
 * labels keep off each other and off the marks of the labeled points, and stay inside the
-  plot or map (`canvas.region`);
+  plot or map (`canvas.region`; the line chart's has a strip right of the plot for them);
 * every point has an explicit priority, which is also the order the tools get them in;
-* unlabeled data points (class `points`) and the edges of the graphs (class `lines`) are
-  what labels should rather not cover.
+* unlabeled data points (class `points`), and the edges of the graphs and the lines of the
+  line chart (class `lines`) are what labels should rather not cover.
 
 A problem carries two settings that keep the task the same for everyone:
 `placement.internal: "never"` (no label inside its own mark) and a degradation ladder
@@ -54,6 +54,7 @@ sizes and animations. The regression suite covers all of these for Label Anythin
 | charts | `volcano-20`, `volcano-50` | the 20, 50 most significant genes | 16,406 genes | Galaxy training data |
 | charts | `gapminder-2005` | the 20 most populous countries | the other 42 bubbles | vega-datasets |
 | charts | `income-beeswarm` | the 40 most populous countries | the other 147 countries | vega-datasets |
+| charts | `life-expectancy-62` | 62 countries at the ends of their lines | the 62 lines | vega-datasets |
 | maps | `airports-world-100` | the 100 busiest airports, IATA codes | all other airports | OpenFlights, Natural Earth |
 | maps | `airports-europe-100` | Europe's 100 busiest, city names | all other airports | OpenFlights, Natural Earth |
 | graphs | `lesmis` | 77 characters | 254 edges | vega-datasets |

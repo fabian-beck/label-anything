@@ -56,7 +56,7 @@ outlier-labeling method reimplemented from its paper).
   on which another tool keeps more labels.
 
 ## Consequences
-The comparison is ten problems instead of sixty and says nothing about the features only
+The comparison is eleven problems instead of sixty and says nothing about the features only
 Label Anything has; the Test suite page shows those without a comparison. At its defaults
 and without wrapping or internal labels, Label Anything keeps fewer labels than with a
 preset, and on crowded scatterplots a tool that accepts longer distances or overlaps can

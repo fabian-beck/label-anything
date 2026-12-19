@@ -3,11 +3,12 @@
 Every problem is the one task all compared tools support: **points with a round mark, one fixed text box per
 point, labels that keep off each other and off the marks**. A problem holds nothing but data:
 
-* the canvas and, on a chart, the plot area the labels stay in (``canvas.region``),
+* the canvas and, on a chart, the area the labels stay in (``canvas.region``: the plot; on the line chart also a
+  strip to its right),
 * the labeled points in one type size, each with its mark radius and an explicit importance
   (``item.priority``; every tool gets the points in that order),
-* the unlabeled data points (class ``points``) and, in the graphs, the edges (class ``lines``): what labels
-  should rather not cover,
+* the unlabeled data points (class ``points``) and the edges of the graphs and the lines of the line chart (class
+  ``lines``): what labels should rather not cover,
 * two settings that keep the task the same for every tool: ``placement.internal: "never"`` (no label inside
   its own mark) and a ladder without ``alternatives`` and ``wrap`` (the label box is fixed).
 
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import math
 
 from ..common import fetch, paths
@@ -213,6 +215,39 @@ def beeswarm(wr: Writer) -> None:
                           f"by region; the {BEESWARM_N} most populous countries are named.")
 
 
+def life_lines(wr: Writer) -> None:
+    """A line chart named at the ends of its lines (the data and chart of scenario 09's ``life-62-boundary``): life
+    expectancy of 62 countries, 1955–2005. The ends crowd at the right edge of the plot, where a strip is left for
+    the labels; the lines are what labels should rather not cover."""
+    B = load_module("09", "build")
+    G03 = load_module("03", "build")
+    rows = json.loads(B.member("gapminder.json"))
+    series: dict[str, list] = {}
+    cluster, pop = {}, {}
+    for q in sorted(rows, key=lambda q: (q["country"], q["year"])):
+        series.setdefault(q["country"], []).append((float(q["year"]), float(q["life_expect"])))
+        cluster[q["country"]], pop[q["country"]] = q["cluster"], q["pop"]  # the last year's population
+    colors = {name: G03.COLORS[cluster[name]] for name in series}
+    first, last = min(q["year"] for q in rows), max(q["year"] for q in rows)
+    W, H = 900.0, 1040.0
+    plot = (60.0, 40.0, 640.0, 980.0)
+    ax, sc = B.chart(series, W, H, plot, (20.0, 85.0), "Year", "Life expectancy (years)", colors, xstep=10)
+    x = plot[0]
+    for c in sorted(G03.REGIONS):  # the legend, above the plot
+        sc.circle(x + 4.5, 18, 4.5, "swatch", "legend", fill=G03.COLORS[c])
+        sc.text(x + 14, 21.5, G03.REGIONS[c], "legendtext", "text", size=10.0, fill="#333333")
+        x += 14 + font(400).width(G03.REGIONS[c], 10.0) + 18
+    items = [point_item(name, *ax.px(*pts[-1]), 2.5, name, math.log1p(pop[name]), colors[name])
+             for name, pts in sorted(series.items())]
+    lines = {"class": "lines", "width": 1.5,
+             "polylines": [[[round(v, 3) for v in ax.px(*q)] for q in pts] for _, pts in sorted(series.items())]}
+    region = (plot[0], plot[1], W - 10.0, plot[3])  # the plot and a strip to its right for the labels
+    wr.config(f"life-expectancy-{len(items)}", problem(W, H, 10.0, items, [lines], region), **backdrop(sc),
+              kind="line chart", title=f"Life expectancy: {len(items)} countries, {first}–{last}",
+              description=f"One line per country from {first} to {last}, colored by region, each named at its end in "
+                          "a strip to the right of the plot; the lines are obstacles.")
+
+
 # ---------------------------------------------------------------------------
 # maps
 # ---------------------------------------------------------------------------
@@ -307,7 +342,7 @@ def flare(wr: Writer) -> None:
 
 
 GROUPS = (
-    ("charts", "Charts", (metrics, volcano, gapminder, beeswarm),
+    ("charts", "Charts", (metrics, volcano, gapminder, beeswarm, life_lines),
      ["react-native-0.63.5", "galaxy-volcano-input", "vega-datasets-3.2.1"]),
     ("maps", "Maps", (airports,),
      ["openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed"]),
