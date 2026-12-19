@@ -1,12 +1,13 @@
 //! Label measurement and label variants (spec §5.1–5.4).
 
 use crate::env::{Env, FontSpec};
-use crate::geom::Rect;
+use crate::geom::{polygon::convex_hull, Rect, P};
 use crate::math::maxf;
 use crate::model::{
     FixedKind, FontSel, Item, LabelShape, LabelSpec, PartSpec, TextAlign, TextSpec, Truncate,
 };
 use la_text::{FontBook, WrapOptions};
+use std::sync::Arc;
 
 /// Load the font files referenced by the items into a font book (bundled fonts first).
 /// Returns `None` when no item references a font file. Font families named `default` that
@@ -154,6 +155,39 @@ impl<'a> Measurer<'a> {
         Some((y1 as f64 * spec.size / upm, -(y0 as f64) * spec.size / upm))
     }
 
+    /// The outline of a text for leaders (spec §7), relative to its box's top left: the
+    /// convex hull of the cells of the glyphs of its `lines` ([`la_text::Font::ink_cells`]),
+    /// each line from its start (`x_offsets`) on its baseline (`baselines`). `None` when a
+    /// line is measured with full shaping, the font has no glyph bounds, or no glyph has an
+    /// outline. For text the fonts measure, not the host.
+    pub fn text_outline(
+        &self,
+        font: &FontSel,
+        scale: f64,
+        lines: &[String],
+        baselines: &[f64],
+        x_offsets: &[f64],
+    ) -> Option<Arc<[P]>> {
+        let size = font.spec(scale).size;
+        let f = self
+            .fonts
+            .font(self.fonts.resolve(&font.family, font.weight, font.italic));
+        let mut corners = Vec::new();
+        for ((line, &base), &x) in lines.iter().zip(baselines).zip(x_offsets) {
+            if self.full_shaping(line) {
+                return None;
+            }
+            for (x0, x1, up, down) in f.ink_cells(line, size)? {
+                corners.push(P::new(x + x0, base - up));
+                corners.push(P::new(x + x1, base - up));
+                corners.push(P::new(x + x1, base + down));
+                corners.push(P::new(x + x0, base + down));
+            }
+        }
+        let hull = convex_hull(&corners);
+        (hull.len() >= 3).then(|| hull.into())
+    }
+
     /// (ascent, descent) in px, both positive, and whether the host measured them.
     pub fn vmetrics(&self, font: &FontSel, scale: f64) -> (f64, f64, bool) {
         let spec: FontSpec = font.spec(scale);
@@ -230,6 +264,9 @@ pub struct Variant {
     pub text: Option<TextLayout>,
     pub parts: Vec<PartLayout>,
     pub shape: LabelShape,
+    /// The outline of its text that leaders keep out of (spec §7), relative to the box's
+    /// top left ([`Measurer::text_outline`]); `None`: they keep out of the whole box.
+    pub ink: Option<Arc<[P]>>,
     /// Degradation steps this variant embodies (for `degrade_steps`).
     pub steps: Vec<String>,
     pub scale: f64,
@@ -302,8 +339,13 @@ fn text_variant(
     let n = lines.len().max(1);
     let content_h = top + bottom + (n as f64 - 1.0) * pitch;
     let p = pad * scale;
-    let baselines = (0..n).map(|i| p + top + i as f64 * pitch).collect();
+    let baselines: Vec<f64> = (0..n).map(|i| p + top + i as f64 * pitch).collect();
     let x_offsets = line_offsets(&widths, wmax, p, spec.align);
+    let outline = if host {
+        None
+    } else {
+        m.text_outline(&spec.font, scale, &lines, &baselines, &x_offsets)
+    };
     Variant {
         w: wmax + 2.0 * p,
         h: content_h + 2.0 * p,
@@ -323,6 +365,7 @@ fn text_variant(
         }),
         parts: vec![],
         shape: LabelShape::Rect,
+        ink: outline,
         steps: vec![],
         scale,
     }
@@ -397,6 +440,7 @@ fn text_variants(
             }),
             parts: vec![],
             shape: LabelShape::Rect,
+            ink: None,
             steps: vec![],
             scale,
         }];
@@ -568,6 +612,7 @@ fn fixed_variant(
             LabelShape::Rounded(r) => LabelShape::Rounded(r + p),
             s => s,
         },
+        ink: None,
         steps: vec![],
         scale,
     }
@@ -652,6 +697,7 @@ fn composite_variant(
         text: None,
         parts: out_parts,
         shape: LabelShape::Rect,
+        ink: None,
         steps: vec![],
         scale,
     }

@@ -9,9 +9,11 @@ import {
   distSegRect,
   segCrossProper,
   segLenInRect,
+  segOverlapsConvex,
   segOverlapsRect,
   segSegDist,
 } from "../../src/geom/index.js";
+import { convexHull } from "../../src/geom/polygon.js";
 
 describe("geom", () => {
   it("rect_overlap_touching_is_not_overlap", () => {
@@ -40,6 +42,24 @@ describe("geom", () => {
     expect(distSegRect(new P(12, -5), new P(12, 15), r)).toBe(2);
     expect(clipSegRect(new P(-5, 5), new P(15, 5), r)).toEqual([0.25, 0.75]);
     expect(clipSegRect(new P(-5, -5), new P(-1, 15), r)).toBeNull();
+  });
+
+  it("segment_through_a_convex_polygon", () => {
+    // a box with its top right corner cut off: the corner's triangle is outside
+    const hull = convexHull([new P(0, 0), new P(6, 0), new P(10, 4), new P(10, 10), new P(0, 10), new P(3, 3)]);
+    expect(hull.length).toBe(5);
+    const through = (a: [number, number], b: [number, number]): boolean =>
+      segOverlapsConvex(new P(a[0], a[1]), new P(b[0], b[1]), hull);
+    expect(through([-5, 5], [15, 5])).toBe(true);
+    expect(through([2, 2], [3, 3])).toBe(true);
+    // across the cut corner, inside the box but not the polygon
+    expect(through([7, -1], [11, 3])).toBe(false);
+    expect(segOverlapsRect(new P(7, -1), new P(11, 3), new Rect(0, 0, 10, 10))).toBe(true);
+    // along an edge, through a vertex, or a point only: no interior
+    expect(through([-5, 10], [15, 10])).toBe(false);
+    expect(through([-1, 1], [1, -1])).toBe(false);
+    expect(through([5, 5], [5, 5])).toBe(false);
+    expect(segOverlapsConvex(new P(0, 0), new P(9, 9), hull.slice(0, 2))).toBe(false);
   });
 
   it("affine_compose", () => {

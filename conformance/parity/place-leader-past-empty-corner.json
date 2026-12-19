@@ -1,0 +1,195 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 260,
+      "height": 160
+    },
+    "placement": {
+      "position_order": [
+        "right"
+      ],
+      "aggressiveness": "high"
+    },
+    "items": [
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "Alexandria\nEg"
+        },
+        "priority": 2
+      },
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 75,
+          "y": 86
+        },
+        "label": {
+          "type": "text",
+          "text": "Zed"
+        },
+        "priority": 1,
+        "placement": {
+          "models": [
+            "distant"
+          ],
+          "position_order": [
+            "top-right"
+          ]
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "b",
+        "placed": true,
+        "box": {
+          "x": 63.0,
+          "y": 45.0,
+          "w": 63.55199999999999,
+          "h": 30.0
+        },
+        "anchor": [
+          60.0,
+          60.0
+        ],
+        "anchor_side": "right",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Alexandria",
+            "Eg"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998,
+            25.319999999999997
+          ],
+          "line_widths": [
+            59.952,
+            14.052
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998,
+            24.75
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 2.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "a",
+        "placed": true,
+        "box": {
+          "x": 142.9051456395796,
+          "y": 45.032767721165925,
+          "w": 24.612000000000023,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          75.0,
+          86.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Zed"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            21.012
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              78.2335783637895,
+              84.66060798672218
+            ],
+            [
+              142.9051456395796,
+              57.87276772116593
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            142.9051456395796,
+            57.87276772116593
+          ]
+        },
+        "cost": 3.133333333333333,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 1.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 2,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "seed": 0,
+      "iterations": 800,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 4,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 3.1583333333333328,
+      "degraded": {
+        "wrapped": 1
+      },
+      "grid": {
+        "cell": 3.0,
+        "cols": 87,
+        "rows": 54,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

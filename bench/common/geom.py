@@ -261,6 +261,35 @@ def convex_hull(points: Iterable[Point]) -> list[Point]:
     return lower[:-1] + upper[:-1]
 
 
+def seg_hull_intersects(a: Point, b: Point, hull: Sequence[Point], shrink: float = 0.0) -> bool:
+    """Cyrus–Beck: does the closed segment meet the interior of the convex ``hull`` (``convex_hull``'s
+    order) shrunk by ``shrink``, over a positive length? False for a hull without area."""
+    n = len(hull)
+    if n < 3:
+        return False
+    t0, t1 = 0.0, 1.0
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    for i in range(n):
+        p, q = hull[i], hull[(i + 1) % n]
+        ex, ey = q[0] - p[0], q[1] - p[1]
+        ln = math.hypot(ex, ey)
+        if ln == 0.0:
+            continue
+        nx, ny = -ey / ln, ex / ln  # the inner normal (the hull turns left)
+        f = nx * (a[0] - p[0]) + ny * (a[1] - p[1]) - shrink  # inside where f + t·g > 0
+        g = nx * dx + ny * dy
+        if abs(g) < 1e-15:
+            if f <= 0:
+                return False
+        elif g > 0:
+            t0 = max(t0, -f / g)
+        else:
+            t1 = min(t1, -f / g)
+        if t0 >= t1:
+            return False
+    return (t1 - t0) * math.hypot(dx, dy) > 1e-9
+
+
 def clip_ring_to_box(ring: Sequence[Point], b: Box) -> list[Point]:
     """Sutherland–Hodgman clip of a ring against an axis-aligned box."""
     out = list(ring)

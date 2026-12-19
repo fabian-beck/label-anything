@@ -3278,8 +3278,7 @@
         "blocked_by": [
           "p47",
           "p37",
-          "p5",
-          "p45"
+          "p5"
         ],
         "priority": {
           "tier": 0,
@@ -3445,7 +3444,7 @@
       "iterations": 10000,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 2006,
+      "candidates": 2021,
       "omission_order": [
         "p63",
         "p57",

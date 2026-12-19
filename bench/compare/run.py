@@ -99,7 +99,8 @@ def measures(m: dict) -> dict:
     * ``ambiguous``: a label that stands nearer to another data point, labeled or not, than to its own (a
       leader attributes its label),
     * ``in_conflict``: a label lost to a conflict: over a labeled point's mark or off the label area, or the less
-      important of two labels that overlap or whose leaders cross,
+      important of two labels that overlap, whose leaders cross or one of which has a leader through the other's
+      text (a leader through a point or across the empty corner of a label's box is none),
     * ``unlabeled``: no label.
 
     One says what the labels cost the rest of the picture:

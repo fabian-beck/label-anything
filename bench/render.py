@@ -15,12 +15,12 @@ The same renderer is used for every implementation and baseline of a run:
 * leaders (polylines, underlines) and unplaced items as red ×,
 * with ``marks`` (``evaluate(..., marks=True)["marks"]``), the violations the evaluator counts,
   drawn over the result (``VIOLATIONS``): conflicts in red (the area two labels share, the
-  outline of a label over a mark, an obstacle or the canvas edge, a leader through a label or a
-  mark, a ring where leaders cross), ambiguous labels in orange (outlined, with a line to the
+  outline of a label over a mark, an obstacle or the canvas edge, a leader through the text of a
+  label, a ring where leaders cross), ambiguous labels in orange (outlined, with a line to the
   point a label may be taken for: solid where that point is nearer than its own, dashed where it
   is about as near), covered data points with a magenta ring, and labels too close to each
-  other in purple (a line across the gap; leaders too close to another leader or a mark
-  dashed).
+  other in purple (a line across the gap; leaders too close to another leader or a mark, through
+  a mark or into their own label's box beside its text dashed).
 
 ``standalone_svg`` draws the same picture as one self-contained vector image (the gallery's
 images): SVG backgrounds inlined, raster backgrounds embedded, the label text set in a subset
@@ -68,13 +68,13 @@ RING_W = 1.0
 """Stroke width of the rings around covered points (often many: thinner)."""
 VIOLATIONS = [
     ("conflict", CONFLICT, "conflict: overlapping labels (filled); label over a mark, an obstacle or the canvas "
-                           "edge (outlined); leader through a label or a mark; crossing leaders (ring)"),
+                           "edge (outlined); leader through the text of a label; crossing leaders (ring)"),
     ("ambiguous", AMBIGUOUS, "ambiguous label (outlined), with a line to the competing data point: solid if that "
                              "point is nearer than the label's own (misattributed); dashed if it is less than 0.2 em "
                              "farther (unclear), also for labels with leaders"),
     ("covered", COVERED, "data point covered by the label of another item"),
     ("close", CLOSE, "labels less than 0.4 em apart (line across the gap; dot where they touch); leader within the "
-                     "clearance of another leader or a mark (dashed)"),
+                     "clearance of another leader or a mark, or through a mark (dashed)"),
 ]
 """The violation marks: key, color and meaning (for the legend of the Test suite page)."""
 
@@ -123,6 +123,22 @@ def _fmt(v: float) -> str:
 
 def _pts(pts) -> str:
     return " ".join(f"{_fmt(x)},{_fmt(y)}" for x, y in pts)
+
+
+def _label_boxes_svg(prob, by_id: dict) -> list[str]:
+    """The white boxes of the placed labels, drawn under the leaders: a leader may cross a corner of
+    another label's box that its text leaves empty (spec §7), and shows there."""
+    o = ['<g class="label-boxes">']
+    for it in prob.items:
+        p = by_id.get(it.id)
+        if not p or not p.get("placed") or "box" not in p:
+            continue
+        b = p["box"]
+        turn = _turn(p)
+        o.append(f'<rect x="{_fmt(b["x"])}" y="{_fmt(b["y"])}" width="{_fmt(b["w"])}" height="{_fmt(b["h"])}" '
+                 f'fill="#ffffff" fill-opacity="{LABEL_FILL_OPACITY}"{turn}/>')
+    o.append("</g>")
+    return o
 
 
 def _shape_svg(shp, fill: str, stroke: str, opacity: float = 0.55, dash: str | None = None) -> str:
@@ -293,6 +309,7 @@ def render_svg(problem: dict, result: dict, font_href: str | None = None, show_o
             c = mark_color(it)
             o.append(_shape_svg(it.shape, c, _darker(c), 0.75) if c else _shape_svg(it.shape, MARK_FILL, MARK_STROKE))
     o.append("</g>")
+    o += _label_boxes_svg(prob, by_id)
     o.append(f'<g class="leaders" fill="none" stroke="{LEADER}" stroke-width="1">')
     for it in prob.items:
         p = by_id.get(it.id)
@@ -312,8 +329,6 @@ def render_svg(problem: dict, result: dict, font_href: str | None = None, show_o
         turn = _turn(p)
         if turn:
             o.append(f"<g{turn}>")
-        o.append(f'<rect x="{_fmt(b["x"])}" y="{_fmt(b["y"])}" width="{_fmt(b["w"])}" height="{_fmt(b["h"])}" '
-                 f'fill="#ffffff" fill-opacity="{LABEL_FILL_OPACITY}"/>')
         if p.get("text"):
             o += _text_svg(b["x"], b["y"], p["text"])
         for part in p.get("parts") or []:
@@ -508,6 +523,14 @@ def render_png(problem: dict, result: dict, background_png: str | Path | None = 
     over = Image.new("RGBA", img.size, (0, 0, 0, 0))
     dr = ImageDraw.Draw(over)
     by_id = {p["id"]: p for p in result.get("placements", [])}
+    # the label boxes under the leaders (``_label_boxes_svg``)
+    for it in prob.items:
+        p = by_id.get(it.id)
+        if not p or not p.get("placed") or "box" not in p or p.get("rotation"):
+            continue
+        b = p["box"]
+        dr.rectangle([b["x"] * s, b["y"] * s, (b["x"] + b["w"]) * s, (b["y"] + b["h"]) * s],
+                     fill=(255, 255, 255, round(255 * LABEL_FILL_OPACITY)))
     for it in prob.items:
         p = by_id.get(it.id)
         if not p or not p.get("placed"):
@@ -520,9 +543,6 @@ def render_png(problem: dict, result: dict, background_png: str | Path | None = 
         p = by_id.get(it.id)
         if not p or not p.get("placed") or "box" not in p or p.get("rotation"):
             continue
-        b = p["box"]
-        dr.rectangle([b["x"] * s, b["y"] * s, (b["x"] + b["w"]) * s, (b["y"] + b["h"]) * s],
-                     fill=(255, 255, 255, round(255 * LABEL_FILL_OPACITY)))
         for part in p.get("parts") or []:
             pb = part["box"]
             if not part.get("text") and part.get("type") in ("icon", "box"):
@@ -725,6 +745,7 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
             c = mark_color(it)
             o.append(_shape_svg(it.shape, c, _darker(c), 0.75) if c else _shape_svg(it.shape, MARK_FILL, MARK_STROKE))
     o.append("</g>")
+    o += _label_boxes_svg(prob, by_id)
     o.append(f'<g class="leaders" fill="none" stroke="{LEADER}" stroke-width="1" stroke-linejoin="round">')
     for it in prob.items:
         p = by_id.get(it.id)
@@ -744,8 +765,6 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
         turn = _turn(p)
         if turn:
             o.append(f"<g{turn}>")
-        o.append(f'<rect x="{_fmt(b["x"])}" y="{_fmt(b["y"])}" width="{_fmt(b["w"])}" height="{_fmt(b["h"])}" '
-                 f'fill="#ffffff" fill-opacity="{LABEL_FILL_OPACITY}"/>')
         if p.get("text"):
             o += _glyph_text(b["x"], b["y"], p["text"])
         for part in p.get("parts") or []:

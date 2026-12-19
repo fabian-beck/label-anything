@@ -23,6 +23,7 @@ import {
 } from "@label-anything/text";
 import { type Env, envHasMeasureCallback, envReadFile } from "./env.js";
 import { P, Rect } from "./geom/index.js";
+import { convexHull } from "./geom/polygon.js";
 import { errorMessage, fmtFixed } from "./json.js";
 import { maxf, minf } from "./math.js";
 import {
@@ -185,6 +186,42 @@ export class Measurer {
     return [(ink[1] * size) / upm, (-ink[0] * size) / upm];
   }
 
+  /**
+   * The outline of a text for leaders (spec §7), relative to its box's top left: the convex
+   * hull of the cells of the glyphs of its `lines` (`Font.inkCells`), each line from its start
+   * (`xOffsets`) on its baseline (`baselines`). Null when a line is measured with full shaping,
+   * the font has no glyph bounds, or no glyph has an outline. For text the fonts measure, not
+   * the host.
+   */
+  textOutline(
+    font: FontSel,
+    scale: number,
+    lines: readonly string[],
+    baselines: readonly number[],
+    xOffsets: readonly number[],
+  ): P[] | null {
+    const size = font.size * scale;
+    const f = this.fontOf(font);
+    const corners: P[] = [];
+    const n = Math.min(lines.length, baselines.length, xOffsets.length);
+    for (let i = 0; i < n; i++) {
+      const line = lines[i]!;
+      if (this.shaping === "full" || (this.shaping === "auto" && needsComplexShaping(line))) return null;
+      const cells = f.inkCells(line, size);
+      if (cells === null) return null;
+      const base = baselines[i]!;
+      const x = xOffsets[i]!;
+      for (const [x0, x1, up, down] of cells) {
+        corners.push(new P(x + x0, base - up));
+        corners.push(new P(x + x1, base - up));
+        corners.push(new P(x + x1, base + down));
+        corners.push(new P(x + x0, base + down));
+      }
+    }
+    const hull = convexHull(corners);
+    return hull.length >= 3 ? hull : null;
+  }
+
   /** `[ascent, descent]` in px, both positive, and whether the host measured them. */
   vmetrics(font: FontSel, scale: number): [number, number, boolean] {
     const size = font.size * scale;
@@ -271,6 +308,11 @@ export class Variant {
     public text: TextLayout | null,
     public parts: PartLayout[],
     public shape: LabelShape,
+    /**
+     * The outline of its text that leaders keep out of (spec §7), relative to the box's top
+     * left ({@link Measurer.textOutline}); null: they keep out of the whole box.
+     */
+    public ink: readonly P[] | null,
     /** Degradation steps this variant embodies (for `degrade_steps`). */
     public steps: string[],
     public scale: number,
@@ -339,6 +381,7 @@ function textVariant(
   const baselines: number[] = [];
   for (let i = 0; i < n; i++) baselines.push(p + top + i * pitch);
   const xOffsets = lineOffsets(widths, wmax, p, spec.align);
+  const outline = host ? null : m.textOutline(spec.font, scale, lines, baselines, xOffsets);
   return new Variant(
     wmax + 2 * p,
     contentH + 2 * p,
@@ -347,6 +390,7 @@ function textVariant(
     { lines, widths, baselines, xOffset: p, xOffsets, align: spec.align, fontSize: size, scale, used, truncated },
     [],
     RECT_SHAPE,
+    outline,
     [],
     scale,
   );
@@ -411,6 +455,7 @@ function textVariants(m: Measurer, spec: TextSpec, text: string, pad: number, sc
         },
         [],
         RECT_SHAPE,
+        null,
         [],
         scale,
       ),
@@ -533,6 +578,7 @@ function fixedVariant(kind: FixedKind, w: number, h: number, shape: LabelShape, 
     null,
     [{ kind: kind === FixedKind.Icon ? PartKind.Icon : PartKind.Box, rect: new Rect(p, p, p + w * scale, p + h * scale), text: null }],
     s,
+    null,
     [],
     scale,
   );
@@ -601,7 +647,7 @@ function compositeVariant(
   }
   const w = row ? main : cross;
   const h = row ? cross : main;
-  return new Variant(w + 2 * p, h + 2 * p, 0, 0, null, outParts, RECT_SHAPE, [], scale);
+  return new Variant(w + 2 * p, h + 2 * p, 0, 0, null, outParts, RECT_SHAPE, null, [], scale);
 }
 
 /** Normal (level-0) variants of an item. */

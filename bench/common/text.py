@@ -230,6 +230,22 @@ class Font:
             return None
         return hi * size / self.upem, -lo * size / self.upem
 
+    def ink_cells(self, text: str, size: float) -> list[tuple[float, float, float, float]] | None:
+        """The cells of the glyphs of the line ``text`` at ``size`` px, as the engine outlines text
+        for leaders (spec §7): ``(x0, x1, up, down)`` for each code point whose glyph has an outline,
+        from the width of the code points before it to the width through it, and from ``up`` above
+        the baseline to ``down`` below it. None without ``LAvb``."""
+        if self.vbounds is None:
+            return None
+        cells = []
+        for k, g in enumerate(self.glyphs(text)):
+            y0, y1 = self.vbounds[g]
+            if y0 == y1:
+                continue
+            cells.append((self.width(text[:k], size), self.width(text[:k + 1], size),
+                          y1 * size / self.upem, -y0 * size / self.upem))
+        return cells
+
     def ascent(self, size: float) -> float:
         return self.ascent_u * size / self.upem
 
