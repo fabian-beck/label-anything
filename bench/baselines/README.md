@@ -4,7 +4,7 @@ Third-party label placement tools, run on the same problems as Label Anything an
 the same evaluator and renderer (brief §8.3). An adapter translates a problem into the tool's
 native input, runs the tool and converts its output back into a `result.v1` document.
 
-The adapters serve **the benchmark** ([`bench/compare`](../compare/README.md)): eight problems
+The adapters serve **the benchmark** ([`bench/compare`](../compare/README.md)): nine problems
 that every tool here can express as they are — points with round marks, one text box each,
 unlabeled points and edges as obstacles. On those, the only emulation is that of soft
 obstacles (below). The adapters also accept the problems of the regression suite

@@ -28,7 +28,7 @@ def built(tmp_path_factory) -> Path:
         n = problems.build(root)
     except (FileNotFoundError, SystemExit) as e:  # the data is fetched by `python -m bench.scenarios fetch`
         pytest.skip(f"scenario data not fetched: {e}")
-    assert n == 8
+    assert n == 9
     return root
 
 
@@ -38,7 +38,7 @@ def test_problems_are_the_task_every_tool_supports(built):
     assert validate_problems.main(["--root", str(built), "--quiet"]) == 0  # valid against problem.v1
     found = run.discover(built)
     assert [p["name"] for p in found] == ["metrics-30", "metrics-100", "volcano-20", "volcano-50", "gapminder-2005",
-                                          "airports-world-100", "airports-europe-100", "lesmis"]
+                                          "airports-world-100", "airports-europe-100", "lesmis", "flare-imports"]
     for p in found:
         pr = read_json(p["problem"])
         # nothing but data and the two settings that fix the task: no preset, no tuning

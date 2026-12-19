@@ -136,8 +136,8 @@ presets (`auto`, `scatter`, `map`, `graph`, `illustration`, `none`) are in `spec
 ## Benchmark
 
 `bench/compare` compares Label Anything with six widely used labeling tools — ggrepel,
-adjustText, textalloc, vega-label and the label layouts of ECharts and d3fc — on eight
-problems from open data (scatterplots, a bubble chart, airport maps, a network): the
+adjustText, textalloc, vega-label and the label layouts of ECharts and d3fc — on nine
+problems from open data (scatterplots, a bubble chart, airport maps, two networks): the
 problem all of them solve, every tool at its defaults, scored by one evaluator and drawn
 by one renderer. The documentation's
 [Benchmark page](https://fabian-beck.github.io/label-anything/project/benchmark/) shows the

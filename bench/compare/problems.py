@@ -6,7 +6,7 @@ point, labels that keep off each other and off the marks**. A problem holds noth
 * the canvas and, on a chart, the plot area the labels stay in (``canvas.region``),
 * the labeled points in one type size, each with its mark radius and an explicit importance
   (``item.priority``; every tool gets the points in that order),
-* the unlabeled data points (class ``points``) and, in the graph, the edges (class ``lines``): what labels
+* the unlabeled data points (class ``points``) and, in the graphs, the edges (class ``lines``): what labels
   should rather not cover,
 * two settings that keep the task the same for every tool: ``placement.internal: "never"`` (no label inside
   its own mark) and a ladder without ``alternatives`` and ``wrap`` (the label box is fixed).
@@ -207,12 +207,44 @@ def lesmis(wr: Writer) -> None:
                           "the number of neighbours; every character is named, the 254 edges are obstacles.")
 
 
+def flare(wr: Writer) -> None:
+    """The import network of the Flare toolkit (the data of scenario 07): larger and denser than Les Misérables,
+    with long names; the most connected classes are named, the other classes and the edges are what labels should
+    rather not cover."""
+    B = load_module("07", "build")
+    F = B.flare()
+    pos = B.flare_force(F)
+    labeled = B.flare_labeled(F)
+    color = B.package_colors(F)
+    W, H = B.FLARE_W, B.FLARE_H
+    edges = B.edge_layer(F, pos, 0.6)
+    sc = Scene(W, H, background="#ffffff")
+    for line in edges["polylines"]:
+        sc.polyline([tuple(q) for q in line], "edge", "lines", stroke="#b4bcc4", width=edges["width"], opacity=0.7)
+    items, rest = [], {}
+    for n in sorted(F.nodes()):
+        name, r, c = F.nodes[n]["name"], B.flare_radius(F, n), color[F.nodes[n]["package"]]
+        if n in labeled:
+            items.append(point_item(name, *pos[n], r, name, float(F.degree(n)), c))
+        else:
+            rest.setdefault(r, []).append(pos[n])
+            sc.circle(*pos[n], r, "node", "points", fill=c, opacity=0.75, stroke="#ffffff", stroke_width=0.6)
+    layers = [edges] + [points_layer(rest[r], r) for r in sorted(rest)]
+    n_rest = sum(len(v) for v in rest.values())
+    wr.config("flare-imports", problem(W, H, 9.0, items, layers), **backdrop(sc), kind="node-link diagram",
+              title=f"Flare: {len(items)} of {F.number_of_nodes()} classes",
+              description=f"The classes of the Flare visualization toolkit and their {F.number_of_edges()} imports in "
+                          "a force layout, node size by the number of neighbours, color by package; the "
+                          f"{len(items)} most connected classes are named, the other {n_rest} classes and the edges "
+                          "are obstacles.")
+
+
 GROUPS = (
     ("charts", "Charts", (metrics, volcano, gapminder),
      ["react-native-0.63.5", "galaxy-volcano-input", "vega-datasets-3.2.1"]),
     ("maps", "Maps", (airports,),
      ["openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed"]),
-    ("graphs", "Graphs", (lesmis,), ["vega-datasets-3.2.1"]),
+    ("graphs", "Graphs", (lesmis, flare), ["vega-datasets-3.2.1"]),
 )
 
 

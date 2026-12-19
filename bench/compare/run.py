@@ -105,7 +105,7 @@ def measures(m: dict) -> dict:
     One says what the labels cost the rest of the picture:
 
     * ``covered``: the share of the obstacles' area that lies under labels. The obstacles are what a label may
-      cover but should not (the classes that are not hard: here the unlabeled points and the edges of the graph);
+      cover but should not (the classes that are not hard: here the unlabeled points and the edges of the graphs);
       a point counts with the area of its mark, an edge with its length × its width, whatever the kind of obstacle.
 
     ``total``, ``placed`` and ``counts`` hold the numbers of points behind the shares."""
