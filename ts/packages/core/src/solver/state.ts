@@ -426,15 +426,17 @@ export class State {
     }
     // leaders near the candidate (placed leaders through the candidate label or stubs
     // closer than the margin, leaders crossing or coming closer than the clearance)
-    const reach = c.leaders.length === 0 ? this.stubGap : maxf(this.leaderReach(obs), this.stubGap);
-    this.segIx.query(bb.inflate(EPS * 2 + reach), buf);
-    const seen = this.seen;
-    seen.length = 0;
-    for (let q = 0; q < buf.len; q++) {
-      const j = this.segItem[buf.get(q)]!;
-      if (j === skip || out.includes(j) || seen.includes(j)) continue;
-      seen.push(j);
-      if (this.leadersHit(c, cands[this.placed[j]!]!, dy, j)) out.push(j);
+    if (this.hasSegs()) {
+      const reach = c.leaders.length === 0 ? this.stubGap : maxf(this.leaderReach(obs), this.stubGap);
+      this.segIx.query(bb.inflate(EPS * 2 + reach), buf);
+      const seen = this.seen;
+      seen.length = 0;
+      for (let q = 0; q < buf.len; q++) {
+        const j = this.segItem[buf.get(q)]!;
+        if (j === skip || out.includes(j) || seen.includes(j)) continue;
+        seen.push(j);
+        if (this.leadersHit(c, cands[this.placed[j]!]!, dy, j)) out.push(j);
+      }
     }
     this.lowerConflicts(c, cands, skip, Infinity, false, out);
     if (out.length > 1) {

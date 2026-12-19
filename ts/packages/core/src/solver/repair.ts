@@ -108,7 +108,8 @@ function columnCands(
     const c = columnCandidate(model, area, item, vis[k]!, v, side, positions[assign[k]!]!, depth, rank);
     c.level = p !== null ? p.level : (item.models & Models.BOUNDARY) !== 0 ? v.level : stepLevel;
     c.setLshape(v.shape);
-    s.evaluator.eval(c, v, null);
+    // (the callers drop a column with an infeasible label)
+    s.evaluator.evalUsable(c, v);
     fresh.push([j, c]);
   }
   return fresh;

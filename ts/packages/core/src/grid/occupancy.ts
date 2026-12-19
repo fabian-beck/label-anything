@@ -118,11 +118,21 @@ export class Occupancy {
     const w = this.cols + 1;
     // at most 4096 × 4096 cells: the sums fit in an Int32Array
     const sat = new Int32Array(w * (this.rows + 1));
+    const { cols, words, bits, count } = this;
     for (let r = 0; r < this.rows; r++) {
+      const prev = r * w;
+      const cur = (r + 1) * w;
+      // a row without occupied cells repeats the sums of the row above
+      let k = 0;
+      while (k < words && bits[r * words + k] === 0) k++;
+      if (k === words) {
+        sat.copyWithin(cur + 1, prev + 1, prev + w);
+        continue;
+      }
       let run = 0;
-      for (let c = 0; c < this.cols; c++) {
-        run += this.count[r * this.cols + c]! > 0 ? 1 : 0;
-        sat[(r + 1) * w + c + 1] = sat[r * w + c + 1]! + run;
+      for (let c = 0; c < cols; c++) {
+        run += count[r * cols + c]! > 0 ? 1 : 0;
+        sat[cur + c + 1] = sat[prev + c + 1]! + run;
       }
     }
     this.sat = sat;

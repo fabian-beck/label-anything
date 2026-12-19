@@ -432,23 +432,25 @@ impl State {
         }
         // leaders near the candidate (placed leaders through the candidate label or stubs
         // closer than the margin, leaders crossing or coming closer than the clearance)
-        let reach = if c.leaders.is_empty() {
-            self.stub_gap
-        } else {
-            maxf(self.leader_reach(obs), self.stub_gap)
-        };
-        self.seg_ix
-            .query(&bb.inflate(EPS * 2.0 + reach), &mut self.buf);
-        self.seen.clear();
-        for &s in &self.buf {
-            let j = self.segs[s as usize].0;
-            if j as usize == skip || out.contains(&j) || self.seen.contains(&j) {
-                continue;
-            }
-            self.seen.push(j);
-            let p = &cands[self.placed[j as usize].expect("placed leader") as usize];
-            if self.leaders_hit(c, p, dy, j as usize) {
-                out.push(j);
+        if self.segs.len() > self.free_segs.len() {
+            let reach = if c.leaders.is_empty() {
+                self.stub_gap
+            } else {
+                maxf(self.leader_reach(obs), self.stub_gap)
+            };
+            self.seg_ix
+                .query(&bb.inflate(EPS * 2.0 + reach), &mut self.buf);
+            self.seen.clear();
+            for &s in &self.buf {
+                let j = self.segs[s as usize].0;
+                if j as usize == skip || out.contains(&j) || self.seen.contains(&j) {
+                    continue;
+                }
+                self.seen.push(j);
+                let p = &cands[self.placed[j as usize].expect("placed leader") as usize];
+                if self.leaders_hit(c, p, dy, j as usize) {
+                    out.push(j);
+                }
             }
         }
         self.lower_conflicts(c, cands, skip, &|_| true, false, out);

@@ -350,6 +350,9 @@ impl Obstacles {
 /// coverage stay exact (below 2³² / 255 ≈ 16.8 M cells).
 pub const MAX_GRID_CELLS: f64 = 16_000_000.0;
 
+/// [`Obstacles::covered_len`] tests this many samples at once for cells without coverage.
+const COVER_RUN: usize = 8;
+
 /// Number of cells of the grid covering the model extent with cell size `c`.
 pub fn grid_cells(model: &Model, c: f64) -> f64 {
     maxf((model.extent.w() / c).ceil(), 1.0) * maxf((model.extent.h() / c).ceil(), 1.0)
@@ -509,7 +512,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     {
         if let Some(m) = m {
             classes[ci].has_prims = true;
-            classes[ci].sat = Some(Sat::from_coverage(grid.cols, grid.rows, &m.into_coverage()));
+            classes[ci].sat = Some(m.into_sat());
         }
     }
     // merge raster coverage (max with vector coverage)
@@ -589,12 +592,9 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         };
         let mut m = MaskRaster::new(local);
         m.shape(&it.shape);
-        (
-            local,
-            Sat::from_coverage(local.cols, local.rows, &m.into_coverage()),
-        )
+        (local, m.into_sat())
     });
-    let items_sat = Sat::from_coverage(grid.cols, grid.rows, &all_items.into_coverage());
+    let items_sat = all_items.into_sat();
     let item_occ = if dynamic.label_items.is_hard()
         && dynamic.label_lower.is_hard()
         && dynamic.own_mark == OwnMark::Hard
@@ -911,24 +911,125 @@ impl Obstacles {
     /// Mean class coverage (0..1) sampled along segment `ab` once per cell length, times
     /// the length.
     pub fn covered_len(&self, sat: &Sat, a: P, b: P) -> f64 {
+        covered_len(&self.grid, sat, a, b)
+    }
+}
+
+/// [`Obstacles::covered_len`] for the table `sat` of a class on `grid`.
+fn covered_len(grid: &GridSpec, sat: &Sat, a: P, b: P) -> f64 {
+    let len = a.dist(b);
+    if len <= 0.0 || !sat.nonempty {
+        return 0.0;
+    }
+    let step = grid.cell;
+    let n = ((len / step).ceil() as usize).max(1);
+    // only the samples that can fall on the grid (the others never count; the margin
+    // of one cell absorbs rounding)
+    let area = grid.extent().inflate(step);
+    let (k0, k1) = crate::geom::sample_range_in_rect(a, b, n, &area);
+    let (cols, rows) = (grid.cols as f64, grid.rows as f64);
+    let cell_at = |k: usize| grid.to_cell(a.lerp(b, (k as f64 + 0.5) / n as f64));
+    let mut acc = 0.0;
+    let mut k = k0;
+    while k < k1 {
+        // A run of samples: each coordinate goes one way along the segment, so the run
+        // stays in the cells between its first and its last sample. Where the class
+        // covers none of them (or they are off the grid), the run adds nothing.
+        let end = (k + COVER_RUN).min(k1);
+        if end - k > 2 {
+            let ((ua, va), (ub, vb)) = (cell_at(k), cell_at(end - 1));
+            let (u0, u1, v0, v1) = (minf(ua, ub), maxf(ua, ub), minf(va, vb), maxf(va, vb));
+            if u0.is_finite() && u1.is_finite() && v0.is_finite() && v1.is_finite() {
+                let off = u1 < 0.0 || v1 < 0.0 || u0 >= cols || v0 >= rows;
+                if off
+                    || sat.block(
+                        maxf(u0, 0.0) as usize,
+                        (u1 as usize).min(grid.cols - 1) + 1,
+                        maxf(v0, 0.0) as usize,
+                        (v1 as usize).min(grid.rows - 1) + 1,
+                    ) == 0
+                {
+                    k = end;
+                    continue;
+                }
+            }
+        }
+        while k < end {
+            let (u, v) = cell_at(k);
+            if u >= 0.0 && v >= 0.0 && u < cols && v < rows {
+                acc += sat.cell(u as usize, v as usize) as f64 / 255.0;
+            }
+            k += 1;
+        }
+    }
+    acc * len / n as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use la_expr::det_math::Pcg32;
+
+    /// Every sample of the segment, one by one.
+    fn covered_len_ref(grid: &GridSpec, sat: &Sat, a: P, b: P) -> f64 {
         let len = a.dist(b);
-        if len <= 0.0 || !sat.nonempty {
+        if len <= 0.0 {
             return 0.0;
         }
-        let step = self.grid.cell;
-        let n = ((len / step).ceil() as usize).max(1);
-        // only the samples that can fall on the grid (the others never count; the margin
-        // of one cell absorbs rounding)
-        let area = self.grid.extent().inflate(step);
-        let (k0, k1) = crate::geom::sample_range_in_rect(a, b, n, &area);
+        let n = ((len / grid.cell).ceil() as usize).max(1);
         let mut acc = 0.0;
-        for k in k0..k1 {
-            let p = a.lerp(b, (k as f64 + 0.5) / n as f64);
-            let (u, v) = self.grid.to_cell(p);
-            if u >= 0.0 && v >= 0.0 && u < self.grid.cols as f64 && v < self.grid.rows as f64 {
+        for k in 0..n {
+            let (u, v) = grid.to_cell(a.lerp(b, (k as f64 + 0.5) / n as f64));
+            if u >= 0.0 && v >= 0.0 && u < grid.cols as f64 && v < grid.rows as f64 {
                 acc += sat.cell(u as usize, v as usize) as f64 / 255.0;
             }
         }
         acc * len / n as f64
+    }
+
+    /// Skipping the runs of samples in cells without coverage leaves the sum as it is, bit
+    /// for bit: on sparse and dense coverage, for segments along the axes and across, on
+    /// the grid, through its edges and off it.
+    #[test]
+    fn covered_len_sums_every_sample() {
+        let grid = GridSpec {
+            ox: -3.0,
+            oy: 2.0,
+            cell: 2.5,
+            cols: 60,
+            rows: 40,
+        };
+        let mut rng = Pcg32::new(5);
+        for filled in [12, 300, 2400] {
+            let mut cov = vec![0u8; 60 * 40];
+            for _ in 0..filled {
+                cov[rng.next_below(2400) as usize] = 1 + rng.next_below(255) as u8;
+            }
+            let sat = Sat::from_coverage(60, 40, &cov);
+            let mut hits = 0;
+            for t in 0..3000 {
+                let mut p = || P::new(rng.next_f64() * 230.0 - 40.0, rng.next_f64() * 170.0 - 30.0);
+                let (a, mut b) = (p(), p());
+                match t % 4 {
+                    0 => b.x = a.x,
+                    1 => b.y = a.y,
+                    _ => {}
+                }
+                let (got, want) = (
+                    covered_len(&grid, &sat, a, b),
+                    covered_len_ref(&grid, &sat, a, b),
+                );
+                assert_eq!(
+                    got.to_bits(),
+                    want.to_bits(),
+                    "{a:?} {b:?}: {got} vs {want}"
+                );
+                hits += usize::from(want > 0.0);
+            }
+            assert!(
+                hits > 100 && (filled > 12 || hits < 2900),
+                "{filled}: {hits}"
+            );
+        }
     }
 }

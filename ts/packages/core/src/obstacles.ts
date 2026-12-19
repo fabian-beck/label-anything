@@ -445,7 +445,7 @@ export class Obstacles {
       const g = this.grid;
       const allItems = new MaskRaster(g);
       for (const sh of this.itemShapes) allItems.shape(sh);
-      s = Sat.fromCoverage(g.cols, g.rows, allItems.intoCoverage());
+      s = allItems.intoSat();
       this.itemsSatCache = s;
     }
     return s;
@@ -474,7 +474,7 @@ export class Obstacles {
       const local = new GridSpec(grid.ox + c0 * cell, grid.oy + r0 * cell, cell, c1 - c0 > 1 ? c1 - c0 : 1, r1 - r0 > 1 ? r1 - r0 : 1);
       const m = new MaskRaster(local);
       m.shape(sh);
-      o = [local, Sat.fromCoverage(local.cols, local.rows, m.intoCoverage())];
+      o = [local, m.intoSat()];
       all[i] = o;
     }
     return o;
@@ -499,27 +499,67 @@ export class Obstacles {
    * length.
    */
   coveredLen(sat: Sat, a: P, b: P): number {
-    const len = a.dist(b);
-    if (len <= 0 || !sat.nonempty) return 0;
-    const g = this.grid;
-    const step = g.cell;
-    const nc = toIndex(Math.ceil(len / step));
-    const n = nc > 1 ? nc : 1;
-    // only the samples that can fall on the grid (the others never count; the margin of
-    // one cell absorbs rounding)
-    const area = g.extent().inflate(step);
-    const [k0, k1] = sampleRangeInRect(a, b, n, area);
-    let acc = 0;
-    for (let k = k0; k < k1; k++) {
-      const t = (k + 0.5) / n;
-      const px = a.x + (b.x - a.x) * t;
-      const py = a.y + (b.y - a.y) * t;
-      const u = (px - g.ox) / g.cell;
-      const v = (py - g.oy) / g.cell;
-      if (u >= 0 && v >= 0 && u < g.cols && v < g.rows) acc += sat.cell(toIndex(u), toIndex(v)) / 255;
-    }
-    return (acc * len) / n;
+    return coveredLen(this.grid, sat, a, b);
   }
+}
+
+/** {@link Obstacles.coveredLen} for the table `sat` of a class on the grid `g`. */
+export function coveredLen(g: GridSpec, sat: Sat, a: P, b: P): number {
+  const len = a.dist(b);
+  if (len <= 0 || !sat.nonempty) return 0;
+  const step = g.cell;
+  const nc = toIndex(Math.ceil(len / step));
+  const n = nc > 1 ? nc : 1;
+  // only the samples that can fall on the grid (the others never count; the margin of
+  // one cell absorbs rounding)
+  const area = g.extent().inflate(step);
+  const [k0, k1] = sampleRangeInRect(a, b, n, area);
+  const cols = g.cols;
+  const rows = g.rows;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  let acc = 0;
+  let k = k0;
+  while (k < k1) {
+    // A run of samples: each coordinate goes one way along the segment, so the run
+    // stays in the cells between its first and its last sample. Where the class
+    // covers none of them (or they are off the grid), the run adds nothing.
+    const end = k + COVER_RUN < k1 ? k + COVER_RUN : k1;
+    if (end - k > 2) {
+      const ta = (k + 0.5) / n;
+      const tb = (end - 1 + 0.5) / n;
+      const ua = (a.x + dx * ta - g.ox) / g.cell;
+      const va = (a.y + dy * ta - g.oy) / g.cell;
+      const ub = (a.x + dx * tb - g.ox) / g.cell;
+      const vb = (a.y + dy * tb - g.oy) / g.cell;
+      const u0 = minf(ua, ub);
+      const u1 = maxf(ua, ub);
+      const v0 = minf(va, vb);
+      const v1 = maxf(va, vb);
+      if (Number.isFinite(u0) && Number.isFinite(u1) && Number.isFinite(v0) && Number.isFinite(v1)) {
+        const off = u1 < 0 || v1 < 0 || u0 >= cols || v0 >= rows;
+        if (
+          off ||
+          sat.block(
+            toIndex(maxf(u0, 0)),
+            (u1 < cols ? toIndex(u1) : cols - 1) + 1,
+            toIndex(maxf(v0, 0)),
+            (v1 < rows ? toIndex(v1) : rows - 1) + 1,
+          ) === 0
+        ) {
+          k = end;
+          continue;
+        }
+      }
+    }
+    for (; k < end; k++) {
+      const t = (k + 0.5) / n;
+      const u = (a.x + dx * t - g.ox) / g.cell;
+      const v = (a.y + dy * t - g.oy) / g.cell;
+      if (u >= 0 && v >= 0 && u < cols && v < rows) acc += sat.cell(toIndex(u), toIndex(v)) / 255;
+    }
+  }
+  return (acc * len) / n;
 }
 
 /**
@@ -527,6 +567,9 @@ export class Obstacles {
  * coverage stay exact (below 2³² / 255 ≈ 16.8 M cells).
  */
 export const MAX_GRID_CELLS = 16_000_000;
+
+/** {@link Obstacles.coveredLen} tests this many samples at once for cells without coverage. */
+const COVER_RUN = 8;
 
 /** Number of cells of the grid covering the model extent with cell size `c`. */
 export function gridCells(model: Model, c: number): number {
@@ -627,7 +670,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
   masks.forEach((m, ci) => {
     if (m !== null) {
       classes[ci]!.hasPrims = true;
-      classes[ci]!.sat = Sat.fromCoverage(grid.cols, grid.rows, m.intoCoverage());
+      classes[ci]!.sat = m.intoSat();
     }
   });
   // merge raster coverage (max with vector coverage)

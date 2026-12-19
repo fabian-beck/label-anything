@@ -110,30 +110,41 @@ pub struct Sat {
 
 impl Sat {
     pub fn from_coverage(cols: usize, rows: usize, cov: &[u8]) -> Sat {
-        debug_assert_eq!(cov.len(), cols * rows);
+        Sat::of_cells(cols, rows, cov, |v| v)
+    }
+
+    /// The table of a `cols × rows` grid of `cells` (row-major) with the coverage
+    /// `value(cell)`, which is 0 for a zero cell.
+    fn of_cells<T>(cols: usize, rows: usize, cells: &[T], value: impl Fn(T) -> u8) -> Sat
+    where
+        T: Copy + Default + PartialEq + std::ops::BitOr<Output = T>,
+    {
+        debug_assert_eq!(cells.len(), cols * rows);
         let w = cols + 1;
         let mut data = vec![0u32; w * (rows + 1)];
-        let mut nonempty = false;
-        for r in 0..rows {
-            let mut row_sum = 0u32;
-            let src = &cov[r * cols..(r + 1) * cols];
+        let mut any = 0u32;
+        for (r, src) in cells.chunks_exact(cols.max(1)).take(rows).enumerate() {
             let (prev, cur) = data.split_at_mut((r + 1) * w);
-            let prev = &prev[r * w..(r + 1) * w];
-            let cur = &mut cur[..w];
-            for c in 0..cols {
-                let v = src[c] as u32;
-                if v != 0 {
-                    nonempty = true;
-                }
-                row_sum = row_sum.wrapping_add(v);
-                cur[c + 1] = prev[c + 1].wrapping_add(row_sum);
+            let prev = &prev[r * w + 1..];
+            let cur = &mut cur[1..w];
+            // an empty row repeats the sums of the row above
+            if src.iter().fold(T::default(), |a, &v| a | v) == T::default() {
+                cur.copy_from_slice(prev);
+                continue;
             }
+            let mut row_sum = 0u32;
+            for ((o, &p), &v) in cur.iter_mut().zip(prev).zip(src) {
+                row_sum = row_sum.wrapping_add(u32::from(value(v)));
+                *o = p.wrapping_add(row_sum);
+            }
+            // (a row sums up to less than 2³²: see `MAX_GRID_CELLS`)
+            any |= row_sum;
         }
         Sat {
             cols,
             rows,
             data,
-            nonempty,
+            nonempty: any != 0,
         }
     }
 

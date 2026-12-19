@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { P } from "../../src/geom/index.js";
 import { Shape } from "../../src/geom/shape.js";
-import { GridSpec } from "../../src/grid/index.js";
+import { GridSpec, Sat } from "../../src/grid/index.js";
 import { MaskRaster } from "../../src/grid/raster.js";
 
 function g(cols: number, rows: number, cell: number): GridSpec {
@@ -94,6 +94,32 @@ describe("grid::raster", () => {
       [new P(NaN, 5), new P(5, 5)],
     ]);
     expect(none.every((v) => v === 0)).toBe(true);
+  });
+
+  it("sat_of_the_coverage", () => {
+    // empty rows, touched cells without samples, partly and fully covered cells
+    const fill = (m: MaskRaster): void => {
+      m.disc(new P(11, 9.5), 4.3);
+      m.capsule(new P(2, 30), new P(37, 33), 0.01);
+      m.rect(20, 40, 36, 47);
+    };
+    const spec = g(20, 30, 2);
+    const a = new MaskRaster(spec);
+    const b = new MaskRaster(spec);
+    fill(a);
+    fill(b);
+    const cov = a.intoCoverage();
+    expect(cov.includes(1) && cov.includes(255)).toBe(true);
+    expect(cov.subarray(0, 20).every((v) => v === 0)).toBe(true);
+    const sat = b.intoSat();
+    const want = Sat.fromCoverage(20, 30, cov);
+    for (let r = 0; r < 30; r++) {
+      for (let c = 0; c < 20; c++) {
+        expect(sat.cell(c, r)).toBe(cov[r * 20 + c]);
+        expect(sat.block(0, c + 1, 0, r + 1)).toBe(want.block(0, c + 1, 0, r + 1));
+      }
+    }
+    expect(new MaskRaster(spec).intoSat().nonempty).toBe(false);
   });
 
   it("union_is_or", () => {

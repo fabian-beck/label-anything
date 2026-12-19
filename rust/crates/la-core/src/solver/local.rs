@@ -133,6 +133,8 @@ pub fn run(s: &mut Solve, iterations: u64, deadline_ms: f64) -> LocalStats {
     };
     let guard = mode == Omission::Prefix && s.state.has_lower();
     let mut cover_buf: Vec<u32> = Vec::new();
+    // the temperature of move `it` (only a move that costs more asks for it)
+    let temp = |it: u64| t0 * exp(ln_ratio * it as f64 / iterations as f64);
     for it in 0..iterations {
         if it % 256 == 0 {
             if s.env.now_ms() > deadline_ms && deadline_ms > 0.0 {
@@ -145,7 +147,6 @@ pub fn run(s: &mut Solve, iterations: u64, deadline_ms: f64) -> LocalStats {
             s.env.progress("local", it as f64 / iterations as f64);
         }
         st.iterations += 1;
-        let temp = t0 * exp(ln_ratio * it as f64 / iterations as f64);
         let r = rng.next_f64();
         let any_unplaced = s.state.n_placed < n;
         if r < 0.2 && any_unplaced {
@@ -226,7 +227,7 @@ pub fn run(s: &mut Solve, iterations: u64, deadline_ms: f64) -> LocalStats {
         if scratch.is_empty() {
             let new = item_cost(s, i, k);
             let delta = new - old;
-            if delta <= 0.0 || rng.next_f64() < exp(-delta / temp) {
+            if delta <= 0.0 || rng.next_f64() < exp(-delta / temp(it)) {
                 place(s, i, k);
                 if guard && s.uncovers(&[cur_c], end, &mut cover_buf) {
                     s.state.unplace(i, &s.cands);
@@ -267,7 +268,7 @@ pub fn run(s: &mut Solve, iterations: u64, deadline_ms: f64) -> LocalStats {
             match best_j {
                 Some((cj, kj)) => {
                     let delta = new_i + cj - old - old_j;
-                    if delta <= 0.0 || rng.next_f64() < exp(-delta / temp) {
+                    if delta <= 0.0 || rng.next_f64() < exp(-delta / temp(it)) {
                         place(s, j, kj);
                         if !(guard && s.uncovers(&[cur_c, jc], end, &mut cover_buf)) {
                             st.accepted += 1;

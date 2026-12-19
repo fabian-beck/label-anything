@@ -203,8 +203,6 @@ export class Evaluator {
       maxf(gapGuess, margin),
       dOwn + clear + (side - clear) * (1 - ownFacing),
     );
-    const buf = this.buf;
-    obs.itemIndex.query(r.inflate(reach), buf);
     const labelItemsHard = dy.labelItems.kind === AvoidKind.Hard;
     // the marks of less important items follow `lower_items` where it differs from `items`
     const lowerRule = !dy.labelLower.equals(dy.labelItems);
@@ -212,14 +210,26 @@ export class Evaluator {
     let lowerCov = 0;
     const lowerJs = this.lower;
     lowerJs.length = 0;
-    for (let q = 0; q < buf.len; q++) {
-      const j = buf.get(q);
-      const sj = model.items[j]!.shape;
+    // (the marks are met one at a time and kept in `buf` for the ambiguity term: most labels
+    // in a crowd of marks violate a rule at one of the first)
+    const buf = this.buf;
+    buf.clear();
+    const marks = obs.itemIndex;
+    marks.scanStart(r.inflate(reach));
+    for (let j = marks.scanNext(); j >= 0; j = marks.scanNext()) {
+      buf.push(j);
       const lower = lowerRule && j !== i && model.isLower(i, j);
       if (lower) {
         if (quick) lowerJs.push(j);
         else lowerCov += obs.ownCovered(j, r);
       }
+      if (!acc.feasible) {
+        // the label violates a rule already: of the marks that follow, only the coverage
+        // above still counts
+        if (!lowerRule) break;
+        continue;
+      }
+      const sj = model.items[j]!.shape;
       if (j === i) {
         if (c.kind === Kind.Internal) continue;
         const om = dy.ownMark;
