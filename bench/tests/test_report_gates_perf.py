@@ -259,9 +259,9 @@ def test_the_documentation_names_the_slots_the_page_writes():
 
     # the Test suite page shows the run, its gallery and the details; the other slots compare the run's solvers
     assert {"run", "gallery", "details"} == used("suite", "project/test-suite.md") <= set(page.SLOTS)
-    # the Benchmark page and the home page show every slot of the comparison with other tools
-    assert used("bench", "project/benchmark.md", "index.md") == set(benchmark.SLOTS)
-    assert not used("suite", "project/benchmark.md") and not used("bench", "project/test-suite.md")
+    # the Comparison page and the home page show every slot of the comparison with other tools
+    assert used("bench", "project/comparison.md", "index.md") == set(benchmark.SLOTS)
+    assert not used("suite", "project/comparison.md") and not used("bench", "project/test-suite.md")
     # the site's hook reads the version of page.json that the page writes, and the same names for files and links
     hook = (docs / "_hooks" / "la_docs.py").read_text(encoding="utf-8")
     assert f"BENCH_FORMAT = {page.FORMAT}\n" in hook

@@ -1,4 +1,4 @@
-"""The public benchmark on the documentation's Benchmark page (``docs/project/benchmark.md``).
+"""The public comparison on the documentation's Comparison page (``docs/project/comparison.md``).
 
 A run (``results.json`` of ``bench/compare/run.py``) becomes ``page.json`` in its directory: HTML fragments for
 the slots the page names (``<!-- la:bench SLOT -->``), their style sheet and script (those of ``bench/page_assets``)
@@ -32,43 +32,54 @@ from ..report import esc, fmt
 
 SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser")
 
-NAMES = {"rust": "Label Anything (Rust)", "ts": "Label Anything (TypeScript)", "ggrepel": "ggrepel", "adjusttext": "adjustText", "textalloc": "textalloc",
-         "vega-label": "vega-label", "echarts": "ECharts", "d3fc": "d3fc", "greedy": "greedy"}
-VARIANT = {"greedy": "simplified Label Anything"}
-"""What a method is a variant of, said under its name."""
-ABOUT = {  # method: (platform, what it does, how it ran)
-    "rust": ("Rust",
-             "candidate positions with costs; greedy placement in priority order, then local search; labels it "
-             "cannot place without a conflict are omitted",
-             "the engine's defaults; the problems only fix the label box (no wrapping, no label inside its mark)"),
-    "ggrepel": ("R, ggplot2", "force-based repulsion of labels from each other and from all data points",
+NAMES = {"rust": "Label Anything (Rust)", "ts": "Label Anything (TypeScript)", "ggrepel": "ggrepel",
+         "adjusttext": "adjustText", "textalloc": "textalloc", "vega-label": "vega-label", "echarts": "ECharts",
+         "d3fc": "d3fc"}
+ENGINES = ("rust", "ts")
+"""Label Anything's two implementations in the run."""
+PLATFORM = {"rust": "Rust", "ts": "TypeScript (Node.js)"}
+ABOUT = {  # method: (where to find it, what it is, how it was configured)
+    "rust": (None,
+             "The library of this documentation, as its native Rust engine. It rates candidate positions by cost, "
+             "places labels in priority order and improves the result by local search; a label without a "
+             "conflict-free position is omitted.",
+             "The engine's defaults, no preset. The problems only fix the label box: no wrapping, no label inside "
+             "its mark."),
+    "ts": (None,
+           "The same engine as its TypeScript implementation, run on Node.js.",
+           "As the Rust engine: the defaults, no preset."),
+    "ggrepel": ("https://ggrepel.slowkow.com/",
+                "R package for ggplot2, widely used to label points in R charts. Labels repel each other and the "
+                "data points by simulated forces; a line connects a moved label with its point.",
                 "<code>geom_text_repel</code> at its defaults (<code>max.overlaps = 10</code>, 10,000 iterations), "
-                "seed 1, the padding around a point set to the problem's distance between mark and label; the 0.5 s "
-                "time limit is lifted, so the iterations end the solve, not the machine"),
-    "adjusttext": ("Python, matplotlib", "iterative repulsion; never omits a label",
+                "seed 1, the padding around a point set to the problem's distance between mark and label. The 0.5 s "
+                "time limit is lifted, so the iterations end the solve, not the machine."),
+    "adjusttext": ("https://github.com/Phlya/adjustText",
+                   "Python library for matplotlib, inspired by ggrepel. It moves labels step by step away from each "
+                   "other and from the points and never omits a label.",
                    "<code>adjust_text</code> at its defaults, with connector lines drawn; at most 100 iterations "
-                   "in place of the 1 s time limit, for the same reason"),
-    "textalloc": ("Python, matplotlib", "candidate positions around each point, the first free one taken",
+                   "in place of the 1 s time limit, for the same reason."),
+    "textalloc": ("https://github.com/ckjellson/textalloc",
+                  "Python library for matplotlib. It tries candidate positions around each point and takes the "
+                  "first free one, with a line to the point.",
                   "<code>allocate</code> at its defaults, except: <code>draw_all=False</code> (a label without a "
                   "free position is omitted instead of drawn over others), <code>avoid_label_lines_overlap</code> and "
                   "<code>avoid_crossing_label_lines</code> on (its lines keep off labels and each other), "
-                  "<code>min_distance=0</code>"),
-    "vega-label": ("JavaScript, Vega", "eight positions per point tested on an occupancy bitmap",
-                   "the <code>label</code> transform at its defaults (eight anchors, <code>avoidBaseMark</code>), "
-                   "the obstacles as <code>avoidMarks</code>, sorted by priority"),
-    "echarts": ("JavaScript, Apache ECharts", "one position for every label; overlapping labels hidden",
-                "scatter series, labels at the top, with <code>labelLayout: {hideOverlap: true}</code>"),
-    "d3fc": ("JavaScript, d3fc", "greedy choice among eight positions, then overlap removal",
-             "<code>layoutRemoveOverlaps(layoutGreedy())</code>, the strategy of its documentation"),
-    "greedy": ("Python, this benchmark",
-               "a simplified variant of Label Anything: its priority order and its eight positions around a point, "
-               "the first free one taken; no costs, no leaders, no local search",
-               "a reference row, not a tool: what Label Anything's rules achieve without its search. Written for "
-               "this benchmark in Python, so its time is not that of a simplified engine"),
+                  "<code>min_distance=0</code>."),
+    "vega-label": ("https://vega.github.io/vega/docs/transforms/label/",
+                   "The label transform of Vega, the JavaScript visualization grammar. It tests eight positions per "
+                   "point on an occupancy bitmap and omits a label without room.",
+                   "The <code>label</code> transform at its defaults (eight anchors, <code>avoidBaseMark</code>), "
+                   "the obstacles as <code>avoidMarks</code>, sorted by priority."),
+    "echarts": ("https://echarts.apache.org/",
+                "Apache ECharts, a JavaScript charting library. Its label layout draws every label at one position "
+                "and can hide those that overlap.",
+                "A scatter series with labels at the top and <code>labelLayout: {hideOverlap: true}</code>."),
+    "d3fc": ("https://github.com/d3fc/d3fc/tree/master/packages/d3fc-label-layout",
+             "d3fc-label-layout, a label layout component for D3 (JavaScript). It chooses greedily among eight "
+             "positions per point, then removes labels that still overlap.",
+             "<code>layoutRemoveOverlaps(layoutGreedy())</code>, the strategy of its documentation."),
 }
-ABOUT["ts"] = ("TypeScript (Node.js)", *ABOUT["rust"][1:])
-ENGINES = ("rust", "ts")
-FIRST = (*ENGINES, "greedy")
 LABEL_ONLY = ("echarts", "d3fc")
 """Tools that compare labels only with each other: marks and obstacles are not part of their model."""
 
@@ -114,11 +125,6 @@ META = {k: (label, f, d, lg, text) for k, label, f, d, lg, text in MEASURES}
 
 def name(m: str) -> str:
     return NAMES.get(m, m)
-
-
-def named(m: str, sep: str = "<br>") -> str:
-    """The method's name as HTML, with what it is a variant of in small type (``VARIANT``)."""
-    return esc(name(m)) + (f"{sep}<small>{esc(VARIANT[m])}</small>" if m in VARIANT else "")
 
 
 def value(r: dict | None, key: str):
@@ -250,15 +256,15 @@ class Run:
 
     def __init__(self, report: dict):
         self.report = report
-        # Label Anything first, then its simplified variant, then the tools
-        self.methods = sorted(report["methods"], key=lambda m: FIRST.index(m) if m in FIRST else len(FIRST))
+        # Label Anything's implementations first, then the tools
+        self.methods = sorted(report["methods"], key=lambda m: ENGINES.index(m) if m in ENGINES else len(ENGINES))
         self.problems = list(report["problems"])
         self.by = {(r["method"], r["problem"]): r for r in report["results"]}
         # the problems every method solved: only over these are the methods' aggregates comparable
         self.common = [p["name"] for p in self.problems
                        if all("measures" in self.by.get((m, p["name"]), {}) for m in self.methods)]
         self.engines = [m for m in self.methods if m in ENGINES]
-        self.others = [m for m in self.methods if m not in FIRST]
+        self.others = [m for m in self.methods if m not in ENGINES]
 
     def values(self, method: str, key: str) -> list:
         return [v for v in (value(self.by.get((method, p)), key) for p in self.common) if v is not None]
@@ -337,7 +343,7 @@ def findings(run: Run) -> list[str]:
                f"area of the obstacles (the unlabeled points and the edges); those of the other tools "
                f"{others('covered')} (least: {esc(name(who))}).")
     who, v = best("time_ms", -1)
-    times = ", ".join(f"{millis(agg[m]['time_ms'])} ({ABOUT[m][0]})" for m in run.engines)
+    times = ", ".join(f"{millis(agg[m]['time_ms'])} ({PLATFORM[m]})" for m in run.engines)
     out.append(f"<b>Time.</b> Label Anything took {times} per problem on average. The other tools take "
                f"{_range([agg[m]['time_ms'] for m in run.others], 'time_ms')} (fastest: {esc(name(who))}).")
     return out
@@ -347,7 +353,7 @@ def summary_html(run: Run) -> str:
     if not run.common:
         return "<p>No problem was solved by every method.</p>"
     agg = {m: run.aggregate(m) for m in run.methods}
-    rows = [(f"<td class='l solver'>{named(m)}</td>", "la" if m in ENGINES else "", agg[m], "")
+    rows = [(f"<td class='l solver'>{esc(name(m))}</td>", "la" if m in ENGINES else "", agg[m], "")
             for m in run.methods]
     n, total = len(run.common), len(run.problems)
     over = (f"over the {n} problems" if n == total
@@ -373,7 +379,7 @@ def _soft_note(r: dict) -> str:
 def card(run: Run, p: dict, m: str, crop, canvas) -> str:
     r = run.by.get((m, p["name"]))
     la = " la" if m in ENGINES else ""
-    head = f"<figcaption class='ch'><span>{named(m, ' ')}</span>{_soft_note(r or {})}</figcaption>"
+    head = f"<figcaption class='ch'><span>{esc(name(m))}</span>{_soft_note(r or {})}</figcaption>"
     if not r or "measures" not in r:
         why = (r or {}).get("skipped") or (r or {}).get("error") or "no result"
         return (f"<figure class='card{la}'>{head}<p class='naw'>"
@@ -396,7 +402,7 @@ def problem_table(run: Run, p: dict) -> str:
         ok = bool(r) and "measures" in r
         vals = {k: value(r, k) for k, *_ in MEASURES} if ok else None
         why = "" if ok else (r or {}).get("skipped") or (r or {}).get("error") or ""
-        rows.append((f"<td class='l solver'>{named(m)}{_soft_note(r or {})}</td>",
+        rows.append((f"<td class='l solver'>{esc(name(m))}{_soft_note(r or {})}</td>",
                      " ".join(c for c in ("la" if m in ENGINES else "", "" if ok else "na") if c), vals, why))
     return measures_table(rows)
 
@@ -456,7 +462,7 @@ def measures_html(run: Run) -> str:
     of the obstacles the labels cover, and the time."""
     def matrix(cell) -> str:
         head = ("<tr><th class='l'>problem</th>"
-                + "".join(f"<th{' class=la' if m in ENGINES else ''}>{named(m)}</th>" for m in run.methods)
+                + "".join(f"<th{' class=la' if m in ENGINES else ''}>{esc(name(m))}</th>" for m in run.methods)
                 + "</tr>")
         rows, group = [], None
         for p in run.problems:
@@ -504,16 +510,18 @@ def measures_html(run: Run) -> str:
 
 
 def methods_html(run: Run) -> str:
+    """The methods of the run: each with a link to the library, what it is, how it was configured, its version."""
     vers = run.report.get("versions") or {}
     rows = []
     for m in run.methods:
-        plat, what, how = ABOUT.get(m, ("", "", ""))
+        url, what, how = ABOUT.get(m, (None, "", ""))
         ver = f"commit {run.report['commit']}" if m in ENGINES and run.report.get("commit") else vers.get(m) or "–"
-        rows.append(f"<tr{' class=la' if m in ENGINES else ''}><td class='l solver'>{named(m)}</td>"
-                    f"<td class='l'>{esc(plat)}</td><td class='l wrap'>{esc(what)}</td>"
-                    f"<td class='l wrap'>{how}</td><td class='l'>{esc(ver)}</td></tr>")
-    return ("<div class='scroll'><table class='metrics'><tr><th class='l'>method</th><th class='l'>platform</th>"
-            "<th class='l'>approach</th><th class='l'>how it ran</th><th class='l'>version</th></tr>"
+        link = f"<a href='{esc(url)}'>{esc(name(m))}</a>" if url else esc(name(m))
+        rows.append(f"<tr{' class=la' if m in ENGINES else ''}><td class='l solver'>{link}</td>"
+                    f"<td class='l wrap'>{esc(what)}</td><td class='l wrap'>{how}</td>"
+                    f"<td class='l wrap ver'>{esc(ver)}</td></tr>")
+    return ("<div class='scroll'><table class='metrics'><tr><th class='l'>tool</th><th class='l'>what it is</th>"
+            "<th class='l'>how it was configured</th><th class='l'>version</th></tr>"
             + "".join(rows) + "</table></div>")
 
 

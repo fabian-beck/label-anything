@@ -1,10 +1,10 @@
-# Label Anything — benchmark and regression suite
+# Label Anything — comparison and regression suite
 
 `bench/` holds two things that share an evaluator, a renderer and the tool adapters:
 
-* **The benchmark** ([`compare/`](compare/README.md)): Label Anything and six widely used
+* **The comparison** ([`compare/`](compare/README.md)): Label Anything and six widely used
   labeling tools on ten problems that all of them can solve, every tool at its defaults.
-  It is what the documentation's Benchmark page shows, and it is described in its own
+  It is what the documentation's Comparison page shows, and it is described in its own
   README.
 * **The regression suite** (everything else, this README): eleven scenarios built from
   real, openly licensed data (one of them synthetic-from-real, one a synthetic camera path
@@ -230,7 +230,7 @@ Hard/soft/ignore come from the effective options (defaults.md ← preset ← pro
 | | `clarity.leadered_unclear` (and `_rate`) | labels with a leader whose box another data point comes nearer than 0.2 em: the leader says whose it is, its position says another point's |
 | | `points.{total,covered,rate,hidden,items_covered,background_covered,labels_covering,labels_covering_rate}` | data points (as above) that a label other than their own overlaps (box shrunk by t), whatever the avoidance settings: a covered point is hidden from the reader; `hidden`: those entirely inside a label box; `labels_covering` = labels covering any |
 | | `spacing.{pairs_tight,pairs_close,labels_close,labels_close_rate,nearest_p10_em,nearest_p50_em}` | the gap between label boxes in em of the larger font: pairs closer than 0.2 em (the label margin) and 0.4 em (the engine's default spacing, ADR placement/margin), labels whose nearest other label is closer than 0.4 em, quantiles of the nearest gap (capped at 2 em): labels too close to each other read as one |
-| clutter (`bench/eval/clutter.py`) | `clutter.{edge_density,text,leaders,leader_share,per_label_em,edges_px,box_area}` | the edge density the labels add (ADR project/benchmark-measures): the outline length of the glyphs of every placed text at its font size (bundled Noto Sans, `.notdef` for missing glyphs), plus twice the length of every leader and underline (the two edges of a stroke), plus the box perimeter of icon and box labels, per canvas px (unbounded problems: the extent of marks and labels); `text`/`leaders` the two parts, `leader_share` the leaders' share, `per_label_em` the edge length per placed label in em of its font, `box_area` the label boxes' share of the canvas. Agrees with the Canny edge density of the rendered labels (r = 0.991); informational on the Benchmark page (more labels add clutter), not gated |
+| clutter (`bench/eval/clutter.py`) | `clutter.{edge_density,text,leaders,leader_share,per_label_em,edges_px,box_area}` | the edge density the labels add (ADR project/benchmark-measures): the outline length of the glyphs of every placed text at its font size (bundled Noto Sans, `.notdef` for missing glyphs), plus twice the length of every leader and underline (the two edges of a stroke), plus the box perimeter of icon and box labels, per canvas px (unbounded problems: the extent of marks and labels); `text`/`leaders` the two parts, `leader_share` the leaders' share, `per_label_em` the edge length per placed label in em of its font, `box_area` the label boxes' share of the canvas. Agrees with the Canny edge density of the rendered labels (r = 0.991); informational on the Comparison page (more labels add clutter), not gated |
 | shape fidelity | `adjacent_gap_mean`, `_abs_mean`, `_max_abs`, `adjacent_touch_rate` | gap = signed distance(box, own shape) − `placement.offset` for adjacent/slider labels without leader (target 0; touch = \|gap\| ≤ t) |
 | | `own_mark_violations`, `internal_outside` | as above |
 | | `internal_eligible`, `internal_rate` | placed items whose shape can contain the placed box grown by `placement.inner_padding` (circles exactly, rects/ellipses at the center, polygons at the pole of inaccessibility); rate = fraction of them placed internally |
@@ -540,7 +540,7 @@ and pushes to main (full suite on tags); the `benchmark` job (tags, manual dispa
 runs the benchmark with every tool, then the quick suite and the gallery's problems with the
 performance targets, uploads both runs as one directory and, on tags, checks the release gates.
 When the CI run of a release tag succeeds, the Pages workflow (`.github/workflows/pages.yml`)
-builds the documentation site with that directory: its Benchmark page shows the benchmark, its
+builds the documentation site with that directory: its Comparison page shows the benchmark, its
 Test suite page the suite.
 
 ## Determinism and reproducibility

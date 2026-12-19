@@ -1,6 +1,6 @@
-# Benchmark and test suite
+# Comparison and test suite
 
-The comparison with other labeling tools is a small benchmark of its own, on the problem
+The comparison with other labeling tools is a small set of problems of its own, on the problem
 every tool solves and at every tool's defaults; the suite that tests Label Anything's
 features and guards its releases is separate and compares it with no other tool.
 
@@ -19,18 +19,18 @@ not labeling tools a reader would consider (a simulated-annealing demo from 2013
 outlier-labeling method reimplemented from its paper).
 
 ## Decision
-- **Two things.** The *benchmark* (`bench/compare`, the documentation's Benchmark page)
+- **Two things.** The *comparison* (`bench/compare`, the documentation's Comparison page)
   compares Label Anything with other tools. The *regression suite* (the rest of `bench/`,
   the Test suite page) tests Label Anything against its own previous releases: features,
   release gates, parity of the implementations, performance targets. They share the
   evaluator, the renderer and the tool adapters.
-- **One problem all tools solve.** A benchmark problem has points with round marks, one
+- **One problem all tools solve.** A problem of the comparison has points with round marks, one
   line of text per point in one type size, priorities, and unlabeled points or edges that
   labels may cover. Nothing else: no wrapping, no label inside its mark, no lines or areas
   to label, no images as obstacles, no animation, no series of growing sizes.
 - **Widely used tools.** ggrepel, adjustText, textalloc, vega-label and the label layouts
-  of ECharts and d3fc, with `greedy`, a simplified variant of Label Anything (its priority
-  order and positions, the first free one taken), as a reference row.
+  of ECharts and d3fc. No reference row of our own (the greedy baseline of the regression
+  suite): the comparison compares Label Anything with tools people use.
 - **Defaults for everyone.** No preset and no per-problem setting for Label Anything; the
   tools' defaults for the tools. A tool is told what the problem states (boxes, marks,
   distances, priority order) and gets the switches for rules of the problem that are off by
@@ -56,11 +56,11 @@ outlier-labeling method reimplemented from its paper).
   on which another tool keeps more labels.
 
 ## Consequences
-The benchmark is ten problems instead of sixty and says nothing about the features only
+The comparison is ten problems instead of sixty and says nothing about the features only
 Label Anything has; the Test suite page shows those without a comparison. At its defaults
 and without wrapping or internal labels, Label Anything keeps fewer labels than with a
 preset, and on crowded scatterplots a tool that accepts longer distances or overlaps can
 keep more readable labels. The embedding scenario, the digitized figures of the
 outlier-labeling paper, the maps with 1,000 and 3,000 labeled airports, D3-Labeler and the
 reimplementation of Mumtaz et al. are removed. Scale and motion remain tests of the
-regression suite (scenarios 10 and 11), not benchmark results.
+regression suite (scenarios 10 and 11), not results of the comparison.

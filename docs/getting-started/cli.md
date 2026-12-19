@@ -123,7 +123,7 @@ codes, but has no CSV input, PNG output or server:
 `label-anything bench` runs the [test suite](../project/test-suite.md) (`bench/run.py`)
 with this binary as the `rust` solver; options: `--suite quick|full`, `--references`,
 `--gallery`, `--perf`, `--gate`, `--previous results.json`. The run is shown on the Test
-suite page of a site built with it. The [benchmark](../project/benchmark.md) against
+suite page of a site built with it. The [comparison](../project/comparison.md) with
 other labeling tools is run with `python -m bench.compare`.
 
 The scripts on this page are in [`examples/tutorials/cli`](gh:examples/tutorials/cli).

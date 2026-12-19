@@ -1,4 +1,4 @@
-// A run on the documentation's Test suite and Benchmark pages (bench/page.py, bench/compare/page.py): a card of the gallery unfolded, all
+// A run on the documentation's Test suite and Comparison pages (bench/page.py, bench/compare/page.py): a card of the gallery unfolded, all
 // metrics, the tabs of a table, the image viewer. Without JavaScript the page shows everything but the viewer;
 // nothing is loaded from other servers.
 (() => {

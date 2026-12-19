@@ -1,8 +1,8 @@
-# The benchmark: Label Anything and other labeling tools
+# The comparison: Label Anything and other labeling tools
 
 `bench/compare` compares Label Anything with six widely used labeling tools on the problem
-all of them solve. It is the benchmark the documentation's
-[Benchmark page](../../docs/project/benchmark.md) shows. Everything else in `bench/` is the
+all of them solve. It is what the documentation's
+[Comparison page](../../docs/project/comparison.md) shows. Everything else in `bench/` is the
 regression suite that checks Label Anything itself ([`bench/README.md`](../README.md)); the
 two share the evaluator, the renderer and the tool adapters, and nothing else.
 
@@ -45,7 +45,7 @@ size by importance, no tier and no tuning per problem.
 
 Left out because only some tools support them: labels for lines and areas, labels inside
 marks, wrapped or shortened text, raster and SVG backgrounds as obstacles, margin labels,
-sequences. Left out because they are experiments, not a benchmark: problems at growing
+sequences. Left out because they are experiments, not a comparison: problems at growing
 sizes and animations. The regression suite covers all of these for Label Anything alone.
 
 | Group | Problem | Labels | Also in the picture | Data |
@@ -64,10 +64,9 @@ The sources and licenses are those of the regression suite
 
 ## The methods and their settings
 
-`rust` and `ts` (Label Anything in native Rust and TypeScript on Node.js),
-`ggrepel`, `adjusttext`, `textalloc`, `vega-label`, `echarts`, `d3fc`, and `greedy` as a reference row: a simplified variant of Label Anything
-(its priority order and its eight positions around a point, the first free one taken; no
-costs, no leaders, no local search), written for the benchmark in Python. Each runs at its defaults. The exceptions hold for every problem:
+`rust` and `ts` (Label Anything in native Rust and TypeScript on Node.js), `ggrepel`,
+`adjusttext`, `textalloc`, `vega-label`, `echarts` and `d3fc`. Each runs at its defaults.
+The exceptions hold for every problem:
 
 * what a tool needs to solve the problem at all: the measured boxes, the marks and points
   as obstacles, the problem's distance between mark and label, the priority order, and the
@@ -115,7 +114,7 @@ They measure what a result is worth to a reader, not how a method got there: whe
 stand and whether they have leaders is not reported. None of them uses a threshold from
 Label Anything's defaults; the regression suite's
 measures that do (labels too close, unclear labels, the engine's own spacing rules) are
-not part of the benchmark. A method's aggregate covers only the problems that every method
+not part of the comparison. A method's aggregate covers only the problems that every method
 solved. In the page's tables, a value's colour is its place between the worst and the best
 value of its column (min–max normalization; the time on a log scale).
 
@@ -129,7 +128,7 @@ one untimed warm-up in each process. The summary reports the arithmetic mean of 
 
 * Rust and TypeScript: each timed solve runs in a fresh CLI process with `--warmup 1`.
   The engine reports the time of the following solve, including text measurement.
-* Python tools (adjustText, textalloc, greedy): repeated calls in the runner's process.
+* Python tools (adjustText, textalloc): repeated calls in the runner's process.
 * Node.js and R tools (vega-label, d3fc, ECharts, ggrepel): the adapter's script repeats
   the solve within one process and reports every time.
 
@@ -138,11 +137,11 @@ one untimed warm-up in each process. The summary reports the arithmetic mean of 
 ```
 bench/out/compare/<group>/<problem>.json, .truth.json, .bg.svg, .bg.png, scenario.json
 bench-report/compare/results.json     the run: methods, problems, measures and times per result
-bench-report/compare/page.json        the Benchmark page's fragments (bench/compare/page.py)
+bench-report/compare/page.json        the Comparison page's fragments (bench/compare/page.py)
 bench-report/compare/results/<method>/<group>/<problem>.json     the placements
 bench-report/compare/metrics/<method>/<group>/<problem>.json     every metric of the evaluator
 bench-report/compare/img/<method>/<group>__<problem>.svg         the drawing
 ```
 
 The documentation site built with a run directory (`bench-report/`, or `LA_BENCH_REPORT`)
-shows `compare/page.json` on its Benchmark page.
+shows `compare/page.json` on its Comparison page.
