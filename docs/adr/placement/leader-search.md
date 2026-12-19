@@ -26,17 +26,33 @@ and longer leaders for labels that would have found a place near their mark.
   column for its crowd replaces the long leader where it places more labels.
 
 ## Consequences
-On 66 problems (55 static benchmark problems and the 11 of the comparison), `distant:2`
-places 1.5 % more readable labels, with 8 % more leaders and 1.3 % more clutter, for 9 %
-more solve time in all (3.5 % per problem, geometric mean). With `high`, 4 em plus
-`distant:2` places 0.8 % more readable labels than 8 em for every item, with less clutter,
-in the same time. Plots of 10,000 points and more, which reach the time guard (ADR
-solver/time-budget), lose up to 6.4 % of their labels at `medium` and gain up to 5 % at
-`high`.
+Per aggressiveness level, against the level's ladder and reach without these searches, on
+the 53 static benchmark and comparison problems that never reach the time guard (ADR
+solver/time-budget); in parentheses on all 66, with the 13 crowded ones (3,221 airports,
+the software metrics, 2,000 points) whose solve the guard cuts at `medium` or `high`:
 
-One pass of refined directions adds 1.5 % more readable labels to `distant:2` for 15 % more
-solve time; dense charts gain most from it, sparse charts with room around them most
-from `distant:2`.
+| Level | Search | Readable labels | Clutter | Solve time |
+|---|---|---:|---:|---:|
+| `low` | either | ±0 | ±0 | ±0 |
+| `medium` | `distant:2` (default) | +1.1 % (+1.5 %) | +1.9 % (+1.3 %) | +3 % (+10 %) |
+| `medium` | refined directions, 1 pass | +0.5 % (+1.8 %) | +0.5 % (+1.2 %) | +2 % (+11 %) |
+| `medium` | both | +1.7 % (+3.9 %) | +2.3 % (+3.9 %) | +8 % (+28 %) |
+| `high` | 4 em and `distant:2` instead of 8 em (default) | ±0 (+0.6 %) | −1.9 % (−1.5 %) | +1 % (−2 %) |
+| `high` | refined directions, 1 pass | +0.2 % (+0.8 %) | +0.1 % (+0.8 %) | +3 % (+7 %) |
+| `high` | both | +0.3 % (+1.6 %) | −1.9 % (+0.2 %) | +2 % (+6 %) |
+
+`low` has no `distant` step, so neither search runs. The step from `medium` to `high` is
++4.0 % labels for +6.0 % clutter (+7.2 % and +10.0 % on all 66).
+
+At `medium`, `distant:2` buys labels at about the clutter of that step (leaders of 3.8
+instead of 3.5 em on average); the refined directions at half of it, but they find few of
+the places beyond 4 em that this search is for (Gapminder 2005: 7 labels more against at
+most 1). At `high`, which searched 8 em for every item, `distant:2` keeps the labels with
+shorter leaders (3.6 instead of 3.9 em); refined directions add little there. Where the
+guard cuts the solve, a search costs time that items later in the order miss: at `medium`
+the stress plots of 10,000 and 20,000 points lose 1 to 6 % of their labels with
+`distant:2` and up to 8 % with both searches; at `high`, where `distant:2` saves time,
+they gain 1 to 5 %.
 
 ## Alternatives
 - **A larger radius by local density**: density does not tell which items fail; 8 em for
@@ -45,8 +61,10 @@ from `distant:2`.
 - **More rings beyond `max_distance`**: 4 rings place 0.1 % more labels than 2, one ring
   0.1 % fewer for a third less extra time.
 - **32 directions on the outer rings**: 2.7 % more readable labels for 17 % more time.
-- **Refined directions by default**: 1.8 % more readable labels alone, for 13 % more time;
-  two passes 2.6 % for 36 % more.
+- **Refined directions instead of `distant:2` at `medium`**, keeping its leaders within
+  4 em: half the clutter per label gained, few labels where there is room beyond 4 em.
+- **Refined directions by default**: two passes at `medium` place 0.8 % (2.5 %) more
+  readable labels for 8 % (30 %) more time.
 - **Stopping a ray at the first ring cut off by a placed label**: a third fewer conflict
   tests, no time saved.
 - **Directions through the widest gaps between neighbouring marks**: no label that the
