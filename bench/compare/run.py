@@ -75,7 +75,7 @@ def discover(root: Path, only: list[str] | None = None) -> list[dict]:
 
 
 def obstacles(problem: dict) -> dict[str, int]:
-    """How many unlabeled points and edges a problem has."""
+    """How many unlabeled points and edges (the lines of a line chart) a problem has."""
     n = {"points": 0, "lines": 0}
     for layer in (problem.get("obstacles") or {}).get("vector", []):
         n["points"] += len(layer.get("points", []))
@@ -105,8 +105,9 @@ def measures(m: dict) -> dict:
     One says what the labels cost the rest of the picture:
 
     * ``covered``: the share of the obstacles' area that lies under labels. The obstacles are what a label may
-      cover but should not (the classes that are not hard: here the unlabeled points and the edges of the graphs);
-      a point counts with the area of its mark, an edge with its length × its width, whatever the kind of obstacle.
+      cover but should not (the classes that are not hard: here the unlabeled points, the edges of the graphs and
+      the lines of the line chart); a point counts with the area of its mark, an edge with its length × its width,
+      whatever the kind of obstacle.
 
     ``total``, ``placed`` and ``counts`` hold the numbers of points behind the shares."""
     o, n = m["outcome"], m["summary"]["total"]
