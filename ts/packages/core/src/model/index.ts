@@ -1321,7 +1321,13 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust"): Mo
   // extent reaches `canvas.overscan` beyond its edges
   const overscanLen = get(problem, "canvas") !== undefined ? Length.fromValue(o.get("canvas.overscan")) : null;
   const overscan = overscanLen === null ? null : maxf(overscanLen.px(defaultEm), 0);
-  const maxDistGlobal = o.length("placement.max_distance").px(defaultEm);
+  // the outer rings of the ladder's `distant:f` steps reach f times as far (spec §6.4)
+  let reach = 1;
+  for (const s of o.strings("degrade")) {
+    const st = stepParse(s);
+    if (st !== null && st.kind === "far") reach = maxf(reach, st.f);
+  }
+  const maxDistGlobal = o.length("placement.max_distance").px(defaultEm) * reach;
   let extent: Rect;
   if (canvas !== null) extent = canvas.inflate(overscan ?? 0);
   else {

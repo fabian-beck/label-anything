@@ -294,6 +294,8 @@ export type Step =
   | { kind: "wrap" }
   | { kind: "truncate" }
   | { kind: "distant" }
+  /** `distant:f`: distant labels on rings beyond `max_distance`, up to `f` times it (spec §6.4). */
+  | { kind: "far"; f: number }
   | { kind: "boundary" }
   | { kind: "evict_lower" }
   | { kind: "shrink"; f: number }
@@ -304,6 +306,10 @@ const SIMPLE_STEPS = ["alternatives", "wrap", "truncate", "distant", "boundary",
 /** `Step::parse`. */
 export function stepParse(s: string): Step | null {
   if (SIMPLE_STEPS.includes(s)) return { kind: s } as Step;
+  if (s.startsWith("distant:")) {
+    const f = parseRustF64(s.slice(8));
+    return f === null ? null : { kind: "far", f };
+  }
   if (!s.startsWith("shrink:")) return null;
   const f = parseRustF64(s.slice(7));
   return f === null ? null : { kind: "shrink", f };
@@ -311,7 +317,9 @@ export function stepParse(s: string): Step | null {
 
 /** `Step::name`. */
 export function stepName(s: Step): string {
-  return s.kind === "shrink" ? `shrink:${fmtF64(s.f)}` : s.kind;
+  if (s.kind === "shrink") return `shrink:${fmtF64(s.f)}`;
+  if (s.kind === "far") return `distant:${fmtF64(s.f)}`;
+  return s.kind;
 }
 
 /** Cost weights. */

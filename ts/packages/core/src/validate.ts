@@ -925,10 +925,12 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
     const s = typeof step === "string" ? step : "";
     if (s.startsWith("shrink")) {
       e.message = `${short(step)}: shrink needs a factor f with 0 < f ≤ 1, e.g. "shrink:0.85"`;
+    } else if (s.startsWith("distant:")) {
+      e.message = `${short(step)}: distant needs a factor f > 1, e.g. "distant:2"`;
     } else {
       const near = suggest(s, steps);
       const hint = near !== null ? ` (did you mean "${near}"?)` : "";
-      e.message = `unknown step ${short(step)}${hint}: the steps are ${steps.join(", ")}, and shrink:f with 0 < f ≤ 1`;
+      e.message = `unknown step ${short(step)}${hint}: the steps are ${steps.join(", ")}, shrink:f with 0 < f ≤ 1 and distant:f with f > 1`;
     }
   }
   // priority terms on attributes that no item has → warnings (the term is 0 everywhere)

@@ -31,12 +31,14 @@ describe("validate", () => {
     expect(msgs).toContain("unknown property 'lineHeight' (did you mean 'line_height'?)");
     expect(msgs).toContain("unknown property 'fontsize'");
     // enum values and the alternatives' types; degradation steps
-    const r2 = validate({ items: [], avoid: { label: { lines: "Hard" } }, leaders: { style: "strait" }, degrade: ["omitt", "shrink:2"] });
+    const r2 = validate({ items: [], avoid: { label: { lines: "Hard" } }, leaders: { style: "strait" }, degrade: ["omitt", "shrink:2", "distant:1", "distant:1.5"] });
     const m2 = r2.errors.map((e) => e.message);
     expect(m2).toContain('must be one of "hard", "ignore", or a number (did you mean "hard"?)');
     expect(m2.some((m) => m.endsWith('(did you mean "straight"?)'))).toBe(true);
     expect(m2.some((m) => m.startsWith('unknown step "omitt" (did you mean "omit"?)'))).toBe(true);
     expect(m2).toContain('"shrink:2": shrink needs a factor f with 0 < f ≤ 1, e.g. "shrink:0.85"');
+    expect(m2).toContain('"distant:1": distant needs a factor f > 1, e.g. "distant:2"');
+    expect(r2.errors.some((e) => e.pointer === "/degrade/3")).toBe(false);
   });
 
   it("structural_errors_have_pointers", () => {

@@ -229,6 +229,9 @@ pub struct Cand {
     /// The previous box itself in a pinned solve (`warm_start.pin`, spec §10.1): the
     /// `regions` rule does not reject it.
     pub pin: bool,
+    /// A candidate of the fallback search for an item without a place: a pass of the
+    /// refined search or the ladder's `distant:f` step (spec §6.4).
+    pub fallback: bool,
 }
 
 /// The share of `defaults.margin` a label needs to keep its warm-start place (spec
@@ -404,6 +407,7 @@ impl Cand {
             ink: None,
             warm: false,
             pin: false,
+            fallback: false,
         }
     }
     /// The label has a stub (spec §6.9).

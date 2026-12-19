@@ -1,39 +1,53 @@
 # Leader search
 
-An item that finds no free place for a label on a leader can search the directions between
-those it tried, in passes of ever finer directions. The search is off by default
-(`placement.distant_refine`).
+An item that finds no free place for a label on a leader searches further: on rings beyond
+`placement.max_distance` (the ladder's `distant:f` step, `distant:2` in the default
+ladders), and, optionally, in the directions between those it tried
+(`placement.distant_refine`, off by default). Only the items that need it pay for it.
 
 ## Context
-Distant labels are tried in 16 directions on 4 rings (ADR placement/leaders). In a crowd
-all 64 places can be taken or cut off by marks that leaders may not cross, although a
-leader would pass between two of the directions. Trying more directions for every item
-finds some of these places and costs solve time for all.
+Distant labels are tried in 16 directions on 4 rings within `max_distance` (ADR
+placement/leaders). Some pictures have room just beyond 4 em, around a dense core of a
+scatter plot or a map; in a crowd, a leader may pass between two of the directions. Searching
+farther or finer for every item finds these places and costs solve time on every chart,
+and longer leaders for labels that would have found a place near their mark.
 
 ## Decision
-- **On failure only**: when the ladder's `distant` step leaves an item without a free
-  candidate, the item gets candidates in the directions halfway between those tried, on
-  the same rings (spec §6.4). A second pass halves the directions again.
-- **`placement.distant_refine`** is the number of passes, 0 by default at every
-  aggressiveness level.
-- **`straight` and `curved` leaders only**: the other styles have their directions given.
+- **Fallback only**: both searches run for an item that the ladder's `distant` step leaves
+  without a free candidate, and only for its full label (no alternative, wrapped or
+  shrunk text) and without free-space seeds (spec §6.4).
+- **`distant:f`**, a ladder step: half as many rings as `distant_rings` (2), evenly spaced
+  beyond `max_distance` up to f times it, in the directions of the first search and of the
+  refined passes. `medium` and `high` have `distant:2` after `distant` and keep
+  `max_distance` at 4 em, so `high` no longer searches up to 8 em for every item.
+- **`placement.distant_refine`**: n passes, each halving the directions between those
+  tried (`straight` and `curved` leaders). 0 by default at every level.
+- **Fan columns** treat an item labeled by these searches as unlabeled (spec §6.8): a
+  column for its crowd replaces the long leader where it places more labels.
 
 ## Consequences
-On the regression suite, one pass places 141 more labels of 12,694 (1.1 %) for 5 % more
-solve time, two passes 204 more (1.6 %) for 8 % more; where over a thousand items fail,
-the solve takes up to a fifth longer with one pass and half as long again with two. Fewer
-than 2 in 100 searches find a place.
+On 66 problems (55 static benchmark problems and the 11 of the comparison), `distant:2`
+places 1.5 % more readable labels, with 8 % more leaders and 1.3 % more clutter, for 9 %
+more solve time in all (3.5 % per problem, geometric mean). With `high`, 4 em plus
+`distant:2` places 0.8 % more readable labels than 8 em for every item, with less clutter,
+in the same time. Plots of 10,000 points and more, which reach the time guard (ADR
+solver/time-budget), lose up to 6.4 % of their labels at `medium` and gain up to 5 % at
+`high`.
 
-With aggressiveness `high`, which already looks twice as far, one pass places 0.2 % more
-labels for 10 % more time, and plots of 10,000 points and more lose labels to the time
-guard (ADR solver/time-budget). So the level does not turn the search on.
+One pass of refined directions adds 1.5 % more readable labels to `distant:2` for 15 % more
+solve time; dense charts gain most from it, sparse charts with room around them most
+from `distant:2`.
 
 ## Alternatives
-- **Finer directions for every item**: 32 directions place 1 to 4 more labels in a crowded
-  chart for 5 to 20 % more solve time on every chart, 72 directions for up to 60 % more.
+- **A larger radius by local density**: density does not tell which items fail; 8 em for
+  points with 10 neighbours within 4 em places 1.1 % more readable labels; 8 em for every
+  item 0.6 % more, with twice the added clutter of `distant:2`.
+- **More rings beyond `max_distance`**: 4 rings place 0.1 % more labels than 2, one ring
+  0.1 % fewer for a third less extra time.
+- **32 directions on the outer rings**: 2.7 % more readable labels for 17 % more time.
+- **Refined directions by default**: 1.8 % more readable labels alone, for 13 % more time;
+  two passes 2.6 % for 36 % more.
+- **Stopping a ray at the first ring cut off by a placed label**: a third fewer conflict
+  tests, no time saved.
 - **Directions through the widest gaps between neighbouring marks**: no label that the
-  directions in between did not find.
-- **Only items whose first search left some candidates**: a third of the gain for 2 to
-  6 % more time; half of the labels gained belong to items whose first search left none.
-- **Many directions and rings as a last pass** (64 directions, 8 rings): fewer labels
-  placed than with two passes, for 28 % more time.
+  refined directions did not find.

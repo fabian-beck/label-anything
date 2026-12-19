@@ -250,7 +250,9 @@ function directions(model: Model): number[] {
 /**
  * Distant candidates of one variant. Label boxes for which `keep(vi, box)` is false are
  * skipped before their leaders are built. `seeds`: whether the free-space seeds are further
- * positions, where the solve uses them (not in a pass of the refined search).
+ * positions, where the solve uses them (not in the fallback search). With `far` (the
+ * ladder's `distant:f` step), half as many rings (rounded up) lie beyond `max_distance`, up
+ * to `f` times it.
  */
 export function distant(
   model: Model,
@@ -260,6 +262,7 @@ export function distant(
   v: Variant,
   dirs: readonly [number, P][],
   seeds: boolean,
+  far: number | null,
   keep: KeepFn,
   out: Cand[],
 ): void {
@@ -268,6 +271,8 @@ export function distant(
   const em = item.em();
   const len = item.len;
   const rings = model.placement.distantRings > 1 ? model.placement.distantRings : 1;
+  // `distant:f`: half as many rings (rounded up) beyond `max_distance`
+  const n = far !== null ? (rings + 1) >> 1 : rings;
   const style = model.leaders.style;
   const port = model.leaders.port;
   const it = item.index;
@@ -315,9 +320,17 @@ export function distant(
     const sx0 = LS[0]!;
     const sy0 = LS[1]!;
     let start: P | null = null;
-    for (let k = 0; k < rings; k++) {
-      const r = rings === 1 ? len.minDistance : len.minDistance + ((len.maxDistance - len.minDistance) * k) / (rings - 1);
+    for (let j = 0; j < n; j++) {
+      const r =
+        far !== null
+          ? // `distant:f`: the rings evenly spaced beyond `max_distance` to f times it
+            len.maxDistance + ((far - 1) * len.maxDistance * (j + 1)) / n
+          : rings === 1
+            ? len.minDistance
+            : len.minDistance + ((len.maxDistance - len.minDistance) * j) / (rings - 1);
       if (r <= 0) continue;
+      // the outer rings rank after the inner ones
+      const k = far !== null ? rings + j : j;
       // t = start + d * r
       const tx = sx0 + dx * r;
       const ty = sy0 + dy * r;

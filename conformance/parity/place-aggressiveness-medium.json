@@ -218,6 +218,7 @@
         "reason": "no_feasible_candidate",
         "blocking": [
           "walls",
+          "canvas_edge",
           "items"
         ],
         "blocked_by": [],
@@ -230,6 +231,7 @@
           "alternatives",
           "wrap",
           "distant",
+          "distant:2",
           "evict_lower",
           "omit"
         ]
@@ -339,7 +341,7 @@
       "iterations": 1600,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 209,
+      "candidates": 234,
       "omission_order": [
         "b"
       ],

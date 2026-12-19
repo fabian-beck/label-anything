@@ -74,7 +74,7 @@ pub fn fan_pass(s: &mut Solve) {
     let ladder_leaders = model
         .ladder
         .iter()
-        .any(|st| matches!(st, Step::Distant | Step::Boundary));
+        .any(|st| matches!(st, Step::Distant | Step::Far(_) | Step::Boundary));
     let mut pass = Pass {
         always: mode == FanMode::Always,
         excluded: (0..n)
@@ -108,6 +108,7 @@ pub fn fan_pass(s: &mut Solve) {
             continue;
         }
         if !pass.always
+            && !fallback_label(s, seed)
             && (s.state.placed[seed].is_some()
                 || !matches!(
                     s.reasons[seed],
@@ -150,6 +151,12 @@ pub fn fan_pass(s: &mut Solve) {
             sides.retain(|&x| x != right);
         }
     }
+}
+
+/// Whether item `j`'s label comes from the fallback search for an item without a place
+/// (spec §6.4): it stands where nothing nearer was free.
+fn fallback_label(s: &Solve, j: usize) -> bool {
+    s.state.placed[j].is_some_and(|c| s.cands[c as usize].fallback)
 }
 
 /// `a` gives labels to more important members than `b`, or to as important ones at a
@@ -245,7 +252,9 @@ fn column(
     // a reason of its own (no placed label in its way), cannot take any: it stays out
     let mut members: Vec<usize> = Vec::new();
     for &j in crowd {
-        if s.state.placed[j].is_some() {
+        // a label of the fallback search stands where nothing nearer was free: its item
+        // takes part like one without a label
+        if s.state.placed[j].is_some() && !fallback_label(s, j) {
             if pass.always && on_side(s, j) {
                 members.push(j);
             }

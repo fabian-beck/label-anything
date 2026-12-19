@@ -477,6 +477,37 @@ CASES["distant-refine-second-pass"] = case(
     "The second pass takes the 8 directions halfway between 8 evenly spaced ones (22.5°, "
     "67.5°, …; spec §6.4), none of them a direction of the distant step or of the first pass.")
 
+# The ladder's `distant:2` step (spec §6.4): with one ring the distant step tries Alpha's
+# label 18 px from its mark only, where REFINE_WALLS block it; the outer ring lies at twice
+# `max_distance` (96 px). Up and down, its boxes leave the canvas.
+def far(refine_passes, walls):
+    p = refine(refine_passes, walls)
+    p["degrade"] = ["distant", "distant:2", "omit"]
+    return p
+
+
+CASES["distant-far"] = case(
+    "the distant:f step tries the rings beyond max_distance for an item without a place nearer",
+    far(0, REFINE_WALLS),
+    {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 249.5, "y": 92.2, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "With one ring the step takes half as many rings (rounded up), the outermost at f × "
+    "max_distance (spec §6.4): the label stands 96 px to the right of its point.")
+# Further obstacles in the outer ring's boxes to the right and to the left of the point.
+FAR_WALLS = [*REFINE_WALLS_2, [266, 99, 3, 2], [31, 99, 3, 2]]
+CASES["distant-far-blocked"] = case(
+    "an item whose places on the outer ring are all blocked gets no label",
+    far(0, FAR_WALLS),
+    {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}})
+CASES["distant-far-refined"] = case(
+    "the distant:f step takes the directions of the refined search as well",
+    far(1, FAR_WALLS),
+    {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 220.357, "y": 14.043, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "With placement.distant_refine the outer ring takes the directions of the first search "
+    "and of the refined passes (spec §6.4): the label stands 96 px up and to the right of "
+    "its point (45°), the first of the refined directions.")
+
 # --- area labels (spec §6.5) --------------------------------------------------------------
 def _slab(cx, cy, w, h, deg):
     """A w × h rectangle around (cx, cy), turned by deg (clockwise on screen)."""

@@ -920,7 +920,7 @@ export interface AvoidMap {
 }
 export interface Placement {
   /**
-   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type); medium: labels keep their type size, distant labels stay within 4 em; low: no leaders but short ones of the models, more room around every label.
+   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type); medium: labels keep their type size, distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label.
    */
   aggressiveness?: "low" | "medium" | "high";
   models?: Models;

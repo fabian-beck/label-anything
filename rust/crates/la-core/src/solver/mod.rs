@@ -52,6 +52,39 @@ impl Reason {
 /// ones, or the first ones found by [`Solve::feasible_unfiltered`]).
 pub const EXPLAIN_CANDIDATES: usize = 5;
 
+/// Which distant candidates a generation makes (spec §6.4).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reach {
+    /// The first search: `distant_directions` directions on the rings up to
+    /// `max_distance`, and the free-space seeds.
+    First,
+    /// Pass `p` (1, 2, …) of the refined search: the directions between those tried.
+    Refine(usize),
+    /// The ladder's `distant:f` step: the rings beyond `max_distance`, up to `f` times it.
+    Far(f64),
+}
+
+/// The free-space seeds (`seeds`, an item's), directions and ring band (`distant:f`) of
+/// the distant candidates of search `reach`: the fallback search has no seeds.
+#[allow(clippy::type_complexity)]
+fn rays<'s>(
+    seeds: &'s Option<Vec<crate::leaders::NearSeed>>,
+    first: &'s [(f64, crate::geom::P)],
+    refined: &'s [Vec<(f64, crate::geom::P)>],
+    far: &'s [(f64, crate::geom::P)],
+    reach: Reach,
+) -> (
+    &'s [crate::leaders::NearSeed],
+    &'s [(f64, crate::geom::P)],
+    Option<f64>,
+) {
+    match reach {
+        Reach::First => (seeds.as_deref().unwrap_or(&[]), first, None),
+        Reach::Refine(p) => (&[], &refined[p - 1], None),
+        Reach::Far(f) => (&[], far, Some(f)),
+    }
+}
+
 /// Everything the solver works on.
 pub struct Solve<'a> {
     pub model: &'a Model,
@@ -104,6 +137,9 @@ pub struct Solve<'a> {
     pub refined_dirs: Vec<Vec<(f64, crate::geom::P)>>,
     /// Passes of the refined search run per item (see [`Solve::refine_distant`]).
     pub refined: Vec<u8>,
+    /// Directions of the ladder's `distant:f` step: those of the first search, then those
+    /// of the passes of the refined search.
+    pub far_dirs: Vec<(f64, crate::geom::P)>,
     /// Support points of each item's mark for adjacent and slider candidates, once needed.
     pub supports: Vec<Supports>,
     /// Free-space seeds near each item (`leaders::item_seeds`), once needed.
@@ -179,6 +215,13 @@ impl<'a> Solve<'a> {
                 .filter(|dirs| !dirs.is_empty())
                 .collect(),
             refined: vec![0; n],
+            far_dirs: std::iter::once(crate::leaders::distant_dirs(model))
+                .chain(
+                    (1..=model.placement.distant_refine)
+                        .map(|pass| crate::leaders::refined_dirs(model, pass)),
+                )
+                .flatten()
+                .collect(),
             supports: (0..n).map(|_| Supports::new()).collect(),
             seeds: vec![None; n],
             blocked_feasible: vec![Vec::new(); n],
@@ -214,7 +257,7 @@ impl<'a> Solve<'a> {
         if self.model.is_group_member(i) || self.model.is_beyond(i) {
             return vec![];
         }
-        self.generate_mode(i, vis, models, level, false, 0)
+        self.generate_mode(i, vis, models, level, false, Reach::First)
     }
 
     /// Collect the free-space seeds near item `i` (once), when `models` has distant
@@ -246,26 +289,37 @@ impl<'a> Solve<'a> {
         let level0 = Models((models.0 & !item.models.0) | (models.0 & Models::DISTANT));
         let mut ev = Evaluator::new(self.model, self.obs, self.env);
         let mut out = Vec::new();
-        // then the passes of the refined search that ran for the item (spec §6.4)
-        for pass in 0..=self.refined[i] as usize {
+        // then the fallback search that ran for the item: the passes of the refined search,
+        // then the ladder's `distant:f` steps (spec §6.4)
+        let mut reaches = vec![Reach::First];
+        reaches.extend((1..=self.refined[i] as usize).map(Reach::Refine));
+        for (si, step) in self.model.ladder.iter().enumerate() {
+            if let Step::Far(f) = *step {
+                if self.level_done[i] as usize > si {
+                    reaches.push(Reach::Far(f));
+                }
+            }
+        }
+        for reach in reaches {
             for vi in 0..self.variants[i].len() {
                 let v = &self.variants[i][vi];
-                let (m, seeds, dirs) = if pass > 0 {
-                    (
-                        Models(Models::DISTANT),
-                        &[][..],
-                        &self.refined_dirs[pass - 1],
-                    )
-                } else {
-                    (
-                        if v.level == 0 { level0 } else { models },
-                        self.seeds[i].as_deref().unwrap_or(&[]),
-                        &self.distant_dirs,
-                    )
+                let m = match reach {
+                    Reach::First if v.level == 0 => level0,
+                    Reach::First => models,
+                    // the fallback search: the item's full labels alone
+                    Reach::Refine(_) | Reach::Far(_) if v.level > 0 => continue,
+                    _ => Models(Models::DISTANT),
                 };
                 if m.0 == 0 {
                     continue;
                 }
+                let (seeds, dirs, far) = rays(
+                    &self.seeds[i],
+                    &self.distant_dirs,
+                    &self.refined_dirs,
+                    &self.far_dirs,
+                    reach,
+                );
                 let (fresh, _) = raw_candidates(
                     self.model,
                     self.obs,
@@ -277,6 +331,7 @@ impl<'a> Solve<'a> {
                     v.level,
                     seeds,
                     dirs,
+                    far,
                     None,
                 );
                 for mut c in fresh {
@@ -320,6 +375,7 @@ impl<'a> Solve<'a> {
             0,
             &[],
             &self.distant_dirs,
+            None,
             None,
         );
         fresh
@@ -366,8 +422,9 @@ impl<'a> Solve<'a> {
     }
 
     /// `lazy`: skip static evaluation and pruning (ladder candidates; see `ensure_eval`).
-    /// `pass`: 0, or the pass of the refined search whose directions the distant
-    /// candidates take, without free-space seeds (see [`Solve::refine_distant`]).
+    /// `reach`: the distant candidates; those of the fallback search (a pass of the
+    /// refined search, see [`Solve::refine_distant`], or the ladder's `distant:f` step)
+    /// have no free-space seeds.
     pub fn generate_mode(
         &mut self,
         i: usize,
@@ -375,17 +432,19 @@ impl<'a> Solve<'a> {
         models: Models,
         level: u8,
         lazy: bool,
-        pass: usize,
+        reach: Reach,
     ) -> Vec<u32> {
         let item = &self.model.items[i];
-        if pass == 0 {
+        if reach == Reach::First {
             self.ensure_seeds(i, models);
         }
-        let (seeds, dirs) = if pass == 0 {
-            (self.seeds[i].as_deref().unwrap_or(&[]), &self.distant_dirs)
-        } else {
-            (&[][..], &self.refined_dirs[pass - 1])
-        };
+        let (seeds, dirs, far) = rays(
+            &self.seeds[i],
+            &self.distant_dirs,
+            &self.refined_dirs,
+            &self.far_dirs,
+            reach,
+        );
         // While labels are placed (ladder steps, on-demand distant candidates), candidates
         // blocked (hard) by a placed label or leader of higher or equal priority are
         // dropped (spec §6.7): they cannot be used while that label stays, and they can
@@ -408,9 +467,15 @@ impl<'a> Solve<'a> {
             level,
             seeds,
             dirs,
+            far,
             quick.then(|| self.state.occupancy()),
         );
         self.static_dropped[i] += dropped;
+        if reach != Reach::First {
+            for c in &mut fresh {
+                c.fallback = true;
+            }
+        }
         if filter {
             let prio = &self.pri.prio;
             let (state, cands, obs) = (&mut self.state, &self.cands, self.obs);
@@ -477,6 +542,7 @@ impl<'a> Solve<'a> {
                 0,
                 &[],
                 dirs,
+                None,
                 None,
             );
             let (kept, pruned) = evaluate_and_prune(model, obs, env, &variants[i], &vis, fresh);
@@ -561,7 +627,7 @@ impl<'a> Solve<'a> {
     }
 
     /// The next pass of the refined search for item `i` (spec §6.4): distant candidates
-    /// of ladder level `level` for all its variants, in the directions between those tried
+    /// of ladder level `level` for its full labels, in the directions between those tried
     /// so far, generated like a ladder step's. `None` once `placement.distant_refine`
     /// passes have run for the item.
     pub fn refine_distant(&mut self, i: usize, level: u8) -> Option<Vec<u32>> {
@@ -570,8 +636,23 @@ impl<'a> Solve<'a> {
             return None;
         }
         self.refined[i] = pass as u8;
-        let vis: Vec<usize> = (0..self.variants[i].len()).collect();
-        Some(self.generate_mode(i, &vis, Models(Models::DISTANT), level, true, pass))
+        let vis = self.full_labels(i);
+        Some(self.generate_mode(
+            i,
+            &vis,
+            Models(Models::DISTANT),
+            level,
+            true,
+            Reach::Refine(pass),
+        ))
+    }
+
+    /// The full labels of item `i` (its level-0 variants), which the fallback search
+    /// tries (spec §6.4).
+    fn full_labels(&self, i: usize) -> Vec<usize> {
+        (0..self.variants[i].len())
+            .filter(|&v| self.variants[i][v].level == 0)
+            .collect()
     }
 
     /// Soft costs of candidate `c` of item `i` against the placed labels and leaders
@@ -659,7 +740,7 @@ impl<'a> Solve<'a> {
                 }
                 let vis: Vec<usize> = (start..self.variants[i].len()).collect();
                 let m = self.models[i];
-                self.generate_mode(i, &vis, m, level, true, 0)
+                self.generate_mode(i, &vis, m, level, true, Reach::First)
             }
             Step::Distant => {
                 if self.models[i].has(Models::DISTANT) {
@@ -667,7 +748,13 @@ impl<'a> Solve<'a> {
                 }
                 self.models[i] = self.models[i].with(Models::DISTANT);
                 let vis: Vec<usize> = (0..self.variants[i].len()).collect();
-                self.generate_mode(i, &vis, Models(Models::DISTANT), level, true, 0)
+                self.generate_mode(i, &vis, Models(Models::DISTANT), level, true, Reach::First)
+            }
+            Step::Far(f) => {
+                // the outer rings of the item's full labels, for an item that found no
+                // place nearer (spec §10.1)
+                let vis = self.full_labels(i);
+                self.generate_mode(i, &vis, Models(Models::DISTANT), level, true, Reach::Far(f))
             }
             Step::Boundary => {
                 if self.models[i].has(Models::BOUNDARY) {
@@ -675,7 +762,7 @@ impl<'a> Solve<'a> {
                 }
                 self.models[i] = self.models[i].with(Models::BOUNDARY);
                 let vis: Vec<usize> = (0..self.variants[i].len()).collect();
-                self.generate_mode(i, &vis, Models(Models::BOUNDARY), level, true, 0)
+                self.generate_mode(i, &vis, Models(Models::BOUNDARY), level, true, Reach::First)
             }
             _ => vec![],
         }
@@ -847,7 +934,8 @@ impl<'a> Solve<'a> {
 /// dynamic filter and the static evaluation, with the number skipped because their box
 /// covers an item mark (`Obstacles::item_occ`). With `placed` (the occupancy of placed
 /// labels of higher or equal priority, when labels must not overlap), boxes over a placed
-/// label are skipped as well, before their leaders are built.
+/// label are skipped as well, before their leaders are built. Distant candidates take the
+/// directions `dirs`, and with `far` the rings of the ladder's `distant:f` step.
 #[allow(clippy::too_many_arguments)]
 fn raw_candidates(
     model: &Model,
@@ -860,6 +948,7 @@ fn raw_candidates(
     level: u8,
     seeds: &[crate::leaders::NearSeed],
     dirs: &[(f64, crate::geom::P)],
+    far: Option<f64>,
     placed: Option<&crate::grid::occupancy::Occupancy>,
 ) -> (Vec<Cand>, u32) {
     // a line whose label lies along it or nowhere (`placement.line_fallback: none`) takes
@@ -979,7 +1068,7 @@ fn raw_candidates(
             fresh.truncate(w);
         }
         if models.has(Models::DISTANT) {
-            crate::leaders::distant(model, seeds, item, vi, v, dirs, &keep, &mut fresh);
+            crate::leaders::distant(model, seeds, item, vi, v, dirs, far, &keep, &mut fresh);
         }
     }
     if models.has(Models::BOUNDARY) {

@@ -80,7 +80,7 @@ export function fanPass(s: Solve): void {
   if (area === null) return;
   const n = model.items.length;
   // fan labels have leaders: only items that may get leaders join a fan
-  const ladderLeaders = model.ladder.some((st) => st.kind === "distant" || st.kind === "boundary");
+  const ladderLeaders = model.ladder.some((st) => st.kind === "distant" || st.kind === "far" || st.kind === "boundary");
   const excluded: boolean[] = [];
   for (let i = 0; i < n; i++) {
     const it = model.items[i]!;
@@ -107,7 +107,7 @@ export function fanPass(s: Solve): void {
   const seeded = new Array<boolean>(n).fill(false);
   for (const seed of s.pri.order.slice()) {
     if (seeded[seed]! || pass.excluded[seed]!) continue;
-    if (!pass.always) {
+    if (!pass.always && !fallbackLabel(s, seed)) {
       const r = s.reasons[seed]!;
       if (
         s.state.placed[seed]! >= 0 ||
@@ -139,6 +139,15 @@ export function fanPass(s: Solve): void {
       for (let k = sides.length - 1; k >= 0; k--) if (sides[k] === done) sides.splice(k, 1);
     }
   }
+}
+
+/**
+ * Whether item `j`'s label comes from the fallback search for an item without a place
+ * (spec §6.4): it stands where nothing nearer was free.
+ */
+function fallbackLabel(s: Solve, j: number): boolean {
+  const c = s.state.placed[j]!;
+  return c >= 0 && s.cands[c]!.fallback;
 }
 
 /**
@@ -227,7 +236,9 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
   // a reason of its own (no placed label in its way), cannot take any: it stays out
   const members: number[] = [];
   for (const j of crowd) {
-    if (s.state.placed[j]! >= 0) {
+    // a label of the fallback search stands where nothing nearer was free: its item takes
+    // part like one without a label
+    if (s.state.placed[j]! >= 0 && !fallbackLabel(s, j)) {
       if (pass.always && onSide(j)) members.push(j);
       continue;
     }

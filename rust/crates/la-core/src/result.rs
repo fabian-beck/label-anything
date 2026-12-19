@@ -199,7 +199,7 @@ pub fn build(
                 if c.level > 0 {
                     let st = model.ladder[c.level as usize - 1].name();
                     if !steps.contains(&st)
-                        && (st == "distant" || st == "boundary" || st == "evict_lower")
+                        && (st.starts_with("distant") || st == "boundary" || st == "evict_lower")
                     {
                         steps.push(st);
                     }
@@ -207,12 +207,14 @@ pub fn build(
                 for st in &steps {
                     let k: &str = if st.starts_with("shrink") {
                         "shrunk"
+                    } else if st.starts_with("distant") {
+                        // the `distant` and `distant:f` steps
+                        "distant"
                     } else {
                         match st.as_str() {
                             "wrap" => "wrapped",
                             "alternatives" => "alternative",
                             "truncate" => "truncated",
-                            "distant" => "distant",
                             "boundary" => "boundary",
                             _ => "other",
                         }
