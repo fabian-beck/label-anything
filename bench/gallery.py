@@ -200,7 +200,7 @@ def figure_keys(sections=SECTIONS) -> list[str]:
 COMPARISONS: tuple[tuple[str, str, str], ...] = ()
 NAMES = {"rust": "Label Anything", "ggrepel": "ggrepel (R)", "adjusttext": "adjustText", "textalloc": "textalloc",
          "vega-label": "vega-label", "echarts": "ECharts (hideOverlap)", "d3fc": "d3fc label layout",
-         "greedy": "Greedy baseline",
+         "qgis": "QGIS (PAL)", "maplibre": "MapLibre GL JS", "greedy": "Greedy baseline",
          "naive": "Naive (no collision test)"}
 REASONS = {"omitted_by_priority": "blocked by more important labels", "no_feasible_candidate": "no free position",
            "budget_exhausted": "time budget exhausted", "keep_with": "with linked items",

@@ -2,7 +2,7 @@
 
 `bench/` holds two things that share an evaluator, a renderer and the tool adapters:
 
-* **The benchmark** ([`compare/`](compare/README.md)): Label Anything and six widely used
+* **The benchmark** ([`compare/`](compare/README.md)): Label Anything and eight widely used
   labeling tools on eight problems that all of them can solve, every tool at its defaults.
   It is what the documentation's Benchmark page shows, and it is described in its own
   README.
@@ -351,9 +351,11 @@ ignores `models`) and does not parse SVG backgrounds.
 
 The adapters of the benchmark's tools — **textalloc**, **adjustText**, **vega-label** (Vega's
 label transform, headless in Node), **ggrepel** (R; final positions read from the drawn grob
-tree after `grid.force()`), **d3fc** (`d3fc-label-layout`, greedy + removeOverlaps) and
-**ECharts** (`labelLayout.hideOverlap`, rendered server-side) — live in `bench/baselines/` with
-pinned toolchains (`requirements.txt`, `package.json` + `package-lock.json`, `install-r.sh`).
+tree after `grid.force()`), **d3fc** (`d3fc-label-layout`, greedy + removeOverlaps), **ECharts**
+(`labelLayout.hideOverlap`, rendered server-side), **QGIS** (its labeling engine PAL, headless
+PyQGIS) and **MapLibre GL JS** (symbol placement, headless Chromium) — live in
+`bench/baselines/` with pinned toolchains (`requirements.txt`, `package.json` +
+`package-lock.json`, `install-r.sh`, `install-qgis.sh`).
 Each adapter translates a problem into the tool's native input in canvas pixel coordinates,
 hands the tool the problem's own label boxes (spec §5 measurement, padding included) and the
 items in priority order, and converts the tool's output back into a result. The benchmark's

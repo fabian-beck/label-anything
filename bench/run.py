@@ -16,7 +16,8 @@ Solvers (``--solver``, repeatable; default: the built-in references ``naive`` an
                                          ``rust=label-anything place {problem} -o {result}``,
 * ``textalloc`` / ``adjusttext`` /       an adapter of bench/baselines, to look at one tool on one
   ``vega-label`` / ``ggrepel`` /         of the suite's problems (skipped with a message when its
-  ``d3fc`` / ``echarts``                 toolchain is missing; ``--require-baselines`` fails instead).
+  ``d3fc`` / ``echarts`` / ``qgis`` /    toolchain is missing; ``--require-baselines`` fails instead).
+  ``maplibre``
 
 Solvers named ``rust``, ``wasm`` or ``ts`` (optionally ``-suffix``) are Label Anything
 implementations: they get the performance targets, the parity table and the release

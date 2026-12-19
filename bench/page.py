@@ -66,7 +66,7 @@ FILE, PAGE = "la-bench:", "la-bench-page:"
 # ---------------------------------------------------------------------------
 NAMES = {"rust": "Label Anything", "ts": "Label Anything (TypeScript)", "wasm": "Label Anything (WebAssembly)",
          "ggrepel": "ggrepel", "adjusttext": "adjustText", "textalloc": "textalloc", "vega-label": "vega-label",
-         "echarts": "ECharts", "d3fc": "d3fc",
+         "echarts": "ECharts", "d3fc": "d3fc", "qgis": "QGIS", "maplibre": "MapLibre GL JS",
          "greedy": "greedy", "naive": "naive", "rust-low": "Label Anything (low)",
          "rust-high": "Label Anything (high)"}
 APPROACH = {  # solver: (platform, approach) for the table of methods and the tooltips
@@ -76,6 +76,8 @@ APPROACH = {  # solver: (platform, approach) for the table of methods and the to
     "vega-label": ("JavaScript, Vega", "candidate positions with an occupancy bitmap"),
     "echarts": ("JavaScript, Apache ECharts", "one position per label; overlapping labels hidden"),
     "d3fc": ("JavaScript, d3fc", "greedy placement with overlap removal"),
+    "qgis": ("C++ (PyQGIS), QGIS", "candidate positions with costs, solved over all labels (PAL)"),
+    "maplibre": ("JavaScript, MapLibre GL JS", "first free of the variable anchors, in priority order"),
     "greedy": ("Python, this benchmark", "the first free of 8 positions, in priority order"),
     "naive": ("Python, this benchmark", "every label at the top right; no collision test"),
 }
@@ -83,7 +85,8 @@ LA_APPROACH = ("candidate positions with costs: greedy placement in priority ord
                "constraints verified exactly")
 
 
-ORDER = ("ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "greedy", "naive")
+ORDER = ("ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "qgis", "maplibre", "greedy",
+         "naive")
 """The order of the other methods: the most used tools (R, Python, JavaScript) first, the reference rows last."""
 
 
@@ -882,6 +885,13 @@ BASELINE_METHODS = {
             "obstacles); no leaders.",
     "echarts": "ECharts scatter series rendered server-side; every label at one position at the offset; "
                "labelLayout.hideOverlap (larger symbols first, then priority order); avoids labels only; no leaders.",
+    "qgis": "QGIS 3.34 labeling engine (PAL) through PyQGIS, headless: a point layer labeled in the cartographic mode "
+            "(problem's position order, engine version 2, data-defined priority by rank, per-label distance); "
+            "obstacle points, lines and polygons as blocking layers of factor 2; label area = map extent; no "
+            "leaders.",
+    "maplibre": "MapLibre GL JS symbol layer in headless Chromium: label boxes as inline images, "
+                "text-variable-anchor-offset in the problem's position order, symbol-sort-key = priority; marks, "
+                "obstacle circles, sampled lines and the outside of the label area as blocking icons; no leaders.",
 }
 
 

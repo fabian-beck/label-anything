@@ -28,9 +28,22 @@ outlier-labeling method reimplemented from its paper).
   line of text per point in one type size, priorities, and unlabeled points or edges that
   labels may cover. Nothing else: no wrapping, no label inside its mark, no lines or areas
   to label, no images as obstacles, no animation, no series of growing sizes.
-- **Widely used tools.** ggrepel, adjustText, textalloc, vega-label and the label layouts
-  of ECharts and d3fc, with `greedy`, a simplified variant of Label Anything (its priority
-  order and positions, the first free one taken), as a reference row.
+- **Widely used tools.** ggrepel, adjustText, textalloc, vega-label, the label layouts
+  of ECharts and d3fc, and the labeling engines of QGIS (PAL) and MapLibre GL JS, with
+  `greedy`, a simplified variant of Label Anything (its priority order and positions, the
+  first free one taken), as a reference row. A tool is in when it places labels itself
+  (not only draws them where it is told), avoids overlaps automatically, is open source,
+  maintained, widely used in its field, and runs headless on Linux from pinned packages.
+  The two map engines stand for cartography, where point labeling began: QGIS for the
+  desktop GIS (PAL also serves the QGIS server), MapLibre GL JS for web maps (its rules are
+  those of Mapbox GL and the native MapLibre SDKs). Both get the problem as a map maker
+  would set it: QGIS a data-defined order of positions, the priorities and the obstacles at
+  its highest weight; MapLibre variable anchors, the priority as sort key and the points,
+  the edges and the outside of the label area as blocking icons, since it collides only
+  labels and icons. Tools that need a commercial licence, a desktop session or a
+  hand-placed result (Maplex, Illustrator plug-ins), that only draw labels where they are
+  told, or that are one more variant of a family already in (Mapbox GL, OpenLayers'
+  decluttering, Leaflet plug-ins) are out.
 - **Defaults for everyone.** No preset and no per-problem setting for Label Anything; the
   tools' defaults for the tools. A tool is told what the problem states (boxes, marks,
   distances, priority order) and gets the switches for rules of the problem that are off by

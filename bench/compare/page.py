@@ -33,7 +33,8 @@ from ..report import esc, fmt
 SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser")
 
 NAMES = {"rust": "Label Anything (Rust)", "ts": "Label Anything (TypeScript)", "ggrepel": "ggrepel", "adjusttext": "adjustText", "textalloc": "textalloc",
-         "vega-label": "vega-label", "echarts": "ECharts", "d3fc": "d3fc", "greedy": "greedy"}
+         "vega-label": "vega-label", "echarts": "ECharts", "d3fc": "d3fc", "qgis": "QGIS",
+         "maplibre": "MapLibre GL JS", "greedy": "greedy"}
 VARIANT = {"greedy": "simplified Label Anything"}
 """What a method is a variant of, said under its name."""
 ABOUT = {  # method: (platform, what it does, how it ran)
@@ -60,6 +61,18 @@ ABOUT = {  # method: (platform, what it does, how it ran)
                 "scatter series, labels at the top, with <code>labelLayout: {hideOverlap: true}</code>"),
     "d3fc": ("JavaScript, d3fc", "greedy choice among eight positions, then overlap removal",
              "<code>layoutRemoveOverlaps(layoutGreedy())</code>, the strategy of its documentation"),
+    "qgis": ("C++ (PyQGIS), QGIS",
+             "map labeling engine (PAL): candidate positions with costs, label priorities and obstacle weights, "
+             "solved over all labels at once",
+             "point labels in the cartographic mode with the problem's order of positions, placement engine "
+             "version 2, priorities by rank, the points and edges as blocking obstacles of the highest weight; "
+             "each label's distance chosen so that labels above and below a point keep the problem's distance"),
+    "maplibre": ("JavaScript (WebGL, headless Chromium), MapLibre GL JS",
+                 "symbol collision detection: each label at the first of its anchors whose box is free, in "
+                 "priority order; otherwise hidden",
+                 "a symbol layer with <code>text-variable-anchor-offset</code> in the problem's order of positions "
+                 "and <code>symbol-sort-key</code> = priority; the label boxes as inline images; the points, "
+                 "sampled edges and the outside of the label area as blocking icons"),
     "greedy": ("Python, this benchmark",
                "a simplified variant of Label Anything: its priority order and its eight positions around a point, "
                "the first free one taken; no costs, no leaders, no local search",

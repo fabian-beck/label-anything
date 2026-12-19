@@ -2,8 +2,10 @@
 #
 # The Label Anything benchmark (bench/compare) and regression suite, reproducible in one image:
 #   Python 3.13 + bench/requirements.txt + bench/baselines/requirements.txt (textalloc, adjustText),
-#   Node 22 + bench/baselines/package-lock.json (vega, vega-label, canvas, d3fc-label-layout, echarts),
+#   Node 22 + bench/baselines/package-lock.json (vega, vega-label, canvas, d3fc-label-layout, echarts,
+#   maplibre-gl, playwright-core) + the headless Chromium of that playwright-core,
 #   R 4.3.3 + ggrepel 0.9.5 + ggplot2 3.4.4 + jsonlite 1.8.8 (Ubuntu 24.04 packages, pinned),
+#   QGIS 3.34.4 with its Python bindings (Ubuntu 24.04 packages, pinned; for the system Python 3.12),
 #   a JDK (scenario 01 builds its metrics with CkLite.java) and Rust (builds the engine CLI).
 #
 # Build from the repository root (the image contains this checkout; rebuild to benchmark another):
@@ -46,6 +48,10 @@ RUN apt-get update \
 COPY bench/baselines/install-r.sh bench/baselines/install-r.R /tmp/install-r/
 RUN bash /tmp/install-r/install-r.sh && rm -rf /var/lib/apt/lists/* /tmp/install-r
 
+# QGIS (PyQGIS) for the qgis baseline at the pinned version.
+COPY bench/baselines/install-qgis.sh /tmp/install-qgis/
+RUN bash /tmp/install-qgis/install-qgis.sh && rm -rf /var/lib/apt/lists/* /tmp/install-qgis
+
 # Node.js from the official tarball, verified against the release's SHASUMS256.txt.
 RUN set -eu; arch="$(dpkg --print-architecture)"; \
     case "$arch" in amd64) n=x64 ;; arm64) n=arm64 ;; *) echo "unsupported architecture $arch" >&2; exit 1 ;; esac; \
@@ -68,10 +74,13 @@ COPY bench/baselines/requirements.txt bench/baselines/requirements.txt
 RUN python3.13 -m venv bench/.venv \
  && bench/.venv/bin/pip install --no-cache-dir -r bench/requirements.txt -r bench/baselines/requirements.txt
 
-# Node baselines: vega-label, d3fc, ECharts (exact versions from the lockfile; canvas ships prebuilt
-# binaries).
+# Node baselines: vega-label, d3fc, ECharts, MapLibre (exact versions from the lockfile; canvas ships
+# prebuilt binaries), and the headless Chromium build of the locked playwright-core with its system
+# libraries.
 COPY bench/baselines/package.json bench/baselines/package-lock.json bench/baselines/
-RUN npm ci --prefix bench/baselines --no-audit --no-fund
+RUN npm ci --prefix bench/baselines --no-audit --no-fund \
+ && npx --prefix bench/baselines playwright-core install --with-deps --only-shell chromium \
+ && rm -rf /var/lib/apt/lists/*
 
 # The engine CLI (rebuilt when rust/ changes).
 COPY rust/ rust/

@@ -1,5 +1,5 @@
 ---
-description: Label Anything compared with six widely used labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts and d3fc — on charts, maps and a network from open data, on the problem all of them solve, at every tool's defaults.
+description: Label Anything compared with eight widely used labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS and MapLibre GL JS — on charts, maps and a network from open data, on the problem all of them solve, at every tool's defaults.
 hide:
   - navigation
 ---
@@ -7,7 +7,7 @@ hide:
 # Benchmark
 
 The benchmark ([`bench/compare`](gh:bench/compare/README.md)) compares Label Anything with
-six widely used labeling tools on the problem all of them solve: a set of points, each with
+eight widely used labeling tools on the problem all of them solve: a set of points, each with
 a mark and one line of text, and labels that must not overlap each other or the marks. The
 problems are charts, maps and a network built from open data. Every method gets the same
 input and runs at its defaults; one evaluator scores every result with exact geometry, and
@@ -52,7 +52,9 @@ alone.
 
 Label Anything in Rust and TypeScript (Node.js), then `greedy`, a simplified variant of it as a reference row (Label
 Anything's priority order and its eight positions around a point, the first free one
-taken; no costs, no leaders, no local search), then the six tools.
+taken; no costs, no leaders, no local search), then the eight tools: six from charting and
+data analysis, and the labeling engines of a desktop GIS (QGIS) and of a web map library
+(MapLibre GL JS).
 
 <!-- la:bench methods -->
 
@@ -71,6 +73,12 @@ problem. Two kinds of exceptions apply to every problem alike:
 * **Time limits become iteration limits.** ggrepel and adjustText stop after half a second
   and a second by default; then the result depends on the machine. Both run to their
   iteration limits instead (10,000 and 100).
+* **The map engines get what a map maker would set.** QGIS gets the order of positions, the
+  priorities and the obstacles at its highest weight; it moves labels above and below a point
+  toward it by its own margins, so each label gets the distance that keeps it off its point.
+  MapLibre GL JS gets the positions as variable anchors and the priority as sort key; it
+  collides only labels and icons, so the points, the edges and the outside of the plot reach
+  it as icons.
 
 Unlabeled points and edges are *soft* obstacles for Label Anything: covering them costs,
 but is allowed. The tools that avoid obstacles know only forbidden areas, so each of them
@@ -150,8 +158,10 @@ python3 -m venv bench/.venv
 bench/.venv/bin/pip install -r bench/requirements.txt -r bench/baselines/requirements.txt
 cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
 npm ci && npm run build                              # TypeScript CLI
-npm ci --prefix bench/baselines                        # vega-label, d3fc, ECharts (Node.js)
+npm ci --prefix bench/baselines                        # vega-label, d3fc, ECharts, MapLibre GL JS
+npx --prefix bench/baselines playwright-core install --with-deps --only-shell chromium
 sudo bash bench/baselines/install-r.sh                 # ggrepel (R)
+sudo bash bench/baselines/install-qgis.sh              # QGIS (Ubuntu 24.04)
 bench/.venv/bin/python -m bench.scenarios fetch        # download and verify the data
 bench/.venv/bin/python -m bench.compare build          # build the problems
 bench/.venv/bin/python -m bench.compare run --engine rust/target/release/label-anything

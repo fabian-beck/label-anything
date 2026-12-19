@@ -481,9 +481,9 @@ jobs:
 
   benchmark:
     # What the documentation site shows, as one run directory (artifact bench-report-site):
-    # * the benchmark (bench/compare): Label Anything and six other labeling tools (ggrepel,
-    #   adjustText, textalloc, vega-label, ECharts, d3fc) on the problems all of them solve,
-    #   in bench-report/compare;
+    # * the benchmark (bench/compare): Label Anything and eight other labeling tools (ggrepel,
+    #   adjustText, textalloc, vega-label, ECharts, d3fc, QGIS, MapLibre GL JS) on the problems
+    #   all of them solve, in bench-report/compare;
     # * the regression suite (quick, with the gallery's problems and the performance targets),
     #   in bench-report; on tags also the release gates.
     # The Pages workflow builds the site with this run. The same setup as one image: bench/Dockerfile.
@@ -513,6 +513,8 @@ jobs:
             bench/baselines/package-lock.json
       - name: R, ggplot2 and ggrepel (Ubuntu 24.04 packages at the pinned versions)
         run: sudo bash bench/baselines/install-r.sh
+      - name: QGIS with its Python bindings (Ubuntu 24.04 packages at the pinned version)
+        run: sudo bash bench/baselines/install-qgis.sh
       - name: Restore fetched data and the Cora layout
         # the cache of the job bench (see there)
         id: bench-data
@@ -528,6 +530,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           npm ci --prefix bench/baselines --no-audit --no-fund
+          npx --prefix bench/baselines playwright-core install --with-deps --only-shell chromium
           bench/.venv/bin/python -m bench.baselines --list
       - name: Fetch and build scenarios
         run: |
@@ -542,7 +545,7 @@ jobs:
           key: ${{ steps.bench-data.outputs.cache-primary-key }}
       - name: Adapter, benchmark, page and gate tests
         run: bench/.venv/bin/python -m pytest -q bench/eval/tests bench/baselines/tests bench/compare/tests bench/tests
-      - name: Benchmark (Label Anything and the six tools, every one required)
+      - name: Benchmark (Label Anything and the eight tools, every one required)
         run: |
           bench/.venv/bin/python -m bench.compare build
           bench/.venv/bin/python -m bench.compare run --engine "$PWD/rust/target/release/label-anything" --require-tools

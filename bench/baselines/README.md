@@ -20,11 +20,15 @@ much of this document describes those emulations.
 | `ggrepel` | [ggrepel](https://github.com/slowkow/ggrepel) `geom_text_repel` | ggrepel 0.9.5, ggplot2 3.4.4, R 4.3.3 | Rscript, subprocess | GPL-3 (tool only) | segments | yes (`max.overlaps`) |
 | `d3fc` | [d3fc-label-layout](https://github.com/d3fc/d3fc/tree/master/packages/d3fc-label-layout) `layoutRemoveOverlaps(layoutGreedy())` | 7.0.4 (d3-array 3.2.4) | Node ≥ 20, subprocess | MIT | none | yes (hidden) |
 | `echarts` | [Apache ECharts](https://echarts.apache.org/) scatter labels, `labelLayout.hideOverlap` | echarts 6.1.0 (zrender 6.1.0), server-side rendering | Node ≥ 20, subprocess | Apache-2.0 | none | yes (hidden) |
+| `qgis` | [QGIS](https://qgis.org/)'s labeling engine (PAL), point labels in the cartographic mode | QGIS 3.34.4 (Ubuntu 24.04 packages, Qt 5.15.13) | PyQGIS (system Python 3.12), subprocess | GPL-2.0-or-later (tool only) | none | yes (unplaced) |
+| `maplibre` | [MapLibre GL JS](https://maplibre.org/) symbol placement, `text-variable-anchor-offset` | maplibre-gl 6.23.0, playwright-core 1.63.0 (Chromium 158, headless shell) | Node ≥ 20 + headless Chromium, subprocess | BSD-3-Clause | none | yes (hidden) |
 
 `naive` and `greedy` (`bench/solvers/`) are the built-in reference baselines.
 
 The first four tools avoid obstacles; d3fc and ECharts — the label layouts of two widely used
-chart libraries — avoid only other labels, which is how they are used.
+chart libraries — avoid only other labels, which is how they are used. QGIS and MapLibre GL JS
+are the labeling engines of a desktop GIS and of a web map library: both avoid obstacles (QGIS
+natively, MapLibre as icons it collides with).
 
 ## Installation and use
 
@@ -35,6 +39,8 @@ npm ci && npm run build                              # TypeScript CLI
 npm ci --prefix bench/baselines                       # vega, vega-label, canvas (prebuilt binary)
 sudo bench/baselines/install-r.sh                     # Ubuntu 24.04: R + r-cran-ggrepel/ggplot2/jsonlite, pinned
 bench/baselines/install-r.sh --cran                   # elsewhere (R ≥ 4.1 installed): CRAN archive versions
+sudo bench/baselines/install-qgis.sh                  # Ubuntu 24.04: QGIS 3.34.4 + PyQGIS, pinned (≈ 950 MB)
+npx --prefix bench/baselines playwright-core install --with-deps --only-shell chromium   # MapLibre's browser
 bench/.venv/bin/python -m bench.baselines --list      # which toolchains are present
 
 bench/.venv/bin/python -m bench.compare run --engine rust/target/release/label-anything   # the benchmark
@@ -48,7 +54,10 @@ by default (`--baseline-runs`); their `stats.runtime_ms` is the tool call itself
 adjust_text, the label transform, `grid.force()`), the wall time also covers the adapter and,
 for vega-label and ggrepel, starting Node or R. Every version is pinned:
 `requirements.txt` (exact, transitive), `package.json` + `package-lock.json`, and
-`install-r.sh` / `install-r.R` (Ubuntu 24.04 package versions or CRAN archive versions). The
+`install-r.sh` / `install-r.R` (Ubuntu 24.04 package versions or CRAN archive versions),
+`install-qgis.sh` (Ubuntu 24.04 package versions; elsewhere `LA_QGIS_PYTHON` names a Python that
+imports QGIS 3.34) and the Chromium build of the locked playwright-core (`LA_CHROMIUM` names
+another browser binary). The
 adapters record the versions that actually ran in `stats.implementation`; ggrepel notes a
 version that differs from the pins.
 
@@ -62,6 +71,8 @@ own space, mapped so that one tool unit is one canvas px:
 | textalloc, adjustText | matplotlib figure of exactly the canvas (`W/72 × H/72` in at 72 dpi), axes = the label area (canvas minus `canvas.padding`, or `canvas.region`), data limits = that area in canvas px with **y flipped** (`y_data = H − y`), so display px = data px. y is flipped in the data instead of inverting the axis because adjustText transforms object bounding boxes corner by corner. |
 | vega-label | layout of the label area's size; coordinates = canvas px minus the area's origin (y down, as in Vega). |
 | ggrepel | `png(type = "cairo")` device of `W × H` bigpts at `res = 288` (4 device px per canvas px), `theme_void()`, no margins, `coord_cartesian(0..W, 0..H, expand = FALSE)`: the panel is the canvas, data units are canvas px with y flipped. |
+| QGIS | memory layers in EPSG:3857 whose map units are canvas px with y flipped (`map y = −y`); the map extent is the label area's whole px, rendered at that size at 96 dpi, so one map unit is one output pixel. |
+| MapLibre | a map of the canvas plus a margin (web Mercator, zoom 4, centre off the tile corners); every canvas point is placed at its own screen pixel (`map.unproject`), so collision boxes are in canvas px (anchors on MapLibre's tile grid of 1/16 px). |
 
 **Text measurement.** Every tool reserves exactly the problem's label box: `w × h` from the
 spec §5 measurement (bundled Noto Sans, simple shaping with GPOS kerning, `ascent + descent`,
@@ -79,7 +90,16 @@ tool the box:
 * ggrepel: R measures the texts itself (Pango, Noto Sans); `box.padding` is the smallest value
   for which every ggrepel box (text extent + padding on each side) contains the label box
   centred on it — about 0.47 em, because grid's text height is the cap height. A label overlap
-  the evaluator finds is therefore also an overlap of ggrepel's own, larger boxes.
+  the evaluator finds is therefore also an overlap of ggrepel's own, larger boxes;
+* QGIS: Qt measures the text at whole px (`ascent + descent` of the font at the rounded size, no
+  padding). Each label's font size is the problem's, rounded, raised until that line height holds
+  the box, and its letter spacing (in Qt's steps of 1/64 px, rounded up) makes the text as wide as
+  the box: QGIS's rectangle has the box's width (≤ 1/64 px per character more) and contains its
+  height. The box lies in the rectangle on QGIS's baseline, as QGIS would draw the text;
+* MapLibre: no font is shaped. Each label's text is an inline image of the box (`["image", id]` in a
+  `format` expression, at pixel ratio 4: at most 1/4 px wider), and `text-size` is the box height
+  with `text-line-height` 1, so the text box MapLibre collides is the box (an image no taller than
+  the text size does not grow the line).
 
 The fonts are still registered: Noto Sans from `fonts/` with matplotlib (`font_manager.addfont`,
 `rcParams["font.family"]`) and for R through a private fontconfig file (`FONTCONFIG_FILE`;
@@ -257,37 +277,96 @@ ssr: true})`, no DOM) and reads every label's rect and visibility from the scene
 ECharts compares labels only and gives every label the same position: marks and obstacle
 classes are not avoided, there are no alternatives and no leaders. Deterministic.
 
+## QGIS
+
+`qgis_layout.py` runs under the Python that has the `qgis` module (Ubuntu: the system Python 3.12,
+not the benchmark's venv), builds the map in memory and renders it once with
+`QgsMapRendererSequentialJob` (offscreen Qt), then reads the placed labels from the job's labeling
+results:
+
+| element | value |
+|---|---|
+| layer `labels` | one point per label: a circle marker of the mark's diameter (other marks: of half their bounding box's larger side); labeling `OrderedPositionsAroundPoint` (QGIS's cartographic mode, its default for points) with the problem's position order (`PredefinedPositionOrder`), distance from the symbol's bounds (`FromSymbolBounds`); data-defined priority 9.9 for the first label of the priority order down to 0 for the last (linear in the rank: QGIS weighs priorities, it does not follow an order); the layer is an obstacle of factor 2 |
+| obstacle layers | unlabeled points and obstacle circles (circle markers), polylines (lines), rects, polygons and raster classes as pixel-run polygons (avoided whole): `drawLabels = False`, obstacle of factor 2 — QGIS's "blocking" labeling |
+| engine | placement engine version 2 (the default of new projects), no partial candidates: labels stay inside the map extent, the label area |
+| distance | per label (data-defined) the smallest at which its box keeps `placement.offset` from the mark above and below it (see below) |
+
+**Hard obstacles.** Engine version 2 makes an obstacle hard for a label when the label's priority
+divided by 5 is below the obstacle's factor (measured). With priorities below 10 and factor 2,
+QGIS's highest weight, every obstacle is hard for every label. QGIS avoids a point by its
+symbol's bounding box (a square around a circle, about 1 px larger) and a line by its geometry, not
+its stroke.
+
+**Distance and visual margins.** In the cartographic mode QGIS moves a label above a point toward
+it by descent + 1 px and one below by a quarter of the ascent (its "visual margins": the descent
+and the leading are taken as empty), and the symbol's bounds are Qt's whole-pixel rectangle around
+the marker (measured: half its size is `(⌈c + ½ + r⌉ − ⌊c + ½ − r⌋) / 2` at output pixel `c`). The
+adapter computes both and gives each label the distance at which its box keeps the offset above and
+below its mark. Beside the mark the box then keeps more: about 2–4 px at 10 px text, where the
+problem asks 1 px. Deterministic.
+
+## MapLibre GL JS
+
+`maplibre_layout.mjs` serves MapLibre's modules from 127.0.0.1 (MapLibre loads its worker from its
+own URL), opens the page in headless Chromium (playwright-core, SwiftShader WebGL), builds the map
+with one worker (`setWorkerCount(1)`) and `fadeDuration: 0`, and reads every placed label's
+collision box from the collision index once the map is idle:
+
+| element | value |
+|---|---|
+| layer `labels` | one symbol per label: `text-field` an inline image of the box, `text-size` the box height, `text-line-height` 1, `text-padding` 0, `symbol-sort-key` = rank (placed in priority order), `text-variable-anchor-offset` = the problem's positions in order, each the anchor opposite the position (top → `bottom`) with the offset that puts the box at the support point of the mark's bounding square inflated by `placement.offset` (spec §6.1) |
+| layer `marks` (placed before the labels) | icons (`icon-allow-overlap`, not `icon-ignore-placement`, padding 0): a disc of each mark's diameter, obstacle circles, and squares sampled every 2 px (or the line width) along polylines, over rect and polygon areas and raster cells |
+| layer `walls` (placed first) | invisible square icons over everything outside the label area up to the end of MapLibre's collision grid, 100 px past the viewport |
+
+MapLibre places each label at the first of its anchors whose box hits nothing placed before it,
+in sort-key order, or hides it: a greedy pass without priorities beyond the order. Two of its
+rules shape the translation. It collides icons by their boxes, so the circle's diagonal points
+of spec §6.1 lie inside its own mark's box; diagonal positions touch the box's corner instead.
+And an anchor at the top or bottom of the text moves the text box 7/24 of the text size toward
+the point (shaping puts the baseline 17/24 em below the line's top); the offsets make up for it.
+Lines, fills and the viewport do not take part in MapLibre's collision detection; the sampled
+squares and the walls are emulations. Results are reported as MapLibre's collision boxes (the
+drawn image lies within 1.5 px of it; for text, the collision box is the line box). A label whose
+anchor is outside every loaded tile is never placed; the map's centre keeps tile corners off round
+coordinates. Deterministic.
+
 ## Timing in the benchmark
 
 An adapter reports the time of the tool's own call as `stats.runtime_ms`: the layout call
 between building the tool's input and reading its output, without starting Python, Node.js or
-R and without reading or writing files. With `repeat` set to N, the Node.js and R
+R and without reading or writing files. QGIS's time is one rendering job of the built map
+(labeling included; the map draws only the marks), MapLibre's the time from `setData` of its
+three sources to the map's `idle` event (tiling in the worker, symbol layout, placement, one
+frame). With `repeat` set to N, the Node.js, R and PyQGIS
 scripts run one untimed warm-up followed by N timed calls in the same process. They
 report all N timings as `stats.runtime_runs`. The Python tools are repeated by the benchmark's runner in its own
 process (`bench/compare/run.py`), which also sets every thread count to 1.
 
 ## Emulations at a glance
 
-| problem feature | textalloc | adjustText | vega-label | ggrepel |
-|---|---|---|---|---|
-| unlabeled points / circles | native (scatter + sizes) | native (boxes) | native (symbols) | native (empty-label rows) |
-| polylines | native, no width | ≈ sampled points | native (stroked paths) | ≈ sampled points |
-| rects / polygons | ≈ outlines (+ rect centres) | rects native, polygons ≈ outline points | native | ≈ sampled points |
-| raster backgrounds | ≈ cells as points | ≈ cells as boxes | ≈ pixel-run paths | ≈ cell centres |
-| SVG backgrounds | ≈ truth geometry | ≈ truth geometry | ≈ truth geometry | ≈ truth geometry |
-| soft costs (weights) | ≈ hard or left out | ≈ hard or left out | ≈ hard or left out | ≈ hard or left out |
-| area anchors, internal / boundary labels | ≈ pole as a point; n/a | same | same | same |
-| line anchors (labels along a line) | ≈ the point halfway along the line, upright label | same | same | same |
-| composite / icon labels | ≈ box size via measurement | same | same | ≈ padded text |
-| leader styles, angles, ports | straight connectors | straight arrows | n/a (no leaders) | straight segments |
-| warm start (sequences) | n/a: each frame from scratch | same | same | same |
+| problem feature | textalloc | adjustText | vega-label | ggrepel | QGIS | MapLibre |
+|---|---|---|---|---|---|---|
+| unlabeled points / circles | native (scatter + sizes) | native (boxes) | native (symbols) | native (empty-label rows) | native (markers; avoided by their box) | ≈ icons (collided by their box) |
+| polylines | native, no width | ≈ sampled points | native (stroked paths) | ≈ sampled points | native, no width | ≈ sampled squares |
+| rects / polygons | ≈ outlines (+ rect centres) | rects native, polygons ≈ outline points | native | ≈ sampled points | native (polygons avoided whole) | ≈ sampled squares |
+| raster backgrounds | ≈ cells as points | ≈ cells as boxes | ≈ pixel-run paths | ≈ cell centres | ≈ pixel-run polygons | ≈ cells as squares |
+| SVG backgrounds | ≈ truth geometry | ≈ truth geometry | ≈ truth geometry | ≈ truth geometry | ≈ truth geometry | ≈ truth geometry |
+| soft costs (weights) | ≈ hard or left out | ≈ hard or left out | ≈ hard or left out | ≈ hard or left out | ≈ hard or left out | ≈ hard or left out |
+| label area | native | native | native | native | native (map extent) | ≈ blocking icons outside it |
+| area anchors, internal / boundary labels | ≈ pole as a point; n/a | same | same | same | same | same |
+| line anchors (labels along a line) | ≈ the point halfway along the line, upright label | same | same | same | same | same |
+| composite / icon labels | ≈ box size via measurement | same | same | ≈ padded text | ≈ text the size of the box | ≈ image of the box |
+| leader styles, angles, ports | straight connectors | straight arrows | n/a (no leaders) | straight segments | n/a (no leaders) | n/a (no leaders) |
+| warm start (sequences) | n/a: each frame from scratch | same | same | same | same | same |
 
 ## Licenses
 
 Benchmark tooling only; nothing here is distributed with Label Anything. Python:
 textalloc and adjustText MIT, matplotlib (PSF-style matplotlib license) and its dependencies
-BSD / MIT / Apache-2.0 / MPL-2.0 (`requirements.txt`). npm (105 packages in
+BSD / MIT / Apache-2.0 / MPL-2.0 (`requirements.txt`). npm (129 packages in
 `package-lock.json`): vega BSD-3-Clause, canvas MIT, d3fc-label-layout MIT, echarts and
-zrender Apache-2.0, the rest MIT / ISC / BSD-3-Clause / Apache-2.0 / Unlicense / 0BSD.
-R: R GPL-2 | GPL-3, ggrepel GPL-3,
-ggplot2 MIT, jsonlite MIT.
+zrender Apache-2.0, maplibre-gl BSD-3-Clause, playwright-core Apache-2.0, the rest MIT / ISC /
+BSD-2-Clause / BSD-3-Clause / Apache-2.0 / Unlicense / 0BSD and dual licenses among these; the
+Chromium headless shell playwright-core downloads BSD-3-Clause with its third-party licenses.
+R: R GPL-2 | GPL-3, ggrepel GPL-3, ggplot2 MIT, jsonlite MIT. QGIS GPL-2.0-or-later, Qt
+LGPL-3 (Ubuntu packages, run as a separate process).

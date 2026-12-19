@@ -211,8 +211,9 @@ All six build the same problem and get the same boxes.
 
 ## Benchmark
 
-The [benchmark](project/benchmark.md) compares Label Anything with six widely used
-labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts and d3fc — on charts,
+The [benchmark](project/benchmark.md) compares Label Anything with eight widely used
+labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS and
+MapLibre GL JS — on charts,
 maps and a network from open data: the problem all of them solve, every tool at its
 defaults, one evaluator and one renderer for all. The page shows every problem as every
 tool labels it, and where another tool does better.

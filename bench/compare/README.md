@@ -1,6 +1,6 @@
 # The benchmark: Label Anything and other labeling tools
 
-`bench/compare` compares Label Anything with six widely used labeling tools on the problem
+`bench/compare` compares Label Anything with eight widely used labeling tools on the problem
 all of them solve. It is the benchmark the documentation's
 [Benchmark page](../../docs/project/benchmark.md) shows. Everything else in `bench/` is the
 regression suite that checks Label Anything itself ([`bench/README.md`](../README.md)); the
@@ -11,8 +11,10 @@ python3 -m venv bench/.venv
 bench/.venv/bin/pip install -r bench/requirements.txt -r bench/baselines/requirements.txt
 cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
 npm ci && npm run build                       # TypeScript CLI
-npm ci --prefix bench/baselines                 # vega-label, d3fc, ECharts
+npm ci --prefix bench/baselines                 # vega-label, d3fc, ECharts, MapLibre GL JS
+npx --prefix bench/baselines playwright-core install --with-deps --only-shell chromium  # MapLibre's browser
 sudo bash bench/baselines/install-r.sh          # ggrepel
+sudo bash bench/baselines/install-qgis.sh       # QGIS (Ubuntu 24.04)
 bench/.venv/bin/python -m bench.scenarios fetch # the data, checked against its SHA-256
 bench/.venv/bin/python -m bench.compare build   # the problems -> bench/out/compare/
 bench/.venv/bin/python -m bench.compare run --engine rust/target/release/label-anything
@@ -63,7 +65,7 @@ The sources and licenses are those of the regression suite
 ## The methods and their settings
 
 `rust` and `ts` (Label Anything in native Rust and TypeScript on Node.js),
-`ggrepel`, `adjusttext`, `textalloc`, `vega-label`, `echarts`, `d3fc`, and `greedy` as a reference row: a simplified variant of Label Anything
+`ggrepel`, `adjusttext`, `textalloc`, `vega-label`, `echarts`, `d3fc`, `qgis`, `maplibre`, and `greedy` as a reference row: a simplified variant of Label Anything
 (its priority order and its eight positions around a point, the first free one taken; no
 costs, no leaders, no local search), written for the benchmark in Python. Each runs at its defaults. The exceptions hold for every problem:
 
@@ -74,7 +76,12 @@ costs, no leaders, no local search), written for the benchmark in Python. Each r
   and each other (textalloc `avoid_label_lines_overlap`, `avoid_crossing_label_lines`);
 * the default time limits of ggrepel (0.5 s) and adjustText (1 s) are lifted, so that
   their iteration limits (10,000 and 100) end the solve and the result does not depend on
-  the machine.
+  the machine;
+* the two map engines get what a map maker would set: QGIS the problem's order of positions,
+  priorities by rank and the obstacles at its highest weight, each label at the distance that
+  keeps it off its point above and below; MapLibre GL JS the order as variable anchors with
+  their offsets, the rank as sort key, and the points, edges and the outside of the plot as
+  icons it collides with (it collides nothing else).
 
 [`bench/baselines/README.md`](../baselines/README.md) describes each adapter.
 
@@ -128,8 +135,11 @@ one untimed warm-up in each process. The summary reports the arithmetic mean of 
 * Rust and TypeScript: each timed solve runs in a fresh CLI process with `--warmup 1`.
   The engine reports the time of the following solve, including text measurement.
 * Python tools (adjustText, textalloc, greedy): repeated calls in the runner's process.
-* Node.js and R tools (vega-label, d3fc, ECharts, ggrepel): the adapter's script repeats
-  the solve within one process and reports every time.
+* Node.js, R and PyQGIS tools (vega-label, d3fc, ECharts, MapLibre GL JS, ggrepel, QGIS): the
+  adapter's script repeats the solve within one process and reports every time. QGIS's time is
+  one rendering job of the map (its labeling included); MapLibre's runs from setting the data to
+  the map's `idle` event in headless Chromium (tiling, symbol layout, placement and one frame,
+  WebGL in software).
 
 ## Output
 

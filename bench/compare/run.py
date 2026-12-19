@@ -2,8 +2,8 @@
 
     python -m bench.compare run --engine rust/target/release/label-anything [--runs 5] [--out bench-report/compare]
 
-**Methods** (``METHODS``): Label Anything (Rust and TypeScript at their defaults), six well-known tools — ggrepel,
-adjustText, textalloc, Vega's label transform, ECharts and d3fc — and ``greedy``, a simplified variant of
+**Methods** (``METHODS``): Label Anything (Rust and TypeScript at their defaults), eight well-known tools —
+ggrepel, adjustText, textalloc, Vega's label transform, ECharts, d3fc, QGIS and MapLibre GL JS — and ``greedy``, a simplified variant of
 Label Anything (its priority order and positions, the first free one taken), as a reference row. Each tool runs with its defaults (``bench/baselines/README.md`` lists the few
 settings that differ and why).
 
@@ -15,7 +15,7 @@ result with more readable labels counts (``soft``: ``hard`` = told, ``ignore`` =
 
 **The same clock.** The time of a method is that of its own solve call, without starting a process, reading the
 problem or translating it: the median of ``--runs`` solves after one warm-up solve in the same process, on one
-thread. Tools that run as a script (Node, R) repeat the solve inside the script.
+thread. Tools that run as a script (Node, R, PyQGIS) repeat the solve inside the script.
 
 **The same judge.** ``bench/eval`` scores every result with exact geometry (``measures`` picks what the benchmark
 reports); ``bench/render.py`` draws it with what it counts marked.
@@ -40,8 +40,11 @@ from ..common import paths
 from ..common.jsonio import read_json, write_json
 from ..eval import evaluate
 
-METHODS = ("rust", "ts", "greedy", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc")
+METHODS = ("rust", "ts", "greedy", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "qgis",
+           "maplibre")
 """Label Anything (Rust and TypeScript), the tools in the order of the page, the reference row."""
+SCRIPTED = ("vega-label", "ggrepel", "d3fc", "echarts", "qgis", "maplibre")
+"""Tools that run as a script (Node, R, PyQGIS): the script warms up and repeats the solve itself."""
 THREADS = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
            "VECLIB_MAXIMUM_THREADS")
 """Set to 1 for the run (``python -m bench.compare`` does so before numpy loads): every method on one thread."""
@@ -156,7 +159,7 @@ def solve_timed(solver, problem: dict, path: Path, res_path: Path, truth: dict |
                 solver, problem, path, res_path, timeout, truth,
                 score=lambda m: (m["outcome"]["readable"], -m["outcome"]["conflict"]))
             options = {"soft": mode}
-    scripted = solver.kind == "baseline" and solver.baseline.name in ("vega-label", "ggrepel", "d3fc", "echarts")
+    scripted = solver.kind == "baseline" and solver.baseline.name in SCRIPTED
     if scripted:  # the script warms up and repeats in its own process
         res = call({**options, "repeat": runs})
         times = (res.get("stats") or {}).get("runtime_runs") or []

@@ -2,7 +2,7 @@
 # Entry point of bench/Dockerfile: fetch the data (verified by SHA-256; kept in the bench/data
 # volume) and build the problems into the bench/out volume (the slow derived data is cached in
 # bench/data, so a rebuild takes under a minute). Then run
-#   * the benchmark (bench/compare): Label Anything and the six other tools, into bench-report/compare,
+#   * the benchmark (bench/compare): Label Anything and the eight other tools, into bench-report/compare,
 #   * the regression suite with the Rust engine, the reference solvers, the gallery and the
 #     performance targets, into bench-report. Arguments are appended to bench/run.py's.
 set -euo pipefail
