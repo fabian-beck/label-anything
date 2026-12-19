@@ -111,6 +111,12 @@ pub fn warm(
         if let Some(c) = line_warm(model, item, l, vi, v, rect) {
             return Some(c);
         }
+        // pinned after a zoom: at the same place along the line, as the line now runs there
+        if model.warm_yield && model.pins(item.index) {
+            if let Some(c) = line_reseat(item, l, vi, v, rect, model.area_view()) {
+                return Some(c);
+            }
+        }
         // a box that has left the line of a label that goes along it is no place: only
         // the label beside the dot of a line without places keeps one
         let mut places = Vec::new();
@@ -1486,6 +1492,89 @@ fn line_warm(
     cd.inside = line_lack(s, line.range(model.area_view()), bend, st.span, v.w, v.h);
     if turned {
         let (bbox, turn, shape) = Turn::of(c, hw, hh, angle, cos, sin);
+        cd.rect = bbox;
+        cd.turn = Some(Box::new(turn));
+        cd.lshape = Some(Box::new(shape));
+    }
+    Some(cd)
+}
+
+/// With `warm_start.pin: "yield"` (spec §10.1), the warm-start box of a line item that no
+/// longer lies along the line as [`line_warm`] wants it (the view was zoomed: the stretch
+/// under the label runs and bends otherwise): the label of [`line`] at the point of the
+/// line nearest to the box's center, on the line, above or below it, whichever of these
+/// places has its center nearest across the line to the box's (the first on ties).
+fn line_reseat(
+    item: &Item,
+    line: &crate::model::Line,
+    vi: usize,
+    v: &Variant,
+    rect: Rect,
+    view: Option<Rect>,
+) -> Option<Cand> {
+    let on = line_on_rank(item, line, v);
+    let sides = line_sides(item);
+    if (on.is_none() && sides.is_empty()) || line.pts.len() < 2 {
+        return None;
+    }
+    let (hw, hh) = (v.w * 0.5, v.h * 0.5);
+    let c0 = rect.center();
+    let s = line.project(c0);
+    let s = if line.len >= v.w {
+        crate::math::clampf(s, hw, line.len - hw)
+    } else {
+        0.5 * line.len
+    };
+    let st = line_stretch(line, s, v.w)?;
+    let bend = st.hi - st.lo;
+    if bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span {
+        return None;
+    }
+    let turned = can_turn(v) && st.angle != 0.0 && steepness(st.angle) <= line.max_rotation;
+    let n = P::new(-st.sin, st.cos);
+    let e = if turned {
+        hh
+    } else {
+        hw * n.x.abs() + hh * n.y.abs()
+    };
+    let (cos, sin) = if turned { (st.cos, st.sin) } else { (1.0, 0.0) };
+    let need = 0.5 * line.width + item.len.offset;
+    // the places of this stretch, by their offset across the line, as `line` makes them
+    let mut places: Vec<(f64, Side, f64)> = Vec::new();
+    if let Some(rank) = on {
+        places.push((0.5 * (st.lo + st.hi), Side::Internal, rank));
+    }
+    for &(p, rank, sign) in &sides {
+        let d = if sign < 0.0 {
+            st.lo - need - e
+        } else {
+            st.hi + need + e
+        };
+        if line.clear(st.m + n * d, hw, hh, cos, sin, need - 1e-6) {
+            places.push((d, Side::Pos(p), rank));
+        }
+    }
+    let d0 = (c0 - st.m).dot(n);
+    let mut best: Option<(f64, Side, f64)> = None;
+    for pl in places {
+        if best.is_none_or(|b| (pl.0 - d0).abs() < (b.0 - d0).abs()) {
+            best = Some(pl);
+        }
+    }
+    let (d, side, rank) = best?;
+    let c = st.m + n * d;
+    let mut cd = Cand::new(
+        item.index as u32,
+        vi as u16,
+        v.level,
+        Kind::Internal,
+        side,
+        rank,
+        Rect::from_center(c, hw, hh),
+    );
+    cd.inside = line_lack(s, line.range(view), bend, st.span, v.w, v.h);
+    if turned {
+        let (bbox, turn, shape) = Turn::of(c, hw, hh, st.angle, cos, sin);
         cd.rect = bbox;
         cd.turn = Some(Box::new(turn));
         cd.lshape = Some(Box::new(shape));

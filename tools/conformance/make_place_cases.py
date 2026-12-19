@@ -1527,6 +1527,52 @@ CASES["pin-outranks-priority"] = case(
     PIN_ABOUT + " b may only stand below its point, where a's label is. Without the pin, b takes that "
     "place first and a moves to the right; evict_lower would remove a for b, but not a pinned label.")
 
+CASES["pin-yield"] = case(
+    "pin yield: a pinned label gives way to a more important item that has no other place",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["evict_lower", "omit"],
+     "items": [pt("a", 100, 60, "Alpha", priority=1),
+               pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]}),
+               pt("c", 220, 60, "Gamma", priority=1)],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "a", "placed": True, "box": ALPHA_BOX, "anchor": [100, 60]},
+         {"id": "c", "placed": True, "box": {"x": 148.76, "y": 53.796, "w": 48.24, "h": 12.408}, "anchor": [200, 60]}]}},
+    {"placed": 3, "anchor_side": {"a": "right", "b": "bottom", "c": "left"},
+     "box": {"c": {"x": 168.76, "y": 53.796, "w": 48.24, "h": 12.408, "tol": 0.001}}},
+    PIN_ABOUT + " The items of pin-outranks-priority, and a third. With pin: yield, as after a zoom, b "
+    "evicts the pinned label of the less important a from the only place b has; a is placed again, "
+    "to the right. c, in nobody's way, keeps its box. With pin: true b would wait (pin-outranks-priority).")
+
+CASES["pin-yield-line"] = case(
+    "pin yield: a line's label that the zoom took off the line stays at its place along it",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("river", [[-24, 214], [200, 134], [424, 214]])],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "river", "placed": True, "rotation": -19.451020329818853,
+          "box": {"x": 120.66, "y": 130.002, "w": 60, "h": 14}}]}},
+    {"placed": 1, "model": {"river": "internal"}, "anchor_side": {"river": "top"},
+     "rotation": {"river": -19.654},
+     "box": {"river": {"x": 122.432, "y": 134.963, "w": 60, "h": 14, "tol": 0.01}}},
+    PIN_ABOUT + " The line [[60, 190], [200, 140], [340, 190]], its label above it at zoom 1, "
+    "zoomed by 1.6 about (200, 150) with the label's centre: the box is no longer beside the line "
+    "(its gap grew with the scale), so it is re-seated at the point of the line nearest to its centre, "
+    "above it, turned as the line runs there (spec §10.1). Placed anew it would stand 1.7 px "
+    "farther along.")
+
+CASES["pin-not-this-label"] = case(
+    "pin: a label whose placement says pin: false is placed like in a solve without the pin",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["evict_lower", "omit"],
+     "items": [pt("a", 100, 60, "Alpha", priority=1),
+               pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]}),
+               pt("c", 220, 60, "Gamma", priority=1)],
+     "warm_start": {"pin": True, "placements": [
+         {"id": "a", "placed": True, "box": ALPHA_BOX, "anchor": [100, 60], "pin": False},
+         {"id": "c", "placed": True, "box": {"x": 148.76, "y": 53.796, "w": 48.24, "h": 12.408}, "anchor": [200, 60]}]}},
+    {"placed": 3, "anchor_side": {"a": "right", "b": "bottom", "c": "left"},
+     "box": {"c": {"x": 168.76, "y": 53.796, "w": 48.24, "h": 12.408, "tol": 0.001}}},
+    PIN_ABOUT + " As in pin-outranks-priority, b may only stand below its point, where a's label was. "
+    "a's placement says pin: false: a is warm-started but not pinned, b takes the place and a moves to "
+    "the right. c, pinned, keeps its box left of its point, moved by 20 px with it.")
+
 CASES["pin-blocked-box"] = case(
     "pin: a label whose box a hard obstacle covers now is placed like any other",
     {"canvas": {"width": 300, "height": 120}, "items": [pt("a", 100, 60, "Alpha")],

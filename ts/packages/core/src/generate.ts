@@ -79,6 +79,11 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
     // along the line: an internal candidate, turned as it was
     const c = lineWarm(model, item, item.line, vi, v, rect);
     if (c !== null) return c;
+    // pinned after a zoom: at the same place along the line, as the line now runs there
+    if (model.warmYield && model.pins(item.index)) {
+      const r = lineReseat(item, item.line, vi, v, rect, model.areaView());
+      if (r !== null) return r;
+    }
     // a box that has left the line of a label that goes along it is no place: only the
     // label beside the dot of a line without places keeps one
     const places: Cand[] = [];
@@ -1233,6 +1238,59 @@ function lineWarm(model: Model, item: Item, ln: Line, vi: number, v: Variant, re
   cd.inside = lineLack(s, ra, rb, bend, st.span, v.w, v.h);
   if (turned) {
     const [bbox, turn, shape] = turnOf(c, hw, hh, angle, cos, sin);
+    cd.rect = bbox;
+    cd.turn = turn;
+    cd.lshape = shape;
+  }
+  return cd;
+}
+
+/**
+ * With `warm_start.pin: "yield"` (spec §10.1), the warm-start box of a line item that no
+ * longer lies along the line as {@link lineWarm} wants it (the view was zoomed: the stretch
+ * under the label runs and bends otherwise): the label of {@link line} at the point of the
+ * line nearest to the box's center, on the line, above or below it, whichever of these
+ * places has its center nearest across the line to the box's (the first on ties).
+ */
+function lineReseat(item: Item, ln: Line, vi: number, v: Variant, rect: Rect, view: Rect | null): Cand | null {
+  const on = lineOnRank(item, ln, v);
+  const sides = lineSides(item);
+  if ((on === null && sides.length === 0) || ln.pts.length < 2) return null;
+  const hw = v.w * 0.5;
+  const hh = v.h * 0.5;
+  const c0 = rect.center();
+  const sp = ln.project(c0);
+  const s = ln.len >= v.w ? clampf(sp, hw, ln.len - hw) : 0.5 * ln.len;
+  const st = lineStretch(ln, s, v.w);
+  if (st === null) return null;
+  const bend = st.hi - st.lo;
+  if (bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span) return null;
+  const turned = canTurn(v) && st.angle !== 0.0 && steepness(st.angle) <= ln.maxRotation;
+  const n = new P(-st.sin, st.cos);
+  const e = turned ? hh : hw * Math.abs(n.x) + hh * Math.abs(n.y);
+  const cos = turned ? st.cos : 1.0;
+  const sin = turned ? st.sin : 0.0;
+  const need = 0.5 * ln.width + item.len.offset;
+  // the places of this stretch, by their offset across the line, as `line` makes them
+  const places: [number, Side, number][] = [];
+  if (on !== null) places.push([0.5 * (st.lo + st.hi), SIDE_INTERNAL, on]);
+  for (const [p, rank, sign] of sides) {
+    const d = sign < 0.0 ? st.lo - need - e : st.hi + need + e;
+    if (ln.clear(st.m.add(n.mul(d)), hw, hh, cos, sin, need - 1e-6)) places.push([d, p, rank]);
+  }
+  const d0 = c0.sub(st.m).dot(n);
+  let best: [number, Side, number] | null = null;
+  for (const pl of places) {
+    if (best === null || Math.abs(pl[0] - d0) < Math.abs(best[0] - d0)) best = pl;
+  }
+  if (best === null) return null;
+  const [d, side, rank] = best;
+  const c = st.m.add(n.mul(d));
+  const cd = new Cand(item.index, vi, v.level, Kind.Internal, side, rank, Rect.fromCenter(c, hw, hh));
+  const [ra, rb] = ln.range(view);
+  cd.inside = lineLack(s, ra, rb, bend, st.span, v.w, v.h);
+  if (turned) {
+    const [bbox, turn, shape] = turnOf(c, hw, hh, st.angle, cos, sin);
     cd.rect = bbox;
     cd.turn = turn;
     cd.lshape = shape;
