@@ -4,7 +4,7 @@ Third-party label placement tools, run on the same problems as Label Anything an
 the same evaluator and renderer (brief §8.3). An adapter translates a problem into the tool's
 native input, runs the tool and converts its output back into a `result.v1` document.
 
-The adapters serve **the benchmark** ([`bench/compare`](../compare/README.md)): eight problems
+The adapters serve **the benchmark** ([`bench/compare`](../compare/README.md)): ten problems
 that every tool here can express as they are — points with round marks, one text box each,
 unlabeled points and edges as obstacles. On those, the only emulation is that of soft
 obstacles (below). The adapters also accept the problems of the regression suite
@@ -30,6 +30,8 @@ chart libraries — avoid only other labels, which is how they are used.
 
 ```sh
 bench/.venv/bin/pip install -r bench/requirements.txt -r bench/baselines/requirements.txt  # textalloc, adjustText
+cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
+npm ci && npm run build                              # TypeScript CLI
 npm ci --prefix bench/baselines                       # vega, vega-label, canvas (prebuilt binary)
 sudo bench/baselines/install-r.sh                     # Ubuntu 24.04: R + r-cran-ggrepel/ggplot2/jsonlite, pinned
 bench/baselines/install-r.sh --cran                   # elsewhere (R ≥ 4.1 installed): CRAN archive versions
@@ -259,10 +261,9 @@ classes are not avoided, there are no alternatives and no leaders. Deterministic
 
 An adapter reports the time of the tool's own call as `stats.runtime_ms`: the layout call
 between building the tool's input and reading its output, without starting Python, Node.js or
-R and without reading or writing files. With the options `repeat` (N) and `slow_ms`, the
-scripts of the Node.js and R tools repeat the call in their process: one warm-up call, then N
-timed ones, reported as `stats.runtime_runs`; if the first call takes longer than `slow_ms`,
-it is the only one. The Python tools are repeated by the benchmark's runner in its own
+R and without reading or writing files. With `repeat` set to N, the Node.js and R
+scripts run one untimed warm-up followed by N timed calls in the same process. They
+report all N timings as `stats.runtime_runs`. The Python tools are repeated by the benchmark's runner in its own
 process (`bench/compare/run.py`), which also sets every thread count to 1.
 
 ## Emulations at a glance

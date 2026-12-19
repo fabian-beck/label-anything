@@ -81,9 +81,12 @@ The unlabeled points of a chart count too: the discs of vector layers and the sh
 background puts in class `points`. A label is never nearer to one of them than to its own
 mark, by the same margin, unless it hides the point entirely; what hiding it costs is the
 point's class weight. A label beside an outlier at the edge of a cloud of other points thus
-takes a clear side or a leader rather than seem to name a neighbour. Inside a field of points
-so dense that none of an item's fixed positions keeps clear of them, the rule cannot be met
-and does not hold for that item. Where the labeled marks look unlike the other points, so
+takes a clear side or a leader rather than seem to name a neighbour. Where no fixed or
+slider position of an item keeps clear of the points by the margin, its labels are still
+never nearer to a point than to their own mark; where no place beside the mark is, as in a
+beeswarm whose dots touch, the label takes a leader. Only inside a dense field of points
+(more than 64 around the mark), where a leader would end among the same points, does the
+rule not hold for that item. Where the labeled marks look unlike the other points, so
 that a reader never takes a label for theirs, `placement.own_nearest: "items"` keeps the
 rule to items' marks ([ADR placement/unlabeled-points](../adr/placement/unlabeled-points.md)).
 

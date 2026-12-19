@@ -918,16 +918,70 @@ CASES["own-nearest-points-items"] = case(
     "with own_nearest items an unlabeled point may come nearer to a label than its own mark",
     {**POINTS, "placement": {**POINTS["placement"], "own_nearest": "items"}},
     {"placed_ids": ["a"], "anchor_side": {"a": "top"}})
-# A field of points every 6 px around Alpha's mark: no fixed position beside the mark keeps
-# clear of them, so the rule does not hold for Alpha, and its label stands above its mark among
-# them (covering points at their class's cost).
+# A field of points of radius 2.6 px every 6 px around Alpha's mark: beside every box some
+# point lies or shows from under its edge, nearer than Alpha's own mark, and 134 points lie
+# around the mark, a dense field. The rule does not hold for Alpha, and its label stands above
+# its mark among the points (covering points at their class's cost).
 FIELD = [[x, y] for x in range(40, 161, 6) for y in range(12, 109, 6) if math.hypot(x - 100, y - 60) > 4]
 CASES["own-nearest-points-field"] = case(
-    "in a field of points where no place beside the mark is clear, the rule for unlabeled points does not hold",
-    {**POINTS, "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": FIELD}]}},
+    "in a dense field of points where no place beside the mark is nearer to it, the rule for unlabeled points does not hold",
+    {**POINTS, "obstacles": {"vector": [{"class": "points", "r": 2.6, "points": FIELD}]}},
     {"placed_ids": ["a"], "anchor_side": {"a": "top"}},
-    "Every one of Alpha's 8 fixed positions has a point within its margin that it does not hide: "
-    "the rule could not be met anywhere beside the mark (spec §4.4).")
+    "At every one of Alpha's 8 fixed positions a point that the label does not hide is nearer to "
+    "it than Alpha's mark, and more than 64 points lie around the mark: the rule could not be met "
+    "anywhere beside the mark, and a leader would end among the same points (spec §4.4).")
+# A point 2 px beyond the far edge of each of Alpha's 8 fixed positions (1.5 px from that
+# box, within the margin of 2.4 px, but farther than Alpha's own mark at 1 px), and for the
+# box above the mark the point beyond its left edge: no fixed position keeps clear by the margin.
+RING = [[80.054, 49.2], [140.013, 50.08], [140.892, 60], [140.013, 69.92], [100, 80.6], [59.987, 69.92],
+        [59.108, 60], [59.987, 50.08]]
+CASES["own-nearest-points-slider"] = case(
+    "where no fixed position keeps clear of the unlabeled points but a slider position does, the rule holds",
+    {"canvas": {"width": 200, "height": 120}, "degrade": ["omit"],
+     "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": RING}]},
+     "items": [pt("a", 100, 60, "Alpha")]},
+    {"placed_ids": ["a"], "model": {"a": "slider"}},
+    "Every fixed position has a point within its margin; the slider positions right of the one "
+    "above the mark are more than the margin from every point. The rule holds in full for Alpha "
+    "(spec §4.4), so its label takes a slider position, not the place above its mark.")
+# The same ring, and 57 more points in the top left corner of the area that is counted (the
+# 8 boxes, each inflated by its distance from the mark plus the margin: x 57.7–142.3, y 38–82),
+# none of them within the margin of the place above the mark: 65 points, a dense field.
+DENSE = [[58 + 0.3 * i, 38.3 + 0.3 * j] for i in range(19) for j in range(3)]
+CASES["own-nearest-points-dense"] = case(
+    "with more than 64 unlabeled points around the mark, a slider position does not make the rule hold",
+    {"canvas": {"width": 200, "height": 120}, "degrade": ["omit"],
+     "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": [*RING, *DENSE]}]},
+     "items": [pt("a", 100, 60, "Alpha")]},
+    {"placed_ids": ["a"], "anchor_side": {"a": "top"}, "model": {"a": "adjacent"}},
+    "No fixed position keeps clear by the margin, and 65 points lie around the mark: the slider "
+    "positions are not tried, and the rule does not hold for Alpha (spec §4.4). Its label "
+    "stands above its mark, 1.5 px from the point beyond its left edge.")
+CASES["own-nearest-points-nearer"] = case(
+    "where no position keeps clear by the margin, a label is still no nearer to a point than to its own mark",
+    {"canvas": {"width": 200, "height": 120}, "degrade": ["omit"], "placement": {"models": ["adjacent"]},
+     "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": [[100, 39.4], *RING[1:], [119, 50]]}]},
+     "items": [pt("a", 100, 60, "Alpha", placement={"position_order": ["top", "right"]})]},
+    {"placed_ids": ["a"], "anchor_side": {"a": "right"}},
+    "Every fixed position has a point within its margin, so the rule cannot hold with it. Right "
+    "of the mark the nearest point is 1.5 px from the label and its own mark 1 px: the rule holds "
+    "without the margin (spec §4.4). Above the mark the point at (119, 50) would be 0.554 px "
+    "from the label, nearer than its own mark, so the label stands right of it.")
+# Alpha's mark (r 5) in a band of dots of its size 1 px apart, five rows 9.5 px apart, as in a
+# beeswarm: 44 points, no dense field.
+SWARM = [[round(100 + 11 * k + (5.5 if row % 2 else 0), 3), 60 + dy]
+         for row, dy in enumerate((-19, -9.5, 0, 9.5, 19)) for k in range(-4, 5)
+         if (k, row) != (0, 2)]
+CASES["own-nearest-points-leader"] = case(
+    "where no place beside the mark is nearer to it than to every unlabeled point, the label takes a leader",
+    {"canvas": {"width": 200, "height": 140},
+     "obstacles": {"vector": [{"class": "points", "r": 5, "points": SWARM}]},
+     "items": [pt("a", 100, 60, "Alpha", anchor={"type": "point", "x": 100, "y": 60,
+                                                  "mark": {"shape": "circle", "r": 5}})]},
+    {"placed_ids": ["a"], "model": {"a": "distant"}},
+    "Beside every fixed and slider position a dot that the label does not hide is nearer to it "
+    "than Alpha's mark, 1 px away: a label there could be any of them. The rule holds without "
+    "the margin (spec §4.4), and the label stands on a leader above the band.")
 CASES["own-nearest-points-hidden"] = case(
     "an unlabeled point entirely under a label does not compete with the label's own mark",
     {**POINTS, "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": [[100, 50]]}]}},

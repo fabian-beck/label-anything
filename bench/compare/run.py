@@ -2,8 +2,8 @@
 
     python -m bench.compare run --engine rust/target/release/label-anything [--runs 5] [--out bench-report/compare]
 
-**Methods** (``METHODS``): Label Anything (the native engine at its defaults), and six well-known tools: ggrepel,
-adjustText, textalloc, Vega's label transform, ECharts and d3fc. Each tool runs with its defaults
+**Methods** (``METHODS``): Label Anything (Rust and TypeScript at their defaults) and six well-known tools:
+ggrepel, adjustText, textalloc, Vega's label transform, ECharts and d3fc. Each tool runs with its defaults
 (``bench/baselines/README.md`` lists the few settings that differ and why).
 
 **The same input.** Every method gets the problem's label boxes, the points in priority order and the label area.
@@ -14,8 +14,7 @@ result with more readable labels counts (``soft``: ``hard`` = told, ``ignore`` =
 
 **The same clock.** The time of a method is that of its own solve call, without starting a process, reading the
 problem or translating it: the median of ``--runs`` solves after one warm-up solve in the same process, on one
-thread. A method whose first solve takes longer than ``--slow`` seconds is measured by that one solve (warming up
-changes nothing at that scale). Tools that run as a script (Node, R) repeat the solve inside the script.
+thread. Tools that run as a script (Node, R) repeat the solve inside the script.
 
 **The same judge.** ``bench/eval`` scores every result with exact geometry (``measures`` picks what the comparison
 reports); ``bench/render.py`` draws it with what it counts marked.
@@ -40,8 +39,8 @@ from ..common import paths
 from ..common.jsonio import read_json, write_json
 from ..eval import evaluate
 
-METHODS = ("rust", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc")
-"""Label Anything (``rust``: the native engine), the tools in the order of the page, the reference row."""
+METHODS = ("rust", "ts", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc")
+"""Label Anything (Rust and TypeScript), then the tools in the order of the page."""
 THREADS = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
            "VECLIB_MAXIMUM_THREADS")
 """Set to 1 for the run (``python -m bench.compare`` does so before numpy loads): every method on one thread."""
@@ -104,7 +103,7 @@ def measures(m: dict) -> dict:
     One says what the labels cost the rest of the picture:
 
     * ``covered``: the share of the obstacles' area that lies under labels. The obstacles are what a label may
-      cover but should not (the classes that are not hard: here the unlabeled points and the edges of the graph);
+      cover but should not (the classes that are not hard: here the unlabeled points and the edges of the graphs);
       a point counts with the area of its mark, an edge with its length × its width, whatever the kind of obstacle.
 
     ``total``, ``placed`` and ``counts`` hold the numbers of points behind the shares."""
@@ -137,10 +136,10 @@ def _reported(res: dict) -> float | None:
     return float(v) if isinstance(v, (int, float)) else None
 
 
-def solve_timed(solver, problem: dict, path: Path, res_path: Path, truth: dict | None, runs: int, slow_ms: float,
+def solve_timed(solver, problem: dict, path: Path, res_path: Path, truth: dict | None, runs: int,
                 timeout: float) -> tuple[dict, dict, dict | None]:
     """One method on one problem by the protocol of the module text: the result, its timing ``{"median",
-    "runs", "warmup"}`` (ms; ``warmup`` False for a single slow solve) and, for a tool that was tried with and
+    "runs", "warmup"}`` (ms) and, for a tool that was tried with and
     without the obstacles, which counts and what both gave (``{"soft", "tried"}``)."""
     from ..run import choose_soft, has_soft_classes
 
@@ -148,10 +147,6 @@ def solve_timed(solver, problem: dict, path: Path, res_path: Path, truth: dict |
         res, _wall = solver.solve(problem, path, res_path, timeout, options)
         return res
 
-    if solver.kind == "external":  # Label Anything's CLI: each process solves once untimed, then timed
-        results = [call(None) for _ in range(runs)]
-        times = [t for t in map(_reported, results) if t is not None]
-        return results[-1], {"median": statistics.median(times), "runs": times, "warmup": True}, None
     options, choice, first = None, None, None
     if solver.kind == "baseline":
         options = {"soft": "hard"}
@@ -161,30 +156,31 @@ def solve_timed(solver, problem: dict, path: Path, res_path: Path, truth: dict |
                 score=lambda m: (m["outcome"]["readable"], -m["outcome"]["conflict"]))
             options = {"soft": mode}
     scripted = solver.kind == "baseline" and solver.baseline.name in ("vega-label", "ggrepel", "d3fc", "echarts")
-    if first is not None and (_reported(first) or 0.0) > slow_ms:
-        return first, {"median": _reported(first), "runs": [_reported(first)], "warmup": False}, choice
     if scripted:  # the script warms up and repeats in its own process
-        res = call({**options, "repeat": runs, "slow_ms": slow_ms})
-        times = (res.get("stats") or {}).get("runtime_runs") or [_reported(res)]
-        return res, {"median": statistics.median(times), "runs": times,
-                     "warmup": not (len(times) == 1 and times[0] > slow_ms)}, choice
-    if first is None:
-        first = call(options)
-        if (_reported(first) or 0.0) > slow_ms:
-            return first, {"median": _reported(first), "runs": [_reported(first)], "warmup": False}, choice
-    results = [call(options) for _ in range(runs)]  # ``first`` was the warm-up
-    times = [t for t in map(_reported, results) if t is not None]
-    return results[-1], {"median": statistics.median(times), "runs": times, "warmup": True}, choice
+        res = call({**options, "repeat": runs})
+        times = (res.get("stats") or {}).get("runtime_runs") or []
+    else:
+        # External CLIs warm up internally. For Python, the chosen obstacle trial
+        # already warmed up the solver if both obstacle modes were tried.
+        if solver.kind != "external" and first is None:
+            call(options)
+        times = []
+        for _ in range(runs):
+            res = call(options)
+            times.append(_reported(res))
+    if len(times) != runs or any(t is None for t in times):
+        raise ValueError(f"expected {runs} solve times, got {times!r}")
+    return res, {"median": statistics.median(times), "runs": times, "warmup": True}, choice
 
 
-def run_one(solver, p: dict, out: Path, runs: int, slow_ms: float, timeout: float) -> dict:
+def run_one(solver, p: dict, out: Path, runs: int, timeout: float) -> dict:
     problem = read_json(p["problem"])
     truth = read_json(p["truth"]) if p.get("truth") else None
     rel = Path(p["group"]) / f"{p['name']}.json"
     res_path = out / "results" / solver.name / rel
     entry = {"method": solver.name, "group": p["group"], "problem": p["name"]}
     try:
-        res, timing, choice = solve_timed(solver, problem, p["problem"], res_path, truth, runs, slow_ms, timeout)
+        res, timing, choice = solve_timed(solver, problem, p["problem"], res_path, truth, runs, timeout)
     except Unsupported as e:
         return {**entry, "skipped": str(e)}
     except Exception as e:  # noqa: BLE001 - reported on the page; the run goes on
@@ -217,6 +213,13 @@ def build_solvers(engine: str | None, only: list[str] | None, require: bool, log
     for name in METHODS:
         if only and name not in only:
             continue
+        if name == "ts":
+            cli = paths.REPO / "ts/packages/cli/dist/main.js"
+            if not shutil.which("node") or not cli.is_file():
+                missing[name] = "requires Node.js and the built TypeScript CLI (npm ci && npm run build)"
+                continue
+            solvers.append(Solver(f"ts=node {shlex.quote(str(cli))} place {{problem}} -o {{result}} --warmup 1"))
+            continue
         if name == "rust":
             if not engine:
                 missing[name] = "no engine given (--engine PATH)"
@@ -240,10 +243,8 @@ def build_solvers(engine: str | None, only: list[str] | None, require: bool, log
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m bench.compare run", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--engine", help="Label Anything's CLI (rust/target/release/label-anything)")
+    ap.add_argument("--engine", help="Label Anything's Rust CLI (rust/target/release/label-anything)")
     ap.add_argument("--runs", type=int, default=5, help="timed solves per method and problem (default 5)")
-    ap.add_argument("--slow", type=float, default=2.0,
-                    help="a first solve longer than this many seconds is the one measurement (default 2)")
     ap.add_argument("--only", action="append", help="run only this method (repeatable): " + ", ".join(METHODS))
     ap.add_argument("--problem", action="append", help="run only this problem (repeatable)")
     ap.add_argument("--require-tools", action="store_true",
@@ -252,6 +253,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default=str(paths.COMPARE_REPORT))
     ap.add_argument("--timeout", type=float, default=900.0, help="seconds per solve of the engine's CLI")
     a = ap.parse_args(argv)
+    if a.runs < 1:
+        ap.error('--runs must be positive')
     single_thread()
     out = Path(a.out)
     problems = discover(Path(a.problems), a.problem)
@@ -268,7 +271,7 @@ def main(argv=None) -> int:
     for s in solvers:
         s.warmup()
     report = {"generated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": commit(), "machine": machine(),
-              "runs": a.runs, "slow_ms": a.slow * 1000.0, "methods": [s.name for s in solvers], "missing": missing,
+              "runs": a.runs, "methods": [s.name for s in solvers], "missing": missing,
               "versions": {s.name: s.baseline.version() for s in solvers if s.baseline is not None},
               "problems": [{**{k: p[k] for k in ("group", "group_title", "name", "title", "kind", "description",
                                                   "n_items")},
@@ -278,7 +281,7 @@ def main(argv=None) -> int:
     for p in problems:
         for s in solvers:
             t0 = time.time()
-            r = run_one(s, p, out, a.runs, a.slow * 1000.0, a.timeout)
+            r = run_one(s, p, out, a.runs, a.timeout)
             report["results"].append(r)
             if "measures" in r:
                 m = r["measures"]

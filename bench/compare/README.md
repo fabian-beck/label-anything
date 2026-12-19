@@ -9,6 +9,8 @@ two share the evaluator, the renderer and the tool adapters, and nothing else.
 ```sh
 python3 -m venv bench/.venv
 bench/.venv/bin/pip install -r bench/requirements.txt -r bench/baselines/requirements.txt
+cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
+npm ci && npm run build                       # TypeScript CLI
 npm ci --prefix bench/baselines                 # vega-label, d3fc, ECharts
 sudo bash bench/baselines/install-r.sh          # ggrepel
 bench/.venv/bin/python -m bench.scenarios fetch # the data, checked against its SHA-256
@@ -17,10 +19,11 @@ bench/.venv/bin/python -m bench.compare run --engine rust/target/release/label-a
 bench/.venv/bin/python -m bench.compare page    # page.json again, from results.json
 ```
 
-`run` options: `--runs N` (timed solves, default 5), `--slow S` (a first solve longer than
-S seconds is the only measurement, default 2), `--only METHOD` and `--problem NAME`
+`run` options: `--runs N` (timed solves, default 5), `--only METHOD` and `--problem NAME`
 (repeatable), `--require-tools` (fail when a toolchain is missing instead of leaving the
 tool out), `--out DIR` (default `bench-report/compare`).
+
+Use `--only rust --only ts` to compare just the two implementations on the same inputs.
 
 ## The problem
 
@@ -32,7 +35,7 @@ Every problem is the one task all compared tools support
 * labels keep off each other and off the marks of the labeled points, and stay inside the
   plot or map (`canvas.region`);
 * every point has an explicit priority, which is also the order the tools get them in;
-* unlabeled data points (class `points`) and the edges of the graph (class `lines`) are
+* unlabeled data points (class `points`) and the edges of the graphs (class `lines`) are
   what labels should rather not cover.
 
 A problem carries two settings that keep the task the same for everyone:
@@ -50,17 +53,20 @@ sizes and animations. The regression suite covers all of these for Label Anythin
 | charts | `metrics-30`, `metrics-100` | 30, 100 outlier classes | the other classes of 1,206 | React Native 0.63.5 |
 | charts | `volcano-20`, `volcano-50` | the 20, 50 most significant genes | 16,406 genes | Galaxy training data |
 | charts | `gapminder-2005` | the 20 most populous countries | the other 42 bubbles | vega-datasets |
+| charts | `income-beeswarm` | the 40 most populous countries | the other 147 countries | vega-datasets |
 | maps | `airports-world-100` | the 100 busiest airports, IATA codes | all other airports | OpenFlights, Natural Earth |
 | maps | `airports-europe-100` | Europe's 100 busiest, city names | all other airports | OpenFlights, Natural Earth |
 | graphs | `lesmis` | 77 characters | 254 edges | vega-datasets |
+| graphs | `flare-imports` | the 100 most connected of Flare's 220 classes | the other 120 classes, 708 edges | vega-datasets |
 
 The sources and licenses are those of the regression suite
 ([`bench/README.md`](../README.md#data-sources-and-licenses)).
 
 ## The methods and their settings
 
-`rust` (Label Anything's Rust engine), `ggrepel`, `adjusttext`, `textalloc`, `vega-label`,
-`echarts` and `d3fc`. Each runs at its defaults. The exceptions hold for every problem:
+`rust` and `ts` (Label Anything in native Rust and TypeScript on Node.js), `ggrepel`,
+`adjusttext`, `textalloc`, `vega-label`, `echarts` and `d3fc`. Each runs at its defaults.
+The exceptions hold for every problem:
 
 * what a tool needs to solve the problem at all: the measured boxes, the marks and points
   as obstacles, the problem's distance between mark and label, the priority order, and the
@@ -96,8 +102,8 @@ Computed by the suite's evaluator (`bench/eval`) from the result as the method r
 The first four are the evaluator's `outcome`: every point is in exactly one of them, so
 they add up to 1. An ambiguous label is dropped first, then the conflicts are resolved
 in priority order, so that a label that is not readable costs no other label its place.
-A method's aggregate is the mean of each share over the problems (the median of the
-time). The covered share falls for a method that draws fewer labels and is read next to
+The summary averages each share and the per-problem median solve time across the
+problems solved by every method. The covered share falls for a method that draws fewer labels and is read next to
 the readable labels.
 
 Label Anything follows the rule behind "ambiguous" by default
@@ -116,12 +122,12 @@ value of its column (min–max normalization; the time on a log scale).
 
 The time is that of the method's own solve call (`stats.runtime_ms` of its result):
 without starting a process, reading the problem or writing the result. Every method runs
-on one thread (`RAYON_NUM_THREADS`, `OMP_NUM_THREADS` and the like are 1). A method solves
-a problem once to warm up, then `--runs` times; the median counts. If the first solve
-takes longer than `--slow` seconds, it is the only one and the page says so.
+on one thread (`RAYON_NUM_THREADS`, `OMP_NUM_THREADS` and the like are 1). For each method and
+problem, the runner takes the median of exactly `--runs` timed solves (default 5), with
+one untimed warm-up in each process. The summary reports the arithmetic mean of these problem medians.
 
-* Label Anything: the CLI's `--warmup 1`, the time the engine reports for the solve that
-  follows; it includes measuring the texts.
+* Rust and TypeScript: each timed solve runs in a fresh CLI process with `--warmup 1`.
+  The engine reports the time of the following solve, including text measurement.
 * Python tools (adjustText, textalloc): repeated calls in the runner's process.
 * Node.js and R tools (vega-label, d3fc, ECharts, ggrepel): the adapter's script repeats
   the solve within one process and reports every time.

@@ -1,0 +1,82 @@
+{
+  "kind": "place",
+  "name": "where no fixed position keeps clear of the unlabeled points but a slider position does, the rule holds",
+  "$comment": "Every fixed position has a point within its margin; the slider positions right of the one above the mark are more than the margin from every point. The rule holds in full for Alpha (spec §4.4), so its label takes a slider position, not the place above its mark.",
+  "problem": {
+    "canvas": {
+      "width": 200,
+      "height": 120
+    },
+    "degrade": [
+      "omit"
+    ],
+    "obstacles": {
+      "vector": [
+        {
+          "class": "points",
+          "r": 0.5,
+          "points": [
+            [
+              80.054,
+              49.2
+            ],
+            [
+              140.013,
+              50.08
+            ],
+            [
+              140.892,
+              60
+            ],
+            [
+              140.013,
+              69.92
+            ],
+            [
+              100,
+              80.6
+            ],
+            [
+              59.987,
+              69.92
+            ],
+            [
+              59.108,
+              60
+            ],
+            [
+              59.987,
+              50.08
+            ]
+          ]
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed_ids": [
+      "a"
+    ],
+    "model": {
+      "a": "slider"
+    }
+  }
+}

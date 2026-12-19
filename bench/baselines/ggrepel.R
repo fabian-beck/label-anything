@@ -77,7 +77,7 @@ p <- ggplot(rows, aes(x = x, y = y, label = label)) +
   theme(plot.margin = margin(0, 0, 0, 0), legend.position = "none")
 
 # Timing (bench/compare): with `repeat` in the scene, the first solve is the warm-up of `repeat` timed ones in
-# this process, unless it took longer than `slow_ms` (then it is the one measurement). The seed is fixed, so
+# this process. The seed is fixed, so
 # every solve gives the same layout.
 solve <- function() {
   g <- ggplotGrob(p)
@@ -88,8 +88,7 @@ solve <- function() {
 s <- solve()
 runs <- numeric(0)
 rep_n <- if (is.null(sc[["repeat"]])) 0 else sc[["repeat"]]
-slow <- if (is.null(sc$slow_ms)) Inf else sc$slow_ms
-if (rep_n > 0 && s$ms <= slow) {
+if (rep_n > 0) {
   for (i in seq_len(rep_n)) {
     s <- solve()
     runs <- c(runs, s$ms)

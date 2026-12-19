@@ -6,7 +6,7 @@ use crate::geom::{Rect, EPS, P};
 use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
 use crate::model::{Item, Model};
-use crate::obstacles::{AvoidW, Obstacles, OwnMark};
+use crate::obstacles::{AvoidW, Obstacles, OwnMark, PointsRule};
 
 /// Named cost terms (for `cost_breakdown`).
 pub type Breakdown = Vec<(String, f64)>;
@@ -245,15 +245,16 @@ impl<'a> Evaluator<'a> {
             // no other mark needs more than the side margin's share the own mark leaves
             d_own + clear + (side - clear) * (1.0 - own_facing),
         );
-        self.buf.clear();
-        obs.item_index.query(&r.inflate(reach), &mut self.buf);
         // the marks of less important items follow `lower_items` where it differs from `items`
         let lower_rule = dy.label_lower != dy.label_items;
         let mut lower_cov = 0.0;
         self.lower.clear();
-        for &j in &self.buf {
+        // (the marks are met one at a time and kept in `self.buf` for the ambiguity term:
+        // most labels in a crowd of marks violate a rule at one of the first)
+        self.buf.clear();
+        for j in obs.item_index.scan(&r.inflate(reach)) {
+            self.buf.push(j);
             let j = j as usize;
-            let sj = &model.items[j].shape;
             let lower = lower_rule && j != i && model.is_lower(i, j);
             if lower {
                 if quick {
@@ -262,6 +263,15 @@ impl<'a> Evaluator<'a> {
                     lower_cov += obs.own_covered(j, &r);
                 }
             }
+            if !acc.feasible {
+                // the label violates a rule already: of the marks that follow, only the
+                // coverage above still counts
+                if !lower_rule {
+                    break;
+                }
+                continue;
+            }
+            let sj = &model.items[j].shape;
             if j == i {
                 if c.kind == Kind::Internal {
                     continue;
@@ -350,9 +360,15 @@ impl<'a> Evaluator<'a> {
                 }
             }
         }
-        // nor to an unlabeled point, where some place beside the mark keeps clear of them
-        // (spec §4.4)
-        if near_rule && acc.feasible && obs.points_rule.get(i).copied().unwrap_or(false) {
+        // nor to an unlabeled point, as far as some place beside the mark can be: by the
+        // margin, or only nearer to its own mark (spec §4.4)
+        let points_rule = obs.points_rule.get(i).copied().unwrap_or(PointsRule::Off);
+        if near_rule && acc.feasible && points_rule != PointsRule::Off {
+            let clear = if points_rule == PointsRule::Clear {
+                clear
+            } else {
+                0.0
+            };
             if let Some(pc) = obs.point_nearer(item, &r, d_own, clear) {
                 acc.violate(Block::Class(pc as u16));
                 if acc.unusable(quick) {

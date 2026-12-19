@@ -368,7 +368,11 @@ export class Solve {
   ensureEval(cid: number): void {
     const c = this.cands[cid]!;
     if (c.evaluated) return;
-    this.evaluator.eval(c, this.variants[c.item]![c.variant]!, null);
+    const v = this.variants[c.item]![c.variant]!;
+    // nothing compares the cost of an infeasible candidate evaluated here: the evaluation
+    // stops at its first violation, unless the candidates are listed (or traced)
+    if (this.model.output.candidates || this.trace !== null) this.evaluator.eval(c, v, null);
+    else this.evaluator.evalUsable(c, v);
   }
 
   /** `lazy`: skip static evaluation and pruning (ladder candidates; see `ensureEval`). */
@@ -452,7 +456,15 @@ export class Solve {
       return ids;
     }
     const ev = this.evaluator;
-    for (const c of kept) ev.eval(c, this.variants[c.item]![c.variant]!, null);
+    // the cost of an infeasible candidate is that of the rules up to the one it violates: it
+    // ranks the distant candidates below and is listed with `output.candidates` (or traced).
+    // Every other candidate stops at its first violation (most of those in a crowd of marks)
+    const listed = model.output.candidates || this.trace !== null;
+    for (const c of kept) {
+      const v = this.variants[c.item]![c.variant]!;
+      if (listed || c.kind === Kind.Distant) ev.eval(c, v, null);
+      else ev.evalUsable(c, v);
+    }
     // keep the k_distant cheapest distant candidates per variant
     const kd = model.placement.kDistant;
     const keepFlags = new Uint8Array(kept.length).fill(1);

@@ -1,5 +1,5 @@
 ---
-description: Label Anything compared with six widely used labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts and d3fc — on charts, maps and a network from open data, on the problem all of them solve, at every tool's defaults.
+description: Label Anything compared with six widely used labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts and d3fc — on charts, maps and networks from open data, on the problem all of them solve, at every tool's defaults.
 hide:
   - navigation
 ---
@@ -13,7 +13,7 @@ This page compares Label Anything with six widely used labeling tools:
 label layouts of [Apache ECharts](https://echarts.apache.org/) and
 [d3fc](https://github.com/d3fc/d3fc/tree/master/packages/d3fc-label-layout). All of them
 solve the same problem: a set of points, each with a mark and one line of text, and labels
-that must not overlap each other or the marks. The problems are charts, maps and a network
+that must not overlap each other or the marks. The problems are charts, maps and networks
 built from open data. Every tool gets the same input and runs at its defaults
 ([what each tool is and how it was configured](#the-tools)); one evaluator scores every
 result with exact geometry, and one renderer draws it. The code is in
@@ -53,8 +53,8 @@ A problem of the comparison is what every tool in the comparison can express:
   point, and it stays inside the plot or map.
 * **Priorities.** Every item has a priority; a tool that omits labels is told the order.
 * **Unlabeled points and edges** are in the picture of most problems: the other points of
-  a scatterplot, the other airports of a map, the edges of the network. A label may cover
-  them, at a cost to the reader that the comparison measures.
+  a scatterplot, the other airports of a map, the other nodes and the edges of a network.
+  A label may cover them, at a cost to the reader that the comparison measures.
 
 What only some tools do is left out: labels for lines and areas, labels inside their
 marks, wrapped or shortened text, several type sizes, images as background, labels that
@@ -112,24 +112,24 @@ label is removed before that, so that it costs no other label its place.
 
 * **Obstacles covered**: what the labels cost the rest of the picture. Obstacles are what
   a label may cover but should not: here the unlabeled points and the edges of the
-  network. The measure is the share of their area that lies under labels, whatever the
+  networks. The measure is the share of their area that lies under labels, whatever the
   kind of obstacle: a point counts with the area of its mark, an edge with its length
   times its width. A method that draws fewer labels covers less, so this is read next to
   the readable labels.
 * **Time**, below.
 
-A method's row in the summary is the mean of each share over the problems that every
-method solved, and the median of the time. Every column is coloured by where a value lies
+The summary averages each share and each method's median solve time across the problems
+that every method solved. Every column is coloured by where a value lies
 between the worst and the best of that column, on a continuous scale (the time on a
 logarithmic one).
 
 ### Time
 
-The time is that of the method's own solve call, on one thread, without starting a
-process and without reading and writing files: the median of five solves after one
-warm-up solve in the same process. A solve that takes longer than two seconds is measured
-once. Label Anything's time includes measuring the label texts; the other tools are
-handed the boxes.
+Each method runs on one thread. We time only the solve call, excluding process startup
+and file I/O. For each problem we take the median of five timed solves, with one untimed
+warm-up per process. The summary reports the arithmetic mean of the problem medians.
+Label Anything's time includes measuring the label texts. The other tools receive the
+measured boxes.
 
 ## What the comparison does not show
 
@@ -138,7 +138,7 @@ handed the boxes.
 * The comparison covers one problem, point labels of one size. It says nothing about the
   features only some of the tools have; a tool built for one of them may do better there
   than here.
-* Eight problems from five datasets are a sample. They were chosen as typical uses of
+* Ten problems from seven datasets are a sample. They were chosen as typical uses of
   these tools, but by the authors of one of the methods.
 * Every tool runs at its defaults. Tuned by an expert for a problem, each of them, Label
   Anything included, can do better than shown.
@@ -154,6 +154,8 @@ handed the boxes.
 ```sh
 python3 -m venv bench/.venv
 bench/.venv/bin/pip install -r bench/requirements.txt -r bench/baselines/requirements.txt
+cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
+npm ci && npm run build                              # TypeScript CLI
 npm ci --prefix bench/baselines                        # vega-label, d3fc, ECharts (Node.js)
 sudo bash bench/baselines/install-r.sh                 # ggrepel (R)
 bench/.venv/bin/python -m bench.scenarios fetch        # download and verify the data

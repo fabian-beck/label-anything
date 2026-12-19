@@ -81,5 +81,7 @@ RUN cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli 
 # The rest of the repository (spec, fonts, bench, …); see Dockerfile.dockerignore.
 COPY . .
 
+# Build the TypeScript CLI from the same checkout as the Rust CLI.
+RUN npm ci --no-audit --no-fund && npm run build
 RUN bench/.venv/bin/python -m bench.baselines --list
 ENTRYPOINT ["bash", "bench/docker-run.sh"]

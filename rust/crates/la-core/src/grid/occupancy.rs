@@ -81,10 +81,20 @@ impl Occupancy {
         let w = self.cols + 1;
         let mut sat = vec![0u32; w * (self.rows + 1)];
         for r in 0..self.rows {
+            let (prev, cur) = sat.split_at_mut((r + 1) * w);
+            let prev = &prev[r * w + 1..];
+            let cur = &mut cur[1..w];
+            // a row without occupied cells repeats the sums of the row above
+            let bits = &self.bits[r * self.words..(r + 1) * self.words];
+            if bits.iter().all(|&b| b == 0) {
+                cur.copy_from_slice(prev);
+                continue;
+            }
+            let counts = &self.count[r * self.cols..(r + 1) * self.cols];
             let mut run = 0u32;
-            for c in 0..self.cols {
-                run += u32::from(self.count[r * self.cols + c] > 0);
-                sat[(r + 1) * w + c + 1] = sat[r * w + c + 1] + run;
+            for ((o, &p), &n) in cur.iter_mut().zip(prev).zip(counts) {
+                run += u32::from(n > 0);
+                *o = p + run;
             }
         }
         self.sat = Some(sat);
@@ -263,5 +273,39 @@ mod tests {
             occ.mark(&r, false);
         }
         assert!(occ.is_empty() && occ.count.iter().all(|&v| v == 0));
+    }
+
+    /// A frozen grid answers as the bitset does: with marks all over it, and with a few
+    /// that leave most rows empty.
+    #[test]
+    fn frozen_answers_equal_the_bitset_answers() {
+        let extent = Rect::new(0.0, 0.0, 640.0, 480.0);
+        let mut rng = Pcg32::new(11);
+        for marks in [150, 5] {
+            let (mut live, mut frozen) = (Occupancy::new(&extent), Occupancy::new(&extent));
+            let mut boxed = |w: f64, h: f64| {
+                let x = rng.next_f64() * 680.0 - 20.0;
+                let y = rng.next_f64() * 520.0 - 20.0;
+                Rect::new(x, y, x + rng.next_f64() * w, y + rng.next_f64() * h)
+            };
+            for _ in 0..marks {
+                let r = boxed(60.0, 30.0);
+                live.mark(&r, true);
+                frozen.mark(&r, true);
+            }
+            frozen.freeze();
+            let mut hits = 0;
+            for n in 0..3000 {
+                let r = if n % 3 == 0 {
+                    boxed(360.0, 180.0)
+                } else {
+                    boxed(60.0, 30.0)
+                };
+                let Some(w) = live.window(&r) else { continue };
+                assert_eq!(frozen.blocked_in(&w), live.blocked_in(&w), "{r:?}");
+                hits += usize::from(live.blocked_in(&w));
+            }
+            assert!(hits > 50 && hits < 2950, "{marks}: {hits}");
+        }
     }
 }

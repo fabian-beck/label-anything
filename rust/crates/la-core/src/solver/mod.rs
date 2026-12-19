@@ -328,7 +328,14 @@ impl<'a> Solve<'a> {
         }
         let c = &mut self.cands[cid as usize];
         let v = &self.variants[c.item as usize][c.variant as usize];
-        Evaluator::new(self.model, self.obs, self.env).eval(c, v, None);
+        let mut ev = Evaluator::new(self.model, self.obs, self.env);
+        // nothing compares the cost of an infeasible candidate evaluated here: the
+        // evaluation stops at its first violation, unless the candidates are listed
+        if self.model.output.candidates {
+            ev.eval(c, v, None);
+        } else {
+            ev.eval_usable(c, v);
+        }
     }
 
     /// `lazy`: skip static evaluation and pruning (ladder candidates; see `ensure_eval`).
@@ -939,8 +946,17 @@ fn evaluate_and_prune(
     mut fresh: Vec<Cand>,
 ) -> (Vec<Cand>, bool) {
     let mut ev = Evaluator::new(model, obs, env);
+    // the cost of an infeasible candidate is that of the rules up to the one it violates:
+    // it ranks the distant candidates below and is listed with `output.candidates`. Every
+    // other candidate stops at its first violation (most of those in a crowd of marks)
+    let listed = model.output.candidates;
     for c in &mut fresh {
-        ev.eval(c, &variants[c.variant as usize], None);
+        let v = &variants[c.variant as usize];
+        if listed || c.kind == Kind::Distant {
+            ev.eval(c, v, None);
+        } else {
+            ev.eval_usable(c, v);
+        }
     }
     // keep the k_distant cheapest distant candidates per variant
     let kd = model.placement.k_distant;

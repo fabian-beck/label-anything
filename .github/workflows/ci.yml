@@ -508,7 +508,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: bench/baselines/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            bench/baselines/package-lock.json
       - name: R, ggplot2 and ggrepel (Ubuntu 24.04 packages at the pinned versions)
         run: sudo bash bench/baselines/install-r.sh
       - name: Restore fetched data and the Cora layout
@@ -523,6 +525,8 @@ jobs:
         run: |
           python3 -m venv bench/.venv
           bench/.venv/bin/pip install -r bench/requirements.txt -r bench/baselines/requirements.txt
+          npm ci --no-audit --no-fund
+          npm run build
           npm ci --prefix bench/baselines --no-audit --no-fund
           bench/.venv/bin/python -m bench.baselines --list
       - name: Fetch and build scenarios

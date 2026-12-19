@@ -519,6 +519,23 @@ pub fn adjacent(
     }
 }
 
+/// The boxes of the slider positions of `item` for the variant `v` (spec §6.2): none for an
+/// item without the `slider` model.
+pub fn slider_boxes(item: &Item, v: &Variant, slider_per_gap: usize) -> Vec<Rect> {
+    let mut out = Vec::new();
+    adjacent(
+        item,
+        &Supports::new(),
+        0,
+        v,
+        slider_per_gap,
+        Models(item.models.0 & Models::SLIDER),
+        None,
+        &mut out,
+    );
+    out.iter().map(|c| c.rect).collect()
+}
+
 /// A vertex of the configuration-space boundary: position, angle, and whether the
 /// segment to the next vertex is straight (exact) or curved (re-evaluate by angle).
 #[derive(Clone, Copy, Debug)]

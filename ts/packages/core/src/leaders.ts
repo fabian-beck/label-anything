@@ -92,7 +92,7 @@ export class Stubs {
     if (l === null) return null;
     c.leaders.push(l);
     c.setLshape(v.shape);
-    this.ev.eval(c, v, null);
+    this.ev.evalUsable(c, v);
     // evaluated again with the item's other candidates
     c.evaluated = false;
     return c.feasible ? c : null;

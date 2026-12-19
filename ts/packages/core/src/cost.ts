@@ -23,7 +23,7 @@ import { EPS, P, Rect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, maxf, minf, sinCosDeg } from "./math.js";
 import type { Item, Model } from "./model/index.js";
-import { AvoidKind, type Obstacles, primDistSegment, primOverlapsRect } from "./obstacles.js";
+import { AvoidKind, type Obstacles, PointsRule, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
 /** Named cost terms (for `cost_breakdown`), in insertion order. */
@@ -203,8 +203,6 @@ export class Evaluator {
       maxf(gapGuess, margin),
       dOwn + clear + (side - clear) * (1 - ownFacing),
     );
-    const buf = this.buf;
-    obs.itemIndex.query(r.inflate(reach), buf);
     const labelItemsHard = dy.labelItems.kind === AvoidKind.Hard;
     // the marks of less important items follow `lower_items` where it differs from `items`
     const lowerRule = !dy.labelLower.equals(dy.labelItems);
@@ -212,14 +210,26 @@ export class Evaluator {
     let lowerCov = 0;
     const lowerJs = this.lower;
     lowerJs.length = 0;
-    for (let q = 0; q < buf.len; q++) {
-      const j = buf.get(q);
-      const sj = model.items[j]!.shape;
+    // (the marks are met one at a time and kept in `buf` for the ambiguity term: most labels
+    // in a crowd of marks violate a rule at one of the first)
+    const buf = this.buf;
+    buf.clear();
+    const marks = obs.itemIndex;
+    marks.scanStart(r.inflate(reach));
+    for (let j = marks.scanNext(); j >= 0; j = marks.scanNext()) {
+      buf.push(j);
       const lower = lowerRule && j !== i && model.isLower(i, j);
       if (lower) {
         if (quick) lowerJs.push(j);
         else lowerCov += obs.ownCovered(j, r);
       }
+      if (!acc.feasible) {
+        // the label violates a rule already: of the marks that follow, only the coverage
+        // above still counts
+        if (!lowerRule) break;
+        continue;
+      }
+      const sj = model.items[j]!.shape;
       if (j === i) {
         if (c.kind === Kind.Internal) continue;
         const om = dy.ownMark;
@@ -283,10 +293,11 @@ export class Evaluator {
         if (acc.unusable(quick)) return finish(c, acc);
       }
     }
-    // nor to an unlabeled point, where some place beside the mark keeps clear of them (spec
-    // §4.4)
-    if (nearRule && acc.feasible && obs.pointsRule[i] === true) {
-      const pc = obs.pointNearer(item, r, dOwn, clear);
+    // nor to an unlabeled point, as far as some place beside the mark can be: by the margin,
+    // or only nearer to its own mark (spec §4.4)
+    const pointsRule = obs.pointsRule[i] ?? PointsRule.Off;
+    if (nearRule && acc.feasible && pointsRule !== PointsRule.Off) {
+      const pc = obs.pointNearer(item, r, dOwn, pointsRule === PointsRule.Clear ? clear : 0);
       if (pc !== null) {
         acc.violate(pc);
         if (acc.unusable(quick)) return finish(c, acc);

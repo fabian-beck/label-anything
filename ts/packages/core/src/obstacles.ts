@@ -33,6 +33,24 @@ import { type Item, type Model, type Prim, SeedMode, primBbox } from "./model/in
 import { parseRustF64 } from "./json.js";
 import { IdList, StaticIndex } from "./spatial.js";
 
+/**
+ * How far the rule of the own mark nearest holds against the unlabeled points for an item
+ * (spec §4.4, {@link Obstacles.setPointsRule}; Rust `enum PointsRule`). `Off`: the points
+ * around the mark are a dense field ({@link POINTS_FIELD}), no rule. `Nearer`: no place
+ * beside the mark keeps clear of the points by the margin, the rule without the margin,
+ * which a label on a leader meets where no place beside the mark does. `Clear`: some place
+ * keeps clear of the points by the margin, the rule in full.
+ */
+export const PointsRule = { Off: 0, Nearer: 1, Clear: 2 } as const;
+export type PointsRule = (typeof PointsRule)[keyof typeof PointsRule];
+
+/**
+ * The most unlabeled points around an item's mark, within the margin of its fixed positions,
+ * for which the rule against them can hold when no fixed position keeps clear (spec §4.4):
+ * a denser field is one where no place beside the mark could meet it (Rust `POINTS_FIELD`).
+ */
+export const POINTS_FIELD = 64;
+
 export const AvoidKind = { Hard: 0, Ignore: 1, Soft: 2 } as const;
 export type AvoidKind = (typeof AvoidKind)[keyof typeof AvoidKind];
 
@@ -128,10 +146,10 @@ export class Obstacles {
   /** {@link pointFlags} once built. */
   private pointFlag: Uint8Array | null = null;
   /**
-   * Per item, whether the rule holds against the unlabeled points: one of the fixed
-   * positions of its first variant keeps clear of them ({@link setPointsRule}).
+   * Per item, how far the rule holds against the unlabeled points: as far as one of the
+   * places beside the mark of its first variant can meet it ({@link setPointsRule}).
    */
-  pointsRule: boolean[] = [];
+  pointsRule: PointsRule[] = [];
   /**
    * Per item, whether the rule holds against the marks of less important items that its
    * labels may cover: one of the fixed positions of its first variant hides or keeps clear
@@ -318,25 +336,53 @@ export class Obstacles {
   }
 
   /**
-   * Whether the rule holds against the unlabeled points, per item (spec §4.4): when one of
-   * the 8 fixed positions (spec §6.1) of the item's first variant keeps clear of them by its
-   * margin. In a field of points so dense that none does, no place beside the mark could,
-   * and the item's labels follow the rule for items' marks only (Rust
+   * How far the rule holds against the unlabeled points, per item (spec §4.4): in full when
+   * one of the 8 fixed positions (spec §6.1) of the item's first variant keeps clear of them
+   * by its margin. Where none does and at most {@link POINTS_FIELD} points lie around the
+   * mark, its slider positions (spec §6.2) count as well: in full when one of them keeps
+   * clear, else without the margin, which a label on a leader meets where no place beside
+   * the mark does. In a denser field, where a leader would end among the same points, the
+   * item's labels follow the rule for items' marks only. `sliders` gives the boxes of an
+   * item's slider positions (`sliderBoxes` of `generate.ts`; Rust
    * `Obstacles::set_points_rule`).
    */
-  setPointsRule(model: Model, variants: readonly (readonly Variant[])[]): void {
-    if (this.pointFlags().length === 0) return;
+  setPointsRule(
+    model: Model,
+    variants: readonly (readonly Variant[])[],
+    sliders: (item: Item, v: Variant) => Rect[],
+  ): void {
+    const flag = this.pointFlags();
+    if (flag.length === 0) return;
     this.pointsRule = model.items.map((it, i) => {
       const v = variants[i]?.[0];
-      if (v === undefined) return false;
+      if (v === undefined) return PointsRule.Off;
       const hw = 0.5 * v.w;
       const hh = 0.5 * v.h;
+      const margin = it.len.margin;
+      const fixed: Rect[] = [];
+      const dOwn: number[] = [];
       for (let k = 0; k < 8; k++) {
-        const c = touchCenter(it.shape, it.len.offset, dirOf(45 * k), hw, hh);
-        const b = Rect.fromCenter(c, hw, hh);
-        if (this.pointNearer(it, b, it.shape.distRect(b), it.len.margin) === null) return true;
+        const b = Rect.fromCenter(touchCenter(it.shape, it.len.offset, dirOf(45 * k), hw, hh), hw, hh);
+        const d = it.shape.distRect(b);
+        if (this.pointNearer(it, b, d, margin) === null) return PointsRule.Clear;
+        fixed.push(b);
+        dOwn.push(d);
       }
-      return false;
+      // no fixed position is clear. In a field too dense for another place to be, that
+      // settles it: more points than `POINTS_FIELD` within the margin of one
+      let reach = Rect.EMPTY;
+      for (let k = 0; k < 8; k++) reach = reach.union(fixed[k]!.inflate(dOwn[k]! + margin));
+      let n = 0;
+      const dense = this.primIndex().find(reach, (k) => {
+        n += flag[k] === 1 ? 1 : 0;
+        return n > POINTS_FIELD;
+      });
+      if (dense >= 0) return PointsRule.Off;
+      // the item's slider positions: made only here
+      const clear = sliders(it, v).some((b) => this.pointNearer(it, b, it.shape.distRect(b), margin) === null);
+      // beside the mark where a place is nearer to it than to every point, else on a leader:
+      // never beside a neighbour's point as if it were its label
+      return clear ? PointsRule.Clear : PointsRule.Nearer;
     });
   }
 
@@ -394,7 +440,7 @@ export class Obstacles {
       const g = this.grid;
       const allItems = new MaskRaster(g);
       for (const sh of this.itemShapes) allItems.shape(sh);
-      s = Sat.fromCoverage(g.cols, g.rows, allItems.intoCoverage());
+      s = allItems.intoSat();
       this.itemsSatCache = s;
     }
     return s;
@@ -423,7 +469,7 @@ export class Obstacles {
       const local = new GridSpec(grid.ox + c0 * cell, grid.oy + r0 * cell, cell, c1 - c0 > 1 ? c1 - c0 : 1, r1 - r0 > 1 ? r1 - r0 : 1);
       const m = new MaskRaster(local);
       m.shape(sh);
-      o = [local, Sat.fromCoverage(local.cols, local.rows, m.intoCoverage())];
+      o = [local, m.intoSat()];
       all[i] = o;
     }
     return o;
@@ -448,27 +494,67 @@ export class Obstacles {
    * length.
    */
   coveredLen(sat: Sat, a: P, b: P): number {
-    const len = a.dist(b);
-    if (len <= 0 || !sat.nonempty) return 0;
-    const g = this.grid;
-    const step = g.cell;
-    const nc = toIndex(Math.ceil(len / step));
-    const n = nc > 1 ? nc : 1;
-    // only the samples that can fall on the grid (the others never count; the margin of
-    // one cell absorbs rounding)
-    const area = g.extent().inflate(step);
-    const [k0, k1] = sampleRangeInRect(a, b, n, area);
-    let acc = 0;
-    for (let k = k0; k < k1; k++) {
-      const t = (k + 0.5) / n;
-      const px = a.x + (b.x - a.x) * t;
-      const py = a.y + (b.y - a.y) * t;
-      const u = (px - g.ox) / g.cell;
-      const v = (py - g.oy) / g.cell;
-      if (u >= 0 && v >= 0 && u < g.cols && v < g.rows) acc += sat.cell(toIndex(u), toIndex(v)) / 255;
-    }
-    return (acc * len) / n;
+    return coveredLen(this.grid, sat, a, b);
   }
+}
+
+/** {@link Obstacles.coveredLen} for the table `sat` of a class on the grid `g`. */
+export function coveredLen(g: GridSpec, sat: Sat, a: P, b: P): number {
+  const len = a.dist(b);
+  if (len <= 0 || !sat.nonempty) return 0;
+  const step = g.cell;
+  const nc = toIndex(Math.ceil(len / step));
+  const n = nc > 1 ? nc : 1;
+  // only the samples that can fall on the grid (the others never count; the margin of
+  // one cell absorbs rounding)
+  const area = g.extent().inflate(step);
+  const [k0, k1] = sampleRangeInRect(a, b, n, area);
+  const cols = g.cols;
+  const rows = g.rows;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  let acc = 0;
+  let k = k0;
+  while (k < k1) {
+    // A run of samples: each coordinate goes one way along the segment, so the run
+    // stays in the cells between its first and its last sample. Where the class
+    // covers none of them (or they are off the grid), the run adds nothing.
+    const end = k + COVER_RUN < k1 ? k + COVER_RUN : k1;
+    if (end - k > 2) {
+      const ta = (k + 0.5) / n;
+      const tb = (end - 1 + 0.5) / n;
+      const ua = (a.x + dx * ta - g.ox) / g.cell;
+      const va = (a.y + dy * ta - g.oy) / g.cell;
+      const ub = (a.x + dx * tb - g.ox) / g.cell;
+      const vb = (a.y + dy * tb - g.oy) / g.cell;
+      const u0 = minf(ua, ub);
+      const u1 = maxf(ua, ub);
+      const v0 = minf(va, vb);
+      const v1 = maxf(va, vb);
+      if (Number.isFinite(u0) && Number.isFinite(u1) && Number.isFinite(v0) && Number.isFinite(v1)) {
+        const off = u1 < 0 || v1 < 0 || u0 >= cols || v0 >= rows;
+        if (
+          off ||
+          sat.block(
+            toIndex(maxf(u0, 0)),
+            (u1 < cols ? toIndex(u1) : cols - 1) + 1,
+            toIndex(maxf(v0, 0)),
+            (v1 < rows ? toIndex(v1) : rows - 1) + 1,
+          ) === 0
+        ) {
+          k = end;
+          continue;
+        }
+      }
+    }
+    for (; k < end; k++) {
+      const t = (k + 0.5) / n;
+      const u = (a.x + dx * t - g.ox) / g.cell;
+      const v = (a.y + dy * t - g.oy) / g.cell;
+      if (u >= 0 && v >= 0 && u < cols && v < rows) acc += sat.cell(toIndex(u), toIndex(v)) / 255;
+    }
+  }
+  return (acc * len) / n;
 }
 
 /**
@@ -476,6 +562,9 @@ export class Obstacles {
  * coverage stay exact (below 2³² / 255 ≈ 16.8 M cells).
  */
 export const MAX_GRID_CELLS = 16_000_000;
+
+/** {@link Obstacles.coveredLen} tests this many samples at once for cells without coverage. */
+const COVER_RUN = 8;
 
 /** Number of cells of the grid covering the model extent with cell size `c`. */
 export function gridCells(model: Model, c: number): number {
@@ -576,7 +665,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
   masks.forEach((m, ci) => {
     if (m !== null) {
       classes[ci]!.hasPrims = true;
-      classes[ci]!.sat = Sat.fromCoverage(grid.cols, grid.rows, m.intoCoverage());
+      classes[ci]!.sat = m.intoSat();
     }
   });
   // merge raster coverage (max with vector coverage)

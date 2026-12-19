@@ -130,6 +130,8 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
   const coverBuf: number[] = [];
   const tr = s.trace;
   if (tr !== null) tr.anneal(iterations, t0, cur);
+  // the temperature of move `it`
+  const tempAt = (it: number): number => t0 * exp((lnRatio * it) / iterations);
   for (let it = 0; it < iterations; it++) {
     if (it % 256 === 0) {
       if (envNow(s.env) > deadlineMs && deadlineMs > 0) {
@@ -140,7 +142,8 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
       envProgress(s.env, "local", it / iterations);
     }
     st.iterations += 1;
-    const temp = t0 * exp((lnRatio * it) / iterations);
+    // (only a move that costs more asks for the temperature, and the trace)
+    const temp = tr !== null ? tempAt(it) : 0;
     const r = rng.nextF64();
     const anyUnplaced = s.state.nPlaced < n;
     if (r < 0.2 && anyUnplaced) {
@@ -213,7 +216,7 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
     if (scratch.length === 0) {
       const nw = itemCost(s, i, k);
       const delta = nw - old;
-      if (delta <= 0 || rng.nextF64() < exp(-delta / temp)) {
+      if (delta <= 0 || rng.nextF64() < exp(-delta / tempAt(it))) {
         place(s, i, k);
         if (guard && s.uncovers([curC], end, coverBuf)) {
           s.state.unplace(i, s.cands);
@@ -257,7 +260,7 @@ export function run(s: Solve, iterations: number, deadlineMs: number): LocalStat
       if (bestJ >= 0) {
         const delta = newI + bestJc - old - oldJ;
         let outcome: "rejected" | "uncovers" = "rejected";
-        if (delta <= 0 || rng.nextF64() < exp(-delta / temp)) {
+        if (delta <= 0 || rng.nextF64() < exp(-delta / tempAt(it))) {
           place(s, j, bestJ);
           if (!(guard && s.uncovers([curC, jc], end, coverBuf))) {
             st.accepted += 1;

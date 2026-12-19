@@ -50,13 +50,13 @@ outlier-labeling method reimplemented from its paper).
   neither are counts that grow with the size of a problem or tallies of problems won.
   Aggregates are means over the problems every method solved.
 - **One timing protocol.** The method's own solve call, one thread, the median of five
-  solves after a warm-up solve in the same process; a solve longer than two seconds is
-  measured once.
+  timed solves per problem with one untimed warm-up per process. The summary gives each
+  problem equal weight in the arithmetic mean of the medians.
 - **The page states losses.** Its summary is computed from the run and names the problems
   on which another tool keeps more labels.
 
 ## Consequences
-The comparison is eight problems instead of sixty and says nothing about the features only
+The comparison is ten problems instead of sixty and says nothing about the features only
 Label Anything has; the Test suite page shows those without a comparison. At its defaults
 and without wrapping or internal labels, Label Anything keeps fewer labels than with a
 preset, and on crowded scatterplots a tool that accepts longer distances or overlaps can
