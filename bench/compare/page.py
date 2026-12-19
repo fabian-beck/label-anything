@@ -392,8 +392,10 @@ def summary_html(run: Run) -> str:
     if not run.common:
         return "<p>No problem was solved by every method.</p>"
     agg = {m: run.aggregate(m) for m in run.methods}
+    # the most readable labels first
+    ranked = sorted(run.methods, key=lambda m: -(agg[m].get("readable_rate") or 0.0))
     rows = [(f"<td class='l solver'>{esc(name(m))}</td>", "la" if m in ENGINES else "", agg[m], "")
-            for m in run.methods]
+            for m in ranked]
     n, total = len(run.common), len(run.problems)
     over = (f"over the {n} problems" if n == total
             else f"over the {n} of {total} problems that every method solved")
