@@ -6,7 +6,7 @@ point, labels that keep off each other and off the marks**. A problem holds noth
 * the canvas and, on a chart, the plot area the labels stay in (``canvas.region``),
 * the labeled points in one type size, each with its mark radius and an explicit importance
   (``item.priority``; every tool gets the points in that order),
-* the unlabeled data points (class ``points``) and, in the graph, the edges (class ``lines``): what labels
+* the unlabeled data points (class ``points``) and, in the graphs, the edges (class ``lines``): what labels
   should rather not cover,
 * two settings that keep the task the same for every tool: ``placement.internal: "never"`` (no label inside
   its own mark) and a ladder without ``alternatives`` and ``wrap`` (the label box is fixed).
@@ -20,12 +20,15 @@ The data is that of the regression suite's scenarios (``bench/scenarios``: fetch
 """
 from __future__ import annotations
 
+import csv
+import io
 import math
 
-from ..common import paths
+from ..common import fetch, paths
 from ..common.geo import Equirect
 from ..common.scenario import Axes, Writer, png_bytes
 from ..common.scene import Scene
+from ..common.text import font
 from ..scenarios import load_module
 
 FIXED = {"placement": {"internal": "never"}, "degrade": ["distant", "evict_lower", "omit"]}
@@ -71,6 +74,7 @@ def backdrop(sc: Scene, pts=(), r: float = 0.0, fill: str = GREY, opacity: float
 # ---------------------------------------------------------------------------
 METRICS_N = (30, 100)
 GAPMINDER_N = 20
+BEESWARM_N = 40
 
 
 def metrics(wr: Writer) -> None:
@@ -146,6 +150,69 @@ def gapminder(wr: Writer) -> None:
                           f"the {GAPMINDER_N} most populous countries are named, beside their bubbles.")
 
 
+REGION_CLUSTER = {"south_asia": 0, "europe_central_asia": 1, "sub_saharan_africa": 2, "america": 3,
+                  "east_asia_pacific": 4, "middle_east_north_africa": 5}
+"""The regions of ``gapminder-health-income.csv`` as the clusters of scenario 03, whose names and colors they take."""
+
+
+def swarm(xs: list[float], d: float) -> list[float]:
+    """Offsets across the axis that keep circles of diameter ``d`` at ``xs`` apart: in the order of ``xs``, each
+    circle takes the offset nearest the axis (on a tie, the one above it) at which it touches no circle before it."""
+    off: dict[int, float] = {}
+    for k in sorted(range(len(xs)), key=lambda k: (xs[k], k)):
+        x = xs[k]
+        near = [(xs[j], off[j]) for j in off if abs(xs[j] - x) < d]
+        cands = {0.0}
+        for xj, yj in near:
+            h = math.sqrt(d * d - (xj - x) ** 2)
+            cands |= {yj - h, yj + h}
+        off[k] = min((c for c in cands if all((xj - x) ** 2 + (yj - c) ** 2 >= d * d - 1e-6 for xj, yj in near)),
+                     key=lambda c: (abs(c), c))
+    return [off[k] for k in range(len(xs))]
+
+
+def beeswarm(wr: Writer) -> None:
+    """The countries of the world by income as a beeswarm (vega-datasets ``gapminder-health-income.csv``): one dot
+    per country, packed along a log axis, colored by region; the most populous countries are named."""
+    B = load_module("03", "build")
+    tgz = fetch.ensure("vega-datasets-3.2.1", verbose=False)
+    raw = fetch.read_tar_member(tgz, "package/data/gapminder-health-income.csv").decode("utf-8")
+    rows = sorted(csv.DictReader(io.StringIO(raw)), key=lambda q: (-int(q["population"]), q["country"]))
+    W, H, r = 1000.0, 420.0, 5.0
+    plot = (40.0, 36.0, 960.0, 360.0)
+    ax = Axes(*plot, (500.0, 150000.0), (0.0, 1.0), xlog=True)
+    xs = [ax.px(float(q["income"]), 0.0)[0] for q in rows]
+    cy = (plot[1] + plot[3]) / 2
+    pos = [(x, cy + dy) for x, dy in zip(xs, swarm(xs, 2 * r + 1))]
+    sc = Scene(W, H, background="#ffffff")
+    for v in (500, 1000, 2000, 5000, 10000, 20000, 50000, 100000):
+        x = ax.px(v, 0.0)[0]
+        sc.polyline([(x, plot[1]), (x, plot[3])], "gridline", "grid", stroke="#e3e3e3", width=1.0)
+        sc.polyline([(x, plot[3]), (x, plot[3] + 5)], "tick", "axes", stroke="#555555", width=1.0)
+        sc.text(x, plot[3] + 17, f"${v // 1000}k" if v >= 1000 else f"${v}", "ticklabel", "text", size=10.0,
+                anchor="middle", fill="#555555")
+    sc.polyline([(plot[0], plot[3]), (plot[2], plot[3])], "axis", "axes", stroke="#555555", width=1.0)
+    sc.text((plot[0] + plot[2]) / 2, plot[3] + 40, "Income per person (GDP per capita, PPP dollars, log scale)",
+            "axistitle", "text", size=11.0, anchor="middle", fill="#333333")
+    f, x = font(400), plot[0]
+    for c in sorted(B.REGIONS):  # the legend, above the plot
+        sc.circle(x + r, 18, r, "swatch", "legend", fill=B.COLORS[c])
+        sc.text(x + 2 * r + 5, 21.5, B.REGIONS[c], "legendtext", "text", size=10.0, fill="#333333")
+        x += 2 * r + 5 + f.width(B.REGIONS[c], 10.0) + 18
+    items, rest = [], []
+    for k, q in enumerate(rows):
+        color = B.COLORS[REGION_CLUSTER[q["region"]]]
+        if k < BEESWARM_N:
+            items.append(point_item(q["country"], *pos[k], r, q["country"], math.log1p(int(q["population"])), color))
+        else:
+            rest.append(pos[k])
+            sc.circle(*pos[k], r, "dot", "points", fill=color, opacity=0.55, stroke="#ffffff", stroke_width=0.5)
+    wr.config("income-beeswarm", problem(W, H, 10.0, items, [points_layer(rest, r)], plot), **backdrop(sc),
+              kind="beeswarm", title=f"Income per person: {BEESWARM_N} of {len(rows)} countries",
+              description=f"GDP per person of {len(rows)} countries, one dot each, packed along a log axis and colored "
+                          f"by region; the {BEESWARM_N} most populous countries are named.")
+
+
 # ---------------------------------------------------------------------------
 # maps
 # ---------------------------------------------------------------------------
@@ -207,12 +274,44 @@ def lesmis(wr: Writer) -> None:
                           "the number of neighbours; every character is named, the 254 edges are obstacles.")
 
 
+def flare(wr: Writer) -> None:
+    """The import network of the Flare toolkit (the data of scenario 07): larger and denser than Les Misérables,
+    with long names; the most connected classes are named, the other classes and the edges are what labels should
+    rather not cover."""
+    B = load_module("07", "build")
+    F = B.flare()
+    pos = B.flare_force(F)
+    labeled = B.flare_labeled(F)
+    color = B.package_colors(F)
+    W, H = B.FLARE_W, B.FLARE_H
+    edges = B.edge_layer(F, pos, 0.6)
+    sc = Scene(W, H, background="#ffffff")
+    for line in edges["polylines"]:
+        sc.polyline([tuple(q) for q in line], "edge", "lines", stroke="#b4bcc4", width=edges["width"], opacity=0.7)
+    items, rest = [], {}
+    for n in sorted(F.nodes()):
+        name, r, c = F.nodes[n]["name"], B.flare_radius(F, n), color[F.nodes[n]["package"]]
+        if n in labeled:
+            items.append(point_item(name, *pos[n], r, name, float(F.degree(n)), c))
+        else:
+            rest.setdefault(r, []).append(pos[n])
+            sc.circle(*pos[n], r, "node", "points", fill=c, opacity=0.75, stroke="#ffffff", stroke_width=0.6)
+    layers = [edges] + [points_layer(rest[r], r) for r in sorted(rest)]
+    n_rest = sum(len(v) for v in rest.values())
+    wr.config("flare-imports", problem(W, H, 9.0, items, layers), **backdrop(sc), kind="node-link diagram",
+              title=f"Flare: {len(items)} of {F.number_of_nodes()} classes",
+              description=f"The classes of the Flare visualization toolkit and their {F.number_of_edges()} imports in "
+                          "a force layout, node size by the number of neighbours, color by package; the "
+                          f"{len(items)} most connected classes are named, the other {n_rest} classes and the edges "
+                          "are obstacles.")
+
+
 GROUPS = (
-    ("charts", "Charts", (metrics, volcano, gapminder),
+    ("charts", "Charts", (metrics, volcano, gapminder, beeswarm),
      ["react-native-0.63.5", "galaxy-volcano-input", "vega-datasets-3.2.1"]),
     ("maps", "Maps", (airports,),
      ["openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed"]),
-    ("graphs", "Graphs", (lesmis,), ["vega-datasets-3.2.1"]),
+    ("graphs", "Graphs", (lesmis, flare), ["vega-datasets-3.2.1"]),
 )
 
 

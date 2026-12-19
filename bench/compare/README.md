@@ -35,7 +35,7 @@ Every problem is the one task all compared tools support
 * labels keep off each other and off the marks of the labeled points, and stay inside the
   plot or map (`canvas.region`);
 * every point has an explicit priority, which is also the order the tools get them in;
-* unlabeled data points (class `points`) and the edges of the graph (class `lines`) are
+* unlabeled data points (class `points`) and the edges of the graphs (class `lines`) are
   what labels should rather not cover.
 
 A problem carries two settings that keep the task the same for everyone:
@@ -53,9 +53,11 @@ sizes and animations. The regression suite covers all of these for Label Anythin
 | charts | `metrics-30`, `metrics-100` | 30, 100 outlier classes | the other classes of 1,206 | React Native 0.63.5 |
 | charts | `volcano-20`, `volcano-50` | the 20, 50 most significant genes | 16,406 genes | Galaxy training data |
 | charts | `gapminder-2005` | the 20 most populous countries | the other 42 bubbles | vega-datasets |
+| charts | `income-beeswarm` | the 40 most populous countries | the other 147 countries | vega-datasets |
 | maps | `airports-world-100` | the 100 busiest airports, IATA codes | all other airports | OpenFlights, Natural Earth |
 | maps | `airports-europe-100` | Europe's 100 busiest, city names | all other airports | OpenFlights, Natural Earth |
 | graphs | `lesmis` | 77 characters | 254 edges | vega-datasets |
+| graphs | `flare-imports` | the 100 most connected of Flare's 220 classes | the other 120 classes, 708 edges | vega-datasets |
 
 The sources and licenses are those of the regression suite
 ([`bench/README.md`](../README.md#data-sources-and-licenses)).

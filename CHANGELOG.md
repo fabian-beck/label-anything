@@ -32,7 +32,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `placement.max_foreign`).
 - A label beside its mark stands clearly nearer to it than to any other mark or unlabeled
   point, and farther still from one beside its side (`placement.own_nearest`,
-  `defaults.side_margin`).
+  `defaults.side_margin`). Where no place beside the mark is nearer to it, as among the
+  touching dots of a beeswarm, the label takes a leader.
 - Priority and omission: explicit priorities, attribute expressions, outlierness, tiers
   and per-category coverage decide which labels are left out; the result gives the reason
   for every omitted label. Font classes set important labels larger or bold.
