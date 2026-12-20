@@ -22,11 +22,12 @@ What the stubs, own-mark-nearest and spacing work showed (ADR project/benchmark-
   that comes nearer to a leadered label than the margin still reads as its point:
   ``leadered_unclear`` counts those.
 * **Covering a point hides it,** whatever the problem's avoidance settings: ``points``
-  counts the data points (as above) that a label other than their own overlaps, and those
-  it hides entirely (``hidden``: the point lies inside the box, which renderers draw
-  opaque or with a halo). A hidden point cannot be taken for the label's point, so the
-  clarity measure leaves it out; a point partly under a label's edge competes like one
-  beside it (it is as good as touching the label).
+  counts the data points (as above) that what a label other than their own draws overlaps,
+  and those it hides entirely (``hidden``): the outline of its text (``Placed.outline``),
+  which renderers draw with a halo. A corner of the label's box that its text leaves empty
+  hides nothing, as a leader may cross it. A point inside the box cannot be taken for the
+  label's point, so the clarity measure leaves it out; a point partly under a label's edge
+  competes like one beside it (it is as good as touching the label).
 * **Labels too close to each other read as one:** ``spacing`` measures the gap from each
   label to the nearest other label, in em of the larger font of the two.
 """
@@ -191,10 +192,10 @@ def clarity(prob, placed: list, points: list[tuple], point_index: GridIndex, max
 
 def points_covered(prob, placed: list, points: list[tuple], box_index: GridIndex, tol: float,
                    max_list: int = 25, collect: dict | None = None) -> dict:
-    """Data points (``data_points``) that a placed label other than their own overlaps (the
-    label box shrunk by ``tol``) or hides entirely (``hidden``: inside the box), and the
-    labels that cover any: whatever the avoidance settings, a covered point is hidden from
-    the reader. ``collect["covered"]`` receives each covered point: its center, half its
+    """Data points (``data_points``) that what a placed label other than their own draws overlaps
+    (``Placed.outline``, the outline of its text, shrunk by ``tol``) or hides entirely (``hidden``:
+    inside it), and the labels that cover any: whatever the avoidance settings, a covered point is
+    hidden from the reader; one under a corner of a box that the text leaves empty is not. ``collect["covered"]`` receives each covered point: its center, half its
     extent and whether it is hidden."""
     covered = covered_bg = hidden = 0
     total_bg = sum(1 for _s, owner in points if owner is None)
@@ -207,9 +208,9 @@ def points_covered(prob, placed: list, points: list[tuple], box_index: GridIndex
             p = placed[j]
             if not _others(prob, p.item, owner):
                 continue
-            if p.hits(shape, tol):
+            if p.covers(shape, tol):
                 hit = True
-                inside = inside or p.hides(bb)
+                inside = inside or shape.inside_convex(p.outline)
                 labels.add(j)
                 if len(examples) < max_list:
                     examples.append([p.id, prob.items[owner].id if owner is not None else None])

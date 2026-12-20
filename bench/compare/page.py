@@ -115,8 +115,8 @@ MARKS = (
     ("conflict", "in conflict: overlapping labels (filled); label over a labeled point's mark or off the label area "
                  "(outlined); leader through the text of a label; crossing leaders (dot)"),
     ("ambiguous", "ambiguous label (outlined), with a line to the data point that is nearer than its own"),
-    ("covered", "data point under the label of another point (ring): an unlabeled one is a covered obstacle, a cost "
-                "of a readable label, not a conflict"),
+    ("covered", "data point under the text of another point's label (ring): an unlabeled one is a covered obstacle, "
+                "a cost of a readable label, not a conflict"),
 )
 """What the images mark (``run.shown``): what the measures count, nothing else."""
 
@@ -144,8 +144,9 @@ MEASURES = (
     ("unlabeled", "Not labeled", "{:.0%}", -1, False,
      "Not readable: the method draws no label for the point."),
     ("covered", "Obstacles covered", "{:.1%}", -1, False,
-     "Share of the obstacles' area that lies under labels. The obstacles are what a label may cover but should "
-     "not: the unlabeled points, the edges of the graphs and the lines of the line chart."),
+     "Share of the obstacles' area that lies under the text of labels; an empty corner of a label's box covers "
+     "nothing. The obstacles are what a label may cover but should not: the unlabeled points, the edges of the "
+     "graphs and the lines of the line chart."),
     ("time_ms", "Time", None, -1, True,
      "Median time of the method's own solve call after a warm-up solve, on one thread; without process start, "
      "input and output. The summary averages these medians across problems."),

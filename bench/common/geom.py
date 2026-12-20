@@ -322,6 +322,68 @@ def clip_ring_to_box(ring: Sequence[Point], b: Box) -> list[Point]:
     return out
 
 
+def _half_planes(hull: Sequence[Point], shrink: float) -> list[tuple[float, float, float]]:
+    """The inner half-planes ``nx·x + ny·y ≥ c`` of the convex ``hull`` (``convex_hull``'s order: the hull
+    turns left), each edge moved inwards by ``shrink``."""
+    out = []
+    n = len(hull)
+    for i in range(n):
+        p, q = hull[i], hull[(i + 1) % n]
+        ex, ey = q[0] - p[0], q[1] - p[1]
+        ln = math.hypot(ex, ey)
+        if ln > 0.0:
+            nx, ny = -ey / ln, ex / ln
+            out.append((nx, ny, nx * p[0] + ny * p[1] + shrink))
+    return out
+
+
+def clip_ring_to_convex(ring: Sequence[Point], hulls: Sequence[Sequence[Point]], shrink: float = 0.0) -> list[Point]:
+    """Sutherland–Hodgman clip of a ring against the intersection of the convex ``hulls`` (``convex_hull``'s
+    order), each shrunk by ``shrink``. A hull without area leaves nothing."""
+    out = list(ring)
+    for hull in hulls:
+        if len(hull) < 3:
+            return []
+        for nx, ny, c in _half_planes(hull, shrink):
+            if not out:
+                return out
+            res = []
+            prev = out[-1]
+            fp = nx * prev[0] + ny * prev[1] - c
+            for cur in out:
+                fc = nx * cur[0] + ny * cur[1] - c
+                if (fc >= 0.0) != (fp >= 0.0):
+                    t = fp / (fp - fc)
+                    res.append((prev[0] + t * (cur[0] - prev[0]), prev[1] + t * (cur[1] - prev[1])))
+                if fc >= 0.0:
+                    res.append(cur)
+                prev, fp = cur, fc
+            out = res
+    return out
+
+
+def seg_convex_len(a: Point, b: Point, hulls: Sequence[Sequence[Point]]) -> float:
+    """Cyrus–Beck: the length of the segment ``a``–``b`` inside the intersection of the convex ``hulls``."""
+    t0, t1 = 0.0, 1.0
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    for hull in hulls:
+        if len(hull) < 3:
+            return 0.0
+        for nx, ny, c in _half_planes(hull, 0.0):
+            f = nx * a[0] + ny * a[1] - c  # inside where f + t·g ≥ 0
+            g = nx * dx + ny * dy
+            if abs(g) < 1e-15:
+                if f < 0.0:
+                    return 0.0
+            elif g > 0.0:
+                t0 = max(t0, -f / g)
+            else:
+                t1 = min(t1, -f / g)
+            if t0 >= t1:
+                return 0.0
+    return (t1 - t0) * math.hypot(dx, dy)
+
+
 def _rot(theta_deg: float) -> tuple[float, float]:
     t = math.radians(theta_deg)
     return math.cos(t), math.sin(t)
@@ -391,6 +453,20 @@ class Shape:
 
     def rings(self) -> list[list[Point]]:  # pragma: no cover
         raise NotImplementedError
+
+    def clip_convex_area(self, hulls: Sequence[Sequence[Point]], shrink: float = 0.0) -> float:
+        """The area of the shape inside the intersection of the convex ``hulls`` (``convex_hull``'s order),
+        each shrunk by ``shrink``."""
+        parts = [abs(ring_area(clip_ring_to_convex(r, hulls, shrink))) for r in self.rings()]
+        if getattr(self, "has_holes", False):
+            return max(0.0, parts[0] - sum(parts[1:]))
+        return sum(parts)
+
+    def inside_convex(self, hull: Sequence[Point]) -> bool:
+        """The shape lies inside the convex ``hull``."""
+        planes = _half_planes(hull, 0.0)
+        return len(hull) >= 3 and all(nx * x + ny * y >= c - 1e-9 for r in self.rings() for x, y in r
+                                      for nx, ny, c in planes)
 
     def sdist_box(self, b: Box) -> float:
         """min over points p of the box of sdist(p): distance when disjoint, ≤ 0 when overlapping."""
@@ -482,6 +558,13 @@ class Circle(Shape):
 
     def rings(self) -> list[list[Point]]:
         return [self.polygon()]
+
+    def clip_convex_area(self, hulls: Sequence[Sequence[Point]], shrink: float = 0.0) -> float:
+        return abs(ring_area(clip_ring_to_convex(self.polygon(0.005), hulls, shrink)))
+
+    def inside_convex(self, hull: Sequence[Point]) -> bool:
+        planes = _half_planes(hull, 0.0)
+        return len(hull) >= 3 and all(nx * self.cx + ny * self.cy - c >= self.r - 1e-9 for nx, ny, c in planes)
 
     def clip_area(self, b: Box) -> float:
         if not self.intersects_box(b):

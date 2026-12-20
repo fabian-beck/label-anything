@@ -149,7 +149,8 @@ label is removed before that, so that it costs no other label its place.
   a label may cover but should not: here the unlabeled points, the edges of the networks
   and the lines of the line chart. The measure is the share of their area that lies under
   labels, whatever the kind of obstacle: a point counts with the area of its mark, an edge
-  with its length times its width. A method that draws fewer labels covers less, so this
+  with its length times its width. A label covers what lies under its text (the outline
+  of its ink), not what lies in a corner of its box that the text leaves empty. A method that draws fewer labels covers less, so this
   is read next to the readable labels.
 * **Time**, below.
 

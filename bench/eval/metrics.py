@@ -164,6 +164,20 @@ class Placed:
         hull = geom.convex_hull(pts)
         return hull if len(hull) >= 3 else None
 
+    @functools.cached_property
+    def outline(self) -> list[Point]:
+        """What the label hides, on the canvas: ``ink`` (its box for a label drawn as its box), turned with the
+        label; a convex polygon in ``convex_hull``'s order. A corner of the box that the text leaves empty
+        hides nothing, as a leader may cross it (spec §7)."""
+        pts = self.ink if self.ink is not None else self.upright.corners()
+        if self.rot:
+            pts = [geom.turn_point(v, self.center, self.rot) for v in pts]
+        return geom.convex_hull(pts)
+
+    def covers(self, shape, tol: float = 0.0) -> bool:
+        """What the label draws (``outline``, shrunk by ``tol``) overlaps ``shape``."""
+        return self.hits(shape, tol) and shape.clip_convex_area([self.outline], tol) > 1e-9
+
     def seg_hits_ink(self, a: Point, b: Point, tol: float = 0.0) -> bool:
         """The segment ``a``–``b`` runs through what the label draws (``ink``, shrunk by ``tol``):
         through its text, not only an empty corner of its box; for a label drawn as its box, through
@@ -235,51 +249,43 @@ def _coverage_entry(vals: list[float], a_label: dict, name: str) -> dict:
             "hard": spec.is_hard(a_label, name), "weight": spec.avoid_value(a_label, name)}
 
 
-def _disjoint(boxes: list[Box]) -> list[Box]:
-    """The union of the boxes as rectangles that do not overlap: between two neighbouring box edges in x, the
-    merged y extents of the boxes over that strip."""
-    boxes = sorted((b for b in boxes if b.w > 0 and b.h > 0), key=lambda b: b.x0)
-    xs = sorted({b.x0 for b in boxes} | {b.x1 for b in boxes})
-    out: list[Box] = []
-    active: list[Box] = []
-    nxt = 0
-    for x0, x1 in zip(xs, xs[1:]):
-        while nxt < len(boxes) and boxes[nxt].x0 <= x0:
-            active.append(boxes[nxt])
-            nxt += 1
-        active = [b for b in active if b.x1 >= x1]
-        cur: list[float] | None = None
-        for y0, y1 in sorted((b.y0, b.y1) for b in active):
-            if cur is not None and y0 <= cur[1]:
-                cur[1] = max(cur[1], y1)
-                continue
-            if cur is not None:
-                out.append(Box(x0, cur[0], x1, cur[1]))
-            cur = [y0, y1]
-        if cur is not None:
-            out.append(Box(x0, cur[0], x1, cur[1]))
-    return out
+def _union(hulls: list, measure) -> float:
+    """``measure`` of a primitive under the union of the convex ``hulls``, by inclusion–exclusion
+    (``measure(hs)``: under the intersection of the hulls ``hs``); a subset that meets nothing ends its branch."""
+    def rec(start: int, chosen: list, sign: float) -> float:
+        s = 0.0
+        for k in range(start, len(hulls)):
+            sub = chosen + [hulls[k]]
+            m = measure(sub)
+            if m > 0.0:
+                s += sign * m + rec(k + 1, sub, -sign)
+        return s
+    return rec(0, [], 1.0)
 
 
-def _obstacle_cover(oc: clsmod.ObstacleClass, parts: list[Box], index: GridIndex) -> dict:
-    """How much of the class's vector primitives lies under the labels (``parts``: their union as disjoint
-    rectangles, so that what two labels cover together counts once), as area, whatever the primitives are:
+def _obstacle_cover(oc: clsmod.ObstacleClass, outlines: list[list[Point]], index: GridIndex) -> dict:
+    """How much of the class's vector primitives lies under what the labels draw (``outlines``: their
+    ``Placed.outline``; what two labels cover together counts once), as area, whatever the primitives are:
 
     * ``area``: the area of the primitives, px²: a closed shape's (a point's circle, a polygon), a stroke's
       length × its width; each primitive on its own, so two drawn over each other count twice;
-    * ``covered_area``: the part of that under a label, px².
+    * ``covered_area``: the part of that under a label, px². A corner of a label's box that its text leaves
+      empty covers nothing.
     """
     area = under = 0.0
     for prim in oc.prims:
-        near = [parts[k] for k in index.query(prim.bbox())]
+        near = [outlines[k] for k in index.query(prim.bbox())]
         if prim.kind == "polyline":
             segs = list(zip(prim.points, prim.points[1:]))
             area += prim.width * sum(math.dist(a, c) for a, c in segs)
-            under += prim.width * sum(clsmod.clip_len(a, c, b) for b in near for a, c in segs)
+            if near:
+                under += prim.width * sum(_union(near, lambda hs, a=a, c=c: geom.seg_convex_len(a, c, hs))
+                                          for a, c in segs)
         else:
             a = prim.shape.area()
             area += a
-            under += min(a, sum(prim.shape.clip_area(b) for b in near))
+            if near:
+                under += min(a, _union(near, prim.shape.clip_convex_area))
     return {"area": area, "covered_area": min(area, under)}
 
 
@@ -333,7 +339,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     ``readable``, ``ambiguous`` (nearer to another data point than to its own), lost to a ``conflict`` or
     ``omitted``. With ``obstacle_cover``, each entry of ``out["coverage"]`` for a
     class of vector primitives also says how much of the class's area lies under the placed labels
-    (``_obstacle_cover``: ``area``, ``covered_area``; a turned label counts with its bounding box). With ``marks``, ``out["marks"]`` also lists every violation the
+    (``_obstacle_cover``: ``area``, ``covered_area`` under what the labels draw, ``Placed.outline``). With ``marks``, ``out["marks"]`` also lists every violation the
     metrics count, with what a renderer needs to draw it (``bench/render.py``):
 
     * ``labels``, ``leaders``: ids of the labels in a conflict (over another label, a mark, a
@@ -675,13 +681,13 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
         coverage[c] = _coverage_entry([oc.label_covered(p) / p.upright.area for p in placed if p.upright.area > 0],
                                       a_label, c)
     if obstacle_cover:
-        parts = _disjoint([p.box for p in placed])
-        part_index = GridIndex(32.0)
-        for k, b in enumerate(parts):
-            part_index.insert(k, b)
+        outlines = [p.outline for p in placed]
+        outline_index = GridIndex(32.0)
+        for k, p in enumerate(placed):
+            outline_index.insert(k, p.box)
         for c, oc in classes.items():
             if oc.prims:
-                coverage[c].update(_obstacle_cover(oc, parts, part_index))
+                coverage[c].update(_obstacle_cover(oc, outlines, outline_index))
     vals_items, vals_labels = [], []
     for k, p in enumerate(placed):
         if p.upright.area <= 0:
