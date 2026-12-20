@@ -1,5 +1,5 @@
 """A stand-in for another labeling tool in the tests of the comparison's cache: the built-in greedy solver, told the
-obstacles (so it is tried with and without them), with every solve counted in ``SOLVES``."""
+obstacles (so it is two methods, avoiding them and ignoring them), with every solve counted in ``SOLVES``."""
 from __future__ import annotations
 
 SOLVES: list[str | None] = []

@@ -5,9 +5,10 @@
 
 Label Anything is solved in every run (seconds, and its results are what a change of the repository changes). The
 other tools take minutes, and their result on a problem changes only when the problem, the tool or the way it is
-solved and timed changes. With ``--cache DIR`` a run keeps each tool's result on each problem in DIR
-(``<tool>/<group>__<problem>.json``) and solves a tool on a problem again only when the key of the pair changed. The
-key hashes everything the pair's result and time depend on:
+solved and timed changes. With ``--cache DIR`` a run keeps each method's result on each problem in DIR
+(``<method>/<group>__<problem>.json``; a tool that can avoid obstacles is two methods, ``bench/compare/run.py``) and
+solves a method on a problem again only when the key of the pair changed. The key hashes everything the pair's result
+and time depend on:
 
 * **the problem**: the file the tool is handed (the build writes the same bytes for the same problem; no image is
   handed to a tool);
@@ -17,13 +18,13 @@ key hashes everything the pair's result and time depend on:
   environment every adapter runs in), its adapter (the files of ``bench/`` the adapter module imports, directly or
   not; the packages' ``__init__.py`` are left out: they document, register and re-export) and the script it runs
   (``Baseline.scripts``);
+* **the obstacles**: whether the method avoids the unlabeled points and edges or ignores them (``run.soft``);
 * **the protocol**: the number of timed solves and the code that solves and times (``protocol``).
 
-The scores are not in the key: every run scores and draws every result again with the evaluator of its commit, and
-makes the choice between a tool's two obstacle trials (``bench/compare/run.py``) again from the results of both, which
-the entry keeps; a pair whose choice changes is solved again. An entry also keeps the tool's version and the run that
-measured it (``measured``: when, at which commit, on which machine). ``--fresh`` solves every pair and writes its
-entry anew (releases: every tool measured in the run of the release).
+The scores are not in the key: every run scores and draws every result again with the evaluator of its commit. An
+entry also keeps the tool's version and the run that measured it (``measured``: when, at which commit, on which
+machine). ``--fresh`` solves every pair and writes its entry anew (releases: every tool measured in the run of the
+release).
 """
 from __future__ import annotations
 
@@ -38,7 +39,7 @@ from ..baselines import BASELINES
 from ..common import paths
 from ..common.jsonio import read_json
 
-FORMAT = 1
+FORMAT = 2
 """The format of an entry; part of every key."""
 REQUIREMENTS = (paths.BENCH / "requirements.txt", paths.BENCH / "baselines" / "requirements.txt")
 LOCK = paths.BENCH / "baselines" / "package-lock.json"
@@ -137,10 +138,10 @@ def npm_pins(packages: tuple[str, ...]) -> list[str]:
 
 def protocol() -> list:
     """The code that solves and times a tool on a problem (its source is part of every key)."""
-    from ..run import Solver, choose_soft, pick_soft, run_command
+    from ..run import Solver, run_command
     from . import run
 
-    return [run.solve_timed, run.soft_score, choose_soft, pick_soft, Solver.solve, Solver.warmup, run_command]
+    return [run.solve_timed, Solver.solve, Solver.warmup, run_command]
 
 
 @functools.lru_cache(maxsize=None)
@@ -163,11 +164,14 @@ def protocol_digest() -> str:
     return _sha(*(inspect.getsource(f) for f in protocol()))
 
 
-def key(name: str, problem_path: Path, runs: int) -> str:
-    """The key of tool ``name`` on the problem in ``problem_path`` with ``runs`` timed solves."""
-    return _sha(json.dumps({"format": FORMAT, "tool": name, "inputs": tool_inputs(name), "runs": runs,
-                            "protocol": protocol_digest(), "problem": _sha(Path(problem_path).read_bytes())},
-                           sort_keys=True))
+def key(method: str, problem_path: Path, runs: int) -> str:
+    """The key of ``method`` (a tool, avoiding the obstacles or ignoring them) on the problem in ``problem_path``
+    with ``runs`` timed solves."""
+    from .run import soft, tool
+
+    return _sha(json.dumps({"format": FORMAT, "tool": tool(method), "soft": soft(method),
+                            "inputs": tool_inputs(tool(method)), "runs": runs, "protocol": protocol_digest(),
+                            "problem": _sha(Path(problem_path).read_bytes())}, sort_keys=True))
 
 
 # ---------------------------------------------------------------------------
@@ -179,7 +183,7 @@ class Cache:
 
     def __init__(self, root: Path, runs: int, measured: dict, fresh: bool = False):
         self.root, self.runs, self.measured, self.fresh = Path(root), runs, measured, fresh
-        self._seen: dict[Path, tuple[dict | None, str]] = {}  # lookups of this run (scoring the trials takes time)
+        self._seen: dict[Path, tuple[dict | None, str]] = {}  # lookups of this run (plan, then run)
 
     def path(self, name: str, p: dict) -> Path:
         return self.root / name / f"{p['group']}__{p['name']}.json"
@@ -187,14 +191,14 @@ class Cache:
     def key(self, name: str, p: dict) -> str:
         return key(name, p["problem"], self.runs)
 
-    def lookup(self, name: str, p: dict, problem: dict, truth: dict | None) -> tuple[dict | None, str]:
-        """The entry of tool ``name`` on problem ``p`` if it can be reused, else None; and why (for the log)."""
+    def lookup(self, name: str, p: dict) -> tuple[dict | None, str]:
+        """The entry of method ``name`` on problem ``p`` if it can be reused, else None; and why (for the log)."""
         f = self.path(name, p)
         if f not in self._seen:
-            self._seen[f] = self._lookup(name, p, problem, truth)
+            self._seen[f] = self._lookup(name, p)
         return self._seen[f]
 
-    def _lookup(self, name: str, p: dict, problem: dict, truth: dict | None) -> tuple[dict | None, str]:
+    def _lookup(self, name: str, p: dict) -> tuple[dict | None, str]:
         if self.fresh:
             return None, "fresh run"
         f = self.path(name, p)
@@ -206,27 +210,16 @@ class Cache:
             return None, "unreadable entry"
         if e.get("format") != FORMAT or e.get("key") != self.key(name, p):
             return None, "changed"
-        if e.get("trials"):
-            from ..eval import evaluate
-            from ..run import pick_soft
-            from .run import soft_score
-
-            mode, choice = pick_soft({m: evaluate(problem, r, truth, removal_test=False)
-                                      for m, r in e["trials"].items()}, soft_score)
-            if mode != e.get("soft"):
-                return None, f"obstacle choice now {mode}"
-            e["choice"] = choice
         return e, "reused"
 
     def store(self, name: str, p: dict, version: str | None, *, result: dict | None = None,
-              time_ms: dict | None = None, soft: str | None = None, trials: dict | None = None,
-              skipped: str | None = None) -> None:
+              time_ms: dict | None = None, skipped: str | None = None) -> None:
         e = {"format": FORMAT, "key": self.key(name, p), "method": name, "group": p["group"], "problem": p["name"],
              "measured": self.measured, "version": version}
         if skipped is not None:
             e["skipped"] = skipped
         else:
-            e.update(result=result, time_ms=time_ms, soft=soft, trials=trials or None)
+            e.update(result=result, time_ms=time_ms)
         # unrounded (``repr`` of a float reads back as the same float): a reused result is scored exactly as the
         # run that solved it scored it
         f = self.path(name, p)

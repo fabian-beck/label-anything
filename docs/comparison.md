@@ -111,9 +111,10 @@ of the default, `medium`.
       ggrepel runs to its own limit of 10,000 iterations, adjustText 100 iterations.
     * **Obstacles both ways.** For Label Anything, unlabeled points and edges are soft
       obstacles: covering them costs, but is allowed. The other tools know only forbidden
-      areas. So each of them solves every problem with these obstacles and without, and
-      the result with more readable labels counts. This is the only choice made per
-      problem, and it is made in the other tools' favour.
+      areas. So each tool that can avoid obstacles is shown twice: avoiding the unlabeled
+      points and edges, where it may lose labels to them, and ignoring them, where its
+      labels cover them freely. Neither result is chosen for it; both are measured.
+      ECharts and d3fc avoid no obstacles and are shown once.
 
     Each tool's exact configuration is under [The tools](#the-tools) and in
     [`bench/baselines/README.md`](gh:bench/baselines/README.md).
