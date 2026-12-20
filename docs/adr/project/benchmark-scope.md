@@ -79,7 +79,8 @@ outlier-labeling method reimplemented from its paper).
 The comparison is eleven problems instead of sixty (thirteen since a connected scatterplot
 and a map of films were added: a UMAP layout whose named films lie inside clusters of
 unlabeled ones, where no place for a label stands apart, as on the outliers of the other
-scatterplots) and says nothing about the features only Label Anything has; the Test suite
+scatterplots; twelve since the volcano plot names only its 50 most significant genes, not
+also its 20) and says nothing about the features only Label Anything has; the Test suite
 page shows those without a comparison. At its defaults and without wrapping or internal
 labels, Label Anything keeps fewer labels than with a preset, and on crowded scatterplots a
 tool that accepts longer distances or overlaps can keep more readable labels. The embedding

@@ -3,7 +3,7 @@
 `bench/` holds two things that share an evaluator, a renderer and the tool adapters:
 
 * **The comparison** ([`compare/`](compare/README.md)): Label Anything and eight widely used
-  labeling tools on thirteen problems that all of them can solve, every tool at its defaults.
+  labeling tools on twelve problems that all of them can solve, every tool at its defaults.
   It is what the documentation's Comparison page shows, and it is described in its own
   README.
 * **The regression suite** (everything else, this README): eleven scenarios built from

@@ -89,6 +89,7 @@ def backdrop(sc: Scene, pts=(), r: float = 0.0, fill: str = GREY, opacity: float
 # charts
 # ---------------------------------------------------------------------------
 METRICS_N = (30, 100)
+VOLCANO_N = (50,)
 GAPMINDER_N = 20
 BEESWARM_N = 40
 
@@ -123,7 +124,7 @@ def volcano(wr: Writer) -> None:
     def pos(r):
         return ax.px(r["fc"], -math.log10(r["p"]))
 
-    for n in (20, 50):
+    for n in VOLCANO_N:
         sel = set(order[:n])
         rest = [pos(r) for k, r in enumerate(rows) if k not in sel]
         items, seen = [], {}
@@ -466,7 +467,10 @@ def flare(wr: Writer) -> None:
 
 
 GROUPS = (
-    ("charts", "Charts", (metrics, volcano, gapminder, beeswarm, life_lines, phillips, movies),
+    # each group from the few labels among few points to the many in a crowd: the charts start with the scatterplots by
+    # how crowded the labeled points are (a bubble chart, a beeswarm, outliers of a scatterplot, then genes and films
+    # inside a dense cloud), then the charts whose labels go with lines (the ends of lines, the points of a path)
+    ("charts", "Charts", (gapminder, beeswarm, metrics, volcano, movies, life_lines, phillips),
      ["react-native-0.63.5", "galaxy-volcano-input", "vega-datasets-3.2.1", "bls-employment-us", "bls-cpi-us"]),
     ("maps", "Maps", (airports,),
      ["openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed"]),

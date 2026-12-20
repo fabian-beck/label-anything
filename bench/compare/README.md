@@ -85,15 +85,19 @@ marks, wrapped or shortened text, raster and SVG backgrounds as obstacles, margi
 sequences. Left out because they are experiments, not a comparison: problems at growing
 sizes and animations. The regression suite covers all of these for Label Anything alone.
 
+The problems come in this order, here and on the page: by group, and in each group from a few
+labels among few points to many labels in a crowd. The charts start with the scatterplots, by
+how crowded the labeled points are, and end with the charts whose labels go with lines.
+
 | Group | Problem | Labels | Also in the picture | Data |
 |---|---|---|---|---|
-| charts | `metrics-30`, `metrics-100` | 30, 100 outlier classes | the other classes of 1,206 | React Native 0.63.5 |
-| charts | `volcano-20`, `volcano-50` | the 20, 50 most significant genes | 16,406 genes | Galaxy training data |
 | charts | `gapminder-2005` | the 20 most populous countries | the other 42 bubbles | vega-datasets |
 | charts | `income-beeswarm` | the 40 most populous countries | the other 147 countries | vega-datasets |
+| charts | `metrics-30`, `metrics-100` | 30, 100 outlier classes | the other classes of 1,206 | React Native 0.63.5 |
+| charts | `volcano-50` | the 50 most significant genes | the other genes of 16,406 | Galaxy training data |
+| charts | `movies-umap-50` | the best-known film of each of 50 neighbourhoods, inside the crowd | the other films of 2,129 in a UMAP layout by ratings, year, budget, votes and genre | vega-datasets |
 | charts | `life-expectancy-62` | 62 countries at the ends of their lines | the 62 lines | vega-datasets |
 | charts | `phillips-curve` | every year, 1948–2024 (77) | the path through the years | U.S. Bureau of Labor Statistics |
-| charts | `movies-umap-50` | the best-known film of each of 50 neighbourhoods, inside the crowd | the other films of 2,129 in a UMAP layout by ratings, year, budget, votes and genre | vega-datasets |
 | maps | `airports-world-100` | the 100 busiest airports, IATA codes | all other airports | OpenFlights, Natural Earth |
 | maps | `airports-europe-100` | Europe's 100 busiest, city names | all other airports | OpenFlights, Natural Earth |
 | graphs | `lesmis` | 77 characters | 254 edges | vega-datasets |
@@ -147,7 +151,7 @@ The exceptions hold for every problem:
   result does not depend on the machine: ggrepel runs to its own iteration limit (10,000);
   adjustText, which has none, runs 100 iterations. It never reaches its own stopping rule (no
   overlap left) on these problems, and from 100 to 1,000 iterations its readable labels change
-  by at most one (tried on gapminder, metrics-30, volcano-20, lesmis, airports-europe; more
+  by at most one (tried on gapminder, metrics-30, the volcano plot's top 20 genes, lesmis, airports-europe; more
   iterations only cost time);
 * the two map engines get what a map maker would set: QGIS its defaults for point labels
   (the cartographic mode, the distance from the symbol's bounds), the problem's order of
@@ -226,5 +230,12 @@ bench-report/compare/metrics/<method>/<group>/<problem>.json     every metric of
 bench-report/compare/img/<method>/<group>__<problem>.svg         the drawing
 ```
 
+A drawing marks what the measures count: ambiguous labels, conflicts, the × of a point
+without a label and the rings of covered obstacles. Each of these is a group that the
+drawing's address can leave out: `<problem>.svg#hide-ac` is the drawing without the ambiguous
+labels and the conflicts marked (`ISSUES` in [`render.py`](../render.py), the letters in
+alphabetical order). The page's switches set this address.
+
 The documentation site built with a run directory (`bench-report/`, or `LA_BENCH_REPORT`)
-shows `compare/page.json` on its Comparison page.
+shows `compare/page.json` on its Comparison page. Each problem shows Label Anything's drawing
+at its defaults and the table of every method; the other drawings are folded below it.

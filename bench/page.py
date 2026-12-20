@@ -1227,14 +1227,18 @@ def runtime_panels_html(report: dict, pick: Pick) -> str:
 # ---------------------------------------------------------------------------
 # the page
 # ---------------------------------------------------------------------------
-VIEWER_HTML = f"""<dialog class="viewer" id="viewer" aria-label="Image viewer">
+def viewer_html(extra: str = "") -> str:
+    """The image viewer of a page; ``extra``: controls under its caption (the comparison's switches of the marks
+    of issues)."""
+    return f"""<dialog class="viewer" id="viewer" aria-label="Image viewer">
   <div class="stage" id="v-stage"><img id="v-img" alt="" draggable="false"></div>
   <div class="vbar top">
     <div class="vtitle"><p class="vcap" id="v-cap"></p>
       <p class="vhint"><span class="touch">Pinch or double-tap to zoom; swipe to switch images</span><span
         class="fine">Scroll or double-click to zoom; drag to pan; arrow keys switch images and keep the
-        view</span></p></div>
-    <button type="button" class="vbtn" id="v-close" aria-label="Close">{_icon("M5 5L15 15M15 5L5 15")}</button>
+        view</span></p>{extra}</div>
+    <button type="button" class="vbtn" id="v-close" aria-label="Close"
+      autofocus>{_icon("M5 5L15 15M15 5L5 15")}</button>
   </div>
   <div class="vbar bottom">
     <button type="button" class="vbtn" id="v-prev" aria-label="Previous image">{_icon("M12 4L6 10L12 16")}</button>
@@ -1245,6 +1249,9 @@ VIEWER_HTML = f"""<dialog class="viewer" id="viewer" aria-label="Image viewer">
     <button type="button" class="vbtn" id="v-next" aria-label="Next image">{_icon("M8 4L14 10L8 16")}</button>
   </div>
 </dialog>"""
+
+
+VIEWER_HTML = viewer_html()
 
 
 def load_gallery(out: Path) -> dict | None:

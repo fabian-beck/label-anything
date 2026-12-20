@@ -10,7 +10,9 @@ The slots (``SLOTS``):
 * ``run``: which run the page shows.
 * ``summary``: what the run shows in a few sentences, computed from it, and one row per method with every
   measure aggregated over the problems.
-* ``problems``: every problem as every method drew it, side by side, with the measures of each result.
+* ``problems``: every problem with Label Anything's drawing at its defaults and the measures of every method; the
+  other methods' drawings unfold below them. Every drawing has its measures below it, as the table states them.
+  Switches above the problems (and in the viewer) take the marks of issues off the drawings, each on its own or all.
 * ``measures``: per measure a table of problems against methods.
 * ``methods``: the methods, their versions and how each was run.
 * ``limits``: what each tool was not told or cannot do, and which results are missing.
@@ -27,7 +29,8 @@ import re
 from pathlib import Path
 
 from ..common.jsonio import read_json, write_json
-from ..page import ASSETS, FILE, FORMAT, PAGE, TABLE, VIEWER_HTML, chips, count, crop_window, marks_key, shot
+from .. import render
+from ..page import ASSETS, FILE, FORMAT, PAGE, TABLE, chips, count, crop_window, marks_key, shot, viewer_html
 from ..report import esc, fmt
 
 SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser")
@@ -131,6 +134,10 @@ MARKS = (
                 "a cost of a readable label, not a conflict"),
 )
 """What the images mark (``run.shown``): what the measures count, nothing else."""
+ISSUES = (("a", "ambiguous", "Ambiguous"), ("c", "conflict", "In conflict"), ("n", "unplaced", "Not labeled"),
+          ("o", "covered", "Obstacles covered"))
+"""The marks of issues that the page can take off the drawings (``render.ISSUES``): letter, mark, the measure that
+counts them."""
 
 # What becomes of each label to be placed: the key of its share in ``measures``, its style class, its name in a
 # sentence. Every label is in exactly one of them, so the shares add up to 1: the readable ones, and three reasons
@@ -458,26 +465,41 @@ def _soft_note(r: dict) -> str:
     return ""
 
 
-def card(run: Run, p: dict, m: str, crop, canvas) -> str:
+SHORT = {"covered": "Covered"}
+"""The name of a measure below a drawing, where its heading in the tables is too long."""
+
+
+def compact(r: dict, attrs: dict[str, str]) -> str:
+    """The measures of one result below its drawing: the columns of the tables in their order, values and colours
+    (``attrs``: the cells' attributes in the problem's table, ``scale``), in one row of small cells."""
+    ms, c = r["measures"], r["measures"]["counts"]
+    n = ms["total"]
+    said = {"readable_rate": f"{c['readable']} of {n} labels", "ambiguous": f"{c['ambiguous']} of {n} labels",
+            "in_conflict": f"{c['in_conflict']} of {n} labels", "unlabeled": f"{c['unlabeled']} of {n} labels",
+            "covered": "of the obstacles' area",
+            "time_ms": f"median of {len(r['time_ms'].get('runs') or [])} solves"}
+    cells = "".join(f"<div{attrs.get(k, '')}><dt title='{esc(META[k][4])}'>{swatch(k)}{esc(SHORT.get(k, META[k][0]))}"
+                    f"</dt><dd title='{esc(said[k])}'>{esc(show(value(r, k), k))}</dd></div>" for k in HEAT)
+    return f"<dl class='mm'>{cells}</dl>"
+
+
+def card(run: Run, p: dict, m: str, crop, canvas, attrs: dict[str, str] | None = None, cls: str = "") -> str:
+    """One method's drawing of a problem, the bar of its labels and its measures (``compact``)."""
     r = run.by.get((m, p["name"]))
-    la = " la" if m in ENGINES else ""
+    cls = (" la" if m in ENGINES else "") + cls
     head = f"<figcaption class='ch'><span>{esc(name(m))}</span>{_soft_note(r or {})}</figcaption>"
     if not r or "measures" not in r:
         why = (r or {}).get("skipped") or (r or {}).get("error") or "no result"
-        return (f"<figure class='card{la}'>{head}<p class='naw'>"
+        return (f"<figure class='card{cls}'>{head}<p class='naw'>"
                 f"{'Not applicable' if (r or {}).get('skipped') else 'Failed'}: {esc(why)}</p></figure>")
-    ms = r["measures"]
     cap = f"{name(m)} · {p['title']}"
-    img = shot(r["image"], cap, cap, crop=crop, canvas=canvas)
-    c = ms["counts"]
-    said = {"readable_rate": f"{c['readable']} of {ms['total']} readable", "ambiguous": f"{c['ambiguous']} ambiguous",
-            "in_conflict": f"{c['in_conflict']} in conflict", "unlabeled": f"{c['unlabeled']} not labeled"}
-    facts = ("<ul class='chips'>" + "".join(f"<li>{swatch(k)}{esc(t)}</li>" for k, t in said.items())
-             + f"<li>{esc(millis(r['time_ms']['median']))}</li></ul>")
-    return f"<figure class='card{la}'>{head}{img}<div class='split'>{bar(ms)}</div>{facts}</figure>"
+    img = shot(r["image"], cap, cap, crop=crop, canvas=canvas).replace("<a class=", "<a data-issues='1' class=", 1)
+    return (f"<figure class='card{cls}'>{head}{img}<div class='split'>{bar(r['measures'])}</div>"
+            f"{compact(r, attrs or {})}</figure>")
 
 
-def problem_table(run: Run, p: dict) -> str:
+def problem_rows(run: Run, p: dict) -> list[tuple]:
+    """The rows of a problem's table (``measures_table``), one per method in the order of the page."""
     rows = []
     for m in run.ranked:
         r = run.by.get((m, p["name"]))
@@ -486,10 +508,22 @@ def problem_table(run: Run, p: dict) -> str:
         why = "" if ok else (r or {}).get("skipped") or (r or {}).get("error") or ""
         rows.append((f"<td class='l solver'>{esc(name(m))}{_soft_note(r or {})}</td>",
                      " ".join(c for c in ("la" if m in ENGINES else "", "" if ok else "na") if c), vals, why))
-    return measures_table(rows)
+    return rows
+
+
+def problem_table(run: Run, p: dict) -> str:
+    return measures_table(problem_rows(run, p))
+
+
+def lead(run: Run) -> str:
+    """The method whose drawing a problem shows first: Label Anything at its defaults (the first implementation of
+    the run), else the first method of the page's order."""
+    return run.engines[0] if run.engines else run.ranked[0]
 
 
 def problem_html(run: Run, p: dict, out: Path) -> str:
+    """A problem: what it is, Label Anything's drawing beside it, the table of every method's measures, and the
+    other methods' drawings folded below (the viewer steps through all of them, folded or not)."""
     c = p.get("canvas") or {}
     crop = crop_window_of(out, run, p)
     canvas = [c.get("width"), c.get("height")]
@@ -502,12 +536,19 @@ def problem_html(run: Run, p: dict, out: Path) -> str:
     facts.append((f"{c.get('width', 0):g} × {c.get('height', 0):g} px", ""))
     whole = ("<div class='tools'><button type='button' class='lnk whole' aria-pressed='false'>show full images"
              "</button></div>" if crop else "")
-    cards = "".join(card(run, p, m, crop, canvas) for m in run.ranked)
-    return (f"<article class='case open' id='bench-{esc(p['name'])}'><div class='about'><div class='srcrow'>"
-            f"<span class='src'>{esc(p['kind'])} · {esc(p['name'])}</span></div><h4>{esc(p['title'])}</h4>"
-            f"<p>{esc(p['description'])}</p>{chips(facts)}</div><div class='cmp'>{whole}"
-            f"<div class='cards' data-group='cmp-{esc(p['name'])}'>{cards}</div>{problem_table(run, p)}</div>"
-            "</article>")
+    rows = problem_rows(run, p)
+    attrs = dict(zip(run.ranked, scale_attrs([v or {} for _h, _c, v, _w in rows], HEAT)))
+    first = lead(run)
+    rest = [m for m in run.ranked if m != first]
+    others = ("<details class='others'><summary><b>The drawings of the other "
+              f"{count(len(rest), 'method')}</b><span>in the order of the table</span></summary><div class='cards'>"
+              + "".join(card(run, p, m, crop, canvas, attrs[m]) for m in rest) + "</div></details>" if rest else "")
+    key = esc(p["name"])
+    return (f"<article class='case open duo' id='bench-{key}' data-group='cmp-{key}' data-all='1'><div class='about'>"
+            f"<div class='srcrow'><span class='src'>{esc(p['kind'])} · {key}</span></div><h4>{esc(p['title'])}</h4>"
+            f"<p>{esc(p['description'])}</p>{chips(facts)}{whole}</div>"
+            f"{card(run, p, first, crop, canvas, attrs[first], ' first')}"
+            f"<div class='cmp'>{measures_table(rows)}{others}</div></article>")
 
 
 def crop_window_of(out: Path, run: Run, p: dict):
@@ -519,25 +560,51 @@ def crop_window_of(out: Path, run: Run, p: dict):
     return crop_window(read_json(f)) if f.exists() else None
 
 
+def issue_icon(k: str) -> str:
+    """The legend's icon of an issue's mark (``ISSUES``); the × of an item without a label over its mark."""
+    if k == "n":
+        x = render.UNPLACED
+        return (f'<svg width="44" height="18" viewBox="0 0 44 18" aria-hidden="true"><rect width="44" height="18" '
+                f'fill="{render.OBST}"/><circle cx="22" cy="9" r="3" fill="{render.MARK_FILL}" '
+                f'stroke="{render.MARK_STROKE}" stroke-width="0.8"/><path d="M19 6 L25 12 M25 6 L19 12" '
+                f'stroke="{x}" stroke-width="1.2" stroke-linecap="round"/></svg>')
+    return render.violation_icon({kk: mark for kk, mark, _w in ISSUES}[k])
+
+
+def issues_html() -> str:
+    """The switches of the marks of issues: each on its own, and all at once (``page.js`` keeps every set of them
+    on the page in step, sets the drawings' fragment ``#hide-…`` and remembers the choice)."""
+    what = dict(MARKS) | {"unplaced": "point without a label (×): not labeled"}
+    boxes = "".join(f"<label class='iss' title='{esc(what[mark])}'><input type='checkbox' class='issue' value='{k}' "
+                    f"checked>{issue_icon(k)}<span>{esc(word)}</span></label>" for k, mark, word in ISSUES)
+    return ("<div class='issues' role='group' aria-label='Marks of issues in the drawings'>"
+            f"<span class='lead'>Marked:</span>{boxes}<button type='button' class='lnk issues-all'>"
+            "hide all</button></div>")
+
+
 def problems_html(run: Run, out: Path) -> str:
     groups: dict[str, list] = {}
     for p in run.problems:
         groups.setdefault(p["group_title"], []).append(p)
     nav = "".join(f"<a href='#bench-group-{esc(g.lower())}'>{esc(g)}<span>{len(ps)}</span></a>"
                   for g, ps in groups.items())
-    o = ["<p class='lede'>Every problem as every method drew it, the methods in the order of the summary. Select an "
-         "image to enlarge it: it is a vector drawing that stays sharp, and the arrow keys switch between the methods "
-         "at the same view. ≈ marks a tool's result without the unlabeled points and edges, where that gave it more "
-         "readable labels.</p>",
+    o = ["<p class='lede'>Every problem with Label Anything's drawing at its defaults and the measures of every "
+         "method, in the order of the summary; the other methods' drawings unfold below the table. Below each drawing "
+         "are its measures as the table states them. Select a drawing to enlarge it: it is a vector drawing that "
+         "stays sharp, and the arrow keys step through every method's drawing of the problem at the same view. The "
+         "switches take the marks of issues off the drawings, each on its own or all at once. ≈ marks a tool's "
+         "result without the unlabeled points and edges, where that gave it more readable labels.</p>",
          f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
          "<details class='more legend'><summary><b>Reading the images</b><span>labels, marks, leaders, omitted "
          "labels, and what the measures count</span></summary><div class='in'>" + marks_key(MARKS)
          + outcome_key() + scale_key("each column: the methods on the same problem")
-         + "</div></details>"]
+         + "</div></details>",
+         "<div class='ptools'>" + issues_html() + "<button type='button' class='lnk others-all' "
+         "aria-pressed='false'>unfold all drawings</button></div>"]
     for g, ps in groups.items():
         o.append(f"<h3 class='grp' id='bench-group-{esc(g.lower())}'>{esc(g)}</h3><div class='cases'>"
                  + "".join(problem_html(run, p, out) for p in ps) + "</div>")
-    o.append(VIEWER_HTML)
+    o.append(viewer_html(issues_html()))
     return "".join(o)
 
 

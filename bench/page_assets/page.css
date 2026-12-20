@@ -212,6 +212,54 @@ html:not(.la-js) .la-bench .tools { display: none; }
 .md-typeset .la-bench p.naw { padding: 0.6rem 0.5rem; color: var(--lb-ink2); font-size: 0.66rem; }
 .md-typeset .la-bench figure.card .frames { border-bottom: 0; }
 
+/* a problem of the comparison (bench/compare): what it is beside Label Anything's drawing; below, every method's
+   measures and, folded, the other methods' drawings */
+.la-bench .cases { container-type: inline-size; }
+.la-bench .case.duo { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); scroll-margin-top: 6.5rem; }
+.la-bench .case.duo > .about { align-content: start; }
+.la-bench .case.duo > .about .tools { justify-content: flex-start; }
+.md-typeset .la-bench .case.duo > figure.card.first { margin: 0.6rem 0.7rem 0.6rem 0; align-self: start; }
+.la-bench .case.duo > .cmp { grid-column: 1 / -1; }
+@container (max-width: 40rem) {
+  .la-bench .case.duo { grid-template-columns: minmax(0, 1fr); }
+  .md-typeset .la-bench .case.duo > figure.card.first { margin: 0 0.7rem 0.6rem; }
+}
+.la-bench details.others > .cards { padding: 0.2rem 0.7rem 0.7rem; }
+/* the measures below a drawing: the columns of the tables, their values and colours, in one row of cells */
+.md-typeset .la-bench figure.card { container-type: inline-size; }
+.md-typeset .la-bench dl.mm { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; margin: 0;
+  padding: 0.35rem 0.5rem 0.45rem; font-variant-numeric: tabular-nums; }
+@container (max-width: 27rem) { .md-typeset .la-bench dl.mm { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.la-bench .mm > div { display: grid; align-content: start; min-width: 0; padding: 0.1rem 0.25rem 0.12rem; border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--lb-line); }
+.md-typeset .la-bench .mm dt { margin: 0; font-size: 0.5rem; line-height: 1.25; color: var(--lb-ink2); font-weight: 400;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }
+.md-typeset .la-bench .mm dd { margin: 0; font-size: 0.62rem; line-height: 1.35; color: var(--lb-ink); white-space: nowrap;
+  text-align: right; cursor: help; }
+.la-bench .mm .osw { width: 0.45rem; height: 0.45rem; margin-right: 0.2em; }
+.la-bench .mm > .cw { background: color-mix(in oklab, var(--lb-hw2) var(--k, 0%), var(--lb-h0)); box-shadow: none; }
+.la-bench .mm > .cb { background: color-mix(in oklab, var(--lb-hb2) var(--k, 0%), var(--lb-h0)); box-shadow: none; }
+.la-bench .mm > .best dd { font-weight: 700; }
+/* the switches of the marks of issues and of the folded drawings, in view while the problems scroll by */
+.la-bench .ptools { position: sticky; top: 2.4rem; z-index: 3; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem;
+  align-items: center; justify-content: space-between; padding: 0.3rem 0.6rem; background: var(--lb-surface);
+  border: 1px solid var(--lb-line); border-radius: 0.3rem; box-shadow: 0 2px 6px -4px rgba(0, 0, 0, 0.35); }
+@media (max-width: 44.984em) { .la-bench .ptools { position: static; box-shadow: none; } }  /* a phone: in the flow */
+html:not(.la-js) .la-bench .ptools, html:not(.la-js) .la-bench .vtitle .issues { display: none; }
+.la-bench .issues { display: flex; flex-wrap: wrap; gap: 0.2rem 0.65rem; align-items: center; font-size: 0.64rem; color: var(--lb-ink2); }
+.la-bench .ptools .iss svg { width: 36px; height: auto; }
+.la-bench .issues .lead { color: var(--lb-ink); font-weight: 700; }
+.la-bench .iss { display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; white-space: nowrap; }
+.la-bench .iss input { accent-color: var(--lb-accent); margin: 0; }
+.la-bench .iss input:not(:checked) ~ svg { opacity: 0.3; }
+.la-bench .iss input:not(:checked) ~ span { color: var(--lb-muted); }
+.la-bench .iss:has(input:focus-visible) { outline: 2px solid var(--lb-accent); outline-offset: 2px; border-radius: 2px; }
+.la-bench .vtitle .issues { pointer-events: auto; margin-top: 4px; gap: 4px 12px; font-size: 12px; color: var(--lb-scrim-ink); }
+.la-bench .vtitle .issues .lead { color: var(--lb-scrim-muted); font-weight: 400; }
+.la-bench .vtitle .iss input:not(:checked) ~ span { color: var(--lb-scrim-muted); }
+.la-bench .vtitle .issues svg { height: 14px; width: auto; }
+.la-bench .vtitle .issues .lnk { font-size: 12px; color: var(--lb-scrim-ink); }
+
 /* tabs: one measure of a table at a time */
 .la-bench .tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .la-bench .tab { font: inherit; font-size: 0.64rem; line-height: 1.2; padding: 0.2rem 0.45rem; border-radius: 0.2rem; border: 1px solid var(--lb-line);
@@ -285,7 +333,7 @@ html.la-viewing { overflow: hidden; }
 .la-bench .vbtn:focus-visible { outline: 2px solid var(--lb-scrim-ink); outline-offset: 2px; }
 .la-bench .vpct { min-width: 4.5em; text-align: center; font-family: var(--lb-mono); font-size: 12px; color: var(--lb-scrim-muted);
   font-variant-numeric: tabular-nums; }
-@media print { .la-bench .tools, .la-bench dialog.viewer { display: none; } }
+@media print { .la-bench .tools, .la-bench .ptools, .la-bench dialog.viewer { display: none; } }
 /* a table with a column per method: the problem's name wraps and stays in view when the table scrolls sideways */
 .md-typeset .la-bench table.matrix { font-size: 0.6rem; }
 .md-typeset .la-bench table.matrix td, .md-typeset .la-bench table.matrix th { padding-left: 0.25rem; padding-right: 0.25rem; }

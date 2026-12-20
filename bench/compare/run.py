@@ -19,7 +19,8 @@ problem or translating it: the median of ``--runs`` solves after one warm-up sol
 thread. Tools that run as a script (Node, R, PyQGIS) repeat the solve inside the script.
 
 **The same judge.** ``bench/eval`` scores every result with exact geometry (``measures`` picks what the comparison
-reports); ``bench/render.py`` draws it with what it counts marked.
+reports); ``bench/render.py`` draws it with what it counts marked, each kind of mark one the page can switch off
+(``render.ISSUES``).
 
 **Only what changed is solved again** (``--cache DIR``, ``bench/compare/cache.py``): Label Anything is solved in every
 run; another tool's result and times on a problem are reused from DIR while the problem, the tool and the protocol are
@@ -233,7 +234,7 @@ def run_one(solver, p: dict, out: Path, runs: int, timeout: float, cache: Cache 
 
     files = {"background_svg": p.get("background_svg"), "background": p.get("background_png")}
     img = write_svg(problem, res, files, out, f"img/{solver.name}/{p['group']}__{p['name']}.svg",
-                    f"{p['title']} · {solver.name}", marks)
+                    f"{p['title']} · {solver.name}", marks, toggles=True)
     entry.update(measures=measures(m), time_ms=timing, image=img,
                  result=str(res_path.relative_to(out)), implementation=(res.get("stats") or {}).get("implementation"))
     if solver.kind == "baseline":

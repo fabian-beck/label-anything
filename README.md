@@ -137,7 +137,7 @@ presets (`auto`, `scatter`, `map`, `graph`, `illustration`, `none`) are in `spec
 
 `bench/compare` compares Label Anything with eight widely used labeling tools — ggrepel,
 adjustText, textalloc, vega-label, the label layouts of ECharts and d3fc, and the labeling
-engines of QGIS and MapLibre GL JS — on thirteen
+engines of QGIS and MapLibre GL JS — on twelve
 problems from open data (scatterplots, a bubble chart, a beeswarm, a line chart, a connected
 scatterplot, a map of films, airport maps, two networks): the problem all of them solve, every
 tool at its defaults, scored by one evaluator and drawn by one renderer. The documentation's
