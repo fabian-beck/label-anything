@@ -1,4 +1,4 @@
-"""Getting started with Python (docs/getting-started/python.md): one call, the builder,
+"""Getting started with Python (docs/getting-started/python.md, docs/reference/python.md): one call, the builder,
 raw JSON, results, errors and callbacks."""
 
 # --8<-- [start:one-call]

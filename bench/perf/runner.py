@@ -5,7 +5,7 @@ placeholders (as in ``bench/run.py``); only solvers whose name identifies an
 implementation (``rust``, ``wasm``, ``ts``) are measured. Every problem is solved
 ``runs`` times; the value is the median of the engine-reported metric.
 
-The targets of brief §5.8 hold for a single thread: the native engine, which runs its
+The targets hold for a single thread: the native engine, which runs its
 data-parallel phases on all cores, gets ``RAYON_NUM_THREADS=1`` (``threads``; 0 leaves
 the thread count to the engine). The WebAssembly and TypeScript engines are
 single-threaded anyway.

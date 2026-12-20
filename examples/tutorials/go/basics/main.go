@@ -1,4 +1,4 @@
-// Getting started with Go (docs/getting-started/c-go.md): a small typed wrapper around the
+// Getting started with Go (docs/getting-started/c-go.md, docs/reference/c-go.md): a small typed wrapper around the
 // C ABI with cgo.
 //
 //	cd examples/tutorials/go && go build -o la-basics ./basics

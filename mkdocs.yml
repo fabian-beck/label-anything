@@ -1,8 +1,5 @@
 # Documentation site of Label Anything (MkDocs + Material for MkDocs).
-#   pip install -r docs/requirements.txt && mkdocs serve      # http://127.0.0.1:8000
-#   mkdocs build --strict                                      # what CI runs
-# Code shown on the pages is included from examples/tutorials/ (pymdownx.snippets), so
-# the programs CI runs (examples/tutorials/run.py) are the ones you read.
+# How to build and write it: docs/README.md.
 site_name: Label Anything
 site_description: >-
   Label placement for charts, maps and diagrams: labels, icons and leaders that avoid what
@@ -11,15 +8,20 @@ site_url: https://fabian-beck.github.io/label-anything/
 repo_url: https://github.com/fabian-beck/label-anything
 repo_name: fabian-beck/label-anything
 edit_uri: edit/main/docs/
-copyright: Label Anything contributors · MIT License · bundled font Noto Sans (SIL OFL 1.1)
+copyright: >-
+  Label Anything contributors · MIT License · bundled font Noto Sans (SIL OFL 1.1) ·
+  <a href="https://github.com/fabian-beck/label-anything/blob/main/CONTRIBUTING.md">Contributing</a> ·
+  <a href="https://github.com/fabian-beck/label-anything/blob/main/docs/adr/README.md">Design decisions</a> ·
+  <a href="https://github.com/fabian-beck/label-anything/blob/main/bench/README.md">Test suite</a>
 
 docs_dir: docs
 strict: true
-exclude_docs: | # infrastructure, and the literature notes (for contributors, read on GitHub)
+exclude_docs: | # infrastructure, and the notes for contributors (read on GitHub: docs/README.md)
   /requirements.txt
+  /README.md
   /_hooks/
   /_overrides/
-  /project/literature/
+  /adr/
 
 hooks:
   - docs/_hooks/la_docs.py
@@ -78,18 +80,34 @@ plugins:
         explainer.md: https://fabian-beck.github.io/label-anything/playground/explain.html
         benchmark.md: https://github.com/fabian-beck/label-anything/blob/main/bench/README.md
         # the benchmark report had its own page; the Comparison page now shows the run
-        benchmark-report/index.md: project/comparison.md
-        benchmark-report/gallery/index.md: project/comparison.md
+        benchmark-report/index.md: comparison.md
+        benchmark-report/gallery/index.md: comparison.md
         bindings/python.md: getting-started/python.md
         bindings/java.md: getting-started/java.md
         bindings/wasm.md: getting-started/javascript.md#webassembly
-        reference/javascript-api.md: getting-started/javascript.md#api
-        reference/c-api.md: getting-started/c-go.md#the-header
+        reference/javascript-api.md: reference/javascript.md#api
+        reference/c-api.md: reference/c-go.md#the-header
         concepts/presets-defaults.md: reference/presets.md
-        project/index.md: project/comparison.md
+        project/index.md: comparison.md
         # the Comparison page was called Benchmark
-        project/benchmark.md: project/comparison.md
-        project/literature.md: https://github.com/fabian-beck/label-anything/blob/main/docs/project/literature/README.md
+        project/benchmark.md: comparison.md
+        # the Concepts became How it works; the formats and codes went to the Reference
+        concepts/index.md: how-it-works/index.md
+        concepts/problem.md: reference/problem.md
+        concepts/result.md: reference/result.md
+        concepts/avoidance.md: how-it-works/avoidance.md
+        concepts/regions.md: how-it-works/avoidance.md#regions
+        concepts/candidates.md: how-it-works/placement.md
+        concepts/solver.md: how-it-works/placement.md#the-solver
+        concepts/debug-overlay.md: how-it-works/debugging.md#the-debug-overlay
+        concepts/errors.md: how-it-works/debugging.md
+        # the Project section: the comparison and the gallery stayed, the rest is on GitHub
+        project/comparison.md: comparison.md
+        project/test-suite.md: gallery.md
+        reference/spec.md: https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md
+        project/contributing.md: https://github.com/fabian-beck/label-anything/blob/main/CONTRIBUTING.md
+        project/decisions/index.md: https://github.com/fabian-beck/label-anything/blob/main/docs/adr/README.md
+        # the architecture decision records (adr/<area>/<name>.md) are added by docs/_hooks/la_docs.py
         dev/porting.md: https://github.com/fabian-beck/label-anything/blob/main/ts/packages/core/PORTING.md
 
 markdown_extensions:
@@ -118,46 +136,46 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Playground: https://fabian-beck.github.io/label-anything/playground/
-  - Getting started:
+  - Gallery: gallery.md
+  - Get started:
       - getting-started/index.md
       - Python: getting-started/python.md
       - JavaScript and TypeScript: getting-started/javascript.md
       - Java: getting-started/java.md
       - Rust: getting-started/rust.md
       - C and Go: getting-started/c-go.md
-      - CLI and HTTP server: getting-started/cli.md
+      - Command line and HTTP: getting-started/cli.md
   - Tutorials:
       - tutorials/index.md
       - Label your outliers in 5 lines: tutorials/outliers.md
-      - Labels over an SVG background: tutorials/svg-background.md
-      - Raster backgrounds: tutorials/raster-backgrounds.md
-      - Leaders and leader styles: tutorials/leaders.md
+      - Labels over an SVG chart: tutorials/svg-background.md
+      - Labels over an image: tutorials/raster-backgrounds.md
+      - Leaders: tutorials/leaders.md
       - Priority and omission: tutorials/priority.md
-      - Shapes: tutorials/shapes.md
-      - Interactive maps and stability: tutorials/interactive-maps.md
+      - Shapes, areas and lines: tutorials/shapes.md
+      - Pan and zoom maps: tutorials/interactive-maps.md
+      - Moving points: tutorials/moving-points.md
       - Node-link diagrams: tutorials/node-link.md
-  - Concepts:
-      - concepts/index.md
-      - The problem format: concepts/problem.md
-      - The result format: concepts/result.md
-      - Avoidance classes and policy: concepts/avoidance.md
-      - Regions: concepts/regions.md
-      - Candidates and the degradation ladder: concepts/candidates.md
-      - The solver: concepts/solver.md
-      - The debug overlay: concepts/debug-overlay.md
-      - Errors and validation: concepts/errors.md
+  - How it works:
+      - how-it-works/index.md
+      - Avoidance and regions: how-it-works/avoidance.md
+      - Candidates and the solver: how-it-works/placement.md
+      - Debugging: how-it-works/debugging.md
   - Reference:
       - reference/index.md
-      - Specification: reference/spec.md
-      - Defaults: reference/defaults.md
-      - Presets: reference/presets.md
-      - Expression language: reference/expressions.md
-      - JSON Schemas: reference/schemas.md
-  - Comparison: project/comparison.md
-  - Project:
-      - Test suite: project/test-suite.md
-      - Ablation study: project/ablation.md
-      - Architecture decisions:
-          - project/decisions/index.md
-      - Contributing: project/contributing.md
+      - APIs:
+          - Python: reference/python.md
+          - JavaScript and TypeScript: reference/javascript.md
+          - Java: reference/java.md
+          - C and Go: reference/c-go.md
+          - Command line and HTTP: reference/cli.md
+      - Formats:
+          - Problem format: reference/problem.md
+          - Result format: reference/result.md
+          - Errors and warnings: reference/errors.md
+          - Defaults: reference/defaults.md
+          - Presets: reference/presets.md
+          - Expression language: reference/expressions.md
+          - JSON Schemas: reference/schemas.md
+      - Comparison: comparison.md
+  - Playground: https://fabian-beck.github.io/label-anything/playground/

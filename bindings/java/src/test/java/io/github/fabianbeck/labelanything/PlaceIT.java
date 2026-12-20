@@ -42,7 +42,7 @@ class PlaceIT {
   }
 
   @Test
-  void briefExcerptWithARealRasterFile() throws Exception {
+  void builderExcerptWithARealRasterFile() throws Exception {
     Path png = Files.write(tmp.resolve("map.png"), inkPng());
     var b = LabelProblem.builder()
         .canvas(80, 60).fontSize(12)

@@ -1,9 +1,8 @@
 name: Pages
 
 # Builds the documentation site (mkdocs.yml, docs/) with a run of the comparison and the
-# regression suite and deploys it to GitHub Pages (brief §8.4: the benchmark's results are
-# published with the docs site on each release). The run has no page of its own: the site's
-# Comparison page shows the comparison with other labeling tools, its Test suite page the
+# regression suite and deploys it to GitHub Pages. The run has no page of its own: the site's
+# Comparison page shows the comparison with other labeling tools, its Gallery page the
 # regression suite (docs/_hooks/la_docs.py fills the pages from the run's page.json files and
 # publishes their images).
 #
@@ -119,7 +118,7 @@ jobs:
           path: bench-report
           run-id: ${{ needs.which.outputs.run_id }}
           github-token: ${{ github.token }}
-      - name: Build the site (its Comparison and Test suite pages show the run)
+      - name: Build the site (its Comparison and Gallery pages show the run)
         # LA_BENCH_REPORT makes a run the site cannot show an error (--strict) instead of a page
         # without results
         run: mkdocs build --strict --site-dir site

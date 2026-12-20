@@ -1,0 +1,40 @@
+# Moving points
+
+Points move in a running force-directed layout, under a node the user drags, or in
+animated data. Solve every few frames with the previous result as `warm_start`, and the
+labels move little. A d3-force layout, labeled every 4th tick:
+
+```js
+--8<-- "examples/tutorials/js/force.mjs:force"
+```
+
+```text
+30 frames; labels move 0.7 px per frame warm-started, 5.0 px from scratch
+```
+
+[Pan and zoom maps](interactive-maps.md#warm-starts) explains warm starts and pins.
+
+## Smooth transitions
+
+Each solve still moves some labels and adds or removes others, and drawn as they come,
+these changes jump and blink. `LabelMotion` from `@label-anything/extras` draws the results
+calmly: a label moves only once its new place has held for a moment, short moves glide,
+long ones fade out and in, and a label that comes and goes does not blink. Between solves,
+labels follow their points.
+
+Give it every result, and draw what it returns on every frame:
+
+```js
+--8<-- "examples/tutorials/js/browser/force.mjs:force-motion"
+```
+
+When the simulation ends, `settle` solves once more with a lower `weights.stability`, so
+the few labels with a clearly better place move there. The type declarations
+([`motion.ts`](gh:bindings/js-extras/src/motion.ts)) document every option of
+`LabelMotion`.
+
+The Leaflet, MapLibre and sigma.js helpers do this themselves. Their option `transition`
+is the duration in ms; 0 draws each result unchanged.
+
+Solve about ten times per second, not on every frame, and let `LabelMotion` draw the
+frames in between ([keeping it fast](interactive-maps.md#keeping-it-fast)).

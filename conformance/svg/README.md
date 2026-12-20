@@ -1,13 +1,11 @@
 # `svg` conformance cases
 
 Cases for SVG backgrounds (spec §4.5): parsing, styling, geometry, text boxes and
-classification. Both implementations run every file in this directory:
+classification. Expected values are derived analytically (areas, lengths and boxes of the
+ideal shapes), not copied from an implementation. Runners:
 
 * Rust: `cargo test -p label-anything-svg --test conformance` (from `rust/`)
 * TypeScript: `npx vitest run packages/svg` (from `ts/`)
-
-Expected values are derived analytically (areas, lengths and boxes of the ideal shapes),
-not copied from an implementation; the tolerances absorb curve flattening.
 
 ## Format
 
@@ -79,18 +77,12 @@ reference) and `limit` (content deeper than 384 render levels was skipped).
 
 ## Parity of the two implementations
 
-The cases above check properties; beyond them, the Rust crate and the TypeScript package
-must produce *identical* results. `ts/packages/svg/scripts/parity.mjs` runs every case of
-this directory and a seeded stream of random documents (valid, invalid and truncated
-markup, DTD entities, namespaces, CSS, `<use>`, `<switch>`, text, …) through both and
-compares the complete scenes (every element, flag, box, vertex and warning code), the
-classification and `select` results; numbers must agree to 1e-9 relative, error and
-warning codes exactly (messages are not compared). From `ts/`:
+Beyond these properties, the Rust crate and the TypeScript package must produce
+*identical* scenes, classifications and `select` results (numbers to 1e-9 relative, codes
+exactly). `ts/packages/svg/scripts/parity.mjs` compares both on every case here and on
+random documents. From `ts/`:
 
 ```sh
 npx tsc -b packages/svg
 node packages/svg/scripts/parity.mjs 2000 1   # count, seed
 ```
-
-It builds the Rust example `dump` (`--features serde`), which prints scenes as the same
-JSON the TypeScript package returns.

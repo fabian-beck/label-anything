@@ -1,27 +1,40 @@
 # Conformance suite
 
-Language-neutral test cases shared by every implementation. Runners:
+Language-neutral test cases that every implementation must pass. Runners:
 
-* Rust: `cargo test -p label-anything --test conformance` (reads this directory)
-* TypeScript: `npm run conformance` from the repository root after `npm run build` (the
-  `place` cases, with the same independent re-checks); `npx vitest run` runs the
-  `validate`, `place`, `parity` and the other suites of the TypeScript packages
-* Python (schema cross-check): `python3 conformance/check_schema.py`
+* Rust (from `rust/`): `cargo test -p label-anything --test conformance` runs the `place`
+  cases; each crate runs the directories of its part
+  (`cargo test --workspace --exclude label-anything-py` runs all).
+* TypeScript (from the repository root, after `npm run build`): `npx vitest run`;
+  `npm run conformance` runs the `place` cases from the command line.
+* Python: `python3 conformance/check_schema.py` validates every problem with the JSON
+  Schema and checks that the expected `valid` flags agree with it.
 
 Every file is one JSON object with a `kind`:
 
 | directory | kind | what is tested |
 |---|---|---|
-| `problems/` | — | sample problems (valid). Referenced by cases, used by `validate` acceptance. |
-| `validate/` | `validate` | `validate(problem)` → valid flag, error/warning pointers and codes |
-| `place/` | `place` | `place(problem)` → properties of the result |
-| `text/` | `text` | text widths (±0.01 px), line breaking, wrapping, truncation |
-| `raster/` | `raster` | image decoding, background estimation, pixel modes, coverage grids (byte for byte); see `raster/README.md` |
-| `expr/` | `expr` | expression language results and errors |
-| `svg/` | `svg` | SVG parsing, styles, geometry flattening, selectors and classification; see `svg/README.md` |
-| `math/` | `math` | deterministic math (`det_math`) and PCG32, bit-exact vectors (see `math/README.md`) |
-| `geometry/` | `geometry` | geometry kernel, rasterizer, SATs, distance transform and spatial indexes of the core: inputs and Rust outputs, reproduced bit for bit (see `geometry/README.md`) |
-| `parity/` | `parity` | the Rust core's complete `place` result for every sample problem and inline `place` case, which the TypeScript core reproduces bit for bit |
+| `problems/` | — | sample problems (valid), referenced by cases |
+| `validate/` | `validate` | `validate(problem)`: valid flag, error and warning pointers and codes |
+| `place/` | `place` | properties of the result of `place(problem)` |
+| `parity/` | `parity` | the complete Rust result of `place`, reproduced bit for bit |
+| `text/` | `text` | text widths, line breaking, wrapping, truncation |
+| `expr/` | `expr` | expression results and errors |
+| `raster/` | `raster` | raster backgrounds ([format](raster/README.md)) |
+| `svg/` | `svg` | SVG backgrounds ([format](svg/README.md)) |
+| `math/` | `math` | `det_math` and PCG32, bit for bit ([format](math/README.md)) |
+| `geometry/` | `geometry` | the geometry kernel of the core, bit for bit ([format](geometry/README.md)) |
+
+Generated files are not edited by hand. The generators (`--check` fails when a committed
+file is stale):
+
+* `problems/` and most of `validate/`: `tools/conformance/make_samples.py` (the other
+  `validate` cases are written by hand);
+* `place/`: `tools/conformance/make_place_cases.py`;
+* `parity/`: `cargo run --release -p label-anything --example place_oracle`;
+* `text/`: `tools/text/gen_text_cases.py`;
+* `expr/random.json`: `cargo run -p label-anything-expr --example gen_expr_random` (no
+  `--check`).
 
 ## `validate` cases
 
@@ -40,43 +53,10 @@ Every file is one JSON object with a `kind`:
 }
 ```
 
-Error codes (shared by all implementations):
-
-| code | meaning |
-|---|---|
-| `parse` | not valid JSON |
-| `type` | wrong JSON type |
-| `required` | missing required property |
-| `unknown_property` | property not allowed here |
-| `enum` | value not one of the allowed values |
-| `const` | value must equal a constant (e.g. `version`) |
-| `range` | number out of range (minimum, maximum, exclusive bounds, integer) |
-| `length` | array or string too short / too long |
-| `pattern` | string does not match the required pattern |
-| `unit` | invalid length string |
-| `exclusive` | mutually exclusive alternatives (e.g. `svg.source` and `svg.path`) or none given |
-| `unique` | duplicate entries where uniqueness is required |
-| `duplicate_id` | two items with the same id |
-| `unknown_ref` | reference to an unknown item id (`keep_with`) |
-| `expr_syntax`, `expr_unknown_identifier`, `expr_arity` | expression errors |
-| `unsupported` | reserved for a later version (none at present) |
-| `invalid_value` | semantically invalid (non-finite number, degenerate polygon, …) |
-
-Warning codes: `unknown_class` (an `avoid` key that no source produces and that is not
-reserved), `unknown_attr` (a `priority.terms` attribute that no item has in its `attrs`),
-`unknown_region` (an item's `region` that no region has), `ignored` (an option that has no
-effect in this context).
-
+The codes: [Errors and warnings](https://fabian-beck.github.io/label-anything/reference/errors/).
 Pointers are RFC 6901 JSON Pointers into the problem. For `unknown_property` the pointer
 points at the offending property; for `required` at the missing property (e.g.
 `/items/0/anchor/y`); for `exclusive` at the object whose alternatives conflict.
-
-`check_schema.py` validates every problem with the JSON Schema itself (Python
-`jsonschema`, Draft 2020-12) and checks that the expected `valid` flags agree with it.
-
-The sample problems in `problems/` and most `validate` cases are written by
-`tools/conformance/make_samples.py` (`--check` verifies that the committed files are
-current; the CI `generated` job runs it); the other `validate` cases are written by hand.
 
 ## `place` cases
 
@@ -117,17 +97,14 @@ current; the CI `generated` job runs it); the other `validate` cases are written
 }
 ```
 
-All listed properties must hold; unlisted properties are not checked. Runners also
-re-check independently that no two placed labels overlap (when `avoid.label.labels` is
-hard, the default) and that no two leaders cross (when `avoid.leader.leaders` is hard).
-The cases are generated by `tools/conformance/make_place_cases.py` (`--check` verifies
-that the committed files are current).
+All listed properties must hold; unlisted properties are not checked. Runners also check
+that no two placed labels overlap (when `avoid.label.labels` is hard, the default) and
+that no two leaders cross (when `avoid.leader.leaders` is hard).
 
 ## `parity` cases
 
-The whole solve pipeline of the TypeScript core must make the same decisions as the Rust
-core (ADR solver/determinism). `parity/` holds the Rust result of every problem in `problems/`
-(`<stem>.json`) and of every `place/` case with an inline problem (`place-<stem>.json`):
+`parity/<stem>.json` holds the Rust result of `problems/<stem>.json`, and
+`parity/place-<stem>.json` that of the `place/` case `<stem>` with an inline problem:
 
 ```jsonc
 { "kind": "parity",
@@ -135,23 +112,16 @@ core (ADR solver/determinism). `parity/` holds the Rust result of every problem 
   "result": { "version": "1", "placements": [ ... ], "stats": { ... } } }
 ```
 
-The results are computed without a clock (`now_ms() = 0`: no deadline, the iteration
-budgets alone decide), and `stats.runtime_ms`, `stats.phases_ms` and
-`stats.implementation` are left out. A runner solves the problem the same way (no clock,
-the Rust budget constants) and compares the result without those three fields by deep
-equality: numbers bit for bit (`-0` ≠ `0`), arrays and objects structurally, strings
-exactly (key order is not compared).
-
-The files are written by `cargo run --release -p label-anything --example place_oracle`
-(`-- --check` verifies that they are current; the CI `generated` job runs it). Runner:
-`ts/packages/core/test/parity.test.ts`. `ts/packages/core/test/random-problems.test.ts`
-extends the comparison to random problems by running the Rust CLI
-(`label-anything place - --no-clock`) when it is built.
+The results are computed without a clock (`now_ms() = 0`: the iteration budgets alone
+decide) and leave out `stats.runtime_ms`, `stats.phases_ms` and `stats.implementation`.
+A runner solves the problem the same way, with the Rust budget constants, and compares
+the result without those fields by deep equality: numbers bit for bit (`-0` ≠ `0`),
+strings exactly, key order not compared.
 
 ## `text` cases
 
-Generated by `tools/text/gen_text_cases.py` from independent references (fontTools,
-checked against HarfBuzz for widths; a Python transcription of spec §5.3 for wrapping).
+The expected values come from independent references (fontTools, checked against
+HarfBuzz, for widths; a Python transcription of spec §5.3 for wrapping).
 
 ```jsonc
 { "kind": "text", "name": "...",
@@ -169,11 +139,9 @@ checked against HarfBuzz for widths; a Python transcription of spec §5.3 for wr
   "extra_variants": [ { "text": "...", "max_lines": 2, "variants": [ ... ] } ] }
 ```
 
-`units` (advance in font units) must match exactly, and so must `ink` (the lowest yMin and
-the highest yMax of the text's glyphs with an outline, font units, from the font's `LAvb`
-table, spec §5.2; `null`: the font has no glyph bounds, or no glyph of the text has an
-outline); widths (also inside variants) within `tol` (default 0.01 px). Line feeds are
-ordinary whitespace (no mandatory breaks).
+`units` (the advance in font units) and `ink` (the vertical ink extent in font units,
+spec §5.2; `null`: none) must match exactly; widths, also inside variants, within `tol`
+(default 0.01 px). Line feeds are ordinary whitespace (no mandatory breaks).
 
 ## `expr` cases
 
@@ -197,5 +165,4 @@ ordinary whitespace (no mandatory breaks).
   value (`number`, booleans as 1/0, `null` = missing).
 * `error`: the parse must fail with this code; `offset` (optional): the error offset in
   code points. Messages are not compared.
-* `note` is a comment. Runners: `cargo test -p label-anything-expr --test conformance_expr`,
-  `npx vitest run ts/packages/core/test/expr` (from the repository root).
+* `note` is a comment.

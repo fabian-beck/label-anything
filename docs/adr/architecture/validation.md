@@ -6,23 +6,19 @@ hand-written code that a reference validator cross-checks in CI.
 ## Context
 Every implementation offers `validate(problem)` with structured errors and JSON pointers.
 A JSON Schema engine at runtime is large, gives generic messages and cannot check what the
-schema cannot express, and type generators produce awkward types for this schema.
+schema cannot express; type generators produce awkward types for this schema.
 
 ## Decision
-- **Validation is hand-written** in Rust and TypeScript, with no schema engine at runtime.
-  It also checks what the schema cannot: duplicate ids, unknown `keep_with` references,
-  expression syntax and, as a warning, unknown classes.
-- **Errors** are `{pointer, code, message}`; the codes are shared and listed in
-  `conformance/README.md`.
-- **Types**: Rust uses hand-written serde types with `deny_unknown_fields`. TypeScript's
-  public types are hand-written too, and a type-level test asserts that they are
-  assignable to the types generated from the schema, so they cannot drift.
-- **Counts have an upper limit** in the schema (lines of a wrapped label, slider
-  positions, distant rings and directions): a problem of a hundred bytes must not be able
-  to ask for a billion candidates. A larger value is a `range` error.
+- **Hand-written validation** in Rust and TypeScript, with no schema engine at runtime. It
+  also checks what the schema cannot, such as duplicate ids and expression syntax.
+- **Errors** are `{pointer, code, message}` with shared codes
+  ([`docs/reference/errors.md`](../../reference/errors.md)).
+- **Hand-written types**: serde types with `deny_unknown_fields` in Rust; in TypeScript a
+  type-level test keeps the public types assignable to those generated from the schema.
+- **Counts have an upper limit** in the schema, so that a problem of a hundred bytes cannot
+  ask for a billion candidates.
 - **Cross-check**: CI validates every conformance problem with a reference validator
-  (Python `jsonschema`) and checks that both hand-written validators agree on what is
-  valid.
+  (Python `jsonschema`) and checks that both hand-written validators agree with it.
 
 ## Consequences
 Bundles stay small, messages are precise, and the validators need no `eval`, so they run

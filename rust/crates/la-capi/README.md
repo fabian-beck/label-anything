@@ -18,15 +18,13 @@ puts(result);    /* the result, or a JSON array of errors */
 la_free(result);
 ```
 
-Every function may be called from several threads at once; every returned string is
-released with `la_free`. With the feature `jni` the library also exports the JNI entry
-points of the Java binding (`io.github.fabian-beck:label-anything`).
-
 ```sh
-cargo build --release -p label-anything-capi      # target/release/liblabelanything.{so,dylib,dll,a}
+cargo build --release -p label-anything-capi      # target/release/liblabelanything.{so,dylib,a} (labelanything.dll on Windows)
 ```
 
-The guide, with examples in C and Go:
-[C and Go](https://fabian-beck.github.io/label-anything/getting-started/c-go/).
+How to build, link and call it from C and Go, threads, raster pixels and the feature
+`jni` (the entry points of the Java binding):
+[C and Go](https://fabian-beck.github.io/label-anything/getting-started/c-go/) and
+[the C API](https://fabian-beck.github.io/label-anything/reference/c-go/).
 
 MIT License.

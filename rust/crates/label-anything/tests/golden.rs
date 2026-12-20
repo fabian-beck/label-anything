@@ -1,4 +1,4 @@
-//! Golden visual tests of the debug renderer (brief §9): solve sample problems (without
+//! Golden visual tests of the debug renderer: solve sample problems (without
 //! deadlines, so deterministically), render the debug SVG, rasterize it with resvg and the
 //! bundled Noto Sans, and compare with `tests/golden/<name>.png` within a pixel tolerance.
 //!

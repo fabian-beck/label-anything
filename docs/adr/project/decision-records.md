@@ -3,27 +3,25 @@
 Major decisions are recorded as short, named records, one per topic and kept current.
 
 ## Context
-The records began as numbered ADRs that were never changed. They collided on parallel
-branches and spread a topic over chains of amendments. Later they grew long: histories of
-attempts, series of measurements and sub-rules that the spec already states, so that the
-decision itself was hard to find.
+Numbered records that were never changed collided on parallel branches and spread a topic
+over chains of amendments; records that grew into histories and measurement logs hid the
+decision.
 
 ## Decision
 - **Major decisions only**: what shapes the format, the results every user sees, the
-  architecture or how the project works. A small feature, an option or a tuning needs no
-  record: the spec and the changelog say what it does.
-- **As short and as understandable as possible.** A newcomer reads a record in a minute:
-  a title, one or two sentences that state the decision, *Context* (the problem), *Decision*
-  (the rule, a few bullets), *Consequences* (what it buys and costs), and *Alternatives*
-  only for options someone would propose again, one line each. The spec
-  has the details; a record has one or two numbers, those that justify it.
-- **Named, not numbered**: `docs/adr/<area>/<name>.md`, cited as "ADR <area>/<name>". The
-  areas are `architecture`, `text`, `obstacles`, `placement`, `priority`, `solver`,
+  architecture or how the project works. An option or a tuning needs no record.
+- **Short**: a title and one or two sentences that state the decision; *Context*, the
+  problem, in a few sentences; *Decision*, a few bullets; *Consequences* that still
+  matter; *Alternatives* someone would propose again, one line each. At most the one or
+  two numbers that justify the decision; no history, and nothing that the spec, another
+  record or the code already says (cite them instead).
+- **Named, not numbered**: `docs/adr/<area>/<name>.md`, cited as "ADR <area>/<name>", in
+  the areas `architecture`, `text`, `obstacles`, `placement`, `priority`, `solver`,
   `motion` and `project`.
-- **Kept current**: when a decision changes, its record is rewritten to the new state; git
-  keeps the earlier text. A record whose decision no longer matters is deleted.
+- **Kept current**: a changed decision is rewritten to its new state, and git keeps the
+  earlier text; a record whose decision no longer matters is deleted.
 
 ## Consequences
-A reader finds the current decision on a topic in one place and quickly; history and
-detail are in git and the spec. The documentation build lists the records and fails on a
-citation that names no record, so deleting or renaming one means fixing its citations.
+The current decision on a topic is in one place and reads in a minute. The documentation
+build lists the records and fails on a citation that names no record, so deleting or
+renaming one means fixing its citations.

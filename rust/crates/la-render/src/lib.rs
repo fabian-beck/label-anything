@@ -1,4 +1,4 @@
-//! Debug SVG overlay (brief §2.8): placed labels, leaders, candidates, a cost heatmap per
+//! Debug SVG overlay: placed labels, leaders, candidates, a cost heatmap per
 //! class, item shapes and unplaced labels with their reasons.
 //!
 //! Layers are SVG groups with ids (`background`, `obstacles`, `heatmap-<class>`,

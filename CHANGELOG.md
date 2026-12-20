@@ -4,9 +4,9 @@ What changed for people who use Label Anything: the problem and result formats, 
 placements, the options and the APIs of the packages. One version covers every package
 (`node tools/version.mjs`). The reasons behind a change are in the decision records
 (`docs/adr/`), and the measured effect is on each release's
-[Test suite page](https://fabian-beck.github.io/label-anything/project/test-suite/); the
-[Comparison page](https://fabian-beck.github.io/label-anything/project/comparison/) compares
-the release with other labeling tools.
+[Gallery page](https://fabian-beck.github.io/label-anything/gallery/) and in the test suite
+(`bench/`); the [Comparison page](https://fabian-beck.github.io/label-anything/comparison/)
+compares the release with other labeling tools.
 
 While the version is 0.x, a minor version (0.2.0) may change formats, APIs and placements
 without deprecation; a patch version (0.1.1) changes none of them except to fix an error.

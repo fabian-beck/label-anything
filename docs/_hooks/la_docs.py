@@ -1,11 +1,12 @@
 """MkDocs hooks of the documentation site (registered in mkdocs.yml).
 
-* Architecture decisions are ``docs/adr/<area>/<name>.md`` (ADR project/decision-records).
-  The navigation section titled "Architecture decisions" lists them by area, and
-  ``<!-- la:adr-index -->`` on a page becomes the list of them with their summaries.
-* "ADR <area>/<name>" in a page's text links to that record. A record without its title,
-  summary and sections, and a citation anywhere in the repository that names no record,
-  is a warning, which fails ``mkdocs build --strict``.
+* Architecture decisions are ``docs/adr/<area>/<name>.md`` (ADR project/decision-records), read on
+  GitHub, not on the site. ``docs/adr/README.md`` lists them by area with their summaries, between
+  ``<!-- la:adr-index -->`` and ``<!-- /la:adr-index -->``; ``.venv-docs/bin/python docs/_hooks/la_docs.py --adr-index``
+  writes that list. The site's old addresses of the records redirect to GitHub.
+* "ADR <area>/<name>" in a page's text links to that record on GitHub. A record without its
+  title, summary and sections, a citation anywhere in the repository that names no record,
+  and an index that is not current are warnings, which fail ``mkdocs build --strict``.
 * Links written as ``gh:path/in/the/repo`` point to that file on GitHub, at the tag being
   built (``LA_DOCS_TAG``, set by the Pages workflow, or ``GITHUB_REF_NAME`` on a ``v*``
   tag) or at ``main``.
@@ -16,7 +17,7 @@
   ``compare/page.json`` of the run directory (``bench-report/``, or ``LA_BENCH_REPORT``),
   with the run's images published under ``assets/benchmark/``. ``<!-- la:suite SLOT -->``
   does the same for a run of the regression suite (``bench/page.py``, ``page.json`` of the
-  same directory, ``assets/suite/``). Without a run the two pages say so; with
+  same directory, ``assets/suite/``), shown on the Gallery page. Without a run the two pages say so; with
   ``LA_BENCH_REPORT``, a run that cannot be shown is a warning.
 """
 
@@ -35,9 +36,10 @@ from mkdocs.structure.files import File, Files
 
 ROOT = Path(__file__).resolve().parents[2]
 ADR_DIR = ROOT / "docs" / "adr"
+ADR_INDEX = ADR_DIR / "README.md"
+ADR_INDEX_SLOT = re.compile(r"(<!-- la:adr-index -->\n).*?(<!-- /la:adr-index -->)", re.S)
 REPO = "https://github.com/fabian-beck/label-anything"
-ADR_SECTION = "Architecture decisions"
-# The areas of ADR project/decision-records, in the order of the navigation and the index.
+# The areas of ADR project/decision-records, in the order of the index.
 AREAS = ("architecture", "text", "obstacles", "placement", "priority", "solver", "motion", "project")
 SECTIONS = ("## Context", "## Decision", "## Consequences")
 CITATION = re.compile(r"\bADR\s+([a-z]+/[a-z0-9-]+)")
@@ -62,13 +64,14 @@ class Report:
     assets: str
     rebuild: str
     slots: tuple[str, ...]  # filled with a note in a build without the run
+    readme: str  # how to run it
 
 
 REPORTS = {
-    "bench": Report("run of the comparison", "project/comparison.md", "compare", "assets/benchmark",
-                    "python -m bench.compare page", ("summary", "problems", "measures")),
-    "suite": Report("run of the regression suite", "project/test-suite.md", "", "assets/suite",
-                    "python -m bench.report", ("gallery",)),
+    "bench": Report("run of the comparison", "comparison.md", "compare", "assets/benchmark",
+                    "python -m bench.compare page", ("summary", "problems", "measures"), "bench/compare/README.md"),
+    "suite": Report("run of the regression suite", "gallery.md", "", "assets/suite",
+                    "python -m bench.report", ("gallery",), "bench/README.md"),
 }
 
 
@@ -78,8 +81,8 @@ def _none(r: Report, slot: str) -> str:
         address = "https://fabian-beck.github.io/label-anything/" + r.page.removesuffix(".md") + "/"
         return (f'<div class="admonition info"><p class="admonition-title">No {r.what} in this build</p>'
                 f'<p>The tables and pictures of this page come from a {r.what}. The <a href="{address}">published '
-                "site</a> shows the latest one; to see your own, run it as described under <em>Running it</em> and "
-                "build the site again.</p></div>")
+                f'site</a> shows the latest one. To see your own, run it as <a href="{REPO}/blob/main/{r.readme}">'
+                f"{r.readme}</a> describes and build the site again.</p></div>")
     return "<p><em>Shown when the site is built with a run.</em></p>" if slot in r.slots else ""
 
 
@@ -114,6 +117,8 @@ def _load_adrs() -> None:
     """Read every record, by area and title, and warn about those out of form."""
     _adrs.clear()
     for p in sorted(ADR_DIR.rglob("*.md")):
+        if p == ADR_INDEX:
+            continue
         adr_id = p.relative_to(ADR_DIR).with_suffix("").as_posix()
         if adr_id.partition("/")[0] not in AREAS or adr_id.count("/") != 1:
             log.warning(f"docs/adr/{adr_id}.md: records are docs/adr/<area>/<name>.md, areas {', '.join(AREAS)}")
@@ -177,24 +182,14 @@ def _load_bench() -> None:
 def on_config(config):
     _load_adrs()
     _check_citations()
+    _check_adr_index()
     _load_bench()
-
-    def fill(entries: list) -> None:
-        for entry in entries:
-            if not isinstance(entry, dict):
-                continue
-            for title, value in entry.items():
-                if not isinstance(value, list):
-                    continue
-                if title == ADR_SECTION:
-                    for area in AREAS:
-                        pages = [{a.title: f"adr/{a.id}.md"} for a in _adrs if a.area == area]
-                        if pages:
-                            value.append({area.capitalize(): pages})
-                else:
-                    fill(value)
-
-    fill(config.nav or [])
+    # the records were pages of the site: their addresses lead to GitHub
+    for plugin in config.plugins.values():
+        maps = getattr(plugin, "config", {}).get("redirect_maps") if hasattr(plugin, "config") else None
+        if isinstance(maps, dict):
+            for a in _adrs:
+                maps.setdefault(f"adr/{a.id}.md", _adr_url(a.id, "main"))
     return config
 
 
@@ -217,26 +212,38 @@ def on_files(files: Files, config) -> Files:
     return files
 
 
-def _adr_index(src_uri: str) -> str:
-    here = posixpath.dirname(src_uri) or "."
+def _adr_index() -> str:
+    """The list of the records in ``docs/adr/README.md``, by area."""
     out = []
     for area in AREAS:
         rows = [a for a in _adrs if a.area == area]
         if rows:
             out += [f"## {area.capitalize()}", ""]
-            out += [f"* [{a.title}]({posixpath.relpath(f'adr/{a.id}.md', here)}) — {a.summary}" for a in rows]
+            out += [f"* [{a.title}]({a.id}.md) — {a.summary}" for a in rows]
             out.append("")
     return "\n".join(out)
 
 
+def _check_adr_index() -> None:
+    text = ADR_INDEX.read_text(encoding="utf-8") if ADR_INDEX.is_file() else ""
+    m = ADR_INDEX_SLOT.search(text)
+    if not m or text[m.end(1):m.start(2)] != _adr_index():
+        log.warning("docs/adr/README.md: the index of the records is not current; "
+                    "write it with .venv-docs/bin/python docs/_hooks/la_docs.py --adr-index")
+
+
+def _adr_url(adr_id: str, ref: str) -> str:
+    return f"{REPO}/blob/{ref}/docs/adr/{adr_id}.md"
+
+
 def _link_adrs(markdown: str, src_uri: str) -> str:
     known = {a.id for a in _adrs}
-    here = posixpath.dirname(src_uri) or "."
+    ref = _ref()
 
     def link(m: re.Match) -> str:
         if m.group(1) not in known:
             return m.group(0)
-        return f"[{m.group(0)}]({posixpath.relpath(f'adr/{m.group(1)}.md', here)})"
+        return f"[{m.group(0)}]({_adr_url(m.group(1), ref)})"
 
     out, pos = [], 0
     for m in PROTECTED.finditer(markdown):
@@ -248,10 +255,7 @@ def _link_adrs(markdown: str, src_uri: str) -> str:
 
 GH_LINK = re.compile(r"\]\(gh:([^)\s]*)\)")
 
-
 def on_page_markdown(markdown: str, page, config, files) -> str:
-    if "<!-- la:adr-index -->" in markdown:
-        markdown = markdown.replace("<!-- la:adr-index -->", _adr_index(page.file.src_uri))
     markdown = _link_adrs(markdown, page.file.src_uri)
     ref = _ref()
     return GH_LINK.sub(lambda m: f"]({_gh_url(m.group(1), ref)})", markdown)
@@ -275,11 +279,13 @@ def _to(src_uri: str, here: str) -> str | None:
     return rel + "/" if url.endswith("/") or not url else rel
 
 
-def _link_adrs_html(html: str, here: str) -> str:
+def _link_adrs_html(html: str) -> str:
     """"ADR <area>/<name>" in the text of ``html`` (not in tags, links or code) as links to the records."""
+    known = {a.id for a in _adrs}
+    ref = _ref()
+
     def link(m: re.Match) -> str:
-        to = _to(f"adr/{m.group(1)}.md", here)
-        return f'<a href="{to}">{m.group(0)}</a>' if to else m.group(0)
+        return f'<a href="{_adr_url(m.group(1), ref)}">{m.group(0)}</a>' if m.group(1) in known else m.group(0)
 
     out, skip = [], 0
     for part in TAG.split(html):
@@ -313,7 +319,7 @@ def on_post_page(output: str, page, config) -> str:
             return ""
         assets = posixpath.relpath(r.assets, here)
         link = "" if page.file.src_uri == r.page else _to(r.page, here) or ""
-        html = _link_adrs_html(html, here).replace(BENCH_FILE, assets + "/").replace(BENCH_LINK, link)
+        html = _link_adrs_html(html).replace(BENCH_FILE, assets + "/").replace(BENCH_LINK, link)
         if key not in started:  # once per page: the style sheet before the first fragment, the script when parsed
             started.add(key)
             html = (f'<link rel="stylesheet" href="{assets}/page.css">{html}'
@@ -322,3 +328,16 @@ def on_post_page(output: str, page, config) -> str:
 
     return BENCH_SLOT.sub(fill, output)
 
+
+
+if __name__ == "__main__":
+    # .venv-docs/bin/python docs/_hooks/la_docs.py --adr-index: write the index of the records in docs/adr/README.md.
+    import sys
+
+    if sys.argv[1:] != ["--adr-index"]:
+        sys.exit("usage: .venv-docs/bin/python docs/_hooks/la_docs.py --adr-index")
+    _load_adrs()
+    text = ADR_INDEX.read_text(encoding="utf-8")
+    if not ADR_INDEX_SLOT.search(text):
+        sys.exit(f"{ADR_INDEX}: no <!-- la:adr-index --> … <!-- /la:adr-index --> to fill")
+    ADR_INDEX.write_text(ADR_INDEX_SLOT.sub(lambda m: m.group(1) + _adr_index() + m.group(2), text), encoding="utf-8")

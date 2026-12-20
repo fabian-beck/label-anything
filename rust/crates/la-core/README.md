@@ -32,7 +32,7 @@ number of threads) and `decode` (PNG, JPEG and WebP raster backgrounds; raw RGBA
 works). Without features the crate builds for `wasm32-unknown-unknown`.
 
 The formats, the options and their defaults: the
-[documentation](https://fabian-beck.github.io/label-anything/concepts/) and the
-[specification](https://fabian-beck.github.io/label-anything/reference/spec/).
+[documentation](https://fabian-beck.github.io/label-anything/how-it-works/) and the
+[specification](https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md).
 
 MIT License.

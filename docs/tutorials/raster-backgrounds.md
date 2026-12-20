@@ -1,9 +1,8 @@
-# Raster backgrounds
+# Labels over an image
 
-When the background is an image — a chart exported as PNG, a map tile, a photo, a canvas —
-Label Anything turns its pixels into obstacle coverage. A **mode** gives each pixel a
-value between 0 and 1; the values are averaged into the coverage grid of an obstacle class
-(cells of about a quarter of the font size), which `avoid` weighs like any other class.
+When the background is an image (a chart exported as PNG, a map tile, a photo), labels
+avoid what it shows. A **mode** gives each pixel a value between 0 and 1, and `avoid`
+weighs the result like any other obstacle class.
 
 | Mode | A pixel counts by | Typical image |
 |---|---|---|
@@ -13,13 +12,6 @@ value between 0 and 1; the values are averaged into the coverage grid of an obst
 | `classmap` | its palette colour, one class per colour | flat-coloured maps: water, parks, roads |
 | `saliency` | local detail (gradient magnitude and contrast) | photos, illustrations |
 
-Raster sources go in `obstacles.raster` (one object or a list), with the image as
-`source` (a file path, a `data:` URL, or base64 PNG, JPEG or WebP) or as raw pixels
-(`rgba`, or [from memory](#in-python) in each language). `scale` is raster pixels per
-canvas pixel (2 for a HiDPI screenshot of a 1× canvas), `offset` the canvas position of the
-image's top-left corner, and `class` the obstacle class (default `ink`). Without a
-`canvas`, the canvas is the image size divided by `scale`.
-
 Each section below shows the start of a problem from
 [`examples/tutorials/problems`](gh:examples/tutorials/problems) and its result.
 
@@ -27,7 +19,7 @@ Each section below shows the start of a problem from
 
 The chart of the [outliers tutorial](outliers.md), with ink made **hard**: labels may not
 touch a single drawn pixel. Where a point has no free place beside it, its label moves away
-on a leader (leaders cross ink at a cost of 0.5).
+on a leader, which may cross ink at a cost.
 
 ```json
 --8<-- "examples/tutorials/problems/raster-ink.json:1:10"
@@ -35,16 +27,13 @@ on a leader (leaders cross ink at a cost of 0.5).
 
 ![ink mode: labels avoid every dot, line and axis](../assets/figures/raster-ink.svg)
 
-* `ink.background`: the background colour, `"#rrggbb"`, or `"auto"` (default): the most
-  frequent colour of the image's border.
-* `ink.threshold`: how different from the background a pixel must be to count as ink. The
-  default, 0.12, ignores the light grey grid lines and counts the grey dots.
-* `ink.dilate`: grows the ink by a safety margin of grid cells (default 1).
+`ink.background` is the background colour, by default the most frequent colour of the
+image's border. `ink.threshold` sets how different from it a pixel must be to count.
 
 ## alpha
 
-A transparent layer — here a route and a callout box, with nothing behind them. Pixels
-whose opacity exceeds `alpha.threshold` (0.1) count, whatever their colour.
+A transparent layer: a route and a callout box, with nothing behind them. Every pixel that
+is not transparent counts, whatever its colour.
 
 ```json
 --8<-- "examples/tutorials/problems/raster-alpha.json:1:5"
@@ -52,13 +41,10 @@ whose opacity exceeds `alpha.threshold` (0.1) count, whatever their colour.
 
 ![alpha mode: labels next to the route, off the callout](../assets/figures/raster-alpha.svg)
 
-The class `route` costs 5: labels stay off the route and the callout box unless there is
-no other place.
-
 ## cost
 
-A grayscale cost map: dark is expensive. This one is the density of the scatter plot's
-300 points, so labels drift towards the sparse areas.
+A grayscale cost map, where dark is expensive. This one is the density of the scatter
+plot's points, so labels drift towards the sparse areas.
 
 ```json
 --8<-- "examples/tutorials/problems/raster-cost.json:1:7"
@@ -66,13 +52,12 @@ A grayscale cost map: dark is expensive. This one is the density of the scatter 
 
 ![cost mode: labels avoid the dense centre](../assets/figures/raster-cost.svg)
 
-Give the class a weight, not `"hard"`: with `"hard"`, any pixel that is not white would
-block.
+Give the class a weight, not `"hard"`. With `"hard"`, any pixel that is not white blocks.
 
 ## classmap
 
-A map in flat colours. Each palette colour becomes its own class — water, parks, roads —
-with its own weights: labels never sit on water, rarely on roads, and do not mind parks.
+A map in flat colours. Each palette colour becomes its own class, with its own weights:
+labels never sit on water, rarely on roads, and do not mind parks.
 
 ```json
 --8<-- "examples/tutorials/problems/raster-classmap.json:1:14"
@@ -80,15 +65,12 @@ with its own weights: labels never sit on water, rarely on roads, and do not min
 
 ![classmap mode: labels on land, off the roads where possible](../assets/figures/raster-classmap.svg)
 
-A pixel belongs to the nearest palette colour within `classmap_tolerance` (an OKLab
-distance, 0.08). Background pixels (as in `ink`) are skipped; other unmatched pixels go to
-`ink`, or nowhere with `"unmatched": "ignore"`. A palette entry may map to `"ignore"`.
-Anti-aliased edges blend two palette colours and may match neither: render classmaps
-without anti-aliasing, or raise the tolerance.
+Render the map without anti-aliasing: an edge pixel that blends two colours may match
+neither. Pixels that match no palette colour and are not background count as `ink`.
 
 ## saliency
 
-For photos, where nothing is "background": smooth sky is cheap, windows and edges are
+For photos, where nothing is background: smooth sky is cheap, windows and edges are
 expensive.
 
 ```json
@@ -99,11 +81,8 @@ expensive.
 
 ## Contrast borders
 
-In any mode, labels also avoid straddling a border between light and dark: half on the
-white page and half on a dark photo, or half on a black road and half on a light field.
-Here `ink` sees only the stars and the moon, since the night sky is the raster's background
-colour, and the white page around the picture is no raster at all. Only the contrast cost
-keeps the labels of Vega, Mizar and Deneb off the picture's edge.
+In every mode, labels also avoid straddling a border between light and dark, which is
+hard to read. That keeps the labels of Vega, Mizar and Deneb off the picture's edge:
 
 ```json
 --8<-- "examples/tutorials/problems/raster-contrast.json:1:7"
@@ -111,15 +90,14 @@ keeps the labels of Vega, Mizar and Deneb off the picture's edge.
 
 ![contrast borders: the labels at the picture's edge lie wholly on the night sky](../assets/figures/raster-contrast.svg)
 
-With `"weights": {"contrast": 0}` they take the first free position instead, across the
-edge:
+`"weights": {"contrast": 0}` turns this off.
 
-![without the contrast term: three labels half on the page, half on the sky](../assets/figures/raster-contrast-off.svg)
+## The image source
 
-The cost (`weights.contrast`) grows with how much the lightness behind a label varies.
-The backdrop is the raster sources over `canvas.background`, white unless you set the
-colour the host draws on. It is averaged over about half an em, so thin lines and fine
-texture hardly count; the modes above handle those.
+`obstacles.raster` holds one image or a list. The `source` is a file path, a `data:` URL,
+or base64 PNG, JPEG or WebP; raw pixels go in `rgba`. An image that does not match the
+canvas pixel for pixel, such as a HiDPI screenshot, needs a `scale` (raster pixels per
+canvas pixel) and perhaps an `offset` (where its top-left corner lies on the canvas).
 
 ## In Python
 
@@ -129,26 +107,14 @@ A path with mode options, as in the JSON problems above:
 --8<-- "examples/tutorials/python/raster_backgrounds.py:file"
 ```
 
-Pixels from memory — a NumPy `uint8` array (H × W × 4, × 3 or grey), a PIL image — go to
-the engine without a detour through JSON:
+Pixels from memory, a NumPy `uint8` array or a PIL image, go to the engine without a
+detour through JSON:
 
 ```python
 --8<-- "examples/tutorials/python/raster_backgrounds.py:numpy"
 ```
 
-`la.capabilities()` lists the image formats this build decodes:
-
-```python
---8<-- "examples/tutorials/python/raster_backgrounds.py:capabilities"
-```
-
 Other languages pass pixels the same way: `PlaceOptions.raster` in
-[JavaScript](../getting-started/javascript.md#raster-pixels-and-files),
-`backgroundPixels(...)` in [Java](../getting-started/java.md#raster-pixels-without-copies),
-the `rgba` pointer of `la_place_json` in [C](../getting-started/c-go.md#c).
-
-## Exactness
-
-PNG and raw pixels give the same coverage in every implementation
-([spec §4.6](../reference/spec.md#46-raster-backgrounds)). JPEG and WebP are decoded by
-the platform and may differ by a few pixel values.
+[JavaScript](../reference/javascript.md), `backgroundPixels(...)` in
+[Java](../reference/java.md), and the `rgba` pointer of `la_place_json` in
+[C](../reference/c-go.md).

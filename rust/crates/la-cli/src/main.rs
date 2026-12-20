@@ -1,4 +1,4 @@
-//! `label-anything` command-line interface (brief §6.5).
+//! `label-anything` command-line interface.
 //!
 //! ```text
 //! label-anything place problem.json -o result.json [--debug-svg out.svg] [--time 200] [--seed 1]

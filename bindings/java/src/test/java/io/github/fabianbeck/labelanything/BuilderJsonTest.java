@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /** Builder output equals hand-written JSON (no native library needed). */
 class BuilderJsonTest {
   @Test
-  void briefExcerpt() {
+  void builderExcerpt() {
     var problem = LabelProblem.builder()
         .canvas(800, 600).fontSize(12)
         .item("A", 120, 80, Label.text("Alpha"))

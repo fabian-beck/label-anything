@@ -1,4 +1,4 @@
-"""Deterministic generator of the performance-target problems (brief §5.8).
+"""Deterministic generator of the performance-target problems.
 
 * ``scatter-200``  — 800×600, 200 labels, 10,000 obstacle points,
 * ``scatter-2000`` — 1920×1080, 2,000 labels, 100,000 obstacle points,

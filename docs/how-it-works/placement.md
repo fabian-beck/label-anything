@@ -1,0 +1,136 @@
+# Candidates and the solver
+
+The engine does not slide labels around. It generates **candidate** positions for every
+label and gives each a cost. A candidate that breaks a hard constraint, such as covering
+a hard [obstacle class](avoidance.md), is discarded. Then the engine chooses one
+candidate per item: no hard constraint broken, the [priority](../tutorials/priority.md)
+respected, the total cost low.
+When an item has no usable candidate, the **degradation ladder** makes more: shorter,
+wrapped or farther away. Only then is the label omitted.
+
+The [debug overlay](debugging.md#the-debug-overlay) draws the candidates of a solve. The
+values of every option below are in the [defaults](../reference/defaults.md), the exact
+rules in the [specification](gh:spec/spec.md#6-candidates).
+
+## Candidate models
+
+`placement.models` lists the kinds of place a label may take:
+
+| Model | Where the label goes |
+|---|---|
+| `adjacent` | at one of 8 fixed positions around its mark, touching it |
+| `slider` | between those positions, sliding along the mark |
+| `internal` | inside its mark, area or line ([shapes, areas and lines](../tutorials/shapes.md)) |
+| `distant` | away from its mark, on a [leader](../tutorials/leaders.md), at most `placement.max_distance` away |
+| `boundary` | in a column in the canvas margins, on a leader ([boundary labels](../tutorials/leaders.md#boundary-labels)) |
+
+The default is `adjacent`, `slider` and `distant`. The `auto` preset, which applies unless
+you choose another, adds `distant` only where the picture is crowded
+([presets](../reference/presets.md#auto)).
+
+`placement.position_order` ranks the 8 fixed positions. A position earlier in the order
+costs less:
+
+* `perceptual` (default): top, right, bottom, left, then the corners. It prefers top over
+  the conventional top-right, after [Bobák et al. (2026)](https://arxiv.org/abs/2407.11996).
+* `cartographic` (the `map` preset): top-right, top-left, bottom-right, bottom-left, right,
+  left, top, bottom, after [Yoeli (1972)](https://doi.org/10.1179/caj.1972.9.2.99).
+* A list of positions allows only those, for distant labels too. `["right"]` keeps the end
+  labels of a line chart off the lines.
+
+In a crowd of points, `placement.stubs: "auto"` lets a label stand a little off its mark,
+joined to it by a short stub, so that it cannot be read as a neighbour's
+([stubs](../tutorials/leaders.md#stubs-for-labels-in-a-crowd)).
+
+## Costs
+
+A candidate's cost adds up what makes a label worse: the soft obstacle classes it covers
+([avoidance](avoidance.md)), its leader with the leader's length and bends, a lower-ranked
+position, its distance from the mark, a changed shape (wrapped, shortened, shrunk), and
+nearness to the canvas edge. `weights` sets the weight of each term; the
+[defaults](../reference/defaults.md) list them all.
+
+With `output.cost_breakdown`, the result reports each placed label's cost per term. That
+is where to look when a label takes a place you did not expect.
+
+## The degradation ladder
+
+`degrade` lists what to try, in order, for an item with no usable candidate:
+
+| Step | Tries |
+|---|---|
+| `alternatives` | the label's shorter `alternatives`, in order |
+| `wrap` | the text in 2 to `degrade_options.wrap_max_lines` balanced lines |
+| `truncate` | the text truncated as the label's `truncate` says |
+| `distant` | places on leaders, even if `distant` is not in `placement.models` |
+| `distant:f` | places on leaders up to f × `placement.max_distance` away |
+| `boundary` | places in the canvas margins |
+| `evict_lower` | removing placed labels of lower priority that are in the way; they are placed again later |
+| `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_scale` |
+| `omit` | nothing more: the label is omitted, with its reason |
+
+The default ladder is `["alternatives", "wrap", "distant", "distant:2", "evict_lower",
+"omit"]`. Each step adds to the label's cost, so a degraded label wins only when nothing
+better is free. The result lists the steps tried for each label (`degrade_steps`).
+
+Shorten the ladder to forbid what your output cannot show. With `["omit"]` alone, each
+label is placed as specified or omitted. The default has no `shrink`: smaller type is
+yours to ask for. Nor does it have `boundary`, since a label that fits nowhere near its
+point would get a leader across half the picture; add it where margin labels are intended.
+
+## Aggressiveness
+
+`placement.aggressiveness` sets how hard the engine tries to place every label:
+
+* `low` keeps labels next to their marks, with more room around them. Its ladder has no
+  `distant` steps.
+* `medium` (default) brings a label that finds no place beside its mark out on a leader.
+* `high` places the most labels, in the busiest pictures: it leaves less room around each
+  label and searches more directions for leaders.
+
+A level only sets the defaults of a few options: the ladder, `placement.max_distance`,
+fan labels and the label margin ([the table](../reference/defaults.md#aggressiveness)). A
+preset or your problem can override each of them. No level changes the type size.
+
+## Fan labels
+
+Where anchors crowd, as at the ends of a bundle of lines, there is seldom room beside each
+mark. After the search, the engine stacks such a crowd's labels in a column beside it,
+each on a leader fanning out of the crowd. Their placements have the model `fan`.
+`placement.fan` decides when: `"auto"` (default) where the column places more labels than
+the search did, `"always"` for every crowd of two or more items, `"off"` never.
+
+## The solver
+
+The solver picks one candidate per item, or none, in phases:
+
+1. **Greedy pass.** Items are placed in priority order. Each takes its cheapest free
+   candidate, counting what that takes away from the items still waiting. Items left
+   without a place go down the [degradation ladder](#the-degradation-ladder).
+2. **Local search** moves, swaps and re-inserts labels. It keeps every hard constraint and
+   never makes the priority outcome worse.
+3. **Fan labels and repairs.** Crowds get their [fan labels](#fan-labels). With the
+   default omission mode, no label is left out in favour of a less important one
+   ([priority](../tutorials/priority.md#omission-modes)).
+4. **Verification** re-checks every hard constraint exactly.
+
+The [explainer](https://fabian-beck.github.io/label-anything/playground/explain.html)
+steps through these phases on a real solve. `solver.strategy: "greedy"` stops after the
+greedy pass; the default runs the local search as well. `stats.strategy_used` reports
+what ran.
+
+### The time budget is an iteration budget
+
+`solver.time_budget_ms` does not stop the search by the clock. It becomes a fixed number
+of local-search moves ([how many](../reference/defaults.md#notes)). So the same problem and
+`solver.seed` give the same result on every machine and in every run. The default
+budgets, 100 ms in Rust and 250 ms in TypeScript, make the same number of moves, so every
+implementation gives the same result too. Lower the budget for interactive use, and raise
+it for publication graphics.
+
+Only on a very slow machine or a very large problem does a wall-clock guard stop the
+search early. `stats.time_guard_hit` then says that the result may depend on timing.
+
+Design records: ADR placement/leaders, ADR placement/areas, ADR placement/lines,
+ADR placement/aggressiveness, ADR placement/columns, ADR priority/repair,
+ADR solver/search, ADR solver/time-budget.

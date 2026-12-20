@@ -1,5 +1,5 @@
 /*
- * Getting started with Java (docs/getting-started/java.md): the builder, results, errors,
+ * Getting started with Java (docs/getting-started/java.md, docs/reference/java.md): the builder, results, errors,
  * raw JSON and raster pixels. Run in a copy of examples/tutorials/data:
  *
  *   java --enable-native-access=ALL-UNNAMED -cp label-anything-0.1.0.jar ../java/GettingStarted.java

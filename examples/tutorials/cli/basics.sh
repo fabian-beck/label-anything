@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The CLI (docs/getting-started/cli.md): validate, place, render, stdin/stdout and the CSV
+# The CLI (docs/getting-started/cli.md, docs/reference/cli.md): validate, place, render, stdin/stdout and the CSV
 # mode. Run in a copy of examples/tutorials/data with `label-anything` on the PATH.
 set -euo pipefail
 

@@ -1,4 +1,4 @@
-"""Third-party label placement baselines of the benchmark (brief §8.3).
+"""Third-party label placement baselines of the benchmark.
 
 Each adapter translates a scenario problem into the tool's native input, runs
 the tool and converts its output back into a result.v1 document, so the same

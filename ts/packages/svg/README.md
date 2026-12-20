@@ -33,7 +33,7 @@ const classified = classify(scene.value, [
 if (classified.ok) classified.value.map((c) => c.class); // ["points", "text"]
 ```
 
-Not modelled: clipping, masks, filters, markers, dashes, gradients and patterns (any
-paint server counts as opaque) and per-glyph text positioning.
+What the parser models, and what it does not (clipping, masks, filters, markers, …):
+[spec §4.5](https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md#45-svg-backgrounds).
 
 MIT License.

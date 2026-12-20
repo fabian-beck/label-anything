@@ -6,8 +6,9 @@
 
 `io.github.fabian-beck:label-anything`: the Java binding of the Label Anything label
 placement engine. FFM on Java 22+, JNI on Java 17–21 (one multi-release JAR), no runtime
-dependencies. Guide: [Java](https://fabian-beck.github.io/label-anything/getting-started/java/) on the
-documentation site ([source](../../docs/getting-started/java.md)).
+dependencies. How to install and use it: [Java](https://fabian-beck.github.io/label-anything/getting-started/java/)
+and [the Java API](https://fabian-beck.github.io/label-anything/reference/java/) on the
+documentation site.
 
 ```java
 var problem = LabelProblem.builder()
@@ -28,14 +29,5 @@ mvn -f bindings/java/pom.xml verify      # -Dlabelanything.jni.jvm=<jdk17>/bin/j
 mvn -f bindings/java/pom.xml install     # also into ~/.m2 for your Maven projects (-DskipITs, -DskipTests)
 ```
 
-The JAR runs on Java 17+; JNI (Java 17–21) needs the library built with `--features jni`.
-
-| Path | Content |
-|---|---|
-| `src/main/java` | API, JSON reader/writer, JNI backend (Java 17) |
-| `src/main/java22` | FFM backend, compiled into `META-INF/versions/22` |
-| `src/test/java` | `*Test`: unit tests (surefire); `*IT`: native tests against the JAR, once per backend (failsafe) |
-
-The JAR bundles `rust/target/release/liblabelanything.so` as
-`native/linux-x86_64/liblabelanything.so` (other platforms: `native/{os}-{arch}/`, see the
-guide); `-Dlabelanything.library.path=...` loads another build.
+How the JAR bundles and loads the native library:
+[the native library](https://fabian-beck.github.io/label-anything/reference/java/#the-native-library).

@@ -1,0 +1,74 @@
+# The documentation site
+
+The site at <https://fabian-beck.github.io/label-anything/> is built from this directory and
+`mkdocs.yml` with [MkDocs](https://www.mkdocs.org/) and
+[Material for MkDocs](https://squidfunk.github.io/mkdocs-material/). It is written for the
+people who use Label Anything. Notes for those who work on the engine are not on the site;
+[`CONTRIBUTING.md`](../CONTRIBUTING.md#repository-layout) says where they are.
+
+## Where things go
+
+| Section | Directory | What a page holds |
+|---|---|---|
+| Home | `index.md` | what it is, one live example, five lines of code |
+| Gallery | `gallery.md` | live examples and the test suite's gallery |
+| Get started | `getting-started/` | per language: install, one call, what comes back |
+| Tutorials | `tutorials/` | one task each: the tested code, its result, what to change |
+| How it works | `how-it-works/` | what the engine does and why, without every option |
+| Reference | `reference/` | the API of each language, the formats, codes and defaults |
+| Comparison | `comparison.md` | Label Anything next to other labeling tools |
+
+## How pages are written
+
+A page is good when a reader who came with a question leaves understanding the answer.
+
+* **Start from the reader's task.** Say first what the page helps with, then help with it.
+  Leave out what the reader does not need for that task, however true it is.
+* **Keep it small.** A reader should get through a page in one sitting, and through the
+  whole site without feeling lost. What most readers never need stays in the Reference
+  or in the repository.
+* **Show, then explain.** An example, a picture or a short program comes before the rules
+  behind it.
+* **Explain a term before you rely on it**, or link to where it is explained. Call one
+  thing by one name throughout (an item is *omitted*, not "left without a label").
+* **Let sentences follow the thought.** Keep together what belongs together, and split
+  what is really two ideas. A sentence full of parentheses, exceptions and qualifiers
+  usually hides detail that belongs in the Reference.
+* **One place per topic**, linked rather than repeated. Every option and its default
+  belong in the Reference; the exact rules are in the specification
+  ([`spec/spec.md`](../spec/spec.md)), which is not on the site. Other pages state the
+  behaviour and link there.
+* **Measurements belong to the comparison and the gallery**, computed from a run.
+* **For users only.** A page may cite a design record as "ADR <area>/<name>", which links
+  to it on GitHub; everything else for contributors stays off the site.
+* **Read it as a newcomer before you merge it**: someone who knows only the pages before
+  it. Where they would stop and wonder, the page needs work.
+
+## Building it
+
+```sh
+python3 -m venv .venv-docs && .venv-docs/bin/pip install -r docs/requirements.txt
+.venv-docs/bin/mkdocs serve                  # http://127.0.0.1:8000, rebuilds on change
+.venv-docs/bin/mkdocs build --strict         # as in CI
+python3 examples/tutorials/run.py cli --cli rust/target/release/label-anything   # the tutorial programs
+python3 examples/tutorials/make_figures.py --cli rust/target/release/label-anything   # the figures
+python3 examples/showcase/make_showcase.py --cli rust/target/release/label-anything   # the live examples' figures
+```
+
+* Change a tutorial's code in `examples/tutorials/<language>/`; the page includes it by
+  section (`--8<-- [start:name]` … `[end:name]` comments in the file).
+* `examples/tutorials/data/make_data.py` writes the tutorial data; CI checks that the
+  committed files are current (`--check`).
+* The defaults, presets, expression grammar and API definitions are included from their
+  source files: change them there.
+* The home page's header and the figures marked `data-la-example` are live only with the
+  playground next to the site, as on GitHub Pages; `mkdocs serve` shows their static
+  pictures. [The playground's README](../ts/packages/playground/README.md) says how they
+  work. To see them live, build the playground
+  (`npm run build -w @label-anything/playground`), copy `ts/packages/playground/dist/` to
+  `site/playground/` after `mkdocs build` and serve `site/`.
+
+The site is deployed to GitHub Pages after the CI run of a release tag (`v*`) and after
+the weekly CI run of `main`. To publish a commit of `main` whose CI passed, dispatch the
+Pages workflow (`.github/workflows/pages.yml`). Its run of the comparison and the test
+suite runs again only what changed (`.github/workflows/site-run.yml`).

@@ -1,4 +1,4 @@
-"""Performance-target problems, the analyses of a run (diff, parity, runtime plots), the Test suite page's
+"""Performance-target problems, the analyses of a run (diff, parity, runtime plots), the Gallery page's
 fragments (bench/page.py), release gates and the runner."""
 from __future__ import annotations
 
@@ -257,11 +257,11 @@ def test_the_documentation_names_the_slots_the_page_writes():
         return {m for f in files
                 for m in re.findall(rf"<!-- la:{kind} ([a-z]+) -->", (docs / f).read_text(encoding="utf-8"))}
 
-    # the Test suite page shows the run, its gallery and the details; the other slots compare the run's solvers
-    assert {"run", "gallery", "details"} == used("suite", "project/test-suite.md") <= set(page.SLOTS)
+    # the Gallery page shows the run, its gallery and the details; the other slots compare the run's solvers
+    assert {"run", "gallery", "details"} == used("suite", "gallery.md") <= set(page.SLOTS)
     # the Comparison page and the home page show every slot of the comparison with other tools
-    assert used("bench", "project/comparison.md", "index.md") == set(benchmark.SLOTS)
-    assert not used("suite", "project/comparison.md") and not used("bench", "project/test-suite.md")
+    assert used("bench", "comparison.md", "index.md") == set(benchmark.SLOTS)
+    assert not used("suite", "comparison.md") and not used("bench", "gallery.md")
     # the site's hook reads the version of page.json that the page writes, and the same names for files and links
     hook = (docs / "_hooks" / "la_docs.py").read_text(encoding="utf-8")
     assert f"BENCH_FORMAT = {page.FORMAT}\n" in hook
@@ -371,7 +371,7 @@ def test_runner_end_to_end(tmp_path, monkeypatch):
     by = {r["solver"]: r for r in res["results"]}
     assert by["rust"]["kind"] == "label-anything" and by["naive"]["kind"] == "baseline"
     assert by["rust"]["deterministic"] and len(by["rust"]["runtime"]["runs"]) == 2
-    # no report page: what the documentation's Test suite page shows of the run
+    # no report page: what the documentation's Gallery page shows of the run
     assert not (out / "index.html").exists() and not (out / "plots").exists()
     slots = read_json(out / "page.json")["slots"]
     assert "id='99-tiny--tiny'" in slots["gallery"] and "id='bench-runtime'" in slots["details"]

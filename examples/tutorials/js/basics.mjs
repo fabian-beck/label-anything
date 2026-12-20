@@ -1,4 +1,4 @@
-// Getting started with JavaScript/TypeScript (docs/getting-started/javascript.md):
+// Getting started with JavaScript/TypeScript (docs/getting-started/javascript.md, docs/reference/javascript.md):
 // place, validate, errors, options and the debug overlay with @label-anything/core.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

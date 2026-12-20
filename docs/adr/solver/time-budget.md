@@ -1,8 +1,8 @@
 # Time budget
 
-A solve is bounded by an iteration budget rather than the clock, so its result never
-depends on machine speed; wall-clock guards and cancellation only cut runaway or unwanted
-solves short, and still return a valid result.
+A solve is bounded by an iteration budget, not the clock, so its result never depends on
+machine speed; wall-clock guards and cancellation only cut a solve short, and still return
+a valid result.
 
 ## Context
 Solves must be deterministic (ADR solver/determinism) and bounded by
@@ -11,21 +11,13 @@ machine and its load. Yet a slow machine, a slow host callback or a huge problem
 hang a solve.
 
 ## Decision
-- **Iterations, not time**: `time_budget_ms` becomes a number of local-search moves,
-  `min(max_iterations, time_budget_ms × rate, 400 × n_items)`. The rate is 100 moves per
-  ms in Rust and 40 in TypeScript, whose default budgets (100 and 250 ms) both give
-  10,000 moves.
-- **Wall-clock guards** are the only place where timing enters, and they set
-  `stats.time_guard_hit` (spec §10.1):
-    - the greedy pass stops running bands and ladders 10 × the budget after the pass
-      began, so a slow preparation does not count against it;
-    - the items still undecided then take their best free level-0 position, in priority
-      order and without the ladder, for up to another 10 × the budget; the rest are
-      `budget_exhausted`;
-    - the local search stops 3 × the budget after the solve began.
-- **Cancellation** (`Env::cancelled`, an `AbortSignal` in JavaScript) is polled during the
-  greedy pass and the local search. A cancelled solve stops improving but still repairs
-  and verifies, so its result is valid (`stats.cancelled`).
+- **Iterations, not time**: `time_budget_ms` becomes a number of local-search moves at a
+  fixed rate per language (spec §10.2).
+- **Wall-clock guards** are the only place where timing enters (spec §10.1): past a
+  multiple of the budget, the greedy pass gives the items still undecided their best free
+  position without the ladder, and the local search stops. `stats.time_guard_hit` says so.
+- **Cancellation** stops the greedy pass and the local search; the solve still repairs and
+  verifies, so its result is valid.
 
 ## Consequences
 Without a clock (`--no-clock`, the parity fixtures) results are fully deterministic, and

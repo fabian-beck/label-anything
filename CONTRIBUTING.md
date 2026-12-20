@@ -1,7 +1,7 @@
 # Contributing to Label Anything
 
-Thanks for helping! Label Anything is a label placement engine with two first-class
-implementations (Rust and TypeScript) that follow one language-neutral spec.
+Label Anything has two first-class implementations (Rust and TypeScript) that follow one
+language-neutral spec.
 
 ## Ground rules
 
@@ -26,10 +26,38 @@ implementations (Rust and TypeScript) that follow one language-neutral spec.
    No one-off scripts, working notes, dated measurement logs or copies of what lives
    elsewhere: say a thing once, where it belongs, and state conclusions, not the work
    that led to them. A change that removes more than it adds is welcome.
-9. **Major decisions are recorded** in `docs/adr/<area>/<name>.md`: one short record per
-   topic, as short as it can be understood, kept current, deleted when it no longer matters. Small
-   features, options and tunings need none. ADR project/decision-records has the format;
-   the documentation build checks that every citation names a record.
+9. **Major decisions are recorded** in [`docs/adr/`](docs/adr/README.md); ADR
+   project/decision-records says which decisions and how. The documentation build checks
+   that every citation names a record.
+
+## Repository layout
+
+```text
+spec/          JSON Schemas, prose spec, defaults table, presets, expression grammar
+conformance/   language-neutral test cases used by every implementation
+fonts/         bundled Noto Sans subset (SIL OFL 1.1)
+rust/          the core and its bindings: la-core, la-text, la-expr, la-svg, la-raster,
+               la-render, la-cli, la-wasm, la-py, la-capi, and the label-anything facade
+ts/            pure TypeScript implementation (@label-anything/core, text, svg, raster, cli)
+               and the WebAssembly package (@label-anything/wasm)
+bindings/      Java (FFM/JNI), Python extras (matplotlib, Plotly, seaborn), JS extras
+bench/         regression suite (scenarios, evaluator, gates) and the benchmark against other tools
+docs/          the documentation site (docs/README.md) and the architecture decision records
+examples/      runnable examples per language, the tutorials of the documentation site
+tools/         code generation and maintenance scripts
+```
+
+Notes for working on the engine sit next to what they cover:
+
+* [`bench/README.md`](bench/README.md) — the regression suite and the release gates;
+  [`bench/compare/README.md`](bench/compare/README.md) — the benchmark against other
+  labeling tools;
+* [`RELEASING.md`](RELEASING.md), [`CHANGELOG.md`](CHANGELOG.md),
+  [`SECURITY.md`](SECURITY.md);
+* [`ts/packages/core/PORTING.md`](ts/packages/core/PORTING.md) — how the TypeScript
+  engine mirrors the Rust core;
+* [`docs/README.md`](docs/README.md) — building and writing the documentation site;
+* [`docs/adr/`](docs/adr/README.md) — the architecture decision records.
 
 ## Development
 
@@ -47,12 +75,11 @@ python3 conformance/check_schema.py
 ruff check --select F,E9 bench bindings/python-extras rust/crates/la-py tools examples docs conformance
 ```
 
-## Changelog and releases
+## Changelog and version
 
 Say what users will notice in `CHANGELOG.md`, under *Unreleased*: changed placements,
 formats, options and APIs. One version covers every package; `node tools/version.mjs`
-prints, checks and sets it. The release procedure is in `RELEASING.md`. Security reports:
-`SECURITY.md`.
+prints, checks and sets it.
 
 ## Commit messages
 
@@ -61,9 +88,8 @@ Imperative mood, one logical change per commit, prefixed with the area when usef
 
 ## Branches
 
-Work happens on branches merged into `main`. Every week, the workflow *Prune branches*
-(`.github/workflows/prune-branches.yml`) deletes the branches whose work is in `main` and
-whose last commit is a week old; a push to a deleted branch creates it again.
+Work happens on branches merged into `main`. The weekly workflow *Prune branches* deletes
+branches whose work is in `main` and whose last commit is a week old.
 
 ## Code of conduct
 

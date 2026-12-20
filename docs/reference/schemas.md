@@ -11,7 +11,7 @@ site:
 Add `"$schema": "<url of problem.v1.json>"` to a problem file for completion and checks in
 editors that support JSON Schema. The engines also check what a schema cannot: duplicate
 ids, unknown `keep_with` references, expression syntax, unknown classes
-([errors and validation](../concepts/errors.md)).
+([errors and warnings](errors.md)).
 
 The TypeScript types `LabelProblem` and `LabelResult` of `@label-anything/core` are
 generated from these schemas, so a problem written as a TypeScript object literal is

@@ -943,7 +943,7 @@ export function build(problem: unknown, env: Env, implementation: "ts" | "rust" 
 }
 
 /**
- * Merge items sharing a `group` id into one label (docs/concepts/problem.md): the first member
+ * Merge items sharing a `group` id into one label (docs/reference/problem.md): the first member
  * (input order) represents the group; its mark becomes the convex hull of all member
  * marks, its anchor their centroid, and its text lists the distinct member texts.
  */
