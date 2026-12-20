@@ -60,11 +60,58 @@
 
   // --- a comparison's images whole or their densest part
   document.querySelectorAll(".la-bench button.whole").forEach((b) => b.addEventListener("click", () => {
-    const vs = b.closest("details.vs, .cmp");
+    const vs = b.closest("details.vs, .case");
     const on = !vs.classList.contains("whole");
     vs.classList.toggle("whole", on);
     b.setAttribute("aria-pressed", on ? "true" : "false");
     b.textContent = on ? "show densest regions" : "show full images";
+  }));
+
+  // --- the marks of issues in the comparison's drawings, each switched on or off, or all at once: a drawing's address
+  // ends in #hide-<letters> (the letters of the hidden issues in alphabetical order), which its own style sheet reads
+  // as :target. Every set of switches on the page (above the problems, in the viewer) shows the same choice.
+  const issueBoxes = Array.from(document.querySelectorAll(".la-bench input.issue"));
+  const kinds = Array.from(new Set(issueBoxes.map((b) => b.value))).sort();
+  let hidden = new Set((store.get("la-bench-hide") || "").split("").filter((k) => kinds.includes(k)));
+  const fragment = () => {
+    const h = kinds.filter((k) => hidden.has(k)).join("");
+    return h ? "#hide-" + h : "";
+  };
+  const addressed = (u) => u.split("#")[0] + fragment();
+  function issues(remember) {
+    issueBoxes.forEach((b) => { b.checked = !hidden.has(b.value); });
+    document.querySelectorAll(".la-bench button.issues-all").forEach((b) => {
+      b.textContent = hidden.size === kinds.length ? "show all" : "hide all";
+    });
+    const readdress = (el, attr) => {
+      const u = el && el.getAttribute(attr);
+      if (u && addressed(u) !== u) el.setAttribute(attr, addressed(u));
+    };
+    document.querySelectorAll(".la-bench a.shot[data-issues]").forEach((a) => {
+      readdress(a, "href");
+      readdress(a.querySelector("img"), "src");
+    });
+    if (remember) store.set("la-bench-hide", Array.from(hidden).sort().join(""));
+    document.dispatchEvent(new CustomEvent("la-issues"));
+  }
+  if (kinds.length) {
+    issueBoxes.forEach((b) => b.addEventListener("change", () => {
+      if (b.checked) hidden.delete(b.value); else hidden.add(b.value);
+      issues(true);
+    }));
+    document.querySelectorAll(".la-bench button.issues-all").forEach((b) => b.addEventListener("click", () => {
+      hidden = hidden.size === kinds.length ? new Set() : new Set(kinds);
+      issues(true);
+    }));
+    issues(false);
+  }
+
+  // --- every problem's other drawings unfolded, or folded again
+  document.querySelectorAll(".la-bench button.others-all").forEach((b) => b.addEventListener("click", () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    document.querySelectorAll(".la-bench details.others").forEach((d) => { d.open = on; });
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.textContent = on ? "fold all drawings" : "unfold all drawings";
   }));
 
   // --- the image viewer. Pinch, double-tap, the wheel or the buttons zoom; a drag pans; a swipe at fit, the arrow
@@ -144,7 +191,7 @@
     baseW = bw;
     vector = a.dataset.vector === "1";
     cs = 1;
-    img.src = thumb.currentSrc || thumb.src;
+    img.src = a.dataset.issues ? thumb.src : thumb.currentSrc || thumb.src;
     img.alt = thumb.alt;
     cap.textContent = (a.dataset.caption || thumb.alt) + (shots.length > 1 ? " · " + (i + 1) + " of " + shots.length : "");
     if (a.href !== img.src) {
@@ -178,12 +225,18 @@
     if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     if (!a.closest(".la-bench")) return;
+    // a group with data-all: every drawing of it, folded or not
     const group = a.closest("[data-group]");
     shots = Array.from(group ? group.querySelectorAll("a.shot") : document.querySelectorAll(".la-bench a.shot.hero"))
-      .filter(visible);
+      .filter((x) => (group && group.dataset.all) || visible(x));
     root.classList.add("la-viewing");
     if (!dlg.open) dlg.showModal();
     show(Math.max(0, shots.indexOf(a)), false);
+  });
+  // the marks of issues switched while the viewer is open: the same drawing at its new address, at the same view
+  document.addEventListener("la-issues", () => {
+    const a = shots[cur];
+    if (dlg.open && a && a.dataset.issues) img.src = a.href;
   });
   dlg.addEventListener("close", () => {
     root.classList.remove("la-viewing");

@@ -7,6 +7,7 @@ import os
 import re
 import stat
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -29,7 +30,7 @@ def built(tmp_path_factory) -> Path:
         n = problems.build(root)
     except (FileNotFoundError, SystemExit) as e:  # the data is fetched by `python -m bench.scenarios fetch`
         pytest.skip(f"scenario data not fetched: {e}")
-    assert n == 13
+    assert n == 12
     return root
 
 
@@ -38,9 +39,9 @@ def test_problems_are_the_task_every_tool_supports(built):
 
     assert validate_problems.main(["--root", str(built), "--quiet"]) == 0  # valid against problem.v1
     found = run.discover(built)
-    assert [p["name"] for p in found] == ["metrics-30", "metrics-100", "volcano-20", "volcano-50", "gapminder-2005",
-                                          "income-beeswarm", "life-expectancy-62", "phillips-curve",
-                                          "movies-umap-50",
+    # by group, and in each from a few labels among few points to many in a crowd
+    assert [p["name"] for p in found] == ["gapminder-2005", "income-beeswarm", "metrics-30", "metrics-100",
+                                          "volcano-50", "movies-umap-50", "life-expectancy-62", "phillips-curve",
                                           "airports-world-100", "airports-europe-100", "lesmis", "flare-imports"]
     for p in found:
         pr = read_json(p["problem"])
@@ -115,10 +116,55 @@ def test_every_point_has_one_outcome():
     m3 = evaluate(pr3, result([placed("D", 124, 68)]), None, obstacle_cover=True, marks=True)
     assert run.measures(m3)["counts"] == {"readable": 1, "ambiguous": 0, "in_conflict": 0, "unlabeled": 0}
     assert m3["association"]["clarity"]["misattributed"] == 1 and run.shown(m3["marks"])["ambiguous"] == []
-    assert run.shown({"ambiguous": [{"label": "X", "level": "unclear"}], "close": [[0, 0, 1, 1]]})["ambiguous"] == []
+    assert run.shown({"ambiguous": [{"label": "X", "level": "unclear"}], "close": [[0, 0, 1, 1]],
+                      "outcome": {"ambiguous": ["X"], "conflict": []}})["ambiguous"] == []
     # nothing drawn
     none = run.measures(evaluate(pr, result([omitted(i) for i in "ABCD"]), None, obstacle_cover=True))
     assert (none["readable_rate"], none["unlabeled"], none["covered"]) == (0, 1, 0)
+
+
+def test_the_images_mark_each_label_as_its_outcome_counts():
+    # A and B overlap: the less important B is lost, A stays readable. C lies over the mark of F (whose label is
+    # not drawn) and is nearer to E's mark than to its own: a conflict of its own, which counts before ambiguity.
+    # D is nearer to E's mark than to its own and overlaps E's label: ambiguous, and so removed before it could
+    # cost E its place. A's label covers an unlabeled point
+    pr = problem([item("A", 50, 50, priority=5), item("B", 100, 50, priority=4), item("C", 20, 130, priority=3),
+                  item("D", 20, 20, priority=1), item("E", 150, 120, priority=2), item("F", 215, 65, priority=0)],
+                 width=300, height=150, obstacles={"vector": [{"class": "points", "r": 2, "points": [[80, 43]]}]})
+    res = result([placed("A", 54, 38), placed("B", 66, 38), placed("C", 200, 60), placed("D", 170, 112),
+                  placed("E", 154, 108), omitted("F")])
+    m = evaluate(pr, res, None, marks=True, obstacle_cover=True)
+    assert m["outcome"] == {"readable": 2, "ambiguous": 1, "conflict": 2, "omitted": 1}
+    raw = m["marks"]
+    # the regression suite marks every label in a conflict and every misattributed one
+    assert raw["labels"] == ["A", "B", "C", "D", "E"] and len(raw["overlaps"]) == 2
+    assert [a["label"] for a in raw["ambiguous"]] == ["C", "D"]
+    assert raw["outcome"] == {"ambiguous": ["D"], "conflict": ["B", "C"]}
+    assert raw["overlap_labels"] == [["A", "B"], ["D", "E"]]
+    # the comparison marks each label as the outcome counts it: outlined in red only the lost B and C, in orange
+    # only D; the overlap that costs B its place, not the one of the ambiguous D; F's mark under C in red, the
+    # unlabeled point under A in teal
+    marks = run.shown(raw)
+    assert marks["labels"] == ["B", "C"] and marks["leaders"] == []
+    assert [(a["label"], a["point"]) for a in marks["ambiguous"]] == [("D", [150, 120])]
+    assert marks["overlaps"] == [[66, 38, 84, 48]] and marks["crossings"] == []
+    assert [c["point"] for c in marks["over_marks"]] == [[215, 65]]
+    assert [c["point"] for c in marks["covered"]] == [[80, 43]]
+    counted = m["outcome"]
+    assert (len(marks["labels"]), len(marks["ambiguous"])) == (counted["conflict"], counted["ambiguous"])
+
+
+def test_lost_leaders_and_their_crossings_are_marked():
+    # the leaders of A and B cross: the less important B is lost (outlined, its leader red, a dot where they
+    # cross), A keeps its leader unmarked
+    pr = problem([item("A", 40, 80, priority=2), item("B", 120, 80, priority=1)], width=300, height=150)
+    res = result([placed("A", 130, 20, leader={"points": [[40, 80], [130, 30]]}, model="distant"),
+                  placed("B", 20, 20, leader={"points": [[120, 80], [50, 30]]}, model="distant")])
+    m = evaluate(pr, res, None, marks=True)
+    assert m["outcome"] == {"readable": 1, "ambiguous": 0, "conflict": 1, "omitted": 0}
+    assert m["marks"]["leaders"] == ["A", "B"] and m["marks"]["crossing_labels"] == [["A", "B"]]
+    marks = run.shown(m["marks"])
+    assert marks["labels"] == ["B"] == marks["leaders"] and len(marks["crossings"]) == 1
 
 
 def test_covered_is_the_share_of_the_obstacle_area_under_labels():
@@ -236,6 +282,10 @@ def test_run_and_page(tmp_path, monkeypatch):
     assert sorted(pg["files"]) == sorted(r["image"]["img"] for r in rep["results"])
     assert "Tiny &amp; small" in pg["slots"]["problems"] and "Label Anything" in pg["slots"]["summary"]
     assert "id='bench-tiny'" in pg["slots"]["problems"] and "#bench-tiny" in pg["slots"]["teaser"]
+    # every drawing can hide the marks of issues by its address
+    for r in rep["results"]:
+        svg = (out / r["image"]["img"]).read_text(encoding="utf-8")
+        assert 'id="hide-acno"' in svg and 'class="unplaced i-n"' in svg
     # a method that is not installed is left out and named
     assert run.main(["--problems", str(root), "--out", str(out), "--only", "rust", "--only", "greedy"]) == 0
     rep = read_json(out / "results.json")
@@ -416,6 +466,70 @@ def test_aggregates_cover_the_problems_every_method_solved():
     assert r.aggregate("rust")["readable_rate"] == 1.0 and r.aggregate("d3fc")["readable_rate"] == 0.5
     assert "the 1 of 2 problems that every method solved" in page.summary_html(r)
     assert "d3fc has no result for b" in page.limits_html(r)
+
+
+def test_a_problem_shows_the_first_drawing_with_the_measures_of_its_table():
+    r = page.Run(_report({"rust-high": {"a": 0.9}, "rust": {"a": 0.8}, "ggrepel": {"a": 0.7}, "d3fc": {"a": 0.5}},
+                         skipped={("d3fc", "a")}))
+    p = r.problems[0]
+    html = page.problem_html(r, p, Path("."))
+    # Label Anything's drawing at its defaults beside the problem; the other methods' drawings folded below the table,
+    # in its order; the viewer steps through all of them, folded or not
+    head, folded = html.split("<details class='others'>")
+    assert head.count("<figure") == 1 and "<figure class='card la first'>" in head and ">Label Anything (Rust)<" in head
+    at = [folded.find(f">{page.name(m)}<") for m in ("rust-high", "ggrepel", "d3fc")]
+    assert -1 not in at and at == sorted(at) and "The drawings of the other 3 methods" in folded
+    assert "data-group='cmp-a' data-all='1'" in html and "Not applicable: cannot" in folded
+    assert head.index("<figure") < html.index("<table") < html.index("<details class='others'>")
+    # below every drawing, the columns of the table in its order, with its values and colours
+    table = page.problem_table(r, p)
+    for m in ("rust-high", "rust", "ggrepel"):
+        row = re.search(rf"<td class='l solver'>{re.escape(page.name(m))}</td>(.*?)</tr>", table).group(1)
+        cells = re.findall(r"<td( class='c[^>]*)?>([^<]*)</td>", row)
+        fig = re.search(rf"<figure class='card[^']*'><figcaption class='ch'><span>{re.escape(page.name(m))}</span>"
+                        r".*?</figure>", html).group(0)
+        below = re.findall(r"<div( class='c[^>]*)?><dt[^>]*>.*?</dt><dd[^>]*>([^<]*)</dd></div>", fig)
+        assert below == cells and len(below) == len(page.HEAT) == 6, m
+        assert "class='obar'" in fig and "data-issues='1'" in fig
+    names = re.findall(r"<dt[^>]*>(?:<i[^>]*></i>)?([^<]+)</dt>", html)
+    assert names[:6] == ["Readable", "Ambiguous", "In conflict", "Not labeled", "Covered", "Time"]
+    assert "title='8 of 10 labels'" in html  # the counts behind a share
+
+
+def test_the_marks_of_issues_can_be_switched_off():
+    from bench import render
+
+    pr = problem([item("A", 50, 50, priority=3), item("B", 100, 50, priority=2), item("C", 150, 20, priority=1),
+                  item("D", 20, 80, priority=0)],
+                 obstacles={"vector": [{"class": "points", "r": 2, "points": [[120, 80]]}]})
+    res = result([placed("A", 54, 38), placed("B", 66, 38), omitted("C"), placed("D", 124, 68)])
+    marks = run.shown(evaluate(pr, res, None, marks=True)["marks"])
+    svg = render.standalone_svg(pr, res, marks=marks, toggles=True)
+    ids = render.hide_ids()
+    letters = [k for k, _w in render.ISSUES]
+    assert letters == sorted(letters) == ["a", "c", "n", "o"] and len(ids) == 15 and len(set(ids)) == 15
+    assert ids[0] == "hide-a" and "hide-acno" in ids
+    # the empty targets come first; every issue's marks are a group of their own after them
+    first = min(svg.index('class="unplaced i-n"'), svg.index('class="violations"'))
+    assert all(-1 < svg.find(f'<g id="{i}"/>') < first for i in ids)
+    for k in letters:
+        rule = re.search(r"([^}]*\.i-" + k + r")\{display:none\}", svg).group(1)
+        hiders = set(re.findall(r"#(hide-[a-z]+):target~\.i-" + k, rule))
+        assert hiders == {i for i in ids if k in i[5:]} == set(re.findall(r"#(hide-[a-z]+):target~\* \.i-" + k, rule))
+    # the marks are still drawn, in the order of the violations: the ambiguous D, the conflict that B is lost to
+    # (the overlap, B's outline; the readable A is not outlined), the × of C (no label covers a point here: an
+    # empty group)
+    ns = "{http://www.w3.org/2000/svg}"
+    g = ET.fromstring(svg).find(f"{ns}g[@class='violations']")
+    assert [(e.get("class"), len(e)) for e in g] == [("i-o", 0), ("i-a", 3), ("i-c", 2)]
+    assert re.search(r'class="unplaced i-n"[^>]*>\s*<path', svg)
+    plain = render.standalone_svg(pr, res, marks=marks)
+    assert "hide-" not in plain and "display:none" not in plain
+    # the page's switches name the same letters, above the problems and in the viewer
+    sw = page.issues_html()
+    assert re.findall(r"value='([a-z])'", sw) == letters and "hide all" in sw
+    html = page.problems_html(page.Run(_report({"rust": {"a": 0.9}, "ggrepel": {"a": 0.8}})), Path("."))
+    assert html.count(sw) == 2 and html.index(sw) < html.index("<article") < html.index("<dialog")
 
 
 def test_colours_are_min_max_normalized_per_column():

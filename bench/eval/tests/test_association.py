@@ -120,7 +120,7 @@ def test_marks_name_the_point_a_label_may_be_taken_for_the_points_covered_and_th
                    obstacles={"vector": [{"class": "dots", "points": [[87, 50], [70, 50]], "r": 2}]},
                    avoid={"label": {"dots": 0.5}})
     mk = _marks(prob, [placed("A", 53, 45, side="right")])
-    assert mk["covered"] == [{"point": [70, 50], "r": 2, "hidden": True}]
+    assert mk["covered"] == [{"point": [70, 50], "r": 2, "hidden": True, "labeled": False}]
     assert mk["ambiguous"] == [{"label": "A", "level": "unclear", "point": [87, 50]}]
     # two labels 1.2 px apart: the gap between them
     prob = problem([item("A", 20, 80), item("B", 60, 80)], width=300)

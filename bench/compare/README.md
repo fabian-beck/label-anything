@@ -50,15 +50,19 @@ results and times of one run.
 [`problems.py`](problems.py) builds the problems from the regression suite's data; its module
 and function docstrings describe them. The Comparison page shows each one.
 
+The problems come in this order, here and on the page: by group, and in each group from a few
+labels among few points to many labels in a crowd. The charts start with the scatterplots, by
+how crowded the labeled points are, and end with the charts whose labels go with lines.
+
 | Group | Problem | Data |
 |---|---|---|
-| charts | `metrics-30`, `metrics-100` | React Native 0.63.5 |
-| charts | `volcano-20`, `volcano-50` | test data of Galaxy's volcano plot tool |
 | charts | `gapminder-2005` | vega-datasets |
 | charts | `income-beeswarm` | vega-datasets |
+| charts | `metrics-30`, `metrics-100` | React Native 0.63.5 |
+| charts | `volcano-50` | test data of Galaxy's volcano plot tool |
+| charts | `movies-umap-50` | vega-datasets |
 | charts | `life-expectancy-62` | vega-datasets |
 | charts | `phillips-curve` | U.S. Bureau of Labor Statistics |
-| charts | `movies-umap-50` | vega-datasets |
 | maps | `airports-world-100`, `airports-europe-100` | OpenFlights, Natural Earth |
 | graphs | `lesmis`, `flare-imports` | vega-datasets |
 
@@ -98,5 +102,16 @@ bench-report/compare/metrics/<method>/<group>/<problem>.json     every metric of
 bench-report/compare/img/<method>/<group>__<problem>.svg         the drawing
 ```
 
+A drawing marks what the measures count, each label as its outcome counts it (`run.shown`):
+in red the labels lost to a conflict, with the overlaps, crossings and marks they are lost
+for (the more important of two colliding labels stays readable and is not outlined); in
+orange the ambiguous labels (a label that lies over a mark as well counts, and is marked, as
+in conflict); the × of a point without a label; and the rings of covered obstacles. Each of
+these is a group that the drawing's address can leave out: `<problem>.svg#hide-ac` is the
+drawing without the ambiguous labels and the conflicts marked (`ISSUES` in
+[`render.py`](../render.py), the letters in alphabetical order). The page's switches set this
+address.
+
 The documentation site built with a run directory (`bench-report/`, or `LA_BENCH_REPORT`)
-shows `compare/page.json` on its Comparison page.
+shows `compare/page.json` on its Comparison page. Each problem shows Label Anything's drawing
+at its defaults and the table of every method; the other drawings are folded below it.
