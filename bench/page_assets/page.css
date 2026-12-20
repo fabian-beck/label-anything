@@ -204,7 +204,7 @@ html:not(.la-js) .la-bench .tools { display: none; }
 .la-bench .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.7rem; align-items: start; }
 .md-typeset .la-bench figure.card { display: grid; margin: 0; width: auto; max-width: none; text-align: left; border: 1px solid var(--lb-line);
   border-radius: 0.2rem; background: var(--lb-surface); overflow: hidden; min-width: 0; }
-.md-typeset .la-bench figure.card.la { border-color: var(--lb-accent); box-shadow: inset 0 0 0 1px var(--lb-accent); }
+.md-typeset .la-bench figure.card.la { border: 2px solid var(--lb-accent); }
 .md-typeset .la-bench figure.card figcaption.ch { display: flex; justify-content: space-between; align-items: baseline; gap: 0.4rem;
   margin: 0; max-width: none; padding: 0.25rem 0.5rem; font-size: 0.68rem; font-style: normal; border-bottom: 1px solid var(--lb-line); }
 .md-typeset .la-bench figure.card.la figcaption.ch { color: var(--lb-accent-ink); font-weight: 700; }
