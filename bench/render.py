@@ -24,8 +24,10 @@ The same renderer is used for every implementation and baseline of a run:
   through a mark or into their own label's box beside its text dashed).
 
 ``standalone_svg`` draws the same picture as one self-contained vector image (the gallery's
-images): SVG backgrounds inlined, raster backgrounds embedded, the label text set in a subset
-of Noto Sans embedded in the file, every glyph at the pen position of the measurement.
+and the comparison's images): SVG backgrounds inlined, raster backgrounds embedded, the label
+text set in a subset of Noto Sans embedded in the file, every glyph at the pen position of the
+measurement, over a white halo instead of a box: what the text leaves free stays visible, as
+the measures count it.
 
     python bench/render.py problem.json result.json -o out.svg [--png out.png] [--standalone] [--violations]
 """
@@ -55,6 +57,9 @@ MARK_FILL = "#7aa6d8"
 MARK_STROKE = "#2c5d8f"
 LABEL_FILL_OPACITY = 0.75
 """Label boxes: white at this opacity, no outline; label text and icons black (no colors)."""
+HALO = 0.25
+"""The white halo under the label text of ``standalone_svg``: its stroke width in em, half of it outside the
+glyphs."""
 LABEL_TEXT = "#000000"
 LEADER = "#333333"
 OBST = "#b8b8b8"
@@ -92,23 +97,30 @@ VIOLATIONS = [
 """The violation marks: key, color and meaning (for the legend of the Test suite page)."""
 
 
+def icon_text(x: float, y: float, text: str) -> str:
+    """A word of a legend icon set as the images set label text: black over a white halo (``HALO``)."""
+    return (f'<text x="{_fmt(x)}" y="{_fmt(y)}" font-size="10" fill="{LABEL_TEXT}" stroke="#ffffff" '
+            f'stroke-width="{_fmt(HALO * 10)}" stroke-linejoin="round" paint-order="stroke" '
+            f'font-family="Noto Sans, sans-serif">{escape(text)}</text>')
+
+
 def violation_icon(key: str) -> str:
     """A small inline SVG of the violation mark ``key`` of ``VIOLATIONS``, on a grey ground, for legends."""
-    box = 'fill="#ffffff" fill-opacity="0.9"'
     dot = f'fill="{MARK_FILL}" stroke="{MARK_STROKE}" stroke-width="0.8"'
     body = {
-        "conflict": (f'<rect x="3" y="3" width="22" height="9" {box} stroke="{CONFLICT}" stroke-width="{MARK_W}"/>'
-                     f'<rect x="17" y="7" width="24" height="8" {box} stroke="{CONFLICT}" stroke-width="{MARK_W}"/>'
+        "conflict": (f'<rect x="3" y="3" width="22" height="9" fill="none" stroke="{CONFLICT}" stroke-width="{MARK_W}"/>'
+                     f'<rect x="17" y="7" width="24" height="8" fill="none" stroke="{CONFLICT}" '
+                     f'stroke-width="{MARK_W}"/>'
                      f'<rect x="17" y="7" width="8" height="5" fill="{CONFLICT}" fill-opacity="0.45"/>'),
-        "ambiguous": (f'<circle cx="6" cy="9" r="3" {dot}/><rect x="10" y="4" width="20" height="10" {box} '
+        "ambiguous": (f'<circle cx="6" cy="9" r="3" {dot}/><rect x="10" y="4" width="20" height="10" fill="none" '
                       f'stroke="{AMBIGUOUS}" stroke-width="{MARK_W}" stroke-dasharray="3 2"/>'
                       f'<circle cx="38" cy="9" r="3" {dot}/>'
                       f'<line x1="30" y1="9" x2="38" y2="9" stroke="{AMBIGUOUS}" stroke-width="{MARK_W}" '
                       f'stroke-dasharray="3 2"/><circle cx="38" cy="9" r="2" fill="{AMBIGUOUS}"/>'),
-        "covered": (f'<circle cx="30" cy="10" r="3" {dot}/><rect x="6" y="4" width="26" height="10" {box}/>'
-                    f'<circle cx="30" cy="10" r="4.5" fill="none" stroke="{COVERED}" stroke-width="{RING_W}"/>'),
-        "close": (f'<rect x="2" y="4" width="16" height="10" {box}/><rect x="26" y="4" width="16" height="10" {box}/>'
-                  f'<line x1="18" y1="9" x2="26" y2="9" stroke="{CLOSE}" stroke-width="{MARK_W}"/>'),
+        "covered": (f'<circle cx="28" cy="10" r="3" {dot}/>{icon_text(9, 13, "Label")}'
+                    f'<circle cx="28" cy="10" r="4.5" fill="none" stroke="{COVERED}" stroke-width="{RING_W}"/>'),
+        "close": (f'{icon_text(1, 13, "Ab")}{icon_text(28, 13, "Cd")}'
+                  f'<line x1="16" y1="9" x2="27" y2="9" stroke="{CLOSE}" stroke-width="{MARK_W}"/>'),
     }[key]
     return (f'<svg width="44" height="18" viewBox="0 0 44 18" aria-hidden="true"><rect width="44" height="18" '
             f'fill="{OBST}"/>{body}</svg>')
@@ -636,13 +648,16 @@ def _font_face(weight: int, chars: str) -> str:
             f"font-weight:{700 if weight >= 550 else 400};font-style:normal}}")
 
 
-def _glyph_text(x0: float, y0: float, t: dict, color: str = LABEL_TEXT) -> list[str]:
-    """The lines of a measured text, every character at its pen position (kerning as measured)."""
+def _glyph_text(x0: float, y0: float, t: dict, color: str = LABEL_TEXT, halo: bool = False) -> list[str]:
+    """The lines of a measured text, every character at its pen position (kerning as measured); with ``halo``
+    over a white halo (``HALO``)."""
     out = []
     size = t.get("font_size", 12)
     weight = int(textmod.resolve_weight(t.get("font_weight", 400)))
     f = textmod.font(weight)
     wa = ' font-weight="700"' if weight >= 550 else ""
+    if halo:
+        wa += f' stroke="#ffffff" stroke-width="{_fmt(HALO * size)}" stroke-linejoin="round" paint-order="stroke"'
     for line, base, xo in zip(t.get("lines", []), t.get("baseline_offsets", []), _line_starts(t)):
         if not line:
             continue
@@ -762,7 +777,6 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
             c = mark_color(it)
             o.append(_shape_svg(it.shape, c, _darker(c), 0.75) if c else _shape_svg(it.shape, MARK_FILL, MARK_STROKE))
     o.append("</g>")
-    o += _label_boxes_svg(prob, by_id)
     o.append(f'<g class="leaders" fill="none" stroke="{LEADER}" stroke-width="1" stroke-linejoin="round">')
     for it in prob.items:
         p = by_id.get(it.id)
@@ -783,15 +797,15 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
         if turn:
             o.append(f"<g{turn}>")
         if p.get("text"):
-            o += _glyph_text(b["x"], b["y"], p["text"])
+            o += _glyph_text(b["x"], b["y"], p["text"], halo=True)
         for part in p.get("parts") or []:
             pb = part["box"]
             if part.get("text"):
-                o += _glyph_text(pb["x"], pb["y"], part["text"])
+                o += _glyph_text(pb["x"], pb["y"], part["text"], halo=True)
             elif part.get("type") in ("icon", "box"):
                 o.append(f'<rect x="{_fmt(pb["x"])}" y="{_fmt(pb["y"])}" width="{_fmt(pb["w"])}" '
                          f'height="{_fmt(pb["h"])}" rx="{_fmt(min(pb["w"], pb["h"]) / 4)}" fill="{LABEL_TEXT}" '
-                         f'fill-opacity="0.5"/>')
+                         f'fill-opacity="0.5" stroke="#ffffff" stroke-width="1.5" paint-order="stroke"/>')
         if turn:
             o.append("</g>")
     o.append("</g>")

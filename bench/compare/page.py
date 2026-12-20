@@ -493,7 +493,7 @@ def problems_html(run: Run, out: Path) -> str:
          "drawing that stays sharp, and the arrow keys switch between the methods at the same view. ≈ marks a "
          "tool's result without the unlabeled points and edges, where that gave it more readable labels.</p>",
          f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
-         "<details class='more legend'><summary><b>Reading the images</b><span>label boxes, marks, leaders, omitted "
+         "<details class='more legend'><summary><b>Reading the images</b><span>labels, marks, leaders, omitted "
          "labels, and what the measures count</span></summary><div class='in'>" + marks_key(MARKS)
          + outcome_key() + scale_key("each column: the methods on the same problem")
          + "</div></details>"]
