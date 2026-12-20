@@ -18,7 +18,8 @@ use std::collections::BTreeSet;
 /// (spec §4.4, [`Obstacles::set_points_rule`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointsRule {
-    /// The points around the mark are a dense field ([`POINTS_FIELD`]): no rule.
+    /// The points around the mark are a dense field ([`POINTS_FIELD`], [`POINTS_CROWD`]):
+    /// no rule.
     Off,
     /// No place beside the mark keeps clear of the points by the margin: the rule without
     /// the margin, which a label on a leader meets where no place beside the mark does.
@@ -31,6 +32,60 @@ pub enum PointsRule {
 /// positions, for which the rule against them can hold when no fixed position keeps clear
 /// (spec §4.4): a denser field is one where no place beside the mark could meet it.
 pub const POINTS_FIELD: usize = 64;
+
+/// The most unlabeled points per em² within the reach of an item's leaders for which a
+/// leader can end clear of them (spec §4.4): where more lie there and more than
+/// [`POINTS_FIELD`] around the mark, no place for a label of the item could meet the rule.
+pub const POINTS_CROWD: f64 = 1.0;
+
+/// The unlabeled points per cell of a grid of 8 × 8 grid cells (spec §4.4), as a
+/// summed-area table: how many lie within the reach of an item's leaders.
+struct PointCounts {
+    grid: GridSpec,
+    /// `(rows + 1) × (cols + 1)` prefix sums, row-major.
+    sums: Vec<u32>,
+}
+
+impl PointCounts {
+    fn new(obs: &Obstacles) -> PointCounts {
+        let g = obs.grid;
+        let grid = GridSpec {
+            ox: g.ox,
+            oy: g.oy,
+            cell: 8.0 * g.cell,
+            cols: g.cols.div_ceil(8),
+            rows: g.rows.div_ceil(8),
+        };
+        let w = grid.cols + 1;
+        let mut sums = vec![0u32; w * (grid.rows + 1)];
+        for (k, (_, p)) in obs.prims.iter().enumerate() {
+            if obs.point_flag[k] {
+                // each in the cell of its centre; none outside the grid
+                let (u, v) = grid.to_cell(p.bbox().center());
+                if u >= 0.0 && v >= 0.0 && u < grid.cols as f64 && v < grid.rows as f64 {
+                    sums[(v as usize + 1) * w + u as usize + 1] += 1;
+                }
+            }
+        }
+        for r in 1..=grid.rows {
+            for c in 1..=grid.cols {
+                sums[r * w + c] +=
+                    sums[(r - 1) * w + c] + sums[r * w + c - 1] - sums[(r - 1) * w + c - 1];
+            }
+        }
+        PointCounts { grid, sums }
+    }
+
+    /// The points in the cells that `r` overlaps, and the area of those cells.
+    fn within(&self, r: &Rect) -> (u32, f64) {
+        let (c0, c1, r0, r1) = self.grid.cell_range(r);
+        let w = self.grid.cols + 1;
+        let s = |c: usize, r: usize| self.sums[r * w + c];
+        let n = (s(c1, r1) - s(c1, r0)) - (s(c0, r1) - s(c0, r0));
+        let cells = ((c1 - c0) * (r1 - r0)) as f64;
+        (n, cells * self.grid.cell * self.grid.cell)
+    }
+}
 
 /// Interaction policy of one class with labels or leaders.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -190,12 +245,13 @@ impl Obstacles {
 
     /// How far the rule holds against the unlabeled points, per item (spec §4.4): in full
     /// when one of the 8 fixed positions (spec §6.1) of the item's first variant keeps clear
-    /// of them by its margin. Where none does and at most [`POINTS_FIELD`] points lie
-    /// around the mark, its slider positions (spec §6.2) count as well: in full when one of
-    /// them keeps clear, else without the margin, which a label on a leader meets where no
-    /// place beside the mark does. In a denser field, where a leader would end among the
-    /// same points, the item's labels follow the rule for items' marks only. `sliders`
-    /// gives the boxes of an item's slider positions ([`crate::generate::slider_boxes`]).
+    /// of them by its margin. Where none does, its slider positions (spec §6.2) count as
+    /// well: in full when one of them keeps clear, else without the margin, which a label
+    /// on a leader meets where no place beside the mark does. In a dense field, more than
+    /// [`POINTS_FIELD`] points around the mark and more than [`POINTS_CROWD`] per em² within
+    /// the reach of its leaders, where a leader would end among as many points, the item's
+    /// labels follow the rule for items' marks only. `sliders` gives the boxes of an item's
+    /// slider positions ([`crate::generate::slider_boxes`]).
     pub fn set_points_rule(
         &mut self,
         model: &Model,
@@ -205,6 +261,8 @@ impl Obstacles {
         if self.point_flag.is_empty() {
             return;
         }
+        // the points per cell, counted at the first item in a dense field
+        let mut field: Option<PointCounts> = None;
         let rule = model
             .items
             .iter()
@@ -227,7 +285,9 @@ impl Obstacles {
                     *f = (b, d_own);
                 }
                 // no fixed position is clear. In a field too dense for another place to be,
-                // that settles it: more points than `POINTS_FIELD` within the margin of one
+                // that settles it: more points than `POINTS_FIELD` within the margin of one,
+                // and more than `POINTS_CROWD` per em² within the reach of its leaders, where
+                // a leader would end among as many
                 let reach = fixed
                     .iter()
                     .fold(Rect::EMPTY, |r, (b, d)| r.union(&b.inflate(d + margin)));
@@ -237,7 +297,17 @@ impl Obstacles {
                     n > POINTS_FIELD
                 });
                 if dense.is_some() {
-                    return PointsRule::Off;
+                    let counts = field.get_or_insert_with(|| PointCounts::new(self));
+                    let leaders = Rect::from_center(
+                        it.shape.reference(),
+                        it.len.leader_max + hw,
+                        it.len.leader_max + hh,
+                    );
+                    let (n, area) = counts.within(&leaders);
+                    let em = it.font.size;
+                    if f64::from(n) * em * em > POINTS_CROWD * area {
+                        return PointsRule::Off;
+                    }
                 }
                 // the item's slider positions: made only here
                 let clear = sliders(it, v).iter().any(|b| {
