@@ -59,6 +59,12 @@ prints, checks and sets it. The release procedure is in `RELEASING.md`. Security
 Imperative mood, one logical change per commit, prefixed with the area when useful
 (`core:`, `ts:`, `spec:`, `bench:`, `bindings:`, `docs:`, `ci:`).
 
+## Branches
+
+Work happens on branches merged into `main`. Every week, the workflow *Prune branches*
+(`.github/workflows/prune-branches.yml`) deletes the branches whose work is in `main` and
+whose last commit is a week old; a push to a deleted branch creates it again.
+
 ## Code of conduct
 
 See `CODE_OF_CONDUCT.md`.
