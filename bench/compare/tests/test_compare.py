@@ -29,7 +29,7 @@ def built(tmp_path_factory) -> Path:
         n = problems.build(root)
     except (FileNotFoundError, SystemExit) as e:  # the data is fetched by `python -m bench.scenarios fetch`
         pytest.skip(f"scenario data not fetched: {e}")
-    assert n == 11
+    assert n == 13
     return root
 
 
@@ -39,7 +39,7 @@ def test_problems_are_the_task_every_tool_supports(built):
     assert validate_problems.main(["--root", str(built), "--quiet"]) == 0  # valid against problem.v1
     found = run.discover(built)
     assert [p["name"] for p in found] == ["metrics-30", "metrics-100", "volcano-20", "volcano-50", "gapminder-2005",
-                                          "income-beeswarm", "life-expectancy-62",
+                                          "income-beeswarm", "life-expectancy-62", "movies-umap-20", "movies-umap-50",
                                           "airports-world-100", "airports-europe-100", "lesmis", "flare-imports"]
     for p in found:
         pr = read_json(p["problem"])
@@ -118,6 +118,21 @@ def test_covered_is_the_share_of_the_obstacle_area_under_labels():
     pr = problem([item("A", 50, 50), item("B", 60, 50)], obstacles={"vector": [points]})
     fewer = run.measures(evaluate(pr, result([placed("B", 64, 22), omitted("A")]), None, obstacle_cover=True))
     assert fewer["covered"] == pytest.approx(0.25, abs=0.01) and fewer["unlabeled"] == 0.5
+
+
+def test_umap_keeps_groups_apart_and_repeats_itself():
+    import numpy as np
+
+    from bench.common.umap import umap
+
+    rng = np.random.default_rng(3)
+    x = np.vstack([rng.normal(0.0, 1.0, (60, 5)), rng.normal(8.0, 1.0, (60, 5))])  # two groups in 5-D
+    y = umap(x, k=10, epochs=200, seed=1)
+    assert y.shape == (120, 2) and np.array_equal(y, umap(x, k=10, epochs=200, seed=1))
+    a, b = y[:60], y[60:]
+    within = np.median([np.linalg.norm(p - q) for g in (a, b) for p in g for q in g])
+    between = min(np.linalg.norm(p - q) for p in a for q in b)
+    assert between > within  # each group stays together, apart from the other
 
 
 def test_an_empty_corner_of_a_label_covers_nothing():

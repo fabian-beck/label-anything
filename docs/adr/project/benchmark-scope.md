@@ -78,7 +78,9 @@ outlier-labeling method reimplemented from its paper).
   on which another tool keeps more labels.
 
 ## Consequences
-The comparison is eleven problems instead of sixty and says nothing about the features only
+The comparison is eleven problems instead of sixty (thirteen since a map of films was added: a
+UMAP layout whose named films lie inside clusters of unlabeled ones, where no place for a
+label stands apart, as on the outliers of the other scatterplots) and says nothing about the features only
 Label Anything has; the Test suite page shows those without a comparison. Without a preset,
 wrapping or internal labels, Label Anything keeps fewer labels than it could, and on crowded scatterplots a tool that accepts longer distances or overlaps can
 keep more readable labels. The embedding scenario, the digitized figures of the

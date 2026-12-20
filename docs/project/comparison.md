@@ -174,7 +174,7 @@ measured boxes.
 * The comparison covers one problem, point labels of one size. It says nothing about the
   features only some of the tools have; a tool built for one of them may do better there
   than here.
-* Eleven problems from seven datasets are a sample. They were chosen as typical uses of
+* Thirteen problems from eight datasets are a sample. They were chosen as typical uses of
   these tools, but by the authors of one of the methods.
 * Every tool runs at its defaults, Label Anything at one setting for all problems. Tuned by
   an expert for a problem, each of them, Label Anything included, can do better than shown.

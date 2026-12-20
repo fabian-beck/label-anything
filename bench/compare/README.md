@@ -92,6 +92,7 @@ sizes and animations. The regression suite covers all of these for Label Anythin
 | charts | `gapminder-2005` | the 20 most populous countries | the other 42 bubbles | vega-datasets |
 | charts | `income-beeswarm` | the 40 most populous countries | the other 147 countries | vega-datasets |
 | charts | `life-expectancy-62` | 62 countries at the ends of their lines | the 62 lines | vega-datasets |
+| charts | `movies-umap-20`, `movies-umap-50` | the best-known film of each of 20, 50 neighbourhoods, inside the crowd | the other films of 2,129 in a UMAP layout by ratings, year, budget, votes and genre | vega-datasets |
 | maps | `airports-world-100` | the 100 busiest airports, IATA codes | all other airports | OpenFlights, Natural Earth |
 | maps | `airports-europe-100` | Europe's 100 busiest, city names | all other airports | OpenFlights, Natural Earth |
 | graphs | `lesmis` | 77 characters | 254 edges | vega-datasets |

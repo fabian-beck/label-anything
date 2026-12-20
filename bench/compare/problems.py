@@ -170,6 +170,61 @@ def gapminder(wr: Writer) -> None:
                           f"the {GAPMINDER_N} most populous countries are named, beside their bubbles.")
 
 
+MOVIES_N = (20, 50)
+
+
+def movies(wr: Writer) -> None:
+    """A map of films (vega-datasets ``movies.json``): the UMAP layout (``common.umap``) of every film by its two
+    ratings, its year, its budget and its IMDB votes (standardized) and its genre (one column per genre, 0 or 1):
+    clusters by genre with narrow gaps between them, and no wide empty space where labels could go. The best-known
+    film of each neighbourhood is named: in the order of their votes, a film is named unless one already named lies
+    within ``0.5·sqrt(plot area / n)``. Unlike the outliers of the other scatterplots, most named films lie inside a
+    crowd, where every place for a label covers unlabeled points."""
+    import numpy as np
+
+    from ..common.umap import umap
+
+    tgz = fetch.ensure("vega-datasets-3.2.1", verbose=False)
+    rows = [q for q in json.loads(fetch.read_tar_member(tgz, "package/data/movies.json"))
+            if q.get("Title") is not None and q.get("IMDB Rating") is not None
+            and q.get("Rotten Tomatoes Rating") is not None and q.get("Production Budget") and q.get("IMDB Votes")
+            and q.get("Major Genre")]
+    rows.sort(key=lambda q: (-q["IMDB Votes"], str(q["Title"])))
+    x = np.array([[q["IMDB Rating"], q["Rotten Tomatoes Rating"], int(q["Release Date"][-4:]),
+                   math.log(q["Production Budget"]), math.log(q["IMDB Votes"])] for q in rows])
+    genres = sorted({q["Major Genre"] for q in rows})
+    onehot = np.array([[float(q["Major Genre"] == g) for g in genres] for q in rows])
+    y = umap(np.hstack([(x - x.mean(axis=0)) / x.std(axis=0), onehot]), k=20, min_dist=0.5, seed=1)
+    W, H = 760.0, 760.0
+    plot = (24.0, 24.0, W - 24.0, H - 24.0)
+    lo, hi = y.min(axis=0), y.max(axis=0)
+    pos = [(plot[0] + 6 + (u - lo[0]) / (hi[0] - lo[0]) * (plot[2] - plot[0] - 12),
+            plot[1] + 6 + (v - lo[1]) / (hi[1] - lo[1]) * (plot[3] - plot[1] - 12)) for u, v in y]
+    for n in MOVIES_N:
+        reach = 0.5 * math.sqrt((plot[2] - plot[0]) * (plot[3] - plot[1]) / n)
+        named: list[int] = []
+        for k in range(len(rows)):
+            if all(math.dist(pos[k], pos[j]) >= reach for j in named):
+                named.append(k)
+                if len(named) == n:
+                    break
+        items, seen = [], {}
+        for k in named:
+            title = str(rows[k]["Title"])
+            seen[title] = seen.get(title, 0) + 1
+            iid = title if seen[title] == 1 else f"{title}#{seen[title]}"
+            items.append(point_item(iid, *pos[k], 3.0, title, math.log10(rows[k]["IMDB Votes"])))
+        rest = [pos[k] for k in range(len(rows)) if k not in set(named)]
+        sc = Scene(W, H, background="#ffffff")
+        sc.polyline([(plot[0], plot[1]), (plot[2], plot[1]), (plot[2], plot[3]), (plot[0], plot[3]),
+                     (plot[0], plot[1])], "frame", "axes", stroke="#c8c8c8", width=1.0)
+        wr.config(f"movies-umap-{n}", problem(W, H, 10.0, items, [points_layer(rest, 2.5)], plot),
+                  **backdrop(sc, rest, 2.5), kind="embedding", title=f"A map of films: {n} named",
+                  description=f"The UMAP layout of {len(rows):,} films by their ratings, year, budget, votes and "
+                              f"genre; the best-known film of each of {n} neighbourhoods is named, inside the crowd of "
+                              "the others.")
+
+
 REGION_CLUSTER = {"south_asia": 0, "europe_central_asia": 1, "sub_saharan_africa": 2, "america": 3,
                   "east_asia_pacific": 4, "middle_east_north_africa": 5}
 """The regions of ``gapminder-health-income.csv`` as the clusters of scenario 03, whose names and colors they take."""
@@ -360,7 +415,7 @@ def flare(wr: Writer) -> None:
 
 
 GROUPS = (
-    ("charts", "Charts", (metrics, volcano, gapminder, beeswarm, life_lines),
+    ("charts", "Charts", (metrics, volcano, gapminder, beeswarm, life_lines, movies),
      ["react-native-0.63.5", "galaxy-volcano-input", "vega-datasets-3.2.1"]),
     ("maps", "Maps", (airports,),
      ["openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed"]),
