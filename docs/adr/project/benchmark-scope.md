@@ -48,8 +48,8 @@ outlier-labeling method reimplemented from its paper).
 - **Defaults for everyone.** The tools' defaults for the tools. Label Anything runs at
   `placement.aggressiveness: high`, its setting for placing as many labels as it can, which
   is what the tools set out to do; one setting for every problem, no preset, no
-  per-problem setting. Its smaller type (`shrink`) is the one change of a label box in the
-  comparison, and the page counts the labels it sets smaller. A tool is told what the problem states (boxes, marks,
+  per-problem setting. Like the tools, it keeps every label at its size (no level shrinks
+  type; ADR placement/aggressiveness). A tool is told what the problem states (boxes, marks,
   distances, priority order) and gets the switches for rules of the problem that are off by
   default (omit rather than overlap). Every tool reserves exactly the label box at the
   problem's distance from its mark: a tool's own space around labels, which would also keep

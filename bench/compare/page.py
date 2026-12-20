@@ -44,11 +44,11 @@ ABOUT = {  # method: (where to find it, what it is, how it was configured)
              "places labels in priority order and improves the result by local search; a label without a "
              "conflict-free position is omitted.",
              "<code>placement.aggressiveness: high</code>, its setting for placing as many labels as it can: "
-             "leaders to more distant places where a label has no room beside its point, and smaller type where it "
-             "has none at its size (in steps of 85%, down to 70% of the size), the one change of the label box a "
-             "method of this comparison makes. Otherwise its defaults, no preset. The problems only fix the text: no wrapping, no "
-             "label inside its mark (its ladder without these steps: <code>distant</code>, <code>distant:2</code>, "
-             "<code>evict_lower</code>, <code>shrink:0.85</code>, <code>omit</code>)."),
+             "leaders to more distant places where a label has no room beside its point, a finer search for their "
+             "directions, and less room around every label (0.2 em between labels, 0.1 em from other marks). Every "
+             "label keeps its size. Otherwise its defaults, no preset. The problems only fix the text: no "
+             "wrapping, no label inside its mark (its ladder without these steps: <code>distant</code>, "
+             "<code>distant:2</code>, <code>evict_lower</code>, <code>omit</code>)."),
     "ts": (None,
            "The same engine as its TypeScript implementation, run on Node.js.",
            "As the Rust engine."),
@@ -390,14 +390,6 @@ def findings(run: Run) -> list[str]:
     times = ", ".join(f"{millis(agg[m]['time_ms'])} ({PLATFORM[m]})" for m in run.engines if m in PLATFORM)
     out.append(f"<b>Time.</b> Label Anything took {times} per problem on average. The other tools take "
                f"{_range([agg[m]['time_ms'] for m in run.others], 'time_ms')} (fastest: {esc(name(who))}).")
-    shrunk = [r.get("shrunk") for r in (run.by.get((engine, p)) for p in run.common) if r]
-    if shrunk and all(isinstance(k, int) for k in shrunk):
-        placed = sum(run.by[(engine, p)]["measures"]["placed"] for p in run.common)
-        out.append(f"<b>Smaller type.</b> Label Anything runs at <code>placement.aggressiveness: high</code>: a "
-                   f"label without room at its size may be set smaller (in steps of 85%, down to 70%), which no other "
-                   f"method here does. "
-                   f"{count(sum(shrunk), 'label')} of the {placed:,} it draws "
-                   f"{'is' if sum(shrunk) == 1 else 'are'} smaller.")
     return out
 
 

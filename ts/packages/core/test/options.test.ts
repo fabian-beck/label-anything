@@ -24,11 +24,17 @@ describe("options", () => {
   it("aggressiveness_sets_defaults_under_preset_and_problem", () => {
     const ladder = (p: unknown) => new Opts(p).strings("degrade");
     expect(ladder({})).toEqual(["alternatives", "wrap", "distant", "distant:2", "evict_lower", "omit"]);
+    // high keeps the type size: the ladder of medium, less room, a finer leader search
     const high = { placement: { aggressiveness: "high" } };
-    expect(ladder(high)).toEqual(["alternatives", "wrap", "distant", "distant:2", "evict_lower", "shrink:0.85", "omit"]);
+    expect(ladder(high)).toEqual(ladder({}));
     const o = new Opts(high);
     expect(o.get("placement.max_distance")).toBe("4em");
-    expect(o.get("defaults.margin")).toBe("0.2em");
+    expect(o.get("defaults.margin")).toBe("0.1em");
+    expect(o.get("placement.distant_refine")).toBe(1);
+    expect(new Opts({}).get("placement.distant_refine")).toBe(0);
+    for (const level of ["low", "medium", "high"]) {
+      expect(ladder({ placement: { aggressiveness: level } }).some((s) => s.startsWith("shrink"))).toBe(false);
+    }
     expect(new Opts({ placement: { aggressiveness: "low" } }).get("placement.max_distance")).toBe("2.5em");
     const low = new Opts({ placement: { aggressiveness: "low", max_distance: "6em" } });
     expect(low.string("placement.fan")).toBe("off");

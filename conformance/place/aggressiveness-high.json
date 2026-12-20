@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "aggressiveness high: smaller type where nothing else fits",
-  "$comment": "a's pocket opens upwards, where a distant label fits; b's is closed, and only b's label shrunk to 0.85 fits, right of b. c's and d's labels, right of points 18 px apart, are 5.712 px apart: more than the label spacing of medium (0.4 em = 4.8 px), less than that of low (0.6 em = 7.2 px). High: the ladder shrinks b's label to fit beside it.",
+  "name": "aggressiveness high: less room around labels, never smaller type",
+  "$comment": "a's pocket opens upwards, where a distant label fits; b's is closed, and b's label fits there only in smaller type, which no level uses. c's and d's labels, right of points 18 px apart, are 5.712 px apart: more than the label spacing of medium (0.4 em = 4.8 px), less than that of low (0.6 em = 7.2 px). e's and f's, right of points 16 px apart, are 3.712 px apart: more than the spacing of high (0.2 em = 2.4 px). High: labels keep 0.2 em from each other, so f's label stands beside its point; b keeps no label, as no level shrinks type.",
   "problem": {
     "canvas": {
       "width": 400,
@@ -145,6 +145,42 @@
             "right"
           ]
         }
+      },
+      {
+        "id": "e",
+        "anchor": {
+          "type": "point",
+          "x": 330,
+          "y": 120
+        },
+        "label": {
+          "type": "text",
+          "text": "Ham"
+        },
+        "priority": 2,
+        "placement": {
+          "position_order": [
+            "right"
+          ]
+        }
+      },
+      {
+        "id": "f",
+        "anchor": {
+          "type": "point",
+          "x": 330,
+          "y": 136
+        },
+        "label": {
+          "type": "text",
+          "text": "Ham"
+        },
+        "priority": 1,
+        "placement": {
+          "position_order": [
+            "right"
+          ]
+        }
       }
     ]
   },
@@ -153,26 +189,33 @@
     "leader_crossings": 0,
     "priority_inversions": 0,
     "deterministic": true,
-    "placed": 4,
+    "placed_ids": [
+      "a",
+      "c",
+      "d",
+      "e",
+      "f"
+    ],
+    "unplaced_ids": [
+      "b"
+    ],
+    "reasons": {
+      "b": "no_feasible_candidate"
+    },
     "model": {
       "a": "distant",
-      "b": "adjacent"
+      "e": "adjacent",
+      "f": "adjacent"
     },
     "anchor_side": {
-      "b": "right"
+      "f": "right"
     },
     "font": {
-      "b": {
-        "size": 10.2
-      }
-    },
-    "box": {
-      "b": {
-        "x": 263,
-        "y": 93.37,
-        "w": 30.508,
-        "h": 13.26,
-        "tol": 0.01
+      "e": {
+        "size": 12
+      },
+      "f": {
+        "size": 12
       }
     }
   }

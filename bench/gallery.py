@@ -590,17 +590,6 @@ def notes(figs: dict[str, dict]) -> list[dict]:
                     f"(emergency break, spec §5.3): <a href=\"#{k.replace('/', '--')}\">“{E(ex[0])}”</a>"
                     + (f" and {len(ex) - 1} more" if len(ex) > 1 else "") + ". A larger "
                     "<code>wrap.max_width</code> or a shorter text avoids this."))
-    shrunk = [(k, t) for k, t in (("02-volcano/top50-svg", "volcano"), ("09-line-end-labels/life-62-boundary",
-                                                                         "life expectancy"),
-                                  ("07-node-link/flare-imports", "Flare")) if n(k)]
-    if shrunk:
-        out.append(("Reduced labels appear less important",
-                    "Before a label is omitted, the degradation ladder reduces its size by one step "
-                    "(<code>shrink:0.85</code>) or more, down to 70 % ("
-                    + ", ".join(f'<a href="#{k.replace("/", "--")}">{E(t)}</a>' for k, t in shrunk)
-                    + "). Where type size also encodes importance (<code>priority.font_classes</code>), a reduced "
-                    "label appears less important. Removing <code>shrink</code> from <code>degrade</code> preserves "
-                    "sizes at the cost of more omitted labels."))
     return [{"title": t, "html": h} for t, h in out]
 
 

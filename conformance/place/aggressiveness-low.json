@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "aggressiveness low: no distant labels from the ladder, no smaller type, more room",
-  "$comment": "a's pocket opens upwards, where a distant label fits; b's is closed, and only b's label shrunk to 0.85 fits, right of b. c's and d's labels, right of points 18 px apart, are 5.712 px apart: more than the label spacing of medium (0.4 em = 4.8 px), less than that of low (0.6 em = 7.2 px). Low: the ladder has no distant step and keeps the type size, and labels keep 0.6 em from each other (spec §2.4): only c is labeled.",
+  "name": "aggressiveness low: no distant labels from the ladder, more room",
+  "$comment": "a's pocket opens upwards, where a distant label fits; b's is closed, and b's label fits there only in smaller type, which no level uses. c's and d's labels, right of points 18 px apart, are 5.712 px apart: more than the label spacing of medium (0.4 em = 4.8 px), less than that of low (0.6 em = 7.2 px). e's and f's, right of points 16 px apart, are 3.712 px apart: more than the spacing of high (0.2 em = 2.4 px). Low: the ladder has no distant step, and labels keep 0.6 em from each other (spec §2.4): only c and e are labeled.",
   "problem": {
     "canvas": {
       "width": 400,
@@ -145,6 +145,42 @@
             "right"
           ]
         }
+      },
+      {
+        "id": "e",
+        "anchor": {
+          "type": "point",
+          "x": 330,
+          "y": 120
+        },
+        "label": {
+          "type": "text",
+          "text": "Ham"
+        },
+        "priority": 2,
+        "placement": {
+          "position_order": [
+            "right"
+          ]
+        }
+      },
+      {
+        "id": "f",
+        "anchor": {
+          "type": "point",
+          "x": 330,
+          "y": 136
+        },
+        "label": {
+          "type": "text",
+          "text": "Ham"
+        },
+        "priority": 1,
+        "placement": {
+          "position_order": [
+            "right"
+          ]
+        }
       }
     ]
   },
@@ -154,17 +190,20 @@
     "priority_inversions": 0,
     "deterministic": true,
     "placed_ids": [
-      "c"
+      "c",
+      "e"
     ],
     "unplaced_ids": [
       "a",
       "b",
-      "d"
+      "d",
+      "f"
     ],
     "reasons": {
       "a": "no_feasible_candidate",
       "b": "no_feasible_candidate",
-      "d": "omitted_by_priority"
+      "d": "omitted_by_priority",
+      "f": "omitted_by_priority"
     }
   }
 }

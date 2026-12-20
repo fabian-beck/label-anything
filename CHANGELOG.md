@@ -66,8 +66,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - A degradation ladder for labels that do not fit: alternative texts, wrapping, distant
   placement, eviction of lower priorities, shrinking, omission.
 - How hard the engine tries to place every label is one option, `placement.aggressiveness`:
-  `medium` (the default) keeps type at its size, `high` also shrinks type, `low` keeps
-  labels next to their marks with more room around them.
+  `medium` (the default) uses leaders and fan columns, `high` also packs labels closer
+  (a margin of 0.1 em) and searches finer directions for leaders, `low` keeps labels next
+  to their marks with more room around them. No level changes the type size.
 - Leaders search farther only where they must: a label that finds no free place on a
   leader within `placement.max_distance` (4 em) tries two rings beyond it, up to twice as
   far, with the ladder's `distant:2` step (in the default ladders of `medium` and `high`;

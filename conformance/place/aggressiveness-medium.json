@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "aggressiveness medium (the default): distant labels from the ladder, no smaller type",
-  "$comment": "a's pocket opens upwards, where a distant label fits; b's is closed, and only b's label shrunk to 0.85 fits, right of b. c's and d's labels, right of points 18 px apart, are 5.712 px apart: more than the label spacing of medium (0.4 em = 4.8 px), less than that of low (0.6 em = 7.2 px). Medium: the ladder's distant step gives a a leader; b keeps no label.",
+  "name": "aggressiveness medium (the default): distant labels from the ladder",
+  "$comment": "a's pocket opens upwards, where a distant label fits; b's is closed, and b's label fits there only in smaller type, which no level uses. c's and d's labels, right of points 18 px apart, are 5.712 px apart: more than the label spacing of medium (0.4 em = 4.8 px), less than that of low (0.6 em = 7.2 px). e's and f's, right of points 16 px apart, are 3.712 px apart: more than the spacing of high (0.2 em = 2.4 px). Medium: the ladder's distant step gives a a leader, and f, too near e for 0.4 em, one as well; b keeps no label.",
   "problem": {
     "canvas": {
       "width": 400,
@@ -144,6 +144,42 @@
             "right"
           ]
         }
+      },
+      {
+        "id": "e",
+        "anchor": {
+          "type": "point",
+          "x": 330,
+          "y": 120
+        },
+        "label": {
+          "type": "text",
+          "text": "Ham"
+        },
+        "priority": 2,
+        "placement": {
+          "position_order": [
+            "right"
+          ]
+        }
+      },
+      {
+        "id": "f",
+        "anchor": {
+          "type": "point",
+          "x": 330,
+          "y": 136
+        },
+        "label": {
+          "type": "text",
+          "text": "Ham"
+        },
+        "priority": 1,
+        "placement": {
+          "position_order": [
+            "right"
+          ]
+        }
       }
     ]
   },
@@ -155,7 +191,9 @@
     "placed_ids": [
       "a",
       "c",
-      "d"
+      "d",
+      "e",
+      "f"
     ],
     "unplaced_ids": [
       "b"
@@ -166,10 +204,13 @@
     "model": {
       "a": "distant",
       "c": "adjacent",
-      "d": "adjacent"
+      "d": "adjacent",
+      "e": "adjacent",
+      "f": "distant"
     },
     "has_leader": {
-      "a": true
+      "a": true,
+      "f": true
     },
     "font": {
       "c": {

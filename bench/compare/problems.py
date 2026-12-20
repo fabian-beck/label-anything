@@ -10,10 +10,9 @@ point, labels that keep off each other and off the marks**. A problem holds noth
 * the unlabeled data points (class ``points``) and the edges of the graphs and the lines of the line chart (class
   ``lines``): what labels should rather not cover,
 * the settings of Label Anything (``FIXED``): ``placement.internal: "never"`` (no label inside its own mark),
-  that keeps the task the same for every tool, and ``placement.aggressiveness: "high"`` (``LEVEL``: every means
-  that keeps a label clear) with that level's ladder without ``alternatives`` and ``wrap``, which would change the
-  text. The ladder keeps ``shrink``: a label without room at its size may be set smaller, the one change of the
-  label box a method of the comparison makes.
+  that keeps the task the same for every tool, and ``placement.aggressiveness: "high"`` (``LEVEL``: its setting
+  for placing as many labels as it can, which keeps every label at its size) with that level's ladder without
+  ``alternatives`` and ``wrap``, which would change the text.
 
 No preset, no type sizes by importance, no tiers, no per-problem tuning: Label Anything runs these problems at
 the one level, as the other tools run them at their defaults. Axes, grid lines, thresholds and country outlines
@@ -46,7 +45,7 @@ LEVEL = "high"
 
 def ladder(level: str = LEVEL) -> list[str]:
     """The ladder of an aggressiveness level (``spec/defaults.md``) without the steps that change the text: the
-    distant searches, ``evict_lower``, ``omit`` and, at ``high``, smaller type (``shrink``)."""
+    distant searches, ``evict_lower`` and ``omit``."""
     from ..common.spec import aggressiveness_table
 
     return [s for s in aggressiveness_table()[level]["degrade"] if s.split(":")[0] not in TEXT_STEPS]

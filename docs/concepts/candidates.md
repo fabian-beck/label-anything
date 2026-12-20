@@ -119,44 +119,47 @@ If you make `labels` or `leaders` soft, their overlaps are costed the same way. 
 | `omit` | give up: the label is reported with its reason |
 
 The default ladder is `["alternatives", "wrap", "distant", "distant:2", "evict_lower",
-"omit"]`; the [aggressiveness](#aggressiveness) `high` adds `shrink:0.85` before `omit`,
-`low` drops `distant` and `distant:2`. Each step adds to the label's shape cost, so a degraded label wins only when
+"omit"]`; the [aggressiveness](#aggressiveness) `low` drops `distant` and `distant:2`. No
+level adds `shrink`: smaller type is yours to ask for. Each step adds to the label's shape cost, so a degraded label wins only when
 nothing better is free. The result lists the steps tried per label
 (`degrade_steps`) and counts degraded labels per kind (`stats.degraded`).
 
 `boundary` is not in the default ladder: a label that fits nowhere near its point would get
 a leader across half the picture. Add it where margin labels are intended, or use the
 `boundary` model, as the `illustration` preset does. Shorten the ladder to forbid what your
-output cannot show: without `shrink`, all labels keep their size; with `["omit"]` alone,
+output cannot show: without `shrink` (as in every default ladder), all labels keep their size; with `["omit"]` alone,
 each label is placed as specified or omitted.
 
 ## Aggressiveness
 
 `placement.aggressiveness` sets how hard the engine tries to place every label, in three
-levels. Each level is a set of defaults for four options; a preset or the problem that sets
-one of them overrides it ([defaults](../reference/defaults.md#aggressiveness)):
+levels. Each level is a set of defaults for five options; a preset or the problem that sets
+one of them overrides it ([defaults](../reference/defaults.md#aggressiveness)). No level
+changes the type size:
 
 | | `low` | `medium` (default) | `high` |
 |---|---|---|---|
-| ladder (`degrade`) | alternatives, wrap, evict_lower, omit | alternatives, wrap, distant, distant:2, evict_lower, omit | alternatives, wrap, distant, distant:2, evict_lower, shrink:0.85, omit |
+| ladder (`degrade`) | alternatives, wrap, evict_lower, omit | alternatives, wrap, distant, distant:2, evict_lower, omit | as `medium` |
 | distant labels within (`placement.max_distance`) | 2.5 em | 4 em (8 em by the ladder) | 4 em (8 em by the ladder) |
 | fan labels (`placement.fan`) | off | auto | auto |
-| label margin (`defaults.margin`) | 0.3 em (0.6 em between labels) | 0.2 em (0.4 em) | 0.2 em (0.4 em) |
+| finer leader directions (`placement.distant_refine`) | 0 | 0 | 1 pass |
+| label margin (`defaults.margin`) | 0.3 em (0.6 em between labels) | 0.2 em (0.4 em) | 0.1 em (0.2 em) |
 
-`high` uses every means that keeps a label clear of what it may not cover and nearer to its
-own mark than to any other: leaders from the ladder, up to 8 em long where no place within
-4 em is free, fan columns and smaller type. It places the most labels, and the busiest
-pictures. `medium` keeps every label at its size. `low` places a
+`medium` uses every means that keeps a label clear of what it may not cover and nearer to
+its own mark than to any other at its size: leaders from the ladder, up to 8 em long where
+no place within 4 em is free, and fan columns. `high` packs the labels closer and searches
+finer directions for leaders: it places the most labels, and the busiest pictures. `low` places a
 label next to its mark, or on a short leader where the models ask for distant labels, with
 more room around it; the `illustration` preset's margin columns keep their leaders at every
 level.
 
-On 55 static problems of the [test suite](../project/test-suite.md) (up to 3,221 items),
-`medium` places 5.8 % fewer labels than `high` with 7.1 % less clutter (the outline length
-of the labels and leaders per canvas pixel) and 11 % fewer leaders; `low` places 24 %
-fewer labels with 24 % less clutter and 89 % fewer leaders. The labels left out are those
-that needed smaller type, a leader from the ladder or a gap of less than 0.6 em
-([ADR placement/aggressiveness](../adr/placement/aggressiveness.md)).
+On 49 static problems of the [test suite](../project/test-suite.md) (those that finish
+within the time guard), `high` places 7.5 % more readable labels than `medium` with 10 %
+more clutter (the outline length of the labels and leaders per canvas pixel); on 55
+problems `low` places 24 % fewer labels than `medium` with 24 % less clutter and 89 % fewer
+leaders. The labels `medium` leaves out need a gap of less than 0.4 em or a leader in a
+direction between the ones it tries; those `low` leaves out a leader from the ladder or a
+gap of less than 0.6 em ([ADR placement/aggressiveness](../adr/placement/aggressiveness.md)).
 
 ## Fan labels
 
