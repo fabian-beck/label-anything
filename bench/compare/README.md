@@ -74,9 +74,9 @@ Every problem is the one task all compared tools support
   line chart (class `lines`) are what labels should rather not cover.
 
 A problem carries two settings that keep the task the same for everyone:
-`placement.internal: "never"` (no label inside its own mark) and a degradation ladder
-without `alternatives` and `wrap` (the label box is fixed). There is no preset, no type
-size by importance, no tier and no tuning per problem.
+`placement.internal: "never"` (no label inside its own mark) and the default degradation
+ladder without `alternatives` and `wrap` (the label box is fixed; `problems.ladder`). There
+is no preset, no type size by importance, no tier and no tuning per problem.
 
 Left out because only some tools support them: labels for lines and areas, labels inside
 marks, wrapped or shortened text, raster and SVG backgrounds as obstacles, margin labels,
@@ -100,9 +100,14 @@ The sources and licenses are those of the regression suite
 
 ## The methods and their settings
 
-`rust` and `ts` (Label Anything in native Rust and TypeScript on Node.js), `ggrepel`,
-`adjusttext`, `textalloc`, `vega-label`, `echarts`, `d3fc`, `qgis` and `maplibre`. Each runs at
-its defaults.
+`rust` and `ts` (Label Anything in native Rust and TypeScript on Node.js), `rust-low` and
+`rust-high` (the Rust engine at the other aggressiveness levels), `ggrepel`, `adjusttext`,
+`textalloc`, `vega-label`, `echarts`, `d3fc`, `qgis` and `maplibre`. Each runs at its
+defaults; `rust-low` and `rust-high` set `placement.aggressiveness` and that level's ladder
+without the steps that change the text (`--aggressiveness low --degrade evict_lower,omit`;
+at `high` with `shrink:0.85`: smaller type, the one change of the label box a method of the
+comparison makes). The page's findings are those of the defaults (`rust`) and name the levels
+in a sentence of their own.
 The exceptions hold for every problem:
 
 * what a tool needs to solve the problem at all: the measured boxes, the marks and points
@@ -145,7 +150,7 @@ the tools that avoid obstacles can only forbid it. Each such tool therefore solv
 problem twice, with these obstacles (`hard`) and without them (`ignore`), and the result
 with more readable labels counts (on a tie, the one with the obstacles). The page marks a
 result without them with ≈. This is the only choice made per problem, and only for the other
-tools, in their favour: Label Anything solves every problem once, at its defaults.
+tools, in their favour: Label Anything solves every problem once per level.
 
 ## The measures
 

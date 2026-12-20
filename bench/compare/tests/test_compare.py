@@ -254,6 +254,30 @@ def test_both_engines_on_same_problem(tmp_path):
     assert rows[0]["measures"]["counts"] == rows[1]["measures"]["counts"]
 
 
+def test_aggressiveness_levels(tmp_path):
+    # the Rust engine also runs at low and high, with each level's ladder without the steps that change the text
+    assert problems.ladder() == problems.FIXED["degrade"]
+    assert problems.ladder("low") == ["evict_lower", "omit"]
+    assert problems.ladder("high") == ["distant", "distant:2", "evict_lower", "shrink:0.85", "omit"]
+    engine = tmp_path / "label-anything"
+    engine.write_text("")
+    solvers, missing = run.build_solvers(str(engine), ["rust", "rust-low", "rust-high"], True)
+    assert not missing and [s.name for s in solvers] == ["rust", "rust-low", "rust-high"]
+    assert "--aggressiveness" not in solvers[0].cmd and "--degrade" not in solvers[0].cmd
+    assert solvers[1].cmd.endswith("--warmup 1 --aggressiveness low --degrade evict_lower,omit")
+    assert solvers[2].cmd.endswith("--aggressiveness high --degrade distant,distant:2,evict_lower,shrink:0.85,omit")
+    # the page names every step the level runs, and tells the levels apart from the tools
+    for m, lv in page.LEVELS.items():
+        assert run.LEVELS[m] == lv and all(f"<code>{st}</code>" in page.ABOUT[m][2] for st in problems.ladder(lv))
+    r = page.Run(_report({"rust-high": {"a": 0.95}, "ggrepel": {"a": 0.8}, "rust": {"a": 0.9}, "rust-low": {"a": 0.7}}))
+    assert r.methods == ["rust", "rust-low", "rust-high", "ggrepel"] and r.others == ["ggrepel"]
+    fd = page.findings(r)
+    assert "(best: ggrepel" in fd[0] and "Aggressiveness" in fd[-1]
+    assert "At <code>low</code>, " in fd[-1] and "has 70% of the labels readable" in fd[-1]
+    assert "at <code>high</code>, " in fd[-1] and "95% readable" in fd[-1]
+    assert "(Rust)" in fd[-2] and "low" not in fd[-2]
+
+
 def test_typescript_comparison(monkeypatch):
     monkeypatch.setattr(run.shutil, "which", lambda _: None)
     with pytest.raises(SystemExit, match="Node.js"):

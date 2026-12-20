@@ -81,6 +81,13 @@ for zoom, cx, cy in camera:
     cold.append((pos, label(pos, zoom, cx, cy)))
 warm_move, cold_move = movement(frames), movement(cold)
 print(f"mean label movement per frame: {warm_move:.1f} px warm-started, {cold_move:.1f} px without")
+# a label on a leader may come back to its point when a zoom makes room; of the labels
+# beside their points, few move
+beside = 0
+for (pa, ra), (pb, rb) in zip(frames, frames[1:]):
+    oa, ob = offsets(pa, ra), offsets(pb, rb)
+    beside += sum(p.leader is None and p.id in ob and math.dist(oa[p.id], ob[p.id]) > 1e-6 for p in ra.placed)
+print(f"of the labels beside their points, {beside} moved")
 
 
 # --8<-- [start:border]
@@ -133,7 +140,7 @@ assert nested >= len(frames) - 3, nested
 # every frame but the first is pinned; after a pan no label moved, after a zoom few
 assert [r.stats.get("pinned") is not None for _, r in frames] == [False, True, True, True, True, True]
 assert all(r.stats["flicker"]["moved"] == 0 for _, r in (frames[1], frames[4]))
-assert sum(r.stats["flicker"]["moved"] for _, r in frames[1:]) <= 3
+assert beside <= 2, beside
 # while the view only pans, no label moves and none goes; kept inside the view, some do
 assert pinned[:2] == (0, 0) and pinned[2] > 50, pinned
 assert sum(inside[:2]) > sum(window[:2]) >= 0, (window, inside)

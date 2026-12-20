@@ -16,7 +16,8 @@ engines of the desktop GIS [QGIS](https://qgis.org/) and the web map library
 [MapLibre GL JS](https://maplibre.org/maplibre-gl-js/docs/). All of them
 solve the same problem: a set of points, each with a mark and one line of text, and labels
 that must not overlap each other or the marks. The problems are charts, maps and networks
-built from open data. Every tool gets the same input and runs at its defaults
+built from open data. Every tool gets the same input and runs at its defaults, Label
+Anything also at its other two aggressiveness levels
 ([what each tool is and how it was configured](#the-tools)); one evaluator scores every
 result with exact geometry, and one renderer draws it. The code is in
 [`bench/compare`](gh:bench/compare/README.md).
@@ -68,7 +69,11 @@ alone.
 ### Settings
 
 Every method runs at its defaults, Label Anything included: no preset, no tuning per
-problem. The exceptions apply to every problem alike:
+problem. Label Anything also runs at the other two values of its one setting for how hard
+to try, [`placement.aggressiveness`](../reference/defaults.md#aggressiveness): `low` (no
+long leaders, more room around each label) and `high` (also smaller type, down to 85%,
+where a label has no room at its size: the one method here that changes a label box); the
+findings are those of the default, `medium`. The exceptions apply to every problem alike:
 
 * **What a tool must be told to solve the problem at all**: the label boxes, the marks and
   points to avoid, the distance between a mark and its label, the order of priority, and
@@ -107,7 +112,7 @@ but is allowed. The tools that avoid obstacles know only forbidden areas, so eac
 solves every problem twice, with these obstacles and without them, and the result with
 more readable labels counts ([`bench/baselines/README.md`](gh:bench/baselines/README.md)
 describes each adapter). This is the only choice made per problem, and it is made only for
-the other tools, in their favour: Label Anything solves every problem once, at its defaults.
+the other tools, in their favour: Label Anything solves every problem once per level.
 
 ### The measures
 

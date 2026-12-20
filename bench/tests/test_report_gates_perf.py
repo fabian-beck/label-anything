@@ -457,6 +457,8 @@ def test_levels_judge_each_run_against_the_problem_it_solved():
     solvers, _ = run.build_solvers(a, log=lambda *_: None)
     assert [s.name for s in solvers] == ["rust", "rust-low", "rust-high"]
     assert solvers[2].cmd.endswith("--warmup 3 --aggressiveness high")
+    # the performance targets are those of the defaults
+    assert [n for n, _c in run.perf_solvers(solvers)] == ["rust"]
     p = problem([item("A", 50, 50)], placement={"offset": 2})
     assert solvers[0].as_solved(p) is p
     low = solvers[1].as_solved(p)
