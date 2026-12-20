@@ -309,10 +309,10 @@ class Run:
                        if all("measures" in self.by.get((m, p["name"]), {}) for m in self.methods)]
         self.engines = [m for m in self.methods if m in ENGINES]
         self.others = [m for m in self.methods if m not in ENGINES]
-        # the order of every table and grid of the page: the most readable labels over the common problems first,
-        # as in the summary (ties in the order above)
+        # the order of every table and grid of the page: Label Anything first, then the other tools, each by the
+        # share of readable labels over the common problems, the most first (ties in the order above)
         readable = {m: self.aggregate(m).get("readable_rate") or 0.0 for m in self.methods} if self.common else {}
-        self.ranked = sorted(self.methods, key=lambda m: -readable.get(m, 0.0))
+        self.ranked = sorted(self.methods, key=lambda m: (m not in ENGINES, -readable.get(m, 0.0)))
 
     def values(self, method: str, key: str) -> list:
         return [v for v in (value(self.by.get((method, p)), key) for p in self.common) if v is not None]
@@ -443,7 +443,9 @@ def summary_html(run: Run) -> str:
             + f"<p class='cap'>Every method {over}: mean shares and the arithmetic mean of per-problem median times. <b>Readable</b> is "
               "the share of the labels to be placed that a reader can read and assign to its point; the three columns after "
               "the bar say why the rest is not readable, and the four add up to 100% (but for rounding). "
-              "<b>Obstacles covered</b> and <b>Time</b> are measured beside that. Hover over a heading for its definition.</p>"
+              "<b>Obstacles covered</b> and <b>Time</b> are measured beside that. Label Anything comes first, then the other "
+              "tools, each by the share of readable labels; every table and grid of the page keeps this order. Hover over "
+              "a heading for its definition.</p>"
             + measures_table(rows, summary=True) + outcome_key()
             + scale_key("each column"))
 

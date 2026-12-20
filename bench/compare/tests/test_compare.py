@@ -343,8 +343,9 @@ def test_aggressiveness_levels(tmp_path):
                    for lv in ("low", "medium", "high") for st in problems.ladder(lv))
     r = page.Run(_report({"rust-high": {"a": 0.95}, "ggrepel": {"a": 0.8}, "rust": {"a": 0.9}, "rust-low": {"a": 0.7}}))
     assert r.methods == ["rust", "rust-low", "rust-high", "ggrepel"] and r.others == ["ggrepel"]
-    # every table and grid lists the methods as the summary ranks them: the most readable labels first
-    assert r.ranked == ["rust-high", "rust", "ggrepel", "rust-low"]
+    # every table and grid lists the methods in one order: Label Anything first, then the other tools, each by the
+    # share of readable labels, the most first
+    assert r.ranked == ["rust-high", "rust", "rust-low", "ggrepel"]
     p = r.problems[0]
     for html in (page.summary_html(r), page.problem_table(r, p), page.methods_html(r), page.measures_html(r)):
         at = [html.find(f">{page.name(m)}<") for m in r.ranked]
@@ -374,7 +375,9 @@ def test_summary_says_where_another_tool_is_ahead():
     r = page.Run(_report({"rust": {"a": 0.9, "b": 0.7}, "ggrepel": {"a": 0.8, "b": 0.8},
                           "d3fc": {"a": 0.5, "b": 0.5}}))
     assert r.common == ["a", "b"] and r.others == ["ggrepel", "d3fc"]
-    assert r.ranked == ["rust", "ggrepel", "d3fc"]  # a tie keeps Label Anything first
+    assert r.ranked == ["rust", "ggrepel", "d3fc"]
+    behind = page.Run(_report({"rust": {"a": 0.5}, "ggrepel": {"a": 0.8}, "d3fc": {"a": 0.9}}))
+    assert behind.ranked == ["rust", "d3fc", "ggrepel"]  # Label Anything first, however readable
     agg = r.aggregate("rust")
     assert agg["readable_rate"] == pytest.approx(0.8) and agg["in_conflict"] == pytest.approx(0.2)
     assert r.aggregate("ggrepel")["in_conflict"] == pytest.approx(0.2)  # the mean of the shares, not a sum
