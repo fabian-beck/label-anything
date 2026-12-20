@@ -29,7 +29,7 @@ def built(tmp_path_factory) -> Path:
         n = problems.build(root)
     except (FileNotFoundError, SystemExit) as e:  # the data is fetched by `python -m bench.scenarios fetch`
         pytest.skip(f"scenario data not fetched: {e}")
-    assert n == 13
+    assert n == 14
     return root
 
 
@@ -39,14 +39,14 @@ def test_problems_are_the_task_every_tool_supports(built):
     assert validate_problems.main(["--root", str(built), "--quiet"]) == 0  # valid against problem.v1
     found = run.discover(built)
     assert [p["name"] for p in found] == ["metrics-30", "metrics-100", "volcano-20", "volcano-50", "gapminder-2005",
-                                          "income-beeswarm", "life-expectancy-62", "movies-umap-20", "movies-umap-50",
+                                          "income-beeswarm", "life-expectancy-62", "phillips-curve",
+                                          "movies-umap-20", "movies-umap-50",
                                           "airports-world-100", "airports-europe-100", "lesmis", "flare-imports"]
     for p in found:
         pr = read_json(p["problem"])
-        # nothing but data and Label Anything's settings: no label inside its mark, the level high with its ladder
-        # without the steps that change the text; no preset, no tuning
+        # nothing but data and the two settings that fix the task: no preset, no tuning
         assert set(pr) <= {"version", "canvas", "defaults", "items", "obstacles", "placement", "degrade"}, p["name"]
-        assert pr["placement"] == {"internal": "never", "aggressiveness": "high"}
+        assert pr["placement"] == {"internal": "never"}
         assert pr["degrade"] == ["distant", "distant:2", "evict_lower", "omit"]  # every label keeps its size
         assert set(pr["defaults"]) == {"font"} and set(pr["defaults"]["font"]) == {"size"}
         assert len(pr["items"]) == p["n_items"]
@@ -61,6 +61,24 @@ def test_problems_are_the_task_every_tool_supports(built):
         assert {layer["class"] for layer in layers} <= {"points", "lines"}
         assert set(pr.get("obstacles") or {}) <= {"vector"}  # no image is told to any tool
         assert p["truth"].exists() and p["background_svg"].exists()
+
+
+def test_phillips_curve_names_every_year_on_its_path(built):
+    # BLS's annual unemployment rate against the change of the annual mean CPI-U, 1948-2024, every year named; the
+    # path joins the points in the order of the years and is the one obstacle
+    rows = problems.phillips_table()
+    assert [r["year"] for r in rows] == list(range(1948, 2025))
+    by = {r["year"]: r for r in rows}
+    assert (by[1982]["unemployment"], by[2020]["unemployment"]) == (9.7, 8.1)
+    assert round(by[1980]["inflation"], 1) == 13.5 and round(by[2009]["inflation"], 1) == -0.4
+    pr = read_json(built / "charts" / "phillips-curve.json")
+    assert sorted(it["label"]["text"] for it in pr["items"]) == [str(y) for y in range(1948, 2025)]
+    (path,) = pr["obstacles"]["vector"]
+    (line,) = path["polylines"]
+    at = {it["id"]: [it["anchor"]["x"], it["anchor"]["y"]] for it in pr["items"]}
+    assert path["class"] == "lines" and line == [at[str(y)] for y in range(1948, 2025)]
+    prios = [it["priority"] for it in pr["items"]]
+    assert prios == sorted(prios, reverse=True) and pr["items"][0]["id"] == "1980"  # the most isolated year first
 
 
 # ---------------------------------------------------------------------------
@@ -298,17 +316,31 @@ def test_both_engines_on_same_problem(tmp_path):
     assert rows[0]["measures"]["counts"] == rows[1]["measures"]["counts"]
 
 
-def test_label_anything_at_high(tmp_path):
-    # the problems set the level and its ladder without the steps that change the text; the CLIs add nothing
-    assert problems.FIXED["degrade"] == problems.ladder("high") and problems.LEVEL == "high"
-    assert problems.ladder("medium") == ["distant", "distant:2", "evict_lower", "omit"]
+def test_aggressiveness_levels(tmp_path):
+    # the Rust engine also runs at low and high, with each level's ladder without the steps that change the text
+    assert problems.ladder() == problems.FIXED["degrade"]
+    assert problems.ladder("low") == ["evict_lower", "omit"]
+    assert problems.ladder("high") == ["distant", "distant:2", "evict_lower", "omit"]
     engine = tmp_path / "label-anything"
     engine.write_text("")
-    (solver,), missing = run.build_solvers(str(engine), ["rust"], True)
-    assert not missing and "--aggressiveness" not in solver.cmd and "--degrade" not in solver.cmd
-    # the page names every step; no step changes the label box
-    assert all(f"<code>{st}</code>" in page.ABOUT["rust"][2] for st in problems.ladder())
-    assert not any(st.startswith(("shrink", "truncate", "wrap", "alternatives")) for st in problems.ladder())
+    solvers, missing = run.build_solvers(str(engine), ["rust", "rust-low", "rust-high"], True)
+    assert not missing and [s.name for s in solvers] == ["rust", "rust-low", "rust-high"]
+    assert "--aggressiveness" not in solvers[0].cmd and "--degrade" not in solvers[0].cmd
+    assert solvers[1].cmd.endswith("--warmup 1 --aggressiveness low --degrade evict_lower,omit")
+    assert solvers[2].cmd.endswith("--aggressiveness high --degrade distant,distant:2,evict_lower,omit")
+    # the page names every step the level runs, and tells the levels apart from the tools
+    for m, lv in page.LEVELS.items():
+        assert run.LEVELS[m] == lv and all(f"<code>{st}</code>" in page.ABOUT[m][2] for st in problems.ladder(lv))
+    # no level changes the label box
+    assert not any(st.startswith(("shrink", "truncate", "wrap", "alternatives"))
+                   for lv in ("low", "medium", "high") for st in problems.ladder(lv))
+    r = page.Run(_report({"rust-high": {"a": 0.95}, "ggrepel": {"a": 0.8}, "rust": {"a": 0.9}, "rust-low": {"a": 0.7}}))
+    assert r.methods == ["rust", "rust-low", "rust-high", "ggrepel"] and r.others == ["ggrepel"]
+    fd = page.findings(r)
+    assert "(best: ggrepel" in fd[0] and "Aggressiveness" in fd[-1]
+    assert "At <code>low</code>, " in fd[-1] and "has 70% of the labels readable" in fd[-1]
+    assert "at <code>high</code>, " in fd[-1] and "95% readable" in fd[-1]
+    assert "(Rust)" in fd[-2] and "low" not in fd[-2]
 
 
 def test_typescript_comparison(monkeypatch):

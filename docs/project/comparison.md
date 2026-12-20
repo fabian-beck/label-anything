@@ -1,5 +1,5 @@
 ---
-description: Label Anything compared with eight widely used labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS and MapLibre GL JS — on charts, maps and networks from open data, on the problem all of them solve, at every tool's defaults and Label Anything at its setting for placing as many labels as it can.
+description: Label Anything compared with eight widely used labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS and MapLibre GL JS — on charts, maps and networks from open data, on the problem all of them solve, at every tool's defaults.
 hide:
   - navigation
 ---
@@ -17,7 +17,7 @@ engines of the desktop GIS [QGIS](https://qgis.org/) and the web map library
 solve the same problem: a set of points, each with a mark and one line of text, and labels
 that must not overlap each other or the marks. The problems are charts, maps and networks
 built from open data. Every tool gets the same input and runs at its defaults, Label
-Anything at its setting for placing as many labels as it can
+Anything also at its other two aggressiveness levels
 ([what each tool is and how it was configured](#the-tools)); one evaluator scores every
 result with exact geometry, and one renderer draws it. The code is in
 [`bench/compare`](gh:bench/compare/README.md).
@@ -58,8 +58,8 @@ A problem of the comparison is what every tool in the comparison can express:
 * **Priorities.** Every item has a priority; a tool that omits labels is told the order.
 * **Unlabeled points and edges** are in the picture of most problems: the other points of
   a scatterplot, the other airports of a map, the other nodes and the edges of a network,
-  the lines of a line chart. A label may cover them, at a cost to the reader that the
-  comparison measures.
+  the lines of a line chart, the path of a connected scatterplot. A label may cover them,
+  at a cost to the reader that the comparison measures.
 
 What only some tools do is left out: labels for lines and areas, labels inside their
 marks, wrapped or shortened text, several type sizes, images as background, labels that
@@ -68,13 +68,13 @@ alone.
 
 ### Settings
 
-Every tool runs at its defaults. Label Anything runs at
-[`placement.aggressiveness: high`](../reference/defaults.md#aggressiveness), its setting
-for placing as many labels as it can: leaders to more distant places where a label has no
-room beside its point, a finer search for their directions, and less room around every
-label. Like every tool, it keeps each label at its size. Otherwise its defaults: no
-preset, no tuning per problem.
-The exceptions apply to every problem alike:
+Every method runs at its defaults, Label Anything included: no preset, no tuning per
+problem. Label Anything also runs at the other two values of its one setting for how hard
+to try, [`placement.aggressiveness`](../reference/defaults.md#aggressiveness): `low` (no
+long leaders, more room around each label) and `high` (less room around each label and a
+finer search for the directions of leaders); at every level, like every tool, it keeps
+each label at its size. The findings are those of the default, `medium`. The exceptions
+apply to every problem alike:
 
 * **What a tool must be told to solve the problem at all**: the label boxes, the marks and
   points to avoid, the distance between a mark and its label, the order of priority, and
@@ -89,8 +89,9 @@ The exceptions apply to every problem alike:
   would also keep the label off its own point, so it is set as small as the box allows:
   textalloc's `margin` (0.5 px instead of 0.8% of the plot's width), ggrepel's
   `box.padding` (1.6–3.2 px instead of 3.6 px), MapLibre's `text-padding` and
-  `icon-padding` (0 instead of 2 px). Label Anything keeps its own spacing, that of the level
-  `high`: 0.2 em between labels, 0.1 em from other marks.
+  `icon-padding` (0 instead of 2 px). Label Anything keeps the spacing of its level: 0.4 em
+  between labels and 0.2 em from other marks at the default, `medium` (half of that at
+  `high`, 0.6 em and 0.3 em at `low`).
 * **One order of positions.** The tools that try fixed positions in an order (vega-label,
   QGIS, MapLibre GL JS; ECharts takes the first one it has) try the problem's: top, right,
   bottom, left, then the corners. On these problems vega-label and QGIS keep more readable
@@ -113,7 +114,7 @@ but is allowed. The tools that avoid obstacles know only forbidden areas, so eac
 solves every problem twice, with these obstacles and without them, and the result with
 more readable labels counts ([`bench/baselines/README.md`](gh:bench/baselines/README.md)
 describes each adapter). This is the only choice made per problem, and it is made only for
-the other tools, in their favour: Label Anything solves every problem once.
+the other tools, in their favour: Label Anything solves every problem once per level.
 
 ### The measures
 
@@ -146,12 +147,13 @@ label is removed before that, so that it costs no other label its place.
 **Two measures beside it.**
 
 * **Obstacles covered**: what the labels cost the rest of the picture. Obstacles are what
-  a label may cover but should not: here the unlabeled points, the edges of the networks
-  and the lines of the line chart. The measure is the share of their area that lies under
-  labels, whatever the kind of obstacle: a point counts with the area of its mark, an edge
-  with its length times its width. A label covers what lies under its text (the outline
-  of its ink), not what lies in a corner of its box that the text leaves empty. A method that draws fewer labels covers less, so this
-  is read next to the readable labels.
+  a label may cover but should not: here the unlabeled points, the edges of the networks,
+  the lines of the line chart and the path of the connected scatterplot. The measure is the
+  share of their area that lies under labels, whatever the kind of obstacle: a point counts
+  with the area of its mark, an edge with its length times its width. A label covers what
+  lies under its text (the outline of its ink), not what lies in a corner of its box that
+  the text leaves empty. A method that draws fewer labels covers less, so this is read next
+  to the readable labels.
 * **Time**, below.
 
 The summary averages each share and each method's median solve time across the problems
@@ -174,10 +176,10 @@ measured boxes.
 * The comparison covers one problem, point labels of one size. It says nothing about the
   features only some of the tools have; a tool built for one of them may do better there
   than here.
-* Thirteen problems from eight datasets are a sample. They were chosen as typical uses of
+* Fourteen problems from eight datasets are a sample. They were chosen as typical uses of
   these tools, but by the authors of one of the methods.
-* Every tool runs at its defaults, Label Anything at one setting for all problems. Tuned by
-  an expert for a problem, each of them, Label Anything included, can do better than shown.
+* Every tool runs at its defaults. Tuned by an expert for a problem, each of them, Label
+  Anything included, can do better than shown.
 * A label counts as ambiguous when another data point is nearer to it than its own.
   Label Anything follows this rule by default (`placement.own_nearest`); the other tools
   do not know it. Readable and Ambiguous together are the labels that are drawn and free

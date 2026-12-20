@@ -26,6 +26,8 @@ NATURAL_EARTH_COMMIT = "ca96624a56bd078437bca8184e78163e5039ad19"
 NFCORE_MODULES_COMMIT = "618f1541382c4ad49eff566dadf13d5ccbd0ebb4"
 PLANETILER_COMMIT = "7a5e0c59fb1e91e0663bd4c0ec1c61c8a73d1bee"
 PYGCN_COMMIT = "1600b5b748b3976413d1e307540ccc62605b4d6d"
+CPI_US_COMMIT = "a3be39243870582e600e1f9d85fb386334fcc007"
+EMPLOYMENT_US_COMMIT = "7fe6d3644d87b736fc60ae2538db9545ea4f2489"
 TOOLS_IUC_COMMIT = "3b052d865cec46aa69e2b3c12d5f26e61ee7f7cd"
 
 SOURCES: dict[str, Source] = {
@@ -108,4 +110,18 @@ SOURCES: dict[str, Source] = {
         "f5f970ab04efad85c24714321fcc91613fcb64ef2a892a13167df2f3e59199fa",
         "BSD-3-Clause (package); images: public domain / CC0",
         "scikit-image sample data: astronaut (NASA, public domain), retina (M. Häggström, CC0), rocket (SpaceX, public domain)."),
+    # comparison, Phillips curve: BLS's annual unemployment rate and monthly CPI-U, as the Frictionless core datasets
+    # republish them (US public domain; ODC PDDL 1.0).
+    "bls-employment-us": Source(
+        "bls", "aat1.csv",
+        f"{GH}/datasets/employment-us/{EMPLOYMENT_US_COMMIT}/data/aat1.csv",
+        "33f6a6cd08c36da15896fb76ca60a59df1b8393b8e5df5a7188abf7ed8010dad", "public-domain",
+        "US Bureau of Labor Statistics, Current Population Survey, table A-1 (annual averages), via the "
+        "datasets/employment-us Data Package (US public domain)."),
+    "bls-cpi-us": Source(
+        "bls", "cpiai.csv",
+        f"{GH}/datasets/cpi-us/{CPI_US_COMMIT}/data/cpiai.csv",
+        "de4082fe05e31e4b37cbda1c23ac923f1001ad27a06e85ed99506da7d1cc48bb", "ODC-PDDL-1.0",
+        "US Bureau of Labor Statistics, CPI-U (all items, US city average, 1982-84 = 100), via the datasets/cpi-us "
+        "Data Package (ODC PDDL 1.0)."),
 }

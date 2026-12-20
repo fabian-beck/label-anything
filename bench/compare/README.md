@@ -70,13 +70,13 @@ Every problem is the one task all compared tools support
 * labels keep off each other and off the marks of the labeled points, and stay inside the
   plot or map (`canvas.region`; the line chart's has a strip right of the plot for them);
 * every point has an explicit priority, which is also the order the tools get them in;
-* unlabeled data points (class `points`), and the edges of the graphs and the lines of the
-  line chart (class `lines`) are what labels should rather not cover.
+* unlabeled data points (class `points`), and the edges of the graphs, the lines of the
+  line chart and the path of the connected scatterplot (class `lines`) are what labels
+  should rather not cover.
 
-A problem carries Label Anything's settings (`problems.FIXED`): `placement.internal:
-"never"` (no label inside its own mark), which keeps the task the same for everyone, and
-`placement.aggressiveness: "high"` (`problems.LEVEL`) with that level's degradation ladder
-without `alternatives` and `wrap`, which would change the text (`problems.ladder`). No
+A problem carries two settings that keep the task the same for everyone:
+`placement.internal: "never"` (no label inside its own mark) and the default degradation
+ladder without `alternatives` and `wrap` (the label box is fixed; `problems.ladder`). No
 level changes the type size: every label keeps its box. There is no preset, no type size
 by importance, no tier and no tuning per problem.
 
@@ -92,20 +92,34 @@ sizes and animations. The regression suite covers all of these for Label Anythin
 | charts | `gapminder-2005` | the 20 most populous countries | the other 42 bubbles | vega-datasets |
 | charts | `income-beeswarm` | the 40 most populous countries | the other 147 countries | vega-datasets |
 | charts | `life-expectancy-62` | 62 countries at the ends of their lines | the 62 lines | vega-datasets |
+| charts | `phillips-curve` | every year, 1948–2024 (77) | the path through the years | U.S. Bureau of Labor Statistics |
 | charts | `movies-umap-20`, `movies-umap-50` | the best-known film of each of 20, 50 neighbourhoods, inside the crowd | the other films of 2,129 in a UMAP layout by ratings, year, budget, votes and genre | vega-datasets |
 | maps | `airports-world-100` | the 100 busiest airports, IATA codes | all other airports | OpenFlights, Natural Earth |
 | maps | `airports-europe-100` | Europe's 100 busiest, city names | all other airports | OpenFlights, Natural Earth |
 | graphs | `lesmis` | 77 characters | 254 edges | vega-datasets |
 | graphs | `flare-imports` | the 100 most connected of Flare's 220 classes | the other 120 classes, 708 edges | vega-datasets |
 
-The sources and licenses are those of the regression suite
+`phillips-curve` is a connected scatterplot: the US unemployment rate against inflation
+(the change of the annual mean of the consumer price index), one point per year, joined in
+the order of the years, every year named. No other problem has labeled points in a
+sequence: the path runs through every point and crosses itself 89 times, and the points
+nearest a year are often not the years before and after it, so that a label beside the
+wrong point names the wrong year. It is drawn at 680 × 500 px, as wide as an article's
+column of text, where such charts appear; the priority is a year's distance from its
+neighbours, as for `metrics`.
+
+The sources and licenses are listed with those of the regression suite
 ([`bench/README.md`](../README.md#data-sources-and-licenses)).
 
 ## The methods and their settings
 
-`rust` and `ts` (Label Anything in native Rust and TypeScript on Node.js, at the level the
-problems set), `ggrepel`, `adjusttext`, `textalloc`, `vega-label`, `echarts`, `d3fc`, `qgis`
-and `maplibre`. Each tool runs at its defaults.
+`rust` and `ts` (Label Anything in native Rust and TypeScript on Node.js), `rust-low` and
+`rust-high` (the Rust engine at the other aggressiveness levels), `ggrepel`, `adjusttext`,
+`textalloc`, `vega-label`, `echarts`, `d3fc`, `qgis` and `maplibre`. Each runs at its
+defaults; `rust-low` and `rust-high` set `placement.aggressiveness` and that level's ladder
+without the steps that change the text (`--aggressiveness low --degrade evict_lower,omit`;
+`high` has the ladder of the default). No level changes the type size. The page's findings
+are those of the defaults (`rust`) and name the levels in a sentence of their own.
 The exceptions hold for every problem:
 
 * what a tool needs to solve the problem at all: the measured boxes, the marks and points
@@ -120,8 +134,9 @@ The exceptions hold for every problem:
   axes, 6–17 px here, with `min_distance` 0 instead of 0.013 of the axes and the problem's
   distance in `text_scatter_sizes`), ggrepel `box.padding` the smallest that holds the box
   (1.6–3.2 px; default 0.25 lines, 3.6 px here), MapLibre `text-padding` and `icon-padding` 0
-  (default 2 px). Label Anything keeps the spacing of its level `high` (0.2 em between
-  labels, 0.1 em from other marks);
+  (default 2 px). Label Anything keeps the spacing of its level (at the default, `medium`,
+  0.4 em between labels and 0.2 em from other marks; at `high` half of that, at `low` 0.6 em
+  and 0.3 em);
 * one order of positions: the tools that try fixed positions in an order get the problem's
   (perceptual: top, right, bottom, left, then the corners) instead of their own: vega-label
   (default top-left, left, bottom-left, top, …), QGIS (default top-right, top-left,
@@ -148,7 +163,7 @@ the tools that avoid obstacles can only forbid it. Each such tool therefore solv
 problem twice, with these obstacles (`hard`) and without them (`ignore`), and the result
 with more readable labels counts (on a tie, the one with the obstacles). The page marks a
 result without them with ≈. This is the only choice made per problem, and only for the other
-tools, in their favour: Label Anything solves every problem once.
+tools, in their favour: Label Anything solves every problem once per level.
 
 ## The measures
 
