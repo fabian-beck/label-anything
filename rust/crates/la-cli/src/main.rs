@@ -125,8 +125,9 @@ struct PlaceArgs {
     /// Preset (preset).
     #[arg(long, value_parser = ["auto", "scatter", "map", "graph", "illustration", "none"], help_heading = "Problem options")]
     preset: Option<String>,
-    /// How hard to try to place every label (placement.aggressiveness); high also uses
-    /// long leaders and smaller type [default: medium].
+    /// How hard to try to place every label (placement.aggressiveness); high leaves less
+    /// room around labels and searches leaders finer, no level changes the type size
+    /// [default: medium].
     #[arg(long, value_parser = ["low", "medium", "high"], help_heading = "Problem options")]
     aggressiveness: Option<String>,
     /// Canvas size as WxH, e.g. 800x600 (canvas.width and canvas.height; the other canvas

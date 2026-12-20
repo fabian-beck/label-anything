@@ -9,9 +9,17 @@
       "models": [
         "adjacent",
         "slider"
-      ],
-      "aggressiveness": "high"
+      ]
     },
+    "degrade": [
+      "alternatives",
+      "wrap",
+      "distant",
+      "distant:2",
+      "evict_lower",
+      "shrink:0.85",
+      "omit"
+    ],
     "obstacles": {
       "vector": [
         {

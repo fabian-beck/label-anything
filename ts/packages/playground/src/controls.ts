@@ -150,8 +150,8 @@ export const SECTIONS: Section[] = [
         key: "placement.aggressiveness", label: "Aggressiveness", kind: "segmented",
         options: [
           { value: "low", label: "low", title: "Labels next to their marks with room around them; short leaders only" },
-          { value: "medium", label: "medium", title: "Full-size labels; leaders up to 4 em" },
-          { value: "high", label: "high", title: "Every means: long leaders, fans, smaller type" },
+          { value: "medium", label: "medium", title: "Leaders up to 4 em, 8 em where none is free nearer" },
+          { value: "high", label: "high", title: "As medium, with less room around labels and a finer search for leaders" },
         ],
         hint: "How hard to try to place every label",
       },

@@ -51,9 +51,9 @@ steps through a real solve: candidates and their costs, the greedy pass, local s
   space: a country's name in that country or out on a leader into the sea, never in a
   neighbouring country.
 * **You decide how hard it tries.** One option, `placement.aggressiveness`, trades labels
-  for calm: `high` uses every means that keeps a label clear — long leaders, fan columns,
-  smaller type — `medium` (the default) keeps the type size and short leaders, `low` keeps
-  labels next to their marks, with room around them.
+  for calm: `high` packs labels closer and searches leaders more finely, `medium` (the
+  default) uses leaders and fan columns, `low` keeps labels next to their marks, with room
+  around them. No level changes the type size.
 * **You decide what is omitted.** When not everything fits, a priority function (data
   attributes, outlierness, tiers, per-category coverage, or a callback) decides which
   labels are dropped and in which order — and the result explains every omission. Font
@@ -139,8 +139,9 @@ presets (`auto`, `scatter`, `map`, `graph`, `illustration`, `none`) are in `spec
 adjustText, textalloc, vega-label, the label layouts of ECharts and d3fc, and the labeling
 engines of QGIS and MapLibre GL JS — on eleven
 problems from open data (scatterplots, a bubble chart, a beeswarm, a line chart, airport
-maps, two networks): the problem all of them solve, every tool at its defaults, scored by
-one evaluator and drawn by one renderer. The documentation's
+maps, two networks): the problem all of them solve, every tool at its defaults and Label
+Anything at `placement.aggressiveness: high`, scored by one evaluator and drawn by one
+renderer. The documentation's
 [Comparison page](https://fabian-beck.github.io/label-anything/project/comparison/) shows the
 run of each release: every problem as every tool labels it, with its numbers, and where
 another tool does better. `python -m bench.compare run --engine PATH` runs it

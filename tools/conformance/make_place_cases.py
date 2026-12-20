@@ -214,11 +214,11 @@ def random_problem(seed):
 # random problem 537 of the property test, weighted omission: an insertion of the local search
 # moved a more important label aside and freed the room of an omitted item but for the label
 # it inserted; no priority repair follows weighted omission, so the insertion is undone (spec
-# §10.2). With a budget that the iterations use up before the clock, and at aggressiveness high,
-# the defaults under which the property test found it.
+# §10.2). With a budget that the iterations use up before the clock, and the ladder of
+# aggressiveness high then (with shrink:0.85), the defaults under which the property test found it.
 WEIGHTED_INSERT = random_problem(537)
 WEIGHTED_INSERT["solver"]["time_budget_ms"] = 5000
-WEIGHTED_INSERT["placement"]["aggressiveness"] = "high"
+WEIGHTED_INSERT["degrade"] = ["alternatives", "wrap", "distant", "distant:2", "evict_lower", "shrink:0.85", "omit"]
 CASES["weighted-insert"] = case(
     "weighted omission: an insertion leaves no more important item blocked only by less important labels",
     WEIGHTED_INSERT, {"placed_min": 20})
@@ -1260,7 +1260,8 @@ CASES["warm-start-follows-anchor"] = case(
 CASES["warm-start-degraded"] = case(
     "a label shrunk in the previous solve keeps its box instead of running the ladder again",
     {"canvas": {"width": 240, "height": 180},
-     "placement": {"models": ["adjacent", "slider"], "aggressiveness": "high"},
+     "placement": {"models": ["adjacent", "slider"]},
+     "degrade": ["alternatives", "wrap", "distant", "distant:2", "evict_lower", "shrink:0.85", "omit"],
      "obstacles": {"vector": [{"class": "walls", "rects": [
          [60, 60, 34, 80], [94, 60, 24, 28], [94, 112, 60, 28], [138, 88, 16, 24]]}]},
      "avoid": {"label": {"walls": "hard"}, "leader": {"walls": "hard"}},
@@ -1275,7 +1276,7 @@ CASES["warm-start-degraded"] = case(
     "label fits nowhere next to it, the label shrunk to 0.85 (the box in warm_start) fits "
     "on its right. An opening in the top wall lets the ladder's distant step place the "
     "full-size label with a leader, but the previous, shrunk box is still free and is "
-    "kept (ADR motion/warm-starts). Aggressiveness high: only its ladder shrinks labels.")
+    "kept (ADR motion/warm-starts). The ladder has a shrink step, as no level's has.")
 
 CASES["warm-start-nudge"] = case(
     "a previous box that an obstacle now clips slides along the mark instead of jumping",
@@ -1753,7 +1754,7 @@ CASES["repair-pruned-candidate"] = case(
 # --- aggressiveness ----------------------------------------------------------------------
 def pocket(dx, closed):
     """Hard walls around the point (100 + dx, 100): a full-size "Alpha" fits nowhere next to
-    it, the label shrunk to 0.85 fits on its right; an opening in the top wall unless closed."""
+    it (the label shrunk to 0.85 would fit on its right); an opening in the top wall unless closed."""
     walls = [[60 + dx, 60, 34, 80], [94 + dx, 60, 24, 28], [94 + dx, 112, 60, 28], [138 + dx, 88, 16, 24]]
     return walls + ([[118 + dx, 60, 36, 28]] if closed else [])
 
@@ -1764,11 +1765,15 @@ LEVELS = {"canvas": {"width": 400, "height": 200},
           "avoid": {"label": {"walls": "hard"}, "leader": {"walls": "hard"}},
           "items": [pt("a", 100, 100, "Alpha"), pt("b", 260, 100, "Alpha"),
                     pt("c", 330, 30, "Ham", priority=2, placement={"position_order": ["right"]}),
-                    pt("d", 330, 48, "Ham", priority=1, placement={"position_order": ["right"]})]}
-LEVELS_ABOUT = ("a's pocket opens upwards, where a distant label fits; b's is closed, and only b's "
-                "label shrunk to 0.85 fits, right of b. c's and d's labels, right of points 18 px "
-                "apart, are 5.712 px apart: more than the label spacing of medium (0.4 em = 4.8 px), "
-                "less than that of low (0.6 em = 7.2 px).")
+                    pt("d", 330, 48, "Ham", priority=1, placement={"position_order": ["right"]}),
+                    pt("e", 330, 120, "Ham", priority=2, placement={"position_order": ["right"]}),
+                    pt("f", 330, 136, "Ham", priority=1, placement={"position_order": ["right"]})]}
+LEVELS_ABOUT = ("a's pocket opens upwards, where a distant label fits; b's is closed, and b's label "
+                "fits there only in smaller type, which no level uses. c's and d's labels, right of "
+                "points 18 px apart, are 5.712 px apart: more than the label spacing of medium "
+                "(0.4 em = 4.8 px), less than that of low (0.6 em = 7.2 px). e's and f's, right of "
+                "points 16 px apart, are 3.712 px apart: more than the spacing of high (0.2 em = "
+                "2.4 px).")
 
 
 def with_level(problem, level):
@@ -1776,26 +1781,29 @@ def with_level(problem, level):
 
 
 CASES["aggressiveness-low"] = case(
-    "aggressiveness low: no distant labels from the ladder, no smaller type, more room",
+    "aggressiveness low: no distant labels from the ladder, more room",
     with_level(LEVELS, "low"),
-    {"placed_ids": ["c"], "unplaced_ids": ["a", "b", "d"],
-     "reasons": {"a": "no_feasible_candidate", "b": "no_feasible_candidate", "d": "omitted_by_priority"}},
-    LEVELS_ABOUT + " Low: the ladder has no distant step and keeps the type size, and labels keep "
-    "0.6 em from each other (spec §2.4): only c is labeled.")
+    {"placed_ids": ["c", "e"], "unplaced_ids": ["a", "b", "d", "f"],
+     "reasons": {"a": "no_feasible_candidate", "b": "no_feasible_candidate", "d": "omitted_by_priority",
+                 "f": "omitted_by_priority"}},
+    LEVELS_ABOUT + " Low: the ladder has no distant step, and labels keep 0.6 em from each other "
+    "(spec §2.4): only c and e are labeled.")
 CASES["aggressiveness-medium"] = case(
-    "aggressiveness medium (the default): distant labels from the ladder, no smaller type",
+    "aggressiveness medium (the default): distant labels from the ladder",
     LEVELS,
-    {"placed_ids": ["a", "c", "d"], "unplaced_ids": ["b"], "reasons": {"b": "no_feasible_candidate"},
-     "model": {"a": "distant", "c": "adjacent", "d": "adjacent"}, "has_leader": {"a": True},
-     "font": {"c": {"size": 12}, "d": {"size": 12}}},
-    LEVELS_ABOUT + " Medium: the ladder's distant step gives a a leader; b keeps no label.")
+    {"placed_ids": ["a", "c", "d", "e", "f"], "unplaced_ids": ["b"], "reasons": {"b": "no_feasible_candidate"},
+     "model": {"a": "distant", "c": "adjacent", "d": "adjacent", "e": "adjacent", "f": "distant"},
+     "has_leader": {"a": True, "f": True}, "font": {"c": {"size": 12}, "d": {"size": 12}}},
+    LEVELS_ABOUT + " Medium: the ladder's distant step gives a a leader, and f, too near e for "
+    "0.4 em, one as well; b keeps no label.")
 CASES["aggressiveness-high"] = case(
-    "aggressiveness high: smaller type where nothing else fits",
+    "aggressiveness high: less room around labels, never smaller type",
     with_level(LEVELS, "high"),
-    {"placed": 4, "model": {"a": "distant", "b": "adjacent"}, "anchor_side": {"b": "right"},
-     "font": {"b": {"size": 10.2}},
-     "box": {"b": {"x": 263, "y": 93.37, "w": 30.508, "h": 13.26, "tol": 0.01}}},
-    LEVELS_ABOUT + " High: the ladder shrinks b's label to fit beside it.")
+    {"placed_ids": ["a", "c", "d", "e", "f"], "unplaced_ids": ["b"], "reasons": {"b": "no_feasible_candidate"},
+     "model": {"a": "distant", "e": "adjacent", "f": "adjacent"}, "anchor_side": {"f": "right"},
+     "font": {"e": {"size": 12}, "f": {"size": 12}}},
+    LEVELS_ABOUT + " High: labels keep 0.2 em from each other, so f's label stands beside its "
+    "point; b keeps no label, as no level shrinks type.")
 
 
 def main():

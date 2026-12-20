@@ -1429,8 +1429,7 @@
         "slider",
         "boundary"
       ],
-      "stubs": "off",
-      "aggressiveness": "high"
+      "stubs": "off"
     },
     "leaders": {
       "style": "curved"
@@ -1442,7 +1441,16 @@
       "strategy": "local",
       "time_budget_ms": 5000,
       "max_iterations": 3000
-    }
+    },
+    "degrade": [
+      "alternatives",
+      "wrap",
+      "distant",
+      "distant:2",
+      "evict_lower",
+      "shrink:0.85",
+      "omit"
+    ]
   },
   "expect": {
     "hard_violations": 0,

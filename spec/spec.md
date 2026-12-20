@@ -127,14 +127,17 @@ Effective options = `defaults.md` ← aggressiveness level ← `presets/<preset>
 engine tries to place every label, in three levels. The level is the problem's
 `placement.aggressiveness`, else the preset's, else `medium`. Its column of the
 aggressiveness table in `defaults.md` replaces the defaults of the options it lists
-(`degrade`, `placement.max_distance`, `placement.fan`, `defaults.margin`); a preset or the
-problem that sets one of them overrides it, as it overrides any default.
+(`degrade`, `placement.max_distance`, `placement.fan`, `placement.distant_refine`,
+`defaults.margin`); a preset or the problem that sets one of them overrides it, as it
+overrides any default. No level changes the type size.
 
-* `high`: every means that keeps a label clear of what it may not cover and nearer to its
-  own mark than to any other — distant labels from the ladder, up to 8 em away where none
-  is free within 4 em (`distant:2`, §6.4), fan columns (§6.8) and smaller type (`shrink`,
-  §10.1).
-* `medium` (default): as `high`, without smaller type.
+* `high`: as `medium`, with less room around every label (a label margin of 0.1 em, §4.4,
+  so 0.2 em between labels) and the refined search for leader directions
+  (`placement.distant_refine` 1, §6.4).
+* `medium` (default): every means that keeps a label clear of what it may not cover and
+  nearer to its own mark than to any other at its type size — distant labels from the
+  ladder, up to 8 em away where none is free within 4 em (`distant:2`, §6.4), and fan
+  columns (§6.8).
 * `low`: no distant labels from the ladder and no fan columns; the distant labels of the
   models within 2.5 em; a label margin of 0.3 em (§4.4), so 0.6 em between labels.
 

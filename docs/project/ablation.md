@@ -57,8 +57,9 @@ the problems.
 | Leader styles, raster modes, priority modes, budgets, font classes, regions, windows | asked for by name; each used by some problem | not judged |
 
 The local search gains labels where the greedy pass omits some and replaces a leader now
-and then where it does not; its yield keeps growing with the budget. `high` adds 5.0 % of
-the labels over `medium`, all through smaller type. Stubs, off by default, place 0.8 % more
+and then where it does not; its yield keeps growing with the budget. `high` then added 5.0 % of
+the labels over `medium`, all through smaller type; no level changes the type size since
+(ADR placement/aggressiveness). Stubs, off by default, place 0.8 % more
 labels and make a quarter of the weakly attributed ones clear, for 35 % more time and a
 leader on 2.7 points more of the labels: a matter of style, left to the host.
 

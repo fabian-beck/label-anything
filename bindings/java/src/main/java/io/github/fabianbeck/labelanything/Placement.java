@@ -92,7 +92,8 @@ public final class Placement extends Spec {
   /**
    * How hard the engine tries to place every label (spec §2.4): each level sets the defaults
    * of the degradation ladder ({@link Degrade#defaults(Aggressiveness)}), the reach of distant
-   * labels, fan labels and the label margin.
+   * labels, fan labels, the refinement of distant labels and the label margin; no level changes
+   * the type size.
    */
   public enum Aggressiveness implements JsonName {
     /**
@@ -106,8 +107,8 @@ public final class Placement extends Spec {
      */
     MEDIUM,
     /**
-     * Every means that keeps a label clear: leaders from the ladder, up to 8 em away where none
-     * is free nearer, fans, smaller type.
+     * As {@link #MEDIUM}, with less room around each label (margin 0.1 em) and a finer search
+     * for leaders; labels keep their type size.
      */
     HIGH;
 
