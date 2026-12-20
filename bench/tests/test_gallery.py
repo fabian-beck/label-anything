@@ -65,6 +65,9 @@ def test_gallery_from_a_run(tmp_path, monkeypatch):
     assert fig["settings_json"].startswith("{") and '"items": 3' in fig["settings_json"]
     # one vector image: the page shows it at the canvas size, the viewer zooms into the same file
     assert fig["img"] == fig["full"] == "img/03-gapminder__y2005-vector.svg" and fig["size"] == [200, 100]
+    # a picture for the Gallery: no marks of issues, no × of omitted items
+    pic = (out / fig["img"]).read_text(encoding="utf-8")
+    assert 'class="violations"' not in pic and 'class="unplaced' not in pic
     assert fig["full_size"] == [round(200 * gallery.ZOOM), round(100 * gallery.ZOOM)]
     root = ET.parse(out / fig["img"]).getroot()
     assert root.get("viewBox") == "0 0 200 100" and "@font-face" in (out / fig["img"]).read_text(encoding="utf-8")

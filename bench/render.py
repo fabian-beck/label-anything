@@ -740,11 +740,12 @@ def _inline_svg(src: str, w: float, h: float) -> str:
 
 def standalone_svg(problem: dict, result: dict, background_svg: str | Path | None = None,
                    background_png: str | Path | None = None, title: str | None = None,
-                   show_obstacles: bool | str = "auto", marks: dict | None = None, toggles: bool = False) -> str:
+                   show_obstacles: bool | str = "auto", marks: dict | None = None, toggles: bool = False,
+                   omitted: bool = True) -> str:
     """One self-contained SVG of a result: the problem's background (its SVG sources inlined and its
     raster sources embedded; otherwise ``background_svg``, else ``background_png``), item marks,
-    leaders, labels set in an embedded subset of Noto Sans, omitted items as red × and the
-    violations of ``marks`` (``evaluate(..., marks=True)["marks"]``).
+    leaders, labels set in an embedded subset of Noto Sans, omitted items as red × (unless ``omitted`` is
+    false) and the violations of ``marks`` (``evaluate(..., marks=True)["marks"]``).
     ``show_obstacles``: draw the vector obstacle layers in grey — True, False, or "auto" = only when
     there is no background. ``toggles``: the image's fragment can hide the marks of issues (``ISSUES``,
     ``hide_ids``)."""
@@ -863,15 +864,16 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
         if turn:
             o.append("</g>")
     o.append("</g>")
-    o.append(f'<g class="{"unplaced i-n" if toggles else "unplaced"}" stroke="{UNPLACED}" stroke-width="1.2" '
-             'stroke-linecap="round">')
-    for it in prob.items:
-        p = by_id.get(it.id)
-        if p is not None and not p.get("placed"):
-            x, y = it.ref
-            o.append(f'<path d="M{_fmt(x - 3)} {_fmt(y - 3)} L{_fmt(x + 3)} {_fmt(y + 3)} '
-                     f'M{_fmt(x - 3)} {_fmt(y + 3)} L{_fmt(x + 3)} {_fmt(y - 3)}"/>')
-    o.append("</g>")
+    if omitted:
+        o.append(f'<g class="{"unplaced i-n" if toggles else "unplaced"}" stroke="{UNPLACED}" stroke-width="1.2" '
+                 'stroke-linecap="round">')
+        for it in prob.items:
+            p = by_id.get(it.id)
+            if p is not None and not p.get("placed"):
+                x, y = it.ref
+                o.append(f'<path d="M{_fmt(x - 3)} {_fmt(y - 3)} L{_fmt(x + 3)} {_fmt(y + 3)} '
+                         f'M{_fmt(x - 3)} {_fmt(y + 3)} L{_fmt(x + 3)} {_fmt(y - 3)}"/>')
+        o.append("</g>")
     o += _marks_svg(marks, by_id, toggles)
     o.append("</svg>")
     return "\n".join(o) + "\n"
