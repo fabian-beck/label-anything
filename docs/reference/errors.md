@@ -1,7 +1,7 @@
 # Errors and warnings
 
 The codes of validation issues. Each issue is `{pointer, code, message}`, and the `code` is
-the same in every implementation. [Debugging](../how-it-works/debugging.md) shows how to
+the same in every implementation. [Debugging](../tutorials/debugging.md) shows how to
 validate a problem and read its issues.
 
 ## Error codes
@@ -34,7 +34,7 @@ Warnings never stop a solve. The result repeats them in `result.warnings`.
 |---|---|
 | `unknown_class` | an `avoid` key that is neither produced by an obstacle source nor a reserved class |
 | `unknown_attr` | a priority term on an attribute that no item has: the term is 0 for every item, so it ranks nothing |
-| `unknown_region` | an item's `region` that no [region](../how-it-works/avoidance.md#regions) has: its home is the region under its anchor |
+| `unknown_region` | an item's `region` that no [region](avoidance.md#regions) has: its home is the region under its anchor |
 | `ignored` | an option without effect in its context |
 | `limit` | SVG content too deep to render, skipped |
 

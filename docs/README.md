@@ -13,10 +13,11 @@ people who use Label Anything. Notes for those who work on the engine are not on
 | Home | `index.md` | what it is, the live examples, five lines of code |
 | Gallery | `gallery.md` | pictures and their titles only, from the test suite's run |
 | Get started | `getting-started/` | per language: install, one call, what comes back |
-| Tutorials | `tutorials/` | one task each: the tested code, its result, what to change |
-| How it works | `how-it-works/` | what the engine does and why, without every option |
-| Reference | `reference/` | the API of each language, the formats, codes and defaults |
+| Tutorials | `tutorials/` | one task each: the tested code, its result, what to change; and debugging |
+| Reference | `reference/` | the API of each language, the formats, what the options do, codes and defaults |
 | Comparison | `comparison.md` | Label Anything next to other labeling tools |
+| How it works | the playground's `explain.html` | a real solve, step by step, in the browser |
+| Playground | the playground | every option, live |
 
 ## How pages are written
 

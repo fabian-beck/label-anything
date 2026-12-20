@@ -81,16 +81,16 @@ The result, with numbers rounded and `b` shortened:
 | `rotation` | only for a label turned along an [area or a line](../tutorials/shapes.md): degrees clockwise on screen, from −90 to 90 (down to −100 along a steep line, read upwards). The rotation is about the center of `box`, which is the label before it is turned: draw the label in `box`, then rotate it. |
 | `anchor` | `[x, y]`: the item's anchor in canvas px. For an area it is the pole of the polygon, for a line the point halfway along it. A result passed back as `warm_start` moves each box with its anchor. |
 | `anchor_side` | `top`, `right`, `bottom`, `left`, `top-right`, `bottom-right`, `top-left`, `bottom-left`; `internal`, `distant`, `boundary` or `fan` |
-| `model` | the candidate model: `adjacent`, `slider`, `internal`, `distant`, `boundary`, or `fan` for a label in a crowd's column ([fan labels](../how-it-works/placement.md#fan-labels)) |
+| `model` | the candidate model: `adjacent`, `slider`, `internal`, `distant`, `boundary`, or `fan` for a label in a crowd's column ([fan labels](placement.md#fan-labels)) |
 | `text` | the text as placed; [below](#text) |
 | `parts` | for composite labels: each part's `type`, `box` and `text` |
 | `leader` | `null`, or the leader; [below](#leader) |
 | `leaders`, `members` | for group labels: one fan leader per member, and the member ids |
 | `cost`, `cost_breakdown` | the label's final cost; its cost per term with `output.cost_breakdown` |
-| `degrade_steps` | the ladder steps tried for it ([the degradation ladder](../how-it-works/placement.md#the-degradation-ladder)) |
+| `degrade_steps` | the ladder steps tried for it ([the degradation ladder](placement.md#the-degradation-ladder)) |
 | `priority` | `tier`, `score`, `rank` (0 = first in the priority order), `required`, `reserved` (lifted by coverage), `terms`, `font_class` (the item's font class, [priority](../tutorials/priority.md)) |
 | `reason` | for an omitted item: why ([below](#reasons)) |
-| `blocking` | for an omitted item: the hard classes that rejected its candidates. `regions` means too much of the label lay in [other regions](../how-it-works/avoidance.md#what-regions-change). |
+| `blocking` | for an omitted item: the hard classes that rejected its candidates. `regions` means too much of the label lay in [other regions](avoidance.md#what-regions-change). |
 | `blocked_by` | for an omitted item: the placed labels in its way ([priority](../tutorials/priority.md)) |
 | `displacement` | with `warm_start`: the distance moved from the previous box |
 | `item_shape` | with `output.item_shape`: the resolved mark geometry |
@@ -157,7 +157,7 @@ text usually looks better.
 | `priority_inversions` | omitted items that would fit next to the more important labels; 0 in `strict` and `prefix` mode |
 | `omission_order` | the omitted ids, lowest priority first |
 | `runtime_ms`, `phases_ms` | wall-clock time, in all and per phase (`prepare`, `candidates`, `greedy`, `local`, `verify`) |
-| `strategy_used`, `iterations`, `seed` | what the [solver](../how-it-works/placement.md#the-solver) did |
+| `strategy_used`, `iterations`, `seed` | what the [solver](placement.md#the-solver) did |
 | `time_guard_hit` | the wall-clock guard stopped a phase |
 | `cancelled` | the host cancelled the solve |
 | `candidates` | the number of candidates generated |
@@ -173,5 +173,5 @@ text usually looks better.
 | Field | |
 |---|---|
 | `warnings` | validation warnings, such as `unknown_class` ([codes](errors.md#warning-codes)) |
-| `debug_svg` | with `output.debug_svg`: the [debug overlay](../how-it-works/debugging.md#the-debug-overlay) |
+| `debug_svg` | with `output.debug_svg`: the [debug overlay](../tutorials/debugging.md#the-debug-overlay) |
 | `candidates` | with `output.candidates`: every generated candidate |

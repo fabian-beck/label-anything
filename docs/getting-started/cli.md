@@ -26,7 +26,7 @@ input files.
 
 * `validate` prints the errors of an invalid problem and exits with 1.
 * `place` solves the problem and writes the result. `--debug-svg` also writes the
-  [debug overlay](../how-it-works/debugging.md).
+  [debug overlay](../tutorials/debugging.md).
 * `render` draws the overlay of a result, here as a PNG.
 
 `-` means stdin or stdout:
@@ -50,4 +50,5 @@ request body. It listens on 127.0.0.1:7077; `--port` and `--host` change that.
   straight from a CSV file.
 * [The command line](../reference/cli.md): every option, CSV input, exit codes, the HTTP
   server, and `label-anything-ts` on the TypeScript engine.
-* [How it works](../how-it-works/index.md): what the engine does with a problem.
+* [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html):
+  step through a real solve, decision by decision.

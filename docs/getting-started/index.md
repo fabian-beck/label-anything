@@ -46,4 +46,5 @@ The result has one placement per item, in input order:
 `stats` summarizes the solve ([the result format](../reference/result.md)).
 
 Next: the [tutorials](../tutorials/index.md) solve typical tasks step by step;
-[How it works](../how-it-works/index.md) explains what the engine does.
+[How it works](https://fabian-beck.github.io/label-anything/playground/explain.html)
+steps through a real solve.

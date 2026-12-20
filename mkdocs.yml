@@ -92,15 +92,20 @@ plugins:
         # the Comparison page was called Benchmark
         project/benchmark.md: comparison.md
         # the Concepts became How it works; the formats and codes went to the Reference
-        concepts/index.md: how-it-works/index.md
+        concepts/index.md: https://fabian-beck.github.io/label-anything/playground/explain.html
         concepts/problem.md: reference/problem.md
         concepts/result.md: reference/result.md
-        concepts/avoidance.md: how-it-works/avoidance.md
-        concepts/regions.md: how-it-works/avoidance.md#regions
-        concepts/candidates.md: how-it-works/placement.md
-        concepts/solver.md: how-it-works/placement.md#the-solver
-        concepts/debug-overlay.md: how-it-works/debugging.md#the-debug-overlay
-        concepts/errors.md: how-it-works/debugging.md
+        concepts/avoidance.md: reference/avoidance.md
+        concepts/regions.md: reference/avoidance.md#regions
+        concepts/candidates.md: reference/placement.md
+        concepts/solver.md: reference/placement.md#the-solver
+        concepts/debug-overlay.md: tutorials/debugging.md#the-debug-overlay
+        concepts/errors.md: tutorials/debugging.md
+        # How it works is the explainer; its pages went to the Tutorials and the Reference
+        how-it-works/index.md: https://fabian-beck.github.io/label-anything/playground/explain.html
+        how-it-works/avoidance.md: reference/avoidance.md
+        how-it-works/placement.md: reference/placement.md
+        how-it-works/debugging.md: tutorials/debugging.md
         # the Project section: the comparison and the gallery stayed, the rest is on GitHub
         project/comparison.md: comparison.md
         project/test-suite.md: gallery.md
@@ -156,11 +161,7 @@ nav:
       - Pan and zoom maps: tutorials/interactive-maps.md
       - Moving points: tutorials/moving-points.md
       - Node-link diagrams: tutorials/node-link.md
-  - How it works:
-      - how-it-works/index.md
-      - Avoidance and regions: how-it-works/avoidance.md
-      - Candidates and the solver: how-it-works/placement.md
-      - Debugging: how-it-works/debugging.md
+      - Debugging: tutorials/debugging.md
   - Reference:
       - reference/index.md
       - APIs:
@@ -169,6 +170,9 @@ nav:
           - Java: reference/java.md
           - C and Go: reference/c-go.md
           - Command line and HTTP: reference/cli.md
+      - Options:
+          - Avoidance and regions: reference/avoidance.md
+          - Candidates and the solver: reference/placement.md
       - Formats:
           - Problem format: reference/problem.md
           - Result format: reference/result.md
@@ -178,4 +182,5 @@ nav:
           - Expression language: reference/expressions.md
           - JSON Schemas: reference/schemas.md
   - Comparison: comparison.md
+  - How it works: https://fabian-beck.github.io/label-anything/playground/explain.html
   - Playground: https://fabian-beck.github.io/label-anything/playground/

@@ -45,7 +45,7 @@ Linsted and Aufel give way to more important labels, listed in `blocked_by`. Auk
 Talheim, Achheim and Munham have no place at all, however important: beside each, a label
 would come too close to another city's mark. A leader or a
 [stub](leaders.md#stubs-for-labels-in-a-crowd) would label them.
-[Why a label is missing](../how-it-works/debugging.md#why-a-label-is-missing) says what to
+[Why a label is missing](debugging.md#why-a-label-is-missing) says what to
 try for each kind of blocker.
 
 ## Priority terms

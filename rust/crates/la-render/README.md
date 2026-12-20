@@ -16,6 +16,6 @@ together; this crate is for programs that need this part alone.
 The facade exports this crate as `label_anything::render` and calls it for
 `output.debug_svg` and `label_anything::render_svg`. What the overlay shows, layer by
 layer: the
-[debug overlay](https://fabian-beck.github.io/label-anything/how-it-works/debugging/#the-debug-overlay).
+[debug overlay](https://fabian-beck.github.io/label-anything/tutorials/debugging/#the-debug-overlay).
 
 MIT License.

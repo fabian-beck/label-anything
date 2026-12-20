@@ -162,7 +162,7 @@ and `cost` callbacks cannot cross into the worker.
 Besides the functions above:
 
 * Both packages export `renderDebugSvg(problem, result)`, which draws
-  [the debug overlay](../how-it-works/debugging.md) of a result as SVG text.
+  [the debug overlay](../tutorials/debugging.md) of a result as SVG text.
 * `@label-anything/wasm` exports `isInitialized`.
 * `@label-anything/core` exports `placeWith(env, problem)` and
   `placeValidated(env, problem, report)` for custom environments: clock, files, callbacks

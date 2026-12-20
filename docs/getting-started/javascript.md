@@ -73,4 +73,5 @@ cd ../my-project && npm install ../la-packages/label-anything-wasm-*.tgz
   [tutorials](../tutorials/index.md).
 * [The JavaScript API](../reference/javascript.md): validation, callbacks, raster pixels,
   types, loading WebAssembly, the helpers for visualization libraries and Web Workers.
-* [How it works](../how-it-works/index.md): what the engine does with a problem.
+* [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html):
+  step through a real solve, decision by decision.

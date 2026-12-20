@@ -14,6 +14,13 @@ Exact definitions, for lookup. The quick starts are under [Get started](../getti
 
 Rust has its API on [its page](../getting-started/rust.md).
 
+## Options
+
+| Page | What it explains |
+|---|---|
+| [Avoidance and regions](avoidance.md) | `avoid`: what labels and leaders may cover, and the regions of a picture |
+| [Candidates and the solver](placement.md) | `placement`, `weights`, `degrade`, `solver`: where a label may go and how one place is chosen |
+
 ## Formats
 
 The formats are the same in every language:

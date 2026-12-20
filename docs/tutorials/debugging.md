@@ -47,12 +47,12 @@ error, and a bug: please [report it](https://github.com/fabian-beck/label-anythi
 The placement of an omitted label says why: its `reason`, such as
 `no_feasible_candidate`, the hard classes `blocking` its candidates, and the placed labels
 it was `blocked_by` ([result format](../reference/result.md#placements)). The
-[priority tutorial](../tutorials/priority.md#reading-the-explanations) reads them for an
+[priority tutorial](priority.md#reading-the-explanations) reads them for an
 example. What to try depends on what blocks a label you need:
 
 | `blocking` | try |
 |---|---|
-| `items` (an important item in a crowd of minor ones) | let it cover their marks: `avoid.label.lower_items` ([priority](../tutorials/priority.md#important-labels-over-minor-marks)); or a smaller `defaults.margin` |
+| `items` (an important item in a crowd of minor ones) | let it cover their marks: `avoid.label.lower_items` ([priority](priority.md#important-labels-over-minor-marks)); or a smaller `defaults.margin` |
 | `labels`, `leaders` | raise its priority, or `required: true`; allow leaders (`placement.models` with `distant`, or the `boundary` model for margin labels) |
 | `canvas_edge` | `canvas.padding: 0`, a larger canvas, or `canvas.allow_outside: true` |
 | an obstacle class (`ink`, `lines`, `text`, …) | make it soft: a weight instead of `"hard"` in `avoid.label` |
@@ -64,7 +64,7 @@ goes somewhere unexpected.
 
 ![Debug overlay of the classmap tutorial: one heatmap per class](../assets/figures/debug-overlay.svg)
 
-This one is from the classmap example of [labels over an image](../tutorials/raster-backgrounds.md).
+This one is from the classmap example of [labels over an image](raster-backgrounds.md).
 The water, parks and roads classes are heatmaps: one colour per class, its opacity the
 cell's coverage. The boxes are the candidates considered: green where feasible on their
 own, red where not. The placed labels are on top. Other obstacles are grey and the items'

@@ -41,7 +41,7 @@ Every option you leave out has a [default](../reference/defaults.md).
 * `anchor_side` says where the label sits: `right`, `top-left`, …
 * `placed` is `False` for an omitted label, and `reason` says why.
 
-`res.to_svg()` draws the [debug overlay](../how-it-works/debugging.md): what the solve saw
+`res.to_svg()` draws the [debug overlay](../tutorials/debugging.md): what the solve saw
 and chose.
 
 ## Label a matplotlib chart {#matplotlib}
@@ -57,7 +57,7 @@ Everything already drawn is an obstacle:
 
 Call it once the figure is final: its size, layout, axis limits and legends. A label that
 does not fit is omitted; it keeps its size unless you add a `shrink` step to the
-[degradation ladder](../how-it-works/placement.md).
+[degradation ladder](../reference/placement.md).
 
 ## Next
 
@@ -65,4 +65,5 @@ does not fit is omitted; it keeps its size unless you add a `shrink` step to the
   [tutorials](../tutorials/index.md).
 * [The Python API](../reference/python.md): every keyword, the builder, results, errors,
   backgrounds, callbacks, and the helpers for Plotly and seaborn.
-* [How it works](../how-it-works/index.md): what the engine does with a problem.
+* [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html):
+  step through a real solve, decision by decision.

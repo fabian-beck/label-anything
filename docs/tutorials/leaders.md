@@ -73,7 +73,7 @@ to its neighbours. Curved leaders bend around them and lose none.
 
 Every leader option, with its default, is in the [defaults](../reference/defaults.md)
 (`leaders.*`). What leaders may cross is set by `avoid.leader`
-([avoidance](../how-it-works/avoidance.md)).
+([avoidance](../reference/avoidance.md)).
 
 ## Stubs for labels in a crowd
 

@@ -83,10 +83,10 @@ short leader, which makes clear whose label it is.
   from the white background is *ink*. Without a `canvas`, the canvas is the image size.
 * **The preset.** `scatter` lets labels cover ink at a small cost: they prefer empty
   space, but may touch a dot when nothing better is free
-  ([avoidance](../how-it-works/avoidance.md)).
+  ([avoidance](../reference/avoidance.md)).
 * **The result.** Every label has its `box`, and LayoutBuilder's also a `leader`
   ([the result format](../reference/result.md)). A label that fits nowhere would be
-  *omitted* ([how labels are placed](../how-it-works/placement.md)).
+  *omitted* ([how labels are placed](../reference/placement.md)).
 
 All six programs get the same boxes.
 

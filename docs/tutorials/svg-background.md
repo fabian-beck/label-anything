@@ -58,7 +58,7 @@ legend.
 ```
 
 A class in `avoid` that no rule produces, after a typo for instance, gets a validation
-warning (`unknown_class`). The [debug overlay](../how-it-works/debugging.md#the-debug-overlay)
+warning (`unknown_class`). The [debug overlay](debugging.md#the-debug-overlay)
 shows what each class covers.
 
 ## Without class rules

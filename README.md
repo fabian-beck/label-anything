@@ -47,11 +47,11 @@ describes.
 
 ## Documentation
 
-The website has [tutorials](https://fabian-beck.github.io/label-anything/tutorials/), an
-explanation of [how it works](https://fabian-beck.github.io/label-anything/how-it-works/),
-the [reference](https://fabian-beck.github.io/label-anything/reference/) and a
+The website has [tutorials](https://fabian-beck.github.io/label-anything/tutorials/), the
+[reference](https://fabian-beck.github.io/label-anything/reference/), a
 [comparison](https://fabian-beck.github.io/label-anything/comparison/) with other
-labeling tools.
+labeling tools, and an interactive explanation of
+[how it works](https://fabian-beck.github.io/label-anything/playground/explain.html).
 
 Label Anything places labels in graphics. It is not a tool for labeling data, and it is
 unrelated to the few-shot segmentation model of the same name

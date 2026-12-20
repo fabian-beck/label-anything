@@ -8,8 +8,8 @@ respected, the total cost low.
 When an item has no usable candidate, the **degradation ladder** makes more: shorter,
 wrapped or farther away. Only then is the label omitted.
 
-The [debug overlay](debugging.md#the-debug-overlay) draws the candidates of a solve. The
-values of every option below are in the [defaults](../reference/defaults.md), the exact
+The [debug overlay](../tutorials/debugging.md#the-debug-overlay) draws the candidates of
+a solve. The values of every option below are in the [defaults](defaults.md), the exact
 rules in the [specification](gh:spec/spec.md#6-candidates).
 
 ## Candidate models
@@ -26,7 +26,7 @@ rules in the [specification](gh:spec/spec.md#6-candidates).
 
 The default is `adjacent`, `slider` and `distant`. The `auto` preset, which applies unless
 you choose another, adds `distant` only where the picture is crowded
-([presets](../reference/presets.md#auto)).
+([presets](presets.md#auto)).
 
 `placement.position_order` ranks the 8 fixed positions. A position earlier in the order
 costs less:
@@ -48,7 +48,7 @@ A candidate's cost adds up what makes a label worse: the soft obstacle classes i
 ([avoidance](avoidance.md)), its leader with the leader's length and bends, a lower-ranked
 position, its distance from the mark, a changed shape (wrapped, shortened, shrunk), and
 nearness to the canvas edge. `weights` sets the weight of each term; the
-[defaults](../reference/defaults.md) list them all.
+[defaults](defaults.md) list them all.
 
 With `output.cost_breakdown`, the result reports each placed label's cost per term. That
 is where to look when a label takes a place you did not expect.
@@ -89,7 +89,7 @@ point would get a leader across half the picture; add it where margin labels are
   label and searches more directions for leaders.
 
 A level only sets the defaults of a few options: the ladder, `placement.max_distance`,
-fan labels and the label margin ([the table](../reference/defaults.md#aggressiveness)). A
+fan labels and the label margin ([the table](defaults.md#aggressiveness)). A
 preset or your problem can override each of them. No level changes the type size.
 
 ## Fan labels
@@ -102,19 +102,9 @@ the search did, `"always"` for every crowd of two or more items, `"off"` never.
 
 ## The solver
 
-The solver picks one candidate per item, or none, in phases:
-
-1. **Greedy pass.** Items are placed in priority order. Each takes its cheapest free
-   candidate, counting what that takes away from the items still waiting. Items left
-   without a place go down the [degradation ladder](#the-degradation-ladder).
-2. **Local search** moves, swaps and re-inserts labels. It keeps every hard constraint and
-   never makes the priority outcome worse.
-3. **Fan labels and repairs.** Crowds get their [fan labels](#fan-labels). With the
-   default omission mode, no label is left out in favour of a less important one
-   ([priority](../tutorials/priority.md#omission-modes)).
-4. **Verification** re-checks every hard constraint exactly.
-
-The [explainer](https://fabian-beck.github.io/label-anything/playground/explain.html)
+The solver picks one candidate per item, or none: a greedy pass in priority order, then a
+local search, then the [fan labels](#fan-labels), repairs and a final check of every hard
+constraint. [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html)
 steps through these phases on a real solve. `solver.strategy: "greedy"` stops after the
 greedy pass; the default runs the local search as well. `stats.strategy_used` reports
 what ran.
@@ -122,7 +112,7 @@ what ran.
 ### The time budget is an iteration budget
 
 `solver.time_budget_ms` does not stop the search by the clock. It becomes a fixed number
-of local-search moves ([how many](../reference/defaults.md#notes)). So the same problem and
+of local-search moves ([how many](defaults.md#notes)). So the same problem and
 `solver.seed` give the same result on every machine and in every run. The default
 budgets, 100 ms in Rust and 250 ms in TypeScript, make the same number of moves, so every
 implementation gives the same result too. Lower the budget for interactive use, and raise

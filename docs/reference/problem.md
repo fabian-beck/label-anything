@@ -14,13 +14,13 @@ the same object from Python keywords, the Java builder or plain JavaScript objec
 | [`defaults`, `text`](#label-defaults-and-fonts) | label defaults: font, padding, margin, spacing, mark, wrap, truncate, align; text shaping |
 | [`items`](#items) | what to label: anchor, label, attributes, priority |
 | [`obstacles`](#obstacles) | what to avoid besides the items: vector layers, SVG, raster images |
-| [`avoid`](../how-it-works/avoidance.md) | how hard to avoid each obstacle class, for labels and for leaders |
-| [`placement`](../how-it-works/placement.md#candidate-models) | candidate models and their options |
+| [`avoid`](avoidance.md) | how hard to avoid each obstacle class, for labels and for leaders |
+| [`placement`](placement.md#candidate-models) | candidate models and their options |
 | [`leaders`](../tutorials/leaders.md) | leader style and geometry |
 | [`priority`](../tutorials/priority.md) | priority terms, tiers, coverage, omission mode, budget |
-| [`solver`](../how-it-works/placement.md#the-solver) | strategy, time budget, seed, grid cell |
-| [`degrade`, `degrade_options`](../how-it-works/placement.md#the-degradation-ladder) | the degradation ladder |
-| [`weights`](../how-it-works/placement.md#costs) | weights of the cost terms |
+| [`solver`](placement.md#the-solver) | strategy, time budget, seed, grid cell |
+| [`degrade`, `degrade_options`](placement.md#the-degradation-ladder) | the degradation ladder |
+| [`weights`](placement.md#costs) | weights of the cost terms |
 | [`warm_start`](../tutorials/interactive-maps.md) | a previous result to stay close to; `pin: true` keeps its boxes exactly, `pin: "yield"` unless a more important label needs the place |
 | [`output`](#output) | extras in the result: debug SVG, cost breakdown, candidates, item shapes |
 
@@ -126,7 +126,7 @@ Without `canvas`, the canvas is:
 | `group` | items with the same group share one label with fan leaders, for example coincident points |
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |
-| `region` | the item's home on the [region map](../how-it-works/avoidance.md#regions), when it is not the region under its anchor |
+| `region` | the item's home on the [region map](avoidance.md#regions), when it is not the region under its anchor |
 | `placement` | per-item `models`, `offset`, `internal`, `position_order`, `line_fallback` |
 
 ## Labels
@@ -215,18 +215,18 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 | `padding` | added to the text block on every side; part of the label box |
 | `margin` | the space a label keeps from other items' marks while `avoid.label.items` is hard |
 | `spacing` | the space a label keeps from other labels while `avoid.label.labels` is hard; unset, twice the margin |
-| `side_margin` | how much farther a label keeps from a mark squarely beside one of its sides ([nearer its own mark](../how-it-works/avoidance.md#nearer-its-own-mark)) |
+| `side_margin` | how much farther a label keeps from a mark squarely beside one of its sides ([nearer its own mark](avoidance.md#nearer-its-own-mark)) |
 | `mark` | the mark of an item that sets none |
 | `wrap`, `truncate`, `align` | as for [text labels](#text) |
 | `text.shaping` | `simple`: kerning only, identical in every implementation; `full`: HarfBuzz-compatible shaping in the Rust core, for complex scripts; `auto`: full for scripts that need it, where available |
 
 The values, and how margin and spacing combine, are in the [defaults](defaults.md). The
-[aggressiveness](../how-it-works/placement.md#aggressiveness) changes the margin.
+[aggressiveness](placement.md#aggressiveness) changes the margin.
 
 ## Obstacles
 
 Everything to avoid besides the items is in `obstacles`. It is sorted into **classes**,
-which [`avoid`](../how-it-works/avoidance.md) weighs.
+which [`avoid`](avoidance.md) weighs.
 
 ```json
 {
@@ -247,7 +247,7 @@ which [`avoid`](../how-it-works/avoidance.md) weighs.
 | Key | |
 |---|---|
 | `vector` | layers of one class each |
-| `svg` | SVG markup (`source`) or a file (`path`), with class rules and the picture's [regions](../how-it-works/avoidance.md#regions) (`regions`) ([SVG charts](../tutorials/svg-background.md)) |
+| `svg` | SVG markup (`source`) or a file (`path`), with class rules and the picture's [regions](avoidance.md#regions) (`regions`) ([SVG charts](../tutorials/svg-background.md)) |
 | `raster` | an image in one of five modes ([images](../tutorials/raster-backgrounds.md)): `source` is a path, a `data:` URL or base64; or `rgba` pixels |
 
 A vector layer holds any of these:
@@ -282,7 +282,7 @@ not modelled ([spec §4.5](gh:spec/spec.md#45-svg-backgrounds)).
 
 ### Regions
 
-The [regions](../how-it-works/avoidance.md#regions) of a picture come from SVG sources and
+The [regions](avoidance.md#regions) of a picture come from SVG sources and
 vector layers:
 
 ```json
@@ -319,7 +319,7 @@ Later sources lie on top of earlier ones: SVG sources first, then vector layers,
 
 | Key | Adds to the result |
 |---|---|
-| `debug_svg` | the [debug overlay](../how-it-works/debugging.md#the-debug-overlay), with cost heatmaps, in `result.debug_svg` |
+| `debug_svg` | the [debug overlay](../tutorials/debugging.md#the-debug-overlay), with cost heatmaps, in `result.debug_svg` |
 | `cost_breakdown` | each placed label's cost per term (`cost_breakdown`) |
 | `candidates` | every generated candidate (box, model, cost, feasibility) in `result.candidates`; large |
 | `item_shape` | each item's resolved geometry in canvas pixels (`item_shape`) |
