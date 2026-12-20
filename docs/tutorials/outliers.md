@@ -41,8 +41,8 @@ canvas pixels (origin top-left, y down):
     --8<-- "examples/tutorials/c/outliers.c:five"
     ```
 
-    `read_file` loads the file into a string; the complete program is
-    [`examples/tutorials/c/outliers.c`](gh:examples/tutorials/c/outliers.c).
+    `read_file` loads the file into a string, as the
+    [complete program](gh:examples/tutorials/c/outliers.c) shows.
 
 === "Go"
 

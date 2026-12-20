@@ -24,7 +24,7 @@
 your points, shapes and lines, their labels, and what must stay visible. It places the
 labels without overlaps, draws leader lines where needed, and says why any label had to go.
 
-<img src="docs/assets/figures/economies.svg" width="720" alt="The world's economies as a bubble chart, 147 of its 193 countries labeled by Label Anything">
+<img src="docs/assets/figures/economies.svg" width="720" alt="The world's economies as a bubble chart, labeled by Label Anything">
 
 ## Five lines
 
@@ -54,7 +54,8 @@ the [reference](https://fabian-beck.github.io/label-anything/reference/) and a
 labeling tools.
 
 Label Anything places labels in graphics. It is not a tool for labeling data, and it is
-unrelated to the few-shot segmentation model of the same name (De Marinis et al., ECAI 2025).
+unrelated to the few-shot segmentation model of the same name
+([De Marinis et al., ECAI 2025](https://doi.org/10.3233/FAIA251289)).
 
 ## Contributing
 

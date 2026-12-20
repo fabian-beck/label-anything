@@ -7,7 +7,9 @@ This table is **data**. `tools/codegen.mjs` parses the rows between the
 Rust (`rust/crates/la-core/src/generated/spec_data.rs`) and TypeScript
 (`ts/packages/core/src/generated/spec-data.ts`) implementations. Never copy a value by
 hand: edit these tables and run `node tools/codegen.mjs`. CI fails if the generated files
-are stale.
+are stale. (The documentation's Defaults page shows this file from here on.)
+
+<!-- --8<-- [start:page] -->
 
 * **Key** is a dotted path into the problem. `obstacles.raster.*`, `obstacles.svg.*` and
   `obstacles.vector.*` are defaults for every source/layer object.
@@ -15,7 +17,7 @@ are stale.
   An object default for a map (`avoid.label`, ...) is merged key by key with the user's
   map; the key `"*"` is the weight of classes the map does not list.
 * Merge order: this table ← the column of `placement.aggressiveness`
-  ([below](#aggressiveness)) ← preset (`spec/presets/<name>.json`) ← the problem. Objects
+  ([below](#aggressiveness)) ← the preset ← the problem. Objects
   merge recursively, arrays and scalars replace.
 
 <!-- defaults:begin -->
@@ -28,7 +30,7 @@ are stale.
 | `canvas.background` | `"#ffffff"` | #rrggbb | Colour of the canvas where no raster lies: the backdrop of labels there (`contrast` cost term). |
 | `y_axis` | `"down"` | down \| up | `up` flips input y: y_px = canvas.height − y (after `transform`). |
 | `transform` | `null` | 6 numbers or null | Affine data→pixel map `[a,b,c,d,e,f]`. |
-| `preset` | `"auto"` | enum | Bundle of defaults, see `spec/presets/`. |
+| `preset` | `"auto"` | enum | Bundle of defaults: `auto`, `scatter`, `map`, `graph`, `illustration` or `none`. |
 | `defaults.font.family` | `"default"` | string | `default` = bundled Noto Sans (Latin/Greek/Cyrillic). |
 | `defaults.font.size` | `12` | > 0 | Font size in px. |
 | `defaults.font.weight` | `400` | 1–1000 | Nearest available weight is used (bundled: 400, 700). |
@@ -155,12 +157,12 @@ is a column of defaults for the options below, merged between this table and the
 `medium` (default) is the Default column above. `medium` and `high` use leaders from the
 ladder and fan columns to keep a label clear of what it may not cover and nearer to its
 own mark than to any other. Both keep distant labels within 4 em, and go up to 8 em for a
-label that finds no place nearer (the ladder's `distant:2`; ADR placement/leader-search).
+label that finds no place nearer (the ladder's `distant:2`).
 `high` also leaves less room around every label (a margin of 0.1 em, so 0.2 em between
 labels) and searches finer directions for leaders (`placement.distant_refine`). `low`
 places a label next to its mark, or on a short leader where the models ask for distant
 labels, with more room around it. No level changes the type size: `shrink` steps are the
-host's to add (ADR placement/aggressiveness).
+host's to add.
 
 <!-- aggressiveness:begin -->
 | Key | `low` | `medium` | `high` |
@@ -178,7 +180,7 @@ host's to add (ADR placement/aggressiveness).
   iteration budget (`budget_ms × 100` local-search moves in Rust, `budget_ms × 40` in
   TypeScript, both capped by `solver.max_iterations` and `400 × number of items`), so a
   solve is deterministic for a given input and seed on every machine. A wall-clock guard at 3 × the budget stops the
-  search on pathologically slow machines and sets `stats.time_guard_hit`. See ADR solver/time-budget.
+  search on pathologically slow machines and sets `stats.time_guard_hit`.
 * **Hard vs. soft.** `"hard"` classes are filters: a candidate touching them is discarded.
   Numbers are soft weights per em² of covered area for labels (covered px² / em²) and per
   em of covered length for leaders (spec §8): a label hiding one em² of a class of weight
@@ -186,3 +188,4 @@ host's to add (ADR placement/aggressiveness).
   `"ignore"` means no interaction.
 * **Reserved classes:** `items` (all anchored marks), `labels` (placed labels), `leaders`
   (placed leaders), `canvas_edge`, `ink`, `text`. Everything else is a free string.
+<!-- --8<-- [end:page] -->

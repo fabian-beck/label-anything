@@ -39,8 +39,9 @@ A page is good when a reader who came with a question leaves understanding the a
   ([`spec/spec.md`](../spec/spec.md)), which is not on the site. Other pages state the
   behaviour and link there.
 * **Measurements belong to the comparison**, computed from a run.
-* **For users only.** A page may cite a design record as "ADR <area>/<name>", which links
-  to it on GitHub; everything else for contributors stays off the site.
+* **No internals.** Nothing about how the project is made, tested or laid out: no design
+  records, test suites, CI, or paths to the repository's own scripts. Install commands
+  name only the paths a user needs.
 * **Read it as a newcomer before you merge it**: someone who knows only the pages before
   it. Where they would stop and wonder, the page needs work.
 

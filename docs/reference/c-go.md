@@ -92,11 +92,8 @@ LD_LIBRARY_PATH=$LA/rust/target/release ./myapp
 
 ## The header
 
-??? abstract "`rust/crates/la-capi/include/label_anything.h`"
+??? abstract "The header `label_anything.h`"
 
     ```c
     --8<-- "rust/crates/la-capi/include/label_anything.h"
     ```
-
-The programs on this page are in [`examples/tutorials/c`](gh:examples/tutorials/c) and
-[`examples/tutorials/go`](gh:examples/tutorials/go).

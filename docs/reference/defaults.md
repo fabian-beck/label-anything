@@ -1,1 +1,3 @@
---8<-- "spec/defaults.md"
+# Defaults
+
+--8<-- "spec/defaults.md:page"

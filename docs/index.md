@@ -63,9 +63,6 @@ bold.</figcaption>
 
 </div>
 
-The scripts that make these figures are in
-[`examples/showcase/`](gh:examples/showcase/make_showcase.py).
-
 ## Why Label Anything
 
 <div class="grid cards la-why" markdown>
@@ -148,7 +145,3 @@ CSV file lists the points to label ([the tutorial](tutorials/outliers.md)).
   the command line.
 * [Tutorials](tutorials/index.md): one task each, with code and a picture of the result.
 * [How it works](how-it-works/index.md): what the engine does with your problem.
-
-Label Anything places labels in graphics. It is not a tool for labeling data, and it is
-unrelated to the segmentation model of the same name
-([ECAI 2025](https://doi.org/10.3233/FAIA251289)).

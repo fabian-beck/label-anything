@@ -29,5 +29,4 @@ The [explainer](https://fabian-beck.github.io/label-anything/playground/explain.
 replays these steps on a real solve, decision by decision. The
 [debug overlay](debugging.md#the-debug-overlay) shows what a solve of yours saw and did.
 
-The exact rules are in the [specification](gh:spec/spec.md), the reasons behind them in
-the [design records](gh:docs/adr/README.md), both on GitHub.
+The exact rules are in the [specification](gh:spec/spec.md), on GitHub.
