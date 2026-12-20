@@ -59,9 +59,9 @@ pans and zooms in again:
 
 ```text
 zoom 1.0: <Result placed=34/40 hard_violations=0 omitted=6> None
-zoom 1.0: <Result placed=34/40 hard_violations=0 omitted=6> {'moved': 0, 'added': 0, 'removed': 0, 'mean_displacement': 0.0}
-zoom 1.3: <Result placed=37/40 hard_violations=0 omitted=3> {'moved': 0, 'added': 3, 'removed': 0, 'mean_displacement': 0.0}
-zoom 1.7: <Result placed=40/40 hard_violations=0 omitted=0> {'moved': 1, 'added': 3, 'removed': 0, 'mean_displacement': 1.0}
+zoom 1.0: <Result placed=35/40 hard_violations=0 omitted=5> {'moved': 0, 'added': 1, 'removed': 0, 'mean_displacement': 0.0}
+zoom 1.3: <Result placed=38/40 hard_violations=0 omitted=2> {'moved': 0, 'added': 4, 'removed': 1, 'mean_displacement': 0.0}
+zoom 1.7: <Result placed=40/40 hard_violations=0 omitted=0> {'moved': 4, 'added': 2, 'removed': 0, 'mean_displacement': 6.5}
 zoom 1.7: <Result placed=40/40 hard_violations=0 omitted=0> {'moved': 0, 'added': 0, 'removed': 0, 'mean_displacement': 0.0}
 zoom 2.2: <Result placed=38/40 hard_violations=0 omitted=2> {'moved': 0, 'added': 0, 'removed': 2, 'mean_displacement': 0.0}
 ```
@@ -70,10 +70,13 @@ zoom 2.2: <Result placed=38/40 hard_violations=0 omitted=2> {'moved': 0, 'added'
 placement reports its `displacement`. The counts include the labels in the overscan and
 the cities that are marks only (the two without a label at zoom 2.2 have left the
 overscan). The two frames after a pan are pinned: nothing moved. The three after a zoom
-are pinned with `"yield"`: one label moves in all, for a more important one, and labels
-come as space opens. Measured by how much each label's offset from its point changes,
-labels move 0.2 px per frame so, and 7.3 px placed from scratch; with warm starts alone,
-without a pin, seven labels moved at the first zoom step.
+are pinned with `"yield"`: labels come as space opens, and of the labels beside their
+points one moves in all, for a more important one. The other three that move at zoom 1.7
+were on leaders and come back to their points; the label of the least important city,
+on the longest leader, gives way to three more important ones at zoom 1.3 and is back at
+1.7. Measured by how much each label's offset from its point changes, labels move 1.3 px
+per frame so, and 8.2 px placed from scratch; with warm starts alone, without a pin, nine
+labels moved at the first zoom step.
 
 On a pan in steps of 6 px, the same cities pinned, warm-started in a window, and with
 every label kept inside the view:
@@ -85,10 +88,10 @@ every label kept inside the view:
 ```text
 pinned: of 307 labels in view, 0 moved and 0 went
 window: of 307 labels in view, 0 moved and 0 went
-contained: of 310 labels in view, 7 moved and 3 went
+contained: of 310 labels in view, 8 moved and 3 went
 ```
 
-Kept inside the view, seven labels change their place beside their point as it comes to
+Kept inside the view, eight labels change their place beside their point as it comes to
 the border, and three go while still in view, with their points. In the window none
 does on this small map; on a dense one the warm start alone still moves labels, and the
 pin does not ([ADR motion/pinned-labels](../adr/motion/pinned-labels.md) has the
@@ -106,7 +109,9 @@ unrounded outlines in every view.
 
 Labels nest when the priority is the same in every frame (stable `ids`, the same priority
 values, `strict` omission): a label shown at one zoom level is more important than every
-label omitted there, and zooming in only adds space.
+label omitted there, and zooming in only adds space. A label far out on a leader is the
+exception: the labels between it and its point move apart with the zoom, and it may have
+to give way (in three of the four steps above the labels nest).
 
 ```python
 --8<-- "examples/tutorials/python/stability.py:nesting"
