@@ -33,7 +33,7 @@ by.
 
 With points at 1.0 instead of 0.3, the labels of the comparison with other tools cover
 10–18 % less of the obstacles, by aggressiveness level (`medium`: 4.4 % → 3.7 % of their
-area), and as many are readable, with as many leaders. In the regression suite labels
+area, measured then under the label boxes), and as many are readable, with as many leaders. In the regression suite labels
 hide fewer points at every level, and as many are placed.
 
 ## Alternatives

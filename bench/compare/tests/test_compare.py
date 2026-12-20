@@ -13,6 +13,7 @@ import pytest
 
 from bench.common import paths
 from bench.common.jsonio import read_json, write_json
+from bench.common.text import font
 from bench.compare import page, problems, run
 from bench.eval import evaluate
 from bench.eval.tests.helpers import item, omitted, placed, problem, result
@@ -28,7 +29,7 @@ def built(tmp_path_factory) -> Path:
         n = problems.build(root)
     except (FileNotFoundError, SystemExit) as e:  # the data is fetched by `python -m bench.scenarios fetch`
         pytest.skip(f"scenario data not fetched: {e}")
-    assert n == 12
+    assert n == 14
     return root
 
 
@@ -39,6 +40,7 @@ def test_problems_are_the_task_every_tool_supports(built):
     found = run.discover(built)
     assert [p["name"] for p in found] == ["metrics-30", "metrics-100", "volcano-20", "volcano-50", "gapminder-2005",
                                           "income-beeswarm", "life-expectancy-62", "phillips-curve",
+                                          "movies-umap-20", "movies-umap-50",
                                           "airports-world-100", "airports-europe-100", "lesmis", "flare-imports"]
     for p in found:
         pr = read_json(p["problem"])
@@ -134,6 +136,47 @@ def test_covered_is_the_share_of_the_obstacle_area_under_labels():
     pr = problem([item("A", 50, 50), item("B", 60, 50)], obstacles={"vector": [points]})
     fewer = run.measures(evaluate(pr, result([placed("B", 64, 22), omitted("A")]), None, obstacle_cover=True))
     assert fewer["covered"] == pytest.approx(0.25, abs=0.01) and fewer["unlabeled"] == 0.5
+
+
+def test_umap_keeps_groups_apart_and_repeats_itself():
+    import numpy as np
+
+    from bench.common.umap import umap
+
+    rng = np.random.default_rng(3)
+    x = np.vstack([rng.normal(0.0, 1.0, (60, 5)), rng.normal(8.0, 1.0, (60, 5))])  # two groups in 5-D
+    y = umap(x, k=10, epochs=200, seed=1)
+    assert y.shape == (120, 2) and np.array_equal(y, umap(x, k=10, epochs=200, seed=1))
+    a, b = y[:60], y[60:]
+    within = np.median([np.linalg.norm(p - q) for g in (a, b) for p in g for q in g])
+    between = min(np.linalg.norm(p - q) for p in a for q in b)
+    assert between > within  # each group stays together, apart from the other
+
+
+def test_an_empty_corner_of_a_label_covers_nothing():
+    # B's label "Paris" over "a", 10 px, in the box its ink fills (x 102..125.2, y 30..49.5): the text leaves the
+    # lower right corner of the box empty, below "Paris" and right of "a"
+    f = font(400)
+    top, _ = f.ink("Paris", 10)
+    _, bottom = f.ink("a", 10)
+    t = {"lines": ["Paris", "a"], "used": "original", "baseline_offsets": [top, top + 12], "x_offsets": [0.0, 0.0],
+         "font_size": 10}
+    res = result([placed("B", 102, 30, w=max(f.width("Paris", 10), f.width("a", 10)), h=top + 12 + bottom,
+                         side="bottom-right", text=t)])
+
+    def measured(layer):
+        pr = problem([item("B", 100, 20)], height=120, padding=0, obstacles={"vector": [layer]})
+        m = evaluate(pr, res, None, marks=True, removal_test=False, obstacle_cover=True)
+        return run.measures(m)["covered"], m["marks"]["covered"]
+
+    # a point and an edge in that corner, inside the box: not covered, no ring
+    assert measured({"class": "points", "r": 1.5, "points": [[123, 47.5]]}) == (0, [])
+    assert measured({"class": "lines", "polylines": [[[119, 52], [128, 43]]], "width": 1})[0] == 0
+    # under "Paris": covered, the point hidden; the edge for the width of the text (23.2 of 50 px)
+    covered, rings = measured({"class": "points", "r": 1.5, "points": [[110, 34]]})
+    assert covered == pytest.approx(1, abs=0.01) and [r["hidden"] for r in rings] == [True]
+    assert measured({"class": "lines", "polylines": [[[90, 34], [140, 34]]], "width": 1})[0] == pytest.approx(
+        23.16 / 50, abs=0.01)
 
 
 # ---------------------------------------------------------------------------

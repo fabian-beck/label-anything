@@ -294,17 +294,16 @@ def heat_key(where: str, detail: bool = False) -> str:
 
 
 def marks_key(violations=None) -> str:
-    """How to read the images: label boxes, marks, leaders, omitted items and the violations drawn over them
+    """How to read the images: labels, marks, leaders, omitted items and the violations drawn over them
     (``violations``: ``(key, text)`` of those a page draws, by default all of ``render.VIOLATIONS``)."""
     if violations is None:
         violations = [(k, text) for k, _c, text in render.VIOLATIONS]
     mark, lead, omit = render.MARK_STROKE, render.LEADER, render.UNPLACED
     base = [
         f'<svg width="44" height="18" viewBox="0 0 44 18" aria-hidden="true"><rect width="44" height="18" '
-        f'fill="{render.OBST}"/><rect x="3" y="2" width="38" height="14" fill="#fff" '
-        f'fill-opacity="{render.LABEL_FILL_OPACITY}"/><text x="22" y="13" font-size="10" text-anchor="middle" '
-        f'fill="{render.LABEL_TEXT}" font-family="Noto Sans, sans-serif">Label</text></svg>label box (as reported '
-        "by the method)",
+        f'fill="{render.OBST}"/><circle cx="33" cy="6" r="3" fill="{render.MARK_FILL}" stroke="{mark}" '
+        f'stroke-width="0.8"/>{render.icon_text(9, 14, "Label")}</svg>label, over a white halo: the rest of its '
+        "box hides nothing",
         f'<svg width="56" height="18" viewBox="0 0 56 18" aria-hidden="true"><circle cx="6" cy="12" r="4" '
         f'fill="{render.MARK_FILL}" stroke="{mark}"/><circle cx="17" cy="12" r="4" fill="#e15759" '
         f'fill-opacity="0.75" stroke="{render._darker("#e15759")}"/><polyline points="21,10 40,4 54,4" '
@@ -1456,7 +1455,7 @@ def gallery_html(report: dict, gallery: dict | None, out: Path, pick: Pick) -> s
             + "Select an image to enlarge it: it is a vector drawing that stays sharp, and the arrow keys switch "
               "between the methods at the same view.")
     o = [f"<p class='lede'>{lede}</p>", f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
-         "<details class='more legend'><summary><b>Reading the images</b><span>label boxes, marks, leaders, omitted "
+         "<details class='more legend'><summary><b>Reading the images</b><span>labels, marks, leaders, omitted "
          "items, and the violations the measures count</span></summary><div class='in'>" + marks_key()
          + heat_key("all methods on the same problem") + "</div></details>"]
     for cid, title, sub, lede, cards in groups:

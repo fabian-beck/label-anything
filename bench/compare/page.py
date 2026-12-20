@@ -127,8 +127,8 @@ MARKS = (
     ("conflict", "in conflict: overlapping labels (filled); label over a labeled point's mark or off the label area "
                  "(outlined); leader through the text of a label; crossing leaders (dot)"),
     ("ambiguous", "ambiguous label (outlined), with a line to the data point that is nearer than its own"),
-    ("covered", "data point under the label of another point (ring): an unlabeled one is a covered obstacle, a cost "
-                "of a readable label, not a conflict"),
+    ("covered", "data point under the text of another point's label (ring): an unlabeled one is a covered obstacle, "
+                "a cost of a readable label, not a conflict"),
 )
 """What the images mark (``run.shown``): what the measures count, nothing else."""
 
@@ -156,9 +156,9 @@ MEASURES = (
     ("unlabeled", "Not labeled", "{:.0%}", -1, False,
      "Not readable: the method draws no label for the point."),
     ("covered", "Obstacles covered", "{:.1%}", -1, False,
-     "Share of the obstacles' area that lies under labels. The obstacles are what a label may cover but should "
-     "not: the unlabeled points, the edges of the graphs, the lines of the line chart and the path of the connected "
-     "scatterplot."),
+     "Share of the obstacles' area that lies under the text of labels; an empty corner of a label's box covers "
+     "nothing. The obstacles are what a label may cover but should not: the unlabeled points, the edges of the "
+     "graphs, the lines of the line chart and the path of the connected scatterplot."),
     ("time_ms", "Time", None, -1, True,
      "Median time of the method's own solve call after a warm-up solve, on one thread; without process start, "
      "input and output. The summary averages these medians across problems."),
@@ -524,7 +524,7 @@ def problems_html(run: Run, out: Path) -> str:
          "drawing that stays sharp, and the arrow keys switch between the methods at the same view. ≈ marks a "
          "tool's result without the unlabeled points and edges, where that gave it more readable labels.</p>",
          f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
-         "<details class='more legend'><summary><b>Reading the images</b><span>label boxes, marks, leaders, omitted "
+         "<details class='more legend'><summary><b>Reading the images</b><span>labels, marks, leaders, omitted "
          "labels, and what the measures count</span></summary><div class='in'>" + marks_key(MARKS)
          + outcome_key() + scale_key("each column: the methods on the same problem")
          + "</div></details>"]

@@ -76,11 +76,14 @@ outlier-labeling method reimplemented from its paper).
   on which another tool keeps more labels.
 
 ## Consequences
-The comparison is twelve problems instead of sixty and says nothing about the features only
-Label Anything has; the Test suite page shows those without a comparison. At its defaults
-and without wrapping or internal labels, Label Anything keeps fewer labels than with a
-preset, and on crowded scatterplots a tool that accepts longer distances or overlaps can
-keep more readable labels. The embedding scenario, the digitized figures of the
-outlier-labeling paper, the maps with 1,000 and 3,000 labeled airports, D3-Labeler and the
-reimplementation of Mumtaz et al. are removed. Scale and motion remain tests of the
-regression suite (scenarios 10 and 11), not results of the comparison.
+The comparison is eleven problems instead of sixty (fourteen since a connected scatterplot
+and a map of films were added: a UMAP layout whose named films lie inside clusters of
+unlabeled ones, where no place for a label stands apart, as on the outliers of the other
+scatterplots) and says nothing about the features only Label Anything has; the Test suite
+page shows those without a comparison. At its defaults and without wrapping or internal
+labels, Label Anything keeps fewer labels than with a preset, and on crowded scatterplots a
+tool that accepts longer distances or overlaps can keep more readable labels. The embedding
+scenario, the digitized figures of the outlier-labeling paper, the maps with 1,000 and 3,000
+labeled airports, D3-Labeler and the reimplementation of Mumtaz et al. are removed. Scale and
+motion remain tests of the regression suite (scenarios 10 and 11), not results of the
+comparison.

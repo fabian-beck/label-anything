@@ -20,7 +20,8 @@ by the picture a reader sees, not by its own settings:
   point: *misattributed* below 0, *unclear* below 0.2 em (the engine's margin), *weak*
   below 0.5 em.
 - **Points covered**: data points under a label other than their own, whatever the
-  avoidance settings.
+  avoidance settings. A label covers what lies under its text, outlined as for leaders
+  (below): a point in a corner of its box that the text leaves empty stays visible.
 - **Label spacing**: labels nearer than 0.4 em to another.
 - **Clutter**: the edge density the labels and leaders add, computed from their geometry.
   Edge density predicts how complex a picture looks and how clutter slows visual search
