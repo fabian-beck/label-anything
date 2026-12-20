@@ -1,4 +1,4 @@
-"""The seaborn helper (docs/getting-started/python.md): column names of a DataFrame, as in
+"""The seaborn helper (docs/reference/python.md): column names of a DataFrame, as in
 seaborn's own functions. Writes seaborn.png."""
 
 import matplotlib

@@ -1,4 +1,4 @@
-// Observable Plot (docs/getting-started/javascript.md): a text mark whose labels avoid each
+// Observable Plot (docs/reference/javascript.md): a text mark whose labels avoid each
 // other and every mark drawn before it. Checked by ../browser-checks.mjs.
 // --8<-- [start:plot]
 import * as Plot from "@observablehq/plot";

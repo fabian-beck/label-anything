@@ -1,4 +1,4 @@
-"""The Plotly helper (docs/getting-started/python.md): annotations and leader shapes for a
+"""The Plotly helper (docs/reference/python.md): annotations and leader shapes for a
 Plotly scatter plot. Writes plotly.html."""
 
 import csv

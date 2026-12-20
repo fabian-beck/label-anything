@@ -11,7 +11,7 @@
   over real data) that exercise every feature of Label Anything, an
   implementation-independent evaluator, one renderer for every implementation, and a
   runner that produces `bench-report/` with the release gates, the parity of the
-  implementations and the performance targets. The documentation's Test suite page shows
+  implementations and the performance targets. The documentation's Gallery page shows
   a run. It tests Label Anything against its own previous releases, not against other
   tools.
 
@@ -34,7 +34,7 @@ bench/
   run.py           runner -> bench-report/results.json + page.json
   report.py        the analyses of a run: table colours, runtime plots, diff, parity
   gallery.py       every result of a run as a vector drawing, the figures' captions
-  page.py          the run on the documentation's Test suite page: page.json (page_assets/: its style and script)
+  page.py          the run on the documentation's Gallery page: page.json (page_assets/: its style and script)
   gates.py         release gates (python -m bench.gates); gates-allow.json = ADR-backed exceptions
   tests/           tests of the analyses, the page, the gallery, gates, perf generator and runner
   Dockerfile       one image with every toolchain (docker-run.sh is its entrypoint)
@@ -54,7 +54,7 @@ bench/.venv/bin/python -m bench.scenarios fetch          # download + verify SHA
 bench/.venv/bin/python -m bench.scenarios build          # write bench/out/problems/ (a few minutes, see below)
 bench/.venv/bin/python bench/validate_problems.py       # JSON Schema 2020-12 + size budgets
 bench/.venv/bin/python bench/run.py --suite quick       # naive + greedy -> bench-report/
-mkdocs serve                                             # the run on the documentation's Test suite page
+mkdocs serve                                             # the run on the documentation's Gallery page
 bench/.venv/bin/python -m pytest bench/eval/tests bench/tests   # tests
 # the benchmark against other labeling tools: bench/compare/README.md
 ```
@@ -313,8 +313,8 @@ protan, deutan and tritan vision), and a ring always means a covered point:
 p95 by nearest rank, wall time and `stats.runtime_ms`), checks determinism (identical
 placements across runs), evaluates the last result (with the truth), renders PNGs (`--svg`:
 also SVGs; `--no-render`: none) and writes `bench-report/results.json` and
-`bench-report/page.json`, the run as the documentation's Test suite page shows it (see *The
-Test suite page*). Solvers: the built-in references `naive` and `greedy` (`--references` adds
+`bench-report/page.json`, the run as the documentation's Gallery page shows it (see *The
+Gallery page*). Solvers: the built-in references `naive` and `greedy` (`--references` adds
 both), or
 `NAME=COMMAND` with `{problem}` and `{result}` placeholders (`--timeout` seconds per run,
 default 600); `--engine PATH` adds `rust=PATH place {problem} -o {result}`. Solvers named
@@ -428,10 +428,10 @@ collection: a solve allocates about 355 MB of short-lived candidate objects, and
 ladder's candidates stay alive for the explanations; storing candidates as arrays of
 numbers instead of objects would remove most of it.
 
-## The Test suite page
+## The Gallery page
 
-A run has no report of its own: the documentation's Test suite page
-([`docs/project/test-suite.md`](../docs/project/test-suite.md)) shows it. `bench/page.py` turns
+A run has no report of its own: the documentation's Gallery page
+([`docs/gallery.md`](../docs/gallery.md)) shows it. `bench/page.py` turns
 a run into `bench-report/page.json` — HTML fragments for the slots the page names
 (`<!-- la:suite SLOT -->`), their style sheet and script (`bench/page_assets/`), and the list
 of the run's files they show — and the site's hook (`docs/_hooks/la_docs.py`) fills the slots
@@ -466,7 +466,7 @@ ADR-documented difference. Compare timings from the same machine only.
 ## Gallery
 
 `bench/run.py --gallery` (or, for an existing run, `python -m bench.gallery --run bench-report`)
-writes `bench-report/gallery/` (`gallery.json`, `img/`), from which the Test suite page takes
+writes `bench-report/gallery/` (`gallery.json`, `img/`), from which the Gallery page takes
 its drawings and captions. Every problem of the run is drawn for every method that ran it by
 the renderer, as one self-contained vector image (`render.standalone_svg`: SVG backgrounds
 inlined, raster backgrounds embedded, the label text in an embedded subset of Noto Sans with
@@ -548,7 +548,7 @@ the comparison, then the quick suite and the gallery's problems with the perform
 and uploads both runs as one directory. On a release tag, CI's `benchmark` job makes it with
 everything run again and checks the release gates; when the tag's CI run succeeds, the Pages
 workflow (`.github/workflows/pages.yml`) builds the documentation site with that directory: its
-Comparison page shows the comparison, its Test suite page the suite. For the site of main (after
+Comparison page shows the comparison, its Gallery page the suite. For the site of main (after
 the weekly CI run, or a dispatch of the Pages workflow), the Pages workflow makes the site run
 itself and runs again only what changed: Label Anything is solved, another tool only on a
 problem whose key changed (`bench/compare/README.md`, *Only what changed is solved again*), and

@@ -1,22 +1,22 @@
-# Getting started
+# Get started
 
-Every package reads the same problem (`problem.v1`) and returns the same result
-(`result.v1`), both JSON. Pick the one for your environment:
+Every package reads the same problem and returns the same result, both JSON. Pick the one
+for your environment:
 
 | Environment | Package | Page |
 |---|---|---|
 | Python ≥ 3.9 | `label-anything`; plotting helpers `label-anything-extras` | [Python](python.md) |
 | Browsers, Node, Deno, Bun | `@label-anything/core` (TypeScript) or `@label-anything/wasm` (the Rust core) | [JavaScript and TypeScript](javascript.md) |
-| d3, Observable Plot, Vega, Leaflet, MapLibre, Cytoscape, sigma | `@label-anything/extras` | [JavaScript and TypeScript](javascript.md#visualization-libraries) |
+| d3, Observable Plot, Vega, Leaflet, MapLibre, Cytoscape, sigma | `@label-anything/extras` | [JavaScript and TypeScript](../reference/javascript.md#visualization-libraries) |
 | Java 17+ | `io.github.fabian-beck:label-anything` (Maven) | [Java](java.md) |
 | C, C++, Go, anything with a C FFI | `liblabelanything` and `label_anything.h` | [C and Go](c-go.md) |
-| Shell, or any language that runs processes or speaks HTTP | `label-anything` or `label-anything-ts` | [CLI and HTTP server](cli.md) |
+| Shell, or any language that runs processes or speaks HTTP | `label-anything` or `label-anything-ts` | [Command line and HTTP](cli.md) |
 | Rust | the crate `label-anything` | [Rust](rust.md) |
 
 !!! note "Not in the package registries yet"
 
-    The packages are not yet on PyPI, npm, Maven Central or crates.io. Until they are,
-    each page shows how to build its package from a clone of the repository:
+    The packages are not on PyPI, npm, Maven Central or crates.io yet. Each page shows how
+    to build its package from a clone of the repository:
 
     ```sh
     git clone https://github.com/fabian-beck/label-anything
@@ -24,8 +24,8 @@ Every package reads the same problem (`problem.v1`) and returns the same result
 
 ## The smallest problem
 
-A problem needs only `items`, each with an `anchor` (where the labeled feature is) and a
-`label` (what to place); everything else has a [default](../reference/defaults.md).
+A problem needs only `items`. Each item has an `anchor`, where the labeled feature is, and
+a `label`, what to place. Everything else has a [default](../reference/defaults.md).
 
 ```json
 {
@@ -37,9 +37,13 @@ A problem needs only `items`, each with an `anchor` (where the labeled feature i
 }
 ```
 
-The result has one placement per item, in input order: the label's `box` (canvas pixels,
-origin top-left, y down), its `leader` if it has one, or, for an omitted label, the
-`reason`; `stats` summarizes the solve ([the result format](../concepts/result.md)).
+The result has one placement per item, in input order:
 
-Next: the [tutorials](../tutorials/index.md) solve typical tasks step by step; the
-[concepts](../concepts/index.md) explain the format section by section.
+* `box`: where the label goes, in canvas pixels (origin top left, y down);
+* `leader`: the line to its anchor, if it has one;
+* `reason`: for an omitted label, why.
+
+`stats` summarizes the solve ([the result format](../reference/result.md)).
+
+Next: the [tutorials](../tutorials/index.md) solve typical tasks step by step;
+[How it works](../how-it-works/index.md) explains what the engine does.

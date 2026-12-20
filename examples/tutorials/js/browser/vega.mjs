@@ -1,4 +1,4 @@
-// Vega (docs/getting-started/javascript.md): the labelAnything transform, a drop-in
+// Vega (docs/reference/javascript.md): the labelAnything transform, a drop-in
 // alternative to Vega's label transform. Checked by ../browser-checks.mjs.
 // --8<-- [start:register]
 import * as vega from "vega";

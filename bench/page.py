@@ -1,4 +1,4 @@
-"""The Test suite page of the documentation (``docs/project/test-suite.md``): what a run contributes to it.
+"""The test suite on the Gallery page of the documentation (``docs/gallery.md``): what a run contributes to it.
 
 The run is one of the regression suite (``bench/run.py``); the comparison with other labeling tools has its own
 page generator, ``bench/compare/page.py``, which uses the helpers and the style sheet of this one. The page shows
@@ -32,7 +32,7 @@ The slots (``SLOTS``):
   release and the runtime against the problem size.
 * ``teaser``: four of the gallery's cards as links, for the home page.
 
-A fragment names a file of the run as ``la-bench:<path relative to the run directory>`` and the Test suite page as
+A fragment names a file of the run as ``la-bench:<path relative to the run directory>`` and the Gallery page as
 ``la-bench-page:``; the hook turns both into addresses. The texts are concise: declarative sentences, one term per
 concept (method, item, mark, placed, omitted), no idioms. Nothing is loaded from other servers; without JavaScript
 the page shows everything but the image viewer.
@@ -59,7 +59,7 @@ FORMAT = 1
 """The version of ``page.json``; the documentation's hook shows a run only in the version it knows."""
 SLOTS = ("run", "summary", "gallery", "results", "limits", "methods", "details", "teaser")
 FILE, PAGE = "la-bench:", "la-bench-page:"
-"""How a fragment names a file of the run (``la-bench:gallery/img/x.svg``) and the Test suite page."""
+"""How a fragment names a file of the run (``la-bench:gallery/img/x.svg``) and the Gallery page."""
 
 # ---------------------------------------------------------------------------
 # labelers

@@ -1,4 +1,4 @@
-/* Getting started with C (docs/getting-started/c-go.md): place, validate, raster pixels
+/* Getting started with C (docs/getting-started/c-go.md, docs/reference/c-go.md): place, validate, raster pixels
  * by pointer and the debug overlay through the C ABI (label_anything.h).
  *
  *   cc -std=c99 examples/tutorials/c/basics.c -Irust/crates/la-capi/include \

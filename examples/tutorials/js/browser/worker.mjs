@@ -1,4 +1,4 @@
-// Solving in a Web Worker (docs/getting-started/javascript.md). Checked by
+// Solving in a Web Worker (docs/reference/javascript.md). Checked by
 // ../browser-checks.mjs (with a stand-in worker).
 import * as core from "@label-anything/core";
 

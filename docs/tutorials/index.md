@@ -6,14 +6,15 @@ what runs.
 
 | Tutorial | You learn | Code |
 |---|---|---|
-| [Label your outliers in 5 lines](outliers.md) | the core loop, in Python, JavaScript, Java, C, Go and the CLI | all |
-| [Labels over an SVG background](svg-background.md) | CSS selectors to obstacle classes, marks from SVG elements, warnings | JSON, Python |
-| [Raster backgrounds](raster-backgrounds.md) | the ink, alpha, cost, classmap and saliency modes | JSON, Python |
-| [Leaders and leader styles](leaders.md) | distant labels, the five leader styles, boundary labels | JSON, Python |
-| [Priority and omission](priority.md) | what is dropped when not everything fits, and why | JSON, Python |
-| [Shapes](shapes.md) | true mark shapes, internal labels, icons, area and line anchors | JSON, Python |
-| [Interactive maps and stability](interactive-maps.md) | warm starts, nesting, street names, force layouts and drags, Leaflet and MapLibre | Python, JavaScript |
-| [Node-link diagrams](node-link.md) | nodes as items, edges as obstacles, labels along edges, Cytoscape, sigma and d3 | JSON, Python, JavaScript |
+| [Label your outliers in 5 lines](outliers.md) | the core loop | Python, JavaScript, Java, C, Go, CLI |
+| [Labels over an SVG chart](svg-background.md) | CSS selectors to obstacle classes, marks from SVG elements | JSON, Python |
+| [Labels over an image](raster-backgrounds.md) | the ink, alpha, cost, classmap and saliency modes | JSON, Python |
+| [Leaders](leaders.md) | distant labels, the five leader styles, stubs, boundary labels | JSON, Python |
+| [Priority and omission](priority.md) | what is left out when not everything fits, and why | Python, JSON |
+| [Shapes, areas and lines](shapes.md) | true mark shapes, internal labels, areas, labels along lines | JSON, Python |
+| [Pan and zoom maps](interactive-maps.md) | stable labels on a moving map, Leaflet and MapLibre | Python, JavaScript |
+| [Moving points](moving-points.md) | force layouts and animation, smooth transitions | JavaScript |
+| [Node-link diagrams](node-link.md) | nodes, edges and edge labels; Cytoscape, sigma and d3 | JSON, Python, JavaScript |
 
 To run them yourself:
 

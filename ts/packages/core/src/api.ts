@@ -1,5 +1,5 @@
 /**
- * The public JavaScript/TypeScript API of Label Anything (docs/getting-started/javascript.md).
+ * The public JavaScript/TypeScript API of Label Anything (docs/reference/javascript.md).
  *
  * `@label-anything/core` (pure TypeScript) and `@label-anything/wasm` (the Rust core
  * compiled to WebAssembly) implement exactly these signatures, so callers can switch

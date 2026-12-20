@@ -32,7 +32,7 @@ Problems are discovered from ``bench/out/problems/*/scenario.json``: the quick s
 takes the configs marked ``quick`` (one small config per scenario) and the quick
 sequences of scenario 11; the full suite takes everything; ``--gallery`` adds the problems of
 the gallery's figures and, after the run, writes the gallery (``bench/gallery.py``: every
-result as a vector drawing, the figures' captions), so that the documentation's Test suite
+result as a vector drawing, the figures' captions), so that the documentation's Gallery
 page shows the figures. Each (solver, problem) is
 run ``--runs`` times (the Python solvers ``--baseline-runs`` times);
 runtime = median and p95 (nearest rank) of the wall time and of ``stats.runtime_ms``;
@@ -46,7 +46,7 @@ changes against an earlier results.json, ``--gate`` evaluates the release gates
 (bench/gates.py; implies ``--perf``) and makes the exit code reflect them.
 
 Output: ``<out>/results.json`` (all metrics), ``<out>/page.json`` (the run as the documentation's
-Test suite page shows it, ``bench/page.py``: build the site with ``mkdocs serve`` to read it),
+Gallery page shows it, ``bench/page.py``: build the site with ``mkdocs serve`` to read it),
 ``<out>/results/…`` (result JSON), ``<out>/metrics/…``, ``<out>/img/…``, ``<out>/overlay/…``.
 """
 from __future__ import annotations
@@ -566,7 +566,7 @@ def main(argv=None) -> int:
     ap.add_argument("--suite", choices=["quick", "full"], default="quick")
     ap.add_argument("--gallery", action="store_true",
                     help="also solve the problems of the gallery's figures and write the gallery (bench/gallery.py: "
-                         "vector drawings of every result, the figures' captions) for the Test suite page")
+                         "vector drawings of every result, the figures' captions) for the Gallery page")
     ap.add_argument("--solver", action="append",
                     help="naive | greedy | NAME=COMMAND | an adapter of bench/baselines (repeatable)")
     ap.add_argument("--engine", help="Rust CLI binary: adds rust=ENGINE place {problem} -o {result} and its overlay")
@@ -686,7 +686,7 @@ def main(argv=None) -> int:
     if drawn or not (a.gallery and not a.no_render):
         page = rep.write_page(out, report)
     shutil.rmtree(out / "tmp", ignore_errors=True)
-    print(f"wrote {out / 'results.json'} and {page} (the run on the documentation's Test suite page: mkdocs serve)")
+    print(f"wrote {out / 'results.json'} and {page} (the run on the documentation's Gallery page: mkdocs serve)")
     if gate is not None:
         print("\n".join(gates.summary_lines(gate)))
         return 0 if gate["passed"] and not drawn else 1

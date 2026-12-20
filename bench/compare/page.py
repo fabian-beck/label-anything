@@ -1,4 +1,4 @@
-"""The public comparison on the documentation's Comparison page (``docs/project/comparison.md``).
+"""The public comparison on the documentation's Comparison page (``docs/comparison.md``).
 
 A run (``results.json`` of ``bench/compare/run.py``) becomes ``page.json`` in its directory: HTML fragments for
 the slots the page names (``<!-- la:bench SLOT -->``), their style sheet and script (those of ``bench/page_assets``)

@@ -1,5 +1,5 @@
 """The gallery (bench/gallery.py): figures drawn from a run or solved, a run's comparisons and frames, and the
-cards of the Test suite page they become (bench/page.py)."""
+cards of the Gallery page they become (bench/page.py)."""
 from __future__ import annotations
 
 import sys

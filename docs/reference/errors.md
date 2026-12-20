@@ -1,0 +1,51 @@
+# Errors and warnings
+
+The codes of validation issues. Each issue is `{pointer, code, message}`, and the `code` is
+the same in every implementation. [Debugging](../how-it-works/debugging.md) shows how to
+validate a problem and read its issues.
+
+## Error codes
+
+| Code | Meaning |
+|---|---|
+| `parse` | not valid JSON (or, for an SVG background, not well-formed XML) |
+| `type` | wrong JSON type; also `NaN` and `Infinity` in a JavaScript object, which JSON cannot represent |
+| `required` | a required property is missing; also `canvas` when `y_axis` is `"up"` |
+| `unknown_property` | a property that is not allowed here; often a typo, and the message names the closest property, e.g. `(did you mean 'width'?)` |
+| `enum`, `const` | a value outside the allowed set; a `version` other than `"1"` |
+| `range` | a number out of range, e.g. a width ≤ 0, a weight < 0, a non-integer count |
+| `length` | an array or string too short or too long, e.g. a polygon with 2 points |
+| `pattern` | a string in the wrong form: class names, `shrink:f`, `partial:f`, SVG selectors outside the supported subset |
+| `unit` | an invalid [length](problem.md#lengths) string |
+| `exclusive` | mutually exclusive alternatives, or none of them (`svg.source` and `svg.path`) |
+| `unique` | duplicate entries where they must be unique |
+| `duplicate_id` | two items with the same id, explicit or implicit |
+| `unknown_ref` | `keep_with` names an unknown item id |
+| `expr_syntax`, `expr_unknown_identifier`, `expr_arity` | an [expression](expressions.md) that does not parse |
+| `unsupported` | reserved for a later version (anchor type `line`), or a feature missing in this build |
+| `invalid_value` | semantically invalid: non-finite numbers, degenerate shapes, and the [errors while preparing](#errors-while-preparing) |
+| `limit` | a size limit: grids over 16 million cells, SVGs nested too deeply or with too many elements |
+
+## Warning codes
+
+Warnings never stop a solve. The result repeats them in `result.warnings`.
+
+| Code | Meaning |
+|---|---|
+| `unknown_class` | an `avoid` key that is neither produced by an obstacle source nor a reserved class |
+| `unknown_attr` | a priority term on an attribute that no item has: the term is 0 for every item, so it ranks nothing |
+| `unknown_region` | an item's `region` that no [region](../how-it-works/avoidance.md#regions) has: its home is the region under its anchor |
+| `ignored` | an option without effect in its context |
+| `limit` | SVG content too deep to render, skipped |
+
+## Errors while preparing
+
+Some errors show only when the engine reads the backgrounds. They have code
+`invalid_value` at the offending field, and the message names the cause:
+
+| Source | Causes |
+|---|---|
+| raster images | `invalid_base64`, `invalid_data_url`, `unsupported_format`, `corrupt_image`, `invalid_dimensions`, `limit_exceeded`, `unsupported` (no decoder in this build) |
+| SVG | `parse`, `limit` |
+| files | the operating system's error, e.g. `No such file or directory` |
+

@@ -1,7 +1,7 @@
-# Shapes
+# Shapes, areas and lines
 
 A label belongs next to its feature's *outline*, not next to a bounding box around it.
-Every item has a **mark**, the true geometry of the labeled feature: adjacent labels touch
+Every item has a **mark**, the true geometry of the labeled feature. Adjacent labels touch
 it (at `placement.offset`, 1 px), other labels keep a margin from it, and a mark large
 enough holds its label inside.
 
@@ -25,53 +25,43 @@ enough holds its label inside.
 | `icon` | a `w` × `h` box whose `tip` (default bottom center `[w/2, h]`, like a map pin's point) sits on the anchor; optional `silhouette` | the tip |
 | `from_svg` | the outline of an SVG element (`svg_id` or `selector`) | the anchor as given |
 
-Sizes and offsets are in pixels and never transformed by `transform`; absolute polygon and
-path coordinates are, and so are both corners of the `rects` of a vector layer.
+Sizes and offsets are in pixels, and `transform` never changes them. It does transform
+absolute polygon and path coordinates, and both corners of the `rects` of a vector layer.
 
-**Touching the true shape.** The eight adjacent positions put the label's corner (diagonal
-positions) or side midpoint (top, right, bottom, left) onto the outermost point of the mark
-in that direction. For a circle, the top-right label touches the circle at 45°, not at the
-corner of its bounding box. Concave shapes use their convex hull for this, and their true
-outline for every overlap test. Sliding positions move the label along the mark between
-two fixed positions.
+**Touching the true shape.** Adjacent labels touch the mark's outline: a top-right label
+touches a circle at 45°, not at the corner of its bounding box. Concave shapes use their
+convex hull for this, and their true outline for every overlap test.
 
 ## Internal labels
 
 `placement.internal` decides whether labels may go inside their mark:
 
-* `auto` (default) — *prefer* inside for rectangles, ellipses, polygons, paths and areas;
-  *allow* it for circles with `r ≥ internal_circle_ratio` (1.5) × the label height;
-  never for icons;
-* `prefer` — inside first, outside only when inside does not fit;
-* `allow` — inside after every outside position;
+* `auto` (default): *prefer* inside for rectangles, ellipses, polygons, paths and areas.
+  *Allow* it for circles with `r ≥ internal_circle_ratio` (1.5) × the label height. Never
+  for icons.
+* `prefer`: inside first, outside only when inside does not fit.
+* `allow`: inside after every outside position.
 * `never`.
 
-An internal label must fit inside the mark with `inner_padding` (0.2 em) to spare; its
-candidates are the pole of inaccessibility (the point farthest from the outline) and the
-reference point. In the example, the large circle's item sets
-`"placement": {"internal": "prefer"}`. The ellipse, the card and the path take their labels
-inside; the triangle is too narrow at its pole and gets an outside label.
+An internal label must fit with `inner_padding` (0.2 em) to spare, at the point farthest
+from the outline or at the mark's reference point. In the example, the large circle sets
+`"placement": {"internal": "prefer"}`. The triangle is too narrow and gets an outside
+label.
 
 Per item, `placement` overrides `models`, `offset`, `internal` and `position_order`.
 
 ## Area anchors
 
-An item with an `area` anchor labels a region: its label goes inside the polygon if it
-fits, where it has the most room around it, near the middle of the area (the pole of
-inaccessibility) when there is room everywhere. The engine offers places all over the part
-of the polygon the label fits in, so a label gives way to the marks and labels inside its
-area without leaving it. If it does not fit ("Tiny region" in the example), the item
-becomes a point at the pole with a small dot mark (`anchor.dot`, by default a circle of
-radius 2) and gets an outside label, on a leader if needed. Areas are not obstacles for
-other labels.
+An item with an `area` anchor labels a region. Its label goes inside the polygon where it
+has the most room, and gives way to the marks and labels inside the area without leaving
+it. A label that does not fit ("Tiny region") goes outside, beside a small dot at the
+area's pole (`anchor.dot`) or on a leader. Areas are not obstacles for other labels.
 
-A label may be **turned** along a slanted area, as the names of lakes and valleys are on
-a map ("Slanted lake" in the example): when the polygon is clearly longer one way (its main axis is at least 10° from the
-horizontal), the engine also tries the label along that axis, by at most
-`placement.area_rotation` (45° by default; `0` keeps every label upright). Turning costs
-a little (45° as much as one more line of text), so a label that has room upright stays
-upright. The placement of a turned label has a `rotation` in degrees, clockwise, and its
-`box` is the label before it is turned about the box's center:
+A label may be **turned** along a slanted area, as lake names are on a map ("Slanted
+lake"). The engine tries this for a clearly elongated, slanted polygon, by at most
+`placement.area_rotation` (45°; `0` keeps labels upright). Turning costs a little, so a
+label with room upright stays upright. A turned label's placement has a `rotation` in
+degrees, clockwise about the center of its `box`:
 
 ```js
 for (const p of result.placements) {
@@ -85,15 +75,51 @@ The renderers of the packages (`renderSvg`, the debug overlay) do this already.
 
 ## Line anchors
 
-An item with a `line` anchor labels a line: an edge of a diagram, a street, a river. Its
-label goes along the line and is turned the same way; [edge labels](node-link.md#edge-labels)
-shows them in a graph, [street names](interactive-maps.md#street-names) on a map.
+An item with a `line` anchor labels a line: an edge of a diagram, a street, a river. The
+anchor has the line's `points`, as drawn, and its stroke `width`:
+
+```json
+{
+  "canvas": { "width": 800, "height": 600, "overscan": "8em" },
+  "preset": "map",
+  "items": [
+    { "id": "main-street",
+      "anchor": { "type": "line", "points": [[-340, 420], [180, 395], [520, 310], [1150, 240]], "width": 18 },
+      "label": { "type": "text", "text": "Main Street" } },
+    { "id": "mill-lane",
+      "anchor": { "type": "line", "points": [[300, 40], [330, 180], [410, 290]], "width": 4 },
+      "label": { "type": "text", "text": "Mill Lane" } }
+  ]
+}
+```
+
+* **Along the line.** The label stands above the middle of the line, turned to its
+  direction and reading left to right (upwards on lines steeper than 80°). It has a
+  `rotation`, as a turned area label has. `"placement": {"line_rotation": 0}` keeps labels
+  upright beside their lines.
+* **Out of the way.** When something is in the way, the label moves along the line, up to
+  nine places from end to end, or to the other side. `position_order` chooses the sides:
+  `["bottom", "top"]` prefers below, `["top"]` allows only above.
+* **On the line.** A line at least as wide as the font size carries the label on it ("Main
+  Street"). A narrower one has it above or below, 1 px clear ("Mill Lane").
+  `"placement": {"internal": "prefer"}` centers a label on any line.
+* **Straight stretches.** A label is a straight box, never bent along a curve or across a
+  corner. A line with no stretch straight enough gets its label beside a dot halfway along
+  it, or on a leader. `"placement": {"line_fallback": "none"}`, for all lines or per item, gives
+  it no label instead, as on a printed map.
+* **Shorter names.** Alternatives (`label.alternatives`: "Main St.") fit more lines.
+* **Not an obstacle.** A line anchor keeps no other label off its line. To keep other
+  labels off it, list it under `obstacles` as well.
+
+In Python the anchor is `la.Line(points, width=...)`.
+[Edge labels](node-link.md#edge-labels) shows line labels in a graph, and
+[street names](interactive-maps.md#street-names) on a map that pans and zooms.
 
 ## Covering one's own mark
 
-By default a label never covers its own mark (`avoid.label.own_mark: "hard"`).
-`"partial:0.3"` lets external labels cover up to 30 % of it, `"ignore"` any part — useful
-for tiny marks under long labels.
+By default, a label never covers its own mark (`avoid.label.own_mark: "hard"`). For tiny
+marks under long labels, `"partial:0.3"` lets external labels cover up to 30 % of it, and
+`"ignore"` any part.
 
 ## In Python
 
@@ -102,7 +128,7 @@ for tiny marks under long labels.
 ```
 
 `output.item_shape` (`item_shape=True`) reports each item's resolved geometry in canvas
-pixels, e.g. to draw the marks exactly where the engine saw them:
+pixels, to draw the marks exactly where the engine saw them:
 
 ```python
 --8<-- "examples/tutorials/python/shapes.py:item-shape"
@@ -110,11 +136,16 @@ pixels, e.g. to draw the marks exactly where the engine saw them:
 
 ## Shapes without labels
 
-Unlabeled shapes go into `obstacles.vector` layers, one class per layer: `points` with a
-radius `r`, `circles` (`[x, y, r]`), `rects` (`[x, y, w, h]`), `polygons`, `polylines`
-with a stroke `width`, and `shapes`, any mark with a position (`{"shape": "ellipse",
-"x": …, "y": …, "rx": …, "ry": …}`); see [the problem format](../concepts/problem.md#obstacles).
+Unlabeled shapes go into `obstacles.vector` layers, one class per layer:
 
-Labels have shapes too: besides text, a label can be an `icon` or `box` of fixed size
-(`shape`: `rect`, `rounded:r`, `circle` or a `polygon` silhouette) or a `composite` of
-text, icon and box parts in a row or column ([labels](../concepts/problem.md#labels)).
+* `points` with a radius `r`;
+* `circles` (`[x, y, r]`) and `rects` (`[x, y, w, h]`);
+* `polygons`, and `polylines` with a stroke `width`;
+* `shapes`, any mark with a position: `{"shape": "ellipse", "x": …, "y": …, "rx": …, "ry": …}`.
+
+See [the problem format](../reference/problem.md).
+
+Labels have shapes too. Besides text, a label can be an `icon` or `box` of fixed size,
+with a `shape` of `rect`, `rounded:r`, `circle` or a `polygon` silhouette. A `composite`
+label puts text, icon and box parts in a row or column
+([the problem format](../reference/problem.md)).

@@ -1,4 +1,4 @@
-"""Interactive maps and stability (docs/tutorials/interactive-maps.md): re-label a map
+"""Pan and zoom maps (docs/tutorials/interactive-maps.md): re-label a map
 after every pan and zoom from the previous frame, as a window on the map whose labels are
 cut at the border of the view. A pan pins the labels: none moves. After a zoom they keep
 their places beside their points, and give way only to more important ones."""

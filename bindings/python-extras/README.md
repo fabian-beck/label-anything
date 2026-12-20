@@ -25,5 +25,5 @@ Install it with the plotting library you use; the engine, `label-anything`, come
 pip install "label-anything-extras[matplotlib]"   # or [plotly], [seaborn], [all]
 ```
 
-The guide: [Python](https://fabian-beck.github.io/label-anything/getting-started/python/#plotting-helpers)
+The guide: [Python](https://fabian-beck.github.io/label-anything/reference/python/#plotting-helpers)
 on the documentation site. MIT License.

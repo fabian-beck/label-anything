@@ -1,4 +1,4 @@
-"""The matplotlib helper for lines (docs/getting-started/python.md): label the lines of a
+"""The matplotlib helper for lines (docs/reference/python.md): label the lines of a
 chart along them instead of a legend. Writes matplotlib-lines.png."""
 
 import math

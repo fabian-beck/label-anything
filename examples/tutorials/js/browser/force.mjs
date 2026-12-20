@@ -1,4 +1,4 @@
-// Moving points (docs/tutorials/interactive-maps.md#smooth-transitions): the labels of a
+// Moving points (docs/tutorials/moving-points.md#smooth-transitions): the labels of a
 // running d3-force layout, re-solved every 4th tick, warm-started, and drawn with smooth
 // transitions; once the layout is at rest, a last solve with a lower stability weight.
 // Checked by ../browser-checks.mjs.

@@ -1,4 +1,4 @@
-"""Gallery: the drawings and captions of the documentation's Test suite page — the problems of a run drawn as
+"""Gallery: the drawings and captions of the documentation's Gallery page — the problems of a run drawn as
 vector images for every solver, and Label Anything's figures with their captions.
 
     python -m bench.gallery --run bench-report [--engine rust/target/release/label-anything] [--out DIR]
@@ -21,7 +21,7 @@ gives and why the omitted labels were left out.
 Output (default ``<run>/gallery``): ``gallery.json`` (the sections, the captions and numbers of the figures, the
 drawings of the run's problems, the frames, the notes on known limitations) and ``img/*.svg``. Written into the
 run directory, the gallery rebuilds that run's ``page.json`` (``bench/page.py``), from which the documentation
-site shows the run on its Test suite page. CI's ``benchmark`` job does that, and the Pages workflow builds the
+site shows the run on its Gallery page. CI's ``benchmark`` job does that, and the Pages workflow builds the
 site with it.
 """
 from __future__ import annotations
@@ -677,7 +677,7 @@ def build(out: Path, solve: Solve | None, problems: Path = paths.PROBLEMS, run: 
         log(f"wrote {out / 'gallery.json'} and {page}: {len(figs)} figures, {len(cmps)} problems by "
             f"every solver" + (", stability frames" if stab else ""))
     else:
-        log(f"wrote {out / 'gallery.json'}: {len(figs)} figures; the Test suite page shows them with a run "
+        log(f"wrote {out / 'gallery.json'}: {len(figs)} figures; the Gallery page shows them with a run "
             "(--run DIR, written into DIR/gallery)")
     return 1 if failed or not (figs or cmps) else 0
 

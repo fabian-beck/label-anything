@@ -18,9 +18,8 @@ everything the `map` preset sets and adds one class.
 | [`illustration`](#illustration) | technical and anatomical illustrations, labeled in the margins |
 | [`none`](#none) | full control: the defaults alone |
 
-Each preset is a JSON file: its `description` says what it sets, its `options` merge as
-above, and its `svg_classes` are the class rules for SVG sources without `classes` of their
-own. `auto` also holds the rule of its adaptive model choice. The files are published with
+Each preset is a JSON file. Its `description` says what it sets, and its `options` merge as
+above. Its `svg_classes` are the class rules for SVG sources without `classes` of their own. `auto` also holds the rule of its adaptive model choice. The files are published with
 this site under `presets/`.
 
 ## auto

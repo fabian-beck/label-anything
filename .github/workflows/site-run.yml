@@ -159,7 +159,7 @@ jobs:
           key: compare-tools-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Regression suite (quick suite and the gallery's problems, performance targets)
         # --gallery also draws every result as a vector image (bench-report/gallery) and writes
-        # bench-report/page.json, what the documentation's Test suite page shows of the run
+        # bench-report/page.json, what the documentation's Gallery page shows of the run
         if: inputs.release || steps.suite-cache.outputs.cache-hit != 'true'
         id: regression
         run: |

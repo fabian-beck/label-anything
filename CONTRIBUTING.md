@@ -31,6 +31,38 @@ implementations (Rust and TypeScript) that follow one language-neutral spec.
    features, options and tunings need none. ADR project/decision-records has the format;
    the documentation build checks that every citation names a record.
 
+## Repository layout
+
+```text
+spec/          JSON Schemas, prose spec, defaults table, presets, expression grammar
+conformance/   language-neutral test cases used by every implementation
+fonts/         bundled Noto Sans subset (SIL OFL 1.1)
+rust/          the core and its bindings: la-core, la-text, la-expr, la-svg, la-raster,
+               la-render, la-cli, la-wasm, la-py, la-capi, and the label-anything facade
+ts/            pure TypeScript implementation (@label-anything/core, text, svg, raster, cli)
+               and the WebAssembly package (@label-anything/wasm)
+bindings/      Java (FFM/JNI), Python extras (matplotlib, Plotly, seaborn), JS extras
+bench/         regression suite (scenarios, evaluator, gates) and the benchmark against other tools
+docs/          the documentation site (docs/README.md) and the architecture decision records
+examples/      runnable examples per language, the tutorials of the documentation site
+tools/         code generation and maintenance scripts
+```
+
+Notes for working on the engine sit next to what they cover:
+
+* [`bench/README.md`](bench/README.md) — running the regression suite, the release gates,
+  the state of the performance targets; [`bench/compare/README.md`](bench/compare/README.md) —
+  the benchmark against other labeling tools;
+* [`RELEASING.md`](RELEASING.md) and [`CHANGELOG.md`](CHANGELOG.md) — the release
+  procedure, and what changed for users; [`SECURITY.md`](SECURITY.md) — reporting a
+  vulnerability, and what a host of untrusted problems has to do;
+* [`ts/packages/core/PORTING.md`](ts/packages/core/PORTING.md) — how the TypeScript
+  engine mirrors the Rust core;
+* [`docs/project/literature/`](docs/project/literature/README.md) — what the research
+  literature suggests, and where the engine's building blocks come from;
+* [`docs/adr/`](docs/adr/README.md) — the architecture decision records;
+  [`docs/project/ablation.md`](docs/project/ablation.md) — what each feature of the engine is worth.
+
 ## Development
 
 ```sh
@@ -46,6 +78,11 @@ python3 conformance/check_schema.py
 # Python: unused imports and names, syntax errors (pip install ruff)
 ruff check --select F,E9 bench bindings/python-extras rust/crates/la-py tools examples docs conformance
 ```
+
+## Documentation
+
+The documentation site is built from `docs/` with MkDocs. [`docs/README.md`](docs/README.md)
+says how to build it and how its pages are written.
 
 ## Changelog and releases
 

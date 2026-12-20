@@ -21,6 +21,6 @@ codes: 0 success, 1 invalid problem or input, 2 any other error. The options are
 the Rust command line `label-anything`, which also reads CSV files, writes PNG and serves
 HTTP; `--engine wasm` solves with `@label-anything/wasm` when that package is installed.
 
-The guide: [CLI and HTTP server](https://fabian-beck.github.io/label-anything/getting-started/cli/#the-typescript-cli).
+The guide: [Command line and HTTP](https://fabian-beck.github.io/label-anything/reference/cli/#the-typescript-cli).
 
 MIT License.

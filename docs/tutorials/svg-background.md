@@ -1,10 +1,9 @@
-# Labels over an SVG background
+# Labels over an SVG chart
 
-An SVG background is more than pixels: each drawn element is geometry with a type, a
-class and an id. Label Anything turns every drawn element into obstacle geometry (fills as
-polygons, strokes as capsules, text as boxes) and sorts it into **obstacle classes** with
-CSS selectors. Each class gets its own weight for labels and for leaders: points may be
-covered a little, the trend line less, text and the legend never.
+An SVG chart is more than pixels: each element has a type, a class and an id. Label
+Anything turns every drawn element into obstacle geometry. CSS selectors sort it into
+**obstacle classes**, and each class gets its own weight. Points may be covered a little,
+the trend line less, text and the legend never.
 
 The chart of the [outliers tutorial](outliers.md), this time as `scatter.svg`:
 
@@ -20,9 +19,9 @@ The chart of the [outliers tutorial](outliers.md), this time as `scatter.svg`:
 
 ## Class rules
 
-`obstacles.svg.classes` is a list of `{selector, class}` rules; for every drawn element,
-the **first matching rule** decides its class. Elements no rule matches get
-`default_class` (`"ink"`); the class `"ignore"` drops them.
+`obstacles.svg.classes` is a list of `{selector, class}` rules. For every drawn element,
+the **first matching rule** decides its class. Elements that no rule matches get
+`default_class` (`"ink"`). The class `"ignore"` drops them.
 
 ```json
 --8<-- "examples/tutorials/problems/svg-classes.json:1:21"
@@ -32,25 +31,29 @@ the **first matching rule** decides its class. Elements no rule matches get
 
 * `#background` would otherwise be one obstacle covering everything.
 * `.legend *` comes before `text`, so the legend's texts are `legend`, not `text`. The
-  `<rect>` of the legend is matched too: labels avoid the whole legend box.
+  legend's `<rect>` matches too: labels avoid the whole legend box.
 * `.grid line` is ignored: labels and leaders may cross grid lines freely.
 * `.axis line` is `axes`, which the `scatter` preset makes hard for labels.
 * Tick labels, the title and the axis title are `text`, hard by default.
-* `circle.point` matches every dot, including the outliers.
+* `circle.point` matches every dot, the outliers included.
 
-Selectors are a CSS subset: type, `.class`, `#id`, `[attr]`, `[attr=value]` and the
-prefix, suffix and substring forms `[attr^=value]`, `[attr$=value]`, `[attr*=value]`, `*`,
-descendant (space) and child (`>`) combinators, comma lists, and four pseudo-classes:
-`:small` (bounding box ≤ 16 px in both directions), `:background` (covering ≥ 90 % of the
-canvas), `:filled` and `:unfilled`. Anything else is a validation error (`pattern`). The
-full rules — viewports, `<use>`, styles, what is not modelled (clipping, masks, filters,
-markers, dashes) — are in [spec §4.5](../reference/spec.md#45-svg-backgrounds).
+Fills become polygons, strokes capsules and text boxes. Selectors are a CSS subset:
+
+* type, `.class`, `#id` and `*`;
+* `[attr]`, `[attr=value]`, `[attr^=value]`, `[attr$=value]` and `[attr*=value]`;
+* descendant (space) and child (`>`) combinators, and comma lists;
+* `:small` (a bounding box of at most 16 px each way), `:background` (covering at least
+  90 % of the canvas), `:filled` and `:unfilled`.
+
+Anything else is a validation error (`pattern`). The full rules are in
+[spec §4.5](../reference/spec.md#45-svg-backgrounds): viewports, `<use>`, styles, and what
+is not modelled (clipping, masks, filters, markers, dashes).
 
 ## Marks taken from the SVG
 
 The outliers are drawn in the SVG too. `svg_id` names the element that draws an item.
-With `auto_mark_items: true`, that element becomes the item's **mark** — the shape its
-label touches and other labels avoid — and leaves its obstacle class, so a label pays
+With `auto_mark_items: true`, that element becomes the item's **mark**: the shape its
+label touches and other labels avoid. It also leaves its obstacle class, so a label pays
 nothing for covering its own point. Without `auto_mark_items`, a mark names its element
 itself: `{"shape": "from_svg", "svg_id": "o3"}` or
 `{"shape": "from_svg", "selector": "circle#o3"}`.
@@ -59,8 +62,8 @@ itself: `{"shape": "from_svg", "svg_id": "o3"}` or
 
 ![The SVG chart with the outliers labeled](../assets/gallery/svg-background.svg)
 
-The rendering shows the SVG's geometry in grey: dots, lines and the boxes of the texts.
-All 20 labels are placed, clear of every text and the legend.
+The SVG's geometry is drawn in grey: dots, lines and the boxes of the texts. All 20 labels
+are placed, clear of every text and the legend.
 
 ## In Python
 
@@ -70,16 +73,15 @@ All 20 labels are placed, clear of every text and the legend.
 
 ## Checking what the rules matched
 
-A typo in a class name is easy to make and hard to notice: the class never occurs.
-Validation therefore warns (`unknown_class`) about every class in `avoid` that no source
-produces:
+A typo in a class name is easy to make and hard to notice: the class never occurs. So
+validation warns (`unknown_class`) about every class in `avoid` that no source produces:
 
 ```python
 --8<-- "examples/tutorials/python/svg_background.py:warnings"
 ```
 
-To see what each class covers, solve with `debug_svg=True` (CLI: `--debug-svg`): the
-overlay has one heatmap layer per class (`heatmap-points`, `heatmap-text`, …), and
+To see what each class covers, solve with `debug_svg=True` (CLI: `--debug-svg`). The
+overlay has one heatmap layer per class (`heatmap-points`, `heatmap-text`, …).
 `stats.grid.classes` lists the classes that occur.
 
 ```python
@@ -88,8 +90,14 @@ overlay has one heatmap layer per class (`heatmap-points`, `heatmap-text`, …),
 
 ## Without class rules
 
-Without `classes`, the preset's rules apply. The `auto` and `scatter` presets ignore
-`:background` and put text into `text` (hard by default), circles, ellipses and small
-shapes into `points`, paths and lines into `lines`, and everything else into `ink` — rules
-that suit SVG exported from matplotlib, ggplot2, Vega or Plotly
+Without `classes`, the preset's rules apply. The `auto` and `scatter` presets sort
+elements like this:
+
+* `:background` is ignored;
+* text goes into `text`, hard by default;
+* circles, ellipses and small shapes go into `points`;
+* paths and lines go into `lines`;
+* everything else goes into `ink`.
+
+These rules suit SVG exported from matplotlib, ggplot2, Vega or Plotly
 ([presets](../reference/presets.md)).

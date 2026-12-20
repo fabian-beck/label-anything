@@ -2,7 +2,7 @@
 
 `bench/compare` compares Label Anything with eight widely used labeling tools on the problem
 all of them solve. It is what the documentation's
-[Comparison page](../../docs/project/comparison.md) shows. Everything else in `bench/` is the
+[Comparison page](../../docs/comparison.md) shows. Everything else in `bench/` is the
 regression suite that checks Label Anything itself ([`bench/README.md`](../README.md)); the
 two share the evaluator, the renderer and the tool adapters, and nothing else.
 

@@ -1,4 +1,4 @@
-// d3 (docs/getting-started/javascript.md): label the dots of a scatterplot; the title and
+// d3 (docs/reference/javascript.md): label the dots of a scatterplot; the title and
 // everything else drawn in the <svg> are obstacles. Checked by ../browser-checks.mjs.
 // --8<-- [start:d3]
 import { select } from "d3-selection";

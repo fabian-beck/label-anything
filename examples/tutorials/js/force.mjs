@@ -1,4 +1,4 @@
-// Moving points (docs/tutorials/interactive-maps.md#moving-points): label a d3-force
+// Moving points (docs/tutorials/moving-points.md): label a d3-force
 // layout while it runs, re-solving every few ticks warm-started from the previous result,
 // and measure how much the labels move compared with solving every frame from scratch.
 import assert from "node:assert/strict";
