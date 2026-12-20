@@ -1,8 +1,9 @@
 # Comparison and test suite
 
 The comparison with other labeling tools is a small set of problems of its own, on the problem
-every tool solves and at every tool's defaults; the suite that tests Label Anything's
-features and guards its releases is separate and compares it with no other tool.
+every tool solves, at every tool's defaults and Label Anything's level `high`; the suite that
+tests Label Anything's features and guards its releases is separate and compares it with no
+other tool.
 
 ## Context
 One suite served two purposes. It tested every feature of the engine before a release —
@@ -44,8 +45,11 @@ outlier-labeling method reimplemented from its paper).
   hand-placed result (Maplex, Illustrator plug-ins), that only draw labels where they are
   told, or that are one more variant of a family already in (Mapbox GL, OpenLayers'
   decluttering, Leaflet plug-ins) are out.
-- **Defaults for everyone.** No preset and no per-problem setting for Label Anything; the
-  tools' defaults for the tools. A tool is told what the problem states (boxes, marks,
+- **Defaults for everyone.** The tools' defaults for the tools. Label Anything runs at
+  `placement.aggressiveness: high`, its setting for placing as many labels as it can, which
+  is what the tools set out to do; one setting for every problem, no preset, no
+  per-problem setting. Its smaller type (`shrink`) is the one change of a label box in the
+  comparison, and the page counts the labels it sets smaller. A tool is told what the problem states (boxes, marks,
   distances, priority order) and gets the switches for rules of the problem that are off by
   default (omit rather than overlap). Every tool reserves exactly the label box at the
   problem's distance from its mark: a tool's own space around labels, which would also keep
@@ -75,9 +79,8 @@ outlier-labeling method reimplemented from its paper).
 
 ## Consequences
 The comparison is eleven problems instead of sixty and says nothing about the features only
-Label Anything has; the Test suite page shows those without a comparison. At its defaults
-and without wrapping or internal labels, Label Anything keeps fewer labels than with a
-preset, and on crowded scatterplots a tool that accepts longer distances or overlaps can
+Label Anything has; the Test suite page shows those without a comparison. Without a preset,
+wrapping or internal labels, Label Anything keeps fewer labels than it could, and on crowded scatterplots a tool that accepts longer distances or overlaps can
 keep more readable labels. The embedding scenario, the digitized figures of the
 outlier-labeling paper, the maps with 1,000 and 3,000 labeled airports, D3-Labeler and the
 reimplementation of Mumtaz et al. are removed. Scale and motion remain tests of the
