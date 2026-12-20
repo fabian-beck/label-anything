@@ -1,11 +1,11 @@
 name: Site run
 
 # The run the documentation site shows, as one directory (artifact bench-report-site):
-# * the comparison (bench/compare): Label Anything and eight other labeling tools (ggrepel,
-#   adjustText, textalloc, vega-label, ECharts, d3fc, QGIS, MapLibre GL JS) on the problems
-#   all of them solve, in bench-report/compare;
-# * the regression suite (quick, with the gallery's problems and the performance targets),
-#   in bench-report.
+# * the comparison (bench/compare): Label Anything (at the three aggressiveness levels) and eight
+#   other labeling tools (ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS,
+#   MapLibre GL JS) on the problems all of them solve, in bench-report/compare;
+# * the regression suite (quick, with the gallery's problems, the performance targets and the
+#   engine at the three aggressiveness levels), in bench-report.
 #
 # Only what changed is run again. Label Anything is solved in every run. Another tool is solved
 # on a problem only when the problem, the tool or the way it is solved and timed changed
@@ -33,7 +33,7 @@ on:
 env:
   CARGO_TERM_COLOR: always
   # the regression suite of the site (part of the key of its cache)
-  SUITE_ARGS: --suite quick --gallery --runs 3 --references --perf
+  SUITE_ARGS: --suite quick --gallery --runs 3 --references --perf --levels
   COMPARE_CACHE: bench/cache/compare
 
 jobs:
