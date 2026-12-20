@@ -31,7 +31,7 @@ from pathlib import Path
 
 from ..common.jsonio import read_json, write_json
 from .. import render
-from ..page import ASSETS, FILE, FORMAT, PAGE, TABLE, chips, count, crop_window, marks_key, shot, viewer_html
+from ..page import ASSETS, FILE, FORMAT, TABLE, chips, count, crop_window, marks_key, shot, viewer_html
 from ..report import esc, fmt
 
 SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser")
