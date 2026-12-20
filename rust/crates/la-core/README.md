@@ -1,8 +1,7 @@
 # label-anything-core
 
-> **Experimental:** Label Anything is still experimental and under active development,
-> mostly by an AI coding assistant (Claude Code) with limited human oversight. The API,
-> the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is still experimental and under active development.
+> The API, the problem format and the placements can change without deprecation.
 
 The core of the Label Anything label placement engine: validation, geometry, cost grids,
 candidates, priority and the solver. It reads one problem (`problem.v1`, JSON) and returns

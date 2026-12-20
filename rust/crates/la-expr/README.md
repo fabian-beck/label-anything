@@ -1,8 +1,7 @@
 # label-anything-expr
 
-> **Experimental:** Label Anything is still experimental and under active development,
-> mostly by an AI coding assistant (Claude Code) with limited human oversight. The API,
-> the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is still experimental and under active development.
+> The API, the problem format and the placements can change without deprecation.
 
 The expression language of Label Anything priorities (`attrs.cbo > 10 && attrs.kind ==
 'core'`) and the deterministic math behind the engine: `det_math` (functions that return

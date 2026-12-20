@@ -1,8 +1,7 @@
 # @label-anything/svg
 
-> **Experimental:** Label Anything is still experimental and under active development,
-> mostly by an AI coding assistant (Claude Code) with limited human oversight. The API,
-> the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is still experimental and under active development.
+> The API, the problem format and the placements can change without deprecation.
 
 SVG backgrounds as obstacle geometry for the [Label Anything](https://fabian-beck.github.io/label-anything/) label placement
 engine, in pure TypeScript with zero dependencies: the package parses an SVG document

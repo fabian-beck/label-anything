@@ -1,8 +1,7 @@
 # label-anything-svg
 
-> **Experimental:** Label Anything is still experimental and under active development,
-> mostly by an AI coding assistant (Claude Code) with limited human oversight. The API,
-> the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is still experimental and under active development.
+> The API, the problem format and the placements can change without deprecation.
 
 SVG backgrounds as obstacle geometry: the crate parses an SVG document with its own small
 XML parser, resolves styles and transforms, and turns what the document draws into

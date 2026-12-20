@@ -1,8 +1,7 @@
 # label-anything-render
 
-> **Experimental:** Label Anything is still experimental and under active development,
-> mostly by an AI coding assistant (Claude Code) with limited human oversight. The API,
-> the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is still experimental and under active development.
+> The API, the problem format and the placements can change without deprecation.
 
 The debug overlay of Label Anything as SVG: placed labels, leaders, candidates, a cost
 heatmap per class, item shapes, and the labels left out with their reasons, each layer an

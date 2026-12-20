@@ -1,8 +1,7 @@
 # label-anything-raster
 
-> **Experimental:** Label Anything is still experimental and under active development,
-> mostly by an AI coding assistant (Claude Code) with limited human oversight. The API,
-> the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is still experimental and under active development.
+> The API, the problem format and the placements can change without deprecation.
 
 Raster backgrounds as coverage grids: the crate decodes PNG, JPEG or WebP images (or takes
 raw RGBA), turns every pixel into a value between 0 and 1 with one of five modes (`ink`,

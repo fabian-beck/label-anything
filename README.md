@@ -14,11 +14,10 @@
 [Tutorials](https://fabian-beck.github.io/label-anything/tutorials/)
 
 > [!WARNING]
-> **Experimental, developed by AI.** Label Anything is under active development, not
-> production-ready software. It is written mostly by an AI coding assistant (Claude Code)
-> with limited human oversight, code and documentation alike. Expect mistakes, and check
-> the results that matter to you. The problem format, the APIs and the placements can
-> change without deprecation. Try it and report what you find.
+> **Experimental.** Label Anything is under active development, not production-ready
+> software. Expect mistakes, and check the results that matter to you. The problem format,
+> the APIs and the placements can change without deprecation. Try it and report what you
+> find.
 
 **Label placement for charts, maps and diagrams, from any language.** Give Label Anything
 your points, shapes and lines, their labels, and what must stay visible. It places the
