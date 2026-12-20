@@ -75,7 +75,7 @@ The scripts that make these figures are in
     ---
 
     Say what labels must never cover and what they may cover at a cost. The background can
-    be shapes, an SVG or an image. [Avoidance](how-it-works/avoidance.md)
+    be shapes, an SVG or an image. [Avoidance](reference/avoidance.md)
 
 -   :material-sort-variant:{ .lg .middle } **You decide what goes**
 
@@ -147,7 +147,8 @@ CSV file lists the points to label ([the tutorial](tutorials/outliers.md)).
 * [Get started](getting-started/index.md) in Python, JavaScript, Java, Rust, C, Go or on
   the command line.
 * [Tutorials](tutorials/index.md): one task each, with code and a picture of the result.
-* [How it works](how-it-works/index.md): what the engine does with your problem.
+* [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html):
+  step through a real solve, decision by decision.
 
 Label Anything places labels in graphics. It is not a tool for labeling data, and it is
 unrelated to the segmentation model of the same name

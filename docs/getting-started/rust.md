@@ -56,7 +56,7 @@ so `?` works. `validate` returns the same errors without solving, and the warnin
 directory. `place_with` takes the environment of the solve instead:
 `NativeEnv::with_base_dir` resolves relative paths against another directory, and an
 environment whose field `allow_files` is `false` reads no files, for problems from an
-untrusted source. `render_svg` draws the [debug overlay](../how-it-works/debugging.md).
+untrusted source. `render_svg` draws the [debug overlay](../tutorials/debugging.md).
 
 ```rust
 --8<-- "rust/crates/label-anything/examples/getting_started.rs:render"
@@ -75,4 +75,5 @@ host will draw it:
 
 * [Label your outliers in 5 lines](../tutorials/outliers.md), then the other
   [tutorials](../tutorials/index.md).
-* [How it works](../how-it-works/index.md): what the engine does with a problem.
+* [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html):
+  step through a real solve, decision by decision.

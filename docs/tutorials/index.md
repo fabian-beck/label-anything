@@ -14,6 +14,8 @@ Each tutorial solves one task, with a picture of the result. The code comes from
 * [Pan and zoom maps](interactive-maps.md): labels that stay put on a moving map.
 * [Moving points](moving-points.md): labels for force layouts and animation.
 * [Node-link diagrams](node-link.md): label nodes and edges.
+* [Debugging](debugging.md): find why a problem is invalid, why a label is missing and
+  what the engine saw.
 
 To run them yourself:
 

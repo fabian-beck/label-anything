@@ -68,4 +68,5 @@ pixels, origin top left, y down) and, at a distance from its anchor, a `leader`
   [tutorials](../tutorials/index.md).
 * [The C API](../reference/c-go.md): every function, linking, threads, raster pixels,
   your own Go module and the header.
-* [How it works](../how-it-works/index.md): what the engine does with a problem.
+* [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html):
+  step through a real solve, decision by decision.

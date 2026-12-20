@@ -9,7 +9,7 @@ see [Get started: C and Go](../getting-started/c-go.md).
 |---|---|
 | `la_place_json(problem, rgba, width, height, &result)` | solves; `rgba` may be `NULL`. `*result` is the result JSON, or a JSON array of `{pointer, code, message}` |
 | `la_validate_json(problem, &report)` | validates: `{valid, errors, warnings}` |
-| `la_render_svg(problem, result, &svg)` | draws the [debug overlay](../how-it-works/debugging.md) |
+| `la_render_svg(problem, result, &svg)` | draws the [debug overlay](../tutorials/debugging.md) |
 | `la_version()` | a static string, e.g. `"0.1.0"` |
 | `la_free(s)` | releases a string returned through an out parameter, exactly once (`NULL` is a no-op) |
 

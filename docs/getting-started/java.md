@@ -76,4 +76,5 @@ label has a `reason` and the labels in its way, `blockedBy`.
   that reads a CSV file and an image; then the other [tutorials](../tutorials/index.md).
 * [The Java API](../reference/java.md): the builder, priorities, results, errors, raw
   JSON, raster pixels and the native library.
-* [How it works](../how-it-works/index.md): what the engine does with a problem.
+* [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html):
+  step through a real solve, decision by decision.

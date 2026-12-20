@@ -47,11 +47,11 @@ Each class gets one of three values:
 * **`"ignore"`**: no interaction.
 
 The key `"*"` sets every class the map does not list. The maps merge key by key: the
-defaults, then the [preset](../reference/presets.md), then yours. So
+defaults, then the [preset](presets.md), then yours. So
 `{"avoid": {"label": {"ink": 2}}}` changes only `ink`. Each preset sets weights for the
 classes of its kind of graphic, such as `points` and `lines` for `scatter`.
 
-By [default](../reference/defaults.md), a label may not cover another label, an item's
+By [default](defaults.md), a label may not cover another label, an item's
 mark or SVG text, nor leave the label area. Ink costs it 0.1 per em², everything else 1.
 A leader may not cross another leader, a label or a mark. Ink costs it 0.05 per em,
 everything else 0.2. Hard classes also keep their distance: labels keep the label
@@ -120,7 +120,7 @@ An SVG source's `regions` is a selector: every element it matches is a region of
 A list of rules says more, such as
 `[{"selector": ".lake", "region": "open"}, {"selector": ".land path"}]`: a lake is open
 space inside a country. A vector layer's `region` puts its geometry on the region map
-([all values](../reference/problem.md#regions)).
+([all values](problem.md#regions)).
 
 ### What regions change
 
