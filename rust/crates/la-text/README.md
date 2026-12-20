@@ -1,8 +1,7 @@
 # label-anything-text
 
-> **Experimental:** Label Anything is still experimental and under active development,
-> mostly by an AI coding assistant (Claude Code) with limited human oversight. The API,
-> the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is still experimental and under active development.
+> The API, the problem format and the placements can change without deprecation.
 
 Text measurement, line breaking, wrapping and truncation: an OpenType reader with simple
 shaping (advances and pair kerning, summed in font units), full shaping with rustybuzz

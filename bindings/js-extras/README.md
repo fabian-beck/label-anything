@@ -1,8 +1,7 @@
 # @label-anything/extras
 
-> **Experimental:** Label Anything is still experimental and under active development,
-> mostly by an AI coding assistant (Claude Code) with limited human oversight. The API,
-> the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is still experimental and under active development.
+> The API, the problem format and the placements can change without deprecation.
 
 Label placement helpers for JavaScript visualization libraries. Each helper turns what the
 library already knows (marks, scales, map projections, graph layouts) into a
