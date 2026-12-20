@@ -19,6 +19,11 @@ by the picture a reader sees, not by its own settings:
 - **Clarity**: the margin by which a label's own mark is nearer than any other data
   point: *misattributed* below 0, *unclear* below 0.2 em (the engine's margin), *weak*
   below 0.5 em.
+- **Ambiguous in the comparison**: a label that another *labeled* point is nearer to than
+  its own reads as that point's. An unlabeled point has no label to be mistaken for: a
+  label over or beside it costs the picture an obstacle, which the comparison measures as
+  covered. The suite's clarity measures keep every data point, as the engine's rule does
+  (ADR placement/unlabeled-points).
 - **Points covered**: data points under a label other than their own, whatever the
   avoidance settings. A label covers what lies under its text, outlined as for leaders
   (below): a point in a corner of its box that the text leaves empty stays visible.
@@ -50,7 +55,10 @@ measures without one of the engine's thresholds (ADR project/benchmark-scope). T
 density of the rendered labels and leaders (r = 0.991); the number of labels agrees much
 less (r = 0.601). Since leaders over marks and empty corners are no conflicts, textalloc
 keeps 40 more readable labels on the comparison (519 instead of 479), adjustText 9 and
-ggrepel 5.
+ggrepel 5. Since an unlabeled point makes no label ambiguous, the other tools' ambiguous
+labels on the 13 problems fell from 679 to 218 in a run without ggrepel and QGIS (ECharts
+146 to 21, d3fc 210 to 54), most on the airport maps, the film map and the scatterplots;
+Label Anything had none before or after.
 
 ## References
 - Chu, Qiu, Ling, Jiang, Laramee, Sedlmair, Chen (2025). What makes a visualization image

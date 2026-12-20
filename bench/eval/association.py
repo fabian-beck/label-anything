@@ -115,8 +115,10 @@ def clarity(prob, placed: list, points: list[tuple], point_index: GridIndex, max
     internal ones: ``metrics["lines"]``). Leadered labels with another point
     nearer than the ``unclear`` margin count as ``leadered_unclear``. ``collect["ambiguous"]``
     receives the misattributed, unclear and leadered unclear labels with the point each may be
-    taken for (of the worst level, the one with the smallest margin); ``misattributed`` the id of every
-    misattributed label."""
+    taken for (of the worst level, the one with the smallest margin) and, as ``item``, the nearest
+    labeled point (an item's mark) nearer to the label than its own, if any; ``misattributed`` the
+    id of every label that such a labeled point is nearer to (an unlabeled point, which has no
+    label of its own, does not make a label another's)."""
     counts = {k: 0 for k in CLEAR_EM}
     by_item = {k: 0 for k in CLEAR_EM}
     by_background = {k: 0 for k in CLEAR_EM}
@@ -151,6 +153,7 @@ def clarity(prob, placed: list, points: list[tuple], point_index: GridIndex, max
         best = reach
         flags: dict[str, set[str]] = {}
         worst = None  # ((level, margin), shape): the point the label is most likely taken for
+        nearest_item = None  # (margin, shape): the labeled point nearer to the label than its own, if any
         for k in point_index.query(p.box.grow(max(d_own, 0.0) + reach)):
             shape, owner = points[k]
             if not _others(prob, it, owner) or p.hides(shape.bbox()):
@@ -165,10 +168,15 @@ def clarity(prob, placed: list, points: list[tuple], point_index: GridIndex, max
                 flags.setdefault(name, set()).add("background" if owner is None else "item")
             if hit and collect is not None and (worst is None or (LEVELS.index(hit[0]), m) < worst[0]):
                 worst = ((LEVELS.index(hit[0]), m), shape)
+            if owner is not None and "misattributed" in hit and (nearest_item is None or m < nearest_item[0]):
+                nearest_item = (m, shape)
         if worst is not None and LEVELS[worst[0][0]] in DRAWN:
-            collect["ambiguous"].append({"label": p.id, "level": LEVELS[worst[0][0]], "point": _center(worst[1])})
+            mark = {"label": p.id, "level": LEVELS[worst[0][0]], "point": _center(worst[1])}
+            if nearest_item is not None:
+                mark["item"] = _center(nearest_item[1])
+            collect["ambiguous"].append(mark)
         margins.append(best / em)
-        if misattributed is not None and "misattributed" in flags:
+        if misattributed is not None and nearest_item is not None:
             misattributed.append(p.id)
         for name, kinds in flags.items():
             counts[name] += 1

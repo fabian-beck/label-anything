@@ -106,9 +106,15 @@ def test_marks_name_the_point_a_label_may_be_taken_for_the_points_covered_and_th
     # A's label 1 px from A's mark, B's mark 2 px beyond its right edge: unclear, taken for B
     mk = _marks(problem([item("A", 50, 50), item("B", 87, 50)]), [placed("A", 53, 45, side="right")])
     assert mk["ambiguous"] == [{"label": "A", "level": "unclear", "point": [87, 50]}]
-    # B strictly nearer: misattributed
+    # B strictly nearer: misattributed, and B is the labeled point it reads as
     mk = _marks(problem([item("A", 50, 50), item("B", 85.5, 50)]), [placed("A", 53, 45, side="right")])
-    assert mk["ambiguous"] == [{"label": "A", "level": "misattributed", "point": [85.5, 50]}]
+    assert mk["ambiguous"] == [{"label": "A", "level": "misattributed", "point": [85.5, 50], "item": [85.5, 50]}]
+    # an unlabeled dot strictly nearer: misattributed for the suite's clarity, but no labeled point to read it as
+    prob = problem([item("A", 50, 50), item("B", 150, 50)],
+                   obstacles={"vector": [{"class": "dots", "points": [[85.5, 50]], "r": 2}]}, avoid={"label": {"dots": 0.5}})
+    m = evaluate(prob, result([placed("A", 53, 45, side="right")]), removal_test=False, marks=True)
+    assert m["marks"]["ambiguous"] == [{"label": "A", "level": "misattributed", "point": [85.5, 50]}]
+    assert m["association"]["clarity"]["misattributed"] == 1 and m["outcome"]["ambiguous"] == 0
     # a background dot under the label is covered (and hidden), the one beside it makes it unclear
     prob = problem([item("A", 50, 50), item("B", 150, 50)],
                    obstacles={"vector": [{"class": "dots", "points": [[87, 50], [70, 50]], "r": 2}]},

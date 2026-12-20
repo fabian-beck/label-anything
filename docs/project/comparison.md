@@ -123,14 +123,14 @@ puts a label and whether it draws a leader are means, not results.
 
 **One number: the readable labels.** Of the labels to be placed, the share that a reader
 can read and assign to its point: the label is drawn, stands nearer to its own point
-than to any other, and is not lost to a conflict.
+than to any other labeled point, and is not lost to a conflict.
 
 **The rest, by reason.** Every label that is not readable has exactly one reason, so the
 readable share and the three reasons add up to 100%. The bars in the tables show this split.
 
 | Not readable | because the label |
 |---|---|
-| **Ambiguous** | stands nearer to another data point, labeled or not, than to its own: a reader cannot tell whose it is. A leader attributes its label. |
+| **Ambiguous** | stands nearer to another labeled point than to its own: it reads as that point's label. A leader attributes its label. An unlabeled point has no label to be mistaken for: a label over it covers an obstacle (below). |
 | **In conflict** | lies over a labeled point's mark or outside the plot, or is the less important of two labels that overlap, whose leaders cross, or one of which has a leader through the other's text. |
 | **Not labeled** | is not drawn. |
 
@@ -176,11 +176,11 @@ measured boxes.
 * The comparison covers one problem, point labels of one size. It says nothing about the
   features only some of the tools have; a tool built for one of them may do better there
   than here.
-* Fourteen problems from eight datasets are a sample. They were chosen as typical uses of
+* Thirteen problems from eight datasets are a sample. They were chosen as typical uses of
   these tools, but by the authors of one of the methods.
 * Every tool runs at its defaults. Tuned by an expert for a problem, each of them, Label
   Anything included, can do better than shown.
-* A label counts as ambiguous when another data point is nearer to it than its own.
+* A label counts as ambiguous when another labeled point is nearer to it than its own.
   Label Anything follows this rule by default (`placement.own_nearest`); the other tools
   do not know it. Readable and Ambiguous together are the labels that are drawn and free
   of conflicts, the measure without this rule.
