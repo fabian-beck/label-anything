@@ -282,10 +282,9 @@ def test_run_and_page(tmp_path, monkeypatch):
     assert sorted(pg["files"]) == sorted(r["image"]["img"] for r in rep["results"])
     assert "Tiny &amp; small" in pg["slots"]["problems"] and "Label Anything" in pg["slots"]["summary"]
     assert "id='bench-tiny'" in pg["slots"]["problems"]
-    # the home page's summary: sentences inside a paragraph, no block
-    teaser = pg["slots"]["teaser"]
-    assert teaser.startswith("<span class='la-bench-teaser'>100% of its labels are readable, against")
-    assert "no other tool keeps more labels readable" in teaser and "<div" not in teaser and "<p" not in teaser
+    # the home page's summary: one sentence inside a paragraph, no block
+    assert pg["slots"]["teaser"] == ("<span class='la-bench-teaser'>100% of its labels stay readable; with the other "
+                                     "tool, 100%.</span>")
     # every drawing can hide the marks of issues by its address
     for r in rep["results"]:
         svg = (out / r["image"]["img"]).read_text(encoding="utf-8")
