@@ -55,7 +55,6 @@ const PAGE = `<!doctype html>
       their labels and what must stay visible: it places the labels without overlaps, with leader lines where
       needed, and says why any label had to go.</p>
     <ul data-la-avoid="children"><li>Python</li><li>JavaScript</li><li>Java</li><li>Rust</li></ul>
-    <div data-la-avoid="children"><a href="#">Try the playground</a> <a href="#">Get started</a></div>
     <p data-la-hero-hint data-la-avoid>Live <span data-la-hero-styles>Leaders
       <button type="button" data-style="straight" aria-pressed="true">straight</button>
       <button type="button" data-style="elbow" aria-pressed="false">elbow</button>

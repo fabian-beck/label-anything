@@ -14,6 +14,11 @@
   (ts/packages/playground/src/showcase) solves each figure marked `data-la-example` in
   the browser and puts a drawing one can hover, change, pan and drag in the place of the
   static picture, which stays where the script is missing.
+
+  The figures inside `.la-slides` are a slide show: one figure at a time, chosen with the
+  tabs (each figure's `data-la-slide`), the arrows beside them or the arrow keys. A hidden
+  figure is solved once it is shown. Without the script, the figures stand one below the
+  other.
 -#}
 {% extends "main.html" %}
 
@@ -39,10 +44,6 @@
       <ul class="la-hero__langs" data-la-avoid="children" aria-label="Languages">
         <li>Python</li><li>JavaScript</li><li>TypeScript</li><li>Java</li><li>Rust</li><li>C</li><li>Go</li><li>CLI</li>
       </ul>
-      <div class="la-hero__actions md-typeset" data-la-avoid="children">
-        <a class="md-button md-button--primary" href="{{ 'playground/' | url }}">Try the playground</a>
-        <a class="md-button" href="{{ 'getting-started/' | url }}">Get started</a>
-      </div>
       <p class="la-hero__hint" data-la-hero-hint data-la-avoid>
         <span class="la-hero__hint-line">
           <span class="la-hero__live">Live</span>
@@ -71,5 +72,51 @@
 {% block scripts %}
   {{ super() }}
   <script type="module" src="{{ 'playground/hero.js' | url }}"></script>
+  <script type="module">
+    for (const box of document.querySelectorAll(".la-slides")) {
+      const slides = [...box.children].filter((f) => f.matches("figure[data-la-slide]"));
+      if (slides.length < 2) continue;
+      const make = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+      const nav = make("div", "la-slides__nav");
+      const list = make("div", "la-slides__tabs");
+      list.setAttribute("role", "tablist");
+      list.setAttribute("aria-label", "Examples");
+      const step = (text, label, by) => {
+        const b = make("button", "la-slides__step", text);
+        b.type = "button";
+        b.setAttribute("aria-label", label);
+        b.addEventListener("click", () => show(at + by));
+        return b;
+      };
+      let at = 0;
+      const tabs = slides.map((f, i) => {
+        const tab = make("button", "la-slides__tab", f.dataset.laSlide);
+        tab.type = "button";
+        tab.id = `la-slide-${f.dataset.laExample || i}`;
+        tab.setAttribute("role", "tab");
+        f.setAttribute("role", "tabpanel");
+        f.setAttribute("aria-labelledby", tab.id);
+        tab.addEventListener("click", () => show(i));
+        tab.addEventListener("keydown", (e) => {
+          const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+          if (by) { e.preventDefault(); show(at + by); tabs[at].focus(); }
+        });
+        return tab;
+      });
+      list.append(...tabs);
+      nav.append(step("‹", "Previous example", -1), list, step("›", "Next example", 1));
+      box.prepend(nav);
+      function show(i) {
+        at = (i + slides.length) % slides.length;
+        slides.forEach((f, j) => { f.hidden = j !== at; });
+        tabs.forEach((tab, j) => {
+          tab.setAttribute("aria-selected", String(j === at));
+          tab.tabIndex = j === at ? 0 : -1;
+        });
+      }
+      show(0);
+      box.classList.add("is-ready");
+    }
+  </script>
   <script type="module" src="{{ 'playground/showcase.js' | url }}"></script>
 {% endblock %}
