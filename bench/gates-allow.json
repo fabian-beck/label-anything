@@ -3840,6 +3840,38 @@
       "solver": "rust*",
       "adr": "placement/unlabeled-points",
       "reason": "more labels on leaders where no place beside a mark is nearer to it than to every unlabeled point"
+    },
+    {
+      "metric": "position_rank_mean",
+      "scenario": "01-software-metrics",
+      "config": "cbo-rfc-10-none",
+      "solver": "rust*",
+      "adr": "placement/costs",
+      "reason": "a label leaves its first position rather than hide an unlabeled point: points cost as much as lines"
+    },
+    {
+      "metric": "position_rank_mean",
+      "scenario": "01-software-metrics",
+      "config": "cbo-rfc-100-svg",
+      "solver": "rust*",
+      "adr": "placement/costs",
+      "reason": "labels leave their first positions rather than hide unlabeled points: points cost as much as lines"
+    },
+    {
+      "metric": "labels_covering_points_rate",
+      "scenario": "01-software-metrics",
+      "config": "cbo-rfc-100-svg",
+      "solver": "rust*",
+      "adr": "placement/costs",
+      "reason": "labels hide less of the unlabeled points, some a part of one more: points cost as much as lines"
+    },
+    {
+      "metric": "leader_len_p90_em",
+      "scenario": "01-software-metrics",
+      "config": "cbo-rfc-100-svg",
+      "solver": "rust*",
+      "adr": "placement/costs",
+      "reason": "labels on leaders keep farther from unlabeled points: points cost as much as lines"
     }
   ]
 }

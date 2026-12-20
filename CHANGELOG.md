@@ -74,7 +74,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   far, with the ladder's `distant:2` step (in the default ladders of `medium` and `high`;
   `distant:f` in general). `placement.distant_refine` adds passes of finer directions for
   these labels (off by default). Only the labels that need them pay for the searches.
-- Presets `auto`, `scatter`, `map`, `graph`, `illustration` and `none`.
+- Presets `auto`, `scatter`, `map`, `graph`, `illustration` and `none`. `auto` and
+  `scatter` charge a label for the unlabeled points it hides as for lines (weight 1.0 per
+  em², 0.3 before): labels hide fewer points, and as many are placed.
 - Warm starts and stability costs for interactive and animated views.
 - Windows for views that pan and zoom: with `canvas.overscan` the canvas shows part of a
   larger drawing. What lies up to that far beyond the canvas is labeled as well, labels

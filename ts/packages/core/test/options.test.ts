@@ -14,7 +14,7 @@ describe("options", () => {
     // per-implementation default: Rust 100, TypeScript 250
     expect(o.f64("solver.time_budget_ms")).toBe(250);
     const m = o.map("avoid.label");
-    expect(m["points"]).toBe(0.3);
+    expect(m["points"]).toBe(1);
     expect(m["labels"]).toBe("hard");
     const auto = new Opts({ items: [] });
     expect(auto.presetName).toBe("auto");
@@ -69,7 +69,7 @@ describe("options", () => {
     expect(problem.canvas.width).toBe(10);
     const s = new Opts({ preset: "scatter" });
     (s.given("avoid.label") as Record<string, unknown>)["points"] = 7;
-    expect((PRESETS["scatter"]!.options as { avoid: { label: Record<string, unknown> } }).avoid.label["points"]).toBe(0.3);
+    expect((PRESETS["scatter"]!.options as { avoid: { label: Record<string, unknown> } }).avoid.label["points"]).toBe(1);
   });
 
   it("resolves defaults, null and missing values", () => {
