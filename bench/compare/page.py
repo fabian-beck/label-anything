@@ -33,6 +33,7 @@ from ..common.jsonio import read_json, write_json
 from .. import render
 from ..page import ASSETS, FILE, FORMAT, TABLE, chips, count, crop_window, marks_key, shot, viewer_html
 from ..report import esc, fmt
+from .run import OBSTACLE_TOOLS, soft, tool
 
 SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser")
 
@@ -126,6 +127,9 @@ ABOUT = {  # method: (where to find it, what it is, how it was configured)
 }
 LABEL_ONLY = ("echarts", "d3fc")
 """Tools that compare labels only with each other: marks and obstacles are not part of their model."""
+OBSTACLES = {"hard": "avoiding obstacles", "ignore": "ignoring obstacles"}
+"""How each of the two methods of a tool that can avoid obstacles meets the unlabeled points and edges
+(``run.OBSTACLE_TOOLS``)."""
 
 MARKS = (
     ("lost", "in conflict, the label is lost (outlined): it lies over a labeled point's mark (ring) or off the label "
@@ -178,7 +182,15 @@ META = {k: (label, f, d, lg, text) for k, label, f, d, lg, text in MEASURES}
 
 
 def name(m: str) -> str:
-    return NAMES.get(m, m)
+    """A method in a sentence: its tool and, for a tool that can avoid obstacles, how it meets them."""
+    t = tool(m)
+    return NAMES.get(t, t) + (f", {OBSTACLES[soft(m)]}" if t in OBSTACLE_TOOLS else "")
+
+
+def label(m: str) -> str:
+    """A method in a heading or a table cell (HTML): its tool, and beneath how it meets the obstacles."""
+    t = tool(m)
+    return esc(NAMES.get(t, t)) + (f"<small class='var'>{OBSTACLES[soft(m)]}</small>" if t in OBSTACLE_TOOLS else "")
 
 
 def value(r: dict | None, key: str):
@@ -319,10 +331,22 @@ class Run:
                        if all("measures" in self.by.get((m, p["name"]), {}) for m in self.methods)]
         self.engines = [m for m in self.methods if m in ENGINES]
         self.others = [m for m in self.methods if m not in ENGINES]
-        # the order of every table and grid of the page: Label Anything first, then the other tools, each by the
-        # share of readable labels over the common problems, the most first (ties in the order above)
+        # the order of every table and grid of the page: Label Anything first, by the share of readable labels over
+        # the common problems, the most first; then the other tools, each by the share of its better method, with
+        # its methods side by side, avoiding obstacles first (ties in the order above)
         readable = {m: self.aggregate(m).get("readable_rate") or 0.0 for m in self.methods} if self.common else {}
-        self.ranked = sorted(self.methods, key=lambda m: (m not in ENGINES, -readable.get(m, 0.0)))
+        best: dict[str, float] = {}
+        first: dict[str, int] = {}
+        for i, m in enumerate(self.methods):
+            best[tool(m)] = max(best.get(tool(m), 0.0), readable.get(m, 0.0))
+            first.setdefault(tool(m), i)
+
+        def order(m: str) -> tuple:
+            if m in ENGINES:
+                return (0, -readable.get(m, 0.0), 0, False)
+            return (1, -best[tool(m)], first[tool(m)], soft(m) == "ignore")
+
+        self.ranked = sorted(self.methods, key=order)
 
     def values(self, method: str, key: str) -> list:
         return [v for v in (value(self.by.get((method, p)), key) for p in self.common) if v is not None]
@@ -348,7 +372,7 @@ def run_html(run: Run) -> str:
     rep = run.report
     m = rep.get("machine") or {}
     machine = ", ".join(x for x in (m.get("cpu"), f"{m['cores']} cores" if m.get("cores") else "") if x)
-    tools = len(run.others)
+    tools = len({tool(m) for m in run.others})  # a tool that can avoid obstacles is two methods
     old = reused(run)
     dates = sorted({str(r["measured"].get("generated_at", ""))[:10] for r in old})
     return (f"<p class='run'>The results below are those of {'a' if old else 'one'} run: "
@@ -443,7 +467,7 @@ def summary_html(run: Run) -> str:
     if not run.common:
         return "<p>No problem was solved by every method.</p>"
     agg = {m: run.aggregate(m) for m in run.methods}
-    rows = [(f"<td class='l solver'>{esc(name(m))}</td>", "la" if m in ENGINES else "", agg[m], "")
+    rows = [(f"<td class='l solver'>{label(m)}</td>", "la" if m in ENGINES else "", agg[m], "")
             for m in run.ranked]
     n, total = len(run.common), len(run.problems)
     over = (f"over the {n} problems" if n == total
@@ -453,19 +477,13 @@ def summary_html(run: Run) -> str:
             + f"<p class='cap'>Every method {over}: mean shares and the arithmetic mean of per-problem median times. <b>Readable</b> is "
               "the share of the labels to be placed that a reader can read and assign to its point; the three columns after "
               "the bar say why the rest is not readable, and the four add up to 100% (but for rounding). "
-              "<b>Obstacles covered</b> and <b>Time</b> are measured beside that. Label Anything comes first, then the other "
-              "tools, each by the share of readable labels; every table and grid of the page keeps this order. Hover over "
-              "a heading for its definition.</p>"
+              "<b>Obstacles covered</b> and <b>Time</b> are measured beside that. A tool that can avoid obstacles is "
+              "listed twice: avoiding the unlabeled points and edges, and ignoring them. Label Anything comes first, "
+              "then the other tools, each by the share of readable labels of its better entry, with its two entries "
+              "side by side; every table and grid of the page keeps this order. Hover over a heading for its "
+              "definition.</p>"
             + measures_table(rows, summary=True) + outcome_key()
             + scale_key("each column"))
-
-
-def _soft_note(r: dict) -> str:
-    t = r.get("tool") or {}
-    if t.get("soft") == "ignore":
-        return ("<span class='soft' title='More readable labels with the unlabeled points and edges left out than with "
-                "them as obstacles: this result is the one without.'>≈</span>")
-    return ""
 
 
 SHORT = {"covered": "Covered"}
@@ -490,7 +508,7 @@ def card(run: Run, p: dict, m: str, crop, canvas, attrs: dict[str, str] | None =
     """One method's drawing of a problem, the bar of its labels and its measures (``compact``)."""
     r = run.by.get((m, p["name"]))
     cls = (" la" if m in ENGINES else "") + cls
-    head = f"<figcaption class='ch'><span>{esc(name(m))}</span>{_soft_note(r or {})}</figcaption>"
+    head = f"<figcaption class='ch'><span>{label(m)}</span></figcaption>"
     if not r or "measures" not in r:
         why = (r or {}).get("skipped") or (r or {}).get("error") or "no result"
         return (f"<figure class='card{cls}'>{head}<p class='naw'>"
@@ -509,7 +527,7 @@ def problem_rows(run: Run, p: dict) -> list[tuple]:
         ok = bool(r) and "measures" in r
         vals = {k: value(r, k) for k, *_ in MEASURES} if ok else None
         why = "" if ok else (r or {}).get("skipped") or (r or {}).get("error") or ""
-        rows.append((f"<td class='l solver'>{esc(name(m))}{_soft_note(r or {})}</td>",
+        rows.append((f"<td class='l solver'>{label(m)}</td>",
                      " ".join(c for c in ("la" if m in ENGINES else "", "" if ok else "na") if c), vals, why))
     return rows
 
@@ -595,8 +613,8 @@ def problems_html(run: Run, out: Path) -> str:
          "method, in the order of the summary; the other methods' drawings unfold below the table. Below each drawing "
          "are its measures as the table states them. Select a drawing to enlarge it: it is a vector drawing that "
          "stays sharp, and the arrow keys step through every method's drawing of the problem at the same view. The "
-         "switches take the marks of issues off the drawings, each on its own or all at once. ≈ marks a tool's "
-         "result without the unlabeled points and edges, where that gave it more readable labels.</p>",
+         "switches take the marks of issues off the drawings, each on its own or all at once. A tool that can avoid "
+         "obstacles is shown twice: avoiding the unlabeled points and edges, and ignoring them.</p>",
          f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
          "<details class='more legend'><summary><b>Reading the images</b><span>labels, marks, leaders, omitted "
          "labels, and what the measures count</span></summary><div class='in'>" + marks_key(MARKS)
@@ -616,7 +634,7 @@ def measures_html(run: Run) -> str:
     of the obstacles the labels cover, and the time."""
     def matrix(cell) -> str:
         head = ("<tr><th class='l'>problem</th>"
-                + "".join(f"<th{' class=la' if m in ENGINES else ''}>{esc(name(m))}</th>" for m in run.ranked)
+                + "".join(f"<th{' class=la' if m in ENGINES else ''}>{label(m)}</th>" for m in run.ranked)
                 + "</tr>")
         rows, group = [], None
         for p in run.problems:
@@ -653,24 +671,33 @@ def measures_html(run: Run) -> str:
              ("covered", META["covered"][0], META["covered"][4], numbers("covered"), ""),
              ("time_ms", META["time_ms"][0], META["time_ms"][4], numbers("time_ms"), "")]
     panes, tabs = [], []
-    for k, (key, label, text, cell, key_html) in enumerate(views):
+    for k, (key, heading, text, cell, key_html) in enumerate(views):
         pid = f"bench-m-{key}"
         panes.append(f"<div class='cfg' id='{pid}' role='tabpanel'><p class='cap'>{esc(text)}</p>{matrix(cell)}"
                      f"{key_html}</div>")
         tabs.append(f"<button type='button' class='tab' role='tab' aria-controls='{pid}' "
-                    f"aria-selected='{'true' if k == 0 else 'false'}'>{esc(label)}</button>")
+                    f"aria-selected='{'true' if k == 0 else 'false'}'>{esc(heading)}</button>")
     return (f"<div class='tabs' role='tablist' aria-label='Measures'>{''.join(tabs)}</div>" + "".join(panes)
             + scale_key("each row: the methods on the same problem"))
 
 
 def methods_html(run: Run) -> str:
-    """The methods of the run: each with a link to the library, what it is, how it was configured, its version."""
+    """The methods of the run, a tool's two methods in one row: each with a link to the library, what it is, how it
+    was configured, its version."""
     vers = run.report.get("versions") or {}
-    rows = []
+    of = {}  # tool: its methods in the run
     for m in run.ranked:
+        of.setdefault(tool(m), []).append(m)
+    rows = []
+    for m, ms in of.items():
         url, what, how = ABOUT.get(m, (None, "", ""))
-        ver = f"commit {run.report['commit']}" if m in ENGINES and run.report.get("commit") else vers.get(m) or "–"
-        link = f"<a href='{esc(url)}'>{esc(name(m))}</a>" if url else esc(name(m))
+        if m in OBSTACLE_TOOLS:
+            how += (" Run twice: once told the unlabeled points and edges as obstacles, which it avoids as forbidden "
+                    "areas, and once not told them.")
+        ver = (f"commit {run.report['commit']}" if m in ENGINES and run.report.get("commit")
+               else next((vers[x] for x in ms if vers.get(x)), "–"))
+        title = esc(NAMES.get(m, m))
+        link = f"<a href='{esc(url)}'>{title}</a>" if url else title
         rows.append(f"<tr{' class=la' if m in ENGINES else ''}><td class='l solver'>{link}</td>"
                     f"<td class='l wrap'>{esc(what)}</td><td class='l wrap'>{how}</td>"
                     f"<td class='l wrap ver'>{esc(ver)}</td></tr>")
@@ -687,16 +714,13 @@ def limits_html(run: Run) -> str:
                  + " compare labels only with each other: marks and unlabeled points are not part of their model, "
                    "so a label over another point's mark is a conflict they cannot avoid. They draw no leaders, "
                    "as vega-label draws none.</li>")
-    soft = {}
-    for r in run.report["results"]:
-        t = r.get("tool") or {}
-        if t.get("tried"):
-            soft.setdefault(r["method"], []).append(t.get("soft") == "ignore")
-    if soft:
-        o.append("<li>A tool that avoids obstacles treats them as forbidden where Label Anything pays a cost. Each "
-                 "such tool solved every problem with the unlabeled points and edges and without them, and the "
-                 "result with more readable labels counts. Without them (≈ in the tables): "
-                 + ", ".join(f"{esc(name(m))} on {sum(v)} of {len(v)} problems" for m, v in soft.items()) + ".</li>")
+    both = [NAMES.get(t, t) for t in dict.fromkeys(tool(m) for m in run.ranked) if t in OBSTACLE_TOOLS]
+    if both:
+        o.append("<li>" + esc(" and ".join([", ".join(both[:-1]), both[-1]] if len(both) > 1 else both))
+                 + (" avoid" if len(both) > 1 else " avoids") + " obstacles only as forbidden areas, where Label "
+                 "Anything pays a cost for covering them. So each is shown twice: avoiding the unlabeled points and "
+                 "edges, where a label without a free place is omitted or lost to a conflict, and ignoring them, "
+                 "where its labels cover them freely. Neither result is chosen over the other.</li>")
     emul: dict[str, set] = {}
     for r in run.report["results"]:
         for e in (r.get("tool") or {}).get("emulations", []):
@@ -709,8 +733,12 @@ def limits_html(run: Run) -> str:
     for r in na:
         o.append(f"<li>{esc(name(r['method']))} has no result for {esc(r['problem'])}: "
                  f"{esc(r.get('skipped') or r.get('error') or '')}</li>")
+    said = set()
     for m, why in (run.report.get("missing") or {}).items():
-        o.append(f"<li>{esc(name(m))} is not in this run: {esc(why)}</li>")
+        t = tool(m)
+        if (t, why) not in said:  # a tool's two methods miss the same toolchain: named once
+            said.add((t, why))
+            o.append(f"<li>{esc(NAMES.get(t, t))} is not in this run: {esc(why)}</li>")
     o.append(("<li>Each result comes from one run on one machine (some of the other tools' from an earlier run than "
               "Label Anything's, see above)" if reused(run) else "<li>One run on one machine")
              + f"; {count(len(run.problems), 'problem')}. Label Anything's time includes "
@@ -726,7 +754,7 @@ def teaser_html(run: Run) -> str:
         return ""
     agg = {m: run.aggregate(m) for m in run.methods}
     best = max(run.others, key=lambda m: agg[m]["readable_rate"])
-    k = len(run.others)
+    k = len({tool(m) for m in run.others})
     other = f"the best of the {k} other tools" if k > 1 else "the other tool"
     return (f"{show(agg[run.engines[0]]['readable_rate'], 'readable_rate')} of its labels stay readable; with "
             f"{other}, {show(agg[best]['readable_rate'], 'readable_rate')}.")

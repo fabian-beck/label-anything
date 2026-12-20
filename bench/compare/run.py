@@ -10,9 +10,10 @@ Vega's label transform, ECharts, d3fc, QGIS and MapLibre GL JS. Each tool runs w
 
 **The same input.** Every method gets the problem's label boxes, the points in priority order and the label area.
 The unlabeled points and the edges are told to the tools that can avoid obstacles in their own way (as points,
-circles or lines). A tool that treats them as forbidden can lose most of its labels to them where another tool
-merely pays a cost, so each of those tools solves a problem twice, with the obstacles and without, and the
-result with more readable labels counts (``soft``: ``hard`` = told, ``ignore`` = left out); the page says which.
+circles or lines). Such a tool knows only forbidden areas where Label Anything pays a cost for covering them: told
+the obstacles, it may lose labels to them; not told them, it covers them freely. So each of those tools
+(``OBSTACLE_TOOLS``) is two methods, both solved, timed, scored and shown: ``<tool>`` avoids the unlabeled points and
+edges (``soft``: ``hard``) and ``<tool>-ignore`` is not told them (``soft``: ``ignore``).
 
 **The same clock.** The time of a method is that of its own solve call, without starting a process, reading the
 problem or translating it: the median of ``--runs`` solves after one warm-up solve in the same process, on one
@@ -48,10 +49,17 @@ from ..common.jsonio import read_json, write_json
 from ..eval import evaluate
 from .cache import Cache
 
-METHODS = ("rust", "ts", "rust-low", "rust-high", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc",
-           "qgis", "maplibre")
+TOOLS = ("ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "qgis", "maplibre")
+"""The other tools, in the order of the page."""
+OBSTACLE_TOOLS = ("ggrepel", "adjusttext", "textalloc", "vega-label", "qgis", "maplibre")
+"""The tools that can avoid obstacles (``Baseline.uses_obstacles``), each two methods: ``<tool>`` avoids the
+unlabeled points and edges, ``<tool>-ignore`` (``IGNORE``) is not told them. ECharts and d3fc compare labels only with
+each other: one method each."""
+IGNORE = "-ignore"
+METHODS = ("rust", "ts", "rust-low", "rust-high",
+           *(m for t in TOOLS for m in ((t, t + IGNORE) if t in OBSTACLE_TOOLS else (t,))))
 """Label Anything (Rust and TypeScript, then the Rust engine at the other levels), then the tools in the order of the
-page."""
+page, each that can avoid obstacles avoiding them and then ignoring them."""
 LEVELS = {"rust-low": "low", "rust-high": "high"}
 """The Rust engine at another aggressiveness level than the default (``medium``), with that level's ladder
 (``bench/compare/problems.py``, ``ladder``)."""
@@ -65,6 +73,23 @@ THREADS = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_
 def single_thread() -> None:
     for k in THREADS:
         os.environ[k] = "1"
+
+
+def tool(method: str) -> str:
+    """The tool a method runs: ``textalloc`` for ``textalloc-ignore``; any other method is its own."""
+    base = method[: -len(IGNORE)]
+    return base if method.endswith(IGNORE) and base in OBSTACLE_TOOLS else method
+
+
+def soft(method: str) -> str:
+    """How a method's tool meets the unlabeled points and edges (``bench/baselines/scene.py``): ``ignore``, not told
+    them, or ``hard``, told them as forbidden (a tool that avoids no obstacles is told none either way)."""
+    return "ignore" if tool(method) != method else "hard"
+
+
+def chosen(method: str, only: list[str] | None) -> bool:
+    """Whether ``--only`` selects the method: by its name, or by its tool's (both methods of a tool)."""
+    return not only or method in only or tool(method) in only
 
 
 # ---------------------------------------------------------------------------
@@ -180,38 +205,20 @@ def _reported(res: dict) -> float | None:
     return float(v) if isinstance(v, (int, float)) else None
 
 
-def soft_score(m: dict) -> tuple:
-    """What the choice between a tool's two obstacle trials maximizes: readable labels, then fewer conflicts."""
-    return m["outcome"]["readable"], -m["outcome"]["conflict"]
-
-
-def solve_timed(solver, problem: dict, path: Path, res_path: Path, truth: dict | None, runs: int,
-                timeout: float, trials: dict | None = None) -> tuple[dict, dict, dict | None]:
-    """One method on one problem by the protocol of the module text: the result, its timing ``{"median",
-    "runs", "warmup"}`` (ms) and, for a tool that was tried with and
-    without the obstacles, which counts and what both gave (``{"soft", "tried"}``); ``trials``, when given,
-    receives the result of each trial."""
-    from ..run import choose_soft, has_soft_classes
-
+def solve_timed(solver, problem: dict, path: Path, res_path: Path, runs: int, timeout: float) -> tuple[dict, dict]:
+    """One method on one problem by the protocol of the module text: the result and its timing ``{"median", "runs",
+    "warmup"}`` (ms). A tool's method meets the obstacles as ``solver.soft`` says (``soft``)."""
     def call(options):
         res, _wall = solver.solve(problem, path, res_path, timeout, options)
         return res
 
-    options, choice, first = None, None, None
-    if solver.kind == "baseline":
-        options = {"soft": "hard"}
-        if solver.baseline.uses_obstacles and has_soft_classes(problem, path):
-            mode, first, _wall, choice = choose_soft(solver, problem, path, res_path, timeout, truth,
-                                                     score=soft_score, trials=trials)
-            options = {"soft": mode}
+    options = {"soft": solver.soft} if solver.kind == "baseline" else None
     scripted = solver.kind == "baseline" and solver.baseline.name in SCRIPTED
     if scripted:  # the script warms up and repeats in its own process
         res = call({**options, "repeat": runs})
         times = (res.get("stats") or {}).get("runtime_runs") or []
     else:
-        # External CLIs warm up internally. For Python, the chosen obstacle trial
-        # already warmed up the solver if both obstacle modes were tried.
-        if solver.kind != "external" and first is None:
+        if solver.kind != "external":  # external CLIs warm up internally
             call(options)
         times = []
         for _ in range(runs):
@@ -219,7 +226,7 @@ def solve_timed(solver, problem: dict, path: Path, res_path: Path, truth: dict |
             times.append(_reported(res))
     if len(times) != runs or any(t is None for t in times):
         raise ValueError(f"expected {runs} solve times, got {times!r}")
-    return res, {"median": statistics.median(times), "runs": times, "warmup": True}, choice
+    return res, {"median": statistics.median(times), "runs": times, "warmup": True}
 
 
 def run_one(solver, p: dict, out: Path, runs: int, timeout: float, cache: Cache | None = None) -> dict:
@@ -231,16 +238,15 @@ def run_one(solver, p: dict, out: Path, runs: int, timeout: float, cache: Cache 
     res_path = out / "results" / solver.name / rel
     entry = {"method": solver.name, "group": p["group"], "problem": p["name"]}
     cached = cache if solver.kind == "baseline" else None
-    kept = cached.lookup(solver.name, p, problem, truth)[0] if cached is not None else None
+    kept = cached.lookup(solver.name, p)[0] if cached is not None else None
     if kept is not None:
         entry["measured"] = kept["measured"]
         if "skipped" in kept:
             return {**entry, "skipped": kept["skipped"]}
-        res, timing, choice = kept["result"], kept["time_ms"], kept.get("choice")
+        res, timing = kept["result"], kept["time_ms"]
     else:
-        trials: dict = {}
         try:
-            res, timing, choice = solve_timed(solver, problem, p["problem"], res_path, truth, runs, timeout, trials)
+            res, timing = solve_timed(solver, problem, p["problem"], res_path, runs, timeout)
         except Unsupported as e:
             if cached is not None:
                 cached.store(solver.name, p, solver.baseline.version(), skipped=str(e))
@@ -248,8 +254,7 @@ def run_one(solver, p: dict, out: Path, runs: int, timeout: float, cache: Cache 
         except Exception as e:  # noqa: BLE001 - reported on the page; the run goes on
             return {**entry, "error": f"{type(e).__name__}: {e}"}
         if cached is not None:
-            cached.store(solver.name, p, solver.baseline.version(), result=res, time_ms=timing,
-                         soft=(choice or {}).get("soft"), trials=trials)
+            cached.store(solver.name, p, solver.baseline.version(), result=res, time_ms=timing)
     write_json(res_path, res, nd=3)
     m = evaluate(problem, res, truth, marks=True, removal_test=False, obstacle_cover=True)
     marks = shown(m.pop("marks", None))
@@ -263,7 +268,8 @@ def run_one(solver, p: dict, out: Path, runs: int, timeout: float, cache: Cache 
                  result=str(res_path.relative_to(out)), implementation=(res.get("stats") or {}).get("implementation"))
     if solver.kind == "baseline":
         info = baseline_info(res)
-        entry["tool"] = {"soft": (choice or {}).get("soft"), "tried": (choice or {}).get("tried"),
+        entry["tool"] = {"name": solver.baseline.name,
+                         "soft": solver.soft if solver.baseline.name in OBSTACLE_TOOLS else None,
                          "emulations": info["emulations"], "unsupported": info["unsupported"]}
     return entry
 
@@ -279,7 +285,7 @@ def build_solvers(engine: str | None, only: list[str] | None, require: bool, log
 
     solvers, missing = [], {}
     for name in METHODS:
-        if only and name not in only:
+        if not chosen(name, only):
             continue
         if name == "ts":
             cli = paths.REPO / "ts/packages/cli/dist/main.js"
@@ -301,12 +307,15 @@ def build_solvers(engine: str | None, only: list[str] | None, require: bool, log
                 level = f" --aggressiveness {lv} --degrade {','.join(ladder(lv))}"
             solvers.append(Solver(f"{name}={eng} place {{problem}} -o {{result}} --warmup 1{level}"))
             continue
-        if name in BASELINES and name not in cached:
-            why = BASELINES[name].check()
+        t = tool(name)
+        if t in BASELINES and name not in cached:
+            why = BASELINES[t].check()
             if why is not None:
                 missing[name] = why
                 continue
-        solvers.append(Solver(name, None, "best"))
+        s = Solver(t, None, soft(name))
+        s.name = name  # the method: the tool, and how it meets the obstacles
+        solvers.append(s)
     if missing and require:
         raise SystemExit("; ".join(f"{k}: {v}" for k, v in missing.items()))
     for k, v in missing.items():
@@ -315,19 +324,19 @@ def build_solvers(engine: str | None, only: list[str] | None, require: bool, log
 
 
 def plan(problems: list[dict], only: list[str] | None, cache: Cache | None) -> dict[str, dict]:
-    """For each other tool of the run: ``solve``, the problems it is solved on, with the reason, and ``reused``,
-    the entries reused for the others (by problem name). Without a cache every tool is solved on every problem."""
+    """For each method of another tool in the run: ``solve``, the problems it is solved on, with the reason, and
+    ``reused``, the entries reused for the others (by problem name). Without a cache every method is solved on every
+    problem."""
     out = {}
     for name in METHODS:
-        if name not in BASELINES or (only and name not in only):
+        if tool(name) not in BASELINES or not chosen(name, only):
             continue
         todo, reused = [], {}
         for p in problems:
             if cache is None:
                 todo.append((p, "no cache"))
                 continue
-            truth = read_json(p["truth"]) if p.get("truth") else None
-            e, why = cache.lookup(name, p, read_json(p["problem"]), truth)
+            e, why = cache.lookup(name, p)
             if e is None:
                 todo.append((p, why))
             else:
@@ -341,7 +350,7 @@ def _log_plan(todo: dict[str, dict], log) -> None:
         why: dict[str, int] = {}
         for _p, w in t["solve"]:
             why[w] = why.get(w, 0) + 1
-        log(f"{name:>10}  reused {len(t['reused'])}, solved {len(t['solve'])}"
+        log(f"{name:>17}  reused {len(t['reused'])}, solved {len(t['solve'])}"
             + (" (" + ", ".join(f"{w}: {n}" for w, n in why.items()) + ")" if why else ""))
 
 
@@ -349,7 +358,8 @@ def _parser(prog: str, text: str) -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog=prog, description=text, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--engine", help="Label Anything's Rust CLI (rust/target/release/label-anything)")
     ap.add_argument("--runs", type=int, default=5, help="timed solves per method and problem (default 5)")
-    ap.add_argument("--only", action="append", help="run only this method (repeatable): " + ", ".join(METHODS))
+    ap.add_argument("--only", action="append",
+                    help="run only this method, or both methods of this tool (repeatable): " + ", ".join(METHODS))
     ap.add_argument("--problem", action="append", help="run only this problem (repeatable)")
     ap.add_argument("--require-tools", action="store_true",
                     help="fail when the engine or a tool that has something to solve is missing instead of leaving "
@@ -382,7 +392,7 @@ def _setup(argv, prog: str, text: str):
 
 def plan_main(argv=None) -> int:
     """``python -m bench.compare plan``: the other tools that a run with the same arguments has something to solve
-    for, on one line (for CI: which toolchains to install); what each reuses and solves on stderr."""
+    for, on one line (for CI: which toolchains to install); what each method reuses and solves on stderr."""
     a, _measured, cache = _setup(argv, "python -m bench.compare plan", plan_main.__doc__)
     problems = discover(Path(a.problems), a.problem)
     if not problems:
@@ -390,7 +400,7 @@ def plan_main(argv=None) -> int:
         return 1
     todo = plan(problems, a.only, cache)
     _log_plan(todo, lambda m: print(m, file=sys.stderr))
-    print(" ".join(n for n, t in todo.items() if t["solve"]))
+    print(" ".join(dict.fromkeys(tool(n) for n, t in todo.items() if t["solve"])))
     return 0
 
 
@@ -440,7 +450,7 @@ def main(argv=None) -> int:
                 msg = ("n/a: " + r["skipped"]) if "skipped" in r else r["error"]
             if "measured" in r:
                 msg += f", reused from {r['measured']['generated_at'][:10]} ({r['measured']['commit']})"
-            print(f"{s.name:>10}  {p['name']}: {msg}  ({time.time() - t0:.1f} s)", flush=True)
+            print(f"{s.name:>17}  {p['name']}: {msg}  ({time.time() - t0:.1f} s)", flush=True)
     if cache is not None and not a.only and not a.problem:
         for f in cache.prune({cache.path(n, p) for n in todo for p in problems}):
             print(f"removed {f} (no longer in the comparison)")

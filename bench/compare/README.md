@@ -24,12 +24,14 @@ bench/.venv/bin/python -m bench.compare page    # page.json again, from results.
 `--out DIR` (default `bench-report/compare`), `--cache DIR` and `--fresh` (below). The methods
 are `rust` and `ts` (Label Anything), `rust-low` and `rust-high` (the Rust engine at the other
 aggressiveness levels), `ggrepel`, `adjusttext`, `textalloc`, `vega-label`, `echarts`, `d3fc`,
-`qgis` and `maplibre`.
+`qgis` and `maplibre`, and `ggrepel-ignore`, `adjusttext-ignore`, `textalloc-ignore`,
+`vega-label-ignore`, `qgis-ignore` and `maplibre-ignore` (the tools that can avoid obstacles,
+not told them: [The methods](#the-methods)); `--only TOOL` selects both methods of a tool.
 
 ## Only what changed is solved again
 
-With `--cache DIR`, a run keeps each tool's result and times on each problem in DIR and solves
-a tool on a problem again only when the problem, the tool or the protocol changed. Label
+With `--cache DIR`, a run keeps each method's result and times on each problem in DIR and
+solves a method on a problem again only when the problem, the tool or the protocol changed. Label
 Anything is solved in every run, and every result is scored and drawn again, so a change of the
 evaluator reaches every row. [`cache.py`](cache.py) defines the key. `--fresh` solves every
 pair again.
@@ -75,9 +77,11 @@ The sources and licenses are listed with those of the regression suite
 `rust-low` and `rust-high` run the CLI with `--aggressiveness LEVEL --degrade` and that level's
 ladder without the steps that change the text (`problems.ladder`).
 
-A tool that avoids obstacles solves every problem twice, with the unlabeled points and edges
-as obstacles (`soft`: `hard`) and without them (`ignore`); `soft_score` in [`run.py`](run.py)
-picks the trial with more readable labels, then fewer conflicts.
+A tool that can avoid obstacles knows them only as forbidden areas, so it is two methods
+(`OBSTACLE_TOOLS` in [`run.py`](run.py)), each solved, timed, scored and shown on its own:
+`<tool>` is told the unlabeled points and edges as obstacles (`soft`: `hard`) and
+`<tool>-ignore` is not told them (`ignore`). Neither is chosen for the tool. ECharts and d3fc
+compare labels only with each other and run once.
 
 ## The measures and the time
 

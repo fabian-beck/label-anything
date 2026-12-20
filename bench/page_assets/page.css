@@ -90,7 +90,7 @@ html.la-allm .la-bench .x, html:not(.la-js) .la-bench .x { display: table-cell; 
 .md-typeset .la-bench .case table .obar { width: 5.5rem; }
 .md-typeset .la-bench figure.card .split { padding: 0.4rem 0.5rem 0; line-height: 0; }
 .md-typeset .la-bench figure.card .split .obar { display: flex; width: 100%; height: 0.4rem; }
-.la-bench .soft { margin-left: 0.25em; color: var(--lb-ink2); cursor: help; }
+.la-bench small.var { display: block; color: var(--lb-muted); font-size: 0.85em; font-weight: 400; }
 .la-bench td.best { font-weight: 700; }
 .la-bench table.matrix th.la { color: var(--lb-accent-ink); font-weight: 700; }
 .md-typeset .la-bench table.matrix tr.grp th, .md-typeset .la-bench table.matrix tr.grp td { background: var(--lb-surface);

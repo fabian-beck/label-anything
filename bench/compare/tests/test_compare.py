@@ -340,7 +340,7 @@ def test_long_warmup_is_excluded(tmp_path):
             return {"stats": {"runtime_ms": 3000 + self.calls}}, 0
 
     solver = Solver()
-    _, timing, _ = run.solve_timed(solver, {}, tmp_path, tmp_path, None, 5, 60)
+    _, timing = run.solve_timed(solver, {}, tmp_path, tmp_path, 5, 60)
     assert solver.calls == 6
     assert timing == {"median": 3004, "runs": [3002, 3003, 3004, 3005, 3006], "warmup": True}
 
@@ -349,7 +349,7 @@ def test_incomplete_script_timings_rejected(tmp_path):
     class Solver:
         kind = "baseline"
         name = "ggrepel"
-        uses_obstacles = False
+        soft = "hard"
 
         def solve(self, problem, path, res_path, timeout, options):
             assert options == {"soft": "hard", "repeat": 5}
@@ -358,7 +358,38 @@ def test_incomplete_script_timings_rejected(tmp_path):
     solver = Solver()
     solver.baseline = solver
     with pytest.raises(ValueError, match="expected 5 solve times"):
-        run.solve_timed(solver, {}, tmp_path, tmp_path, None, 5, 60)
+        run.solve_timed(solver, {}, tmp_path, tmp_path, 5, 60)
+
+
+def test_a_tool_that_avoids_obstacles_is_two_methods(tmp_path):
+    from bench.baselines import BASELINES
+
+    # the tools told the unlabeled points and edges, each avoiding them and ignoring them; the others once
+    assert set(run.OBSTACLE_TOOLS) == {t for t, b in BASELINES.items() if b.uses_obstacles}
+    assert set(run.TOOLS) == set(BASELINES)
+    others = [m for m in run.METHODS if m not in page.ENGINES]
+    assert others == [m for t in run.TOOLS for m in ((t, t + "-ignore") if t in run.OBSTACLE_TOOLS else (t,))]
+    assert [(run.tool(m), run.soft(m)) for m in ("textalloc", "textalloc-ignore", "d3fc", "rust")] == [
+        ("textalloc", "hard"), ("textalloc", "ignore"), ("d3fc", "hard"), ("rust", "hard")]
+    assert run.tool("d3fc-ignore") == "d3fc-ignore"  # no such method: d3fc is told no obstacles
+    # --only names a method, or both methods of a tool
+    assert run.chosen("textalloc-ignore", ["textalloc"]) and run.chosen("textalloc", ["textalloc"])
+    assert not run.chosen("textalloc", ["textalloc-ignore"]) and run.chosen("textalloc", None)
+
+    # each method is solved, warmed up and timed as its own, with the tool told the obstacles or not
+    class Solver:
+        kind = "baseline"
+        soft = "ignore"
+        calls: list = []
+
+        def solve(self, problem, path, res_path, timeout, options):
+            self.calls.append(options)
+            return {"stats": {"runtime_ms": 7.0}}, 0
+
+    solver = Solver()
+    solver.baseline = type("B", (), {"name": "textalloc"})()
+    _, timing = run.solve_timed(solver, {}, tmp_path, tmp_path, 3, 60)
+    assert solver.calls == [{"soft": "ignore"}] * 4 and timing["runs"] == [7.0] * 3
 
 
 def test_both_engines_on_same_problem(tmp_path):
@@ -394,17 +425,17 @@ def test_aggressiveness_levels(tmp_path):
     # no level changes the label box
     assert not any(st.startswith(("shrink", "truncate", "wrap", "alternatives"))
                    for lv in ("low", "medium", "high") for st in problems.ladder(lv))
-    r = page.Run(_report({"rust-high": {"a": 0.95}, "ggrepel": {"a": 0.8}, "rust": {"a": 0.9}, "rust-low": {"a": 0.7}}))
-    assert r.methods == ["rust", "rust-low", "rust-high", "ggrepel"] and r.others == ["ggrepel"]
+    r = page.Run(_report({"rust-high": {"a": 0.95}, "d3fc": {"a": 0.8}, "rust": {"a": 0.9}, "rust-low": {"a": 0.7}}))
+    assert r.methods == ["rust", "rust-low", "rust-high", "d3fc"] and r.others == ["d3fc"]
     # every table and grid lists the methods in one order: Label Anything first, then the other tools, each by the
     # share of readable labels, the most first
-    assert r.ranked == ["rust-high", "rust", "rust-low", "ggrepel"]
+    assert r.ranked == ["rust-high", "rust", "rust-low", "d3fc"]
     p = r.problems[0]
     for html in (page.summary_html(r), page.problem_table(r, p), page.methods_html(r), page.measures_html(r)):
         at = [html.find(f">{page.name(m)}<") for m in r.ranked]
         assert -1 not in at and at == sorted(at)
     fd = page.findings(r)
-    assert "(best: ggrepel" in fd[0] and "Aggressiveness" in fd[-1]
+    assert "(best: d3fc" in fd[0] and "Aggressiveness" in fd[-1]
     assert "At <code>low</code>, " in fd[-1] and "has 70% of the labels readable" in fd[-1]
     assert "at <code>high</code>, " in fd[-1] and "95% readable" in fd[-1]
     assert "(Rust)" in fd[-2] and "low" not in fd[-2]
@@ -440,6 +471,34 @@ def test_summary_says_where_another_tool_is_ahead():
     assert "No tool has more on any of the 2 problems" in ahead
     # no tally of best values: it counts ties for every method and ignores by how much a method is ahead
     assert ">Best<" not in text and "problems)</th>" not in page.measures_html(r) and "wins" not in agg
+
+
+def test_both_methods_of_a_tool_stand_side_by_side():
+    r = page.Run(_report({"rust": {"a": 0.9, "b": 0.9}, "d3fc": {"a": 0.7, "b": 0.7},
+                          "textalloc": {"a": 0.6, "b": 0.6}, "textalloc-ignore": {"a": 0.8, "b": 0.8},
+                          "ggrepel-ignore": {"a": 0.5, "b": 0.5}, "ggrepel": {"a": 0.75, "b": 0.75}}))
+    # each tool by its better method; its methods side by side, avoiding obstacles first
+    assert r.ranked == ["rust", "textalloc", "textalloc-ignore", "ggrepel", "ggrepel-ignore", "d3fc"]
+    assert page.name("textalloc-ignore") == "textalloc, ignoring obstacles" and page.name("d3fc") == "d3fc"
+    assert page.label("ggrepel") == "ggrepel<small class='var'>avoiding obstacles</small>"
+    p = r.problems[0]
+    for html in (page.summary_html(r), page.problem_table(r, p), page.measures_html(r)):
+        at = [html.find(f">{page.label(m)}<") for m in r.ranked]
+        assert -1 not in at and at == sorted(at)
+    cards = page.problems_html(r, Path("."))
+    assert cards.count("<figure class='card") == 12 and ">textalloc<small class='var'>ignoring obstacles" in cards
+    assert "shown twice" in cards and "≈" not in cards + page.summary_html(r)
+    # one row per tool for how it was configured
+    methods = page.methods_html(r)
+    assert methods.count(">textalloc</a>") == 1 and methods.count("Run twice") == 2
+    limits = page.limits_html(r)
+    assert "textalloc and ggrepel avoid obstacles only as forbidden areas" in limits and "Neither result is chosen" in limits
+    assert "(best: textalloc, ignoring obstacles, 80%)" in page.findings(r)[0]
+    # the tools are counted as tools, not as methods
+    assert "and 3 other tools" in page.run_html(r) and "the best of the 3 other tools, 80%" in page.teaser_html(r)
+    # a tool that is not installed is named once, not once per method
+    r.report["missing"] = {"qgis": "not installed", "qgis-ignore": "not installed"}
+    assert page.limits_html(r).count("QGIS is not in this run: not installed") == 1
 
 
 def test_tables_show_the_readable_share_and_explain_the_rest():
@@ -480,16 +539,16 @@ def test_a_problem_shows_the_first_drawing_with_the_measures_of_its_table():
     # in its order; the viewer steps through all of them, folded or not
     head, folded = html.split("<details class='others'>")
     assert head.count("<figure") == 1 and "<figure class='card la first'>" in head and ">Label Anything (Rust)<" in head
-    at = [folded.find(f">{page.name(m)}<") for m in ("rust-high", "ggrepel", "d3fc")]
+    at = [folded.find(f">{page.label(m)}<") for m in ("rust-high", "ggrepel", "d3fc")]
     assert -1 not in at and at == sorted(at) and "The drawings of the other 3 methods" in folded
     assert "data-group='cmp-a' data-all='1'" in html and "Not applicable: cannot" in folded
     assert head.index("<figure") < html.index("<table") < html.index("<details class='others'>")
     # below every drawing, the columns of the table in its order, with its values and colours
     table = page.problem_table(r, p)
     for m in ("rust-high", "rust", "ggrepel"):
-        row = re.search(rf"<td class='l solver'>{re.escape(page.name(m))}</td>(.*?)</tr>", table).group(1)
+        row = re.search(rf"<td class='l solver'>{re.escape(page.label(m))}</td>(.*?)</tr>", table).group(1)
         cells = re.findall(r"<td( class='c[^>]*)?>([^<]*)</td>", row)
-        fig = re.search(rf"<figure class='card[^']*'><figcaption class='ch'><span>{re.escape(page.name(m))}</span>"
+        fig = re.search(rf"<figure class='card[^']*'><figcaption class='ch'><span>{re.escape(page.label(m))}</span>"
                         r".*?</figure>", html).group(0)
         below = re.findall(r"<div( class='c[^>]*)?><dt[^>]*>.*?</dt><dd[^>]*>([^<]*)</dd></div>", fig)
         assert below == cells and len(below) == len(page.HEAT) == 6, m
