@@ -1,20 +1,18 @@
 # The comparison: Label Anything and other labeling tools
 
-`bench/compare` compares Label Anything with eight widely used labeling tools on the problem
-all of them solve. It is what the documentation's
-[Comparison page](../../docs/comparison.md) shows. Everything else in `bench/` is the
-regression suite that checks Label Anything itself ([`bench/README.md`](../README.md)); the
-two share the evaluator, the renderer and the tool adapters, and nothing else.
+`bench/compare` runs the comparison that the documentation's
+[Comparison page](../../docs/comparison.md) shows: Label Anything next to eight widely used
+labeling tools, on problems all of them can solve. The page explains the method — the
+problems, the settings of each tool, the measures and the time. This README says how to run
+the comparison and where each part of the method is implemented. The rest of `bench/` is the
+regression suite ([`bench/README.md`](../README.md)).
 
 ```sh
 python3 -m venv bench/.venv
-bench/.venv/bin/pip install -r bench/requirements.txt -r bench/baselines/requirements.txt
+bench/.venv/bin/pip install -r bench/requirements.txt
 cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
-npm ci && npm run build                       # TypeScript CLI
-npm ci --prefix bench/baselines                 # vega-label, d3fc, ECharts, MapLibre GL JS
-npx --prefix bench/baselines playwright-core install --with-deps --only-shell chromium  # MapLibre's browser
-sudo bash bench/baselines/install-r.sh          # ggrepel
-sudo bash bench/baselines/install-qgis.sh       # QGIS (Ubuntu 24.04)
+npm ci && npm run build                         # TypeScript CLI
+# the other tools: bench/baselines/README.md, "Installation and use"
 bench/.venv/bin/python -m bench.scenarios fetch # the data, checked against its SHA-256
 bench/.venv/bin/python -m bench.compare build   # the problems -> bench/out/compare/
 bench/.venv/bin/python -m bench.compare run --engine rust/target/release/label-anything
@@ -22,10 +20,12 @@ bench/.venv/bin/python -m bench.compare page    # page.json again, from results.
 ```
 
 `run` options: `--runs N` (timed solves, default 5), `--only METHOD` and `--problem NAME`
-(repeatable), `--require-tools` (fail when a toolchain is missing instead of leaving the
-tool out), `--out DIR` (default `bench-report/compare`), `--cache DIR` and `--fresh` (below).
-
-Use `--only rust --only ts` to compare just the two implementations on the same inputs.
+(repeatable; `--only rust --only ts` compares just the two implementations on the same
+inputs), `--require-tools` (fail when a toolchain is missing instead of leaving the tool out),
+`--out DIR` (default `bench-report/compare`), `--cache DIR` and `--fresh` (below). The methods
+are `rust` and `ts` (Label Anything in Rust and in TypeScript on Node.js), `rust-low` and
+`rust-high` (the Rust engine at the other aggressiveness levels), `ggrepel`, `adjusttext`,
+`textalloc`, `vega-label`, `echarts`, `d3fc`, `qgis` and `maplibre`.
 
 ## Only what changed is solved again
 
@@ -44,10 +44,10 @@ Label Anything is solved in every run. The key hashes:
 
 The scores are not in the key: every run scores and draws every result again, so a change of
 the evaluator reaches every row without solving anything. The choice between a tool's two
-obstacle trials (below) is made again from the stored results of both; a pair whose choice
-changes is solved again. A row taken over from an earlier run carries that run (`measured`:
-date, commit, machine), and the page says how many rows were taken over. `--fresh` solves
-every pair again and writes its entry anew.
+obstacle trials (*The methods*, below) is made again from the stored results of both; a pair
+whose choice changes is solved again. A row taken over from an earlier run carries that run
+(`measured`: date, commit, machine), and the page says how many rows were taken over.
+`--fresh` solves every pair again and writes its entry anew.
 
 ```sh
 bench/.venv/bin/python -m bench.compare plan --cache bench/cache/compare   # the tools with something to solve
@@ -60,44 +60,28 @@ toolchains. The site of main is built this way (`.github/workflows/site-run.yml`
 Pages workflow), with the cache kept between workflow runs; a release solves everything again
 (`--fresh`), so that its page compares results and times of one run.
 
-## The problem
+## The problems
 
-Every problem is the one task all compared tools support
-([`problems.py`](problems.py)):
+The Comparison page says what a problem is and what is left out (*One problem for every
+tool*), and shows each one.
+[`problems.py`](problems.py) builds them from the regression suite's data. It gives
+every problem the two settings that keep the task the same for every tool:
+`placement.internal: "never"` and the default degradation ladder without the steps that change
+the text (`problems.ladder`). The unlabeled data points are the class `points`; the edges of
+the graphs, the lines of the line chart and the path of the connected scatterplot are the
+class `lines`.
 
-* points with a round mark and one line of text in one type size; the text box is measured
-  once and handed to every tool;
-* labels keep off each other and off the marks of the labeled points, and stay inside the
-  plot or map (`canvas.region`; the line chart's has a strip right of the plot for them);
-* every point has an explicit priority, which is also the order the tools get them in;
-* unlabeled data points (class `points`), and the edges of the graphs, the lines of the
-  line chart and the path of the connected scatterplot (class `lines`) are what labels
-  should rather not cover.
-
-A problem carries two settings that keep the task the same for everyone:
-`placement.internal: "never"` (no label inside its own mark) and the default degradation
-ladder without `alternatives` and `wrap` (the label box is fixed; `problems.ladder`). No
-level changes the type size: every label keeps its box. There is no preset, no type size
-by importance, no tier and no tuning per problem.
-
-Left out because only some tools support them: labels for lines and areas, labels inside
-marks, wrapped or shortened text, raster and SVG backgrounds as obstacles, margin labels,
-sequences. Left out because they are experiments, not a comparison: problems at growing
-sizes and animations. The regression suite covers all of these for Label Anything alone.
-
-| Group | Problem | Labels | Also in the picture | Data |
-|---|---|---|---|---|
-| charts | `metrics-30`, `metrics-100` | 30, 100 outlier classes | the other classes of 1,206 | React Native 0.63.5 |
-| charts | `volcano-20`, `volcano-50` | the 20, 50 most significant genes | 16,406 genes | Galaxy training data |
-| charts | `gapminder-2005` | the 20 most populous countries | the other 42 bubbles | vega-datasets |
-| charts | `income-beeswarm` | the 40 most populous countries | the other 147 countries | vega-datasets |
-| charts | `life-expectancy-62` | 62 countries at the ends of their lines | the 62 lines | vega-datasets |
-| charts | `phillips-curve` | every year, 1948–2024 (77) | the path through the years | U.S. Bureau of Labor Statistics |
-| charts | `movies-umap-20`, `movies-umap-50` | the best-known film of each of 20, 50 neighbourhoods, inside the crowd | the other films of 2,129 in a UMAP layout by ratings, year, budget, votes and genre | vega-datasets |
-| maps | `airports-world-100` | the 100 busiest airports, IATA codes | all other airports | OpenFlights, Natural Earth |
-| maps | `airports-europe-100` | Europe's 100 busiest, city names | all other airports | OpenFlights, Natural Earth |
-| graphs | `lesmis` | 77 characters | 254 edges | vega-datasets |
-| graphs | `flare-imports` | the 100 most connected of Flare's 220 classes | the other 120 classes, 708 edges | vega-datasets |
+| Group | Problem | Data |
+|---|---|---|
+| charts | `metrics-30`, `metrics-100` | React Native 0.63.5 |
+| charts | `volcano-20`, `volcano-50` | test data of Galaxy's volcano plot tool |
+| charts | `gapminder-2005` | vega-datasets |
+| charts | `income-beeswarm` | vega-datasets |
+| charts | `life-expectancy-62` | vega-datasets |
+| charts | `phillips-curve` | U.S. Bureau of Labor Statistics |
+| charts | `movies-umap-20`, `movies-umap-50` | vega-datasets |
+| maps | `airports-world-100`, `airports-europe-100` | OpenFlights, Natural Earth |
+| graphs | `lesmis`, `flare-imports` | vega-datasets |
 
 `phillips-curve` is a connected scatterplot: the US unemployment rate against inflation
 (the change of the annual mean of the consumer price index), one point per year, joined in
@@ -111,109 +95,36 @@ neighbours, as for `metrics`.
 The sources and licenses are listed with those of the regression suite
 ([`bench/README.md`](../README.md#data-sources-and-licenses)).
 
-## The methods and their settings
+## The methods
 
-`rust` and `ts` (Label Anything in native Rust and TypeScript on Node.js), `rust-low` and
-`rust-high` (the Rust engine at the other aggressiveness levels), `ggrepel`, `adjusttext`,
-`textalloc`, `vega-label`, `echarts`, `d3fc`, `qgis` and `maplibre`. Each runs at its
-defaults; `rust-low` and `rust-high` set `placement.aggressiveness` and that level's ladder
-without the steps that change the text (`--aggressiveness low --degrade evict_lower,omit`;
-`high` has the ladder of the default). No level changes the type size. The page's findings
-are those of the defaults (`rust`) and name the levels in a sentence of their own.
-The exceptions hold for every problem:
+[`bench/baselines/README.md`](../baselines/README.md) describes the adapter of each tool with
+its parameters. `rust-low` and `rust-high` run the CLI with `--aggressiveness LEVEL --degrade`
+and that level's ladder without the steps that change the text (`problems.ladder`), since the
+problems carry the default's.
 
-* what a tool needs to solve the problem at all: the measured boxes, the marks and points
-  as obstacles, the problem's distance between mark and label, the priority order, and the
-  switches for rules of the problem that are off by default: omission instead of overlap
-  (textalloc `draw_all=False`, ECharts `hideOverlap`) and leader lines that keep off labels
-  and each other (textalloc `avoid_label_lines_overlap`, `avoid_crossing_label_lines`);
-* the same box at the same distance: every tool reserves exactly the label box at the
-  problem's distance from its mark (1 px). A tool's own space around a label would also keep
-  the label off its own point (textalloc, MapLibre) or off the problem's distance (ggrepel),
-  so it is set as small as the box allows: textalloc `margin` 0.5 px (default 0.008 of the
-  axes, 6–17 px here, with `min_distance` 0 instead of 0.013 of the axes and the problem's
-  distance in `text_scatter_sizes`), ggrepel `box.padding` the smallest that holds the box
-  (1.6–3.2 px; default 0.25 lines, 3.6 px here), MapLibre `text-padding` and `icon-padding` 0
-  (default 2 px). Label Anything keeps the spacing of its level (at the default, `medium`,
-  0.4 em between labels and 0.2 em from other marks; at `high` half of that, at `low` 0.6 em
-  and 0.3 em);
-* one order of positions: the tools that try fixed positions in an order get the problem's
-  (perceptual: top, right, bottom, left, then the corners) instead of their own: vega-label
-  (default top-left, left, bottom-left, top, …), QGIS (default top-right, top-left,
-  bottom-right, bottom-left, right, left, …), MapLibre (no default) and ECharts, which takes
-  the first one it has (default: inside the symbol). On these problems the problem's order
-  gives vega-label 415 and QGIS 383 readable labels in all, their own orders 370 and 320;
-* the default time limits of ggrepel (0.5 s) and adjustText (1 s) are lifted, so that the
-  result does not depend on the machine: ggrepel runs to its own iteration limit (10,000);
-  adjustText, which has none, runs 100 iterations. It never reaches its own stopping rule (no
-  overlap left) on these problems, and from 100 to 1,000 iterations its readable labels change
-  by at most one (tried on gapminder, metrics-30, volcano-20, lesmis, airports-europe; more
-  iterations only cost time);
-* the two map engines get what a map maker would set: QGIS its defaults for point labels
-  (the cartographic mode, the distance from the symbol's bounds), the problem's order of
-  positions, priorities by rank and the obstacles at its highest weight, each label at the distance that
-  keeps it off its point above and below; MapLibre GL JS the order as variable anchors with
-  their offsets, the rank as sort key, and the points, edges and the outside of the plot as
-  icons it collides with (it collides nothing else).
+A tool that avoids obstacles solves every problem twice, with the unlabeled points and edges
+as obstacles (`soft`: `hard`) and without them (`ignore`). `soft_score` in [`run.py`](run.py)
+picks the trial as the Comparison page says (*Settings*).
 
-[`bench/baselines/README.md`](../baselines/README.md) describes each adapter.
+## The measures and the time
 
-**Soft obstacles.** Label Anything pays a cost for covering an unlabeled point or an edge;
-the tools that avoid obstacles can only forbid it. Each such tool therefore solves every
-problem twice, with these obstacles (`hard`) and without them (`ignore`), and the result
-with more readable labels counts (on a tie, the one with the obstacles). The page marks a
-result without them with ≈. This is the only choice made per problem, and only for the other
-tools, in their favour: Label Anything solves every problem once per level.
+`measures()` in [`run.py`](run.py) picks the page's measures from what the suite's evaluator
+(`bench/eval`) computes from the result as the method returns it. The four shares (readable,
+ambiguous, in conflict, not labeled) are the evaluator's `outcome`; obstacles covered comes
+from `coverage.<class>.{area,covered_area}` (`evaluate(..., obstacle_cover=True)`) of the
+classes that are not hard ([`bench/README.md`](../README.md#evaluator-metrics) defines both).
 
-## The measures
-
-Computed by the suite's evaluator (`bench/eval`) from the result as the method returns it;
-`measures()` in [`run.py`](run.py) picks them:
-
-| Measure | Definition |
-|---|---|
-| readable | share of the points with a label a reader can read and assign to its point: drawn, nearer to its own point than to any other, and not lost to a conflict |
-| ambiguous | share of the points whose label stands nearer to another data point, labeled or not, than to its own, so that a reader cannot tell whose it is; a leader attributes its label |
-| in conflict | share of the points whose label is lost to a conflict: over a labeled point's mark or outside the region, or the less important of two labels that overlap, whose leaders cross or one of which has a leader through the other's text. A leader through a point, or across a corner of a label's box that its text leaves empty, is no conflict: it still ends at its own point, and the text stays legible |
-| not labeled | share of the points without a label |
-| obstacles covered | share of the obstacles' area under labels (`evaluate(..., obstacle_cover=True)`). Obstacles are what a label may cover but should not (the classes that are not hard: the unlabeled points, the edges); a point counts with the area of its mark, an edge with its length × its width. A label covers what lies under its text, the convex hull of its ink, not the empty corners of its box |
-| time | see below |
-
-The first four are the evaluator's `outcome`: every point is in exactly one of them, so
-they add up to 1. An ambiguous label is dropped first, then the conflicts are resolved
-in priority order, so that a label that is not readable costs no other label its place.
-The summary averages each share and the per-problem median solve time across the
-problems solved by every method. The covered share falls for a method that draws fewer labels and is read next to
-the readable labels.
-
-Label Anything follows the rule behind "ambiguous" by default
-(`placement.own_nearest`); the other tools do not know it. Readable plus ambiguous is
-the measure without it: the labels drawn and free of conflicts.
-
-They measure what a result is worth to a reader, not how a method got there: where labels
-stand and whether they have leaders is not reported. None of them uses a threshold from
-Label Anything's defaults; the regression suite's
-measures that do (labels too close, unclear labels, the engine's own spacing rules) are
-not part of the comparison. A method's aggregate covers only the problems that every method
-solved. In the page's tables, a value's colour is its place between the worst and the best
-value of its column (min–max normalization; the time on a log scale).
-
-## Time
-
-The time is that of the method's own solve call (`stats.runtime_ms` of its result):
-without starting a process, reading the problem or writing the result. Every method runs
-on one thread (`RAYON_NUM_THREADS`, `OMP_NUM_THREADS` and the like are 1). For each method and
-problem, the runner takes the median of exactly `--runs` timed solves (default 5), with
-one untimed warm-up in each process. The summary reports the arithmetic mean of these problem medians.
+`python -m bench.compare` sets `RAYON_NUM_THREADS`, `OMP_NUM_THREADS` and the like to 1
+(`THREADS` in `run.py`). A method's time on a problem is the median of exactly `--runs` timed
+solves, with one untimed warm-up in each process:
 
 * Rust and TypeScript: each timed solve runs in a fresh CLI process with `--warmup 1`.
   The engine reports the time of the following solve, including text measurement.
 * Python tools (adjustText, textalloc): repeated calls in the runner's process.
 * Node.js, R and PyQGIS tools (vega-label, d3fc, ECharts, MapLibre GL JS, ggrepel, QGIS): the
-  adapter's script repeats the solve within one process and reports every time. QGIS's time is
-  one rendering job of the map (its labeling included); MapLibre's runs from setting the data to
-  the map's `idle` event in headless Chromium (tiling, symbol layout, placement and one frame,
-  WebGL in software).
+  adapter's script repeats the solve within one process and reports every time.
+
+What each tool's own call covers: [`bench/baselines/README.md`](../baselines/README.md#timing).
 
 ## Output
 

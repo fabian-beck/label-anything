@@ -13,7 +13,7 @@ schema cannot express, and type generators produce awkward types for this schema
   It also checks what the schema cannot: duplicate ids, unknown `keep_with` references,
   expression syntax and, as a warning, unknown classes.
 - **Errors** are `{pointer, code, message}`; the codes are shared and listed in
-  `conformance/README.md`.
+  [`docs/reference/errors.md`](../../reference/errors.md).
 - **Types**: Rust uses hand-written serde types with `deny_unknown_fields`. TypeScript's
   public types are hand-written too, and a type-level test asserts that they are
   assignable to the types generated from the schema, so they cannot drift.

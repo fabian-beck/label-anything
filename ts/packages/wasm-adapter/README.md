@@ -36,9 +36,9 @@ npm run test:browser -w @label-anything/wasm # Playwright + Chromium smoke test
 node examples/brief/js_6_2_wasm.mjs          # the brief's §6.2 example with @label-anything/wasm
 ```
 
-The CI job `wasm` (`.github/workflows/ci.yml`) does exactly this with Rust 1.97.0 and
-wasm-bindgen-cli 0.2.129, builds the native CLI for the equality tests, checks the size
-budget (gzip < 1.1 MB) and runs the smoke test in Chromium.
+The CI job `wasm` (`.github/workflows/ci.yml`) does exactly this with Rust pinned to
+1.97.0 (the size depends on it), builds the native CLI for the equality tests and checks
+the size budget (gzip < 1.1 MB).
 
 The build uses its own Cargo profile (`wasm-release`, passed with `--config`: fat LTO, one
 codegen unit), so it does not invalidate native release builds. Options of
@@ -48,19 +48,19 @@ codegen unit), so it does not invalidate native release builds. Options of
 Without `wasm/`, the WebAssembly tests are skipped with a warning; they fail instead when
 `LA_WASM_REQUIRED` is set, as in CI.
 
-## Size
+## Size and speed
 
-`label_anything_bg.wasm` is 982 KB gzip (2,575 KB raw) with everything the native facade
-has: full shaping, the SVG backend and the PNG/JPEG/WebP decoders. Without the decoders
-(`npm run build:wasm -- --no-default-features`) it is 802 KB gzip. The solver and the
-raster pipeline are compiled at opt-level 3, the rest for size (`--opt-level`,
-`--core-opt-level` change that): 9–16 % faster than "s" everywhere for 74 KB.
+The module holds everything the native facade has: full shaping, the SVG backend and the
+PNG/JPEG/WebP decoders; `npm run build:wasm -- --no-default-features` leaves out the
+decoders. Its size and speed as users see them:
+[WebAssembly](https://fabian-beck.github.io/label-anything/reference/javascript/#webassembly).
+The solver and the raster pipeline are compiled at opt-level 3, the rest for size
+(`--opt-level`, `--core-opt-level` change that): 9–16 % faster than "s" everywhere for
+74 KB.
 
-## Performance
-
-About 1.1 times the native solver's time; a `place()` call adds the JSON round trip of
-the problem and the result (pass JSON text to skip `JSON.stringify`). The measured times
-against the performance targets are in [`bench/README.md`](https://github.com/fabian-beck/label-anything/blob/main/bench/README.md#where-they-stand)
+A `place()` call adds the JSON round trip of the problem and the result (pass JSON text to
+skip `JSON.stringify`). The measured times against the performance targets are in
+[`bench/README.md`](https://github.com/fabian-beck/label-anything/blob/main/bench/README.md#where-they-stand)
 (`python -m bench.perf --wasm`); `npm run bench:raster -w @label-anything/wasm` times
 raster backgrounds.
 

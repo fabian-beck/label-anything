@@ -15,12 +15,9 @@ label-anything-ts validate problem.json
 label-anything-ts render problem.json result.json -o overlay.svg
 ```
 
-`place` solves a problem (`problem.v1`, JSON), `validate` reports errors by JSON pointer
-and code, `render` draws the debug overlay as SVG. `-` reads stdin or writes stdout. Exit
-codes: 0 success, 1 invalid problem or input, 2 any other error. The options are those of
-the Rust command line `label-anything`, which also reads CSV files, writes PNG and serves
-HTTP; `--engine wasm` solves with `@label-anything/wasm` when that package is installed.
-
-The guide: [Command line and HTTP](https://fabian-beck.github.io/label-anything/reference/cli/#the-typescript-cli).
+It has the options and exit codes of the Rust command line `label-anything`, without its
+CSV input, PNG output and HTTP server. `--engine wasm` solves with `@label-anything/wasm`
+when that package is installed. The commands and their options:
+[Command line and HTTP](https://fabian-beck.github.io/label-anything/reference/cli/#the-typescript-cli).
 
 MIT License.

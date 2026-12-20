@@ -115,8 +115,8 @@ does on this small map. On a dense map, a warm start alone still moves some labe
 moves none.
 
 A pin has a price. With `pin: true`, an important item blocked by a pinned label waits
-without a label until the next unpinned solve (`stats.priority_inversions` counts these). New labels are placed by the greedy pass alone,
-and the layout depends on the path the view took. A pin also holds only what the problem
+without a label until the next unpinned solve (`stats.priority_inversions` counts these).
+New labels are placed by the greedy pass alone, and the layout depends on the path the view took. A pin also holds only what the problem
 holds still: set label sizes yourself rather than with `priority.font_classes`, and pass
 the same unrounded outlines in every view.
 

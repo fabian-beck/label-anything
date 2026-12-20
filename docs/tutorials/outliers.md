@@ -75,29 +75,25 @@ C, Go and the CLI read the problem as JSON. It is the same problem the other lan
 
 ![The 20 outliers labeled over the chart](../assets/figures/outliers.svg)
 
-Every label but one touches its point's mark, a circle of radius 2 by default. Labels keep
-0.2 em from other points (`defaults.margin`) and twice that from each other
-(`defaults.spacing`). They stay 4 px inside the canvas. LayoutBuilder's point lies between
-those of IndexView and EventClient. Beside it, its label would be about as near their
-points as its own, so it goes out on a short leader.
+Each label sits right next to its point. It keeps a little space from other points and
+more from other labels, so that two labels never read as one. The exception is
+LayoutBuilder: its point lies between those of IndexView and EventClient, and a label
+beside it would be as near their points as its own. So it goes out on a short leader,
+which makes clear whose label it is.
 
 * **The background.** `scatter.png` became a raster obstacle in `ink` mode. Every pixel
   that differs clearly from the white background is *ink*. The light grid lines are close
   enough to white not to count. Without a `canvas`, the canvas is the image size.
-* **The preset.** With `scatter`, covering ink costs 0.1 per em². Labels prefer empty
+* **The preset.** `scatter` makes covering ink cheap but not free: labels prefer empty
   space, but may touch a dot when nothing better is free
   ([avoidance](../how-it-works/avoidance.md)).
-* **The candidates.** Each label is tried at 8 positions around its mark, top first. It is
-  also tried at 4 sliding positions between neighbouring ones and, with `scatter`, at a
-  distance on a leader. If none is free, the degradation ladder tries shorter alternatives,
-  wrapping, a leader, evicting a less important label and shrinking. Only then is the
-  label omitted ([candidates](../how-it-works/placement.md)).
-* **The result.** There is one placement per item, in input order. Each has a `box` (x, y,
-  w, h in canvas px), an `anchor_side` (`right`, `top-left`, …) and a `model` (`adjacent`,
-  `slider`, …). `leader` is `null` for a label beside its point. `lines` and
-  `baseline_offsets` give the text layout. `stats` reports
-  `placed: 20, hard_violations: 0, leader_crossings: 0`. An independent check counts the
-  last two ([the result format](../reference/result.md)).
+* **The candidates.** The engine tries each label at positions around its mark and, on a
+  leader, farther away. If none is free, it falls back step by step: a shorter text,
+  wrapping, displacing a less important label, shrinking. Only then is the
+  label omitted ([how labels are placed](../how-it-works/placement.md)).
+* **The result.** Every label has its `box`, and LayoutBuilder's also a `leader`
+  ([the result format](../reference/result.md)). `stats` reports `placed: 20`,
+  `hard_violations: 0` and `leader_crossings: 0`; an independent check counts the last two.
 
 All six programs get the same boxes.
 

@@ -4,8 +4,12 @@ Most real labeling problems do not fit: forty city names in a small map, a thous
 classes in a scatter plot. Something must be left out, and you should decide what. A
 **priority** orders the items, and every omitted label comes with an **explanation**.
 
-The examples label 40 cities in a 480 × 320 canvas at 14 px, where not all names fit.
-Each city has a population, a region and possibly a capital flag:
+The examples label 40 cities in a 480 × 320 canvas at 14 px, where not all names fit:
+
+![Crowded cities: the omitted ones are crossed](../assets/gallery/priority-cities.svg)
+
+Red crosses mark the six cities left out. Each city has a population, a region and
+possibly a capital flag:
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:data"
@@ -45,43 +49,20 @@ have no place at all, however important: beside each, a label would come too clo
 another city's mark to be clearly their own ([avoidance](../how-it-works/avoidance.md)). A
 leader (the `distant` model) or a stub (`placement.stubs`) would label them.
 
-Each omitted item reports:
-
-* `reason`: why it is not labeled (table below);
-* `blocking`: the hard classes that rejected its candidates, most frequent first
-  (`labels`, `items`, `leaders`, `canvas_edge`, or obstacle classes);
-* `blocked_by`: the placed items whose label or leader conflicts with its best candidates;
-* `priority`: its `tier`, `score` and `rank` in the priority order (0 = first).
-
-| `reason` | meaning |
-|---|---|
-| `omitted_by_priority` | placed labels or leaders block its candidates (of higher or equal priority in `strict` mode), or `prefix` or `max_labels` cut it |
-| `no_feasible_candidate` | every candidate violates a hard constraint by itself: the canvas edge, a hard obstacle class, its own mark, another item's mark or the margin around it |
-| `budget_exhausted` | the solve was cancelled before the item was reached, or hit its time guard while the item had no free normal position |
-| `keep_with` | another member of its all-or-none set could not be placed |
-| `grouped` | it shares a group label with other items (`item.group`) |
-| `outside` | in a window (`canvas.overscan`), the point lies beyond the overscan: its mark counts, but it gets no label ([pan and zoom maps](interactive-maps.md#the-view-is-a-window)) |
-
-What to do when a label you need is missing depends on what blocks it:
-
-| `blocking` | try |
-|---|---|
-| `items` (an important item in a crowd of minor ones) | let it cover their marks: `avoid.label.lower_items` ([below](#important-labels-over-minor-marks)); or a smaller `defaults.margin` |
-| `labels`, `leaders` | raise its priority, or `required: true`; allow leaders (`placement.models` with `distant`, or the `boundary` model for margin labels) |
-| `canvas_edge` | `canvas.padding: 0`, a larger canvas, or `canvas.allow_outside: true` |
-| an obstacle class (`ink`, `lines`, `text`, …) | make it soft: a weight instead of `"hard"` in `avoid.label` |
-
-In the statistics, `omission_order` lists the omitted ids from the lowest priority up.
-`priority_inversions` counts omitted items that would have fit beside the more important
-labels. `placed_weighted` (0–1) weighs the placed labels by rank.
+Each omitted label reports its `reason`, the hard classes `blocking` its candidates, the
+placed labels `blocked_by`, and its place in the priority order. The
+[result format](../reference/result.md#placements) lists every reason, and
+[why a label is missing](../how-it-works/debugging.md#why-a-label-is-missing) says what to
+try for each kind of blocker.
 
 ## Priority terms
 
-Instead of numbers, describe the priority by **terms**: attributes, built-in measures or
-[expressions](../reference/expressions.md). Each term is transformed (`log1p`, `sqrt`,
-`neg`, `abs`), normalized over all items and weighted; the score is their sum. The default
-normalization, `rank`, keeps only the order of the values, so a transform matters only with
-`minmax` or `none`:
+Instead of giving numbers, you can say what makes an item important: an attribute such as
+the population, a built-in measure such as how far it lies from its neighbours, or an
+[expression](../reference/expressions.md). Each such **term** is normalized over all items
+and weighted, and an item's score is the sum. By default the normalization keeps only the
+order of the values (`rank`). A transform such as `log1p` or `sqrt` therefore matters only
+with `normalize: "minmax"` or `"none"`.
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:terms"
@@ -226,9 +207,7 @@ and the [defaults](../reference/defaults.md).
 }
 ```
 
-![Crowded cities: the omitted ones are crossed](../assets/gallery/priority-cities.svg)
-
-The red crosses mark the six omitted cities. The same in Python:
+The same in Python, as drawn at the top of this page:
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:full"

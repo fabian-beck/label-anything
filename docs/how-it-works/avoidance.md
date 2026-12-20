@@ -94,8 +94,8 @@ unless it hides the point entirely. Hiding it costs the point's class weight. Wh
 place beside the mark keeps clear, as in a beeswarm whose dots touch, the label takes a
 leader.
 
-The rule does not hold for an item inside a dense field of points. That is more than 64
-points around its mark, and more than one per em² as far as its leaders reach. Where the
+The rule does not hold for an item inside a dense field of points, where more than 64
+points lie around its mark and more than one per em² as far as its leaders reach. Where the
 labeled marks look unlike the other points, `placement.own_nearest: "items"` keeps the
 rule to items' marks. The exact rules are in [spec §4.4](../reference/spec.md#44-classes).
 

@@ -26,10 +26,9 @@ implementations (Rust and TypeScript) that follow one language-neutral spec.
    No one-off scripts, working notes, dated measurement logs or copies of what lives
    elsewhere: say a thing once, where it belongs, and state conclusions, not the work
    that led to them. A change that removes more than it adds is welcome.
-9. **Major decisions are recorded** in `docs/adr/<area>/<name>.md`: one short record per
-   topic, as short as it can be understood, kept current, deleted when it no longer matters. Small
-   features, options and tunings need none. ADR project/decision-records has the format;
-   the documentation build checks that every citation names a record.
+9. **Major decisions are recorded** in [`docs/adr/`](docs/adr/README.md); ADR
+   project/decision-records says which decisions and how. The documentation build checks
+   that every citation names a record.
 
 ## Repository layout
 

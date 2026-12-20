@@ -1,8 +1,5 @@
 # Documentation site of Label Anything (MkDocs + Material for MkDocs).
-#   pip install -r docs/requirements.txt && mkdocs serve      # http://127.0.0.1:8000
-#   mkdocs build --strict                                      # what CI runs
-# Code shown on the pages is included from examples/tutorials/ (pymdownx.snippets), so
-# the programs CI runs (examples/tutorials/run.py) are the ones you read.
+# How to build and write it: docs/README.md.
 site_name: Label Anything
 site_description: >-
   Label placement for charts, maps and diagrams: labels, icons and leaders that avoid what

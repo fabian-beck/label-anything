@@ -27,22 +27,6 @@ wrapped lines and shrunk fonts. Vega and Cytoscape draw their own text and the h
 only move it, so there labels are never wrapped or shrunk: the degradation ladder leaves
 out `wrap`, `truncate` and `shrink`, and a label that does not fit is left out instead.
 
-## Engine
-
-By default the helpers solve with `@label-anything/core` (pure TypeScript). To use the
-WebAssembly build or a worker, pass `engine` or set it once:
-
-```js
-import * as wasm from "@label-anything/wasm";
-import { setDefaultEngine } from "@label-anything/extras";
-setDefaultEngine(wasm);
-```
-
-Interactive helpers (maps, graphs, the Plot mark) also accept asynchronous engines such as
-`createWorkerEngine(...)`; only the newest solve is applied when updates overlap.
-
-## Examples
-
 ```js
 // d3: label the dots of a scatterplot; axes, grid and title are obstacles
 import { labelSelection } from "@label-anything/extras/d3";
@@ -59,45 +43,28 @@ import { labelLayer } from "@label-anything/extras/leaflet";
 labelLayer(L, cities, { latLng: (d) => [d.lat, d.lon], text: "name", id: (d) => d.id, priority: (d) => d.population, mark: { shape: "icon", w: 25, h: 41 } }).addTo(map);
 ```
 
-```json
-{ "type": "text", "from": {"data": "points"},
-  "encode": {"enter": {"text": {"field": "datum.name"}}},
-  "transform": [{ "type": "labelAnything", "size": {"signal": "[width, height]"},
-                  "avoidMarks": ["trend"], "priority": "datum.datum.population" }] }
-```
+On the documentation site: how to install the packages
+([Get started](https://fabian-beck.github.io/label-anything/getting-started/javascript/#install)),
+the helpers with tested examples
+([Visualization libraries](https://fabian-beck.github.io/label-anything/reference/javascript/#visualization-libraries)),
+and the tutorials [Pan and zoom maps](https://fabian-beck.github.io/label-anything/tutorials/interactive-maps/),
+[Node-link diagrams](https://fabian-beck.github.io/label-anything/tutorials/node-link/) and
+[Moving points](https://fabian-beck.github.io/label-anything/tutorials/moving-points/).
+This file lists the options.
 
-## Lines: edges, streets, rivers
+## Engine
 
-A line is labeled along it (a `line` anchor of the problem): the label is turned to the
-line's direction and stands above or below the line, or on a line at least as wide as the
-label's font size. The helpers that know lines make them such anchors:
-
-| Helper | Lines | Options |
-|---|---|---|
-| `labelSelection` (d3) | selected elements that draw one open stroked line (`<line>`, `<polyline>`, an unfilled `<path>` of one subpath) | `along: true` or `(d, i) => boolean` (default `false`: every element is a mark with its label beside it) |
-| `labelLayer` (Leaflet), `labelMapLibre` | data with a `line` | `line: (d) => [[lat, lng], …]` (MapLibre: `[[lng, lat], …]`, the coordinates of a `LineString`), `strokeWidth` in px (a number or `(d) => number`, default 1); `latLng` / `lngLat` is then needed only for data that are points |
-| `labelCytoscape` | every visible edge with a label | `edgeLabels` (default `true`), `edgeText: (edge) => string` (default: the edge's `label` style); the helper sets the edge's `text-margin-x/y` and `text-rotation` |
-| `labelSigma` | the edges with a label | `edgeLabels` (default: sigma's `renderEdgeLabels` setting), `edgeText: (key, attrs) => string`; their ids in the result are `edge:<key>` |
+By default the helpers solve with `@label-anything/core` (pure TypeScript). To use the
+WebAssembly build or a worker, pass `engine` or set it once:
 
 ```js
-// d3: the links of a graph
-labelSelection(links, (d) => d.relation, { along: true, preset: "graph" });
-
-// Leaflet: street names; a street 16 px wide carries its name, a lane has it beside it
-labelLayer(L, streets, { line: (d) => d.latLngs, text: "name", id: (d) => d.id, strokeWidth: (d) => d.width }).addTo(map);
+import * as wasm from "@label-anything/wasm";
+import { setDefaultEngine } from "@label-anything/extras";
+setDefaultEngine(wasm);
 ```
 
-Pass a line whole, however far it runs beyond the view: on a map it is named on the
-longest piece in view. On the maps a name lies along its line or is left out: the
-helpers set `line_fallback: "none"` on their line items, since a street's name beside a
-point of the street reads as a stray label. The graph helpers keep the fallback, a label
-beside the middle of an edge that bends too much. A labeled line is not an obstacle of other labels; list it under
-`obstacles` (`avoidEdges`, `avoidLayers`) where they should keep off it. `renderLabels`
-turns such a label about the center of its box (`placement.rotation`), and warm starts,
-pins and transitions treat it like any label: it follows the middle of its line.
-`placement: { line_rotation: 0 }` keeps every label upright. For an overlay of your own,
-an `OverlayItem` takes `line` (its points) and `width`, with `lineMiddle(points)` as its
-`x`, `y`.
+To solve in a worker with `createWorkerEngine(...)`, see
+[Web Workers](https://fabian-beck.github.io/label-anything/reference/javascript/#web-workers).
 
 ## Options shared by all helpers
 
@@ -113,46 +80,46 @@ an `OverlayItem` takes `line` (its points) and `width`, with `lineMiddle(points)
 | `font` | `{family, size, weight, style}`; labels are drawn in exactly this font |
 | `padding` | keep labels this far inside the view |
 | `problem` | any other problem fields, merged last |
-| `measure` | text measurement (default: the browser canvas; `false`: built-in metrics) |
+| `measure` | text measurement (default: the browser canvas, in the CSS font the labels are drawn in; `false`: built-in metrics) |
 | `placeOptions` | further solve options (`progress`, `signal`, `cost`) |
 
-Labels are measured with the browser's canvas (`measureText`) in the same CSS font they
-are drawn with, so boxes match the rendering. Drawn labels use the classes `la-labels`,
-`la-item`, `la-label` and `la-leader` (and `data-id` attributes) for styling.
+Drawn labels use the classes `la-labels`, `la-item`, `la-label` and `la-leader` (and
+`data-id` attributes) for styling.
 
-## Stability
+## Lines: edges, streets, rivers
 
-Interactive helpers keep the previous result and pass it, moved with the anchors, as
-`warm_start`: labels keep their side while you pan or zoom and only move when they must.
-Use stable `id`s and the same `priority` across updates so that label sets nest when
-zooming (labels are only added or removed in priority order).
+The helpers that know lines make them [line anchors](https://fabian-beck.github.io/label-anything/tutorials/shapes/#line-anchors),
+labeled along the line:
 
-The Leaflet, MapLibre and sigma.js helpers treat the view as a window on a larger drawing
-(`canvas.overscan`): points up to `overscan` px beyond the view are labeled as well, and a
-label at the border keeps its place while the view moves and is cut there, instead of
-changing sides to stay inside
-([ADR motion/windows](https://github.com/fabian-beck/label-anything/blob/main/docs/adr/motion/windows.md)).
-
-| Option | Default | |
+| Helper | Lines | Options |
 |---|---|---|
-| `overscan` | 8 × the font size (96 px at 12 px) | px beyond the view that are labeled as well, about a label's width; `false`: only what is in view is labeled, every label inside the view |
-| `pin` | `true` | the labels keep their places (`warm_start.pin`): while the view is only panned, every one exactly, and labels are only added where the view has moved on; after a zoom those beside their points, giving way to more important ones; `false`: warm starts alone, which keep most labels |
+| `labelSelection` (d3) | selected elements that draw one open stroked line (`<line>`, `<polyline>`, an unfilled `<path>` of one subpath) | `along: true` or `(d, i) => boolean` (default `false`: every element is a mark with its label beside it) |
+| `labelLayer` (Leaflet), `labelMapLibre` | data with a `line` | `line: (d) => [[lat, lng], …]` (MapLibre: `[[lng, lat], …]`, the coordinates of a `LineString`), `strokeWidth` in px (a number or `(d) => number`, default 1); `latLng` / `lngLat` is then needed only for data that are points |
+| `labelCytoscape` | every visible edge with a label | `edgeLabels` (default `true`), `edgeText: (edge) => string` (default: the edge's `label` style); the helper sets the edge's `text-margin-x/y` and `text-rotation` |
+| `labelSigma` | the edges with a label | `edgeLabels` (default: sigma's `renderEdgeLabels` setting), `edgeText: (key, attrs) => string`; their ids in the result are `edge:<key>` |
 
-**No label moves while the view is panned.** The helpers compare the view with that of
-the labels shown: the zoom for Leaflet, also bearing and pitch for MapLibre, the camera's
-ratio and angle and the graph for sigma. When only the position changed, the solve is
-pinned with `pin: true`. For labels in the overscan to keep off the marks that come in
-next, the helpers also pass the points up to three times the overscan beyond the view,
-which get no label there (reason `outside`). This pin gives way to nothing: a more
-important point that comes in next to a pinned label waits for its label until the next
-zoom.
+The map helpers set `line_fallback: "none"` on their line items, so a name lies along its
+line or is left out; the graph helpers keep the fallback, a label beside the middle of an
+edge that bends too much. A labeled line is not an obstacle of other labels; list it under
+`obstacles` (`avoidEdges`, `avoidLayers`) where they should keep off it. `renderLabels`
+turns such a label about the center of its box (`placement.rotation`), and warm starts,
+pins and transitions treat it like any label: it follows the middle of its line. For an
+overlay of your own, an `OverlayItem` takes `line` (its points) and `width`, with
+`lineMiddle(points)` as its `x`, `y`.
 
-**After a zoom, the labels stay beside their points.** They move with their points, so
-most can keep their places; the solve is pinned with `pin: "yield"`. A label whose place
-is no longer good (another point's mark lies there now, or a more important label needs
-it) is placed anew, labels come as room opens and go as it closes, and a label on a
-leader is free to take a better place
-([ADR motion/pinned-labels](https://github.com/fabian-beck/label-anything/blob/main/docs/adr/motion/pinned-labels.md)).
+## Panning and zooming
+
+The Leaflet, MapLibre and sigma.js helpers keep their labels stable while the view moves,
+with the options `overscan` and `pin`
+([Pan and zoom maps](https://fabian-beck.github.io/label-anything/tutorials/interactive-maps/),
+[ADR motion/windows](https://github.com/fabian-beck/label-anything/blob/main/docs/adr/motion/windows.md),
+[ADR motion/pinned-labels](https://github.com/fabian-beck/label-anything/blob/main/docs/adr/motion/pinned-labels.md)).
+They compare the view with that of the labels shown: the zoom for Leaflet, also bearing
+and pitch for MapLibre, the camera's ratio and angle and the graph for sigma. When only
+the position changed, the solve is pinned with `pin: true`; otherwise with
+`pin: "yield"`, and a label on a leader is free to take a better place. The helpers also
+pass the points up to three times the overscan beyond the view, which get no label there
+(reason `outside`), so that labels in the overscan keep off the marks that come in next.
 
 For an overlay of your own, `resolveOverscan`, `marksMargin` and `inView` give the same
 margins. `Overlay` takes `overscan`, and pins by what `viewKey()` returns: a number or
@@ -164,21 +131,11 @@ name inside an area goes with its own middle, and stays there on a map that is z
 
 ## Smooth transitions
 
-After a solve, the Leaflet, MapLibre and sigma.js helpers do not redraw the labels at
-once: labels glide into their new places and fade in and out (option `transition`,
-default 300 ms; 0 draws each solve as it is). The same is available for any renderer:
-
-```js
-import { LabelMotion, renderLabels } from "@label-anything/extras";
-
-const motion = new LabelMotion();              // the defaults below
-motion.target(result);                         // after every solve
-const frame = motion.frame(anchors);           // every animation frame while motion.moving
-renderLabels(group, frame.result, { font, opacity: frame.opacity, leaderOpacity: frame.leaderOpacity });
-```
-
-`anchors` maps item ids to their current positions, so labels follow moving points
-between solves. The transitions are calm by design ([ADR motion/label-motion](https://github.com/fabian-beck/label-anything/blob/main/docs/adr/motion/label-motion.md)):
+`LabelMotion` draws a sequence of results calmly
+([Moving points](https://fabian-beck.github.io/label-anything/tutorials/moving-points/#smooth-transitions)
+shows how to use it). The Leaflet, MapLibre and sigma.js helpers use it with the option
+`transition` (default 300 ms; 0 draws each solve as it is). The options of `LabelMotion`
+([ADR motion/label-motion](https://github.com/fabian-beck/label-anything/blob/main/docs/adr/motion/label-motion.md)):
 
 | Option | Default | |
 |---|---|---|

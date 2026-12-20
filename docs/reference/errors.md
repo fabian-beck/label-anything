@@ -22,7 +22,7 @@ validate a problem and read its issues.
 | `duplicate_id` | two items with the same id, explicit or implicit |
 | `unknown_ref` | `keep_with` names an unknown item id |
 | `expr_syntax`, `expr_unknown_identifier`, `expr_arity` | an [expression](expressions.md) that does not parse |
-| `unsupported` | reserved for a later version (anchor type `line`), or a feature missing in this build |
+| `unsupported` | a feature this build or environment lacks, such as a decoder for an image format |
 | `invalid_value` | semantically invalid: non-finite numbers, degenerate shapes, and the [errors while preparing](#errors-while-preparing) |
 | `limit` | a size limit: grids over 16 million cells, SVGs nested too deeply or with too many elements |
 

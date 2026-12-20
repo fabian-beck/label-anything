@@ -89,11 +89,24 @@ The result, with numbers rounded and `b` shortened:
 | `cost`, `cost_breakdown` | the label's final cost; its cost per term with `output.cost_breakdown` |
 | `degrade_steps` | the ladder steps tried for it ([the degradation ladder](../how-it-works/placement.md#the-degradation-ladder)) |
 | `priority` | `tier`, `score`, `rank` (0 = first in the priority order), `required`, `reserved` (lifted by coverage), `terms`, `font_class` (the item's font class, [priority](../tutorials/priority.md)) |
-| `reason` | for an omitted item: why |
+| `reason` | for an omitted item: why ([below](#reasons)) |
 | `blocking` | for an omitted item: the hard classes that rejected its candidates. `regions` means too much of the label lay in [other regions](../how-it-works/avoidance.md#what-regions-change). |
 | `blocked_by` | for an omitted item: the placed labels in its way ([priority](../tutorials/priority.md)) |
 | `displacement` | with `warm_start`: the distance moved from the previous box |
 | `item_shape` | with `output.item_shape`: the resolved mark geometry |
+
+### Reasons
+
+The `reason` of an omitted item:
+
+| `reason` | meaning |
+|---|---|
+| `omitted_by_priority` | placed labels or leaders block its candidates (of higher or equal priority in `strict` mode), or `prefix` or `max_labels` cut it |
+| `no_feasible_candidate` | every candidate violates a hard constraint by itself: the canvas edge, a hard obstacle class, its own mark, another item's mark or the margin around it |
+| `budget_exhausted` | the solve was cancelled before the item was reached, or hit its time guard while the item had no free normal position |
+| `keep_with` | another member of its all-or-none set could not be placed |
+| `grouped` | it shares a group label with other items (`item.group`) |
+| `outside` | in a window (`canvas.overscan`), the point lies beyond the overscan: its mark counts, but it gets no label ([pan and zoom maps](../tutorials/interactive-maps.md#the-view-is-a-window)) |
 
 ### Text
 

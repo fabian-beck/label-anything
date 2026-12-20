@@ -3,8 +3,8 @@
 The site at <https://fabian-beck.github.io/label-anything/> is built from this directory and
 `mkdocs.yml` with [MkDocs](https://www.mkdocs.org/) and
 [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/). It is written for the
-people who use Label Anything. Notes for those who work on the engine are not on the site:
-they are read here on GitHub.
+people who use Label Anything. Notes for those who work on the engine are not on the site;
+[`CONTRIBUTING.md`](../CONTRIBUTING.md#repository-layout) says where they are.
 
 ## Where things go
 
@@ -17,23 +17,28 @@ they are read here on GitHub.
 | How it works | `how-it-works/` | what the engine does and why, without every option |
 | Reference | `reference/` | the API of each language, the formats, codes and defaults |
 | Comparison | `comparison.md` | Label Anything next to other labeling tools |
-| — | `adr/`, `project/` | for contributors, on GitHub only: [decisions](adr/README.md), [ablation study](project/ablation.md), [literature](project/literature/README.md) |
 
 ## How pages are written
 
-* **Short sentences**: one statement each, at most 30 words, no filler, and the precise
-  term (an item is *omitted*, not "left without a label"). The build fails on a longer
-  sentence; `python3 docs/_hooks/la_docs.py [PAGE.md …]` lists them.
-* **Lead with the task.** Code or a picture comes within the first screen of a tutorial
-  and a getting-started page.
+A page is good when a reader who came with a question leaves understanding the answer.
+
+* **Start from the reader's task.** Say first what the page helps with, then help with it.
+  Leave out what the reader does not need for that task, however true it is.
+* **Show, then explain.** An example, a picture or a short program comes before the rules
+  behind it.
+* **Explain a term before you rely on it**, or link to where it is explained. Call one
+  thing by one name throughout (an item is *omitted*, not "left without a label").
+* **Let sentences follow the thought.** Keep together what belongs together, and split
+  what is really two ideas. A sentence full of parentheses, exceptions and qualifiers
+  usually hides detail that belongs in the Reference.
 * **One place per topic**, linked rather than repeated. Exact rules, constants and every
   option belong in the Reference: the specification and the defaults table hold them.
   Other pages state the behaviour and link there.
 * **Measurements belong to the comparison and the gallery**, computed from a run.
-* **For users only.** Design decisions go into their record in `adr/`; a page cites one
-  as "ADR <area>/<name>", which links to GitHub. Profiles, procedures and research go next to
-  what they are about: `bench/README.md`, a package's README,
-  `ts/packages/core/PORTING.md`, `project/literature/`.
+* **For users only.** A page may cite a design record as "ADR <area>/<name>", which links
+  to it on GitHub; everything else for contributors stays off the site.
+* **Read it as a newcomer before you merge it**: someone who knows only the pages before
+  it. Where they would stop and wonder, the page needs work.
 
 ## Building it
 
@@ -50,19 +55,14 @@ python3 examples/showcase/make_showcase.py --cli rust/target/release/label-anyth
   section (`--8<-- [start:name]` … `[end:name]` comments in the file).
 * `examples/tutorials/data/make_data.py` writes the tutorial data; CI checks that the
   committed files are current (`--check`).
-* The examples on the home page and the gallery are live where the playground is
-  published. A figure's `data-la-example` starts `ts/packages/playground/src/showcase`.
-  The chart and the map are ports of `examples/showcase/economies.py` and `europe.py`:
-  change script and port together. The playground's browser test compares them.
 * The specification, defaults, presets, expression grammar and API definitions are
   included from their source files: change them there.
-* `adr/README.md` lists the records; `python3 docs/_hooks/la_docs.py --adr-index` writes
-  the list, and the build fails while it is out of date or a record lacks its sections.
-* The home page's header (`_overrides/home.html`) is live only with the playground next to
-  the site, as on GitHub Pages: `mkdocs serve` shows its static logo. To see it live, build
-  the playground (`npm run build -w @label-anything/playground`), copy
-  `ts/packages/playground/dist/` to `site/playground/` after `mkdocs build` and serve
-  `site/`.
+* The home page's header and the figures marked `data-la-example` are live only with the
+  playground next to the site, as on GitHub Pages; `mkdocs serve` shows their static
+  pictures. [The playground's README](../ts/packages/playground/README.md) says how they
+  work. To see them live, build the playground
+  (`npm run build -w @label-anything/playground`), copy `ts/packages/playground/dist/` to
+  `site/playground/` after `mkdocs build` and serve `site/`.
 
 The site is deployed to GitHub Pages after the CI run of a release tag (`v*`) and after
 the weekly CI run of `main`. To publish a commit of `main` whose CI passed, dispatch the

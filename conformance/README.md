@@ -40,32 +40,8 @@ Every file is one JSON object with a `kind`:
 }
 ```
 
-Error codes (shared by all implementations):
-
-| code | meaning |
-|---|---|
-| `parse` | not valid JSON |
-| `type` | wrong JSON type |
-| `required` | missing required property |
-| `unknown_property` | property not allowed here |
-| `enum` | value not one of the allowed values |
-| `const` | value must equal a constant (e.g. `version`) |
-| `range` | number out of range (minimum, maximum, exclusive bounds, integer) |
-| `length` | array or string too short / too long |
-| `pattern` | string does not match the required pattern |
-| `unit` | invalid length string |
-| `exclusive` | mutually exclusive alternatives (e.g. `svg.source` and `svg.path`) or none given |
-| `unique` | duplicate entries where uniqueness is required |
-| `duplicate_id` | two items with the same id |
-| `unknown_ref` | reference to an unknown item id (`keep_with`) |
-| `expr_syntax`, `expr_unknown_identifier`, `expr_arity` | expression errors |
-| `unsupported` | reserved for a later version (none at present) |
-| `invalid_value` | semantically invalid (non-finite number, degenerate polygon, …) |
-
-Warning codes: `unknown_class` (an `avoid` key that no source produces and that is not
-reserved), `unknown_attr` (a `priority.terms` attribute that no item has in its `attrs`),
-`unknown_region` (an item's `region` that no region has), `ignored` (an option that has no
-effect in this context).
+The error and warning codes are shared by all implementations:
+[Errors and warnings](https://fabian-beck.github.io/label-anything/reference/errors/).
 
 Pointers are RFC 6901 JSON Pointers into the problem. For `unknown_property` the pointer
 points at the offending property; for `required` at the missing property (e.g.
@@ -144,9 +120,8 @@ exactly (key order is not compared).
 
 The files are written by `cargo run --release -p label-anything --example place_oracle`
 (`-- --check` verifies that they are current; the CI `generated` job runs it). Runner:
-`ts/packages/core/test/parity.test.ts`. `ts/packages/core/test/random-problems.test.ts`
-extends the comparison to random problems by running the Rust CLI
-(`label-anything place - --no-clock`) when it is built.
+`ts/packages/core/test/parity.test.ts`; the comparisons with the Rust CLI on further
+problems are listed in [`PORTING.md`](../ts/packages/core/PORTING.md#tests).
 
 ## `text` cases
 

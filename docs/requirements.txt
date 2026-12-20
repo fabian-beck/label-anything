@@ -1,9 +1,6 @@
 # The documentation site (mkdocs.yml at the repository root): MkDocs (BSD-2-Clause) with
 # Material for MkDocs (MIT), PyMdown Extensions (MIT) and mkdocs-redirects (MIT), pinned
-# with their dependencies.
-#
-#   python3 -m venv .venv-docs && .venv-docs/bin/pip install -r docs/requirements.txt
-#   .venv-docs/bin/mkdocs build --strict      # or: mkdocs serve
+# with their dependencies. How to build the site: docs/README.md.
 #
 # Update: bump the four direct pins, reinstall into a fresh venv and replace the
 # transitive pins below with its `pip freeze`.

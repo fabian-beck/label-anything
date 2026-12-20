@@ -2,18 +2,15 @@
 
 `bench/` holds two things that share an evaluator, a renderer and the tool adapters:
 
-* **The comparison** ([`compare/`](compare/README.md)): Label Anything and eight widely used
-  labeling tools on fourteen problems that all of them can solve, every tool at its defaults.
-  It is what the documentation's Comparison page shows, and it is described in its own
-  README.
+* **The comparison** ([`compare/`](compare/README.md)): Label Anything next to eight widely
+  used labeling tools, on problems that all of them can solve. The documentation's
+  Comparison page shows it and explains its method.
 * **The regression suite** (everything else, this README): eleven scenarios built from
-  real, openly licensed data (one of them synthetic-from-real, one a synthetic camera path
-  over real data) that exercise every feature of Label Anything, an
+  real, openly licensed data that exercise every feature of Label Anything, an
   implementation-independent evaluator, one renderer for every implementation, and a
-  runner that produces `bench-report/` with the release gates, the parity of the
-  implementations and the performance targets. The documentation's Gallery page shows
-  a run. It tests Label Anything against its own previous releases, not against other
-  tools.
+  runner that writes `bench-report/` with the release gates, the parity of the
+  implementations and the performance targets. It tests Label Anything against its own
+  previous releases, not against other tools. The documentation's Gallery page shows a run.
 
 Everything here depends only on the JSON formats
 (`spec/schema/problem.v1.json`, `spec/schema/result.v1.json`) and on `spec/` itself, never
@@ -26,9 +23,9 @@ bench/
   scenarios/NN-*/  fetch.py, build.py, README.md, LICENSE.md (+ data helpers, polygons.json)
   eval/            evaluator package + CLI (python -m bench.eval) + tests/
   solvers/         built-in reference solvers: naive, greedy
-  baselines/       adapters of the benchmark's tools: textalloc, adjustText, vega-label, ggrepel,
-                   d3fc, ECharts (pinned toolchains, README.md with methods and emulations, tests/)
-  compare/         the benchmark: its problems, runner and page (README.md, tests/)
+  baselines/       adapters of other labeling tools (pinned toolchains, README.md with methods and
+                   emulations, tests/)
+  compare/         the comparison: its problems, runner and page (README.md, tests/)
   perf/            performance targets: problem generator + timing (python -m bench.perf)
   render.py        problem + result (+ background) -> SVG / PNG
   run.py           runner -> bench-report/results.json + page.json
@@ -42,7 +39,7 @@ bench/
   requirements.txt
   data/            fetched third-party data (gitignored, never committed)
   out/problems/    generated problems, truths, backgrounds (gitignored, reproducible)
-  out/compare/     the benchmark's problems (gitignored, reproducible)
+  out/compare/     the comparison's problems (gitignored, reproducible)
   out/perf/        generated performance-target problems (gitignored, reproducible)
 ```
 
@@ -56,7 +53,7 @@ bench/.venv/bin/python bench/validate_problems.py       # JSON Schema 2020-12 + 
 bench/.venv/bin/python bench/run.py --suite quick       # naive + greedy -> bench-report/
 mkdocs serve                                             # the run on the documentation's Gallery page
 bench/.venv/bin/python -m pytest bench/eval/tests bench/tests   # tests
-# the benchmark against other labeling tools: bench/compare/README.md
+# the comparison with other labeling tools: bench/compare/README.md
 ```
 
 Run from the repository root. Single scenarios: `python -m bench.scenarios build 05` (or
@@ -66,17 +63,17 @@ Building takes a few minutes the first time, ≈ 2 of them for
 the Cora force layout of scenario 07, cached in `bench/data/` (later builds: under a
 minute).
 
-**Engine runs.** Build the Rust CLI (`cargo build --release --manifest-path
-rust/Cargo.toml -p label-anything-cli`) and the TypeScript packages (`npm run build`,
-which includes the `label-anything-ts` CLI) and pass them as solvers; `--engine` adds the
-Rust CLI as `rust` together with its debug overlay, `--ts` and `--wasm` add the TypeScript
-engine and the WebAssembly build (`npm run build:wasm -w @label-anything/wasm`) through the
-TypeScript CLI. All three are timed in steady state, as a host application that solves
-repeatedly sees them: `--warmup` solves (default 3) in the same process precede every timed
-solve (a fresh process would also time loading fonts, first-touch memory and, for
-JavaScript, compiling the engine); their wall time is that of a fresh process solving once
-(`--warmup 0`, as many runs), what a host waits for one call, like the tools that run as
-subprocesses; `--references` adds the reference solvers `naive` and `greedy`:
+**Engine runs.** Build the Rust CLI, and the TypeScript packages with the
+`label-anything-ts` CLI and the WebAssembly build:
+
+```sh
+cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
+npm ci && npm run build && npm run build:wasm -w @label-anything/wasm
+```
+
+Then `--engine PATH` adds the Rust CLI as the solver `rust`, `--ts` and `--wasm` add the
+TypeScript engine and the WebAssembly build (both through the TypeScript CLI), and
+`--references` adds the reference solvers `naive` and `greedy` (*Runner* has the other options):
 
 ```sh
 bench/.venv/bin/python bench/run.py --suite quick --engine rust/target/release/label-anything \
@@ -175,22 +172,21 @@ Every scenario directory documents what and why, the configs and the rendering r
 ## Data sources and licenses
 
 All downloads are pinned (commit-hash raw GitHub URLs, exact package versions) and
-verified by SHA-256 (`bench/common/sources.py`); nothing is committed. Status: all 16
-checksums verified on 2026-12-20 (the scikit-image sdist also matches PyPI's published
-digest).
+verified by SHA-256; `bench/common/sources.py` holds the URLs and checksums (the scikit-image
+sdist's also matches PyPI's published digest). Nothing is committed.
 
-| source id | pinned location | SHA-256 | license | attribution |
-|---|---|---|---|---|
-| `react-native-0.63.5` | npm `react-native-0.63.5.tgz` | `4100debc…fd631eee` | MIT | React Native, © Facebook, Inc. and its affiliates |
-| `galaxy-volcano-input` | `galaxyproject/tools-iuc@3b052d86` `tools/volcanoplot/test-data/input.tab` | `d80359b0…a16156a7` | MIT | Galaxy IUC; "Getting Genetics Done" (S. Turner) |
-| `nfcore-srp254919-deseq2`, `-genemeta` | `nf-core/test-datasets@618f1541` `data/genomics/mus_musculus/rnaseq_expression/` | `4e62f213…76d8beae`, `adc433f0…b58a06b3` | MIT (SRA data unrestricted) | nf-core; SRA study SRP254919 |
-| `vega-datasets-3.2.1` | npm `vega-datasets-3.2.1.tgz` | `6f72fda4…881cc5a3` | BSD-3-Clause package; gapminder CC BY 4.0, BLS data public domain | vega-datasets; Gapminder Foundation; U.S. BLS; D. E. Knuth (SGB) |
-| `openflights-airports`, `-routes` | `jpatokal/openflights@56a3cce4` `data/` | `9387cdb3…d9ff59f9`, `bd373706…735f2390` | ODbL 1.0 / DbCL 1.0 | "Contains information from OpenFlights.org (ODbL)" |
-| `ne-50m-countries` | `nvkelso/natural-earth-vector@ca96624a` `geojson/ne_50m_admin_0_countries.geojson` | `3e458fc0…a2b7fdeb` | public domain | "Made with Natural Earth" |
-| `osm-monaco` | `onthegomap/planetiler@7a5e0c59` `planetiler-core/src/test/resources/monaco-latest.osm.pbf` | `a3fa87c1…7e88c9be` | ODbL 1.0 | "© OpenStreetMap contributors" |
-| `cora-cites`, `cora-content` | `tkipf/pygcn@1600b5b7` `data/cora/` | `ec1a3723…42d5945e`, `b8ebed0f…46e9c8ee` | repository MIT; data: research use, no explicit license (not redistributed) | McCallum et al. 2000; Sen et al. 2008 |
-| `bls-employment-us`, `bls-cpi-us` (comparison only) | `datasets/employment-us@7fe6d364` `data/aat1.csv`, `datasets/cpi-us@a3be3924` `data/cpiai.csv` | `33f6a6cd…d8010dad`, `de4082fe…d1cc48bb` | US public domain; ODC PDDL 1.0 | U.S. Bureau of Labor Statistics (CPS table A-1, CPI-U) |
-| `scikit-image-0.26.0-sdist` | PyPI `scikit_image-0.26.0.tar.gz` | `f5f970ab…e59199fa` | BSD-3-Clause; images: NASA/SpaceX public domain, retina CC0 | NASA; SpaceX; M. Häggström |
+| source id | pinned location | license | attribution |
+|---|---|---|---|
+| `react-native-0.63.5` | npm `react-native-0.63.5.tgz` | MIT | React Native, © Facebook, Inc. and its affiliates |
+| `galaxy-volcano-input` | `galaxyproject/tools-iuc@3b052d86` `tools/volcanoplot/test-data/input.tab` | MIT | Galaxy IUC; "Getting Genetics Done" (S. Turner) |
+| `nfcore-srp254919-deseq2`, `-genemeta` | `nf-core/test-datasets@618f1541` `data/genomics/mus_musculus/rnaseq_expression/` | MIT (SRA data unrestricted) | nf-core; SRA study SRP254919 |
+| `vega-datasets-3.2.1` | npm `vega-datasets-3.2.1.tgz` | BSD-3-Clause package; gapminder CC BY 4.0, BLS data public domain | vega-datasets; Gapminder Foundation; U.S. BLS; D. E. Knuth (SGB) |
+| `openflights-airports`, `-routes` | `jpatokal/openflights@56a3cce4` `data/` | ODbL 1.0 / DbCL 1.0 | "Contains information from OpenFlights.org (ODbL)" |
+| `ne-50m-countries`, `-disputed`, `-rivers` | `nvkelso/natural-earth-vector@ca96624a` `geojson/`: `ne_50m_admin_0_countries`, `ne_50m_admin_0_breakaway_disputed_areas`, `ne_50m_rivers_lake_centerlines` (`.geojson`) | public domain | "Made with Natural Earth" |
+| `osm-monaco` | `onthegomap/planetiler@7a5e0c59` `planetiler-core/src/test/resources/monaco-latest.osm.pbf` | ODbL 1.0 | "© OpenStreetMap contributors" |
+| `cora-cites`, `cora-content` | `tkipf/pygcn@1600b5b7` `data/cora/` | repository MIT; data: research use, no explicit license (not redistributed) | McCallum et al. 2000; Sen et al. 2008 |
+| `bls-employment-us`, `bls-cpi-us` (comparison only) | `datasets/employment-us@7fe6d364` `data/aat1.csv`, `datasets/cpi-us@a3be3924` `data/cpiai.csv` | US public domain; ODC PDDL 1.0 | U.S. Bureau of Labor Statistics (CPS table A-1, CPI-U) |
+| `scikit-image-0.26.0-sdist` | PyPI `scikit_image-0.26.0.tar.gz` | BSD-3-Clause; images: NASA/SpaceX public domain, retina CC0 | NASA; SpaceX; M. Häggström |
 
 Benchmark tooling dependencies (`requirements.txt`, transitive ones included) are BSD-3-Clause,
 BSD-2-Clause, MIT, MIT-CMU or Apache-2.0 OR BSD-2-Clause.
@@ -216,10 +212,10 @@ Hard/soft/ignore come from the effective options (defaults.md ← preset ← pro
 | hard | `hard.total` and breakdown | `label_label` (pairs), `label_item` (label vs another item's true mark, `items` hard; the marks of items of lower key follow `avoid.label.lower_items` where given), `label_lower` (a placed item whose mark a label of higher key covers, with `avoid.label.lower_items` given and not hard, spec §4.4), `own_mark` (external label vs own mark: `hard` = intersects, `partial:f` = covers > f + 0.01 of the mark; a label beside its line, side `top` or `bottom`, on the line's stroke), `internal_outside` (internal label not inside its shape; the label of a line anchor along its line: farther from the line's stroke than `placement.offset` plus its height), `class:<k>` (hard vector classes from the problem and truth.json; raster classes: integral of the §4.6 pixel mask over the shrunk box > 0), `canvas_edge` (outside the canvas/region minus padding, unless `allow_outside`; in a window, `canvas.overscan`: outside the region alone), `leader_leader` (proper crossings, contacts within t of an endpoint ignored), `leader_near` (leaders of two labels closer than the larger `leaders.clearance` − t without crossing, the start-start approach of neighbouring marks exempt, spec §7), `leader_angle` (distant leaders starting within 1 em that diverge by less than `leaders.min_angle_between`), `leader_label` (leader or underline through the text of another label: the convex hull of its glyph cells as the engine outlines text, spec §7, in bundled Noto Sans at the reported size, line starts and baselines; of a label without text, its box), `leader_own_label` (leader enters its own label's box; last segment exempt for `port: baseline`), `leader_item` (a leader within `leaders.clearance` − t of another item's mark, marks of its group and marks covering its anchor exempt) / `leader_class:<k>` (when hard for leaders), `leader_canvas` (a leader leaves the canvas; not in a window) |
 | | `hard.conflicts`, `hard.spacing` | the hard violations split into **conflicts** — geometric overlaps every labeler must avoid: labels over labels, marks, hard classes or the canvas edge, crossing leaders, leaders through the text of a label (`leader_label`; through its own, `leader_own_label`) — and **spacing** rules of the engine: `leader_near`, `leader_angle`, `leader_item` (a leader that passes a mark or runs through it still ends at its own) and the `leader_own_label` cases whose leader enters its own label's box but not its text |
 | usable labels | `usable.{count,rate,weighted,prefix,in_conflict}` | the labels a host keeps by dropping conflicts in priority order: a label in a conflict of its own (over a mark, a hard class or the canvas edge; its leader through a hard class or its own text, or off the canvas) is dropped, and of two conflicting labels (overlap, crossing leaders, a leader through the other's text, a label over the mark of a placed item) the more important one stays; `weighted` as `placed_weighted`; `prefix`: the items of the total order with a usable label before the first without (the measure of `prefix` omission); equals placed for a result without conflicts. Compares tools that never omit a label (adjustText) with tools that do |
-| | `outcome.{readable,ambiguous,conflict,omitted}` | what becomes of each item's label for a reader, every item in exactly one: `ambiguous`: placed, without a conflict of its own, and nearer to another data point than to its own (`association.clarity.misattributed`), so that a reader cannot tell whose it is; `readable`: as `usable.count` when the ambiguous labels are dropped first, so that none of them costs another label its place; `conflict`: the other placed labels; `omitted`: not placed. The measures of the benchmark against other tools |
+| | `outcome.{readable,ambiguous,conflict,omitted}` | what becomes of each item's label for a reader, every item in exactly one: `ambiguous`: placed, without a conflict of its own, and nearer to another data point than to its own (`association.clarity.misattributed`), so that a reader cannot tell whose it is; `readable`: as `usable.count` when the ambiguous labels are dropped first, so that none of them costs another label its place; `conflict`: the other placed labels; `omitted`: not placed. The comparison's measures |
 | spread | `spread.{regions,labeled,region_coverage}` | of the populated regions (cells of 8 em of the default font holding an item's reference point), the share with at least one label: whether labels spread over the data or crowd where it is sparse (even distribution; Imhof 1975) |
 | soft coverage | `coverage.<class>.{mean,max,touching}` | covered px² / label px² per placed label (union area: exact clipping for one primitive, 1/8 px point sampling otherwise, ≤ 6 thin strokes: clipped length × width; raster classes: integral of the value map), averaged; also `items` (other marks) and `labels` (other labels); classes ignored for labels are skipped |
-| | `coverage.<class>.{area,covered_area}` | only with `evaluate(..., obstacle_cover=True)` (the benchmark against other tools): how much of a vector class lies under the placed labels, seen from the class rather than from the labels, in px². `area`: the area of the class's primitives, each on its own (a closed shape's area; a stroke's length × width); `covered_area`: the part of it under the union of what the labels draw, exact by clipping: each label's outline (`Placed.outline`, the convex hull of its text's ink, turned with the label), so an empty corner of a box covers nothing |
+| | `coverage.<class>.{area,covered_area}` | only with `evaluate(..., obstacle_cover=True)` (the comparison): how much of a vector class lies under the placed labels, seen from the class rather than from the labels, in px². `area`: the area of the class's primitives, each on its own (a closed shape's area; a stroke's length × width); `covered_area`: the part of it under the union of what the labels draw, exact by clipping: each label's outline (`Placed.outline`, the convex hull of its text's ink, turned with the label), so an empty corner of a box covers nothing |
 | leaders | `crossings`, `label_intersections`, `length_mean_em`, `length_max_em`, `bends_mean`, `rate`, `stubs`, `stub_rate` | pairs of crossing leaders (always counted), leader–other-label pairs through the text (always counted), polyline length / label font size, points − 2; stubs: labels whose leader is marked `stub` (placement.stubs) |
 | visual (`bench/eval/visual.py`) | `leader_length.{p50_em,p90_em,max_em,max_diag,long,far}` | leader length / font size; `far` = longer than 25 % of the canvas diagonal (with `far_boundary`: those of boundary labels); `long` = longer than 10 em |
 | | `near_crossings.{count,min_px,parallel}` | label pairs whose leaders come closer than 4 px without crossing (the start-start approach of neighbouring marks exempt): they read as crossing; `parallel` = distant leaders starting within 1 em that diverge by less than 10° |
@@ -231,7 +227,7 @@ Hard/soft/ignore come from the effective options (defaults.md ← preset ← pro
 | | `clarity.leadered_unclear` (and `_rate`) | labels with a leader whose box another data point comes nearer than 0.2 em: the leader says whose it is, its position says another point's |
 | | `points.{total,covered,rate,hidden,items_covered,background_covered,labels_covering,labels_covering_rate}` | data points (as above) that a label other than their own overlaps (its outline, the convex hull of its text's ink, shrunk by t: an empty corner of the box hides nothing), whatever the avoidance settings: a covered point is hidden from the reader; `hidden`: those entirely inside a label's outline; `labels_covering` = labels covering any |
 | | `spacing.{pairs_tight,pairs_close,labels_close,labels_close_rate,nearest_p10_em,nearest_p50_em}` | the gap between label boxes in em of the larger font: pairs closer than 0.2 em (the label margin) and 0.4 em (the engine's default spacing, ADR placement/margin), labels whose nearest other label is closer than 0.4 em, quantiles of the nearest gap (capped at 2 em): labels too close to each other read as one |
-| clutter (`bench/eval/clutter.py`) | `clutter.{edge_density,text,leaders,leader_share,per_label_em,edges_px,box_area}` | the edge density the labels add (ADR project/benchmark-measures): the outline length of the glyphs of every placed text at its font size (bundled Noto Sans, `.notdef` for missing glyphs), plus twice the length of every leader and underline (the two edges of a stroke), plus the box perimeter of icon and box labels, per canvas px (unbounded problems: the extent of marks and labels); `text`/`leaders` the two parts, `leader_share` the leaders' share, `per_label_em` the edge length per placed label in em of its font, `box_area` the label boxes' share of the canvas. Agrees with the Canny edge density of the rendered labels (r = 0.991); informational on the Comparison page (more labels add clutter), not gated |
+| clutter (`bench/eval/clutter.py`) | `clutter.{edge_density,text,leaders,leader_share,per_label_em,edges_px,box_area}` | the edge density the labels add (ADR project/benchmark-measures): the outline length of the glyphs of every placed text at its font size (bundled Noto Sans, `.notdef` for missing glyphs), plus twice the length of every leader and underline (the two edges of a stroke), plus the box perimeter of icon and box labels, per canvas px (unbounded problems: the extent of marks and labels); `text`/`leaders` the two parts, `leader_share` the leaders' share, `per_label_em` the edge length per placed label in em of its font, `box_area` the label boxes' share of the canvas. Agrees with the Canny edge density of the rendered labels (r = 0.991); informational (more labels add clutter), not gated |
 | shape fidelity | `adjacent_gap_mean`, `_abs_mean`, `_max_abs`, `adjacent_touch_rate` | gap = signed distance(box, own shape) − `placement.offset` for adjacent/slider labels without leader (target 0; touch = \|gap\| ≤ t) |
 | | `own_mark_violations`, `internal_outside` | as above |
 | | `internal_eligible`, `internal_rate` | placed items whose shape can contain the placed box grown by `placement.inner_padding` (circles exactly, rects/ellipses at the center, polygons at the pole of inaccessibility); rate = fraction of them placed internally |
@@ -306,42 +302,57 @@ protan, deutan and tritan vision), and a ring always means a covered point:
   clearance to another leader or a mark (or through a mark), into its own label's box beside
   its text, or starting beside another in nearly the same direction.
 
+**Data colors.** An item whose `attrs.color` is a `#rrggbb` string is drawn in that color
+(PNG, SVG and standalone SVG) — the region of a bubble, the series of a line end, the
+community of a node, the significance of a gene — so that labeled marks keep the color the
+chart gives the data; other items are blue. The engine ignores the attribute.
+
 ## Runner
 
-`bench/run.py` discovers problems from the scenario manifests, runs every solver
-`--runs` times (default 7; the Python solvers `--baseline-runs` times, default 1; runtime median and
-p95 by nearest rank, wall time and `stats.runtime_ms`), checks determinism (identical
-placements across runs), evaluates the last result (with the truth), renders PNGs (`--svg`:
-also SVGs; `--no-render`: none) and writes `bench-report/results.json` and
-`bench-report/page.json`, the run as the documentation's Gallery page shows it (see *The
-Gallery page*). Solvers: the built-in references `naive` and `greedy` (`--references` adds
-both), or
-`NAME=COMMAND` with `{problem}` and `{result}` placeholders (`--timeout` seconds per run,
-default 600); `--engine PATH` adds `rust=PATH place {problem} -o {result}`. Solvers named
-`rust`, `wasm` or `ts` (optionally `-suffix`) are the Label Anything implementations: they
-get the performance targets, the parity table and the release gates. `--overlay
-NAME=COMMAND` (`{problem}`, `{result}`, `{svg}`) renders the engine's debug overlay (cost
-grids, candidates) from one extra untimed run; `--engine` sets it up for `rust` with `place
---debug-svg`. Sequences are solved frame by frame; frame t+1 gets `warm_start.placements` =
-frame t's placements with each box (and leader) shifted by its anchor's movement.
-`--levels` (with `--engine`) adds `rust-low` and `rust-high`, the engine at the other two
-`placement.aggressiveness` levels (`rust` runs the default, `medium`; ADR
-placement/aggressiveness), for comparing labels against clutter. The result of a command
-with `--aggressiveness` is evaluated and drawn against the problem with that level set,
-whose options (such as the margin of `low`) it solved.
-A tool adapter of `bench/baselines` can be named as a solver too (`--solver ggrepel`), to look at
-one tool on one of the suite's problems; it then solves a problem with soft classes twice —
-avoided like hard ones and left out — and keeps the better result by its own usable labels
-(`--baseline-soft best`, the default; see `bench/baselines/README.md`). The comparison with these
-tools is the benchmark, `bench/compare`, not this suite. The peak resident memory of every external solver
-run is recorded (`peak_rss_mb`).
-`--suite quick` = configs marked `quick` (one small config per scenario) + the quick
-sequences; `--suite full` = everything; `--gallery` adds the problems of the gallery's figures
-and writes the gallery (see *Gallery*); `--scenario` restricts to scenario ids. Further
-flags: `--perf` (performance targets), `--previous OLD/results.json` (changes), `--gate`
-(release gates, implies `--perf`; the exit code reflects them), `--require-baselines` (a
-missing toolchain is an error instead of a skip). Without `--gate` the exit code is 1 when
-any solver failed on any problem ("n/a" is not a failure).
+`bench/run.py` discovers the problems from the scenario manifests, solves each with every
+solver, checks determinism (identical placements across runs), evaluates the last result
+against the truth, renders it as PNG (`--svg`: also SVG; `--no-render`: neither) and writes
+`bench-report/results.json` and `bench-report/page.json`, the run as the documentation's
+Gallery page shows it (see *The Gallery page*). Without `--gate` the exit code is 1 when any
+solver failed on any problem ("n/a" is not a failure).
+
+* **Problems.** `--suite quick` takes the configs marked `quick` (one small config per
+  scenario) and the quick sequences, `--suite full` everything; `--gallery` adds the
+  problems of the gallery's figures and writes the gallery (see *The Gallery page*);
+  `--scenario` restricts the run to scenario ids. Sequences are solved frame by frame:
+  frame t+1 gets `warm_start.placements` = frame t's placements with each box (and leader)
+  shifted by its anchor's movement.
+* **Solvers.** The built-in references `naive` and `greedy` (`--references` adds both), or
+  `NAME=COMMAND` with `{problem}` and `{result}` placeholders (`--timeout` seconds per run,
+  default 600); `--engine PATH` adds `rust=PATH place {problem} -o {result}`. Solvers named
+  `rust`, `wasm` or `ts` (optionally `-suffix`) are the Label Anything implementations: they
+  get the performance targets, the parity table and the release gates. `--levels` (with
+  `--engine`) adds `rust-low` and `rust-high`, the engine at the other two
+  `placement.aggressiveness` levels (`rust` runs the default, `medium`; ADR
+  placement/aggressiveness), for comparing labels against clutter. The result of a command
+  with `--aggressiveness` is evaluated and drawn against the problem with that level set,
+  whose options (such as the margin of `low`) it solved.
+* **Other tools.** A tool adapter of `bench/baselines` can be named as a solver too
+  (`--solver ggrepel`), to look at one tool on one of the suite's problems;
+  [`bench/baselines/README.md`](baselines/README.md) says how it handles soft classes
+  (`--baseline-soft`). A solver whose toolchain is missing is skipped and listed in the
+  report; `--require-baselines` makes that an error. The comparison with these tools is
+  `bench/compare`, not this suite.
+* **Timing.** Every solver runs `--runs` times (default 7), the reference solvers and the
+  adapters `--baseline-runs` times (default 1); the runtime is the median and p95 (nearest
+  rank) of the wall time and of `stats.runtime_ms`. The engines are timed in steady state, as
+  a host application that solves repeatedly sees them: `--warmup` solves (default 3) in the
+  same process precede every timed solve, since a fresh process would also time loading
+  fonts, first-touch memory and, for JavaScript, compiling the engine. Their wall time is
+  that of a fresh process solving once (`--warmup 0`, as many runs): what a host waits for
+  one call, like the tools that run as subprocesses. The peak resident memory of every
+  external solver run is recorded (`peak_rss_mb`).
+* **Debug overlay.** `--overlay NAME=COMMAND` (`{problem}`, `{result}`, `{svg}`) renders the
+  engine's debug overlay (cost grids, candidates) from one extra untimed run; `--engine` sets
+  it up for `rust` with `place --debug-svg`.
+* **Analyses.** `--perf` measures the performance targets, `--previous OLD/results.json` adds
+  the changes against an earlier run, and `--gate` checks the release gates (it implies
+  `--perf`, and the exit code reflects the gates).
 
 ## Reference solvers
 
@@ -352,22 +363,6 @@ and takes the first position of the item's position order (area anchors: their p
 first; line anchors: around the dot halfway along the line, upright) that stays in the label area and is free of placed labels, other marks and hard
 vector/raster classes. It always uses the adjacent model (no leaders, no degradation, it
 ignores `models`) and does not parse SVG backgrounds.
-
-The adapters of the benchmark's tools — **textalloc**, **adjustText**, **vega-label** (Vega's
-label transform, headless in Node), **ggrepel** (R; final positions read from the drawn grob
-tree after `grid.force()`), **d3fc** (`d3fc-label-layout`, greedy + removeOverlaps), **ECharts**
-(`labelLayout.hideOverlap`, rendered server-side), **QGIS** (its labeling engine PAL, headless
-PyQGIS) and **MapLibre GL JS** (symbol placement, headless Chromium) — live in
-`bench/baselines/` with pinned toolchains (`requirements.txt`, `package.json` +
-`package-lock.json`, `install-r.sh`, `install-qgis.sh`).
-Each adapter translates a problem into the tool's native input in canvas pixel coordinates,
-hands the tool the problem's own label boxes (spec §5 measurement, padding included) and the
-items in priority order, and converts the tool's output back into a result. The benchmark's
-problems need none of it, but on the suite's problems the features a tool cannot express are
-emulated (raster masks as cells or pixel runs, SVG backgrounds as their truth geometry, lines
-as sampled points, soft costs as hard obstacles or left out, whichever serves the tool better)
-or reported "n/a", and every emulation is listed in the result's `warnings`. Methods,
-parameters, the emulation table and the ggrepel extraction: `bench/baselines/README.md`.
 
 ## Performance targets
 
@@ -437,21 +432,9 @@ a run into `bench-report/page.json` — HTML fragments for the slots the page na
 of the run's files they show — and the site's hook (`docs/_hooks/la_docs.py`) fills the slots
 and publishes those files when the site is built with a run directory: `bench-report/`, or the
 one `LA_BENCH_REPORT` names. `mkdocs serve` shows your run; a site built without one says so
-on the page. The page shows the slots `run`, `gallery` and `details`; the others compare the
-solvers of a run with each other and are there for a page that wants them.
-
-| slot | what it shows |
-|---|---|
-| `run` | suite, problems, methods, date, commit and machine of the run |
-| `summary` | Label Anything's headline numbers next to the range of the other methods; where every method stands on six measures; folded, every aggregated value |
-| `gallery` | one card per problem, by kind of data, with Label Anything's result; a card unfolds into the same problem drawn by every method, side by side, and the table of their measures (large canvases by their densest part); the stability sequences as cards with three frames; an image viewer that zooms and switches between the methods at the same view |
-| `results` | per question (validity, completeness and priority, clarity, efficiency, stability) the finding in a sentence, unfolding into the values per problem and method |
-| `limits` | the gallery's notes on known weaknesses, the problems on which another method does better, and what limits the comparison |
-| `methods` | the methods with their versions; folded, the configuration of each and the definitions of the measures |
-| `details` | folded: performance targets, release gates, implementation parity, changes against `--previous`, runtime against the problem size |
-| `teaser` | four cards of the gallery as links to it (the home page) |
-
-The findings in its texts are computed from the run, and every table value is coloured blue
+on the page. The page shows the slots `run`, `gallery` and `details`; the others, listed with
+them in the module text of `bench/page.py`, compare the solvers of a run with each other. The
+findings in the texts are computed from the run, and every table value is coloured blue
 (better) or red (worse) against the median of the methods on the same problem.
 
 `python -m bench.report bench-report/results.json [--previous OLD/results.json] [--gate]` rebuilds
@@ -463,59 +446,53 @@ Reading it: Label Anything rows must show 0 hard violations; `naive` ignores col
 does not. Any non-zero parity delta between `rust`, `wasm` and `ts` is a bug or an
 ADR-documented difference. Compare timings from the same machine only.
 
-## Gallery
+### The gallery
 
 `bench/run.py --gallery` (or, for an existing run, `python -m bench.gallery --run bench-report`)
-writes `bench-report/gallery/` (`gallery.json`, `img/`), from which the Gallery page takes
-its drawings and captions. Every problem of the run is drawn for every method that ran it by
-the renderer, as one self-contained vector image (`render.standalone_svg`: SVG backgrounds
-inlined, raster backgrounds embedded, the label text in an embedded subset of Noto Sans with
-every glyph at the measured pen position) with its violations marked (`img/cmp/`; 28 s for the
-quick suite's 110 results); three frames of the stability sequences likewise. Vector images
-stay sharp in the page's viewer: once a zoom settles, the image is drawn again at that size.
+writes `bench-report/gallery/` (`gallery.json`, `img/`), from which the page takes its
+drawings and captions. The renderer draws every problem of the run for every method that ran
+it as one self-contained vector image (`render.standalone_svg`: SVG backgrounds inlined,
+raster backgrounds embedded, the label text in an embedded subset of Noto Sans with every
+glyph at the measured pen position) with its violations marked (`img/cmp/`; 28 s for the
+quick suite's 110 results), and three frames of each stability sequence likewise. Vector
+images stay sharp in the page's viewer: once a zoom settles, the image is drawn again at that
+size.
 
 The figures (`bench/gallery.py` lists them with their captions) are selected problems of the
-full suite — hub-first airport maps, charts, photos, networks, priority — with a
-title, a caption written for the problem, the evaluator's numbers (placed, leaders and the
-longest one, hard violations, unclear labels, covered points, labels too close, the omitted
-labels by reason), the engine's runtime and the settings the problem gives; with them come
-`--gallery` adds the figures' problems to the suite, so that
-every method solves them and each figure's card unfolds into the comparison. A figure whose
-problem the run did not solve is solved by `python -m bench.gallery --engine
-rust/target/release/label-anything` (`--warmup 3`, as by the runner) and shown without a
-comparison, or left out without `--engine`; one whose problem is not built
-(`python -m bench.scenarios build` builds every config) is left out. The site run
-(`.github/workflows/site-run.yml`) runs with `--gallery`, and the Pages workflow builds the
-site with that run.
-
-**Data colors.** An item whose `attrs.color` is a `#rrggbb` string is drawn in that color by the
-renderer (PNG, SVG and standalone SVG) — the region of a bubble, the series of a line end, the
-community of a node, the significance of a gene — so that labeled marks keep the color the
-chart gives the data; other items are blue. The engine ignores the attribute.
+full suite — hub-first airport maps, charts, photos, networks, priority — each with a title,
+a caption written for the problem, the evaluator's numbers (placed, leaders and the longest
+one, hard violations, unclear labels, covered points, labels too close, the omitted labels by
+reason), the engine's runtime and the settings the problem gives. `--gallery` adds the
+figures' problems to the suite, so that every method solves them and each figure's card
+unfolds into every method's drawing. A figure whose problem the run did not solve is solved
+by `python -m bench.gallery --engine rust/target/release/label-anything` (`--warmup 3`, as by
+the runner) and shown without the other methods, or left out without `--engine`; one whose
+problem is not built (`python -m bench.scenarios build` builds every config) is left out.
 
 ## Release gates
 
 `--gate` (or `python -m bench.gates results.json [--previous OLD/results.json]` on an existing run)
 fails unless, for the Label Anything solvers, every problem was solved with **0 hard violations**,
 **no metric regressed by more than 2 %** against `--previous` (skipped, not failed, without it),
-and the **performance targets** were measured and met. Accepted regressions are listed in
-`bench/gates-allow.json` (`metric`, `scenario`, optional `config` / `solver` patterns, `adr`,
-`reason`); an entry counts only if the record `docs/adr/<adr>.md` exists. The summary is printed and
-stored in `results.json` (`gate`). An accepted regression is a trade-off for a better result
-elsewhere, explained in the record of the decision behind it:
+and the **performance targets** were measured and met. The summary is printed and stored in
+`results.json` (`gate`).
+
+An accepted regression is a trade-off for a better result elsewhere, explained in the record of
+the decision behind it. Accepted regressions are listed in `bench/gates-allow.json` (`metric`,
+`scenario`, optional `config` / `solver` patterns, `adr`, `reason`); an entry counts only if the
+record `docs/adr/<adr>.md` exists:
 
 ```json
 {"allow": [{"metric": "placed_rate", "scenario": "05-airports", "config": "*", "solver": "rust",
             "adr": "placement/leaders", "reason": "labels near the antimeridian now omitted instead of clipped"}]}
 ```
 
-**Before tagging a release**, run the full suite with every implementation and baseline
-against the results of the previous release, and keep this run's `bench-report/results.json`
-with the release: it is the `--previous` of the next one.
+**Before tagging a release**, build the engines (*Engine runs*, under *Quick start*), run the full
+suite with every implementation and the reference solvers against the results of the previous
+release, and keep this run's `bench-report/results.json` with the release: it is the
+`--previous` of the next one.
 
 ```sh
-cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
-npm ci && npm run build && npm run build:wasm -w @label-anything/wasm
 bench/.venv/bin/python bench/run.py --suite full --runs 7 \
     --engine rust/target/release/label-anything --ts --wasm \
     --references --gate --previous path/to/previous-release/results.json
@@ -526,34 +503,37 @@ run is the release run.
 
 ## Docker and CI
 
-`bench/Dockerfile` builds one image with every toolchain — Python 3.13 with the bench and
-baseline requirements, Node 22 with the vega-label lockfile, R 4.3.3 with ggrepel 0.9.5 /
-ggplot2 3.4.4 (Ubuntu 24.04 packages), a JDK for scenario 01 and Rust for the engine CLI:
+`bench/Dockerfile` builds one image with every toolchain — Python 3.13, a JDK for scenario 01,
+Rust and Node 22 for the engine's CLIs, and the tools of `bench/baselines` at their pinned
+versions (the file's header lists them):
 
 ```sh
 docker build -f bench/Dockerfile -t label-anything-bench .
 docker run --rm -v la-bench-data:/la/bench/data -v la-bench-out:/la/bench/out \
-    -v "$PWD/bench-report:/la/bench-report" label-anything-bench                    # benchmark + quick suite
+    -v "$PWD/bench-report:/la/bench-report" label-anything-bench                    # comparison + quick suite
 docker run --rm -v la-bench-data:/la/bench/data -v la-bench-out:/la/bench/out \
     -v "$PWD/bench-report:/la/bench-report" label-anything-bench --suite full --runs 7 --gate
 ```
 
 The entrypoint (`bench/docker-run.sh`) fetches the data, builds the problems (the slow derived
-data stays cached in the data volume), runs the benchmark (`python -m bench.compare run
+data stays cached in the data volume), runs the comparison (`python -m bench.compare run
 --require-tools`, into `bench-report/compare`) and then the regression suite
 (`bench/run.py --suite quick --engine … --references --gallery --perf` plus the given
-arguments). In CI, the `bench` job runs the quick suite with the engine on pull requests
-and pushes to main (full suite on tags). The site run (`.github/workflows/site-run.yml`) runs
-the comparison, then the quick suite and the gallery's problems with the performance targets,
-and uploads both runs as one directory. On a release tag, CI's `benchmark` job makes it with
-everything run again and checks the release gates; when the tag's CI run succeeds, the Pages
-workflow (`.github/workflows/pages.yml`) builds the documentation site with that directory: its
-Comparison page shows the comparison, its Gallery page the suite. For the site of main (after
-the weekly CI run, or a dispatch of the Pages workflow), the Pages workflow makes the site run
-itself and runs again only what changed: Label Anything is solved, another tool only on a
-problem whose key changed (`bench/compare/README.md`, *Only what changed is solved again*), and
-the suite only when the engine or the suite changed (`rust/`, `spec/`, `fonts/`, `bench/` but
-the comparison and the adapters).
+arguments).
+
+In CI, the `bench` job runs the quick suite with the engine on pull requests and pushes to
+main, and the full suite on tags. The site run (`.github/workflows/site-run.yml`) makes what
+the documentation site shows: the comparison, then the quick suite and the gallery's problems
+with the performance targets, uploaded as one directory. On a release tag, CI's `benchmark`
+job makes it with everything run again and checks the release gates; when the tag's CI run
+succeeds, the Pages workflow (`.github/workflows/pages.yml`) builds the documentation site with
+that directory: its Comparison page shows the comparison, its Gallery page the suite. For the
+site of main (after the weekly CI run, or a dispatch of the Pages workflow), the Pages workflow
+makes the site run itself and runs again only what changed: Label Anything is solved, another
+tool only on a problem whose key changed
+([`compare/README.md`](compare/README.md#only-what-changed-is-solved-again)), and the suite
+only when the engine or the suite changed (`rust/`, `spec/`, `fonts/`, `bench/` but the
+comparison and the adapters).
 
 ## Determinism and reproducibility
 

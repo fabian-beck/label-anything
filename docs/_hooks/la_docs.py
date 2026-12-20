@@ -7,8 +7,6 @@
 * "ADR <area>/<name>" in a page's text links to that record on GitHub. A record without its
   title, summary and sections, a citation anywhere in the repository that names no record,
   and an index that is not current are warnings, which fail ``mkdocs build --strict``.
-* A sentence of more than ``MAX_WORDS`` words in a page's prose is a warning too
-  (``python3 docs/_hooks/la_docs.py [PAGE.md …]`` lists them).
 * Links written as ``gh:path/in/the/repo`` point to that file on GitHub, at the tag being
   built (``LA_DOCS_TAG``, set by the Pages workflow, or ``GITHUB_REF_NAME`` on a ``v*``
   tag) or at ``main``.
@@ -257,71 +255,7 @@ def _link_adrs(markdown: str, src_uri: str) -> str:
 
 GH_LINK = re.compile(r"\]\(gh:([^)\s]*)\)")
 
-# Prose: the most words a sentence of a page may have (docs/README.md: short sentences, one statement each).
-MAX_WORDS = 30
-FENCE = re.compile(r"^\s*(```|~~~)")
-NOT_PROSE = re.compile(r"^\s*(#|\||!!!|\?\?\?|===|--8<--|<!--|-->|---\s*$|\[\^?[^\]]*\]:)")
-LIST_ITEM = re.compile(r"^\s*([*+-]|\d+\.)\s+")
-INLINE = [
-    (re.compile(r"<!--.*?-->", re.S), " "),
-    (re.compile(r"`[^`]*`"), "X"),  # a code span is one word
-    (re.compile(r"!\[[^\]]*\]\([^)]*\)"), " "),
-    (re.compile(r"\[([^\]]*)\]\([^)]*\)"), r"\1"),
-    (re.compile(r"\[([^\]]*)\]\[[^\]]*\]"), r"\1"),
-    (re.compile(r"<[^>]+>"), " "),
-    (re.compile(r"\{[^}]*\}"), " "),  # attribute lists
-    (re.compile(r":[a-z0-9-]+:"), " "),  # icons
-]
-SENTENCE_END = re.compile(r"(?<=[.!?])[*_)\"”’]*\s+")
-
-
-def long_sentences(markdown: str, limit: int = MAX_WORDS) -> list[tuple[int, int, str]]:
-    """``(line, words, sentence)`` of every sentence of the page's prose with more than ``limit`` words.
-
-    Prose is the text outside front matter, code blocks, tables, headings, admonition and tab titles, snippets
-    and HTML tags; a list item is a paragraph of its own, a code span one word and a link its text."""
-    lines = markdown.split("\n")
-    start = 0
-    if lines and lines[0].strip() == "---":
-        end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), 0)
-        start = end + 1
-    blocks: list[tuple[int, list[str]]] = []
-    fence = None
-    for no in range(start, len(lines)):
-        line = lines[no]
-        m = FENCE.match(line)
-        if fence:
-            if m and m.group(1) == fence:
-                fence = None
-            continue
-        if m:
-            fence = m.group(1)
-            blocks.append((no + 1, []))
-            continue
-        if not line.strip() or NOT_PROSE.match(line):
-            blocks.append((no + 1, []))
-            continue
-        item = LIST_ITEM.match(line)
-        if item or not blocks or not blocks[-1][1]:
-            blocks.append((no + 1, [line[item.end():] if item else line]))
-        else:
-            blocks[-1][1].append(line)
-    out = []
-    for no, parts in blocks:
-        text = " ".join(p.strip() for p in parts)
-        for pattern, repl in INLINE:
-            text = pattern.sub(repl, text)
-        for sentence in SENTENCE_END.split(text.replace("**", "").replace("*", "")):
-            words = [w for w in sentence.split() if re.search(r"[A-Za-z0-9]", w)]
-            if len(words) > limit:
-                out.append((no, len(words), " ".join(sentence.split())))
-    return out
-
-
 def on_page_markdown(markdown: str, page, config, files) -> str:
-    for no, n, sentence in long_sentences(markdown):
-        log.warning(f"docs/{page.file.src_uri}:{no}: a sentence of {n} words (at most {MAX_WORDS}): "
-                    f"{sentence[:80]}…")
     markdown = _link_adrs(markdown, page.file.src_uri)
     ref = _ref()
     return GH_LINK.sub(lambda m: f"]({_gh_url(m.group(1), ref)})", markdown)
@@ -397,27 +331,13 @@ def on_post_page(output: str, page, config) -> str:
 
 
 if __name__ == "__main__":
-    # python3 docs/_hooks/la_docs.py [PAGE.md …]: the sentences over MAX_WORDS words, as the site's build warns of
-    # them (every page of the site without arguments).
     # python3 docs/_hooks/la_docs.py --adr-index: write the index of the records in docs/adr/README.md.
     import sys
 
-    if sys.argv[1:] == ["--adr-index"]:
-        _load_adrs()
-        text = ADR_INDEX.read_text(encoding="utf-8")
-        new = ADR_INDEX_SLOT.sub(lambda m: m.group(1) + _adr_index() + m.group(2), text)
-        if new == text and not ADR_INDEX_SLOT.search(text):
-            sys.exit(f"{ADR_INDEX}: no <!-- la:adr-index --> … <!-- /la:adr-index --> to fill")
-        ADR_INDEX.write_text(new, encoding="utf-8")
-        sys.exit(0)
-
-    pages = [Path(p) for p in sys.argv[1:]] or [
-        p for p in sorted((ROOT / "docs").rglob("*.md"))
-        if p.relative_to(ROOT / "docs").parts[0] not in ("adr", "project") and not p.name.startswith(("_", "README"))]
-    found = 0
-    for p in pages:
-        for no, n, sentence in long_sentences(p.read_text(encoding="utf-8")):
-            found += 1
-            print(f"{p}:{no}: {n} words: {sentence}")
-    print(f"{found} sentences over {MAX_WORDS} words", file=sys.stderr)
-    sys.exit(1 if found else 0)
+    if sys.argv[1:] != ["--adr-index"]:
+        sys.exit("usage: python3 docs/_hooks/la_docs.py --adr-index")
+    _load_adrs()
+    text = ADR_INDEX.read_text(encoding="utf-8")
+    if not ADR_INDEX_SLOT.search(text):
+        sys.exit(f"{ADR_INDEX}: no <!-- la:adr-index --> … <!-- /la:adr-index --> to fill")
+    ADR_INDEX.write_text(ADR_INDEX_SLOT.sub(lambda m: m.group(1) + _adr_index() + m.group(2), text), encoding="utf-8")

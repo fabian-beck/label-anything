@@ -42,6 +42,11 @@ the configurations.
 
 <!-- la:bench problems -->
 
+The data come from React Native's sources, the test data of Galaxy's volcano plot tool,
+vega-datasets, the U.S. Bureau of Labor Statistics, OpenFlights.org (ODbL) and Natural
+Earth. [`bench/README.md`](gh:bench/README.md#data-sources-and-licenses) lists the sources
+and their licenses.
+
 ## Results by measure
 
 <!-- la:bench measures -->
@@ -63,14 +68,18 @@ A problem of the comparison is what every tool can express:
   other airports of a map, the edges of a network, the lines of a line chart. A label may
   cover them, at a cost that the comparison measures.
 
-What only some tools do is left out. That includes labels for lines and areas, labels
-inside marks, wrapped text, several type sizes, image backgrounds and moving labels. The
-[gallery](gallery.md) shows these for Label Anything alone.
+What only some tools do is left out: labels for lines and areas, labels inside marks,
+wrapped or shortened text, several type sizes, labels in the margins, image backgrounds as
+obstacles, and labels that must stay in place while the view zooms or moves. So are
+problems at growing sizes, which are experiments rather than a comparison. The
+[gallery](gallery.md) shows all of these for Label Anything alone.
 
 ### The measures
 
 The measures rate a result for a reader. Where a tool puts a label, and whether it draws a
-leader, are means, not results.
+leader, are means, not results. None of the measures uses a threshold from Label
+Anything's defaults: the test suite's measures that do, such as labels too close together,
+are not part of the comparison.
 
 **Readable labels** is the headline number: the share of labels that a reader can read
 and assign to their points. Such a label is drawn, stands nearer to its own point than to
@@ -105,7 +114,10 @@ read this next to the readable labels.
 **Time.** Each tool runs on one thread. Only the solve call is timed, without process
 startup and file I/O. Per problem, the time is the median of five solves, after one
 untimed warm-up per process. Label Anything's time includes measuring the label texts; the
-other tools receive the measured boxes.
+other tools receive the measured boxes. For the two map engines, the call is a whole job:
+for QGIS one rendering of the map, which draws only the marks besides the labels; for
+MapLibre GL JS everything from handing over the data until the map is idle, one frame
+drawn with WebGL in software included.
 
 The summary averages each share and each tool's median time over the problems that every
 tool solved. Each column is coloured by where a value lies between the worst and the best
@@ -157,7 +169,8 @@ The findings are those of the default, `medium`.
     Unlabeled points and edges are *soft* obstacles for Label Anything: covering them
     costs, but is allowed. The other tools that avoid obstacles know only forbidden areas.
     So each of them solves every problem twice, with these obstacles and without, and the
-    result with more readable labels counts.
+    result with more readable labels counts. On a tie, the one with fewer conflicts counts,
+    then the one with the obstacles.
     [`bench/baselines/README.md`](gh:bench/baselines/README.md) describes each adapter.
     This is the only choice made per problem, and it is made only for the other tools, in
     their favour. Label Anything solves every problem once per level.

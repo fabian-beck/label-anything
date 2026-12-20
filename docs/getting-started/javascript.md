@@ -4,10 +4,11 @@ Two packages implement the same API and give the same results:
 
 * **`@label-anything/core`** is the engine in pure TypeScript, without native code or
   dependencies. It runs in browsers, workers, Node, Deno and Bun.
-* **`@label-anything/wasm`** is the Rust core compiled to WebAssembly
-  ([below](#webassembly)).
+* **`@label-anything/wasm`** is the Rust core compiled to WebAssembly, about 1 MB. It adds
+  full text shaping and decoders for PNG, JPEG and WebP images ([below](#webassembly)).
 
-Switching between them changes only the import. `@label-anything/extras` adds helpers for
+Switching between them changes only the import, so start with `core` unless you need what
+`wasm` adds. `@label-anything/extras` adds helpers for
 d3, Observable Plot, Vega, Leaflet, MapLibre, Cytoscape and sigma.
 
 ## Install
@@ -29,12 +30,15 @@ Once they are published, `npm install @label-anything/core` installs the engine,
 
 ## Place labels
 
+You describe what to label as a *problem*: the canvas, and the items, each with an
+*anchor* (the point, shape or line it belongs to) and a *label* (the text or box to place).
+`place` returns where the labels go.
+
 ```js
 --8<-- "examples/tutorials/js/basics.mjs:place"
 ```
 
-`place` is synchronous. The problem must be JSON-serializable, and `place` never modifies
-it.
+`place` is synchronous, and it never modifies the problem.
 
 ## What comes back
 

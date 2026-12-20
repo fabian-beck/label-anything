@@ -4,6 +4,11 @@ The API of `@label-anything/core`, `@label-anything/wasm` and `@label-anything/e
 install them and make a first call, see
 [Get started: JavaScript and TypeScript](../getting-started/javascript.md).
 
+`place(problem, options?)` takes the problem as an object or as JSON text, and returns the
+[result](result.md). The problem must be JSON-serializable: what JSON cannot hold, such as
+functions and pixels, goes into the second argument ([options](#options)). `place` is
+synchronous and never modifies the problem.
+
 ## Validate, errors
 
 `validate` reports errors without throwing. `place` throws a `PlaceError`

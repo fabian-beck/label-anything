@@ -10,9 +10,10 @@ besides the sibling packages `@label-anything/text` (font metrics and line break
 `@label-anything/svg` (SVG backgrounds) and `@label-anything/raster` (raster
 backgrounds). It runs in browsers, workers, Node, Deno and Bun.
 
-The solver is a line-by-line port of the Rust core (`rust/crates/la-core`, see
-[`PORTING.md`](PORTING.md)): for the same iteration counts it makes the same decisions, and
-its results reproduce the Rust results bit for bit (`conformance/parity`).
+The solver is a line-by-line port of the Rust core (`rust/crates/la-core`): for the same
+iteration counts it makes the same decisions, and its results reproduce the Rust results
+bit for bit (`conformance/parity`). [`PORTING.md`](PORTING.md) describes how the port
+mirrors the Rust core and how it is tested and measured.
 
 ```ts
 import { place, validate, renderDebugSvg } from "@label-anything/core";
@@ -27,79 +28,27 @@ const result = place({
 for (const p of result.placements) if (p.placed) console.log(p.id, p.box);
 ```
 
-## API
+On the documentation site: how to install it and make a first call
+([Get started](https://fabian-beck.github.io/label-anything/getting-started/javascript/)),
+the API with its options, types and errors
+([JavaScript reference](https://fabian-beck.github.io/label-anything/reference/javascript/)),
+and how the time budget, cancellation and determinism work
+([the solver](https://fabian-beck.github.io/label-anything/how-it-works/placement/#the-solver)).
+The command line on this engine is `@label-anything/cli`.
 
-```ts
-function place(problem: LabelProblem | string, options?: PlaceOptions): LabelResult; // throws PlaceError
-function validate(problem: unknown): ValidationReport;  // { valid, errors, warnings }
-function renderDebugSvg(problem: LabelProblem | string, result: LabelResult): string;
-const VERSION: string;
-class PlaceError extends Error { readonly errors: Issue[] }  // pointer, code, message
+## Custom environments
 
-interface PlaceOptions {
-  priority?: (item, index) => number | [tier, score]; // replaces priority.terms
-  cost?: (candidate: CandidateInfo) => number;        // extra static cost per candidate
-  measure?: (text, font: FontSpec) => TextMetrics | null; // e.g. CanvasRenderingContext2D.measureText
-  progress?: (phase: string, fraction: number) => void;
-  signal?: { readonly aborted: boolean };             // an AbortSignal, or any object with `aborted`
-  raster?: RgbaPixels;                                // background pixels supplied directly
-  readFile?: (path: string) => Uint8Array | string;   // svg.path, raster source, font file
-}
-```
+`placeWith(env, problem)` solves with an `Env` object, every member of which is optional
+(clock `nowMs`, `readFile`, `measure`, `priority`, `extraCost`, `progress`, `cancelled`,
+an SVG backend). `new BasicEnv()` has none: no clock, so no deadline at all and results
+that depend on the iteration budgets alone.
 
-The problem and result formats are the JSON Schemas in `spec/schema` (TypeScript types
-`LabelProblem`, `LabelResult`, and for their parts `LabelItem`, `Anchor`, `Label`,
-`LabelPlacement`, `Box`, `Leader`, `Stats`). `place` accepts JSON text as well; invalid problems
-throw a `PlaceError` with the same pointers and codes as `validate`.
+## Traces
 
-**Time budget and determinism.** `solver.time_budget_ms` (default 250 ms here, 100 ms in
-the Rust core) is turned into a fixed iteration budget (40 local-search moves per ms;
-ADR solver/time-budget), so results do not depend on the machine's speed. The clock only acts as a
-safety net: local search stops 3 × the budget after the start, and the greedy pass stops
-placing 10 × the budget after the greedy pass started. `signal` is polled every 64 greedy
-steps and 256 local-search moves; a cancelled solve returns
-the best valid placement found so far (`stats.cancelled`).
-
-**Custom environments.** `placeWith(env, problem)` solves with an `Env` object, every
-member of which is optional (clock `nowMs`, `readFile`, `measure`, `priority`,
-`extraCost`, `progress`, `cancelled`, an SVG backend). `new BasicEnv()` has none: no
-clock, so no deadline at all and results that depend on the iteration budgets alone.
-`placeWith(env, problem, "rust")` uses the Rust core's per-implementation constants
-(100 ms, 100 moves per ms), which is how the parity tests reproduce Rust results.
-
-**Traces.** `placeTraced(env, problem, profile?)` returns `{ result, trace }`: the result
-of `placeWith` and the solver's decisions in order (`SolveTrace`, `src/trace.ts`) — the
-candidates generated per item and what became of them, the greedy pass (bands, the item
-taken next, the scores of its free candidates, each placement and the candidates it rules
-out, ladder steps, evictions, omissions), every local-search move with its cost change
-and temperature, and the passes after the search. Each event carries the placement
-changes it made. Tracing never changes a decision (`test/trace.test.ts`); the explainer
-of the playground is built on it (ADR project/solve-traces). TypeScript only.
-
-## Command line
-
-`@label-anything/cli` provides `label-anything-ts` with the Rust CLI's `place`,
-`validate` and `render` commands:
-
-```sh
-label-anything-ts place problem.json -o result.json --debug-svg overlay.svg
-label-anything-ts validate problem.json
-label-anything-ts render problem.json result.json -o overlay.svg
-```
-
-## Tests
-
-`npx vitest run` (repository root) runs the ported Rust unit tests, the conformance
-suite (`npm run conformance` runs the `place` cases from the command line), the parity
-fixtures (`test/parity.test.ts`), the randomized guarantees of the Rust
-`random_problems` test with the same generator and seeds (`LA_RANDOM_CASES`, default
-150), and, when `rust/target/release/label-anything` is built, comparisons with the Rust
-CLI on random problems (`LA_RANDOM_PARITY`, default 40) and on every sample problem under
-several option changes (`test/parity-options.test.ts`).
-
-## Performance
-
-`node ts/packages/core/bench/place-bench.mjs` times `place` on the performance problems;
-the measured times against the targets are in
-[`bench/README.md`](https://github.com/fabian-beck/label-anything/blob/main/bench/README.md#where-they-stand). [`PORTING.md`](PORTING.md)
-(Performance) describes the techniques of the hot paths.
+`placeTraced(env, problem)` returns `{ result, trace }`: the result of `placeWith` and the
+solver's decisions in order (`SolveTrace`, `src/trace.ts`) — the candidates generated per
+item and what became of them, the greedy pass (bands, the item taken next, the scores of
+its free candidates, each placement and the candidates it rules out, ladder steps,
+evictions, omissions), every local-search move with its cost change and temperature, and
+the passes after the search. Each event carries the placement changes it made. The
+playground's explainer replays it (ADR project/solve-traces). TypeScript only.

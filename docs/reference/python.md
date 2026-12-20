@@ -95,8 +95,10 @@ A `Placement` has the fields of the [result format](result.md):
 
 ## Errors
 
-An invalid problem raises `la.ValidationError`, a `ValueError` that lists every error
-([codes](errors.md)):
+`la.validate(problem)` checks a problem without solving it. It returns a
+`Report(valid, errors, warnings)` and does not raise for an invalid problem;
+`Problem.validate()` does the same for a builder. Solving an invalid problem raises
+`la.ValidationError`, a `ValueError` that lists every error ([codes](errors.md)):
 
 ```python
 --8<-- "examples/tutorials/python/basics.py:errors"

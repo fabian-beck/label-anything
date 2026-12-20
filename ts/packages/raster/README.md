@@ -63,23 +63,17 @@ const MAX_DECODED_BYTES: number;                // 512 MiB
 `process` returns one entry for `ink`, `alpha`, `cost` and `saliency` (named
 `className`) and, for `classmap`, one entry per class with coverage in palette order
 (then `"ink"` for unmatched pixels). Invalid geometry or pixel data gives zero coverage;
-it never throws. Mode defaults (`spec/defaults.md`): ink threshold 0.12, dilate 1, alpha
-threshold 0.1, classmap tolerance 0.08.
+it never throws. The modes, their exact rules and their defaults:
+[spec §4.6](https://fabian-beck.github.io/label-anything/reference/spec/#46-raster-backgrounds),
+[defaults](https://fabian-beck.github.io/label-anything/reference/defaults/).
 
-Errors are `RasterError`s with a stable `code`, shared with Rust: `invalid_base64`,
-`invalid_data_url`, `unsupported_format`, `corrupt_image`, `invalid_dimensions`,
-`limit_exceeded`, `unsupported`.
+Decoding errors are `RasterError`s whose `code` is shared with Rust
+([the codes](https://fabian-beck.github.io/label-anything/reference/errors/#errors-while-preparing)).
 
 ## Decoding support and limitations
 
 * **PNG** is decoded by the built-in decoder, synchronously and identically to the Rust
-  crate: zlib/inflate (stored, fixed and dynamic Huffman blocks), all filter types,
-  colour types 0/2/3/4/6, bit depths 1/2/4/8/16, palette + `tRNS`, Adam7. **CRCs are
-  checked**: a bad CRC in a critical chunk is a `corrupt_image` error, ancillary chunks
-  with a bad CRC are skipped; the Adler-32 checksum is not checked (like the Rust `png`
-  crate). Gamma, colour profiles (`gAMA`, `iCCP`, `sRGB`, `cHRM`) and APNG frames are
-  ignored; 16-bit samples become `(v + 128) div 257`. Images with more than 512 MiB of
-  decoded samples are rejected (`limit_exceeded`).
+  crate, by the rules of spec §4.6.
 * **JPEG and WebP are not decoded synchronously**: `decode()` throws `unsupported`.
   `decodeAsync()` decodes them with the platform decoder — `createImageBitmap` +
   `OffscreenCanvas` (browsers, web workers, Deno) with `premultiplyAlpha: "none"` and
@@ -88,8 +82,7 @@ Errors are `RasterError`s with a stable `code`, shared with Rust: `invalid_base6
   to `rgbaFromBytes`. Platform-decoded pixels can differ slightly from the Rust decoder
   (JPEG IDCT/upsampling differ between decoders; canvases store premultiplied alpha), so
   coverage from JPEG/WebP is not guaranteed to be bit-identical across implementations.
-* Raw RGBA (`rgbaFromBase64`, `rgbaFromBytes`) is always exact; `rgbaFromBytes` wraps the
-  typed array without copying.
+* Raw RGBA (`rgbaFromBase64`, `rgbaFromBytes`) is always exact.
 
 ## Performance
 
@@ -98,6 +91,6 @@ separable and streams raster rows through a small ring of grid rows, and dilatio
 O(cells). On a 2048×2048 raster with 2 px cells (Node 22, 2.1 GHz Xeon, shared machine),
 `ink` takes about 22–30 ms on line art and about 110–140 ms on photographic content with
 ~860 000 distinct colours (dominated by the exact OKLab evaluations); `alpha` and `cost`
-take 30–40 ms, `saliency` about 230–250 ms. Run `node packages/raster/bench/bench.mjs`
+take 30–40 ms, `saliency` about 230–250 ms. Run `node ts/packages/raster/bench/bench.mjs`
 (after building) to measure; it prints the same coverage checksums as
 `cargo run --release -p label-anything-raster --example bench`.

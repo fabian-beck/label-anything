@@ -28,14 +28,11 @@ errors at once, each as an issue:
 * `code` is stable and the same in every implementation ([all codes](../reference/errors.md)).
 * `message` is for humans and may change.
 
-| | Validate | An invalid problem when solving |
-|---|---|---|
-| Python | `la.validate(problem)` → `Report(valid, errors, warnings)`, never raises | `la.ValidationError` (a `ValueError`) with `.errors` |
-| JavaScript / WebAssembly | `validate(problem)` → `{valid, errors, warnings}` | `PlaceError` with `.errors` |
-| Java | `LabelAnything.validate(problem or json)` → `ValidationReport` | `LabelAnythingException`, `code()` `INVALID`, `.issues()` |
-| C | `la_validate_json(problem, &report)` → `LA_OK` / `LA_INVALID` | `la_place_json` returns `LA_INVALID`, `*result` is the error array |
-| CLI | `label-anything validate p.json` (`--json` for the report) | exit code 1, issues on stderr |
-| HTTP | `POST /validate` → the report | `POST /place` → HTTP 422, `{"errors": [...]}` |
+Every language has a `validate` call that returns this report without solving, and
+solving an invalid problem fails with the same errors. The API pages show both:
+[Python](../reference/python.md#errors), [JavaScript](../reference/javascript.md#validate-errors),
+[Java](../reference/java.md), [C](../reference/c-go.md) and the
+[command line](../reference/cli.md).
 
 Warnings never stop a solve. The result repeats them in `result.warnings`.
 
@@ -72,7 +69,15 @@ The placement of an omitted label says why ([result format](../reference/result.
 * `blocked_by`: the placed labels in its way.
 
 `stats.omission_order` lists the omitted labels, lowest priority first. The
-[priority tutorial](../tutorials/priority.md) shows how to read these explanations.
+[priority tutorial](../tutorials/priority.md#reading-the-explanations) reads them for an
+example. What to try depends on what blocks a label you need:
+
+| `blocking` | try |
+|---|---|
+| `items` (an important item in a crowd of minor ones) | let it cover their marks: `avoid.label.lower_items` ([priority](../tutorials/priority.md#important-labels-over-minor-marks)); or a smaller `defaults.margin` |
+| `labels`, `leaders` | raise its priority, or `required: true`; allow leaders (`placement.models` with `distant`, or the `boundary` model for margin labels) |
+| `canvas_edge` | `canvas.padding: 0`, a larger canvas, or `canvas.allow_outside: true` |
+| an obstacle class (`ink`, `lines`, `text`, …) | make it soft: a weight instead of `"hard"` in `avoid.label` |
 
 ## The debug overlay
 

@@ -2,20 +2,16 @@
 
 `Main.java` labels 40 towns on a raster background (passed to the native library by
 pointer), with angled leaders and priority-driven omission, prints the result and writes
-the debug overlay SVG. The guide is `docs/getting-started/java.md`.
+the debug overlay SVG. The guide: [Java](https://fabian-beck.github.io/label-anything/getting-started/java/).
 
-Run from the repository root:
+Build the native library and the JAR first, as in
+[the guide](https://fabian-beck.github.io/label-anything/getting-started/java/#install)
+(with only JDK 17–21 at hand, compile the JNI path as described there and add
+`-Dlabelanything.library.path=rust/target/release` below). Then run from the repository
+root:
 
 ```sh
-# 1. The native library: the C ABI plus the JNI entry points (cargo feature `jni`)
-cargo build --release --manifest-path rust/Cargo.toml -p label-anything-capi --features jni
-
-# 2. The JAR (JDK 22+ to build); it bundles rust/target/release/liblabelanything.so.
-#    Only JDK 17-21 at hand: compile the JNI path with javac instead, as in
-#    docs/getting-started/java.md, and add -Dlabelanything.library.path=rust/target/release
-mvn -f bindings/java/pom.xml package -DskipTests
-
-# 3. Run: FFM on Java 22+, JNI on Java 17-21
+# FFM on Java 22+, JNI on Java 17-21
 java --enable-native-access=ALL-UNNAMED \
      -cp bindings/java/target/label-anything-0.1.0.jar examples/java/Main.java overlay.svg
 

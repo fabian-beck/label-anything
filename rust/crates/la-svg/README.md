@@ -34,8 +34,8 @@ assert_eq!(classified.len(), 2);
 assert_eq!(classified[0].class, "points");
 ```
 
-Not modelled: clipping, masks, filters, markers, dashes, gradients and patterns (any
-paint server counts as opaque) and per-glyph text positioning. Feature `serde` derives
-`Serialize` for the data types.
+What the parser models, and what it does not (clipping, masks, filters, markers, …):
+[spec §4.5](https://fabian-beck.github.io/label-anything/reference/spec/#45-svg-backgrounds).
+Feature `serde` derives `Serialize` for the data types.
 
 MIT License.

@@ -1,13 +1,12 @@
 # Porting the Rust core to TypeScript
 
 `ts/packages/core` (`@label-anything/core`) is a line-by-line port of
-`rust/crates/la-core`. Rust is the reference: an algorithm is written and tested in
-Rust first and ported right afterwards (ground rule 2 of
+`rust/crates/la-core`. Rust is the reference (ground rule 2 of
 [`CONTRIBUTING.md`](../../../CONTRIBUTING.md)). The port uses the same algorithms in
 the same order with the same arithmetic, so that, for the same iteration counts, both
 implementations make the same decisions. Results may still differ when the time budget
-cuts a search at different points (the budgets and move rates differ, [ADR solver/time-budget](../../../docs/adr/solver/time-budget.md)), but the
-hard-constraint guarantees never do.
+cuts a search at different points ([per-implementation constants](#deliberate-differences)),
+but the hard-constraint guarantees never do.
 
 ## Files
 
@@ -25,7 +24,7 @@ hard-constraint guarantees never do.
 | `la-render/src/lib.rs` (debug SVG) | `render.ts` |
 | `la-cli` (`place`, `validate`, `render`) | `ts/packages/cli` (`label-anything-ts`) |
 | `generated/spec_data.rs` | `generated/spec-data.ts` (by `tools/codegen.mjs`) |
-| `#[cfg(test)] mod tests` in `x.rs` | `test/x.test.ts` (same test names; `geom/` and `grid/` keep their directory, the tests of `solver/column.rs` are in `test/column.test.ts`) |
+| `#[cfg(test)] mod tests` in `x.rs` | `test/x.test.ts` (same test names and expectations; `geom/` and `grid/` keep their directory, the tests of `solver/column.rs` are in `test/column.test.ts`) |
 | `tests/random_problems.rs` | `test/random-problems.test.ts` (same generator and seeds) |
 
 `par.rs` (order-preserving parallel maps, feature `parallel`) and `sort.rs` (one shared copy
@@ -48,10 +47,12 @@ there the host measurement alone decides; both measures give identical results.
 
 ### Deliberate differences
 
-* **Per-implementation constants.** `solver.time_budget_ms` defaults to 250 in
-  TypeScript (Rust: 100) and local search runs 40 moves per ms of budget (Rust: 100),
-  [ADR solver/time-budget](../../../docs/adr/solver/time-budget.md). `placeWith(…, "rust")` (`BudgetProfile`) uses the Rust values, so that the
-  parity tests run the same iteration counts.
+* **Per-implementation constants.** The default `solver.time_budget_ms` and the
+  local-search moves per ms of budget differ from Rust's
+  ([the time budget](https://fabian-beck.github.io/label-anything/how-it-works/placement/#the-time-budget-is-an-iteration-budget),
+  [ADR solver/time-budget](../../../docs/adr/solver/time-budget.md)). `placeWith(…, "rust")`
+  and `placeTraced(…, "rust")` (`BudgetProfile`) use the Rust values, so that the parity
+  tests run the same iteration counts.
 * **Candidate filter before construction.** Rust builds the adjacent, slider, distant
   and boundary candidates of a variant and then drops those that `keep` rejects
   (occupancy pre-filter, [ADR placement/ladder](../../../docs/adr/placement/ladder.md)). The port calls the same `keep` on the same boxes in
@@ -86,16 +87,6 @@ there the host measurement alone decides; both measures give identical results.
   `placeTraced` attaches a `Tracer`, and the calls to it (in `solver/`, `place.ts`) are
   guarded by that null check. They only read the state; a port of a solver change keeps
   them at the decisions they report.
-
-### Parity
-
-`conformance/parity/` holds the Rust result of every conformance problem, solved
-without a clock (`cargo run --release -p label-anything --example place_oracle`; CI
-checks it is current). `test/parity.test.ts` solves each problem with `BasicEnv` (no
-clock) and the Rust budget profile and requires a bit-identical result (except the
-timing fields and the implementation name); `test/random-problems.test.ts` compares 40
-random problems (`LA_RANDOM_PARITY`) with the Rust CLI (`label-anything place -
---no-clock`) when `rust/target/release/label-anything` exists.
 
 ## Names
 
@@ -153,20 +144,22 @@ random problems (`LA_RANDOM_PARITY`) with the Rust CLI (`label-anything place -
 
 ## Performance
 
-The TypeScript targets are in the brief (§5.8): 200 labels + 10k points ≤ 60 ms,
-2,000 labels + 100k points ≤ 600 ms. Hot loops (candidate evaluation, SAT queries,
-spatial index scans, rasterization) must not allocate: no closures, spreads,
-`Array.map` or temporary objects per candidate; reuse scratch typed arrays. Prefer
-struct-of-arrays where the Rust code uses flat arrays. The geometry kernel offers scalar
-forms of its predicates for such loops (`distPointSegXY`, `segSegDistXY`,
-`segOverlapsRectXY`, `Shape.signedDistanceXY`, `MaskRaster.discXY`, …): same operations,
-no `P` arguments. In V8, doubles passed to or returned from a call that is not inlined
-are boxed, so keep the innermost helpers small and call them from a single site in a
-loop rather than from several unrolled ones. Where a hot call cannot be kept small
-(the candidate filter, leader starts, touch centers), pass coordinates in a module-level
-`Float64Array` (`KEEP_BOX`, `LS`, `TC_ARGS`) instead of as arguments, and avoid array
-destructuring (`const [a, b] = t`, `for (const [k, v] of list)`) on per-element paths:
-unless the JIT removes it, it allocates an iterator per use.
+The targets, and where the engines stand against them, are in
+[`bench/README.md`](../../../bench/README.md#performance-targets).
+
+Hot loops (candidate evaluation, SAT queries, spatial index scans, rasterization) must not
+allocate: no closures, spreads, `Array.map` or temporary objects per candidate; reuse
+scratch typed arrays. Prefer struct-of-arrays where the Rust code uses flat arrays. The
+geometry kernel offers scalar forms of its predicates for such loops (`distPointSegXY`,
+`segSegDistXY`, `segOverlapsRectXY`, `Shape.signedDistanceXY`, `MaskRaster.discXY`, …):
+same operations, no `P` arguments. In V8, doubles passed to or returned from a call that
+is not inlined are boxed, so keep the innermost helpers small and call them from a single
+site in a loop rather than from several unrolled ones. Where a hot call cannot be kept
+small (the candidate filter, leader starts, touch centers), pass coordinates in a
+module-level `Float64Array` (`KEEP_BOX`, `LS`, `TC_ARGS`) instead of as arguments, and
+avoid array destructuring (`const [a, b] = t`, `for (const [k, v] of list)`) on
+per-element paths: unless the JIT removes it, it allocates an iterator per use.
+
 `ts/packages/core/bench/geom-bench.mjs` (against
 `rust/crates/la-core/examples/geom_bench.rs`) times the geometry hot paths and
 `ts/packages/core/bench/place-bench.mjs` the whole `place` on the brief's performance
@@ -174,7 +167,20 @@ problems (`--write <dir>` writes them for the Rust CLI).
 
 ## Tests
 
-Each Rust unit test is ported with the same name and expectations. In addition, the
-TypeScript conformance runner reads the same files under `conformance/` as the Rust
-runners. When a result legitimately differs (time-budget cuts), compare properties, not
+`npx vitest run` (repository root) runs the ported Rust unit tests and:
+
+* the conformance suite, which reads the same files under `conformance/` as the Rust
+  runners ([`conformance/README.md`](../../../conformance/README.md); `npm run conformance`
+  runs its `place` cases from the command line);
+* the parity cases (`test/parity.test.ts`): every conformance problem, solved with
+  `BasicEnv` (no clock) and the Rust budget profile, must give the Rust result in
+  `conformance/parity/` bit for bit ([parity cases](../../../conformance/README.md#parity-cases));
+* the randomized guarantees of the Rust `random_problems` test, with the same generator
+  and seeds (`LA_RANDOM_CASES`, default 150);
+* when `rust/target/release/label-anything` is built, comparisons with the Rust CLI
+  (`label-anything place - --no-clock`) on random problems (`LA_RANDOM_PARITY`, default
+  40) and on every sample problem under several option changes
+  (`test/parity-options.test.ts`).
+
+When a result legitimately differs (time-budget cuts), compare properties, not
 placements.
