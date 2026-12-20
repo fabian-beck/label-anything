@@ -34,15 +34,41 @@ hide:
 
 </div>
 
-<figure markdown data-la-example="economies">
+## Examples
+
+<div class="la-slides" markdown>
+
+<figure markdown data-la-example="economies" data-la-slide="Chart">
 [![The world's economies as a labeled bubble chart](assets/figures/economies.svg)](assets/figures/economies.svg)
 <figcaption>The world's economies: each country a bubble sized by its GDP (Natural Earth,
 2019).</figcaption>
 </figure>
 
+<figure markdown data-la-example="europe" data-la-slide="Map">
+[![The countries, capitals and main rivers of Europe, labeled](assets/figures/europe.svg)](assets/figures/europe.svg)
+<figcaption>The countries, capitals and main rivers of Europe (Natural Earth).</figcaption>
+</figure>
+
+<figure markdown data-la-example="retina" data-la-slide="Photograph">
+[![A fundus photograph with its parts labeled in the margins](assets/figures/retina.svg)](assets/figures/retina.svg)
+<figcaption>The back of an eye, its parts named in the margins (fundus photograph by
+M. Häggström, CC0).</figcaption>
+</figure>
+
+<figure markdown data-la-example="modules" data-la-slide="Diagram">
+[![The module graph of the library's TypeScript packages, labeled](assets/figures/modules.svg)](assets/figures/modules.svg)
+<figcaption>The imports between this library's TypeScript modules; the most imported in
+bold.</figcaption>
+</figure>
+
+</div>
+
+The scripts that make these figures are in
+[`examples/showcase/`](gh:examples/showcase/make_showcase.py).
+
 ## Why Label Anything
 
-<div class="grid cards" markdown>
+<div class="grid cards la-why" markdown>
 
 -   :material-shield-check-outline:{ .lg .middle } **What matters stays visible**
 
@@ -65,30 +91,14 @@ hide:
     One problem format for Python, JavaScript, Java, Rust, C, Go and the command line, with
     the same placements in every language. [Get started](getting-started/index.md)
 
+-   :material-scale-balance:{ .lg .middle } **Measured against other tools**
+
+    ---
+
+    Run against widely used labeling tools, each at its defaults, on the same charts,
+    maps and networks. <!-- la:bench teaser --> [Comparison](comparison.md)
+
 </div>
-
-## Examples
-
-<figure markdown data-la-example="europe">
-[![The countries, capitals and main rivers of Europe, labeled](assets/figures/europe.svg)](assets/figures/europe.svg)
-<figcaption markdown>**A map.** The countries, capitals and main rivers of Europe
-(Natural Earth).</figcaption>
-</figure>
-
-<figure markdown data-la-example="retina">
-[![A fundus photograph with its parts labeled in the margins](assets/figures/retina.svg)](assets/figures/retina.svg)
-<figcaption markdown>**A photograph.** The back of an eye, its parts named in the margins
-(fundus photograph by M. Häggström, CC0).</figcaption>
-</figure>
-
-<figure markdown data-la-example="modules">
-[![The module graph of the library's TypeScript packages, labeled](assets/figures/modules.svg)](assets/figures/modules.svg)
-<figcaption markdown>**A diagram.** The imports between this library's TypeScript modules;
-the most imported in bold.</figcaption>
-</figure>
-
-The scripts that make these figures are in
-[`examples/showcase/`](gh:examples/showcase/make_showcase.py).
 
 ## Five lines
 
@@ -130,13 +140,6 @@ CSV file lists the points to label ([the tutorial](tutorials/outliers.md)).
     ```sh
     --8<-- "examples/tutorials/cli/outliers.sh:five"
     ```
-
-## Compared with other tools
-
-The [comparison](comparison.md) runs Label Anything and eight widely used labeling tools
-on the same charts, maps and networks, each at its defaults.
-
-<!-- la:bench teaser -->
 
 ## Where next
 

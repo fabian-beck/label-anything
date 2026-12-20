@@ -266,20 +266,6 @@
   color: var(--md-default-fg-color--light);
 }
 
-.la-hero__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem;
-  width: fit-content;
-  margin-top: 1.1rem;
-}
-
-.la-hero__actions .md-button {
-  margin: 0;
-  border-radius: 0.2rem;
-}
-
 /* shown once the header is live; out of the flow, so that its changing numbers never
    change the header's size (which would place the labels again) */
 .la-hero__hint {
@@ -377,6 +363,68 @@
 /* the home page's cards: icons in the link colour */
 .md-typeset .grid.cards .twemoji.lg {
   color: var(--md-typeset-a-color);
+}
+
+/* "Why Label Anything": four cards, two by two */
+@media screen and (min-width: 45em) {
+  .md-typeset .grid.la-why {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* --- the home page's slide show of examples (home.html): tabs above one figure --------- */
+.la-slides__nav {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.8rem 0 0.2rem;
+}
+
+.la-slides__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.la-slides__tab,
+.la-slides__step {
+  padding: 0.25rem 0.7rem;
+  border: 0.05rem solid var(--md-default-fg-color--lightest);
+  border-radius: 1rem;
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color--light);
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.la-slides__step {
+  padding: 0.25rem 0.55rem;
+  line-height: 1;
+}
+
+.la-slides__tab:hover,
+.la-slides__step:hover,
+.la-slides__tab:focus-visible,
+.la-slides__step:focus-visible {
+  border-color: var(--md-typeset-a-color);
+  color: var(--md-typeset-a-color);
+}
+
+.la-slides__tab[aria-selected="true"] {
+  border-color: var(--md-typeset-a-color);
+  background: var(--md-typeset-a-color);
+  color: var(--md-primary-bg-color);
+}
+
+.md-typeset .la-slides > figure[hidden] {
+  display: none;
+}
+
+.md-typeset .la-slides.is-ready > figure {
+  margin-top: 0.4rem;
 }
 
 /* --- the home page's live examples (playground/showcase.js, figure[data-la-example]) ----- */

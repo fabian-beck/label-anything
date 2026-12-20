@@ -127,7 +127,7 @@ export class Economies implements Example {
   readonly width = W;
   readonly height = H;
   readonly title = "The world's economies as a bubble chart, every country a bubble, labeled live by Label Anything";
-  readonly hint = "Choose what the axes and the bubbles show: the labels are placed again. Hover or tap a bubble or a label for the country's values.";
+  readonly hint = "Hover or tap a bubble or a label for the country's values.";
   readonly render = {
     font: { family: LABEL_FAMILY, size: FONT_SIZE, weight: 400, italic: false },
     fill: TEXT,

@@ -16,7 +16,8 @@ The slots (``SLOTS``):
 * ``measures``: per measure a table of problems against methods.
 * ``methods``: the methods, their versions and how each was run.
 * ``limits``: what each tool was not told or cannot do, and which results are missing.
-* ``teaser``: the home page's summary: a sentence and three numbers, with a link to the page.
+* ``teaser``: the home page's summary, sentences inside one of its cards: the share of readable labels, on
+  how many problems another tool keeps more, and the time.
 
 The measures say how good a result is, not how a method reaches it. Every value is coloured on a continuous scale
 between the worst and the best value of its column (of the methods on the same problem). The texts state what the
@@ -719,28 +720,22 @@ def limits_html(run: Run) -> str:
 
 
 def teaser_html(run: Run) -> str:
-    """The home page's summary of the run: on how many problems another tool keeps more labels readable, then
-    Label Anything's three headline numbers (readable labels, unlabeled items covered, time) against the other
-    tools' range, and a link to the page."""
+    """The home page's summary of the run, a few sentences inside a card: Label Anything's share of readable labels
+    against the other tools' range, on how many problems another tool keeps more labels readable, and the time."""
     if not run.engines or not run.others or not run.common:
         return ""
     agg = {m: run.aggregate(m) for m in run.methods}
-    engine, n = run.engines[0], len(run.common)
+    engine, n, k = run.engines[0], len(run.common), len(run.others)
     me = agg[engine]
     lost = [p for p in run.common if value(run.by[(engine, p)], "readable_rate") < max(
         value(run.by[(m, p)], "readable_rate") for m in run.others) - 1e-9]
-    verdict = ((f"On all {n} problems" if n > 1 else "On the one problem") + ", no other tool keeps more labels readable."
-               if not lost else
-               f"On {n - len(lost)} of the {n} problems, no other tool keeps more labels readable; on {len(lost)}, "
-               f"one does.")
-
-    def row(what: str, key: str) -> str:
-        mine = millis(me[key]) if key == "time_ms" else show(me[key], key)
-        return f"<li>{what}: <b>{mine}</b> (other tools: {_range([agg[m][key] for m in run.others], key)})</li>"
-
-    return (f"<p>{verdict}</p><ul>{row('Readable labels', 'readable_rate')}"
-            f"{row('Unlabeled points and edges under a label', 'covered')}{row('Time per problem', 'time_ms')}</ul>"
-            f"<p><a href='{PAGE}'>The comparison</a> has every problem, tool and measure.</p>")
+    others = lambda key: _range([agg[m][key] for m in run.others], key)  # noqa: E731
+    tools = f"the {k} other tools" if k > 1 else "the other tool"
+    where = ((f"On all {n} problems" if n > 1 else "On the one problem") + ", no other tool keeps more labels readable."
+             if not lost else f"On {n - len(lost)} of the {n} problems, no other tool keeps more labels readable.")
+    return (f"{show(me['readable_rate'], 'readable_rate')} of its labels are readable, against "
+            f"{others('readable_rate')} for {tools}. {where} It takes {millis(me['time_ms'])} per problem; they take "
+            f"{others('time_ms')}.")
 
 
 # ---------------------------------------------------------------------------
@@ -751,8 +746,9 @@ def slots(out: Path, report: dict) -> dict[str, str]:
     parts = {"run": run_html(run), "summary": summary_html(run), "problems": problems_html(run, out),
              "measures": measures_html(run), "methods": methods_html(run), "limits": limits_html(run),
              "teaser": teaser_html(run)}
-    return {k: f"<div class='la-bench la-bench-{k}'>{parts[k].replace('<table>', TABLE)}</div>" if parts[k] else ""
-            for k in SLOTS}
+    wrap = {k: f"<div class='la-bench la-bench-{k}'>{{}}</div>" for k in SLOTS}
+    wrap["teaser"] = "<span class='la-bench-teaser'>{}</span>"  # sentences inside a paragraph of the home page
+    return {k: wrap[k].format(parts[k].replace('<table>', TABLE)) if parts[k] else "" for k in SLOTS}
 
 
 def page(out: Path, report: dict) -> dict:

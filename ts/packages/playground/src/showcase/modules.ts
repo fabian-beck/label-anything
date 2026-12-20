@@ -71,7 +71,7 @@ export class Modules implements Example {
   readonly width = W;
   readonly height = H;
   readonly title = "The module graph of Label Anything's TypeScript packages, labeled live by Label Anything";
-  readonly hint = "Drag a node: its edges follow and the labels make room. Hover or tap a node or a label for the module and what it imports.";
+  readonly hint = "Drag a node. Hover or tap a node or a label for the module and what it imports.";
   readonly render = {
     font: { family: LABEL_FAMILY, size: 11, weight: 400, italic: false },
     fill: TEXT,
