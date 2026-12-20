@@ -135,8 +135,3 @@ of the default, `medium`.
   *Ambiguous* together count the labels without it: drawn and free of conflicts.
 * The measures count geometry. Whether readers find a picture clearer is a question for a
   study with readers.
-
-## Running it
-
-[`bench/compare/README.md`](gh:bench/compare/README.md) lists the tools to install and the
-commands. The published site shows the run of the latest release or of `main`.

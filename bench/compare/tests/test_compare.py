@@ -473,6 +473,20 @@ def test_summary_says_where_another_tool_is_ahead():
     assert ">Best<" not in text and "problems)</th>" not in page.measures_html(r) and "wins" not in agg
 
 
+def test_results_by_measure_have_a_row_per_method_as_the_tables_of_the_problems():
+    r = page.Run(_report({"rust": {"a": 0.9, "b": 0.7}, "ggrepel": {"a": 0.8, "b": 0.8}, "d3fc": {"a": 0.5, "b": 0.5}}))
+    html = page.measures_html(r)
+    table = re.search(r"<table class='matrix bym'>.*?</table>", html).group(0)
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", table)
+    # two rows of headings (the kind of data, then a column per problem), then a row per method in the page's order
+    assert len(rows) == 2 + len(r.ranked)
+    assert re.findall(r"<td class='l solver'>(.*?)</td>", table) == [page.label(m) for m in r.ranked]
+    assert re.findall(r"<th class='pr[^']*' title='([^']+)'", rows[1]) == [p["title"] for p in r.problems]
+    assert all(row.count("<td") == 1 + len(r.problems) for row in rows[2:])
+    # each column is coloured on its own: the methods on the same problem
+    assert "each column: the methods on the same problem" in html and "each row" not in html
+
+
 def test_both_methods_of_a_tool_stand_side_by_side():
     r = page.Run(_report({"rust": {"a": 0.9, "b": 0.9}, "d3fc": {"a": 0.7, "b": 0.7},
                           "textalloc": {"a": 0.6, "b": 0.6}, "textalloc-ignore": {"a": 0.8, "b": 0.8},

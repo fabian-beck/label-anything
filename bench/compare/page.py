@@ -630,39 +630,52 @@ def problems_html(run: Run, out: Path) -> str:
 
 
 def measures_html(run: Run) -> str:
-    """Problems against methods: the readable share, the split of all labels to be placed (``bar``), how much
-    of the obstacles the labels cover, and the time."""
+    """Methods against problems, as in the tables of the problems: a row per method, a column per problem under its
+    kind of data. The readable share, the split of all labels to be placed (``bar``), how much of the obstacles the
+    labels cover, and the time; each column coloured on its own, the methods on the same problem."""
+    groups: dict[str, list] = {}
+    for p in run.problems:
+        groups.setdefault(p["group_title"], []).append(p)
+    first = {ps[0]["name"] for ps in groups.values()}  # the columns that begin a kind of data
+    # a column's heading: the start of the problem's title, with the number of labels where two start alike
+    starts = [p["title"].split(":")[0] for p in run.problems]
+    short = {p["name"]: t + (f" {p['n_items']}" if starts.count(t) > 1 else "") for p, t in zip(run.problems, starts)}
+
+    def td(at: str, inner: str, p: dict) -> str:
+        if p["name"] in first:
+            at = at.replace("class='", "class='g0 ", 1) if "class='" in at else f"{at} class='g0'"
+        return f"<td{at}>{inner}</td>"
+
     def matrix(cell) -> str:
-        head = ("<tr><th class='l'>problem</th>"
-                + "".join(f"<th{' class=la' if m in ENGINES else ''}>{label(m)}</th>" for m in run.ranked)
+        cols = {p["name"]: cell([run.by.get((m, p["name"])) for m in run.ranked]) for p in run.problems}
+        head = ("<tr><th class='l'></th>"
+                + "".join(f"<th class='kind g0' colspan='{len(ps)}'>{esc(g)}</th>" for g, ps in groups.items())
+                + "</tr><tr><th class='l'>method</th>"
+                + "".join(f"<th class='pr{' g0' if p['name'] in first else ''}' title='{esc(p['title'])}'>"
+                          f"<a href='#bench-{esc(p['name'])}'>{esc(short[p['name']])}</a></th>"
+                          for p in run.problems)
                 + "</tr>")
-        rows, group = [], None
-        for p in run.problems:
-            if p["group_title"] != group:
-                group = p["group_title"]
-                rows.append(f"<tr class='grp'><th class='l'>{esc(group)}</th>"
-                            + "<td></td>" * len(run.ranked) + "</tr>")
-            rs = [run.by.get((m, p["name"])) for m in run.ranked]
+        rows = []
+        for i, m in enumerate(run.ranked):
             cells = []
-            for r, c in zip(rs, cell(rs)):
+            for p in run.problems:
+                r = run.by.get((m, p["name"]))
                 if not r or "measures" not in r:
                     why = (r or {}).get("skipped") or (r or {}).get("error") or ""
-                    cells.append(f"<td class='na' title='{esc(why)}'>"
-                                 f"{'n/a' if (r or {}).get('skipped') else 'error'}</td>")
+                    cells.append(td(f" class='na' title='{esc(why)}'", "n/a" if (r or {}).get("skipped") else "error", p))
                 else:
-                    cells.append(c)
-            rows.append(f"<tr><td class='l'><a href='#bench-{esc(p['name'])}'>{esc(p['title'])}</a></td>"
-                        + "".join(cells) + "</tr>")
-        return f"<div class='scroll'><table class='matrix'>{head}{''.join(rows)}</table></div>"
+                    cells.append(td(*cols[p["name"]][i], p))
+            la = " class='la'" if m in ENGINES else ""
+            rows.append(f"<tr{la}><td class='l solver'>{label(m)}</td>" + "".join(cells) + "</tr>")
+        return f"<div class='scroll'><table class='matrix bym'>{head}{''.join(rows)}</table></div>"
 
     def numbers(key: str):
-        def cell(rs: list) -> list[str]:
-            return [f"<td{at}>{esc(show(value(r, key), key))}</td>"
-                    for r, at in zip(rs, scale([value(r, key) for r in rs], key))]
+        def cell(rs: list) -> list[tuple[str, str]]:
+            return [(at, esc(show(value(r, key), key))) for r, at in zip(rs, scale([value(r, key) for r in rs], key))]
         return cell
 
-    def bars(rs: list) -> list[str]:
-        return [f"<td class='l'>{bar((r or {}).get('measures'))}</td>" for r in rs]
+    def bars(rs: list) -> list[tuple[str, str]]:
+        return [(" class='l'", bar((r or {}).get("measures"))) for r in rs]
 
     views = [("readable_rate", META["readable_rate"][0], META["readable_rate"][4], numbers("readable_rate"), ""),
              ("rest", "Readable and the rest",
@@ -678,7 +691,7 @@ def measures_html(run: Run) -> str:
         tabs.append(f"<button type='button' class='tab' role='tab' aria-controls='{pid}' "
                     f"aria-selected='{'true' if k == 0 else 'false'}'>{esc(heading)}</button>")
     return (f"<div class='tabs' role='tablist' aria-label='Measures'>{''.join(tabs)}</div>" + "".join(panes)
-            + scale_key("each row: the methods on the same problem"))
+            + scale_key("each column: the methods on the same problem"))
 
 
 def methods_html(run: Run) -> str:
