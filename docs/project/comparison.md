@@ -58,8 +58,8 @@ A problem of the comparison is what every tool in the comparison can express:
 * **Priorities.** Every item has a priority; a tool that omits labels is told the order.
 * **Unlabeled points and edges** are in the picture of most problems: the other points of
   a scatterplot, the other airports of a map, the other nodes and the edges of a network,
-  the lines of a line chart. A label may cover them, at a cost to the reader that the
-  comparison measures.
+  the lines of a line chart, the path of a connected scatterplot. A label may cover them,
+  at a cost to the reader that the comparison measures.
 
 What only some tools do is left out: labels for lines and areas, labels inside their
 marks, wrapped or shortened text, several type sizes, images as background, labels that
@@ -147,11 +147,11 @@ label is removed before that, so that it costs no other label its place.
 **Two measures beside it.**
 
 * **Obstacles covered**: what the labels cost the rest of the picture. Obstacles are what
-  a label may cover but should not: here the unlabeled points, the edges of the networks
-  and the lines of the line chart. The measure is the share of their area that lies under
-  labels, whatever the kind of obstacle: a point counts with the area of its mark, an edge
-  with its length times its width. A method that draws fewer labels covers less, so this
-  is read next to the readable labels.
+  a label may cover but should not: here the unlabeled points, the edges of the networks,
+  the lines of the line chart and the path of the connected scatterplot. The measure is the
+  share of their area that lies under labels, whatever the kind of obstacle: a point counts
+  with the area of its mark, an edge with its length times its width. A method that draws
+  fewer labels covers less, so this is read next to the readable labels.
 * **Time**, below.
 
 The summary averages each share and each method's median solve time across the problems
@@ -174,7 +174,7 @@ measured boxes.
 * The comparison covers one problem, point labels of one size. It says nothing about the
   features only some of the tools have; a tool built for one of them may do better there
   than here.
-* Eleven problems from seven datasets are a sample. They were chosen as typical uses of
+* Twelve problems from eight datasets are a sample. They were chosen as typical uses of
   these tools, but by the authors of one of the methods.
 * Every tool runs at its defaults. Tuned by an expert for a problem, each of them, Label
   Anything included, can do better than shown.

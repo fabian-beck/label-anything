@@ -28,7 +28,7 @@ def built(tmp_path_factory) -> Path:
         n = problems.build(root)
     except (FileNotFoundError, SystemExit) as e:  # the data is fetched by `python -m bench.scenarios fetch`
         pytest.skip(f"scenario data not fetched: {e}")
-    assert n == 11
+    assert n == 12
     return root
 
 
@@ -38,7 +38,7 @@ def test_problems_are_the_task_every_tool_supports(built):
     assert validate_problems.main(["--root", str(built), "--quiet"]) == 0  # valid against problem.v1
     found = run.discover(built)
     assert [p["name"] for p in found] == ["metrics-30", "metrics-100", "volcano-20", "volcano-50", "gapminder-2005",
-                                          "income-beeswarm", "life-expectancy-62",
+                                          "income-beeswarm", "life-expectancy-62", "phillips-curve",
                                           "airports-world-100", "airports-europe-100", "lesmis", "flare-imports"]
     for p in found:
         pr = read_json(p["problem"])
@@ -59,6 +59,24 @@ def test_problems_are_the_task_every_tool_supports(built):
         assert {layer["class"] for layer in layers} <= {"points", "lines"}
         assert set(pr.get("obstacles") or {}) <= {"vector"}  # no image is told to any tool
         assert p["truth"].exists() and p["background_svg"].exists()
+
+
+def test_phillips_curve_names_every_year_on_its_path(built):
+    # BLS's annual unemployment rate against the change of the annual mean CPI-U, 1948-2024, every year named; the
+    # path joins the points in the order of the years and is the one obstacle
+    rows = problems.phillips_table()
+    assert [r["year"] for r in rows] == list(range(1948, 2025))
+    by = {r["year"]: r for r in rows}
+    assert (by[1982]["unemployment"], by[2020]["unemployment"]) == (9.7, 8.1)
+    assert round(by[1980]["inflation"], 1) == 13.5 and round(by[2009]["inflation"], 1) == -0.4
+    pr = read_json(built / "charts" / "phillips-curve.json")
+    assert sorted(it["label"]["text"] for it in pr["items"]) == [str(y) for y in range(1948, 2025)]
+    (path,) = pr["obstacles"]["vector"]
+    (line,) = path["polylines"]
+    at = {it["id"]: [it["anchor"]["x"], it["anchor"]["y"]] for it in pr["items"]}
+    assert path["class"] == "lines" and line == [at[str(y)] for y in range(1948, 2025)]
+    prios = [it["priority"] for it in pr["items"]]
+    assert prios == sorted(prios, reverse=True) and pr["items"][0]["id"] == "1980"  # the most isolated year first
 
 
 # ---------------------------------------------------------------------------

@@ -70,8 +70,9 @@ Every problem is the one task all compared tools support
 * labels keep off each other and off the marks of the labeled points, and stay inside the
   plot or map (`canvas.region`; the line chart's has a strip right of the plot for them);
 * every point has an explicit priority, which is also the order the tools get them in;
-* unlabeled data points (class `points`), and the edges of the graphs and the lines of the
-  line chart (class `lines`) are what labels should rather not cover.
+* unlabeled data points (class `points`), and the edges of the graphs, the lines of the
+  line chart and the path of the connected scatterplot (class `lines`) are what labels
+  should rather not cover.
 
 A problem carries two settings that keep the task the same for everyone:
 `placement.internal: "never"` (no label inside its own mark) and the default degradation
@@ -91,12 +92,22 @@ sizes and animations. The regression suite covers all of these for Label Anythin
 | charts | `gapminder-2005` | the 20 most populous countries | the other 42 bubbles | vega-datasets |
 | charts | `income-beeswarm` | the 40 most populous countries | the other 147 countries | vega-datasets |
 | charts | `life-expectancy-62` | 62 countries at the ends of their lines | the 62 lines | vega-datasets |
+| charts | `phillips-curve` | every year, 1948–2024 (77) | the path through the years | U.S. Bureau of Labor Statistics |
 | maps | `airports-world-100` | the 100 busiest airports, IATA codes | all other airports | OpenFlights, Natural Earth |
 | maps | `airports-europe-100` | Europe's 100 busiest, city names | all other airports | OpenFlights, Natural Earth |
 | graphs | `lesmis` | 77 characters | 254 edges | vega-datasets |
 | graphs | `flare-imports` | the 100 most connected of Flare's 220 classes | the other 120 classes, 708 edges | vega-datasets |
 
-The sources and licenses are those of the regression suite
+`phillips-curve` is a connected scatterplot: the US unemployment rate against inflation
+(the change of the annual mean of the consumer price index), one point per year, joined in
+the order of the years, every year named. No other problem has labeled points in a
+sequence: the path runs through every point and crosses itself 89 times, and the points
+nearest a year are often not the years before and after it, so that a label beside the
+wrong point names the wrong year. It is drawn at 680 × 500 px, as wide as an article's
+column of text, where such charts appear; the priority is a year's distance from its
+neighbours, as for `metrics`.
+
+The sources and licenses are listed with those of the regression suite
 ([`bench/README.md`](../README.md#data-sources-and-licenses)).
 
 ## The methods and their settings

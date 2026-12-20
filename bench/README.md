@@ -3,7 +3,7 @@
 `bench/` holds two things that share an evaluator, a renderer and the tool adapters:
 
 * **The comparison** ([`compare/`](compare/README.md)): Label Anything and eight widely used
-  labeling tools on eleven problems that all of them can solve, every tool at its defaults.
+  labeling tools on twelve problems that all of them can solve, every tool at its defaults.
   It is what the documentation's Comparison page shows, and it is described in its own
   README.
 * **The regression suite** (everything else, this README): eleven scenarios built from
@@ -175,8 +175,8 @@ Every scenario directory documents what and why, the configs and the rendering r
 ## Data sources and licenses
 
 All downloads are pinned (commit-hash raw GitHub URLs, exact package versions) and
-verified by SHA-256 (`bench/common/sources.py`); nothing is committed. Status: all 14
-checksums verified on 2026-12-18 (the scikit-image sdist also matches PyPI's published
+verified by SHA-256 (`bench/common/sources.py`); nothing is committed. Status: all 16
+checksums verified on 2026-12-20 (the scikit-image sdist also matches PyPI's published
 digest).
 
 | source id | pinned location | SHA-256 | license | attribution |
@@ -189,6 +189,7 @@ digest).
 | `ne-50m-countries` | `nvkelso/natural-earth-vector@ca96624a` `geojson/ne_50m_admin_0_countries.geojson` | `3e458fc0…a2b7fdeb` | public domain | "Made with Natural Earth" |
 | `osm-monaco` | `onthegomap/planetiler@7a5e0c59` `planetiler-core/src/test/resources/monaco-latest.osm.pbf` | `a3fa87c1…7e88c9be` | ODbL 1.0 | "© OpenStreetMap contributors" |
 | `cora-cites`, `cora-content` | `tkipf/pygcn@1600b5b7` `data/cora/` | `ec1a3723…42d5945e`, `b8ebed0f…46e9c8ee` | repository MIT; data: research use, no explicit license (not redistributed) | McCallum et al. 2000; Sen et al. 2008 |
+| `bls-employment-us`, `bls-cpi-us` (comparison only) | `datasets/employment-us@7fe6d364` `data/aat1.csv`, `datasets/cpi-us@a3be3924` `data/cpiai.csv` | `33f6a6cd…d8010dad`, `de4082fe…d1cc48bb` | US public domain; ODC PDDL 1.0 | U.S. Bureau of Labor Statistics (CPS table A-1, CPI-U) |
 | `scikit-image-0.26.0-sdist` | PyPI `scikit_image-0.26.0.tar.gz` | `f5f970ab…e59199fa` | BSD-3-Clause; images: NASA/SpaceX public domain, retina CC0 | NASA; SpaceX; M. Häggström |
 
 Benchmark tooling dependencies (`requirements.txt`, transitive ones included) are BSD-3-Clause,
