@@ -1615,7 +1615,16 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
             .map(|l| crate::math::maxf(l.px(default_em), 0.0)),
         None => None,
     };
-    let max_dist_global = o.length("placement.max_distance").px(default_em);
+    // the outer rings of the ladder's `distant:f` steps reach f times as far (spec §6.4)
+    let reach = o
+        .strings("degrade")
+        .iter()
+        .filter_map(|s| match Step::parse(s) {
+            Some(Step::Far(f)) => Some(f),
+            _ => None,
+        })
+        .fold(1.0, crate::math::maxf);
+    let max_dist_global = o.length("placement.max_distance").px(default_em) * reach;
     let extent = match canvas {
         Some(c) => c.inflate(overscan.unwrap_or(0.0)),
         None => {

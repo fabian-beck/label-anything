@@ -294,6 +294,8 @@ export type Step =
   | { kind: "wrap" }
   | { kind: "truncate" }
   | { kind: "distant" }
+  /** `distant:f`: distant labels on rings beyond `max_distance`, up to `f` times it (spec §6.4). */
+  | { kind: "far"; f: number }
   | { kind: "boundary" }
   | { kind: "evict_lower" }
   | { kind: "shrink"; f: number }
@@ -304,6 +306,10 @@ const SIMPLE_STEPS = ["alternatives", "wrap", "truncate", "distant", "boundary",
 /** `Step::parse`. */
 export function stepParse(s: string): Step | null {
   if (SIMPLE_STEPS.includes(s)) return { kind: s } as Step;
+  if (s.startsWith("distant:")) {
+    const f = parseRustF64(s.slice(8));
+    return f === null ? null : { kind: "far", f };
+  }
   if (!s.startsWith("shrink:")) return null;
   const f = parseRustF64(s.slice(7));
   return f === null ? null : { kind: "shrink", f };
@@ -311,7 +317,9 @@ export function stepParse(s: string): Step | null {
 
 /** `Step::name`. */
 export function stepName(s: Step): string {
-  return s.kind === "shrink" ? `shrink:${fmtF64(s.f)}` : s.kind;
+  if (s.kind === "shrink") return `shrink:${fmtF64(s.f)}`;
+  if (s.kind === "far") return `distant:${fmtF64(s.f)}`;
+  return s.kind;
 }
 
 /** Cost weights. */
@@ -449,6 +457,11 @@ export class PlacementOpts {
     public kDistant: number,
     public distantRings: number,
     public distantDirections: number,
+    /**
+     * `placement.distant_refine`: passes of finer directions for an item that the ladder's
+     * `distant` step leaves without a place (spec §6.4).
+     */
+    public distantRefine: number,
     public freeSpaceSeeds: SeedMode,
     public internalCircleRatio: number,
     public pruneFactor: number,
@@ -477,6 +490,7 @@ export class PlacementOpts {
       asU64(o.get("placement.k_distant")) ?? 24,
       rings > 1 ? rings : 1,
       dirs > 4 ? dirs : 4,
+      asU64(o.get("placement.distant_refine")) ?? 0,
       seeds === true ? SeedMode.On : seeds === false ? SeedMode.Off : SeedMode.Auto,
       o.f64("placement.internal_circle_ratio"),
       maxf(prune, 1),

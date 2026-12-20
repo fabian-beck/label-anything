@@ -75,7 +75,8 @@ Angles: mark rotations are degrees **clockwise on screen** (SVG `rotate`). Leade
 If `canvas` is absent, the canvas is taken from the first raster source (`width/scale`,
 `height/scale`), else from the first SVG source (its viewport size), else the problem is
 **unbounded**: there is no `canvas_edge` class and the working extent is the bounding box
-of all geometry grown by `max(placement.max_distance, 20 em)`.
+of all geometry grown by `max(placement.max_distance · f, 20 em)`, with f the largest
+factor of the ladder's `distant:f` steps (§10.1; 1 without one).
 
 `canvas.padding` shrinks the label area: labels must lie inside
 `[p, W−p] × [p, H−p]` (or inside `canvas.region` shrunk by `p`) unless
@@ -130,9 +131,10 @@ aggressiveness table in `defaults.md` replaces the defaults of the options it li
 problem that sets one of them overrides it, as it overrides any default.
 
 * `high`: every means that keeps a label clear of what it may not cover and nearer to its
-  own mark than to any other — distant labels up to 8 em away, distant labels from the
-  ladder, fan columns (§6.8) and smaller type (`shrink`, §10.1).
-* `medium` (default): no smaller type; distant labels within 4 em.
+  own mark than to any other — distant labels from the ladder, up to 8 em away where none
+  is free within 4 em (`distant:2`, §6.4), fan columns (§6.8) and smaller type (`shrink`,
+  §10.1).
+* `medium` (default): as `high`, without smaller type.
 * `low`: no distant labels from the ladder and no fan columns; the distant labels of the
   models within 2.5 em; a label margin of 0.3 em (§4.4), so 0.6 em between labels.
 
@@ -958,6 +960,28 @@ used (`u·v ≥ cos 22.5° · |u|·|v|` less 10⁻⁹, so that a direction betwe
 belongs to both), e.g. `["right"]` keeps end labels of a line chart off the lines to the
 left.
 
+**Fallback search.** An item that finds no place on these rings can search further, for
+its full labels (its level-0 variants) and without free-space seeds; the candidates are
+generated like a ladder step's (§6.7: none is cut by `k_distant`), and fan columns treat
+the items labeled by them like items without a label (§6.8; ADR placement/leader-search).
+
+* **Refined directions** (`placement.distant_refine` = n > 0; `straight` and `curved`
+  leaders only). When the ladder's `distant` step leaves an item without a live candidate
+  (§10.1), the item gets further distant candidates, in up to n passes: pass p = 1 … n
+  takes the `m = distant_directions · 2^(p−1)` directions at the angles
+  `360° · (k + ½) / m`, k = 0 … m − 1 — those halfway between `m` evenly spaced ones, so
+  that no pass repeats a direction — on the same rings. They are candidates of the
+  `distant` step's level. A pass runs only when the one before left the item without a
+  live candidate, and each pass at most once per item.
+* **Outer rings** (the ladder step `distant:f`, f > 1). The item gets distant candidates
+  on `m = ⌈distant_rings / 2⌉` rings beyond `max_distance`, ring j = 1 … m at
+  `max_distance + (f − 1) · max_distance · j / m` (the outermost at f × `max_distance`), in
+  the directions of the leader style followed by those of the passes of the refined
+  search (n passes with `placement.distant_refine` = n), ring by ring within a direction.
+  They rank after the rings up to `max_distance` (rank `8 + 0.5 · (distant_rings + j − 1)`)
+  and are candidates of that step's level; leaders longer than `leaders.max_length` are
+  dropped as everywhere.
+
 ### 6.5 Area anchors
 
 The label of an area anchor lies inside the polygon, where it has room, and not beside a
@@ -1281,13 +1305,14 @@ a label, when the column places more labels; `always` for every crowd, when the 
 places at least as many; `off`. There are no fans with `prefix` omission, with the
 `angles` leader style (its leaders keep to the allowed rays, which a column of labels
 cannot), after a cancellation or after the time guard. Items that may not get leaders
-(neither their models, as extended by the `auto` preset, nor the ladder have `distant` or
-`boundary`), `keep_with` members, area and line anchors and grouped items take no part. `h` below
+(neither their models, as extended by the `auto` preset, nor the ladder have `distant`,
+`distant:f` or `boundary`), `keep_with` members, area and line anchors and grouped items take no part. `h` below
 is the height of an item's first variant, `em` its font size.
 
 * **Crowds.** In total order, every item not yet in a crowd seeds one (`auto`: only items
   without a label whose reason is `omitted_by_priority`, `no_feasible_candidate` or
-  none). Breadth first from the seed, the items whose anchor lies within
+  none, and items labeled by the fallback search of §6.4, which takes a place where none
+  nearer was free). Breadth first from the seed, the items whose anchor lies within
   `(h_a + h_j) / 2` vertically of a member `a`'s and whose mark box is at most the larger
   `em` of the two away horizontally (the gap between the boxes, 0 when they overlap)
   join, nearest first (anchor distance, then index), up to 24 items. A crowd of one is
@@ -1297,8 +1322,8 @@ is the height of an item's first variant, `em` its font size.
   allowed side is laid out; the better plan is applied (labels for more important items:
   the sorted key lists compared lexicographically, then more labels, then the lower total
   static cost) and the other side is laid out again for the members left.
-* **Members.** The crowd's items without a label (`always`: also those labeled on that
-  side, by a non-internal label whose center x is ≥ the anchor's for the right side, < for
+* **Members.** The crowd's items without a label or labeled by the fallback search
+  (§6.4) (`always`: also those labeled on that side, by a non-internal label whose center x is ≥ the anchor's for the right side, < for
   the left), except one that fails in a column of its own for a reason of its own
   (below).
 * **Layout.** Members ordered by anchor y, x, index keep their placed variant (else the
@@ -1610,7 +1635,8 @@ dropped while they were generated because placed labels blocked them (§6.7) cou
 no kept candidate of an omitted item is statically feasible, its dropped candidates are
 generated again without the placed labels — the distant candidates and the models added
 by ladder steps of its level-0 variants, then all candidates of its ladder variants, in
-generation order — and evaluated until 5 statically feasible ones are found; with one,
+generation order, then those of the fallback search that ran for it (§6.4): the passes of
+the refined search, pass by pass, then the `distant:f` steps — and evaluated until 5 statically feasible ones are found; with one,
 the reason is `omitted_by_priority` and those candidates stand for the best feasible
 ones. `stats.omission_order` lists omitted ids from the lowest
 total-order position upward.
@@ -1657,8 +1683,11 @@ best total so far (the lookahead is never negative, so it cannot win; ties by ca
 id). After a
 band's level-0 pass, every unplaced item of the band runs the degradation ladder in
 total order: for each step, candidates of that level are generated and the cheapest live
-one is taken. `evict_lower` removes placed labels of strictly lower key that conflict
-with the item's best candidate (fewest evictions, then cost) and re-queues them.
+one is taken. After a `distant` step without a live candidate, the passes of the refined
+search (§6.4) run until one makes a live candidate, which is taken (the cheapest of that
+pass). `distant:f` (f > 1) takes the outer rings of §6.4. `evict_lower` removes placed
+labels of strictly lower key that conflict with the item's best candidate (fewest
+evictions, then cost) and re-queues them.
 `omit` gives up. Required items are a band of their own above everything and therefore
 run first.
 

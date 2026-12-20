@@ -194,11 +194,13 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       const steps = v.steps.slice();
       if (c.level > 0) {
         const st = stepName(model.ladder[c.level - 1]!);
-        if (!steps.includes(st) && (st === "distant" || st === "boundary" || st === "evict_lower")) steps.push(st);
+        if (!steps.includes(st) && (st.startsWith("distant") || st === "boundary" || st === "evict_lower")) steps.push(st);
       }
       for (const st of steps) {
         let k: string;
         if (st.startsWith("shrink")) k = "shrunk";
+        // the `distant` and `distant:f` steps
+        else if (st.startsWith("distant")) k = "distant";
         else {
           switch (st) {
             case "wrap":
@@ -209,9 +211,6 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
               break;
             case "truncate":
               k = "truncated";
-              break;
-            case "distant":
-              k = "distant";
               break;
             case "boundary":
               k = "boundary";

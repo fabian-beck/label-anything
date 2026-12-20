@@ -920,7 +920,7 @@ export interface AvoidMap {
 }
 export interface Placement {
   /**
-   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type); medium: labels keep their type size, distant labels stay within 4 em; low: no leaders but short ones of the models, more room around every label.
+   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type); medium: labels keep their type size, distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label.
    */
   aggressiveness?: "low" | "medium" | "high";
   models?: Models;
@@ -941,6 +941,10 @@ export interface Placement {
   k_distant?: number;
   distant_rings?: number;
   distant_directions?: number;
+  /**
+   * Passes of a finer search for an item that the ladder's distant step leaves without a place: each tries the leader directions between those tried so far (straight and curved leaders; spec §6.4). 0: none.
+   */
+  distant_refine?: number;
   /**
    * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels may not cover. auto: only on a region map (spec §4.8), where they lie in open space; true: always; false: never.
    */

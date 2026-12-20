@@ -43,16 +43,17 @@ are stale.
 | `defaults.truncate` | `"none"` | none \| end \| middle | Truncation when wrapped text exceeds `max_lines`. |
 | `defaults.align` | `"center"` | start \| center \| end | How the lines of a text label align in its box (spec §5.1): centered, flush left (`start`) or flush right (`end`); `label.align` sets it per label. |
 | `text.shaping` | `"auto"` | auto \| simple \| full | `simple` is identical in every implementation. |
-| `placement.aggressiveness` | `"medium"` | low \| medium \| high | How hard the engine tries to place every label (spec §2.4): sets the defaults of `degrade`, `placement.max_distance`, `placement.fan` and `defaults.margin` ([below](#aggressiveness)). `high`: every means that keeps a label clear (leaders, fans, smaller type); `medium`: labels keep their type size, distant labels stay within 4 em; `low`: no leaders but short ones of the models, more room around every label. |
+| `placement.aggressiveness` | `"medium"` | low \| medium \| high | How hard the engine tries to place every label (spec §2.4): sets the defaults of `degrade`, `placement.max_distance`, `placement.fan` and `defaults.margin` ([below](#aggressiveness)). `high`: every means that keeps a label clear (leaders, fans, smaller type); `medium`: labels keep their type size, distant labels stay within 4 em unless none is free there; `low`: no leaders but short ones of the models, more room around every label. |
 | `placement.models` | `["adjacent","slider","distant"]` | list | Candidate models. Preset `auto` adds `distant` only when crowded. |
 | `placement.position_order` | `"perceptual"` | enum or list | perceptual = top, right, bottom, left, top-right, bottom-right, top-left, bottom-left. A list also keeps distant labels on its sides (spec §6.4). |
 | `placement.offset` | `1` | length ≥ 0 | Gap between the (inflated) mark and an adjacent label. |
-| `placement.max_distance` | `"4em"` | length ≥ 0 | Largest anchor–label distance of distant labels. 2.5 em with `placement.aggressiveness` `low`, 8 em with `high`. |
+| `placement.max_distance` | `"4em"` | length ≥ 0 | Largest anchor–label distance of distant labels, except those of the ladder's `distant:f` steps, which go up to f times as far. 2.5 em with `placement.aggressiveness` `low`. |
 | `placement.min_distance` | `"1.5em"` | length ≥ 0 | Innermost ring of distant candidates. |
 | `placement.slider_per_quadrant` | `4` | int 0…1000 | Slider samples between two fixed positions. |
 | `placement.k_distant` | `24` | int 0…10000 | Distant candidates kept per item variant (lowest static cost). |
 | `placement.distant_rings` | `4` | int 1…100 | Rings between `min_distance` and `max_distance`. |
 | `placement.distant_directions` | `16` | int 4…3600 | Directions per ring for `straight` leaders. |
+| `placement.distant_refine` | `0` | int 0…4 | Passes of a finer search for an item that the ladder's `distant` step leaves without a place: each tries the directions between those tried so far, for the item's full label (`straight` and `curved` leaders; spec §6.4). The ladder's `distant:f` steps take these directions too. |
 | `placement.free_space_seeds` | `"auto"` | auto \| true \| false | Free-space seeds (spec §4.7): distant candidates at the local maxima of the distance transform, the places farthest from what labels may not cover. `auto`: only on a region map (spec §4.8), where they lie in open space; `true`: always; `false`: never. |
 | `placement.internal` | `"auto"` | auto \| prefer \| allow \| never | auto = prefer for rect/ellipse/polygon/path marks and areas, allow for circles; on a line: a text label goes on a line at least as wide as its font size. |
 | `placement.inner_padding` | `"0.2em"` | length ≥ 0 | Clearance of internal labels from the shape boundary. |
@@ -103,7 +104,7 @@ are stale.
 | `solver.max_iterations` | `200000` | int ≥ 0 | Cap on local-search iterations. |
 | `solver.seed` | `0` | 0 – 2³²−1 | Seed of the PCG32 generator. |
 | `solver.grid_cell` | `"auto"` | auto or > 0 | auto = clamp(min font size / 4, 1, 4) px. |
-| `degrade` | `["alternatives","wrap","distant","evict_lower","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant`, with `high` also `shrink:0.85` before `omit`. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
+| `degrade` | `["alternatives","wrap","distant","distant:2","evict_lower","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant` and `distant:2`, with `high` also `shrink:0.85` before `omit`. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
 | `degrade_options.min_scale` | `0.7` | (0,1] | Smallest font scale of `shrink:f` steps (f, f², … ≥ min_scale), relative to the size before a smaller font class (spec §9.4). |
 | `degrade_options.wrap_max_lines` | `3` | int 1…1000 | Line limit of the `wrap` step for labels without wrap settings. |
 | `weights.position` | `0.6` | ≥ 0 | × position rank / number of positions. |
@@ -152,17 +153,18 @@ are stale.
 is a column of defaults for the options below, merged between this table and the preset
 (spec §2.4): a preset or the problem that sets one of these options overrides the level.
 `medium` (default) is the Default column above. `high` uses every means that keeps a label
-clear of what it may not cover and nearer to its own mark than to any other: distant
-labels up to 8 em away, leaders from the ladder, fan columns, smaller type. `medium`
-keeps the type size and halves how far distant labels go. `low` places a label next to
-its mark, or on a short leader where the models ask for distant labels, with half as much
-room again around it (ADR placement/aggressiveness).
+clear of what it may not cover and nearer to its own mark than to any other: leaders
+from the ladder, fan columns, smaller type. `medium` keeps the type size. Both keep
+distant labels within 4 em, and go up to 8 em for a label that finds no place nearer (the
+ladder's `distant:2`; ADR placement/leader-search). `low` places a label next to its
+mark, or on a short leader where the models ask for distant labels, with more room
+around it (ADR placement/aggressiveness).
 
 <!-- aggressiveness:begin -->
 | Key | `low` | `medium` | `high` |
 |---|---|---|---|
-| `degrade` | `["alternatives","wrap","evict_lower","omit"]` | `["alternatives","wrap","distant","evict_lower","omit"]` | `["alternatives","wrap","distant","evict_lower","shrink:0.85","omit"]` |
-| `placement.max_distance` | `"2.5em"` | `"4em"` | `"8em"` |
+| `degrade` | `["alternatives","wrap","evict_lower","omit"]` | `["alternatives","wrap","distant","distant:2","evict_lower","omit"]` | `["alternatives","wrap","distant","distant:2","evict_lower","shrink:0.85","omit"]` |
+| `placement.max_distance` | `"2.5em"` | `"4em"` | `"4em"` |
 | `placement.fan` | `"off"` | `"auto"` | `"auto"` |
 | `defaults.margin` | `"0.3em"` | `"0.2em"` | `"0.2em"` |
 <!-- aggressiveness:end -->

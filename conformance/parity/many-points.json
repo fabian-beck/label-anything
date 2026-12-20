@@ -6074,28 +6074,67 @@
       },
       {
         "id": "m118",
-        "placed": false,
-        "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "points",
-          "labels"
+        "placed": true,
+        "box": {
+          "x": 264.52,
+          "y": 157.396,
+          "w": 30.480000000000018,
+          "h": 12.408000000000015
+        },
+        "anchor": [
+          394.5,
+          163.6
         ],
-        "blocked_by": [
-          "m100"
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "L118"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.488
+          ],
+          "line_widths": [
+            26.88
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              391.0,
+              163.6
+            ],
+            [
+              295.0,
+              163.6
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            295.0,
+            163.6
+          ]
+        },
+        "cost": 3.9557182763438536,
+        "degrade_steps": [
+          "distant:2"
         ],
         "priority": {
           "tier": 0,
           "score": 0.0,
           "rank": 118
-        },
-        "degrade_steps": [
-          "alternatives",
-          "wrap",
-          "distant",
-          "evict_lower",
-          "omit"
-        ]
+        }
       },
       {
         "id": "m119",
@@ -8490,6 +8529,7 @@
           "alternatives",
           "wrap",
           "distant",
+          "distant:2",
           "evict_lower",
           "omit"
         ]
@@ -10271,11 +10311,16 @@
       {
         "id": "m199",
         "placed": false,
-        "reason": "no_feasible_candidate",
+        "reason": "omitted_by_priority",
         "blocking": [
-          "items"
+          "items",
+          "labels"
         ],
-        "blocked_by": [],
+        "blocked_by": [
+          "m25",
+          "m168",
+          "m172"
+        ],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -10285,15 +10330,16 @@
           "alternatives",
           "wrap",
           "distant",
+          "distant:2",
           "evict_lower",
           "omit"
         ]
       }
     ],
     "stats": {
-      "placed": 197,
+      "placed": 198,
       "total": 200,
-      "placed_weighted": 0.9881981575773302,
+      "placed_weighted": 0.9923564286357852,
       "required_placed": true,
       "hard_violations": 0,
       "leader_crossings": 0,
@@ -10302,15 +10348,16 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 8015,
+      "candidates": 8016,
       "omission_order": [
         "m199",
-        "m165",
-        "m118"
+        "m165"
       ],
       "priority_inversions": 0,
-      "total_cost": 190.91886006064334,
-      "degraded": {},
+      "total_cost": 194.8745783369872,
+      "degraded": {
+        "distant": 1
+      },
       "grid": {
         "cell": 3.0,
         "cols": 267,

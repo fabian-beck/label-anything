@@ -1342,7 +1342,7 @@
             "medium",
             "high"
           ],
-          "description": "How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type); medium: labels keep their type size, distant labels stay within 4 em; low: no leaders but short ones of the models, more room around every label."
+          "description": "How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md). high: every means that keeps a label clear (leaders, fans, smaller type); medium: labels keep their type size, distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label."
         },
         "models": {
           "$ref": "#/$defs/models"
@@ -1381,6 +1381,12 @@
           "type": "integer",
           "minimum": 4,
           "maximum": 3600
+        },
+        "distant_refine": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Passes of a finer search for an item that the ladder's distant step leaves without a place: each tries the leader directions between those tried so far (straight and curved leaders; spec §6.4). 0: none."
         },
         "free_space_seeds": {
           "enum": [
@@ -1812,7 +1818,7 @@
     },
     "degradeStep": {
       "type": "string",
-      "pattern": "^(alternatives|wrap|truncate|distant|boundary|evict_lower|omit|shrink:(0(\\.[0-9]+)?|1(\\.0+)?|\\.[0-9]+))$"
+      "pattern": "^(alternatives|wrap|truncate|distant|boundary|evict_lower|omit|shrink:(0(\\.[0-9]+)?|1(\\.0+)?|\\.[0-9]+)|distant:(1\\.[0-9]*[1-9][0-9]*|[2-9][0-9]*(\\.[0-9]+)?|1[0-9]+(\\.[0-9]+)?))$"
     },
     "degradeOptions": {
       "type": "object",

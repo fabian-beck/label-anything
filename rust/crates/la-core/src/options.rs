@@ -251,7 +251,14 @@ mod tests {
         let ladder = |p: Value| Opts::new(&p).strings("degrade");
         assert_eq!(
             ladder(json!({})),
-            vec!["alternatives", "wrap", "distant", "evict_lower", "omit"]
+            vec![
+                "alternatives",
+                "wrap",
+                "distant",
+                "distant:2",
+                "evict_lower",
+                "omit"
+            ]
         );
         let high = json!({"placement": {"aggressiveness": "high"}});
         assert_eq!(
@@ -260,14 +267,17 @@ mod tests {
                 "alternatives",
                 "wrap",
                 "distant",
+                "distant:2",
                 "evict_lower",
                 "shrink:0.85",
                 "omit"
             ]
         );
         let o = Opts::new(&high);
-        assert_eq!(o.get("placement.max_distance"), json!("8em"));
+        assert_eq!(o.get("placement.max_distance"), json!("4em"));
         assert_eq!(o.get("defaults.margin"), json!("0.2em"));
+        let low = Opts::new(&json!({"placement": {"aggressiveness": "low"}}));
+        assert_eq!(low.get("placement.max_distance"), json!("2.5em"));
         let low =
             Opts::new(&json!({"placement": {"aggressiveness": "low", "max_distance": "6em"}}));
         assert_eq!(low.string("placement.fan"), "off");

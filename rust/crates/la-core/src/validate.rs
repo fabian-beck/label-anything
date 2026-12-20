@@ -1079,12 +1079,17 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                 "{}: shrink needs a factor f with 0 < f ≤ 1, e.g. \"shrink:0.85\"",
                 short(v)
             )
+        } else if step.starts_with("distant:") {
+            format!(
+                "{}: distant needs a factor f > 1, e.g. \"distant:2\"",
+                short(v)
+            )
         } else {
             let hint = suggest(step, STEPS.into_iter())
                 .map(|s| format!(" (did you mean \"{s}\"?)"))
                 .unwrap_or_default();
             format!(
-                "unknown step {}{hint}: the steps are {}, and shrink:f with 0 < f ≤ 1",
+                "unknown step {}{hint}: the steps are {}, shrink:f with 0 < f ≤ 1 and distant:f with f > 1",
                 short(v),
                 STEPS.join(", ")
             )
@@ -1215,7 +1220,7 @@ mod tests {
         assert_eq!(edit_distance(&['a', 'b', 'c'], &['b', 'a', 'c']), 1);
         // enum values and the alternatives' types; degradation steps
         let r = validate(&json!({"items": [], "avoid": {"label": {"lines": "Hard"}},
-            "leaders": {"style": "strait"}, "degrade": ["omitt", "shrink:2"]}));
+            "leaders": {"style": "strait"}, "degrade": ["omitt", "shrink:2", "distant:1", "distant:1.5"]}));
         let msgs: Vec<_> = r.errors.iter().map(|e| e.message.as_str()).collect();
         assert!(msgs.contains(
             &"must be one of \"hard\", \"ignore\", or a number (did you mean \"hard\"?)"
@@ -1229,6 +1234,8 @@ mod tests {
         assert!(msgs.contains(
             &"\"shrink:2\": shrink needs a factor f with 0 < f ≤ 1, e.g. \"shrink:0.85\""
         ));
+        assert!(msgs.contains(&"\"distant:1\": distant needs a factor f > 1, e.g. \"distant:2\""));
+        assert!(!r.errors.iter().any(|e| e.pointer == "/degrade/3"));
     }
 
     #[test]

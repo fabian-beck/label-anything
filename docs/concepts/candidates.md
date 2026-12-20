@@ -64,7 +64,13 @@ halfway along the line, or is omitted with `placement.line_fallback: none`
 `min_distance` (1.5 em) and `max_distance` (4 em; per [aggressiveness](#aggressiveness)),
 in `distant_directions` (16) directions
 (or the leader style's angles); the `k_distant` (24) cheapest are
-kept ([leaders](../tutorials/leaders.md)). On a [region map](regions.md), free-space seeds
+kept ([leaders](../tutorials/leaders.md)). An item that finds no free place among them
+searches further, for its full label only: the ladder's `distant:f` step tries half as
+many rings (2) beyond `max_distance`, up to f times as far, and with `distant_refine` (0 by default) the
+item first tries the directions in between, in that many passes of ever finer directions.
+Only these items pay for the wider search
+([ADR placement/leader-search](../adr/placement/leader-search.md)). On a
+[region map](regions.md), free-space seeds
 add the places farthest from every region, in open space (`free_space_seeds`: `"auto"`
 by default, `true` for every problem, `false` never).
 
@@ -106,14 +112,15 @@ If you make `labels` or `leaders` soft, their overlaps are costed the same way. 
 | `wrap` | the text in 2 to `degrade_options.wrap_max_lines` (3) balanced lines, broken between words, none narrower than 1.5 em |
 | `truncate` | the text truncated as the label's `truncate` says |
 | `distant` | distant candidates with leaders, even if `distant` is not in `models` |
+| `distant:f` | for an item still without a place: distant candidates of its full label on rings beyond `max_distance`, up to f × `max_distance` (f > 1) |
 | `boundary` | boundary labels in the margins |
 | `evict_lower` | remove conflicting placed labels of strictly lower priority, and queue them again |
 | `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_scale` (0.7) |
 | `omit` | give up: the label is reported with its reason |
 
-The default ladder is `["alternatives", "wrap", "distant", "evict_lower", "omit"]`; the
-[aggressiveness](#aggressiveness) `high` adds `shrink:0.85` before `omit`, `low` drops
-`distant`. Each step adds to the label's shape cost, so a degraded label wins only when
+The default ladder is `["alternatives", "wrap", "distant", "distant:2", "evict_lower",
+"omit"]`; the [aggressiveness](#aggressiveness) `high` adds `shrink:0.85` before `omit`,
+`low` drops `distant` and `distant:2`. Each step adds to the label's shape cost, so a degraded label wins only when
 nothing better is free. The result lists the steps tried per label
 (`degrade_steps`) and counts degraded labels per kind (`stats.degraded`).
 
@@ -131,24 +138,24 @@ one of them overrides it ([defaults](../reference/defaults.md#aggressiveness)):
 
 | | `low` | `medium` (default) | `high` |
 |---|---|---|---|
-| ladder (`degrade`) | alternatives, wrap, evict_lower, omit | alternatives, wrap, distant, evict_lower, omit | alternatives, wrap, distant, evict_lower, shrink:0.85, omit |
-| distant labels within (`placement.max_distance`) | 2.5 em | 4 em | 8 em |
+| ladder (`degrade`) | alternatives, wrap, evict_lower, omit | alternatives, wrap, distant, distant:2, evict_lower, omit | alternatives, wrap, distant, distant:2, evict_lower, shrink:0.85, omit |
+| distant labels within (`placement.max_distance`) | 2.5 em | 4 em (8 em by the ladder) | 4 em (8 em by the ladder) |
 | fan labels (`placement.fan`) | off | auto | auto |
 | label margin (`defaults.margin`) | 0.3 em (0.6 em between labels) | 0.2 em (0.4 em) | 0.2 em (0.4 em) |
 
 `high` uses every means that keeps a label clear of what it may not cover and nearer to its
-own mark than to any other: long leaders, leaders from the ladder, fan columns and smaller
-type. It places the most labels, and the busiest pictures. `medium` keeps every label at
-its size and within 4 em of its mark. `low` places a
+own mark than to any other: leaders from the ladder, up to 8 em long where no place within
+4 em is free, fan columns and smaller type. It places the most labels, and the busiest
+pictures. `medium` keeps every label at its size. `low` places a
 label next to its mark, or on a short leader where the models ask for distant labels, with
 more room around it; the `illustration` preset's margin columns keep their leaders at every
 level.
 
-On 59 static problems of the [test suite](../project/test-suite.md) (up to 3,221 items),
-`medium` places 5.5 % fewer labels than `high` with 10.4 % less clutter (the outline length
-of the labels and leaders per canvas pixel) and 16 % fewer leaders; `low` places 19.5 %
-fewer labels with 22.4 % less clutter and 89 % fewer leaders. The labels left out are those
-that needed a long leader, smaller type or a gap of less than 0.6 em
+On 55 static problems of the [test suite](../project/test-suite.md) (up to 3,221 items),
+`medium` places 5.8 % fewer labels than `high` with 7.1 % less clutter (the outline length
+of the labels and leaders per canvas pixel) and 11 % fewer leaders; `low` places 24 %
+fewer labels with 24 % less clutter and 89 % fewer leaders. The labels left out are those
+that needed smaller type, a leader from the ladder or a gap of less than 0.6 em
 ([ADR placement/aggressiveness](../adr/placement/aggressiveness.md)).
 
 ## Fan labels

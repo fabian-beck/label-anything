@@ -15,16 +15,18 @@ should not have to know which options to change.
   `placement.max_distance`, `placement.fan` and `defaults.margin` (the aggressiveness
   table of `spec/defaults.md`, spec §2.4): the engine has no rule of its own for a level.
   A preset or a problem that sets one of these options overrides the level for it.
-- **`high`** uses every means: distant labels up to 8 em from their mark, fan columns and
-  type shrunk by the ladder.
-- **`medium`** keeps the type size, and distant labels within 4 em.
-- **`low`** also drops the ladder's `distant` step and fan columns, keeps distant labels
-  within 2.5 em and raises the margin to 0.3 em.
+- **`high`** uses every means: distant labels from the ladder, up to 8 em from their mark
+  where none is free within 4 em (ADR placement/leader-search), fan columns and type
+  shrunk by the ladder.
+- **`medium`** keeps the type size.
+- **`low`** also drops the ladder's `distant` and `distant:2` steps and fan columns, keeps
+  distant labels within 2.5 em and raises the margin to 0.3 em.
 
 ## Consequences
-On the 59 static benchmark problems, `medium` places 5.5 % fewer labels than `high` with
-10.4 % less clutter (the edge density of labels and leaders), and `low` 19.5 % fewer with
-22.4 % less. The labels left out needed a long leader, smaller type or a narrower gap.
+On 55 static benchmark problems, `medium` places 5.8 % fewer labels than `high` with
+7.1 % less clutter (the edge density of labels and leaders), and `low` 24 % fewer with
+24 % less. The labels left out needed smaller type, a leader from the ladder or a
+narrower gap.
 
 ## Alternatives
 - **A largest cost per label**: costs include soft coverage, so a label would be omitted

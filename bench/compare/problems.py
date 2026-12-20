@@ -33,7 +33,7 @@ from ..common.scene import Scene
 from ..common.text import font
 from ..scenarios import load_module
 
-FIXED = {"placement": {"internal": "never"}, "degrade": ["distant", "evict_lower", "omit"]}
+FIXED = {"placement": {"internal": "never"}, "degrade": ["distant", "distant:2", "evict_lower", "omit"]}
 """The two settings every problem carries (see the module text)."""
 GREY = "#8d98a3"
 

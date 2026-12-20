@@ -47,7 +47,7 @@ describe("buildProblem", () => {
   });
 
   it("keeps host-drawn text as it is: no wrap, truncate or shrink steps", () => {
-    expect(keepHostText({ ...base }).degrade).toEqual(["alternatives", "distant", "evict_lower", "omit"]);
+    expect(keepHostText({ ...base }).degrade).toEqual(["alternatives", "distant", "distant:2", "evict_lower", "omit"]);
     expect(keepHostText({ ...base, degrade: ["wrap", "truncate", "shrink:0.9", "distant", "omit"] }).degrade).toEqual(["distant", "omit"]);
   });
 });

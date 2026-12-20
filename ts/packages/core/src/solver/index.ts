@@ -12,7 +12,7 @@ import { type Env, envCancelled, envNow } from "../env.js";
 import { adjacent, area, areaRank, internal, internalRank, line, warm, warmNudges } from "../generate.js";
 import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
-import { Stubs, distant, distantDirs } from "../leaders.js";
+import { Stubs, distant, distantDirs, refinedDirs } from "../leaders.js";
 import { cosDeg } from "../detmath.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
@@ -50,6 +50,17 @@ export function reasonName(r: Reason): string {
  * or the first ones found by `Solve.feasibleUnfiltered`).
  */
 export const EXPLAIN_CANDIDATES = 5;
+
+/** Which distant candidates a generation makes (spec §6.4): Rust `Reach`. */
+export type Reach =
+  /** The first search: `distant_directions` directions on the rings up to `max_distance`, and the free-space seeds. */
+  | { kind: "first" }
+  /** Pass `pass` (1, 2, …) of the refined search: the directions between those tried. */
+  | { kind: "refine"; pass: number }
+  /** The ladder's `distant:f` step: the rings beyond `max_distance`, up to `f` times it. */
+  | { kind: "far"; f: number };
+
+const FIRST: Reach = { kind: "first" };
 
 /** Everything the solver works on. */
 /**
@@ -109,6 +120,19 @@ export class Solve {
   warmNudge: ([number, number][] | null)[];
   /** Directions of distant candidates (see `distantDirs`). */
   distantDirs: [number, P][];
+  /**
+   * Directions of each pass of the refined search for distant candidates (see
+   * `refinedDirs`): `placement.distant_refine` passes, none for the leader styles without
+   * them.
+   */
+  refinedDirs: [number, P][][];
+  /** Passes of the refined search run per item (see {@link refineDistant}). */
+  refined: number[];
+  /**
+   * Directions of the ladder's `distant:f` step: those of the first search, then those of
+   * the passes of the refined search.
+   */
+  farDirs: [number, P][];
   /** Stubs (spec §6.9), when `placement.stubs` is `auto`. */
   readonly stubs: Stubs | null;
   /**
@@ -174,6 +198,14 @@ export class Solve {
     this.staticDropped = new Array<number>(n).fill(0);
     this.prunedLevel0 = new Array<boolean>(n).fill(false);
     this.distantDirs = distantDirs(model);
+    this.refinedDirs = [];
+    for (let pass = 1; pass <= model.placement.distantRefine; pass++) {
+      const dirs = refinedDirs(model, pass);
+      if (dirs.length > 0) this.refinedDirs.push(dirs);
+    }
+    this.refined = new Array<number>(n).fill(0);
+    this.farDirs = this.distantDirs.slice();
+    for (let pass = 1; pass <= model.placement.distantRefine; pass++) for (const d of refinedDirs(model, pass)) this.farDirs.push(d);
     this.stubs = Stubs.of(model, obs);
     this.blockedFeasible = [];
     for (let i = 0; i < n; i++) this.blockedFeasible.push([]);
@@ -203,14 +235,28 @@ export class Solve {
   /** Generate and evaluate candidates for `variants[vis]` of item `i` with `models`. */
   generate(i: number, vis: readonly number[], models: Models, level: number): number[] {
     if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return [];
-    return this.generateMode(i, vis, models, level, false);
+    return this.generateMode(i, vis, models, level, false, FIRST);
+  }
+
+  /** The directions and ring band (`distant:f`) of the distant candidates of search `reach`. */
+  private rays(reach: Reach): [readonly [number, P][], number | null] {
+    switch (reach.kind) {
+      case "first":
+        return [this.distantDirs, null];
+      case "refine":
+        return [this.refinedDirs[reach.pass - 1]!, null];
+      case "far":
+        return [this.farDirs, reach.f];
+    }
   }
 
   /**
    * Up to `k` statically feasible candidates of item `i` among those that the
    * placed-label filter of {@link generateMode} may have dropped, generated again without that filter, in
    * generation order: the distant candidates and the models added by ladder steps of the
-   * item's level-0 variants, and every candidate of its ladder variants. For the
+   * item's level-0 variants, and every candidate of its ladder variants, then those of the
+   * fallback search that ran for it (the passes of the refined search, then the ladder's
+   * `distant:f` steps). For the
    * explanation of an omitted item (spec §9.3) whose kept candidates all violate a static
    * hard constraint: it was blocked by placed labels when one of these exists.
    */
@@ -232,28 +278,40 @@ export class Solve {
     const sliderPerGap = model.placement.sliderPerGap;
     const circleRatio = model.placement.internalCircleRatio;
     const out: Cand[] = [];
-    for (let vi = 0; vi < variants.length; vi++) {
-      const v = variants[vi]!;
-      const m0 = v.level === 0 ? level0 : models;
-      if (m0 === 0) continue;
-      const m = lineModels(item, m0);
-      const fresh: Cand[] = [];
-      if (item.extended()) {
-        this.areaCandidates(item, vi, v, m, fresh, adjKeep);
-      } else {
-        adjacent(item, vi, v, sliderPerGap, m, this.stubs, fresh, adjKeep);
-        const rank = internalRank(item, v, m, circleRatio);
-        if (rank !== null) internal(item, vi, v, rank, fresh);
-      }
-      if (Models.has(m, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
-      if (Models.has(m, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, [vi], keep, fresh);
-      for (const c of fresh) {
-        c.level = v.level;
-        c.setVariantShape(v);
-        this.evaluator.evalUsable(c, v);
-        if (c.feasible) {
-          out.push(c);
-          if (out.length === k) return out;
+    // then the fallback search that ran for the item: the passes of the refined search,
+    // then the ladder's `distant:f` steps (spec §6.4)
+    const reaches: Reach[] = [FIRST];
+    for (let pass = 1; pass <= this.refined[i]!; pass++) reaches.push({ kind: "refine", pass });
+    model.ladder.forEach((step, si) => {
+      if (step.kind === "far" && this.levelDone[i]! > si) reaches.push({ kind: "far", f: step.f });
+    });
+    for (const reach of reaches) {
+      for (let vi = 0; vi < variants.length; vi++) {
+        const v = variants[vi]!;
+        // the fallback search: the item's full labels alone
+        if (reach.kind !== "first" && v.level > 0) continue;
+        const m0 = reach.kind !== "first" ? Models.DISTANT : v.level === 0 ? level0 : models;
+        const [dirs, far] = this.rays(reach);
+        if (m0 === 0) continue;
+        const m = lineModels(item, m0);
+        const fresh: Cand[] = [];
+        if (item.extended()) {
+          this.areaCandidates(item, vi, v, m, fresh, adjKeep);
+        } else {
+          adjacent(item, vi, v, sliderPerGap, m, this.stubs, fresh, adjKeep);
+          const rank = internalRank(item, v, m, circleRatio);
+          if (rank !== null) internal(item, vi, v, rank, fresh);
+        }
+        if (Models.has(m, Models.DISTANT)) distant(model, obs, item, vi, v, dirs, reach.kind === "first", far, keep, fresh);
+        if (Models.has(m, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, [vi], keep, fresh);
+        for (const c of fresh) {
+          c.level = v.level;
+          c.setVariantShape(v);
+          this.evaluator.evalUsable(c, v);
+          if (c.feasible) {
+            out.push(c);
+            if (out.length === k) return out;
+          }
         }
       }
     }
@@ -375,9 +433,15 @@ export class Solve {
     else this.evaluator.evalUsable(c, v);
   }
 
-  /** `lazy`: skip static evaluation and pruning (ladder candidates; see `ensureEval`). */
-  generateMode(i: number, vis: readonly number[], models: Models, level: number, lazy: boolean): number[] {
+  /**
+   * `lazy`: skip static evaluation and pruning (ladder candidates; see `ensureEval`).
+   * `reach`: the distant candidates; those of the fallback search (a pass of the refined
+   * search, see {@link refineDistant}, or the ladder's `distant:f` step) have no free-space
+   * seeds.
+   */
+  generateMode(i: number, vis: readonly number[], models: Models, level: number, lazy: boolean, reach: Reach): number[] {
     const model = this.model;
+    const [dirs, far] = this.rays(reach);
     const obs = this.obs;
     const item = model.items[i]!;
     // While labels are placed (ladder steps, on-demand distant candidates), candidates
@@ -432,13 +496,14 @@ export class Solve {
         const rank = internalRank(item, v, gm, circleRatio);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
-      if (Models.has(gm, Models.DISTANT)) distant(model, obs, item, vi, v, this.distantDirs, keep, fresh);
+      if (Models.has(gm, Models.DISTANT)) distant(model, obs, item, vi, v, dirs, reach.kind === "first", far, keep, fresh);
     }
     if (Models.has(gm, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
     this.staticDropped[i] += dropped;
     for (const c of fresh) {
       c.level = level;
       c.setVariantShape(variants[c.variant]!);
+      if (reach.kind !== "first") c.fallback = true;
     }
     let kept: Cand[] = fresh;
     if (filter) {
@@ -605,6 +670,27 @@ export class Solve {
   }
 
   /**
+   * The next pass of the refined search for item `i` (spec §6.4): distant candidates of
+   * ladder level `level` for its full labels, in the directions between those tried so
+   * far, generated like a ladder step's. `null` once `placement.distant_refine` passes
+   * have run for the item.
+   */
+  refineDistant(i: number, level: number): number[] | null {
+    const pass = this.refined[i]! + 1;
+    if (pass > this.refinedDirs.length) return null;
+    this.refined[i] = pass;
+    return this.generateMode(i, this.fullLabels(i), Models.DISTANT, level, true, { kind: "refine", pass });
+  }
+
+  /** The full labels of item `i` (its level-0 variants), which the fallback search tries (spec §6.4). */
+  private fullLabels(i: number): number[] {
+    const vs = this.variants[i]!;
+    const out: number[] = [];
+    for (let v = 0; v < vs.length; v++) if (vs[v]!.level === 0) out.push(v);
+    return out;
+  }
+
+  /**
    * Soft costs of candidate `c` of item `i` against the placed labels and leaders
    * (`State.dynamicCost`).
    */
@@ -675,17 +761,21 @@ export class Solve {
         }
         const vis: number[] = [];
         for (let k = start; k < vs.length; k++) vis.push(k);
-        return this.generateMode(i, vis, this.models[i]!, level, true);
+        return this.generateMode(i, vis, this.models[i]!, level, true, FIRST);
       }
       case "distant": {
         if (Models.has(this.models[i]!, Models.DISTANT)) return this.ensureDistant(i);
         this.models[i] = Models.with(this.models[i]!, Models.DISTANT);
-        return this.generateMode(i, range(this.variants[i]!.length), Models.DISTANT, level, true);
+        return this.generateMode(i, range(this.variants[i]!.length), Models.DISTANT, level, true, FIRST);
       }
+      case "far":
+        // the outer rings of the item's full labels, for an item that found no place
+        // nearer (spec §10.1)
+        return this.generateMode(i, this.fullLabels(i), Models.DISTANT, level, true, { kind: "far", f: step.f });
       case "boundary": {
         if (Models.has(this.models[i]!, Models.BOUNDARY)) return [];
         this.models[i] = Models.with(this.models[i]!, Models.BOUNDARY);
-        return this.generateMode(i, range(this.variants[i]!.length), Models.BOUNDARY, level, true);
+        return this.generateMode(i, range(this.variants[i]!.length), Models.BOUNDARY, level, true, FIRST);
       }
       default:
         return [];

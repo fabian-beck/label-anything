@@ -368,9 +368,11 @@ class BuilderJsonTest {
         {1, 0}, {1, 1}}).mark(Mark.circle(1)));
     assertThrows(IllegalArgumentException.class, () -> Mark.polygon(new double[][] {{0, 0}}));
     assertEquals("shrink:0.85", Degrade.shrink(0.85).jsonName());
-    assertEquals(5, Degrade.defaults().size());
+    assertEquals("distant:2", Degrade.distant(2).jsonName());
+    assertThrows(IllegalArgumentException.class, () -> Degrade.distant(1));
+    assertEquals(6, Degrade.defaults().size());
     assertEquals(4, Degrade.defaults(Placement.Aggressiveness.LOW).size());
-    assertEquals("shrink:0.85", Degrade.defaults(Placement.Aggressiveness.HIGH).get(4).jsonName());
+    assertEquals("shrink:0.85", Degrade.defaults(Placement.Aggressiveness.HIGH).get(5).jsonName());
     assertEquals("{\"aggressiveness\":\"low\"}",
         Placement.defaults().aggressiveness(Placement.Aggressiveness.LOW).toJson());
 

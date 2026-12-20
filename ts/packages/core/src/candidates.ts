@@ -216,6 +216,11 @@ export class Cand {
    * `regions` rule does not reject it.
    */
   pin = false;
+  /**
+   * A candidate of the fallback search for an item without a place: a pass of the refined
+   * search or the ladder's `distant:f` step (spec §6.4).
+   */
+  fallback = false;
 
   constructor(
     public item: number,
@@ -358,6 +363,7 @@ export class Cand {
     c.ink = this.ink;
     c.warm = this.warm;
     c.pin = this.pin;
+    c.fallback = this.fallback;
     c.turn = this.turn;
     c.inside = this.inside;
     return c;

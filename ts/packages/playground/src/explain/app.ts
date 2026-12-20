@@ -46,7 +46,7 @@ class TracedEngine {
   }
 }
 
-const LADDER = ["alternatives", "wrap", "distant", "evict_lower", "shrink:0.85"] as const;
+const LADDER = ["alternatives", "wrap", "distant", "distant:2", "evict_lower", "shrink:0.85"] as const;
 const MODELS = ["adjacent", "slider", "distant"] as const;
 
 interface Algo {
@@ -69,7 +69,7 @@ function defaultAlgo(): Algo {
     moves: DEFAULT_MOVES,
     seed: 0,
     fontSize: 12,
-    ladder: { alternatives: true, wrap: true, distant: true, evict_lower: true, "shrink:0.85": true },
+    ladder: { alternatives: true, wrap: true, distant: true, "distant:2": true, evict_lower: true, "shrink:0.85": true },
   };
 }
 

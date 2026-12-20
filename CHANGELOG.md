@@ -66,9 +66,13 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - A degradation ladder for labels that do not fit: alternative texts, wrapping, distant
   placement, eviction of lower priorities, shrinking, omission.
 - How hard the engine tries to place every label is one option, `placement.aggressiveness`:
-  `medium` (the default) keeps type at its size and leaders within 4 em, `high` also
-  shrinks type and draws leaders up to 8 em, `low` keeps labels next to
-  their marks with more room around them.
+  `medium` (the default) keeps type at its size, `high` also shrinks type, `low` keeps
+  labels next to their marks with more room around them.
+- Leaders search farther only where they must: a label that finds no free place on a
+  leader within `placement.max_distance` (4 em) tries two rings beyond it, up to twice as
+  far, with the ladder's `distant:2` step (in the default ladders of `medium` and `high`;
+  `distant:f` in general). `placement.distant_refine` adds passes of finer directions for
+  these labels (off by default). Only the labels that need them pay for the searches.
 - Presets `auto`, `scatter`, `map`, `graph`, `illustration` and `none`.
 - Warm starts and stability costs for interactive and animated views.
 - Windows for views that pan and zoom: with `canvas.overscan` the canvas shows part of a

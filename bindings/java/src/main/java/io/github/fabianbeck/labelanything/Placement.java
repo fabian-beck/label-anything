@@ -100,11 +100,14 @@ public final class Placement extends Spec {
      * (within 2.5 em), with more room around it (margin 0.3 em); no fans.
      */
     LOW,
-    /** Labels keep their type size; distant labels within 4 em (default). */
+    /**
+     * Labels keep their type size; distant labels within 4 em, up to 8 em where none is free
+     * nearer (default).
+     */
     MEDIUM,
     /**
-     * Every means that keeps a label clear: distant labels up to 8 em away, leaders from the
-     * ladder, fans, smaller type.
+     * Every means that keeps a label clear: leaders from the ladder, up to 8 em away where none
+     * is free nearer, fans, smaller type.
      */
     HIGH;
 
@@ -192,7 +195,7 @@ public final class Placement extends Spec {
 
   /**
    * Largest anchor–label distance of distant labels in px (default 4 em; 2.5 em with {@link
-   * Aggressiveness#LOW}, 8 em with {@link Aggressiveness#HIGH}).
+   * Aggressiveness#LOW}); the ladder's {@code distant:f} steps go up to f times as far.
    */
   public Placement maxDistance(double px) {
     return with("max_distance", len(px));
@@ -231,6 +234,15 @@ public final class Placement extends Spec {
   /** Directions per ring for straight leaders (default 16). */
   public Placement distantDirections(int n) {
     return with("distant_directions", n);
+  }
+
+  /**
+   * Passes of a finer search for an item that the ladder's distant step leaves without a
+   * place: each tries the leader directions between those tried so far (straight and curved
+   * leaders; spec §6.4). Default 0: none.
+   */
+  public Placement distantRefine(int passes) {
+    return with("distant_refine", passes);
   }
 
   /**

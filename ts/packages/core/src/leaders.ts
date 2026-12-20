@@ -208,6 +208,25 @@ export function distantDirs(model: Model): [number, P][] {
   return directions(model).map((t) => [t, dirOf(t)]);
 }
 
+/**
+ * The directions of pass `pass` (1, 2, …) of the refined search (spec §6.4,
+ * `placement.distant_refine`): halfway between `distant_directions · 2^(pass − 1)` evenly
+ * spaced ones, so that no pass repeats a direction of the first search or of another pass.
+ * None for the leader styles whose directions are given (`angles`, `elbow`, `orthogonal`).
+ */
+export function refinedDirs(model: Model, pass: number): [number, P][] {
+  const style = model.leaders.style;
+  if (style !== LeaderStyle.Straight && style !== LeaderStyle.Curved) return [];
+  const nd = model.placement.distantDirections;
+  const n = (nd > 4 ? nd : 4) * 2 ** (pass - 1);
+  const out: [number, P][] = [];
+  for (let k = 0; k < n; k++) {
+    const t = (360 * (k + 0.5)) / n;
+    out.push([t, dirOf(t)]);
+  }
+  return out;
+}
+
 function directions(model: Model): number[] {
   const out: number[] = [];
   switch (model.leaders.style) {
@@ -230,7 +249,10 @@ function directions(model: Model): number[] {
 
 /**
  * Distant candidates of one variant. Label boxes for which `keep(vi, box)` is false are
- * skipped before their leaders are built.
+ * skipped before their leaders are built. `seeds`: whether the free-space seeds are further
+ * positions, where the solve uses them (not in the fallback search). With `far` (the
+ * ladder's `distant:f` step), half as many rings (rounded up) lie beyond `max_distance`, up
+ * to `f` times it.
  */
 export function distant(
   model: Model,
@@ -239,6 +261,8 @@ export function distant(
   vi: number,
   v: Variant,
   dirs: readonly [number, P][],
+  seeds: boolean,
+  far: number | null,
   keep: KeepFn,
   out: Cand[],
 ): void {
@@ -247,6 +271,8 @@ export function distant(
   const em = item.em();
   const len = item.len;
   const rings = model.placement.distantRings > 1 ? model.placement.distantRings : 1;
+  // `distant:f`: half as many rings (rounded up) beyond `max_distance`
+  const n = far !== null ? (rings + 1) >> 1 : rings;
   const style = model.leaders.style;
   const port = model.leaders.port;
   const it = item.index;
@@ -294,9 +320,17 @@ export function distant(
     const sx0 = LS[0]!;
     const sy0 = LS[1]!;
     let start: P | null = null;
-    for (let k = 0; k < rings; k++) {
-      const r = rings === 1 ? len.minDistance : len.minDistance + ((len.maxDistance - len.minDistance) * k) / (rings - 1);
+    for (let j = 0; j < n; j++) {
+      const r =
+        far !== null
+          ? // `distant:f`: the rings evenly spaced beyond `max_distance` to f times it
+            len.maxDistance + ((far - 1) * len.maxDistance * (j + 1)) / n
+          : rings === 1
+            ? len.minDistance
+            : len.minDistance + ((len.maxDistance - len.minDistance) * j) / (rings - 1);
       if (r <= 0) continue;
+      // the outer rings rank after the inner ones
+      const k = far !== null ? rings + j : j;
       // t = start + d * r
       const tx = sx0 + dx * r;
       const ty = sy0 + dy * r;
@@ -424,7 +458,7 @@ export function distant(
   }
   // free-space seeds: local maxima of the distance transform near the item (where the
   // solve uses them, spec §4.7)
-  if (obs.freeSpaceSeeds(model) && obs.dt.length > 0) {
+  if (seeds && obs.freeSpaceSeeds(model) && obs.dt.length > 0) {
     for (const seed of freeSpaceSeeds(obs, item, hh)) {
       kb[0] = seed.x - hw;
       kb[1] = seed.y - hh;

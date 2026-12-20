@@ -94,6 +94,7 @@
           "alternatives",
           "wrap",
           "distant",
+          "distant:2",
           "evict_lower",
           "omit"
         ]
@@ -111,7 +112,7 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 64,
+      "candidates": 96,
       "omission_order": [
         "s"
       ],

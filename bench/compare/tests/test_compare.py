@@ -44,7 +44,7 @@ def test_problems_are_the_task_every_tool_supports(built):
         pr = read_json(p["problem"])
         # nothing but data and the two settings that fix the task: no preset, no tuning
         assert set(pr) <= {"version", "canvas", "defaults", "items", "obstacles", "placement", "degrade"}, p["name"]
-        assert pr["placement"] == {"internal": "never"} and pr["degrade"] == ["distant", "evict_lower", "omit"]
+        assert pr["placement"] == {"internal": "never"} and pr["degrade"] == ["distant", "distant:2", "evict_lower", "omit"]
         assert set(pr["defaults"]) == {"font"} and set(pr["defaults"]["font"]) == {"size"}
         assert len(pr["items"]) == p["n_items"]
         prios = []

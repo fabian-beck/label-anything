@@ -298,6 +298,9 @@ pub enum Step {
     Wrap,
     Truncate,
     Distant,
+    /// `distant:f`: distant labels on rings beyond `max_distance`, up to `f` times it
+    /// (spec §6.4).
+    Far(f64),
     Boundary,
     EvictLower,
     Shrink(f64),
@@ -314,7 +317,10 @@ impl Step {
             "boundary" => Step::Boundary,
             "evict_lower" => Step::EvictLower,
             "omit" => Step::Omit,
-            _ => Step::Shrink(s.strip_prefix("shrink:")?.parse().ok()?),
+            _ => match s.strip_prefix("distant:") {
+                Some(f) => Step::Far(f.parse().ok()?),
+                None => Step::Shrink(s.strip_prefix("shrink:")?.parse().ok()?),
+            },
         })
     }
     pub fn name(&self) -> String {
@@ -323,6 +329,7 @@ impl Step {
             Step::Wrap => "wrap".into(),
             Step::Truncate => "truncate".into(),
             Step::Distant => "distant".into(),
+            Step::Far(f) => format!("distant:{f}"),
             Step::Boundary => "boundary".into(),
             Step::EvictLower => "evict_lower".into(),
             Step::Shrink(f) => format!("shrink:{f}"),
@@ -466,6 +473,9 @@ pub struct PlacementOpts {
     pub k_distant: usize,
     pub distant_rings: usize,
     pub distant_directions: usize,
+    /// `placement.distant_refine`: passes of finer directions for an item that the
+    /// ladder's `distant` step leaves without a place (spec §6.4).
+    pub distant_refine: usize,
     pub free_space_seeds: SeedMode,
     pub internal_circle_ratio: f64,
     pub prune_factor: f64,
@@ -498,6 +508,7 @@ impl PlacementOpts {
                 .as_u64()
                 .unwrap_or(16)
                 .max(4) as usize,
+            distant_refine: o.get("placement.distant_refine").as_u64().unwrap_or(0) as usize,
             free_space_seeds: match o.get("placement.free_space_seeds") {
                 Value::Bool(true) => SeedMode::On,
                 Value::Bool(false) => SeedMode::Off,

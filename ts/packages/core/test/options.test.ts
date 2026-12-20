@@ -23,12 +23,13 @@ describe("options", () => {
 
   it("aggressiveness_sets_defaults_under_preset_and_problem", () => {
     const ladder = (p: unknown) => new Opts(p).strings("degrade");
-    expect(ladder({})).toEqual(["alternatives", "wrap", "distant", "evict_lower", "omit"]);
+    expect(ladder({})).toEqual(["alternatives", "wrap", "distant", "distant:2", "evict_lower", "omit"]);
     const high = { placement: { aggressiveness: "high" } };
-    expect(ladder(high)).toEqual(["alternatives", "wrap", "distant", "evict_lower", "shrink:0.85", "omit"]);
+    expect(ladder(high)).toEqual(["alternatives", "wrap", "distant", "distant:2", "evict_lower", "shrink:0.85", "omit"]);
     const o = new Opts(high);
-    expect(o.get("placement.max_distance")).toBe("8em");
+    expect(o.get("placement.max_distance")).toBe("4em");
     expect(o.get("defaults.margin")).toBe("0.2em");
+    expect(new Opts({ placement: { aggressiveness: "low" } }).get("placement.max_distance")).toBe("2.5em");
     const low = new Opts({ placement: { aggressiveness: "low", max_distance: "6em" } });
     expect(low.string("placement.fan")).toBe("off");
     expect(low.get("defaults.margin")).toBe("0.3em");
