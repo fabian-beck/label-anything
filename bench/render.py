@@ -19,9 +19,11 @@ The same renderer is used for every implementation and baseline of a run:
   a label over a mark, an obstacle or the canvas edge, a leader through the text of a label, a
   dot where leaders cross), ambiguous labels in orange (outlined, with a line to the point a
   label may be taken for: solid where that point is nearer than its own, dashed where it is
-  about as near), covered data points with a teal ring (the only ring), and labels too close to
-  each other in violet (a line across the gap; leaders too close to another leader or a mark,
-  through a mark or into their own label's box beside its text dashed).
+  about as near), covered data points with a teal ring (``over_marks``, which only the
+  comparison draws: the marks of labeled points under a label, which that label is lost for, with a
+  red one), and labels too close to each other in violet (a line across the gap; leaders too
+  close to another leader or a mark, through a mark or into their own label's box beside its
+  text dashed).
 
 ``standalone_svg`` draws the same picture as one self-contained vector image (the gallery's
 and the comparison's images): SVG backgrounds inlined, raster backgrounds embedded, the label
@@ -128,13 +130,18 @@ def icon_text(x: float, y: float, text: str) -> str:
 
 
 def violation_icon(key: str) -> str:
-    """A small inline SVG of the violation mark ``key`` of ``VIOLATIONS``, on a grey ground, for legends."""
+    """A small inline SVG of the violation mark ``key`` of ``VIOLATIONS`` (or ``lost``, the comparison's conflict),
+    on a grey ground, for legends."""
     dot = f'fill="{MARK_FILL}" stroke="{MARK_STROKE}" stroke-width="0.8"'
     body = {
         "conflict": (f'<rect x="3" y="3" width="22" height="9" fill="none" stroke="{CONFLICT}" stroke-width="{MARK_W}"/>'
                      f'<rect x="17" y="7" width="24" height="8" fill="none" stroke="{CONFLICT}" '
                      f'stroke-width="{MARK_W}"/>'
                      f'<rect x="17" y="7" width="8" height="5" fill="{CONFLICT}" fill-opacity="0.45"/>'),
+        # the comparison's conflict: of two labels that overlap, the lost one is outlined, the readable one not
+        "lost": (f'{icon_text(2, 11, "Ab")}<rect x="12" y="6" width="29" height="10" fill="none" stroke="{CONFLICT}" '
+                 f'stroke-width="{MARK_W}"/><rect x="12" y="6" width="4" height="7" fill="{CONFLICT}" '
+                 f'fill-opacity="0.45"/>'),
         "ambiguous": (f'<circle cx="6" cy="9" r="3" {dot}/><rect x="10" y="4" width="20" height="10" fill="none" '
                       f'stroke="{AMBIGUOUS}" stroke-width="{MARK_W}" stroke-dasharray="3 2"/>'
                       f'<circle cx="38" cy="9" r="3" {dot}/>'
@@ -319,6 +326,10 @@ def _marks_svg(marks: dict | None, by_id: dict, toggles: bool = False) -> list[s
     for x0, y0, x1, y1 in marks.get("overlaps", []):
         o.append(f'<rect x="{_fmt(x0)}" y="{_fmt(y0)}" width="{_fmt(x1 - x0)}" height="{_fmt(y1 - y0)}" '
                  f'fill="{CONFLICT}" fill-opacity="0.45" stroke="none"/>')
+    for c in marks.get("over_marks", []):
+        x, y = c["point"]
+        o.append(f'<circle cx="{_fmt(x)}" cy="{_fmt(y)}" r="{_fmt(max(c["r"] + 1.5, 3))}" stroke="{CONFLICT}" '
+                 f'stroke-width="{RING_W}"/>')
     for lid in marks.get("labels", []):
         b = (by_id.get(lid) or {}).get("box")
         if b:
@@ -484,6 +495,8 @@ def _marks_png(size: tuple[int, int], marks: dict, by_id: dict, s: float) -> Ima
         fd.ellipse([x * s - r, y * s - r, x * s + r, y * s + r], fill=_hex(CONFLICT, round(255 * 0.45)))
     layer.alpha_composite(fills)
     dr = ImageDraw.Draw(layer)
+    for c in marks.get("over_marks", []):
+        ring(c["point"][0], c["point"][1], max(c["r"] + 1.5, 3), CONFLICT, max(1, int(round(RING_W * s))))
     for lid in marks.get("labels", []):
         b = (by_id.get(lid) or {}).get("box")
         if b:

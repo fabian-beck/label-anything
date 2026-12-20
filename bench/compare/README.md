@@ -230,8 +230,12 @@ bench-report/compare/metrics/<method>/<group>/<problem>.json     every metric of
 bench-report/compare/img/<method>/<group>__<problem>.svg         the drawing
 ```
 
-A drawing marks what the measures count: ambiguous labels, conflicts, the × of a point
-without a label and the rings of covered obstacles. Each of these is a group that the
+A drawing marks what the measures count, each label as its outcome counts it (`run.shown`):
+in red the labels lost to a conflict, with the overlaps, crossings and marks they are lost
+for (the more important of two colliding labels stays readable and is not outlined); in
+orange the ambiguous labels (a label that lies over a mark as well counts, and is marked, as
+in conflict); the × of a point without a label; and the rings of covered obstacles. Each of
+these is a group that the
 drawing's address can leave out: `<problem>.svg#hide-ac` is the drawing without the ambiguous
 labels and the conflicts marked (`ISSUES` in [`render.py`](../render.py), the letters in
 alphabetical order). The page's switches set this address.

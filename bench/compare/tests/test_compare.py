@@ -116,10 +116,55 @@ def test_every_point_has_one_outcome():
     m3 = evaluate(pr3, result([placed("D", 124, 68)]), None, obstacle_cover=True, marks=True)
     assert run.measures(m3)["counts"] == {"readable": 1, "ambiguous": 0, "in_conflict": 0, "unlabeled": 0}
     assert m3["association"]["clarity"]["misattributed"] == 1 and run.shown(m3["marks"])["ambiguous"] == []
-    assert run.shown({"ambiguous": [{"label": "X", "level": "unclear"}], "close": [[0, 0, 1, 1]]})["ambiguous"] == []
+    assert run.shown({"ambiguous": [{"label": "X", "level": "unclear"}], "close": [[0, 0, 1, 1]],
+                      "outcome": {"ambiguous": ["X"], "conflict": []}})["ambiguous"] == []
     # nothing drawn
     none = run.measures(evaluate(pr, result([omitted(i) for i in "ABCD"]), None, obstacle_cover=True))
     assert (none["readable_rate"], none["unlabeled"], none["covered"]) == (0, 1, 0)
+
+
+def test_the_images_mark_each_label_as_its_outcome_counts():
+    # A and B overlap: the less important B is lost, A stays readable. C lies over the mark of F (whose label is
+    # not drawn) and is nearer to E's mark than to its own: a conflict of its own, which counts before ambiguity.
+    # D is nearer to E's mark than to its own and overlaps E's label: ambiguous, and so removed before it could
+    # cost E its place. A's label covers an unlabeled point
+    pr = problem([item("A", 50, 50, priority=5), item("B", 100, 50, priority=4), item("C", 20, 130, priority=3),
+                  item("D", 20, 20, priority=1), item("E", 150, 120, priority=2), item("F", 215, 65, priority=0)],
+                 width=300, height=150, obstacles={"vector": [{"class": "points", "r": 2, "points": [[80, 43]]}]})
+    res = result([placed("A", 54, 38), placed("B", 66, 38), placed("C", 200, 60), placed("D", 170, 112),
+                  placed("E", 154, 108), omitted("F")])
+    m = evaluate(pr, res, None, marks=True, obstacle_cover=True)
+    assert m["outcome"] == {"readable": 2, "ambiguous": 1, "conflict": 2, "omitted": 1}
+    raw = m["marks"]
+    # the regression suite marks every label in a conflict and every misattributed one
+    assert raw["labels"] == ["A", "B", "C", "D", "E"] and len(raw["overlaps"]) == 2
+    assert [a["label"] for a in raw["ambiguous"]] == ["C", "D"]
+    assert raw["outcome"] == {"ambiguous": ["D"], "conflict": ["B", "C"]}
+    assert raw["overlap_labels"] == [["A", "B"], ["D", "E"]]
+    # the comparison marks each label as the outcome counts it: outlined in red only the lost B and C, in orange
+    # only D; the overlap that costs B its place, not the one of the ambiguous D; F's mark under C in red, the
+    # unlabeled point under A in teal
+    marks = run.shown(raw)
+    assert marks["labels"] == ["B", "C"] and marks["leaders"] == []
+    assert [(a["label"], a["point"]) for a in marks["ambiguous"]] == [("D", [150, 120])]
+    assert marks["overlaps"] == [[66, 38, 84, 48]] and marks["crossings"] == []
+    assert [c["point"] for c in marks["over_marks"]] == [[215, 65]]
+    assert [c["point"] for c in marks["covered"]] == [[80, 43]]
+    counted = m["outcome"]
+    assert (len(marks["labels"]), len(marks["ambiguous"])) == (counted["conflict"], counted["ambiguous"])
+
+
+def test_lost_leaders_and_their_crossings_are_marked():
+    # the leaders of A and B cross: the less important B is lost (outlined, its leader red, a dot where they
+    # cross), A keeps its leader unmarked
+    pr = problem([item("A", 40, 80, priority=2), item("B", 120, 80, priority=1)], width=300, height=150)
+    res = result([placed("A", 130, 20, leader={"points": [[40, 80], [130, 30]]}, model="distant"),
+                  placed("B", 20, 20, leader={"points": [[120, 80], [50, 30]]}, model="distant")])
+    m = evaluate(pr, res, None, marks=True)
+    assert m["outcome"] == {"readable": 1, "ambiguous": 0, "conflict": 1, "omitted": 0}
+    assert m["marks"]["leaders"] == ["A", "B"] and m["marks"]["crossing_labels"] == [["A", "B"]]
+    marks = run.shown(m["marks"])
+    assert marks["labels"] == ["B"] == marks["leaders"] and len(marks["crossings"]) == 1
 
 
 def test_covered_is_the_share_of_the_obstacle_area_under_labels():
@@ -471,11 +516,12 @@ def test_the_marks_of_issues_can_be_switched_off():
         rule = re.search(r"([^}]*\.i-" + k + r")\{display:none\}", svg).group(1)
         hiders = set(re.findall(r"#(hide-[a-z]+):target~\.i-" + k, rule))
         assert hiders == {i for i in ids if k in i[5:]} == set(re.findall(r"#(hide-[a-z]+):target~\* \.i-" + k, rule))
-    # the marks are still drawn, in the order of the violations: the ambiguous D, the conflict of B, the × of C (no
-    # label covers a point here: an empty group)
+    # the marks are still drawn, in the order of the violations: the ambiguous D, the conflict that B is lost to
+    # (the overlap, B's outline; the readable A is not outlined), the × of C (no label covers a point here: an
+    # empty group)
     ns = "{http://www.w3.org/2000/svg}"
     g = ET.fromstring(svg).find(f"{ns}g[@class='violations']")
-    assert [(e.get("class"), len(e)) for e in g] == [("i-o", 0), ("i-a", 3), ("i-c", 3)]
+    assert [(e.get("class"), len(e)) for e in g] == [("i-o", 0), ("i-a", 3), ("i-c", 2)]
     assert re.search(r'class="unplaced i-n"[^>]*>\s*<path', svg)
     plain = render.standalone_svg(pr, res, marks=marks)
     assert "hide-" not in plain and "display:none" not in plain

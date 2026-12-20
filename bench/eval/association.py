@@ -204,7 +204,7 @@ def points_covered(prob, placed: list, points: list[tuple], box_index: GridIndex
     (``Placed.outline``, the outline of its text, shrunk by ``tol``) or hides entirely (``hidden``:
     inside it), and the labels that cover any: whatever the avoidance settings, a covered point is
     hidden from the reader; one under a corner of a box that the text leaves empty is not. ``collect["covered"]`` receives each covered point: its center, half its
-    extent and whether it is hidden."""
+    extent, whether it is hidden and whether it is an item's mark (``labeled``)."""
     covered = covered_bg = hidden = 0
     total_bg = sum(1 for _s, owner in points if owner is None)
     labels: set[int] = set()
@@ -227,7 +227,8 @@ def points_covered(prob, placed: list, points: list[tuple], box_index: GridIndex
             covered_bg += owner is None
             hidden += inside
             if collect is not None:
-                collect["covered"].append({"point": [bb.cx, bb.cy], "r": max(bb.w, bb.h) / 2, "hidden": inside})
+                collect["covered"].append({"point": [bb.cx, bb.cy], "r": max(bb.w, bb.h) / 2, "hidden": inside,
+                                           "labeled": owner is not None})
     n_pts, n = len(points), len(placed)
     return {"total": n_pts, "covered": covered, "rate": (covered / n_pts) if n_pts else None, "hidden": hidden,
             "items_total": n_pts - total_bg, "items_covered": covered - covered_bg,

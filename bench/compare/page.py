@@ -127,14 +127,16 @@ LABEL_ONLY = ("echarts", "d3fc")
 """Tools that compare labels only with each other: marks and obstacles are not part of their model."""
 
 MARKS = (
-    ("conflict", "in conflict: overlapping labels (filled); label over a labeled point's mark or off the label area "
-                 "(outlined); leader through the text of a label; crossing leaders (dot)"),
+    ("lost", "in conflict, the label is lost (outlined): it lies over a labeled point's mark (ring) or off the label "
+             "area, or it is the less important of two labels that overlap (filled), whose leaders cross (dot) or one "
+             "of which has a leader through the other's text. The other label stays readable: not outlined"),
     ("ambiguous", "ambiguous label (outlined), with a line to the labeled point that is nearer than its own"),
-    ("covered", "data point under the text of another point's label (ring): an unlabeled one is a covered obstacle, "
-                "a cost of a readable label, not a conflict"),
+    ("covered", "unlabeled point under the text of a label (ring): a covered obstacle, a cost of the label, not a "
+                "conflict"),
 )
-"""What the images mark (``run.shown``): what the measures count, nothing else."""
-ISSUES = (("a", "ambiguous", "Ambiguous"), ("c", "conflict", "In conflict"), ("n", "unplaced", "Not labeled"),
+"""What the images mark (``run.shown``): what the measures count, each label as its outcome counts it, nothing
+else."""
+ISSUES = (("a", "ambiguous", "Ambiguous"), ("c", "lost", "In conflict"), ("n", "unplaced", "Not labeled"),
           ("o", "covered", "Obstacles covered"))
 """The marks of issues that the page can take off the drawings (``render.ISSUES``): letter, mark, the measure that
 counts them."""
