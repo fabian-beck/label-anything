@@ -145,3 +145,5 @@ CSV file lists the points to label ([the tutorial](tutorials/outliers.md)).
   the command line.
 * [Tutorials](tutorials/index.md): one task each, with code and a picture of the result.
 * [How it works](how-it-works/index.md): what the engine does with your problem.
+* [Playground](https://fabian-beck.github.io/label-anything/playground/): try every option
+  on ready-made scenes, in the browser.
