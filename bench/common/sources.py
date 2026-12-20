@@ -26,6 +26,7 @@ NATURAL_EARTH_COMMIT = "ca96624a56bd078437bca8184e78163e5039ad19"
 NFCORE_MODULES_COMMIT = "618f1541382c4ad49eff566dadf13d5ccbd0ebb4"
 PLANETILER_COMMIT = "7a5e0c59fb1e91e0663bd4c0ec1c61c8a73d1bee"
 PYGCN_COMMIT = "1600b5b748b3976413d1e307540ccc62605b4d6d"
+R_4_3_3_COMMIT = "561d2158da5ce11153d3595de865de840339c59a"  # wch/r-source, the R 4.3.3 release
 TOOLS_IUC_COMMIT = "3b052d865cec46aa69e2b3c12d5f26e61ee7f7cd"
 
 SOURCES: dict[str, Source] = {
@@ -108,4 +109,12 @@ SOURCES: dict[str, Source] = {
         "f5f970ab04efad85c24714321fcc91613fcb64ef2a892a13167df2f3e59199fa",
         "BSD-3-Clause (package); images: public domain / CC0",
         "scikit-image sample data: astronaut (NASA, public domain), retina (M. Häggström, CC0), rocket (SpaceX, public domain)."),
+    # comparison, mtcars: the car road tests of R's datasets package, as R 4.3.3 has them (the R of the ggrepel
+    # toolchain); the example of ggrepel's and adjustText's documentation.
+    "r-datasets-mtcars": Source(
+        "r-datasets", "mtcars.R",
+        f"{GH}/wch/r-source/{R_4_3_3_COMMIT}/src/library/datasets/data/mtcars.R",
+        "4e9974582a8406ae3e9514971849f424758a900c57c022a83c75a0cfb696aede", "GPL-2.0-or-later",
+        "R 4.3.3, package datasets (R Core Team, GPL-2 or later): mtcars, from the 1974 Motor Trend US magazine as "
+        "transcribed by Henderson & Velleman (1981), Biometrics 37, 391-411."),
 }

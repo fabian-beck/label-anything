@@ -28,7 +28,7 @@ def built(tmp_path_factory) -> Path:
         n = problems.build(root)
     except (FileNotFoundError, SystemExit) as e:  # the data is fetched by `python -m bench.scenarios fetch`
         pytest.skip(f"scenario data not fetched: {e}")
-    assert n == 11
+    assert n == 12
     return root
 
 
@@ -37,8 +37,8 @@ def test_problems_are_the_task_every_tool_supports(built):
 
     assert validate_problems.main(["--root", str(built), "--quiet"]) == 0  # valid against problem.v1
     found = run.discover(built)
-    assert [p["name"] for p in found] == ["metrics-30", "metrics-100", "volcano-20", "volcano-50", "gapminder-2005",
-                                          "income-beeswarm", "life-expectancy-62",
+    assert [p["name"] for p in found] == ["metrics-30", "metrics-100", "volcano-20", "volcano-50", "mtcars",
+                                          "gapminder-2005", "income-beeswarm", "life-expectancy-62",
                                           "airports-world-100", "airports-europe-100", "lesmis", "flare-imports"]
     for p in found:
         pr = read_json(p["problem"])
@@ -58,6 +58,23 @@ def test_problems_are_the_task_every_tool_supports(built):
         assert {layer["class"] for layer in layers} <= {"points", "lines"}
         assert set(pr.get("obstacles") or {}) <= {"vector"}  # no image is told to any tool
         assert p["truth"].exists() and p["background_svg"].exists()
+
+
+def test_mtcars_is_the_example_of_the_tools_documentation(built):
+    # every car of R's mtcars named, nothing else in the picture, in the proportions of adjustText's figure
+    # (9 x 6 in, type 9 pt, markers of 15 pt²) at 10 px type, inside matplotlib's default subplot
+    cars = problems.mtcars_table()
+    assert len(cars) == 32 and cars[0] == {"name": "Mazda RX4", "wt": 2.62, "mpg": 21.0}
+    assert cars[-1] == {"name": "Volvo 142E", "wt": 2.78, "mpg": 21.4}
+    pr = read_json(built / "charts" / "mtcars.json")
+    assert pr["canvas"] == {"width": 720.0, "height": 480.0, "region": [90.0, 57.6, 558.0, 369.6]}
+    assert "obstacles" not in pr and pr["defaults"]["font"]["size"] == 10.0
+    assert sorted(it["label"]["text"] for it in pr["items"]) == sorted(c["name"] for c in cars)
+    assert {it["anchor"]["mark"]["r"] for it in pr["items"]} == {2.15}
+    prios = [it["priority"] for it in pr["items"]]
+    assert prios == sorted(prios, reverse=True) and len(set(prios)) == 32  # the most isolated car first
+    x0, y0, w, h = pr["canvas"]["region"]
+    assert all(x0 < it["anchor"]["x"] < x0 + w and y0 < it["anchor"]["y"] < y0 + h for it in pr["items"])
 
 
 # ---------------------------------------------------------------------------
@@ -305,6 +322,27 @@ def test_summary_says_where_another_tool_is_ahead():
     assert "No tool has more on any of the 2 problems" in ahead
     # no tally of best values: it counts ties for every method and ignores by how much a method is ahead
     assert ">Best<" not in text and "problems)</th>" not in page.measures_html(r) and "wins" not in agg
+
+
+def test_a_problem_without_obstacles_has_no_covered_share():
+    # b has nothing but its labeled points (as mtcars): no covered share; the mean is over the problems with obstacles
+    report = _report({"rust": {"a": 0.9, "b": 0.8}, "ggrepel": {"a": 0.8, "b": 0.9}})
+    for row in report["results"]:
+        if row["problem"] == "b":
+            row["measures"]["covered"] = None
+    r = page.Run(report)
+    assert r.aggregate("rust")["covered"] == pytest.approx(0.01)
+    text = page.summary_html(r)
+    assert ("Label Anything's labels cover 1.0% of the area of the obstacles (the unlabeled points and the edges), "
+            "on average over the 1 problem with obstacles;") in text
+    assert "<b>Obstacles covered</b> is the mean over the 1 problem with obstacles." in text
+    assert "–" in page.measures_html(r)  # the problem's cell
+    # a run of such problems alone states no covered share at all
+    alone = _report({"rust": {"b": 0.8}, "ggrepel": {"b": 0.9}})
+    for row in alone["results"]:
+        row["measures"]["covered"] = None
+    text = page.summary_html(page.Run(alone))
+    assert "<b>Obstacles covered.</b>" not in text and "is the mean over" not in text
 
 
 def test_tables_show_the_readable_share_and_explain_the_rest():

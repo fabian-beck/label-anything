@@ -395,10 +395,14 @@ def findings(run: Run) -> list[str]:
                f"{show(me['in_conflict'], 'in_conflict')} are lost to a conflict. Of the other tools' labels "
                f"{_range([rest(agg[m]) for m in run.others], 'readable_rate')} are not readable: {others('unlabeled')} "
                f"not drawn, {others('ambiguous')} ambiguous, {others('in_conflict')} in conflict.")
-    who, v = best("covered", -1)
-    out.append(f"<b>Obstacles covered.</b> Label Anything's labels cover {show(me['covered'], 'covered')} of the "
-               f"area of the obstacles (the unlabeled points and the edges); those of the other tools "
-               f"{others('covered')} (least: {esc(name(who))}).")
+    # a problem without obstacles (nothing but its labeled points) has no covered share: the mean is over the others
+    covers = [p for p in run.common if value(run.by[(engine, p)], "covered") is not None]
+    if covers and all(agg[m]["covered"] is not None for m in run.others):
+        who, v = best("covered", -1)
+        where = "" if len(covers) == n else f", on average over the {count(len(covers), 'problem')} with obstacles"
+        out.append(f"<b>Obstacles covered.</b> Label Anything's labels cover {show(me['covered'], 'covered')} of the "
+                   f"area of the obstacles (the unlabeled points and the edges){where}; those of the other tools "
+                   f"{others('covered')} (least: {esc(name(who))}).")
     who, v = best("time_ms", -1)
     times = ", ".join(f"{millis(agg[m]['time_ms'])} ({PLATFORM[m]})" for m in run.engines if m in PLATFORM)
     out.append(f"<b>Time.</b> Label Anything took {times} per problem on average. The other tools take "
@@ -415,8 +419,10 @@ def findings(run: Run) -> list[str]:
             head = f"at <code>{LEVELS[m]}</code>, {what.get(m, '')}, "
             if first:
                 return (head[0].upper() + head[1:] + f"the Rust engine has {r} of the labels readable and {u} not "
-                        f"drawn, covers {c} of the obstacles and takes {t}")
-            return head + f"{r} readable and {u} not drawn, {c} covered, {t}"
+                        + (f"drawn, covers {c} of the obstacles and takes {t}" if a["covered"] is not None
+                           else f"drawn and takes {t}"))
+            return head + f"{r} readable and {u} not drawn, " + (f"{c} covered, " if a["covered"] is not None
+                                                                   else "") + t
 
         out.append("<b>Aggressiveness.</b> The figures above are those of the defaults, the level <code>medium</code>. "
                    + "; ".join(at(m, i == 0) for i, m in enumerate(levels)) + ".")
@@ -435,11 +441,15 @@ def summary_html(run: Run) -> str:
     over = (f"over the {n} problems" if n == total
             else f"over the {n} of {total} problems that every method solved")
     fd = findings(run)
+    bare = [p for p in run.common if all(value(run.by.get((m, p)), "covered") is None for m in run.methods)]
+    covers = (f" <b>Obstacles covered</b> is the mean over the {count(n - len(bare), 'problem')} with obstacles."
+              if bare and len(bare) < n else "")
     return (("<ul class='findings'>" + "".join(f"<li>{s}</li>" for s in fd) + "</ul>" if fd else "")
             + f"<p class='cap'>Every method {over}: mean shares and the arithmetic mean of per-problem median times. <b>Readable</b> is "
               "the share of the labels to be placed that a reader can read and assign to its point; the three columns after "
               "the bar say why the rest is not readable, and the four add up to 100% (but for rounding). "
-              "<b>Obstacles covered</b> and <b>Time</b> are measured beside that. Hover over a heading for its definition.</p>"
+              "<b>Obstacles covered</b> and <b>Time</b> are measured beside that." + covers
+            + " Hover over a heading for its definition.</p>"
             + measures_table(rows, summary=True) + outcome_key()
             + scale_key("each column"))
 

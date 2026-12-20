@@ -71,7 +71,8 @@ Every problem is the one task all compared tools support
   plot or map (`canvas.region`; the line chart's has a strip right of the plot for them);
 * every point has an explicit priority, which is also the order the tools get them in;
 * unlabeled data points (class `points`), and the edges of the graphs and the lines of the
-  line chart (class `lines`) are what labels should rather not cover.
+  line chart (class `lines`) are what labels should rather not cover. One problem has none:
+  `mtcars`, every point named and nothing else in the picture.
 
 A problem carries two settings that keep the task the same for everyone:
 `placement.internal: "never"` (no label inside its own mark) and the default degradation
@@ -87,6 +88,7 @@ sizes and animations. The regression suite covers all of these for Label Anythin
 |---|---|---|---|---|
 | charts | `metrics-30`, `metrics-100` | 30, 100 outlier classes | the other classes of 1,206 | React Native 0.63.5 |
 | charts | `volcano-20`, `volcano-50` | the 20, 50 most significant genes | 16,406 genes | Galaxy training data |
+| charts | `mtcars` | all 32 cars | nothing | R 4.3.3 (Motor Trend, 1974) |
 | charts | `gapminder-2005` | the 20 most populous countries | the other 42 bubbles | vega-datasets |
 | charts | `income-beeswarm` | the 40 most populous countries | the other 147 countries | vega-datasets |
 | charts | `life-expectancy-62` | 62 countries at the ends of their lines | the 62 lines | vega-datasets |
@@ -95,7 +97,13 @@ sizes and animations. The regression suite covers all of these for Label Anythin
 | graphs | `lesmis` | 77 characters | 254 edges | vega-datasets |
 | graphs | `flare-imports` | the 100 most connected of Flare's 220 classes | the other 120 classes, 708 edges | vega-datasets |
 
-The sources and licenses are those of the regression suite
+`mtcars` is the example of ggrepel's README and adjustText's documentation: fuel economy
+against weight, every car named. It is drawn in the proportions of adjustText's figure
+(9 × 6 in with 9 pt type and markers of 15 pt², here 720 × 480 px with 10 px type and
+2.15 px marks; the plot is matplotlib's default subplot, its axes the data's range plus
+5 %), and its priorities are the cars' distances from their neighbours, as for `metrics`.
+
+The sources and licenses are listed with those of the regression suite
 ([`bench/README.md`](../README.md#data-sources-and-licenses)).
 
 ## The methods and their settings
@@ -147,10 +155,10 @@ The exceptions hold for every problem:
 
 **Soft obstacles.** Label Anything pays a cost for covering an unlabeled point or an edge;
 the tools that avoid obstacles can only forbid it. Each such tool therefore solves every
-problem twice, with these obstacles (`hard`) and without them (`ignore`), and the result
-with more readable labels counts (on a tie, the one with the obstacles). The page marks a
-result without them with ≈. This is the only choice made per problem, and only for the other
-tools, in their favour: Label Anything solves every problem once per level.
+problem that has these obstacles twice, with them (`hard`) and without them (`ignore`), and
+the result with more readable labels counts (on a tie, the one with the obstacles). The page
+marks a result without them with ≈. This is the only choice made per problem, and only for
+the other tools, in their favour: Label Anything solves every problem once per level.
 
 ## The measures
 
@@ -163,15 +171,15 @@ Computed by the suite's evaluator (`bench/eval`) from the result as the method r
 | ambiguous | share of the points whose label stands nearer to another data point, labeled or not, than to its own, so that a reader cannot tell whose it is; a leader attributes its label |
 | in conflict | share of the points whose label is lost to a conflict: over a labeled point's mark or outside the region, or the less important of two labels that overlap, whose leaders cross or one of which has a leader through the other's text. A leader through a point, or across a corner of a label's box that its text leaves empty, is no conflict: it still ends at its own point, and the text stays legible |
 | not labeled | share of the points without a label |
-| obstacles covered | share of the obstacles' area under labels (`evaluate(..., obstacle_cover=True)`). Obstacles are what a label may cover but should not (the classes that are not hard: the unlabeled points, the edges); a point counts with the area of its mark, an edge with its length × its width |
+| obstacles covered | share of the obstacles' area under labels (`evaluate(..., obstacle_cover=True)`). Obstacles are what a label may cover but should not (the classes that are not hard: the unlabeled points, the edges); a point counts with the area of its mark, an edge with its length × its width. None on a problem without obstacles (`mtcars`) |
 | time | see below |
 
-The first four are the evaluator's `outcome`: every point is in exactly one of them, so
-they add up to 1. An ambiguous label is dropped first, then the conflicts are resolved
-in priority order, so that a label that is not readable costs no other label its place.
-The summary averages each share and the per-problem median solve time across the
-problems solved by every method. The covered share falls for a method that draws fewer labels and is read next to
-the readable labels.
+The first four are the evaluator's `outcome`: every point is in exactly one of them, so they
+add up to 1. An ambiguous label is dropped first, then the conflicts are resolved in
+priority order, so that a label that is not readable costs no other label its place. The
+summary averages each share and the per-problem median solve time across the problems solved
+by every method (the covered share across those of them with obstacles). The covered share
+falls for a method that draws fewer labels and is read next to the readable labels.
 
 Label Anything follows the rule behind "ambiguous" by default
 (`placement.own_nearest`); the other tools do not know it. Readable plus ambiguous is

@@ -59,7 +59,10 @@ A problem of the comparison is what every tool in the comparison can express:
 * **Unlabeled points and edges** are in the picture of most problems: the other points of
   a scatterplot, the other airports of a map, the other nodes and the edges of a network,
   the lines of a line chart. A label may cover them, at a cost to the reader that the
-  comparison measures.
+  comparison measures. One problem has nothing but its labeled points: the 32 cars of R's
+  `mtcars`, the example that the documentation of ggrepel and adjustText shows, in the
+  proportions of adjustText's figure (9 × 6 inches with 9-point type, here 720 × 480 px
+  with 10 px type).
 
 What only some tools do is left out: labels for lines and areas, labels inside their
 marks, wrapped or shortened text, several type sizes, images as background, labels that
@@ -109,10 +112,11 @@ findings are those of the default, `medium`. The exceptions apply to every probl
 
 Unlabeled points and edges are *soft* obstacles for Label Anything: covering them costs,
 but is allowed. The tools that avoid obstacles know only forbidden areas, so each of them
-solves every problem twice, with these obstacles and without them, and the result with
-more readable labels counts ([`bench/baselines/README.md`](gh:bench/baselines/README.md)
-describes each adapter). This is the only choice made per problem, and it is made only for
-the other tools, in their favour: Label Anything solves every problem once per level.
+solves every problem that has such obstacles twice, with them and without them, and the
+result with more readable labels counts
+([`bench/baselines/README.md`](gh:bench/baselines/README.md) describes each adapter). This
+is the only choice made per problem, and it is made only for the other tools, in their
+favour: Label Anything solves every problem once per level.
 
 ### The measures
 
@@ -149,7 +153,8 @@ label is removed before that, so that it costs no other label its place.
   and the lines of the line chart. The measure is the share of their area that lies under
   labels, whatever the kind of obstacle: a point counts with the area of its mark, an edge
   with its length times its width. A method that draws fewer labels covers less, so this
-  is read next to the readable labels.
+  is read next to the readable labels. A problem without obstacles has no value here, and
+  the summary's mean is over the problems with obstacles.
 * **Time**, below.
 
 The summary averages each share and each method's median solve time across the problems
@@ -172,8 +177,9 @@ measured boxes.
 * The comparison covers one problem, point labels of one size. It says nothing about the
   features only some of the tools have; a tool built for one of them may do better there
   than here.
-* Eleven problems from seven datasets are a sample. They were chosen as typical uses of
-  these tools, but by the authors of one of the methods.
+* Twelve problems from eight datasets are a sample. They were chosen as typical uses of
+  these tools, but by the authors of one of the methods; one of them, the cars of
+  `mtcars`, is the example that ggrepel's and adjustText's own documentation shows.
 * Every tool runs at its defaults. Tuned by an expert for a problem, each of them, Label
   Anything included, can do better than shown.
 * A label counts as ambiguous when another data point is nearer to it than its own.
