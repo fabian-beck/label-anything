@@ -9,13 +9,12 @@ point, labels that keep off each other and off the marks**. A problem holds noth
   (``item.priority``; every tool gets the points in that order),
 * the unlabeled data points (class ``points``) and the edges of the graphs and the lines of the line chart (class
   ``lines``): what labels should rather not cover,
-* the settings of Label Anything (``FIXED``): ``placement.internal: "never"`` (no label inside its own mark),
-  that keeps the task the same for every tool, and ``placement.aggressiveness: "high"`` (``LEVEL``: its setting
-  for placing as many labels as it can, which keeps every label at its size) with that level's ladder without
-  ``alternatives`` and ``wrap``, which would change the text.
+* two settings that keep the task the same for every tool: ``placement.internal: "never"`` (no label inside
+  its own mark) and the default ladder without ``alternatives`` and ``wrap`` (the label box is fixed; the
+  comparison runs the levels ``low`` and ``high`` with their ladders likewise; no level changes the type size).
 
-No preset, no type sizes by importance, no tiers, no per-problem tuning: Label Anything runs these problems at
-the one level, as the other tools run them at their defaults. Axes, grid lines, thresholds and country outlines
+No preset, no type sizes by importance, no tiers, no per-problem tuning: Label Anything runs these problems
+with its defaults, as the other tools run them with theirs. Axes, grid lines, thresholds and country outlines
 are drawn behind the result and told to no tool.
 
 The data is that of the regression suite's scenarios (``bench/scenarios``: fetch it with
@@ -39,11 +38,7 @@ TEXT_STEPS = ("alternatives", "wrap", "truncate")
 """The ladder steps that change the text of a label, which the problems leave out."""
 
 
-LEVEL = "high"
-"""The aggressiveness level Label Anything runs the comparison at."""
-
-
-def ladder(level: str = LEVEL) -> list[str]:
+def ladder(level: str = "medium") -> list[str]:
     """The ladder of an aggressiveness level (``spec/defaults.md``) without the steps that change the text: the
     distant searches, ``evict_lower`` and ``omit``."""
     from ..common.spec import aggressiveness_table
@@ -51,8 +46,9 @@ def ladder(level: str = LEVEL) -> list[str]:
     return [s for s in aggressiveness_table()[level]["degrade"] if s.split(":")[0] not in TEXT_STEPS]
 
 
-FIXED = {"placement": {"internal": "never", "aggressiveness": LEVEL}, "degrade": ladder()}
-"""The settings every problem carries (see the module text)."""
+FIXED = {"placement": {"internal": "never"}, "degrade": ladder()}
+"""The two settings every problem carries (see the module text): the default level's ladder without the steps that
+change the text."""
 GREY = "#8d98a3"
 
 

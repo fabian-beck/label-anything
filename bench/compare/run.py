@@ -3,10 +3,10 @@
     python -m bench.compare run --engine rust/target/release/label-anything [--runs 5] [--out bench-report/compare]
                                 [--cache DIR [--fresh]]
 
-**Methods** (``METHODS``): Label Anything (Rust and TypeScript, at the aggressiveness level the problems set:
-``problems.LEVEL``) and eight well-known tools: ggrepel, adjustText, textalloc, Vega's label transform, ECharts,
-d3fc, QGIS and MapLibre GL JS. Each tool runs with its defaults (``bench/baselines/README.md`` lists the few settings
-that differ and why).
+**Methods** (``METHODS``): Label Anything (Rust and TypeScript at their defaults, the Rust engine also at the
+aggressiveness levels ``low`` and ``high``: ``LEVELS``) and eight well-known tools: ggrepel, adjustText, textalloc,
+Vega's label transform, ECharts, d3fc, QGIS and MapLibre GL JS. Each tool runs with its defaults
+(``bench/baselines/README.md`` lists the few settings that differ and why).
 
 **The same input.** Every method gets the problem's label boxes, the points in priority order and the label area.
 The unlabeled points and the edges are told to the tools that can avoid obstacles in their own way (as points,
@@ -47,8 +47,13 @@ from ..common.jsonio import read_json, write_json
 from ..eval import evaluate
 from .cache import Cache
 
-METHODS = ("rust", "ts", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "qgis", "maplibre")
-"""Label Anything (Rust and TypeScript), then the tools in the order of the page."""
+METHODS = ("rust", "ts", "rust-low", "rust-high", "ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc",
+           "qgis", "maplibre")
+"""Label Anything (Rust and TypeScript, then the Rust engine at the other levels), then the tools in the order of the
+page."""
+LEVELS = {"rust-low": "low", "rust-high": "high"}
+"""The Rust engine at another aggressiveness level than the default (``medium``), with that level's ladder
+(``bench/compare/problems.py``, ``ladder``)."""
 SCRIPTED = ("vega-label", "ggrepel", "d3fc", "echarts", "qgis", "maplibre")
 """Tools that run as a script (Node, R, PyQGIS): the script warms up and repeats the solve itself."""
 THREADS = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
@@ -256,12 +261,18 @@ def build_solvers(engine: str | None, only: list[str] | None, require: bool, log
                 continue
             solvers.append(Solver(f"ts=node {shlex.quote(str(cli))} place {{problem}} -o {{result}} --warmup 1"))
             continue
-        if name == "rust":
+        if name == "rust" or name in LEVELS:
             if not engine:
                 missing[name] = "no engine given (--engine PATH)"
                 continue
             eng = shlex.quote(str(Path(engine).resolve()))
-            solvers.append(Solver(f"rust={eng} place {{problem}} -o {{result}} --warmup 1"))
+            level = ""
+            if name in LEVELS:  # the level and its ladder, as the problems carry that of the default
+                from .problems import ladder
+
+                lv = LEVELS[name]
+                level = f" --aggressiveness {lv} --degrade {','.join(ladder(lv))}"
+            solvers.append(Solver(f"{name}={eng} place {{problem}} -o {{result}} --warmup 1{level}"))
             continue
         if name in BASELINES and name not in cached:
             why = BASELINES[name].check()

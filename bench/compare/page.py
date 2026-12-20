@@ -32,26 +32,38 @@ from ..report import esc, fmt
 
 SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser")
 
-NAMES = {"rust": "Label Anything (Rust)", "ts": "Label Anything (TypeScript)", "ggrepel": "ggrepel",
+NAMES = {"rust": "Label Anything (Rust)", "ts": "Label Anything (TypeScript)",
+         "rust-low": "Label Anything (Rust, low)", "rust-high": "Label Anything (Rust, high)", "ggrepel": "ggrepel",
          "adjusttext": "adjustText", "textalloc": "textalloc", "vega-label": "vega-label", "echarts": "ECharts",
          "d3fc": "d3fc", "qgis": "QGIS", "maplibre": "MapLibre GL JS"}
-ENGINES = ("rust", "ts")
-"""Label Anything's two implementations in the run."""
+ENGINES = ("rust", "ts", "rust-low", "rust-high")
+"""Label Anything in the run: its two implementations at the defaults, then the Rust engine at the other
+aggressiveness levels (``LEVELS``)."""
+LEVELS = {"rust-low": "low", "rust-high": "high"}
+"""The Rust engine at another level than the default, ``medium``."""
 PLATFORM = {"rust": "Rust", "ts": "TypeScript (Node.js)"}
 ABOUT = {  # method: (where to find it, what it is, how it was configured)
     "rust": (None,
              "The library of this documentation, as its native Rust engine. It rates candidate positions by cost, "
              "places labels in priority order and improves the result by local search; a label without a "
              "conflict-free position is omitted.",
-             "<code>placement.aggressiveness: high</code>, its setting for placing as many labels as it can: "
-             "leaders to more distant places where a label has no room beside its point, a finer search for their "
-             "directions, and less room around every label (0.2 em between labels, 0.1 em from other marks). Every "
-             "label keeps its size. Otherwise its defaults, no preset. The problems only fix the text: no "
-             "wrapping, no label inside its mark (its ladder without these steps: <code>distant</code>, "
-             "<code>distant:2</code>, <code>evict_lower</code>, <code>omit</code>)."),
+             "The engine's defaults, no preset: the aggressiveness level <code>medium</code>. The problems only fix "
+             "the label box: no wrapping, no label inside its mark."),
     "ts": (None,
            "The same engine as its TypeScript implementation, run on Node.js.",
-           "As the Rust engine."),
+           "As the Rust engine: the defaults, no preset."),
+    "rust-low": (None,
+                 "The Rust engine at the aggressiveness level low: no leaders but the short ones of the position "
+                 "models, no fan columns, more room around every label.",
+                 "<code>placement.aggressiveness: low</code> and its ladder without the steps that change the text "
+                 "(<code>evict_lower</code>, <code>omit</code>); otherwise as the defaults."),
+    "rust-high": (None,
+                  "The Rust engine at the aggressiveness level high: the leaders of medium with a finer search for "
+                  "their directions, and less room around every label (0.2 em between labels, 0.1 em from other "
+                  "marks). Every label keeps its size.",
+                  "<code>placement.aggressiveness: high</code> and its ladder without the steps that change the "
+                  "text (<code>distant</code>, <code>distant:2</code>, <code>evict_lower</code>, "
+                  "<code>omit</code>); otherwise as the defaults."),
     "ggrepel": ("https://ggrepel.slowkow.com/",
                 "R package for ggplot2, widely used to label points in R charts. Labels repel each other and the "
                 "data points by simulated forces; a line connects a moved label with its point.",
@@ -390,6 +402,24 @@ def findings(run: Run) -> list[str]:
     times = ", ".join(f"{millis(agg[m]['time_ms'])} ({PLATFORM[m]})" for m in run.engines if m in PLATFORM)
     out.append(f"<b>Time.</b> Label Anything took {times} per problem on average. The other tools take "
                f"{_range([agg[m]['time_ms'] for m in run.others], 'time_ms')} (fastest: {esc(name(who))}).")
+    levels = [m for m in run.engines if m in LEVELS]
+    if levels and engine not in LEVELS:
+        what = {"rust-low": "which draws no long leaders and keeps more room around each label",
+                "rust-high": "which keeps less room around each label and searches the directions of leaders more "
+                             "finely"}
+
+        def at(m: str, first: bool) -> str:
+            a = agg[m]
+            r, u = show(a["readable_rate"], "readable_rate"), show(a["unlabeled"], "unlabeled")
+            c, t = show(a["covered"], "covered"), millis(a["time_ms"])
+            head = f"at <code>{LEVELS[m]}</code>, {what.get(m, '')}, "
+            if first:
+                return (head[0].upper() + head[1:] + f"the Rust engine has {r} of the labels readable and {u} not "
+                        f"drawn, covers {c} of the obstacles and takes {t}")
+            return head + f"{r} readable and {u} not drawn, {c} covered, {t}"
+
+        out.append("<b>Aggressiveness.</b> The figures above are those of the defaults, the level <code>medium</code>. "
+                   + "; ".join(at(m, i == 0) for i, m in enumerate(levels)) + ".")
     return out
 
 

@@ -139,9 +139,8 @@ presets (`auto`, `scatter`, `map`, `graph`, `illustration`, `none`) are in `spec
 adjustText, textalloc, vega-label, the label layouts of ECharts and d3fc, and the labeling
 engines of QGIS and MapLibre GL JS — on eleven
 problems from open data (scatterplots, a bubble chart, a beeswarm, a line chart, airport
-maps, two networks): the problem all of them solve, every tool at its defaults and Label
-Anything at `placement.aggressiveness: high`, scored by one evaluator and drawn by one
-renderer. The documentation's
+maps, two networks): the problem all of them solve, every tool at its defaults, scored by
+one evaluator and drawn by one renderer. The documentation's
 [Comparison page](https://fabian-beck.github.io/label-anything/project/comparison/) shows the
 run of each release: every problem as every tool labels it, with its numbers, and where
 another tool does better. `python -m bench.compare run --engine PATH` runs it
