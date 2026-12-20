@@ -226,7 +226,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.061088235294117624,
+        "cost": 0.14529411764705877,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -272,7 +272,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.23722876634483092,
+        "cost": 0.4086792211495093,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -334,7 +334,7 @@
             284.6365900510073
           ]
         },
-        "cost": 1.9897136596468008,
+        "cost": 2.024045532156003,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -610,7 +610,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.06838235294117646,
+        "cost": 0.1696078431372549,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -840,7 +840,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.14102941176470588,
+        "cost": 0.23676470588235296,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -852,8 +852,8 @@
         "id": "p18",
         "placed": true,
         "box": {
-          "x": 141.89999999999876,
-          "y": 176.8451545775952,
+          "x": 141.83466208308093,
+          "y": 168.21329745614204,
           "w": 49.81200000000001,
           "h": 12.564000000000021
         },
@@ -861,7 +861,7 @@
           138.9,
           181.4
         ],
-        "anchor_side": "right",
+        "anchor_side": "top-right",
         "model": "slider",
         "text": {
           "lines": [
@@ -886,7 +886,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.21766045277549625,
+        "cost": 0.29875000000000007,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -956,7 +956,7 @@
       "candidates": 755,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 3.8938528787670283,
+      "total_cost": 4.461891419972078,
       "degraded": {},
       "grid": {
         "cell": 3.0,

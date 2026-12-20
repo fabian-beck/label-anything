@@ -239,7 +239,7 @@ mod tests {
         );
         assert_eq!(o.f64("solver.time_budget_ms"), 100.0);
         let m = o.map("avoid.label");
-        assert_eq!(m["points"], json!(0.3));
+        assert_eq!(m["points"].as_f64(), Some(1.0));
         assert_eq!(m["labels"], json!("hard"));
         let auto = Opts::new(&json!({"items": []}));
         assert_eq!(auto.preset_name, "auto");

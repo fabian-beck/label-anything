@@ -234,7 +234,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
       },
       "avoid": {
         "label": {
-          "points": 0.3,
+          "points": 1,
           "lines": 1,
           "ink": 0.1
         },
@@ -459,7 +459,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     ]
   },
   "scatter": {
-    "description": "Scatterplots: unlabeled points are cheap to cover, lines cost more, text is hard; distant labels with straight leaders.",
+    "description": "Scatterplots: covering unlabeled points and lines costs by the area hidden, text is hard; distant labels with straight leaders.",
     "options": {
       "placement": {
         "models": [
@@ -471,7 +471,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
       },
       "avoid": {
         "label": {
-          "points": 0.3,
+          "points": 1,
           "lines": 1,
           "ink": 0.1,
           "axes": "hard"
