@@ -754,7 +754,7 @@ def perf_html(perf: dict | None) -> str:
                      "only.</p>")
     m = perf.get("machine", {})
     threads = perf.get("threads")
-    thr = ("one thread (as for the targets, brief §5.8)" if threads == 1 else
+    thr = ("one thread (as for the targets)" if threads == 1 else
            "all cores" if threads == 0 else f"{threads} threads" if threads else "the engine's default threads")
     o = [f"<p class='note'>Median of {perf['runs']} runs of the engine-reported time "
          f"(<code>stats.runtime_ms</code>; raster target: <code>stats.phases_ms.prepare</code>), excluding process "

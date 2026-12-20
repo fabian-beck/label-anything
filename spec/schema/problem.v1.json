@@ -75,7 +75,7 @@
       "items": {
         "$ref": "#/$defs/degradeStep"
       },
-      "description": "Degradation ladder, tried in order for items that cannot be placed. See spec §5.7."
+      "description": "Degradation ladder, tried in order for items that cannot be placed. See spec §10.1."
     },
     "degrade_options": {
       "$ref": "#/$defs/degradeOptions"

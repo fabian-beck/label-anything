@@ -29,11 +29,5 @@ mvn -f bindings/java/pom.xml verify      # -Dlabelanything.jni.jvm=<jdk17>/bin/j
 mvn -f bindings/java/pom.xml install     # also into ~/.m2 for your Maven projects (-DskipITs, -DskipTests)
 ```
 
-| Path | Content |
-|---|---|
-| `src/main/java` | API, JSON reader/writer, JNI backend (Java 17) |
-| `src/main/java22` | FFM backend, compiled into `META-INF/versions/22` |
-| `src/test/java` | `*Test`: unit tests (surefire); `*IT`: native tests against the JAR, once per backend (failsafe) |
-
 How the JAR bundles and loads the native library:
 [the native library](https://fabian-beck.github.io/label-anything/reference/java/#the-native-library).

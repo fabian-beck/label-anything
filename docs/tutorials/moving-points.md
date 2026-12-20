@@ -29,8 +29,8 @@ Give it every result, and draw what it returns on every frame:
 ```
 
 When the simulation ends, `settle` solves once more with a lower `weights.stability`, so
-the few labels with a clearly better place move there. The
-[README of the extras](gh:bindings/js-extras/README.md) lists every option of
+the few labels with a clearly better place move there. The type declarations
+([`motion.ts`](gh:bindings/js-extras/src/motion.ts)) document every option of
 `LabelMotion`.
 
 The Leaflet, MapLibre and sigma.js helpers do this themselves. Their option `transition`

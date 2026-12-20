@@ -1,4 +1,4 @@
-// Timings of `place` on the brief's performance problems (§5.8), against the TypeScript
+// Timings of `place` on the performance-target problems (bench/perf), against the TypeScript
 // targets:
 //
 // * p200:  200 labels + 10k obstacle points, 800×600     ≤ 60 ms

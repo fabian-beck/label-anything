@@ -22,7 +22,6 @@ exclude_docs: | # infrastructure, and the notes for contributors (read on GitHub
   /_hooks/
   /_overrides/
   /adr/
-  /project/
 
 hooks:
   - docs/_hooks/la_docs.py
@@ -106,11 +105,9 @@ plugins:
         project/comparison.md: comparison.md
         project/test-suite.md: gallery.md
         reference/spec.md: https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md
-        project/ablation.md: https://github.com/fabian-beck/label-anything/blob/main/docs/project/ablation.md
         project/contributing.md: https://github.com/fabian-beck/label-anything/blob/main/CONTRIBUTING.md
         project/decisions/index.md: https://github.com/fabian-beck/label-anything/blob/main/docs/adr/README.md
         # the architecture decision records (adr/<area>/<name>.md) are added by docs/_hooks/la_docs.py
-        project/literature.md: https://github.com/fabian-beck/label-anything/blob/main/docs/project/literature/README.md
         dev/porting.md: https://github.com/fabian-beck/label-anything/blob/main/ts/packages/core/PORTING.md
 
 markdown_extensions:

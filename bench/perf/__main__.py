@@ -1,4 +1,4 @@
-"""Performance targets (brief §5.8): generate the problems and measure implementations.
+"""Performance targets: generate the problems and measure implementations.
 
     python -m bench.perf --engine rust/target/release/label-anything [--ts] [--wasm] [--runs 7] [-o perf.json]
     python -m bench.perf --solver 'ts=node ts/packages/cli/dist/main.js place {problem} -o {result} --warmup 3'

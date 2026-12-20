@@ -72,8 +72,9 @@ camera pans, no label moves.
 --8<-- "examples/tutorials/js/browser/sigma.mjs:sigma"
 ```
 
-The [README of the extras](gh:bindings/js-extras/README.md) lists the options of both
-helpers.
+The type declarations document the options of both helpers
+([`cytoscape.ts`](gh:bindings/js-extras/src/cytoscape.ts),
+[`sigma.ts`](gh:bindings/js-extras/src/sigma.ts)).
 
 ## Layouts that move
 

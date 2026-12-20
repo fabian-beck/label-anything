@@ -1,4 +1,4 @@
-"""Release gates of the benchmark (brief §8.4).
+"""Release gates of the benchmark.
 
 A run passes when, for the Label Anything solvers (names ``rust``, ``wasm``,
 ``ts``, optionally with a suffix):

@@ -1,4 +1,4 @@
-//! Deterministic mutation fuzzing of the untrusted inputs (brief §9): problem JSON, SVG
+//! Deterministic mutation fuzzing of the untrusted inputs: problem JSON, SVG
 //! backgrounds and raster images. Every input must yield a result or a structured error,
 //! never a panic. Seeds are the conformance inputs; mutations come from a fixed-seed
 //! generator, so failures reproduce. `LA_FUZZ_CASES` raises the count per target

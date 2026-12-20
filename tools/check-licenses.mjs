@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Check that every third-party dependency is permissively licensed (brief §2.9).
+// Check that every third-party dependency is permissively licensed.
 //
 //   node tools/check-licenses.mjs            # Rust (cargo metadata) + npm (package-lock.json)
 //

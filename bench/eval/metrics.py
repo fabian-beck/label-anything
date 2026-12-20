@@ -1,4 +1,4 @@
-"""Implementation-independent evaluation of one result (design brief §8.2).
+"""Implementation-independent evaluation of one result.
 
 ``evaluate(problem, result, truth)`` re-derives everything from the JSON
 problem/result pair (and the scenario's ``truth.json``): it never trusts the
@@ -8,7 +8,7 @@ violates something only if the box *shrunk by 0.5 px* still intersects it. A tur
 label (``rotation``: the name of an area or a line along it) is tested as the box it
 is drawn as: whatever it is tested against is turned back about the box's center into
 the frame where the label is upright (``Placed``).
-Metric definitions are documented in bench/README.md.
+bench/README.md (Evaluator metrics) lists the metrics; the functions here define them.
 """
 from __future__ import annotations
 

@@ -7,20 +7,18 @@ moves.
 
 ## Context
 The cost of every candidate needs the area of each obstacle class under its box. Computed
-from the geometry, that would cost more the more geometry a class has, for every one of
-the many candidates of a solve.
+from the geometry, that would cost more the more geometry a class has, for each of the many
+candidates of a solve.
 
 ## Decision
 - **One grid per class** (spec §4.1): each cell stores how much of it the class covers,
-  0–255. A cell touched by geometry stores at least 1, so "any coverage" is conservative.
-- **A summed-area table** per grid gives the covered area of a rectangle from 16 lookups.
-  A box that is not aligned to the grid is split into interior, edges and corners
-  weighted by their fractional overlap, so the area is exact for the rasterized coverage.
-- **Memory**: a class costs 4 bytes per cell, and a grid has at most 16 million cells.
-- **Cell size** (`solver.grid_cell`): a quarter of the smallest font size, between 1 and
-  4 px, unless set.
+  0–255, and at least 1 where geometry touches it.
+- **A summed-area table** per grid gives the covered area of any rectangle in constant
+  time, weighting partly covered cells by their overlap.
+- **Cell size**: a quarter of the smallest font size, 1 to 4 px, unless `solver.grid_cell`
+  sets it.
 
 ## Consequences
-Costs change continuously as a label moves, which the local search needs, and cost the
-same whatever the geometry. Coverage is resolved to 1/255 of a cell. Hard constraints do
-not rely on the grids (ADR obstacles/hard-constraints).
+Costs change continuously as a label moves, which the local search needs, and cost the same
+whatever the geometry. Coverage is resolved to 1/255 of a cell, for 4 bytes per cell and
+class. Hard constraints do not rely on the grids (ADR obstacles/hard-constraints).

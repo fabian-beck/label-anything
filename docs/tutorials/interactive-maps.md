@@ -16,8 +16,8 @@ pane.
 ```
 
 The icon mark is Leaflet's default pin, so labels avoid the whole pin. The options
-`overscan` and `pin` work as described [below](#the-view-is-a-window); the
-[README of the extras](gh:bindings/js-extras/README.md) lists every option.
+`overscan` and `pin` work as described [below](#the-view-is-a-window); the type declarations
+([`leaflet.ts`](gh:bindings/js-extras/src/leaflet.ts)) document every option.
 
 ## MapLibre GL and Mapbox GL
 

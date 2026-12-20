@@ -47,8 +47,7 @@ const PLACES = [
   ["bindings/java/pom.xml", String.raw`(<artifactId>label-anything</artifactId>\s*<version>)(${V})`, 1],
   ...[".github/workflows/ci.yml", "docs/getting-started/java.md", "examples/java/README.md",
     "examples/java/Main.java", "examples/tutorials/java/GettingStarted.java",
-    "examples/tutorials/java/Outliers.java", "examples/tutorials/run.py",
-    "examples/brief/java/run.sh", "examples/brief/java/Brief63.java"].map((f) => [
+    "examples/tutorials/java/Outliers.java", "examples/tutorials/run.py"].map((f) => [
     f, String.raw`(label-anything-)(${V})(?=(?:-jni)?\.jar)`, null]),
   ["docs/getting-started/java.md", String.raw`(<version>)(${V})`, 1],
   ["docs/getting-started/java.md", String.raw`(-Dversion=)(${V})`, 1],

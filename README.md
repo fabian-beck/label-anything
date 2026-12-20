@@ -50,7 +50,7 @@ describes.
 The website has [tutorials](https://fabian-beck.github.io/label-anything/tutorials/), an
 explanation of [how it works](https://fabian-beck.github.io/label-anything/how-it-works/),
 the [reference](https://fabian-beck.github.io/label-anything/reference/) and a
-[comparison](https://fabian-beck.github.io/label-anything/comparison/) with eight other
+[comparison](https://fabian-beck.github.io/label-anything/comparison/) with other
 labeling tools.
 
 Label Anything places labels in graphics. It is not a tool for labeling data, and it is

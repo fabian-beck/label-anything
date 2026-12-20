@@ -1,28 +1,26 @@
 # 12 — Priority and omission showcase
 
-**What.** Far more labels than fit, so the priority function and the omission semantics
-decide what is shown. Two datasets × three priority types × three omission modes =
-18 problems named `<dataset>-<type>-<mode>`.
+**What.** Far more labels than fit, so that the priority function and the omission mode
+decide what is shown: two datasets × three priority types × three omission modes = 18
+problems named `<dataset>-<type>-<mode>`.
 
-| dataset | items | canvas / preset | coverage groups |
-|---|---|---|---|
-| `metrics` | all 1,206 classes of scenario 01, FQCN labels 10 px, CBO vs RFC positions | 1000 × 720, `scatter` | `attrs.area` (second-level package area, e.g. `react.uimanager`) |
-| `airports` | all served airports of scenario 05, city-name labels 9 px | 1800 × 710 world, `map` | `attrs.country` |
+* datasets: `metrics` (all 1,206 classes of scenario 01) and `airports` (all served airports
+  of scenario 05);
+* types: `attr` (an attribute), `outlier` (the built-in outlierness) and `coverage` (`attr`
+  plus at least one label per package area or country);
+* modes: `strict` (no omitted item may have a free position given the more important labels:
+  `inversions` must be 0), `prefix` (the placed labels are a prefix of the priority order)
+  and `weighted` (the most priority-weighted labels).
 
-| type | `priority` |
-|---|---|
-| `attr` | `terms: [{attr: rfc / routes, transform: log1p}]` |
-| `outlier` | `terms: [{builtin: "outlierness", k: 5}]` |
-| `coverage` | the `attr` terms + `coverage: {by: …, min_per_group: 1}` |
+Two more problems on scenario 05's Europe map, `europe-attr-strict` and
+`europe-attr-prefix`, label the 250 busiest airports among context dots.
 
-Modes: `strict` (no omitted item may have a feasible position given the higher/equal-key
-labels: `priority_inversions` must be 0), `prefix` (the placed set is a prefix of the
-priority order) and `weighted` (maximize the priority-weighted count). The evaluator
-reports inversions by its own removal test, prefix length, NDCG@k, placed_weighted and
-coverage satisfaction. Quick suite: `metrics-attr-strict`.
+**Why.** The evaluator's priority metrics (inversions by the removal test, prefix length,
+NDCG@k, coverage satisfaction) show whether each mode keeps its promise.
 
-Two more problems on the Europe map of scenario 05, `europe-attr-strict` and
-`europe-attr-prefix`: the 250 busiest airports of the view are items (city names, 9 px,
-priority = routes), every other airport is a context dot (`points`, soft); the SVG Europe map
-is the background. Strict omission fills every gap with smaller airports; prefix shows exactly
-the busiest airports up to the first one without a free position.
+**Data.** Scenarios 01 and 05 ([LICENSE.md](LICENSE.md)).
+
+**Configs** (`build.py` describes them): quick: `metrics-attr-strict`.
+
+**Run** (from the repository root): `python -m bench.scenarios fetch 12 && python -m
+bench.scenarios build 12`, then `python bench/run.py --suite full --scenario 12`.

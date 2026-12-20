@@ -1,8 +1,7 @@
 name: Pages
 
 # Builds the documentation site (mkdocs.yml, docs/) with a run of the comparison and the
-# regression suite and deploys it to GitHub Pages (brief §8.4: the benchmark's results are
-# published with the docs site on each release). The run has no page of its own: the site's
+# regression suite and deploys it to GitHub Pages. The run has no page of its own: the site's
 # Comparison page shows the comparison with other labeling tools, its Gallery page the
 # regression suite (docs/_hooks/la_docs.py fills the pages from the run's page.json files and
 # publishes their images).

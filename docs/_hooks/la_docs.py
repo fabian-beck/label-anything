@@ -2,7 +2,7 @@
 
 * Architecture decisions are ``docs/adr/<area>/<name>.md`` (ADR project/decision-records), read on
   GitHub, not on the site. ``docs/adr/README.md`` lists them by area with their summaries, between
-  ``<!-- la:adr-index -->`` and ``<!-- /la:adr-index -->``; ``python3 docs/_hooks/la_docs.py --adr-index``
+  ``<!-- la:adr-index -->`` and ``<!-- /la:adr-index -->``; ``.venv-docs/bin/python docs/_hooks/la_docs.py --adr-index``
   writes that list. The site's old addresses of the records redirect to GitHub.
 * "ADR <area>/<name>" in a page's text links to that record on GitHub. A record without its
   title, summary and sections, a citation anywhere in the repository that names no record,
@@ -229,7 +229,7 @@ def _check_adr_index() -> None:
     m = ADR_INDEX_SLOT.search(text)
     if not m or text[m.end(1):m.start(2)] != _adr_index():
         log.warning("docs/adr/README.md: the index of the records is not current; "
-                    "write it with python3 docs/_hooks/la_docs.py --adr-index")
+                    "write it with .venv-docs/bin/python docs/_hooks/la_docs.py --adr-index")
 
 
 def _adr_url(adr_id: str, ref: str) -> str:
@@ -331,11 +331,11 @@ def on_post_page(output: str, page, config) -> str:
 
 
 if __name__ == "__main__":
-    # python3 docs/_hooks/la_docs.py --adr-index: write the index of the records in docs/adr/README.md.
+    # .venv-docs/bin/python docs/_hooks/la_docs.py --adr-index: write the index of the records in docs/adr/README.md.
     import sys
 
     if sys.argv[1:] != ["--adr-index"]:
-        sys.exit("usage: python3 docs/_hooks/la_docs.py --adr-index")
+        sys.exit("usage: .venv-docs/bin/python docs/_hooks/la_docs.py --adr-index")
     _load_adrs()
     text = ADR_INDEX.read_text(encoding="utf-8")
     if not ADR_INDEX_SLOT.search(text):

@@ -1,4 +1,4 @@
-//! Property tests of the brief (§9) on random problems:
+//! Property tests on random problems:
 //!
 //! * `prefix` omission: the placed set is a prefix of the total priority order;
 //! * monotonicity: raising a placed item's priority never gets it omitted;

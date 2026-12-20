@@ -1,7 +1,7 @@
 # Contributing to Label Anything
 
-Thanks for helping! Label Anything is a label placement engine with two first-class
-implementations (Rust and TypeScript) that follow one language-neutral spec.
+Label Anything has two first-class implementations (Rust and TypeScript) that follow one
+language-neutral spec.
 
 ## Ground rules
 
@@ -49,18 +49,15 @@ tools/         code generation and maintenance scripts
 
 Notes for working on the engine sit next to what they cover:
 
-* [`bench/README.md`](bench/README.md) — running the regression suite, the release gates,
-  the state of the performance targets; [`bench/compare/README.md`](bench/compare/README.md) —
-  the benchmark against other labeling tools;
-* [`RELEASING.md`](RELEASING.md) and [`CHANGELOG.md`](CHANGELOG.md) — the release
-  procedure, and what changed for users; [`SECURITY.md`](SECURITY.md) — reporting a
-  vulnerability, and what a host of untrusted problems has to do;
+* [`bench/README.md`](bench/README.md) — the regression suite and the release gates;
+  [`bench/compare/README.md`](bench/compare/README.md) — the benchmark against other
+  labeling tools;
+* [`RELEASING.md`](RELEASING.md), [`CHANGELOG.md`](CHANGELOG.md),
+  [`SECURITY.md`](SECURITY.md);
 * [`ts/packages/core/PORTING.md`](ts/packages/core/PORTING.md) — how the TypeScript
   engine mirrors the Rust core;
-* [`docs/project/literature/`](docs/project/literature/README.md) — what the research
-  literature suggests, and where the engine's building blocks come from;
-* [`docs/adr/`](docs/adr/README.md) — the architecture decision records;
-  [`docs/project/ablation.md`](docs/project/ablation.md) — what each feature of the engine is worth.
+* [`docs/README.md`](docs/README.md) — building and writing the documentation site;
+* [`docs/adr/`](docs/adr/README.md) — the architecture decision records.
 
 ## Development
 
@@ -78,17 +75,11 @@ python3 conformance/check_schema.py
 ruff check --select F,E9 bench bindings/python-extras rust/crates/la-py tools examples docs conformance
 ```
 
-## Documentation
-
-The documentation site is built from `docs/` with MkDocs. [`docs/README.md`](docs/README.md)
-says how to build it and how its pages are written.
-
-## Changelog and releases
+## Changelog and version
 
 Say what users will notice in `CHANGELOG.md`, under *Unreleased*: changed placements,
 formats, options and APIs. One version covers every package; `node tools/version.mjs`
-prints, checks and sets it. The release procedure is in `RELEASING.md`. Security reports:
-`SECURITY.md`.
+prints, checks and sets it.
 
 ## Commit messages
 
@@ -97,9 +88,8 @@ Imperative mood, one logical change per commit, prefixed with the area when usef
 
 ## Branches
 
-Work happens on branches merged into `main`. Every week, the workflow *Prune branches*
-(`.github/workflows/prune-branches.yml`) deletes the branches whose work is in `main` and
-whose last commit is a week old; a push to a deleted branch creates it again.
+Work happens on branches merged into `main`. The weekly workflow *Prune branches* deletes
+branches whose work is in `main` and whose last commit is a week old.
 
 ## Code of conduct
 

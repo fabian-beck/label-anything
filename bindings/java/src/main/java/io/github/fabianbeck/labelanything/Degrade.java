@@ -3,7 +3,7 @@ package io.github.fabianbeck.labelanything;
 import java.util.List;
 
 /**
- * Steps of the degradation ladder (spec §5.7, §10.1), tried in order for items that do not
+ * Steps of the degradation ladder (spec §10.1), tried in order for items that do not
  * fit. Default ({@link Placement.Aggressiveness#MEDIUM}): alternatives, wrap, distant,
  * distant:2, evict_lower, omit; see {@link #defaults(Placement.Aggressiveness)}.
  */

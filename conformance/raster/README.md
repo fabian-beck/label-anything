@@ -1,26 +1,19 @@
 # `raster` cases
 
-Language-neutral tests of raster backgrounds (spec §4.6): decoding, background
-estimation, the five pixel modes, area averaging, quantization and dilation, and the
-backdrop luma. Expected values are produced by the Rust implementation; **every
-implementation must reproduce the coverage arrays byte for byte** (spec §1: *identical*).
-
-Runners:
+Tests of raster backgrounds (spec §4.6): decoding, background estimation, the five pixel
+modes, area averaging, quantization and dilation, and the backdrop luma. The expected
+values come from the Rust implementation; **every implementation must reproduce the
+coverage arrays byte for byte**.
 
 * Rust: `cargo test -p label-anything-raster --test conformance` (from `rust/`)
 * TypeScript: `npx vitest run packages/raster` (from `ts/`)
-
-Regenerate (images, then expectations from the Rust oracle
-`rust/crates/la-raster/examples/raster_oracle.rs`) with
-`python3 tools/raster/make_conformance.py`; `--check` fails if any file would change.
-Images live in `images/` (PNG, each well below 50 KB) and are painted deterministically
-by that script with its own PNG encoder (`tools/raster/pngenc.py`), so they cover
-encodings other tools do not write (16-bit RGB, Adam7, every filter and deflate block
-type, odd chunk layouts, corrupt files).
+* Regenerate the images (`images/`) and the expectations:
+  `python3 tools/raster/make_conformance.py` (`--check` fails if any file would change).
 
 ## Case format
 
-One JSON object per file:
+One JSON object per file; every section is optional, and a runner checks all that are
+present:
 
 ```jsonc
 {
@@ -59,8 +52,6 @@ One JSON object per file:
 }
 ```
 
-Every section is optional; a runner checks all that are present.
-
 ### `image`
 
 | form | meaning |
@@ -73,9 +64,8 @@ Every section is optional; a runner checks all that are present.
 `decode` holds the decoded size and the FNV-1a (32 bit, offset basis `0x811c9dc5`,
 prime `0x01000193`, 8 lowercase hex digits) of the RGBA8 bytes, or the expected error
 code (`invalid_base64`, `invalid_data_url`, `unsupported_format`, `corrupt_image`,
-`invalid_dimensions`, `limit_exceeded`). Error cases have no `runs`. Synchronous decoding
-must succeed for every case here (only PNG files are used; JPEG/WebP decoding is tested
-per implementation).
+`invalid_dimensions`, `limit_exceeded`). Error cases have no `runs`. Only PNG files are
+used, so synchronous decoding must succeed for every case.
 
 ### `runs`
 
@@ -99,19 +89,16 @@ number of non-zero cells of the coverage array, plus either the complete array
 
 ### `backdrop`
 
-The backdrop luma of the `contrast` cost term (spec §4.6): the case's image drawn at every
-placement of `layers`, in order, over a canvas of colour `background`, sampled on `grid`.
-`expect` is checked like a coverage entry (`luma` holds the complete array for grids up to
-4096 cells, else `samples`).
+The backdrop luma of the `contrast` cost term: the image drawn at every placement of
+`layers`, in order, over a canvas of colour `background`, sampled on `grid`. `expect` is
+checked like a coverage entry, with `luma` in place of `coverage`.
 
 ### `oklab`, `hex`, `base64`
 
-`oklab` compares `srgb_to_oklab` exactly: `lab_bits` are the IEEE-754 binary64 bit
-patterns (16 hex digits, big-endian) and are authoritative (`lab` is informative; JSON
-parsers are not all correctly rounded). `hex` checks `parse_hex_color` (`null` = invalid),
-`base64` checks `decode_base64` (bytes as hex, or an error code).
-
-### Numbers
+`oklab` compares `srgb_to_oklab` exactly: `lab_bits` (IEEE-754 binary64 bit patterns,
+16 hex digits, big-endian) are authoritative, `lab` is informative. `hex` checks
+`parse_hex_color` (`null` = invalid), `base64` checks `decode_base64` (bytes as hex, or an
+error code).
 
 Numeric inputs are written so that every JSON parser reads them exactly (integer
-significand below 2^53, decimal exponent at most 22; the generator enforces this).
+significand below 2^53, decimal exponent at most 22).

@@ -1,14 +1,16 @@
 # 10 — Stress and scale (synthetic from real)
 
-**What.** Runtime and quality curves over problem size: 200, 500, 1,000, 2,000, 5,000,
-10,000 and 20,000 airport anchors on the same 1800 × 710 world canvas.
+**What.** Runtime and quality over problem size: 200 to 20,000 airport anchors on the same
+world canvas.
 
-**SYNTHETIC.** Scenario 05 at 10× density: every served airport plus 9 copies jittered by
-a Gaussian with σ = 0.6° in longitude and latitude (seed 10). A fixed permutation
-(seed 10) of the pool gives nested problems (each size is a prefix of the next), so
-density grows with n. Real data only gives 3,221 served airports; the copies make larger,
-denser, still realistically clustered instances.
+**Synthetic data.** Real data has too few airports, so scenario 05's served airports plus 9
+copies of each, jittered by σ = 0.6° (seed 10), make larger, denser, still realistically
+clustered problems. A fixed permutation makes each size a prefix of the next, so density
+grows with n. Copies keep their original's IATA code. Licenses: scenario 05's
+([LICENSE.md](LICENSE.md)).
 
-**Configs.** `n00200` (quick) … `n20000`; IATA labels (copies keep their original's
-code), 9 px; marks and priority as in scenario 05; no background, no obstacles besides
-the items; preset `map`. Problem sizes up to 3.5 MB.
+**Configs** (`build.py` describes them): `n00200` (quick), `n00500`, `n01000`, `n02000`,
+`n05000`, `n10000`, `n20000`.
+
+**Run** (from the repository root): `python -m bench.scenarios fetch 10 && python -m
+bench.scenarios build 10`, then `python bench/run.py --suite full --scenario 10`.

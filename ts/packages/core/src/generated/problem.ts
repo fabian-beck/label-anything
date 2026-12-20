@@ -633,7 +633,7 @@ export interface LabelProblem {
   priority?: Priority;
   solver?: Solver;
   /**
-   * Degradation ladder, tried in order for items that cannot be placed. See spec §5.7.
+   * Degradation ladder, tried in order for items that cannot be placed. See spec §10.1.
    */
   degrade?: DegradeStep[];
   degrade_options?: DegradeOptions;

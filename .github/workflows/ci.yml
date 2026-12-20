@@ -105,8 +105,6 @@ jobs:
         run: npm run build
       - name: Type-check the tests (vitest runs them without checking types)
         run: npm run typecheck:tests
-      - name: Brief example (§6.2), verbatim (@label-anything/core)
-        run: node examples/brief/js_6_2.mjs
       - name: Conformance (place cases, TypeScript core)
         run: npm run conformance
       - name: Rust CLI (the real engine for the JS helpers' integration tests)
@@ -151,8 +149,6 @@ jobs:
         run: cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
       - name: Tests in Node
         run: npx vitest run ts/packages/wasm-adapter
-      - name: Brief example (§6.2), against @label-anything/wasm
-        run: node examples/brief/js_6_2_wasm.mjs
       - name: Tutorial programs of the docs (JavaScript; browser snippets under jsdom; TypeScript CLI)
         run: |
           python3 examples/tutorials/run.py js
@@ -326,8 +322,6 @@ jobs:
           # separately: both directories have a conftest.py that tests import by name
           pytest -q rust/crates/la-py/tests
           pytest -q bindings/python-extras/tests
-      - name: Brief example (§6.1), verbatim
-        run: python examples/brief/python_6_1.py --out "$RUNNER_TEMP"
       - name: Matplotlib example
         run: python examples/python/scatter.py --out "$RUNNER_TEMP"
       - name: Tutorial programs of the docs (Python)
@@ -353,8 +347,6 @@ jobs:
           LD_LIBRARY_PATH=rust/target/release ./la-c
       - name: Go
         run: cd examples/go && LD_LIBRARY_PATH=../../rust/target/release go run .
-      - name: CLI (brief §6.5)
-        run: examples/brief/cli_6_5.sh rust/target/release/label-anything
       - name: Tutorial programs and problems of the docs (CLI, C, Go)
         run: >
           python3 examples/tutorials/run.py cli c go
@@ -392,10 +384,6 @@ jobs:
           -p label-anything-capi -p label-anything-cli --features label-anything-capi/jni
       - name: Build and test (integration tests once with FFM, once with JNI)
         run: mvn -B -ntp -f bindings/java/pom.xml verify -Dlabelanything.jni.jvm="$JAVA_HOME_17_X64/bin/java"
-      - name: Brief example (§6.3), verbatim (FFM)
-        run: examples/brief/java/run.sh bindings/java/target/label-anything-0.1.0.jar
-      - name: Brief example (§6.3), verbatim, on JDK 17 (JNI)
-        run: PATH="$JAVA_HOME_17_X64/bin:$PATH" examples/brief/java/run.sh bindings/java/target/label-anything-0.1.0.jar
       - name: Java example
         run: >
           java --enable-native-access=ALL-UNNAMED -cp bindings/java/target/label-anything-0.1.0.jar
