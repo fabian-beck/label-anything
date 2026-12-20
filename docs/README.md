@@ -10,8 +10,8 @@ people who use Label Anything. Notes for those who work on the engine are not on
 
 | Section | Directory | What a page holds |
 |---|---|---|
-| Home | `index.md` | what it is, one live example, five lines of code |
-| Gallery | `gallery.md` | live examples and the test suite's gallery |
+| Home | `index.md` | what it is, the live examples, five lines of code |
+| Gallery | `gallery.md` | pictures and their titles only, from the test suite's run |
 | Get started | `getting-started/` | per language: install, one call, what comes back |
 | Tutorials | `tutorials/` | one task each: the tested code, its result, what to change |
 | How it works | `how-it-works/` | what the engine does and why, without every option |
@@ -38,7 +38,7 @@ A page is good when a reader who came with a question leaves understanding the a
   belong in the Reference; the exact rules are in the specification
   ([`spec/spec.md`](../spec/spec.md)), which is not on the site. Other pages state the
   behaviour and link there.
-* **Measurements belong to the comparison and the gallery**, computed from a run.
+* **Measurements belong to the comparison**, computed from a run.
 * **For users only.** A page may cite a design record as "ADR <area>/<name>", which links
   to it on GitHub; everything else for contributors stays off the site.
 * **Read it as a newcomer before you merge it**: someone who knows only the pages before

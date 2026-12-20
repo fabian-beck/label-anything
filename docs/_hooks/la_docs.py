@@ -71,7 +71,7 @@ REPORTS = {
     "bench": Report("run of the comparison", "comparison.md", "compare", "assets/benchmark",
                     "python -m bench.compare page", ("summary", "problems", "measures"), "bench/compare/README.md"),
     "suite": Report("run of the regression suite", "gallery.md", "", "assets/suite",
-                    "python -m bench.report", ("gallery",), "bench/README.md"),
+                    "python -m bench.report", ("showcase",), "bench/README.md"),
 }
 
 

@@ -59,7 +59,7 @@ export class Retina implements Example {
   readonly width = W;
   readonly height = H;
   readonly title = "A fundus photograph with its parts labeled in the margins, live, by Label Anything";
-  readonly hint = "Choose where the names go and how the leaders run. Hover or tap a name or a part of the eye for its outline.";
+  readonly hint = "Hover or tap a name or a part of the eye for its outline.";
   readonly render = {
     font: { family: LABEL_FAMILY, size: 13, weight: 400, italic: false },
     fill: TEXT,

@@ -1,9 +1,9 @@
 """The test suite on the Gallery page of the documentation (``docs/gallery.md``): what a run contributes to it.
 
 The run is one of the regression suite (``bench/run.py``); the comparison with other labeling tools has its own
-page generator, ``bench/compare/page.py``, which uses the helpers and the style sheet of this one. The page shows
-the slots ``run``, ``gallery`` and ``details``; the others compare the solvers of the run (the reference solvers,
-or an adapter of ``bench/baselines`` run ad hoc) and remain for pages built from them.
+page generator, ``bench/compare/page.py``, which uses the helpers and the style sheet of this one. The Gallery
+page, written for users, shows only the slot ``showcase``; the others describe the run and compare its solvers (the
+reference solvers, or an adapter of ``bench/baselines`` run ad hoc), for pages built from them.
 
 There is no report page of its own. A run (``results.json``) and its gallery (``gallery/gallery.json``, written by
 ``python -m bench.gallery``: captions and vector drawings of the run's problems by every method, frames of the
@@ -31,6 +31,8 @@ The slots (``SLOTS``):
 * ``details``: folded, the performance targets, release gates, implementation parity, changes since the previous
   release and the runtime against the problem size.
 * ``teaser``: four of the gallery's cards as links, for the home page.
+* ``showcase``: the gallery for users: the gallery's pictures of Label Anything's results with their titles, by kind
+  of data; no numbers, comparisons, notes on the run or the stress test.
 
 A fragment names a file of the run as ``la-bench:<path relative to the run directory>`` and the Gallery page as
 ``la-bench-page:``; the hook turns both into addresses. The texts are concise: declarative sentences, one term per
@@ -57,7 +59,7 @@ from .report import (EPS, HEAT_CLASS, HEAT_TEXT, META, METRICS, SCALING_SCENARIO
 ASSETS = Path(__file__).resolve().parent / "page_assets"
 FORMAT = 1
 """The version of ``page.json``; the documentation's hook shows a run only in the version it knows."""
-SLOTS = ("run", "summary", "gallery", "results", "limits", "methods", "details", "teaser")
+SLOTS = ("run", "summary", "gallery", "results", "limits", "methods", "details", "teaser", "showcase")
 FILE, PAGE = "la-bench:", "la-bench-page:"
 """How a fragment names a file of the run (``la-bench:gallery/img/x.svg``) and the Gallery page."""
 
@@ -1227,14 +1229,18 @@ def runtime_panels_html(report: dict, pick: Pick) -> str:
 # ---------------------------------------------------------------------------
 # the page
 # ---------------------------------------------------------------------------
-VIEWER_HTML = f"""<dialog class="viewer" id="viewer" aria-label="Image viewer">
+def viewer_html(extra: str = "") -> str:
+    """The image viewer of a page; ``extra``: controls under its caption (the comparison's switches of the marks
+    of issues)."""
+    return f"""<dialog class="viewer" id="viewer" aria-label="Image viewer">
   <div class="stage" id="v-stage"><img id="v-img" alt="" draggable="false"></div>
   <div class="vbar top">
     <div class="vtitle"><p class="vcap" id="v-cap"></p>
       <p class="vhint"><span class="touch">Pinch or double-tap to zoom; swipe to switch images</span><span
         class="fine">Scroll or double-click to zoom; drag to pan; arrow keys switch images and keep the
-        view</span></p></div>
-    <button type="button" class="vbtn" id="v-close" aria-label="Close">{_icon("M5 5L15 15M15 5L5 15")}</button>
+        view</span></p>{extra}</div>
+    <button type="button" class="vbtn" id="v-close" aria-label="Close"
+      autofocus>{_icon("M5 5L15 15M15 5L5 15")}</button>
   </div>
   <div class="vbar bottom">
     <button type="button" class="vbtn" id="v-prev" aria-label="Previous image">{_icon("M12 4L6 10L12 16")}</button>
@@ -1245,6 +1251,9 @@ VIEWER_HTML = f"""<dialog class="viewer" id="viewer" aria-label="Image viewer">
     <button type="button" class="vbtn" id="v-next" aria-label="Next image">{_icon("M8 4L14 10L8 16")}</button>
   </div>
 </dialog>"""
+
+
+VIEWER_HTML = viewer_html()
 
 
 def load_gallery(out: Path) -> dict | None:
@@ -1334,14 +1343,15 @@ TABLE = "<table class='plain'>"
 TOOLS = ("<label class='allm'><input type='checkbox' class='allm-toggle'> all metrics</label>")
 
 
-def case_html(c: dict, out: Path, pick: Pick) -> str:
+def case_html(c: dict, out: Path, pick: Pick, public: bool = False) -> str:
     """A problem's card: Label Anything's result with its caption and numbers; unfolded, every method's result side
-    by side (large canvases by their densest part) and the table of their measures."""
+    by side (large canvases by their densest part) and the table of their measures. ``public``: the picture and its
+    title only."""
     sc, cfg, fig = c["scenario"], c["config"], c["fig"]
     rows = sorted(c["rows"].values(), key=lambda r: pick.rank(r["solver"]))
     lead = _lead(rows, pick)
     cells = {x["solver"]: x for x in (c["cmp"] or {}).get("cells", [])}
-    caption = f"{c['title']} · {sc} · {cfg}"
+    caption = c["title"] if public else f"{c['title']} · {sc} · {cfg}"
     numbers, who = [], ""
     if fig:
         hero = shot(fig, c["title"], caption, "gallery/", cls="shot hero")
@@ -1373,6 +1383,9 @@ def case_html(c: dict, out: Path, pick: Pick) -> str:
         vs = _vs(len(rows) - 1, f"usable labels: {teaser}" if teaser else "",
                  f"<div class='tools'>{whole}{TOOLS}</div><div class='cards' data-group='cmp-{esc(c['id'])}'>{cards}"
                  f"</div>{metrics_table(rows, pick, [cfg])}")
+    if public:
+        return (f"<article class='case{' wide' if c['wide'] else ''}' id='{esc(c['id'])}'>{hero}<div class='about'>"
+                f"<h4>{esc(c['title'])}</h4></div></article>")
     cls = "case" + (" wide" if c["wide"] else "") + (" limit" if c["limit"] else "")
     return (f"<article class='{cls}' id='{esc(c['id'])}'>{hero}<div class='about'><div class='srcrow'>"
             f"<span class='src'>{esc(sc)} · {esc(cfg)}</span>{who}{limit}</div><h4>{esc(c['title'])}</h4>"
@@ -1390,9 +1403,10 @@ def _run_frames(s: dict, out: Path, seq: str) -> str:
     return f"<div class='frames'>{''.join(ims)}</div>" if ims else "<p class='naw'>No image in this run.</p>"
 
 
-def sequence_case_html(report: dict, seq: str, st: dict | None, out: Path, pick: Pick) -> str:
+def sequence_case_html(report: dict, seq: str, st: dict | None, out: Path, pick: Pick, public: bool = False) -> str:
     """A stability sequence's card: three frames of Label Anything (the gallery's vector drawings ``st``, else the
-    run's), unfolding into the frames of every method and the stability measures."""
+    run's), unfolding into the frames of every method and the stability measures. ``public``: the frames and the
+    title only."""
     rows = sorted((s for s in report.get("sequences") or [] if s["sequence"] == seq),
                   key=lambda s: pick.rank(s["solver"]))
     lead = _lead(rows, pick)
@@ -1410,6 +1424,9 @@ def sequence_case_html(report: dict, seq: str, st: dict | None, out: Path, pick:
         numbers = [(f"mean displacement {fmt(m.get('displacement_mean_px'), '{:.1f}')} px per frame", "")]
     else:
         hero = "<p class='naw'>No result in this run.</p>"
+    if public:
+        return (f"<article class='case wide' id='seq-{esc(seq)}'>{hero}<div class='about'><h4>{esc(title)}</h4>"
+                "</div></article>")
     vs = ""
     if len(rows) > 1:
         cards = []
@@ -1465,6 +1482,21 @@ def gallery_html(report: dict, gallery: dict | None, out: Path, pick: Pick) -> s
                  + f"<div class='cases'>{''.join(cards)}</div>")
     o.append(VIEWER_HTML)
     return "".join(o)
+
+
+def showcase_html(report: dict, gallery: dict | None, out: Path, pick: Pick) -> str:
+    """The gallery for users: the gallery's pictures of Label Anything's results, each with its title, under the
+    kinds of data; no numbers, comparisons, legend or notes on the run, and not the stress test."""
+    cs = cases(report, gallery)
+    groups = [(title, [case_html(c, out, pick, public=True) for c in cs if c["group"] == cid and c["fig"]])
+              for cid, title, *_x in CHAPTERS if cid != "scale"]
+    groups.append((MOTION[1], [sequence_case_html(report, q, st, out, pick, public=True)
+                               for q, st in {x["sequence"]: x for x in (gallery or {}).get("stability", [])}.items()]))
+    groups = [g for g in groups if g[1]]
+    if not groups:
+        return ""
+    return "".join(f"<h2 class='grp'>{esc(title)}</h2><div class='cases'>{''.join(cards)}</div>"
+                   for title, cards in groups) + VIEWER_HTML
 
 
 def teaser_html(report: dict, gallery: dict | None, out: Path, pick: Pick, k: int = 4) -> str:
@@ -1737,7 +1769,8 @@ def slots(out: Path, report: dict, gallery: dict | None = None) -> dict[str, str
              "limits": limits_html(report, gallery, pick),
              "methods": methods_html(report, gallery, pick),
              "details": details_html(report),
-             "teaser": teaser_html(report, gallery, out, pick)}
+             "teaser": teaser_html(report, gallery, out, pick),
+             "showcase": showcase_html(report, gallery, out, pick)}
     # every table has a class: the theme styles and wraps those without
     return {k: f"<div class='la-bench la-bench-{k}'>{parts[k].replace('<table>', TABLE)}</div>" if parts[k] else ""
             for k in SLOTS}

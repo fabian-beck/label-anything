@@ -19,15 +19,20 @@ The same renderer is used for every implementation and baseline of a run:
   a label over a mark, an obstacle or the canvas edge, a leader through the text of a label, a
   dot where leaders cross), ambiguous labels in orange (outlined, with a line to the point a
   label may be taken for: solid where that point is nearer than its own, dashed where it is
-  about as near), covered data points with a teal ring (the only ring), and labels too close to
-  each other in violet (a line across the gap; leaders too close to another leader or a mark,
-  through a mark or into their own label's box beside its text dashed).
+  about as near), covered data points with a teal ring (``over_marks``, which only the
+  comparison draws: the marks of labeled points under a label, which that label is lost for, with a
+  red one), and labels too close to each other in violet (a line across the gap; leaders too
+  close to another leader or a mark, through a mark or into their own label's box beside its
+  text dashed).
 
 ``standalone_svg`` draws the same picture as one self-contained vector image (the gallery's
 and the comparison's images): SVG backgrounds inlined, raster backgrounds embedded, the label
 text set in a subset of Noto Sans embedded in the file, every glyph at the pen position of the
 measurement, over a white halo instead of a box: what the text leaves free stays visible, as
-the measures count it.
+the measures count it. With ``toggles``, the address of the image switches marks of issues off
+(``ISSUES``): ``image.svg#hide-ac`` is the picture without the ambiguous labels and the
+conflicts marked (an empty element per set of issues, the fragment's ``:target``, hides the
+groups of those issues after it: the × of the unplaced items, and groups inside the violations).
 
     python bench/render.py problem.json result.json -o out.svg [--png out.png] [--standalone] [--violations]
 """
@@ -95,6 +100,26 @@ VIOLATIONS = [
                      "clearance of another leader or a mark, or through a mark (dashed), a cost of a readable label"),
 ]
 """The violation marks: key, color and meaning (for the legend of the Gallery page)."""
+ISSUES = (("a", "ambiguous"), ("c", "conflict"), ("n", "unplaced"), ("o", "covered"))
+"""The marks of issues that an image of ``standalone_svg(toggles=True)`` can hide, by letter: ambiguous labels,
+conflicts, the × of the items without a label, the rings of covered points. A drawing groups each in a ``<g>`` of
+class ``i-<letter>``; its fragment ``#hide-<letters>`` (the letters in alphabetical order) hides those groups."""
+
+
+def hide_ids() -> list[str]:
+    """The fragments of an image with toggles, one per non-empty set of ``ISSUES``: ``hide-a``, ``hide-ac``, …"""
+    letters = sorted(k for k, _w in ISSUES)
+    return ["hide-" + "".join(c for i, c in enumerate(letters) if m >> i & 1) for m in range(1, 1 << len(letters))]
+
+
+def _toggles_svg() -> tuple[str, str]:
+    """The style rules and the empty target elements of an image whose fragment hides issues (``ISSUES``): a group
+    ``i-<letter>`` after the targets, or inside an element after them, is hidden by every target whose letters hold
+    its letter."""
+    ids = hide_ids()
+    rules = "".join(",".join(f"#{i}:target~.i-{k},#{i}:target~* .i-{k}" for i in ids if k in i[5:]) + "{display:none}"
+                    for k, _w in ISSUES)
+    return rules, "".join(f'<g id="{i}"/>' for i in ids)
 
 
 def icon_text(x: float, y: float, text: str) -> str:
@@ -105,13 +130,18 @@ def icon_text(x: float, y: float, text: str) -> str:
 
 
 def violation_icon(key: str) -> str:
-    """A small inline SVG of the violation mark ``key`` of ``VIOLATIONS``, on a grey ground, for legends."""
+    """A small inline SVG of the violation mark ``key`` of ``VIOLATIONS`` (or ``lost``, the comparison's conflict),
+    on a grey ground, for legends."""
     dot = f'fill="{MARK_FILL}" stroke="{MARK_STROKE}" stroke-width="0.8"'
     body = {
         "conflict": (f'<rect x="3" y="3" width="22" height="9" fill="none" stroke="{CONFLICT}" stroke-width="{MARK_W}"/>'
                      f'<rect x="17" y="7" width="24" height="8" fill="none" stroke="{CONFLICT}" '
                      f'stroke-width="{MARK_W}"/>'
                      f'<rect x="17" y="7" width="8" height="5" fill="{CONFLICT}" fill-opacity="0.45"/>'),
+        # the comparison's conflict: of two labels that overlap, the lost one is outlined, the readable one not
+        "lost": (f'{icon_text(2, 11, "Ab")}<rect x="12" y="6" width="29" height="10" fill="none" stroke="{CONFLICT}" '
+                 f'stroke-width="{MARK_W}"/><rect x="12" y="6" width="4" height="7" fill="{CONFLICT}" '
+                 f'fill-opacity="0.45"/>'),
         "ambiguous": (f'<circle cx="6" cy="9" r="3" {dot}/><rect x="10" y="4" width="20" height="10" fill="none" '
                       f'stroke="{AMBIGUOUS}" stroke-width="{MARK_W}" stroke-dasharray="3 2"/>'
                       f'<circle cx="38" cy="9" r="3" {dot}/>'
@@ -249,13 +279,24 @@ def _leader_lines(p: dict | None) -> list:
     return [L["points"] for L in ([p["leader"]] if p.get("leader") else []) + list(p.get("leaders") or [])]
 
 
-def _marks_svg(marks: dict | None, by_id: dict) -> list[str]:
+def _marks_svg(marks: dict | None, by_id: dict, toggles: bool = False) -> list[str]:
     """The violations of ``marks`` (``evaluate(..., marks=True)["marks"]``) as one SVG group, drawn over
-    the result: too close, covered, ambiguous, then the conflicts on top (``VIOLATIONS``)."""
+    the result: too close, covered, ambiguous, then the conflicts on top (``VIOLATIONS``); with ``toggles``,
+    the marks of each issue of ``ISSUES`` in a group of its own inside it (``i-<letter>``)."""
     if not marks:
         return []
     o = [f'<g class="violations" fill="none" stroke-width="{MARK_W}" stroke-linecap="round" '
          f'stroke-linejoin="round">']
+    inner = [False]
+
+    def group(issue: str) -> None:  # the marks of one issue from here on, so that an image can hide them
+        if not toggles:
+            return
+        if inner[0]:
+            o.append("</g>")
+        o.append(f'<g class="i-{issue}">')
+        inner[0] = True
+
     for x0, y0, x1, y1 in marks.get("close", []):
         if math.hypot(x1 - x0, y1 - y0) < 1.0:
             o.append(f'<circle cx="{_fmt(x0)}" cy="{_fmt(y0)}" r="1.5" fill="{CLOSE}" stroke="none"/>')
@@ -264,10 +305,12 @@ def _marks_svg(marks: dict | None, by_id: dict) -> list[str]:
     for lid in marks.get("tight_leaders", []):
         for pts in _leader_lines(by_id.get(lid)):
             o.append(f'<polyline points="{_pts(pts)}" stroke="{CLOSE}" stroke-dasharray="3 2"/>')
+    group("o")
     for c in marks.get("covered", []):
         x, y = c["point"]
         o.append(f'<circle cx="{_fmt(x)}" cy="{_fmt(y)}" r="{_fmt(max(c["r"] + 1.5, 3))}" stroke="{COVERED}" '
                  f'stroke-width="{RING_W}"/>')
+    group("a")
     for a in marks.get("ambiguous", []):
         p = by_id.get(a["label"])
         if not p or "box" not in p:
@@ -279,9 +322,14 @@ def _marks_svg(marks: dict | None, by_id: dict) -> list[str]:
                  f'stroke="{AMBIGUOUS}"{dash}/>'
                  f'<line x1="{_fmt(x0)}" y1="{_fmt(y0)}" x2="{_fmt(x1)}" y2="{_fmt(y1)}" stroke="{AMBIGUOUS}"{dash}/>'
                  f'<circle cx="{_fmt(x1)}" cy="{_fmt(y1)}" r="2" fill="{AMBIGUOUS}" stroke="none"/>')
+    group("c")
     for x0, y0, x1, y1 in marks.get("overlaps", []):
         o.append(f'<rect x="{_fmt(x0)}" y="{_fmt(y0)}" width="{_fmt(x1 - x0)}" height="{_fmt(y1 - y0)}" '
                  f'fill="{CONFLICT}" fill-opacity="0.45" stroke="none"/>')
+    for c in marks.get("over_marks", []):
+        x, y = c["point"]
+        o.append(f'<circle cx="{_fmt(x)}" cy="{_fmt(y)}" r="{_fmt(max(c["r"] + 1.5, 3))}" stroke="{CONFLICT}" '
+                 f'stroke-width="{RING_W}"/>')
     for lid in marks.get("labels", []):
         b = (by_id.get(lid) or {}).get("box")
         if b:
@@ -293,7 +341,7 @@ def _marks_svg(marks: dict | None, by_id: dict) -> list[str]:
     for x, y in marks.get("crossings", []):
         o.append(f'<circle cx="{_fmt(x)}" cy="{_fmt(y)}" r="{_fmt(CROSSING_R)}" fill="{CONFLICT}" '
                  f'fill-opacity="0.45" stroke="{CONFLICT}"/>')
-    o.append("</g>")
+    o.append("</g></g>" if inner[0] else "</g>")
     return o
 
 
@@ -447,6 +495,8 @@ def _marks_png(size: tuple[int, int], marks: dict, by_id: dict, s: float) -> Ima
         fd.ellipse([x * s - r, y * s - r, x * s + r, y * s + r], fill=_hex(CONFLICT, round(255 * 0.45)))
     layer.alpha_composite(fills)
     dr = ImageDraw.Draw(layer)
+    for c in marks.get("over_marks", []):
+        ring(c["point"][0], c["point"][1], max(c["r"] + 1.5, 3), CONFLICT, max(1, int(round(RING_W * s))))
     for lid in marks.get("labels", []):
         b = (by_id.get(lid) or {}).get("box")
         if b:
@@ -690,13 +740,14 @@ def _inline_svg(src: str, w: float, h: float) -> str:
 
 def standalone_svg(problem: dict, result: dict, background_svg: str | Path | None = None,
                    background_png: str | Path | None = None, title: str | None = None,
-                   show_obstacles: bool | str = "auto", marks: dict | None = None) -> str:
+                   show_obstacles: bool | str = "auto", marks: dict | None = None, toggles: bool = False) -> str:
     """One self-contained SVG of a result: the problem's background (its SVG sources inlined and its
     raster sources embedded; otherwise ``background_svg``, else ``background_png``), item marks,
     leaders, labels set in an embedded subset of Noto Sans, omitted items as red × and the
     violations of ``marks`` (``evaluate(..., marks=True)["marks"]``).
     ``show_obstacles``: draw the vector obstacle layers in grey — True, False, or "auto" = only when
-    there is no background."""
+    there is no background. ``toggles``: the image's fragment can hide the marks of issues (``ISSUES``,
+    ``hide_ids``)."""
     prob = load_problem(problem)
     W = prob.width or 800
     H = prob.height or 600
@@ -750,7 +801,10 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
          f'viewBox="0 0 {_fmt(W)} {_fmt(H)}">']
     if title:
         o.append(f"<title>{escape(title)}</title>")
-    o.append(f"<style>{faces}text{{font-family:'{FONT_FAMILY}',sans-serif;white-space:pre}}</style>")
+    rules, targets = _toggles_svg() if toggles else ("", "")
+    o.append(f"<style>{faces}text{{font-family:'{FONT_FAMILY}',sans-serif;white-space:pre}}{rules}</style>")
+    if targets:
+        o.append(targets)
     o.append(f'<rect width="{_fmt(W)}" height="{_fmt(H)}" fill="#ffffff"/>')
     o += bg
     if show_obstacles is True or (show_obstacles == "auto" and not bg):
@@ -809,7 +863,8 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
         if turn:
             o.append("</g>")
     o.append("</g>")
-    o.append(f'<g class="unplaced" stroke="{UNPLACED}" stroke-width="1.2" stroke-linecap="round">')
+    o.append(f'<g class="{"unplaced i-n" if toggles else "unplaced"}" stroke="{UNPLACED}" stroke-width="1.2" '
+             'stroke-linecap="round">')
     for it in prob.items:
         p = by_id.get(it.id)
         if p is not None and not p.get("placed"):
@@ -817,7 +872,7 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
             o.append(f'<path d="M{_fmt(x - 3)} {_fmt(y - 3)} L{_fmt(x + 3)} {_fmt(y + 3)} '
                      f'M{_fmt(x - 3)} {_fmt(y + 3)} L{_fmt(x + 3)} {_fmt(y - 3)}"/>')
     o.append("</g>")
-    o += _marks_svg(marks, by_id)
+    o += _marks_svg(marks, by_id, toggles)
     o.append("</svg>")
     return "\n".join(o) + "\n"
 

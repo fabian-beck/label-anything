@@ -20,7 +20,8 @@ problem or translating it: the median of ``--runs`` solves after one warm-up sol
 thread. Tools that run as a script (Node, R, PyQGIS) repeat the solve inside the script.
 
 **The same judge.** ``bench/eval`` scores every result with exact geometry (``measures`` picks what the comparison
-reports); ``bench/render.py`` draws it with what it counts marked.
+reports); ``bench/render.py`` draws it with what it counts marked, each kind of mark one the page can switch off
+(``render.ISSUES``).
 
 **Only what changed is solved again** (``--cache DIR``, ``bench/compare/cache.py``): Label Anything is solved in every
 run; another tool's result and times on a problem are reused from DIR while the problem, the tool and the protocol are
@@ -162,13 +163,37 @@ def measures(m: dict) -> dict:
 
 
 def shown(marks: dict | None) -> dict | None:
-    """The evaluator's marks that the comparison's images draw: what its measures count (conflicts, ambiguous
-    labels with the labeled point each reads as, covered points), not what only the regression suite measures by
-    thresholds of Label Anything (labels a little nearer to their own point or to an unlabeled one, labels or
-    leaders close to each other)."""
+    """The evaluator's marks that the comparison's images draw: what its measures count, each label as the outcome
+    counts it, and nothing else.
+
+    * In conflict: the labels lost to a conflict (outlined) and their leaders where these are in one; the overlaps
+      and crossings of leaders that a lost label is part of; and, in the conflict's colour (``over_marks``), the
+      marks of labeled points under the text of a label (that label is lost: it lies over the mark). The more
+      important of two colliding labels stays readable and is not outlined.
+    * Ambiguous: the labels counted ambiguous, with the labeled point each reads as. A label that is in a conflict
+      of its own as well (over a mark, off the label area) counts, and is marked, as in conflict.
+    * Covered: the unlabeled points under the text of a label, the obstacles that ``covered`` counts.
+
+    Not what only the regression suite measures by thresholds of Label Anything: labels a little nearer to their
+    own point or to an unlabeled one, labels or leaders close to each other."""
     if marks is None:
         return None
-    return {**marks, "ambiguous": [{**a, "point": a["item"]} for a in marks.get("ambiguous", []) if "item" in a],
+    outcome = marks["outcome"]
+    lost, ambiguous = set(outcome["conflict"]), set(outcome["ambiguous"])
+
+    def of_lost(places: list, pairs: list) -> list:  # the marks of the pairs of labels a lost label is part of
+        return [q for q, pair in zip(places, pairs, strict=True) if lost.intersection(pair)]
+
+    covered = marks.get("covered", [])
+    return {**marks,
+            "labels": outcome["conflict"],
+            "leaders": [i for i in marks.get("leaders", []) if i in lost],
+            "overlaps": of_lost(marks.get("overlaps", []), marks.get("overlap_labels", [])),
+            "crossings": of_lost(marks.get("crossings", []), marks.get("crossing_labels", [])),
+            "ambiguous": [{**a, "point": a["item"]} for a in marks.get("ambiguous", [])
+                          if "item" in a and a["label"] in ambiguous],
+            "covered": [c for c in covered if not c.get("labeled")],
+            "over_marks": [c for c in covered if c.get("labeled")],
             "close": [], "tight_leaders": []}
 
 
@@ -238,7 +263,7 @@ def run_one(solver, p: dict, out: Path, runs: int, timeout: float, cache: Cache 
 
     files = {"background_svg": p.get("background_svg"), "background": p.get("background_png")}
     img = write_svg(problem, res, files, out, f"img/{solver.name}/{p['group']}__{p['name']}.svg",
-                    f"{p['title']} · {solver.name}", marks)
+                    f"{p['title']} · {solver.name}", marks, toggles=True)
     entry.update(measures=measures(m), time_ms=timing, image=img,
                  result=str(res_path.relative_to(out)), implementation=(res.get("stats") or {}).get("implementation"))
     if solver.kind == "baseline":

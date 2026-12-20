@@ -260,12 +260,13 @@ def save_webp(img: Image.Image, path: Path, quality: int = 90) -> list[int]:
 
 
 def write_svg(problem: dict, result: dict, files: dict, out: Path, rel: str, title: str | None = None,
-              marks: dict | None = None) -> dict:
+              marks: dict | None = None, toggles: bool = False) -> dict:
     """The figure as one self-contained SVG at ``out / rel``, with the violations of ``marks`` drawn over it; the
     page shows it at the canvas size, the viewer zooms into it (``full`` is the same file, ``full_size`` the
-    largest size the viewer zooms to)."""
+    largest size the viewer zooms to). ``toggles``: its address can hide the marks of issues
+    (``render.ISSUES``)."""
     svg = render.standalone_svg(problem, result, files.get("background_svg"), files.get("background"), title=title,
-                                marks=marks)
+                                marks=marks, toggles=toggles)
     path = out / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(svg, encoding="utf-8")

@@ -354,8 +354,12 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
       (``misattributed``), about as near (``unclear``) or, with a leader, nearer than the margin
       (``leadered``): the point it may be taken for (``association.clarity``), and ``item``, the
       labeled point nearer to it than its own, where there is one;
-    * ``covered``: ``{"point", "r", "hidden"}`` for data points under another item's label;
-    * ``close``: ``[x0, y0, x1, y1]`` from label to label where two are nearer than 0.4 em.
+    * ``covered``: ``{"point", "r", "hidden", "labeled"}`` for data points under another item's label
+      (``labeled``: the mark of an item, not an unlabeled point);
+    * ``close``: ``[x0, y0, x1, y1]`` from label to label where two are nearer than 0.4 em;
+    * ``outcome``: the ids of the labels that ``out["outcome"]`` counts as ``ambiguous`` and as lost to a
+      ``conflict`` (which, of the labels above, a host loses), and ``overlap_labels``, ``crossing_labels``:
+      the ids of the two labels of each of ``overlaps`` and ``crossings``.
     """
     engine = pr.from_result(result.get("placements", []))
     prob = load_problem(problem, ranks={k: v.rank for k, v in engine.items()} if engine else None)
@@ -411,6 +415,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     leader_tight: set[int] = set()
     lower_covering: set[int] = set()
     cross_points: list[Point] = []
+    cross_labels: list[tuple[int, int]] = []  # the two labels of each of ``cross_points``
 
     def note(kind, what):
         lst = examples.setdefault(kind, [])
@@ -532,6 +537,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                 crossing_pairs.add((min(k, k2), max(k, k2)))
                 if marks:
                     cross_points.append(geom.crossing_point(a, b, c, d))
+                    cross_labels.append((k, k2))
     leader_crossings = len(crossing_pairs)
     lopts = opts.get("leaders", {})
 
@@ -883,10 +889,17 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
             for a, b in overlap_pairs:
                 p, q = placed[pidx[a]].box, placed[pidx[b]].box  # (of turned labels: their bounding boxes)
                 overlaps.append([max(p.x0, q.x0), max(p.y0, q.y0), min(p.x1, q.x1), min(p.y1, q.y1)])
+        lost = set(range(n_placed)) - set(readable) - mis
         out["marks"] = {"labels": [placed[k].id for k in sorted(label_bad)],
                         "leaders": [placed[k].id for k in sorted(leader_bad)],
                         "tight_leaders": [placed[k].id for k in sorted(leader_tight - leader_bad)],
-                        "overlaps": overlaps, "crossings": [list(q) for q in cross_points], **found}
+                        "overlaps": overlaps, "crossings": [list(q) for q in cross_points], **found,
+                        # what ``outcome`` makes of each label: the ambiguous ones and those lost to a conflict;
+                        # the two labels of each of ``overlaps`` and ``crossings``
+                        "outcome": {"ambiguous": [placed[k].id for k in sorted(mis)],
+                                    "conflict": [placed[k].id for k in sorted(lost)]},
+                        "overlap_labels": [list(pair) for pair in overlap_pairs] if labels_hard else [],
+                        "crossing_labels": [[placed[a].id, placed[b].id] for a, b in cross_labels]}
     return out
 
 

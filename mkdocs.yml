@@ -177,5 +177,5 @@ nav:
           - Presets: reference/presets.md
           - Expression language: reference/expressions.md
           - JSON Schemas: reference/schemas.md
-      - Comparison: comparison.md
+  - Comparison: comparison.md
   - Playground: https://fabian-beck.github.io/label-anything/playground/

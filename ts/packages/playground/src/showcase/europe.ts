@@ -269,7 +269,7 @@ export class Europe implements Example {
   readonly width = W;
   readonly height = H;
   readonly title = "The countries, capitals and main rivers of Europe, labeled live by Label Anything";
-  readonly hint = "Drag to pan; zoom with the buttons, a double click, a pinch or Ctrl + scroll: more cities and rivers come as there is room, and names at the border stay where they are. Hover or tap a country or a city.";
+  readonly hint = "Drag to pan; zoom with the buttons, a double click, a pinch or Ctrl + scroll. Hover or tap a country or a city.";
   readonly render = {
     font: { family: LABEL_FAMILY, size: 9.5, weight: 400, italic: false },
     fill: CITY_TEXT,

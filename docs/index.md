@@ -34,16 +34,41 @@ hide:
 
 </div>
 
-<figure markdown data-la-example="economies">
-[![The world's economies as a bubble chart, 147 of its 193 countries labeled](assets/figures/economies.svg)](assets/figures/economies.svg)
-<figcaption>The world's economies, each country a bubble sized by its GDP (Natural Earth,
-2019). The engine labels 147 of 193 countries in a fraction of a second, here in your
-browser. Choose other variables, and it labels the chart again.</figcaption>
+## Examples
+
+<div class="la-slides" markdown>
+
+<figure markdown data-la-example="economies" data-la-slide="Chart">
+[![The world's economies as a labeled bubble chart](assets/figures/economies.svg)](assets/figures/economies.svg)
+<figcaption>The world's economies: each country a bubble sized by its GDP (Natural Earth,
+2019).</figcaption>
 </figure>
+
+<figure markdown data-la-example="europe" data-la-slide="Map">
+[![The countries, capitals and main rivers of Europe, labeled](assets/figures/europe.svg)](assets/figures/europe.svg)
+<figcaption>The countries, capitals and main rivers of Europe (Natural Earth).</figcaption>
+</figure>
+
+<figure markdown data-la-example="retina" data-la-slide="Photograph">
+[![A fundus photograph with its parts labeled in the margins](assets/figures/retina.svg)](assets/figures/retina.svg)
+<figcaption>The back of an eye, its parts named in the margins (fundus photograph by
+M. Häggström, CC0).</figcaption>
+</figure>
+
+<figure markdown data-la-example="modules" data-la-slide="Diagram">
+[![The module graph of the library's TypeScript packages, labeled](assets/figures/modules.svg)](assets/figures/modules.svg)
+<figcaption>The imports between this library's TypeScript modules; the most imported in
+bold.</figcaption>
+</figure>
+
+</div>
+
+The scripts that make these figures are in
+[`examples/showcase/`](gh:examples/showcase/make_showcase.py).
 
 ## Why Label Anything
 
-<div class="grid cards" markdown>
+<div class="grid cards la-why" markdown>
 
 -   :material-shield-check-outline:{ .lg .middle } **What matters stays visible**
 
@@ -64,8 +89,14 @@ browser. Choose other variables, and it labels the chart again.</figcaption>
     ---
 
     One problem format for Python, JavaScript, Java, Rust, C, Go and the command line, with
-    the same placements in every language. Hundreds of labels take milliseconds.
-    [Get started](getting-started/index.md)
+    the same placements in every language. [Get started](getting-started/index.md)
+
+-   :material-scale-balance:{ .lg .middle } **Measured against other tools**
+
+    ---
+
+    Tested with widely used labeling tools on the same charts, maps and networks.
+    <!-- la:bench teaser --> [Comparison](comparison.md)
 
 </div>
 
@@ -110,16 +141,9 @@ CSV file lists the points to label ([the tutorial](tutorials/outliers.md)).
     --8<-- "examples/tutorials/cli/outliers.sh:five"
     ```
 
-## Compared with other tools
-
-The [comparison](comparison.md) runs Label Anything and eight widely used labeling tools
-on the same charts, maps and networks, each at its defaults.
-
-<!-- la:bench teaser -->
-
 ## Where next
 
-* [Gallery](gallery.md): maps, photographs and diagrams, live in your browser.
+* [Gallery](gallery.md): more maps, charts, photographs, networks and animations.
 * [Get started](getting-started/index.md) in Python, JavaScript, Java, Rust, C, Go or on
   the command line.
 * [Tutorials](tutorials/index.md): one task each, with code and a picture of the result.
