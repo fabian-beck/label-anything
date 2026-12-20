@@ -281,7 +281,11 @@ def test_run_and_page(tmp_path, monkeypatch):
     assert pg["format"] == 1 and set(pg["slots"]) == set(page.SLOTS) and pg["css"] and pg["js"]
     assert sorted(pg["files"]) == sorted(r["image"]["img"] for r in rep["results"])
     assert "Tiny &amp; small" in pg["slots"]["problems"] and "Label Anything" in pg["slots"]["summary"]
-    assert "id='bench-tiny'" in pg["slots"]["problems"] and "#bench-tiny" in pg["slots"]["teaser"]
+    assert "id='bench-tiny'" in pg["slots"]["problems"]
+    # the home page's summary: a verdict, three numbers and the link to the page
+    teaser = pg["slots"]["teaser"]
+    assert "no other tool keeps more labels readable" in teaser and teaser.count("<li>") == 3
+    assert "href='la-bench-page:'" in teaser
     # every drawing can hide the marks of issues by its address
     for r in rep["results"]:
         svg = (out / r["image"]["img"]).read_text(encoding="utf-8")

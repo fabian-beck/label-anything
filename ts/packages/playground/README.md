@@ -25,8 +25,8 @@ directory:
 
 * `dist/hero.js` (`src/hero.ts`): the live header of the home page
   (`docs/_overrides/home.html`).
-* `dist/showcase.js` (`src/showcase/`): the live examples of the home page and the
-  gallery. Each figure marked `data-la-example` (`docs/index.md`, `docs/gallery.md`) shows
+* `dist/showcase.js` (`src/showcase/`): the live examples of the home page. Each figure
+  marked `data-la-example` (`docs/index.md`) shows
   its static picture until the script has solved the example in the browser.
 
 `src/showcase/economies.ts` and `europe.ts` are ports of `examples/showcase/economies.py`

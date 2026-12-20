@@ -292,12 +292,6 @@ html:not(.la-js) .la-bench .ptools, html:not(.la-js) .la-bench .vtitle .issues {
 .md-typeset .la-bench .rt .line.base { stroke: var(--lb-rt-base); } .md-typeset .la-bench .rt .dot.base { fill: var(--lb-rt-base); }
 .la-bench .panels { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 
-/* the home page's strip of cards */
-.la-bench .teaser { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0.7rem; align-items: start; }
-.md-typeset .la-bench .teaser a { display: grid; gap: 0.25rem; color: var(--lb-ink); font-size: 0.68rem; text-decoration: none; }
-.md-typeset .la-bench .teaser img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #fff;
-  border: 1px solid var(--lb-line); border-radius: 0.2rem; }
-.md-typeset .la-bench .teaser a:hover span { color: var(--lb-accent-ink); text-decoration: underline; }
 @media (prefers-reduced-motion: no-preference) {
   .la-bench a.shot img { transition: filter 0.15s ease; }
   .la-bench a.shot:hover img { filter: brightness(0.97); }

@@ -35,10 +35,9 @@ hide:
 </div>
 
 <figure markdown data-la-example="economies">
-[![The world's economies as a bubble chart, 147 of its 193 countries labeled](assets/figures/economies.svg)](assets/figures/economies.svg)
-<figcaption>The world's economies, each country a bubble sized by its GDP (Natural Earth,
-2019). The engine labels 147 of 193 countries in a fraction of a second, here in your
-browser. Choose other variables, and it labels the chart again.</figcaption>
+[![The world's economies as a labeled bubble chart](assets/figures/economies.svg)](assets/figures/economies.svg)
+<figcaption>The world's economies: each country a bubble sized by its GDP (Natural Earth,
+2019).</figcaption>
 </figure>
 
 ## Why Label Anything
@@ -64,10 +63,32 @@ browser. Choose other variables, and it labels the chart again.</figcaption>
     ---
 
     One problem format for Python, JavaScript, Java, Rust, C, Go and the command line, with
-    the same placements in every language. Hundreds of labels take milliseconds.
-    [Get started](getting-started/index.md)
+    the same placements in every language. [Get started](getting-started/index.md)
 
 </div>
+
+## Examples
+
+<figure markdown data-la-example="europe">
+[![The countries, capitals and main rivers of Europe, labeled](assets/figures/europe.svg)](assets/figures/europe.svg)
+<figcaption markdown>**A map.** The countries, capitals and main rivers of Europe
+(Natural Earth).</figcaption>
+</figure>
+
+<figure markdown data-la-example="retina">
+[![A fundus photograph with its parts labeled in the margins](assets/figures/retina.svg)](assets/figures/retina.svg)
+<figcaption markdown>**A photograph.** The back of an eye, its parts named in the margins
+(fundus photograph by M. Häggström, CC0).</figcaption>
+</figure>
+
+<figure markdown data-la-example="modules">
+[![The module graph of the library's TypeScript packages, labeled](assets/figures/modules.svg)](assets/figures/modules.svg)
+<figcaption markdown>**A diagram.** The imports between this library's TypeScript modules;
+the most imported in bold.</figcaption>
+</figure>
+
+The scripts that make these figures are in
+[`examples/showcase/`](gh:examples/showcase/make_showcase.py).
 
 ## Five lines
 
@@ -119,7 +140,7 @@ on the same charts, maps and networks, each at its defaults.
 
 ## Where next
 
-* [Gallery](gallery.md): maps, photographs and diagrams, live in your browser.
+* [Gallery](gallery.md): more maps, charts, photographs, networks and animations.
 * [Get started](getting-started/index.md) in Python, JavaScript, Java, Rust, C, Go or on
   the command line.
 * [Tutorials](tutorials/index.md): one task each, with code and a picture of the result.
