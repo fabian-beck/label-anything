@@ -140,55 +140,6 @@ def volcano(wr: Writer) -> None:
                               "are named.")
 
 
-MTCARS_FIGURE = (9.0, 6.0, 9.0, 15.0)
-"""adjustText's mtcars example (``docs/source/Examples.ipynb``, after ggrepel's README): the figure's width and
-height (in), the type size (pt) and the marker's area (``s``, pt²)."""
-
-
-def mtcars_table() -> list[dict]:
-    """The 32 cars of R's ``mtcars`` (``data/mtcars.R`` of R's datasets package): name, weight (1,000 lbs), mpg."""
-    import re
-
-    src = fetch.ensure("r-datasets-mtcars", verbose=False).read_text(encoding="utf-8")
-    vectors = dict(re.findall(r"\b(\w+) = c\(([^()]*)\)", src))
-    names = re.findall(r'"([^"]*)"', re.search(r"row\.names = c\(([^()]*)\)", src).group(1))
-    wt, mpg = ([float(v) for v in vectors[k].split(",")] for k in ("wt", "mpg"))
-    if not len(names) == len(wt) == len(mpg) == 32:
-        raise ValueError(f"mtcars.R: expected 32 cars, read {len(names)} names, {len(wt)} weights, {len(mpg)} mpg")
-    return [{"name": n, "wt": w, "mpg": m} for n, w, m in zip(names, wt, mpg)]
-
-
-def mtcars(wr: Writer) -> None:
-    """Every car of the 1974 Motor Trend road tests named on fuel economy against weight: the example of ggrepel's
-    README and adjustText's documentation, at the proportions of adjustText's figure (its width and height in type
-    sizes) and with nothing else in the picture. The priority is the cars' distance from their neighbours, as for the
-    software metrics: the most isolated first."""
-    M = load_module("01", "metrics")
-    cars = mtcars_table()
-    w_in, h_in, pt, s = MTCARS_FIGURE
-    size = 10.0  # px, the comparison's type size; one pt of the figure is size / pt px
-    W, H = w_in * 72 * size / pt, h_in * 72 * size / pt
-    r = round(math.sqrt(s) / 2 * size / pt, 2)  # the marker's radius, from its area in pt²
-    plot = (0.125 * W, (1 - 0.88) * H, 0.9 * W, (1 - 0.11) * H)  # matplotlib's default subplot
-
-    def padded(lo, hi):  # matplotlib's default margins: 5 % of the data's range on either side
-        return lo - 0.05 * (hi - lo), hi + 0.05 * (hi - lo)
-
-    ax = Axes(*plot, padded(min(c["wt"] for c in cars), max(c["wt"] for c in cars)),
-              padded(min(c["mpg"] for c in cars), max(c["mpg"] for c in cars)))
-    pos = [ax.px(c["wt"], c["mpg"]) for c in cars]
-    iso = M.knn_outlierness(pos, 5)
-    items = [point_item(c["name"], *p, r, c["name"], v) for c, p, v in zip(cars, pos, iso)]
-    items.sort(key=lambda it: (-it["priority"], it["id"]))
-    sc = Scene(W, H, background="#ffffff")
-    ax.decorate(sc, xlabel="Weight (1,000 lbs)", ylabel="Miles per gallon", size=size)
-    wr.config("mtcars", problem(W, H, size, items, [], plot), **backdrop(sc), kind="scatterplot",
-              title=f"Motor Trend 1974: {len(items)} cars",
-              description=f"Fuel economy against weight of the {len(items)} cars that Motor Trend tested in 1974 "
-                          "(R's mtcars), every car named and nothing else in the picture: the example of ggrepel's "
-                          "and adjustText's documentation, in the proportions of adjustText's figure.")
-
-
 def gapminder(wr: Writer) -> None:
     """A bubble chart with marks of very different sizes (the data of scenario 03)."""
     B = load_module("03", "build")
@@ -405,8 +356,8 @@ def flare(wr: Writer) -> None:
 
 
 GROUPS = (
-    ("charts", "Charts", (metrics, volcano, mtcars, gapminder, beeswarm, life_lines),
-     ["react-native-0.63.5", "galaxy-volcano-input", "r-datasets-mtcars", "vega-datasets-3.2.1"]),
+    ("charts", "Charts", (metrics, volcano, gapminder, beeswarm, life_lines),
+     ["react-native-0.63.5", "galaxy-volcano-input", "vega-datasets-3.2.1"]),
     ("maps", "Maps", (airports,),
      ["openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed"]),
     ("graphs", "Graphs", (lesmis, flare), ["vega-datasets-3.2.1"]),
