@@ -7,7 +7,9 @@ vector images for every solver, and Label Anything's figures with their captions
 is drawn for every solver that ran it, by the benchmark's renderer, as one self-contained SVG (``bench/render.py``,
 ``standalone_svg``: the background's vectors inlined, raster backgrounds embedded, the label text set in an
 embedded subset of Noto Sans at the measured glyph positions), so that zooming in stays sharp; the page shows
-them side by side. Three frames of the run's stability sequences are drawn the same way.
+them side by side, with the marks of the issues the evaluator counts. Label Anything's figures and three frames
+of the run's stability sequences are the Gallery's pictures: drawn the same way, but without marks and without the
+× of omitted items.
 
 The figures (``SECTIONS``) are benchmark problems (``bench/out/problems``, built by ``python -m bench.scenarios
 build``) with a title and a caption that uses the numbers of Label Anything's result: the run's result where the
@@ -260,13 +262,14 @@ def save_webp(img: Image.Image, path: Path, quality: int = 90) -> list[int]:
 
 
 def write_svg(problem: dict, result: dict, files: dict, out: Path, rel: str, title: str | None = None,
-              marks: dict | None = None, toggles: bool = False) -> dict:
+              marks: dict | None = None, toggles: bool = False, plain: bool = False) -> dict:
     """The figure as one self-contained SVG at ``out / rel``, with the violations of ``marks`` drawn over it; the
     page shows it at the canvas size, the viewer zooms into it (``full`` is the same file, ``full_size`` the
     largest size the viewer zooms to). ``toggles``: its address can hide the marks of issues
-    (``render.ISSUES``)."""
+    (``render.ISSUES``). ``plain``: a picture for the documentation's Gallery, without the × of omitted items
+    (and without ``marks``)."""
     svg = render.standalone_svg(problem, result, files.get("background_svg"), files.get("background"), title=title,
-                                marks=marks, toggles=toggles)
+                                marks=None if plain else marks, toggles=toggles, omitted=not plain)
     path = out / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(svg, encoding="utf-8")
@@ -321,9 +324,10 @@ def solve_figure(fig: Fig, files: dict, solve: Solve, out: Path, tmp: Path) -> d
     problem = read_json(files["problem"])
     result = solve(files["problem"], tmp / f"{name}.json")
     truth = read_json(files["truth"]) if files.get("truth") else None
-    ev = evaluate(problem, result, truth, removal_test=False, marks=True)
+    ev = evaluate(problem, result, truth, removal_test=False)
     s, clarity, points = ev["summary"], ev["association"]["clarity"], ev["association"]["points"]
-    images = write_svg(problem, result, files, out, f"img/{name}.svg", fig.title.split(":")[0], ev["marks"])
+    # the figure is the Gallery's picture: drawn plain, the measures count its issues
+    images = write_svg(problem, result, files, out, f"img/{name}.svg", fig.title.split(":")[0], plain=True)
     pl = result.get("placements", [])
     by_id = {p["id"]: p for p in pl}
     leaders = sum(1 for p in pl if p.get("placed") and p.get("leader"))
@@ -450,8 +454,7 @@ def stability(run: Path, report: dict, out: Path, problems: Path = paths.PROBLEM
         prob = problems / seq["scenario"] / seq["sequence"] / name if name else None
         if res is not None and res.exists() and prob is not None and prob.exists():
             problem, result = read_json(prob), read_json(res)
-            marks = evaluate(problem, result, removal_test=False, marks=True)["marks"]
-            m = write_svg(problem, result, {}, out, dst + ".svg", f"Frame {k + 1}", marks)
+            m = write_svg(problem, result, {}, out, dst + ".svg", f"Frame {k + 1}", plain=True)
         else:
             with Image.open(src) as im:
                 size = save_webp(im, out / (dst + ".webp"))
