@@ -46,7 +46,7 @@ def test_problems_are_the_task_every_tool_supports(built):
         # without the steps that change the text; no preset, no tuning
         assert set(pr) <= {"version", "canvas", "defaults", "items", "obstacles", "placement", "degrade"}, p["name"]
         assert pr["placement"] == {"internal": "never", "aggressiveness": "high"}
-        assert pr["degrade"] == ["distant", "distant:2", "evict_lower", "shrink:0.85", "omit"]
+        assert pr["degrade"] == ["distant", "distant:2", "evict_lower", "omit"]  # every label keeps its size
         assert set(pr["defaults"]) == {"font"} and set(pr["defaults"]["font"]) == {"size"}
         assert len(pr["items"]) == p["n_items"]
         prios = []
@@ -264,16 +264,9 @@ def test_label_anything_at_high(tmp_path):
     engine.write_text("")
     (solver,), missing = run.build_solvers(str(engine), ["rust"], True)
     assert not missing and "--aggressiveness" not in solver.cmd and "--degrade" not in solver.cmd
-    # the page names every step, and how many labels are set smaller
+    # the page names every step; no step changes the label box
     assert all(f"<code>{st}</code>" in page.ABOUT["rust"][2] for st in problems.ladder())
-    rep = _report({"rust": {"a": 0.9, "b": 0.9}, "ggrepel": {"a": 0.8, "b": 0.8}})
-    for row in rep["results"]:
-        if row["method"] == "rust":
-            row["shrunk"] = 1
-    fd = page.findings(page.Run(rep))
-    assert "Smaller type" in fd[-1] and "2 labels of the 20 it draws are smaller" in fd[-1]
-    # a run of before (no count) says nothing about it
-    assert "Smaller type" not in page.findings(page.Run(_report({"rust": {"a": 0.9}, "ggrepel": {"a": 0.8}})))[-1]
+    assert not any(st.startswith(("shrink", "truncate", "wrap", "alternatives")) for st in problems.ladder())
 
 
 def test_typescript_comparison(monkeypatch):

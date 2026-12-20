@@ -76,11 +76,9 @@ Every problem is the one task all compared tools support
 A problem carries Label Anything's settings (`problems.FIXED`): `placement.internal:
 "never"` (no label inside its own mark), which keeps the task the same for everyone, and
 `placement.aggressiveness: "high"` (`problems.LEVEL`) with that level's degradation ladder
-without `alternatives` and `wrap`, which would change the text (`problems.ladder`). The
-ladder keeps `shrink:0.85`: a label without room at its size may be set smaller (down to
-70%), the one change of the label box a method of the comparison makes; the page counts
-those labels. There is no preset, no type size by importance, no tier and no tuning per
-problem.
+without `alternatives` and `wrap`, which would change the text (`problems.ladder`). No
+level changes the type size: every label keeps its box. There is no preset, no type size
+by importance, no tier and no tuning per problem.
 
 Left out because only some tools support them: labels for lines and areas, labels inside
 marks, wrapped or shortened text, raster and SVG backgrounds as obstacles, margin labels,
@@ -121,8 +119,8 @@ The exceptions hold for every problem:
   axes, 6–17 px here, with `min_distance` 0 instead of 0.013 of the axes and the problem's
   distance in `text_scatter_sizes`), ggrepel `box.padding` the smallest that holds the box
   (1.6–3.2 px; default 0.25 lines, 3.6 px here), MapLibre `text-padding` and `icon-padding` 0
-  (default 2 px). Label Anything keeps its default spacing (0.4 em between labels, 0.2 em
-  from other marks);
+  (default 2 px). Label Anything keeps the spacing of its level `high` (0.2 em between
+  labels, 0.1 em from other marks);
 * one order of positions: the tools that try fixed positions in an order get the problem's
   (perceptual: top, right, bottom, left, then the corners) instead of their own: vega-label
   (default top-left, left, bottom-left, top, …), QGIS (default top-right, top-left,

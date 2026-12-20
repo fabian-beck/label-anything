@@ -51,9 +51,9 @@ steps through a real solve: candidates and their costs, the greedy pass, local s
   space: a country's name in that country or out on a leader into the sea, never in a
   neighbouring country.
 * **You decide how hard it tries.** One option, `placement.aggressiveness`, trades labels
-  for calm: `high` uses every means that keeps a label clear — long leaders, fan columns,
-  smaller type — `medium` (the default) keeps the type size and short leaders, `low` keeps
-  labels next to their marks, with room around them.
+  for calm: `high` packs labels closer and searches leaders more finely, `medium` (the
+  default) uses leaders and fan columns, `low` keeps labels next to their marks, with room
+  around them. No level changes the type size.
 * **You decide what is omitted.** When not everything fits, a priority function (data
   attributes, outlierness, tiers, per-category coverage, or a callback) decides which
   labels are dropped and in which order — and the result explains every omission. Font

@@ -143,6 +143,42 @@
             "right"
           ]
         }
+      },
+      {
+        "id": "e",
+        "anchor": {
+          "type": "point",
+          "x": 330,
+          "y": 120
+        },
+        "label": {
+          "type": "text",
+          "text": "Ham"
+        },
+        "priority": 2,
+        "placement": {
+          "position_order": [
+            "right"
+          ]
+        }
+      },
+      {
+        "id": "f",
+        "anchor": {
+          "type": "point",
+          "x": 330,
+          "y": 136
+        },
+        "label": {
+          "type": "text",
+          "text": "Ham"
+        },
+        "priority": 1,
+        "placement": {
+          "position_order": [
+            "right"
+          ]
+        }
       }
     ]
   },
@@ -210,56 +246,32 @@
         "priority": {
           "tier": 0,
           "score": 0.0,
-          "rank": 2
+          "rank": 4
         }
       },
       {
         "id": "b",
-        "placed": true,
-        "box": {
-          "x": 263.0,
-          "y": 93.37,
-          "w": 30.508199999999988,
-          "h": 13.259999999999991
-        },
-        "anchor": [
-          260.0,
-          100.0
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "blocking": [
+          "walls",
+          "canvas_edge",
+          "items"
         ],
-        "anchor_side": "right",
-        "model": "adjacent",
-        "text": {
-          "lines": [
-            "Alpha"
-          ],
-          "used": "original",
-          "truncated": false,
-          "baseline_offsets": [
-            9.281999999999998
-          ],
-          "line_widths": [
-            27.448199999999996
-          ],
-          "x_offset": 1.5299999999999998,
-          "x_offsets": [
-            1.5299999999999998
-          ],
-          "align": "center",
-          "font_size": 10.2,
-          "font_family": "default",
-          "font_weight": 400,
-          "scale": 0.85
-        },
-        "leader": null,
-        "cost": 0.25,
-        "degrade_steps": [
-          "shrink:0.85"
-        ],
+        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
-          "rank": 3
-        }
+          "rank": 5
+        },
+        "degrade_steps": [
+          "alternatives",
+          "wrap",
+          "distant",
+          "distant:2",
+          "evict_lower",
+          "omit"
+        ]
       },
       {
         "id": "c",
@@ -350,29 +362,122 @@
         "priority": {
           "tier": 0,
           "score": 1.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "e",
+        "placed": true,
+        "box": {
+          "x": 333.0,
+          "y": 113.856,
+          "w": 30.44399999999996,
+          "h": 12.288000000000011
+        },
+        "anchor": [
+          330.0,
+          120.0
+        ],
+        "anchor_side": "right",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Ham"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.367999999999999
+          ],
+          "line_widths": [
+            26.844
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 2.0,
           "rank": 1
+        }
+      },
+      {
+        "id": "f",
+        "placed": true,
+        "box": {
+          "x": 333.0,
+          "y": 129.856,
+          "w": 30.44399999999996,
+          "h": 12.288000000000011
+        },
+        "anchor": [
+          330.0,
+          136.0
+        ],
+        "anchor_side": "right",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Ham"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.367999999999999
+          ],
+          "line_widths": [
+            26.844
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 1.0,
+          "rank": 3
         }
       }
     ],
     "stats": {
-      "placed": 4,
-      "total": 4,
-      "placed_weighted": 1.0,
+      "placed": 5,
+      "total": 6,
+      "placed_weighted": 0.8922108454754891,
       "required_placed": true,
       "hard_violations": 0,
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 1600,
+      "iterations": 2400,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 442,
-      "omission_order": [],
+      "candidates": 316,
+      "omission_order": [
+        "b"
+      ],
       "priority_inversions": 0,
-      "total_cost": 2.520833333333333,
+      "total_cost": 2.320833333333333,
       "degraded": {
-        "distant": 1,
-        "shrunk": 1
+        "distant": 1
       },
       "grid": {
         "cell": 3.0,

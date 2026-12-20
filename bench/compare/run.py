@@ -229,9 +229,6 @@ def run_one(solver, p: dict, out: Path, runs: int, timeout: float, cache: Cache 
                     f"{p['title']} · {solver.name}", marks)
     entry.update(measures=measures(m), time_ms=timing, image=img,
                  result=str(res_path.relative_to(out)), implementation=(res.get("stats") or {}).get("implementation"))
-    if solver.kind != "baseline":  # Label Anything: its labels set in smaller type (a shrink step of the ladder)
-        entry["shrunk"] = sum(1 for q in res.get("placements") or [] if q.get("placed")
-                              and any(st.startswith("shrink") for st in q.get("degrade_steps") or []))
     if solver.kind == "baseline":
         info = baseline_info(res)
         entry["tool"] = {"soft": (choice or {}).get("soft"), "tried": (choice or {}).get("tried"),

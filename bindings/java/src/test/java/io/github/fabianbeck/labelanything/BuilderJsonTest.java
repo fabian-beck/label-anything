@@ -372,7 +372,10 @@ class BuilderJsonTest {
     assertThrows(IllegalArgumentException.class, () -> Degrade.distant(1));
     assertEquals(6, Degrade.defaults().size());
     assertEquals(4, Degrade.defaults(Placement.Aggressiveness.LOW).size());
-    assertEquals("shrink:0.85", Degrade.defaults(Placement.Aggressiveness.HIGH).get(5).jsonName());
+    assertEquals(Degrade.defaults(), Degrade.defaults(Placement.Aggressiveness.HIGH));
+    for (Placement.Aggressiveness level : Placement.Aggressiveness.values()) {
+      assertTrue(Degrade.defaults(level).stream().noneMatch(d -> d.jsonName().startsWith("shrink")));
+    }
     assertEquals("{\"aggressiveness\":\"low\"}",
         Placement.defaults().aggressiveness(Placement.Aggressiveness.LOW).toJson());
 

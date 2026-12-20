@@ -71,9 +71,9 @@ alone.
 Every tool runs at its defaults. Label Anything runs at
 [`placement.aggressiveness: high`](../reference/defaults.md#aggressiveness), its setting
 for placing as many labels as it can: leaders to more distant places where a label has no
-room beside its point, and smaller type where it has none at its size (in steps of 85%,
-down to 70%). That makes it the one method here that changes a label box; the summary says
-how many labels it sets smaller. Otherwise its defaults: no preset, no tuning per problem.
+room beside its point, a finer search for their directions, and less room around every
+label. Like every tool, it keeps each label at its size. Otherwise its defaults: no
+preset, no tuning per problem.
 The exceptions apply to every problem alike:
 
 * **What a tool must be told to solve the problem at all**: the label boxes, the marks and
@@ -89,8 +89,8 @@ The exceptions apply to every problem alike:
   would also keep the label off its own point, so it is set as small as the box allows:
   textalloc's `margin` (0.5 px instead of 0.8% of the plot's width), ggrepel's
   `box.padding` (1.6–3.2 px instead of 3.6 px), MapLibre's `text-padding` and
-  `icon-padding` (0 instead of 2 px). Label Anything keeps its own spacing: 0.4 em between
-  labels, 0.2 em from other marks.
+  `icon-padding` (0 instead of 2 px). Label Anything keeps its own spacing, that of the level
+  `high`: 0.2 em between labels, 0.1 em from other marks.
 * **One order of positions.** The tools that try fixed positions in an order (vega-label,
   QGIS, MapLibre GL JS; ECharts takes the first one it has) try the problem's: top, right,
   bottom, left, then the corners. On these problems vega-label and QGIS keep more readable

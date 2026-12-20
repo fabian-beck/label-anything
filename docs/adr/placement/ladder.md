@@ -12,8 +12,8 @@ of the candidates they generated overlapped labels already placed.
 
 ## Decision
 - **Default ladder**: `alternatives`, `wrap`, `distant`, `evict_lower`, `omit`.
-  Aggressiveness `high` adds `shrink:0.85`, and `low` drops `distant`
-  (ADR placement/aggressiveness).
+  Aggressiveness `low` drops `distant`; no level adds `shrink`, which changes the type
+  size (ADR placement/aggressiveness).
 - **No `boundary` step by default**: margin labels remain a model and an explicit step for
   layouts that intend them, such as the `illustration` preset.
 - **No step relaxes a hard class**: a candidate that violates one is infeasible at every

@@ -182,10 +182,9 @@ categories included.
 
 ![Output of the matplotlib helper](../assets/figures/matplotlib.png){ width="560" }
 
-With `aggressiveness="high"`, the
-[degradation ladder](../concepts/candidates.md#the-degradation-ladder) also shrinks a label
-that fits nowhere else. The example's ladder, the default, does not: every label keeps its
-size, and labels that do not fit are omitted.
+Every label keeps its size, at every `aggressiveness` level: labels that do not fit are
+omitted. To shrink such a label first, add a `shrink` step to the
+[degradation ladder](../concepts/candidates.md#the-degradation-ladder).
 
 Call `label_points` when the figure is final: its size and layout (`tight_layout` or a
 layout engine such as `layout="constrained"`), axis scales and limits, colorbars and

@@ -57,9 +57,7 @@ public final class Degrade implements JsonName {
   public static List<Degrade> defaults(Placement.Aggressiveness level) {
     return switch (level) {
       case LOW -> List.of(ALTERNATIVES, WRAP, EVICT_LOWER, OMIT);
-      case MEDIUM -> List.of(ALTERNATIVES, WRAP, DISTANT, distant(2), EVICT_LOWER, OMIT);
-      case HIGH ->
-          List.of(ALTERNATIVES, WRAP, DISTANT, distant(2), EVICT_LOWER, shrink(0.85), OMIT);
+      case MEDIUM, HIGH -> List.of(ALTERNATIVES, WRAP, DISTANT, distant(2), EVICT_LOWER, OMIT);
     };
   }
 
