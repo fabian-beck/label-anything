@@ -140,6 +140,3 @@ point's label without a leader pays only the costs: a capital near a border has 
 next to its dot. Set `max_foreign` to 1 to leave everything to the weights.
 
 The exact rules are in [spec §4.8](gh:spec/spec.md#48-regions).
-
-Design records: ADR placement/margin, ADR placement/unlabeled-points,
-ADR priority/lower-items, ADR placement/costs, ADR obstacles/regions.

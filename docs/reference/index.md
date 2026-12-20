@@ -18,17 +18,13 @@ Rust has its API on [its page](../getting-started/rust.md).
 
 The formats are the same in every language:
 
-| Page | Source |
-|---|---|
-| [Problem format](problem.md): what goes in, section by section | |
-| [Result format](result.md): what comes out | |
-| [Errors and warnings](errors.md): every validation code | |
-| [Defaults](defaults.md): every option, its default and validation rule | [`spec/defaults.md`](gh:spec/defaults.md) |
-| [Presets](presets.md): `auto`, `scatter`, `map`, `graph`, `illustration`, `none` | [`spec/presets/`](gh:spec/presets) |
-| [Expression language](expressions.md): grammar and semantics of `where`, `expr`, `by` | [`spec/expr.peg`](gh:spec/expr.peg) |
-| [JSON Schemas](schemas.md): `problem.v1.json`, `result.v1.json` | [`spec/schema/`](gh:spec/schema) |
+* [Problem format](problem.md): what goes in, section by section
+* [Result format](result.md): what comes out
+* [Errors and warnings](errors.md): every validation code
+* [Defaults](defaults.md): every option, its default and validation rule
+* [Presets](presets.md): `auto`, `scatter`, `map`, `graph`, `illustration`, `none`
+* [Expression language](expressions.md): grammar and semantics of `where`, `expr`, `by`
+* [JSON Schemas](schemas.md): `problem.v1.json`, `result.v1.json`
 
-The pages with a source are built from that file, so they match the version you are
-reading. The exact rules every implementation follows are in the
-[specification](gh:spec/spec.md), on GitHub; the conformance suite
-([`conformance/`](gh:conformance)) turns it into test cases.
+The exact rules every implementation follows are in the
+[specification](gh:spec/spec.md), on GitHub.

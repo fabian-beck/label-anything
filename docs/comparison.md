@@ -40,8 +40,7 @@ What each tool is and how it was configured, by the rules under [Settings](#sett
 
 The data come from React Native's sources, the test data of Galaxy's volcano plot tool,
 vega-datasets, the U.S. Bureau of Labor Statistics, OpenFlights.org (ODbL) and Natural
-Earth. [`bench/README.md`](gh:bench/README.md#data-sources-and-licenses) lists the sources
-and their licenses.
+Earth, under [these licenses](gh:bench/README.md#data-sources-and-licenses).
 
 ## Results by measure
 
@@ -85,7 +84,7 @@ solve call is timed, without process startup and file input or output. Label Any
 time includes measuring the label texts; the other tools are handed the measured boxes. For
 QGIS and MapLibre GL JS, it is the time of drawing the map with its labels.
 
-[`bench/README.md`](gh:bench/README.md#evaluator-metrics) has the exact definitions.
+The [exact definitions](gh:bench/README.md#evaluator-metrics) are on GitHub.
 
 ### Settings
 
@@ -116,8 +115,8 @@ of the default, `medium`.
       labels cover them freely. Neither result is chosen for it; both are measured.
       ECharts and d3fc avoid no obstacles and are shown once.
 
-    Each tool's exact configuration is under [The tools](#the-tools) and in
-    [`bench/baselines/README.md`](gh:bench/baselines/README.md).
+    Each tool's exact configuration is under [The tools](#the-tools) and
+    [on GitHub](gh:bench/baselines/README.md).
 
 ## What the comparison does not show
 

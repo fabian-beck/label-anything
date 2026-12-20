@@ -12,8 +12,7 @@ weighs the result like any other obstacle class.
 | `classmap` | its palette colour, one class per colour | flat-coloured maps: water, parks, roads |
 | `saliency` | local detail (gradient magnitude and contrast) | photos, illustrations |
 
-Each section below shows the start of a problem from
-[`examples/tutorials/problems`](gh:examples/tutorials/problems) and its result.
+Each section below shows the start of a problem and its result.
 
 ## ink
 

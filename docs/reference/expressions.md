@@ -22,13 +22,12 @@ Variables: `attrs` (the item's attributes), `id`, `index`, `text` (the label tex
 * In terms, numbers count as they are and booleans as 1 or 0; anything else counts as
   missing.
 
-Every implementation passes the same test cases
-([`conformance/expr`](gh:conformance/expr)), and results agree bit for bit.
+Every language gives the same results, bit for bit.
 
 ## Grammar and semantics
 
-The normative definition, [`spec/expr.peg`](gh:spec/expr.peg):
+The grammar:
 
 ```text
---8<-- "spec/expr.peg"
+--8<-- "spec/expr.peg:grammar"
 ```

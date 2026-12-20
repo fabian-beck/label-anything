@@ -172,10 +172,8 @@ Besides the functions above:
   [explainer](https://fabian-beck.github.io/label-anything/playground/explain.html)
   replays.
 
-??? abstract "The definition: `ts/packages/core/src/api.ts`"
+??? abstract "The type definitions"
 
     ```ts
     --8<-- "ts/packages/core/src/api.ts"
     ```
-
-The programs on this page are in [`examples/tutorials/js`](gh:examples/tutorials/js).

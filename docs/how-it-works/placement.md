@@ -130,7 +130,3 @@ it for publication graphics.
 
 Only on a very slow machine or a very large problem does a wall-clock guard stop the
 search early. `stats.time_guard_hit` then says that the result may depend on timing.
-
-Design records: ADR placement/leaders, ADR placement/areas, ADR placement/lines,
-ADR placement/aggressiveness, ADR placement/columns, ADR priority/repair,
-ADR solver/search, ADR solver/time-budget.

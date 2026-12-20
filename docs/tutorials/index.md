@@ -1,7 +1,6 @@
 # Tutorials
 
-Each tutorial solves one task, with a picture of the result. The code comes from
-[`examples/tutorials/`](gh:examples/tutorials), and CI runs every program.
+Each tutorial solves one task, with a picture of the result.
 
 * [Label your outliers in 5 lines](outliers.md): the basic loop, in Python, JavaScript,
   Java, C, Go and the CLI.
@@ -14,11 +13,3 @@ Each tutorial solves one task, with a picture of the result. The code comes from
 * [Pan and zoom maps](interactive-maps.md): labels that stay put on a moving map.
 * [Moving points](moving-points.md): labels for force layouts and animation.
 * [Node-link diagrams](node-link.md): label nodes and edges.
-
-To run them yourself:
-
-```sh
-python3 examples/tutorials/run.py cli --cli rust/target/release/label-anything
-python3 examples/tutorials/run.py python          # with label_anything installed
-python3 examples/tutorials/run.py js              # after npm ci && npm run build
-```

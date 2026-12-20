@@ -4,7 +4,9 @@
 # Small, safe and side-effect free. Every implementation parses this grammar with a
 # hand-written recursive-descent parser and is tested against conformance/expr/*.json.
 # Implementations: rust/crates/la-expr (Rust), ts/packages/core/src/expr (TypeScript).
+# (The documentation's Expression language page shows the grammar from here on.)
 #
+# --8<-- [start:grammar]
 # Whitespace (space, tab, CR, LF; nothing else) may appear before, between and after
 # tokens.
 #
@@ -132,6 +134,7 @@
 #   '=='; null is its own group, -0 and 0 are the same group); groups are ordered by the
 #   first occurrence of their value in input order.
 #
-# Determinism: log, log1p and round use the shared deterministic implementations of the
-# engine (det_math, spec §10.4) and sqrt is IEEE sqrt, so all implementations agree bit
-# for bit; string functions work on code points, so they agree for every string.
+# Determinism: log, log1p and round are computed the same way in every implementation
+# (spec §10.4) and sqrt is IEEE sqrt, so all implementations agree bit for bit; string
+# functions work on code points, so they agree for every string.
+# --8<-- [end:grammar]

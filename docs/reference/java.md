@@ -140,5 +140,3 @@ default, uses FFM on Java 22+ and JNI otherwise.
   paths.
 * A solve cannot be cancelled: interrupting its thread has no effect. The time budget
   (`solver.time_budget_ms`) bounds it.
-
-The programs on this page are in [`examples/tutorials/java`](gh:examples/tutorials/java).

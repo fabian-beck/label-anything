@@ -230,5 +230,3 @@ names of their `hue` levels, and removes the legend they came from. With `lines=
   figure is shown at the size it sets. Legends that widen the margins shift the plot area.
 * The matplotlib helper draws text labels and the text parts of composites. You draw icons
   and boxes from the result.
-
-The programs on this page are in [`examples/tutorials/python`](gh:examples/tutorials/python).

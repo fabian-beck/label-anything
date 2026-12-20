@@ -3,7 +3,7 @@
 The commands of `label-anything`, its HTTP server, and `label-anything-ts`. To install it
 and run a first command, see [Get started: Command line and HTTP](../getting-started/cli.md).
 
-`label-anything` has the commands `place`, `render`, `validate`, `bench` and `serve`. For
+`label-anything` has the commands `place`, `render`, `validate` and `serve`. For
 every command, `-` means stdin or stdout.
 
 ## place
@@ -108,12 +108,3 @@ codes. It has no CSV input, PNG output or server.
 Until the npm package is published, pack it with its siblings as for
 [JavaScript](../getting-started/javascript.md#install), adding `-w @label-anything/cli`,
 and `npm install -g` the tarballs.
-
-## bench
-
-`label-anything bench` runs the regression suite (`bench/run.py`) with this binary as the
-`rust` solver. Its options are `--suite quick|full`, `--references`, `--gallery`, `--perf`,
-`--gate` and `--previous results.json`; [`bench/README.md`](gh:bench/README.md) explains
-them.
-
-The scripts on this page are in [`examples/tutorials/cli`](gh:examples/tutorials/cli).
