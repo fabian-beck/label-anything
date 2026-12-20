@@ -16,7 +16,7 @@ The slots (``SLOTS``):
 * ``measures``: per measure a table of problems against methods.
 * ``methods``: the methods, their versions and how each was run.
 * ``limits``: what each tool was not told or cannot do, and which results are missing.
-* ``teaser``: Label Anything's drawing of one problem per kind of data, as links to the page (the home page).
+* ``teaser``: the home page's summary: a sentence and three numbers, with a link to the page.
 
 The measures say how good a result is, not how a method reaches it. Every value is coloured on a continuous scale
 between the worst and the best value of its column (of the methods on the same problem). The texts state what the
@@ -719,18 +719,28 @@ def limits_html(run: Run) -> str:
 
 
 def teaser_html(run: Run) -> str:
-    """Label Anything's result of the first problem of each kind of data, as links to the problems on the page."""
-    items, seen = [], set()
-    for p in run.problems:
-        img = next((r["image"] for m in run.engines if "image" in (r := run.by.get((m, p["name"]), {}))), None)
-        if p["group"] in seen or not img:
-            continue
-        seen.add(p["group"])
-        w, h = img.get("size") or (3, 2)
-        items.append(f"<a href='{PAGE}#bench-{esc(p['name'])}'><img src='{FILE}{esc(img['img'])}' "
-                     f"alt='{esc(p['title'])}' width='{w}' height='{h}' loading='lazy' decoding='async'>"
-                     f"<span>{esc(p['title'])}</span></a>")
-    return f"<div class='teaser'>{''.join(items)}</div>" if items else ""
+    """The home page's summary of the run: on how many problems another tool keeps more labels readable, then
+    Label Anything's three headline numbers (readable labels, unlabeled items covered, time) against the other
+    tools' range, and a link to the page."""
+    if not run.engines or not run.others or not run.common:
+        return ""
+    agg = {m: run.aggregate(m) for m in run.methods}
+    engine, n = run.engines[0], len(run.common)
+    me = agg[engine]
+    lost = [p for p in run.common if value(run.by[(engine, p)], "readable_rate") < max(
+        value(run.by[(m, p)], "readable_rate") for m in run.others) - 1e-9]
+    verdict = ((f"On all {n} problems" if n > 1 else "On the one problem") + ", no other tool keeps more labels readable."
+               if not lost else
+               f"On {n - len(lost)} of the {n} problems, no other tool keeps more labels readable; on {len(lost)}, "
+               f"one does.")
+
+    def row(what: str, key: str) -> str:
+        mine = millis(me[key]) if key == "time_ms" else show(me[key], key)
+        return f"<li>{what}: <b>{mine}</b> (other tools: {_range([agg[m][key] for m in run.others], key)})</li>"
+
+    return (f"<p>{verdict}</p><ul>{row('Readable labels', 'readable_rate')}"
+            f"{row('Unlabeled points and edges under a label', 'covered')}{row('Time per problem', 'time_ms')}</ul>"
+            f"<p><a href='{PAGE}'>The comparison</a> has every problem, tool and measure.</p>")
 
 
 # ---------------------------------------------------------------------------

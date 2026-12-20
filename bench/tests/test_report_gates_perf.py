@@ -230,6 +230,27 @@ def test_page_shows_every_method_on_demand(tmp_path):
     assert data["files"] == []                                      # no image was rendered
 
 
+def test_the_showcase_is_pictures_with_titles(tmp_path):
+    cur = rep(entry("rust"), entry("greedy"), solvers=["rust", "greedy"],
+              problems=[{"scenario": "01-x", "config": "c1", "title": "Tiny scatter", "description": "Ten points.",
+                         "n_items": 10}])
+    pic = {"img": "gallery/img/a.svg", "size": [40, 30], "full": "gallery/img/a.svg", "full_size": [40, 30],
+           "chips": [("10 of 10 placed", "")], "settings_json": "{}"}
+    gallery = {"figures": {"01-software-metrics/a": pic, "10-stress/b": pic},
+               "sections": [{"id": "charts", "lede": "Charts.", "figures": [
+                   {"key": "01-software-metrics/a", "title": "Outliers", "text": "A caption."}]},
+                   {"id": "scale", "figures": [{"key": "10-stress/b", "title": "Stress", "text": "Many."}]}]}
+    s = page.slots(tmp_path, cur, gallery)["showcase"]
+    # the gallery's pictures under their kind of data, each with its title, and the viewer
+    assert "<h2 class='grp'>Charts</h2>" in s and "<h4>Outliers</h4>" in s and "gallery/img/a.svg" in s
+    assert '<dialog class="viewer" id="viewer"' in s
+    # nothing else: no captions, numbers, settings, comparisons, legend, notes on the run, stress test or run-only
+    # problems
+    for internal in ("A caption.", "placed", "Problem settings", "Compare", "Reading the images", "commit",
+                     "Stress", "Tiny scatter", "srcrow", "lede"):
+        assert internal not in s, internal
+
+
 def test_page_lists_the_files_it_shows(tmp_path):
     from PIL import Image
 
@@ -257,8 +278,8 @@ def test_the_documentation_names_the_slots_the_page_writes():
         return {m for f in files
                 for m in re.findall(rf"<!-- la:{kind} ([a-z]+) -->", (docs / f).read_text(encoding="utf-8"))}
 
-    # the Gallery page shows the run, its gallery and the details; the other slots compare the run's solvers
-    assert {"run", "gallery", "details"} == used("suite", "gallery.md") <= set(page.SLOTS)
+    # the Gallery page, written for users, shows the showcase alone; the other slots describe and compare the run
+    assert {"showcase"} == used("suite", "gallery.md") <= set(page.SLOTS)
     # the Comparison page and the home page show every slot of the comparison with other tools
     assert used("bench", "comparison.md", "index.md") == set(benchmark.SLOTS)
     assert not used("suite", "comparison.md") and not used("bench", "gallery.md")

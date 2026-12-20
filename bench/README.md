@@ -241,8 +241,8 @@ targets*) and keeps them in `results.json` (`perf`). Compare times from the same
 
 ## The Gallery page
 
-A run has no report of its own: the documentation's Gallery page
-([`docs/gallery.md`](../docs/gallery.md)) shows it. `bench/page.py` turns the run into
+The documentation's Gallery page ([`docs/gallery.md`](../docs/gallery.md)) shows the
+pictures of a run, each with its title (the slot `showcase`). `bench/page.py` turns the run into
 `bench-report/page.json`, and the site's hook fills the page with it when the site is built
 with a run directory (`bench-report/`, or the one `LA_BENCH_REPORT` names): `mkdocs serve`
 shows your run. `python -m bench.report bench-report/results.json [--previous
