@@ -76,7 +76,7 @@ outlier-labeling method reimplemented from its paper).
   on which another tool keeps more labels.
 
 ## Consequences
-The comparison is eleven problems instead of sixty (fourteen since a connected scatterplot
+The comparison is eleven problems instead of sixty (thirteen since a connected scatterplot
 and a map of films were added: a UMAP layout whose named films lie inside clusters of
 unlabeled ones, where no place for a label stands apart, as on the outliers of the other
 scatterplots) and says nothing about the features only Label Anything has; the Test suite

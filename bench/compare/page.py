@@ -126,7 +126,7 @@ LABEL_ONLY = ("echarts", "d3fc")
 MARKS = (
     ("conflict", "in conflict: overlapping labels (filled); label over a labeled point's mark or off the label area "
                  "(outlined); leader through the text of a label; crossing leaders (dot)"),
-    ("ambiguous", "ambiguous label (outlined), with a line to the data point that is nearer than its own"),
+    ("ambiguous", "ambiguous label (outlined), with a line to the labeled point that is nearer than its own"),
     ("covered", "data point under the text of another point's label (ring): an unlabeled one is a covered obstacle, "
                 "a cost of a readable label, not a conflict"),
 )
@@ -144,11 +144,12 @@ HEAT = ("readable_rate", *REASONS, "covered", "time_ms")
 # key of ``measures``, heading, format, direction (+1: more is better), colours on a log scale, definition
 MEASURES = (
     ("readable_rate", "Readable", "{:.0%}", +1, False,
-     "Share of the labels to be placed that a reader can read and assign to its point: drawn, nearer to its own point than to any other, "
-     "and not lost to a conflict."),
+     "Share of the labels to be placed that a reader can read and assign to its point: drawn, nearer to its own point than to any "
+     "other labeled point, and not lost to a conflict."),
     ("ambiguous", "Ambiguous", "{:.0%}", -1, False,
-     "Not readable: the label stands nearer to another data point, labeled or not, than to its own, so a reader "
-     "cannot tell whose it is. A leader attributes its label."),
+     "Not readable: the label stands nearer to another labeled point than to its own, so that it reads as that "
+     "point's. A leader attributes its label. An unlabeled point has no label to be mistaken for: a label over it "
+     "covers an obstacle."),
     ("in_conflict", "In conflict", "{:.0%}", -1, False,
      "Not readable: the label lies over a labeled point's mark or off the label area, or it is the less important "
      "of two labels that overlap, whose leaders cross or one of which has a leader through the other's text. A "
@@ -308,6 +309,10 @@ class Run:
                        if all("measures" in self.by.get((m, p["name"]), {}) for m in self.methods)]
         self.engines = [m for m in self.methods if m in ENGINES]
         self.others = [m for m in self.methods if m not in ENGINES]
+        # the order of every table and grid of the page: the most readable labels over the common problems first,
+        # as in the summary (ties in the order above)
+        readable = {m: self.aggregate(m).get("readable_rate") or 0.0 for m in self.methods} if self.common else {}
+        self.ranked = sorted(self.methods, key=lambda m: -readable.get(m, 0.0))
 
     def values(self, method: str, key: str) -> list:
         return [v for v in (value(self.by.get((method, p)), key) for p in self.common) if v is not None]
@@ -391,7 +396,7 @@ def findings(run: Run) -> list[str]:
 
     out.append(f"<b>The rest.</b> The other {show(rest(me), 'readable_rate')} of Label Anything's labels are not "
                f"readable: {show(me['unlabeled'], 'unlabeled')} are not drawn, "
-               f"{show(me['ambiguous'], 'ambiguous')} are ambiguous (nearer to another point than to their own), and "
+               f"{show(me['ambiguous'], 'ambiguous')} are ambiguous (nearer to another labeled point than to their own), and "
                f"{show(me['in_conflict'], 'in_conflict')} are lost to a conflict. Of the other tools' labels "
                f"{_range([rest(agg[m]) for m in run.others], 'readable_rate')} are not readable: {others('unlabeled')} "
                f"not drawn, {others('ambiguous')} ambiguous, {others('in_conflict')} in conflict.")
@@ -428,10 +433,8 @@ def summary_html(run: Run) -> str:
     if not run.common:
         return "<p>No problem was solved by every method.</p>"
     agg = {m: run.aggregate(m) for m in run.methods}
-    # the most readable labels first
-    ranked = sorted(run.methods, key=lambda m: -(agg[m].get("readable_rate") or 0.0))
     rows = [(f"<td class='l solver'>{esc(name(m))}</td>", "la" if m in ENGINES else "", agg[m], "")
-            for m in ranked]
+            for m in run.ranked]
     n, total = len(run.common), len(run.problems)
     over = (f"over the {n} problems" if n == total
             else f"over the {n} of {total} problems that every method solved")
@@ -474,7 +477,7 @@ def card(run: Run, p: dict, m: str, crop, canvas) -> str:
 
 def problem_table(run: Run, p: dict) -> str:
     rows = []
-    for m in run.methods:
+    for m in run.ranked:
         r = run.by.get((m, p["name"]))
         ok = bool(r) and "measures" in r
         vals = {k: value(r, k) for k, *_ in MEASURES} if ok else None
@@ -497,7 +500,7 @@ def problem_html(run: Run, p: dict, out: Path) -> str:
     facts.append((f"{c.get('width', 0):g} × {c.get('height', 0):g} px", ""))
     whole = ("<div class='tools'><button type='button' class='lnk whole' aria-pressed='false'>show full images"
              "</button></div>" if crop else "")
-    cards = "".join(card(run, p, m, crop, canvas) for m in run.methods)
+    cards = "".join(card(run, p, m, crop, canvas) for m in run.ranked)
     return (f"<article class='case open' id='bench-{esc(p['name'])}'><div class='about'><div class='srcrow'>"
             f"<span class='src'>{esc(p['kind'])} · {esc(p['name'])}</span></div><h4>{esc(p['title'])}</h4>"
             f"<p>{esc(p['description'])}</p>{chips(facts)}</div><div class='cmp'>{whole}"
@@ -520,9 +523,10 @@ def problems_html(run: Run, out: Path) -> str:
         groups.setdefault(p["group_title"], []).append(p)
     nav = "".join(f"<a href='#bench-group-{esc(g.lower())}'>{esc(g)}<span>{len(ps)}</span></a>"
                   for g, ps in groups.items())
-    o = ["<p class='lede'>Every problem as every method drew it. Select an image to enlarge it: it is a vector "
-         "drawing that stays sharp, and the arrow keys switch between the methods at the same view. ≈ marks a "
-         "tool's result without the unlabeled points and edges, where that gave it more readable labels.</p>",
+    o = ["<p class='lede'>Every problem as every method drew it, the methods in the order of the summary. Select an "
+         "image to enlarge it: it is a vector drawing that stays sharp, and the arrow keys switch between the methods "
+         "at the same view. ≈ marks a tool's result without the unlabeled points and edges, where that gave it more "
+         "readable labels.</p>",
          f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
          "<details class='more legend'><summary><b>Reading the images</b><span>labels, marks, leaders, omitted "
          "labels, and what the measures count</span></summary><div class='in'>" + marks_key(MARKS)
@@ -540,15 +544,15 @@ def measures_html(run: Run) -> str:
     of the obstacles the labels cover, and the time."""
     def matrix(cell) -> str:
         head = ("<tr><th class='l'>problem</th>"
-                + "".join(f"<th{' class=la' if m in ENGINES else ''}>{esc(name(m))}</th>" for m in run.methods)
+                + "".join(f"<th{' class=la' if m in ENGINES else ''}>{esc(name(m))}</th>" for m in run.ranked)
                 + "</tr>")
         rows, group = [], None
         for p in run.problems:
             if p["group_title"] != group:
                 group = p["group_title"]
                 rows.append(f"<tr class='grp'><th class='l'>{esc(group)}</th>"
-                            + "<td></td>" * len(run.methods) + "</tr>")
-            rs = [run.by.get((m, p["name"])) for m in run.methods]
+                            + "<td></td>" * len(run.ranked) + "</tr>")
+            rs = [run.by.get((m, p["name"])) for m in run.ranked]
             cells = []
             for r, c in zip(rs, cell(rs)):
                 if not r or "measures" not in r:
@@ -591,7 +595,7 @@ def methods_html(run: Run) -> str:
     """The methods of the run: each with a link to the library, what it is, how it was configured, its version."""
     vers = run.report.get("versions") or {}
     rows = []
-    for m in run.methods:
+    for m in run.ranked:
         url, what, how = ABOUT.get(m, (None, "", ""))
         ver = f"commit {run.report['commit']}" if m in ENGINES and run.report.get("commit") else vers.get(m) or "–"
         link = f"<a href='{esc(url)}'>{esc(name(m))}</a>" if url else esc(name(m))

@@ -93,7 +93,7 @@ sizes and animations. The regression suite covers all of these for Label Anythin
 | charts | `income-beeswarm` | the 40 most populous countries | the other 147 countries | vega-datasets |
 | charts | `life-expectancy-62` | 62 countries at the ends of their lines | the 62 lines | vega-datasets |
 | charts | `phillips-curve` | every year, 1948–2024 (77) | the path through the years | U.S. Bureau of Labor Statistics |
-| charts | `movies-umap-20`, `movies-umap-50` | the best-known film of each of 20, 50 neighbourhoods, inside the crowd | the other films of 2,129 in a UMAP layout by ratings, year, budget, votes and genre | vega-datasets |
+| charts | `movies-umap-50` | the best-known film of each of 50 neighbourhoods, inside the crowd | the other films of 2,129 in a UMAP layout by ratings, year, budget, votes and genre | vega-datasets |
 | maps | `airports-world-100` | the 100 busiest airports, IATA codes | all other airports | OpenFlights, Natural Earth |
 | maps | `airports-europe-100` | Europe's 100 busiest, city names | all other airports | OpenFlights, Natural Earth |
 | graphs | `lesmis` | 77 characters | 254 edges | vega-datasets |
@@ -172,8 +172,8 @@ Computed by the suite's evaluator (`bench/eval`) from the result as the method r
 
 | Measure | Definition |
 |---|---|
-| readable | share of the points with a label a reader can read and assign to its point: drawn, nearer to its own point than to any other, and not lost to a conflict |
-| ambiguous | share of the points whose label stands nearer to another data point, labeled or not, than to its own, so that a reader cannot tell whose it is; a leader attributes its label |
+| readable | share of the points with a label a reader can read and assign to its point: drawn, nearer to its own point than to any other labeled point, and not lost to a conflict |
+| ambiguous | share of the points whose label stands nearer to another labeled point than to its own, so that it reads as that point's; a leader attributes its label. An unlabeled point has no label to be mistaken for: a label over it covers an obstacle |
 | in conflict | share of the points whose label is lost to a conflict: over a labeled point's mark or outside the region, or the less important of two labels that overlap, whose leaders cross or one of which has a leader through the other's text. A leader through a point, or across a corner of a label's box that its text leaves empty, is no conflict: it still ends at its own point, and the text stays legible |
 | not labeled | share of the points without a label |
 | obstacles covered | share of the obstacles' area under labels (`evaluate(..., obstacle_cover=True)`). Obstacles are what a label may cover but should not (the classes that are not hard: the unlabeled points, the edges); a point counts with the area of its mark, an edge with its length × its width. A label covers what lies under its text, the convex hull of its ink, not the empty corners of its box |

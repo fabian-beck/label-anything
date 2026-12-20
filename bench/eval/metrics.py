@@ -336,7 +336,7 @@ def _parse_placed(prob: Problem, result: dict, checks: dict) -> tuple[list[Place
 def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: float = TOL,
              removal_test: bool = True, max_list: int = 25, marks: bool = False, obstacle_cover: bool = False) -> dict:
     """The metrics of one result. ``out["outcome"]`` says what becomes of each item's label for a reader:
-    ``readable``, ``ambiguous`` (nearer to another data point than to its own), lost to a ``conflict`` or
+    ``readable``, ``ambiguous`` (nearer to another labeled point than to its own), lost to a ``conflict`` or
     ``omitted``. With ``obstacle_cover``, each entry of ``out["coverage"]`` for a
     class of vector primitives also says how much of the class's area lies under the placed labels
     (``_obstacle_cover``: ``area``, ``covered_area`` under what the labels draw, ``Placed.outline``). With ``marks``, ``out["marks"]`` also lists every violation the
@@ -352,7 +352,8 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
       another in nearly the same direction;
     * ``ambiguous``: ``{"label", "level", "point"}`` for labels another data point is nearer to
       (``misattributed``), about as near (``unclear``) or, with a leader, nearer than the margin
-      (``leadered``): the point it may be taken for (``association.clarity``);
+      (``leadered``): the point it may be taken for (``association.clarity``), and ``item``, the
+      labeled point nearer to it than its own, where there is one;
     * ``covered``: ``{"point", "r", "hidden"}`` for data points under another item's label;
     * ``close``: ``[x0, y0, x1, y1]`` from label to label where two are nearer than 0.4 em.
     """
@@ -818,8 +819,8 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     mis_ids: list[str] = []
     association = assoc.evaluate_association(prob, placed, classes, a_label, box_index, tol, max_list, collect=found,
                                              misattributed=mis_ids)
-    # what becomes of each item's label for a reader: a label nearer to another data point than to its own is
-    # ambiguous, no more use than one in a conflict, and is dropped before the conflicts between two labels are resolved, so that it costs no other
+    # what becomes of each item's label for a reader: a label nearer to another labeled point than to its own is
+    # ambiguous (an unlabeled point has no label to be mistaken for), no more use than one in a conflict, and is dropped before the conflicts between two labels are resolved, so that it costs no other
     # label its place
     mis = {pidx[i] for i in mis_ids} - conf_unary
     readable = _usable(placed, ranks, conf_unary | mis, conf_pairs)

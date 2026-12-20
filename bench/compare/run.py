@@ -108,9 +108,10 @@ def measures(m: dict) -> dict:
     one of them, so they add up to 1:
 
     * ``readable_rate``: a label a reader can read and assign to its point: drawn, nearer to its own point than
-      to any other, and not lost to a conflict,
-    * ``ambiguous``: a label that stands nearer to another data point, labeled or not, than to its own (a
-      leader attributes its label),
+      to any other labeled point, and not lost to a conflict,
+    * ``ambiguous``: a label that stands nearer to another labeled point than to its own, so that it reads as
+      that point's (a leader attributes its label; an unlabeled point has no label to be mistaken for, and what a
+      label costs it is ``covered``),
     * ``in_conflict``: a label lost to a conflict: over a labeled point's mark or off the label area, or the less
       important of two labels that overlap, whose leaders cross or one of which has a leader through the other's
       text (a leader through a point or across the empty corner of a label's box is none),
@@ -137,11 +138,12 @@ def measures(m: dict) -> dict:
 
 def shown(marks: dict | None) -> dict | None:
     """The evaluator's marks that the comparison's images draw: what its measures count (conflicts, ambiguous
-    labels, covered points), not what only the regression suite measures by thresholds of Label Anything
-    (labels a little nearer to their own point, labels or leaders close to each other)."""
+    labels with the labeled point each reads as, covered points), not what only the regression suite measures by
+    thresholds of Label Anything (labels a little nearer to their own point or to an unlabeled one, labels or
+    leaders close to each other)."""
     if marks is None:
         return None
-    return {**marks, "ambiguous": [a for a in marks.get("ambiguous", []) if a["level"] == "misattributed"],
+    return {**marks, "ambiguous": [{**a, "point": a["item"]} for a in marks.get("ambiguous", []) if "item" in a],
             "close": [], "tight_leaders": []}
 
 

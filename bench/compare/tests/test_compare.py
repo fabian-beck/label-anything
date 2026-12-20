@@ -29,7 +29,7 @@ def built(tmp_path_factory) -> Path:
         n = problems.build(root)
     except (FileNotFoundError, SystemExit) as e:  # the data is fetched by `python -m bench.scenarios fetch`
         pytest.skip(f"scenario data not fetched: {e}")
-    assert n == 14
+    assert n == 13
     return root
 
 
@@ -40,7 +40,7 @@ def test_problems_are_the_task_every_tool_supports(built):
     found = run.discover(built)
     assert [p["name"] for p in found] == ["metrics-30", "metrics-100", "volcano-20", "volcano-50", "gapminder-2005",
                                           "income-beeswarm", "life-expectancy-62", "phillips-curve",
-                                          "movies-umap-20", "movies-umap-50",
+                                          "movies-umap-50",
                                           "airports-world-100", "airports-europe-100", "lesmis", "flare-imports"]
     for p in found:
         pr = read_json(p["problem"])
@@ -85,8 +85,8 @@ def test_phillips_curve_names_every_year_on_its_path(built):
 # measures
 # ---------------------------------------------------------------------------
 def test_every_point_has_one_outcome():
-    # A and B overlap: the less important B is lost to the conflict; C is not drawn; D stands beside the mark of
-    # the unlabeled point at (120, 80), far from its own: a reader takes it for that point's
+    # A and B overlap: the less important B is lost to the conflict; C is not drawn; D stands nearer to B's mark
+    # (27 px) than to its own (102 px): a reader takes it for B's label
     pr = problem([item("A", 50, 50, priority=3), item("B", 100, 50, priority=2), item("C", 150, 20, priority=1),
                   item("D", 20, 80, priority=0)],
                  obstacles={"vector": [{"class": "points", "r": 2, "points": [[120, 80]]}]})
@@ -99,15 +99,22 @@ def test_every_point_has_one_outcome():
     # quality only: how a method gets there (distances, leaders) is not a measure
     assert set(m) == {"total", "placed", "counts", "readable_rate", "ambiguous", "in_conflict", "unlabeled",
                       "covered"}
-    # an ambiguous label costs no other label its place: A, drawn beside an unlabeled point far from its own,
-    # is not readable, so the less important B that it overlaps stays readable
+    # an ambiguous label costs no other label its place: A, drawn nearer to B's mark than to its own, is not
+    # readable, so the less important B that it overlaps stays readable
     pr2 = problem([item("A", 150, 80, priority=3), item("B", 100, 50, priority=2)],
                   obstacles={"vector": [{"class": "points", "r": 2, "points": [[50, 50]]}]})
     m2 = run.measures(evaluate(pr2, result([placed("A", 54, 38), placed("B", 66, 38)]), None, obstacle_cover=True))
     assert m2["counts"] == {"readable": 1, "ambiguous": 1, "in_conflict": 0, "unlabeled": 0}
-    # the images mark what the measures count, not the regression suite's thresholds
+    # the images mark what the measures count, not the regression suite's thresholds: D with B's mark
     marks = run.shown(evaluate(pr, res, None, marks=True)["marks"])
-    assert [a["label"] for a in marks["ambiguous"]] == ["D"] and marks["close"] == [] == marks["tight_leaders"]
+    assert [(a["label"], a["point"]) for a in marks["ambiguous"]] == [("D", [100, 50])]
+    assert marks["close"] == [] == marks["tight_leaders"]
+    # an unlabeled point has no label to be mistaken for: D beside the one at (120, 80), and no labeled point
+    # nearer than its own, is readable and marked as nothing
+    pr3 = problem([item("D", 20, 80)], obstacles={"vector": [{"class": "points", "r": 2, "points": [[120, 80]]}]})
+    m3 = evaluate(pr3, result([placed("D", 124, 68)]), None, obstacle_cover=True, marks=True)
+    assert run.measures(m3)["counts"] == {"readable": 1, "ambiguous": 0, "in_conflict": 0, "unlabeled": 0}
+    assert m3["association"]["clarity"]["misattributed"] == 1 and run.shown(m3["marks"])["ambiguous"] == []
     assert run.shown({"ambiguous": [{"label": "X", "level": "unclear"}], "close": [[0, 0, 1, 1]]})["ambiguous"] == []
     # nothing drawn
     none = run.measures(evaluate(pr, result([omitted(i) for i in "ABCD"]), None, obstacle_cover=True))
@@ -336,6 +343,12 @@ def test_aggressiveness_levels(tmp_path):
                    for lv in ("low", "medium", "high") for st in problems.ladder(lv))
     r = page.Run(_report({"rust-high": {"a": 0.95}, "ggrepel": {"a": 0.8}, "rust": {"a": 0.9}, "rust-low": {"a": 0.7}}))
     assert r.methods == ["rust", "rust-low", "rust-high", "ggrepel"] and r.others == ["ggrepel"]
+    # every table and grid lists the methods as the summary ranks them: the most readable labels first
+    assert r.ranked == ["rust-high", "rust", "ggrepel", "rust-low"]
+    p = r.problems[0]
+    for html in (page.summary_html(r), page.problem_table(r, p), page.methods_html(r), page.measures_html(r)):
+        at = [html.find(f">{page.name(m)}<") for m in r.ranked]
+        assert -1 not in at and at == sorted(at)
     fd = page.findings(r)
     assert "(best: ggrepel" in fd[0] and "Aggressiveness" in fd[-1]
     assert "At <code>low</code>, " in fd[-1] and "has 70% of the labels readable" in fd[-1]
@@ -361,6 +374,7 @@ def test_summary_says_where_another_tool_is_ahead():
     r = page.Run(_report({"rust": {"a": 0.9, "b": 0.7}, "ggrepel": {"a": 0.8, "b": 0.8},
                           "d3fc": {"a": 0.5, "b": 0.5}}))
     assert r.common == ["a", "b"] and r.others == ["ggrepel", "d3fc"]
+    assert r.ranked == ["rust", "ggrepel", "d3fc"]  # a tie keeps Label Anything first
     agg = r.aggregate("rust")
     assert agg["readable_rate"] == pytest.approx(0.8) and agg["in_conflict"] == pytest.approx(0.2)
     assert r.aggregate("ggrepel")["in_conflict"] == pytest.approx(0.2)  # the mean of the shares, not a sum

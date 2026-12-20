@@ -166,7 +166,7 @@ def gapminder(wr: Writer) -> None:
                           f"the {GAPMINDER_N} most populous countries are named, beside their bubbles.")
 
 
-MOVIES_N = (20, 50)
+MOVIES_N = (50,)
 
 
 def movies(wr: Writer) -> None:
