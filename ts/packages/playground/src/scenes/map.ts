@@ -170,7 +170,10 @@ export class MapScene implements Scene {
     this.#sphere = rings({ type: "Sphere" });
     this.#graticule = rings(geoGraticule10());
     this.#countries = (this.#raw?.countries ?? []).map((c) => {
-      const shapes = c.parts.map((part) => rings({ type: "Polygon", coordinates: part }));
+      // world.json keeps its rings open, GeoJSON closes them: d3 drops a ring's last point
+      // as the repeat of its first, and a small island whose turn that flips would be read
+      // as the whole globe but the island, and drawn over every country
+      const shapes = c.parts.map((part) => rings({ type: "Polygon", coordinates: part.map((r) => [...r, r[0]!]) }));
       // the label's part: the largest projected outer ring (d3 may cut one part into several)
       let main: P[][] = shapes[0] ?? [];
       let best = -1;
