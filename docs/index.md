@@ -95,8 +95,8 @@ The scripts that make these figures are in
 
     ---
 
-    Run against widely used labeling tools, each at its defaults, on the same charts,
-    maps and networks. <!-- la:bench teaser --> [Comparison](comparison.md)
+    Tested with widely used labeling tools on the same charts, maps and networks.
+    <!-- la:bench teaser --> [Comparison](comparison.md)
 
 </div>
 

@@ -16,8 +16,8 @@ The slots (``SLOTS``):
 * ``measures``: per measure a table of problems against methods.
 * ``methods``: the methods, their versions and how each was run.
 * ``limits``: what each tool was not told or cannot do, and which results are missing.
-* ``teaser``: the home page's summary, sentences inside one of its cards: the share of readable labels, on
-  how many problems another tool keeps more, and the time.
+* ``teaser``: the home page's summary, one sentence inside one of its cards: the share of readable labels
+  against that of the best other tool.
 
 The measures say how good a result is, not how a method reaches it. Every value is coloured on a continuous scale
 between the worst and the best value of its column (of the methods on the same problem). The texts state what the
@@ -720,22 +720,16 @@ def limits_html(run: Run) -> str:
 
 
 def teaser_html(run: Run) -> str:
-    """The home page's summary of the run, a few sentences inside a card: Label Anything's share of readable labels
-    against the other tools' range, on how many problems another tool keeps more labels readable, and the time."""
+    """The home page's summary of the run, one plain sentence inside a card: Label Anything's share of readable
+    labels and that of the best other tool."""
     if not run.engines or not run.others or not run.common:
         return ""
     agg = {m: run.aggregate(m) for m in run.methods}
-    engine, n, k = run.engines[0], len(run.common), len(run.others)
-    me = agg[engine]
-    lost = [p for p in run.common if value(run.by[(engine, p)], "readable_rate") < max(
-        value(run.by[(m, p)], "readable_rate") for m in run.others) - 1e-9]
-    others = lambda key: _range([agg[m][key] for m in run.others], key)  # noqa: E731
-    tools = f"the {k} other tools" if k > 1 else "the other tool"
-    where = ((f"On all {n} problems" if n > 1 else "On the one problem") + ", no other tool keeps more labels readable."
-             if not lost else f"On {n - len(lost)} of the {n} problems, no other tool keeps more labels readable.")
-    return (f"{show(me['readable_rate'], 'readable_rate')} of its labels are readable, against "
-            f"{others('readable_rate')} for {tools}. {where} It takes {millis(me['time_ms'])} per problem; they take "
-            f"{others('time_ms')}.")
+    best = max(run.others, key=lambda m: agg[m]["readable_rate"])
+    k = len(run.others)
+    other = f"the best of the {k} other tools" if k > 1 else "the other tool"
+    return (f"{show(agg[run.engines[0]]['readable_rate'], 'readable_rate')} of its labels stay readable; with "
+            f"{other}, {show(agg[best]['readable_rate'], 'readable_rate')}.")
 
 
 # ---------------------------------------------------------------------------
