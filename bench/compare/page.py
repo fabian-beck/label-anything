@@ -158,7 +158,8 @@ MEASURES = (
      "Not readable: the method draws no label for the point."),
     ("covered", "Obstacles covered", "{:.1%}", -1, False,
      "Share of the obstacles' area that lies under labels. The obstacles are what a label may cover but should "
-     "not: the unlabeled points, the edges of the graphs and the lines of the line chart."),
+     "not: the unlabeled points, the edges of the graphs, the lines of the line chart and the path of the connected "
+     "scatterplot."),
     ("time_ms", "Time", None, -1, True,
      "Median time of the method's own solve call after a warm-up solve, on one thread; without process start, "
      "input and output. The summary averages these medians across problems."),
@@ -491,7 +492,8 @@ def problem_html(run: Run, p: dict, out: Path) -> str:
     if p.get("points"):
         facts.append((count(p["points"], "unlabeled point"), ""))
     if p.get("lines"):
-        facts.append((count(p["lines"], "line" if p.get("kind") == "line chart" else "edge"), ""))
+        facts.append((count(p["lines"], "line" if p.get("kind") in ("line chart", "connected scatterplot") else "edge"),
+                      ""))
     facts.append((f"{c.get('width', 0):g} × {c.get('height', 0):g} px", ""))
     whole = ("<div class='tools'><button type='button' class='lnk whole' aria-pressed='false'>show full images"
              "</button></div>" if crop else "")

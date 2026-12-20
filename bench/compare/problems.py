@@ -7,8 +7,8 @@ point, labels that keep off each other and off the marks**. A problem holds noth
   strip to its right),
 * the labeled points in one type size, each with its mark radius and an explicit importance
   (``item.priority``; every tool gets the points in that order),
-* the unlabeled data points (class ``points``) and the edges of the graphs and the lines of the line chart (class
-  ``lines``): what labels should rather not cover,
+* the unlabeled data points (class ``points``) and the edges of the graphs, the lines of the line chart and the
+  path of the connected scatterplot (class ``lines``): what labels should rather not cover,
 * two settings that keep the task the same for every tool: ``placement.internal: "never"`` (no label inside
   its own mark) and the default ladder without ``alternatives`` and ``wrap`` (the label box is fixed; the
   comparison runs the levels ``low`` and ``high`` with their ladders likewise, where ``high`` may use smaller type).
@@ -262,6 +262,61 @@ def life_lines(wr: Writer) -> None:
                           "a strip to the right of the plot; the lines are obstacles.")
 
 
+PHILLIPS_YEARS = (1948, 2024)
+"""The years of the Phillips curve: from the first year of BLS's postwar household survey to the last whose twelve
+monthly CPI values are all there (October 2025 was not surveyed, during the federal government shutdown)."""
+DECADES = ("#440154", "#482173", "#433e85", "#38588c", "#2d708e", "#25858e", "#1e9b8a", "#2ab07f", "#52c569")
+"""One colour per decade, 1940s to 2020s (viridis, without its lightest end): drawn by the renderer, read by no tool."""
+
+
+def phillips_table() -> list[dict]:
+    """The US unemployment rate and inflation of each year of ``PHILLIPS_YEARS``: BLS's annual average unemployment
+    rate (CPS table A-1) and the change of the annual average of the monthly CPI-U from the year before (%)."""
+    rate = {int(r["year"]): float(r["unemployed_percent"])
+            for r in csv.DictReader(io.StringIO(fetch.ensure("bls-employment-us", verbose=False).read_text("utf-8")))}
+    months: dict[int, list[float]] = {}
+    for r in csv.DictReader(io.StringIO(fetch.ensure("bls-cpi-us", verbose=False).read_text("utf-8"))):
+        months.setdefault(int(r["Date"][:4]), []).append(float(r["Index"]))
+    avg = {y: sum(v) / len(v) for y, v in months.items() if len(v) == 12}
+    first, last = PHILLIPS_YEARS
+    missing = [y for y in range(first - 1, last + 1) if y not in avg or (y >= first and y not in rate)]
+    if missing:
+        raise ValueError(f"Phillips curve: no complete year of data for {missing}")
+    return [{"year": y, "unemployment": rate[y], "inflation": 100.0 * (avg[y] / avg[y - 1] - 1.0)}
+            for y in range(first, last + 1)]
+
+
+def phillips(wr: Writer) -> None:
+    """A connected scatterplot: the US Phillips curve, unemployment against inflation, one point per year joined in
+    the order of the years, every year named. The labeled points are a sequence on a path that runs through each
+    of them and crosses itself; the path is what labels should rather not cover, and the neighbours of a year in
+    the picture are often other years than those before and after it, so a label beside the wrong point names the
+    wrong year. The priority is a year's distance from its neighbours, as for the software metrics: the extremes
+    (1974–1975, 1980–1982, 2009, 2020, 2022) first. Data: BLS (``bls-employment-us``, ``bls-cpi-us``)."""
+    M = load_module("01", "metrics")
+    rows = phillips_table()
+    W, H = 680.0, 500.0  # a chart as wide as an article's column of text, where connected scatterplots appear
+    plot = (78.0, 24.0, W - 24.0, H - 62.0)
+    ax = Axes(*plot, (2.5, 10.5), (-2.0, 14.0))
+    pos = [ax.px(r["unemployment"], r["inflation"]) for r in rows]
+    iso = M.knn_outlierness(pos, 5)
+    items = [point_item(str(r["year"]), *q, 3.0, str(r["year"]), v, DECADES[r["year"] // 10 - 194])
+             for r, q, v in zip(rows, pos, iso)]
+    items.sort(key=lambda it: (-it["priority"], it["id"]))
+    path = {"class": "lines", "width": 1.5, "polylines": [[[round(x, 3), round(y, 3)] for x, y in pos]]}
+    sc = Scene(W, H, background="#ffffff")
+    ax.decorate(sc, xlabel="Unemployment rate (%)", ylabel="Inflation, consumer prices (%)", size=10.0)
+    sc.polyline([(plot[0], ax.px(2.5, 0.0)[1]), (plot[2], ax.px(2.5, 0.0)[1])], "zero", "axes", stroke="#9aa3ad",
+                width=1.0)
+    sc.polyline(pos, "path", "lines", stroke="#9aa3ad", width=path["width"])
+    first, last = PHILLIPS_YEARS
+    wr.config("phillips-curve", problem(W, H, 10.0, items, [path], plot), **backdrop(sc), kind="connected scatterplot",
+              title=f"US Phillips curve: {len(items)} years, {first}–{last}",
+              description=f"Unemployment against inflation in the United States, one point per year from {first} to "
+                          f"{last}, joined in the order of the years and colored by decade; every year is named, and "
+                          "the path through the points, which crosses itself, is an obstacle.")
+
+
 # ---------------------------------------------------------------------------
 # maps
 # ---------------------------------------------------------------------------
@@ -356,8 +411,8 @@ def flare(wr: Writer) -> None:
 
 
 GROUPS = (
-    ("charts", "Charts", (metrics, volcano, gapminder, beeswarm, life_lines),
-     ["react-native-0.63.5", "galaxy-volcano-input", "vega-datasets-3.2.1"]),
+    ("charts", "Charts", (metrics, volcano, gapminder, beeswarm, life_lines, phillips),
+     ["react-native-0.63.5", "galaxy-volcano-input", "vega-datasets-3.2.1", "bls-employment-us", "bls-cpi-us"]),
     ("maps", "Maps", (airports,),
      ["openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed"]),
     ("graphs", "Graphs", (lesmis, flare), ["vega-datasets-3.2.1"]),
