@@ -27,9 +27,10 @@ dots touch, no place beside a dot is even nearer to it than to its neighbours.
 - **A leader where no place beside the mark will do**: the rule without the margin holds
   even where no place beside the mark is nearer to it than to every point. The label then
   takes a leader, which says whose it is, rather than stand beside a neighbour's point.
-- **Not in a dense field**: with more than 64 unlabeled points around the mark, and no
-  fixed position clear of them, the item's labels follow the rule for items' marks only:
-  a leader would end among the same points.
+- **Not in a dense field**: with more than 64 unlabeled points around the mark, no fixed
+  position clear of them and more than one point per em² within the reach of its leaders,
+  the item's labels follow the rule for items' marks only: a leader would end among as many
+  points. The points of that reach are counted on a grid of 8 × 8 grid cells, made once.
 - **`placement.own_nearest: "items"`** keeps the rule to items' marks, for charts whose
   labeled marks look unlike the other points.
 
@@ -47,7 +48,16 @@ the labels nearer to another point than to their own drop from 37 to 13, for 7 o
 labels lost. Leaders of at most 4 em do not reach out of the middle of a band of dots: 14
 of the beeswarm's labels on leaders stand within the margin of another dot. Counting the
 points of a dense field costs about 2 µs per item (3 % of the solve of 2,000 labels among
-10,000 points); elsewhere the solve time does not change.
+10,000 points); elsewhere the solve time does not change. Telling a dense field by the reach
+of the leaders as well keeps the rule for the long titles of the comparison's map of films,
+whose points lie in clusters with space between them: at the default level all 70 labels
+are readable where 61 were, and none stands beside another film. Among points spread evenly, 2.5 to 7.4 per em²
+within a leader's reach in the performance targets, nothing changes; there, keeping the rule
+costs labels from about 1.5 points per em², and the charts and maps of the regression suite
+and the comparison have at most one per em². In the regression suite only the world map of 300
+airports changes: at each level 2 or 3 fewer of its labels are nearer to another point than
+to their own, with 1 and 2 more placed at `medium` and `high` and 2 fewer at `low`. The
+count grid leaves the solve time as it was, also among 100,000 points.
 
 ## Alternatives
 - **The rule for every item**: in dense fields every label moved onto a leader, among the
@@ -60,6 +70,11 @@ points of a dense field costs about 2 µs per item (3 % of the solve of 2,000 la
   field took a sixth more solve time there, for no label it changed.
 - **The rule without the margin in dense fields too**: among 10,000 points, 50 of 200
   labels were lost and the others moved onto leaders.
+- **A dense field by the 64 points around the mark alone**: the box of a long label reaches
+  over more than 64 points of a cluster that has room for a leader beside it; 9 of the 70
+  labels of the map of films stood beside another film's point.
+- **The points of the leaders' reach counted one by one**: a tenth more solve time among
+  10,000 and 100,000 points spread evenly.
 - **No rule where no place beside the mark is nearer to it**: a place beside the mark
   costs less than a leader, so 17 of the beeswarm's 40 labels stood beside a neighbour's
   dot.

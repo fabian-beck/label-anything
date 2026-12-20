@@ -3690,6 +3690,30 @@
       "reason": "labels that leave places beside or partly on less important marks cover more of the background"
     },
     {
+      "metric": "priority_inversions",
+      "scenario": "05-airports",
+      "config": "world-iata-300-none",
+      "solver": "rust-low",
+      "adr": "placement/unlabeled-points",
+      "reason": "the rule against unlabeled points holds where a leader's reach is not crowded: fewer labels nearer to another airport, two fewer at low"
+    },
+    {
+      "metric": "ndcg_at_k",
+      "scenario": "05-airports",
+      "config": "world-iata-300-none",
+      "solver": "rust-low",
+      "adr": "placement/unlabeled-points",
+      "reason": "the rule against unlabeled points holds where a leader's reach is not crowded: fewer labels nearer to another airport, two fewer at low"
+    },
+    {
+      "metric": "labels_close_rate",
+      "scenario": "05-airports",
+      "config": "world-iata-300-none",
+      "solver": "rust-high",
+      "adr": "placement/unlabeled-points",
+      "reason": "the rule against unlabeled points holds where a leader's reach is not crowded: fewer labels nearer to another airport, more on leaders near other airports"
+    },
+    {
       "metric": "usable_rate",
       "scenario": "05-airports",
       "config": "world-hubs-100-svg",

@@ -338,15 +338,22 @@ decided per item, by the positions of its first variant. When one of the 8 fixed
 When none does, the points around the mark are counted: the unlabeled points whose bounding
 box touches the bounding box of the 8 fixed positions' boxes, each inflated by its distance
 from the mark plus the margin. More than 64 of them are a field of points so dense that no
-place beside the mark could meet the rule, and a leader would end among the same points:
-the item's labels follow the rule for items' marks only. With at most 64, the item's slider
-positions (§6.2; none without the `slider` model) count as well as the fixed ones. When a
-slider position keeps clear of the points by the test with the margin, the rule holds as
-stated. When none does, the rule holds with `s = 0` for the item's labels: none of them is
-nearer to an unlabeled point than to its own mark, though not by the margin. Where no place
-beside the mark passes even that test, the label hides the points, takes a leader, which
-says whose it is, or is left out, as under any other hard rule. With `false` the rule does
-not apply at all.
+place beside the mark could meet the rule. Whether a leader would end among as many points
+is then told by the points within the reach of the item's leaders: the box `w/2 +
+leaders.max_length` to either side of the item's reference point and `h/2 +
+leaders.max_length` above and below it (`w × h` the box of the first variant). They are
+counted on a grid of cells of `8c` from the grid origin (§4.1), `ceil(cols / 8) ×
+ceil(rows / 8)` of them, each point in the cell of the centre of its bounding box (none
+outside these cells): `n` points in the cells that the box overlaps, which have the area
+`A`. With `n · em² > A` (more than one point per em², `em` the item's font size) the
+item's labels follow the rule for items' marks only. Otherwise, and with at most 64 points
+around the mark, the item's slider positions (§6.2; none without the `slider` model) count
+as well as the fixed ones. When a slider position keeps clear of the points by the test
+with the margin, the rule holds as stated. When none does, the rule holds with `s = 0` for
+the item's labels: none of them is nearer to an unlabeled point than to its own mark,
+though not by the margin. Where no place beside the mark passes even that test, the label
+hides the points, takes a leader, which says whose it is, or is left out, as under any
+other hard rule. With `false` the rule does not apply at all.
 
 ### 4.5 SVG backgrounds
 

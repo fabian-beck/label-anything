@@ -1031,17 +1031,34 @@ CASES["own-nearest-points-slider"] = case(
     "(spec §4.4), so its label takes a slider position, not the place above its mark.")
 # The same ring, and 57 more points in the top left corner of the area that is counted (the
 # 8 boxes, each inflated by its distance from the mark plus the margin: x 57.7–142.3, y 38–82),
-# none of them within the margin of the place above the mark: 65 points, a dense field.
+# none of them within the margin of the place above the mark: 65 points, more than 64.
 DENSE = [[58 + 0.3 * i, 38.3 + 0.3 * j] for i in range(19) for j in range(3)]
-CASES["own-nearest-points-dense"] = case(
-    "with more than 64 unlabeled points around the mark, a slider position does not make the rule hold",
+# The reach of Alpha's leaders (10 em = 120 px beyond the label box on every side) overlaps
+# all 9 × 5 cells of 24 px of the grid of points (8 × 8 grid cells of 3 px over the canvas):
+# 25,920 px², 180 em². The ring and the corner alone are 65 points there, fewer than one per
+# em²; with a lattice of points 8 px apart outside the area that is counted, 363.
+LATTICE = [[x, y] for x in range(4, 200, 8) for y in range(4, 120, 8) if not (54 <= x <= 146 and 34 <= y <= 86)]
+CASES["own-nearest-points-cluster"] = case(
+    "with more than 64 unlabeled points around the mark but few within the reach of its leaders, a slider position "
+    "makes the rule hold",
     {"canvas": {"width": 200, "height": 120}, "degrade": ["omit"],
      "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": [*RING, *DENSE]}]},
      "items": [pt("a", 100, 60, "Alpha")]},
+    {"placed_ids": ["a"], "model": {"a": "slider"}},
+    "No fixed position keeps clear by the margin, and 65 points lie around the mark, but within the "
+    "reach of Alpha's leaders there are fewer than one per em²: a leader could end clear of them, "
+    "the slider positions count, and the rule holds in full for Alpha (spec §4.4).")
+CASES["own-nearest-points-dense"] = case(
+    "with more than 64 unlabeled points around the mark and more than one per em² within the reach of its leaders, "
+    "a slider position does not make the rule hold",
+    {"canvas": {"width": 200, "height": 120}, "degrade": ["omit"],
+     "obstacles": {"vector": [{"class": "points", "r": 0.5, "points": [*RING, *DENSE, *LATTICE]}]},
+     "items": [pt("a", 100, 60, "Alpha")]},
     {"placed_ids": ["a"], "anchor_side": {"a": "top"}, "model": {"a": "adjacent"}},
-    "No fixed position keeps clear by the margin, and 65 points lie around the mark: the slider "
-    "positions are not tried, and the rule does not hold for Alpha (spec §4.4). Its label "
-    "stands above its mark, 1.5 px from the point beyond its left edge.")
+    "No fixed position keeps clear by the margin, 65 points lie around the mark and 363 within "
+    "the reach of Alpha's leaders, more than one per em² of the cells it overlaps: a dense field. "
+    "The slider positions are not tried, and the rule does not hold for Alpha (spec §4.4). Its "
+    "label stands above its mark, 1.5 px from the point beyond its left edge.")
 CASES["own-nearest-points-nearer"] = case(
     "where no position keeps clear by the margin, a label is still no nearer to a point than to its own mark",
     {"canvas": {"width": 200, "height": 120}, "degrade": ["omit"], "placement": {"models": ["adjacent"]},

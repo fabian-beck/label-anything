@@ -36,10 +36,10 @@ import { IdList, StaticIndex } from "./spatial.js";
 /**
  * How far the rule of the own mark nearest holds against the unlabeled points for an item
  * (spec §4.4, {@link Obstacles.setPointsRule}; Rust `enum PointsRule`). `Off`: the points
- * around the mark are a dense field ({@link POINTS_FIELD}), no rule. `Nearer`: no place
- * beside the mark keeps clear of the points by the margin, the rule without the margin,
- * which a label on a leader meets where no place beside the mark does. `Clear`: some place
- * keeps clear of the points by the margin, the rule in full.
+ * around the mark are a dense field ({@link POINTS_FIELD}, {@link POINTS_CROWD}), no rule.
+ * `Nearer`: no place beside the mark keeps clear of the points by the margin, the rule
+ * without the margin, which a label on a leader meets where no place beside the mark does.
+ * `Clear`: some place keeps clear of the points by the margin, the rule in full.
  */
 export const PointsRule = { Off: 0, Nearer: 1, Clear: 2 } as const;
 export type PointsRule = (typeof PointsRule)[keyof typeof PointsRule];
@@ -50,6 +50,54 @@ export type PointsRule = (typeof PointsRule)[keyof typeof PointsRule];
  * a denser field is one where no place beside the mark could meet it (Rust `POINTS_FIELD`).
  */
 export const POINTS_FIELD = 64;
+
+/**
+ * The most unlabeled points per em² within the reach of an item's leaders for which a leader
+ * can end clear of them (spec §4.4): where more lie there and more than {@link POINTS_FIELD}
+ * around the mark, no place for a label of the item could meet the rule (Rust `POINTS_CROWD`).
+ */
+export const POINTS_CROWD = 1;
+
+/**
+ * The unlabeled points per cell of a grid of 8 × 8 grid cells (spec §4.4), as a summed-area
+ * table: how many lie within the reach of an item's leaders (Rust `struct PointCounts`).
+ */
+class PointCounts {
+  private readonly grid: GridSpec;
+  /** `(rows + 1) × (cols + 1)` prefix sums, row-major. */
+  private readonly sums: Uint32Array;
+
+  constructor(g: GridSpec, prims: readonly [number, Prim][], flag: Uint8Array) {
+    const grid = new GridSpec(g.ox, g.oy, 8 * g.cell, Math.ceil(g.cols / 8), Math.ceil(g.rows / 8));
+    const w = grid.cols + 1;
+    const sums = new Uint32Array(w * (grid.rows + 1));
+    for (let k = 0; k < prims.length; k++) {
+      if (flag[k] !== 1) continue;
+      // each in the cell of its centre; none outside the grid
+      const [u, v] = grid.toCell(primBbox(prims[k]![1]).center());
+      if (u >= 0 && v >= 0 && u < grid.cols && v < grid.rows) {
+        const i = (Math.floor(v) + 1) * w + Math.floor(u) + 1;
+        sums[i] = sums[i]! + 1;
+      }
+    }
+    for (let r = 1; r <= grid.rows; r++) {
+      for (let c = 1; c <= grid.cols; c++) {
+        sums[r * w + c] = sums[r * w + c]! + sums[(r - 1) * w + c]! + sums[r * w + c - 1]! - sums[(r - 1) * w + c - 1]!;
+      }
+    }
+    this.grid = grid;
+    this.sums = sums;
+  }
+
+  /** The points in the cells that `r` overlaps, and the area of those cells. */
+  within(r: Rect): [number, number] {
+    const [c0, c1, r0, r1] = this.grid.cellRange(r);
+    const w = this.grid.cols + 1;
+    const s = this.sums;
+    const n = s[r1 * w + c1]! - s[r0 * w + c1]! - (s[r1 * w + c0]! - s[r0 * w + c0]!);
+    return [n, (c1 - c0) * (r1 - r0) * this.grid.cell * this.grid.cell];
+  }
+}
 
 export const AvoidKind = { Hard: 0, Ignore: 1, Soft: 2 } as const;
 export type AvoidKind = (typeof AvoidKind)[keyof typeof AvoidKind];
@@ -338,13 +386,13 @@ export class Obstacles {
   /**
    * How far the rule holds against the unlabeled points, per item (spec §4.4): in full when
    * one of the 8 fixed positions (spec §6.1) of the item's first variant keeps clear of them
-   * by its margin. Where none does and at most {@link POINTS_FIELD} points lie around the
-   * mark, its slider positions (spec §6.2) count as well: in full when one of them keeps
-   * clear, else without the margin, which a label on a leader meets where no place beside
-   * the mark does. In a denser field, where a leader would end among the same points, the
-   * item's labels follow the rule for items' marks only. `sliders` gives the boxes of an
-   * item's slider positions (`sliderBoxes` of `generate.ts`; Rust
-   * `Obstacles::set_points_rule`).
+   * by its margin. Where none does, its slider positions (spec §6.2) count as well: in full
+   * when one of them keeps clear, else without the margin, which a label on a leader meets
+   * where no place beside the mark does. In a dense field, more than {@link POINTS_FIELD}
+   * points around the mark and more than {@link POINTS_CROWD} per em² within the reach of its
+   * leaders, where a leader would end among as many points, the item's labels follow the
+   * rule for items' marks only. `sliders` gives the boxes of an item's slider positions
+   * (`sliderBoxes` of `generate.ts`; Rust `Obstacles::set_points_rule`).
    */
   setPointsRule(
     model: Model,
@@ -353,6 +401,8 @@ export class Obstacles {
   ): void {
     const flag = this.pointFlags();
     if (flag.length === 0) return;
+    // the points per cell, counted at the first item in a dense field
+    let field: PointCounts | null = null;
     this.pointsRule = model.items.map((it, i) => {
       const v = variants[i]?.[0];
       if (v === undefined) return PointsRule.Off;
@@ -369,7 +419,9 @@ export class Obstacles {
         dOwn.push(d);
       }
       // no fixed position is clear. In a field too dense for another place to be, that
-      // settles it: more points than `POINTS_FIELD` within the margin of one
+      // settles it: more points than `POINTS_FIELD` within the margin of one, and more than
+      // `POINTS_CROWD` per em² within the reach of its leaders, where a leader would end
+      // among as many
       let reach = Rect.EMPTY;
       for (let k = 0; k < 8; k++) reach = reach.union(fixed[k]!.inflate(dOwn[k]! + margin));
       let n = 0;
@@ -377,7 +429,13 @@ export class Obstacles {
         n += flag[k] === 1 ? 1 : 0;
         return n > POINTS_FIELD;
       });
-      if (dense >= 0) return PointsRule.Off;
+      if (dense >= 0) {
+        field ??= new PointCounts(this.grid, this.prims(), flag);
+        const leaders = Rect.fromCenter(it.shape.reference(), it.len.leaderMax + hw, it.len.leaderMax + hh);
+        const [m, area] = field.within(leaders);
+        const em = it.font.size;
+        if (m * em * em > POINTS_CROWD * area) return PointsRule.Off;
+      }
       // the item's slider positions: made only here
       const clear = sliders(it, v).some((b) => this.pointNearer(it, b, it.shape.distRect(b), margin) === null);
       // beside the mark where a place is nearer to it than to every point, else on a leader:
