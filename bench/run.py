@@ -20,8 +20,8 @@ Solvers (``--solver``, repeatable; default: the built-in references ``naive`` an
   ``maplibre``
 
 Solvers named ``rust``, ``wasm`` or ``ts`` (optionally ``-suffix``) are Label Anything
-implementations: they get the performance targets, the parity table and the release
-gates. ``--engine PATH`` adds ``rust=PATH place {problem} -o {result} --warmup N`` and its debug
+implementations: they get the performance targets (but ``rust-low`` and ``rust-high``), the
+parity table and the release gates. ``--engine PATH`` adds ``rust=PATH place {problem} -o {result} --warmup N`` and its debug
 overlay, ``--levels`` with it ``rust-low`` and ``rust-high``, the engine at the other
 aggressiveness levels (``rust`` runs the default, ``medium``); ``--references`` adds ``naive``
 and ``greedy`` (what ``label-anything bench --references`` passes). ``--overlay NAME=COMMAND``
@@ -503,6 +503,17 @@ def run_sequence(solver: Solver, seq: dict, out: Path, timeout: float, do_render
     return entry
 
 
+LEVELS = {"rust-low": "low", "rust-high": "high"}
+"""The engine at the other aggressiveness levels (``--levels``): settings of the engine, not implementations, so
+they get no performance targets of their own (``perf_solvers``)."""
+
+
+def perf_solvers(solvers: list[Solver]) -> list[tuple[str, str]]:
+    """The solvers the performance targets are measured for: the Label Anything implementations at their
+    defaults."""
+    return [(s.name, s.cmd) for s in solvers if s.is_la and s.name not in LEVELS]
+
+
 def build_solvers(a, log=print) -> tuple[list[Solver], dict[str, str]]:
     """Solvers from --solver / --engine / --references; adapters whose toolchain is missing are skipped."""
     specs: list[str] = list(a.solver or [])
@@ -515,9 +526,9 @@ def build_solvers(a, log=print) -> tuple[list[Solver], dict[str, str]]:
         if getattr(a, "levels", False):
             # the engine at the other aggressiveness levels (ADR placement/aggressiveness), around rust
             at = next(i for i, s in enumerate(specs) if s.split("=", 1)[0] == "rust")
-            for k, lv in ((at + 1, "low"), (at + 2, "high")):
-                if not any(s.split("=", 1)[0] == f"rust-{lv}" for s in specs):
-                    specs.insert(k, f"rust-{lv}={eng} place {{problem}} -o {{result}} --warmup {a.warmup} "
+            for k, (name, lv) in enumerate(LEVELS.items(), at + 1):
+                if not any(s.split("=", 1)[0] == name for s in specs):
+                    specs.insert(k, f"{name}={eng} place {{problem}} -o {{result}} --warmup {a.warmup} "
                                     f"--aggressiveness {lv}")
     # the TypeScript CLI runs both JavaScript engines; every implementation reports a
     # steady-state solve after --warmup solves in the same process (a fresh process would
@@ -647,8 +658,7 @@ def main(argv=None) -> int:
     if a.perf or a.gate:
         from bench.perf.runner import run_perf
 
-        la = [(s.name, s.cmd) for s in solvers if s.is_la]
-        report["perf"] = run_perf(la, a.perf_runs, a.perf_problems, a.timeout,
+        report["perf"] = run_perf(perf_solvers(solvers), a.perf_runs, a.perf_problems, a.timeout,
                                   log=lambda m: print(m, flush=True), threads=a.perf_threads)
     if previous is not None:
         report["diff"] = rep.compare(previous, report, a.threshold)
