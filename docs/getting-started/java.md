@@ -3,8 +3,7 @@
 `io.github.fabian-beck:label-anything` is the Java binding of the Rust engine, without
 runtime dependencies. A builder writes the problem, the native library `liblabelanything`
 solves it, and the result comes back as records. Java 22+ calls the library through the
-Foreign Function & Memory API (FFM), Java 17–21 through JNI. One multi-release JAR holds
-both.
+Foreign Function & Memory API (FFM), Java 17–21 through JNI.
 
 ## Install
 
@@ -53,8 +52,7 @@ JAR can set `Enable-Native-Access: ALL-UNNAMED` in its manifest instead. The JAR
 
 ## Place labels
 
-Every builder method sets a field of the [problem](../reference/problem.md). Lengths are a
-number (px) or a string with a unit (`"0.5em"`, `"3px"`, `"2pt"`).
+Every builder method sets a field of the [problem](../reference/problem.md):
 
 ```java
 --8<-- "examples/tutorials/java/GettingStarted.java:builder"

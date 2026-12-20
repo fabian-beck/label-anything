@@ -88,19 +88,10 @@ Angles:
 |---|---|
 | `width`, `height` | the canvas size in pixels |
 | `padding` | keeps labels this far inside the canvas or `region`. The outside is the obstacle class `canvas_edge`, hard by default. Leaders may leave the region, not the canvas. |
-| `region` | `[x, y, w, h]`: a sub-rectangle labels must stay in, such as a chart's plot area |
+| `region` | `[x, y, w, h]`: a sub-rectangle labels must stay in, such as a chart's plot area; in a window, the bounds of the whole drawing |
 | `allow_outside` | `true` drops the `canvas_edge` class |
-| `overscan` | a length: makes the canvas a **window** on a larger drawing, for a view that pans and zooms ([pan and zoom maps](../tutorials/interactive-maps.md)) |
-| `background` | `"#rrggbb"`, default white: the colour of the canvas where no raster lies |
-
-With `overscan`, labels are placed up to that far beyond the canvas, as on it. They cross
-its edges, where you cut what you draw. So a label at the border keeps its place while the
-view moves. Pass the points farther out than the overscan: those beyond it are marks only,
-with reason `outside`. Pass areas and lines whole. `region` then gives the bounds of the
-whole drawing, which may reach beyond the canvas, and labels stay inside them.
-
-Labels avoid straddling the edge between the canvas `background` and a raster of another
-lightness ([contrast borders](../tutorials/raster-backgrounds.md)).
+| `overscan` | a length: makes the canvas a **window** on a larger drawing, for a view that pans and zooms. Labels are placed up to that far beyond the canvas and cross its edges; points beyond the overscan are marks only, with reason `outside` ([the view is a window](../tutorials/interactive-maps.md#the-view-is-a-window)). |
+| `background` | `"#rrggbb"`, default white: the colour of the canvas where no raster lies, which labels then read against ([contrast borders](../tutorials/raster-backgrounds.md#contrast-borders)) |
 
 Without `canvas`, the canvas is:
 
@@ -136,9 +127,7 @@ Without `canvas`, the canvas is:
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |
 | `region` | the item's home on the [region map](../how-it-works/avoidance.md#regions), when it is not the region under its anchor |
-| `placement` | per-item `models`, `offset`, `internal`, `position_order` |
-
-Placements in the result come in input order.
+| `placement` | per-item `models`, `offset`, `internal`, `position_order`, `line_fallback` |
 
 ## Labels
 
@@ -173,7 +162,7 @@ The label box is the text block plus `padding` on every side.
 | `truncate` | for text that needs more than `max_lines`: `end` (`org.exa…`), `middle` (`org…Name`) or `none` (keep it all) |
 | `width`, `height`, `lines` | the host's own measurement, for example in a browser; the engine then uses it instead of its own |
 | `align` | how the lines of a label align: `center` (default, from `defaults.align`), `start` (flush left) or `end` (flush right) |
-| `font` | the label's font, as in [`defaults.font`](#label-defaults-and-fonts) |
+| `font`, `padding` | the label's own, as in [`defaults`](#label-defaults-and-fonts) |
 
 Wrapping breaks lines at spaces and after punctuation (`/ \ . _ - , ; : |`). It also breaks
 at camelCase and acronym boundaries and between CJK characters. The result reports where
@@ -214,15 +203,8 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 
 ```json
 {
-  "defaults": {
-    "font": { "family": "default", "size": 12, "weight": 400, "style": "normal", "line_height": 1.2 },
-    "padding": "0.15em",
-    "mark": { "shape": "circle", "r": 2 },
-    "wrap": null,
-    "truncate": "none",
-    "align": "center"
-  },
-  "text": { "shaping": "auto" }
+  "defaults": { "font": { "size": 11, "weight": 700 }, "padding": "0.2em", "wrap": { "max_width": "10em" } },
+  "text": { "shaping": "full" }
 }
 ```
 
@@ -238,18 +220,8 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 | `wrap`, `truncate`, `align` | as for [text labels](#text) |
 | `text.shaping` | `simple`: kerning only, identical in every implementation; `full`: HarfBuzz-compatible shaping in the Rust core, for complex scripts; `auto`: full for scripts that need it, where available |
 
-A label touches its own mark at `placement.offset`. With the margin, each label therefore
-sits clearly closer to its own mark than to anything else. From a mark closer than the
-margin to its own, a label keeps only as much as that mark keeps from its own. So points
-on top of each other can still be labeled.
-
-Two labels keep the larger of their two spacings, at least the margin. With the padding,
-the letters of two labels then stand farther apart than the lines of one label. So
-neighbouring labels do not read as one. A label that keeps its place from a warm start
-needs only half of margin and spacing.
-
-The values are in the [defaults](defaults.md); the [aggressiveness](../how-it-works/placement.md#aggressiveness)
-changes the margin.
+The values, and how margin and spacing combine, are in the [defaults](defaults.md). The
+[aggressiveness](../how-it-works/placement.md#aggressiveness) changes the margin.
 
 ## Obstacles
 
@@ -288,11 +260,54 @@ A vector layer holds any of these:
 | `polygons` | point lists, filled by `fill_rule` |
 | `polylines` | point lists, stroked with `width` (default 1) |
 | `shapes` | any [mark](../tutorials/shapes.md), with `x` and `y` |
-| `region` | puts the layer's geometry on the [region map](../how-it-works/avoidance.md#regions) |
+| `region` | puts the layer's polygons, rects, circles and shapes on the [region map](#regions); a layer with a `region` and no `class` adds no obstacles |
 
 `svg` and `raster` also take a list of sources. The host reads the files. Relative paths
 resolve against the problem file in the CLI, and against the working directory in C and
 Java. JavaScript reads files through `readFile`.
+
+### SVG selectors
+
+The `selector` of an SVG class rule, a region rule and `from_svg` is a subset of CSS:
+
+* `type`, `*`, `.class` and `#id`;
+* `[attr]` and `[attr=value]`, and `^=`, `$=` and `*=` for a prefix, suffix or substring;
+* compound selectors such as `circle.outlier[data-k=1]`, descendants (a space), children
+  (`>`) and comma lists;
+* `:small` (at most 16 px wide and high), `:background` (at least 90% of the canvas in both
+  directions), `:filled` and `:unfilled`.
+
+Any other selector is a `pattern` error. Clipping, masks, filters, markers and dashes are
+not modelled ([spec §4.5](gh:spec/spec.md#45-svg-backgrounds)).
+
+### Regions
+
+The [regions](../how-it-works/avoidance.md#regions) of a picture come from SVG sources and
+vector layers:
+
+```json
+{
+  "obstacles": {
+    "svg": { "path": "map.svg", "regions": [{ "selector": ".lake", "region": "open" }, { "selector": ".land path" }] },
+    "vector": [{ "region": "island", "polygons": [[[600, 40], [700, 40], [700, 120], [600, 120]]] }]
+  }
+}
+```
+
+An SVG source's `regions` is a selector or a list of rules `{selector, region}`. With a
+selector, every matching element is a region of its own, named by its `id`. With rules,
+the first matching rule decides. Only drawn fills count, not strokes or text. A fill
+belongs to the nearest element that a rule matches, itself or an ancestor, so
+`"g.country"` makes one region of all the paths in its group.
+
+| `region` | |
+|---|---|
+| `"each"` (default of SVG rules) | every element (in a vector layer: every polygon, rect, circle, shape) is a region of its own |
+| `"open"` | open space: clears the regions below it, such as a lake inside a country |
+| `"none"` | not a region: a rule that keeps later rules from matching |
+| any other name | that region: all geometry with the same name, in every source, is one region |
+
+Later sources lie on top of earlier ones: SVG sources first, then vector layers, in order.
 
 ## Output
 

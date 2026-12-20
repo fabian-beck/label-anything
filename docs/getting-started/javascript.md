@@ -38,8 +38,6 @@ You describe what to label as a *problem*: the canvas, and the items, each with 
 --8<-- "examples/tutorials/js/basics.mjs:place"
 ```
 
-`place` is synchronous, and it never modifies the problem.
-
 ## What comes back
 
 `result.placements` has one entry per item, in input order:
@@ -53,9 +51,8 @@ You describe what to label as a *problem*: the canvas, and the items, each with 
 
 ## WebAssembly
 
-`@label-anything/wasm` runs the Rust core in the page, with full text shaping and image
-decoders. In browsers and bundlers, call `await init()` once before the first solve. In
-Node, the module loads on first use.
+In browsers and bundlers, call `await init()` once before the first solve of
+`@label-anything/wasm`. In Node, the module loads on first use.
 
 ```js
 --8<-- "examples/tutorials/js/wasm.mjs:wasm"

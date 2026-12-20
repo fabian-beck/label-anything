@@ -92,9 +92,6 @@ LD_LIBRARY_PATH=$LA/rust/target/release ./myapp
 
 ## The header
 
-Built with the cargo feature `jni`, the library also contains the JNI entry points of the
-[Java binding](java.md). On Java 22+, that binding uses this C ABI.
-
 ??? abstract "`rust/crates/la-capi/include/label_anything.h`"
 
     ```c

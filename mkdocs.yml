@@ -105,6 +105,7 @@ plugins:
         # the Project section: the comparison and the gallery stayed, the rest is on GitHub
         project/comparison.md: comparison.md
         project/test-suite.md: gallery.md
+        reference/spec.md: https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md
         project/ablation.md: https://github.com/fabian-beck/label-anything/blob/main/docs/project/ablation.md
         project/contributing.md: https://github.com/fabian-beck/label-anything/blob/main/CONTRIBUTING.md
         project/decisions/index.md: https://github.com/fabian-beck/label-anything/blob/main/docs/adr/README.md
@@ -179,6 +180,5 @@ nav:
           - Presets: reference/presets.md
           - Expression language: reference/expressions.md
           - JSON Schemas: reference/schemas.md
-          - Specification: reference/spec.md
-  - Comparison: comparison.md
+      - Comparison: comparison.md
   - Playground: https://fabian-beck.github.io/label-anything/playground/

@@ -77,7 +77,7 @@ The result, with numbers rounded and `b` shortened:
 | Field | |
 |---|---|
 | `id`, `placed` | the item, and whether its label is placed |
-| `box` | the label box `{x, y, w, h}`: the collision box, including the label's padding. Text measured with the bundled fonts spans its lines' advance widths. Vertically it spans their ink, from the top of the first line's letters to the bottom of the last line's ([spec §5.2](spec.md#52-text-measurement)). |
+| `box` | the label box `{x, y, w, h}`: the collision box, including the label's padding. Text measured with the bundled fonts spans its lines' advance widths. Vertically it spans their ink, from the top of the first line's letters to the bottom of the last line's ([spec §5.2](gh:spec/spec.md#52-text-measurement)). |
 | `rotation` | only for a label turned along an [area or a line](../tutorials/shapes.md): degrees clockwise on screen, from −90 to 90 (down to −100 along a steep line, read upwards). The rotation is about the center of `box`, which is the label before it is turned: draw the label in `box`, then rotate it. |
 | `anchor` | `[x, y]`: the item's anchor in canvas px. For an area it is the pole of the polygon, for a line the point halfway along it. A result passed back as `warm_start` moves each box with its anchor. |
 | `anchor_side` | `top`, `right`, `bottom`, `left`, `top-right`, `bottom-right`, `top-left`, `bottom-left`; `internal`, `distant`, `boundary` or `fan` |
@@ -139,13 +139,12 @@ For a text label:
 
 1. Draw each line `text.lines[i]` at `(box.x + text.x_offsets[i], box.y + text.baseline_offsets[i])`,
    left-aligned on the baseline, in the label's font at `text.font_size`. The offsets
-   already align the lines. With `text.align` `center`, you may as well center every line
-   on the box's middle.
+   already align the lines.
 2. Draw the leader as a polyline through `leader.points`.
 
-Take the baselines from the result. The box fits the letters, so a baseline at the font's
-ascent below the box top would be too low. Drawing the `box` is optional. A halo or a
-background behind the text usually looks better.
+Take the baselines from the result: the box fits the letters, so a baseline at the font's
+ascent below its top would be too low. Drawing the `box` is optional; a halo behind the
+text usually looks better.
 
 ## Statistics
 

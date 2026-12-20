@@ -64,7 +64,7 @@ const MAX_DECODED_BYTES: number;                // 512 MiB
 `className`) and, for `classmap`, one entry per class with coverage in palette order
 (then `"ink"` for unmatched pixels). Invalid geometry or pixel data gives zero coverage;
 it never throws. The modes, their exact rules and their defaults:
-[spec §4.6](https://fabian-beck.github.io/label-anything/reference/spec/#46-raster-backgrounds),
+[spec §4.6](https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md#46-raster-backgrounds),
 [defaults](https://fabian-beck.github.io/label-anything/reference/defaults/).
 
 Decoding errors are `RasterError`s whose `code` is shared with Rust

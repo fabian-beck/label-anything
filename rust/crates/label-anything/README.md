@@ -24,10 +24,9 @@ serde_json = "1"
 ```
 
 How to use it — `place`, `place_json`, `validate`, `render_svg`, `place_with` and your own
-`Env`, the default features and the crates it is made of:
-[Get started: Rust](https://fabian-beck.github.io/label-anything/getting-started/rust/).
-Besides the default features, `woff2` reads WOFF2 fonts in `font.file` (TrueType and
-OpenType always work). The problem and result formats, the options and their defaults,
+`Env`: [Get started: Rust](https://fabian-beck.github.io/label-anything/getting-started/rust/).
+The optional feature `woff2` reads WOFF2 fonts in `font.file` (TrueType and OpenType
+always work). The problem and result formats, the options and their defaults,
 tutorials and a playground: <https://fabian-beck.github.io/label-anything/>.
 
 MIT License. The crate embeds the metrics of a Noto Sans subset (SIL Open Font License

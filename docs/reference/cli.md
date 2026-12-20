@@ -24,9 +24,6 @@ Its options apply to a JSON problem and to one built [from a CSV file](#anchors-
 | `--preset`, `--canvas WxH`, `--font-size`, `--omission`, `--max-labels` | set those options; `--canvas` keeps the other canvas options |
 | `--pretty` | indents the JSON |
 
-The [quick start](../getting-started/cli.md#place-render-validate) shows `place`, `render`
-and `validate` together.
-
 ## render
 
 `render problem.json result.json -o overlay.svg` draws the overlay of an existing result.
@@ -38,6 +35,16 @@ result must belong to it: one placement per item, in order.
 `validate problem.json` prints errors and warnings. It exits with 1 if the problem is
 invalid. `--json` prints the report instead. Only `place` reads the files a problem names
 (backgrounds, fonts).
+
+```sh
+--8<-- "examples/tutorials/cli/basics.sh:invalid"
+```
+
+```text
+error   /items/0/anchor/y [required] missing required property 'y'
+error   /items/0/label [required] missing required property 'label'
+exit code 1
+```
 
 ## Exit codes
 
@@ -65,18 +72,6 @@ Errors name the row and column.
 --8<-- "examples/tutorials/cli/basics.sh:csv"
 ```
 
-## Invalid problems
-
-```sh
---8<-- "examples/tutorials/cli/basics.sh:invalid"
-```
-
-```text
-error   /items/0/anchor/y [required] missing required property 'y'
-error   /items/0/label [required] missing required property 'label'
-exit code 1
-```
-
 ## HTTP server
 
 `label-anything serve` answers HTTP requests with a problem as the request body:
@@ -100,8 +95,6 @@ exit code 1
 * Requests are solved side by side, one per worker (`--workers`, default: the number of
   CPUs).
 
-The [quick start](../getting-started/cli.md#http-server) shows requests with `curl`.
-
 ## The TypeScript CLI
 
 `label-anything-ts` (npm `@label-anything/cli`) runs `place`, `validate` and `render` on the
@@ -112,18 +105,15 @@ codes. It has no CSV input, PNG output or server.
 --8<-- "examples/tutorials/cli/ts-cli.sh:ts"
 ```
 
-The npm package is not published yet. Pack it with its siblings as for
-[JavaScript](../getting-started/javascript.md#install), adding `-w @label-anything/cli`.
-Then `npm install -g` the tarballs. Once it is published,
-`npm install -g @label-anything/cli` installs it.
+Until the npm package is published, pack it with its siblings as for
+[JavaScript](../getting-started/javascript.md#install), adding `-w @label-anything/cli`,
+and `npm install -g` the tarballs.
 
 ## bench
 
 `label-anything bench` runs the regression suite (`bench/run.py`) with this binary as the
 `rust` solver. Its options are `--suite quick|full`, `--references`, `--gallery`, `--perf`,
-`--gate` and `--previous results.json`. A site built with the run shows its pictures in the
-[gallery](../gallery.md); [`bench/README.md`](gh:bench/README.md) covers the rest. The
-[comparison](../comparison.md) with other labeling tools runs with
-`python -m bench.compare`.
+`--gate` and `--previous results.json`; [`bench/README.md`](gh:bench/README.md) explains
+them.
 
 The scripts on this page are in [`examples/tutorials/cli`](gh:examples/tutorials/cli).

@@ -70,13 +70,11 @@ when the problem is built. It sets `priority` on every item that has none.
 input order, `omissionOrder()` and `stats()`. The
 [quick start](../getting-started/java.md#what-comes-back) shows them in use.
 
-A `LabelPlacement` has the fields of the [result format](result.md):
-
-* `id`, `placed`, `box`, `anchor`, `anchorSide`, `model`, `leader` (with its polyline
-  `points()`), `fanLeaders`, `lines`, `priority`, `degradeSteps`;
-* for omitted items: `reason`, `blocking`, `blockedBy`;
-* for group labels: `members`;
-* the JSON object: `raw()`.
+A `LabelPlacement` has these fields of the [result format](result.md): `id`, `placed`,
+`box`, `anchor`, `anchorSide`, `model`, `leader` (with its polyline `points()`), `lines`,
+`priority`, `degradeSteps`; for omitted items `reason`, `blocking`, `blockedBy`; for group
+labels `members` and `fanLeaders`. `rotation()` gives the turn of a label along an area or
+a line, and `raw()` the whole JSON object.
 
 `LabelResult` also has `warnings()`, `debugSvg()` and `json()`, the result text.
 `LabelResult.parse(json)` reads a result written elsewhere, e.g. by the CLI.
@@ -89,11 +87,6 @@ missing library or an internal error, have `code()` `ERROR`.
 
 ```java
 --8<-- "examples/tutorials/java/GettingStarted.java:errors"
-```
-
-```text
-/canvas/width [range] must be > 0
-/items/0/label/padding [unit] invalid length "3qq": use a number (px) or <number>px|pt|em
 ```
 
 ## Raw JSON
@@ -116,14 +109,9 @@ All methods are thread-safe. Solves run in parallel on the calling threads.
 ## Raster pixels by pointer {#raster-pixels-without-copies}
 
 `backgroundPixels(width, height, buffer, mode)` passes row-major RGBA8 pixels (straight
-alpha) to the native library by pointer. So do `Raster.pixels(..)` and `Raster.argb(..)`.
-There is no PNG or base64 encoding:
-
-* a direct `ByteBuffer` goes by its address;
-* a heap array goes as an array region (JNI), or after one copy into native memory (FFM).
-
-The library copies the pixels. Only the problem's first raster goes by pointer; further
-pixel rasters are embedded as base64. Do not modify the buffer during a solve.
+alpha) to the native library by pointer, without PNG or base64 encoding. So do
+`Raster.pixels(..)` and `Raster.argb(..)`. Only the problem's first raster goes by pointer;
+further pixel rasters are embedded as base64. Do not modify the buffer during a solve.
 
 ```java
 --8<-- "examples/tutorials/java/GettingStarted.java:pixels"
@@ -131,8 +119,7 @@ pixel rasters are embedded as base64. Do not modify the buffer during a solve.
 
 ## The native library
 
-`liblabelanything` is built with the cargo feature `jni`, so that one file serves both
-paths. It is loaded from the first of:
+`liblabelanything` is loaded from the first of:
 
 1. the system property `labelanything.library.path` (the file or its directory);
 2. the directories of `java.library.path`;
@@ -141,10 +128,8 @@ paths. It is loaded from the first of:
    `windows`, `{arch}` `x86_64` or `aarch64`. `{file}` is `liblabelanything.so`,
    `liblabelanything.dylib` or `labelanything.dll`.
 
-The Maven build bundles the library of the platform it runs on. The property
-`labelanything.native.dir` names it (default `rust/target/release`).
-`-Dlabelanything.backend=ffm`, `jni` or `auto` selects the path. `auto`, the default, uses
-FFM on Java 22+ and JNI otherwise.
+`-Dlabelanything.backend=ffm`, `jni` or `auto` selects how Java calls it. `auto`, the
+default, uses FFM on Java 22+ and JNI otherwise.
 
 ## Limitations
 

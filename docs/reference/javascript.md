@@ -5,9 +5,9 @@ install them and make a first call, see
 [Get started: JavaScript and TypeScript](../getting-started/javascript.md).
 
 `place(problem, options?)` takes the problem as an object or as JSON text, and returns the
-[result](result.md). The problem must be JSON-serializable: what JSON cannot hold, such as
-functions and pixels, goes into the second argument ([options](#options)). `place` is
-synchronous and never modifies the problem.
+[result](result.md). The problem must be JSON-serializable: functions and pixels go into
+the second argument ([options](#options)). `place` is synchronous and never modifies the
+problem.
 
 ## Validate, errors
 
@@ -32,7 +32,7 @@ The second argument of `place` takes functions and data that JSON cannot hold:
 | `priority(item, index)` | returns a score or `[tier, score]` per item, called once before the solve. It replaces `priority.terms`; tier rules, `required` and ties still apply ([priority](../tutorials/priority.md)). |
 | `cost(candidate)` | returns an extra cost (a finite number) per candidate `{itemId, box, leader}` |
 | `progress(phase, fraction)` | called as each phase starts (`"greedy"`, `"local"`), per priority band and every 256 local-search moves |
-| `signal` | an `AbortSignal` or any object with `aborted`: the solve stops improving and returns a valid result with `stats.cancelled` ([the solver](../how-it-works/placement.md)) |
+| `signal` | an `AbortSignal` or any object with `aborted`: the solve stops improving and returns a valid result with `stats.cancelled` |
 | `raster` | background pixels ([below](#raster-pixels-and-files)) |
 | `readFile(path)` | the engine's only file access ([below](#raster-pixels-and-files)) |
 
@@ -41,8 +41,8 @@ An exception in a callback stops the solve and is rethrown from `place`.
 ## Raster pixels and files
 
 `raster` passes background pixels directly, e.g. an `ImageData` from a canvas. They
-replace the image of the first `obstacles.raster` entry. That entry's options (mode,
-class, scale) still apply.
+replace the image of the first `obstacles.raster` entry, whose options (mode, class, scale)
+still apply.
 
 ```js
 --8<-- "examples/tutorials/js/basics.mjs:pixels"
@@ -52,34 +52,11 @@ Files named in the problem (`obstacles.svg.path`, a raster `source`, a font `fil
 read through `readFile`. It returns a `Uint8Array` or a string of UTF-8 text. In Node,
 use `readFile: (path) => readFileSync(path)`. Without it, naming a file is an error.
 
-## Debug overlay
-
-`renderDebugSvg` draws [the debug overlay](../how-it-works/debugging.md) of a result:
-
-```js
---8<-- "examples/tutorials/js/basics.mjs:debug"
-```
-
 ## Types
 
-The types are generated from the JSON Schemas:
-
-* `LabelProblem` and `LabelResult`;
-* their parts: `LabelItem` (an entry of `items`), `Anchor`, `Label`, `LabelPlacement` (an
-  entry of `placements`), `Box`, `Leader` and `Stats`.
-
-A problem built in code is type-checked:
-
-```ts
-import { place, type LabelItem, type LabelPlacement } from "@label-anything/core";
-
-const items: LabelItem[] = cities.map((c) => ({
-  id: c.id,
-  anchor: { type: "point", x: c.x, y: c.y },
-  label: { type: "text", text: c.name },
-}));
-const placed: LabelPlacement[] = place({ canvas: { width: 800, height: 600 }, items }).placements.filter((p) => p.placed);
-```
+The types are generated from the JSON Schemas: `LabelProblem` and `LabelResult`, and their
+parts `LabelItem` (an entry of `items`), `Anchor`, `Label`, `LabelPlacement` (an entry of
+`placements`), `Box`, `Leader` and `Stats`.
 
 ## WebAssembly
 
@@ -93,24 +70,22 @@ it.
   URL, a `Response`, the bytes or a compiled `WebAssembly.Module`. `initSync(bytesOrModule)`
   loads it synchronously, e.g. in a worker that received the module. Without a bundler,
   map the package with an import map ([`examples/web/`](gh:examples/web/index.html)).
-* **Size.** About 980 KB gzip with full text shaping, the SVG backend and the PNG, JPEG
-  and WebP decoders. Without the decoders, about 800 KB. `features()` lists what is
-  compiled in. Raster pixels work in every build. In browsers, it is faster to decode
-  images with the platform (`createImageBitmap`, a canvas) and pass the pixels.
-* **Speed.** The solver is about 10 % slower than the native core. The first call after
-  `init()` is several times slower than later ones, while V8 compiles the module. A short
-  warm-up solve helps.
-* **Errors.** A crash inside the module is a bug. It surfaces as an `Error` starting with
-  `label-anything: internal error`, and the next call gets a fresh instance. `PlaceError`
-  has the same shape as in `@label-anything/core` but is a different class. To catch both,
-  test `error.name === "PlaceError"`.
+* **Size.** About 980 KB gzip, or about 800 KB without the image decoders. `features()`
+  lists what is compiled in. Raster pixels work in every build; in browsers, it is faster
+  to decode images with the platform (`createImageBitmap`, a canvas) and pass the pixels.
+* **Speed.** The first call after `init()` is several times slower than later ones, while
+  V8 compiles the module; a short warm-up solve helps.
+* **Errors.** `PlaceError` has the same shape as in `@label-anything/core` but is a
+  different class. To catch both, test `error.name === "PlaceError"`. A crash inside the
+  module is a bug: an `Error` starting with `label-anything: internal error`, after which
+  the next call gets a fresh instance.
 
 **Limitations.**
 
 * `place` blocks its thread: solve large problems in a [worker](#web-workers).
 * A plain `AbortSignal` cannot change during a synchronous call, even in a worker. To
-  cancel from outside, pass an object whose `aborted` getter reads shared memory:
-  `Atomics.load` on a `SharedArrayBuffer`. Browsers allow that only with cross-origin
+  cancel from outside, pass an object whose `aborted` getter reads shared memory
+  (`Atomics.load` on a `SharedArrayBuffer`), which browsers allow only with cross-origin
   isolation.
 * Memory grows to the needs of the largest solve and is freed only with the instance.
 * Text is measured with the bundled Noto Sans, a font file read through `readFile`, or
@@ -118,15 +93,11 @@ it.
 
 ## Visualization libraries
 
-The helpers of `@label-anything/extras` work in three steps:
-
-1. They turn what a library knows (marks, scales, projections, layouts) into a problem.
-2. They solve it with `@label-anything/core`, or with the `engine` you pass: the
-   WebAssembly module, a worker.
-3. They draw or apply the result.
-
-They measure labels with the browser's canvas, in the CSS font the labels are drawn in.
-None of the libraries is a dependency.
+The helpers of `@label-anything/extras` turn what a library knows (marks, scales,
+projections, layouts) into a problem, solve it, and draw or apply the result. They solve
+with `@label-anything/core`, or with the `engine` you pass: the WebAssembly module, a
+[worker](#web-workers). They measure labels with the browser's canvas, in the CSS font the
+labels are drawn in. None of the libraries is a dependency.
 
 ### d3
 
@@ -137,9 +108,8 @@ drawn in the same `<svg>` is an obstacle.
 --8<-- "examples/tutorials/js/browser/d3.mjs:d3"
 ```
 
-With `along: true`, selected elements that draw a line are labeled along it, turned to
-its direction. Examples are the `<line>`s of a graph's links and the `<path>`s of roads
-([node-link diagrams](../tutorials/node-link.md)).
+With `along: true`, selected elements that draw a line, such as the `<line>`s of a graph's
+links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).
 
 ### Observable Plot
 
@@ -167,9 +137,8 @@ Vega's `label` transform. Avoided marks become obstacle classes named after the 
 
 Leaflet and MapLibre layers solve again after every move, starting from the previous
 result ([pan and zoom maps](../tutorials/interactive-maps.md)). Data with a `line` are
-streets and rivers, named along them. Cytoscape and sigma:
-[node-link diagrams](../tutorials/node-link.md), with the labels of edges along their
-lines.
+streets and rivers, named along them. For Cytoscape and sigma, see
+[node-link diagrams](../tutorials/node-link.md).
 
 ### Web Workers
 
@@ -192,6 +161,8 @@ and `cost` callbacks cannot cross into the worker.
 
 Besides the functions above:
 
+* Both packages export `renderDebugSvg(problem, result)`, which draws
+  [the debug overlay](../how-it-works/debugging.md) of a result as SVG text.
 * `@label-anything/wasm` exports `isInitialized`.
 * `@label-anything/core` exports `placeWith(env, problem)` and
   `placeValidated(env, problem, report)` for custom environments: clock, files, callbacks

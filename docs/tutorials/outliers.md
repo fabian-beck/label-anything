@@ -75,25 +75,18 @@ C, Go and the CLI read the problem as JSON. It is the same problem the other lan
 
 ![The 20 outliers labeled over the chart](../assets/figures/outliers.svg)
 
-Each label sits right next to its point. It keeps a little space from other points and
-more from other labels, so that two labels never read as one. The exception is
-LayoutBuilder: its point lies between those of IndexView and EventClient, and a label
-beside it would be as near their points as its own. So it goes out on a short leader,
-which makes clear whose label it is.
+Each label sits right next to its point, clear of the other points and labels. The point of
+LayoutBuilder lies between those of IndexView and EventClient, so its label goes out on a
+short leader, which makes clear whose label it is.
 
-* **The background.** `scatter.png` became a raster obstacle in `ink` mode. Every pixel
-  that differs clearly from the white background is *ink*. The light grid lines are close
-  enough to white not to count. Without a `canvas`, the canvas is the image size.
-* **The preset.** `scatter` makes covering ink cheap but not free: labels prefer empty
+* **The background.** `scatter.png` became an obstacle. Every pixel that differs clearly
+  from the white background is *ink*. Without a `canvas`, the canvas is the image size.
+* **The preset.** `scatter` lets labels cover ink at a small cost: they prefer empty
   space, but may touch a dot when nothing better is free
   ([avoidance](../how-it-works/avoidance.md)).
-* **The candidates.** The engine tries each label at positions around its mark and, on a
-  leader, farther away. If none is free, it falls back step by step: a shorter text,
-  wrapping, displacing a less important label, shrinking. Only then is the
-  label omitted ([how labels are placed](../how-it-works/placement.md)).
 * **The result.** Every label has its `box`, and LayoutBuilder's also a `leader`
-  ([the result format](../reference/result.md)). `stats` reports `placed: 20`,
-  `hard_violations: 0` and `leader_crossings: 0`; an independent check counts the last two.
+  ([the result format](../reference/result.md)). A label that fits nowhere would be
+  *omitted* ([how labels are placed](../how-it-works/placement.md)).
 
 All six programs get the same boxes.
 

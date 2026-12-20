@@ -1,20 +1,19 @@
 # Tutorials
 
-Each tutorial solves one task. Its code comes from
-[`examples/tutorials/`](gh:examples/tutorials), and CI runs every program: what you read is
-what runs.
+Each tutorial solves one task, with a picture of the result. The code comes from
+[`examples/tutorials/`](gh:examples/tutorials), and CI runs every program.
 
-| Tutorial | You learn | Code |
-|---|---|---|
-| [Label your outliers in 5 lines](outliers.md) | the core loop | Python, JavaScript, Java, C, Go, CLI |
-| [Labels over an SVG chart](svg-background.md) | CSS selectors to obstacle classes, marks from SVG elements | JSON, Python |
-| [Labels over an image](raster-backgrounds.md) | the ink, alpha, cost, classmap and saliency modes | JSON, Python |
-| [Leaders](leaders.md) | distant labels, the five leader styles, stubs, boundary labels | JSON, Python |
-| [Priority and omission](priority.md) | what is left out when not everything fits, and why | Python, JSON |
-| [Shapes, areas and lines](shapes.md) | true mark shapes, internal labels, areas, labels along lines | JSON, Python |
-| [Pan and zoom maps](interactive-maps.md) | stable labels on a moving map, Leaflet and MapLibre | Python, JavaScript |
-| [Moving points](moving-points.md) | force layouts and animation, smooth transitions | JavaScript |
-| [Node-link diagrams](node-link.md) | nodes, edges and edge labels; Cytoscape, sigma and d3 | JSON, Python, JavaScript |
+* [Label your outliers in 5 lines](outliers.md): the basic loop, in Python, JavaScript,
+  Java, C, Go and the CLI.
+* [Labels over an SVG chart](svg-background.md): keep labels off a chart's text, lines and
+  legend.
+* [Labels over an image](raster-backgrounds.md): avoid what a PNG, a map or a photo shows.
+* [Leaders](leaders.md): put a label away from its point, joined to it by a line.
+* [Priority and omission](priority.md): decide which labels are left out when not all fit.
+* [Shapes, areas and lines](shapes.md): label bubbles, regions, streets and rivers.
+* [Pan and zoom maps](interactive-maps.md): labels that stay put on a moving map.
+* [Moving points](moving-points.md): labels for force layouts and animation.
+* [Node-link diagrams](node-link.md): label nodes and edges.
 
 To run them yourself:
 

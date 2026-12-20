@@ -29,9 +29,8 @@ the errors. Release every string it returns with `la_free`, exactly once.
 
 ## Go
 
-cgo compiles the C declarations in the comment above `import "C"`. The `#cgo` lines add
-compiler and linker flags. `${SRCDIR}` is the Go file's directory, so here the flags point
-to the header and the library in this repository.
+The `#cgo` lines point to the header and the library in this repository; `${SRCDIR}` is
+the Go file's directory.
 
 ```go
 --8<-- "examples/tutorials/go/basics/main.go:cgo"

@@ -12,19 +12,16 @@ running everywhere.
 ![A service graph: hubs and servers labeled inside, small nodes outside](../assets/gallery/node-link.svg)
 
 * **Nodes are items.** A circle node's radius grows with its degree; the two servers are
-  rounded rectangles. Labels never overlap a node (`items` is hard).
-* **Internal labels.** The `graph` preset tries the `internal` model first. Rectangles take
-  their labels inside. So do circles with a radius of at least 1.5 label heights, like the
-  two hubs. Small nodes get adjacent labels.
-* **Edges are obstacles.** They are `obstacles.vector` polylines of class `lines`. In the
-  `graph` preset, they cost 1.0 for labels and 0.5 for leaders. Draw them from outline to
-  outline, as a renderer does. A label inside a node then does not pay for edges hidden
-  under it.
-* **Priority by degree.** The built-in `degree` term counts the polyline ends that touch
-  each node's mark, or reads `attrs.degree`. When space runs out, hubs are labeled first.
-
-For labels that must move away, the `graph` preset draws `angles` leaders at multiples of
-45° ([presets](../reference/presets.md)).
+  rounded rectangles. Labels never overlap a node.
+* **Internal labels.** The `graph` preset puts labels inside nodes large enough to hold
+  them, like the servers and the two hubs. Small nodes get labels beside them.
+* **Edges are obstacles.** They are `obstacles.vector` polylines of class `lines`, which
+  labels may cross at a cost. Draw them from outline to outline, as a renderer does, so
+  that a label inside a node does not pay for edges hidden under it. Make them hard
+  (`"avoid": {"label": {"lines": "hard"}}`) if labels must never cross them, and expect
+  more leaders and omissions.
+* **Priority by degree.** The built-in `degree` term counts the edges that end on each
+  node. When space runs out, hubs are labeled first.
 
 ## In Python
 
@@ -43,42 +40,23 @@ drawn, and the width of its stroke.
 
 ![A service graph whose edges are labeled along their lines](../assets/gallery/edge-labels.svg)
 
-The label stands above the middle of its edge, turned to the edge's direction. When a
-node, another label or a hard obstacle is in the way, it moves along the edge or to its
-other side. [Line anchors](shapes.md#line-anchors) has the options: sides, rotation,
-labels on the line, and bent edges.
-
-A `line` anchor keeps no other label off its line. List the edges under `obstacles` as
-before, so that the node labels avoid them. An edge's own label stands clear of its line.
+The label stands along its edge and moves along it, or to its other side, when something
+is in the way ([line anchors](shapes.md#line-anchors)). A `line` anchor keeps no other
+label off its line, so list the edges under `obstacles` as before.
 
 In Python the anchor is `la.Line(points, width=1.5)`, in Java `Item.line(id, points)`.
-With d3, `labelSelection` makes line anchors of the elements that draw a line when you pass
-`along: true`. The links stay part of the background, so the other labels avoid them as the
-preset says:
+With d3, `labelSelection` with `along: true` labels the elements that draw a line along
+them:
 
 ```js
 --8<-- "examples/tutorials/js/browser/links.mjs:links"
 ```
 
-## Edges as obstacles
-
-Edges can be any geometry: straight segments as above, polylines of orthogonal or bundled
-edges, or the edges of an SVG drawing. The `graph` preset's SVG rules classify the latter as
-`lines`. Make edges hard (`"avoid": {"label": {"lines": "hard"}}`) if labels must never
-cross them, and expect more leaders and omissions.
-
 ## Cytoscape.js
 
-`labelCytoscape` lets Cytoscape draw its own node labels and sets their positions
-(`text-margin-x/y`), hiding omitted ones. It solves in model coordinates, so the layout
-stays valid as you pan and zoom. It solves again after layouts, node drags and graph
-changes. Unlabeled nodes are hard obstacles (`nodes`), edges soft ones (`edges`). Leaders,
-if enabled, go into an SVG overlay.
-
-An edge with a label (its `label` style, or `edgeText`) is a line item. The helper sets the
-edge's `text-margin-x/y` and `text-rotation`. Cytoscape then draws the label beside the
-edge, turned to its direction and clear of the nodes and the other labels.
-`edgeLabels: false` leaves the edge labels as styled.
+`labelCytoscape` lets Cytoscape draw its own node labels and sets their positions, hiding
+omitted ones. It solves again after layouts, node drags and graph changes. An edge with a
+label is labeled along its line.
 
 ```js
 --8<-- "examples/tutorials/js/browser/cytoscape.mjs:cytoscape"
@@ -86,27 +64,16 @@ edge, turned to its direction and clear of the nodes and the other labels.
 
 ## sigma.js
 
-`labelSigma` replaces sigma's label renderer. Sigma draws labels at a fixed pixel size while
-nodes move under the camera. So the helper solves in viewport pixels after each camera move
-(debounced), starting from the previous result. It works like the
-[map helpers](interactive-maps.md):
-
-* The viewport is a [window](interactive-maps.md#the-view-is-a-window) on the graph. Nodes
-  up to `overscan` px beyond it are labeled as well; the default is 8 times the font size.
-  `false` keeps every label inside the viewport. A label at its edge is cut there.
-* While the camera only pans, the labels are pinned: none moves. After a zoom, those beside
-  their nodes stay there. `pin: false` uses warm starts alone.
-* Between solves, labels follow their nodes. After a solve, they move and fade calmly
-  ([smooth transitions](moving-points.md#smooth-transitions)).
+`labelSigma` replaces sigma's label renderer. It solves again after each camera move,
+starting from the previous result, as the [map helpers](interactive-maps.md) do: while the
+camera pans, no label moves.
 
 ```js
 --8<-- "examples/tutorials/js/browser/sigma.mjs:sigma"
 ```
 
-With `edgeLabels`, the helper also replaces sigma's edge label renderer. The default is
-sigma's `renderEdgeLabels` setting. An edge's label lies along the edge between the
-outlines of its two nodes, and follows it between solves. In the result, these labels have
-the ids `edge:<key>`.
+The [README of the extras](gh:bindings/js-extras/README.md) lists the options of both
+helpers.
 
 ## Layouts that move
 

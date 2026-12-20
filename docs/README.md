@@ -24,6 +24,9 @@ A page is good when a reader who came with a question leaves understanding the a
 
 * **Start from the reader's task.** Say first what the page helps with, then help with it.
   Leave out what the reader does not need for that task, however true it is.
+* **Keep it small.** A reader should get through a page in one sitting, and through the
+  whole site without feeling lost. What most readers never need stays in the Reference
+  or in the repository.
 * **Show, then explain.** An example, a picture or a short program comes before the rules
   behind it.
 * **Explain a term before you rely on it**, or link to where it is explained. Call one
@@ -31,9 +34,10 @@ A page is good when a reader who came with a question leaves understanding the a
 * **Let sentences follow the thought.** Keep together what belongs together, and split
   what is really two ideas. A sentence full of parentheses, exceptions and qualifiers
   usually hides detail that belongs in the Reference.
-* **One place per topic**, linked rather than repeated. Exact rules, constants and every
-  option belong in the Reference: the specification and the defaults table hold them.
-  Other pages state the behaviour and link there.
+* **One place per topic**, linked rather than repeated. Every option and its default
+  belong in the Reference; the exact rules are in the specification
+  ([`spec/spec.md`](../spec/spec.md)), which is not on the site. Other pages state the
+  behaviour and link there.
 * **Measurements belong to the comparison and the gallery**, computed from a run.
 * **For users only.** A page may cite a design record as "ADR <area>/<name>", which links
   to it on GitHub; everything else for contributors stays off the site.
@@ -55,8 +59,8 @@ python3 examples/showcase/make_showcase.py --cli rust/target/release/label-anyth
   section (`--8<-- [start:name]` … `[end:name]` comments in the file).
 * `examples/tutorials/data/make_data.py` writes the tutorial data; CI checks that the
   committed files are current (`--check`).
-* The specification, defaults, presets, expression grammar and API definitions are
-  included from their source files: change them there.
+* The defaults, presets, expression grammar and API definitions are included from their
+  source files: change them there.
 * The home page's header and the figures marked `data-la-example` are live only with the
   playground next to the site, as on GitHub Pages; `mkdocs serve` shows their static
   pictures. [The playground's README](../ts/packages/playground/README.md) says how they

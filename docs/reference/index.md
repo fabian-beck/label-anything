@@ -27,8 +27,8 @@ The formats are the same in every language:
 | [Presets](presets.md): `auto`, `scatter`, `map`, `graph`, `illustration`, `none` | [`spec/presets/`](gh:spec/presets) |
 | [Expression language](expressions.md): grammar and semantics of `where`, `expr`, `by` | [`spec/expr.peg`](gh:spec/expr.peg) |
 | [JSON Schemas](schemas.md): `problem.v1.json`, `result.v1.json` | [`spec/schema/`](gh:spec/schema) |
-| [Specification](spec.md): the semantics every implementation follows | [`spec/spec.md`](gh:spec/spec.md) |
 
 The pages with a source are built from that file, so they match the version you are
-reading. The conformance suite ([`conformance/`](gh:conformance)) turns the specification
-into test cases that every implementation passes.
+reading. The exact rules every implementation follows are in the
+[specification](gh:spec/spec.md), on GitHub; the conformance suite
+([`conformance/`](gh:conformance)) turns it into test cases.
