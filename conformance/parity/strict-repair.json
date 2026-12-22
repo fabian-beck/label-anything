@@ -1531,7 +1531,9 @@
           "p37",
           "p44",
           "p48",
+          "p31",
           "p62",
+          "p1",
           "p30"
         ],
         "priority": {
@@ -3546,7 +3548,7 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 100001,
+      "iterations": 97597,
       "time_guard_hit": false,
       "cancelled": false,
       "candidates": 2914,

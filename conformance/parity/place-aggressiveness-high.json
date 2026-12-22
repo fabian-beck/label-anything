@@ -239,7 +239,7 @@
             87.9454718804997
           ]
         },
-        "cost": 2.220833333333333,
+        "cost": 4.020833333333334,
         "degrade_steps": [
           "distant"
         ],
@@ -473,7 +473,7 @@
         "b"
       ],
       "priority_inversions": 0,
-      "total_cost": 2.320833333333333,
+      "total_cost": 4.120833333333335,
       "degraded": {
         "distant": 1
       },
