@@ -9,7 +9,7 @@ labels move little. A d3-force layout, labeled every 4th tick:
 ```
 
 ```text
-30 frames; labels move 0.7 px per frame warm-started, 5.0 px from scratch
+30 frames; labels move 0.7 px per frame warm-started, 3.4 px from scratch
 ```
 
 [Pan and zoom maps](interactive-maps.md#warm-starts) explains warm starts and pins.

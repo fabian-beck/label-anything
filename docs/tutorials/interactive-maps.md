@@ -69,12 +69,12 @@ pans and zooms in again:
 ```
 
 ```text
-zoom 1.0: <Result placed=34/40 hard_violations=0 omitted=6> None
-zoom 1.0: <Result placed=35/40 hard_violations=0 omitted=5> {'moved': 0, 'added': 1, 'removed': 0, 'mean_displacement': 0.0}
-zoom 1.3: <Result placed=38/40 hard_violations=0 omitted=2> {'moved': 0, 'added': 4, 'removed': 1, 'mean_displacement': 0.0}
-zoom 1.7: <Result placed=40/40 hard_violations=0 omitted=0> {'moved': 4, 'added': 2, 'removed': 0, 'mean_displacement': 6.5}
+zoom 1.0: <Result placed=39/40 hard_violations=0 omitted=1> None
+zoom 1.0: <Result placed=39/40 hard_violations=0 omitted=1> {'moved': 0, 'added': 0, 'removed': 0, 'mean_displacement': 0.0}
+zoom 1.3: <Result placed=40/40 hard_violations=0 omitted=0> {'moved': 2, 'added': 1, 'removed': 0, 'mean_displacement': 2.2}
+zoom 1.7: <Result placed=40/40 hard_violations=0 omitted=0> {'moved': 3, 'added': 0, 'removed': 0, 'mean_displacement': 5.3}
 zoom 1.7: <Result placed=40/40 hard_violations=0 omitted=0> {'moved': 0, 'added': 0, 'removed': 0, 'mean_displacement': 0.0}
-zoom 2.2: <Result placed=38/40 hard_violations=0 omitted=2> {'moved': 0, 'added': 0, 'removed': 2, 'mean_displacement': 0.0}
+zoom 2.2: <Result placed=38/40 hard_violations=0 omitted=2> {'moved': 1, 'added': 0, 'removed': 2, 'mean_displacement': 3.6}
 ```
 
 `stats.flicker` counts the labels moved, added and removed since the previous frame.
