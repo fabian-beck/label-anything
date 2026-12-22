@@ -24,6 +24,11 @@ not a labeler's own settings:
   picture looks and how clutter slows visual search (Mack & Oliva 2004; Rosenholtz, Li &
   Nakano 2007; Henderson, Chanceaux & Smith 2009; Chu et al. 2025). Never counted
   as better or worse, since more labels add clutter.
+- **Stray leaders**: those parallel to none of their three nearest leaders, the measure of
+  how chaotic leaders look. It is local, so a column's fan counts as ordered, and asks for
+  one parallel neighbour, so two crossed directions do too. Rejected, as they do not tell
+  calm pictures from chaotic ones: the entropy of all directions, the mean angle to the
+  neighbours, and how often neighbouring labels stand on different sides of their marks.
 - **Leaders**: one through another label's text is a conflict; one past another mark or
   across an empty corner of a box is not, since it still ends at its own point.
 - **Measured as the engine does**: text boxes fit the ink, and turned and line labels are

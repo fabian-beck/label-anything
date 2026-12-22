@@ -259,6 +259,8 @@ GLOSSARY = {
     "leader_crossings": ("crossings", "Pairs of crossing leaders."),
     "leader_near_crossings": ("near crossings", "Pairs of leaders closer than 4 px without crossing; they are "
                                                 "perceived as crossing."),
+    "leader_stray_rate": ("stray leaders", "Share of leaders that run parallel (within 10°) to none of the three "
+                                           "leaders nearest to them; many of them make a picture look chaotic."),
     "leader_mark_touches": ("leader–mark", "Leaders passing within 1.5 px of the mark of another item."),
     "adjacent_gap_abs_mean": ("gap px", "Mean absolute deviation of adjacent labels from the intended distance to "
                                         "their mark, in px; 0 is best."),

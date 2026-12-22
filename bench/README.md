@@ -149,7 +149,7 @@ or function named defines it exactly.
 | spread | `spread.{regions,labeled,region_coverage}` | the share of populated cells of 8 em that hold a label (`metrics._region_coverage`) |
 | soft coverage | `coverage.<class>.{mean,max,touching}`, `.{area,covered_area}` | covered px² / label px² per placed label (`classes.py`); with `obstacle_cover=True`, how much of a class lies under the labels (`metrics._obstacle_cover`) |
 | leaders | `crossings`, `label_intersections`, `length_mean_em`, `length_max_em`, `bends_mean`, `rate`, `stubs`, `stub_rate` | crossing pairs, leaders through another label's text, length / font size, bends, stubs |
-| visual | `leader_length.*`, `near_crossings.*`, `leader_marks.*`, `labels_over.*`, `contrast.*` | clutter a reader sees although no hard constraint is violated (`visual.py`) |
+| visual | `leader_length.*`, `near_crossings.*`, `stray_leaders.*`, `leader_marks.*`, `labels_over.*`, `contrast.*` | clutter a reader sees although no hard constraint is violated (`visual.py`) |
 | ambiguity | `ambiguity.rate` | labels whose nearest item shape is not their own |
 | association | `clarity.*`, `points.*`, `spacing.*` | how clearly a label says whose it is, the data points labels cover, labels too close to each other (`association.py`) |
 | clutter | `clutter.*` | the edge density the labels add (`clutter.py`); informational |

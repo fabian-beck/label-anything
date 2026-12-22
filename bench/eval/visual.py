@@ -10,6 +10,11 @@
   anchor end.
 * **Parallel leaders:** leaders of neighbouring items (anchor ends within 1 em) whose
   directions differ by less than ``PARALLEL_DEG``.
+* **Stray leaders:** a leader that runs parallel (within ``PARALLEL_DEG``, whichever way it
+  points) to none of the ``NEIGHBOURS`` leaders nearest to it. Leaders that share a direction
+  with a neighbour read as one group, and those of a column fan out little by little; leaders
+  that each take a direction of their own make a picture look chaotic. The direction is that
+  of the leader's longest segment, the distance that between the middles of the leaders.
 * **Leaders over marks and data:** a leader passing within ``TOUCH_PX`` of another item's
   mark (beyond half its stroke) touches it and seems to point at it; the same test
   against the vector primitives of every other class gives the leader touches per class.
@@ -41,6 +46,7 @@ TOUCH_PX = 1.0        # a leader passing this close to a mark (beyond half its s
 LONG_EM = 10.0        # the default leaders.max_length
 FAR = 0.25            # fraction of the canvas diagonal
 PARALLEL_DEG = 10.0   # the default leaders.min_angle_between
+NEIGHBOURS = 3        # the nearest leaders a leader is compared with
 START_SKIP_PX = 3.0   # the start of a leader may touch lines that end at its own mark
 RESERVED = spec.NON_OBSTACLE_CLASSES
 CONTRAST_SPREAD = 0.5  # luma spread (10th to 90th percentile) under a label that reads as a border
@@ -91,6 +97,25 @@ def leaders_parallel(A, B, near: float, max_deg: float) -> bool:
         return False
     t1, t2 = _direction(a), _direction(b)
     return t1 is not None and t2 is not None and _angle_between(t1, t2) < max_deg
+
+
+def stray_leaders(polylines: list[list[Point]]) -> list[int] | None:
+    """The leaders parallel to none of their ``NEIGHBOURS`` nearest leaders; None for a picture
+    with too few leaders to tell."""
+    if len(polylines) <= NEIGHBOURS:
+        return None
+    longest = [max(zip(pl, pl[1:]), key=lambda s: math.dist(*s)) for pl in polylines]
+    angle = np.array([math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) for a, b in longest])
+    middle = np.array([((pl[0][0] + pl[-1][0]) / 2, (pl[0][1] + pl[-1][1]) / 2) for pl in polylines])
+    out = []
+    for i in range(len(polylines)):
+        dist = ((middle - middle[i]) ** 2).sum(axis=1)
+        dist[i] = math.inf
+        near = np.argsort(dist, kind="stable")[:NEIGHBOURS]
+        turn = np.abs(angle[near] - angle[i]) % 180.0
+        if np.minimum(turn, 180.0 - turn).min() > PARALLEL_DEG:
+            out.append(i)
+    return out
 
 
 def label_leaders(p) -> list:
@@ -185,6 +210,11 @@ def evaluate_visual(prob, placed, classes: dict, a_label: dict, a_leader: dict, 
             "examples": [[placed[a].id, placed[b].id, round(d, 2)] for (a, b), d in near_sorted[:max_list]],
             "parallel": len(parallel), "parallel_examples": [list(p) for p in parallel[:max_list]]}
 
+    stray = stray_leaders([pl for _k, (pl, _x), _em, _m in leaders])
+    order = {"count": None if stray is None else len(stray),
+             "rate": None if stray is None else len(stray) / len(leaders),
+             "examples": [placed[leaders[i][0]].id for i in (stray or [])[:max_list]]}
+
     # ------------------------------------------------------------ leaders vs marks and classes
     item_index = GridIndex(32.0)
     for it in prob.items:
@@ -277,8 +307,8 @@ def evaluate_visual(prob, placed, classes: dict, a_label: dict, a_leader: dict, 
         contrast = {"labels": n, "border": len(border), "rate": len(border) / n if n else None,
                     "examples": border[:max_list]}
 
-    return {"leader_length": length, "near_crossings": near, "leader_marks": marks, "labels_over": under,
-            "contrast": contrast,
+    return {"leader_length": length, "near_crossings": near, "stray_leaders": order, "leader_marks": marks,
+            "labels_over": under, "contrast": contrast,
             "thresholds": {"near_px": NEAR_PX, "touch_px": TOUCH_PX, "long_em": LONG_EM, "far": FAR,
                            "parallel_deg": PARALLEL_DEG, "contrast_spread": CONTRAST_SPREAD}}
 
@@ -334,6 +364,7 @@ def summary_fields(v: dict) -> dict:
         "leaders_far": v["leader_length"]["far"],
         "leader_near_crossings": v["near_crossings"]["count"],
         "leader_parallel": v["near_crossings"]["parallel"],
+        "leader_stray_rate": v["stray_leaders"]["rate"],
         "leader_mark_touches": v["leader_marks"]["touches"],
         "leader_point_touches": sum(c["points"] for c in v["leader_marks"]["classes"].values()),
         "leader_line_touches": sum(c["lines"] for c in v["leader_marks"]["classes"].values()),

@@ -89,6 +89,24 @@ def test_leaders_near_and_parallel():
     assert m["visual"]["near_crossings"]["parallel"] == 1
 
 
+def test_stray_leaders():
+    from bench.eval.visual import stray_leaders
+    # four diagonals next to each other, whichever way they point, and one leader across them
+    diagonals = [[(x, 0.0), (x + 10.0, 10.0)] for x in (0.0, 20.0, 40.0)] + [[(70.0, 10.0), (60.0, 0.0)]]
+    assert stray_leaders(diagonals) == []
+    assert stray_leaders(diagonals + [[(80.0, 0.0), (80.0, 12.0)]]) == [4]
+    # two crossed families are as calm as one: each leader has a parallel neighbour
+    crossed = [pl if k % 2 else [(pl[0][0], pl[1][1]), (pl[1][0], pl[0][1])] for k, pl in enumerate(diagonals)]
+    assert stray_leaders(crossed) == []
+    # a fan: neighbours turn little by little, whatever the first and the last one differ by
+    assert stray_leaders([[(0.0, 0.0), (60.0, 9.0 * k)] for k in range(-6, 7)]) == []
+    # the longest segment of a bent leader gives its direction
+    bent = [[(x, 0.0), (x + 2.0, 2.0), (x + 2.0, 30.0)] for x in (0.0, 9.0, 18.0, 27.0)]
+    assert stray_leaders(bent[:3] + [[(27.0, 0.0), (27.0, 30.0)]]) == []
+    # too few leaders to tell
+    assert stray_leaders(diagonals[:3]) is None
+
+
 def test_leaders_starting_together():
     # B starts 3.6 px from A's start, nearest to A's segment 2 px further along: the start of
     # one leader does not count when the other starts within the clearance (spec §7)
