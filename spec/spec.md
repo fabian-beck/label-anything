@@ -850,11 +850,6 @@ Positions on `distant_rings` rings with radii evenly spaced in
 the leader style (`straight`: `distant_directions` evenly spaced; `angles`/`elbow`: the
 listed angles; `orthogonal`: 8 octilinear directions). For each target the label is
 attached by its port side facing the anchor and the leader is built per style (§7).
-Ring `j = 0, 1, …` ranks `8 + 0.5 · j`. An **oblique** leader of the styles `straight` and
-`curved` ranks 24 later, so that a label takes one only where the horizontal, vertical and
-diagonal ones serve it much worse (ADR placement/leaders): a bow is oblique, and the line
-from `a` to `b` when `|Δx|`, `|Δy|` and `||Δx| − |Δy||` all exceed `10⁻⁶ · (|Δx| + |Δy|)`.
-A warm-start leader (§6.7) ranks 8 whatever its direction, so that it keeps its place.
 Where the solve makes free-space seeds (§4.7), they are further positions, but for the
 `angles` and `elbow` styles: of the seeds no farther from the reference point than
 `max_distance` plus half the larger side of the mark's bounding box, whose clearance is
@@ -884,8 +879,8 @@ the items labeled by them like items without a label (§6.8; ADR placement/leade
   `max_distance + (f − 1) · max_distance · j / m`, in
   the directions of the leader style followed by those of the passes of the refined
   search (n passes with `placement.distant_refine` = n), ring by ring within a direction.
-  They rank after the rings up to `max_distance` (rank `8 + 0.5 · (distant_rings + j − 1)`,
-  oblique ones 24 later) and are candidates of that step's level.
+  They rank after the rings up to `max_distance` (rank `8 + 0.5 · (distant_rings + j − 1)`)
+  and are candidates of that step's level.
 
 ### 6.5 Area anchors
 

@@ -284,8 +284,8 @@
         "id": "p6",
         "placed": true,
         "box": {
-          "x": 368.62600000000003,
-          "y": 326.0,
+          "x": 338.9243062041507,
+          "y": 272.07259005100735,
           "w": 42.94799999999998,
           "h": 12.563999999999965
         },
@@ -320,21 +320,21 @@
         "leader": {
           "points": [
             [
-              390.1,
-              308.0
+              388.7606079867222,
+              301.2664216362105
             ],
             [
-              390.1,
-              326.0
+              381.8723062041507,
+              284.6365900510073
             ]
           ],
           "style": "straight",
           "port": [
-            390.1,
-            326.0
+            381.8723062041507,
+            284.6365900510073
           ]
         },
-        "cost": 2.0828878491801515,
+        "cost": 2.024045532156003,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -950,13 +950,13 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 2013,
+      "iterations": 2012,
       "time_guard_hit": false,
       "cancelled": false,
       "candidates": 870,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 4.520733736996227,
+      "total_cost": 4.461891419972078,
       "degraded": {},
       "grid": {
         "cell": 3.0,

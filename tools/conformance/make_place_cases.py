@@ -492,18 +492,6 @@ CASES["distant-refine-second-pass"] = case(
     "The second pass takes the 8 directions halfway between 8 evenly spaced ones (22.5°, "
     "67.5°, …; spec §6.4), none of them a direction of the distant step or of the first pass.")
 
-# With 16 directions on two rings, 18 and 48 px from the mark, REFINE_WALLS_2 blocks the
-# horizontal, vertical and diagonal ones of the nearer ring and leaves its oblique ones free.
-OBLIQUE = refine(0, REFINE_WALLS_2)
-OBLIQUE["placement"].update({"distant_directions": 16, "distant_rings": 2, "max_distance": 48})
-CASES["distant-regular-direction"] = case(
-    "a horizontal, vertical or diagonal leader is preferred to a shorter oblique one",
-    OBLIQUE,
-    {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
-     "box": {"a": {"x": 186.416, "y": 47.984, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "At 22.5° the nearer ring is free, but an oblique leader ranks 24 later (spec §6.4): the "
-    "label stands on the outer ring, on the diagonal up and to the right of its point.")
-
 # The ladder's `distant:2` step (spec §6.4): with one ring the distant step tries Alpha's
 # label 18 px from its mark only, where REFINE_WALLS block it; the outer ring lies at twice
 # `max_distance` (96 px). Up and down, its boxes leave the canvas.

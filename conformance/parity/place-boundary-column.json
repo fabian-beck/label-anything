@@ -696,7 +696,7 @@
             175.46320000000003
           ]
         },
-        "cost": 5.928314892133894,
+        "cost": 4.128314892133894,
         "degrade_steps": [
           "distant"
         ],
@@ -778,13 +778,13 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 17810,
+      "iterations": 17510,
       "time_guard_hit": false,
       "cancelled": false,
       "candidates": 239,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 43.56836877944181,
+      "total_cost": 41.76836877944181,
       "degraded": {
         "distant": 1
       },

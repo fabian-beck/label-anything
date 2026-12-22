@@ -99,7 +99,7 @@ describe("pinned labels (warm_start.pin)", () => {
     expect(pinned.came).toBeGreaterThan(40);
     // the same pan with warm starts alone: labels move, and some lose their place
     const warm = pan(all, false);
-    expect(warm.moved + warm.lost).toBeGreaterThan(30);
+    expect(warm.moved + warm.lost).toBeGreaterThan(40);
   });
 
   it("the points beyond the overscan are marks only", () => {

@@ -207,24 +207,6 @@ fn directions(model: &Model) -> Vec<f64> {
     }
 }
 
-/// Added to the rank of a straight or curved leader that is not horizontal, vertical or
-/// diagonal (spec §6.4): leaders in few directions run parallel to their neighbours, while
-/// leaders in many directions make a picture look chaotic.
-const OBLIQUE_RANK: f64 = 24.0;
-
-/// Whether a straight or curved leader is a bow, or a line neither horizontal, vertical nor
-/// diagonal.
-fn oblique(pts: &[P]) -> bool {
-    if pts.len() > 2 {
-        return true;
-    }
-    let (a, b) = (pts[0], pts[1]);
-    let dx = (b.x - a.x).abs();
-    let dy = (b.y - a.y).abs();
-    let tol = 1e-6 * (dx + dy);
-    dx > tol && dy > tol && (dx - dy).abs() > tol
-}
-
 /// Distant candidates of one variant. Label boxes for which `keep(vi, box)` is false are
 /// skipped before their leaders are built. With `far` (the ladder's `distant:f` step), half
 /// as many rings (rounded up) lie beyond `max_distance`, up to `f` times it.
@@ -276,17 +258,13 @@ pub fn distant(
             };
             l.underline = Some((p, P::new(far, p.y)));
         }
-        let mut rank = 8.0 + ring as f64 * 0.5;
-        if matches!(style, LeaderStyle::Straight | LeaderStyle::Curved) && oblique(&l.pts) {
-            rank += OBLIQUE_RANK;
-        }
         let mut c = Cand::new(
             it,
             vi as u16,
             v.level,
             Kind::Distant,
             Side::Distant,
-            rank,
+            8.0 + ring as f64 * 0.5,
             rect,
         );
         let members = model.group_members(item.index);
@@ -666,19 +644,6 @@ mod tests {
         u.underline = Some((P::new(60.0, 10.0), P::new(80.0, 3.0)));
         assert!(leaders_conflict(&a, &u, 4.8));
         assert!(!leaders_conflict(&a, &u, 2.5));
-    }
-
-    #[test]
-    fn oblique_leaders() {
-        let o = P::new(3.0, 4.0);
-        for k in 0..16 {
-            let b = o + dir_of(22.5 * k as f64) * 12.0;
-            assert_eq!(oblique(&[o, b]), k % 2 == 1, "{}°", 22.5 * k as f64);
-        }
-        // a bow, whatever the direction of its chord
-        let b = o + dir_of(45.0) * 12.0;
-        assert!(!oblique(&curve_points(o, b, 0.0)));
-        assert!(oblique(&curve_points(o, b, 0.3)));
     }
 
     #[test]

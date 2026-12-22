@@ -248,26 +248,6 @@ function directions(model: Model): number[] {
 }
 
 /**
- * Added to the rank of a straight or curved leader that is not horizontal, vertical or
- * diagonal (spec §6.4): leaders in few directions run parallel to their neighbours, while
- * leaders in many directions make a picture look chaotic.
- */
-const OBLIQUE_RANK = 24;
-
-/**
- * Whether a straight or curved leader is a bow, or a line neither horizontal, vertical nor
- * diagonal.
- */
-export function oblique(pts: P[]): boolean {
-  if (pts.length > 2) return true;
-  const [a, b] = pts as [P, P];
-  const dx = Math.abs(b.x - a.x);
-  const dy = Math.abs(b.y - a.y);
-  const tol = 1e-6 * (dx + dy);
-  return dx > tol && dy > tol && Math.abs(dx - dy) > tol;
-}
-
-/**
  * Distant candidates of one variant. Label boxes for which `keep(vi, box)` is false are
  * skipped before their leaders are built. `seeds`: whether the free-space seeds are further
  * positions, where the solve uses them (not in the fallback search). With `far` (the
@@ -311,11 +291,7 @@ export function distant(
       const far = p.x <= rect.center().x ? x0 + t.widths[0]! : x0;
       l.underline = [p, new P(far, p.y)];
     }
-    let rank = 8 + ring * 0.5;
-    if ((style === LeaderStyle.Straight || style === LeaderStyle.Curved) && oblique(l.pts)) {
-      rank += OBLIQUE_RANK;
-    }
-    const c = new Cand(it, vi, v.level, Kind.Distant, SIDE_DISTANT, rank, rect);
+    const c = new Cand(it, vi, v.level, Kind.Distant, SIDE_DISTANT, 8 + ring * 0.5, rect);
     const members = model.groupMembers(item.index);
     if (members.length >= 2) {
       // fan leaders: one per member, all ending at the label's port

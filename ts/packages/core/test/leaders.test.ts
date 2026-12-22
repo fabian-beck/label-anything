@@ -2,8 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { Leader } from "../src/candidates.js";
 import { cosDeg } from "../src/detmath.js";
-import { dirOf, P } from "../src/geom/index.js";
-import { curvePoints, leadersConflict, leadersParallel, oblique } from "../src/leaders.js";
+import { P } from "../src/geom/index.js";
+import { leadersConflict, leadersParallel } from "../src/leaders.js";
 import { LeaderStyle } from "../src/model/index.js";
 
 function leader(pts: [number, number][]): Leader {
@@ -84,19 +84,6 @@ describe("leaders", () => {
     u.underline = [new P(60, 10), new P(80, 3)];
     expect(leadersConflict(a, u, 4.8)).toBe(true);
     expect(leadersConflict(a, u, 2.5)).toBe(false);
-  });
-
-  it("oblique_leaders", () => {
-    const o = new P(3, 4);
-    for (let k = 0; k < 16; k++) {
-      const d = dirOf(22.5 * k);
-      expect(oblique([o, new P(o.x + d.x * 12, o.y + d.y * 12)]), `${22.5 * k}°`).toBe(k % 2 === 1);
-    }
-    // a bow, whatever the direction of its chord
-    const d = dirOf(45);
-    const b = new P(o.x + d.x * 12, o.y + d.y * 12);
-    expect(oblique(curvePoints(o, b, 0))).toBe(false);
-    expect(oblique(curvePoints(o, b, 0.3))).toBe(true);
   });
 
   it("diverging_leaders", () => {

@@ -120,7 +120,7 @@
             130.13659005100735
           ]
         },
-        "cost": 3.893576364855535,
+        "cost": 2.093576364855535,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -244,7 +244,7 @@
             130.13659005100735
           ]
         },
-        "cost": 3.893576364855535,
+        "cost": 2.093576364855535,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -368,7 +368,7 @@
             166.05452811950036
           ]
         },
-        "cost": 4.020833333333334,
+        "cost": 2.220833333333333,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -582,10 +582,10 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 14755,
+      "iterations": 10444,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 702,
+      "candidates": 766,
       "omission_order": [
         "t19",
         "t18",
@@ -603,7 +603,7 @@
         "t6"
       ],
       "priority_inversions": 0,
-      "total_cost": 18.22465272971107,
+      "total_cost": 12.824652729711069,
       "degraded": {},
       "grid": {
         "cell": 3.0,

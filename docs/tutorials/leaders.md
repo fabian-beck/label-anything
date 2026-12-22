@@ -23,8 +23,7 @@ leader (`distant`), at most `max_distance` away.
     --8<-- "examples/tutorials/problems/leaders-straight.json:5:5"
     ```
 
-    One segment from the mark to the nearest point of the label box (`port: "nearest"`),
-    horizontal, vertical or diagonal where the label's place allows it.
+    One segment from the mark to the nearest point of the label box (`port: "nearest"`).
 
     ![Straight leaders](../assets/gallery/leaders-straight.svg)
 
@@ -65,8 +64,8 @@ leader (`distant`), at most `max_distance` away.
     --8<-- "examples/tutorials/problems/leaders-curved.json:5:5"
     ```
 
-    A straight line where one passes, else a quadratic Bézier curve. Here one label needs
-    the curve.
+    A straight line where one passes, else a quadratic Bézier curve. Here every line
+    passes.
 
     ![Curved leaders](../assets/gallery/leaders-curved.svg)
 

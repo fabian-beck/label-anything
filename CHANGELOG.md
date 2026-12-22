@@ -27,9 +27,6 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Avoidance by class: other labels, items, text, the canvas edge, vector obstacles, SVG
   backgrounds and raster backgrounds (ink, alpha, cost, class map, saliency), each either
   forbidden or at a cost.
-- Leaders run horizontal, vertical or diagonal; one takes another direction only where that
-  serves its label much better. Neighbouring leaders are parallel more often, and
-  pictures with many leaders look calmer.
 - Regions: the countries of a map, the bars of a chart (`obstacles.svg.regions`, a vector
   layer's `region`). A label stays in its own region or in open space, and its leader
   crosses few borders (`weights.straddle`, `weights.foreign`, `weights.leader_borders`,

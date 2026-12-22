@@ -371,8 +371,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
-          "labels",
-          "leaders"
+          "labels"
         ],
         "blocked_by": [
           "gamma",
