@@ -53,7 +53,7 @@ METRICS = [
     ("region_coverage", "regions labeled", "{:.1%}", +1),
     ("soft_coverage_mean", "soft cov.", "{:.3f}", -1),
     ("leader_near_crossings", "near cross.", "{:d}", -1),
-    ("leader_stray_rate", "stray leaders", "{:.1%}", -1),
+    ("leader_disorder", "leader disorder", "{:.2f}", -1),
     ("leader_mark_touches", "leader–mark", "{:d}", -1),
     ("leaders_far", "far leaders", "{:d}", -1),
     ("leader_len_p90_em", "leader p90 em", "{:.1f}", -1),
@@ -69,7 +69,7 @@ METRICS = [
     ("schema_errors", "schema err.", "{:d}", -1),
 ]
 TABLE_COLS = ["placed_rate", "usable_rate", "hard_violations", "hard_conflicts", "leader_crossings",
-              "leader_near_crossings", "leader_stray_rate", "leader_mark_touches", "ambiguity_rate",
+              "leader_near_crossings", "leader_disorder", "leader_mark_touches", "ambiguity_rate",
               "clarity_unclear_rate",
               "points_covered_rate", "labels_close_rate", "clutter", "priority_inversions", "ndcg_at_k",
               "adjacent_gap_abs_mean", "position_rank_mean", "region_coverage", "soft_coverage_mean"]

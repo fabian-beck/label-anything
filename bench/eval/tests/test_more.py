@@ -89,22 +89,26 @@ def test_leaders_near_and_parallel():
     assert m["visual"]["near_crossings"]["parallel"] == 1
 
 
-def test_stray_leaders():
-    from bench.eval.visual import stray_leaders
-    # four diagonals next to each other, whichever way they point, and one leader across them
-    diagonals = [[(x, 0.0), (x + 10.0, 10.0)] for x in (0.0, 20.0, 40.0)] + [[(70.0, 10.0), (60.0, 0.0)]]
-    assert stray_leaders(diagonals) == []
-    assert stray_leaders(diagonals + [[(80.0, 0.0), (80.0, 12.0)]]) == [4]
-    # two crossed families are as calm as one: each leader has a parallel neighbour
-    crossed = [pl if k % 2 else [(pl[0][0], pl[1][1]), (pl[1][0], pl[0][1])] for k, pl in enumerate(diagonals)]
-    assert stray_leaders(crossed) == []
-    # a fan: neighbours turn little by little, whatever the first and the last one differ by
-    assert stray_leaders([[(0.0, 0.0), (60.0, 9.0 * k)] for k in range(-6, 7)]) == []
-    # the longest segment of a bent leader gives its direction
-    bent = [[(x, 0.0), (x + 2.0, 2.0), (x + 2.0, 30.0)] for x in (0.0, 9.0, 18.0, 27.0)]
-    assert stray_leaders(bent[:3] + [[(27.0, 0.0), (27.0, 30.0)]]) == []
+def test_leader_order():
+    from bench.common.geom import Box
+    from bench.eval.visual import leader_order
+
+    def right(x, y, dx, dy, w=30.0):   # a leader from (x, y) to the middle of its label's left edge
+        return [(x, y), (x + dx, y + dy)], Box(x + dx, y + dy - 6, x + dx + w, y + dy + 6), 12.0
+
+    # parallel, equally long, labels on one line
+    column = [right(0, 20 * k, 20, 10) for k in range(5)]
+    assert leader_order(column)["disorder"] == pytest.approx(0.0)
+    # the same leaders on a diagonal: only the line is missing
+    assert leader_order([right(9 * k, 20 * k, 20, 10) for k in range(5)])["disorder"] == pytest.approx(0.25)
+    # a fan turns little by little
+    fan = leader_order([right(0, 4 * k, 40, 8 * k) for k in range(-4, 5)])
+    assert fan["aligned"] == 1.0 and fan["turn"] < 0.15
+    # leaders at right angles to each other, one of each pair three times as long
+    star = leader_order([right(5 * k, 0, *d) for k, d in enumerate([(20, 0), (0, 60), (-20, 0), (0, -60)])])
+    assert star["turn"] == pytest.approx(1.0) and star["length"] == pytest.approx(2 / 3)
     # too few leaders to tell
-    assert stray_leaders(diagonals[:3]) is None
+    assert leader_order(column[:3]) is None
 
 
 def test_leaders_starting_together():
