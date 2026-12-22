@@ -23,7 +23,7 @@ export const GROUP_DEFS: { id: GroupId; title: string; phases: TracePhase[] }[] 
   { id: "candidates", title: "Candidates", phases: ["candidates"] },
   { id: "greedy", title: "Greedy", phases: ["greedy"] },
   // (the columns and repairs can start the search a second time)
-  { id: "search", title: "Local search and columns", phases: ["fan", "local", "boundary", "repair"] },
+  { id: "search", title: "Local search and columns", phases: ["fan", "local", "boundary", "repair", "align"] },
   { id: "verify", title: "Verify", phases: ["verify"] },
 ];
 

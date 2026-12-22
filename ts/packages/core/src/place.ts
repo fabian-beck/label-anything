@@ -21,6 +21,7 @@ import { errorMessage, fmtF64 } from "./json.js";
 import { compute, fontClasses } from "./priority.js";
 import { type DebugData, debugSvg } from "./render.js";
 import { build as buildResult } from "./result.js";
+import { alignPass } from "./solver/align.js";
 import { fanPass } from "./solver/fan.js";
 import * as greedy from "./solver/greedy.js";
 import { Solve } from "./solver/index.js";
@@ -166,6 +167,10 @@ export function solveValidated(
     if (trace !== null) trace.phase("repair");
     repair.priorityRepair(s);
     if (!search || same(searched)) break;
+  }
+  if (search) {
+    if (trace !== null) trace.phase("align");
+    alignPass(s);
   }
   s.iterations = ls.steps;
   const strategy = search ? "local" : "greedy";

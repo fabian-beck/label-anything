@@ -1,0 +1,115 @@
+{
+  "kind": "place",
+  "name": "neighbouring leaders point the same way and their labels stand on one line",
+  "$comment": "Each label is as good on either side of its point, and the search puts c's on the left. The align pass (spec §6.10) turns it to the side of its neighbours and brings the left edges of all four within 0.05 em (0.6 px) of each other, though the points are up to 8 px apart in x.",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 220
+    },
+    "placement": {
+      "models": [
+        "distant"
+      ]
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 206,
+          "y": 90
+        },
+        "label": {
+          "type": "text",
+          "text": "Beta"
+        }
+      },
+      {
+        "id": "c",
+        "anchor": {
+          "type": "point",
+          "x": 198,
+          "y": 120
+        },
+        "label": {
+          "type": "text",
+          "text": "Gamma"
+        }
+      },
+      {
+        "id": "d",
+        "anchor": {
+          "type": "point",
+          "x": 204,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "Delta"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 4,
+    "model": {
+      "a": "distant",
+      "b": "distant",
+      "c": "distant",
+      "d": "distant"
+    },
+    "has_leader": {
+      "a": true,
+      "b": true,
+      "c": true,
+      "d": true
+    },
+    "box": {
+      "a": {
+        "x": 223.6,
+        "y": 34.739,
+        "w": 35.892,
+        "h": 15.6,
+        "tol": 0.31
+      },
+      "b": {
+        "x": 223.6,
+        "y": 65.767,
+        "w": 29.232,
+        "h": 12.288,
+        "tol": 0.31
+      },
+      "c": {
+        "x": 223.6,
+        "y": 97.104,
+        "w": 48.24,
+        "h": 12.408,
+        "tol": 0.31
+      },
+      "d": {
+        "x": 223.6,
+        "y": 128.931,
+        "w": 33.288,
+        "h": 12.84,
+        "tol": 0.31
+      }
+    }
+  }
+}

@@ -24,6 +24,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   leader; internal labels for shapes that have room. Leaders are straight, angled,
   orthogonal, elbowed or curved, and they do not cross. A leader keeps out of the text of
   other labels, not their whole box: it may cross a corner the text leaves empty.
+- Neighbouring leaders go together: straight and angled leaders side by side get similar
+  directions and lengths, and their labels line up where there is room.
 - Avoidance by class: other labels, items, text, the canvas edge, vector obstacles, SVG
   backgrounds and raster backgrounds (ink, alpha, cost, class map, saliency), each either
   forbidden or at a cost.
