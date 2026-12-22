@@ -58,13 +58,11 @@ impl PointCounts {
         };
         let w = grid.cols + 1;
         let mut sums = vec![0u32; w * (grid.rows + 1)];
-        for (k, (_, p)) in obs.prims.iter().enumerate() {
-            if obs.point_flag[k] {
-                // each in the cell of its centre; none outside the grid
-                let (u, v) = grid.to_cell(p.bbox().center());
-                if u >= 0.0 && v >= 0.0 && u < grid.cols as f64 && v < grid.rows as f64 {
-                    sums[(v as usize + 1) * w + u as usize + 1] += 1;
-                }
+        for &k in &obs.points {
+            // each in the cell of its centre; none outside the grid
+            let (u, v) = grid.to_cell(obs.prims[k as usize].1.bbox().center());
+            if u >= 0.0 && v >= 0.0 && u < grid.cols as f64 && v < grid.rows as f64 {
+                sums[(v as usize + 1) * w + u as usize + 1] += 1;
             }
         }
         for r in 1..=grid.rows {
@@ -168,9 +166,10 @@ pub struct Obstacles {
     /// Exact vector primitives (class index, primitive).
     pub prims: Vec<(usize, Prim)>,
     pub prim_index: StaticIndex,
-    /// Which primitives are unlabeled points, which a label beside its mark must not stand
-    /// nearer to than to its own mark (spec §4.4, own mark nearest); empty without any.
-    pub point_flag: Vec<bool>,
+    /// The primitives that are unlabeled points, which a label beside its mark must not stand
+    /// nearer to than to its own mark (spec §4.4, own mark nearest), and their boxes.
+    points: Vec<u32>,
+    point_index: StaticIndex,
     /// Per item, how far the rule holds against the unlabeled points: as far as one of the
     /// places beside the mark of its first variant can meet it ([`Obstacles::set_points_rule`]).
     pub points_rule: Vec<PointsRule>,
@@ -222,12 +221,10 @@ impl Obstacles {
     /// distance between the point's centre and the own mark's reference point (spec §4.4).
     pub fn point_nearer(&self, item: &Item, r: &Rect, d_own: f64, clear: f64) -> Option<usize> {
         let own_ref = item.shape.reference();
-        self.prim_index
+        let prim = |k: u32| &self.prims[self.points[k as usize] as usize];
+        self.point_index
             .find(&r.inflate(d_own + clear), |k| {
-                if !self.point_flag[k as usize] {
-                    return false;
-                }
-                let prim = &self.prims[k as usize].1;
+                let prim = &prim(k).1;
                 let b = prim.bbox();
                 // a point entirely under the label is hidden, not a competitor
                 if r.contains_rect(&b) {
@@ -240,7 +237,7 @@ impl Obstacles {
                 };
                 prim.dist_rect(r) < d_own + sep - EPS
             })
-            .map(|k| self.prims[k as usize].0)
+            .map(|k| prim(k).0)
     }
 
     /// How far the rule holds against the unlabeled points, per item (spec §4.4): in full
@@ -258,7 +255,7 @@ impl Obstacles {
         variants: &[Vec<Variant>],
         sliders: impl Fn(&Item, &Variant) -> Vec<Rect>,
     ) {
-        if self.point_flag.is_empty() {
+        if self.points.is_empty() {
             return;
         }
         // the points per cell, counted at the first item in a dense field
@@ -292,8 +289,8 @@ impl Obstacles {
                     .iter()
                     .fold(Rect::EMPTY, |r, (b, d)| r.union(&b.inflate(d + margin)));
                 let mut n = 0;
-                let dense = self.prim_index.find(&reach, |k| {
-                    n += usize::from(self.point_flag[k as usize]);
+                let dense = self.point_index.find(&reach, |_| {
+                    n += 1;
                     n > POINTS_FIELD
                 });
                 if dense.is_some() {
@@ -412,7 +409,8 @@ impl Obstacles {
 /// coverage stay exact (below 2³² / 255 ≈ 16.8 M cells).
 pub const MAX_GRID_CELLS: f64 = 16_000_000.0;
 
-/// [`Obstacles::covered_len`] tests this many samples at once for cells without coverage.
+/// [`Obstacles::covered_len`] tests all samples at once for cells without coverage, half as
+/// many after a run with some, down to this many, and twice as many after one without any.
 const COVER_RUN: usize = 8;
 
 /// Number of cells of the grid covering the model extent with cell size `c`.
@@ -636,7 +634,12 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         &model.extent,
         index_cell,
     );
-    let point_flag = unlabeled_points(model, &classes, &prims, &prim_index);
+    let points = unlabeled_points(model, &classes, &prims, &prim_index);
+    let point_index = StaticIndex::new(
+        points.iter().map(|&k| prims[k as usize].1.bbox()).collect(),
+        &model.extent,
+        index_cell,
+    );
     // items coverage (global and per item)
     let mut all_items = MaskRaster::new(grid);
     for it in &model.items {
@@ -677,7 +680,8 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         dynamic,
         prims,
         prim_index,
-        point_flag,
+        points,
+        point_index,
         points_rule: Vec::new(),
         lower_rule: Vec::new(),
         line_items: model
@@ -702,7 +706,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     }
 }
 
-/// Which primitives are unlabeled points (spec §4.4, own mark nearest): the discs of vector
+/// The primitives that are unlabeled points (spec §4.4, own mark nearest): the discs of vector
 /// layers and the closed shapes of class `points` (the circles and markers an SVG background
 /// puts there), of classes labels do not ignore, whose centre lies at least 0.5 px from every
 /// item's reference point (a point drawn under an item's mark is that mark). Empty without
@@ -712,7 +716,7 @@ fn unlabeled_points(
     classes: &[Class],
     prims: &[(usize, Prim)],
     prim_index: &StaticIndex,
-) -> Vec<bool> {
+) -> Vec<u32> {
     if !model.placement.own_nearest_points {
         return Vec::new();
     }
@@ -742,7 +746,8 @@ fn unlabeled_points(
             }
         }
     }
-    flag
+    let points = (0u32..).zip(flag).filter(|&(_, f)| f);
+    points.map(|(k, _)| k).collect()
 }
 
 /// Distance transform of the static hard obstacles (incl. item marks when labels must
@@ -993,11 +998,12 @@ fn covered_len(grid: &GridSpec, sat: &Sat, a: P, b: P) -> f64 {
     let cell_at = |k: usize| grid.to_cell(a.lerp(b, (k as f64 + 0.5) / n as f64));
     let mut acc = 0.0;
     let mut k = k0;
+    let mut run = (k1.saturating_sub(k0)).max(COVER_RUN);
     while k < k1 {
         // A run of samples: each coordinate goes one way along the segment, so the run
         // stays in the cells between its first and its last sample. Where the class
         // covers none of them (or they are off the grid), the run adds nothing.
-        let end = (k + COVER_RUN).min(k1);
+        let end = (k + run).min(k1);
         if end - k > 2 {
             let ((ua, va), (ub, vb)) = (cell_at(k), cell_at(end - 1));
             let (u0, u1, v0, v1) = (minf(ua, ub), maxf(ua, ub), minf(va, vb), maxf(va, vb));
@@ -1012,8 +1018,13 @@ fn covered_len(grid: &GridSpec, sat: &Sat, a: P, b: P) -> f64 {
                     ) == 0
                 {
                     k = end;
+                    run *= 2;
                     continue;
                 }
+            }
+            if run > COVER_RUN {
+                run = (run / 2).max(COVER_RUN);
+                continue;
             }
         }
         while k < end {

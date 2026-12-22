@@ -503,11 +503,11 @@ fn layout(
             c.leaders.push(l);
         }
         c.set_variant_shape(v);
-        // (a column with an infeasible label is not laid out: `Err` below)
-        ev.eval_usable(&mut c, v);
-        // fan leaders keep to leaders.max_length like distant ones
-        if too_long {
-            c.feasible = false;
+        // (a column with an infeasible label is not laid out: `Err` below); fan leaders keep
+        // to leaders.max_length like distant ones
+        c.feasible = !too_long;
+        if c.feasible {
+            ev.eval_usable(&mut c, v);
         }
         fresh.push((j, c));
     }

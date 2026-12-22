@@ -285,6 +285,7 @@ impl State {
     }
 
     /// Spacing rules between the leaders of items `i` and `j`.
+    #[inline]
     pub fn spacing(&self, i: usize, j: usize) -> Spacing {
         Spacing {
             clr: maxf(self.clr[i], self.clr[j]),

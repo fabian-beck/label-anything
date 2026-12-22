@@ -70,6 +70,9 @@ interface Place {
   cand: number;
   /** Where a change of the placement can change the labels in its way. */
   area: Rect;
+  /** The labels in its way, as of a number of `changes` (-1: not known yet). */
+  seen: number;
+  way: number[];
 }
 
 /** The labels an attempt moves, the item visited first: the item and what becomes of it. */
@@ -97,8 +100,6 @@ interface Item {
 
 export class Search {
   private readonly items: Item[];
-  /** The labels in the way of each candidate, as of a number of `changes`. */
-  private readonly blockers: ([number, number[]] | undefined)[] = [];
   /** Where the placement changed, in order. */
   private readonly changes: Rect[] = [];
   private readonly reach: number;
@@ -411,7 +412,7 @@ export class Search {
       if (!c.feasible) continue;
       const a = c.bbox().union(mark).inflate(this.reach);
       area = area.union(a);
-      places.push({ cost: c.cost, cand, area: a });
+      places.push({ cost: c.cost, cand, area: a, seen: -1, way: [] });
     }
     places.sort((a, b) => cmpF64(a.cost, b.cost) || a.cand - b.cand);
     it.places = places;
@@ -441,17 +442,12 @@ export class Search {
    */
   private inTheWay(s: Solve, j: number, p: Place, depth: number): number[] | null {
     const now = this.changes.length;
-    let entry = this.blockers[p.cand];
-    let stale = entry === undefined;
-    for (let k = entry?.[0] ?? now; k < now && !stale; k++) stale = this.changes[k]!.touches(p.area);
-    if (entry === undefined) {
-      entry = [now, []];
-      this.blockers[p.cand] = entry;
-    }
-    if (stale) s.state.conflicts(s.cands[p.cand]!, s.cands, this.rules, j, entry[1]);
-    entry[0] = now;
+    let stale = p.seen < 0;
+    for (let k = p.seen; k < now && !stale; k++) stale = this.changes[k]!.touches(p.area);
+    if (stale) s.state.conflicts(s.cands[p.cand]!, s.cands, this.rules, j, p.way);
+    p.seen = now;
     const way: number[] = [];
-    for (const b of entry[1]) {
+    for (const b of p.way) {
       if (this.chain.some((c) => c[0] === b)) continue;
       if (depth === 0 || way.length === BLOCKERS || this.items[b]!.fixed) return null;
       way.push(b);

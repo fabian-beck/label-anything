@@ -419,10 +419,10 @@ function layout(
     const tooLong = l.len > items[j]!.len.leaderMax + 1e-9;
     if (l.len > 0) c.leaders.push(l);
     c.setVariantShape(v);
-    // (a column with an infeasible label is not laid out: the failure below)
-    s.evaluator.evalUsable(c, v);
-    // fan leaders keep to leaders.max_length like distant ones
-    if (tooLong) c.feasible = false;
+    // (a column with an infeasible label is not laid out: the failure below); fan leaders keep
+    // to leaders.max_length like distant ones
+    c.feasible = !tooLong;
+    if (c.feasible) s.evaluator.evalUsable(c, v);
     fresh.push([j, c]);
   }
   // test against everything else placed, the members' own labels lifted meanwhile

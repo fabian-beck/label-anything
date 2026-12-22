@@ -47,14 +47,21 @@ fn item_cost(s: &mut Solve, i: usize, c: u32) -> f64 {
     s.cands[c as usize].cost + d
 }
 
-/// A place an item may take.
+/// A place an item may take, with what rejects it: most places looked at never load their
+/// candidate.
 struct Place {
     /// Its static cost.
     cost: f64,
     cand: u32,
+    leader: bool,
     /// Where a change of the placement can change the labels in its way.
     area: Rect,
+    /// The labels in its way, as of a number of `changes` ([`NEVER`]: not known yet).
+    seen: u32,
+    way: Vec<u32>,
 }
+
+const NEVER: u32 = u32::MAX;
 
 /// What becomes of a label in an attempt.
 #[derive(Clone, Copy, PartialEq)]
@@ -64,8 +71,31 @@ enum To {
     Removed,
 }
 
+/// A label an attempt moves, with the bounding box of the place it takes.
+#[derive(Clone, Copy)]
+struct Move {
+    item: usize,
+    to: To,
+    bbox: Rect,
+}
+
+impl Move {
+    fn new(item: usize, to: To) -> Move {
+        let bbox = Rect::EMPTY;
+        Move { item, to, bbox }
+    }
+
+    fn place(s: &Solve, item: usize, cand: u32) -> Move {
+        Move {
+            item,
+            to: To::Place(cand),
+            bbox: s.cands[cand as usize].bbox(),
+        }
+    }
+}
+
 /// The labels an attempt moves, the item visited first.
-type Chain = Vec<(usize, To)>;
+type Chain = Vec<Move>;
 
 struct Item {
     /// Its usable places, cheapest first (ties by candidate id), as of `listed` candidates.
@@ -88,8 +118,6 @@ struct Item {
 
 pub struct Search {
     items: Vec<Item>,
-    /// The labels in the way of each candidate, as of a number of `changes`.
-    blockers: Vec<Option<(usize, Vec<u32>)>>,
     /// Where the placement changed, in order.
     changes: Vec<Rect>,
     reach: f64,
@@ -148,7 +176,6 @@ impl Search {
         }
         Search {
             items,
-            blockers: Vec::new(),
             changes: Vec::new(),
             rules,
             soft,
@@ -304,14 +331,14 @@ impl Search {
         self.left = most;
         self.remove = remove;
         self.chain.clear();
-        self.chain.push((self.root, To::Undecided));
-        self.chain.extend(out.map(|b| (b, To::Removed)));
+        self.chain.push(Move::new(self.root, To::Undecided));
+        self.chain.extend(out.map(|b| Move::new(b, To::Removed)));
         let found = self.place(s, 0, limit, depth);
         let used = most - self.left;
         self.spend(used);
         self.items[self.root].steps_left -= used;
         found.map(|(_, mut chain)| {
-            chain.extend(out.map(|b| (b, To::Removed)));
+            chain.extend(out.map(|b| Move::new(b, To::Removed)));
             chain
         })
     }
@@ -333,7 +360,7 @@ impl Search {
         mut limit: f64,
         depth: u32,
     ) -> Option<(f64, Chain)> {
-        let j = self.chain[at].0;
+        let j = self.chain[at].item;
         let from = s.state.placed[j];
         // a label beside its mark takes a leader for no less important item
         let leaders = from.is_none_or(|c| !s.cands[c as usize].leaders.is_empty())
@@ -343,11 +370,13 @@ impl Search {
         // (the visited item's label removed for the budget, see `attempt`)
         let out: Vec<u32> = match from {
             Some(_) => Vec::new(),
-            None => self.chain[1..].iter().map(|c| c.0 as u32).collect(),
+            None => self.chain[1..].iter().map(|m| m.item as u32).collect(),
         };
-        let places = std::mem::take(&mut self.items[j].places);
+        // the items of the chain, by their number modulo 64
+        let mask = self.chain.iter().fold(0, |m, c| m | 1u64 << (c.item % 64));
+        let mut places = std::mem::take(&mut self.items[j].places);
         let mut best = None;
-        for p in &places {
+        for p in &mut places {
             if p.cost - old >= limit || self.left == 0 {
                 break;
             }
@@ -355,45 +384,49 @@ impl Search {
                 continue;
             }
             self.left -= 1;
-            let cand = &s.cands[p.cand as usize];
-            if !leaders && !cand.leaders.is_empty()
-                || from.is_none() && !s.budget_allows(cand, &out)
+            if !leaders && p.leader
+                || from.is_none() && !s.budget_allows(&s.cands[p.cand as usize], &out)
             {
                 continue;
             }
             // with soft rules also as it is, beside labels it conflicts with at a cost
-            if at == 0 && self.soft && s.state.is_free(cand, &s.cands, s.obs, j) {
+            if at == 0
+                && self.soft
+                && s.state
+                    .is_free(&s.cands[p.cand as usize], &s.cands, s.obs, j)
+            {
                 let change = item_cost(s, j, p.cand) - old;
                 if change < limit {
                     limit = change;
-                    best = Some((change, vec![(j, To::Place(p.cand))]));
+                    best = Some((change, vec![Move::place(s, j, p.cand)]));
                 }
             }
-            let Some(way) = self.in_the_way(s, j, p, depth) else {
+            let Some((way, count)) = self.in_the_way(s, j, p, depth, mask) else {
                 continue;
             };
             if self.meets_chain(s, p) {
                 continue;
             }
-            if way.is_empty() {
+            if count == 0 {
                 let change = item_cost(s, j, p.cand) - old;
                 if change < limit {
                     limit = change;
-                    best = Some((change, vec![(j, To::Place(p.cand))]));
+                    best = Some((change, vec![Move::place(s, j, p.cand)]));
                 }
                 continue;
             }
             let n = self.chain.len();
-            self.chain[at].1 = To::Place(p.cand);
-            self.chain.extend(way.iter().map(|&b| (b, To::Undecided)));
-            if let Some(change) = self.clear(s, n, way.len(), p.cost - old, limit, depth - 1) {
+            self.chain[at] = Move::place(s, j, p.cand);
+            self.chain
+                .extend(way[..count].iter().map(|&b| Move::new(b, To::Undecided)));
+            if let Some(change) = self.clear(s, n, count, p.cost - old, limit, depth - 1) {
                 limit = change;
-                let mut chain = vec![(j, To::Place(p.cand))];
+                let mut chain = vec![self.chain[at]];
                 chain.extend_from_slice(&self.chain[n..]);
                 best = Some((change, chain));
             }
             self.chain.truncate(n);
-            self.chain[at].1 = To::Undecided;
+            self.chain[at].to = To::Undecided;
         }
         self.items[j].places = places;
         best
@@ -418,11 +451,11 @@ impl Search {
                 continue;
             }
             // at most one label is removed: that of a less important item
-            let b = self.chain[at].0;
+            let b = self.chain[at].item;
             let p = &s.pri.prio;
             sum += REMOVAL + p[b].gain;
             if !self.remove
-                || self.chain.iter().any(|c| c.1 == To::Removed)
+                || self.chain.iter().any(|m| m.to == To::Removed)
                 || p[b].key <= p[self.root].key
                 || s.model.items[b].required
                 || self.items[b].kept
@@ -430,7 +463,7 @@ impl Search {
             {
                 return None;
             }
-            self.chain[at].1 = To::Removed;
+            self.chain[at].to = To::Removed;
         }
         Some(sum)
     }
@@ -468,7 +501,10 @@ impl Search {
                 places.push(Place {
                     cost: c.cost,
                     cand,
+                    leader: !c.leaders.is_empty(),
                     area: a,
+                    seen: NEVER,
+                    way: Vec::new(),
                 });
             }
         }
@@ -477,55 +513,58 @@ impl Search {
         });
         let it = &mut self.items[j];
         (it.places, it.area, it.listed) = (places, area, s.by_item[j].len());
-        self.blockers.resize(s.cands.len(), None);
     }
 
     /// Whether place `p` conflicts with a place taken in the chain.
     fn meets_chain(&self, s: &Solve, p: &Place) -> bool {
-        let cand = &s.cands[p.cand as usize];
-        self.chain.iter().any(|&(x, to)| {
-            let To::Place(c) = to else { return false };
-            let o = &s.cands[c as usize];
-            p.area.touches(&o.bbox())
-                && pair_conflict(cand, o, &self.rules, s.state.spacing(cand.item as usize, x))
+        let lower = s.state.has_lower();
+        self.chain.iter().any(|m| {
+            let To::Place(c) = m.to else { return false };
+            let near = p.area.touches(&m.bbox);
+            if !near && !lower {
+                return false;
+            }
+            let (cand, o) = (&s.cands[p.cand as usize], &s.cands[c as usize]);
+            let rules = &self.rules;
+            near && pair_conflict(cand, o, rules, s.state.spacing(cand.item as usize, m.item))
                 || s.state.pair_lower(cand, o)
         })
     }
 
-    /// The labels in the way of place `p` of item `j`, but those of the chain; `None` when
-    /// they cannot all move aside.
-    fn in_the_way(&mut self, s: &mut Solve, j: usize, p: &Place, depth: u32) -> Option<Vec<usize>> {
-        let now = self.changes.len();
-        let entry = &mut self.blockers[p.cand as usize];
-        let stale = match entry {
-            Some((v, _)) => self.changes[*v..].iter().any(|r| r.touches(&p.area)),
-            None => true,
-        };
-        if stale {
-            let mut out = entry.take().map_or(Vec::new(), |e| e.1);
-            s.state.conflicts(
-                &s.cands[p.cand as usize],
-                &s.cands,
-                &self.rules,
-                j,
-                &mut out,
-            );
-            *entry = Some((now, out));
+    /// The labels in the way of place `p` of item `j`, but those of the chain, and their
+    /// number; `None` when they cannot all move aside. `mask`: the chain's items, by their
+    /// number modulo 64.
+    fn in_the_way(
+        &self,
+        s: &mut Solve,
+        j: usize,
+        p: &mut Place,
+        depth: u32,
+        mask: u64,
+    ) -> Option<([usize; BLOCKERS], usize)> {
+        let now = self.changes.len() as u32;
+        if p.seen != now {
+            let since = self.changes.get(p.seen as usize..);
+            if since.is_none_or(|c| c.iter().any(|r| r.touches(&p.area))) {
+                let cand = &s.cands[p.cand as usize];
+                s.state
+                    .conflicts(cand, &s.cands, &self.rules, j, &mut p.way);
+            }
+            p.seen = now;
         }
-        let (v, all) = entry.as_mut().expect("just set");
-        *v = now;
-        let mut way = Vec::new();
-        for &b in all.iter() {
+        let (mut way, mut count) = ([0; BLOCKERS], 0);
+        for &b in &p.way {
             let b = b as usize;
-            if self.chain.iter().any(|c| c.0 == b) {
+            if mask >> (b % 64) & 1 == 1 && self.chain.iter().any(|m| m.item == b) {
                 continue;
             }
-            if depth == 0 || way.len() == BLOCKERS || self.items[b].fixed {
+            if depth == 0 || count == BLOCKERS || self.items[b].fixed {
                 return None;
             }
-            way.push(b);
+            way[count] = b;
+            count += 1;
         }
-        Some(way)
+        Some((way, count))
     }
 
     /// Make the moves of `chain`, unless they uncover a mark that ends the prefix (see
@@ -535,11 +574,11 @@ impl Search {
         let guard = s.prefix_guard();
         let old: Vec<(usize, Option<u32>, Option<Reason>)> = chain
             .iter()
-            .map(|&(i, _)| (i, s.state.placed[i], s.reasons[i]))
+            .map(|m| (m.item, s.state.placed[m.item], s.reasons[m.item]))
             .collect();
         let cost = |s: &mut Solve| -> f64 {
             let mut sum = 0.0;
-            for &(i, _) in chain {
+            for &Move { item: i, .. } in chain {
                 if let Some(c) = s.state.placed[i] {
                     sum += item_cost(s, i, c);
                 }
@@ -547,10 +586,10 @@ impl Search {
             sum
         };
         let before = cost(s);
-        for &(i, _) in chain {
+        for &Move { item: i, .. } in chain {
             s.state.unplace(i, &s.cands);
         }
-        for &(i, to) in chain {
+        for &Move { item: i, to, .. } in chain {
             s.reasons[i] = Some(Reason::OmittedByPriority);
             if let To::Place(c) = to {
                 s.state.place(i, c, &s.cands);
@@ -561,7 +600,7 @@ impl Search {
         let undo = guard.is_some_and(|end| s.uncovers(&left, end, &mut Vec::new()))
             || old[0].1.is_some() && cost(s) >= before - 1e-9;
         if undo {
-            for &(i, _) in chain {
+            for &Move { item: i, .. } in chain {
                 s.state.unplace(i, &s.cands);
             }
             for (i, c, reason) in old {
@@ -572,7 +611,7 @@ impl Search {
             }
             return false;
         }
-        for &(i, _) in chain {
+        for &Move { item: i, .. } in chain {
             self.note(s, i);
         }
         true
