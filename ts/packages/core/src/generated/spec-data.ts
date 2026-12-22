@@ -120,7 +120,7 @@ export const DEFAULTS: Readonly<Record<string, unknown>> = {
     "rust": 100,
     "ts": 250
   },
-  "solver.max_iterations": 200000,
+  "solver.max_iterations": 1000000,
   "solver.seed": 0,
   "solver.grid_cell": "auto",
   "degrade": [

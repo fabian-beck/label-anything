@@ -2,7 +2,7 @@
 
 `ts/packages/core` is a line-by-line port of `rust/crates/la-core`, which is the reference.
 The port uses the same algorithms in the same order with the same arithmetic, so that,
-for the same iteration counts, both make the same decisions.
+for the same number of search steps, both make the same decisions.
 
 ## Files
 
@@ -32,10 +32,10 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
 ### Deliberate differences
 
 * **Per-implementation constants.** The default `solver.time_budget_ms` and the
-  local-search moves per ms of budget differ from Rust's
+  local-search steps per ms of budget differ from Rust's
   ([ADR solver/time-budget](../../../docs/adr/solver/time-budget.md)). `placeWith(…, "rust")`
   and `placeTraced(…, "rust")` (`BudgetProfile`) use the Rust values, so that the parity
-  tests run the same iteration counts.
+  tests run with the same step budgets.
 * **`wrapMeasure`.** Rust picks the font measure when the host cannot measure text
   (`hasMeasureCallback()` is `false`) and shaping is `simple`, or `auto` for a text
   without complex scripts. TypeScript has no full shaping, so the first condition alone
@@ -57,8 +57,6 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
   their bitset for small windows.
 * **Tables of sample masks.** Rust's generic `Sat::of_cells` is `Sat.fromCoverage` and
   `Sat.fromSamples`. `MaskRaster.span` sets its samples cell by cell: the same bits.
-* **The temperature of a move** is computed where a move that costs more asks for it, as
-  in Rust, and for every move of a traced solve.
 * `Cand.bbox()` is cached; the measurer caches fonts; `FontBook.resolve` is memoized.
 * **Solve traces** (`trace.ts`, [ADR project/solve-traces](../../../docs/adr/project/solve-traces.md))
   exist only here. The calls to the `Tracer` (in `solver/`, `place.ts`) are guarded by a

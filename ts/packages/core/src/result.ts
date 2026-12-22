@@ -279,7 +279,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
         for (let t = 0; t < fidx.length && t < EXPLAIN_CANDIDATES; t++) probes.push(s.cands[feasId[fidx[t]!]!]!);
       }
       for (const c of probes) {
-        s.state.conflicts(c, s.cands, s.obs, i, buf);
+        s.state.conflicts(c, s.cands, s.obs.dynamic, i, buf);
         for (const j of buf) {
           const jc = s.cands[s.state.placed[j]!]!;
           // the label itself, or one closer than the label gap (spec §4.4)

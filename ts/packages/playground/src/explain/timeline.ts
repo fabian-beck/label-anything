@@ -5,7 +5,7 @@
  */
 import type { Explained, GroupId } from "./model.js";
 
-const WEIGHTS: Record<GroupId, number> = { prepare: 0.55, candidates: 1.5, greedy: 3, search: 3.2, repairs: 1, verify: 0.55 };
+const WEIGHTS: Record<GroupId, number> = { prepare: 0.55, candidates: 1.5, greedy: 3, search: 4.2, verify: 0.55 };
 const MIN_W = 54;
 
 interface Seg {
@@ -26,7 +26,7 @@ export class Timeline {
   #height = 0;
   #dragging = false;
   #hoverX: number | null = null;
-  #series: { cost: Float64Array; best: Float64Array } | null = null;
+  #series: { cost: Float64Array } | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -54,8 +54,7 @@ export class Timeline {
 
   setData(ex: Explained): void {
     this.#ex = ex;
-    const s = ex.searchSeries();
-    this.#series = { cost: s.cost, best: s.best };
+    this.#series = ex.searchSeries();
     this.#layout();
   }
 
@@ -183,7 +182,7 @@ export class Timeline {
     const n = s.end - s.start;
     const xOf = (k: number) => s.x0 + ((k - s.start + 0.5) / n) * (s.x1 - s.x0);
     if (s.id === "search" && this.#series && this.#series.cost.length > 1) {
-      const { cost, best } = this.#series;
+      const { cost } = this.#series;
       let lo = Infinity;
       let hi = -Infinity;
       for (const v of cost) {
@@ -192,20 +191,11 @@ export class Timeline {
       }
       const span = hi - lo || 1;
       const y = (v: number) => top + 3 + (1 - (v - lo) / span) * (bh - 6);
-      const m = cost.length;
-      const first = ex.moves[0]!;
-      const step = Math.max(1, Math.floor(m / Math.max(1, s.x1 - s.x0)));
-      for (const [arr, color, w] of [[cost, muted, 1], [best, accent, 1.5]] as const) {
-        ctx.beginPath();
-        for (let j = 0; j < m; j += step) {
-          const xx = xOf(first + j);
-          if (j === 0) ctx.moveTo(xx, y(arr[j]!));
-          else ctx.lineTo(xx, y(arr[j]!));
-        }
-        ctx.strokeStyle = color;
-        ctx.lineWidth = w;
-        ctx.stroke();
-      }
+      ctx.beginPath();
+      cost.forEach((v, j) => (j ? ctx.lineTo : ctx.moveTo).call(ctx, xOf(ex.visits[j]!), y(v)));
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
       return;
     }
     ctx.save();

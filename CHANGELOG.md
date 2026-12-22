@@ -95,7 +95,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   label, a line's label stays at its place along the line, and `pin: false` on a
   warm-start placement leaves that label free.
 - A deterministic solver (greedy pass, local search) with a time budget that does not
-  depend on the machine's speed.
+  depend on the machine's speed. The local search moves labels aside for items without one,
+  up to three deep, before it leaves an item out.
 - Text measurement with a bundled Noto Sans subset, with the host's fonts, or through a
   callback; line breaking, wrapping and truncation.
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.

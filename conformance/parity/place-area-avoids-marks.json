@@ -211,7 +211,7 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 1200,
+      "iterations": 1,
       "time_guard_hit": false,
       "cancelled": false,
       "candidates": 61,

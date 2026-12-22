@@ -5,7 +5,7 @@
  */
 import type { LabelResult, TraceCandidate } from "@label-anything/core";
 import { drawLabels, roundRect, turned, type Placement } from "../render.js";
-import type { Explained, Move } from "./model.js";
+import type { Explained, Visit } from "./model.js";
 
 export interface View {
   scale: number;
@@ -26,12 +26,8 @@ export type CandStyle =
   | "dropped"
   /** not evaluated yet (lazy ladder candidates) */
   | "lazy"
-  /** a move's old position */
-  | "from"
-  /** a move's target, accepted */
-  | "to"
-  /** a move's target, not taken */
-  | "refused";
+  /** where a label was before it moved */
+  | "from";
 
 export interface OverlayCand {
   cand: number;
@@ -45,7 +41,7 @@ export interface Overlay {
   /** The item the step is about (or the pinned one). */
   focus: number | null;
   cands: OverlayCand[];
-  arrows: { from: number; to: number; ok: boolean }[];
+  arrows: { from: number; to: number }[];
   /** Rings around marks: `warn` (deferred, no label), `band` (members of a band). */
   rings: { item: number; kind: "focus" | "warn" | "band" }[];
   /** Items whose labels changed in the step. */
@@ -178,8 +174,8 @@ export function buildOverlay(ex: Explained, k: number, pinned: number | null): O
       for (const j of e.evicted) if (before[j]! >= 0) ov.cands.push({ cand: before[j]!, style: "from" });
       break;
     }
-    case "move":
-      moveOverlay(ex, k, e, ov);
+    case "visit":
+      visitOverlay(ex, k, e, ov);
       break;
     case "pass":
       for (const i of e.items) ov.rings.push({ item: i, kind: "focus" });
@@ -187,7 +183,7 @@ export function buildOverlay(ex: Explained, k: number, pinned: number | null): O
     default:
       break;
   }
-  if (group === "search" || group === "repairs" || group === "verify") {
+  if (group === "search" || group === "verify") {
     const placed = ex.placementAt(k);
     for (let i = 0; i < placed.length; i++) if (placed[i]! < 0) ov.rings.push({ item: i, kind: "warn" });
   }
@@ -201,31 +197,15 @@ export function buildOverlay(ex: Explained, k: number, pinned: number | null): O
   return ov;
 }
 
-function moveOverlay(ex: Explained, k: number, e: Move, ov: Overlay): void {
-  if (e.item < 0) return;
+/** The labels that moved in a visit: where they were, and an arrow to where they are. */
+function visitOverlay(ex: Explained, k: number, e: Visit, ov: Overlay): void {
   ov.focus = e.item;
-  const ok = e.outcome === "improved" || e.outcome === "accepted";
-  if (e.outcome === "inserted") {
-    const before = ex.placementAt(k - 1).slice();
-    const after = ex.placementAt(k);
-    for (const [i] of e.changes) {
-      if (i === e.item || before[i]! < 0 || after[i]! < 0) continue;
-      ov.cands.push({ cand: before[i]!, style: "from" });
-      ov.arrows.push({ from: before[i]!, to: after[i]!, ok: true });
-    }
-    return;
-  }
-  if (e.from < 0 || e.to < 0) return;
-  ov.cands.push({ cand: e.from, style: "from" });
-  ov.cands.push({ cand: e.to, style: ok ? "to" : "refused" });
-  ov.arrows.push({ from: e.from, to: e.to, ok });
-  if (e.kind === "swap" && e.other >= 0) {
-    const before = ex.placementAt(k - 1)[e.other]!;
-    if (before >= 0 && e.otherTo >= 0) {
-      ov.cands.push({ cand: before, style: "from" });
-      ov.cands.push({ cand: e.otherTo, style: ok ? "to" : "refused" });
-      ov.arrows.push({ from: before, to: e.otherTo, ok });
-    }
+  const before = ex.placementAt(k - 1).slice();
+  for (const [i, to] of e.changes) {
+    const from = before[i]!;
+    if (from < 0) continue;
+    ov.cands.push({ cand: from, style: "from" });
+    if (to >= 0) ov.arrows.push({ from, to });
   }
 }
 
@@ -369,12 +349,12 @@ export function drawStage(
   ctx.restore();
 
   // the overlay's candidates (dropped, infeasible and ruled-out ones first)
-  const order: CandStyle[] = ["dropped", "infeasible", "lazy", "dead", "from", "free", "refused", "to", "chosen"];
+  const order: CandStyle[] = ["dropped", "infeasible", "lazy", "dead", "from", "free", "chosen"];
   const sorted = ov.cands.slice().sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style) || (b.t ?? 0) - (a.t ?? 0));
   // many overlapping candidates (sliders) would add up to a blot: fainter the more there are
   const fade = Math.min(1, Math.sqrt(14 / Math.max(1, ov.cands.length)));
   for (const o of sorted) drawCand(ctx, tr.candidates[o.cand]!, o, px, hover.cand === o.cand, fade);
-  for (const a of ov.arrows) drawArrow(ctx, center(tr.candidates[a.from]!), center(tr.candidates[a.to]!), a.ok ? "#1e7b3c" : RED, px);
+  for (const a of ov.arrows) drawArrow(ctx, center(tr.candidates[a.from]!), center(tr.candidates[a.to]!), "#1e7b3c", px);
   for (const o of sorted) if (o.rank !== undefined) drawBadge(ctx, tr.candidates[o.cand]!, String(o.rank), o.style === "chosen", px);
 
   // the hovered candidate or item
@@ -470,21 +450,10 @@ function drawCand(ctx: CanvasRenderingContext2D, c: TraceCandidate, o: OverlayCa
       stroke = "rgba(93, 102, 118, 0.85)";
       dash = [3, 3];
       break;
-    case "to":
-      stroke = "#1e7b3c";
-      fill = "rgba(30, 123, 60, 0.14)";
-      lw = 2;
-      break;
-    case "refused":
-      stroke = RED;
-      fill = "rgba(211, 47, 47, 0.08)";
-      lw = 1.5;
-      dash = [4, 2];
-      break;
   }
   if (hot) {
     lw += 1.5;
-    stroke = o.style === "dead" || o.style === "refused" ? RED : rgba(ACCENT, 1);
+    stroke = o.style === "dead" ? RED : rgba(ACCENT, 1);
   }
   ctx.lineWidth = lw * px;
   ctx.setLineDash(dash.map((d) => d * px));

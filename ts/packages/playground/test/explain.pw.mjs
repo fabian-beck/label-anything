@@ -65,10 +65,10 @@ test("a link opens a step; the timeline seeks; Page Down goes to the next phase"
   await expect(page.locator("#phase .on")).toHaveText("Greedy");
   const box = await page.locator("#timeline").boundingBox();
   await page.mouse.click(box.x + box.width * 0.62, box.y + box.height * 0.7);
-  await expect(page.locator("#phase .on")).toHaveText("Local search");
-  await expect(page.locator("#title")).toContainText("Move");
+  await expect(page.locator("#phase .on")).toHaveText("Local search and columns");
+  await expect(page.locator("#title")).toContainText("stays");
   await page.keyboard.press("PageDown");
-  await expect(page.locator("#phase .on")).toHaveText("Repairs");
+  await expect(page.locator("#phase .on")).toHaveText("Verify");
   expect(errors).toEqual([]);
 });
 
@@ -99,7 +99,7 @@ test("dragging a mark and changing an option solve again", async ({ page }) => {
   // greedy only: no search
   await page.locator("summary", { hasText: "Algorithm options" }).click();
   await page.locator("#opts-algo .seg button", { hasText: "greedy" }).click();
-  await page.waitForFunction(() => !globalThis.explainer.explained.groups.some((g) => g.id === "search"), null, { timeout: 20_000 });
+  await page.waitForFunction(() => globalThis.explainer.explained.group("search")?.title === "Columns and repairs", null, { timeout: 20_000 });
   await expect(page.locator("#problem-json")).toContainText('"strategy": "greedy"');
   expect(errors).toEqual([]);
 });

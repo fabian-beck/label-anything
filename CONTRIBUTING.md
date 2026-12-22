@@ -41,7 +41,7 @@ rust/          the core and its bindings: la-core, la-text, la-expr, la-svg, la-
 ts/            pure TypeScript implementation (@label-anything/core, text, svg, raster, cli)
                and the WebAssembly package (@label-anything/wasm)
 bindings/      Java (FFM/JNI), Python extras (matplotlib, Plotly, seaborn), JS extras
-bench/         regression suite (scenarios, evaluator, gates) and the benchmark against other tools
+bench/         regression suite (scenarios, evaluator, runner) and the benchmark against other tools
 docs/          the documentation site (docs/README.md) and the architecture decision records
 examples/      runnable examples per language, the tutorials of the documentation site
 tools/         code generation and maintenance scripts
@@ -49,7 +49,7 @@ tools/         code generation and maintenance scripts
 
 Notes for working on the engine sit next to what they cover:
 
-* [`bench/README.md`](bench/README.md) — the regression suite and the release gates;
+* [`bench/README.md`](bench/README.md) — the regression suite;
   [`bench/compare/README.md`](bench/compare/README.md) — the benchmark against other
   labeling tools;
 * [`RELEASING.md`](RELEASING.md), [`CHANGELOG.md`](CHANGELOG.md),

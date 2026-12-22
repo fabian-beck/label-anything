@@ -155,10 +155,10 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 1200,
+      "iterations": 2016,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 3,
+      "candidates": 5,
       "omission_order": [
         "low",
         "mid"

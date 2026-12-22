@@ -5,7 +5,7 @@
  * A {@link Tracer} attached to a solve (`placeTraced` in `index.ts`) is called at the
  * solver's decisions: candidate generation, the greedy pass (bands, the item taken next,
  * the scores of its free candidates, placements and the candidates they rule out, ladder
- * steps, evictions, omissions), every local-search move, and the passes after the search.
+ * steps, evictions, omissions), every visit of the local search, and the other passes.
  * It only reads the solver's state: it never changes it and never draws a random number,
  * so a traced solve makes exactly the decisions of an untraced one (test/trace.test.ts).
  * Every event carries the net change of the placement since the previous event, so
@@ -25,8 +25,8 @@ import { blockName, leaderJson, shapeJson, textJson } from "./result.js";
 import { type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 
-/** The phases of a solve, in order. */
-export type TracePhase = "prepare" | "candidates" | "greedy" | "local" | "fan" | "boundary" | "uncross" | "repair" | "verify";
+/** The phases of a solve, in order; `local`, `boundary` and `repair` can come a second time. */
+export type TracePhase = "prepare" | "candidates" | "greedy" | "fan" | "local" | "boundary" | "repair" | "verify";
 
 /** A change of the placement: the item and the trace candidate it has now (-1: no label). */
 export type TraceChange = [item: number, cand: number];
@@ -99,46 +99,6 @@ export interface TraceItem {
   reason: string | null;
 }
 
-/** Why a local-search iteration made no move. */
-export type TraceIdle =
-  /** relocate: drew an item without a label */
-  | "unlabeled"
-  /** relocate: the item has a single candidate */
-  | "single"
-  /** relocate: drew the current candidate, or one the item may not use */
-  | "same"
-  /** insertion: drew an item that has a label */
-  | "labeled"
-  /** insertion: the item belongs to a keep_with set or a group, or ran out of budget */
-  | "excluded"
-  /** insertion: the label cap is reached */
-  | "cap"
-  /** insertion: it failed before and nothing changed since */
-  | "known";
-
-/** The outcome of a local-search move. */
-export type TraceOutcome =
-  /** no move (see {@link TraceIdle}) */
-  | "idle"
-  /** the cost dropped (or stayed): always accepted */
-  | "improved"
-  /** the cost rose, accepted by the Metropolis rule */
-  | "accepted"
-  /** the cost rose, rejected by the Metropolis rule */
-  | "rejected"
-  /** relocate: labels block the target */
-  | "blocked"
-  /** swap: the blocker has no free candidate */
-  | "no_room"
-  /** prefix omission: the move would uncover a mark whose item would then end the prefix */
-  | "uncovers"
-  /** insertion: the item got a label */
-  | "inserted"
-  /** insertion: no candidate could be freed */
-  | "not_inserted";
-
-export type TraceMoveKind = "none" | "relocate" | "swap" | "insert";
-
 interface Base {
   /** The placement changes since the previous event. */
   changes: TraceChange[];
@@ -182,29 +142,26 @@ export type TraceEvent = Base &
     | { type: "ladder"; item: number; step: string; cands: number[]; chosen: number | null }
     | { type: "evict"; item: number; evicted: number[] }
     | { type: "omit"; item: number; reason: string }
-    | { type: "anneal"; iterations: number; t0: number; cost: number }
     | {
-        type: "move";
-        it: number;
-        kind: TraceMoveKind;
-        item: number;
-        from: number;
-        to: number;
-        /** swap: the item whose label was in the way, and its new candidate */
-        other: number;
-        otherTo: number;
-        /** relocate: the number of labels in the way */
-        blockers: number;
-        delta: number | null;
-        temp: number;
-        outcome: TraceOutcome;
-        idle: TraceIdle | null;
-        /** total cost of the placement after the move, and the best seen since the last insertion */
+        /** The local search starts a round over the items, with moves nested up to `depth`; `cost`: the total cost of the placement. */
+        type: "round";
+        depth: number;
         cost: number;
-        best: number;
       }
     | {
-        /** A pass after the search changed the placement (`what`: `restore`, `fan`, `boundary`, `fill`, `uncross`, `repair`). */
+        /**
+         * The local search visited `item`: it moved its label (or gave it one), and others
+         * aside, as `changes` says, or found nothing better. `steps`: places looked at;
+         * `delta`: the change of the total cost, `cost` after it.
+         */
+        type: "visit";
+        item: number;
+        steps: number;
+        delta: number;
+        cost: number;
+      }
+    | {
+        /** A pass changed the placement (`what`: `fan`, `boundary`, `fill`, `repair`). */
         type: "pass";
         phase: TracePhase;
         what: string;
@@ -221,7 +178,7 @@ export interface SolveTrace {
   events: TraceEvent[];
   /** The obstacle classes of the problem, in order. */
   classes: string[];
-  /** The number of local-search moves of the budget, and the strategy that ran. */
+  /** The steps the local search took, and the strategy that ran. */
   iterations: number;
   strategy: string;
 }
@@ -251,8 +208,8 @@ export class Tracer {
   private objs: Cand[] = [];
   private fates: TraceFate[] = [];
   private strategy = "greedy";
-  /** The local-search moves of the budget (set when local search starts). */
-  iterations = 0;
+  /** The total cost of the placement at the last event of the local search. */
+  private cost = 0;
 
   /** Attach to a solve before its candidates are generated. */
   begin(s: Solve): void {
@@ -369,47 +326,30 @@ export class Tracer {
     this.emit({ type: "omit", item: i, reason: r === null || r === undefined ? "" : reasonName(r) });
   }
 
-  anneal(iterations: number, t0: number, cost: number): void {
-    this.emit({ type: "anneal", iterations, t0, cost });
+  /** The local search starts a round. */
+  round(depth: number): void {
+    this.cost = this.totalCost();
+    this.emit({ type: "round", depth, cost: this.cost });
   }
 
-  /** A local-search iteration (solver candidate ids, -1 for none). */
-  move(
-    it: number,
-    kind: TraceMoveKind,
-    item: number,
-    from: number,
-    to: number,
-    other: number,
-    otherTo: number,
-    blockers: number,
-    delta: number | null,
-    temp: number,
-    outcome: TraceOutcome,
-    idle: TraceIdle | null,
-    cost: number,
-    best: number,
-  ): void {
-    this.emit({
-      type: "move",
-      it,
-      kind,
-      item,
-      from: this.sid(from),
-      to: this.sid(to),
-      other,
-      otherTo: this.sid(otherTo),
-      blockers,
-      delta,
-      temp,
-      outcome,
-      idle,
-      cost,
-      best,
+  /** The local search visited item `i`. */
+  visit(i: number, steps: number, changed: boolean): void {
+    const before = this.cost;
+    if (changed) this.cost = this.totalCost();
+    this.emit({ type: "visit", item: i, steps, delta: this.cost - before, cost: this.cost });
+  }
+
+  /** The cost of all labels, as in the result. */
+  private totalCost(): number {
+    const s = this.s!;
+    let sum = 0;
+    s.state.placed.forEach((c, i) => {
+      if (c >= 0) sum += s.cands[c]!.cost + s.dynamicCost(i, c);
     });
+    return sum;
   }
 
-  /** A pass after the search: an event when it changed the placement (or `always`). */
+  /** A pass: an event when it changed the placement (or `always`). */
   pass(phase: TracePhase, what: string, items: readonly number[], kept = true, always = false): void {
     const s = this.s!;
     let changed = false;
@@ -489,7 +429,7 @@ export class Tracer {
       candidates,
       events: this.events,
       classes: s.obs.classes.map((c) => c.name),
-      iterations: this.iterations,
+      iterations: s.iterations,
       strategy: this.strategy,
     };
   }

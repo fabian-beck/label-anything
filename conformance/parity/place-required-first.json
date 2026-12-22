@@ -125,10 +125,10 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 800,
+      "iterations": 1008,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 2,
+      "candidates": 3,
       "omission_order": [
         "big"
       ],

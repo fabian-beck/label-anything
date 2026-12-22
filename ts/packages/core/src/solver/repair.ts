@@ -1,20 +1,18 @@
 /**
- * Post-search repairs: joint boundary slot assignment (spec §6.6), leader uncrossing and
- * the priority repair of strict omission (spec §10.3); port of
+ * Joint boundary slot assignment (spec §6.6) and the priority repair (spec §10.3); port of
  * `rust/crates/la-core/src/solver/repair.rs`.
  *
  * @module
  */
 
 import { columnCandidate, columnPort, sideCode, slotArea } from "../boundary.js";
-import { Cand, Kind, Leader, labelShape } from "../candidates.js";
-import { P, Rect } from "../geom/index.js";
-import { leaderStart, leadersCross } from "../leaders.js";
+import { type Cand, Kind } from "../candidates.js";
+import type { Rect } from "../geom/index.js";
 import { cmpF64, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
 import { WORK_MIN, WORK_PER_ITEM, hungarian, stack } from "./column.js";
 import { applyUnlessInverting } from "./fan.js";
-import { explain, pairConflict } from "./greedy.js";
+import { explain } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
 
 function totalCost(s: Solve, items: readonly number[]): number {
@@ -335,200 +333,36 @@ function sideLayout(
 }
 
 /**
- * Uncross leaders (only possible when crossings are soft): swap the label positions of a
- * crossing pair when that shortens the total leader length and keeps everything feasible.
- */
-export function uncross(s: Solve): void {
-  if (s.obs.dynamic.leaderLeaders.isHard()) return;
-  const n = s.model.items.length;
-  const guard = s.prefixGuard();
-  for (let round = 0; round < 50; round++) {
-    let improved = false;
-    pairs: for (let i = 0; i < n; i++) {
-      const ci = s.state.placed[i]!;
-      if (ci < 0) continue;
-      // (stubs stay with their marks)
-      if (s.cands[ci]!.leaders.length === 0 || s.cands[ci]!.hasStub()) continue;
-      for (let j = i + 1; j < n; j++) {
-        const cj = s.state.placed[j]!;
-        if (cj < 0) continue;
-        const a = s.cands[ci]!;
-        const b = s.cands[cj]!;
-        if (b.leaders.length === 0 || b.hasStub() || !a.bbox().touches(b.bbox())) continue;
-        if (!leadersCross(a, b)) continue;
-        // try: i at j's box center, j at i's box center (same variants)
-        const lenBefore = a.leaders[0]!.len + b.leaders[0]!.len;
-        const ni = movedTo(s, i, ci, b.rect.center());
-        const nj = movedTo(s, j, cj, a.rect.center());
-        if (
-          ni.leaders.length === 0 ||
-          nj.leaders.length === 0 ||
-          ni.leaders[0]!.len + nj.leaders[0]!.len >= lenBefore - 1e-9 ||
-          !ni.feasible ||
-          !nj.feasible
-        ) {
-          continue;
-        }
-        s.state.unplace(i, s.cands);
-        s.state.unplace(j, s.cands);
-        const idI = s.cands.length;
-        s.cands.push(ni);
-        s.byItem[i]!.push(idI);
-        const idJ = s.cands.length;
-        s.cands.push(nj);
-        s.byItem[j]!.push(idJ);
-        if (s.state.isFree(s.cands[idI]!, s.cands, s.obs, i)) {
-          s.state.place(i, idI, s.cands);
-          if (s.state.isFree(s.cands[idJ]!, s.cands, s.obs, j)) {
-            s.state.place(j, idJ, s.cands);
-            if (!(guard !== null && s.uncovers([ci, cj], guard, []))) {
-              improved = true;
-              if (s.trace !== null) s.trace.pass("uncross", "uncross", [i, j]);
-              break pairs;
-            }
-            s.state.unplace(j, s.cands);
-          }
-          s.state.unplace(i, s.cands);
-        }
-        s.state.place(i, ci, s.cands);
-        s.state.place(j, cj, s.cands);
-      }
-    }
-    if (!improved) break;
-  }
-}
-
-/**
- * Candidate of item `i` with the variant of `from`, label centered at `center`, and a
- * straight leader to the nearest point of the label.
- */
-function movedTo(s: Solve, i: number, from: number, center: P): Cand {
-  const f = s.cands[from]!;
-  const v = s.variants[i]![f.variant]!;
-  const rect = Rect.fromCenter(center, v.w * 0.5, v.h * 0.5);
-  const item = s.model.items[i]!;
-  const c = new Cand(i, f.variant, f.level, f.kind, f.side, f.rank, rect);
-  c.lshape = labelShape(rect, v.shape);
-  const start0 = leaderStart(s.model, item, rect.center());
-  const port = rect.closestPoint(start0);
-  const start = leaderStart(s.model, item, port);
-  c.leaders.push(new Leader([start, rect.closestPoint(start)], f.leaders.length > 0 ? f.leaders[0]!.style : LeaderStyle.Straight));
-  s.evaluator.eval(c, v, null);
-  return c;
-}
-
-/**
- * Strict omission (spec §9.2, §10.3): an omitted item that has a usable candidate in
- * conflict with no placed label or only with labels of strictly lower priority takes it,
- * in priority order, and those labels are tried again in their turn. The search keeps the
- * priority objective, but a move can free a position that a lower label then takes; after
- * this pass the removal test of the verification finds no inversion.
+ * Strict and weighted omission (spec §9.2, §10.3): an omitted item that has a usable
+ * candidate in conflict with no placed label or only with labels of strictly lower priority
+ * takes it, in priority order, and those labels are tried again in their turn. The search
+ * keeps the priority objective, but a move can free a position that a lower label then
+ * takes; after this pass the removal test of the verification finds no inversion.
  */
 export function priorityRepair(s: Solve): void {
-  if (s.model.omission !== Omission.Strict || s.cancelled) return;
-  // a label moved aside may leave room for an item visited before: the pass without
-  // moves, once more, leaves no inversion
-  const freed: Rect[] = [];
-  priorityPass(s, true, true, freed);
-  if (freed.length > 0) priorityPass(s, false, false, freed);
-}
-
-/**
- * The priority repair of a pinned solve (spec §10.1): its first rule alone, in one pass
- * (over the pruned level-0 candidates too), and no pinned label is removed. An item the
- * greedy pass left without a label takes a place that is free or that only unpinned labels
- * of lower priority hold: a label a more important newcomer evicted comes back beside it.
- * No label is moved aside.
- */
-export function pinnedRepair(s: Solve): void {
-  if (s.model.omission !== Omission.Strict || s.cancelled) return;
-  priorityPass(s, true, false, []);
-}
-
-/**
- * One pass of the priority repair over the omitted items in total order. An item without a
- * candidate by the first rule tries its pruned level-0 candidates by that rule: with
- * `pruned` every item (the first pass), else those near a place in `freed` (the second).
- * With `relocate`, an item without one may then move one label aside (ADR
- * priority/repair), whose old place joins `freed`.
- */
-function priorityPass(s: Solve, pruned: boolean, relocate: boolean, freed: Rect[]): void {
-  const prio = s.pri.prio;
-  const items = s.model.items;
-  const order = s.pri.order.slice();
-  const confl: number[] = [];
-  for (const h of order) {
-    if (s.state.placed[h]! >= 0 || items[h]!.keepWith !== null) continue;
+  if (s.model.omission === Omission.Prefix || s.cancelled) return;
+  const pinned = s.pinned.includes(true);
+  for (const h of s.pri.order) {
+    if (s.state.placed[h]! >= 0 || s.model.items[h]!.keepWith !== null) continue;
     // null: removed by this pass
     const rh = s.reasons[h];
     if (rh !== null && rh !== Reason.OmittedByPriority && rh !== Reason.NoFeasibleCandidate) continue;
-    const keyH = prio[h]!.key;
-    let bestN = 0;
-    let bestGain = 0;
-    let bestCost = 0;
-    let bestC = -1;
-    let bestRemoved: number[] = [];
-    for (const c of s.byItem[h]!.slice()) {
-      let cand = s.cands[c]!;
-      if (cand.evaluated && !cand.feasible) continue;
-      if (s.state.firstConflict(cand, s.cands, s.obs, h, keyH) >= 0) continue;
-      s.ensureEval(c);
-      cand = s.cands[c]!;
-      if (!cand.feasible) continue;
-      s.state.conflicts(cand, s.cands, s.obs, h, confl);
-      if (!confl.every((j) => prio[j]!.key > keyH && !items[j]!.required && !s.holds(j))) continue;
-      if (!s.budgetAllows(cand, confl)) continue;
-      const cost = cand.cost;
-      let gain = -0;
-      for (const j of confl) gain += prio[j]!.gain;
-      const n = confl.length;
-      const better =
-        bestC < 0 ||
-        n < bestN ||
-        (n === bestN && (gain < bestGain || (gain === bestGain && (cost < bestCost || (cost === bestCost && c < bestC)))));
-      if (better) {
-        bestN = n;
-        bestGain = gain;
-        bestCost = cost;
-        bestC = c;
-        bestRemoved = confl.slice();
-      }
+    let best = repairChoice(s, h);
+    if (best === null && pinned) {
+      // (no local search gave the item all its places)
+      s.complete(h);
+      best = repairChoice(s, h);
     }
-    if (bestC >= 0) {
-      for (const j of bestRemoved) {
+    if (best !== null) {
+      const [c, removed] = best;
+      for (const j of removed) {
         s.pinned[j] = false;
         s.state.unplace(j, s.cands);
         s.reasons[j] = null;
       }
-      s.state.place(h, bestC, s.cands);
+      s.state.place(h, c, s.cands);
       s.reasons[h] = null;
-      if (s.trace !== null) s.trace.pass("repair", "repair", [h, ...bestRemoved]);
-      continue;
-    }
-    if (!pruned && nearFreed(s, h, freed)) {
-      if (!placePruned(s, h) && s.reasons[h] === null) s.reasons[h] = explain(s, h);
-      continue;
-    }
-    // an item whose only usable places the pruning dropped (spec §10.3)
-    if (pruned && placePruned(s, h)) continue;
-    const m = relocate ? relocation(s, h) : null;
-    if (m !== null) {
-      if (m.removed >= 0) {
-        s.state.unplace(m.removed, s.cands);
-        s.reasons[m.removed] = null;
-      }
-      freed.push(s.cands[s.state.placed[m.b]!]!.bbox());
-      s.state.unplace(m.b, s.cands);
-      let to = m.to;
-      if (m.fresh !== null) {
-        to = s.cands.length;
-        s.cands.push(m.fresh);
-        s.byItem[m.b]!.push(to);
-      }
-      s.state.place(m.b, to, s.cands);
-      s.state.place(h, m.c, s.cands);
-      s.reasons[h] = null;
-      if (s.trace !== null) s.trace.pass("repair", "relocate", m.removed >= 0 ? [h, m.b, m.removed] : [h, m.b]);
+      if (s.trace !== null) s.trace.pass("repair", "repair", [h, ...removed]);
     } else if (s.reasons[h] === null) {
       s.reasons[h] = explain(s, h);
     }
@@ -536,225 +370,44 @@ function priorityPass(s: Solve, pruned: boolean, relocate: boolean, freed: Rect[
 }
 
 /**
- * The first rule of the priority repair over the pruned level-0 candidates of `h`
- * ({@link prunedChoice}): `h` takes the chosen one and the labels it conflicts with are
- * removed. Whether `h` was placed.
+ * The candidate that omitted item `h` takes in the priority repair and the labels it
+ * removes: those of lower priority, not required, not pinned; the fewest, then the smallest
+ * sum of their gains, then the lowest cost.
  */
-function placePruned(s: Solve, h: number): boolean {
-  const pc = prunedChoice(s, h);
-  if (pc === null) return false;
-  const id = s.cands.length;
-  s.cands.push(pc.cand);
-  s.byItem[h]!.push(id);
-  for (const j of pc.removed) {
-    s.pinned[j] = false;
-    s.state.unplace(j, s.cands);
-    s.reasons[j] = null;
-  }
-  s.state.place(h, id, s.cands);
-  s.reasons[h] = null;
-  if (s.trace !== null) s.trace.pass("repair", "repair", [h, ...pc.removed]);
-  return true;
-}
-
-/**
- * Whether the level-0 labels of item `h` (its largest box beside its mark or area, at
- * `placement.offset`) may reach a place in `freed` (within the largest margin).
- */
-function nearFreed(s: Solve, h: number, freed: readonly Rect[]): boolean {
-  if (freed.length === 0) return false;
-  const item = s.model.items[h]!;
-  let r = item.shape.bbox();
-  if (item.area !== null) r = r.union(item.area.shape.bbox());
-  if (item.line !== null) r = r.union(item.line.bbox());
-  let size = 0;
-  for (const v of s.variants[h]!) if (v.level === 0) size = maxf(size, maxf(v.w, v.h));
-  r = r.inflate(item.len.offset + size + s.state.marginMax());
-  return freed.some((f) => f.touches(r));
-}
-
-/**
- * The first rule of the priority repair over the level-0 candidates of `h` that the
- * pruning dropped (fan and boundary ones excepted): the candidate and the labels removed.
- */
-function prunedChoice(s: Solve, h: number): { cand: Cand; removed: number[] } | null {
+function repairChoice(s: Solve, h: number): [number, number[]] | null {
   const prio = s.pri.prio;
   const items = s.model.items;
-  // without a pruned candidate the item has its level-0 candidates already: those of the
-  // models added since, distant and boundary, are not tried here
-  if (!s.prunedLevel0[h]) return null;
   const keyH = prio[h]!.key;
-  // the placed labels of at least h's priority do not depend on the static evaluation:
-  // test them first, and evaluate only the candidates they leave
-  const open: Cand[] = [];
-  for (const cand of s.regeneratedLevel0(h)) {
-    if (cand.kind === Kind.Fan || cand.kind === Kind.Boundary) continue;
-    if (s.state.firstConflict(cand, s.cands, s.obs, h, keyH) >= 0) continue;
-    open.push(cand);
-  }
-  if (open.length === 0) return null;
-  const fresh = s.usableUnpruned(h, open);
   const confl: number[] = [];
   let bestN = 0;
   let bestGain = 0;
   let bestCost = 0;
-  let best = -1;
+  let bestC = -1;
   let bestRemoved: number[] = [];
-  for (let k = 0; k < fresh.length; k++) {
-    const cand = fresh[k]!;
-    s.state.conflicts(cand, s.cands, s.obs, h, confl);
+  for (const c of s.byItem[h]!) {
+    const cand = s.cands[c]!;
+    if (cand.evaluated && !cand.feasible) continue;
+    if (s.state.firstConflict(cand, s.cands, s.obs, h, keyH) >= 0) continue;
+    s.ensureEval(c);
+    if (!cand.feasible) continue;
+    s.state.conflicts(cand, s.cands, s.obs.dynamic, h, confl);
     if (!confl.every((j) => prio[j]!.key > keyH && !items[j]!.required && !s.holds(j))) continue;
     if (!s.budgetAllows(cand, confl)) continue;
+    const cost = cand.cost;
     let gain = -0;
     for (const j of confl) gain += prio[j]!.gain;
     const n = confl.length;
-    const cost = cand.cost;
     const better =
-      best < 0 || n < bestN || (n === bestN && (gain < bestGain || (gain === bestGain && cost < bestCost)));
+      bestC < 0 ||
+      n < bestN ||
+      (n === bestN && (gain < bestGain || (gain === bestGain && (cost < bestCost || (cost === bestCost && c < bestC)))));
     if (better) {
       bestN = n;
       bestGain = gain;
       bestCost = cost;
-      best = k;
+      bestC = c;
       bestRemoved = confl.slice();
     }
   }
-  return best < 0 ? null : { cand: fresh[best]!, removed: bestRemoved };
-}
-
-/**
- * The candidates of an omitted item that the relocation tries, and the places it tries
- * for the label moved aside (spec §10.3).
- */
-const RELOCATE_TRIES = 8;
-const RELOCATE_MOVES = 16;
-/** Ids of the moved label's regenerated level-0 candidates: after all others. */
-const FRESH = Math.floor(0xffffffff / 2);
-
-/**
- * Item `h` takes candidate `c` once label `b` moved to `to` (or to the regenerated
- * candidate `fresh`) and the label `removed` (-1: none) is removed.
- */
-interface Relocation {
-  c: number;
-  b: number;
-  to: number;
-  fresh: Cand | null;
-  removed: number;
-}
-
-/**
- * The usable candidates of item `i` but `except` (statically feasible; no fan or
- * boundary labels), cheapest first, ties by id.
- */
-function usableByCost(s: Solve, i: number, except: number): [number, number][] {
-  const out: [number, number][] = [];
-  const ids = s.byItem[i]!;
-  for (let k = 0; k < ids.length; k++) {
-    const c = ids[k]!;
-    let cand = s.cands[c]!;
-    if (
-      c === except ||
-      cand.kind === Kind.Fan ||
-      cand.kind === Kind.Boundary ||
-      (cand.evaluated && !cand.feasible)
-    ) {
-      continue;
-    }
-    s.ensureEval(c);
-    cand = s.cands[c]!;
-    if (cand.feasible) out.push([cand.cost, c]);
-  }
-  out.sort((a, b) => cmpF64(a[0], b[0]) || a[1] - b[1]);
-  return out;
-}
-
-/**
- * Move one label aside (spec §10.3, ADR priority/repair): omitted item `h` takes one of its usable
- * candidates whose conflicts are one label `b` of a key not lower than its own (or a
- * required one) and at most one removable label (strictly lower key, not required); `b`
- * moves to one of its usable candidates, or of its level-0 candidates the pruning
- * dropped, that conflicts with neither `h`'s nor a placed label but removable ones. At
- * most one label is removed in all. Fewest removed, then the smallest gain removed, then
- * the smallest cost change (`h`'s candidate plus `b`'s move); the first found on ties.
- */
-function relocation(s: Solve, h: number): Relocation | null {
-  const prio = s.pri.prio;
-  const items = s.model.items;
-  const keyH = prio[h]!.key;
-  const removable = (j: number): boolean => prio[j]!.key > keyH && !items[j]!.required;
-  const ours = usableByCost(s, h, -1);
-  const dy = s.obs.dynamic;
-  const confl: number[] = [];
-  const conflB: number[] = [];
-  const fresh: [number, Cand[]][] = [];
-  let tried = 0;
-  let best: Relocation | null = null;
-  let bestN = 0;
-  let bestGain = 0;
-  let bestCost = 0;
-  for (const [costC, c] of ours) {
-    if (tried === RELOCATE_TRIES) break;
-    s.state.conflicts(s.cands[c]!, s.cands, s.obs, h, confl);
-    let b = -1;
-    let fixed = 0;
-    for (const j of confl) {
-      if (!removable(j)) {
-        fixed += 1;
-        if (b < 0) b = j;
-      }
-    }
-    if (fixed !== 1) continue;
-    const lower: number[] = [];
-    for (const j of confl) if (j !== b) lower.push(j);
-    const old = s.state.placed[b]!;
-    const oldKind = s.cands[old]!.kind;
-    if (lower.length > 1 || oldKind === Kind.Fan || oldKind === Kind.Boundary) continue;
-    tried += 1;
-    const costOld = s.cands[old]!.cost;
-    // its usable candidates, then the pruned level-0 ones (generated once per item)
-    const places = usableByCost(s, b, old);
-    let f = fresh.findIndex((e) => e[0] === b);
-    if (f < 0) {
-      fresh.push([b, s.unprunedLevel0(b)]);
-      f = fresh.length - 1;
-    }
-    const regenerated = fresh[f]![1];
-    for (let k = 0; k < regenerated.length; k++) places.push([regenerated[k]!.cost, FRESH + k]);
-    places.sort((x, y) => cmpF64(x[0], y[0]) || x[1] - y[1]);
-    const sp = s.state.spacing(b, h);
-    const ch = s.cands[c]!;
-    for (const [costB, to] of places.slice(0, RELOCATE_MOVES)) {
-      const place = to >= FRESH ? regenerated[to - FRESH]! : s.cands[to]!;
-      if (pairConflict(place, ch, dy, sp) || s.state.pairLower(place, ch)) continue;
-      s.state.conflicts(place, s.cands, s.obs, b, conflB);
-      if (!conflB.every(removable)) continue;
-      const removed = lower.concat(conflB);
-      removed.sort((x, y) => x - y);
-      const uniq = removed.filter((j, k) => k === 0 || removed[k - 1] !== j);
-      if (uniq.length > 1) continue;
-      const maxLabels = s.model.maxLabels;
-      if (maxLabels !== null && s.state.nPlaced + 1 > maxLabels + uniq.length) continue;
-      const fr = s.model.maxInkFraction;
-      const whole = s.model.inkArea();
-      if (fr !== null && whole !== null) {
-        let area = s.state.labelAreaSum - s.cands[old]!.rect.area() + place.rect.area() + ch.rect.area();
-        for (const j of uniq) area -= s.cands[s.state.placed[j]!]!.rect.area();
-        if (area / maxf(whole, 1e-9) > fr) continue;
-      }
-      let gain = -0;
-      for (const j of uniq) gain += prio[j]!.gain;
-      const n = uniq.length;
-      const cost = costC + costB - costOld;
-      const better =
-        best === null || n < bestN || (n === bestN && (gain < bestGain || (gain === bestGain && cost < bestCost)));
-      if (better) {
-        bestN = n;
-        bestGain = gain;
-        bestCost = cost;
-        best = { c, b, to, fresh: to >= FRESH ? place : null, removed: n > 0 ? uniq[0]! : -1 };
-      }
-    }
-  }
-  return best;
+  return bestC < 0 ? null : [bestC, bestRemoved];
 }

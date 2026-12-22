@@ -396,7 +396,7 @@ impl SolverOpts {
                 _ => Strategy::Auto,
             },
             time_budget_ms: o.f64("solver.time_budget_ms"),
-            max_iterations: o.get("solver.max_iterations").as_u64().unwrap_or(200_000),
+            max_iterations: o.get("solver.max_iterations").as_u64().unwrap_or(1_000_000),
             seed: o.get("solver.seed").as_u64().unwrap_or(0),
         }
     }

@@ -415,17 +415,20 @@ fn classmap(
 }
 
 /// Per-row Sobel magnitude `G` and local contrast `C` of the saliency mode, computed on
-/// the integer luma numerators with precomputed clamped neighbours. Every sum is an exact
-/// integer, so the loop structure does not affect the result.
+/// the integer luma numerators, the pixels at the edge repeated beyond it. Every sum is an
+/// exact integer (below 2³¹, the squares below 2⁵³), so the loop structure does not affect
+/// the result.
 struct SaliencyRows<'a> {
     n: &'a [u32],
     hs: &'a [u32],
     w: usize,
     h: usize,
-    xm: Vec<usize>,
-    xp: Vec<usize>,
-    kx: Vec<i64>,
-    sums: Vec<i64>,
+    kx: Vec<i32>,
+    sums: Vec<i32>,
+    /// Per column, with one more at each end: the smoothed value and the difference of the
+    /// rows above and below.
+    smooth: Vec<i32>,
+    diff: Vec<i32>,
     g: Vec<f64>,
     c: Vec<f64>,
 }
@@ -437,12 +440,12 @@ impl<'a> SaliencyRows<'a> {
             hs,
             w,
             h,
-            xm: (0..w).map(|x| x.saturating_sub(1)).collect(),
-            xp: (0..w).map(|x| (x + 1).min(w - 1)).collect(),
             kx: (0..w)
-                .map(|x| ((x + 2).min(w - 1) - x.saturating_sub(2) + 1) as i64)
+                .map(|x| ((x + 2).min(w - 1) - x.saturating_sub(2) + 1) as i32)
                 .collect(),
             sums: vec![0; w],
+            smooth: vec![0; w + 2],
+            diff: vec![0; w + 2],
             g: vec![0.0; w],
             c: vec![0.0; w],
         }
@@ -451,24 +454,33 @@ impl<'a> SaliencyRows<'a> {
     /// Fills `g` and `c` for row `y`.
     fn compute(&mut self, y: usize) {
         let (w, h) = (self.w, self.h);
-        let at = |i: usize| i64::from(self.n[i]);
-        let ym = y.saturating_sub(1) * w;
-        let yc = y * w;
-        let yp = (y + 1).min(h - 1) * w;
-        let (y0, y1) = (y.saturating_sub(2), (y + 2).min(h - 1));
-        let ky = (y1 - y0 + 1) as i64;
-        for (x, s) in self.sums.iter_mut().enumerate() {
-            *s = (y0..=y1).map(|yy| i64::from(self.hs[yy * w + x])).sum();
+        let row = |yy: usize| &self.n[yy * w..(yy + 1) * w];
+        let (up, mid, down) = (row(y.saturating_sub(1)), row(y), row((y + 1).min(h - 1)));
+        let columns = self.smooth[1..=w].iter_mut().zip(&mut self.diff[1..=w]);
+        for ((((s, d), &u), &m), &o) in columns.zip(up).zip(mid).zip(down) {
+            *s = (u + 2 * m + o) as i32;
+            *d = o as i32 - u as i32;
         }
-        for x in 0..w {
-            let (a, b) = (self.xm[x], self.xp[x]);
-            let gx = (at(ym + b) + 2 * at(yc + b) + at(yp + b))
-                - (at(ym + a) + 2 * at(yc + a) + at(yp + a));
-            let gy = (at(yp + a) + 2 * at(yp + x) + at(yp + b))
-                - (at(ym + a) + 2 * at(ym + x) + at(ym + b));
-            self.g[x] = ((gx * gx + gy * gy) as f64).sqrt();
-            let k = self.kx[x] * ky;
-            self.c[x] = (k * at(yc + x) - self.sums[x]).unsigned_abs() as f64 / k as f64;
+        for v in [&mut self.smooth, &mut self.diff] {
+            (v[0], v[w + 1]) = (v[1], v[w]);
+        }
+        let windows = self.smooth.windows(3).zip(self.diff.windows(3));
+        for (g, (s, d)) in self.g.iter_mut().zip(windows) {
+            let (gx, gy) = (f64::from(s[2] - s[0]), f64::from(d[0] + 2 * d[1] + d[2]));
+            *g = (gx * gx + gy * gy).sqrt();
+        }
+        let (y0, y1) = (y.saturating_sub(2), (y + 2).min(h - 1));
+        let ky = (y1 - y0 + 1) as i32;
+        self.sums.fill(0);
+        for five in self.hs[y0 * w..(y1 + 1) * w].chunks_exact(w) {
+            for (s, &v) in self.sums.iter_mut().zip(five) {
+                *s += v as i32;
+            }
+        }
+        let parts = self.kx.iter().zip(&self.sums).zip(mid);
+        for (c, ((&kx, &sum), &m)) in self.c.iter_mut().zip(parts) {
+            let k = kx * ky;
+            *c = f64::from((k * m as i32 - sum).abs()) / f64::from(k);
         }
     }
 }

@@ -1634,7 +1634,8 @@
         "blocked_by": [
           "i26",
           "i37",
-          "i6"
+          "i6",
+          "i28"
         ],
         "priority": {
           "tier": 0,
@@ -2634,12 +2635,13 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "labels",
-          "leaders"
+          "leaders",
+          "labels"
         ],
         "blocked_by": [
           "i26",
-          "i37"
+          "i37",
+          "i28"
         ],
         "priority": {
           "tier": 0,
@@ -2934,8 +2936,8 @@
         "id": "i28",
         "placed": true,
         "box": {
-          "x": 266.41142070477053,
-          "y": 203.8016908060487,
+          "x": 266.4114207047692,
+          "y": 202.1021362284535,
           "w": 29.23199999999997,
           "h": 12.288000000000011
         },
@@ -2968,7 +2970,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.4788410481695956,
+        "cost": 0.38221150003652116,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -3141,7 +3143,7 @@
             233.16412646766253
           ]
         },
-        "cost": 4.857777228841141,
+        "cost": 4.8202772288411415,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -3537,7 +3539,8 @@
         "blocked_by": [
           "i41",
           "i26",
-          "i37"
+          "i37",
+          "i28"
         ],
         "priority": {
           "tier": 1,
@@ -3766,7 +3769,7 @@
       "iterations": 3000,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 1535,
+      "candidates": 1544,
       "omission_order": [
         "i35",
         "i32",
@@ -3790,7 +3793,7 @@
         "i40"
       ],
       "priority_inversions": 0,
-      "total_cost": 80.22068534706146,
+      "total_cost": 80.08655579892839,
       "degraded": {
         "distant": 10,
         "shrunk": 1,

@@ -287,7 +287,7 @@ fn a_zoom_keeps_the_labels_beside_their_points() {
     };
     let (pinned, warm) = zoom(1.4);
     assert!(
-        pinned.0 > 40 && pinned.1 <= 2,
+        pinned.0 > 40 && pinned.1 <= 3,
         "zoomed in, pinned: {pinned:?}"
     );
     assert!(

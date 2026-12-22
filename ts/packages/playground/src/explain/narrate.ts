@@ -1,9 +1,9 @@
 /**
  * What each step of a trace means, in words: a title and a short explanation built from
- * the numbers of the event (costs, counts, temperatures) and the names of the items.
+ * the numbers of the event (costs, counts) and the names of the items.
  */
 import type { TraceCandidate, TraceEvent } from "@label-anything/core";
-import { type Explained, type Move, candText } from "./model.js";
+import { type Explained, type Visit, candText } from "./model.js";
 
 export interface Narration {
   title: string;
@@ -106,16 +106,6 @@ const REASONS: Record<string, string> = {
   keep_with: "its keep_with set could not be placed together",
   grouped: "a group label covers it",
   outside: "it lies beyond the window's working extent: a mark only",
-};
-
-const IDLE: Record<string, string> = {
-  unlabeled: "which has no label to relocate",
-  single: "which has a single candidate",
-  same: "with its current candidate (or one it may not use)",
-  labeled: "for an insertion, but it has a label already",
-  excluded: "for an insertion, but it belongs to a set or group",
-  cap: "for an insertion, but the label cap is reached",
-  known: "for an insertion that failed before, and nothing has changed since",
 };
 
 /** The narration of event `k`. */
@@ -279,13 +269,13 @@ export function narrate(ex: Explained, k: number): Narration {
         title: `No label: ${esc(tr.items[e.item]!.text)}`,
         html: `<p>${name(ex, e.item)} gets no label for now: ${REASONS[e.reason] ?? esc(e.reason)}. The result reports why, and later passes may still find it a place.</p>`,
       };
-    case "anneal":
+    case "round":
       return {
-        title: "Start of the search",
-        html: `<p>The greedy placement costs <b>${fmtCost(e.cost)}</b> in all. The temperature starts at T₀ = ${e.t0.toPrecision(3)} — the median cost increase of 50 random probe moves — and falls geometrically to T₀/1000 over ${plural(e.iterations, "move")}.</p>`,
+        title: e.depth === 0 ? "A round without moving others" : `A round with moves ${plural(e.depth, "level")} deep`,
+        html: `<p>The search visits every item once, in priority order. ${ROUND_TEXT[e.depth] ?? ""} Items near which nothing changed since their last visit are skipped.</p><p class="sub">Total cost ${fmtCost(e.cost)}</p>`,
       };
-    case "move":
-      return narrateMove(ex, e);
+    case "visit":
+      return narrateVisit(ex, k, e);
     case "pass":
       return narratePass(ex, e);
     case "verify": {
@@ -344,7 +334,11 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
   const tr = ex.trace;
   const n = tr.items.length;
   const g = ex.groupAt(k);
-  const events = tr.events.slice(g.start, g.end);
+  let end = k + 1;
+  while (end < g.end && tr.events[end]!.type !== "phase") end++;
+  const events = tr.events.slice(k, end);
+  // (the search and what follows it can run twice)
+  const again = tr.events.slice(g.start, k).some((e) => e.type === "phase" && e.phase === phase);
   switch (phase) {
     case "prepare": {
       const sizes = new Array<number>(ex.bands).fill(0);
@@ -366,34 +360,27 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
         title: "Greedy placement",
         html: `<p>Items are placed one at a time, band by band in priority order. Within a band the most constrained item goes first: the one with the fewest free candidates left. It takes its cheapest free candidate — counting what that would take away from the items still waiting.</p><p>An item with nothing free waits for the <i>ladder</i>: shorter texts, wrapping, leaders, eviction of less important labels, a smaller font — or no label.</p>`,
       };
-    case "local": {
-      const a = events.find((e): e is Extract<TraceEvent, { type: "anneal" }> => e.type === "anneal");
+    case "local":
       return {
-        title: "Local search",
-        html: a
-          ? `<p>The greedy result is good but short-sighted. ${plural(a.iterations, "random move")} improve it: <i>relocate</i> a label to another candidate, <i>swap</i> it with the one label in the way, or <i>insert</i> an item without a label by moving the labels that block it.</p><p>Better moves are always accepted, worse ones with probability e<sup>−Δ/T</sup> (simulated annealing); the temperature T falls as the search goes on. No move breaks a hard rule or the priority order. The number of moves comes from the time budget — the same on every machine.</p>`
-          : "<p>No moves to make.</p>",
+        title: again ? "Local search, once more" : "Local search",
+        html: again
+          ? "<p>The columns and repairs changed the placement, which can open new places: the search runs once more, with what is left of its budget.</p>"
+          : "<p>The greedy result is good but short-sighted: an early label may sit where a later one has its only place. The search visits the items one by one. A label moves to a cheaper place; an item without a label takes one where the labels in the way can <i>move aside</i>, which can make others move in turn.</p><p>Every move lowers the cost or adds a label. None breaks a hard rule, and a label is given up only for a more important one. There are no random numbers: the same problem always gives the same picture.</p>",
       };
-    }
     case "fan":
       return {
         title: "Fan labels",
-        html: `<p>Where anchors crowd and items are left without a label, the crowd's labels can be stacked in a column beside it, each with a leader fanning out of the crowd.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No crowd needed a column here.</p>"}`,
+        html: `<p>Where anchors crowd and items are left without a label, the crowd's labels can be stacked in a column beside it, each with a leader fanning out of the crowd. ${again ? "The search may have left such a crowd" : "This comes before the search, which would look in vain for room there"}.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No crowd needed a column here.</p>"}`,
       };
     case "boundary":
       return {
         title: "Boundary columns",
-        html: `<p>Labels in columns in the canvas margins are restacked jointly, and items still without a label join a column where it stays feasible.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No boundary labels in this problem.</p>"}`,
-      };
-    case "uncross":
-      return {
-        title: "Uncrossing leaders",
-        html: `<p>When crossing leaders are only a cost, crossing pairs swap label positions where that shortens the leaders.</p>${events.some((e) => e.type === "pass") ? "" : "<p>Crossings are forbidden here (the default), so there are none to undo.</p>"}`,
+        html: `<p>${again ? "Once more: labels" : "Labels"} in columns in the canvas margins are restacked jointly, and items still without a label join a column where it stays feasible.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No boundary labels in this problem.</p>"}`,
       };
     case "repair":
       return {
         title: "Priority repair",
-        html: `<p>An item without a label that could take a position held only by less important labels takes it, so that no label is missing in favour of a less important one. One held by a more important label it may get by moving that label to another of its positions, when at most one less important label gives way.</p>${events.some((e) => e.type === "pass") ? "" : "<p>Nothing to repair.</p>"}`,
+        html: `<p>An item without a label that could take a position held only by less important labels takes it, so that no label is missing in favour of a less important one.</p>${events.some((e) => e.type === "pass") ? "" : "<p>Nothing to repair.</p>"}`,
       };
     case "verify":
       return { title: "Verification", html: "<p>Finally, an independent pass checks the result.</p>" };
@@ -402,71 +389,47 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
   }
 }
 
-function narrateMove(ex: Explained, e: Move): Narration {
-  const tr = ex.trace;
-  const it = `Move ${fmtInt(e.it + 1)} of ${fmtInt(ex.moves.length)}`;
-  const nm = e.item >= 0 ? name(ex, e.item) : "an item";
-  const p = e.delta !== null && e.delta > 0 ? Math.exp(-e.delta / e.temp) : 1;
-  const pct = (v: number) => (v >= 0.995 ? "≈100%" : v < 0.0005 ? "<0.1%" : v < 0.1 ? `${(v * 100).toFixed(1)}%` : `${Math.round(v * 100)}%`);
-  const dl = (d: number | null) => (d === null ? "–" : `${d > 0 ? "+" : d < 0 ? "−" : "±"}${fmtCost(Math.abs(d))}`);
-  const temp = `T = ${e.temp.toPrecision(2)}`;
+/** What a round of the search may do, by the depth of its moves. */
+const ROUND_TEXT: Record<number, string> = {
+  0: "In this first one an item only takes a place that is free.",
+  1: "Now up to two labels in the way of a place may move to free places of their own.",
+  2: "Labels that move aside may now make others move in turn, and crowded items look at all their places, those too expensive or blocked before included.",
+  3: "Moves may now nest three levels deep. The search ends when such a round changes nothing.",
+};
+
+function narrateVisit(ex: Explained, k: number, e: Visit): Narration {
+  const nm = name(ex, e.item);
+  const before = ex.placementAt(k - 1).slice();
+  const from = before[e.item]!;
+  const moved = e.changes.filter(([i, c]) => i !== e.item && c >= 0 && before[i]! >= 0).map(([i]) => i);
+  const removed = e.changes.filter(([i, c]) => i !== e.item && c < 0).map(([i]) => i);
+  const to = e.changes.find(([i]) => i === e.item)?.[1] ?? -1;
   let html: string;
-  switch (e.outcome) {
-    case "idle":
-      html = `<p>Drew ${nm} ${IDLE[e.idle ?? ""] ?? ""}: no move. Such draws still count toward the budget.</p>`;
-      break;
-    case "improved":
-    case "accepted":
-    case "rejected": {
-      const what =
-        e.kind === "swap"
-          ? `<p>${nm} would move from ${esc(where(ex, e.from))} to ${esc(where(ex, e.to))}, where only ${name(ex, e.other)}'s label is in the way: that one moves to its best free candidate, ${esc(where(ex, e.otherTo))} (a <i>swap</i>).</p>`
-          : `<p><i>Relocate</i> ${nm} from ${esc(where(ex, e.from))} to ${esc(where(ex, e.to))}.</p>`;
-      const verdict =
-        e.outcome === "improved"
-          ? `The cost changes by <b>${dl(e.delta)}</b>: accepted, as every improvement is.`
-          : e.outcome === "accepted"
-            ? `The cost rises by <b>${dl(e.delta)}</b>; at ${temp} that is accepted with probability e<sup>−Δ/T</sup> = ${pct(p)} — and it was. Such moves let the search escape local optima.`
-            : `The cost would rise by <b>${dl(e.delta)}</b>; at ${temp} the chance to accept that is ${pct(p)}: rejected.`;
-      html = `${what}<p>${verdict}</p>`;
-      break;
-    }
-    case "blocked":
-      html = `<p><i>Relocate</i> ${nm} to ${esc(where(ex, e.to))}? ${plural(e.blockers, "label")} ${e.blockers === 1 ? "is" : "are"} in the way: no move${e.blockers === 1 ? " (half of such draws try a swap instead)" : ""}.</p>`;
-      break;
-    case "no_room":
-      html = `<p><i>Swap</i>: ${nm} would take ${esc(where(ex, e.to))}, but ${name(ex, e.other)}, whose label is in the way, has no other free candidate: no move.</p>`;
-      break;
-    case "uncovers":
-      html = `<p>${e.kind === "swap" ? `<i>Swap</i>: ${nm} would take ${esc(where(ex, e.to))} and ${name(ex, e.other)} ${esc(where(ex, e.otherTo))}` : `<i>Relocate</i> ${nm} to ${esc(where(ex, e.to))}`}? That would uncover the mark of a less important item that has no label because a label covers it. With <i>prefix</i> omission it would then end the prefix, and the labels after it would have to go: no move.</p>`;
-      break;
-    case "inserted": {
-      const moved = e.changes.filter(([i, c]) => i !== e.item && c >= 0).map(([i]) => i);
-      const removed = e.changes.filter(([i, c]) => i !== e.item && c < 0).map(([i]) => i);
-      html = `<p><i>Insert</i>: ${nm} had no label and now has one, ${esc(where(ex, e.to))}.`;
-      if (moved.length) html += ` To make room, ${names(ex, moved)} moved (an <i>ejection chain</i>).`;
-      if (removed.length) html += ` ${names(ex, removed)}, less important, lost ${removed.length === 1 ? "its label" : "their labels"}.`;
-      html += " More labels outrank any cost: the search continues from here.</p>";
-      break;
-    }
-    case "not_inserted":
-      html = `<p><i>Insert</i> ${nm}? None of its cheapest candidates can be freed by moving at most two labels (chains up to three deep), nor by removing less important ones.</p>`;
-      break;
+  if (to < 0) {
+    html =
+      from >= 0
+        ? `<p>${nm} looks for a cheaper place than ${esc(where(ex, from))}: there is none, not even with others moving aside as far as this round allows. It stays.</p>`
+        : `<p>${nm} has no label, and none of its places can be cleared as far as this round allows.</p>`;
+  } else {
+    html =
+      from >= 0
+        ? `<p>${nm} moves from ${esc(where(ex, from))} to ${esc(where(ex, to))}.`
+        : `<p>${nm} had no label and now has one, ${esc(where(ex, to))}.`;
+    if (moved.length) html += ` ${names(ex, moved)} ${moved.length === 1 ? "moves" : "move"} aside to make room.`;
+    if (removed.length) html += ` ${names(ex, removed)}, less important, ${removed.length === 1 ? "gives" : "give"} way.`;
+    html += "</p>";
+    const d = `${e.delta < 0 ? "−" : "+"}${fmtCost(Math.abs(e.delta))}`;
+    html += from >= 0 ? `<p>The cost changes by <b>${d}</b> in all.</p>` : `<p>The cost changes by ${d}: one more label is worth more than any cost.</p>`;
   }
-  html += `<p class="sub">Total cost ${fmtCost(e.cost)} · best so far ${fmtCost(e.best)} · ${temp}</p>`;
-  const kinds: Record<string, string> = { none: "Draw", relocate: "Relocate", swap: "Swap", insert: "Insert" };
-  return { title: `${it}: ${kinds[e.kind]} ${e.item >= 0 ? esc(tr.items[e.item]!.text) : ""}`.trim(), html };
+  const verb = to < 0 ? (from >= 0 ? "stays" : "still without a label") : from >= 0 ? "moves" : "gets a label";
+  return {
+    title: `${esc(ex.trace.items[e.item]!.text)} ${verb}`,
+    html: `${html}<p class="sub">Total cost ${fmtCost(e.cost)} · ${plural(e.steps, "place")} looked at</p>`,
+  };
 }
 
 function narratePass(ex: Explained, e: Extract<TraceEvent, { type: "pass" }>): Narration {
   switch (e.what) {
-    case "restore": {
-      const best = [...ex.trace.events].reverse().find((x): x is Move => x.type === "move");
-      return {
-        title: "Best placement restored",
-        html: `<p>The walk ended above the best placement it saw, so that one is restored (cost ${fmtCost(best?.best)}).</p>`,
-      };
-    }
     case "fan":
       return {
         title: e.kept ? "A fan column" : "A fan column, undone",
@@ -478,17 +441,10 @@ function narratePass(ex: Explained, e: Extract<TraceEvent, { type: "pass" }>): N
       return { title: "Column restacked", html: `<p>The margin column of ${names(ex, e.items)} is stacked again jointly, at a lower cost.</p>` };
     case "fill":
       return { title: "Column filled", html: `<p>An item without a label joins the margin column: ${names(ex, e.items)}.</p>` };
-    case "uncross":
-      return { title: "Leaders uncrossed", html: `<p>${names(ex, e.items)} swap positions so that their leaders no longer cross.</p>` };
     case "repair":
       return {
         title: "Priority repaired",
         html: `<p>${name(ex, e.items[0]!)} takes a position held only by less important labels${e.items.length > 1 ? ` (${names(ex, e.items.slice(1))}, tried again in their turn)` : ""}.</p>`,
-      };
-    case "relocate":
-      return {
-        title: "Label moved aside",
-        html: `<p>${name(ex, e.items[1]!)} moves to another of its positions so that ${name(ex, e.items[0]!)} gets a label${e.items.length > 2 ? `; ${name(ex, e.items[2]!)}, less important, gives way and is tried again in its turn` : ""}.</p>`,
       };
     default:
       return { title: e.what, html: "" };

@@ -7,7 +7,7 @@ use crate::grid::occupancy::Occupancy;
 use crate::index::{DynIndex, StaticIndex};
 use crate::leaders::{cand_leaders_conflict, Spacing};
 use crate::math::{maxf, minf};
-use crate::obstacles::{AvoidW, Obstacles};
+use crate::obstacles::{AvoidW, Dynamic, Obstacles};
 
 /// The marks a label may cover when they belong to less important items
 /// (`avoid.label.lower_items` given and not hard, spec §4.4): such a label conflicts with
@@ -276,8 +276,8 @@ impl State {
     /// How far leader conflicts reach beyond a candidate's bounding box when leaders may
     /// not come close (`avoid.leader.leaders` hard): the largest clearance, and the
     /// largest font size with the angle rule.
-    pub fn leader_reach(&self, obs: &Obstacles) -> f64 {
-        if obs.dynamic.leader_leaders.is_hard() {
+    pub fn leader_reach(&self, dy: &Dynamic) -> f64 {
+        if dy.leader_leaders.is_hard() {
             self.reach
         } else {
             0.0
@@ -285,6 +285,7 @@ impl State {
     }
 
     /// Spacing rules between the leaders of items `i` and `j`.
+    #[inline]
     pub fn spacing(&self, i: usize, j: usize) -> Spacing {
         Spacing {
             clr: maxf(self.clr[i], self.clr[j]),
@@ -403,12 +404,11 @@ impl State {
         &mut self,
         c: &Cand,
         cands: &[Cand],
-        obs: &Obstacles,
+        dy: &Dynamic,
         skip: usize,
         out: &mut Vec<u32>,
     ) {
         out.clear();
-        let dy = &obs.dynamic;
         let bb = c.bbox();
         // labels near the candidate (label-label, candidate leaders through placed labels)
         self.label_ix
@@ -436,7 +436,7 @@ impl State {
             let reach = if c.leaders.is_empty() {
                 self.stub_gap
             } else {
-                maxf(self.leader_reach(obs), self.stub_gap)
+                maxf(self.leader_reach(dy), self.stub_gap)
             };
             self.seg_ix
                 .query(&bb.inflate(EPS * 2.0 + reach), &mut self.buf);
@@ -460,7 +460,7 @@ impl State {
 
     /// Whether the placed candidate `p` of item `j` has a leader through the label of `c`
     /// (or a stub closer than the margin), or a leader that conflicts with a leader of `c`.
-    fn leaders_hit(&self, c: &Cand, p: &Cand, dy: &crate::obstacles::Dynamic, j: usize) -> bool {
+    fn leaders_hit(&self, c: &Cand, p: &Cand, dy: &Dynamic, j: usize) -> bool {
         let gap = maxf(self.margin[c.item as usize], self.margin[j]);
         if dy.leader_labels.is_hard() && p.leaders.iter().any(|l| c.leader_hits(l, gap)) {
             return true;
@@ -509,7 +509,7 @@ impl State {
             let reach = if c.leaders.is_empty() {
                 self.stub_gap
             } else {
-                maxf(self.leader_reach(obs), self.stub_gap)
+                maxf(self.leader_reach(&obs.dynamic), self.stub_gap)
             };
             self.seg_ix
                 .query(&bb.inflate(EPS * 2.0 + reach), &mut self.buf);

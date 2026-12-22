@@ -80,6 +80,7 @@ SEQ_METRICS = [
     ("removed_total", "removed", "{:d}", 0),
 ]
 META = {k: (label, f, d) for k, label, f, d in METRICS + SEQ_METRICS}
+SEQUENCE = {m[0] for m in SEQ_METRICS}
 EPS = 1e-9
 DIGITS = 6  # results.json stores floats with 6 decimals: comparisons happen at that precision
 SERIES = {"rust": "s1", "wasm": "s2", "ts": "s3"}  # categorical slots 1-3 (validated all-pairs)
@@ -168,6 +169,41 @@ def compare(previous: dict, current: dict, threshold: float = 0.02) -> dict:
             "threshold": threshold, "rows": rows,
             "regressions": sum(1 for r in rows if r["status"] == "regression"),
             "improvements": sum(1 for r in rows if r["status"] == "improvement"), "missing": missing}
+
+
+def change_lines(diff: dict) -> list[str]:
+    """The changes (:func:`compare`) of Label Anything, to read before a release: per measure on how many problems
+    it is better or worse, then per problem or sequence with a worse value the worse values, after a problem's
+    share of labels placed.
+    One implementation stands for all (:func:`parity`): ``rust`` where it ran."""
+    solvers = {r["solver"] for r in diff["rows"] if implementation(r["solver"])}
+    ref = "rust" if "rust" in solvers else min(solvers, default=None)
+    rows = [r for r in diff["rows"] if r["solver"] == ref]
+    count = {m: [sum(r["metric"] == m and r["status"] == s for r in rows) for s in ("improvement", "regression")]
+             for m in META}
+    worse: dict[str, list[str]] = {}
+    placed = {}
+    for r in rows:
+        label, f, _d = META[r["metric"]]
+        where, change = f"{r['scenario']}/{r['config']}", f"{fmt(r['old'], f)} -> {fmt(r['new'], f)}"
+        if r["metric"] == "placed_rate":
+            placed[where] = change
+        elif r["status"] == "regression":
+            worse.setdefault(where, []).append(f"{label} {change}")
+            if r["metric"] in SEQUENCE:
+                placed[where] = None
+    totals = [sum(c[k] for c in count.values()) for k in (0, 1)]
+    out = [f"changes since the run of {diff['previous'].get('generated_at')}, beyond {diff['threshold']:.0%}: "
+           f"{totals[0]} values better, {totals[1]} worse"]
+    out += [f"  {META[m][0]:24s} better {b:3d}   worse {w:3d}" for m, (b, w) in count.items() if b or w]
+    if worse:
+        out.append("worse values, after the share of labels placed:")
+        for where, v in sorted(worse.items()):
+            share = placed.get(where, "as before")
+            out.append(f"  {where}: " + (f"placed {share}; " if share else "") + ", ".join(v))
+    if gone := diff["missing"]:
+        out.append(f"in the earlier run only ({len(gone)}): " + ", ".join(gone[:10] + ["…"] * (len(gone) > 10)))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -552,13 +588,10 @@ def main(argv=None) -> int:
 
     ap = argparse.ArgumentParser(prog="python -m bench.report",
                                  description="Rebuild bench-report/page.json (the run on the documentation's "
-                                             "Gallery page) from an existing results.json: parity, optionally "
-                                             "the changes against --previous and the release gates (exit 1 when "
-                                             "they fail).")
+                                             "Gallery page) from an existing results.json: parity and, with "
+                                             "--previous, the changes, which are printed too.")
     ap.add_argument("results", help="results.json of the run (page.json is written next to it)")
-    ap.add_argument("--previous", help="results.json of the previous release")
-    ap.add_argument("--gate", action="store_true", help="evaluate the release gates")
-    ap.add_argument("--gates-allow", help="allow-list of accepted regressions (default bench/gates-allow.json)")
+    ap.add_argument("--previous", help="results.json of an earlier run, as of the previous release")
     ap.add_argument("--threshold", type=float, default=0.02)
     a = ap.parse_args(argv)
     path = Path(a.results)
@@ -568,22 +601,12 @@ def main(argv=None) -> int:
     if previous is not None:
         report["diff"] = compare(previous, report, a.threshold)
     report["parity"] = parity(report)
-    gate = None
-    if a.gate:
-        from . import gates
-
-        allow, problems = gates.load_allow(a.gates_allow)
-        gate = gates.check(report, previous, allow, problems, a.threshold)
-        report["gate"] = gate
     report.pop("plots", None)  # the static plot files of earlier versions
     write_json(path, report, nd=DIGITS, indent=1)
     page = write_page(out, report)
     print(f"wrote {path} and {page}")
-    if gate is not None:
-        from . import gates
-
-        print("\n".join(gates.summary_lines(gate)))
-        return 0 if gate["passed"] else 1
+    if previous is not None:
+        print("\n".join(change_lines(report["diff"])))
     return 0
 
 

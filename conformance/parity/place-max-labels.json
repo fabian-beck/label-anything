@@ -85,7 +85,9 @@
         "id": "i0",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [],
+        "blocking": [
+          "items"
+        ],
         "blocked_by": [],
         "priority": {
           "tier": 0,
@@ -97,7 +99,9 @@
         "id": "i1",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [],
+        "blocking": [
+          "items"
+        ],
         "blocked_by": [],
         "priority": {
           "tier": 0,
@@ -109,7 +113,9 @@
         "id": "i2",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [],
+        "blocking": [
+          "items"
+        ],
         "blocked_by": [],
         "priority": {
           "tier": 0,
@@ -219,10 +225,10 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 2000,
+      "iterations": 4872,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 200,
+      "candidates": 825,
       "omission_order": [
         "i0",
         "i1",

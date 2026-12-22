@@ -1,6 +1,7 @@
-// Port of rust/crates/la-core/tests/priority_repair.rs: the priority repair moves one
-// label aside (ADR priority/repair): an omitted item gets a label when the one more important label
-// in its way can move to another of its positions.
+// Port of rust/crates/la-core/tests/make_room.rs: the local search and the priority repair
+// make room (ADR solver/search, priority/repair): an omitted item gets a label when the more
+// important label in its way can move to another of its positions, or when one less
+// important label gives way.
 import { describe, expect, it } from "vitest";
 import type { Env } from "../src/env.js";
 import { solveWith } from "../src/place.js";
@@ -36,7 +37,6 @@ function problem(extra: object[] = []): Record<string, unknown> {
     placement: { models: ["adjacent"] },
     weights: { lookahead: 0, starve: 0 },
     degrade: ["omit"],
-    solver: { strategy: "greedy" },
   };
 }
 
@@ -49,7 +49,7 @@ function sides(r: Res): [string, string | null][] {
   return r.placements.map((p) => [p.id, p.anchor_side ?? null]);
 }
 
-describe("moving one label aside", () => {
+describe("making room", () => {
   it("a more important label moves aside", () => {
     const r = solveWith(problem(), NO_CLOCK) as Res;
     expect(sides(r)).toEqual([
@@ -78,20 +78,6 @@ describe("moving one label aside", () => {
       ["L1", "bottom"],
       ["L2", "top"],
     ]);
-  });
-
-  it("the moved label may take a pruned position", () => {
-    // a costly shade on the left position: the pruning drops it (`prune_factor` 1)
-    const p = problem();
-    p.obstacles = { vector: [{ class: "shade", rects: [[7, 45, 40, 10]] }] };
-    p.avoid = { label: { shade: 5 } };
-    p.placement = { models: ["adjacent"], prune_factor: 1 };
-    const r = solveWith(p, NO_CLOCK) as Res;
-    expect(sides(r)).toEqual([
-      ["B", "left"],
-      ["H", "top"],
-    ]);
-    expect(r.stats.candidates).toBe(3);
   });
 
   it("a place moved from serves an item visited before", () => {

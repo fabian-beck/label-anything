@@ -1,4 +1,4 @@
-"""Performance targets of Label Anything, enforced by the benchmark.
+"""Performance targets of Label Anything, reported by the benchmark.
 
 Three deterministic synthetic problems (``bench/perf/generate.py``) are solved by
 every Label Anything implementation that took part in a run (solver names

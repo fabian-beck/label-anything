@@ -503,11 +503,11 @@ fn layout(
             c.leaders.push(l);
         }
         c.set_variant_shape(v);
-        // (a column with an infeasible label is not laid out: `Err` below)
-        ev.eval_usable(&mut c, v);
-        // fan leaders keep to leaders.max_length like distant ones
-        if too_long {
-            c.feasible = false;
+        // (a column with an infeasible label is not laid out: `Err` below); fan leaders keep
+        // to leaders.max_length like distant ones
+        c.feasible = !too_long;
+        if c.feasible {
+            ev.eval_usable(&mut c, v);
         }
         fresh.push((j, c));
     }
@@ -558,7 +558,8 @@ fn layout(
 pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan) -> bool {
     let n = s.model.items.len();
     let keys: Vec<usize> = s.pri.prio.iter().map(|p| p.key).collect();
-    let reach = s.state.leader_reach(s.obs) + s.state.margin_max() + 2.0 * crate::geom::EPS;
+    let reach =
+        s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max() + 2.0 * crate::geom::EPS;
     let mut changed: Vec<Rect> = Vec::new();
     for (j, c) in &plan.cands {
         changed.push(c.bbox().inflate(reach));

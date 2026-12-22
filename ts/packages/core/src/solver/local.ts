@@ -1,576 +1,497 @@
 /**
- * Local search (spec §10.2): simulated annealing over relocate / swap / insert moves;
- * port of `rust/crates/la-core/src/solver/local.rs`.
+ * Local search (spec §10.2): placed labels move to cheaper places, and items without a
+ * label get one where the labels in the way can move aside; port of
+ * `rust/crates/la-core/src/solver/local.rs`.
  *
- * Invariants: hard feasibility always holds; the priority objective of the omission mode
- * never gets worse (strict: placed key multiset, lexicographically; prefix: prefix length;
- * weighted: tier-wise weight sums); cost changes are accepted by the Metropolis rule with
- * a geometric temperature schedule over a deterministic iteration budget (ADR solver/time-budget).
+ * Invariants: hard feasibility always holds; no item loses its label, except one less
+ * important item for a more important one; every other change lowers the cost. No random
+ * numbers: the result depends on the problem and the step budget alone.
  *
  * @module
  */
 
+import { Kind } from "../candidates.js";
 import { envNow, envProgress } from "../env.js";
-import { EPS, type Rect } from "../geom/index.js";
-import { cmpF64, exp, ln, maxf } from "../math.js";
+import { EPS, Rect } from "../geom/index.js";
+import { cmpF64 } from "../math.js";
 import { Omission } from "../model/index.js";
-import { Pcg32 } from "../pcg.js";
+import { AvoidKind, AvoidW, type Dynamic } from "../obstacles.js";
 import { keepWithSets } from "../priority.js";
+import { pairConflict } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
-import { inverted } from "./verify.js";
 
 /**
- * Moves per millisecond of `time_budget_ms` in TypeScript. Rust uses 100 with its 2.5×
- * smaller default budget, so both run the same number of moves (ADR solver/time-budget).
+ * Steps (places looked at) per millisecond of `time_budget_ms` in TypeScript. Rust uses
+ * 10,000 with its 2.5× smaller default budget, so both take the same number of steps (ADR
+ * solver/time-budget).
  */
-export const MOVES_PER_MS = 40;
+export const STEPS_PER_MS = 4000;
 /** The Rust rate (used by the `rust` budget profile of the parity tests). */
-export const MOVES_PER_MS_RUST = 100;
+export const STEPS_PER_MS_RUST = 10000;
 
-export interface LocalStats {
-  iterations: number;
-  accepted: number;
-}
+/** Steps of one visit of an item, and of all its visits. */
+const VISIT_STEPS = 5000;
+const ITEM_STEPS = 10000;
+/** Steps of a visit's attempts that remove a label. */
+const REMOVE_STEPS = 2000;
+
+/** Steps charged for generating all places of an item (about the time they take). */
+const COMPLETE_STEPS = 1000;
+
+/** The first round, by its depth, in which items get all their places. */
+const COMPLETE_DEPTH = 2;
+
+/** Labels in the way of a place that may move aside, and how deep such moves nest. */
+const BLOCKERS = 2;
+const DEPTH = 3;
+/** The nesting of an attempt that may remove a label. */
+const REMOVE_DEPTH = 2;
+
+/** Rounds over the items: they end sooner, once a round changes nothing. */
+const ROUNDS = 20;
+
+/** The cost of removing a label, before its gain: above that of any move. */
+const REMOVAL = 1e6;
+
+/** What becomes of a label in an attempt, but for the candidate it takes (≥ 0). */
+const UNDECIDED = -1;
+const REMOVED = -2;
 
 /** Total cost of item `i` at candidate `c` given the other placed labels. */
 function itemCost(s: Solve, i: number, c: number): number {
   const d = s.dynamicCost(i, c);
-  const cand = s.cands[c]!;
-  return cand.cost + d;
+  return s.cands[c]!.cost + d;
 }
 
-/** Whether item `i` may use candidate `c` statically. */
-function usable(s: Solve, c: number): boolean {
-  s.ensureEval(c);
-  const cand = s.cands[c]!;
-  return cand.feasible;
+/** A place an item may take. */
+interface Place {
+  /** Its static cost. */
+  cost: number;
+  cand: number;
+  /** Where a change of the placement can change the labels in its way. */
+  area: Rect;
+  /** The labels in its way, as of a number of `changes` (-1: not known yet). */
+  seen: number;
+  way: number[];
 }
 
-/** Candidates an insertion tries (the cheapest usable ones, from a random offset). */
-const INSERT_TRIES = 12;
+/** The labels an attempt moves, the item visited first: the item and what becomes of it. */
+type Chain = [number, number][];
 
-/** Candidates a relocation chain tries to free by relocating their single blocker. */
-const CHAIN_TRIES = 16;
-
-/**
- * The number of candidates {@link tryInsert} tries for item `u` (it draws its random
- * offset below this number).
- */
-function insertTries(s: Solve, u: number): number {
-  const list = s.byItem[u]!;
-  let k = 0;
-  for (let j = 0; j < list.length && k < INSERT_TRIES; j++) if (usable(s, list[j]!)) k += 1;
-  return k;
+interface Item {
+  /** Its usable places, cheapest first (ties by candidate id), as of `listed` candidates. */
+  places: Place[];
+  listed: number;
+  /** It has all its candidates ({@link Solve.complete}). */
+  complete: boolean;
+  /** The area of all its places. */
+  area: Rect;
+  /** The changes up to its last visit, when that found nothing (else -1), and the visit's depth. */
+  tried: number;
+  triedDepth: number;
+  stepsLeft: number;
+  /** Its placement as of the last entry of `changes`. */
+  seen: number;
+  /** Its label stays: that of a fan or boundary column, which one move would break up. */
+  fixed: boolean;
+  /** In a `keep_with` set, which is placed or omitted as a whole. */
+  kept: boolean;
 }
 
-function isFree(s: Solve, i: number, c: number): boolean {
-  return s.state.isFree(s.cands[c]!, s.cands, s.obs, i);
-}
+export class Search {
+  private readonly items: Item[];
+  /** Where the placement changed, in order. */
+  private readonly changes: Rect[] = [];
+  private readonly reach: number;
+  /**
+   * The rules between labels, with a soft one taken as hard: labels move aside for either.
+   * `soft`: whether one is soft.
+   */
+  private readonly rules: Dynamic;
+  private readonly soft: boolean;
+  /** Steps taken. */
+  steps = 0;
+  private rounds = 0;
+  // the attempt under way: the item visited, its remaining steps, whether it may remove a
+  // label, whether items get all their places, and the labels it moves
+  private root = 0;
+  private left = 0;
+  private remove = false;
+  private all = false;
+  private chain: Chain = [];
 
-function place(s: Solve, i: number, c: number): void {
-  s.state.place(i, c, s.cands);
-  s.reasons[i] = null;
-}
-
-/** `seed ^ 0x9E37_79B9` on a 64-bit seed (a non-negative safe integer). */
-function seedXor(seed: number): number {
-  const hi = Math.floor(seed / 4294967296);
-  const lo = seed % 4294967296;
-  return hi * 4294967296 + ((lo ^ 0x9e3779b9) >>> 0);
-}
-
-function sameArray(a: Int32Array, b: Int32Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
-
-export function run(s: Solve, iterations: number, deadlineMs: number): LocalStats {
-  const n = s.model.items.length;
-  const st: LocalStats = { iterations: 0, accepted: 0 };
-  if (n === 0 || iterations === 0) return st;
-  const mode = s.model.omission;
-  const rng = new Pcg32(seedXor(s.model.solver.seed));
-  const sets = new Array<boolean>(n).fill(false);
-  for (const set of keepWithSets(s.model)) for (const i of set) sets[i] = true;
-  // temperature from probe moves
-  const probes: number[] = [];
-  for (let p = 0; p < 50; p++) {
-    const i = rng.nextBelow(n);
-    const cur = s.state.placed[i]!;
-    if (cur < 0) continue;
-    const list = s.byItem[i]!;
-    if (list.length < 2) continue;
-    const k = list[rng.nextBelow(list.length)]!;
-    if (k === cur || !usable(s, k)) continue;
-    const a = s.cands[cur]!.cost;
-    const b = s.cands[k]!.cost;
-    if (b > a) probes.push(b - a);
-  }
-  probes.sort(cmpF64);
-  const t0 = maxf(probes.length > 0 ? probes[probes.length >> 1]! : 0.1, 1e-6);
-  const lnRatio = ln(1e-3);
-  const scratch: number[] = [];
-  // best-so-far: the cheapest state seen since the last priority improvement
-  let cur = total(s);
-  let best = cur;
-  let snapshot = s.state.placed.slice();
-  let snapReasons = s.reasons.slice();
-  // Every state change is an accepted move, so `st.accepted` versions the state. An
-  // insertion that failed on this version fails again (an attempt rolls back whatever it
-  // tried, and below the label cap the order of its tries does not matter): a retry only
-  // draws the random offset it would draw (prefix mode retries the item that ends the
-  // prefix at every insertion move).
-  const failedAt = new Array<number>(n).fill(-1);
-  // prefix omission: the total-order position of the first item that ends the prefix
-  // (spec §9.2). The items before it stay placed or covered: when labels may cover the
-  // marks of less important items, a move must not uncover one (`guard`).
-  let end = mode === Omission.Prefix ? s.prefixEnd(0) : n;
-  const guard = mode === Omission.Prefix && s.state.hasLower();
-  const coverBuf: number[] = [];
-  const tr = s.trace;
-  if (tr !== null) tr.anneal(iterations, t0, cur);
-  // the temperature of move `it`
-  const tempAt = (it: number): number => t0 * exp((lnRatio * it) / iterations);
-  for (let it = 0; it < iterations; it++) {
-    if (it % 256 === 0) {
-      if (envNow(s.env) > deadlineMs && deadlineMs > 0) {
-        s.timeGuardHit = true;
-        break;
+  constructor(
+    s: Solve,
+    private stepsLeft: number,
+  ) {
+    const rules = { ...s.obs.dynamic };
+    let soft = false;
+    for (const rule of ["labelLabels", "leaderLabels", "leaderLeaders"] as const) {
+      if (rules[rule].kind === AvoidKind.Soft) {
+        rules[rule] = AvoidW.HARD;
+        soft = true;
       }
-      if (s.pollCancel()) break;
-      envProgress(s.env, "local", it / iterations);
     }
-    st.iterations += 1;
-    // (only a move that costs more asks for the temperature, and the trace)
-    const temp = tr !== null ? tempAt(it) : 0;
-    const r = rng.nextF64();
-    const anyUnplaced = s.state.nPlaced < n;
-    if (r < 0.2 && anyUnplaced) {
-      // insertion (ejection chain)
-      let u = -1;
-      if (mode === Omission.Prefix) {
-        // (a move may have covered the mark of the item there)
-        end = s.prefixEnd(end);
-        if (end < s.pri.order.length) u = s.pri.order[end]!;
-      } else {
-        // pick an unplaced item, biased to higher priority: two draws, keep the better
-        const a = rng.nextBelow(n);
-        const b = rng.nextBelow(n);
-        const pick = s.pri.prio[a]!.rank < s.pri.prio[b]!.rank ? a : b;
-        if (s.state.placed[pick]! < 0) u = pick;
-      }
-      if (u < 0) {
-        if (tr !== null) tr.move(it, "insert", u, -1, -1, -1, -1, 0, null, temp, "idle", "labeled", cur, best);
-        continue;
-      }
-      const ru = s.reasons[u];
-      if (sets[u] || ru === Reason.KeepWith || ru === Reason.Grouped || ru === Reason.BudgetExhausted || ru === Reason.Outside) {
-        if (tr !== null) tr.move(it, "insert", u, -1, -1, -1, -1, 0, null, temp, "idle", "excluded", cur, best);
-        continue;
-      }
-      if (s.labelCapReached() && mode !== Omission.Strict) {
-        if (tr !== null) tr.move(it, "insert", u, -1, -1, -1, -1, 0, null, temp, "idle", "cap", cur, best);
-        continue;
-      }
-      if (failedAt[u] === st.accepted) {
-        const tries = insertTries(s, u);
-        if (tries > 0) rng.nextBelow(tries);
-        if (tr !== null) tr.move(it, "insert", u, -1, -1, -1, -1, 0, null, temp, "idle", "known", cur, best);
-        continue;
-      }
-      if (tryInsert(s, u, sets, rng, scratch, guard ? end : null)) {
-        st.accepted += 1;
-        // the priority objective improved: this state becomes the new reference
-        cur = total(s);
-        best = cur;
-        snapshot = s.state.placed.slice();
-        snapReasons = s.reasons.slice();
-        if (tr !== null) tr.move(it, "insert", u, -1, s.state.placed[u]!, -1, -1, 0, null, temp, "inserted", null, cur, best);
-      } else {
-        if (!s.labelCapReached()) failedAt[u] = st.accepted;
-        if (tr !== null) tr.move(it, "insert", u, -1, -1, -1, -1, 0, null, temp, "not_inserted", null, cur, best);
-      }
-      continue;
-    }
-    // relocate or swap
-    const i = rng.nextBelow(n);
-    const curC = s.state.placed[i]!;
-    if (curC < 0) {
-      if (tr !== null) tr.move(it, "relocate", i, -1, -1, -1, -1, 0, null, temp, "idle", "unlabeled", cur, best);
-      continue;
-    }
-    const listLen = s.byItem[i]!.length;
-    if (listLen < 2) {
-      if (tr !== null) tr.move(it, "relocate", i, curC, -1, -1, -1, 0, null, temp, "idle", "single", cur, best);
-      continue;
-    }
-    const k = s.byItem[i]![rng.nextBelow(listLen)]!;
-    if (k === curC || !usable(s, k)) {
-      if (tr !== null) tr.move(it, "relocate", i, curC, k, -1, -1, 0, null, temp, "idle", "same", cur, best);
-      continue;
-    }
-    const old = itemCost(s, i, curC);
-    s.state.unplace(i, s.cands);
-    s.state.conflicts(s.cands[k]!, s.cands, s.obs, i, scratch);
-    if (scratch.length === 0) {
-      const nw = itemCost(s, i, k);
-      const delta = nw - old;
-      if (delta <= 0 || rng.nextF64() < exp(-delta / tempAt(it))) {
-        place(s, i, k);
-        if (guard && s.uncovers([curC], end, coverBuf)) {
-          s.state.unplace(i, s.cands);
-          place(s, i, curC);
-          if (tr !== null) tr.move(it, "relocate", i, curC, k, -1, -1, 0, delta, temp, "uncovers", null, cur, best);
-          continue;
-        }
-        st.accepted += 1;
-        cur += delta;
-        if (cur < best - 1e-9) {
-          best = cur;
-          snapshot = s.state.placed.slice();
-          snapReasons = s.reasons.slice();
-        }
-        if (tr !== null) tr.move(it, "relocate", i, curC, k, -1, -1, 0, delta, temp, delta <= 0 ? "improved" : "accepted", null, cur, best);
-      } else {
-        place(s, i, curC);
-        if (tr !== null) tr.move(it, "relocate", i, curC, k, -1, -1, 0, delta, temp, "rejected", null, cur, best);
-      }
-      continue;
-    }
-    if (scratch.length === 1 && r < 0.5) {
-      // swap: relocate the single blocker j
-      const j = scratch[0]!;
-      const jc = s.state.placed[j]!;
-      const oldJ = itemCost(s, j, jc);
-      s.state.unplace(j, s.cands);
-      place(s, i, k);
-      const newI = itemCost(s, i, k);
-      let bestJc = 0;
-      let bestJ = -1;
-      const jlist = s.byItem[j]!.slice();
-      for (const kj of jlist) {
-        if (kj === jc || !usable(s, kj) || !isFree(s, j, kj)) continue;
-        const cj = itemCost(s, j, kj);
-        if (bestJ < 0 || cj < bestJc) {
-          bestJc = cj;
-          bestJ = kj;
-        }
-      }
-      if (bestJ >= 0) {
-        const delta = newI + bestJc - old - oldJ;
-        let outcome: "rejected" | "uncovers" = "rejected";
-        if (delta <= 0 || rng.nextF64() < exp(-delta / tempAt(it))) {
-          place(s, j, bestJ);
-          if (!(guard && s.uncovers([curC, jc], end, coverBuf))) {
-            st.accepted += 1;
-            cur += delta;
-            if (cur < best - 1e-9) {
-              best = cur;
-              snapshot = s.state.placed.slice();
-              snapReasons = s.reasons.slice();
-            }
-            if (tr !== null) tr.move(it, "swap", i, curC, k, j, bestJ, 1, delta, temp, delta <= 0 ? "improved" : "accepted", null, cur, best);
-            continue;
-          }
-          s.state.unplace(j, s.cands);
-          outcome = "uncovers";
-        }
-        s.state.unplace(i, s.cands);
-        place(s, i, curC);
-        place(s, j, jc);
-        if (tr !== null) tr.move(it, "swap", i, curC, k, j, bestJ, 1, delta, temp, outcome, null, cur, best);
-      } else {
-        s.state.unplace(i, s.cands);
-        place(s, i, curC);
-        place(s, j, jc);
-        if (tr !== null) tr.move(it, "swap", i, curC, k, j, -1, 1, null, temp, "no_room", null, cur, best);
-      }
-      continue;
-    }
-    place(s, i, curC);
-    if (tr !== null) tr.move(it, "relocate", i, curC, k, -1, -1, scratch.length, null, temp, "blocked", null, cur, best);
-  }
-  // Restore the best state if the walk ended above it. `best` adds up the moves' cost
-  // changes, which count the moved labels' own costs (static, and dynamic against the other
-  // labels) but not what a move changes in the dynamic costs of the other labels (where
-  // `labels` or `leaders` are soft: a label over another label, a leader through one or
-  // across another leader): the snapshot stays only when its total is lower than the walk's.
-  if (!sameArray(snapshot, s.state.placed)) {
-    const end = total(s);
-    if (end > best + 1e-9) {
-      const walked = s.state.placed.slice();
-      const walkedReasons = s.reasons;
-      s.reasons = snapReasons;
-      setPlacement(s, snapshot);
-      if (total(s) >= end) {
-        setPlacement(s, walked);
-        s.reasons = walkedReasons;
-      }
-      if (tr !== null) tr.pass("local", "restore", []);
-    }
-  }
-  return st;
-}
-
-/** Replace the placement by `placed` (the reasons stay as they are). */
-function setPlacement(s: Solve, placed: Int32Array): void {
-  const reasons = s.reasons.slice();
-  for (let i = 0; i < placed.length; i++) s.state.unplace(i, s.cands);
-  for (let i = 0; i < placed.length; i++) {
-    const c = placed[i]!;
-    if (c >= 0) place(s, i, c);
-  }
-  s.reasons = reasons;
-}
-
-/** Total cost of the current placement (static + dynamic). */
-function total(s: Solve): number {
-  let t = 0;
-  for (let i = 0; i < s.model.items.length; i++) {
-    const c = s.state.placed[i]!;
-    if (c >= 0) t += itemCost(s, i, c);
-  }
-  return t;
-}
-
-/** Undo log for compound moves: every item's state before its first change. */
-class Tx {
-  log: [number, number, Reason | null][] = [];
-
-  touch(s: Solve, i: number): void {
-    if (!this.log.some((x) => x[0] === i)) this.log.push([i, s.state.placed[i]!, s.reasons[i]!]);
-  }
-
-  unplace(s: Solve, i: number): void {
-    this.touch(s, i);
-    s.state.unplace(i, s.cands);
-  }
-
-  place(s: Solve, i: number, c: number): void {
-    this.touch(s, i);
-    place(s, i, c);
+    this.rules = rules;
+    this.soft = soft;
+    this.items = Array.from(s.state.placed, (seen) => ({
+      places: [],
+      listed: -1,
+      complete: false,
+      area: Rect.EMPTY,
+      tried: -1,
+      triedDepth: 0,
+      stepsLeft: ITEM_STEPS,
+      seen,
+      fixed: false,
+      kept: false,
+    }));
+    for (const set of keepWithSets(s.model)) for (const i of set) this.items[i]!.kept = true;
+    this.reach = s.state.leaderReach(rules) + s.state.marginMax() + 2 * EPS;
   }
 
   /**
-   * With `prefix` omission: whether the labels moved by the transaction left an item before
-   * position `end` uncovered that ends the prefix (see {@link Solve.uncovers}).
+   * Visit the items in total order, round by round, each allowing moves one level deeper
+   * than the last, until a round of the full depth changes nothing.
    */
-  uncovers(s: Solve, end: number, buf: number[]): boolean {
-    const old: number[] = [];
-    for (const x of this.log) if (x[1] >= 0) old.push(x[1]);
-    return s.uncovers(old, end, buf);
-  }
-
-  rollback(s: Solve): void {
-    setItems(s, this.log);
-  }
-}
-
-/**
- * Try to place unplaced item `u`: directly, by relocating blockers (ejection chain of
- * depth ≤ 3), or — when the omission mode allows it — by evicting blockers whose removal
- * improves the priority objective. `guard`: with `prefix` omission, the position of `u`,
- * before which the chain may uncover no mark (see {@link Solve.uncovers}).
- */
-function tryInsert(s: Solve, u: number, sets: readonly boolean[], rng: Pcg32, scratch: number[], guard: number | null): boolean {
-  const ids = s.byItem[u]!.slice();
-  const scoredCost: number[] = [];
-  const scoredId: number[] = [];
-  for (const c of ids) {
-    if (!usable(s, c)) continue;
-    const cand = s.cands[c]!;
-    scoredCost.push(cand.cost);
-    scoredId.push(c);
-  }
-  const idx: number[] = [];
-  for (let k = 0; k < scoredId.length; k++) idx.push(k);
-  idx.sort((a, b) => cmpF64(scoredCost[a]!, scoredCost[b]!) || scoredId[a]! - scoredId[b]!);
-  const tries = idx.length < INSERT_TRIES ? idx.length : INSERT_TRIES;
-  const offset = tries > 0 ? rng.nextBelow(tries) : 0;
-  const keyU = s.pri.prio[u]!.key;
-  const mode = s.model.omission;
-  for (let t = 0; t < tries; t++) {
-    const c = scoredId[idx[(t + offset) % tries]!]!;
-    s.state.conflicts(s.cands[c]!, s.cands, s.obs, u, scratch);
-    const blockers = scratch.slice();
-    if (blockers.length === 0) {
-      const tx = new Tx();
-      if (s.labelCapReached() && !evictOneLower(s, u, sets, tx)) return false;
-      tx.place(s, u, c);
-      if (inverts(s, tx)) {
-        tx.rollback(s);
-        continue;
+  run(s: Solve, deadlineMs: number): void {
+    const n = this.items.length;
+    // (the boundary labels of the first run are in no column yet)
+    const columns = this.rounds > 0;
+    for (let i = 0; i < n; i++) {
+      this.note(s, i);
+      const c = s.state.placed[i]!;
+      const kind = c >= 0 ? s.cands[c]!.kind : null;
+      this.items[i]!.fixed = kind === Kind.Fan || (columns && kind === Kind.Boundary);
+    }
+    const order = s.pri.order;
+    const prefix = s.model.omission === Omission.Prefix;
+    for (let round = 0; round < ROUNDS; round++) {
+      const depth = Math.min(DEPTH, this.rounds);
+      if (s.trace !== null) s.trace.round(depth);
+      let changed = false;
+      // with `prefix` omission only the first item that ends the prefix gets a label
+      let ended = false;
+      envProgress(s.env, "local", depth / (DEPTH + 1));
+      for (const i of order) {
+        const placed = s.state.placed[i]! >= 0;
+        if (prefix && !placed && (ended || s.inPrefix(i))) continue;
+        const it = this.items[i]!;
+        const r = s.reasons[i]!;
+        const open = placed
+          ? !it.fixed
+          : !it.kept && (r === null || r === Reason.OmittedByPriority || r === Reason.NoFeasibleCandidate);
+        if (open && !this.settled(it, depth)) {
+          if (deadlineMs > 0 && envNow(s.env) > deadlineMs) {
+            s.timeGuardHit = true;
+            return;
+          }
+          if (this.stepsLeft === 0 || s.pollCancel()) return;
+          const before = this.steps;
+          const found = this.visit(s, i, depth);
+          if (found) changed = true;
+          if (s.trace !== null) s.trace.visit(i, this.steps - before, found);
+        }
+        if (prefix && s.state.placed[i]! < 0) ended = true;
       }
-      return true;
-    }
-    if (blockers.length > 2) continue;
-    // ejection chain: relocate the blockers (they stay placed)
-    const tx = new Tx();
-    const saved: [number, number][] = blockers.map((j) => [j, s.state.placed[j]!]);
-    for (const [j] of saved) tx.unplace(s, j);
-    tx.place(s, u, c);
-    let ok = true;
-    for (const [j, jc] of saved) {
-      if (!relocateChain(s, j, jc, 2, tx)) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok && !capFullAfterInsert(s) && !(guard !== null && tx.uncovers(s, guard, scratch)) && !inverts(s, tx)) return true;
-    tx.rollback(s);
-    // eviction (priority-improving): strict → all blockers have strictly lower keys;
-    // weighted → same tier and the weights improve
-    let evictable = blockers.every((j) => !sets[j] && !s.model.items[j]!.required);
-    if (evictable) {
-      if (mode === Omission.Strict) evictable = blockers.every((j) => s.pri.prio[j]!.key > keyU);
-      else if (mode === Omission.Weighted) {
-        const pu = s.pri.prio[u]!;
-        let sum = -0;
-        for (const j of blockers) sum += s.pri.prio[j]!.weight;
-        evictable = blockers.every((j) => tierLe(s.pri.prio[j]!, pu)) && sum < pu.weight;
-      } else evictable = false;
-    }
-    if (evictable) {
-      const tx2 = new Tx();
-      for (const j of blockers) {
-        tx2.unplace(s, j);
-        s.reasons[j] = Reason.OmittedByPriority;
-      }
-      tx2.place(s, u, c);
-      if (inverts(s, tx2)) {
-        tx2.rollback(s);
-        continue;
-      }
-      return true;
+      this.rounds += 1;
+      if (!changed && depth === DEPTH) break;
     }
   }
-  return false;
-}
 
-/**
- * Whether the insertion logged in `tx` lets an omitted item become placeable once labels
- * of strictly lower key are removed (the removal test of the verification, spec §9.2),
- * where it was not before. Only with weighted omission, which no priority repair follows
- * (spec §10.3): moving a more important label aside can free the room such an item needed
- * but for a less important label, the one inserted say. The items watched are those with
- * a candidate meeting a label the insertion placed, moved or removed.
- */
-function inverts(s: Solve, tx: Tx): boolean {
-  if (s.model.omission !== Omission.Weighted) return false;
-  const reach = s.state.leaderReach(s.obs) + s.state.marginMax() + 2 * EPS;
-  const changed: Rect[] = [];
-  for (const [j, old] of tx.log) {
-    if (old >= 0) changed.push(s.cands[old]!.bbox().inflate(reach));
-    const c = s.state.placed[j]!;
-    if (c >= 0) changed.push(s.cands[c]!.bbox().inflate(reach));
-  }
-  const buf: number[] = [];
-  const after: number[] = [];
-  for (let h = 0; h < s.model.items.length; h++) {
-    if (s.state.placed[h]! >= 0) continue;
-    const meets = s.byItem[h]!.some((c) => {
-      const b = s.cands[c]!.bbox();
-      return changed.some((r) => r.touches(b));
-    });
-    if (meets && inverted(s, h, buf)) after.push(h);
-  }
-  if (after.length === 0) return false;
-  // back to the state before the insertion for the removal test, then forward again
-  const now = tx.log.map(([i]) => [i, s.state.placed[i]!, s.reasons[i]!] as const);
-  setItems(s, tx.log);
-  const created = after.some((h) => !inverted(s, h, buf));
-  setItems(s, now);
-  return created;
-}
-
-/** Set the labels and reasons of the items in `states` (item, candidate or -1, reason). */
-function setItems(s: Solve, states: readonly (readonly [number, number, Reason | null])[]): void {
-  for (const [i] of states) s.state.unplace(i, s.cands);
-  for (const [i, c, reason] of states) {
-    if (c >= 0) place(s, i, c);
-    s.reasons[i] = reason;
-  }
-}
-
-/** `(required, tier, reserved)` of `a` ≤ that of `b` (lexicographic, `false < true`). */
-function tierLe(a: { required: boolean; tier: number; reserved: boolean }, b: { required: boolean; tier: number; reserved: boolean }): boolean {
-  if (a.required !== b.required) return !a.required;
-  if (a.tier !== b.tier) return a.tier < b.tier;
-  if (a.reserved !== b.reserved) return !a.reserved;
-  return true;
-}
-
-function capFullAfterInsert(s: Solve): boolean {
-  const m = s.model.maxLabels;
-  return m !== null && s.state.nPlaced > m;
-}
-
-/**
- * Make room under the label cap by evicting the lowest-priority placed label, if it has a
- * strictly lower key than `u`.
- */
-function evictOneLower(s: Solve, u: number, sets: readonly boolean[], tx: Tx): boolean {
-  const keyU = s.pri.prio[u]!.key;
-  let worst = -1;
-  const order = s.pri.order;
-  for (let k = order.length - 1; k >= 0; k--) {
-    if (s.state.placed[order[k]!]! >= 0) {
-      worst = order[k]!;
-      break;
-    }
-  }
-  if (worst >= 0 && s.pri.prio[worst]!.key > keyU && !sets[worst] && !s.model.items[worst]!.required) {
-    tx.unplace(s, worst);
-    s.reasons[worst] = Reason.OmittedByPriority;
+  /**
+   * Whether a visit of item `it` would find nothing: nothing changed near its places since
+   * a visit as deep.
+   */
+  private settled(it: Item, depth: number): boolean {
+    if (it.stepsLeft === 0) return true;
+    if (it.tried < 0 || it.triedDepth < depth) return false;
+    for (let k = it.tried; k < this.changes.length; k++) if (this.changes[k]!.touches(it.area)) return false;
     return true;
   }
-  return false;
-}
 
-/**
- * Re-place item `j` (currently unplaced, previously at `old`) at another free candidate;
- * if none is free, relocate one of its blockers recursively (`depth` levels).
- */
-function relocateChain(s: Solve, j: number, old: number, depth: number, tx: Tx): boolean {
-  const list = s.byItem[j]!.slice();
-  let bestCost = 0;
-  let bestK = -1;
-  // the first blocker of each of the first CHAIN_TRIES candidates (-1: none)
-  const blocker = new Int32Array(Math.min(list.length, CHAIN_TRIES)).fill(-1);
-  for (let q = 0; q < list.length; q++) {
-    const k = list[q]!;
-    if (k === old || !usable(s, k)) continue;
-    const b = s.state.firstConflict(s.cands[k]!, s.cands, s.obs, j, Infinity);
-    if (b >= 0) {
-      if (q < CHAIN_TRIES) blocker[q] = b;
-      continue;
-    }
-    const c = itemCost(s, j, k);
-    if (bestK < 0 || c < bestCost) {
-      bestCost = c;
-      bestK = k;
-    }
+  /** Record where the placement of item `i` changed since it was last seen. */
+  private note(s: Solve, i: number): void {
+    const it = this.items[i]!;
+    const old = it.seen;
+    const now = s.state.placed[i]!;
+    if (old === now) return;
+    if (old >= 0) this.changes.push(s.cands[old]!.bbox());
+    if (now >= 0) this.changes.push(s.cands[now]!.bbox());
+    const mark = s.state.markBBox(i);
+    if (mark !== null) this.changes.push(mark);
+    it.seen = now;
   }
-  if (bestK >= 0) {
-    tx.place(s, j, bestK);
+
+  /**
+   * Move the label of item `i` to a cheaper place, or give it one, with moves nested up to
+   * `depth`; whether it did.
+   */
+  private visit(s: Solve, i: number, depth: number): boolean {
+    this.root = i;
+    this.all = depth >= COMPLETE_DEPTH;
+    let found: Chain | null;
+    if (s.state.placed[i]! >= 0) {
+      found = this.attempt(s, depth, -1e-9, false, -1, VISIT_STEPS);
+    } else {
+      // a label is removed only when moves are not enough
+      found =
+        this.attempt(s, depth, Infinity, false, -1, VISIT_STEPS) ??
+        this.attempt(s, Math.min(depth, REMOVE_DEPTH), Infinity, true, -1, REMOVE_STEPS);
+      const last = found === null ? this.lastLabel(s, i) : -1;
+      if (last >= 0) found = this.attempt(s, depth, Infinity, false, last, VISIT_STEPS);
+    }
+    if (found !== null && this.apply(s, found)) return true;
+    const it = this.items[i]!;
+    it.tried = this.changes.length;
+    it.triedDepth = depth;
+    return false;
+  }
+
+  /**
+   * With a label budget (`priority.budget`), the least important label that may be removed
+   * for the more important item `i`, which takes its share of the budget; else -1.
+   */
+  private lastLabel(s: Solve, i: number): number {
+    if (s.model.maxLabels === null && s.model.maxInkFraction === null) return -1;
+    for (let k = s.pri.order.length - 1; k >= 0; k--) {
+      const b = s.pri.order[k]!;
+      if (s.pri.prio[b]!.key <= s.pri.prio[i]!.key) break;
+      const it = this.items[b]!;
+      if (s.state.placed[b]! >= 0 && !it.fixed && !it.kept && !s.model.items[b]!.required) return b;
+    }
+    return -1;
+  }
+
+  /**
+   * The cheapest way to place the item visited, below `limit`, with moves nested up to
+   * `depth` and at most `steps` steps; `out`: a label removed for it, or -1.
+   */
+  private attempt(
+    s: Solve,
+    depth: number,
+    limit: number,
+    remove: boolean,
+    out: number,
+    steps: number,
+  ): Chain | null {
+    const it = this.items[this.root]!;
+    const most = Math.min(steps, this.stepsLeft, it.stepsLeft);
+    this.left = most;
+    this.remove = remove;
+    this.chain = [[this.root, UNDECIDED]];
+    if (out >= 0) this.chain.push([out, REMOVED]);
+    const found = this.place(s, 0, limit, depth);
+    const used = most - this.left;
+    this.spend(used);
+    it.stepsLeft -= used;
+    if (found === null) return null;
+    return out >= 0 ? [...found[1], [out, REMOVED]] : found[1];
+  }
+
+  private spend(steps: number): void {
+    const n = Math.min(steps, this.stepsLeft);
+    this.steps += n;
+    this.stepsLeft -= n;
+  }
+
+  /**
+   * The cheapest place, by the change of cost it takes in all, for the item at position
+   * `at` of the chain: a free one, or one whose labels in the way find a place in turn
+   * (`depth` levels). Only changes below `limit` count. The change, and the chain from
+   * `at` on: the item's own place, then the other labels that move.
+   */
+  private place(s: Solve, at: number, limit: number, depth: number): [number, Chain] | null {
+    const j = this.chain[at]![0];
+    const from = s.state.placed[j]!;
+    // a label beside its mark takes a leader for no less important item
+    const leaders =
+      from < 0 || s.cands[from]!.leaders.length > 0 || s.pri.prio[j]!.key >= s.pri.prio[this.root]!.key;
+    this.list(s, j, leaders);
+    const old = from >= 0 ? itemCost(s, j, from) : 0;
+    // (the label removed for the budget of the visited item, see `attempt`)
+    const out = from >= 0 ? [] : this.chain.slice(1).map((c) => c[0]);
+    let best: [number, Chain] | null = null;
+    // (an item is in a chain once: nothing lists its places again meanwhile)
+    for (const p of this.items[j]!.places) {
+      if (p.cost - old >= limit || this.left === 0) break;
+      if (p.cand === from) continue;
+      this.left -= 1;
+      const cand = s.cands[p.cand]!;
+      if ((!leaders && cand.leaders.length > 0) || (from < 0 && !s.budgetAllows(cand, out))) continue;
+      // with soft rules also as it is, beside labels it conflicts with at a cost
+      if (at === 0 && this.soft && s.state.isFree(cand, s.cands, s.obs, j)) {
+        const change = itemCost(s, j, p.cand) - old;
+        if (change < limit) {
+          limit = change;
+          best = [change, [[j, p.cand]]];
+        }
+      }
+      const way = this.inTheWay(s, j, p, depth);
+      if (way === null || this.meetsChain(s, p)) continue;
+      if (way.length === 0) {
+        const change = itemCost(s, j, p.cand) - old;
+        if (change < limit) {
+          limit = change;
+          best = [change, [[j, p.cand]]];
+        }
+        continue;
+      }
+      const n = this.chain.length;
+      this.chain[at]![1] = p.cand;
+      for (const b of way) this.chain.push([b, UNDECIDED]);
+      const change = this.clear(s, n, way.length, p.cost - old, limit, depth - 1);
+      if (change !== null) {
+        limit = change;
+        best = [change, [[j, p.cand], ...this.chain.slice(n)]];
+      }
+      this.chain.length = n;
+      this.chain[at]![1] = UNDECIDED;
+    }
+    return best;
+  }
+
+  /**
+   * Find a place for the `count` labels from position `first` of the chain on, which then
+   * holds their moves: the change of cost in all (`sum` so far), below `limit`.
+   */
+  private clear(s: Solve, first: number, count: number, sum: number, limit: number, depth: number): number | null {
+    for (let at = first; at < first + count; at++) {
+      const found = this.place(s, at, limit - sum, depth);
+      if (found !== null) {
+        sum += found[0];
+        this.chain[at] = found[1][0]!;
+        for (let k = 1; k < found[1].length; k++) this.chain.push(found[1][k]!);
+        continue;
+      }
+      // at most one label is removed: that of a less important item
+      const b = this.chain[at]![0];
+      const p = s.pri.prio;
+      sum += REMOVAL + p[b]!.gain;
+      if (
+        !this.remove ||
+        this.chain.some((c) => c[1] === REMOVED) ||
+        p[b]!.key <= p[this.root]!.key ||
+        s.model.items[b]!.required ||
+        this.items[b]!.kept ||
+        sum >= limit
+      ) {
+        return null;
+      }
+      this.chain[at]![1] = REMOVED;
+    }
+    return sum;
+  }
+
+  /**
+   * Bring the places of item `j` up to date; from {@link COMPLETE_DEPTH} on all of them, if
+   * it may take a leader (most missing places have one).
+   */
+  private list(s: Solve, j: number, leaders: boolean): void {
+    const it = this.items[j]!;
+    if (this.all && leaders && !it.complete) {
+      // (no missing place is cheaper than a label that costs less than any leader)
+      const c = s.state.placed[j]!;
+      const cheap = c >= 0 && s.cands[c]!.leaders.length === 0 && s.cands[c]!.cost <= s.leaderCostBound(j);
+      if (j !== this.root || !cheap) {
+        it.complete = true;
+        s.complete(j);
+        this.spend(COMPLETE_STEPS);
+        it.listed = -1;
+      }
+    }
+    const ids = s.byItem[j]!;
+    if (it.listed === ids.length) return;
+    const places: Place[] = [];
+    let area = Rect.EMPTY;
+    // a label over the item's mark is in the way of all its places
+    const mark = s.state.markBBox(j) ?? Rect.EMPTY;
+    for (const cand of ids) {
+      s.ensureEval(cand);
+      const c = s.cands[cand]!;
+      if (!c.feasible) continue;
+      const a = c.bbox().union(mark).inflate(this.reach);
+      area = area.union(a);
+      places.push({ cost: c.cost, cand, area: a, seen: -1, way: [] });
+    }
+    places.sort((a, b) => cmpF64(a.cost, b.cost) || a.cand - b.cand);
+    it.places = places;
+    it.area = area;
+    it.listed = ids.length;
+  }
+
+  /** Whether place `p` conflicts with a place taken in the chain. */
+  private meetsChain(s: Solve, p: Place): boolean {
+    const cand = s.cands[p.cand]!;
+    for (const [x, c] of this.chain) {
+      if (c < 0) continue;
+      const o = s.cands[c]!;
+      if (
+        (p.area.touches(o.bbox()) && pairConflict(cand, o, this.rules, s.state.spacing(cand.item, x))) ||
+        s.state.pairLower(cand, o)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * The labels in the way of place `p` of item `j`, but those of the chain; `null` when they
+   * cannot all move aside.
+   */
+  private inTheWay(s: Solve, j: number, p: Place, depth: number): number[] | null {
+    const now = this.changes.length;
+    let stale = p.seen < 0;
+    for (let k = p.seen; k < now && !stale; k++) stale = this.changes[k]!.touches(p.area);
+    if (stale) s.state.conflicts(s.cands[p.cand]!, s.cands, this.rules, j, p.way);
+    p.seen = now;
+    const way: number[] = [];
+    for (const b of p.way) {
+      if (this.chain.some((c) => c[0] === b)) continue;
+      if (depth === 0 || way.length === BLOCKERS || this.items[b]!.fixed) return null;
+      way.push(b);
+    }
+    return way;
+  }
+
+  /**
+   * Make the moves of `chain`, unless they uncover a mark that ends the prefix (see
+   * {@link Solve.uncovers}) or, for a placed item, the costs between the labels moved leave
+   * no gain.
+   */
+  private apply(s: Solve, chain: Chain): boolean {
+    const guard = s.prefixGuard();
+    const old = chain.map(([i]) => [i, s.state.placed[i]!, s.reasons[i]!] as const);
+    const cost = (): number => {
+      let sum = 0;
+      for (const [i] of chain) {
+        const c = s.state.placed[i]!;
+        if (c >= 0) sum += itemCost(s, i, c);
+      }
+      return sum;
+    };
+    const before = cost();
+    for (const [i] of chain) s.state.unplace(i, s.cands);
+    for (const [i, c] of chain) {
+      s.reasons[i] = Reason.OmittedByPriority;
+      if (c >= 0) {
+        s.state.place(i, c, s.cands);
+        s.reasons[i] = null;
+      }
+    }
+    const left = old.filter((o) => o[1] >= 0).map((o) => o[1]);
+    const undo =
+      (guard !== null && s.uncovers(left, guard, [])) || (old[0]![1] >= 0 && cost() >= before - 1e-9);
+    if (undo) {
+      for (const [i] of chain) s.state.unplace(i, s.cands);
+      for (const [i, c, reason] of old) {
+        if (c >= 0) s.state.place(i, c, s.cands);
+        s.reasons[i] = reason;
+      }
+      return false;
+    }
+    for (const [i] of chain) this.note(s, i);
     return true;
   }
-  if (depth === 0) return false;
-  // Every branch below restores the placement it changes, so the blockers found above
-  // stay valid: a candidate has a single blocker when nothing else conflicts with it.
-  for (let q = 0; q < blocker.length; q++) {
-    const b = blocker[q]!;
-    if (b < 0) continue;
-    const k = list[q]!;
-    if (s.state.firstConflict(s.cands[k]!, s.cands, s.obs, j, Infinity, b) >= 0) continue;
-    const bc = s.state.placed[b]!;
-    tx.unplace(s, b);
-    tx.place(s, j, k);
-    if (relocateChain(s, b, bc, depth - 1, tx)) return true;
-    // undo this branch (b back to bc, j unplaced again)
-    s.state.unplace(j, s.cands);
-    place(s, b, bc);
-  }
-  return false;
 }

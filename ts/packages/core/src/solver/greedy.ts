@@ -587,7 +587,7 @@ function commit(s: Solve, g: Greedy, i: number, c: number): void {
   // kill conflicting level-0 candidates of other undecided items
   const cand = s.cands[c]!;
   const ids = g.ids;
-  s.candIx.query(cand.bbox().inflate(1e-6 + s.state.leaderReach(s.obs) + s.state.marginMax()), ids);
+  s.candIx.query(cand.bbox().inflate(1e-6 + s.state.leaderReach(s.obs.dynamic) + s.state.marginMax()), ids);
   const all: number[] = [];
   for (let q = 0; q < ids.len; q++) all.push(ids.get(q));
   lowerAffected(s, i, c, all);
@@ -641,7 +641,7 @@ function unplaceItem(s: Solve, g: Greedy, i: number): void {
   g.live[i] = live;
   // revive level-0 candidates that only conflicted with this label
   const ids = new IdList();
-  s.candIx.query(s.cands[c]!.bbox().inflate(1e-6 + s.state.leaderReach(s.obs) + s.state.marginMax()), ids);
+  s.candIx.query(s.cands[c]!.bbox().inflate(1e-6 + s.state.leaderReach(s.obs.dynamic) + s.state.marginMax()), ids);
   const all: number[] = [];
   for (let q = 0; q < ids.len; q++) all.push(ids.get(q));
   lowerAffected(s, i, c, all);
@@ -724,7 +724,7 @@ function bestLevel0(s: Solve, g: Greedy, i: number): number | null {
 function lookahead(s: Solve, g: Greedy, i: number, c: number): number {
   const cand = s.cands[c]!;
   const ids = g.ids;
-  s.candIx.query(cand.bbox().inflate(1e-6 + s.state.leaderReach(s.obs) + s.state.marginMax()), ids);
+  s.candIx.query(cand.bbox().inflate(1e-6 + s.state.leaderReach(s.obs.dynamic) + s.state.marginMax()), ids);
   const dy = s.obs.dynamic;
   for (let q = 0; q < ids.len; q++) {
     const k = ids.get(q);
@@ -790,7 +790,7 @@ function evictLower(s: Solve, g: Greedy, i: number): number | null {
     s.ensureEval(c);
     const cand = s.cands[c]!;
     if (!cand.feasible) continue;
-    s.state.conflicts(cand, s.cands, s.obs, i, confl);
+    s.state.conflicts(cand, s.cands, s.obs.dynamic, i, confl);
     if (confl.length === 0) continue; // would have been chosen already
     if (!confl.every((j) => s.pri.prio[j]!.key > keyI && !s.model.items[j]!.required && !s.holds(j))) continue;
     let gain = -0;

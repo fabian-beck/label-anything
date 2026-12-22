@@ -1,7 +1,7 @@
 # Degradation ladder
 
 An item that finds no free position tries worse options step by step. The default ladder
-has no margin labels, no step relaxes a hard rule, and candidates that could never be used
+has no margin labels, no step relaxes a hard rule, and candidates that placed labels block
 are dropped as they are generated.
 
 ## Context
@@ -17,7 +17,9 @@ room overlapped labels already placed.
 - **No step relaxes a hard class**: a candidate that violates one is infeasible at every
   step.
 - **Filtering while generating** (spec §6.7): a candidate that a placed label or leader of
-  higher or equal priority blocks is not kept, since it could never be used.
+  higher or equal priority blocks is not kept: the greedy pass could never use it. The
+  local search, which can move the label in the way, makes such candidates again (ADR
+  solver/search).
 
 ## Consequences
 No leader crosses the picture by default; the labels that needed one are omitted and

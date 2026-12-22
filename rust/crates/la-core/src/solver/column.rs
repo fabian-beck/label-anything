@@ -56,68 +56,58 @@ pub fn stack(desired: &[f64], gaps: &[f64], lo: f64, hi: f64) -> Vec<f64> {
 /// what `f64` holds) has no such assignment: rows keep their columns (the identity).
 pub fn hungarian(cost: &[Vec<f64>]) -> Vec<usize> {
     let n = cost.len();
-    if n == 0 {
-        return vec![];
-    }
+    const NONE: usize = usize::MAX;
     let inf = f64::INFINITY;
-    let mut u = vec![0.0; n + 1];
-    let mut v = vec![0.0; n + 1];
-    let mut p = vec![0usize; n + 1];
-    let mut way = vec![0usize; n + 1];
-    for i in 1..=n {
-        p[0] = i;
-        let mut j0 = 0usize;
-        let mut minv = vec![inf; n + 1];
-        let mut used = vec![false; n + 1];
+    // the potentials, the row of every column, and the column before it on the path
+    let (mut u, mut v) = (vec![0.0; n], vec![0.0; n]);
+    let mut row_of = vec![NONE; n];
+    let mut before = vec![NONE; n];
+    for i in 0..n {
+        let mut slack = vec![inf; n];
+        // the potentials of the columns not reached yet; −∞ keeps a reached one out
+        let mut open = v.clone();
+        let mut reached: Vec<usize> = Vec::new();
+        let mut j = NONE;
         loop {
-            used[j0] = true;
-            let i0 = p[j0];
-            let mut delta = inf;
-            let mut j1 = 0usize;
-            for j in 1..=n {
-                if !used[j] {
-                    let cur = cost[i0 - 1][j - 1] - u[i0] - v[j];
-                    if cur < minv[j] {
-                        minv[j] = cur;
-                        way[j] = j0;
-                    }
-                    if minv[j] < delta {
-                        delta = minv[j];
-                        j1 = j;
-                    }
-                }
+            let row = if j == NONE { i } else { row_of[j] };
+            if row == NONE {
+                break;
             }
-            if j1 == 0 {
-                // no free column at a finite cost: the search below would never end
+            let ui = u[row];
+            let columns = slack.iter_mut().zip(&mut before);
+            for (((s, b), &c), &vj) in columns.zip(&cost[row]).zip(&open) {
+                let cur = c - ui - vj;
+                let less = cur < *s;
+                *s = if less { cur } else { *s };
+                *b = if less { j } else { *b };
+            }
+            let delta = slack.iter().fold(inf, |m, &s| if s < m { s } else { m });
+            if delta == inf {
+                // no free column at a finite cost: the search would never end
                 return (0..n).collect();
             }
-            for j in 0..=n {
-                if used[j] {
-                    u[p[j]] += delta;
-                    v[j] -= delta;
-                } else {
-                    minv[j] -= delta;
-                }
+            j = slack.iter().position(|&s| s == delta).unwrap_or(0);
+            u[i] += delta;
+            for &r in &reached {
+                u[row_of[r]] += delta;
+                v[r] -= delta;
             }
-            j0 = j1;
-            if p[j0] == 0 {
-                break;
+            for s in &mut slack {
+                *s -= delta;
             }
+            reached.push(j);
+            slack[j] = inf;
+            open[j] = -inf;
         }
-        loop {
-            let j1 = way[j0];
-            p[j0] = p[j1];
-            j0 = j1;
-            if j0 == 0 {
-                break;
-            }
+        while before[j] != NONE {
+            row_of[j] = row_of[before[j]];
+            j = before[j];
         }
+        row_of[j] = i;
     }
     let mut assign = vec![0usize; n];
-    for j in 1..=n {
-        if p[j] > 0 {
-            assign[p[j] - 1] = j - 1;
-        }
+    for (j, &i) in row_of.iter().enumerate() {
+        assign[i] = j;
     }
     assign
 }

@@ -382,11 +382,11 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "labels",
-          "leaders"
+          "labels"
         ],
         "blocked_by": [
           "d0",
+          "d1",
           "d5"
         ],
         "priority": {
@@ -471,12 +471,13 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "leaders",
-          "labels"
+          "labels",
+          "leaders"
         ],
         "blocked_by": [
           "d1",
           "d2",
+          "d3",
           "d7"
         ],
         "priority": {
@@ -565,10 +566,10 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 4000,
+      "iterations": 24065,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 246,
+      "candidates": 363,
       "omission_order": [
         "d8",
         "d6"

@@ -39,10 +39,7 @@ export type {
   TraceChange,
   TraceEvent,
   TraceFate,
-  TraceIdle,
   TraceItem,
-  TraceMoveKind,
-  TraceOutcome,
   TracePhase,
   TraceVariant,
 } from "./trace.js";
@@ -57,7 +54,7 @@ import { Issue } from "./validate.js";
 /**
  * Solve a problem (an object) with a custom environment. Throws `PlaceError` if the
  * problem is invalid. `profile: "rust"` uses the Rust core's per-implementation
- * constants (default time budget and moves per ms), for parity tests.
+ * constants (default time budget and search steps per ms), for parity tests.
  */
 export function placeWith(env: Env, problem: unknown, profile: BudgetProfile = "ts"): LabelResult {
   return solveWith(problem, env, profile) as unknown as LabelResult;
