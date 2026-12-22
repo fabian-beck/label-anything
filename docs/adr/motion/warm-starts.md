@@ -21,8 +21,8 @@ With `weights.stability` > 0 (spec §6.7, §10.1):
   prefers a near place.
 
 ## Consequences
-On pan and zoom over 1,000 airports, warm starts cut the mean displacement from 9.1 px to
-3.0 px. Labels keep places a fresh solve would improve, so a host should solve once more
+On pan and zoom over 1,000 airports, warm starts cut the mean displacement from 9.6 px to
+4.2 px. Labels keep places a fresh solve would improve, so a host should solve once more
 with a lower `weights.stability` when the motion stops. What still moves, the display
 smooths (ADR motion/label-motion).
 

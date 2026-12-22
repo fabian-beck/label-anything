@@ -263,8 +263,8 @@ export class State {
    * come close (`avoid.leader.leaders` hard): the largest clearance, and the largest font
    * size with the angle rule.
    */
-  leaderReach(obs: Obstacles): number {
-    return obs.dynamic.leaderLeaders.kind === AvoidKind.Hard ? this.reach : 0;
+  leaderReach(dy: Dynamic): number {
+    return dy.leaderLeaders.kind === AvoidKind.Hard ? this.reach : 0;
   }
 
   /** Spacing rules between the leaders of items `i` and `j`. */
@@ -402,9 +402,8 @@ export class State {
    * Placed items whose label or leaders conflict (hard) with candidate `c`, ascending,
    * into `out`. `skip` is ignored (the candidate's own item, or a group).
    */
-  conflicts(c: Cand, cands: readonly Cand[], obs: Obstacles, skip: number, out: number[]): void {
+  conflicts(c: Cand, cands: readonly Cand[], dy: Dynamic, skip: number, out: number[]): void {
     out.length = 0;
-    const dy = obs.dynamic;
     const llHard = dy.labelLabels.kind === AvoidKind.Hard;
     const lbHard = dy.leaderLabels.kind === AvoidKind.Hard;
     const bb = c.bbox();
@@ -427,7 +426,7 @@ export class State {
     // leaders near the candidate (placed leaders through the candidate label or stubs
     // closer than the margin, leaders crossing or coming closer than the clearance)
     if (this.hasSegs()) {
-      const reach = c.leaders.length === 0 ? this.stubGap : maxf(this.leaderReach(obs), this.stubGap);
+      const reach = c.leaders.length === 0 ? this.stubGap : maxf(this.leaderReach(dy), this.stubGap);
       this.segIx.query(bb.inflate(EPS * 2 + reach), buf);
       const seen = this.seen;
       seen.length = 0;
@@ -476,7 +475,7 @@ export class State {
     }
     if (this.hasSegs()) {
       // segments near bb grown by 2 EPS and the leader reach (and the stubs' margin)
-      const reach = c.leaders.length === 0 ? this.stubGap : maxf(this.leaderReach(obs), this.stubGap);
+      const reach = c.leaders.length === 0 ? this.stubGap : maxf(this.leaderReach(obs.dynamic), this.stubGap);
       const six = this.segIx;
       six.scanStart(bb, EPS * 2 + reach);
       const seen = this.seen;

@@ -518,6 +518,9 @@ pub struct Spacing {
 /// closer than `clr` anywhere except where both start (leaders of neighbouring marks
 /// start close together).
 pub fn leaders_conflict(a: &Leader, b: &Leader, clr: f64) -> bool {
+    if !a.bbox().inflate(clr).touches(&b.bbox()) {
+        return false;
+    }
     for (p, q) in a.segments() {
         if b.segments()
             .any(|(r, t)| crate::geom::seg_intersects(p, q, r, t))

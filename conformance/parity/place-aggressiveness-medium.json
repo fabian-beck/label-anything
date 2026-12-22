@@ -253,8 +253,6 @@
         "placed": false,
         "reason": "no_feasible_candidate",
         "blocking": [
-          "walls",
-          "canvas_edge",
           "items"
         ],
         "blocked_by": [],
@@ -484,10 +482,10 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 2400,
+      "iterations": 3004,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 236,
+      "candidates": 246,
       "omission_order": [
         "b"
       ],

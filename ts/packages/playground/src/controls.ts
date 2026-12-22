@@ -246,7 +246,6 @@ export const SECTIONS: Section[] = [
       },
       { key: "view.budgetRest", label: "Budget at rest", kind: "range", min: 5, max: 1000, step: 1, log: true, format: ms, hint: "solver.time_budget_ms of static views" },
       { key: "view.budgetMoving", label: "Budget while moving", kind: "range", min: 2, max: 200, step: 1, log: true, format: ms, hint: "solver.time_budget_ms of the frames of an animation" },
-      { key: "solver.seed", label: "Seed", kind: "range", min: 0, max: 99, step: 1, format: (n) => String(n) },
     ],
   },
   {

@@ -1,14 +1,12 @@
-//! Post-search repairs: joint boundary slot assignment (spec §6.6), leader uncrossing and
-//! the priority repair of strict omission (spec §10.3).
+//! Joint boundary slot assignment (spec §6.6) and the priority repair (spec §10.3).
 
 use super::column::{hungarian, stack, WORK_MIN, WORK_PER_ITEM};
-use super::greedy::{explain, pair_conflict};
+use super::greedy::explain;
 use super::{Reason, Solve};
 use crate::boundary::{column_candidate, column_port, slot_area};
 use crate::candidates::{Cand, Kind};
 use crate::cost::Evaluator;
 use crate::geom::Rect;
-use crate::leaders::leaders_cross;
 use crate::math::maxf;
 use crate::model::opts::{LeaderStyle, Models, Omission, Step};
 
@@ -419,146 +417,18 @@ fn side_layout(
     }
 }
 
-/// Uncross leaders (only possible when crossings are soft): swap the label positions of a
-/// crossing pair when that shortens the total leader length and keeps everything feasible.
-pub fn uncross(s: &mut Solve) {
-    if s.obs.dynamic.leader_leaders.is_hard() {
-        return;
-    }
-    let n = s.model.items.len();
-    let guard = s.prefix_guard();
-    for _round in 0..50 {
-        let mut improved = false;
-        'pairs: for i in 0..n {
-            let Some(ci) = s.state.placed[i] else {
-                continue;
-            };
-            // (stubs stay with their marks)
-            if s.cands[ci as usize].leaders.is_empty() || s.cands[ci as usize].has_stub() {
-                continue;
-            }
-            for j in (i + 1)..n {
-                let Some(cj) = s.state.placed[j] else {
-                    continue;
-                };
-                let (a, b) = (&s.cands[ci as usize], &s.cands[cj as usize]);
-                if b.leaders.is_empty() || b.has_stub() || !a.bbox().touches(&b.bbox()) {
-                    continue;
-                }
-                if !leaders_cross(a, b) {
-                    continue;
-                }
-                // try: i at j's box center, j at i's box center (same variants)
-                let len_before = a.leaders[0].len + b.leaders[0].len;
-                let ni = moved_to(s, i, ci, b.rect.center());
-                let nj = moved_to(s, j, cj, a.rect.center());
-                let (Some(ni), Some(nj)) = (ni, nj) else {
-                    continue;
-                };
-                if ni.leaders.is_empty()
-                    || nj.leaders.is_empty()
-                    || ni.leaders[0].len + nj.leaders[0].len >= len_before - 1e-9
-                    || !ni.feasible
-                    || !nj.feasible
-                {
-                    continue;
-                }
-                s.state.unplace(i, &s.cands);
-                s.state.unplace(j, &s.cands);
-                let id_i = s.cands.len() as u32;
-                s.cands.push(ni);
-                s.by_item[i].push(id_i);
-                let id_j = s.cands.len() as u32;
-                s.cands.push(nj);
-                s.by_item[j].push(id_j);
-                let ci2 = &s.cands[id_i as usize];
-                let ok_i = s.state.is_free(ci2, &s.cands, s.obs, i);
-                if ok_i {
-                    s.state.place(i, id_i, &s.cands);
-                    let cj2 = &s.cands[id_j as usize];
-                    if s.state.is_free(cj2, &s.cands, s.obs, j) {
-                        s.state.place(j, id_j, &s.cands);
-                        if !guard.is_some_and(|end| s.uncovers(&[ci, cj], end, &mut Vec::new())) {
-                            improved = true;
-                            break 'pairs;
-                        }
-                        s.state.unplace(j, &s.cands);
-                    }
-                    s.state.unplace(i, &s.cands);
-                }
-                s.state.place(i, ci, &s.cands);
-                s.state.place(j, cj, &s.cands);
-            }
-        }
-        if !improved {
-            break;
-        }
-    }
-}
-
-/// Candidate of item `i` with the variant of `from`, label centered at `center`, and a
-/// straight leader to the nearest point of the label.
-fn moved_to(s: &Solve, i: usize, from: u32, center: crate::geom::P) -> Option<Cand> {
-    let f = &s.cands[from as usize];
-    let v = &s.variants[i][f.variant as usize];
-    let rect = crate::geom::Rect::from_center(center, v.w * 0.5, v.h * 0.5);
-    let item = &s.model.items[i];
-    let mut c = Cand::new(i as u32, f.variant, f.level, f.kind, f.side, f.rank, rect);
-    c.lshape = crate::candidates::label_shape(&rect, &v.shape);
-    let start = crate::leaders::leader_start(s.model, item, rect.center());
-    let port = rect.closest_point(start);
-    let start = crate::leaders::leader_start(s.model, item, port);
-    c.leaders.push(crate::candidates::Leader::new(
-        vec![start, rect.closest_point(start)],
-        f.leaders
-            .first()
-            .map(|l| l.style)
-            .unwrap_or(LeaderStyle::Straight),
-    ));
-    let mut ev = Evaluator::new(s.model, s.obs, s.env);
-    ev.eval(&mut c, v, None);
-    Some(c)
-}
-
-/// Strict omission (spec §9.2, §10.3): an omitted item that has a usable candidate in
-/// conflict with no placed label or only with labels of strictly lower priority takes it,
-/// in priority order, and those labels are tried again in their turn. The search keeps
-/// the priority objective, but a move can free a position that a lower label then takes;
-/// after this pass the removal test of the verification finds no inversion.
+/// Strict and weighted omission (spec §9.2, §10.3): an omitted item that has a usable
+/// candidate in conflict with no placed label or only with labels of strictly lower
+/// priority takes it, in priority order, and those labels are tried again in their turn.
+/// The search keeps the priority objective, but a move can free a position that a lower
+/// label then takes; after this pass the removal test of the verification finds no
+/// inversion.
 pub fn priority_repair(s: &mut Solve) {
-    if s.model.omission != Omission::Strict || s.cancelled {
+    if s.model.omission == Omission::Prefix || s.cancelled {
         return;
     }
-    // a label moved aside may leave room for an item visited before: the pass without
-    // moves, once more, leaves no inversion
-    let mut freed = Vec::new();
-    priority_pass(s, true, true, &mut freed);
-    if !freed.is_empty() {
-        priority_pass(s, false, false, &mut freed);
-    }
-}
-
-/// The priority repair of a pinned solve (spec §10.1): its first rule alone, in one pass
-/// (over the pruned level-0 candidates too), and no pinned label is removed. An item the
-/// greedy pass left without a label takes a place that is free or that only unpinned
-/// labels of lower priority hold: a label a more important newcomer evicted comes back
-/// beside it. No label is moved aside.
-pub fn pinned_repair(s: &mut Solve) {
-    if s.model.omission != Omission::Strict || s.cancelled {
-        return;
-    }
-    priority_pass(s, true, false, &mut Vec::new());
-}
-
-/// One pass of the priority repair over the omitted items in total order. An item without a
-/// candidate by the first rule tries its pruned level-0 candidates by that rule: with
-/// `pruned` every item (the first pass), else those near a place in `freed` (the second).
-/// With `relocate`, an item without one may then move one label aside (ADR
-/// priority/repair), whose old place joins `freed`.
-fn priority_pass(s: &mut Solve, pruned: bool, relocate: bool, freed: &mut Vec<crate::geom::Rect>) {
-    let keys: Vec<usize> = s.pri.prio.iter().map(|p| p.key).collect();
+    let pinned = s.pinned.iter().any(|&p| p);
     let order = s.pri.order.clone();
-    let mut confl = Vec::new();
     for h in order {
         if s.state.placed[h].is_some() || s.model.items[h].keep_with.is_some() {
             continue;
@@ -570,57 +440,14 @@ fn priority_pass(s: &mut Solve, pruned: bool, relocate: bool, freed: &mut Vec<cr
         ) {
             continue;
         }
-        let key_h = keys[h];
-        // ((removed labels, their gain, cost), candidate, removed)
-        type Choice = ((usize, f64, f64), u32, Vec<u32>);
-        let mut best: Option<Choice> = None;
-        for c in s.by_item[h].clone() {
-            let cand = &s.cands[c as usize];
-            if cand.evaluated && !cand.feasible {
-                continue;
-            }
-            if s.state
-                .first_conflict(cand, &s.cands, s.obs, h, |j| keys[j] <= key_h)
-                .is_some()
-            {
-                continue;
-            }
-            s.ensure_eval(c);
-            let cand = &s.cands[c as usize];
-            if !cand.feasible {
-                continue;
-            }
-            s.state.conflicts(cand, &s.cands, s.obs, h, &mut confl);
-            // (the labels to remove: of lower priority, not required, not pinned)
-            if !confl.iter().all(|&j| {
-                keys[j as usize] > key_h
-                    && !s.model.items[j as usize].required
-                    && !s.holds(j as usize)
-            }) {
-                continue;
-            }
-            if !s.budget_allows(cand, &confl) {
-                continue;
-            }
-            let cost = cand.cost;
-            let gain: f64 = confl.iter().map(|&j| s.pri.prio[j as usize].gain).sum();
-            let score = (confl.len(), gain, cost);
-            let better = match &best {
-                None => true,
-                Some((b, bc, _)) => {
-                    score.0 < b.0
-                        || (score.0 == b.0
-                            && (score.1 < b.1
-                                || (score.1 == b.1
-                                    && (score.2 < b.2 || (score.2 == b.2 && c < *bc)))))
-                }
-            };
-            if better {
-                best = Some((score, c, confl.clone()));
-            }
+        let mut best = repair_choice(s, h);
+        if best.is_none() && pinned {
+            // (no local search gave the item all its places)
+            s.complete(h);
+            best = repair_choice(s, h);
         }
         match best {
-            Some((_, c, removed)) => {
+            Some((c, removed)) => {
                 for j in removed {
                     s.pinned[j as usize] = false;
                     s.state.unplace(j as usize, &s.cands);
@@ -629,115 +456,44 @@ fn priority_pass(s: &mut Solve, pruned: bool, relocate: bool, freed: &mut Vec<cr
                 s.state.place(h, c, &s.cands);
                 s.reasons[h] = None;
             }
-            None if !pruned && near_freed(s, h, freed) => {
-                if !place_pruned(s, h, &keys) && s.reasons[h].is_none() {
-                    s.reasons[h] = Some(explain(s, h));
-                }
-            }
-            // an item whose only usable places the pruning dropped (spec §10.3)
-            None if pruned && place_pruned(s, h, &keys) => {}
-            None => match relocate.then(|| relocation(s, h, &keys)).flatten() {
-                Some(m) => {
-                    if let Some(j) = m.removed {
-                        s.state.unplace(j, &s.cands);
-                        s.reasons[j] = None;
-                    }
-                    let old = s.state.placed[m.b].expect("moved labels are placed");
-                    freed.push(s.cands[old as usize].bbox());
-                    s.state.unplace(m.b, &s.cands);
-                    let to = match m.fresh {
-                        Some(c) => {
-                            let id = s.cands.len() as u32;
-                            s.cands.push(c);
-                            s.by_item[m.b].push(id);
-                            id
-                        }
-                        None => m.to,
-                    };
-                    s.state.place(m.b, to, &s.cands);
-                    s.state.place(h, m.c, &s.cands);
-                    s.reasons[h] = None;
-                }
-                None if s.reasons[h].is_none() => s.reasons[h] = Some(explain(s, h)),
-                None => {}
-            },
+            None if s.reasons[h].is_none() => s.reasons[h] = Some(explain(s, h)),
+            None => {}
         }
     }
 }
 
-/// The first rule of the priority repair over the pruned level-0 candidates of `h`
-/// ([`pruned_choice`]): `h` takes the chosen one and the labels it conflicts with are
-/// removed. Whether `h` was placed.
-fn place_pruned(s: &mut Solve, h: usize, keys: &[usize]) -> bool {
-    let Some((c, removed)) = pruned_choice(s, h, keys) else {
-        return false;
-    };
-    let id = s.cands.len() as u32;
-    s.cands.push(c);
-    s.by_item[h].push(id);
-    for j in removed {
-        s.pinned[j as usize] = false;
-        s.state.unplace(j as usize, &s.cands);
-        s.reasons[j as usize] = None;
-    }
-    s.state.place(h, id, &s.cands);
-    s.reasons[h] = None;
-    true
-}
-
-/// Whether the level-0 labels of item `h` (its largest box beside its mark or area, at
-/// `placement.offset`) may reach a place in `freed` (within the largest margin).
-fn near_freed(s: &Solve, h: usize, freed: &[crate::geom::Rect]) -> bool {
-    if freed.is_empty() {
-        return false;
-    }
-    let item = &s.model.items[h];
-    let mut r = item.shape.bbox();
-    if let Some(a) = &item.area {
-        r = r.union(&a.shape.bbox());
-    }
-    if let Some(l) = &item.line {
-        r = r.union(&l.bbox());
-    }
-    let size = s.variants[h]
-        .iter()
-        .filter(|v| v.level == 0)
-        .map(|v| maxf(v.w, v.h))
-        .fold(0.0, maxf);
-    let r = r.inflate(item.len.offset + size + s.state.margin_max());
-    freed.iter().any(|f| f.touches(&r))
-}
-
-/// The first rule of the priority repair over the level-0 candidates of `h` that the
-/// pruning dropped (fan and boundary ones excepted): the candidate and the labels removed.
-fn pruned_choice(s: &mut Solve, h: usize, keys: &[usize]) -> Option<(Cand, Vec<u32>)> {
-    // without a pruned candidate the item has its level-0 candidates already: those of the
-    // models added since, distant and boundary, are not tried here
-    if !s.pruned_level0[h] {
-        return None;
-    }
-    let key_h = keys[h];
-    // the placed labels of at least h's priority do not depend on the static evaluation:
-    // test them first, and evaluate only the candidates they leave
-    let mut fresh = s.regenerated_level0(h);
-    fresh.retain(|cand| {
-        !matches!(cand.kind, Kind::Fan | Kind::Boundary)
-            && s.state
-                .first_conflict(cand, &s.cands, s.obs, h, |j| keys[j] <= key_h)
-                .is_none()
-    });
-    if fresh.is_empty() {
-        return None;
-    }
-    let fresh = s.usable_unpruned(h, fresh);
-    let mut confl = Vec::new();
+/// The candidate that omitted item `h` takes in the priority repair and the labels it
+/// removes: those of lower priority, not required, not pinned; the fewest, then the
+/// smallest sum of their gains, then the lowest cost.
+fn repair_choice(s: &mut Solve, h: usize) -> Option<(u32, Vec<u32>)> {
+    let key_h = s.pri.prio[h].key;
     // ((removed labels, their gain, cost), candidate, removed)
-    type Choice = ((usize, f64, f64), usize, Vec<u32>);
+    type Choice = ((usize, f64, f64), u32, Vec<u32>);
     let mut best: Option<Choice> = None;
-    for (k, cand) in fresh.iter().enumerate() {
-        s.state.conflicts(cand, &s.cands, s.obs, h, &mut confl);
+    let mut confl = Vec::new();
+    for c in s.by_item[h].clone() {
+        let cand = &s.cands[c as usize];
+        if cand.evaluated && !cand.feasible {
+            continue;
+        }
+        let prio = &s.pri.prio;
+        if s.state
+            .first_conflict(cand, &s.cands, s.obs, h, |j| prio[j].key <= key_h)
+            .is_some()
+        {
+            continue;
+        }
+        s.ensure_eval(c);
+        let cand = &s.cands[c as usize];
+        if !cand.feasible {
+            continue;
+        }
+        s.state
+            .conflicts(cand, &s.cands, &s.obs.dynamic, h, &mut confl);
         if !confl.iter().all(|&j| {
-            keys[j as usize] > key_h && !s.model.items[j as usize].required && !s.holds(j as usize)
+            s.pri.prio[j as usize].key > key_h
+                && !s.model.items[j as usize].required
+                && !s.holds(j as usize)
         }) {
             continue;
         }
@@ -748,187 +504,16 @@ fn pruned_choice(s: &mut Solve, h: usize, keys: &[usize]) -> Option<(Cand, Vec<u
         let score = (confl.len(), gain, cand.cost);
         let better = match &best {
             None => true,
-            Some((b, _, _)) => {
+            Some((b, bc, _)) => {
                 score.0 < b.0
-                    || (score.0 == b.0 && (score.1 < b.1 || (score.1 == b.1 && score.2 < b.2)))
+                    || (score.0 == b.0
+                        && (score.1 < b.1
+                            || (score.1 == b.1 && (score.2 < b.2 || (score.2 == b.2 && c < *bc)))))
             }
         };
         if better {
-            best = Some((score, k, confl.clone()));
+            best = Some((score, c, confl.clone()));
         }
     }
-    let (_, k, removed) = best?;
-    Some((
-        fresh
-            .into_iter()
-            .nth(k)
-            .expect("index of a fresh candidate"),
-        removed,
-    ))
-}
-
-/// The candidates of an omitted item that the relocation tries, and the places it tries
-/// for the label moved aside (spec §10.3).
-const RELOCATE_TRIES: usize = 8;
-const RELOCATE_MOVES: usize = 16;
-/// Ids of the moved label's regenerated level-0 candidates: after all others.
-const FRESH: u32 = u32::MAX / 2;
-
-/// Item `h` takes candidate `c` once label `b` moved to `to` (or to the regenerated
-/// candidate `fresh`) and the label `removed` is removed.
-struct Relocation {
-    c: u32,
-    b: usize,
-    to: u32,
-    fresh: Option<Cand>,
-    removed: Option<usize>,
-}
-
-/// The usable candidates of item `i` but `except` (statically feasible; no fan or
-/// boundary labels), cheapest first, ties by id.
-fn usable_by_cost(s: &mut Solve, i: usize, except: Option<u32>) -> Vec<(f64, u32)> {
-    let mut out = Vec::new();
-    for k in 0..s.by_item[i].len() {
-        let c = s.by_item[i][k];
-        let cand = &s.cands[c as usize];
-        if Some(c) == except
-            || matches!(cand.kind, Kind::Fan | Kind::Boundary)
-            || cand.evaluated && !cand.feasible
-        {
-            continue;
-        }
-        s.ensure_eval(c);
-        let cand = &s.cands[c as usize];
-        if cand.feasible {
-            out.push((cand.cost, c));
-        }
-    }
-    crate::sort::sort_by(&mut out, |a, b| {
-        crate::math::cmp_f64(a.0, b.0).then(a.1.cmp(&b.1))
-    });
-    out
-}
-
-/// Move one label aside (spec §10.3, ADR priority/repair): omitted item `h` takes one of its usable
-/// candidates whose conflicts are one label `b` of a key not lower than its own (or a
-/// required one) and at most one removable label (strictly lower key, not required); `b`
-/// moves to one of its usable candidates, or of its level-0 candidates the pruning
-/// dropped, that conflicts with neither `h`'s nor a placed label but removable ones. At
-/// most one label is removed in all. Fewest removed, then the smallest gain removed, then
-/// the smallest cost change (`h`'s candidate plus `b`'s move); the first found on ties.
-fn relocation(s: &mut Solve, h: usize, keys: &[usize]) -> Option<Relocation> {
-    let key_h = keys[h];
-    let removable = |s: &Solve, j: usize| keys[j] > key_h && !s.model.items[j].required;
-    let ours = usable_by_cost(s, h, None);
-    let dy = s.obs.dynamic;
-    let mut confl = Vec::new();
-    let mut confl_b = Vec::new();
-    let mut fresh: Vec<(usize, Vec<Cand>)> = Vec::new();
-    let mut tried = 0;
-    // ((removed, their gain, cost change), relocation)
-    let mut best: Option<((usize, f64, f64), Relocation)> = None;
-    for &(cost_c, c) in &ours {
-        if tried == RELOCATE_TRIES {
-            break;
-        }
-        s.state
-            .conflicts(&s.cands[c as usize], &s.cands, s.obs, h, &mut confl);
-        let mut fixed = confl
-            .iter()
-            .map(|&j| j as usize)
-            .filter(|&j| !removable(s, j));
-        let (Some(b), None) = (fixed.next(), fixed.next()) else {
-            continue;
-        };
-        let lower: Vec<usize> = confl
-            .iter()
-            .map(|&j| j as usize)
-            .filter(|&j| j != b)
-            .collect();
-        let old = s.state.placed[b].expect("conflicts are placed");
-        if lower.len() > 1 || matches!(s.cands[old as usize].kind, Kind::Fan | Kind::Boundary) {
-            continue;
-        }
-        tried += 1;
-        let cost_old = s.cands[old as usize].cost;
-        // its usable candidates, then the pruned level-0 ones (generated once per item)
-        let mut places = usable_by_cost(s, b, Some(old));
-        let f = match fresh.iter().position(|e| e.0 == b) {
-            Some(f) => f,
-            None => {
-                let regenerated = s.unpruned_level0(b);
-                fresh.push((b, regenerated));
-                fresh.len() - 1
-            }
-        };
-        for (k, fc) in fresh[f].1.iter().enumerate() {
-            places.push((fc.cost, FRESH + k as u32));
-        }
-        crate::sort::sort_by(&mut places, |a, b| {
-            crate::math::cmp_f64(a.0, b.0).then(a.1.cmp(&b.1))
-        });
-        let sp = s.state.spacing(b, h);
-        for &(cost_b, to) in places.iter().take(RELOCATE_MOVES) {
-            let place = if to >= FRESH {
-                &fresh[f].1[(to - FRESH) as usize]
-            } else {
-                &s.cands[to as usize]
-            };
-            let ch = &s.cands[c as usize];
-            if pair_conflict(place, ch, &dy, sp) || s.state.pair_lower(place, ch) {
-                continue;
-            }
-            s.state.conflicts(place, &s.cands, s.obs, b, &mut confl_b);
-            if !confl_b.iter().all(|&j| removable(s, j as usize)) {
-                continue;
-            }
-            let mut removed = lower.clone();
-            removed.extend(confl_b.iter().map(|&j| j as usize));
-            removed.sort_unstable();
-            removed.dedup();
-            if removed.len() > 1 {
-                continue;
-            }
-            if let Some(m) = s.model.max_labels {
-                if s.state.n_placed + 1 > m + removed.len() {
-                    continue;
-                }
-            }
-            if let (Some(f), Some(whole)) = (s.model.max_ink_fraction, s.model.ink_area()) {
-                let mut area = s.state.label_area_sum - s.cands[old as usize].rect.area()
-                    + place.rect.area()
-                    + ch.rect.area();
-                for &j in &removed {
-                    area -= s.cands[s.state.placed[j].unwrap() as usize].rect.area();
-                }
-                if area / whole.max(1e-9) > f {
-                    continue;
-                }
-            }
-            let gain: f64 = removed.iter().map(|&j| s.pri.prio[j].gain).sum();
-            let score = (removed.len(), gain, cost_c + cost_b - cost_old);
-            let better = match &best {
-                None => true,
-                Some((b, _)) => {
-                    score.0 < b.0
-                        || (score.0 == b.0 && (score.1 < b.1 || (score.1 == b.1 && score.2 < b.2)))
-                }
-            };
-            if better {
-                let fresh = (to >= FRESH).then(|| place.clone());
-                let removed = removed.first().copied();
-                best = Some((
-                    score,
-                    Relocation {
-                        c,
-                        b,
-                        to,
-                        fresh,
-                        removed,
-                    },
-                ));
-            }
-        }
-    }
-    best.map(|b| b.1)
+    best.map(|(_, c, removed)| (c, removed))
 }

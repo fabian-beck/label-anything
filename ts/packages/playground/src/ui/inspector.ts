@@ -117,7 +117,7 @@ export class Inspector {
     const rows: [string, Node | string][] = [
       ["Labels", `${st.placed} of ${st.total} placed (weighted ${fmt((st.placed_weighted ?? 0) * 100, 0)} %)`],
       ["Verification", h("span", {}, pill(st.hard_violations === 0, `${st.hard_violations} overlaps`), " ", pill(st.leader_crossings === 0, `${st.leader_crossings} crossings`), " ", pill(st.priority_inversions === 0, `${st.priority_inversions} inversions`))],
-      ["Solver", `${st.strategy_used}, ${fmt(st.iterations ?? 0)} moves, ${fmt(st.candidates ?? 0)} candidates`],
+      ["Solver", `${st.strategy_used}, ${fmt(st.iterations ?? 0)} steps, ${fmt(st.candidates ?? 0)} candidates`],
       ["Time", `${fmt(st.runtime_ms)} ms in the engine (${st.implementation})`],
     ];
     if (st.time_guard_hit) {

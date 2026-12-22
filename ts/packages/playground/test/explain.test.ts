@@ -29,7 +29,7 @@ const VARIANTS: [string, Record<string, unknown>][] = [
   ["defaults", {}],
   ["greedy only", { solver: { strategy: "greedy" } }],
   ["no lookahead, short ladder", { weights: { lookahead: 0, starve: 0 }, degrade: ["wrap", "omit"] }],
-  ["local, few moves", { solver: { strategy: "local", max_iterations: 500 } }],
+  ["local, few steps", { solver: { strategy: "local", max_iterations: 500 } }],
 ];
 
 function check(problem: LabelProblem): void {
@@ -56,9 +56,8 @@ function check(problem: LabelProblem): void {
     if (probe.has(k)) states.set(k, replay.join());
   });
   for (const k of [...probe].reverse()) expect(ex.placementAt(k).join(), `step ${k}`).toBe(states.get(k));
-  // explanations and overlays (every step outside the search, every 37th move)
+  // explanations and overlays of every step
   trace.events.forEach((e, k) => {
-    if (e.type === "move" && k % 37 !== 0) return;
     const n = narrate(ex, k);
     expect(n.title.length, `title of step ${k} (${e.type})`).toBeGreaterThan(0);
     expect(n.html, `step ${k} (${e.type})`).not.toMatch(/undefined|NaN|\[object/);
@@ -92,6 +91,6 @@ describe("explainer", () => {
     expect(areas.candidates.some((c) => c.model === "internal")).toBe(true);
     expect(areas.candidates.some((c) => c.blocked === "legend")).toBe(true);
     const sc = traceOf("scatter");
-    expect(sc.events.filter((e) => e.type === "move" && e.changes.length > 0).length).toBeGreaterThan(10);
+    expect(sc.events.filter((e) => e.type === "visit" && e.changes.length > 0).length).toBeGreaterThan(5);
   });
 });

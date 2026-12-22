@@ -3,7 +3,7 @@
  * the public `place` / `validate` / `renderDebugSvg` of the JavaScript API (`api.ts`).
  *
  * `validate → model → fonts → variants → obstacles → priorities → candidates → greedy →
- * local search → boundary pass → uncross → verify → result`.
+ * fan labels → (local search → columns → priority repair) × 2 → verify → result`.
  *
  * @module
  */
@@ -14,7 +14,7 @@ import type { Rect } from "./geom/index.js";
 import { bundledFonts } from "./fonts.js";
 import { sliderBoxes } from "./generate.js";
 import { FontError, Measurer, baseVariants, userFonts } from "./labels.js";
-import { maxf, minf, toIndex } from "./math.js";
+import { minf, toIndex } from "./math.js";
 import { BuildError, type Model, Strategy, build } from "./model/index.js";
 import { MAX_GRID_CELLS, gridCell, gridCells, prepare } from "./obstacles.js";
 import { errorMessage, fmtF64 } from "./json.js";
@@ -32,9 +32,9 @@ import { Issue, parseIssue, validate as validateProblem } from "./validate.js";
 
 /**
  * Which implementation's per-implementation constants a solve uses: `ts` (the defaults of
- * this package: `solver.time_budget_ms` 250 and 40 moves per ms) or `rust` (100 and 100,
- * the Rust core's), so that tests can run the TypeScript solver with exactly the Rust
- * iteration budgets (ADR solver/time-budget: same decisions for the same iteration counts).
+ * this package: `solver.time_budget_ms` 250 and 4,000 search steps per ms) or `rust` (100
+ * and 10,000, the Rust core's), so that tests can run the TypeScript solver with exactly the
+ * Rust step budgets (ADR solver/time-budget: same decisions for the same number of steps).
  */
 export type BudgetProfile = "ts" | "rust";
 
@@ -130,40 +130,45 @@ export function solveValidated(
   if (trace !== null) trace.phase("greedy");
   greedy.run(s);
   const t3 = envNow(env);
-  let strategy = "greedy";
-  const st = m.solver.strategy;
-  // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy
-  // pass; what follows it would move labels, but for the first rule of the priority
-  // repair, kept from the pinned ones
+  // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
+  // and the priority repair; what lies between would move labels
   const pinned = s.pinned.includes(true);
-  if (!pinned && (st === Strategy.Local || st === Strategy.Auto) && m.items.length > 1) {
-    const budget = m.solver.timeBudgetMs;
-    const rate = profile === "rust" ? local.MOVES_PER_MS_RUST : local.MOVES_PER_MS;
-    const iters = toIndex(maxf(minf(minf(m.solver.maxIterations, budget * rate), 400 * m.items.length), 0));
-    envProgress(env, "local", 0);
-    const deadline = t0 > 0 || envNow(env) > 0 ? t0 + 3 * budget : 0;
-    if (trace !== null) {
-      trace.iterations = iters;
-      trace.phase("local");
-    }
-    const ls = local.run(s, iters, deadline);
-    s.iterations = ls.iterations;
-    if (ls.iterations > 0) strategy = "local";
-  }
-  if (!pinned) {
+  const budget = m.solver.timeBudgetMs;
+  const rate = profile === "rust" ? local.STEPS_PER_MS_RUST : local.STEPS_PER_MS;
+  const steps = toIndex(minf(m.solver.maxIterations, budget * rate));
+  const search = !pinned && m.solver.strategy !== Strategy.Greedy && m.items.length > 1 && steps > 0;
+  const deadline = t0 > 0 || envNow(env) > 0 ? envNow(env) + 3 * budget : 0;
+  const ls = new local.Search(s, steps);
+  const same = (a: Int32Array): boolean => a.every((c, i) => c === s.state.placed[i]);
+  if (search && m.warm.size === 0) {
+    // (first: the search would look for room where only a column has some; after a warm
+    // start it can mend a column that a new one would move as a whole)
     if (trace !== null) trace.phase("fan");
     fanPass(s);
-    if (trace !== null) trace.phase("boundary");
-    repair.boundaryPass(s);
-    repair.boundaryFill(s);
-    if (trace !== null) trace.phase("uncross");
-    repair.uncross(s);
+  }
+  // twice when what follows the search changes something: that can give it new openings
+  let left: Int32Array | null = null;
+  for (let run = 0; run < 2; run++) {
+    if (search) {
+      if (trace !== null) trace.phase("local");
+      ls.run(s, deadline);
+    }
+    const searched = s.state.placed.slice();
+    // (the columns not again on the labels they left)
+    if (!pinned && (left === null || !same(left))) {
+      if (trace !== null) trace.phase("fan");
+      fanPass(s);
+      if (trace !== null) trace.phase("boundary");
+      repair.boundaryPass(s);
+      repair.boundaryFill(s);
+      left = s.state.placed.slice();
+    }
     if (trace !== null) trace.phase("repair");
     repair.priorityRepair(s);
-  } else {
-    if (trace !== null) trace.phase("repair");
-    repair.pinnedRepair(s);
+    if (!search || same(searched)) break;
   }
+  s.iterations = ls.steps;
+  const strategy = search ? "local" : "greedy";
   const t4 = envNow(env);
   if (trace !== null) trace.phase("verify");
   const ver = verify(s);

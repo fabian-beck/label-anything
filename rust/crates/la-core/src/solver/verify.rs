@@ -40,7 +40,8 @@ pub fn verify(s: &mut Solve) -> Verification {
         for i in 0..n {
             let Some(c) = s.state.placed[i] else { continue };
             let cand = &s.cands[c as usize];
-            s.state.conflicts(cand, &s.cands, s.obs, i, &mut buf);
+            s.state
+                .conflicts(cand, &s.cands, &s.obs.dynamic, i, &mut buf);
             for &j in &buf {
                 let j = j as usize;
                 let lose = if s.pri.prio[i].rank > s.pri.prio[j].rank {
@@ -147,7 +148,7 @@ pub fn inverted(s: &mut Solve, h: usize, keys: &[usize], buf: &mut Vec<u32>) -> 
         if !cand.feasible {
             continue;
         }
-        s.state.conflicts(cand, &s.cands, s.obs, h, buf);
+        s.state.conflicts(cand, &s.cands, &s.obs.dynamic, h, buf);
         // placeable once the (strictly) lower-key labels in its way are removed
         if !buf.is_empty() && buf.iter().all(|&j| keys[j as usize] > key_h) {
             return true;

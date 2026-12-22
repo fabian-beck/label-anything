@@ -1,634 +1,580 @@
-//! Local search (spec §10.2): simulated annealing over relocate / swap / insert moves.
+//! Local search (spec §10.2): placed labels move to cheaper places, and items without a
+//! label get one where the labels in the way can move aside.
 //!
-//! Invariants: hard feasibility always holds; the priority objective of the omission mode
-//! never gets worse (strict: placed key multiset, lexicographically; prefix: prefix length;
-//! weighted: tier-wise weight sums); cost changes are accepted by the Metropolis rule with a
-//! geometric temperature schedule over a deterministic iteration budget (ADR solver/time-budget).
+//! Invariants: hard feasibility always holds; no item loses its label, except one less
+//! important item for a more important one; every other change lowers the cost. No random
+//! numbers: the result depends on the problem and the step budget alone.
 
-use super::{verify, Reason, Solve};
+use super::greedy::pair_conflict;
+use super::{Reason, Solve};
+use crate::candidates::Kind;
 use crate::geom::Rect;
 use crate::model::opts::Omission;
-use la_expr::det_math::{exp, Pcg32};
+use crate::obstacles::{AvoidW, Dynamic};
 
-/// Moves per millisecond of `time_budget_ms` (Rust). The TypeScript implementation uses
-/// 40 with its 2.5× larger default budget, so both run the same number of moves.
-pub const MOVES_PER_MS: f64 = 100.0;
+/// Steps (places looked at) per millisecond of `time_budget_ms` (Rust). The TypeScript
+/// implementation uses 4,000 with its 2.5× larger default budget, so both take the same
+/// number of steps.
+pub const STEPS_PER_MS: f64 = 10_000.0;
 
-/// Candidates an insertion tries (the cheapest usable ones, from a random offset).
-const INSERT_TRIES: usize = 12;
+/// Steps of one visit of an item, and of all its visits.
+const VISIT_STEPS: u64 = 5_000;
+const ITEM_STEPS: u64 = 10_000;
+/// Steps of a visit's attempts that remove a label.
+const REMOVE_STEPS: u64 = 2_000;
 
-/// Candidates a relocation chain tries to free by relocating their single blocker.
-const CHAIN_TRIES: usize = 16;
+/// Steps charged for generating all places of an item (about the time they take).
+const COMPLETE_STEPS: u64 = 1_000;
 
-pub struct LocalStats {
-    pub iterations: u64,
-    pub accepted: u64,
-}
+/// The first round, by its depth, in which items get all their places.
+const COMPLETE_DEPTH: u32 = 2;
+
+/// Labels in the way of a place that may move aside, and how deep such moves nest.
+const BLOCKERS: usize = 2;
+const DEPTH: u32 = 3;
+/// The nesting of an attempt that may remove a label.
+const REMOVE_DEPTH: u32 = 2;
+
+/// Rounds over the items: they end sooner, once a round changes nothing.
+const ROUNDS: usize = 20;
+
+/// The cost of removing a label, before its gain: above that of any move.
+const REMOVAL: f64 = 1e6;
 
 /// Total cost of item `i` at candidate `c` given the other placed labels.
 fn item_cost(s: &mut Solve, i: usize, c: u32) -> f64 {
     let d = s.dynamic_cost(i, c);
-    let cand = &s.cands[c as usize];
-    cand.cost + d
+    s.cands[c as usize].cost + d
 }
 
-/// Whether item `i` may use candidate `c` statically.
-fn usable(s: &mut Solve, c: u32) -> bool {
-    s.ensure_eval(c);
-    let cand = &s.cands[c as usize];
-    cand.feasible
+/// A place an item may take.
+struct Place {
+    /// Its static cost.
+    cost: f64,
+    cand: u32,
+    /// Where a change of the placement can change the labels in its way.
+    area: Rect,
 }
 
-/// The number of candidates [`try_insert`] tries for item `u` (it draws its random offset
-/// below this number).
-fn insert_tries(s: &mut Solve, u: usize) -> u32 {
-    let mut k = 0;
-    for j in 0..s.by_item[u].len() {
-        if k == INSERT_TRIES {
-            break;
-        }
-        let c = s.by_item[u][j];
-        k += usable(s, c) as usize;
-    }
-    k as u32
+/// What becomes of a label in an attempt.
+#[derive(Clone, Copy, PartialEq)]
+enum To {
+    Undecided,
+    Place(u32),
+    Removed,
 }
 
-fn is_free(s: &mut Solve, i: usize, c: u32) -> bool {
-    let cand = &s.cands[c as usize];
-    s.state.is_free(cand, &s.cands, s.obs, i)
+/// The labels an attempt moves, the item visited first.
+type Chain = Vec<(usize, To)>;
+
+struct Item {
+    /// Its usable places, cheapest first (ties by candidate id), as of `listed` candidates.
+    places: Vec<Place>,
+    listed: usize,
+    /// It has all its candidates ([`Solve::complete`]).
+    complete: bool,
+    /// The area of all its places.
+    area: Rect,
+    /// The changes up to its last visit, when that found nothing, and the visit's depth.
+    tried: Option<(usize, u32)>,
+    steps_left: u64,
+    /// Its placement as of the last entry of `changes`.
+    seen: Option<u32>,
+    /// Its label stays: that of a fan or boundary column, which one move would break up.
+    fixed: bool,
+    /// In a `keep_with` set, which is placed or omitted as a whole.
+    kept: bool,
 }
 
-fn place(s: &mut Solve, i: usize, c: u32) {
-    s.state.place(i, c, &s.cands);
-    s.reasons[i] = None;
+pub struct Search {
+    items: Vec<Item>,
+    /// The labels in the way of each candidate, as of a number of `changes`.
+    blockers: Vec<Option<(usize, Vec<u32>)>>,
+    /// Where the placement changed, in order.
+    changes: Vec<Rect>,
+    reach: f64,
+    /// The rules between labels, with a soft one taken as hard: labels move aside for
+    /// either. `soft`: whether one is soft.
+    rules: Dynamic,
+    soft: bool,
+    steps_left: u64,
+    /// Steps taken.
+    pub steps: u64,
+    rounds: usize,
+    // the attempt under way: the item visited, its remaining steps, whether it may remove a
+    // label, whether items get all their places, and the labels it moves
+    root: usize,
+    left: u64,
+    remove: bool,
+    all: bool,
+    chain: Chain,
 }
 
-pub fn run(s: &mut Solve, iterations: u64, deadline_ms: f64) -> LocalStats {
-    let n = s.model.items.len();
-    let mut st = LocalStats {
-        iterations: 0,
-        accepted: 0,
-    };
-    if n == 0 || iterations == 0 {
-        return st;
-    }
-    let mode = s.model.omission;
-    let mut rng = Pcg32::new(s.model.solver.seed ^ 0x9E37_79B9);
-    let sets: Vec<bool> = {
-        let mut v = vec![false; n];
-        for set in crate::priority::keep_with_sets(s.model) {
-            for i in set {
-                v[i] = true;
+impl Search {
+    pub fn new(s: &Solve, steps: u64) -> Search {
+        let mut rules = s.obs.dynamic;
+        let mut soft = false;
+        for rule in [
+            &mut rules.label_labels,
+            &mut rules.leader_labels,
+            &mut rules.leader_leaders,
+        ] {
+            if matches!(rule, AvoidW::Soft(_)) {
+                *rule = AvoidW::Hard;
+                soft = true;
             }
         }
-        v
-    };
-    // temperature from probe moves
-    let mut probes: Vec<f64> = Vec::new();
-    for _ in 0..50 {
-        let i = rng.next_below(n as u32) as usize;
-        let Some(cur) = s.state.placed[i] else {
-            continue;
-        };
-        let list = &s.by_item[i];
-        if list.len() < 2 {
-            continue;
+        let mut items: Vec<Item> = s
+            .state
+            .placed
+            .iter()
+            .map(|&seen| Item {
+                places: Vec::new(),
+                listed: usize::MAX,
+                complete: false,
+                area: Rect::EMPTY,
+                tried: None,
+                steps_left: ITEM_STEPS,
+                seen,
+                fixed: false,
+                kept: false,
+            })
+            .collect();
+        for i in crate::priority::keep_with_sets(s.model)
+            .into_iter()
+            .flatten()
+        {
+            items[i].kept = true;
         }
-        let k = list[rng.next_below(list.len() as u32) as usize];
-        if k == cur || !usable(s, k) {
-            continue;
-        }
-        let a = s.cands[cur as usize].cost;
-        let b = s.cands[k as usize].cost;
-        if b > a {
-            probes.push(b - a);
+        Search {
+            items,
+            blockers: Vec::new(),
+            changes: Vec::new(),
+            rules,
+            soft,
+            reach: s.state.leader_reach(&rules) + s.state.margin_max() + 2.0 * crate::geom::EPS,
+            steps_left: steps,
+            steps: 0,
+            rounds: 0,
+            root: 0,
+            left: 0,
+            remove: false,
+            all: false,
+            chain: Vec::new(),
         }
     }
-    crate::sort::sort_by(&mut probes, |a, b| crate::math::cmp_f64(*a, *b));
-    let t0 = probes
-        .get(probes.len() / 2)
-        .copied()
-        .unwrap_or(0.1)
-        .max(1e-6);
-    let ln_ratio = crate::math::ln(1e-3);
-    let mut scratch: Vec<u32> = Vec::new();
-    // best-so-far: the cheapest state seen since the last priority improvement
-    let mut cur = total(s);
-    let mut best = cur;
-    let mut snapshot: Vec<Option<u32>> = s.state.placed.clone();
-    let mut snap_reasons = s.reasons.clone();
-    // Every state change is an accepted move, so `st.accepted` versions the state. An
-    // insertion that failed on this version fails again (an attempt rolls back whatever it
-    // tried, and below the label cap the order of its tries does not matter): a retry only
-    // draws the random offset it would draw (prefix mode retries the item that ends the
-    // prefix at every insertion move).
-    let mut failed_at: Vec<Option<u64>> = vec![None; n];
-    // prefix omission: the total-order position of the first item that ends the prefix
-    // (spec §9.2). The items before it stay placed or covered: when labels may cover the
-    // marks of less important items, a move must not uncover one (`guard`).
-    let mut end = if mode == Omission::Prefix {
-        s.prefix_end(0)
-    } else {
-        n
-    };
-    let guard = mode == Omission::Prefix && s.state.has_lower();
-    let mut cover_buf: Vec<u32> = Vec::new();
-    // the temperature of move `it` (only a move that costs more asks for it)
-    let temp = |it: u64| t0 * exp(ln_ratio * it as f64 / iterations as f64);
-    for it in 0..iterations {
-        if it % 256 == 0 {
-            if s.env.now_ms() > deadline_ms && deadline_ms > 0.0 {
-                s.time_guard_hit = true;
-                break;
-            }
-            if s.poll_cancel() {
-                break;
-            }
-            s.env.progress("local", it as f64 / iterations as f64);
+
+    /// Visit the items in total order, round by round, each allowing moves one level deeper
+    /// than the last, until a round of the full depth changes nothing.
+    pub fn run(&mut self, s: &mut Solve, deadline_ms: f64) {
+        let n = self.items.len();
+        // (the boundary labels of the first run are in no column yet)
+        let columns = self.rounds > 0;
+        for i in 0..n {
+            self.note(s, i);
+            self.items[i].fixed = s.state.placed[i].is_some_and(|c| {
+                let kind = s.cands[c as usize].kind;
+                kind == Kind::Fan || columns && kind == Kind::Boundary
+            });
         }
-        st.iterations += 1;
-        let r = rng.next_f64();
-        let any_unplaced = s.state.n_placed < n;
-        if r < 0.2 && any_unplaced {
-            // insertion (ejection chain)
-            let u = match mode {
-                Omission::Prefix => {
-                    // (a move may have covered the mark of the item there)
-                    end = s.prefix_end(end);
-                    s.pri.order.get(end).copied()
+        let order = s.pri.order.clone();
+        let prefix = s.model.omission == Omission::Prefix;
+        for _ in 0..ROUNDS {
+            let depth = DEPTH.min(self.rounds as u32);
+            let mut changed = false;
+            // with `prefix` omission only the first item that ends the prefix gets a label
+            let mut ended = false;
+            s.env.progress("local", depth as f64 / (DEPTH + 1) as f64);
+            for &i in &order {
+                let placed = s.state.placed[i].is_some();
+                if prefix && !placed && (ended || s.in_prefix(i)) {
+                    continue;
                 }
-                _ => {
-                    // pick an unplaced item, biased to higher priority: two draws, keep the better
-                    let a = rng.next_below(n as u32) as usize;
-                    let b = rng.next_below(n as u32) as usize;
-                    let pick = if s.pri.prio[a].rank < s.pri.prio[b].rank {
-                        a
-                    } else {
-                        b
-                    };
-                    if s.state.placed[pick].is_none() {
-                        Some(pick)
-                    } else {
-                        None
+                let open = if placed {
+                    !self.items[i].fixed
+                } else {
+                    !self.items[i].kept
+                        && matches!(
+                            s.reasons[i],
+                            None | Some(Reason::OmittedByPriority)
+                                | Some(Reason::NoFeasibleCandidate)
+                        )
+                };
+                if open && !self.settled(i, depth) {
+                    if deadline_ms > 0.0 && s.env.now_ms() > deadline_ms {
+                        s.time_guard_hit = true;
+                        return;
                     }
+                    if self.steps_left == 0 || s.poll_cancel() {
+                        return;
+                    }
+                    changed |= self.visit(s, i, depth);
                 }
-            };
-            let Some(u) = u else { continue };
-            if sets[u]
-                || matches!(
-                    s.reasons[u],
-                    Some(Reason::KeepWith)
-                        | Some(Reason::Grouped)
-                        | Some(Reason::BudgetExhausted)
-                        | Some(Reason::Outside)
-                )
+                ended |= prefix && s.state.placed[i].is_none();
+            }
+            self.rounds += 1;
+            if !changed && depth == DEPTH {
+                break;
+            }
+        }
+    }
+
+    /// Whether a visit of item `i` would find nothing: nothing changed near its places
+    /// since a visit as deep.
+    fn settled(&self, i: usize, depth: u32) -> bool {
+        let it = &self.items[i];
+        it.steps_left == 0
+            || it.tried.is_some_and(|(v, d)| {
+                d >= depth && !self.changes[v..].iter().any(|r| r.touches(&it.area))
+            })
+    }
+
+    /// Record where the placement of item `i` changed since it was last seen.
+    fn note(&mut self, s: &Solve, i: usize) {
+        let (old, new) = (self.items[i].seen, s.state.placed[i]);
+        if old == new {
+            return;
+        }
+        for c in [old, new].into_iter().flatten() {
+            self.changes.push(s.cands[c as usize].bbox());
+        }
+        self.changes.extend(s.state.mark_bbox(i));
+        self.items[i].seen = new;
+    }
+
+    /// Move the label of item `i` to a cheaper place, or give it one, with moves nested up
+    /// to `depth`; whether it did.
+    fn visit(&mut self, s: &mut Solve, i: usize, depth: u32) -> bool {
+        self.root = i;
+        self.all = depth >= COMPLETE_DEPTH;
+        let found = if s.state.placed[i].is_some() {
+            self.attempt(s, depth, -1e-9, false, None, VISIT_STEPS)
+        } else {
+            // a label is removed only when moves are not enough
+            self.attempt(s, depth, f64::INFINITY, false, None, VISIT_STEPS)
+                .or_else(|| {
+                    let depth = depth.min(REMOVE_DEPTH);
+                    self.attempt(s, depth, f64::INFINITY, true, None, REMOVE_STEPS)
+                })
+                .or_else(|| {
+                    let last = self.last_label(s, i)?;
+                    self.attempt(s, depth, f64::INFINITY, false, Some(last), VISIT_STEPS)
+                })
+        };
+        if found.is_some_and(|chain| self.apply(s, &chain)) {
+            return true;
+        }
+        self.items[i].tried = Some((self.changes.len(), depth));
+        false
+    }
+
+    /// With a label budget (`priority.budget`), the least important label that may be removed
+    /// for the more important item `i`, which takes its share of the budget.
+    fn last_label(&self, s: &Solve, i: usize) -> Option<usize> {
+        if s.model.max_labels.is_none() && s.model.max_ink_fraction.is_none() {
+            return None;
+        }
+        let lower = |&&b: &&usize| s.pri.prio[b].key > s.pri.prio[i].key;
+        let free = |&b: &usize| {
+            let it = &self.items[b];
+            s.state.placed[b].is_some() && !it.fixed && !it.kept && !s.model.items[b].required
+        };
+        s.pri
+            .order
+            .iter()
+            .rev()
+            .take_while(lower)
+            .copied()
+            .find(free)
+    }
+
+    /// The cheapest way to place the item visited, below `limit`, with moves nested up to
+    /// `depth` and at most `steps` steps; `out`: a label removed for it.
+    fn attempt(
+        &mut self,
+        s: &mut Solve,
+        depth: u32,
+        limit: f64,
+        remove: bool,
+        out: Option<usize>,
+        steps: u64,
+    ) -> Option<Chain> {
+        let own = self.items[self.root].steps_left;
+        let most = steps.min(self.steps_left).min(own);
+        self.left = most;
+        self.remove = remove;
+        self.chain.clear();
+        self.chain.push((self.root, To::Undecided));
+        self.chain.extend(out.map(|b| (b, To::Removed)));
+        let found = self.place(s, 0, limit, depth);
+        let used = most - self.left;
+        self.spend(used);
+        self.items[self.root].steps_left -= used;
+        found.map(|(_, mut chain)| {
+            chain.extend(out.map(|b| (b, To::Removed)));
+            chain
+        })
+    }
+
+    fn spend(&mut self, steps: u64) {
+        let steps = steps.min(self.steps_left);
+        self.steps += steps;
+        self.steps_left -= steps;
+    }
+
+    /// The cheapest place, by the change of cost it takes in all, for the item at position
+    /// `at` of the chain: a free one, or one whose labels in the way find a place in turn
+    /// (`depth` levels). Only changes below `limit` count. The change, and the chain from
+    /// `at` on: the item's own place, then the other labels that move.
+    fn place(
+        &mut self,
+        s: &mut Solve,
+        at: usize,
+        mut limit: f64,
+        depth: u32,
+    ) -> Option<(f64, Chain)> {
+        let j = self.chain[at].0;
+        let from = s.state.placed[j];
+        // a label beside its mark takes a leader for no less important item
+        let leaders = from.is_none_or(|c| !s.cands[c as usize].leaders.is_empty())
+            || s.pri.prio[j].key >= s.pri.prio[self.root].key;
+        self.list(s, j, leaders);
+        let old = from.map_or(0.0, |c| item_cost(s, j, c));
+        // (the visited item's label removed for the budget, see `attempt`)
+        let out: Vec<u32> = match from {
+            Some(_) => Vec::new(),
+            None => self.chain[1..].iter().map(|c| c.0 as u32).collect(),
+        };
+        let places = std::mem::take(&mut self.items[j].places);
+        let mut best = None;
+        for p in &places {
+            if p.cost - old >= limit || self.left == 0 {
+                break;
+            }
+            if Some(p.cand) == from {
+                continue;
+            }
+            self.left -= 1;
+            let cand = &s.cands[p.cand as usize];
+            if !leaders && !cand.leaders.is_empty()
+                || from.is_none() && !s.budget_allows(cand, &out)
             {
                 continue;
             }
-            if s.label_cap_reached() && mode != Omission::Strict {
+            // with soft rules also as it is, beside labels it conflicts with at a cost
+            if at == 0 && self.soft && s.state.is_free(cand, &s.cands, s.obs, j) {
+                let change = item_cost(s, j, p.cand) - old;
+                if change < limit {
+                    limit = change;
+                    best = Some((change, vec![(j, To::Place(p.cand))]));
+                }
+            }
+            let Some(way) = self.in_the_way(s, j, p, depth) else {
                 continue;
-            }
-            if failed_at[u] == Some(st.accepted) {
-                let tries = insert_tries(s, u);
-                if tries > 0 {
-                    rng.next_below(tries);
-                }
-                continue;
-            }
-            if try_insert(s, u, &sets, &mut rng, &mut scratch, guard.then_some(end)) {
-                st.accepted += 1;
-                // the priority objective improved: this state becomes the new reference
-                cur = total(s);
-                best = cur;
-                snapshot.clone_from(&s.state.placed);
-                snap_reasons.clone_from(&s.reasons);
-            } else if !s.label_cap_reached() {
-                failed_at[u] = Some(st.accepted);
-            }
-            continue;
-        }
-        // relocate or swap
-        let i = rng.next_below(n as u32) as usize;
-        let Some(cur_c) = s.state.placed[i] else {
-            continue;
-        };
-        let list_len = s.by_item[i].len();
-        if list_len < 2 {
-            continue;
-        }
-        let k = s.by_item[i][rng.next_below(list_len as u32) as usize];
-        if k == cur_c || !usable(s, k) {
-            continue;
-        }
-        let old = item_cost(s, i, cur_c);
-        s.state.unplace(i, &s.cands);
-        let cand = &s.cands[k as usize];
-        s.state.conflicts(cand, &s.cands, s.obs, i, &mut scratch);
-        if scratch.is_empty() {
-            let new = item_cost(s, i, k);
-            let delta = new - old;
-            if delta <= 0.0 || rng.next_f64() < exp(-delta / temp(it)) {
-                place(s, i, k);
-                if guard && s.uncovers(&[cur_c], end, &mut cover_buf) {
-                    s.state.unplace(i, &s.cands);
-                    place(s, i, cur_c);
-                    continue;
-                }
-                st.accepted += 1;
-                cur += delta;
-                if cur < best - 1e-9 {
-                    best = cur;
-                    snapshot.clone_from(&s.state.placed);
-                    snap_reasons.clone_from(&s.reasons);
-                }
-            } else {
-                place(s, i, cur_c);
-            }
-            continue;
-        }
-        if scratch.len() == 1 && r < 0.5 {
-            // swap: relocate the single blocker j
-            let j = scratch[0] as usize;
-            let jc = s.state.placed[j].unwrap();
-            let old_j = item_cost(s, j, jc);
-            s.state.unplace(j, &s.cands);
-            place(s, i, k);
-            let new_i = item_cost(s, i, k);
-            let mut best_j: Option<(f64, u32)> = None;
-            let jlist = s.by_item[j].clone();
-            for &kj in jlist.iter() {
-                if kj == jc || !usable(s, kj) || !is_free(s, j, kj) {
-                    continue;
-                }
-                let cj = item_cost(s, j, kj);
-                if best_j.map(|b| cj < b.0).unwrap_or(true) {
-                    best_j = Some((cj, kj));
-                }
-            }
-            match best_j {
-                Some((cj, kj)) => {
-                    let delta = new_i + cj - old - old_j;
-                    if delta <= 0.0 || rng.next_f64() < exp(-delta / temp(it)) {
-                        place(s, j, kj);
-                        if !(guard && s.uncovers(&[cur_c, jc], end, &mut cover_buf)) {
-                            st.accepted += 1;
-                            cur += delta;
-                            if cur < best - 1e-9 {
-                                best = cur;
-                                snapshot.clone_from(&s.state.placed);
-                                snap_reasons.clone_from(&s.reasons);
-                            }
-                            continue;
-                        }
-                        s.state.unplace(j, &s.cands);
-                    }
-                    s.state.unplace(i, &s.cands);
-                    place(s, i, cur_c);
-                    place(s, j, jc);
-                }
-                None => {
-                    s.state.unplace(i, &s.cands);
-                    place(s, i, cur_c);
-                    place(s, j, jc);
-                }
-            }
-            continue;
-        }
-        place(s, i, cur_c);
-    }
-    // Restore the best state if the walk ended above it. `best` adds up the moves' cost
-    // changes, which count the moved labels' own costs (static, and dynamic against the
-    // other labels) but not what a move changes in the dynamic costs of the other labels
-    // (where `labels` or `leaders` are soft: a label over another label, a leader through
-    // one or across another leader): the snapshot stays only when its total is lower than
-    // the walk's.
-    if snapshot != s.state.placed {
-        let end = total(s);
-        if end > best + 1e-9 {
-            let walked = s.state.placed.clone();
-            let walked_reasons = std::mem::replace(&mut s.reasons, snap_reasons);
-            set_placement(s, &snapshot);
-            if total(s) >= end {
-                set_placement(s, &walked);
-                s.reasons = walked_reasons;
-            }
-        }
-    }
-    st
-}
-
-/// Replace the placement by `placed` (the reasons stay as they are).
-fn set_placement(s: &mut Solve, placed: &[Option<u32>]) {
-    let reasons = s.reasons.clone();
-    for i in 0..placed.len() {
-        s.state.unplace(i, &s.cands);
-    }
-    for (i, c) in placed.iter().enumerate() {
-        if let Some(c) = *c {
-            place(s, i, c);
-        }
-    }
-    s.reasons = reasons;
-}
-
-/// Total cost of the current placement (static + dynamic).
-fn total(s: &mut Solve) -> f64 {
-    let mut t = 0.0;
-    for i in 0..s.model.items.len() {
-        if let Some(c) = s.state.placed[i] {
-            t += item_cost(s, i, c);
-        }
-    }
-    t
-}
-
-/// Undo log for compound moves: every item's state before its first change.
-#[derive(Default)]
-struct Tx {
-    log: Vec<(usize, Option<u32>, Option<Reason>)>,
-}
-
-impl Tx {
-    fn touch(&mut self, s: &Solve, i: usize) {
-        if !self.log.iter().any(|x| x.0 == i) {
-            self.log.push((i, s.state.placed[i], s.reasons[i]));
-        }
-    }
-    fn unplace(&mut self, s: &mut Solve, i: usize) {
-        self.touch(s, i);
-        s.state.unplace(i, &s.cands);
-    }
-    fn place(&mut self, s: &mut Solve, i: usize, c: u32) {
-        self.touch(s, i);
-        place(s, i, c);
-    }
-    /// With `prefix` omission: whether the labels moved by the transaction left an item
-    /// before position `end` uncovered that ends the prefix (see [`Solve::uncovers`]).
-    fn uncovers(&self, s: &mut Solve, end: usize, buf: &mut Vec<u32>) -> bool {
-        let old: Vec<u32> = self.log.iter().filter_map(|x| x.1).collect();
-        s.uncovers(&old, end, buf)
-    }
-    fn rollback(self, s: &mut Solve) {
-        set_items(s, &self.log);
-    }
-}
-
-/// Try to place unplaced item `u`: directly, by relocating blockers (ejection chain of
-/// depth ≤ 3), or — when the omission mode allows it — by evicting blockers whose removal
-/// improves the priority objective. `guard`: with `prefix` omission, the position of `u`,
-/// before which the chain may uncover no mark (see [`Solve::uncovers`]).
-fn try_insert(
-    s: &mut Solve,
-    u: usize,
-    sets: &[bool],
-    rng: &mut Pcg32,
-    scratch: &mut Vec<u32>,
-    guard: Option<usize>,
-) -> bool {
-    let ids: Vec<u32> = s.by_item[u].clone();
-    let mut scored: Vec<(f64, u32)> = Vec::new();
-    for &c in &ids {
-        if !usable(s, c) {
-            continue;
-        }
-        let cand = &s.cands[c as usize];
-        scored.push((cand.cost, c));
-    }
-    crate::sort::sort_by(&mut scored, |a, b| {
-        crate::math::cmp_f64(a.0, b.0).then(a.1.cmp(&b.1))
-    });
-    let tries = scored.len().min(INSERT_TRIES);
-    let offset = if tries > 0 {
-        rng.next_below(tries as u32) as usize
-    } else {
-        0
-    };
-    let key_u = s.pri.prio[u].key;
-    let mode = s.model.omission;
-    for t in 0..tries {
-        let c = scored[(t + offset) % tries].1;
-        let cand = &s.cands[c as usize];
-        s.state.conflicts(cand, &s.cands, s.obs, u, scratch);
-        let blockers: Vec<usize> = scratch.iter().map(|&j| j as usize).collect();
-        if blockers.is_empty() {
-            let mut tx = Tx::default();
-            if s.label_cap_reached() && !evict_one_lower(s, u, sets, &mut tx) {
-                return false;
-            }
-            tx.place(s, u, c);
-            if inverts(s, &tx) {
-                tx.rollback(s);
-                continue;
-            }
-            return true;
-        }
-        if blockers.len() > 2 {
-            continue;
-        }
-        // ejection chain: relocate the blockers (they stay placed)
-        let mut tx = Tx::default();
-        let saved: Vec<(usize, u32)> = blockers
-            .iter()
-            .map(|&j| (j, s.state.placed[j].unwrap()))
-            .collect();
-        for &(j, _) in &saved {
-            tx.unplace(s, j);
-        }
-        tx.place(s, u, c);
-        let mut ok = true;
-        for &(j, jc) in &saved {
-            if !relocate_chain(s, j, jc, 2, &mut tx) {
-                ok = false;
-                break;
-            }
-        }
-        if ok
-            && !cap_full_after_insert(s)
-            && !guard.is_some_and(|end| tx.uncovers(s, end, scratch))
-            && !inverts(s, &tx)
-        {
-            return true;
-        }
-        tx.rollback(s);
-        // eviction (priority-improving): strict → all blockers have strictly lower keys;
-        // weighted → same tier and the weights improve
-        let evictable = blockers
-            .iter()
-            .all(|&j| !sets[j] && !s.model.items[j].required)
-            && match mode {
-                Omission::Strict => blockers.iter().all(|&j| s.pri.prio[j].key > key_u),
-                Omission::Weighted => {
-                    let tier_u = (
-                        s.pri.prio[u].required,
-                        s.pri.prio[u].tier,
-                        s.pri.prio[u].reserved,
-                    );
-                    blockers.iter().all(|&j| {
-                        (
-                            s.pri.prio[j].required,
-                            s.pri.prio[j].tier,
-                            s.pri.prio[j].reserved,
-                        ) <= tier_u
-                    }) && blockers.iter().map(|&j| s.pri.prio[j].weight).sum::<f64>()
-                        < s.pri.prio[u].weight
-                }
-                Omission::Prefix => false,
             };
-        if evictable {
-            let mut tx = Tx::default();
-            for &j in &blockers {
-                tx.unplace(s, j);
-                s.reasons[j] = Some(Reason::OmittedByPriority);
-            }
-            tx.place(s, u, c);
-            if inverts(s, &tx) {
-                tx.rollback(s);
+            if self.meets_chain(s, p) {
                 continue;
             }
-            return true;
-        }
-    }
-    false
-}
-
-/// Whether the insertion logged in `tx` lets an omitted item become placeable once labels
-/// of strictly lower key are removed (the removal test of the verification, spec §9.2),
-/// where it was not before. Only with weighted omission, which no priority repair follows
-/// (spec §10.3): moving a more important label aside can free the room such an item needed
-/// but for a less important label, the one inserted say. The items watched are those with
-/// a candidate meeting a label the insertion placed, moved or removed.
-fn inverts(s: &mut Solve, tx: &Tx) -> bool {
-    if s.model.omission != Omission::Weighted {
-        return false;
-    }
-    let reach = s.state.leader_reach(s.obs) + s.state.margin_max() + 2.0 * crate::geom::EPS;
-    let mut changed: Vec<Rect> = Vec::new();
-    for &(j, old, _) in &tx.log {
-        for c in [old, s.state.placed[j]].into_iter().flatten() {
-            changed.push(s.cands[c as usize].bbox().inflate(reach));
-        }
-    }
-    let keys: Vec<usize> = s.pri.prio.iter().map(|p| p.key).collect();
-    let mut buf = Vec::new();
-    let mut after = Vec::new();
-    for h in 0..s.model.items.len() {
-        let meets = s.state.placed[h].is_none()
-            && s.by_item[h].iter().any(|&c| {
-                let b = s.cands[c as usize].bbox();
-                changed.iter().any(|r| r.touches(&b))
-            });
-        if meets && verify::inverted(s, h, &keys, &mut buf) {
-            after.push(h);
-        }
-    }
-    if after.is_empty() {
-        return false;
-    }
-    // back to the state before the insertion for the removal test, then forward again
-    let new: Vec<(usize, Option<u32>, Option<Reason>)> = tx
-        .log
-        .iter()
-        .map(|&(i, _, _)| (i, s.state.placed[i], s.reasons[i]))
-        .collect();
-    set_items(s, &tx.log);
-    let created = after
-        .iter()
-        .any(|&h| !verify::inverted(s, h, &keys, &mut buf));
-    set_items(s, &new);
-    created
-}
-
-/// Set the labels and reasons of the items in `states` (item, candidate, reason).
-fn set_items(s: &mut Solve, states: &[(usize, Option<u32>, Option<Reason>)]) {
-    for &(i, _, _) in states {
-        s.state.unplace(i, &s.cands);
-    }
-    for &(i, c, reason) in states {
-        if let Some(c) = c {
-            place(s, i, c);
-        }
-        s.reasons[i] = reason;
-    }
-}
-
-fn cap_full_after_insert(s: &Solve) -> bool {
-    s.model
-        .max_labels
-        .map(|m| s.state.n_placed > m)
-        .unwrap_or(false)
-}
-
-/// Make room under the label cap by evicting the lowest-priority placed label, if it has
-/// a strictly lower key than `u`.
-fn evict_one_lower(s: &mut Solve, u: usize, sets: &[bool], tx: &mut Tx) -> bool {
-    let key_u = s.pri.prio[u].key;
-    let worst = s
-        .pri
-        .order
-        .iter()
-        .rev()
-        .copied()
-        .find(|&j| s.state.placed[j].is_some());
-    match worst {
-        Some(j) if s.pri.prio[j].key > key_u && !sets[j] && !s.model.items[j].required => {
-            tx.unplace(s, j);
-            s.reasons[j] = Some(Reason::OmittedByPriority);
-            true
-        }
-        _ => false,
-    }
-}
-
-/// Re-place item `j` (currently unplaced, previously at `old`) at another free candidate;
-/// if none is free, relocate one of its blockers recursively (`depth` levels).
-fn relocate_chain(s: &mut Solve, j: usize, old: u32, depth: u32, tx: &mut Tx) -> bool {
-    let list = s.by_item[j].clone();
-    let mut best: Option<(f64, u32)> = None;
-    // the first blocker of each of the first `CHAIN_TRIES` candidates
-    let mut blocker = [None; CHAIN_TRIES];
-    for (q, &k) in list.iter().enumerate() {
-        if k == old || !usable(s, k) {
-            continue;
-        }
-        let cand = &s.cands[k as usize];
-        if let Some(b) = s.state.first_conflict(cand, &s.cands, s.obs, j, |_| true) {
-            if q < CHAIN_TRIES {
-                blocker[q] = Some(b);
+            if way.is_empty() {
+                let change = item_cost(s, j, p.cand) - old;
+                if change < limit {
+                    limit = change;
+                    best = Some((change, vec![(j, To::Place(p.cand))]));
+                }
+                continue;
             }
-            continue;
+            let n = self.chain.len();
+            self.chain[at].1 = To::Place(p.cand);
+            self.chain.extend(way.iter().map(|&b| (b, To::Undecided)));
+            if let Some(change) = self.clear(s, n, way.len(), p.cost - old, limit, depth - 1) {
+                limit = change;
+                let mut chain = vec![(j, To::Place(p.cand))];
+                chain.extend_from_slice(&self.chain[n..]);
+                best = Some((change, chain));
+            }
+            self.chain.truncate(n);
+            self.chain[at].1 = To::Undecided;
         }
-        let c = item_cost(s, j, k);
-        if best.map(|b| c < b.0).unwrap_or(true) {
-            best = Some((c, k));
+        self.items[j].places = places;
+        best
+    }
+
+    /// Find a place for the `count` labels from position `first` of the chain on, which
+    /// then holds their moves: the change of cost in all (`sum` so far), below `limit`.
+    fn clear(
+        &mut self,
+        s: &mut Solve,
+        first: usize,
+        count: usize,
+        mut sum: f64,
+        limit: f64,
+        depth: u32,
+    ) -> Option<f64> {
+        for at in first..first + count {
+            if let Some((change, moves)) = self.place(s, at, limit - sum, depth) {
+                sum += change;
+                self.chain[at] = moves[0];
+                self.chain.extend_from_slice(&moves[1..]);
+                continue;
+            }
+            // at most one label is removed: that of a less important item
+            let b = self.chain[at].0;
+            let p = &s.pri.prio;
+            sum += REMOVAL + p[b].gain;
+            if !self.remove
+                || self.chain.iter().any(|c| c.1 == To::Removed)
+                || p[b].key <= p[self.root].key
+                || s.model.items[b].required
+                || self.items[b].kept
+                || sum >= limit
+            {
+                return None;
+            }
+            self.chain[at].1 = To::Removed;
         }
+        Some(sum)
     }
-    if let Some((_, k)) = best {
-        tx.place(s, j, k);
-        return true;
-    }
-    if depth == 0 {
-        return false;
-    }
-    // Every branch below restores the placement it changes, so the blockers found above
-    // stay valid: a candidate has a single blocker when nothing else conflicts with it.
-    for (q, &k) in list.iter().enumerate().take(CHAIN_TRIES) {
-        let Some(b) = blocker[q] else { continue };
-        let cand = &s.cands[k as usize];
-        if s.state
-            .first_conflict(cand, &s.cands, s.obs, j, |x| x != b)
-            .is_some()
-        {
-            continue;
+
+    /// Bring the places of item `j` up to date; from [`COMPLETE_DEPTH`] on all of them, if
+    /// it may take a leader (most missing places have one).
+    fn list(&mut self, s: &mut Solve, j: usize, leaders: bool) {
+        if self.all && leaders && !self.items[j].complete {
+            // (no missing place is cheaper than a label that costs less than any leader)
+            let cheap = |c: u32| {
+                let c = &s.cands[c as usize];
+                c.leaders.is_empty() && c.cost <= s.leader_cost_bound(j)
+            };
+            if j != self.root || !s.state.placed[j].is_some_and(cheap) {
+                self.items[j].complete = true;
+                s.complete(j);
+                self.spend(COMPLETE_STEPS);
+                self.items[j].listed = usize::MAX;
+            }
         }
-        let bc = s.state.placed[b].unwrap();
-        tx.unplace(s, b);
-        tx.place(s, j, k);
-        if relocate_chain(s, b, bc, depth - 1, tx) {
-            return true;
+        if self.items[j].listed == s.by_item[j].len() {
+            return;
         }
-        // undo this branch (b back to bc, j unplaced again)
-        s.state.unplace(j, &s.cands);
-        place(s, b, bc);
+        let mut places = Vec::new();
+        let mut area = Rect::EMPTY;
+        // a label over the item's mark is in the way of all its places
+        let mark = s.state.mark_bbox(j).unwrap_or(Rect::EMPTY);
+        for k in 0..s.by_item[j].len() {
+            let cand = s.by_item[j][k];
+            s.ensure_eval(cand);
+            let c = &s.cands[cand as usize];
+            if c.feasible {
+                let a = c.bbox().union(&mark).inflate(self.reach);
+                area = area.union(&a);
+                places.push(Place {
+                    cost: c.cost,
+                    cand,
+                    area: a,
+                });
+            }
+        }
+        crate::sort::sort_by(&mut places, |a, b| {
+            crate::math::cmp_f64(a.cost, b.cost).then(a.cand.cmp(&b.cand))
+        });
+        let it = &mut self.items[j];
+        (it.places, it.area, it.listed) = (places, area, s.by_item[j].len());
+        self.blockers.resize(s.cands.len(), None);
     }
-    false
+
+    /// Whether place `p` conflicts with a place taken in the chain.
+    fn meets_chain(&self, s: &Solve, p: &Place) -> bool {
+        let cand = &s.cands[p.cand as usize];
+        self.chain.iter().any(|&(x, to)| {
+            let To::Place(c) = to else { return false };
+            let o = &s.cands[c as usize];
+            p.area.touches(&o.bbox())
+                && pair_conflict(cand, o, &self.rules, s.state.spacing(cand.item as usize, x))
+                || s.state.pair_lower(cand, o)
+        })
+    }
+
+    /// The labels in the way of place `p` of item `j`, but those of the chain; `None` when
+    /// they cannot all move aside.
+    fn in_the_way(&mut self, s: &mut Solve, j: usize, p: &Place, depth: u32) -> Option<Vec<usize>> {
+        let now = self.changes.len();
+        let entry = &mut self.blockers[p.cand as usize];
+        let stale = match entry {
+            Some((v, _)) => self.changes[*v..].iter().any(|r| r.touches(&p.area)),
+            None => true,
+        };
+        if stale {
+            let mut out = entry.take().map_or(Vec::new(), |e| e.1);
+            s.state.conflicts(
+                &s.cands[p.cand as usize],
+                &s.cands,
+                &self.rules,
+                j,
+                &mut out,
+            );
+            *entry = Some((now, out));
+        }
+        let (v, all) = entry.as_mut().expect("just set");
+        *v = now;
+        let mut way = Vec::new();
+        for &b in all.iter() {
+            let b = b as usize;
+            if self.chain.iter().any(|c| c.0 == b) {
+                continue;
+            }
+            if depth == 0 || way.len() == BLOCKERS || self.items[b].fixed {
+                return None;
+            }
+            way.push(b);
+        }
+        Some(way)
+    }
+
+    /// Make the moves of `chain`, unless they uncover a mark that ends the prefix (see
+    /// [`Solve::uncovers`]) or, for a placed item, the costs between the labels moved
+    /// leave no gain.
+    fn apply(&mut self, s: &mut Solve, chain: &Chain) -> bool {
+        let guard = s.prefix_guard();
+        let old: Vec<(usize, Option<u32>, Option<Reason>)> = chain
+            .iter()
+            .map(|&(i, _)| (i, s.state.placed[i], s.reasons[i]))
+            .collect();
+        let cost = |s: &mut Solve| -> f64 {
+            let mut sum = 0.0;
+            for &(i, _) in chain {
+                if let Some(c) = s.state.placed[i] {
+                    sum += item_cost(s, i, c);
+                }
+            }
+            sum
+        };
+        let before = cost(s);
+        for &(i, _) in chain {
+            s.state.unplace(i, &s.cands);
+        }
+        for &(i, to) in chain {
+            s.reasons[i] = Some(Reason::OmittedByPriority);
+            if let To::Place(c) = to {
+                s.state.place(i, c, &s.cands);
+                s.reasons[i] = None;
+            }
+        }
+        let left: Vec<u32> = old.iter().filter_map(|o| o.1).collect();
+        let undo = guard.is_some_and(|end| s.uncovers(&left, end, &mut Vec::new()))
+            || old[0].1.is_some() && cost(s) >= before - 1e-9;
+        if undo {
+            for &(i, _) in chain {
+                s.state.unplace(i, &s.cands);
+            }
+            for (i, c, reason) in old {
+                if let Some(c) = c {
+                    s.state.place(i, c, &s.cands);
+                }
+                s.reasons[i] = reason;
+            }
+            return false;
+        }
+        for &(i, _) in chain {
+            self.note(s, i);
+        }
+        true
+    }
 }

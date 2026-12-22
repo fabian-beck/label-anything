@@ -46,7 +46,7 @@ export function verify(s: Solve): Verification {
     for (let i = 0; i < n; i++) {
       const c = s.state.placed[i]!;
       if (c < 0) continue;
-      s.state.conflicts(s.cands[c]!, s.cands, s.obs, i, buf);
+      s.state.conflicts(s.cands[c]!, s.cands, s.obs.dynamic, i, buf);
       for (const j of buf) {
         const lose = s.pri.prio[i]!.rank > s.pri.prio[j]!.rank ? i : j;
         worst = worst < 0 ? lose : s.pri.prio[lose]!.rank > s.pri.prio[worst]!.rank ? lose : worst;
@@ -110,7 +110,7 @@ export function inverted(s: Solve, h: number, buf: number[]): boolean {
     s.ensureEval(c);
     cand = s.cands[c]!;
     if (!cand.feasible) continue;
-    s.state.conflicts(cand, s.cands, s.obs, h, buf);
+    s.state.conflicts(cand, s.cands, s.obs.dynamic, h, buf);
     // placeable once the (strictly) lower-key labels in its way are removed
     if (buf.length > 0 && buf.every((j) => s.pri.prio[j]!.key > keyH)) return true;
   }

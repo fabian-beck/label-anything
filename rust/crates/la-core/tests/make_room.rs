@@ -1,5 +1,6 @@
-//! The priority repair moves one label aside (ADR priority/repair): an omitted item gets a label
-//! when the one more important label in its way can move to another of its positions.
+//! The local search and the priority repair make room (ADR solver/search, priority/repair): an
+//! omitted item gets a label when the more important label in its way can move to another of
+//! its positions, or when one less important label gives way.
 use label_anything_core::env::BasicEnv;
 use label_anything_core::place;
 use serde_json::{json, Value};
@@ -19,8 +20,7 @@ fn problem(extra: &[Value]) -> Value {
     items.extend(extra.iter().cloned());
     json!({"version": "1", "canvas": {"width": 200, "height": 100}, "preset": "none",
            "items": items, "placement": {"models": ["adjacent"]},
-           "weights": {"lookahead": 0, "starve": 0}, "degrade": ["omit"],
-           "solver": {"strategy": "greedy"}})
+           "weights": {"lookahead": 0, "starve": 0}, "degrade": ["omit"]})
 }
 
 /// A less important item whose only label comes 2 px close to the left position of "B".
@@ -80,18 +80,6 @@ fn two_less_important_labels_do_not() {
             s("L2", Some("top"))
         ]
     );
-}
-
-#[test]
-fn the_moved_label_may_take_a_pruned_position() {
-    // a costly shade on the left position: the pruning drops it (`prune_factor` 1)
-    let mut p = problem(&[]);
-    p["obstacles"] = json!({"vector": [{"class": "shade", "rects": [[7, 45, 40, 10]]}]});
-    p["avoid"] = json!({"label": {"shade": 5}});
-    p["placement"]["prune_factor"] = json!(1);
-    let r = place(&p, &BasicEnv).unwrap();
-    assert_eq!(sides(&r), vec![s("B", Some("left")), s("H", Some("top"))]);
-    assert_eq!(r["stats"]["candidates"], 3);
 }
 
 #[test]

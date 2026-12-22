@@ -268,6 +268,21 @@ CASES["max-labels"] = case(
     {"placed": 2, "placed_ids": ["i4", "i3"], "unplaced_ids": ["i0", "i1", "i2"],
      "reasons": {"i0": "omitted_by_priority"}})
 
+CASES["max-labels-make-room"] = case(
+    "at the label limit, a more important item takes the share of the least important label",
+    {"canvas": {"width": 240, "height": 100}, "preset": "none", "degrade": ["omit"],
+     "priority": {"budget": {"max_labels": 2}}, "weights": {"lookahead": 0, "starve": 0},
+     "items": [{"id": id_, "anchor": {"type": "point", "x": x, "y": 50}, "priority": priority,
+                "label": {"type": "text", "text": id_, "width": w, "height": 10, "padding": 0},
+                "placement": {"models": ["adjacent"], "position_order": order}}
+               for id_, x, w, priority, order in [("B", 50, 40, 3.0, ["right", "left"]),
+                                                  ("H", 100, 30, 2.0, ["top"]),
+                                                  ("L", 200, 30, 1.0, ["top"])]]},
+    {"placed": 2, "placed_ids": ["B", "H"], "unplaced_ids": ["L"], "anchor_side": {"B": "left", "H": "top"},
+     "priority_inversions": 0},
+    "B on its right blocks the only place of H, so the greedy pass labels B and L. The local search "
+    "moves B to its left and removes L, as only two labels are allowed (spec §10.2).")
+
 CASES["required-first"] = case(
     "a required item outranks higher scores",
     {"canvas": {"width": 200, "height": 60}, "placement": ONE_SLOT, "degrade": ["omit"],
@@ -688,12 +703,15 @@ CASES["line-avoids-marks"] = case(
     {"canvas": {"width": 400, "height": 300},
      "items": [_sized("edge", [[20, 150], [380, 150]]),
                {"id": "node", "anchor": {"type": "point", "x": 200, "y": 150, "mark": {"shape": "circle", "r": 12}},
-                "label": {"type": "text", "text": "N", "width": 8, "height": 8, "padding": 0}}]},
-    {"placed": 2, "model": {"edge": "internal"}, "anchor_side": {"edge": "top"},
+                "label": {"type": "text", "text": "N", "width": 8, "height": 8, "padding": 0}},
+               {"id": "right", "anchor": {"type": "point", "x": 275, "y": 150, "mark": {"shape": "circle", "r": 12}},
+                "label": {"type": "text", "text": "R", "width": 8, "height": 8, "padding": 0}}]},
+    {"placed": 3, "model": {"edge": "internal"}, "anchor_side": {"edge": "top"},
      "box": {"edge": {"x": 95, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}},
     "The places lie 37.5 px apart along the line (nine from end to end). The mark of 12 px "
     "radius reaches into the labels of the middle and of the places next to it on either "
-    "side: the label stands two places from the middle.")
+    "side, and a second one into the place as far on the right: the label stands two places "
+    "from the middle, on the left.")
 
 CASES["line-corner"] = case(
     "a label lies along one leg of an orthogonal edge, clear of the corner",

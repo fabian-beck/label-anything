@@ -184,39 +184,44 @@ pub fn place_validated(
     solver::greedy::run(&mut s);
     let t3 = env.now_ms();
     use model::opts::Strategy;
-    let mut strategy = "greedy";
-    // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy
-    // pass; what follows it would move labels, but for the first rule of the priority
-    // repair, kept from the pinned ones
+    // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
+    // and the priority repair; what lies between would move labels
     let pinned = s.pinned.iter().any(|&p| p);
-    if !pinned && matches!(m.solver.strategy, Strategy::Local | Strategy::Auto) && m.items.len() > 1
-    {
-        let budget = m.solver.time_budget_ms;
-        let iters = (m.solver.max_iterations as f64)
-            .min(budget * solver::local::MOVES_PER_MS)
-            .min(400.0 * m.items.len() as f64)
-            .max(0.0) as u64;
-        env.progress("local", 0.0);
-        let deadline = if t0 > 0.0 || env.now_ms() > 0.0 {
-            t0 + 3.0 * budget
-        } else {
-            0.0
-        };
-        let ls = solver::local::run(&mut s, iters, deadline);
-        s.iterations = ls.iterations;
-        if ls.iterations > 0 {
-            strategy = "local";
+    let budget = m.solver.time_budget_ms;
+    let steps = (m.solver.max_iterations as f64).min(budget * solver::local::STEPS_PER_MS) as u64;
+    let search = !pinned && m.solver.strategy != Strategy::Greedy && m.items.len() > 1 && steps > 0;
+    let deadline = if t0 > 0.0 || env.now_ms() > 0.0 {
+        env.now_ms() + 3.0 * budget
+    } else {
+        0.0
+    };
+    let mut local = solver::local::Search::new(&s, steps);
+    if search && m.warm.is_empty() {
+        // (first: the search would look for room where only a column has some; after a warm
+        // start it can mend a column that a new one would move as a whole)
+        solver::fan::fan_pass(&mut s);
+    }
+    // twice when what follows the search changes something: that can give it new openings
+    let mut left = None;
+    for _ in 0..2 {
+        if search {
+            local.run(&mut s, deadline);
+        }
+        let searched = s.state.placed.clone();
+        // (the columns not again on the labels they left)
+        if !pinned && left.as_ref() != Some(&searched) {
+            solver::fan::fan_pass(&mut s);
+            solver::repair::boundary_pass(&mut s);
+            solver::repair::boundary_fill(&mut s);
+            left = Some(s.state.placed.clone());
+        }
+        solver::repair::priority_repair(&mut s);
+        if !search || s.state.placed == searched {
+            break;
         }
     }
-    if !pinned {
-        solver::fan::fan_pass(&mut s);
-        solver::repair::boundary_pass(&mut s);
-        solver::repair::boundary_fill(&mut s);
-        solver::repair::uncross(&mut s);
-        solver::repair::priority_repair(&mut s);
-    } else {
-        solver::repair::pinned_repair(&mut s);
-    }
+    s.iterations = local.steps;
+    let strategy = if search { "local" } else { "greedy" };
     let t4 = env.now_ms();
     let ver = solver::verify::verify(&mut s);
     let t5 = env.now_ms();

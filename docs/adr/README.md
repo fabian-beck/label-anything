@@ -30,9 +30,9 @@ documentation build fails while it is out of date.
 
 * [Aggressiveness](placement/aggressiveness.md) — How hard the engine tries to place every label is one option with three levels, `low`, `medium` (the default) and `high`. A level only sets the defaults of a few options, never the type size.
 * [Areas](placement/areas.md) — The label of an area goes inside the polygon where it has room, at places spread over the part it fits in, and may be turned along the polygon's main axis where an upright label has less room.
-* [Columns](placement/columns.md) — Crowds get their labels in a column beside them with fanning leaders, and boundary labels form one aligned column per side. Both are built after the search.
+* [Columns](placement/columns.md) — Crowds get their labels in a column beside them with fanning leaders, and boundary labels form one aligned column per side. Fans are built before the local search and after it, boundary columns after it.
 * [Coverage costs](placement/costs.md) — Coverage costs count what a label hides in em², so a weight is the price of hiding one em² of a class, whatever the label's size.
-* [Degradation ladder](placement/ladder.md) — An item that finds no free position tries worse options step by step. The default ladder has no margin labels, no step relaxes a hard rule, and candidates that could never be used are dropped as they are generated.
+* [Degradation ladder](placement/ladder.md) — An item that finds no free position tries worse options step by step. The default ladder has no margin labels, no step relaxes a hard rule, and candidates that placed labels block are dropped as they are generated.
 * [Leader search](placement/leader-search.md) — An item that finds no free place for a label on a leader searches farther (the ladder's `distant:f` step) and, at `high`, finer (`placement.distant_refine`). Only the items that need it pay for it.
 * [Leaders](placement/leaders.md) — Leaders keep 0.4 em from other items' marks and from each other, keep out of the text of other labels, diverge where they start together, stay on the sides an item's position order allows, and bend at most once.
 * [Lines](placement/lines.md) — The label of a line — an edge of a node-link diagram, a street, a river — is a straight box along a stretch of the line, on it or beside it, turned to the stretch's direction.
@@ -43,13 +43,13 @@ documentation build fails while it is out of date.
 
 * [Lower items](priority/lower-items.md) — A label may hide the marks of less important items, which then go unlabeled; where a place beside its mark allows it, it stands neither beside such a mark nor partly on it.
 * [Priority key](priority/key.md) — Priority is a key `(required, tier, reserved, band(score))`; the greedy pass places one band after another, each with its own ladder, so strict priority holds by construction.
-* [Priority repair](priority/repair.md) — When strict omission leaves an item without a label, the repair tries the positions that pruning dropped, and may move one more important label aside to make room, removing at most one less important label.
+* [Priority repair](priority/repair.md) — After the search, every item without a label takes a place that only less important labels hold, so that no priority inversion is left.
 
 ## Solver
 
 * [Determinism](solver/determinism.md) — The same problem and seed give the same result on every machine, run and thread count, and the Rust and TypeScript cores make the same decisions.
-* [Search](solver/search.md) — After the greedy pass, a simulated-annealing local search improves the layout; there is no exact search.
-* [Time budget](solver/time-budget.md) — A solve is bounded by an iteration budget, not the clock, so its result never depends on machine speed; wall-clock guards and cancellation only cut a solve short, and still return a valid result.
+* [Search](solver/search.md) — After the greedy pass, a deterministic local search moves labels to cheaper places and makes room for items without one; there is no exact search.
+* [Time budget](solver/time-budget.md) — A solve is bounded by a budget of steps, not the clock, so its result never depends on machine speed; wall-clock guards and cancellation only cut a solve short, and still return a valid result.
 
 ## Motion
 

@@ -556,7 +556,7 @@ fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
     let bb = s.cands[c as usize].bbox();
     let mut ids = Vec::new();
     s.cand_ix.query(
-        &bb.inflate(1e-6 + s.state.leader_reach(s.obs) + s.state.margin_max()),
+        &bb.inflate(1e-6 + s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max()),
         &mut ids,
     );
     lower_affected(s, i, c, &mut ids);
@@ -628,7 +628,7 @@ fn unplace_item(s: &mut Solve, g: &mut Greedy, i: usize) {
     let bb = s.cands[c as usize].bbox();
     let mut ids = Vec::new();
     s.cand_ix.query(
-        &bb.inflate(1e-6 + s.state.leader_reach(s.obs) + s.state.margin_max()),
+        &bb.inflate(1e-6 + s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max()),
         &mut ids,
     );
     lower_affected(s, i, c, &mut ids);
@@ -715,7 +715,7 @@ fn lookahead(s: &Solve, g: &mut Greedy, i: usize, c: u32) -> f64 {
     s.cand_ix.query(
         &cand
             .bbox()
-            .inflate(1e-6 + s.state.leader_reach(s.obs) + s.state.margin_max()),
+            .inflate(1e-6 + s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max()),
         &mut ids,
     );
     let dy = s.obs.dynamic;
@@ -802,7 +802,8 @@ fn evict_lower(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
         if !cand.feasible {
             continue;
         }
-        s.state.conflicts(cand, &s.cands, s.obs, i, &mut confl);
+        s.state
+            .conflicts(cand, &s.cands, &s.obs.dynamic, i, &mut confl);
         if confl.is_empty() {
             continue; // would have been chosen already
         }

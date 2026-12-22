@@ -463,7 +463,7 @@ function layout(
  */
 export function applyUnlessInverting(s: Solve, plan: Plan): boolean {
   const n = s.model.items.length;
-  const reach = s.state.leaderReach(s.obs) + s.state.marginMax() + 2 * EPS;
+  const reach = s.state.leaderReach(s.obs.dynamic) + s.state.marginMax() + 2 * EPS;
   const changed: Rect[] = [];
   for (const [j, c] of plan.cands) {
     changed.push(c.bbox().inflate(reach));

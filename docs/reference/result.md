@@ -157,7 +157,7 @@ text usually looks better.
 | `priority_inversions` | omitted items that would fit next to the more important labels; 0 in `strict` and `prefix` mode |
 | `omission_order` | the omitted ids, lowest priority first |
 | `runtime_ms`, `phases_ms` | wall-clock time, in all and per phase (`prepare`, `candidates`, `greedy`, `local`, `verify`) |
-| `strategy_used`, `iterations`, `seed` | what the [solver](placement.md#the-solver) did |
+| `strategy_used`, `iterations`, `seed` | what the [solver](placement.md#the-solver) did; `iterations` counts the steps of the local search |
 | `time_guard_hit` | the wall-clock guard stopped a phase |
 | `cancelled` | the host cancelled the solve |
 | `candidates` | the number of candidates generated |

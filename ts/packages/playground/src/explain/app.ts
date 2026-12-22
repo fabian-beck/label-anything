@@ -9,7 +9,7 @@ import { Engines, samePlacements } from "../engines.js";
 import { copyText, h } from "../ui/dom.js";
 import { merge } from "../util.js";
 import { BAND_COLORS, bandColor, buildOverlay, drawStage, fitView, hitTest, type Hover, type Overlay, type View } from "./draw.js";
-import { Explained, type GroupId, type Move, candText } from "./model.js";
+import { Explained, type GroupId, candText } from "./model.js";
 import { esc, fmtCost, narrate, where } from "./narrate.js";
 import { type ExplainScene, type SceneControl } from "./scenes.js";
 import { Timeline } from "./timeline.js";
@@ -53,28 +53,27 @@ interface Algo {
   strategy: "auto" | "greedy" | "local";
   models: Record<(typeof MODELS)[number], boolean> | null;
   lookahead: boolean;
-  moves: number;
-  seed: number;
+  steps: number;
   fontSize: number;
   ladder: Record<(typeof LADDER)[number], boolean>;
 }
 
-const DEFAULT_MOVES = 10000;
+/** More steps than the small scenes need: the search ends by itself. */
+const MAX_STEPS = 50000;
 
 function defaultAlgo(): Algo {
   return {
     strategy: "auto",
     models: null,
     lookahead: true,
-    moves: DEFAULT_MOVES,
-    seed: 0,
+    steps: MAX_STEPS,
     fontSize: 12,
     ladder: { alternatives: true, wrap: true, distant: true, "distant:2": true, evict_lower: true, "shrink:0.85": true },
   };
 }
 
 /** Steps per second of playback (at 1×) in each phase. */
-const RATE: Record<GroupId, number> = { prepare: 0.6, candidates: 3, greedy: 2, search: 60, repairs: 0.8, verify: 0.6 };
+const RATE: Record<GroupId, number> = { prepare: 0.6, candidates: 3, greedy: 2, search: 8, verify: 0.6 };
 
 const TERMS: Record<string, string> = {
   position: "position rank",
@@ -230,8 +229,7 @@ export class ExplainApp {
     const p: Record<string, unknown> = {};
     const solver: Record<string, unknown> = {};
     if (a.strategy !== "auto") solver.strategy = a.strategy;
-    if (a.moves !== DEFAULT_MOVES) solver.max_iterations = a.moves;
-    if (a.seed !== 0) solver.seed = a.seed;
+    if (a.steps !== MAX_STEPS) solver.max_iterations = a.steps;
     if (Object.keys(solver).length) p.solver = solver;
     if (a.models) p.placement = { models: MODELS.filter((m) => a.models![m]) };
     if (!a.lookahead) p.weights = { lookahead: 0, starve: 0 };
@@ -718,7 +716,7 @@ export class ExplainApp {
     this.#el.counter.textContent = `step ${(this.#step + 1).toLocaleString("en-US")} of ${ex.length.toLocaleString("en-US")}`;
     const st = ex.result.stats;
     document.getElementById("verdict")!.innerHTML =
-      `${st.placed} of ${st.total} labeled · ${ex.trace.candidates.length.toLocaleString("en-US")} candidates · ${ex.moves.length.toLocaleString("en-US")} moves · solved in ${Math.round(this.#ms)} ms with the trace` +
+      `${st.placed} of ${st.total} labeled · ${ex.trace.candidates.length.toLocaleString("en-US")} candidates · ${ex.trace.iterations.toLocaleString("en-US")} search steps · solved in ${Math.round(this.#ms)} ms with the trace` +
       (this.#wasmCheck ? `<br>${this.#wasmCheck}` : "");
   }
 
@@ -836,8 +834,8 @@ export class ExplainApp {
         }
         break;
       }
-      case "anneal":
-      case "move":
+      case "round":
+      case "visit":
         out.push(this.#searchPanel(k));
         break;
       case "verify": {
@@ -849,7 +847,7 @@ export class ExplainApp {
         add("crossing leaders", String(st.leader_crossings));
         add("priority inversions", String(st.priority_inversions ?? 0));
         add("total cost", fmtCost(st.total_cost));
-        add("strategy", `${st.strategy_used} (${(st.iterations ?? 0).toLocaleString("en-US")} moves)`);
+        add("strategy", `${st.strategy_used} (${(st.iterations ?? 0).toLocaleString("en-US")} steps)`);
         const deg = st.degraded as Record<string, number> | undefined;
         if (deg && Object.keys(deg).length) add("degraded", Object.entries(deg).map(([a, b]) => `${b} ${a}`).join(", "));
         out.push(kv);
@@ -890,47 +888,42 @@ export class ExplainApp {
     return t;
   }
 
-  /** The local search: cost and temperature over the moves, the move counts so far, jumps. */
+  /** The local search: the cost over the visits, what they did so far, jumps. */
   #searchPanel(k: number): HTMLElement {
     const ex = this.#ex!;
     const wrap = h("div", { class: "search" });
-    const cv = h("canvas", { class: "chart", title: "Click to jump to a move" }) as HTMLCanvasElement;
+    const cv = h("canvas", { class: "chart", title: "Click to jump to a visit" }) as HTMLCanvasElement;
     wrap.appendChild(cv);
-    const counts: Record<string, number> = {};
-    let j = 0;
-    for (; j < ex.moves.length && ex.moves[j]! <= k; j++) {
-      const m = ex.event(ex.moves[j]!) as Move;
-      counts[m.outcome] = (counts[m.outcome] ?? 0) + 1;
+    const counts = { moved: 0, inserted: 0, stayed: 0 };
+    const labels = ex.searchSeries().labels;
+    const first = ex.visits[0];
+    let had = first === undefined ? 0 : ex.placementAt(first - 1).filter((c) => c >= 0).length;
+    for (let j = 0; j < ex.visits.length && ex.visits[j]! <= k; j++) {
+      if (labels[j]! > had) counts.inserted++;
+      else if (ex.event(ex.visits[j]!).changes.length > 0) counts.moved++;
+      else counts.stayed++;
+      had = labels[j]!;
     }
-    const lbl: [string, string][] = [
-      ["improved", "improved"],
-      ["accepted", "worse, accepted"],
-      ["rejected", "worse, rejected"],
-      ["blocked", "blocked"],
-      ["no_room", "swap, no room"],
-      ["uncovers", "would uncover a mark"],
-      ["inserted", "inserted"],
-      ["not_inserted", "not inserted"],
-      ["idle", "no move"],
+    const lbl: [keyof typeof counts, string][] = [
+      ["moved", "moved to a better place"],
+      ["inserted", "got a label"],
+      ["stayed", "found nothing better"],
     ];
     const list = h("div", { class: "counts" });
-    for (const [key, text] of lbl) if (counts[key]) list.appendChild(h("span", { class: key }, h("b", {}, counts[key]!.toLocaleString("en-US")), ` ${text}`));
+    for (const [key, text] of lbl) if (counts[key]) list.appendChild(h("span", { class: key }, h("b", {}, counts[key].toLocaleString("en-US")), ` ${text}`));
     wrap.appendChild(list);
-    const jump = (dir: 1 | -1, test: (m: Move) => boolean) => {
-      for (let t = k + dir; t >= 0 && t < ex.length; t += dir) {
+    const jump = (dir: 1 | -1) => {
+      for (let t = k + dir; t >= 0 && t < ex.length && ex.groupAt(t).id === "search"; t += dir) {
         const e = ex.event(t);
-        if (e.type === "move" && test(e)) return this.go(t);
-        if (ex.groupAt(t).id !== "search") break;
+        if (e.type === "visit" && e.changes.length > 0) return this.go(t);
       }
     };
-    const changed = (m: Move) => m.changes.length > 0;
     wrap.appendChild(
       h(
         "div",
         { class: "row" },
-        h("button", { type: "button", class: "btn", onclick: () => (this.#pause(), jump(-1, changed)) }, "◀ previous change"),
-        h("button", { type: "button", class: "btn", onclick: () => (this.#pause(), jump(1, changed)) }, "next change ▶"),
-        h("button", { type: "button", class: "btn", onclick: () => (this.#pause(), jump(1, (m) => m.outcome === "improved" && (m.delta ?? 0) < -1e-9)) }, "next improvement"),
+        h("button", { type: "button", class: "btn", onclick: () => (this.#pause(), jump(-1)) }, "◀ previous change"),
+        h("button", { type: "button", class: "btn", onclick: () => (this.#pause(), jump(1)) }, "next change ▶"),
       ),
     );
     requestAnimationFrame(() => drawSearchChart(cv, ex, k, (t) => (this.#pause(), this.go(t))));
@@ -961,12 +954,12 @@ export class ExplainApp {
     add("label now", c >= 0 ? `${where(ex, c)}${ex.trace.candidates[c]!.cost !== null ? ` · cost ${fmtCost(ex.trace.candidates[c]!.cost)}` : ""}` : "none");
     if (c < 0 && it.reason && this.#step === ex.length - 1) add("why", it.reason.replace(/_/g, " "));
     const story = h("ol", { class: "story-list" });
-    let moves = 0;
+    let visits = 0;
     let shown = 0;
     for (const t of ex.itemEvents[i]!) {
       const e = ex.event(t);
-      if (e.type === "move") {
-        moves++;
+      if (e.type === "visit") {
+        visits++;
         if (e.changes.every(([j]) => j !== i)) continue;
       }
       const label = storyLabel(ex, e, i, t);
@@ -975,7 +968,7 @@ export class ExplainApp {
       const li = h("li", { class: t === this.#step ? "now" : t < this.#step ? "past" : "" }, h("button", { type: "button", class: "linkish", onclick: () => (this.#pause(), this.go(t)) }, label));
       story.appendChild(li);
     }
-    box.replaceChildren(head, kv, h("h3", {}, "Its steps"), story, moves ? h("p", { class: "hint" }, `${moves} local-search moves drew it; the list shows those that changed its label.`) : "");
+    box.replaceChildren(head, kv, h("h3", {}, "Its steps"), story, visits ? h("p", { class: "hint" }, `${visits} visits of the local search concern it; the list shows those that changed its label.`) : "");
   }
 
   // --- options ---------------------------------------------------------------------------
@@ -1099,8 +1092,7 @@ export class ExplainApp {
         () => (a.strategy === "local" ? "auto" : a.strategy),
         (v) => (a.strategy = v as Algo["strategy"]),
       ),
-      range("Local-search moves", "solver.max_iterations", 0, DEFAULT_MOVES, 100, () => a.moves, (v) => (a.moves = v), (v) => v.toLocaleString("en-US")),
-      range("Seed", "solver.seed", 0, 20, 1, () => a.seed, (v) => (a.seed = v)),
+      range("Local-search steps", "solver.max_iterations", 0, MAX_STEPS, 500, () => a.steps, (v) => (a.steps = v), (v) => (v === MAX_STEPS ? "until done" : v.toLocaleString("en-US"))),
       h("div", { class: "ctl" }, h("div", { class: "head" }, h("span", { class: "name" }, "Candidate models"), h("span", { class: "key" }, "placement.models")), models),
       h(
         "label",
@@ -1165,10 +1157,10 @@ function storyLabel(ex: Explained, e: TraceEvent, i: number, k: number): string 
       return e.item === i ? "evicts less important labels" : "evicted";
     case "omit":
       return "no label";
-    case "move": {
+    case "visit": {
       const ch = e.changes.find(([j]) => j === i);
       if (!ch) return null;
-      return `move ${e.it + 1}: ${ch[1] >= 0 ? c(ch[1]) : "label removed"}`;
+      return `search: ${ch[1] >= 0 ? c(ch[1]) : "label removed"}${e.item === i ? "" : ", making room"}`;
     }
     case "pass": {
       const ch = e.changes.find(([j]) => j === i);
@@ -1179,7 +1171,7 @@ function storyLabel(ex: Explained, e: TraceEvent, i: number, k: number): string 
   }
 }
 
-/** The search chart: total cost (and the best so far) over the moves, the temperature, the current move. */
+/** The search chart: the total cost over the visits, those that gave an item a label, the current visit. */
 function drawSearchChart(cv: HTMLCanvasElement, ex: Explained, k: number, seek: (k: number) => void): void {
   const dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth;
@@ -1192,7 +1184,7 @@ function drawSearchChart(cv: HTMLCanvasElement, ex: Explained, k: number, seek: 
   const css = getComputedStyle(cv);
   const muted = css.getPropertyValue("--muted").trim() || "#5d6676";
   const accent = css.getPropertyValue("--accent").trim() || "#3949ab";
-  const warn = css.getPropertyValue("--warn").trim() || "#b45309";
+  const okColor = css.getPropertyValue("--ok").trim() || "#2e7d32";
   const s = ex.searchSeries();
   const m = s.cost.length;
   if (m < 2) return;
@@ -1219,29 +1211,29 @@ function drawSearchChart(cv: HTMLCanvasElement, ex: Explained, k: number, seek: 
   ctx.textAlign = "left";
   ctx.fillText("cost", L + 2, T + 8);
   ctx.textAlign = "right";
-  ctx.fillText(`${m.toLocaleString("en-US")} moves`, w - R, hh - 3);
-  ctx.textAlign = "left";
-  ctx.fillStyle = warn;
-  ctx.fillText("temperature", L + 30, T + 8);
-  // temperature, log scale, from the top
-  const t0 = s.temp[0]!;
-  const tl = (t: number) => T + (Math.log(t0 / Math.max(t, 1e-12)) / Math.log(1000)) * (hh - T - B);
-  const stride = Math.max(1, Math.floor(m / (w * 2)));
-  const line = (f: (j: number) => number, color: string, lw: number, dash: number[] = []) => {
+  ctx.fillText(`${m.toLocaleString("en-US")} visits`, w - R, hh - 3);
+  // the visits that gave an item a label (they can raise the cost)
+  ctx.strokeStyle = okColor;
+  ctx.globalAlpha = 0.5;
+  for (let j = 1; j < m; j++) {
+    if (s.labels[j]! <= s.labels[j - 1]!) continue;
     ctx.beginPath();
-    for (let j = 0; j < m; j += stride) (j ? ctx.lineTo : ctx.moveTo).call(ctx, x(j), f(j));
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lw;
-    ctx.setLineDash(dash);
+    ctx.moveTo(x(j), T + 12);
+    ctx.lineTo(x(j), hh - B);
     ctx.stroke();
-    ctx.setLineDash([]);
-  };
-  line((j) => tl(s.temp[j]!), warn, 1, [3, 3]);
-  line((j) => y(s.cost[j]!), muted, 1);
-  line((j) => y(s.best[j]!), accent, 1.6);
-  // current move
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = "left";
+  ctx.fillStyle = okColor;
+  ctx.fillText("new label", L + 30, T + 8);
+  ctx.beginPath();
+  for (let j = 0; j < m; j++) (j ? ctx.lineTo : ctx.moveTo).call(ctx, x(j), y(s.cost[j]!));
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  // current visit
   let j = 0;
-  while (j < m && ex.moves[j]! < k) j++;
+  while (j < m && ex.visits[j]! < k) j++;
   if (j < m) {
     ctx.strokeStyle = "#1b2130";
     ctx.lineWidth = 1;
@@ -1256,7 +1248,7 @@ function drawSearchChart(cv: HTMLCanvasElement, ex: Explained, k: number, seek: 
   }
   cv.onclick = (e) => {
     const f = Math.max(0, Math.min(1, (e.offsetX - L) / (w - L - R)));
-    seek(ex.moves[Math.round(f * (m - 1))]!);
+    seek(ex.visits[Math.round(f * (m - 1))]!);
   };
 }
 
