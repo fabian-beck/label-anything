@@ -105,10 +105,12 @@ never.
 
 The solver picks one candidate per item, or none: a greedy pass in priority order, then
 the [fan labels](#fan-labels), then a local search that moves labels to better places
-and aside for items without one, and a final check of every hard constraint. [How it
+and aside for items without one. Labels with straight or angled leaders then move once
+more, so that neighbouring leaders have similar directions and lengths and their labels
+line up where there is room. A final check covers every hard constraint. [How it
 works](https://fabian-beck.github.io/label-anything/playground/explain.html) steps
 through these phases on a real solve. `solver.strategy: "greedy"` leaves out the local
-search. `stats.strategy_used` reports what ran.
+search and the move after it. `stats.strategy_used` reports what ran.
 
 ### The time budget is a budget of steps
 
