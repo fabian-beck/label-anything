@@ -489,19 +489,20 @@ def summary_table(report: dict, stats: dict[str, dict], pick: Pick) -> str:
 # ---------------------------------------------------------------------------
 # the gallery: one card per problem, unfolding into the comparison
 # ---------------------------------------------------------------------------
-CHAPTERS = (  # id, title, subtitle, lede, scenarios; the gallery's section of the same id gives the lede
-    ("maps", "Maps", "airports and points of interest",
-     "Dense, unevenly distributed point sets in which major locations take precedence: the busiest airports "
-     "worldwide and in Europe, and points of interest on a city map.", ("05-airports", "06-city-pois")),
+CHAPTERS = (  # id, title, subtitle, lede, scenarios; the gallery's section of the same id gives the lede. In the
+    # order of the page: charts first, maps after them
     ("charts", "Charts", "scatterplots, bubble charts, line charts",
      "Labels adjacent to their marks and clear of axes, legends and other labels: scatterplot outliers, Gapminder "
      "bubbles, genes in a volcano plot and line ends.",
      ("03-gapminder", "02-volcano", "09-line-end-labels", "01-software-metrics")),
-    ("images", "Photographs and illustrations", "area anchors, leaders, margin labels",
+    ("images", "Photographs", "area anchors, leaders, margin labels",
      "Regions of photographs and drawings, labeled inside, adjacent or in the margin with leaders.",
      ("08-illustration",)),
     ("graphs", "Networks", "nodes of graphs",
      "Nodes of node-link diagrams, between the edges.", ("07-node-link",)),
+    ("maps", "Maps", "airports and points of interest",
+     "Dense, unevenly distributed point sets in which major locations take precedence: the busiest airports "
+     "worldwide and in Europe, and points of interest on a city map.", ("05-airports", "06-city-pois")),
     ("priority", "Priority", "selection under limited space",
      "When not all labels fit, priority determines which ones are placed.", ("12-priority",)),
     ("scale", "Scale", "hundreds to thousands of labels",
@@ -1270,11 +1271,11 @@ def load_gallery(out: Path) -> dict | None:
 # ---------------------------------------------------------------------------
 def cases(report: dict, gallery: dict | None) -> list[dict]:
     """The problems the gallery shows, by kind of data (``CHAPTERS``; the rest under "more"): the gallery's figures
-    in its order, with their captions, then the run's other problems with the descriptions of their scenarios. A
-    case: ``id``, ``scenario``, ``config``, ``group``, ``title``, ``text`` (HTML), ``wide``, ``limit`` (it shows a
-    shortcoming), ``fig`` (the gallery's drawing and numbers of Label Anything's result, if any), ``rows`` (the
-    run's result per solver, none for a figure the run did not solve) and ``cmp`` (the gallery's drawings of
-    them)."""
+    in its order, each in the chapter of its section, with their captions, then the run's other problems with the
+    descriptions of their scenarios. A case: ``id``, ``scenario``, ``config``, ``group``, ``title``, ``text`` (HTML),
+    ``wide``, ``limit`` (it shows a shortcoming), ``fig`` (the gallery's drawing and numbers of Label Anything's
+    result, if any), ``rows`` (the run's result per solver, none for a figure the run did not solve) and ``cmp``
+    (the gallery's drawings of them)."""
     figs = (gallery or {}).get("figures", {})
     by = per_problem(report)
     entries = {(p["scenario"], p["config"]): p for p in report.get("problems", [])}
@@ -1283,7 +1284,7 @@ def cases(report: dict, gallery: dict | None) -> list[dict]:
     order = [cid for cid, *_x in CHAPTERS] + ["more"]
     out: dict[tuple[str, str], dict] = {}
 
-    def add(key: tuple[str, str], f: dict | None = None) -> None:
+    def add(key: tuple[str, str], f: dict | None = None, sec: str = "") -> None:
         if key in out:
             return
         sc, cfg = key
@@ -1292,7 +1293,8 @@ def cases(report: dict, gallery: dict | None) -> list[dict]:
         text = f["text"] if f else esc(e.get("description") or "")
         if cmp and cmp.get("text"):
             text += (" " if text else "") + cmp["text"]
-        out[key] = {"id": case_id(sc, cfg), "scenario": sc, "config": cfg, "group": group.get(sc, "more"),
+        out[key] = {"id": case_id(sc, cfg), "scenario": sc, "config": cfg,
+                    "group": sec if sec in order else group.get(sc, "more"),
                     "title": f["title"] if f else scenario_title(report, sc), "text": text,
                     "wide": bool(f and f.get("wide")), "limit": bool(f and f.get("limit")),
                     "fig": figs.get(f["key"]) if f else None, "rows": by.get(key, {}), "cmp": cmp, "entry": e}
@@ -1300,7 +1302,7 @@ def cases(report: dict, gallery: dict | None) -> list[dict]:
     for sec in (gallery or {}).get("sections", []):
         for f in sec.get("figures", []):
             if f["key"] in figs:
-                add(tuple(f["key"].split("/", 1)), f)
+                add(tuple(f["key"].split("/", 1)), f, sec.get("id", ""))
     for key in list(entries) + sorted(k for k in by if k not in entries):
         if key in by:
             add(key)
@@ -1486,7 +1488,8 @@ def gallery_html(report: dict, gallery: dict | None, out: Path, pick: Pick) -> s
 
 def showcase_html(report: dict, gallery: dict | None, out: Path, pick: Pick) -> str:
     """The gallery for users: the gallery's pictures of Label Anything's results, each with its title, under the
-    kinds of data; no numbers, comparisons, legend or notes on the run, and not the stress test."""
+    kinds of data; no numbers, comparisons, legend or notes on the run, and not the stress test. The cards are
+    large, two in a row, so that the labels are readable on the page."""
     cs = cases(report, gallery)
     groups = [(title, [case_html(c, out, pick, public=True) for c in cs if c["group"] == cid and c["fig"]])
               for cid, title, *_x in CHAPTERS if cid != "scale"]
@@ -1495,7 +1498,7 @@ def showcase_html(report: dict, gallery: dict | None, out: Path, pick: Pick) -> 
     groups = [g for g in groups if g[1]]
     if not groups:
         return ""
-    return "".join(f"<h2 class='grp'>{esc(title)}</h2><div class='cases'>{''.join(cards)}</div>"
+    return "".join(f"<h2 class='grp'>{esc(title)}</h2><div class='cases large'>{''.join(cards)}</div>"
                    for title, cards in groups) + VIEWER_HTML
 
 

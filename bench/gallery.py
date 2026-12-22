@@ -8,11 +8,12 @@ is drawn for every solver that ran it, by the benchmark's renderer, as one self-
 ``standalone_svg``: the background's vectors inlined, raster backgrounds embedded, the label text set in an
 embedded subset of Noto Sans at the measured glyph positions), so that zooming in stays sharp; the page shows
 them side by side, with the marks of the issues the evaluator counts. Label Anything's figures and three frames
-of the run's stability sequences are the Gallery's pictures: drawn the same way, but without marks and without the
-× of omitted items.
+of its sequences (``SEQUENCES``) are the Gallery's pictures: drawn by ``bench/picture.py`` as a host would draw them,
+in the style of the home page's figures.
 
-The figures (``SECTIONS``) are benchmark problems (``bench/out/problems``, built by ``python -m bench.scenarios
-build``) with a title and a caption that uses the numbers of Label Anything's result: the run's result where the
+The figures (``SECTIONS``) are problems of scenario 13, made for the page (``bench/out/problems``, built by
+``python -m bench.scenarios build``), with a title and a caption. The order of the sections is that of the page.
+Each figure shows Label Anything's result: the run's result where the
 run solved the problem (``bench/run.py --gallery`` adds the figures' problems to a suite, so that the other
 methods solve them too), else, with ``--engine``, one solved here with the problem's settings and the engine's
 defaults (``ENGINE place PROBLEM -o RESULT --warmup 3``, the command of ``bench/run.py --engine``); such a
@@ -48,7 +49,7 @@ if __package__ in (None, ""):
 
 from PIL import Image  # noqa: E402
 
-from bench import render  # noqa: E402
+from bench import picture, render  # noqa: E402
 from bench.common import paths  # noqa: E402
 from bench.common.jsonio import read_json, write_json  # noqa: E402
 from bench.common.text import break_opportunities, is_space  # noqa: E402
@@ -60,16 +61,19 @@ Solve = Callable[[Path, Path], dict]
 
 @dataclass(frozen=True)
 class Fig:
-    """A benchmark problem (``scenario/config``) and its caption. ``text`` is HTML; it may use the
-    figure's numbers (``{placed}``, ``{total}``, ``{leaders}``, ``{omitted}``, ``{fans}``,
-    ``{tier_placed}``, ``{tier_total}``, ``{omitted_ids}``, ``{top_omitted}``, ``{top_placed}``, ``{first_cut}``,
-    ``{first_cut_rank}``, ``{lines}``, ``{lines_placed}``, ``{lines_along}``, ``{lines_beside}``, ``{points_placed}``, ``{points_total}``, …; see ``solve_figure``) as in str.format. ``limit``: the figure shows a
-    shortcoming (drawn with the notes of the "Limitations" section)."""
+    """A benchmark problem (``scenario/config``) and its caption. The public page shows only the picture and its
+    title, so the title says what it is and what the labeling does there. ``look``: how the picture is drawn
+    (``bench/picture.py``). ``text`` is HTML; it may use the figure's numbers (``{placed}``, ``{total}``,
+    ``{leaders}``, ``{omitted}``, ``{fans}``, ``{tier_placed}``, ``{tier_total}``, ``{omitted_ids}``,
+    ``{top_omitted}``, ``{top_placed}``, ``{first_cut}``, ``{first_cut_rank}``, ``{lines}``, ``{lines_placed}``,
+    ``{lines_along}``, ``{lines_beside}``, ``{points_placed}``, ``{points_total}``, …; see ``solve_figure``) as in
+    str.format. ``limit``: the figure shows a shortcoming (drawn with the notes of the "Limitations" section)."""
     key: str
     title: str
     text: str
     wide: bool = False
     limit: bool = False
+    look: str = ""
 
 
 @dataclass(frozen=True)
@@ -81,121 +85,84 @@ class Section:
     figs: tuple[Fig, ...]
 
 
-SECTIONS = (
-    Section("maps", "Maps", "airports and points of interest",
-            "On airport maps, the busiest airports must be labeled next to their marks; smaller airports are "
-            "labeled only where space remains. The maps below distinguish three classes. The busiest airports "
-            "form a priority tier, placed first and set in larger type (<code>priority.tiers</code>, "
-            "<code>priority.font_classes</code>). Further airports are labeled where space remains; hub labels may "
-            "cover their marks (<code>avoid.label.lower_items</code>), in which case they remain unlabeled. All "
-            "other airports are unlabeled points that labels may cover at a small cost "
-            "(<code>avoid.label.points: 0.3</code>). The dense regions are the most demanding: London, the Rhine "
-            "area, northern Italy, the US East Coast and eastern China.", (
-                Fig("05-airports/europe-hubs-svg", "Europe's busiest airports",
-                    "Europe at 30 px per degree. Labeled: {tier_placed} of the {tier_total} busiest airports, in "
-                    "larger type, and {rest_placed} of the next {rest_total}; the remaining {context:,} airports are "
-                    "unlabeled points. In the densest area (London, Paris, Brussels, Amsterdam, Düsseldorf, "
-                    "Cologne), labels remain adjacent to their marks. Names of cities with several airports include "
-                    "the airport code.", wide=True),
-                Fig("05-airports/world-hubs-100-svg", "The world's 100 busiest airports",
-                    "World map at 6 px per degree with IATA codes at 8 px; the 30 busiest airports one size larger. "
-                    "The remaining {context:,} airports with scheduled service are unlabeled points. Labeled: "
-                    "{tier_placed} of {tier_total} hubs and {rest_placed} of the next {rest_total}; omitted: "
-                    "{omitted_ids}. In western Europe, eight hubs lie within an area smaller than two labels; the "
-                    "vector image can be enlarged without loss.", wide=True),
-                Fig("06-city-pois/monaco-pins-ink", "375 points of interest in Monaco",
-                    "Icon-and-name labels over an OpenStreetMap raster; main sights one size larger. The engine "
-                    "detects streets and buildings in the raster (ink mode) and keeps labels off the busiest areas. "
-                    "Where pins overlap, {omitted} labels are omitted."),
-                Fig("06-city-pois/monaco-ink", "Monaco with dot marks",
-                    "Composite labels (icon and name) over the same raster, with dots instead of pins."),
-                Fig("06-city-pois/monaco-streets-ink", "Monaco with street names",
-                    "The same points of interest and the names of {lines} streets, each a line with the width "
-                    "the street is drawn with. A name lies along a stretch of its street that is straight enough "
-                    "for it, on the street or beside it, turned to its direction: {lines_along} names do. {lines_beside} "
-                    "more stand beside a point halfway along their street or on a leader to it, where the street "
-                    "winds under its name or the places along it are taken; the other streets are not named. The "
-                    "names take room from the points of interest ({points_placed} of {points_total} labeled).",
-                    wide=True),
-            )),
-    Section("charts", "Charts", "scatterplots, bubble charts, line charts", "", (
-        Fig("03-gapminder/y2005-svg", "Gapminder 2005",
-            "Life expectancy versus fertility for 62 countries; bubble area encodes population, colour encodes "
-            "region (legend). Labeled: the 40 most populous countries and the 6 countries farthest from the trend; "
-            "the most populous in larger type, large bubbles internally. {omitted} labels in the dense region of "
-            "high-income countries are omitted. The year watermark is a soft obstacle, the legend a hard one."),
-        Fig("02-volcano/top50-svg", "Volcano plot: the 50 most significant genes",
-            "16,406 genes from a differential expression table. Red and blue mark genes beyond both dashed "
-            "thresholds (p &lt; 0.05 and a fold change of at least 2). The 50 most significant genes are labeled in "
-            "these colours; grey labeled genes are significant with a fold change below 2. The top three are set "
-            "larger."),
-        Fig("09-line-end-labels/unemployment-14-vector", "Unemployment by industry",
-            "End labels for 14 series in the colour of their line; only positions to the right of the line ends "
-            "are permitted. Where ends are dense, labels are stacked in a column in the order of the ends, with "
-            "fanned leaders ({fans} labels)."),
-        Fig("09-line-end-labels/life-62-boundary", "Life expectancy of 62 countries",
-            "Colour by region, as in the bubble chart. Labels form a single column in the right margin (models "
-            "<code>adjacent</code> and <code>boundary</code>), stacked near the heights of the line ends; leaders "
-            "are assigned to slots without crossings. The densest band (75–80 years) does not fit: {omitted} line "
-            "ends remain unlabeled ({placed:,} of {total:,} placed)."),
-        Fig("01-software-metrics/cbo-rfc-100-svg", "React Native: the 100 most atypical Java classes",
-            "Coupling versus response for 1,206 classes (log scales). The 100 classes farthest from their five "
-            "nearest neighbours are labeled with their names relative to <code>com.facebook.react</code>, wrapped "
-            "at package separators; the five most atypical in larger type, the others smaller. The plot is an SVG "
-            "whose points, axes and tick labels the engine treats as obstacles. {omitted} labels in the upper right "
-            "are omitted for lack of space."),
-        Fig("01-software-metrics/wmc-loc-30-raster", "Scatterplot as a raster image",
-            "The entire scatterplot is a PNG. The engine detects axes, points and text in the pixels (raster ink "
-            "mode) and places the 30 labels clear of them."),
+SECTIONS = (  # in the order of the page: charts first, the kinds of data that need a base map later
+    Section("charts", "Charts", "bubble charts, line charts, scatterplots", "", (
+        Fig("13-gallery/bubbles", "Bubble chart: names inside, beside and on leaders",
+            "Large bubbles hold their names. The others stand beside them, or on a leader where it is crowded.",
+            wide=True),
+        Fig("13-gallery/line-ends", "Line ends: a column in the order of the lines",
+            "Where lines end close together, their names spread into a column in the same order."),
+        Fig("13-gallery/slopes", "Slope chart: a column on either side",
+            "Each side stacks its own column. No two leaders cross."),
+        Fig("13-gallery/volcano", "Volcano plot: the outliers named, clear of the cloud",
+            "The most significant genes have names, clear of the cloud of points below."),
+        Fig("13-gallery/raster", "Chart image: names placed by its pixels",
+            "The labeling reads the pixels: names keep off the cells and the axes."),
     )),
-    Section("images", "Photographs and illustrations", "area anchors, leaders, margin labels", "", (
-        Fig("08-illustration/astronaut-boundary", "Annotated portrait",
-            "Twelve regions of a NASA portrait as area anchors (one is a ring with a hole). The preset "
-            "<code>illustration</code> assigns label area over the photograph a cost per em² comparable to that of "
-            "a leader, so most labels are placed in the margins or beside the photograph; labels of central regions "
-            "remain close to them. Elbow leaders end inside each region."),
-        Fig("08-illustration/retina-boundary", "Fundus photograph",
-            "Ten anatomical structures in a retinal image (raster at scale 2), with elbow leaders. Labels are placed "
-            "in the margins where a leader costs less than covering the image, otherwise close to their "
-            "structures."),
-        Fig("08-illustration/rocket-distant", "Falcon 9 on the launch pad",
-            "Twelve parts labeled with straight leaders to positions off the rocket; duplicate label texts are "
-            "permitted."),
+    Section("images", "Photographs", "names in the margins", "", (
+        Fig("13-gallery/portrait", "Portrait: names in the margins",
+            "The names stand in the margins, in the order of what they name.", look="photo"),
+        Fig("13-gallery/rocket", "Rocket: names in the margins, the picture left clear",
+            "Leaders run straight where they can, and the picture stays free of text.", look="photo"),
     )),
-    Section("graphs", "Networks", "", "", (
-        Fig("07-node-link/lesmis-force", "Les Misérables, force layout at rest",
-            "77 characters in the d3-force layout of the moving-node sequences, at rest. Circle size encodes the "
-            "number of co-occurring characters, colour the community, edge width the number of co-occurrences. "
-            "Labeled: {placed} of {total} characters, the most connected in larger type; edges are soft "
-            "obstacles."),
-        Fig("07-node-link/lesmis-edges", "Les Misérables with labeled edges",
-            "The 77 characters and the {lines} pairs that share four chapters or more: the number of shared "
-            "chapters stands along the edge, turned to its direction, above the line and clear of the nodes at "
-            "its ends. Labeled: {points_placed} of {points_total} characters and {lines_placed} of {lines} edges, "
-            "{lines_along} of them along the edge.", wide=True),
-        Fig("07-node-link/flare-imports", "Flare: classes and imports",
-            "220 classes of the Flare visualization toolkit in a force layout, coloured by top-level package. The "
-            "100 most connected classes are labeled; the other 120 nodes must not be covered. In the dense core of "
-            "<code>flare.vis</code> and <code>flare.util</code>, {omitted} labels are omitted and some are reduced "
-            "in size.", wide=True),
+    Section("graphs", "Networks", "nodes and edges", "", (
+        Fig("13-gallery/characters", "Characters of Les Misérables: every node named",
+            "All characters of Les Misérables, with the most connected ones in bold.", wide=True),
+        Fig("13-gallery/ties", "Strongest ties: names at nodes, numbers along edges",
+            "Numbers follow the edges they belong to. Names stay beside their nodes."),
+        Fig("13-gallery/imports", "Software library: only the most connected classes named",
+            "Only the important nodes have names. The others remain visible.", look="ranking"),
     )),
-    Section("priority", "Priority and omission", "",
-            "Europe's 250 busiest airports compete for space at 9 px; all other airports are unlabeled points. "
-            "Priority is the number of routes. Under <code>strict</code> omission, a label is omitted only if more "
-            "important labels leave no space for it, so smaller airports fill the remaining gaps. Under "
-            "<code>prefix</code> omission, the placed labels are exactly the top of the ranking: all items after "
-            "the first one that does not fit are omitted.", (
-                Fig("12-priority/europe-attr-strict", "Strict omission: {placed} labels",
-                    "Every omitted airport is blocked by a more important label.", wide=True),
-                Fig("12-priority/europe-attr-prefix", "Prefix omission: the {placed} busiest airports",
-                    "{first_cut} (rank {first_cut_rank}) has no free position, so no lower-ranked airport is "
-                    "labeled. Hence every airport busier than a labeled one is itself labeled.", wide=True),
-            )),
+    Section("maps", "Maps", "airports and a city", "", (
+        Fig("13-gallery/europe", "Airports of Europe: busy cities first and in bold",
+            "The busiest cities are set in bold and placed first.", wide=True),
+        Fig("13-gallery/monaco", "Monaco: places, streets and the harbour",
+            "Places, streets and the harbour are named together: beside a point, along a line, inside an area.",
+            wide=True),
+        Fig("13-gallery/world", "Airports of the world: names move out of dense regions",
+            "In dense regions, names move out over the sea or give way to busier cities (grey dots).", wide=True,
+            look="ranking"),
+    )),
+    Section("priority", "Priority", "which labels to leave out", "", (
+        Fig("13-gallery/ranking-strict", "Strict omission: smaller cities fill the gaps",
+            "A name gives way only to more important ones, and small cities use the space left (grey: no name).",
+            look="ranking"),
+        Fig("13-gallery/ranking-prefix", "Prefix omission: only the top of the ranking",
+            "Names appear in order of importance, up to the first that does not fit (grey: no name).",
+            look="ranking"),
+    )),
 )
+
+
+@dataclass(frozen=True)
+class Seq:
+    """A sequence of frames the page shows (``scenario/sequence``): the first, the middle and the last one."""
+    key: str
+    title: str
+    text: str
+    look: str = ""
+
+
+SEQUENCES = (
+    Seq("13-gallery/zoom", "Zooming into a map: more cities get their names",
+        "Names mostly stay where they are while the map grows, and others join in the space that opens.",
+        look="ranking"),
+    Seq("13-gallery/layout", "A layout taking shape: names travel with their nodes",
+        "Names travel with their nodes, and change sides only when they must."),
+    Seq("13-gallery/drag", "Dragging a node: the names around it make room",
+        "One node is pulled through the graph, and the names around it make room."),
+)
+"""The page shows these when the run has them, else the run's first sequence."""
+
 
 def figure_keys(sections=SECTIONS) -> list[str]:
     """The problems of the figures, ``scenario/config``: what ``bench/run.py --gallery`` adds to a suite."""
     return list(dict.fromkeys(f.key for sec in sections for f in sec.figs))
+
+
+def sequence_keys(sequences=SEQUENCES) -> list[str]:
+    """The sequences of the page, ``scenario/sequence``, which ``bench/run.py --gallery`` adds to a suite too."""
+    return [q.key for q in sequences]
 
 
 # (scenario, config, caption) of the problems the page shows with a caption on the comparison
@@ -262,14 +229,15 @@ def save_webp(img: Image.Image, path: Path, quality: int = 90) -> list[int]:
 
 
 def write_svg(problem: dict, result: dict, files: dict, out: Path, rel: str, title: str | None = None,
-              marks: dict | None = None, toggles: bool = False, plain: bool = False) -> dict:
+              marks: dict | None = None, toggles: bool = False, look: str | None = None) -> dict:
     """The figure as one self-contained SVG at ``out / rel``, with the violations of ``marks`` drawn over it; the
     page shows it at the canvas size, the viewer zooms into it (``full`` is the same file, ``full_size`` the
     largest size the viewer zooms to). ``toggles``: its address can hide the marks of issues
-    (``render.ISSUES``). ``plain``: a picture for the documentation's Gallery, without the × of omitted items
-    (and without ``marks``)."""
-    svg = render.standalone_svg(problem, result, files.get("background_svg"), files.get("background"), title=title,
-                                marks=None if plain else marks, toggles=toggles, omitted=not plain)
+    (``render.ISSUES``). ``look``: a picture for the documentation's Gallery instead, drawn as a host would draw it
+    (``picture.LOOKS``), without marks of issues or omitted items."""
+    bg = (files.get("background_svg"), files.get("background"))
+    svg = (picture.picture_svg(problem, result, *bg, title=title, look=look) if look is not None else
+           render.standalone_svg(problem, result, *bg, title=title, marks=marks, toggles=toggles))
     path = out / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(svg, encoding="utf-8")
@@ -326,8 +294,8 @@ def solve_figure(fig: Fig, files: dict, solve: Solve, out: Path, tmp: Path) -> d
     truth = read_json(files["truth"]) if files.get("truth") else None
     ev = evaluate(problem, result, truth, removal_test=False)
     s, clarity, points = ev["summary"], ev["association"]["clarity"], ev["association"]["points"]
-    # the figure is the Gallery's picture: drawn plain, the measures count its issues
-    images = write_svg(problem, result, files, out, f"img/{name}.svg", fig.title.split(":")[0], plain=True)
+    # the figure is the Gallery's picture; the measures count its issues
+    images = write_svg(problem, result, files, out, f"img/{name}.svg", fig.title.split(":")[0], look=fig.look)
     pl = result.get("placements", [])
     by_id = {p["id"]: p for p in pl}
     leaders = sum(1 for p in pl if p.get("placed") and p.get("leader"))
@@ -426,18 +394,13 @@ def comparisons(run: Path, report: dict, out: Path, problems: Path = paths.PROBL
     return figs
 
 
-SEQUENCES = ("zoom-pan-1000", "force-lesmis", "drag-lesmis")
-"""The stability sequences the page shows with vector frames and a caption (when the run has them): a map zoomed
-and panned, a force layout running (the moving nodes), a node dragged through the settled layout."""
-
-
 def stability(run: Path, report: dict, out: Path, problems: Path = paths.PROBLEMS,
-              sequence: str | None = None) -> dict | None:
+              sequence: Seq | None = None) -> dict | None:
     """The first and middle and last frame of the run's rendered Label Anything sequence ``sequence`` (default:
     the first), drawn like the figures from the run's results (the run's own raster rendering when a result or
     frame is gone)."""
     seq = next((q for q in report.get("sequences", []) if q.get("solver") == "rust" and q.get("images")
-                and sequence in (None, q.get("sequence"))), None)
+                and (sequence is None or sequence.key == f"{q.get('scenario')}/{q.get('sequence')}")), None)
     if seq is None:
         return None
     files = [f.get("file") for f in seq.get("frames") or []]
@@ -454,7 +417,8 @@ def stability(run: Path, report: dict, out: Path, problems: Path = paths.PROBLEM
         prob = problems / seq["scenario"] / seq["sequence"] / name if name else None
         if res is not None and res.exists() and prob is not None and prob.exists():
             problem, result = read_json(prob), read_json(res)
-            m = write_svg(problem, result, {}, out, dst + ".svg", f"Frame {k + 1}", plain=True)
+            m = write_svg(problem, result, {}, out, dst + ".svg", f"Frame {k + 1}",
+                          look=sequence.look if sequence else "")
         else:
             with Image.open(src) as im:
                 size = save_webp(im, out / (dst + ".webp"))
@@ -468,6 +432,7 @@ def stability(run: Path, report: dict, out: Path, problems: Path = paths.PROBLEM
         return statistics.median(v) if v else None
 
     return {"scenario": seq["scenario"], "sequence": seq["sequence"], "frames": frames,
+            **({"title": sequence.title, "caption": sequence.text} if sequence else {}),
             "n_frames": len(seq.get("frames") or []),
             "zoom_steps": sum(1 for x in steps if str(x.get("step", "")).startswith("zoom")),
             "pan_steps": sum(1 for x in steps if x.get("step") == "pan"),
@@ -519,7 +484,8 @@ def settings_json(st: dict) -> str:
 
 
 def stability_text(st: dict) -> dict:
-    """Title, caption (HTML) and chips of a stability sequence's frames."""
+    """Title, caption (HTML) and chips of a stability sequence's frames (``SEQUENCES`` gives the title and caption of
+    the page's own)."""
     n = st["n_frames"] or len(st["frames"])
     moving = not st.get("zoom_steps") and not st.get("pan_steps")
     chips = []
@@ -553,7 +519,7 @@ def stability_text(st: dict) -> dict:
                 "steps. Each frame is solved with the previous result as warm start, so most labels keep their "
                 f"position.{flips}")
     kind = "Dragged node" if moving and st.get("drag_steps") else "Force layout" if moving else "Zoom sequence"
-    return {"title": title, "text": text, "chips": chips, "kind": kind}
+    return {"title": st.get("title") or title, "text": st.get("caption") or text, "chips": chips, "kind": kind}
 
 
 def notes(figs: dict[str, dict]) -> list[dict]:
@@ -567,24 +533,23 @@ def notes(figs: dict[str, dict]) -> list[dict]:
         return f'<a href="#{key.replace("/", "--")}">{E(name)}</a> {m["placed"]:,} of {m["total"]:,}'
 
     out = []
-    crowd = [(k, t) for k, t in (("06-city-pois/monaco-pins-ink", "Monaco"),
-                                 ("07-node-link/flare-imports", "Flare")) if n(k)]
+    crowd = [(k, t) for k, t in (("13-gallery/world", "airports of the world"),
+                                 ("13-gallery/ranking-strict", "Europe")) if n(k)]
     if crowd:
         out.append(("Dense clusters",
                     "Where marks overlap, labels that would require a leader across other marks or near another "
                     "leader are omitted rather than placed ambiguously (placed: "
                     f"{', '.join(ref(k, t) for k, t in crowd)}). Omitted items are reported with a reason. Placing "
                     "more of them requires a larger canvas, smaller text or fewer items."))
-    ends = [(k, t) for k, t in (("09-line-end-labels/unemployment-14-vector", "unemployment"),) if n(k)]
-    margin = [(k, t) for k, t in (("09-line-end-labels/life-62-boundary", "life expectancy"),) if n(k)]
-    if ends or margin:
-        text = ("Labels of dense line ends are stacked in a column beside them, with fanned leaders"
-                + (f" (placed: {', '.join(ref(k, t) for k, t in ends)})" if ends else "") + ". A column extends "
-                "only as far as its leaders stay within <code>leaders.max_length</code> (10 em) and clear of other "
-                "marks; further ends remain unlabeled. With the <code>boundary</code> model, the column is placed in "
-                "the margin, where longer leaders are permitted"
-                + (f" (placed: {', '.join(ref(k, t) for k, t in margin)})" if margin else "") + ".")
-        out.append(("Dense line ends", text))
+    ends = [(k, t) for k, t in (("13-gallery/line-ends", "unemployment"),
+                                ("13-gallery/slopes", "life expectancy")) if n(k)]
+    if ends:
+        out.append(("Dense line ends",
+                    "Labels of dense line ends are stacked in a column beside them, with fanned leaders (placed: "
+                    f"{', '.join(ref(k, t) for k, t in ends)}). A column extends only as far as its leaders stay "
+                    "within <code>leaders.max_length</code> (10 em) and clear of other marks; further ends remain "
+                    "unlabeled. With the <code>boundary</code> model, the column is placed in the margin, where "
+                    "longer leaders are permitted."))
     split = [(k, m["split_words"]) for k, m in figs.items() if m.get("split_words")]
     if split:
         k, ex = split[0]
