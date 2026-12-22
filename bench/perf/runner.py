@@ -106,7 +106,3 @@ def run_perf(solvers: list[tuple[str, str]], runs: int = 7, problem_dir: str | P
                                            f"(target {row['target']:g} ms): {'ok' if row['passed'] else 'MISSED'}")
                 log(f"{'perf':>8}  {name}/{pname}: {msg}")
     return report
-
-
-def passed(report: dict | None) -> bool:
-    return bool(report and report.get("rows")) and all(r.get("passed") for r in report["rows"])

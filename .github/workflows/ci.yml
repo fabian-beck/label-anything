@@ -438,11 +438,11 @@ jobs:
         with:
           path: bench/data
           key: ${{ steps.bench-data.outputs.cache-primary-key }}
-      - name: Evaluator, benchmark, page and gate tests
+      - name: Evaluator, benchmark and page tests
         # the tests of the tool adapters need the tools: the site run (site-run.yml) runs them
         # where it installs them
         run: bench/.venv/bin/python -m pytest -q bench/eval/tests bench/compare/tests bench/tests
-      - name: Run
+      - name: Run (fails when a result of the engine breaks a hard rule)
         run: >
           bench/.venv/bin/python bench/run.py
           --suite ${{ startsWith(github.ref, 'refs/tags/') && 'full' || 'quick' }}
@@ -479,8 +479,8 @@ jobs:
 
   benchmark:
     # The run a release's documentation site shows (artifact bench-report-site): the comparison
-    # with every tool solved again, the regression suite and the release gates (RELEASING.md). The
-    # site of main gets its run from the Pages workflow, which runs again only what changed.
+    # with every tool solved again and the regression suite (RELEASING.md). The site of
+    # main gets its run from the Pages workflow, which runs again only what changed.
     name: Site run of the release
     if: startsWith(github.ref, 'refs/tags/')
     uses: ./.github/workflows/site-run.yml

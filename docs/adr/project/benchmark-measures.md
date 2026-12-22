@@ -22,15 +22,15 @@ not a labeler's own settings:
   labels nearer than the engine's spacing.
 - **Clutter**: the edge density that labels and leaders add, which predicts how complex a
   picture looks and how clutter slows visual search (Mack & Oliva 2004; Rosenholtz, Li &
-  Nakano 2007; Henderson, Chanceaux & Smith 2009; Chu et al. 2025). Reported, not gated,
-  since more labels add clutter.
+  Nakano 2007; Henderson, Chanceaux & Smith 2009; Chu et al. 2025). Never counted
+  as better or worse, since more labels add clutter.
 - **Leaders**: one through another label's text is a conflict; one past another mark or
   across an empty corner of a box is not, since it still ends at its own point.
 - **Measured as the engine does**: text boxes fit the ink, and turned and line labels are
   tested as drawn.
 
 ## Consequences
-The Test suite page and, clutter aside, the release gate use these measures; the
+The Test suite page and the comparison with an earlier run use these measures; the
 comparison with other tools uses only those without an engine threshold (ADR
 project/benchmark-scope). The clutter measure agrees with the edge density of the rendered
 labels and leaders (r = 0.991), the number of labels much less (r = 0.601).

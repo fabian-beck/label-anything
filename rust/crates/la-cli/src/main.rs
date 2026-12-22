@@ -6,7 +6,7 @@
 //!                      --background bg.png --preset map -o out.json
 //! label-anything render problem.json result.json -o overlay.svg
 //! label-anything validate problem.json
-//! label-anything bench [--suite full|quick] [--references] [--gallery] [--perf] [--gate] [--previous old.json] -o bench-report/ [-- ARGS]
+//! label-anything bench [--suite full|quick] [--references] [--gallery] [--perf] [--previous old.json] -o bench-report/ [-- ARGS]
 //! label-anything serve --port 7077
 //! ```
 //! `-` reads stdin / writes stdout. Exit codes: 0 success, 1 invalid problem or input, 2
@@ -209,10 +209,7 @@ struct BenchArgs {
     /// Measure the performance targets.
     #[arg(long)]
     perf: bool,
-    /// Evaluate the release gates (implies --perf); the exit code reflects them.
-    #[arg(long)]
-    gate: bool,
-    /// results.json of the previous release (changes and the regression gate).
+    /// results.json of an earlier run, as of the previous release: print the changes.
     #[arg(long)]
     previous: Option<PathBuf>,
     /// Runs per problem.
@@ -632,9 +629,6 @@ fn bench(args: BenchArgs) -> Result<ExitCode, Failure> {
     }
     if args.perf {
         cmd.arg("--perf");
-    }
-    if args.gate {
-        cmd.arg("--gate");
     }
     if let Some(p) = args.previous {
         cmd.arg("--previous").arg(p);

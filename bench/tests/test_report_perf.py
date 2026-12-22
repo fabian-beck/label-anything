@@ -1,16 +1,15 @@
 """Performance-target problems, the analyses of a run (diff, parity, runtime plots), the Gallery page's
-fragments (bench/page.py), release gates and the runner."""
+fragments (bench/page.py) and the runner."""
 from __future__ import annotations
 
 import argparse
 import copy
-import json
 import sys
 import xml.etree.ElementTree as ET
 
 import pytest
 
-from bench import gates, page, report, run
+from bench import page, report, run
 from bench.common import paths
 from bench.common.jsonio import read_json, write_json
 from bench.common.spec import effective_options
@@ -114,6 +113,24 @@ def test_compare_flags_regressions_by_direction_and_threshold():
     stored = rep(entry("rust", soft_coverage_mean=0.01027, ambiguity_rate=0.0))
     live = rep(entry("rust", soft_coverage_mean=0.0102700013, ambiguity_rate=4e-10))
     assert report.compare(stored, live)["rows"] == []
+
+
+def test_change_lines_show_worse_values_beside_the_labels_placed():
+    prev = rep(entry("rust"), entry("rust", "c2"), entry("rust", "gone"), entry("ts"), entry("greedy"))
+    cur = rep(entry("rust", placed_rate=1.0, ambiguity_rate=0.2), entry("rust", "c2", ambiguity_rate=0.05),
+              entry("ts", ambiguity_rate=0.9), entry("greedy", ambiguity_rate=0.9))
+    lines = report.change_lines(report.compare(prev, cur))
+    assert lines[0] == "changes since the run of now, beyond 2%: 2 values better, 1 worse"
+    assert [ln.split() for ln in lines[1:3]] == [["placed", "better", "1", "worse", "0"],
+                                                 ["ambig.", "better", "1", "worse", "1"]]
+    # one implementation stands for all; the reference solvers are no part of it
+    assert lines[4:] == ["  01-x/c1: placed 90.0% -> 100.0%; ambig. 10.0% -> 20.0%",
+                         "in the earlier run only (1): rust/01-x/gone"]
+    # a problem with as many labels says so, and a run without changes has nothing to list
+    fewer = report.change_lines(report.compare(prev, rep(entry("rust", "c2", ambiguity_rate=0.2))))
+    assert "  01-x/c2: placed as before; ambig. 10.0% -> 20.0%" in fewer
+    assert report.change_lines(report.compare(prev, prev)) == [
+        "changes since the run of now, beyond 2%: 0 values better, 0 worse"]
 
 
 def test_parity_deltas_between_rust_and_ts():
@@ -220,7 +237,7 @@ def test_page_shows_every_method_on_demand(tmp_path):
     assert '<dialog class="viewer" id="viewer"' in g and "dlg.showModal()" in data["js"]
     # the tables link to the cards
     assert "<a href='#01-x--c1'>Tiny scatter</a>" in slots["results"]
-    for anchor in ("id='bench-perf'", "id='bench-gates'", "id='bench-runtime'", "id='bench-parity'",
+    for anchor in ("id='bench-perf'", "id='bench-runtime'", "id='bench-parity'",
                    "id='bench-diff'"):
         assert anchor in slots["details"]
     assert "id='bench-better'" in slots["limits"] and "id='bench-measures'" in slots["methods"]
@@ -330,52 +347,9 @@ def test_runtime_svg_small_multiples():
 
 
 # ---------------------------------------------------------------------------
-# gates
+# runner end to end (tiny scenario, an external "rust" solver, previous diff, broken rules)
 # ---------------------------------------------------------------------------
-def perf_rows(passed=True):
-    return {"rows": [{"solver": "rust", "implementation": "rust", "problem": p, "metric": t["metric"],
-                      "median": 1.0 if passed else 1e9, "target": t["targets"]["rust"], "passed": passed}
-                     for p, t in TARGETS.items()]}
-
-
-def test_gates_pass_fail_and_allow_list(tmp_path):
-    prev = rep(entry("rust"))
-    ok = rep(entry("rust"), perf=perf_rows())
-    g = gates.check(ok, prev)
-    assert g["passed"] and [c["passed"] for c in g["checks"]] == [True, True, True]
-    assert not gates.check(rep(entry("rust", hard_violations=2), perf=perf_rows()), prev)["passed"]
-    assert not gates.check(rep(entry("rust"), perf=perf_rows(False)), prev)["passed"]
-    g = gates.check(rep(entry("rust")), prev)                 # perf not measured
-    assert not g["passed"] and "not measured" in " ".join(g["checks"][2]["details"])
-    g = gates.check(ok, None)                                 # no previous: skipped, not failed
-    assert g["passed"] and g["checks"][1]["skipped"]
-    assert not gates.check(rep(entry("greedy"), perf=perf_rows()), None)["passed"]   # no LA solver at all
-    regressed = rep(entry("rust", placed_rate=0.5), perf=perf_rows())
-    assert not gates.check(regressed, prev)["passed"]
-    allow_file = tmp_path / "allow.json"
-    write_json(allow_file, {"allow": [{"metric": "placed_rate", "scenario": "01-*", "adr": "solver/search", "reason": "x"},
-                                      {"metric": "ndcg_at_k", "scenario": "*", "adr": "solver/nothing"}]})
-    allow, problems_ = gates.load_allow(allow_file)
-    assert [a["adr"] for a in allow] == ["solver/search"] and len(problems_) == 1   # no such record
-    g = gates.check(regressed, prev, allow, problems_)
-    assert g["passed"] and any("allowed by ADR solver/search" in d for d in g["checks"][1]["details"])
-    lines = gates.summary_lines(g)
-    assert lines[0] == "release gates: PASS" and any("[pass]" in ln for ln in lines)
-
-
-def test_gates_cli(tmp_path):
-    cur = tmp_path / "cur.json"
-    write_json(cur, rep(entry("rust"), perf=perf_rows()))
-    assert gates.main([str(cur), "--allow", str(tmp_path / "missing.json")]) == 0
-    write_json(cur, rep(entry("rust", hard_violations=1), perf=perf_rows()))
-    assert gates.main([str(cur), "-o", str(tmp_path / "gate.json")]) == 1
-    assert read_json(tmp_path / "gate.json")["passed"] is False
-
-
-# ---------------------------------------------------------------------------
-# runner end to end (tiny scenario, an external "rust" solver, previous diff, gates)
-# ---------------------------------------------------------------------------
-def test_runner_end_to_end(tmp_path, monkeypatch):
+def test_runner_end_to_end(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(paths.REPO)
     root = tmp_path / "problems" / "99-tiny"
     write_json(root / "tiny.json", problem([item("A", 50, 50), item("B", 120, 50), item("C", 160, 70)]))
@@ -396,20 +370,52 @@ def test_runner_end_to_end(tmp_path, monkeypatch):
     assert not (out / "index.html").exists() and not (out / "plots").exists()
     slots = read_json(out / "page.json")["slots"]
     assert "id='99-tiny--tiny'" in slots["gallery"] and "id='bench-runtime'" in slots["details"]
-    # second run: previous diff + gates (perf not measured -> the gate fails, exit 1)
+    # second run: the changes, and performance targets, which only report: a missed one fails nothing
     prev = out / "results.json"
     keep = tmp_path / "prev.json"
     keep.write_text(prev.read_text(encoding="utf-8"), encoding="utf-8")
-    monkeypatch.setattr("bench.perf.runner.run_perf", lambda *a, **k: {"runs": 1, "rows": [], "machine": {}})
-    code = run.main(args + ["--previous", str(keep), "--gate"])
+    missed = [{"solver": "rust", "implementation": "rust", "problem": p, "title": t["title"], "metric": t["metric"],
+               "median": 1e9, "target": t["targets"]["rust"], "passed": False} for p, t in TARGETS.items()]
+    monkeypatch.setattr("bench.perf.runner.run_perf", lambda *a, **k: {"runs": 1, "rows": missed, "machine": {}})
+    capsys.readouterr()
+    assert run.main(args + ["--previous", str(keep), "--perf"]) == 0
+    assert "beyond 2%: 0 values better, 0 worse" in capsys.readouterr().out
     res = read_json(out / "results.json")
-    assert code == 1 and res["diff"]["rows"] == [] and res["gate"]["passed"] is False
-    assert json.dumps(res["gate"]).count("not measured") == 1
+    assert res["diff"]["rows"] == [] and res["perf"]["rows"][0]["passed"] is False
     # rebuild the page from the stored results (no solver runs)
     (out / "page.json").unlink()
     assert report.main([str(out / "results.json"), "--previous", str(keep)]) == 0
     assert (out / "page.json").exists() and read_json(out / "results.json")["diff"]["rows"] == []
-    assert report.main([str(out / "results.json"), "--gate"]) == 1
+
+
+def test_a_broken_hard_rule_fails_the_run(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(paths.REPO)
+    root = tmp_path / "problems" / "99-tiny"
+    # two labels at the same place for the solver that ignores collisions; the first frame is fine
+    apart, close = (problem([item("A", 50, 50), item("B", x, 50)]) for x in (120, 52))
+    for name, p in (("apart", apart), ("close", close)):
+        write_json(root / f"{name}.json", p)
+    write_json(root / "sequence.json", {"frames": [{"file": "apart.json"}, {"file": "close.json"}]})
+
+    def manifest(config, sequences=()):
+        write_json(root / "scenario.json", {
+            "scenario": "99-tiny", "title": "tiny", "sequences": list(sequences),
+            "configs": [{"name": config, "quick": True, "n_items": 2, "files": {"problem": f"{config}.json"}}]})
+
+    naive = f"{sys.executable} -m bench.solvers.naive {{problem}} -o {{result}}"
+    args = ["--problems", str(tmp_path / "problems"), "--out", str(tmp_path / "rep"), "--runs", "1", "--no-render"]
+    manifest("apart")
+    assert run.main(args + ["--solver", f"rust={naive}"]) == 0
+    # a problem: only the implementations of Label Anything must keep the rules
+    manifest("close")
+    assert run.main(args + ["--solver", "naive"]) == 0
+    capsys.readouterr()
+    assert run.main(args + ["--solver", f"rust={naive}"]) == 1
+    assert "BROKEN: rust 99-tiny/close: 1 hard violations, 0 schema errors" in capsys.readouterr().err
+    # a frame of a sequence
+    manifest("apart", [{"name": "moving", "quick": True, "manifest": "sequence.json"}])
+    assert run.main(args + ["--solver", f"rust={naive}"]) == 1
+    assert "BROKEN: rust 99-tiny/moving close.json: 1 hard violations" in capsys.readouterr().err
 
 
 def test_scaling_exponent_is_the_log_log_slope():

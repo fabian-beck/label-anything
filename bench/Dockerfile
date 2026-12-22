@@ -17,7 +17,7 @@
 #
 #   docker run --rm -v la-bench-data:/la/bench/data -v la-bench-out:/la/bench/out \
 #              -v "$PWD/bench-report:/la/bench-report" label-anything-bench   # benchmark + quick suite
-#   docker run ... label-anything-bench --suite full --runs 7 --gate --previous /la/bench-report/prev.json
+#   docker run ... label-anything-bench --suite full --runs 7 --previous /la/bench-report/prev.json
 #
 # The benchmark runs first (python -m bench.compare run --require-tools). Arguments are passed to the
 # regression suite's bench/run.py after the defaults
