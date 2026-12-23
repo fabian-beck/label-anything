@@ -222,11 +222,6 @@ public final class Placement extends Spec {
     return with("slider_per_quadrant", n);
   }
 
-  /** Distant candidates kept per item variant (default 24). */
-  public Placement kDistant(int n) {
-    return with("k_distant", n);
-  }
-
   /** Rings of distant candidates (default 4). */
   public Placement distantRings(int n) {
     return with("distant_rings", n);

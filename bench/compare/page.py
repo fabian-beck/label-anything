@@ -61,14 +61,14 @@ ABOUT = {  # method: (where to find it, what it is, how it was configured)
                  "The Rust engine at the aggressiveness level low: no leaders but the short ones of the position "
                  "models, no fan columns, more room around every label.",
                  "<code>placement.aggressiveness: low</code> and its ladder without the steps that change the text "
-                 "(<code>evict_lower</code>, <code>omit</code>); otherwise as the defaults."),
+                 "(<code>omit</code> alone); otherwise as the defaults."),
     "rust-high": (None,
                   "The Rust engine at the aggressiveness level high: the leaders of medium with a finer search for "
                   "their directions, and less room around every label (0.2 em between labels, 0.1 em from other "
                   "marks). Every label keeps its size.",
                   "<code>placement.aggressiveness: high</code> and its ladder without the steps that change the "
-                  "text (<code>distant</code>, <code>distant:2</code>, <code>evict_lower</code>, "
-                  "<code>omit</code>); otherwise as the defaults."),
+                  "text (<code>distant</code>, <code>distant:2</code>, <code>omit</code>); otherwise as the "
+                  "defaults."),
     "ggrepel": ("https://ggrepel.slowkow.com/",
                 "R package for ggplot2, widely used to label points in R charts. Labels repel each other and the "
                 "data points by simulated forces; a line connects a moved label with its point.",

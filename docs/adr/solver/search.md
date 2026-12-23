@@ -20,9 +20,8 @@ three moves that make room.
 - **Moves before removals**: one less important label is removed only when moving is not
   enough; with a label budget, that may be the least important label anywhere. A label
   beside its mark takes a leader for no less important item.
-- **Twice**: columns and the priority repair follow the search (ADR
-  placement/columns, priority/repair). When they change a label, the search runs once more. It
-  moves no label out of a built column.
+- **Once**: columns and the priority repair follow the search (ADR placement/columns,
+  priority/repair). It moves no label out of a fan column built before it.
 - **`solver.strategy`**: `auto` (the default) and `local` run the greedy pass and the local
   search; `greedy` the greedy pass and the priority repair.
 
@@ -35,6 +34,8 @@ as long. With a warm start, labels move a little further from frame to frame, as
 them share the room. No optimum is proven.
 
 ## Alternatives
+- **Searching again after the columns and the repair**: a second run placed one or two
+  labels more on one picture in eighty (one in twenty at `low`).
 - **Simulated annealing**: needs a cooling schedule, a seed and a restore of the best state,
   and finds less.
 - **Three labels in the way**: fewer labels within the budget.

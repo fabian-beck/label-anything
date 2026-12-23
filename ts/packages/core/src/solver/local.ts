@@ -90,15 +90,20 @@ interface Item {
   tried: number;
   triedDepth: number;
   stepsLeft: number;
-  /** Its placement as of the last entry of `changes`. */
-  seen: number;
-  /** Its label stays: that of a fan or boundary column, which one move would break up. */
+  /** Its label stays: that of a fan, which one move would break up. */
   fixed: boolean;
   /** In a `keep_with` set, which is placed or omitted as a whole. */
   kept: boolean;
 }
 
-export class Search {
+/** Search with at most `steps` steps, until `deadlineMs` (0: without a clock). */
+export function localSearch(s: Solve, steps: number, deadlineMs: number): void {
+  const search = new Search(s, steps);
+  search.run(s, deadlineMs);
+  s.iterations = search.steps;
+}
+
+class Search {
   private readonly items: Item[];
   /** Where the placement changed, in order. */
   private readonly changes: Rect[] = [];
@@ -111,7 +116,6 @@ export class Search {
   private readonly soft: boolean;
   /** Steps taken. */
   steps = 0;
-  private rounds = 0;
   // the attempt under way: the item visited, its remaining steps, whether it may remove a
   // label, whether items get all their places, and the labels it moves
   private root = 0;
@@ -134,7 +138,7 @@ export class Search {
     }
     this.rules = rules;
     this.soft = soft;
-    this.items = Array.from(s.state.placed, (seen) => ({
+    this.items = Array.from(s.state.placed, (c) => ({
       places: [],
       listed: -1,
       complete: false,
@@ -142,8 +146,7 @@ export class Search {
       tried: -1,
       triedDepth: 0,
       stepsLeft: ITEM_STEPS,
-      seen,
-      fixed: false,
+      fixed: c >= 0 && s.cands[c]!.kind === Kind.Fan,
       kept: false,
     }));
     for (const set of keepWithSets(s.model)) for (const i of set) this.items[i]!.kept = true;
@@ -155,19 +158,10 @@ export class Search {
    * than the last, until a round of the full depth changes nothing.
    */
   run(s: Solve, deadlineMs: number): void {
-    const n = this.items.length;
-    // (the boundary labels of the first run are in no column yet)
-    const columns = this.rounds > 0;
-    for (let i = 0; i < n; i++) {
-      this.note(s, i);
-      const c = s.state.placed[i]!;
-      const kind = c >= 0 ? s.cands[c]!.kind : null;
-      this.items[i]!.fixed = kind === Kind.Fan || (columns && kind === Kind.Boundary);
-    }
     const order = s.pri.order;
     const prefix = s.model.omission === Omission.Prefix;
     for (let round = 0; round < ROUNDS; round++) {
-      const depth = Math.min(DEPTH, this.rounds);
+      const depth = Math.min(DEPTH, round);
       if (s.trace !== null) s.trace.round(depth);
       let changed = false;
       // with `prefix` omission only the first item that ends the prefix gets a label
@@ -194,7 +188,6 @@ export class Search {
         }
         if (prefix && s.state.placed[i]! < 0) ended = true;
       }
-      this.rounds += 1;
       if (!changed && depth === DEPTH) break;
     }
   }
@@ -208,19 +201,6 @@ export class Search {
     if (it.tried < 0 || it.triedDepth < depth) return false;
     for (let k = it.tried; k < this.changes.length; k++) if (this.changes[k]!.touches(it.area)) return false;
     return true;
-  }
-
-  /** Record where the placement of item `i` changed since it was last seen. */
-  private note(s: Solve, i: number): void {
-    const it = this.items[i]!;
-    const old = it.seen;
-    const now = s.state.placed[i]!;
-    if (old === now) return;
-    if (old >= 0) this.changes.push(s.cands[old]!.bbox());
-    if (now >= 0) this.changes.push(s.cands[now]!.bbox());
-    const mark = s.state.markBBox(i);
-    if (mark !== null) this.changes.push(mark);
-    it.seen = now;
   }
 
   /**
@@ -491,7 +471,12 @@ export class Search {
       }
       return false;
     }
-    for (const [i] of chain) this.note(s, i);
+    // where the placement changed: later visits look there again
+    for (const [i, from] of old) {
+      for (const c of [from, s.state.placed[i]!]) if (c >= 0) this.changes.push(s.cands[c]!.bbox());
+      const mark = s.state.markBBox(i);
+      if (mark !== null) this.changes.push(mark);
+    }
     return true;
   }
 }

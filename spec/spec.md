@@ -845,27 +845,26 @@ accepted iff the label box grown by `inner_padding` lies inside the shape (area 
 
 ### 6.4 Distant (with leader)
 
-Positions on `distant_rings` rings with radii evenly spaced in
-`[min_distance, max_distance]` (measured from the shape boundary), in the directions of
-the leader style (`straight`: `distant_directions` evenly spaced; `angles`/`elbow`: the
-listed angles; `orthogonal`: 8 octilinear directions). For each target the label is
-attached by its port side facing the anchor and the leader is built per style (§7).
-Where the solve makes free-space seeds (§4.7), they are further positions, but for the
-`angles` and `elbow` styles: of the seeds no farther from the reference point than
-`max_distance` plus half the larger side of the mark's bounding box, whose clearance is
-at least the label's half-height and that lie farther than that from the reference
-point, the 8 best by `clearance − 0.01 · distance` (ties in row-major order); the label is
-centred on the seed, and its leader ends at the point of the box nearest to its start
-(with the baseline port, §7, on the side edge facing the item). The
-`k_distant` cheapest (static cost) are kept. An item whose `position_order` lists fewer
-than the 8 fixed positions keeps its distant labels on those sides: only directions (and
-seeds, seen from the reference point) within 22.5° of a listed position's direction are
-used (`u·v ≥ cos 22.5° · |u|·|v|` less 10⁻⁹).
+Positions on `distant_rings` rings with radii evenly spaced in `[min_distance,
+max_distance]` (measured from the shape boundary), in the directions of the leader style
+(`straight`: `distant_directions` evenly spaced; `angles`/`elbow`: the listed angles;
+`orthogonal`: 8 octilinear directions). For each target the label is attached by its port
+side facing the anchor and the leader is built per style (§7). Where the solve makes
+free-space seeds (§4.7), they are further positions, but for the `angles` and `elbow`
+styles: of the seeds no farther from the reference point than `max_distance` plus half the
+larger side of the mark's bounding box, whose clearance is at least the label's
+half-height and that lie farther than that from the reference point, the 8 best by
+`clearance − 0.01 · distance` (ties in row-major order); the label is centred on the seed,
+and its leader ends at the point of the box nearest to its start (with the baseline port,
+§7, on the side edge facing the item). An item whose `position_order` lists fewer than the
+8 fixed positions keeps its distant labels on those sides: only directions (and seeds,
+seen from the reference point) within 22.5° of a listed position's direction are used
+(`u·v ≥ cos 22.5° · |u|·|v|` less 10⁻⁹).
 
 **Fallback search.** An item that finds no place on these rings can search further, for
 its full labels (its level-0 variants) and without free-space seeds; the candidates are
-generated like a ladder step's (§6.7: none is cut by `k_distant`), and fan columns treat
-the items labeled by them like items without a label (§6.8; ADR placement/leader-search).
+generated like a ladder step's (§6.7), and fan columns treat the items labeled by them
+like items without a label (§6.8; ADR placement/leader-search).
 
 * **Refined directions** (`placement.distant_refine` = n > 0; `straight` and `curved`
   leaders only). When the ladder's `distant` step leaves an item without a live candidate
@@ -1082,9 +1081,9 @@ bottom) and one, two and three label heights (widths) above and below it. After 
 
 * **Layout.** The members, ordered by their anchors along the side (then index), keep
   their placed variant (else the first, at level 0 with the `boundary` model, else at the
-  level of the ladder's `boundary` step); a column at **full size** takes, for a placed
-  variant that the ladder's `shrink` step made, the first variant at scale 1 with the same
-  text (lines, origin, truncation) instead. The labels are stacked by 1-D isotonic packing
+  level of the ladder's `boundary` step) at **full size**: for a variant that the ladder's
+  `shrink` step made, the first variant at scale 1 with the same text (lines, origin,
+  truncation). The labels are stacked by 1-D isotonic packing
   around their anchors' coordinates (`stack`) or evenly spread (`spread`), with gaps of
   the larger of `placement.boundary.gap` and the two labels' label gap (§4.4). The labels
   align on the column's line facing the picture, `margin + depth` from the edge (`depth`
@@ -1094,24 +1093,21 @@ bottom) and one, two and three label heights (widths) above and below it. After 
   line); with the other styles they keep their order. Labels the search placed keep their
   rank and level; others get rank 9.
 * **Re-stacking.** The labels the search placed on a side (at least two) are laid out as
-  one column at full size; it replaces them when every label stays feasible and free and
-  their total cost drops. When it does not and a member's label is shrunk, the column is
-  laid out again with the placed variants and replaces them on the same terms.
+  one column; it replaces them when every label stays feasible and free and their total
+  cost drops.
 * **Filling.** Then, side by side in the order of `sides`, items without a label that may
   take a boundary label (with `boundary` among their models, from the model or the ladder
   step; not `keep_with` members and grouped items; reason `omitted_by_priority`,
   `no_feasible_candidate` or none) join the side's column one at a time, in total order:
-  the column with the item is laid out at full size and its labels are tested, in column
-  order, against everything placed, the members' own labels lifted; a member fails for a
-  reason of its own (statically infeasible) or because of the first placed label in
-  conflict, the one in its way. When a member fails and a member's label is shrunk, the
-  column is laid out and tested again with the placed variants, and the failures are those
-  of that layout. While the column fails, the first label in the way of a failing member
-  (in column order) whose item may take a boundary label, and whose label is not internal
-  and stands on the column's side of its anchor (center x < the anchor's for the left
-  side, ≥ for the right, y likewise for top and bottom), brings its item into the column,
-  which is laid out again; when no such label is left, the item stays without a label. A
-  column without failures replaces its members' labels, unless it inverts priorities (the
+  the column with the item is laid out and its labels are tested, in column order, against
+  everything placed, the members' own labels lifted; a member fails for a reason of its
+  own (statically infeasible) or because of the first placed label in conflict, the one in
+  its way. While the column fails, the first label in the way of a failing member (in
+  column order) whose item may take a boundary label, and whose label is not internal and
+  stands on the column's side of its anchor (center x < the anchor's for the left side, ≥
+  for the right, y likewise for top and bottom), brings its item into the column, which is
+  laid out again; when no such label is left, the item stays without a label. A column
+  without failures replaces its members' labels, unless it inverts priorities (the
   priority rule of §6.8) or takes the label area past `priority.budget.max_ink_fraction`
   (the item stays without a label); the fill stops when the labels reach `max_labels`. Not
   with `prefix` omission, after a cancellation or after the time guard; at most
@@ -1169,50 +1165,47 @@ Filtering while generating (ADR placement/ladder), always exact:
 
 ### 6.8 Fan labels
 
-Before the search and after it (§10.2, §10.3), crowds of items get their labels stacked in a
-column beside the crowd, each with its own leader (model and anchor side `fan`; ADR
-placement/columns). `placement.fan`: `auto` for crowds with items left without a label, when
-the column places more labels; `always` for every crowd, when the column places at least as
-many; `off`. There are no fans with `prefix` omission, with the `angles` leader style, after
-a cancellation or after the time guard. Items that may not get leaders (neither their
-models, as extended by the `auto` preset, nor the ladder have `distant`, `distant:f` or
-`boundary`), `keep_with` members, area and line anchors and grouped items take no part. `h`
-below is the height of an item's first variant, `em` its font size.
+Before the local search and after it (§10.2, §10.3), crowds of items get their labels
+stacked in a column beside the crowd, each with its own leader (model and anchor side
+`fan`; ADR placement/columns). `placement.fan`: `auto` for crowds with items left without
+a label, when the column places more labels; `always` for every crowd, when the column
+places at least as many; `off`. There are no fans with `prefix` omission, with the
+`angles` leader style, after a cancellation or after the time guard. Items that may not
+get leaders (neither their models, as extended by the `auto` preset, nor the ladder have
+`distant`, `distant:f` or `boundary`), `keep_with` members, area and line anchors and
+grouped items take no part. `h` below is the height of an item's first variant, `em` its
+font size.
 
 * **Crowds.** In total order, every item not yet in a crowd seeds one (`auto`: only items
-  without a label whose reason is `omitted_by_priority`, `no_feasible_candidate` or
-  none, and items labeled by the fallback search of §6.4). Breadth first from the seed, the items whose anchor lies within
-  `(h_a + h_j) / 2` vertically of a member `a`'s and whose mark box is at most the larger
-  `em` of the two away horizontally (the gap between the boxes, 0 when they overlap)
-  join, nearest first (anchor distance, then index), up to 24 items. A crowd of one is
-  left alone.
+  without a label whose reason is `omitted_by_priority`, `no_feasible_candidate` or none,
+  and items labeled by the fallback search of §6.4). Breadth first from the seed, the
+  items whose anchor lies within `(h_a + h_j) / 2` vertically of a member `a`'s and whose
+  mark box is at most the larger `em` of the two away horizontally (the gap between the
+  boxes, 0 when they overlap) join, nearest first (anchor distance, then index), up to 24
+  items. A crowd of one is left alone.
 * **Sides.** A column stands right of the crowd when the seed's `position_order` has
   `right`, `top-right` or `bottom-right`, left of it when it has a left position. Each
   allowed side is laid out; the better plan is applied (labels for more important items:
   the sorted key lists compared lexicographically, then more labels, then the lower total
   static cost) and the other side is laid out again for the members left.
-* **Members.** The crowd's items without a label or labeled by the fallback search
-  (§6.4) (`always`: also those labeled on that side, by a non-internal label whose center x is ≥ the anchor's for the right side, < for
-  the left), except one that fails in a column of its own for a reason of its own
-  (below).
-* **Layout.** Members ordered by anchor y, x, index keep their placed variant (else the
-  first). Each layout is made at full size (as boundary columns, §6.6) first; when a
-  member fails and a member's label is shrunk, it is made again with the placed variants,
-  whose failures count. Their slots are stacked like boundary labels (`stack`, gaps
-  `(h_a + h_b) / 2 + max(boundary.gap, g)` with `g` the larger label gap of the two labels,
-  within the label area) around the anchors' heights. The labels' near side is at
-  `edge ± run`: `edge` the outermost side of the members' mark boxes,
-  `run = max(min(rise, room), 1.5 em)` (`rise` the largest vertical distance between a
-  member's anchor height and its slot; `room` what
-  the label area leaves beyond `edge` and the widest label). Members take the slots in
-  their order, unless (equal heights, `straight` leaders) the min-cost matching of anchors
-  to the ports' points by distance is shorter by more than `10⁻⁶ · (1 + total)`. The
-  leader is built like a boundary leader (§7) to the middle of the label's near side; a
-  leader longer than `leaders.max_length` makes the label infeasible. The labels (rank 8)
-  are evaluated (§8) and tested in column order against everything placed, the members'
-  own labels lifted and the members tested before counting as placed: a member fails for a
-  reason of its own (statically infeasible) or because of the first placed label in
-  conflict (in query order), the one in its way.
+* **Members.** The crowd's items without a label or labeled by the fallback search (§6.4)
+  (`always`: also those labeled on that side, by a non-internal label whose center x is ≥
+  the anchor's for the right side, < for the left), except one that fails in a column of
+  its own for a reason of its own (below).
+* **Layout.** Members ordered by anchor y, x, index keep their placed variant at full size
+  (as in boundary columns, §6.6), else take the first. Their slots are stacked like
+  boundary labels (`stack`, gaps `(h_a + h_b) / 2 + max(boundary.gap, g)` with `g` the
+  larger label gap of the two labels, within the label area) around the anchors' heights.
+  The labels' near side is at `edge ± run`: `edge` the outermost side of the members' mark
+  boxes, `run = max(min(rise, room), 1.5 em)` (`rise` the largest vertical distance
+  between a member's anchor height and its slot; `room` what the label area leaves beyond
+  `edge` and the widest label). Members take the slots in their order. The leader is built
+  like a boundary leader (§7) to the middle of the label's near side; a leader longer than
+  `leaders.max_length` makes the label infeasible. The labels (rank 8) are evaluated (§8)
+  and tested in column order against everything placed, the members' own labels lifted and
+  the members tested before counting as placed: a member fails for a reason of its own
+  (statically infeasible) or because of the first placed label in conflict (in query
+  order), the one in its way.
 * **Repair.** While the column fails: the first label in the way of a failing member
   whose item is placed, takes part, is not fixed, is labeled on that side and has a
   mark box within the crowd's horizontal extent ± `em` joins the column; else the first
@@ -1539,29 +1532,27 @@ most important labels first.
 ### 10.1 Greedy with ladder
 
 Items are processed band by band in key order. Within a band, the next item is the one
-with the fewest live (feasible, unconflicted) level-0 candidates, ties by total order.
-It takes its live candidate of minimal
-`static + dynamic + lookahead` cost, the lookahead evaluated for the 8 cheapest by
-`static + dynamic` cost, in that order, until one of them costs more by itself than the
-best total so far (ties by candidate id). After a
-band's level-0 pass, every unplaced item of the band runs the degradation ladder in
-total order: for each step, candidates of that level are generated and the cheapest live
-one is taken. After a `distant` step without a live candidate, the passes of the refined
-search (§6.4) run until one makes a live candidate, which is taken (the cheapest of that
-pass). `distant:f` (f > 1) takes the outer rings of §6.4. `evict_lower` removes placed
-labels of strictly lower key that conflict with the item's best candidate (fewest
-evictions, then cost) and re-queues them.
-`omit` gives up. Required items are a band of their own above everything.
+with the fewest live (feasible, unconflicted) level-0 candidates, ties by total order. It
+takes its live candidate of minimal `static + dynamic + lookahead` cost, the lookahead
+evaluated for the 8 cheapest by `static + dynamic` cost, in that order, until one of them
+costs more by itself than the best total so far (ties by candidate id). After a band's
+level-0 pass, every unplaced item of the band runs the degradation ladder in total order:
+for each step, candidates of that level are generated and the cheapest live one is taken.
+A band that may hit a label budget (more items than `max_labels` leaves room for, or any
+`max_ink_fraction`) goes through its items in total order instead, each with level 0 and
+then the ladder. After a `distant` step without a live candidate, the passes of the
+refined search (§6.4) run until one makes a live candidate, which is taken (the cheapest
+of that pass). `distant:f` (f > 1) takes the outer rings of §6.4. `omit` gives up.
+Required items are a band of their own above everything.
 
-Time guard (ADR solver/time-budget): with a clock, the pass stops running bands and ladders
-10 × `time_budget_ms` after it began (checked before every band and every 64 items).
-The items still undecided then — except `keep_with` members and items whose level-0
-attempt already failed — are visited once more in total order and take their best free
-level-0 candidate as in a band's level-0 pass, without the ladder, until another
-10 × `time_budget_ms` have passed (checked every 64 items); with `prefix` omission the
-first of them without a free level-0 candidate ends the prefix (unless it does not end it
-by §9.2). Every item left
-undecided is `budget_exhausted`. Without a clock the guard never passes.
+Time guard (ADR solver/time-budget): with a clock, the pass stops running bands and
+ladders 10 × `time_budget_ms` after it began (checked before every band and every 64
+items). The items still undecided then, except `keep_with` members, are visited once more
+in total order and take their best free level-0 candidate as in a band's level-0 pass,
+without the ladder, until another 10 × `time_budget_ms` have passed (checked every 64
+items); with `prefix` omission the first of them without a free level-0 candidate ends the
+prefix (unless it does not end it by §9.2). Every item left undecided is
+`budget_exhausted`. Without a clock the guard never passes.
 
 Warm starts (`warm_start`, with `weights.stability` > 0; ADR motion/warm-starts):
 
@@ -1570,11 +1561,11 @@ Warm starts (`warm_start`, with `weights.stability` > 0; ADR motion/warm-starts)
   order, take their free nudge (§6.7) of the smallest step, of the two directions the
   cheaper one (static plus dynamic cost), when there is one.
 * An item whose level-0 attempt failed and whose warm box has the size of no level-0
-  variant first tries that box: the ladder's
-  steps run in order, as the ladder runs them (`evict_lower` skipped; up to `omit`), until one creates a variant of the box's size; the box becomes a
+  variant first tries that box: the ladder's steps run in order, as the ladder runs them
+  (up to `omit`), until one creates a variant of the box's size; the box becomes a
   candidate of that variant and level as for level 0 (§6.7). When it is statically
-  feasible and free, the item takes it; otherwise the ladder runs as usual. The steps
-  run only once per item (the ladder reuses their candidates).
+  feasible and free, the item takes it; otherwise the ladder runs as usual. The steps run
+  only once per item (the ladder reuses their candidates).
 
 Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned-labels):
 
@@ -1587,20 +1578,19 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   count.
   An item whose warm-start placement says `pin: false` takes no part in this: it is placed
   in the bands like an item of a solve without the pin, with its warm-start candidates.
-* With `pin: "yield"` the labels give way to more important ones among them. The bands
-  run in two rounds: first those of the items the warm start has a label for, then those
-  of the other items; a band is the items of one key in a round. The items of a band take
+* With `pin: "yield"` the labels give way to more important ones among them. The bands run
+  in two rounds: first those of the items the warm start has a label for, then those of
+  the other items; a band is the items of one key in a round. The items of a band take
   their warm-start candidates when its turn comes (with `prefix` omission there are no
-  rounds: each item takes its own in its turn, in total order). `evict_lower` and the priority repair may remove a pinned label like any label of
-  lower priority (it is then no longer pinned, and is placed again in its turn), and the
-  `regions` class rejects its box like any other. The warm-start box of a line item
-  (§6.5a) that no longer lies along the line as a warm start must is **re-seated**: its candidate is the
-  label of §6.5a at the point of the line nearest to the box's centre (clamped to keep
-  the label on the line), on the line, above or below it, whichever of the places there
-  has its centre nearest across the line to the box's centre (the first on ties); none
-  when that stretch is no place (its bend or chord) or has none.
-* The bands then run for the other items as always. No ladder step removes a pinned
-  label (with `pin: true`): `evict_lower` takes no candidate that conflicts with one.
+  rounds: each item takes its own in its turn, in total order). The priority repair may
+  remove a pinned label like any label of lower priority (it is then no longer pinned),
+  and the `regions` class rejects its box like any other. The warm-start box of a line
+  item (§6.5a) that no longer lies along the line as a warm start must is **re-seated**:
+  its candidate is the label of §6.5a at the point of the line nearest to the box's centre
+  (clamped to keep the label on the line), on the line, above or below it, whichever of
+  the places there has its centre nearest across the line to the box's centre (the first
+  on ties); none when that stretch is no place (its bend or chord) or has none.
+* The bands then run for the other items as always.
 * When a label is pinned, the solve ends after the greedy pass with the priority repair
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item
   left without a label takes a place that is free or that only unpinned labels of lower
@@ -1615,24 +1605,24 @@ of the size of a variant.
 
 ### 10.2 Local search
 
-The local search (ADR solver/search) moves placed labels to cheaper places, and gives items
-without a label one where the labels in the way can move aside. It follows the greedy pass
-and a first pass of fan labels (§6.8), which find room where it cannot (none with a
-`warm_start`: the search then mends the columns there are), and is left out with `strategy:
-"greedy"` or a single item. It uses no random numbers. Hard feasibility is invariant; no
-item loses its label, except one of strictly lower key for a more important one; every
-change without an insertion lowers the cost. The labels of a column stay where they are: fan
-labels, and in the second search (§10.3) boundary labels.
+The local search (ADR solver/search) moves placed labels to cheaper places, and gives
+items without a label one where the labels in the way can move aside. It follows the
+greedy pass and a first pass of fan labels (§6.8), which find room where it cannot (none
+with a `warm_start`: the search then mends the columns there are), and is left out with
+`strategy: "greedy"` or a single item. It uses no random numbers. Hard feasibility is
+invariant; no item loses its label, except one of strictly lower key for a more important
+one; every change without an insertion lowers the cost. Fan labels stay where they are.
 
-**Visits.** The items are visited in total order, in rounds. Round `r = 0, 1, …` nests moves
-up to `d = min(r, 3)` deep. The rounds end with one of depth 3 that changes nothing, after 20
-of them, or with the step budget. An item is visited when it has a label (not a column one),
-or has none for lack of a free place (`no_feasible_candidate`, `omitted_by_priority`) and
-belongs to no `keep_with` set; with `prefix` omission, of the items without a label only the
-first that ends the prefix. An item whose last visit found nothing is *settled*, and skipped,
-until the round's depth exceeds that visit's or a label changes near its places (its box and
-leaders, or its item's mark, touch the area of the item's places: their boxes and leaders
-and the item's mark, inflated by the leader reach and the largest label margin).
+**Visits.** The items are visited in total order, in rounds. Round `r = 0, 1, …` nests
+moves up to `d = min(r, 3)` deep. The rounds end with one of depth 3 that changes nothing,
+after 20 of them, or with the step budget. An item is visited when it has a label (not a
+fan label), or has none for lack of a free place (`no_feasible_candidate`,
+`omitted_by_priority`) and belongs to no `keep_with` set; with `prefix` omission, of the
+items without a label only the first that ends the prefix. An item whose last visit found
+nothing is *settled*, and skipped, until the round's depth exceeds that visit's or a label
+changes near its places (its box and leaders, or its item's mark, touch the area of the
+item's places: their boxes and leaders and the item's mark, inflated by the leader reach
+and the largest label margin).
 
 **Places.** The places of an item are its statically feasible candidates, cheapest static
 cost first (ties by id). From depth 2 on, an item that may take a leader first gets every
@@ -1651,21 +1641,22 @@ visited item while its label has no leader and costs no more than the least a le
   without a label also needs room in the label budgets.
 * A place without conflicts costs the static plus dynamic cost of the candidate less the
   present cost of `j`.
-* A place in conflict with one or two labels, none of a column, with `d > 0`: each of them
+* A place in conflict with one or two labels, none a fan label, with `d > 0`: each of them
   in turn (by item index) takes its `place(·, limit − sum so far, d − 1)`; the changes add
   up. Fails one, the place is none.
 * With soft rules between labels (`avoid.label.labels`, `avoid.leader.labels`,
   `avoid.leader.leaders`), labels in conflict under them move aside as under hard ones; for
   the visited item a place is also tried as it stands, with its dynamic cost.
 
-A visited item with a label takes its chain when it lowers the cost by more than 10⁻⁹, also
-summed over the moved labels in place. One without a label takes any. When there is none, it
-tries again with moves up to `min(d, 2)` deep, in which one label in the way that finds no
-place may be removed instead: of strictly lower key, not required and in no `keep_with` set,
-for a cost of 10⁶ plus its gain. With a label budget (`priority.budget`) and still none, it
-tries once more, up to `d` deep, without the least important label that this may be done to
-(and in no column), whose share of the budget it takes. A chain that would leave a mark
-before the end of the prefix uncovered (`prefix` omission, as in §10.3) is not made.
+A visited item with a label takes its chain when it lowers the cost by more than 10⁻⁹,
+also summed over the moved labels in place. One without a label takes any. When there is
+none, it tries again with moves up to `min(d, 2)` deep, in which one label in the way that
+finds no place may be removed instead: of strictly lower key, not required and in no
+`keep_with` set, for a cost of 10⁶ plus its gain. With a label budget (`priority.budget`)
+and still none, it tries once more, up to `d` deep, without the least important label that
+this may be done to (and that is no fan label), whose share of the budget it takes. A
+chain that would leave a mark before the end of the prefix uncovered (`prefix` omission,
+as in §10.3) is not made.
 
 **Budget.** Looking at one place is a step; generating the places of an item again counts as
 1,000. An attempt of a visit takes at most 5,000 steps, the second one 2,000, all visits of
@@ -1679,10 +1670,7 @@ After the search come the columns: fan labels (§6.8); the boundary labels of ea
 re-stacked jointly (§6.6) when that keeps them feasible and lowers their cost; and the
 sides' columns take in items without a label (§6.6, filling). With `prefix` omission, a
 re-stacking that would leave a mark before the end of the prefix uncovered that a moved
-label covered (§9.2) is not made. The columns are not built again on the labels they left.
-Then the **priority repair**. When the columns or the repair changed a label, which can give
-the search new openings, search, columns and repair run once more; the second search goes on
-with the first one's budget and settled items.
+label covered (§9.2) is not made. Then the **priority repair**.
 
 With `strict` and `weighted` omission the repair (ADR priority/repair) visits the omitted
 items in total order (except `keep_with` members and items cut by the time guard): an item

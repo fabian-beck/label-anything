@@ -199,7 +199,6 @@
         "degrade_steps": [
           "alternatives",
           "wrap",
-          "evict_lower",
           "omit"
         ]
       },
@@ -217,7 +216,6 @@
         "degrade_steps": [
           "alternatives",
           "wrap",
-          "evict_lower",
           "omit"
         ]
       },
@@ -285,7 +283,6 @@
         "degrade_steps": [
           "alternatives",
           "wrap",
-          "evict_lower",
           "omit"
         ]
       },
@@ -353,7 +350,6 @@
         "degrade_steps": [
           "alternatives",
           "wrap",
-          "evict_lower",
           "omit"
         ]
       }

@@ -8,10 +8,9 @@
  * crowd member, gathered breadth first, nearest first. For each side the seed's positions
  * allow (right, left), a column takes the crowd's members without a label (`always`: and
  * those labeled on that side): ordered by anchor height, stacked around it like boundary
- * labels, matched to the slots by total leader length when that is shorter than keeping
- * the order, at a distance from the crowd that keeps the leaders at most 45° steep (as far
+ * labels, at a distance from the crowd that keeps the leaders at most 45° steep (as far
  * as the canvas allows). A placed member takes its label's text at full size when the
- * ladder shrank it, unless only the shrunk size fits. A placed label in its way whose item
+ * ladder shrank it. A placed label in its way whose item
  * stands in the crowd's strip joins the column; a placed member that cannot move into it
  * keeps its label; a member without a label that fails leaves it (lowest priority first).
  * The column is applied when it places more labels (`always`: at least as many, in a
@@ -33,7 +32,7 @@ import { Cand, Kind, SIDE_FAN } from "../candidates.js";
 import { EPS, P, Rect } from "../geom/index.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { FanMode, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
-import { WORK_MIN, WORK_PER_ITEM, hungarian, stack } from "./column.js";
+import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, stack, withinInk } from "./column.js";
 import { Reason, type Solve } from "./index.js";
 import { inverted } from "./verify.js";
 
@@ -60,9 +59,6 @@ interface Pass {
   excluded: boolean[];
   work: number;
 }
-
-/** A failing member and the placed item in its way (-1: a reason of its own). */
-type Fail = [number, number];
 
 export function fanPass(s: Solve): void {
   const model = s.model;
@@ -243,8 +239,8 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       continue;
     }
     pass.work = Math.max(0, pass.work - 1);
-    const r = layout(s, area, [j], right, true);
-    if (!Array.isArray(r.fails) || r.fails[0]![1] >= 0) members.push(j);
+    const r = layout(s, area, [j], right);
+    if (r.fails === null || r.fails[0]![1] >= 0) members.push(j);
   }
   // the crowd's strip: labels in the way join the column only for items standing in it
   let sx0 = Infinity;
@@ -269,27 +265,12 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       continue;
     }
     pass.work = Math.max(0, pass.work - members.length);
-    // the members' labels at full size first, at their placed sizes when that fails
-    let r = layout(s, area, members, right, true);
-    if (r.fails !== null && s.anyShrunk(members)) {
-      pass.work = Math.max(0, pass.work - members.length);
-      r = layout(s, area, members, right, false);
-    }
+    const r = layout(s, area, members, right);
     const fails = r.fails;
     if (fails === null) {
-      const f = s.model.maxInkFraction;
-      const whole = s.model.inkArea();
-      if (f !== null && whole !== null) {
-        let ink = s.state.labelAreaSum;
-        for (const [j, c] of r.cands) {
-          const p = s.state.placed[j]!;
-          if (p >= 0) ink -= s.cands[p]!.rect.area();
-          ink += c.rect.area();
-        }
-        if (ink / maxf(whole, 1e-9) > f) {
-          if (!dropLowestUnlabeled(s, members)) return null;
-          continue;
-        }
+      if (!withinInk(s, r.cands)) {
+        if (!dropLowestUnlabeled(s, members)) return null;
+        continue;
       }
       const added = members.filter((j) => s.state.placed[j]! < 0);
       let cost = 0;
@@ -345,17 +326,10 @@ function dropLowestUnlabeled(s: Solve, members: number[]): boolean {
 }
 
 /**
- * Stack `members` in one column and test it against everything else placed; with `full`,
- * labels the ladder shrank take their full size. The candidates (`fails` null), or the
- * members that fail, each with the placed item in its way (-1: a reason of its own).
+ * Stack `members` in one column and test it against everything else placed; labels the
+ * ladder shrank take their full size.
  */
-function layout(
-  s: Solve,
-  area: Rect,
-  members: readonly number[],
-  right: boolean,
-  full: boolean,
-): { cands: [number, Cand][]; fails: Fail[] | null } {
+function layout(s: Solve, area: Rect, members: readonly number[], right: boolean): Laid {
   const model = s.model;
   const items = model.items;
   const order = members.slice();
@@ -363,11 +337,7 @@ function layout(
     (a, b) =>
       cmpF64(items[a]!.anchor.y, items[b]!.anchor.y) || cmpF64(items[a]!.anchor.x, items[b]!.anchor.x) || a - b,
   );
-  // the variant of each member: its placed one (with `full` unshrunk), else its first
-  const vis = order.map((j) => {
-    const c = s.state.placed[j]!;
-    return c >= 0 ? s.columnVariant(j, c, full) : 0;
-  });
+  const vis = order.map((j) => s.columnVariant(j));
   const hs = order.map((j, k) => s.variants[j]![vis[k]!]!.h);
   const gap = items[order[0]!]!.len.boundaryGap;
   const desired = order.map((j) => items[j]!.anchor.y);
@@ -391,26 +361,11 @@ function layout(
   const room = right ? area.x1 - edge - wmax : edge - wmax - area.x0;
   const run = maxf(minf(RUN_PER_RISE * rise, room), MIN_RUN_EM * items[order[0]!]!.em());
   const x = right ? edge + run : edge - run;
-  // slots in the anchors' vertical order, unless a matching of shorter total leader
-  // length exists (anchors spread horizontally)
-  let slotOf = order.map((_, k) => k);
-  const style = model.leaders.style;
-  if (hs.every((h) => h === hs[0]) && (style === LeaderStyle.Straight || style === LeaderStyle.Angles)) {
-    const cost = order.map((j) => ys.map((y) => items[j]!.anchor.dist(new P(x, y))));
-    const total = (a: readonly number[]): number => {
-      let t = 0;
-      for (let k = 0; k < a.length; k++) t += cost[k]![a[k]!]!;
-      return t;
-    };
-    const m = hungarian(cost);
-    const keep = total(slotOf);
-    if (total(m) < keep - 1e-6 * (1 + keep)) slotOf = m;
-  }
   const fresh: [number, Cand][] = [];
   for (let k = 0; k < order.length; k++) {
     const j = order[k]!;
     const v = s.variants[j]![vis[k]!]!;
-    const y = ys[slotOf[k]!]!;
+    const y = ys[k]!;
     const rect = right
       ? new Rect(x, y - v.h * 0.5, x + v.w, y + v.h * 0.5)
       : new Rect(x - v.w, y - v.h * 0.5, x, y + v.h * 0.5);
@@ -425,34 +380,7 @@ function layout(
     if (c.feasible) s.evaluator.evalUsable(c, v);
     fresh.push([j, c]);
   }
-  // test against everything else placed, the members' own labels lifted meanwhile
-  const saved: [number, number][] = [];
-  for (const j of order) {
-    const c = s.state.placed[j]!;
-    if (c >= 0) saved.push([j, c]);
-  }
-  for (const [j] of saved) s.state.unplace(j, s.cands);
-  const base = s.cands.length;
-  const failed: Fail[] = [];
-  const placedNow: number[] = [];
-  for (const [j, c] of fresh) {
-    if (!c.feasible) {
-      failed.push([j, -1]);
-      continue;
-    }
-    const k = s.state.firstConflict(c, s.cands, s.obs, j, Infinity);
-    if (k >= 0) failed.push([j, k]);
-    else {
-      const id = s.cands.length;
-      s.cands.push(c.clone());
-      s.state.place(j, id, s.cands);
-      placedNow.push(j);
-    }
-  }
-  for (const j of placedNow) s.state.unplace(j, s.cands);
-  s.cands.length = base;
-  for (const [j, c] of saved) s.state.place(j, c, s.cands);
-  return failed.length === 0 ? { cands: fresh, fails: null } : { cands: fresh, fails: failed };
+  return fit(s, fresh);
 }
 
 /** The omitted items with the box around their candidates. */

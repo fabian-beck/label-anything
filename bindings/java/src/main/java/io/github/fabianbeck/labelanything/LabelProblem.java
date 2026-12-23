@@ -194,7 +194,7 @@ public final class LabelProblem {
 
     /**
      * Set any option by its dotted path in the problem JSON, e.g. {@code
-     * option("placement.k_distant", 12)} or {@code option("output.item_shape", true)}. The
+     * option("placement.distant_rings", 3)} or {@code option("output.item_shape", true)}. The
      * value may be a number, string, boolean, list, map, enum or option object; {@code null}
      * removes the option.
      */

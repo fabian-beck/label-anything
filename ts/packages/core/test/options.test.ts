@@ -23,7 +23,7 @@ describe("options", () => {
 
   it("aggressiveness_sets_defaults_under_preset_and_problem", () => {
     const ladder = (p: unknown) => new Opts(p).strings("degrade");
-    expect(ladder({})).toEqual(["alternatives", "wrap", "distant", "distant:2", "evict_lower", "omit"]);
+    expect(ladder({})).toEqual(["alternatives", "wrap", "distant", "distant:2", "omit"]);
     // high keeps the type size: the ladder of medium, less room, a finer leader search
     const high = { placement: { aggressiveness: "high" } };
     expect(ladder(high)).toEqual(ladder({}));
@@ -41,12 +41,12 @@ describe("options", () => {
     expect(low.get("defaults.margin")).toBe("0.3em");
     // the problem's own value wins over the level's
     expect(low.get("placement.max_distance")).toBe("6em");
-    expect(low.strings("degrade")).toEqual(["alternatives", "wrap", "evict_lower", "omit"]);
+    expect(low.strings("degrade")).toEqual(["alternatives", "wrap", "omit"]);
     // keys the level does not list keep the defaults table's
     expect(low.get("placement.min_distance")).toBe("1.5em");
     // the level's values are copies
     (low.get("degrade") as string[]).push("x");
-    expect(low.strings("degrade")).toEqual(["alternatives", "wrap", "evict_lower", "omit"]);
+    expect(low.strings("degrade")).toEqual(["alternatives", "wrap", "omit"]);
   });
 
   it("merges only the option sections", () => {

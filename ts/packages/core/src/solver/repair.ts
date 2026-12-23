@@ -10,7 +10,7 @@ import { type Cand, Kind } from "../candidates.js";
 import type { Rect } from "../geom/index.js";
 import { cmpF64, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
-import { WORK_MIN, WORK_PER_ITEM, hungarian, stack } from "./column.js";
+import { WORK_MIN, WORK_PER_ITEM, fit, hungarian, stack, withinInk } from "./column.js";
 import { applyUnlessInverting, omitted } from "./fan.js";
 import { explain } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
@@ -31,17 +31,11 @@ function totalCost(s: Solve, items: readonly number[]): number {
  * The labels of a boundary column along `side` (spec §6.6): `members` ordered by their
  * anchors along the side, stacked (`stack`, or evenly spread), matched to the slots by
  * total leader length (straight and `angles` leaders; else in order) and aligned on the
- * column's line facing the picture; each keeps its placed variant (with `full` at full size
- * when the ladder shrank it; else its first), its rank and its level, and is evaluated. In
+ * column's line facing the picture; each keeps its placed variant (at full size when the
+ * ladder shrank it; else its first), its rank and its level, and is evaluated. In
  * the members' order along the side.
  */
-function columnCands(
-  s: Solve,
-  area: Rect,
-  side: number,
-  members: readonly number[],
-  full: boolean,
-): [number, Cand][] {
+function columnCands(s: Solve, area: Rect, side: number, members: readonly number[]): [number, Cand][] {
   const model = s.model;
   const items = model.items;
   const horizontalSide = side <= 1;
@@ -55,10 +49,7 @@ function columnCands(
     const c = s.state.placed[j]!;
     return c >= 0 ? s.cands[c]! : null;
   });
-  const vis = order.map((j) => {
-    const c = s.state.placed[j]!;
-    return c >= 0 ? s.columnVariant(j, c, full) : 0;
-  });
+  const vis = order.map((j) => s.columnVariant(j));
   const along: number[] = [];
   const across: number[] = [];
   for (let k = 0; k < order.length; k++) {
@@ -115,8 +106,7 @@ function columnCands(
 
 /**
  * Re-stack the boundary labels of each side jointly; keep the result when every label
- * stays feasible and the total cost drops. Labels the ladder shrank take their full size,
- * or their placed size when only that column is kept.
+ * stays feasible and the total cost drops.
  */
 export function boundaryPass(s: Solve): void {
   const area = slotArea(s.model, s.obs);
@@ -130,18 +120,17 @@ export function boundaryPass(s: Solve): void {
       if (c >= 0 && s.cands[c]!.kind === Kind.Boundary && s.cands[c]!.bside === side) members.push(i);
     }
     if (members.length < 2) continue;
-    if (!restack(s, area, side, members, true, guard) && s.anyShrunk(members)) restack(s, area, side, members, false, guard);
+    restack(s, area, side, members, guard);
   }
 }
 
 /**
- * Lay out the boundary column of `members` on `side` (`full`: shrunk labels at full size)
- * and keep it when every label stays feasible and free and the total cost drops (and, with
- * `guard`, no mark before the prefix end is left uncovered, see {@link Solve.uncovers}).
+ * Lay out the boundary column of `members` on `side` and keep it when every label stays
+ * feasible and free and the total cost drops (and, with `guard`, no mark before the prefix end is left uncovered, see {@link Solve.uncovers}).
  */
-function restack(s: Solve, area: Rect, side: number, members: readonly number[], full: boolean, guard: number | null): boolean {
-  const fresh = columnCands(s, area, side, members, full);
-  if (fresh.some(([, c]) => !c.feasible)) return false;
+function restack(s: Solve, area: Rect, side: number, members: readonly number[], guard: number | null): void {
+  const fresh = columnCands(s, area, side, members);
+  if (fresh.some(([, c]) => !c.feasible)) return;
   const order = fresh.map(([i]) => i);
   const old: [number, number][] = order.map((i) => [i, s.state.placed[i]!]);
   const before = totalCost(s, order);
@@ -163,16 +152,12 @@ function restack(s: Solve, area: Rect, side: number, members: readonly number[],
     const after = totalCost(s, order);
     if (after < before - 1e-9 && !(guard !== null && s.uncovers(old.map(([, c]) => c), guard, []))) {
       if (s.trace !== null) s.trace.pass("boundary", "boundary", order);
-      return true;
+      return;
     }
   }
   for (const i of placedNow) s.state.unplace(i, s.cands);
   for (const [i, c] of old) s.state.place(i, c, s.cands);
-  return false;
 }
-
-/** A failing member and the placed item in its way (-1: a reason of its own). */
-type Fail = [number, number];
 
 /**
  * Boundary columns (spec §6.6): on each side in `placement.boundary.sides`, items without a
@@ -242,12 +227,7 @@ export function boundaryFill(s: Solve): void {
       for (;;) {
         if (work === 0 || s.pollCancel()) return;
         work = Math.max(0, work - trial.length);
-        // the members' labels at full size first, at their placed sizes when that fails
-        let res = sideLayout(s, area, side, trial, true);
-        if (res.fails !== null && s.anyShrunk(trial)) {
-          work = Math.max(0, work - trial.length);
-          res = sideLayout(s, area, side, trial, false);
-        }
+        const res = fit(s, columnCands(s, area, side, trial));
         if (res.fails === null) {
           if (!withinInk(s, res.cands)) break;
           let cost = 0;
@@ -271,65 +251,6 @@ export function boundaryFill(s: Solve): void {
       }
     }
   }
-}
-
-/**
- * Whether the labels `cands` (replacing the members' own) keep the label area within
- * `priority.budget.max_ink_fraction`.
- */
-function withinInk(s: Solve, cands: readonly [number, Cand][]): boolean {
-  const f = s.model.maxInkFraction;
-  const whole = s.model.inkArea();
-  if (f === null || whole === null) return true;
-  let ink = s.state.labelAreaSum;
-  for (const [j, c] of cands) {
-    const p = s.state.placed[j]!;
-    if (p >= 0) ink -= s.cands[p]!.rect.area();
-    ink += c.rect.area();
-  }
-  return ink / maxf(whole, 1e-9) <= f;
-}
-
-/**
- * Lay out a boundary column of `members` ({@link columnCands}, `full` as there) and test it
- * against everything else placed, the members' own labels lifted meanwhile. `fails`: the
- * members that fail, each with the placed item in its way (-1: a reason of its own).
- */
-function sideLayout(
-  s: Solve,
-  area: Rect,
-  side: number,
-  members: readonly number[],
-  full: boolean,
-): { cands: [number, Cand][]; fails: Fail[] | null } {
-  const fresh = columnCands(s, area, side, members, full);
-  const saved: [number, number][] = [];
-  for (const [j] of fresh) {
-    const c = s.state.placed[j]!;
-    if (c >= 0) saved.push([j, c]);
-  }
-  for (const [j] of saved) s.state.unplace(j, s.cands);
-  const base = s.cands.length;
-  const failed: Fail[] = [];
-  const placedNow: number[] = [];
-  for (const [j, c] of fresh) {
-    if (!c.feasible) {
-      failed.push([j, -1]);
-      continue;
-    }
-    const k = s.state.firstConflict(c, s.cands, s.obs, j, Infinity);
-    if (k >= 0) failed.push([j, k]);
-    else {
-      const id = s.cands.length;
-      s.cands.push(c.clone());
-      s.state.place(j, id, s.cands);
-      placedNow.push(j);
-    }
-  }
-  for (const j of placedNow) s.state.unplace(j, s.cands);
-  s.cands.length = base;
-  for (const [j, c] of saved) s.state.place(j, c, s.cands);
-  return failed.length === 0 ? { cands: fresh, fails: null } : { cands: fresh, fails: failed };
 }
 
 /**

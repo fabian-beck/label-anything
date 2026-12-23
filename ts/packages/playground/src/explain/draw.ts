@@ -22,7 +22,7 @@ export type CandStyle =
   | "dead"
   /** breaks a hard rule by itself */
   | "infeasible"
-  /** dropped when generated (pruned, beyond k_distant, blocked) */
+  /** dropped when generated (pruned, blocked) */
   | "dropped"
   /** not evaluated yet (lazy ladder candidates) */
   | "lazy"
@@ -166,12 +166,6 @@ export function buildOverlay(ex: Explained, k: number, pinned: number | null): O
         ov.cands.push({ cand: c, style: st === "free" ? "free" : st, t: 0.5 });
       }
       if (e.chosen !== null && !e.cands.includes(e.chosen)) ov.cands.push({ cand: e.chosen, style: "chosen" });
-      break;
-    }
-    case "evict": {
-      ov.focus = e.item;
-      const before = ex.placementAt(k - 1).slice();
-      for (const j of e.evicted) if (before[j]! >= 0) ov.cands.push({ cand: before[j]!, style: "from" });
       break;
     }
     case "visit":

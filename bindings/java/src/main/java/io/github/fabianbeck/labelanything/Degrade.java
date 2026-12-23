@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * Steps of the degradation ladder (spec §10.1), tried in order for items that do not
  * fit. Default ({@link Placement.Aggressiveness#MEDIUM}): alternatives, wrap, distant,
- * distant:2, evict_lower, omit; see {@link #defaults(Placement.Aggressiveness)}.
+ * distant:2, omit; see {@link #defaults(Placement.Aggressiveness)}.
  */
 public final class Degrade implements JsonName {
   /** Shorter alternative texts. */
@@ -18,8 +18,6 @@ public final class Degrade implements JsonName {
   public static final Degrade DISTANT = new Degrade("distant");
   /** Boundary positions in the canvas margins. */
   public static final Degrade BOUNDARY = new Degrade("boundary");
-  /** Remove conflicting labels of strictly lower priority. */
-  public static final Degrade EVICT_LOWER = new Degrade("evict_lower");
   /** Give up. */
   public static final Degrade OMIT = new Degrade("omit");
 
@@ -56,8 +54,8 @@ public final class Degrade implements JsonName {
   /** The default ladder of an aggressiveness level (spec/defaults.md). */
   public static List<Degrade> defaults(Placement.Aggressiveness level) {
     return switch (level) {
-      case LOW -> List.of(ALTERNATIVES, WRAP, EVICT_LOWER, OMIT);
-      case MEDIUM, HIGH -> List.of(ALTERNATIVES, WRAP, DISTANT, distant(2), EVICT_LOWER, OMIT);
+      case LOW -> List.of(ALTERNATIVES, WRAP, OMIT);
+      case MEDIUM, HIGH -> List.of(ALTERNATIVES, WRAP, DISTANT, distant(2), OMIT);
     };
   }
 

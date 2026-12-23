@@ -631,10 +631,9 @@ export class Hero {
         slider_per_quadrant: 2,
         distant_rings: 3,
         distant_directions: 12,
-        k_distant: 12,
       },
       leaders: { style: this.leaderStyle, max_length: "8em", width: 1.5 },
-      degrade: ["alternatives", "wrap", "distant", "evict_lower", "omit"],
+      degrade: ["alternatives", "wrap", "distant", "omit"],
       solver: { time_budget_ms: rest ? BUDGET_REST : BUDGET_MOVING, grid_cell: 6 },
       warm_start: { placements },
     } as unknown as LabelProblem;
@@ -905,7 +904,6 @@ export class Hero {
       }
       if (p.text?.used.startsWith("alternative")) say.push(`shortened from “${t?.text}”`);
       if ((p.text?.lines.length ?? 1) > 1) say.push(`wrapped into ${p.text!.lines.length} lines`);
-      if (p.degrade_steps?.includes("evict_lower")) say.push("taking a less important label's place");
       if (t && t.priority >= 90) say.push("labeled before all others");
     }
     return [title, say.join("; ")];

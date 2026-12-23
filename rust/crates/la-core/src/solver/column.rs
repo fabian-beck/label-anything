@@ -1,10 +1,75 @@
 //! What the column passes share (the boundary columns of spec §6.6, the fan columns of
-//! spec §6.8): stacking, slot assignment and the work budget.
+//! spec §6.8): the test of a column, stacking, slot assignment and the work budget.
+
+use super::Solve;
+use crate::candidates::Cand;
 
 /// Label evaluations of a column pass (the boundary fill, the fan pass): at least this
 /// many, or this many per item.
 pub(super) const WORK_MIN: usize = 20_000;
 pub(super) const WORK_PER_ITEM: usize = 20;
+
+/// The members of a column that fail, each with the placed item in its way (none: a reason
+/// of its own).
+pub(super) type Fails = Vec<(usize, Option<usize>)>;
+
+/// Test the labels `fresh` of a column against everything else placed, the members' own
+/// labels lifted meanwhile.
+pub(super) fn fit(s: &mut Solve, fresh: Vec<(usize, Cand)>) -> Result<Vec<(usize, Cand)>, Fails> {
+    let saved: Vec<(usize, u32)> = fresh
+        .iter()
+        .filter_map(|&(j, _)| s.state.placed[j].map(|c| (j, c)))
+        .collect();
+    for &(j, _) in &saved {
+        s.state.unplace(j, &s.cands);
+    }
+    let base = s.cands.len();
+    let mut failed: Fails = Vec::new();
+    let mut placed_now: Vec<usize> = Vec::new();
+    for (j, c) in &fresh {
+        if !c.feasible {
+            failed.push((*j, None));
+            continue;
+        }
+        match s.state.first_conflict(c, &s.cands, s.obs, *j, |_| true) {
+            Some(k) => failed.push((*j, Some(k))),
+            None => {
+                let id = s.cands.len() as u32;
+                s.cands.push(c.clone());
+                s.state.place(*j, id, &s.cands);
+                placed_now.push(*j);
+            }
+        }
+    }
+    for &j in &placed_now {
+        s.state.unplace(j, &s.cands);
+    }
+    s.cands.truncate(base);
+    for &(j, c) in &saved {
+        s.state.place(j, c, &s.cands);
+    }
+    if failed.is_empty() {
+        Ok(fresh)
+    } else {
+        Err(failed)
+    }
+}
+
+/// Whether the labels `cands` (replacing the members' own) keep the label area within
+/// `priority.budget.max_ink_fraction`.
+pub(super) fn within_ink(s: &Solve, cands: &[(usize, Cand)]) -> bool {
+    let (Some(f), Some(whole)) = (s.model.max_ink_fraction, s.model.ink_area()) else {
+        return true;
+    };
+    let mut ink = s.state.label_area_sum;
+    for (j, c) in cands {
+        if let Some(p) = s.state.placed[*j] {
+            ink -= s.cands[p as usize].rect.area();
+        }
+        ink += c.rect.area();
+    }
+    ink / whole.max(1e-9) <= f
+}
 
 /// Bounded isotonic stacking: positions `y_i` (sorted order) minimizing Σ (y_i − d_i)²
 /// subject to `y_{i+1} − y_i ≥ g_i` and `lo ≤ y_0`, `y_{n−1} ≤ hi` (pool adjacent violators).

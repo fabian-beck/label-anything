@@ -1,14 +1,13 @@
 {
   "kind": "place",
   "name": "pin yield: a pinned label gives way to a more important item that has no other place",
-  "$comment": "With warm_start.pin every label keeps its warm-start box, moved with its anchor, where the hard rules still allow it, whatever its priority; the solve only adds labels around the pinned ones. The items of pin-outranks-priority, and a third. With pin: yield, as after a zoom, b evicts the pinned label of the less important a from the only place b has; a is placed again, to the right. c, in nobody's way, keeps its box. With pin: true b would wait (pin-outranks-priority).",
+  "$comment": "With warm_start.pin every label keeps its warm-start box, moved with its anchor, where the hard rules still allow it, whatever its priority; the solve only adds labels around the pinned ones. The items of pin-outranks-priority, and a third. With pin: yield, as after a zoom, the pinned label of the less important a leaves the only place b has to b; a is placed again, to the right. c, in nobody's way, keeps its box. With pin: true b would wait (pin-outranks-priority).",
   "problem": {
     "canvas": {
       "width": 300,
       "height": 120
     },
     "degrade": [
-      "evict_lower",
       "omit"
     ],
     "items": [

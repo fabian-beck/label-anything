@@ -46,7 +46,7 @@ class TracedEngine {
   }
 }
 
-const LADDER = ["alternatives", "wrap", "distant", "distant:2", "evict_lower", "shrink:0.85"] as const;
+const LADDER = ["alternatives", "wrap", "distant", "distant:2", "shrink:0.85"] as const;
 const MODELS = ["adjacent", "slider", "distant"] as const;
 
 interface Algo {
@@ -68,7 +68,7 @@ function defaultAlgo(): Algo {
     lookahead: true,
     steps: MAX_STEPS,
     fontSize: 12,
-    ladder: { alternatives: true, wrap: true, distant: true, "distant:2": true, evict_lower: true, "shrink:0.85": true },
+    ladder: { alternatives: true, wrap: true, distant: true, "distant:2": true, "shrink:0.85": false },
   };
 }
 
@@ -234,7 +234,8 @@ export class ExplainApp {
     if (a.models) p.placement = { models: MODELS.filter((m) => a.models![m]) };
     if (!a.lookahead) p.weights = { lookahead: 0, starve: 0 };
     if (a.fontSize !== 12) p.defaults = { font: { size: a.fontSize } };
-    if (LADDER.some((s) => !a.ladder[s])) p.degrade = [...LADDER.filter((s) => a.ladder[s]), "omit"];
+    const std = defaultAlgo().ladder;
+    if (LADDER.some((s) => a.ladder[s] !== std[s])) p.degrade = [...LADDER.filter((s) => a.ladder[s]), "omit"];
     return p;
   }
 
@@ -666,7 +667,6 @@ export class ExplainApp {
     const it = ex.trace.items[t.item]!;
     let status: string;
     if (t.fate === "pruned") status = "dropped: far more expensive than the item's best";
-    else if (t.fate === "k_distant") status = "dropped: not among the cheapest distant candidates";
     else if (t.fate === "blocked") status = "dropped: a placed label blocks it";
     else if (t.feasible === null) status = "not evaluated: the solver never needed its cost";
     else if (!t.feasible) status = `breaks a hard rule: ${esc(blockedText(t.blocked))}`;
@@ -1153,8 +1153,6 @@ function storyLabel(ex: Explained, e: TraceEvent, i: number, k: number): string 
       return "deferred";
     case "ladder":
       return `ladder: ${e.step}${e.chosen !== null ? " ✓" : ""}`;
-    case "evict":
-      return e.item === i ? "evicts less important labels" : "evicted";
     case "omit":
       return "no label";
     case "visit": {

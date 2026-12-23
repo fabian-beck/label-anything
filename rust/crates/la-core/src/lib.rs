@@ -195,35 +195,23 @@ pub fn place_validated(
     } else {
         0.0
     };
-    let mut local = solver::local::Search::new(&s, steps);
-    if search && m.warm.is_empty() {
+    if !pinned {
         // (first: the search would look for room where only a column has some; after a warm
         // start it can mend a column that a new one would move as a whole)
-        solver::fan::fan_pass(&mut s);
-    }
-    // twice when what follows the search changes something: that can give it new openings
-    let mut left = None;
-    for _ in 0..2 {
-        if search {
-            local.run(&mut s, deadline);
-        }
-        let searched = s.state.placed.clone();
-        // (the columns not again on the labels they left)
-        if !pinned && left.as_ref() != Some(&searched) {
+        if search && m.warm.is_empty() {
             solver::fan::fan_pass(&mut s);
-            solver::repair::boundary_pass(&mut s);
-            solver::repair::boundary_fill(&mut s);
-            left = Some(s.state.placed.clone());
         }
-        solver::repair::priority_repair(&mut s);
-        if !search || s.state.placed == searched {
-            break;
+        if search {
+            solver::local::local_search(&mut s, steps, deadline);
         }
+        solver::fan::fan_pass(&mut s);
+        solver::repair::boundary_pass(&mut s);
+        solver::repair::boundary_fill(&mut s);
     }
+    solver::repair::priority_repair(&mut s);
     if search {
         solver::align::align_pass(&mut s);
     }
-    s.iterations = local.steps;
     let strategy = if search { "local" } else { "greedy" };
     let t4 = env.now_ms();
     let ver = solver::verify::verify(&mut s);

@@ -20,7 +20,7 @@ ax.scatter(x, y, s=12, color="#9aa5b1")
 ax.set_title("The 15 most outlying classes")
 out = label_points(ax, x, y, [r["name"] for r in rows],
                    priority=la.Priority.outlierness(), max_labels=15, fontsize=8,
-                   degrade=["alternatives", "wrap", "distant", "evict_lower", "omit"])
+                   degrade=["alternatives", "wrap", "distant", "omit"])
 fig.savefig("matplotlib.png", dpi=150)                    # labels are in data coordinates: any dpi works
 print(out.result, len(out.texts), "texts,", len(out.leaders), "leaders")
 # --8<-- [end:matplotlib]

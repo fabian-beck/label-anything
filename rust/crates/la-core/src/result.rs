@@ -198,9 +198,7 @@ pub fn build(
                 let mut steps = v.steps.clone();
                 if c.level > 0 {
                     let st = model.ladder[c.level as usize - 1].name();
-                    if !steps.contains(&st)
-                        && (st.starts_with("distant") || st == "boundary" || st == "evict_lower")
-                    {
+                    if !steps.contains(&st) && (st.starts_with("distant") || st == "boundary") {
                         steps.push(st);
                     }
                 }

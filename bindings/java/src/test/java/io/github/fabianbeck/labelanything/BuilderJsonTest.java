@@ -259,7 +259,7 @@ class BuilderJsonTest {
         .avoid(Avoid.leader().weight("items", 2),
             Avoid.label().ownMarkPartial(0.25).weight("*", 2))
         .debugSvg(true).costBreakdown(true).reportCandidates(false).itemShape(true)
-        .option("placement.k_distant", 12)
+        .option("placement.distant_rings", 3)
         .build();
     assertSameJson("""
         {
@@ -267,7 +267,7 @@ class BuilderJsonTest {
                      "label": {"type": "text", "text": "A"}}],
           "avoid": {"leader": {"items": 2},
                     "label": {"own_mark": "partial:0.25", "*": 2}},
-          "placement": {"k_distant": 12},
+          "placement": {"distant_rings": 3},
           "priority": {
             "terms": [{"attr": "cbo", "transform": "log1p", "weight": 0.5},
                       {"builtin": "label_size", "weight": -0.2},

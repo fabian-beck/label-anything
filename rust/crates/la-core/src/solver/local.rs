@@ -36,7 +36,7 @@ const DEPTH: u32 = 3;
 const REMOVE_DEPTH: u32 = 2;
 
 /// Rounds over the items: they end sooner, once a round changes nothing.
-const ROUNDS: usize = 20;
+const ROUNDS: u32 = 20;
 
 /// The cost of removing a label, before its gain: above that of any move.
 const REMOVAL: f64 = 1e6;
@@ -108,15 +108,13 @@ struct Item {
     /// The changes up to its last visit, when that found nothing, and the visit's depth.
     tried: Option<(usize, u32)>,
     steps_left: u64,
-    /// Its placement as of the last entry of `changes`.
-    seen: Option<u32>,
-    /// Its label stays: that of a fan or boundary column, which one move would break up.
+    /// Its label stays: that of a fan, which one move would break up.
     fixed: bool,
     /// In a `keep_with` set, which is placed or omitted as a whole.
     kept: bool,
 }
 
-pub struct Search {
+struct Search {
     items: Vec<Item>,
     /// Where the placement changed, in order.
     changes: Vec<Rect>,
@@ -127,8 +125,7 @@ pub struct Search {
     soft: bool,
     steps_left: u64,
     /// Steps taken.
-    pub steps: u64,
-    rounds: usize,
+    steps: u64,
     // the attempt under way: the item visited, its remaining steps, whether it may remove a
     // label, whether items get all their places, and the labels it moves
     root: usize,
@@ -138,8 +135,15 @@ pub struct Search {
     chain: Chain,
 }
 
+/// Search with at most `steps` steps, until `deadline_ms` (0: without a clock).
+pub fn local_search(s: &mut Solve, steps: u64, deadline_ms: f64) {
+    let mut search = Search::new(s, steps);
+    search.run(s, deadline_ms);
+    s.iterations = search.steps;
+}
+
 impl Search {
-    pub fn new(s: &Solve, steps: u64) -> Search {
+    fn new(s: &Solve, steps: u64) -> Search {
         let mut rules = s.obs.dynamic;
         let mut soft = false;
         for rule in [
@@ -156,15 +160,14 @@ impl Search {
             .state
             .placed
             .iter()
-            .map(|&seen| Item {
+            .map(|&c| Item {
                 places: Vec::new(),
                 listed: usize::MAX,
                 complete: false,
                 area: Rect::EMPTY,
                 tried: None,
                 steps_left: ITEM_STEPS,
-                seen,
-                fixed: false,
+                fixed: c.is_some_and(|c| s.cands[c as usize].kind == Kind::Fan),
                 kept: false,
             })
             .collect();
@@ -182,7 +185,6 @@ impl Search {
             reach: s.state.leader_reach(&rules) + s.state.margin_max() + 2.0 * crate::geom::EPS,
             steps_left: steps,
             steps: 0,
-            rounds: 0,
             root: 0,
             left: 0,
             remove: false,
@@ -193,21 +195,11 @@ impl Search {
 
     /// Visit the items in total order, round by round, each allowing moves one level deeper
     /// than the last, until a round of the full depth changes nothing.
-    pub fn run(&mut self, s: &mut Solve, deadline_ms: f64) {
-        let n = self.items.len();
-        // (the boundary labels of the first run are in no column yet)
-        let columns = self.rounds > 0;
-        for i in 0..n {
-            self.note(s, i);
-            self.items[i].fixed = s.state.placed[i].is_some_and(|c| {
-                let kind = s.cands[c as usize].kind;
-                kind == Kind::Fan || columns && kind == Kind::Boundary
-            });
-        }
+    fn run(&mut self, s: &mut Solve, deadline_ms: f64) {
         let order = s.pri.order.clone();
         let prefix = s.model.omission == Omission::Prefix;
-        for _ in 0..ROUNDS {
-            let depth = DEPTH.min(self.rounds as u32);
+        for round in 0..ROUNDS {
+            let depth = DEPTH.min(round);
             let mut changed = false;
             // with `prefix` omission only the first item that ends the prefix gets a label
             let mut ended = false;
@@ -239,7 +231,6 @@ impl Search {
                 }
                 ended |= prefix && s.state.placed[i].is_none();
             }
-            self.rounds += 1;
             if !changed && depth == DEPTH {
                 break;
             }
@@ -254,19 +245,6 @@ impl Search {
             || it.tried.is_some_and(|(v, d)| {
                 d >= depth && !self.changes[v..].iter().any(|r| r.touches(&it.area))
             })
-    }
-
-    /// Record where the placement of item `i` changed since it was last seen.
-    fn note(&mut self, s: &Solve, i: usize) {
-        let (old, new) = (self.items[i].seen, s.state.placed[i]);
-        if old == new {
-            return;
-        }
-        for c in [old, new].into_iter().flatten() {
-            self.changes.push(s.cands[c as usize].bbox());
-        }
-        self.changes.extend(s.state.mark_bbox(i));
-        self.items[i].seen = new;
     }
 
     /// Move the label of item `i` to a cheaper place, or give it one, with moves nested up
@@ -611,8 +589,12 @@ impl Search {
             }
             return false;
         }
-        for &Move { item: i, .. } in chain {
-            self.note(s, i);
+        // where the placement changed: later visits look there again
+        for (i, from, _) in old {
+            for c in [from, s.state.placed[i]].into_iter().flatten() {
+                self.changes.push(s.cands[c as usize].bbox());
+            }
+            self.changes.extend(s.state.mark_bbox(i));
         }
         true
     }

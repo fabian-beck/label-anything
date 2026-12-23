@@ -227,24 +227,11 @@ impl<'a> Solve<'a> {
         }
     }
 
-    /// The variant of placed item `j` in a column (fan or boundary, spec §6.6, §6.8): its
-    /// placed one, at full size with `full` when the ladder shrank it.
-    pub fn column_variant(&self, j: usize, c: u32, full: bool) -> usize {
-        let v = self.cands[c as usize].variant as usize;
-        if full {
-            labels::full_size(&self.variants[j], v)
-        } else {
-            v
-        }
-    }
-
-    /// Whether a placed label among `members` is shrunk: a column takes them at full size
-    /// first, and with their placed sizes only when that column fails (spec §6.6, §6.8).
-    pub fn any_shrunk(&self, members: &[usize]) -> bool {
-        members.iter().any(|&j| {
-            self.state.placed[j].is_some_and(|c| {
-                self.column_variant(j, c, true) != self.column_variant(j, c, false)
-            })
+    /// The variant of item `j` in a column (fan or boundary, spec §6.6, §6.8): its placed
+    /// one, at full size when the ladder shrank it; without a label its first.
+    pub fn column_variant(&self, j: usize) -> usize {
+        self.state.placed[j].map_or(0, |c| {
+            labels::full_size(&self.variants[j], self.cands[c as usize].variant as usize)
         })
     }
 
@@ -442,14 +429,7 @@ impl<'a> Solve<'a> {
             });
         }
         if !lazy {
-            fresh = evaluate_and_prune(
-                self.model,
-                self.obs,
-                self.env,
-                &self.variants[i],
-                vis,
-                fresh,
-            );
+            fresh = evaluate_and_prune(self.model, self.obs, self.env, &self.variants[i], fresh);
         }
         let mut ids = Vec::with_capacity(fresh.len());
         for c in fresh {
@@ -499,7 +479,7 @@ impl<'a> Solve<'a> {
                 None,
                 None,
             );
-            let kept = evaluate_and_prune(model, obs, env, &variants[i], &vis, fresh);
+            let kept = evaluate_and_prune(model, obs, env, &variants[i], fresh);
             (
                 kept,
                 dropped,
@@ -716,7 +696,7 @@ impl<'a> Solve<'a> {
                 let vis: Vec<usize> = (0..self.variants[i].len()).collect();
                 self.generate_mode(i, &vis, Models(Models::BOUNDARY), level, true, Reach::First)
             }
-            _ => vec![],
+            Step::Omit => vec![],
         }
     }
 
@@ -752,10 +732,8 @@ impl<'a> Solve<'a> {
         }
         let steps = self.model.ladder.clone();
         for (si, step) in steps.iter().enumerate() {
-            match step {
-                Step::Omit => break,
-                Step::EvictLower => continue,
-                _ => {}
+            if *step == Step::Omit {
+                break;
             }
             let level = (si + 1) as u8;
             self.ladder_candidates(i, si);
@@ -1033,68 +1011,37 @@ fn raw_candidates(
     (fresh, dropped.get())
 }
 
-/// Static evaluation and pruning of an item's fresh candidates (spec §6.7): of the
-/// distant candidates the `k_distant` cheapest per variant stay, and feasible candidates
+/// Static evaluation and pruning of an item's fresh candidates (spec §6.7): feasible ones
 /// costing more than `prune_factor × best + 1` are dropped.
 fn evaluate_and_prune(
     model: &Model,
     obs: &Obstacles,
     env: &dyn Env,
     variants: &[Variant],
-    vis: &[usize],
     mut fresh: Vec<Cand>,
 ) -> Vec<Cand> {
     let mut ev = Evaluator::new(model, obs, env);
-    // the cost of an infeasible candidate is that of the rules up to the one it violates:
-    // it ranks the distant candidates below and is listed with `output.candidates`. Every
-    // other candidate stops at its first violation (most of those in a crowd of marks)
+    // a candidate stops at its first violation, unless its cost is listed all the same
+    // (`output.candidates`)
     let listed = model.output.candidates;
     for c in &mut fresh {
         let v = &variants[c.variant as usize];
-        if listed || c.kind == Kind::Distant {
+        if listed {
             ev.eval(c, v, None);
         } else {
             ev.eval_usable(c, v);
         }
     }
-    // keep the k_distant cheapest distant candidates per variant
-    let kd = model.placement.k_distant;
-    let mut keep = vec![true; fresh.len()];
-    for &vi in vis {
-        let mut ds: Vec<usize> = (0..fresh.len())
-            .filter(|&k| fresh[k].variant as usize == vi && fresh[k].kind == Kind::Distant)
-            .collect();
-        crate::sort::sort_by(&mut ds, |&a, &b| {
-            let ka = (!fresh[a].feasible, fresh[a].cost);
-            let kb = (!fresh[b].feasible, fresh[b].cost);
-            ka.0.cmp(&kb.0)
-                .then(crate::math::cmp_f64(ka.1, kb.1))
-                .then(a.cmp(&b))
-        });
-        for &k in ds.iter().skip(kd) {
-            keep[k] = false;
-        }
-    }
-    // prune expensive feasible candidates
     let best = fresh
         .iter()
-        .zip(&keep)
-        .filter(|(c, k)| **k && c.feasible)
-        .map(|(c, _)| c.cost)
+        .filter(|c| c.feasible)
+        .map(|c| c.cost)
         .fold(f64::INFINITY, f64::min);
     if best.is_finite() {
         let lim = model.placement.prune_factor * best.abs() + 1.0 + best.min(0.0);
-        for (k, c) in fresh.iter().enumerate() {
-            if c.feasible && c.cost > lim {
-                keep[k] = false;
-            }
-        }
+        fresh.retain(|c| !c.feasible || c.cost <= lim);
     }
     fresh
-        .into_iter()
-        .zip(keep)
-        .filter_map(|(c, k)| k.then_some(c))
-        .collect()
 }
 
 /// The level-0 variant of an item's warm-start box (width and height within 0.5 px) and

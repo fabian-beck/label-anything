@@ -1054,13 +1054,12 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
         }
     }
     // degradation steps: name the steps instead of quoting the pattern
-    const STEPS: [&str; 7] = [
+    const STEPS: [&str; 6] = [
         "alternatives",
         "wrap",
         "truncate",
         "distant",
         "boundary",
-        "evict_lower",
         "omit",
     ];
     for e in errors.iter_mut() {

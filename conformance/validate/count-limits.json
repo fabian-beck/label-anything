@@ -8,7 +8,6 @@
     },
     "placement": {
       "slider_per_quadrant": 1000000000,
-      "k_distant": 10000,
       "distant_rings": 101,
       "distant_directions": 3601
     },
