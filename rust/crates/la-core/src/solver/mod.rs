@@ -228,11 +228,24 @@ impl<'a> Solve<'a> {
     }
 
     /// The variant of item `j` in a column (fan or boundary, spec §6.6, §6.8): its placed
-    /// one, at full size when the ladder shrank it; without a label its first.
-    pub fn column_variant(&self, j: usize) -> usize {
+    /// one, with `full` at full size when the ladder shrank it; without a label its first.
+    pub fn column_variant(&self, j: usize, full: bool) -> usize {
         self.state.placed[j].map_or(0, |c| {
-            labels::full_size(&self.variants[j], self.cands[c as usize].variant as usize)
+            let v = self.cands[c as usize].variant as usize;
+            if full {
+                labels::full_size(&self.variants[j], v)
+            } else {
+                v
+            }
         })
+    }
+
+    /// Whether the ladder shrank the label of one of `members`: a column takes them at full
+    /// size first, and at their placed sizes only when that fails (spec §6.6, §6.8).
+    pub fn any_shrunk(&self, members: &[usize]) -> bool {
+        members
+            .iter()
+            .any(|&j| self.column_variant(j, true) != self.column_variant(j, false))
     }
 
     /// Generate and evaluate candidates for the variants `vis` of item `i` with `models`.

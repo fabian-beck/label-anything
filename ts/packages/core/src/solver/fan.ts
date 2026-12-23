@@ -10,7 +10,7 @@
  * those labeled on that side): ordered by anchor height, stacked around it like boundary
  * labels, at a distance from the crowd that keeps the leaders at most 45° steep (as far
  * as the canvas allows). A placed member takes its label's text at full size when the
- * ladder shrank it. A placed label in its way whose item
+ * ladder shrank it, unless only the shrunk size fits. A placed label in its way whose item
  * stands in the crowd's strip joins the column; a placed member that cannot move into it
  * keeps its label; a member without a label that fails leaves it (lowest priority first).
  * The column is applied when it places more labels (`always`: at least as many, in a
@@ -32,7 +32,7 @@ import { Cand, Kind, SIDE_FAN } from "../candidates.js";
 import { EPS, P, Rect } from "../geom/index.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { FanMode, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
-import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, stack, withinInk } from "./column.js";
+import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, sized, stack, withinInk } from "./column.js";
 import { Reason, type Solve } from "./index.js";
 import { inverted } from "./verify.js";
 
@@ -239,7 +239,7 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       continue;
     }
     pass.work = Math.max(0, pass.work - 1);
-    const r = layout(s, area, [j], right);
+    const r = layout(s, area, [j], right, true);
     if (r.fails === null || r.fails[0]![1] >= 0) members.push(j);
   }
   // the crowd's strip: labels in the way join the column only for items standing in it
@@ -264,8 +264,7 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       if (!dropLowestUnlabeled(s, members)) return null;
       continue;
     }
-    pass.work = Math.max(0, pass.work - members.length);
-    const r = layout(s, area, members, right);
+    const r = sized(s, pass, members, (full) => layout(s, area, members, right, full));
     const fails = r.fails;
     if (fails === null) {
       if (!withinInk(s, r.cands)) {
@@ -326,10 +325,10 @@ function dropLowestUnlabeled(s: Solve, members: number[]): boolean {
 }
 
 /**
- * Stack `members` in one column and test it against everything else placed; labels the
- * ladder shrank take their full size.
+ * Stack `members` in one column (`full`: shrunk labels at full size) and test it against
+ * everything else placed.
  */
-function layout(s: Solve, area: Rect, members: readonly number[], right: boolean): Laid {
+function layout(s: Solve, area: Rect, members: readonly number[], right: boolean, full: boolean): Laid {
   const model = s.model;
   const items = model.items;
   const order = members.slice();
@@ -337,7 +336,7 @@ function layout(s: Solve, area: Rect, members: readonly number[], right: boolean
     (a, b) =>
       cmpF64(items[a]!.anchor.y, items[b]!.anchor.y) || cmpF64(items[a]!.anchor.x, items[b]!.anchor.x) || a - b,
   );
-  const vis = order.map((j) => s.columnVariant(j));
+  const vis = order.map((j) => s.columnVariant(j, full));
   const hs = order.map((j, k) => s.variants[j]![vis[k]!]!.h);
   const gap = items[order[0]!]!.len.boundaryGap;
   const desired = order.map((j) => items[j]!.anchor.y);

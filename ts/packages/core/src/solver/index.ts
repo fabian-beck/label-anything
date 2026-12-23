@@ -207,11 +207,21 @@ export class Solve {
 
   /**
    * The variant of item `j` in a column (fan or boundary, spec §6.6, §6.8): its placed one,
-   * at full size when the ladder shrank it; without a label its first.
+   * with `full` at full size when the ladder shrank it; without a label its first.
    */
-  columnVariant(j: number): number {
+  columnVariant(j: number, full: boolean): number {
     const c = this.state.placed[j]!;
-    return c >= 0 ? fullSize(this.variants[j]!, this.cands[c]!.variant) : 0;
+    if (c < 0) return 0;
+    const v = this.cands[c]!.variant;
+    return full ? fullSize(this.variants[j]!, v) : v;
+  }
+
+  /**
+   * Whether the ladder shrank the label of one of `members`: a column takes them at full
+   * size first, and at their placed sizes only when that fails (spec §6.6, §6.8).
+   */
+  anyShrunk(members: readonly number[]): boolean {
+    return members.some((j) => this.columnVariant(j, true) !== this.columnVariant(j, false));
   }
 
   /** Generate and evaluate candidates for `variants[vis]` of item `i` with `models`. */

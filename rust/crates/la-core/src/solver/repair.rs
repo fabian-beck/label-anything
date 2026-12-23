@@ -1,6 +1,6 @@
 //! Joint boundary slot assignment (spec §6.6) and the priority repair (spec §10.3).
 
-use super::column::{fit, hungarian, stack, within_ink, WORK_MIN, WORK_PER_ITEM};
+use super::column::{fit, hungarian, sized, stack, within_ink, WORK_MIN, WORK_PER_ITEM};
 use super::greedy::explain;
 use super::{Reason, Solve};
 use crate::boundary::{column_candidate, column_port, slot_area};
@@ -24,10 +24,16 @@ fn total_cost(s: &mut Solve, items: &[usize]) -> f64 {
 /// The labels of a boundary column along `side` (spec §6.6): `members` ordered by their
 /// anchors along the side, stacked (`stack`, or evenly spread), matched to the slots by
 /// total leader length (straight and `angles` leaders; else in order) and aligned on the
-/// column's line facing the picture; each keeps its placed variant (at full size when
-/// the ladder shrank it; else its first), its rank and its level, and is
+/// column's line facing the picture; each keeps its placed variant (with `full` at full
+/// size when the ladder shrank it; else its first), its rank and its level, and is
 /// evaluated. In the members' order along the side.
-fn column_cands(s: &Solve, area: &Rect, side: u8, members: &[usize]) -> Vec<(usize, Cand)> {
+fn column_cands(
+    s: &Solve,
+    area: &Rect,
+    side: u8,
+    members: &[usize],
+    full: bool,
+) -> Vec<(usize, Cand)> {
     let model = s.model;
     let items = &model.items;
     let horizontal_side = side <= 1;
@@ -53,7 +59,7 @@ fn column_cands(s: &Solve, area: &Rect, side: u8, members: &[usize]) -> Vec<(usi
         .iter()
         .map(|&j| s.state.placed[j].map(|c| &s.cands[c as usize]))
         .collect();
-    let vis: Vec<usize> = order.iter().map(|&j| s.column_variant(j)).collect();
+    let vis: Vec<usize> = order.iter().map(|&j| s.column_variant(j, full)).collect();
     let (along, across): (Vec<f64>, Vec<f64>) = order
         .iter()
         .zip(&vis)
@@ -148,7 +154,8 @@ fn column_cands(s: &Solve, area: &Rect, side: u8, members: &[usize]) -> Vec<(usi
 }
 
 /// Re-stack the boundary labels of each side jointly; keep the result when every label
-/// stays feasible and the total cost drops.
+/// stays feasible and the total cost drops. Labels the ladder shrank take their full size,
+/// or their placed size when only that column is kept.
 pub fn boundary_pass(s: &mut Solve) {
     let Some(area) = slot_area(s.model, s.obs) else {
         return;
@@ -169,16 +176,26 @@ pub fn boundary_pass(s: &mut Solve) {
         if members.len() < 2 {
             continue;
         }
-        restack(s, &area, side, &members, guard);
+        if !restack(s, &area, side, &members, true, guard) && s.any_shrunk(&members) {
+            restack(s, &area, side, &members, false, guard);
+        }
     }
 }
 
-/// Lay out the boundary column of `members` on `side` and keep it when every label stays feasible and free and the total cost drops (and, with
+/// Lay out the boundary column of `members` on `side` (`full`: shrunk labels at full size)
+/// and keep it when every label stays feasible and free and the total cost drops (and, with
 /// `guard`, no mark before the prefix end is left uncovered, see [`Solve::uncovers`]).
-fn restack(s: &mut Solve, area: &Rect, side: u8, members: &[usize], guard: Option<usize>) {
-    let fresh = column_cands(s, area, side, members);
+fn restack(
+    s: &mut Solve,
+    area: &Rect,
+    side: u8,
+    members: &[usize],
+    full: bool,
+    guard: Option<usize>,
+) -> bool {
+    let fresh = column_cands(s, area, side, members, full);
     if fresh.iter().any(|(_, c)| !c.feasible) {
-        return;
+        return false;
     }
     let order: Vec<usize> = fresh.iter().map(|&(i, _)| i).collect();
     let old: Vec<(usize, u32)> = order
@@ -210,7 +227,7 @@ fn restack(s: &mut Solve, area: &Rect, side: u8, members: &[usize], guard: Optio
             s.uncovers(&olds, end, &mut Vec::new())
         };
         if after < before - 1e-9 && !guard.is_some_and(|end| uncovers(s, end)) {
-            return;
+            return true;
         }
     }
     for &i in &placed_now {
@@ -219,6 +236,7 @@ fn restack(s: &mut Solve, area: &Rect, side: u8, members: &[usize], guard: Optio
     for (i, c) in old {
         s.state.place(i, c, &s.cands);
     }
+    false
 }
 
 /// Boundary columns (spec §6.6): on each side in `placement.boundary.sides`, items without a
@@ -291,9 +309,11 @@ pub fn boundary_fill(s: &mut Solve) {
                 if work == 0 || s.poll_cancel() {
                     return;
                 }
-                work = work.saturating_sub(trial.len());
-                let cands = column_cands(s, &area, side, &trial);
-                match fit(s, cands) {
+                let laid = sized(s, &mut work, &trial, |s, full| {
+                    let cands = column_cands(s, &area, side, &trial, full);
+                    fit(s, cands)
+                });
+                match laid {
                     Ok(cands) => {
                         if !within_ink(s, &cands) {
                             break;

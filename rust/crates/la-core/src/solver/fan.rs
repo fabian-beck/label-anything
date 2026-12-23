@@ -9,7 +9,7 @@
 //! those labeled on that side): ordered by anchor height, stacked around it like boundary
 //! labels, at a distance from the crowd that keeps the leaders at most 45° steep (as far
 //! as the canvas allows). A placed member takes its label's text at full size when the
-//! ladder shrank it. A placed label in its way whose item
+//! ladder shrank it, unless only the shrunk size fits. A placed label in its way whose item
 //! stands in the crowd's strip joins the column; a placed member that cannot move into it
 //! keeps its label; a member without a label that fails leaves it (lowest priority first).
 //! The column is applied when it places more labels (`always`: at least as many, in a
@@ -23,7 +23,7 @@
 //! Items that may not get leaders (neither their models nor the ladder have `distant` or
 //! `boundary`), items kept with another, area anchors and grouped items stay out.
 
-use super::column::{fit, stack, within_ink, Fails, WORK_MIN, WORK_PER_ITEM};
+use super::column::{fit, sized, stack, within_ink, Fails, WORK_MIN, WORK_PER_ITEM};
 use super::{verify, Reason, Solve};
 use crate::boundary::{boundary_leader, slot_area};
 use crate::candidates::{Cand, Kind, Side};
@@ -260,7 +260,7 @@ fn column(
             continue;
         }
         pass.work = pass.work.saturating_sub(1);
-        match layout(s, area, &[j], right) {
+        match layout(s, area, &[j], right, true) {
             Ok(_) => members.push(j),
             Err(fails) if fails[0].1.is_some() => members.push(j),
             Err(_) => {}
@@ -295,8 +295,10 @@ fn column(
             }
             continue;
         }
-        pass.work = pass.work.saturating_sub(members.len());
-        match layout(s, area, &members, right) {
+        let laid = sized(s, &mut pass.work, &members, |s, full| {
+            layout(s, area, &members, right, full)
+        });
+        match laid {
             Err(fails) => {
                 // a placed label in the way joins the column
                 let joins = fails.iter().filter_map(|&(_, b)| b).find(|&k| {
@@ -362,12 +364,14 @@ fn drop_lowest_unlabeled(s: &Solve, members: &mut Vec<usize>) -> bool {
     }
 }
 
-/// Stack `members` in one column and test it against everything else placed.
+/// Stack `members` in one column (`full`: shrunk labels at full size) and test it against
+/// everything else placed.
 fn layout(
     s: &mut Solve,
     area: &Rect,
     members: &[usize],
     right: bool,
+    full: bool,
 ) -> Result<Vec<(usize, Cand)>, Fails> {
     let model = s.model;
     let items = &model.items;
@@ -377,7 +381,7 @@ fn layout(
             .then(crate::math::cmp_f64(items[a].anchor.x, items[b].anchor.x))
             .then(a.cmp(&b))
     });
-    let vis: Vec<usize> = order.iter().map(|&j| s.column_variant(j)).collect();
+    let vis: Vec<usize> = order.iter().map(|&j| s.column_variant(j, full)).collect();
     let hs: Vec<f64> = order
         .iter()
         .zip(&vis)

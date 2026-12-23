@@ -61,6 +61,23 @@ export function fit(s: Solve, fresh: [number, Cand][]): Laid {
 }
 
 /**
+ * Lay out and test a column of `members` with `lay`: with their labels at full size and,
+ * when that fails and the ladder shrank one, at their placed sizes. Counts as `pass.work`.
+ */
+export function sized(
+  s: Solve,
+  pass: { work: number },
+  members: readonly number[],
+  lay: (full: boolean) => Laid,
+): Laid {
+  pass.work = Math.max(0, pass.work - members.length);
+  const laid = lay(true);
+  if (laid.fails === null || !s.anyShrunk(members)) return laid;
+  pass.work = Math.max(0, pass.work - members.length);
+  return lay(false);
+}
+
+/**
  * Whether the labels `cands` (replacing the members' own) keep the label area within
  * `priority.budget.max_ink_fraction`.
  */

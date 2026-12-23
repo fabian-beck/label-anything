@@ -55,6 +55,23 @@ pub(super) fn fit(s: &mut Solve, fresh: Vec<(usize, Cand)>) -> Result<Vec<(usize
     }
 }
 
+/// Lay out and test a column of `members` with `lay`: with their labels at full size and,
+/// when that fails and the ladder shrank one, at their placed sizes. Counts as `work`.
+pub(super) fn sized(
+    s: &mut Solve,
+    work: &mut usize,
+    members: &[usize],
+    lay: impl Fn(&mut Solve, bool) -> Result<Vec<(usize, Cand)>, Fails>,
+) -> Result<Vec<(usize, Cand)>, Fails> {
+    *work = work.saturating_sub(members.len());
+    let laid = lay(s, true);
+    if laid.is_ok() || !s.any_shrunk(members) {
+        return laid;
+    }
+    *work = work.saturating_sub(members.len());
+    lay(s, false)
+}
+
 /// Whether the labels `cands` (replacing the members' own) keep the label area within
 /// `priority.budget.max_ink_fraction`.
 pub(super) fn within_ink(s: &Solve, cands: &[(usize, Cand)]) -> bool {

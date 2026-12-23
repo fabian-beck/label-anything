@@ -29,6 +29,8 @@ cross them.
 ## Alternatives
 - **Matching a fan's labels to its slots by total leader length**: it changed no picture;
   the anchors' vertical order is as good. Boundary columns, far from their anchors, need it.
+- **Shrunk labels in a column at full size only** (with the ladder step `shrink`): line
+  charts lose a label or two and the straight column; it is the second try.
 - **Boundary columns before the search**: it pulls labels out of a column again; held in
   place, the column takes the room that other labels need.
 - **Right-aligned boundary labels**: leaders to ragged label ends come too close to each
