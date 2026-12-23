@@ -29,7 +29,7 @@ async function open(page, scene, minSolves = 1) {
 
 const stats = (page) => page.evaluate(() => globalThis.playground.result.stats);
 
-for (const scene of ["map", "network", "scatter", "lines", "swarm", "picture"]) {
+for (const scene of ["map", "atlas", "network", "scatter", "lines", "swarm", "picture"]) {
   test(`${scene}: labels placed without overlaps, by the WebAssembly engine`, async ({ page }) => {
     const errors = await open(page, scene);
     const s = await stats(page);
@@ -50,7 +50,7 @@ for (const scene of ["map", "network", "scatter", "lines", "swarm", "picture"]) 
   });
 }
 
-for (const scene of ["map", "network", "picture"]) {
+for (const scene of ["map", "atlas", "network", "picture"]) {
   test(`${scene}: WebAssembly and TypeScript give identical placements`, async ({ page }) => {
     await open(page, scene);
     const r = await page.evaluate(async () => {
@@ -212,6 +212,30 @@ test("the world map is a window on the map: labels are cut at its border, none m
   expect((await labels()).list.filter((l) => l.cut)).toEqual([]);
   const contained = await pan();
   expect(contained.moved + contained.lost).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test("atlas: a click on a paper names it and the papers it is linked to; a click beside the papers undoes it", async ({ page }) => {
+  const errors = await open(page, "atlas");
+  const box = await page.locator("#stage").boundingBox();
+  const click = async (x, y) => {
+    await page.mouse.click(box.x + x, box.y + y);
+    await page.waitForTimeout(200);
+    await page.waitForFunction(() => !globalThis.playground.scene.items().some((i) => i.required) === !globalThis.playground.problem.items.some((i) => i.required), null, { timeout: 20_000 });
+    return page.evaluate(() => {
+      const { problem, result, selected } = globalThis.playground;
+      const placed = new Set(result.placements.filter((p) => p.placed).map((p) => p.id));
+      const linked = problem.items.filter((i) => i.id.startsWith("p") && i.tier === 1);
+      return { selected, title: result.placements.find((p) => p.id === "p0")?.text?.lines.join(" "), linked: linked.length, named: linked.filter((i) => placed.has(i.id)).length };
+    });
+  };
+  const [x, y] = await page.evaluate(() => globalThis.playground.scene.anchors().get("p0"));
+  const on = await click(x, y);
+  expect([on.selected, on.title]).toEqual(["p0", "D³ Data-Driven Documents"]);
+  expect(on.linked).toBeGreaterThan(50);
+  expect(on.named).toBeGreaterThan(20);
+  const off = await click(20, box.height - 100);
+  expect([off.selected, off.linked]).toEqual([null, 0]);
   expect(errors).toEqual([]);
 });
 

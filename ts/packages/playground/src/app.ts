@@ -175,6 +175,7 @@ export class App {
     this.problem = undefined;
     this.history = [];
     this.hover = this.selected = null;
+    scene.select?.(null);
     document.querySelectorAll<HTMLButtonElement>("#scenes button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.scene === scene.id)));
     this.#renderTitle();
     this.toast("Loading…", "info", 0);
@@ -689,6 +690,7 @@ export class App {
     this.selected = id;
     this.#redraw = true;
     this.#inspector.update();
+    if (this.scene.select?.(id)) this.#warmPending = true;
     if (id && this.view.showCandidates && !this.result?.candidates) this.#invalidate();
   }
 

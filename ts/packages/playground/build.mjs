@@ -110,8 +110,8 @@ function notices(metafile) {
     "",
     "The scripts bundle Label Anything's own packages (MIT, https://github.com/fabian-beck/label-anything)",
     "and the npm packages below. fonts/: Noto Sans, SIL Open Font License 1.1 (fonts/OFL.txt).",
-    "data/world.json, data/rivers.json: Made with Natural Earth (public domain). data/pictures/: scikit-image sample images",
-    "(public domain / CC0) with annotation polygons by the Label Anything contributors (CC0 1.0).",
+    "data/world.json, data/rivers.json: Made with Natural Earth (public domain). data/atlas.json: OpenAlex (CC0 1.0).",
+    "data/pictures/: scikit-image sample images (public domain / CC0) with annotation polygons by the Label Anything contributors (CC0 1.0).",
   ];
   for (const [name, p] of [...pkgs].sort(([a], [b]) => a.localeCompare(b))) {
     parts.push("", "-".repeat(78), `${name} ${p.version} (${p.license})`, "", p.text);
