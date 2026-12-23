@@ -99,11 +99,13 @@ describe("Leaflet labelLayer", () => {
     ];
     const common = { latLng: (d: (typeof data)[number]) => [d.lat, d.lng] as [number, number], text: (d: (typeof data)[number]) => d.name, id: (d: (typeof data)[number]) => d.id, measure: false as const };
     const engine = fakeEngine();
-    const layer = labelLayer(L, data, { engine, ...common }).addTo(map);
+    const asked: string[] = [];
+    const layer = labelLayer(L, data, { engine, ...common, attrs: (d) => (asked.push(d.id), {}) }).addTo(map);
     // the overscan is 96 px: the engine labels "near" (60 px beyond the right edge); "beyond"
     // (200 px) is passed as a mark, up to three times the overscan; "farther" (320 px) is not
     expect(engine.last.problem.canvas).toEqual({ width: 400, height: 300, overscan: 96 });
     expect(engine.last.problem.items.map((i) => i.id)).toEqual(["ba", "n", "er", "near", "beyond"]);
+    expect(asked).not.toContain("farther"); // nothing is computed for an item out of reach
     layer.remove();
     const wide = labelLayer(L, data, { engine, ...common, overscan: 150 }).addTo(map);
     expect(engine.last.problem.canvas).toEqual({ width: 400, height: 300, overscan: 150 });

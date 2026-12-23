@@ -72,18 +72,19 @@ export function mapItems<D, C>(
     const coord = coords ? null : pointOf?.(d, i);
     const label = coords || coord ? labelOf(options, d, i) : null;
     if (!label) return;
-    const common = { id: idOf(options, d, i), label, extras: itemExtras(options, d, i) };
+    // (called for the items in view only)
+    const common = () => ({ id: idOf(options, d, i), label, extras: itemExtras(options, d, i) });
     if (coords) {
       const line = usableLine(coords.map(project));
       if (!line || (size && !lineInView(line, size[0], size[1], margin))) return;
       const [x, y] = lineMiddle(line);
       const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
-      out.push({ ...common, x, y, line, ...(width !== undefined ? { width } : {}) });
+      out.push({ ...common(), x, y, line, ...(width !== undefined ? { width } : {}) });
     } else {
       const [x, y] = project(coord!);
       if (size && !inView(x, y, size[0], size[1], margin)) return;
       const mark = typeof options.mark === "function" ? options.mark(d, i) : (options.mark ?? { shape: "circle", r: 4 });
-      out.push({ ...common, x, y, mark });
+      out.push({ ...common(), x, y, mark });
     }
   });
   return out;
