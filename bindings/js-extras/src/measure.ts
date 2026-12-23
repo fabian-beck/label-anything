@@ -30,17 +30,48 @@ function context2d(): Ctx2d | null {
   return null;
 }
 
+type FontFaces = Partial<Pick<FontFaceSet, "addEventListener">> & { readonly size?: number };
+
+/** The page's or the worker's web fonts. */
+function fontFaces(): FontFaces | undefined {
+  const scope = globalThis as unknown as { document?: { fonts?: FontFaces }; fonts?: FontFaces };
+  return scope.document?.fonts ?? scope.fonts;
+}
+
+let watched: FontFaces | undefined;
+/** Counts the loads of web fonts. */
+let loads = 0;
+/**
+ * Changes when a web font has loaded (a face that was loading, or one added when it had
+ * loaded): the widths measured before are those of a fallback font.
+ */
+function fontState(): string {
+  const fonts = fontFaces();
+  if (fonts && fonts !== watched) {
+    watched = fonts;
+    fonts.addEventListener?.("loadingdone", () => loads++);
+  }
+  return `${loads}/${fonts?.size ?? 0}`;
+}
+
 /**
  * Measures text with `CanvasRenderingContext2D.measureText`, so that label boxes match how
  * the browser renders the same CSS font (pass it as `PlaceOptions.measure`). Returns
  * `undefined` where no canvas exists (Node, jsdom); the engine then uses its built-in
- * metrics. Works in Web Workers through `OffscreenCanvas`.
+ * metrics. Works in Web Workers through `OffscreenCanvas`; a worker has web fonts of its own
+ * (`self.fonts`), so load there what the page loads.
  */
 export function canvasMeasure(): MeasureFn | undefined {
   const ctx = context2d();
   if (!ctx) return undefined;
   const cache = new Map<string, TextMetrics>();
+  let state = fontState();
   return (text, font) => {
+    const now = fontState();
+    if (now !== state) {
+      state = now;
+      cache.clear();
+    }
     const css = cssFont(font);
     const key = `${css}\u0000${text}`;
     let m = cache.get(key);

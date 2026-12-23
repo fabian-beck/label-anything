@@ -56,7 +56,23 @@ use `readFile: (path) => readFileSync(path)`. Without it, naming a file is an er
 
 The types are generated from the JSON Schemas: `LabelProblem` and `LabelResult`, and their
 parts `LabelItem` (an entry of `items`), `Anchor`, `Label`, `LabelPlacement` (an entry of
-`placements`), `Box`, `Leader` and `Stats`.
+`placements`), `Box`, `Leader` and `Stats`. For the geometry of a problem there are `Point`
+(`[x, y]`), `Polyline`, `Ring`, `Rect4` and `VectorLayer`.
+
+## Size, and a lean entry {#lean}
+
+`@label-anything/core` adds about 690 kB of minified JavaScript to a page (250 kB gzip), a
+third of it the bundled fonts. `@label-anything/core/lean` has the same `place`, `validate` and
+`placeWith` without the fonts, SVG and raster backgrounds: about 355 kB (125 kB gzip). It
+suits a page that measures text itself and describes its obstacles as geometry:
+
+```js
+--8<-- "examples/tutorials/js/browser/lean.mjs:lean"
+```
+
+A problem that needs one of the missing parts throws a `PlaceError` that names it. With an
+engine in a [worker](#web-workers), the page itself needs none
+([below](#without-the-engine)).
 
 ## WebAssembly
 
@@ -140,10 +156,36 @@ result ([pan and zoom maps](../tutorials/interactive-maps.md)). Data with a `lin
 streets and rivers, named along them. For Cytoscape and sigma, see
 [node-link diagrams](../tutorials/node-link.md).
 
+### A view of your own
+
+`Overlay` is what the map helpers are made of. It draws labels in an `<svg>` over any
+element, such as your canvas with zoom and pan: you say where the items are now, it solves,
+pins the labels while the view only pans, and moves them smoothly.
+
+```js
+--8<-- "examples/tutorials/js/browser/own-view.mjs:view"
+```
+
+With an engine in a worker, call `update()` as often as you like: while a solve runs, only
+the newest view waits. An engine on the page solves at once, so call it
+[about ten times per second](../tutorials/interactive-maps.md#keeping-it-fast) at most.
+
+Its parts can be used alone, for a canvas or WebGL renderer for instance:
+
+| | |
+|---|---|
+| `LatestRunner` | runs one solve at a time, always for the newest view |
+| `LabelMemory` | turns the last result into the next `warm_start`, moved along with the items |
+| `LabelMotion` | [smooth transitions](../tutorials/moving-points.md#smooth-transitions) between results |
+| `renderLabels`, `leaderPath` | draw a result into an SVG group |
+| `canvasMeasure`, `cssFont` | text measurement for `measure`, and the CSS font it measures |
+| `buildProblem`, `resolveFont` | the options shared by the helpers, as a problem |
+| `snapshotSvg` | a drawn `<svg>` as markup for `obstacles.svg` |
+
 ### Web Workers
 
-`createWorkerEngine(worker)` returns an asynchronous engine. The worker runs the engine of
-your choice. Every helper accepts it except the Vega transform, which must return its
+`createWorkerEngine(startWorker)` returns an asynchronous engine. The worker runs the engine
+of your choice. Every helper accepts it except the Vega transform, which must return its
 result at once.
 
 ```js
@@ -154,8 +196,35 @@ result at once.
 --8<-- "examples/tutorials/js/browser/worker.mjs:page"
 ```
 
-Text is then measured in the worker, with `OffscreenCanvas` where available. `priority`
-and `cost` callbacks cannot cross into the worker.
+`priority` and `cost` callbacks cannot cross into the worker.
+
+The worker may prepare before it serves; solves asked for meanwhile wait. Two things need it:
+
+* **WebAssembly**: `await init()` first.
+* **Web fonts.** Text is measured in the worker, with `OffscreenCanvas` where available. A
+  worker does not see the page's `@font-face` rules and would measure a fallback font:
+  labels get the wrong size, without a warning. Load the font there too.
+
+```js
+import * as wasm from "@label-anything/wasm";
+import { serveEngine } from "@label-anything/extras/worker";
+
+const inter = new FontFace("Inter", "url(/fonts/inter.woff2)");
+self.fonts.add(inter);
+await Promise.all([wasm.init(), inter.load()]);
+serveEngine(wasm);
+```
+
+On the page, too, wait for the font before the first solve (`document.fonts.load("12px
+Inter")`), or solve again when it has loaded.
+
+#### Without the engine on the page {#without-the-engine}
+
+The helpers import `@label-anything/core` for when they are given no `engine`. When every
+solve runs in a worker, leave it out of the page (25 kB instead of 715 kB for an overlay and
+the worker engine) with the condition `label-anything-external` in your bundler: Vite
+`resolve.conditions` (add it to `defaultClientConditions`), esbuild `conditions`, webpack
+`resolve.conditionNames`.
 
 ## All exports {#api}
 

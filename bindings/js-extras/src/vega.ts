@@ -20,9 +20,9 @@
  * text items as encoded, so labels are moved but never wrapped or shrunk (the ladder
  * leaves out `wrap`, `truncate` and `shrink`).
  */
-import type { FontSpec, LabelProblem, LabelResult } from "@label-anything/core";
+import type { FontSpec, LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
 import { isPromiseLike, resolveEngine, type AnyEngine, type Engine } from "./engine.js";
-import { buildProblem, keepHostText, obstacleClass, placeOptionsOf, resolveFont, type LabelOptions, type PointAnchor, type VectorLayer } from "./options.js";
+import { buildProblem, keepHostText, obstacleClass, placeOptionsOf, resolveFont, type LabelOptions, type PointAnchor } from "./options.js";
 import { leaderPath, leadersOf, lineStart } from "./render.js";
 
 /** The parts of the `vega` module used here. */
@@ -286,7 +286,7 @@ function obstacleLayer(markItems: SceneItem[], k: number): VectorLayer | null {
   const layer: VectorLayer = { class: obstacleClass(markItems[0]?.mark?.name, `avoid${k}`) };
   if (rects.length) layer.rects = rects;
   if (polylines.length) {
-    layer.polylines = polylines as VectorLayer["polylines"];
+    layer.polylines = polylines;
     layer.width = 1;
   }
   return layer;

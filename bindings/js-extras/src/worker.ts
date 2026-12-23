@@ -9,17 +9,21 @@
  *
  * // page
  * import { createWorkerEngine } from "@label-anything/extras/worker";
- * const engine = createWorkerEngine(new Worker(new URL("./label-worker.js", import.meta.url), { type: "module" }));
+ * const engine = createWorkerEngine(() => new Worker(new URL("./label-worker.js", import.meta.url), { type: "module" }));
  * const result = await engine.place(problem);
  * labelMapLibre(map, data, { engine, ... });             // every helper accepts it
  * ```
  *
+ * The worker may prepare before it serves: `await init()` of `@label-anything/wasm`, fonts to
+ * load. Solves asked for meanwhile wait, and reject when the preparation throws.
+ *
  * Problems, results and raster pixels are copied: the caller keeps its pixels and can
  * solve with them again. Text is measured in the worker (with `OffscreenCanvas` where
- * available), so a `measure` passed to `place` is ignored; `priority` and `cost` callbacks
- * cannot cross the thread boundary. Aborting a solve returns the best result so far when
- * the page is cross-origin isolated (`SharedArrayBuffer`); otherwise the worker is
- * restarted and the promise rejects. A worker that fails (a script that does not load, an
+ * available), so a `measure` passed to `place` is ignored, and a web font of the page has to be
+ * loaded in the worker too (`self.fonts`); `priority` and `cost` callbacks cannot cross the
+ * thread boundary. Aborting a solve returns the best result so far when the page is
+ * cross-origin isolated (`SharedArrayBuffer`); otherwise its promise rejects and the worker,
+ * if it was given as a factory, is restarted with the other solves. A worker that fails (a script that does not load, an
  * uncaught error) rejects the pending solves; the engine then starts a new one if it was
  * given a factory, and rejects every later solve if it was given a worker.
  */
@@ -36,7 +40,13 @@ interface Request {
   progress?: boolean;
 }
 
+/** The answer to `serving`: every pending request, as those sent before found no listener. */
+interface Again {
+  again: Request[];
+}
+
 type Response =
+  | { serving: true }
   | { id: number; result: LabelResult }
   | { id: number; error: { message: string; errors?: Issue[] } }
   | { id: number; progress: [string, number] };
@@ -54,15 +64,24 @@ export interface WorkerEngine extends AsyncEngine {
   terminate(): void;
 }
 
+interface Pending {
+  request: Request;
+  resolve(r: LabelResult): void;
+  reject(e: unknown): void;
+  progress?: PlaceOptions["progress"];
+  settled(): void;
+}
+
 /**
- * An asynchronous engine backed by a worker that runs {@link serveEngine}. Pass a worker,
- * or a factory (needed to restart it after an abort without `SharedArrayBuffer`).
+ * An asynchronous engine backed by a worker that runs {@link serveEngine}. Pass a factory, or
+ * a worker (which cannot be started again after it failed or, without `SharedArrayBuffer`, to
+ * abort a solve).
  */
 export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): WorkerEngine {
   const factory = typeof worker === "function" ? worker : undefined;
   let w: WorkerLike | undefined = typeof worker === "function" ? undefined : worker;
   let next = 1;
-  const pending = new Map<number, { resolve(r: LabelResult): void; reject(e: unknown): void; progress?: PlaceOptions["progress"]; settled(): void }>();
+  const pending = new Map<number, Pending>();
   /** Why the worker is gone, when it cannot be replaced. */
   let gone: Error | undefined;
 
@@ -97,6 +116,10 @@ export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): Wor
   function attach(target: WorkerLike): WorkerLike {
     target.addEventListener("message", (e: MessageEvent) => {
       const msg = e.data as Response;
+      if ("serving" in msg) {
+        if (w === target) target.postMessage({ again: [...pending.values()].map((q) => q.request) } satisfies Again);
+        return;
+      }
       const p = pending.get(msg.id);
       if (!p) return;
       if ("progress" in msg) {
@@ -141,16 +164,25 @@ export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): Wor
           if (abort) {
             Atomics.store(abort, 0, 1);
           } else if (factory) {
-            // no shared memory: restart the worker; this solve (and any queued) is lost
+            // no shared memory: restart the worker and give it the other solves
             const old = w;
             w = undefined;
             old?.terminate();
-            failAll(new DOMException("The solve was aborted", "AbortError"));
+            pending.delete(id);
+            settled();
+            reject(new DOMException("The solve was aborted", "AbortError"));
+            if (pending.size === 0) return;
+            try {
+              const fresh = connect();
+              for (const p of pending.values()) fresh.postMessage(p.request);
+            } catch (error) {
+              failAll(error);
+            }
           }
         };
         const settled = () => signal?.removeEventListener?.("abort", onAbort);
-        pending.set(id, { resolve, reject, progress: options.progress, settled });
         const request: Request = { id, problem, raster: options.raster, abort, progress: !!options.progress };
+        pending.set(id, { request, resolve, reject, progress: options.progress, settled });
         try {
           target.postMessage(request);
         } catch (error) {
@@ -178,8 +210,7 @@ export interface ServeOptions {
 /** Answers {@link createWorkerEngine} requests in a worker. */
 export function serveEngine(engine: Engine, options: ServeOptions = {}, scope: { onmessage: unknown; postMessage(m: unknown): void } = globalThis as never): void {
   const measure = options.measure === undefined ? canvasMeasure() : (options.measure ?? undefined);
-  scope.onmessage = (e: MessageEvent<Request>) => {
-    const { id, problem, raster, abort, progress } = e.data;
+  const answer = ({ id, problem, raster, abort, progress }: Request) => {
     const signal = abort ? ({ get aborted() { return Atomics.load(abort, 0) === 1; } } as unknown as AbortSignal) : undefined;
     try {
       const result = engine.place(problem, {
@@ -194,4 +225,16 @@ export function serveEngine(engine: Engine, options: ServeOptions = {}, scope: {
       scope.postMessage({ id, error: { message: String((err as Error)?.message ?? err), ...(errors ? { errors } : {}) } });
     }
   };
+  // the requests that arrived before the page repeated its pending ones
+  let early: Set<number> | undefined = new Set();
+  scope.onmessage = (e: MessageEvent<Request | Again>) => {
+    if ("again" in e.data) {
+      for (const request of e.data.again) if (!early?.has(request.id)) answer(request);
+      early = undefined;
+    } else {
+      early?.add(e.data.id);
+      answer(e.data);
+    }
+  };
+  scope.postMessage({ serving: true });
 }

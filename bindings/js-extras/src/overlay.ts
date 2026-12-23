@@ -1,11 +1,11 @@
 /**
  * An SVG label overlay over an interactive view (maps, graphs): solves on demand with the
  * previous result as warm start, follows moving anchors between solves, moves labels
- * smoothly into the places of a new solve (`LabelMotion`), and keeps only the latest solve
- * when updates overlap.
+ * smoothly into the places of a new solve (`LabelMotion`), and solves for the newest view
+ * when updates come faster than solves (`LatestRunner`).
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
-import { errorHandler, LatestRunner, resolveEngine } from "./engine.js";
+import { errorHandler, LatestRunner, resolveEngine, type Solve } from "./engine.js";
 import type { CssFont } from "./measure.js";
 import { buildProblem, lineAnchor, placeOptionsOf, type Item, type Label, type LabelOptions, type Mark } from "./options.js";
 import { LabelMotion } from "./motion.js";
@@ -111,13 +111,19 @@ export class Overlay<D> {
     return new Map(items.map((it) => [it.id, [it.x, it.y] as const]));
   }
 
-  /** Solves for the current view. */
+  /** Solves for the current view (when an asynchronous solve is running: after it). */
   update(): void {
+    const c = this.#config;
+    this.runner.run(() => this.#solve(), errorHandler(c.onError?.bind(c)));
+  }
+
+  /** The solve of the current view, with the labels shown as its warm start. */
+  #solve(): Solve | undefined {
     const c = this.#config;
     const [w, h] = c.size();
     this.svg.setAttribute("width", String(w));
     this.svg.setAttribute("height", String(h));
-    if (!(w > 0 && h > 0)) return;
+    if (!(w > 0 && h > 0)) return undefined;
     const items = c.collect();
     const anchors = this.#anchors(items);
     const key = c.viewKey?.();
@@ -147,18 +153,17 @@ export class Overlay<D> {
       c.options,
       c.font,
     );
-    this.runner.run(
+    return {
       problem,
-      placeOptionsOf(c.options),
-      (result) => {
+      options: placeOptionsOf(c.options),
+      onResult: (result) => {
         this.memory.remember(result, anchors);
         this.#solvedKey = key;
         this.motion.target(result, anchors);
         this.follow();
         c.onResult?.(result);
       },
-      errorHandler(c.onError?.bind(c)),
-    );
+    };
   }
 
   /**

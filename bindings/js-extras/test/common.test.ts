@@ -72,23 +72,64 @@ describe("engines", () => {
     }
   });
 
-  it("keeps only the latest asynchronous result", async () => {
+  /** An engine whose solves end when told to, and what the runner showed of them. */
+  function slowRunner() {
     const fake = fakeEngine();
-    const resolvers: (() => void)[] = [];
+    const running: { end(): void; fail(e: Error): void; signal: AbortSignal }[] = [];
     const slow: AsyncEngine = {
-      place: (p, o) => new Promise<LabelResult>((res) => resolvers.push(() => res(fake.place(p, o)))),
+      place: (p, o) =>
+        new Promise<LabelResult>((res, rej) => running.push({ end: () => res(fake.place(p, o)), fail: rej, signal: o!.signal as AbortSignal })),
     };
     const runner = new LatestRunner(slow);
-    const got: number[] = [];
-    const problem = (n: number) => ({ canvas: { width: 10, height: 10 }, items: [], solver: { seed: n } });
-    runner.run(problem(1), {}, () => got.push(1), () => got.push(-1));
-    runner.run(problem(2), {}, () => got.push(2), () => got.push(-2));
+    const log: string[] = [];
+    const run = (n: number) =>
+      runner.run(
+        () => {
+          log.push(`prepare ${n}`);
+          return { problem: { canvas: { width: 10, height: 10 }, items: [] }, onResult: () => log.push(`show ${n}`) };
+        },
+        (e) => log.push(`${n}: ${(e as Error).message}`),
+      );
+    return { runner, running, log, run };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it("shows every solve that ran and then solves the newest view", async () => {
+    const { runner, running, log, run } = slowRunner();
+    run(1);
+    run(2);
+    run(3);
     expect(runner.busy).toBe(true);
-    resolvers[1]!();
-    resolvers[0]!();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(got).toEqual([2]);
+    expect(running[0]!.signal.aborted).toBe(false);
+    running[0]!.end();
+    await settle();
+    expect(log).toEqual(["prepare 1", "show 1", "prepare 3"]); // 2 was overtaken while it waited
+    running[1]!.end();
+    await settle();
+    expect(log.at(-1)).toBe("show 3");
     expect(runner.busy).toBe(false);
+  });
+
+  it("goes on after a failed solve", async () => {
+    const { running, log, run } = slowRunner();
+    run(1);
+    run(2);
+    running[0]!.fail(new Error("no"));
+    await settle();
+    expect(log).toEqual(["prepare 1", "1: no", "prepare 2"]);
+  });
+
+  it("cancel aborts the running solve and drops the waiting one", async () => {
+    const { runner, running, log, run } = slowRunner();
+    run(1);
+    run(2);
+    runner.cancel();
+    expect(running[0]!.signal.aborted).toBe(true);
+    running[0]!.end();
+    await settle();
+    expect(log).toEqual(["prepare 1"]);
+    run(3);
+    expect(log.at(-1)).toBe("prepare 3");
   });
 });
 

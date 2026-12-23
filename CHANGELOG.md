@@ -112,13 +112,14 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   helpers for matplotlib, Plotly and seaborn (`label_anything_extras.matplotlib`,
   `.plotly`, `.seaborn`).
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements
-  as the Rust engine), `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it
+  as the Rust engine; `/lean` without the bundled fonts, SVG and rasters is half the size), `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it
   installs without the TypeScript engine),
   `@label-anything/cli`, and `@label-anything/extras` for d3, Observable Plot, Vega,
   Leaflet, MapLibre, Cytoscape, sigma and Web Workers. The Leaflet, MapLibre and sigma
   helpers treat the view as a window (option `overscan`, 8 times the font size by
   default; `false` keeps every label inside the view) and pin the labels (option `pin`):
   while the view is panned none moves, after a zoom those beside their points stay.
+  `Overlay` does the same for a view of your own.
 - Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
   before.
 - C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go.
