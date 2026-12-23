@@ -112,17 +112,4 @@ export class Pcg32 {
     }
     return mulHi32(this.nextU32(), n);
   }
-
-  /**
-   * Fisher–Yates shuffle from the end, in place: for i = length−1 … 1, swap a[i] with
-   * a[nextBelow(i + 1)]. Consumes length − 1 outputs.
-   */
-  shuffle<T>(a: T[]): void {
-    for (let i = a.length - 1; i >= 1; i--) {
-      const j = this.nextBelow(i + 1);
-      const t = a[i] as T;
-      a[i] = a[j] as T;
-      a[j] = t;
-    }
-  }
 }

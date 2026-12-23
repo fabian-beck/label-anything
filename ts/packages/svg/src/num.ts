@@ -64,17 +64,15 @@ export function parseNumber(s: string): number | null {
   return skipWsp(s, r[1]) === s.length ? r[0] : null;
 }
 
-/** Numbers separated by comma-wsp; stops at the first error. Returns [values, complete]. */
-export function parseNumberList(s: string): [number[], boolean] {
+/** Numbers separated by comma-wsp, up to the first error. */
+export function parseNumberList(s: string): number[] {
   const out: number[] = [];
   let i = skipWsp(s, 0);
-  while (i < s.length) {
-    const r = scanNumber(s, i);
-    if (r === null) return [out, false];
+  for (let r = scanNumber(s, i); r !== null; r = scanNumber(s, i)) {
     out.push(r[0]);
     i = skipCommaWsp(s, r[1]);
   }
-  return [out, true];
+  return out;
 }
 
 export type Unit = "" | "px" | "pt" | "pc" | "in" | "cm" | "mm" | "em" | "ex" | "rem" | "%";

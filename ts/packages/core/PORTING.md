@@ -94,7 +94,7 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
 
 * Keep the evaluation order of every expression; do not "simplify" `a * b / c` to
   `a * (b / c)` or reorder sums. Use only `+ − × ÷` and `Math.sqrt`; everything else goes
-  through `detmath.ts` (`ln`, `exp`, `pow`, `sinCosDeg`, `atan2Deg`, `roundHalfAway`, …),
+  through `detmath.ts` (`ln`, `ln1p`, `sinCosDeg`, `atan2Deg`, `roundHalfAway`, …),
   which is bit-identical to `la_expr::det_math`. Never use `Math.sin`, `Math.log`,
   `Math.pow`, `**`, `Math.hypot` or `Math.round` in core code.
 * Rust `f64::min`/`max` ignore a NaN operand; `Math.min`/`max` propagate it. Use

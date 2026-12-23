@@ -70,22 +70,8 @@ pub(crate) fn cbrt(x: f64) -> f64 {
 }
 
 /// The exact range reduction of [`cbrt`] for finite `x > 0`: the unique `m = x · 8^j ∈
-/// [1/8, 1)` and `s = 2^−j`. Normal inputs read `j` off the exponent (no data-dependent
-/// loop); this is bit-identical to scaling by 8 or 1/8 step by step (all products are
-/// exact), which [`reduce_cbrt_stepwise`] does and the TypeScript code does.
-#[inline(always)]
+/// [1/8, 1)` and `s = 2^−j` (all products are exact).
 fn reduce_cbrt(x: f64) -> (f64, f64) {
-    let e = ((x.to_bits() >> 52) & 0x7ff) as i32 - 1023; // x ∈ [2^e, 2^(e+1)) if normal
-    if !(-1000..=1000).contains(&e) {
-        return reduce_cbrt_stepwise(x);
-    }
-    let j = (-e - 1).div_euclid(3);
-    let pow2 = |k: i32| f64::from_bits(((k + 1023) as u64) << 52);
-    (x * pow2(3 * j), pow2(-j))
-}
-
-/// Step-by-step version of [`reduce_cbrt`] (used for subnormal and huge inputs).
-fn reduce_cbrt_stepwise(x: f64) -> (f64, f64) {
     let mut m = x;
     let mut s = 1.0;
     while m < 0.125 {
@@ -237,40 +223,6 @@ mod tests {
         for x in [f64::MIN_POSITIVE, 5e-324, 1e-300, 1e300, f64::MAX] {
             assert!(ulps(cbrt(x), x.cbrt()) <= 2.0, "{x}");
         }
-    }
-
-    #[test]
-    fn range_reduction_matches_stepwise() {
-        let mut state = 0x9E37_79B9_7F4A_7C15u64;
-        let check = |x: f64| {
-            let (m, s) = reduce_cbrt(x);
-            let (m2, s2) = reduce_cbrt_stepwise(x);
-            assert_eq!(
-                (m.to_bits(), s.to_bits()),
-                (m2.to_bits(), s2.to_bits()),
-                "{x:e}"
-            );
-            assert!((0.125..1.0).contains(&m), "{x:e}");
-        };
-        for _ in 0..1_000_000 {
-            state = state
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            // Random positive finite doubles over the whole exponent range.
-            let bits = (state >> 1) & 0x7FEF_FFFF_FFFF_FFFF;
-            check(f64::from_bits(bits.max(1)));
-        }
-        for k in -1074..1024 {
-            let p = 2f64.powi(k);
-            for x in [p, p * 1.5, p * (2.0 - f64::EPSILON)] {
-                if x.is_finite() && x > 0.0 {
-                    check(x);
-                }
-            }
-        }
-        check(f64::MAX);
-        check(f64::MIN_POSITIVE);
-        check(5e-324);
     }
 
     #[test]

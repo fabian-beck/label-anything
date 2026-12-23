@@ -1,6 +1,6 @@
 """Runner of the regression suite: solve every problem with every solver, evaluate, render, report.
 
-    python bench/run.py [--suite quick|full] [--gallery] [--solver SPEC ...] [--engine PATH [--levels]]
+    python bench/run.py [--suite quick|full] [--solver SPEC ...] [--engine PATH] [--ts] [--wasm]
                         [--runs 7] [--baseline-runs 1] [--scenario NN ...] [--out bench-report]
                         [--perf] [--previous OLD/results.json] [--no-render] [--timeout 600]
 
@@ -16,26 +16,20 @@ Solvers (``--solver``, repeatable; default: the built-in references ``naive`` an
                                          ``rust=label-anything place {problem} -o {result}``,
 * ``textalloc`` / ``adjusttext`` /       an adapter of bench/baselines, to look at one tool on one
   ``vega-label`` / ``ggrepel`` /         of the suite's problems (skipped with a message when its
-  ``d3fc`` / ``echarts`` / ``qgis`` /    toolchain is missing; ``--require-baselines`` fails instead).
+  ``d3fc`` / ``echarts`` / ``qgis`` /    toolchain is missing).
   ``maplibre``
 
 Solvers named ``rust``, ``wasm`` or ``ts`` (optionally ``-suffix``) are Label Anything
-implementations: they must keep the hard rules, and get the performance targets (but
-``rust-low`` and ``rust-high``) and the parity table. ``--engine PATH`` adds ``rust=PATH place {problem} -o {result} --warmup N`` and its debug
-overlay, ``--levels`` with it ``rust-low`` and ``rust-high``, the engine at the other
-aggressiveness levels (``rust`` runs the default, ``medium``); ``--references`` adds ``naive``
-and ``greedy`` (what ``label-anything bench --references`` passes). ``--overlay NAME=COMMAND``
-(placeholders ``{problem}``, ``{result}``, ``{svg}``) renders an engine debug overlay next to
-the benchmark rendering, from one extra untimed run.
+implementations: they must keep the hard rules, and get the performance targets and the parity
+check. ``--engine PATH`` adds ``rust=PATH place {problem} -o {result} --warmup N``, ``--ts`` and
+``--wasm`` the engines of the TypeScript CLI, ``--references`` ``naive`` and ``greedy``.
 
 Problems are discovered from ``bench/out/problems/*/scenario.json``: the quick suite
 takes the configs marked ``quick`` (one small config per scenario) and the quick
-sequences of scenario 11; the full suite takes everything; ``--gallery`` adds the problems of
-the gallery's figures and, after the run, writes the gallery (``bench/gallery.py``: every
-result as a vector drawing, the figures' captions), so that the documentation's Gallery
-page shows the figures. Each (solver, problem) is
+sequences of scenario 11; the full suite takes everything. Each (solver, problem) is
 run ``--runs`` times (the Python solvers ``--baseline-runs`` times);
-runtime = median and p95 (nearest rank) of the wall time and of ``stats.runtime_ms``;
+runtime = median and p95 (nearest rank) of the wall time of the process, warm-up solves
+included, and of ``stats.runtime_ms``;
 the last result is evaluated (and compared with the first for determinism). Sequences
 are solved frame by frame with ``warm_start`` = the previous result, every previous
 box and leader shifted by its anchor's movement. A solver that cannot express a problem at all
@@ -46,9 +40,8 @@ changes against an earlier results.json and prints them. Both only report. The e
 1 when a solver failed on a problem ("n/a" is not a failure), or when a result of a Label
 Anything implementation, frames of sequences included, breaks a hard rule or the result schema.
 
-Output: ``<out>/results.json`` (all metrics), ``<out>/page.json`` (the run as the documentation's
-Gallery page shows it, ``bench/page.py``: build the site with ``mkdocs serve`` to read it),
-``<out>/results/…`` (result JSON), ``<out>/metrics/…``, ``<out>/img/…``, ``<out>/overlay/…``.
+Output: ``<out>/results.json`` (all metrics), ``<out>/results/…`` (result JSON),
+``<out>/metrics/…``, ``<out>/img/…``.
 """
 from __future__ import annotations
 
@@ -57,13 +50,11 @@ import hashlib
 import json
 import math
 import os
-import re
 import shlex
 import shutil
 import statistics
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from pathlib import Path
@@ -93,9 +84,8 @@ fmt = rep.fmt
 # ---------------------------------------------------------------------------
 # discovery
 # ---------------------------------------------------------------------------
-def discover(root: Path, suite: str, scenarios: list[str] | None, also: frozenset[str] = frozenset()):
-    """The problems and sequences of ``suite`` under ``root``, with those named in ``also``
-    (``scenario/config``, ``scenario/sequence``) whatever the suite."""
+def discover(root: Path, suite: str, scenarios: list[str] | None):
+    """The problems and sequences of ``suite`` under ``root``."""
     problems, sequences = [], []
     for man_path in sorted(root.glob("*/scenario.json")):
         man = read_json(man_path)
@@ -106,7 +96,7 @@ def discover(root: Path, suite: str, scenarios: list[str] | None, also: frozense
         for c in man.get("configs", []):
             if c.get("sequence_frame"):
                 continue
-            if suite == "full" or c.get("quick") or f"{sc}/{c['name']}" in also:
+            if suite == "full" or c.get("quick"):
                 problems.append({"scenario": sc, "title": man.get("title", sc), "config": c["name"],
                                  "description": c.get("description", ""), "n_items": c.get("n_items"),
                                  "path": man_path.parent / c["files"]["problem"],
@@ -114,7 +104,7 @@ def discover(root: Path, suite: str, scenarios: list[str] | None, also: frozense
                                  "background_png": (man_path.parent / c["files"]["background_png"])
                                  if "background_png" in c["files"] else None})
         for s in man.get("sequences", []):
-            if suite == "full" or s.get("quick") or f"{sc}/{s['name']}" in also:
+            if suite == "full" or s.get("quick"):
                 sequences.append({"scenario": sc, "title": man.get("title", sc), "name": s["name"],
                                   "manifest": man_path.parent / s["manifest"]})
     return problems, sequences
@@ -165,8 +155,7 @@ def run_command(args: list[str], timeout: float) -> tuple[int, str, float, float
 class Solver:
     """A built-in baseline (naive, greedy), a third-party baseline or an external command."""
 
-    def __init__(self, spec: str, overlay: str | None = None, soft: str = "best"):
-        self.overlay = overlay
+    def __init__(self, spec: str, soft: str = "best"):
         self.soft = soft  # third-party baselines: how soft classes reach the tool (hard | ignore | best)
         self.last_rss_mb: float | None = None  # peak resident memory of the last external run
         self.cmd = None
@@ -201,31 +190,6 @@ class Solver:
             if hasattr(mod, "warmup"):
                 mod.warmup()
 
-    @property
-    def cold_cmd(self) -> str | None:
-        """For a Label Anything CLI that solves ``--warmup N`` times before the timed solve: the same command
-        solving once (its process wall time is what a host waits for one call from a fresh process)."""
-        if not self.is_la or not self.cmd or not re.search(r"--warmup\s+[1-9]", self.cmd):
-            return None
-        return re.sub(r"--warmup\s+\d+", "--warmup 0", self.cmd)
-
-    def as_solved(self, problem: dict) -> dict:
-        """The problem with the options the command sets on it (``--aggressiveness`` of the Label Anything
-        CLIs): its result is evaluated and drawn against what it solved."""
-        m = re.search(r"--aggressiveness[=\s]+(\w+)", self.cmd or "") if self.is_la else None
-        if m is None:
-            return problem
-        return {**problem, "placement": {**(problem.get("placement") or {}), "aggressiveness": m.group(1)}}
-
-    def solve_cold(self, problem_path: Path, result_path: Path, timeout: float) -> float:
-        """Wall time (ms) of one solve in a fresh process, without warm-up solves."""
-        result_path.parent.mkdir(parents=True, exist_ok=True)
-        cmd = self.cold_cmd.format(problem=shlex.quote(str(problem_path)), result=shlex.quote(str(result_path)))
-        code, err, wall, _rss = run_command(shlex.split(cmd), timeout)
-        if code != 0:
-            raise RuntimeError(f"{self.name} failed ({code}): {err.strip()[:500]}")
-        return wall
-
     def solve(self, problem: dict, problem_path: Path, result_path: Path, timeout: float,
               options: dict | None = None) -> tuple[dict, float]:
         """Solve and time one problem; ``options`` (baselines only) from ``Baseline.sequence_options``."""
@@ -245,15 +209,6 @@ class Solver:
                 raise Unsupported(err.strip()[:500])
             raise RuntimeError(f"{self.name} failed ({code}): {err.strip()[:500]}")
         return read_json(result_path), wall
-
-    def render_overlay(self, problem_path: Path, svg_path: Path, timeout: float) -> None:
-        svg_path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix="la-overlay-") as d:
-            cmd = self.overlay.format(problem=shlex.quote(str(problem_path)),
-                                      result=shlex.quote(str(Path(d) / "result.json")), svg=shlex.quote(str(svg_path)))
-            r = subprocess.run(shlex.split(cmd), capture_output=True, text=True, timeout=timeout)
-        if r.returncode != 0 or not svg_path.exists():
-            raise RuntimeError(f"overlay failed ({r.returncode}): {r.stderr.strip()[:300]}")
 
 
 def has_soft_classes(problem: dict, problem_path: Path) -> bool:
@@ -306,7 +261,9 @@ def pct(vals: list[float], q: float) -> float:
 
 
 def digest(res: dict) -> str:
+    """Of the placements by value: an implementation writes 3, another 3.0."""
     keep = [{k: p.get(k) for k in ("id", "placed", "box", "leader")} for p in res.get("placements", [])]
+    keep = json.loads(json.dumps(keep), parse_int=float)
     return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -315,9 +272,8 @@ def _base_entry(solver: Solver, prob_entry: dict) -> dict:
             "config": prob_entry["config"], "problem": _rel(prob_entry["path"]), "n_items": prob_entry["n_items"]}
 
 
-def run_problem(solver: Solver, prob_entry: dict, out: Path, runs: int, timeout: float, do_render: bool,
-                svg: bool = False) -> dict:
-    problem = solver.as_solved(read_json(prob_entry["path"]))
+def run_problem(solver: Solver, prob_entry: dict, out: Path, runs: int, timeout: float, do_render: bool) -> dict:
+    problem = read_json(prob_entry["path"])
     rel = Path(prob_entry["scenario"]) / prob_entry["config"]
     res_path = out / "results" / solver.name / rel.with_suffix(".json")
     walls, reported, digests, rss = [], [], [], []
@@ -366,20 +322,9 @@ def run_problem(solver: Solver, prob_entry: dict, out: Path, runs: int, timeout:
     if error is not None or res is None:
         entry["error"] = error
         return entry
-    if solver.cold_cmd is not None:
-        # the timed processes also ran the warm-up solves: the wall time of a call is that of a fresh process
-        # solving once, as for the tools run as subprocesses
-        warm_walls = walls
-        try:
-            walls = [solver.solve_cold(prob_entry["path"], out / "tmp" / "cold.json", timeout) for _ in range(runs)]
-        except Exception as e:  # noqa: BLE001 - report and continue
-            entry["error"] = f"{type(e).__name__}: {e}"
-            return entry
     metrics = evaluate(problem, res, truth, marks=do_render)
     marks = metrics.pop("marks", None)  # drawn into the images, not written with the metrics
     metrics["runtime"]["wall_ms"] = {"median": statistics.median(walls), "p95": pct(walls, 0.95), "runs": walls}
-    if solver.cold_cmd is not None:
-        metrics["runtime"]["warm_process_ms"] = {"median": statistics.median(warm_walls), "runs": warm_walls}
     if reported:
         metrics["runtime"]["reported_ms"] = {"median": statistics.median(reported), "p95": pct(reported, 0.95)}
     if rss:
@@ -402,18 +347,6 @@ def run_problem(solver: Solver, prob_entry: dict, out: Path, runs: int, timeout:
         img.parent.mkdir(parents=True, exist_ok=True)
         render.render_png(problem, res, prob_entry["background_png"], marks=marks).save(img, optimize=True)
         entry["image"] = str(img.relative_to(out))
-        if svg:
-            sp = img.with_suffix(".svg")
-            href = os.path.relpath(out / "fonts" / "NotoSans-Regular.ttf", sp.parent)
-            sp.write_text(render.render_svg(problem, res, font_href=href, marks=marks), encoding="utf-8")
-            entry["svg"] = str(sp.relative_to(out))
-        if solver.overlay:
-            ov = out / "overlay" / solver.name / rel.with_suffix(".svg")
-            try:
-                solver.render_overlay(prob_entry["path"], ov, timeout)
-                entry["overlay"] = str(ov.relative_to(out))
-            except Exception as e:  # noqa: BLE001 - the overlay is optional
-                entry["overlay_error"] = f"{type(e).__name__}: {e}"
     return entry
 
 
@@ -468,7 +401,7 @@ def run_sequence(solver: Solver, seq: dict, out: Path, timeout: float, do_render
         except Unsupported as e:
             return {**head, "skipped": str(e)}
     for fr in man["frames"]:
-        problem = solver.as_solved(read_json(base / fr["file"]))
+        problem = read_json(base / fr["file"])
         if prev is not None and man.get("warm_start", True):
             problem = dict(problem)
             problem["warm_start"] = shifted_warm_start(prev[0], prev[1], problem)
@@ -508,33 +441,13 @@ def run_sequence(solver: Solver, seq: dict, out: Path, timeout: float, do_render
     return entry
 
 
-LEVELS = {"rust-low": "low", "rust-high": "high"}
-"""The engine at the other aggressiveness levels (``--levels``): settings of the engine, not implementations, so
-they get no performance targets of their own (``perf_solvers``)."""
-
-
-def perf_solvers(solvers: list[Solver]) -> list[tuple[str, str]]:
-    """The solvers the performance targets are measured for: the Label Anything implementations at their
-    defaults."""
-    return [(s.name, s.cmd) for s in solvers if s.is_la and s.name not in LEVELS]
-
-
 def build_solvers(a, log=print) -> tuple[list[Solver], dict[str, str]]:
     """Solvers from --solver / --engine / --references; adapters whose toolchain is missing are skipped."""
     specs: list[str] = list(a.solver or [])
-    overlays = dict(o.split("=", 1) for o in (a.overlay or []) if "=" in o)
     if a.engine:
         eng = shlex.quote(str(Path(a.engine).resolve()))
         if not any(s.split("=", 1)[0] == "rust" for s in specs):
             specs.insert(0, f"rust={eng} place {{problem}} -o {{result}} --warmup {a.warmup}")
-        overlays.setdefault("rust", f"{eng} place {{problem}} -o {{result}} --debug-svg {{svg}}")
-        if getattr(a, "levels", False):
-            # the engine at the other aggressiveness levels (ADR placement/aggressiveness), around rust
-            at = next(i for i, s in enumerate(specs) if s.split("=", 1)[0] == "rust")
-            for k, (name, lv) in enumerate(LEVELS.items(), at + 1):
-                if not any(s.split("=", 1)[0] == name for s in specs):
-                    specs.insert(k, f"{name}={eng} place {{problem}} -o {{result}} --warmup {a.warmup} "
-                                    f"--aggressiveness {lv}")
     # the TypeScript CLI runs both JavaScript engines; every implementation reports a
     # steady-state solve after --warmup solves in the same process (a fresh process would
     # time loading fonts, first-touch memory and, for JavaScript, compiling the engine)
@@ -550,16 +463,13 @@ def build_solvers(a, log=print) -> tuple[list[Solver], dict[str, str]]:
         specs = ["naive", "greedy"]
     solvers, skipped = [], {}
     for spec in specs:
-        name = spec.split("=", 1)[0]
         if spec in BASELINES:
             why = BASELINES[spec].check()
             if why is not None:
-                if a.require_baselines:
-                    raise SystemExit(f"baseline {spec} requested but its toolchain is missing: {why}")
                 log(f"skipping baseline {spec}: {why}")
                 skipped[spec] = why
                 continue
-        s = Solver(spec, overlays.get(name), getattr(a, "baseline_soft", "best"))
+        s = Solver(spec, a.baseline_soft)
         if any(t.name == s.name for t in solvers):
             raise SystemExit(f"duplicate solver name {s.name!r}")
         solvers.append(s)
@@ -580,16 +490,9 @@ def broken_rules(report: dict) -> list[str]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite", choices=["quick", "full"], default="quick")
-    ap.add_argument("--gallery", action="store_true",
-                    help="also solve the problems and sequences of the gallery's figures and write the gallery "
-                         "(bench/gallery.py: vector drawings of every result, the figures' captions) for the "
-                         "Gallery page")
     ap.add_argument("--solver", action="append",
                     help="naive | greedy | NAME=COMMAND | an adapter of bench/baselines (repeatable)")
-    ap.add_argument("--engine", help="Rust CLI binary: adds rust=ENGINE place {problem} -o {result} and its overlay")
-    ap.add_argument("--levels", action="store_true",
-                    help="with --engine, also run it at the other aggressiveness levels as rust-low and rust-high "
-                         "(placement.aggressiveness; rust is the default, medium)")
+    ap.add_argument("--engine", help="Rust CLI binary: adds rust=ENGINE place {problem} -o {result}")
     ap.add_argument("--ts", action="store_true",
                     help="add ts= the TypeScript engine (ts/packages/cli, built with npm run build)")
     ap.add_argument("--wasm", action="store_true",
@@ -597,10 +500,6 @@ def main(argv=None) -> int:
     ap.add_argument("--warmup", type=int, default=3,
                     help="warm-up solves before each timed rust/ts/wasm solve (steady state; default 3)")
     ap.add_argument("--references", action="store_true", help="add the built-in references naive and greedy")
-    ap.add_argument("--require-baselines", action="store_true",
-                    help="fail instead of skipping a requested baseline whose toolchain is missing")
-    ap.add_argument("--overlay", action="append",
-                    help="NAME=COMMAND rendering the engine debug overlay ({problem}, {result}, {svg})")
     ap.add_argument("--runs", type=int, default=7, help="runs per problem (median and p95 runtime)")
     ap.add_argument("--baseline-runs", type=int, default=1, help="runs per problem for the baselines")
     ap.add_argument("--baseline-soft", choices=["best", *SOFT_MODES], default="best",
@@ -611,14 +510,8 @@ def main(argv=None) -> int:
     ap.add_argument("--problems", default=str(paths.PROBLEMS))
     ap.add_argument("--out", default=str(paths.REPORT))
     ap.add_argument("--no-render", action="store_true")
-    ap.add_argument("--svg", action="store_true", help="also write SVG renderings next to the PNGs")
     ap.add_argument("--timeout", type=float, default=600.0, help="seconds per external solver run")
     ap.add_argument("--perf", action="store_true", help="measure the performance targets (bench/perf)")
-    ap.add_argument("--perf-runs", type=int, default=7, help="runs per performance problem")
-    ap.add_argument("--perf-threads", type=int, default=1,
-                    help="worker threads of the native engine for the performance targets (single-threaded "
-                         "targets; 0 = all cores)")
-    ap.add_argument("--perf-problems", default=str(paths.OUT / "perf"), help="where the perf problems are written")
     ap.add_argument("--previous", help="results.json of an earlier run, as of the previous release: print the changes")
     ap.add_argument("--threshold", type=float, default=0.02,
                     help="relative change from which --previous calls a value better or worse")
@@ -626,20 +519,14 @@ def main(argv=None) -> int:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     solvers, skipped = build_solvers(a)
-    also = frozenset()
-    if a.gallery:
-        from bench.gallery import figure_keys, sequence_keys
-
-        also = frozenset(figure_keys() + sequence_keys())
-    problems, sequences = discover(Path(a.problems), a.suite, a.scenario, also)
+    problems, sequences = discover(Path(a.problems), a.suite, a.scenario)
     if not problems and not sequences:
         print("no problems found; run `python -m bench.scenarios build` first", file=sys.stderr)
         return 1
     previous = read_json(a.previous) if a.previous else None
     from bench.perf.runner import machine
 
-    report = {"generated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "suite": a.suite, "gallery": a.gallery,
-              "runs": a.runs,
+    report = {"generated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "suite": a.suite, "runs": a.runs,
               "baseline_runs": a.baseline_runs, "solvers": [s.name for s in solvers], "python": sys.version.split()[0],
               "machine": machine(), "skipped_solvers": skipped,
               "baseline_versions": {s.name: s.baseline.version() for s in solvers if s.baseline is not None},
@@ -650,7 +537,7 @@ def main(argv=None) -> int:
     for p in problems:
         for s in solvers:
             t0 = time.time()
-            r = run_problem(s, p, out, a.baseline_runs if s.is_baseline else a.runs, a.timeout, not a.no_render, a.svg)
+            r = run_problem(s, p, out, a.baseline_runs if s.is_baseline else a.runs, a.timeout, not a.no_render)
             report["results"].append(r)
             if "skipped" in r:
                 msg = f"n/a: {r['skipped']}"
@@ -673,37 +560,22 @@ def main(argv=None) -> int:
     if a.perf:
         from bench.perf.runner import run_perf
 
-        report["perf"] = run_perf(perf_solvers(solvers), a.perf_runs, a.perf_problems, a.timeout,
-                                  log=lambda m: print(m, flush=True), threads=a.perf_threads)
+        report["perf"] = run_perf([(s.name, s.cmd) for s in solvers if s.is_la], timeout=a.timeout,
+                                  log=lambda m: print(m, flush=True))
     if previous is not None:
         report["diff"] = rep.compare(previous, report, a.threshold)
-    report["parity"] = rep.parity(report)
-    fonts = out / "fonts"
-    fonts.mkdir(exist_ok=True)
-    shutil.copy2(paths.FONTS / "NotoSans-Regular.ttf", fonts / "NotoSans-Regular.ttf")
-    shutil.copy2(paths.FONTS / "OFL.txt", fonts / "OFL.txt")
     write_json(out / "results.json", report, nd=6, indent=1)
-    drawn = 0
-    if a.gallery and not a.no_render:
-        from bench import gallery
-
-        try:  # the drawings, the captions and page.json; a failure must not lose the run or its verdict
-            drawn = gallery.build(out / "gallery", None, Path(a.problems), out)
-        except Exception as e:  # noqa: BLE001 - reported, and the exit code says so
-            print(f"gallery: FAILED: {type(e).__name__}: {e}", file=sys.stderr)
-            drawn = 1
-    page = out / "page.json"
-    if drawn or not (a.gallery and not a.no_render):
-        page = rep.write_page(out, report)
     shutil.rmtree(out / "tmp", ignore_errors=True)
-    print(f"wrote {out / 'results.json'} and {page} (the run on the documentation's Gallery page: mkdocs serve)")
+    print(f"wrote {out / 'results.json'}")
+    for line in rep.parity(report):
+        print(line)
     if previous is not None:
         print("\n".join(rep.change_lines(report["diff"])))
     broken = broken_rules(report)
     for line in broken:
         print(f"BROKEN: {line}", file=sys.stderr)
     failed = any("error" in r for r in report["results"] + report["sequences"])
-    return 1 if drawn or failed or broken else 0
+    return 1 if failed or broken else 0
 
 
 if __name__ == "__main__":

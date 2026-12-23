@@ -52,7 +52,6 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `placement.max_distance` | `"4em"` | length ≥ 0 | Largest anchor–label distance of distant labels, except those of the ladder's `distant:f` steps, which go up to f times as far. 2.5 em with `placement.aggressiveness` `low`. |
 | `placement.min_distance` | `"1.5em"` | length ≥ 0 | Innermost ring of distant candidates. |
 | `placement.slider_per_quadrant` | `4` | int 0…1000 | Slider samples between two fixed positions. |
-| `placement.k_distant` | `24` | int 0…10000 | Distant candidates kept per item variant (lowest static cost). |
 | `placement.distant_rings` | `4` | int 1…100 | Rings between `min_distance` and `max_distance`. |
 | `placement.distant_directions` | `16` | int 4…3600 | Directions per ring for `straight` leaders. |
 | `placement.distant_refine` | `0` | int 0…4 | Passes of a finer search for an item that the ladder's `distant` step leaves without a place: each tries the directions between those tried so far, for the item's full label (`straight` and `curved` leaders; spec §6.4). The ladder's `distant:f` steps take these directions too. 1 with `placement.aggressiveness` `high`. |
@@ -106,7 +105,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `solver.max_iterations` | `1000000` | int ≥ 0 | Cap on local-search steps (places looked at). |
 | `solver.seed` | `0` | 0 – 2³²−1 | Seed of the PCG32 generator (`random` ties). |
 | `solver.grid_cell` | `"auto"` | auto or > 0 | auto = clamp(min font size / 4, 1, 4) px. |
-| `degrade` | `["alternatives","wrap","distant","distant:2","evict_lower","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant` and `distant:2`. No `shrink` step at any level: smaller type is the host's choice. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
+| `degrade` | `["alternatives","wrap","distant","distant:2","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant` and `distant:2`. No `shrink` step at any level: smaller type is the host's choice. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
 | `degrade_options.min_scale` | `0.7` | (0,1] | Smallest font scale of `shrink:f` steps (f, f², … ≥ min_scale), relative to the size before a smaller font class (spec §9.4). |
 | `degrade_options.wrap_max_lines` | `3` | int 1…1000 | Line limit of the `wrap` step for labels without wrap settings. |
 | `weights.position` | `0.6` | ≥ 0 | × position rank / number of positions. |
@@ -167,7 +166,7 @@ host's to add.
 <!-- aggressiveness:begin -->
 | Key | `low` | `medium` | `high` |
 |---|---|---|---|
-| `degrade` | `["alternatives","wrap","evict_lower","omit"]` | `["alternatives","wrap","distant","distant:2","evict_lower","omit"]` | `["alternatives","wrap","distant","distant:2","evict_lower","omit"]` |
+| `degrade` | `["alternatives","wrap","omit"]` | `["alternatives","wrap","distant","distant:2","omit"]` | `["alternatives","wrap","distant","distant:2","omit"]` |
 | `placement.max_distance` | `"2.5em"` | `"4em"` | `"4em"` |
 | `placement.fan` | `"off"` | `"auto"` | `"auto"` |
 | `placement.distant_refine` | `0` | `0` | `1` |

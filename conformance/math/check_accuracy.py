@@ -23,11 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BOUNDS = {
     "ln": 0.51,
     "ln_1p": 0.51,
-    "exp": 0.55,
-    "pow": 0.55,
     "sin_cos_deg": 0.56,
     "atan2_deg": 0.51,
-    "cbrt": 0.51,
 }
 
 
@@ -82,18 +79,6 @@ def exact_values(name, ins):
     if name == "ln_1p":
         x = ins[0]
         return [mp.log1p(mpf(x))] if x > -1 else None
-    if name == "exp":
-        return [mp.exp(mpf(ins[0]))]
-    if name == "pow":
-        x, y = ins
-        if x == 0 or y == 0 or x == 1:
-            return None
-        if x < 0:
-            if y != math.floor(y):
-                return None
-            v = mp.power(mpf(-x), mpf(y))
-            return [-v if (abs(y) < 2**53 and int(y) % 2 == 1) else v]
-        return [mp.power(mpf(x), mpf(y))]
     if name == "sin_cos_deg":
         return list(sind_cosd(ins[0]))
     if name == "atan2_deg":
@@ -101,12 +86,6 @@ def exact_values(name, ins):
         if y == 0 or x == 0:
             return None
         return [mp.atan2(mpf(y), mpf(x)) * 180 / mp.pi]
-    if name == "cbrt":
-        x = ins[0]
-        if x == 0:
-            return None
-        v = mp.cbrt(mpf(abs(x)))
-        return [-v if x < 0 else v]
     return None
 
 

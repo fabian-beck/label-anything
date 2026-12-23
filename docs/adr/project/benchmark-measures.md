@@ -36,7 +36,7 @@ not a labeler's own settings:
   tested as drawn.
 
 ## Consequences
-The Test suite page and the comparison with an earlier run use these measures; the
+The regression suite and its comparison with an earlier run use these measures; the
 comparison with other tools uses only those without an engine threshold (ADR
 project/benchmark-scope). The clutter measure agrees with the edge density of the rendered
 labels and leaders (r = 0.991), the number of labels much less (r = 0.601).

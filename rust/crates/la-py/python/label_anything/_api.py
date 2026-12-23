@@ -261,7 +261,6 @@ def place(
     max_distance: Optional[Length] = None,
     min_distance: Optional[Length] = None,
     slider_per_quadrant: Optional[int] = None,
-    k_distant: Optional[int] = None,
     distant_rings: Optional[int] = None,
     distant_directions: Optional[int] = None,
     distant_refine: Optional[int] = None,

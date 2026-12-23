@@ -455,10 +455,6 @@ export class MapScene implements Scene {
     return rings;
   }
 
-  obstacles() {
-    return undefined;
-  }
-
   snapshot(): Snapshot {
     return { ...this.#v, w: this.#w, h: this.#h };
   }

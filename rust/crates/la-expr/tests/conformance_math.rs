@@ -33,14 +33,11 @@ fn eval(function: &str, args: &[f64]) -> Vec<f64> {
     match function {
         "ln" => vec![det_math::ln(args[0])],
         "ln_1p" => vec![det_math::ln_1p(args[0])],
-        "exp" => vec![det_math::exp(args[0])],
-        "pow" => vec![det_math::pow(args[0], args[1])],
         "sin_cos_deg" => {
             let (s, c) = det_math::sin_cos_deg(args[0]);
             vec![s, c]
         }
         "atan2_deg" => vec![det_math::atan2_deg(args[0], args[1])],
-        "cbrt" => vec![det_math::cbrt(args[0])],
         "floor" => vec![det_math::floor(args[0])],
         "ceil" => vec![det_math::ceil(args[0])],
         "trunc" => vec![det_math::trunc(args[0])],
@@ -95,7 +92,7 @@ fn function_vectors_are_bit_exact() {
             failures[0]
         );
     }
-    assert!(checked >= 11 * 500, "only {checked} vectors");
+    assert!(checked >= 8 * 500, "only {checked} vectors");
 }
 
 #[test]
@@ -130,19 +127,5 @@ fn pcg32_vectors() {
         for w in c["values"].as_array().unwrap() {
             assert_eq!(rng.next_f64().to_bits(), hex_u64(w));
         }
-    }
-    for c in doc["shuffle"].as_array().unwrap() {
-        let mut rng = Pcg32::new(hex_u64(&c["seed"]));
-        let len = c["len"].as_u64().unwrap() as usize;
-        let mut v: Vec<u64> = (0..len as u64).collect();
-        rng.shuffle(&mut v);
-        let want: Vec<u64> = c["result"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|x| x.as_u64().unwrap())
-            .collect();
-        assert_eq!(v, want, "shuffle len {len}");
-        assert_eq!(rng.next_u32() as u64, hex_u64(&c["next_u32_after"]));
     }
 }

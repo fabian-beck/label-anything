@@ -41,12 +41,7 @@ public final class Placement extends Spec {
     /** Top, right, bottom, left, then the diagonals (default). */
     PERCEPTUAL,
     /** Imhof: top-right, top-left, bottom-right, bottom-left, right, left, top, bottom. */
-    CARTOGRAPHIC;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    CARTOGRAPHIC
   }
 
   /** Internal label policy. */
@@ -55,12 +50,7 @@ public final class Placement extends Spec {
     AUTO,
     PREFER,
     ALLOW,
-    NEVER;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    NEVER
   }
 
   /** Canvas sides of the boundary model. */
@@ -68,12 +58,7 @@ public final class Placement extends Spec {
     LEFT,
     RIGHT,
     TOP,
-    BOTTOM;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    BOTTOM
   }
 
   /** Arrangement of boundary labels. */
@@ -81,12 +66,7 @@ public final class Placement extends Spec {
     /** As close to the anchors as possible (default). */
     STACK,
     /** Evenly distributed. */
-    SPREAD;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    SPREAD
   }
 
   /**
@@ -110,12 +90,7 @@ public final class Placement extends Spec {
      * As {@link #MEDIUM}, with less room around each label (margin 0.1 em) and a finer search
      * for leaders; labels keep their type size.
      */
-    HIGH;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    HIGH
   }
 
   /** When crowds of items get fan labels (spec §6.8). */
@@ -124,12 +99,7 @@ public final class Placement extends Spec {
     AUTO,
     /** Every crowd of two or more items. */
     ALWAYS,
-    OFF;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    OFF
   }
 
   /** When labels next to their mark among other marks get stubs (spec §6.9). */
@@ -140,12 +110,7 @@ public final class Placement extends Spec {
      * A label that another item's mark comes near stands a little farther out where that is
      * feasible, joined to its mark by a short leader at a right angle to its side.
      */
-    AUTO;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    AUTO
   }
 
   /** No settings (defaults: adjacent, slider, distant). */
@@ -220,11 +185,6 @@ public final class Placement extends Spec {
   /** Slider samples between two fixed positions (default 4). */
   public Placement sliderPerQuadrant(int n) {
     return with("slider_per_quadrant", n);
-  }
-
-  /** Distant candidates kept per item variant (default 24). */
-  public Placement kDistant(int n) {
-    return with("k_distant", n);
   }
 
   /** Rings of distant candidates (default 4). */

@@ -120,7 +120,7 @@
       "iterations": 1000,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 232,
+      "candidates": 312,
       "omission_order": [
         "fr"
       ],

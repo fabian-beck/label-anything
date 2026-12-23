@@ -40,7 +40,7 @@ TEXT_STEPS = ("alternatives", "wrap", "truncate")
 
 def ladder(level: str = "medium") -> list[str]:
     """The ladder of an aggressiveness level (``spec/defaults.md``) without the steps that change the text: the
-    distant searches, ``evict_lower`` and ``omit``."""
+    distant searches and ``omit``."""
     from ..common.spec import aggressiveness_table
 
     return [s for s in aggressiveness_table()[level]["degrade"] if s.split(":")[0] not in TEXT_STEPS]

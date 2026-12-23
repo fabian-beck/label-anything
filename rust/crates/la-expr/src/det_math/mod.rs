@@ -14,11 +14,8 @@
 //! | function | max error vs. exact | method |
 //! |---|---|---|
 //! | [`ln`], [`ln_1p`] | 0.5000 | 47-entry table of ln(j/64) + atanh series, double-double |
-//! | [`exp`] | 0.5232 | Cody–Waite reduction, `1 + hi + r²/2` exact, Taylor tail |
-//! | [`pow`] | 0.5241 | `exp(y·ln x)` in double-double; integer `y` by double-double repeated squaring |
 //! | [`sin_cos_deg`] | 0.5379 | exact reduction in degrees, double-double radians, Taylor kernels |
 //! | [`atan2_deg`] | 0.5022 | 9-point table of atan(j/8)° + Taylor series, double-double |
-//! | [`cbrt`] | 0.5000 | cubic start, two Newton steps, exact-residual correction |
 //! | [`floor`], [`ceil`], [`trunc`], [`round_half_away`] | exact | |
 //!
 //! NaN results are always the canonical quiet NaN (`f64::NAN`); conformance compares NaN
@@ -31,10 +28,7 @@ mod pcg;
 pub use pcg::Pcg32;
 
 use consts::*;
-use dd::{dd_mul, dd_recip, dd_rsub, fast_two_sum, two_prod, two_sum};
-
-/// Integer exponents up to this magnitude use exact repeated squaring in [`pow`].
-const POWI_MAX: f64 = 1073741824.0; // 2^30
+use dd::{dd_rsub, fast_two_sum, two_prod, two_sum};
 
 #[inline(always)]
 fn hi_word(x: f64) -> u32 {
@@ -256,214 +250,6 @@ pub fn ln_1p(x: f64) -> f64 {
 }
 
 // ------------------------------------------------------------------------------------
-// Exponential and power
-// ------------------------------------------------------------------------------------
-
-/// `e^(x + xt)` for `EXP_UNDERFLOW ≤ x ≤ EXP_OVERFLOW` and a tail `|xt| ≤ 2^-40 |x|`.
-fn exp_core(x: f64, xt: f64) -> f64 {
-    if x.abs() < TWO_M54 {
-        return 1.0 + x;
-    }
-    // x + xt = k·ln2 + (hi − lo), |hi − lo| ≤ ln2/2 (+ rounding)
-    let k = floor(x * INV_LN2 + 0.5);
-    let hi = x - k * LN2_HI; // exact
-    let lo = k * LN2_LO - xt;
-    let (r, rl) = two_sum(hi, -lo); // r + rl = hi − lo exactly
-                                    // e^r = (1 + hi) − lo + r²/2 + r³·(1/3! + r/4! + … + r^12/15!)
-    let (q, qe) = two_prod(r, r);
-    let qe = qe + 2.0 * r * rl; // q + qe = (r + rl)²
-    let (s, se) = fast_two_sum(1.0, hi);
-    let (s2, s2e) = fast_two_sum(s, 0.5 * q);
-    let p = r * q * horner(r, &EXP_POLY);
-    let y = s2 + (((se + s2e) + (0.5 * qe - lo)) + p);
-    scalbn(y, k as i32)
-}
-
-/// `e^x`. Overflow gives `+inf`, underflow `+0` (gradual underflow for subnormal
-/// results); `exp(-inf) = +0`, `exp(+inf) = +inf`, `exp(NaN) = NaN`.
-/// Max error 0.5232 ulp (measured).
-pub fn exp(x: f64) -> f64 {
-    if x.is_nan() {
-        return f64::NAN;
-    }
-    if x > EXP_OVERFLOW {
-        return f64::INFINITY;
-    }
-    if x < EXP_UNDERFLOW {
-        return 0.0;
-    }
-    exp_core(x, 0.0)
-}
-
-/// Keeps a double-double mantissa in `[1, 2)`, moving powers of two into `e` (exact).
-#[inline]
-fn renorm(h: &mut f64, l: &mut f64, e: &mut i64) {
-    while *h >= 2.0 {
-        *h *= 0.5;
-        *l *= 0.5;
-        *e += 1;
-    }
-    while *h < 1.0 {
-        *h *= 2.0;
-        *l *= 2.0;
-        *e -= 1;
-    }
-}
-
-/// `ax^n` for finite `ax > 0` and `1 ≤ |n| ≤ 2^30` by repeated squaring in
-/// double-double with a separate integer exponent (no intermediate overflow).
-fn powi(ax: f64, n: i64) -> f64 {
-    let e = ilogb(ax);
-    let (mut bh, mut bl, mut be) = (scalbn(ax, -e), 0.0, e as i64);
-    let (mut rh, mut rl, mut re) = (1.0, 0.0, 0i64);
-    let mut k = n.unsigned_abs();
-    loop {
-        if k & 1 == 1 {
-            let (h, l) = dd_mul(rh, rl, bh, bl);
-            rh = h;
-            rl = l;
-            re += be;
-            renorm(&mut rh, &mut rl, &mut re);
-        }
-        k >>= 1;
-        if k == 0 {
-            break;
-        }
-        let (h, l) = dd_mul(bh, bl, bh, bl);
-        bh = h;
-        bl = l;
-        be *= 2;
-        renorm(&mut bh, &mut bl, &mut be);
-    }
-    if n < 0 {
-        let (h, l) = dd_recip(rh, rl);
-        rh = h;
-        rl = l;
-        re = -re;
-        renorm(&mut rh, &mut rl, &mut re);
-    }
-    if re > 2100 {
-        return f64::INFINITY;
-    }
-    if re < -2200 {
-        return 0.0;
-    }
-    scalbn(rh + rl, re as i32)
-}
-
-/// `ax^y = e^(y·ln ax)` for finite `ax > 0`, finite `y`, in double-double.
-fn pow_pos(ax: f64, y: f64) -> f64 {
-    let (lh, ll) = ln_dd(ax);
-    let t = y * lh;
-    if t > EXP_OVERFLOW {
-        return f64::INFINITY;
-    }
-    if t < EXP_UNDERFLOW {
-        return 0.0;
-    }
-    let (p, pe) = two_prod(y, lh);
-    let (th, tl) = fast_two_sum(p, pe + y * ll);
-    exp_core(th, tl)
-}
-
-/// `x^y` with the special cases of C99 Annex F / IEEE 754 `pow`:
-///
-/// * `pow(x, ±0) = 1` for any `x` (even NaN); `pow(1, y) = 1` for any `y` (even NaN);
-/// * otherwise NaN if `x` or `y` is NaN;
-/// * `pow(-1, ±inf) = 1`; `pow(x, +inf)` = `+inf` for `|x| > 1`, `+0` for `|x| < 1`;
-///   `pow(x, -inf)` = `+0` for `|x| > 1`, `+inf` for `|x| < 1`;
-/// * `pow(±0, y)`: `y` odd integer < 0 → `±inf`; other `y < 0` → `+inf`;
-///   `y` odd integer > 0 → `±0`; other `y > 0` → `+0`;
-/// * `pow(-inf, y)`: `y` odd integer → `-0` (y < 0) / `-inf` (y > 0); other → `+0` / `+inf`;
-///   `pow(+inf, y)` = `+0` for `y < 0`, `+inf` for `y > 0`;
-/// * finite `x < 0` and finite non-integer `y` → NaN.
-///
-/// Integer `y` with `|y| ≤ 2^30` is computed by double-double repeated squaring (so
-/// negative bases work and `pow(x, 2) = x·x`); all other cases as `e^(y·ln|x|)` with
-/// the logarithm and the product in double-double, the sign taken from the parity of
-/// `y`. Max error 0.5241 ulp (measured); results in the subnormal
-/// range may be off by one more ulp (double rounding).
-pub fn pow(x: f64, y: f64) -> f64 {
-    if y == 0.0 || x == 1.0 {
-        return 1.0;
-    }
-    if x.is_nan() || y.is_nan() {
-        return f64::NAN;
-    }
-    let ax = x.abs();
-    if y.is_infinite() {
-        if ax == 1.0 {
-            return 1.0;
-        }
-        return if (ax > 1.0) == (y > 0.0) {
-            f64::INFINITY
-        } else {
-            0.0
-        };
-    }
-    let y_int = floor(y) == y;
-    let y_odd = y_int && y.abs() < TWO53 && floor(y * 0.5) != y * 0.5;
-    let neg = x.is_sign_negative() && y_odd;
-    if ax == 0.0 || ax == f64::INFINITY {
-        let r = if (ax == 0.0) == (y < 0.0) {
-            f64::INFINITY
-        } else {
-            0.0
-        };
-        return if neg { -r } else { r };
-    }
-    if x < 0.0 && !y_int {
-        return f64::NAN;
-    }
-    let r = if y_int && y.abs() <= POWI_MAX {
-        powi(ax, y as i64)
-    } else {
-        pow_pos(ax, y)
-    };
-    if neg {
-        -r
-    } else {
-        r
-    }
-}
-
-/// Cube root. `cbrt(±0) = ±0`, `cbrt(±inf) = ±inf`, `cbrt(NaN) = NaN`; odd:
-/// `cbrt(-x) = -cbrt(x)`. Max error 0.5000 ulp (measured; exact for exact cubes).
-pub fn cbrt(x: f64) -> f64 {
-    if x.is_nan() {
-        return f64::NAN;
-    }
-    if x == 0.0 || x.is_infinite() {
-        return x;
-    }
-    let ax = x.abs();
-    let e = ilogb(ax);
-    let m = scalbn(ax, -e); // [1, 2), exact
-    let q = e.div_euclid(3);
-    let r = e - 3 * q;
-    let t0 = horner(m, &CBRT_POLY);
-    let (u, mut t) = match r {
-        0 => (m, t0),
-        1 => (2.0 * m, t0 * CBRT2),
-        _ => (4.0 * m, t0 * CBRT4),
-    };
-    // Newton: relative error 1e-4 → 1e-8 → 1e-16
-    t = (2.0 * t + u / (t * t)) / 3.0;
-    t = (2.0 * t + u / (t * t)) / 3.0;
-    // One more Newton step with the residual t³ − u computed exactly.
-    let (t2, t2e) = two_prod(t, t);
-    let (t3, t3e) = two_prod(t2, t);
-    let res = (t3 - u) + (t3e + t2e * t);
-    t -= res / (3.0 * t2);
-    let v = scalbn(t, q);
-    if x < 0.0 {
-        -v
-    } else {
-        v
-    }
-}
-
-// ------------------------------------------------------------------------------------
 // Trigonometry in degrees
 // ------------------------------------------------------------------------------------
 
@@ -529,12 +315,6 @@ pub fn sin_cos_deg(deg: f64) -> (f64, f64) {
     let s = if s == 0.0 { 0.0 } else { s };
     let c = if c == 0.0 { 0.0 } else { c };
     (if r.is_sign_negative() { -s } else { s }, c)
-}
-
-/// `sin(deg°)`, identical to `sin_cos_deg(deg).0`.
-#[inline]
-pub fn sin_deg(deg: f64) -> f64 {
-    sin_cos_deg(deg).0
 }
 
 /// `cos(deg°)`, identical to `sin_cos_deg(deg).1`.

@@ -7,8 +7,7 @@
 //! crowd member, gathered breadth first, nearest first. For each side the seed's positions
 //! allow (right, left), a column takes the crowd's members without a label (`always`: and
 //! those labeled on that side): ordered by anchor height, stacked around it like boundary
-//! labels, matched to the slots by total leader length when that is shorter than keeping
-//! the order, at a distance from the crowd that keeps the leaders at most 45° steep (as far
+//! labels, at a distance from the crowd that keeps the leaders at most 45° steep (as far
 //! as the canvas allows). A placed member takes its label's text at full size when the
 //! ladder shrank it, unless only the shrunk size fits. A placed label in its way whose item
 //! stands in the crowd's strip joins the column; a placed member that cannot move into it
@@ -24,7 +23,7 @@
 //! Items that may not get leaders (neither their models nor the ladder have `distant` or
 //! `boundary`), items kept with another, area anchors and grouped items stay out.
 
-use super::column::{hungarian, stack, WORK_MIN, WORK_PER_ITEM};
+use super::column::{fit, sized, stack, within_ink, Fails, WORK_MIN, WORK_PER_ITEM};
 use super::{verify, Reason, Solve};
 use crate::boundary::{boundary_leader, slot_area};
 use crate::candidates::{Cand, Kind, Side};
@@ -296,13 +295,9 @@ fn column(
             }
             continue;
         }
-        pass.work = pass.work.saturating_sub(members.len());
-        // the members' labels at full size first, at their placed sizes when that fails
-        let mut laid = layout(s, area, &members, right, true);
-        if laid.is_err() && s.any_shrunk(&members) {
-            pass.work = pass.work.saturating_sub(members.len());
-            laid = layout(s, area, &members, right, false);
-        }
+        let laid = sized(s, &mut pass.work, &members, |s, full| {
+            layout(s, area, &members, right, full)
+        });
         match laid {
             Err(fails) => {
                 // a placed label in the way joins the column
@@ -335,20 +330,11 @@ fn column(
                 members.retain(|&j| j != k);
             }
             Ok(cands) => {
-                if let (Some(f), Some(whole)) = (model.max_ink_fraction, model.ink_area()) {
-                    let mut ink = s.state.label_area_sum;
-                    for (j, c) in &cands {
-                        if let Some(p) = s.state.placed[*j] {
-                            ink -= s.cands[p as usize].rect.area();
-                        }
-                        ink += c.rect.area();
+                if !within_ink(s, &cands) {
+                    if !drop_lowest_unlabeled(s, &mut members) {
+                        return None;
                     }
-                    if ink / whole.max(1e-9) > f {
-                        if !drop_lowest_unlabeled(s, &mut members) {
-                            return None;
-                        }
-                        continue;
-                    }
+                    continue;
                 }
                 let added: Vec<usize> = members
                     .iter()
@@ -378,17 +364,15 @@ fn drop_lowest_unlabeled(s: &Solve, members: &mut Vec<usize>) -> bool {
     }
 }
 
-/// Stack `members` in one column and test it against everything else placed; with `full`,
-/// labels the ladder shrank take their full size. `Err`: the members that fail, each with
-/// the placed item in its way (none: a reason of its own).
-#[allow(clippy::type_complexity)]
+/// Stack `members` in one column (`full`: shrunk labels at full size) and test it against
+/// everything else placed.
 fn layout(
     s: &mut Solve,
     area: &Rect,
     members: &[usize],
     right: bool,
     full: bool,
-) -> Result<Vec<(usize, Cand)>, Vec<(usize, Option<usize>)>> {
+) -> Result<Vec<(usize, Cand)>, Fails> {
     let model = s.model;
     let items = &model.items;
     let mut order: Vec<usize> = members.to_vec();
@@ -397,11 +381,7 @@ fn layout(
             .then(crate::math::cmp_f64(items[a].anchor.x, items[b].anchor.x))
             .then(a.cmp(&b))
     });
-    // the variant of each member: its placed one (with `full` unshrunk), else its first
-    let vis: Vec<usize> = order
-        .iter()
-        .map(|&j| s.state.placed[j].map_or(0, |c| s.column_variant(j, c, full)))
-        .collect();
+    let vis: Vec<usize> = order.iter().map(|&j| s.column_variant(j, full)).collect();
     let hs: Vec<f64> = order
         .iter()
         .zip(&vis)
@@ -454,35 +434,11 @@ fn layout(
         .min(room)
         .max(MIN_RUN_EM * items[order[0]].em());
     let x = if right { edge + run } else { edge - run };
-    // slots in the anchors' vertical order, unless a matching of shorter total leader
-    // length exists (anchors spread horizontally)
-    let mut slot_of: Vec<usize> = (0..order.len()).collect();
-    if hs.iter().all(|&h| h == hs[0])
-        && matches!(
-            model.leaders.style,
-            LeaderStyle::Straight | LeaderStyle::Angles
-        )
-    {
-        let cost: Vec<Vec<f64>> = order
-            .iter()
-            .map(|&j| {
-                ys.iter()
-                    .map(|&y| items[j].anchor.dist(P::new(x, y)))
-                    .collect()
-            })
-            .collect();
-        let total = |a: &[usize]| a.iter().enumerate().map(|(k, &t)| cost[k][t]).sum::<f64>();
-        let m = hungarian(&cost);
-        let keep = total(&slot_of);
-        if total(&m) < keep - 1e-6 * (1.0 + keep) {
-            slot_of = m;
-        }
-    }
     let mut fresh: Vec<(usize, Cand)> = Vec::with_capacity(order.len());
     let mut ev = Evaluator::new(model, s.obs, s.env);
     for (k, &j) in order.iter().enumerate() {
         let v = &s.variants[j][vis[k]];
-        let y = ys[slot_of[k]];
+        let y = ys[k];
         let rect = if right {
             Rect::new(x, y - v.h * 0.5, x + v.w, y + v.h * 0.5)
         } else {
@@ -511,44 +467,7 @@ fn layout(
         }
         fresh.push((j, c));
     }
-    // test against everything else placed, the members' own labels lifted meanwhile
-    let saved: Vec<(usize, u32)> = order
-        .iter()
-        .filter_map(|&j| s.state.placed[j].map(|c| (j, c)))
-        .collect();
-    for &(j, _) in &saved {
-        s.state.unplace(j, &s.cands);
-    }
-    let base = s.cands.len();
-    let mut failed: Vec<(usize, Option<usize>)> = Vec::new();
-    let mut placed_now: Vec<usize> = Vec::new();
-    for (j, c) in &fresh {
-        if !c.feasible {
-            failed.push((*j, None));
-            continue;
-        }
-        match s.state.first_conflict(c, &s.cands, s.obs, *j, |_| true) {
-            Some(k) => failed.push((*j, Some(k))),
-            None => {
-                let id = s.cands.len() as u32;
-                s.cands.push(c.clone());
-                s.state.place(*j, id, &s.cands);
-                placed_now.push(*j);
-            }
-        }
-    }
-    for &j in &placed_now {
-        s.state.unplace(j, &s.cands);
-    }
-    s.cands.truncate(base);
-    for &(j, c) in &saved {
-        s.state.place(j, c, &s.cands);
-    }
-    if failed.is_empty() {
-        Ok(fresh)
-    } else {
-        Err(failed)
-    }
+    fit(s, fresh)
 }
 
 /// The omitted items with the box around their candidates.

@@ -102,17 +102,12 @@ function readSchema(file) {
   return JSON.parse(readFileSync(join(root, "spec/schema", file), "utf8"));
 }
 
-/** The schema version the implementations support: the `version` constant of the problem schema. */
-const schemaVersion = readSchema("problem.v1.json").properties.version.const;
-
 function rustSpecData(defaults, levels, presets) {
   const presetNames = Object.keys(presets);
   const lines = [];
   lines.push(`// ${banner}`);
   lines.push("//! Spec data (defaults table and presets) as embedded JSON.");
   lines.push("");
-  lines.push(`/// Schema version implemented.`);
-  lines.push(`pub const SCHEMA_VERSION: &str = "${schemaVersion}";`);
   lines.push("");
   lines.push("/// Flat map from dotted key to JSON default (spec/defaults.md).");
   lines.push(`pub const DEFAULTS_JSON: &str = r##"${json(defaults)}"##;`);
@@ -137,8 +132,6 @@ function rustSpecData(defaults, levels, presets) {
 function tsSpecData(defaults, levels, presets) {
   const lines = [];
   lines.push(`// ${banner}`);
-  lines.push("/** Schema version implemented. */");
-  lines.push(`export const SCHEMA_VERSION = "${schemaVersion}";`);
   lines.push("");
   lines.push("/** Flat map from dotted key to JSON default (spec/defaults.md). */");
   lines.push(`export const DEFAULTS: Readonly<Record<string, unknown>> = ${JSON.stringify(defaults, null, 2)};`);

@@ -694,7 +694,7 @@ def _font_face(weight: int, chars: str) -> str:
     opts.layout_features = ["kern"]
     opts.hinting = False
     opts.desubroutinize = True
-    font = TTFont(textmod.font_file(weight))
+    font = TTFont(textmod.font_file(weight), recalcTimestamp=False)
     sub = subset.Subsetter(opts)
     sub.populate(unicodes=sorted({ord(c) for c in chars} | {0x20}))
     sub.subset(font)

@@ -13,11 +13,6 @@ public enum LeaderStyle implements JsonName {
   /** A quadratic Bezier curve. */
   CURVED;
 
-  @Override
-  public String jsonName() {
-    return JsonName.lower(this);
-  }
-
   /** The constant spelled {@code json} in JSON ({@code null} if unknown). */
   public static LeaderStyle fromJson(String json) {
     return JsonName.parse(LeaderStyle.class, json);

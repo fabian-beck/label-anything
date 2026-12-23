@@ -231,8 +231,7 @@ class Wrapper {
       candidates = candidates.filter((w) => w <= maxWidth);
       if (floor > maxWidth) floor = maxWidth;
     }
-    candidates = candidates.filter((w) => w >= floor);
-    candidates = candidates.filter((w) => !Number.isNaN(w)).sort((a, b) => a - b);
+    candidates = candidates.filter((w) => w >= floor).sort((a, b) => a - b);
     candidates = candidates.filter((w, i) => i === 0 || w !== candidates[i - 1]);
     if (candidates.length === 0) return this.greedy(maxWidth ?? Infinity, Infinity);
     let lo = 0;
@@ -242,8 +241,7 @@ class Wrapper {
       if (this.greedy(candidates[mid], n).length <= n) hi = mid;
       else lo = mid + 1;
     }
-    const lines = this.greedy(candidates[lo], Infinity);
-    return maxWidth !== null && lines.length > n ? this.greedy(maxWidth, Infinity) : lines;
+    return this.greedy(candidates[lo], Infinity);
   }
 
   /** The whole text as one line. */

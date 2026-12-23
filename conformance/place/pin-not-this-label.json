@@ -8,7 +8,6 @@
       "height": 120
     },
     "degrade": [
-      "evict_lower",
       "omit"
     ],
     "items": [

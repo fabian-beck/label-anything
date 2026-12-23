@@ -20,6 +20,17 @@ pub(crate) struct CssRule {
     pub decls: Vec<Decl>,
 }
 
+/// The index of the closing quote of the string that starts at `i` (`b.len()` or more if it
+/// is not closed).
+fn string_end(b: &[u8], mut i: usize) -> usize {
+    let quote = b[i];
+    i += 1;
+    while i < b.len() && b[i] != quote {
+        i += if b[i] == b'\\' { 2 } else { 1 };
+    }
+    i
+}
+
 /// Removes `/* … */` comments (outside strings).
 fn strip_comments(s: &str) -> String {
     let b = s.as_bytes();
@@ -28,16 +39,7 @@ fn strip_comments(s: &str) -> String {
     let mut run = 0;
     while i < b.len() {
         match b[i] {
-            q @ (b'"' | b'\'') => {
-                i += 1;
-                while i < b.len() && b[i] != q {
-                    if b[i] == b'\\' {
-                        i += 1;
-                    }
-                    i += 1;
-                }
-                i = (i + 1).min(b.len());
-            }
+            b'"' | b'\'' => i = (string_end(b, i) + 1).min(b.len()),
             b'/' if b.get(i + 1) == Some(&b'*') => {
                 out.push_str(&s[run..i]);
                 out.push(' ');
@@ -64,16 +66,7 @@ fn find_top(b: &[u8], mut i: usize, targets: &[u8]) -> usize {
             return i;
         }
         match x {
-            b'"' | b'\'' => {
-                let q = x;
-                i += 1;
-                while i < b.len() && b[i] != q {
-                    if b[i] == b'\\' {
-                        i += 1;
-                    }
-                    i += 1;
-                }
-            }
+            b'"' | b'\'' => i = string_end(b, i),
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth = depth.saturating_sub(1),
             _ => {}
@@ -89,16 +82,7 @@ fn block_end(b: &[u8], open: usize) -> usize {
     let mut i = open;
     while i < b.len() {
         match b[i] {
-            b'"' | b'\'' => {
-                let q = b[i];
-                i += 1;
-                while i < b.len() && b[i] != q {
-                    if b[i] == b'\\' {
-                        i += 1;
-                    }
-                    i += 1;
-                }
-            }
+            b'"' | b'\'' => i = string_end(b, i),
             b'{' => depth += 1,
             b'}' => {
                 depth -= 1;

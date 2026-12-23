@@ -43,23 +43,6 @@ pub(crate) fn fast_two_sum(a: f64, b: f64) -> (f64, f64) {
     (s, e)
 }
 
-/// Double-double product `(ah + al) · (bh + bl)`, relative error about 2^-104.
-#[inline(always)]
-pub(crate) fn dd_mul(ah: f64, al: f64, bh: f64, bl: f64) -> (f64, f64) {
-    let (p, e) = two_prod(ah, bh);
-    let e = e + (ah * bl + al * bh);
-    fast_two_sum(p, e)
-}
-
-/// Double-double reciprocal `1 / (h + l)`, relative error about 2^-104.
-#[inline(always)]
-pub(crate) fn dd_recip(h: f64, l: f64) -> (f64, f64) {
-    let q = 1.0 / h;
-    let (p, e) = two_prod(q, h);
-    let r = ((1.0 - p) - e) - q * l;
-    fast_two_sum(q, r / h)
-}
-
 /// `c − (h + l)` as a normalized double-double.
 #[inline(always)]
 pub(crate) fn dd_rsub(c: f64, h: f64, l: f64) -> (f64, f64) {

@@ -250,158 +250,6 @@ fn ln_1p_inputs(g: &mut Gen) -> Vec<f64> {
     v
 }
 
-fn exp_inputs(g: &mut Gen) -> Vec<f64> {
-    let ln2 = std::f64::consts::LN_2;
-    let mut v = vec![
-        0.0,
-        -0.0,
-        pow2(-60),
-        -pow2(-60),
-        pow2(-54),
-        -pow2(-54),
-        next_down(pow2(-54)),
-        1.0,
-        -1.0,
-        0.5,
-        ln2,
-        -ln2,
-        ln2 / 2.0,
-        -ln2 / 2.0,
-        10.0,
-        -10.0,
-        100.0,
-        700.0,
-        709.0,
-        709.78,
-        709.782712893384,
-        next_up(709.782712893384),
-        709.79,
-        710.0,
-        -700.0,
-        -708.3964185322641,
-        -708.4,
-        -720.0,
-        -744.44,
-        -745.0,
-        -745.13,
-        -745.1332191019411,
-        -745.14,
-        -746.0,
-        INF,
-        -INF,
-        NAN,
-        1e-300,
-        -1e-300,
-        f64::MAX,
-        -f64::MAX,
-    ];
-    for _ in 0..500 {
-        v.push(g.uniform(-750.0, 715.0));
-    }
-    for _ in 0..300 {
-        let t = g.log_uniform(-70, 0);
-        v.push(g.sign(t));
-    }
-    for _ in 0..150 {
-        let k = g.rng.next_below(4000) as f64 - 2000.0;
-        let t = g.log_uniform(-60, -20);
-        v.push(k * ln2 * 0.5 + g.sign(t));
-    }
-    v
-}
-
-fn pow_table(g: &mut Gen) -> Table {
-    let xs = [
-        0.0, -0.0, 1.0, -1.0, 2.0, -2.0, 0.5, -0.5, 3.0, -3.0, INF, -INF, NAN,
-    ];
-    let ys = [
-        0.0,
-        -0.0,
-        1.0,
-        -1.0,
-        2.0,
-        -2.0,
-        3.0,
-        -3.0,
-        0.5,
-        -0.5,
-        1.0 / 3.0,
-        INF,
-        -INF,
-        NAN,
-        1e300,
-        -1e300,
-        9007199254740992.0,
-        9007199254740991.0,
-    ];
-    let mut pairs = Vec::new();
-    for &x in &xs {
-        for &y in &ys {
-            pairs.push((x, y));
-        }
-    }
-    for (x, y) in [
-        (2.0, 1023.0),
-        (2.0, 1024.0),
-        (2.0, -1022.0),
-        (2.0, -1074.0),
-        (2.0, -1075.0),
-        (0.5, 1074.0),
-        (10.0, 308.0),
-        (10.0, 309.0),
-        (10.0, -323.0),
-        (10.0, -324.0),
-        (10.0, 22.0),
-        (10.0, 23.0),
-        (3.0, 20.0),
-        (7.0, 0.5),
-        (2.0, 0.5),
-        (1.0000000000000002, 4503599627370496.0),
-        (0.9999999999999999, 9007199254740992.0),
-        (1.0000001, 1073741825.0),
-        (1.0000001, -2147483649.0),
-        (-1.0000001, 1073741825.0),
-        (-0.9999999, 1073741823.0),
-        (5e-324, 0.5),
-        (5e-324, -0.5),
-        (5e-324, 1.0),
-        (f64::MAX, 0.5),
-        (f64::MAX, -1.0),
-        (f64::MIN_POSITIVE, -1.0),
-        (1e300, 1.5),
-        (1e-300, -1.5),
-    ] {
-        pairs.push((x, y));
-    }
-    for _ in 0..300 {
-        let x = g.uniform(-100.0, 100.0);
-        let y = g.rng.next_below(81) as f64 - 40.0;
-        pairs.push((x, y));
-    }
-    for _ in 0..400 {
-        let x = g.log_uniform(-100, 100);
-        let y = g.uniform(-30.0, 30.0);
-        pairs.push((x, y));
-    }
-    for _ in 0..150 {
-        let t = g.log_uniform(-50, -10);
-        let x = 1.0 + g.sign(t);
-        let y = g.slog(0, 45);
-        pairs.push((x, y));
-    }
-    let rows = pairs
-        .into_iter()
-        .map(|(x, y)| vec![x, y, det_math::pow(x, y)])
-        .collect();
-    Table {
-        function: "pow",
-        inputs: 2,
-        outputs: 1,
-        description: "pow(x, y): [x, y, result]".to_string(),
-        rows,
-    }
-}
-
 fn sin_cos_inputs(g: &mut Gen) -> Vec<f64> {
     let mut v = Vec::new();
     for k in -48..=48 {
@@ -509,47 +357,6 @@ fn atan2_table(g: &mut Gen) -> Table {
     }
 }
 
-fn cbrt_inputs(g: &mut Gen) -> Vec<f64> {
-    let mut v = vec![
-        0.0,
-        -0.0,
-        1.0,
-        -1.0,
-        8.0,
-        -8.0,
-        27.0,
-        -27.0,
-        0.125,
-        2.0,
-        3.0,
-        f64::MIN_POSITIVE,
-        5e-324,
-        -5e-324,
-        f64::MAX,
-        -f64::MAX,
-        INF,
-        -INF,
-        NAN,
-        1e-300,
-        1e300,
-    ];
-    for k in 1..=100 {
-        let k = k as f64;
-        v.push(k * k * k);
-    }
-    for k in 1..=20 {
-        let k = k as f64 * 1.5;
-        v.push(-(k * k * k));
-    }
-    for _ in 0..400 {
-        v.push(g.finite_bits());
-    }
-    for _ in 0..100 {
-        v.push(g.uniform(1.0, 8.0));
-    }
-    v
-}
-
 fn rounding_inputs(g: &mut Gen) -> Vec<f64> {
     let mut v = vec![
         0.0,
@@ -613,13 +420,6 @@ fn all_tables() -> Vec<Table> {
             ln_1p_inputs(&mut Gen::new(102)),
             det_math::ln_1p,
         ),
-        unary(
-            "exp",
-            "exp(x): [x, result]",
-            exp_inputs(&mut Gen::new(103)),
-            det_math::exp,
-        ),
-        pow_table(&mut Gen::new(104)),
     ];
     let xs = sin_cos_inputs(&mut Gen::new(105));
     tables.push(Table {
@@ -636,12 +436,6 @@ fn all_tables() -> Vec<Table> {
             .collect(),
     });
     tables.push(atan2_table(&mut Gen::new(106)));
-    tables.push(unary(
-        "cbrt",
-        "cbrt(x): [x, result]",
-        cbrt_inputs(&mut Gen::new(107)),
-        det_math::cbrt,
-    ));
     let r = rounding_inputs(&mut Gen::new(108));
     tables.push(unary(
         "floor",
@@ -675,7 +469,7 @@ fn pcg_json() -> String {
     s.push_str("{\n  \"kind\": \"math\",\n  \"function\": \"pcg32\",\n");
     s.push_str(
         "  \"description\": \"PCG32 (XSH-RR 64/32): first 1000 next_u32 outputs per seed, \
-         next_below and next_f64 sequences, shuffles of [0, 1, ..., len-1]\",\n",
+         next_below and next_f64 sequences\",\n",
     );
     s.push_str("  \"generated_by\": \"rust/crates/la-expr/examples/gen_math_vectors.rs\",\n");
     s.push_str("  \"streams\": [\n");
@@ -731,22 +525,6 @@ fn pcg_json() -> String {
             vals.join(", ")
         );
     }
-    s.push_str("  ],\n  \"shuffle\": [\n");
-    let shuffles: [(u64, usize); 6] = [(0, 0), (0, 1), (0, 2), (42, 10), (42, 52), (1, 100)];
-    for (i, &(seed, len)) in shuffles.iter().enumerate() {
-        let mut rng = Pcg32::new(seed);
-        let mut v: Vec<usize> = (0..len).collect();
-        rng.shuffle(&mut v);
-        let after = rng.next_u32();
-        let vals: Vec<String> = v.iter().map(|x| x.to_string()).collect();
-        let comma = if i + 1 < shuffles.len() { "," } else { "" };
-        let _ = writeln!(
-            s,
-            "    {{ \"seed\": \"0x{seed:016x}\", \"len\": {len}, \"result\": [{}], \
-             \"next_u32_after\": \"0x{after:08x}\" }}{comma}",
-            vals.join(", ")
-        );
-    }
     s.push_str("  ]\n}\n");
     s
 }
@@ -784,36 +562,6 @@ fn dump(dir: &Path, n: usize) -> std::io::Result<()> {
     w("ln_1p", rows)?;
     let mut rows = Vec::new();
     for _ in 0..n {
-        let x = if g.rng.next_u32() & 1 == 0 {
-            g.uniform(-745.0, 709.7)
-        } else {
-            let t = g.log_uniform(-60, 0);
-            g.sign(t)
-        };
-        rows.push(vec![x, det_math::exp(x)]);
-    }
-    w("exp", rows)?;
-    let mut rows = Vec::new();
-    for _ in 0..n {
-        let (x, y) = match g.rng.next_below(3) {
-            0 => (g.log_uniform(-40, 40), g.uniform(-50.0, 50.0)),
-            1 => (
-                g.uniform(-1000.0, 1000.0),
-                g.rng.next_below(129) as f64 - 64.0,
-            ),
-            _ => {
-                let t = g.log_uniform(-40, -10);
-                (1.0 + g.sign(t), g.slog(0, 40))
-            }
-        };
-        let r = det_math::pow(x, y);
-        if r.is_finite() && r != 0.0 && r.abs() >= f64::MIN_POSITIVE {
-            rows.push(vec![x, y, r]);
-        }
-    }
-    w("pow", rows)?;
-    let mut rows = Vec::new();
-    for _ in 0..n {
         let d = if g.rng.next_u32() & 1 == 0 {
             g.uniform(-45.0, 45.0)
         } else {
@@ -837,12 +585,6 @@ fn dump(dir: &Path, n: usize) -> std::io::Result<()> {
         }
     }
     w("atan2_deg", rows)?;
-    let mut rows = Vec::new();
-    for _ in 0..n {
-        let x = g.finite_bits();
-        rows.push(vec![x, det_math::cbrt(x)]);
-    }
-    w("cbrt", rows)?;
     Ok(())
 }
 

@@ -194,7 +194,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       const steps = v.steps.slice();
       if (c.level > 0) {
         const st = stepName(model.ladder[c.level - 1]!);
-        if (!steps.includes(st) && (st.startsWith("distant") || st === "boundary" || st === "evict_lower")) steps.push(st);
+        if (!steps.includes(st) && (st.startsWith("distant") || st === "boundary")) steps.push(st);
       }
       for (const st of steps) {
         let k: string;

@@ -315,7 +315,6 @@ impl<'a> Wrapper<'a> {
             }
         }
         candidates.retain(|&w| w >= floor);
-        candidates.retain(|w| !w.is_nan());
         candidates.sort_by(f64::total_cmp);
         candidates.dedup();
         if candidates.is_empty() {
@@ -330,11 +329,7 @@ impl<'a> Wrapper<'a> {
                 lo = mid + 1;
             }
         }
-        let lines = self.greedy(candidates[lo], usize::MAX);
-        match max_width {
-            Some(m) if lines.len() > n => self.greedy(m, usize::MAX),
-            _ => lines,
-        }
+        self.greedy(candidates[lo], usize::MAX)
     }
 
     /// The whole text as one line.

@@ -90,7 +90,6 @@ export const STEP_TEXT: Record<string, string> = {
   truncate: "the text truncated",
   distant: "positions away from the mark, with a leader",
   boundary: "positions in the canvas margins, with a leader",
-  evict_lower: "removing labels of strictly less important items that are in the way",
   omit: "giving up",
 };
 
@@ -121,7 +120,7 @@ export function narrate(ex: Explained, k: number): Narration {
       const kept = cs.filter((c) => c.fate === "kept");
       const usable = kept.filter((c) => c.feasible === true);
       const bad = kept.filter((c) => c.feasible === false);
-      const pruned = cs.filter((c) => c.fate === "pruned" || c.fate === "k_distant").length;
+      const pruned = cs.filter((c) => c.fate === "pruned").length;
       const blocked = cs.filter((c) => c.fate === "blocked").length;
       let best = -1;
       for (const c of e.cands) {
@@ -234,14 +233,7 @@ export function narrate(ex: Explained, k: number): Narration {
         html: `<p>No candidate of ${name(ex, e.item)} at its own size is free. It waits for the <i>ladder pass</i> at the end of its band, when the band's other items have their labels.</p>`,
       };
     case "ladder": {
-      const it = name(ex, e.item);
       const what = stepText(e.step);
-      if (e.step === "evict_lower") {
-        return {
-          title: `Ladder step: evict_lower`,
-          html: e.chosen !== null ? `<p>${it} takes ${esc(where(ex, e.chosen))} by removing less important labels from it.</p>` : `<p>No position of ${it} is held only by less important labels.</p>`,
-        };
-      }
       const fresh = e.cands.length;
       // the candidates the step generated, before the placed labels filtered them
       const prev = ex.event(k - 1);
@@ -259,11 +251,6 @@ export function narrate(ex: Explained, k: number): Narration {
             : `<p>${none}: on to the next step.</p>`),
       };
     }
-    case "evict":
-      return {
-        title: "Eviction",
-        html: `<p>${names(ex, e.evicted)} ${e.evicted.length === 1 ? "is" : "are"} less important than ${name(ex, e.item)} and ${e.evicted.length === 1 ? "loses its label" : "lose their labels"}; they go back into the queue of their band.</p>`,
-      };
     case "omit":
       return {
         title: `No label: ${esc(tr.items[e.item]!.text)}`,
@@ -338,7 +325,7 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
   while (end < g.end && tr.events[end]!.type !== "phase") end++;
   const events = tr.events.slice(k, end);
   // (the search and what follows it can run twice)
-  const again = tr.events.slice(g.start, k).some((e) => e.type === "phase" && e.phase === phase);
+  const before = (name: string): boolean => tr.events.slice(g.start, k).some((e) => e.type === "phase" && e.phase === name);
   switch (phase) {
     case "prepare": {
       const sizes = new Array<number>(ex.bands).fill(0);
@@ -358,24 +345,24 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
     case "greedy":
       return {
         title: "Greedy placement",
-        html: `<p>Items are placed one at a time, band by band in priority order. Within a band the most constrained item goes first: the one with the fewest free candidates left. It takes its cheapest free candidate — counting what that would take away from the items still waiting.</p><p>An item with nothing free waits for the <i>ladder</i>: shorter texts, wrapping, leaders, eviction of less important labels, a smaller font — or no label.</p>`,
+        html: `<p>Items are placed one at a time, band by band in priority order. Within a band the most constrained item goes first: the one with the fewest free candidates left. It takes its cheapest free candidate — counting what that would take away from the items still waiting.</p><p>An item with nothing free waits for the <i>ladder</i>: shorter texts, wrapping, leaders, a smaller font — or no label.</p>`,
       };
     case "local":
       return {
-        title: again ? "Local search, once more" : "Local search",
-        html: again
+        title: before("local") ? "Local search, once more" : "Local search",
+        html: before("local")
           ? "<p>The columns and repairs changed the placement, which can open new places: the search runs once more, with what is left of its budget.</p>"
           : "<p>The greedy result is good but short-sighted: an early label may sit where a later one has its only place. The search visits the items one by one. A label moves to a cheaper place; an item without a label takes one where the labels in the way can <i>move aside</i>, which can make others move in turn.</p><p>Every move lowers the cost or adds a label. None breaks a hard rule, and a label is given up only for a more important one. There are no random numbers: the same problem always gives the same picture.</p>",
       };
     case "fan":
       return {
         title: "Fan labels",
-        html: `<p>Where anchors crowd and items are left without a label, the crowd's labels can be stacked in a column beside it, each with a leader fanning out of the crowd. ${again ? "The search may have left such a crowd" : "This comes before the search, which would look in vain for room there"}.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No crowd needed a column here.</p>"}`,
+        html: `<p>Where anchors crowd and items are left without a label, the crowd's labels can be stacked in a column beside it, each with a leader fanning out of the crowd. ${before("local") ? "The search may have left such a crowd" : "This comes before the search, which would look in vain for room there"}.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No crowd needed a column here.</p>"}`,
       };
     case "boundary":
       return {
         title: "Boundary columns",
-        html: `<p>${again ? "Once more: labels" : "Labels"} in columns in the canvas margins are restacked jointly, and items still without a label join a column where it stays feasible.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No boundary labels in this problem.</p>"}`,
+        html: `<p>${before("boundary") ? "Once more: labels" : "Labels"} in columns in the canvas margins are restacked jointly, and items still without a label join a column where it stays feasible.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No boundary labels in this problem.</p>"}`,
       };
     case "repair":
       return {

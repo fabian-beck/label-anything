@@ -1,18 +1,18 @@
 name: Pages
 
-# Builds the documentation site (mkdocs.yml, docs/) with a run of the comparison and the
-# regression suite and deploys it to GitHub Pages. The run has no page of its own: the site's
-# Comparison page shows the comparison with other labeling tools, its Gallery page the
-# regression suite (docs/_hooks/la_docs.py fills the pages from the run's page.json files and
-# publishes their images).
+# Builds the documentation site (mkdocs.yml, docs/) with a run of the comparison and the gallery
+# and deploys it to GitHub Pages. The run has no page of its own: the site's Comparison page
+# shows the comparison with other labeling tools, its Gallery page the pictures
+# (docs/_hooks/la_docs.py fills the pages from the run's page.json files and publishes their
+# images).
 #
 # * after the CI run of a release tag (v*) succeeded. Its job `benchmark` made the run with every
-#   tool solved again and the suite (artifact bench-report-site). The site's
-#   links into the repository point to that tag.
+#   tool solved again (artifact bench-report-site). The site's links into the repository point
+#   to that tag.
 # * after a weekly or dispatched CI run of main succeeded, and on demand (workflow dispatch, of a
 #   commit whose CI passed): the site of that commit. The run is made here (site-run.yml), and
 #   only what changed is run again: Label Anything is solved, another tool only on a problem whose
-#   problem, tool or protocol changed, the suite only when the engine or the suite changed.
+#   problem, tool or protocol changed.
 # * on demand with `report_run_id`: the site of the dispatched ref with the run of that CI run.
 #
 # The playground (ts/packages/playground) is published at <site>/playground/: the build its

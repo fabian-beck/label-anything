@@ -29,7 +29,7 @@ The Comparison page states the method in full. Its decisions:
   more labels.
 
 ## Consequences
-The comparison says nothing about the features only Label Anything has; the Test suite
-page shows those. At its defaults Label Anything keeps fewer labels than with a preset, and
+The comparison says nothing about the features only Label Anything has; the Gallery
+and the regression suite show those. At its defaults Label Anything keeps fewer labels than with a preset, and
 on crowded scatterplots a tool that accepts longer distances or overlaps can keep more
 readable labels.

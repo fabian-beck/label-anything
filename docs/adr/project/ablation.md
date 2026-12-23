@@ -1,6 +1,6 @@
 # Ablation
 
-A feature stays only while switching it off costs something that can be measured: four
+A feature stays only while switching it off costs something that can be measured: those
 that cost nothing were removed, and free-space seeds are made only where they act.
 
 ## Context
@@ -14,7 +14,13 @@ Switching each feature off in turn shows which ones still earn that cost.
   beyond noise, about 0.2 % of the usable labels.
 - **Removed** from the format and both implementations, without aliases: the exact search
   (ADR solver/search), the `soft_overlap` ladder step with `avoid.relaxable`, the buffer
-  ring (`defaults.buffer`, `avoid.buffer`) and `canvas.device_pixel_ratio`.
+  ring (`defaults.buffer`, `avoid.buffer`), `canvas.device_pixel_ratio`, the `evict_lower`
+  ladder step (items are placed in priority order, and the priority repair does the rest)
+  and `placement.k_distant` (pruning by cost already drops the distant places it cut).
+- **Averages hide pictures**: a feature is also judged by the picture it loses most on, and
+  by which items lose their labels. Removing a label for a more important one (ADR
+  solver/search) moves the number of labels by less than the noise, but without it more
+  important items stay unlabeled on a quarter of the pictures.
 - **Free-space seeds** are made only on a region map, where they lie in open space next to
   an area (ADR obstacles/regions).
 

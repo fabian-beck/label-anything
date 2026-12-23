@@ -16,6 +16,13 @@ export interface CssRule {
   decls: Decl[];
 }
 
+/** The index of the closing quote of the string that starts at `i` (`s.length` or more if it is not closed). */
+function stringEnd(s: string, i: number): number {
+  const quote = s.charCodeAt(i++);
+  while (i < s.length && s.charCodeAt(i) !== quote) i += s.charCodeAt(i) === 0x5c ? 2 : 1;
+  return i;
+}
+
 function stripComments(s: string): string {
   let out = "";
   let i = 0;
@@ -23,14 +30,8 @@ function stripComments(s: string): string {
   const n = s.length;
   while (i < n) {
     const x = s.charCodeAt(i);
-    if (x === 0x22 || x === 0x27) {
-      i++;
-      while (i < n && s.charCodeAt(i) !== x) {
-        if (s.charCodeAt(i) === 0x5c) i++;
-        i++;
-      }
-      i = Math.min(i + 1, n);
-    } else if (x === 0x2f && s.charCodeAt(i + 1) === 0x2a) {
+    if (x === 0x22 || x === 0x27) i = Math.min(stringEnd(s, i) + 1, n);
+    else if (x === 0x2f && s.charCodeAt(i + 1) === 0x2a) {
       out += s.slice(run, i) + " ";
       const k = s.indexOf("*/", i + 2);
       i = k < 0 ? n : k + 2;
@@ -47,13 +48,8 @@ function findTop(s: string, i: number, targets: string): number {
   while (i < n) {
     const x = s.charCodeAt(i);
     if (depth === 0 && targets.includes(s.charAt(i))) return i;
-    if (x === 0x22 || x === 0x27) {
-      i++;
-      while (i < n && s.charCodeAt(i) !== x) {
-        if (s.charCodeAt(i) === 0x5c) i++;
-        i++;
-      }
-    } else if (x === 0x28 || x === 0x5b || x === 0x7b) depth++;
+    if (x === 0x22 || x === 0x27) i = stringEnd(s, i);
+    else if (x === 0x28 || x === 0x5b || x === 0x7b) depth++;
     else if (x === 0x29 || x === 0x5d || x === 0x7d) depth = depth > 0 ? depth - 1 : 0;
     i++;
   }
@@ -67,13 +63,8 @@ function blockEnd(s: string, open: number): number {
   const n = s.length;
   while (i < n) {
     const x = s.charCodeAt(i);
-    if (x === 0x22 || x === 0x27) {
-      i++;
-      while (i < n && s.charCodeAt(i) !== x) {
-        if (s.charCodeAt(i) === 0x5c) i++;
-        i++;
-      }
-    } else if (x === 0x7b) depth++;
+    if (x === 0x22 || x === 0x27) i = stringEnd(s, i);
+    else if (x === 0x7b) depth++;
     else if (x === 0x7d) {
       depth--;
       if (depth === 0) return i;

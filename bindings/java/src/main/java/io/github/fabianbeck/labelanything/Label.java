@@ -27,12 +27,7 @@ public abstract sealed class Label extends Spec {
     /** Centered (the default). */
     CENTER,
     /** Flush right (lines), or the end of the cross axis (parts). */
-    END;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    END
   }
 
   /** A text label. */

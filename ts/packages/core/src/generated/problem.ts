@@ -938,7 +938,6 @@ export interface Placement {
    */
   min_distance?: number | string;
   slider_per_quadrant?: number;
-  k_distant?: number;
   distant_rings?: number;
   distant_directions?: number;
   /**

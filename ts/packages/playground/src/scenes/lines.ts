@@ -30,7 +30,6 @@ export class LinesScene implements Scene {
   readonly credits = "Generated data (random walks).";
   readonly classes: readonly string[] = ["lines"];
   readonly animated = true;
-  readonly cursor = "default" as const;
   readonly view = { budgetMoving: 12, maxRate: 24 };
   readonly controls: Control[] = [
     { key: "count", label: "Series", kind: "range", min: 4, max: 40, step: 1, format: (n) => String(n) },

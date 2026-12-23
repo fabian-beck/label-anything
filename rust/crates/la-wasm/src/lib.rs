@@ -78,11 +78,7 @@ fn place_impl(problem_json: &str, options: &JsValue) -> Result<String, JsValue> 
         Ok(v) => v,
         Err(e) => return Ok(issues_json(&[e])),
     };
-    let report = label_anything::validate(&problem);
-    if !report.valid {
-        return Ok(issues_json(&report.errors));
-    }
-    let out = label_anything::place_validated(&problem, &env, report);
+    let out = label_anything::place_with(&problem, &env);
     if let Some(e) = env.take_error() {
         return Err(e);
     }

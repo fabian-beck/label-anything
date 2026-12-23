@@ -9,8 +9,9 @@
   openly licensed data, an implementation-independent evaluator, one renderer for every
   implementation, and a runner that checks the hard rules and reports the parity of the
   implementations, the performance targets and the changes since an earlier run. It tests
-  Label Anything against its own previous releases. The documentation's Gallery page shows
-  a run.
+  Label Anything against its own previous releases.
+
+`gallery.py` makes the pictures of the documentation's Gallery page.
 
 Everything here depends only on `spec/` and its JSON formats, never on an engine
 implementation. Each module's docstring documents it; this README says how to run things
@@ -28,7 +29,9 @@ bench/
   run.py           the runner -> bench-report/
   render.py        problem + result -> SVG / PNG
   picture.py       problem + result -> the Gallery's pictures
-  report.py, page.py, gallery.py   the run on the documentation's Gallery page
+  report.py        what a run says: changes since another run, parity of the implementations
+  gallery.py       the pictures of the documentation's Gallery page
+  page.py, page_assets/   what the Gallery and the Comparison page share
   Dockerfile       one image with every toolchain
 ```
 
@@ -40,7 +43,6 @@ bench/.venv/bin/python -m bench.scenarios fetch          # download + verify SHA
 bench/.venv/bin/python -m bench.scenarios build          # write bench/out/problems/ (a few minutes)
 bench/.venv/bin/python bench/validate_problems.py       # JSON Schema 2020-12 + size budgets
 bench/.venv/bin/python bench/run.py --suite quick       # naive + greedy -> bench-report/
-mkdocs serve                                             # the run on the documentation's Gallery page
 bench/.venv/bin/python -m pytest bench/eval/tests bench/tests   # tests
 # the comparison with other labeling tools: bench/compare/README.md
 ```
@@ -55,12 +57,12 @@ minutes; its slowest step, the Cora layout of scenario 07, is cached in `bench/d
 cargo build --release --manifest-path rust/Cargo.toml -p label-anything-cli
 npm ci && npm run build && npm run build:wasm -w @label-anything/wasm
 bench/.venv/bin/python bench/run.py --suite quick --engine rust/target/release/label-anything \
-    --ts --wasm --references --gallery --perf
+    --ts --wasm --references --perf
 ```
 
 `--engine PATH` adds the Rust CLI as the solver `rust`, `--ts` and `--wasm` add the TypeScript
 engine and the WebAssembly build, and `--references` adds the reference solvers.
-`label-anything bench [--suite quick|full] [--references] [--gallery] [--perf]
+`label-anything bench [--suite quick|full] [--references] [--perf]
 [--previous P] [-- ARGS]` runs `bench/run.py` with the binary itself as `rust`, using
 `bench/.venv`'s interpreter when present (or `$LA_BENCH_PYTHON`).
 
@@ -77,9 +79,9 @@ bench/out/problems/<scenario>/<config>.bg.svg|.png   background for rendering
 bench/out/problems/<scenario>/scenario.json          manifest: configs, quick flag, sources
 bench/out/problems/11-stability/<seq>/f000….json + sequence.json
 bench/out/perf/                                      the performance-target problems
-bench-report/results.json, page.json                 the run, and its fragments of the Gallery page
-bench-report/results/, metrics/, img/, overlay/      per solver
-bench-report/gallery/                                vector drawings and captions (--gallery)
+bench-report/results.json                            the run
+bench-report/results/, metrics/, img/                per solver
+bench-report/gallery/                                the Gallery page: page.json and its pictures
 ```
 
 `bench/data/` (the fetched data) and `bench/out/` are gitignored; both are reproducible.
@@ -99,7 +101,7 @@ bench-report/gallery/                                vector drawings and caption
 | [10](scenarios/10-stress/README.md) | stress / scale (**synthetic**) | scenario 05, jittered copies | 7 sizes (`n00200`) |
 | [11](scenarios/11-stability/README.md) | interactive stability (sequences) | scenarios 05 and 07 | 4 sequences (3 quick) |
 | [12](scenarios/12-priority/README.md) | priority and omission | scenarios 01 and 05 | 20 (`metrics-attr-strict`) |
-| [13](scenarios/13-gallery/README.md) | pictures of the documentation's Gallery | scenarios 01 to 09 | 15 and 3 sequences (none quick; `--gallery`) |
+| [13](scenarios/13-gallery/README.md) | pictures of the documentation's Gallery | scenarios 01 to 09 | 15 and 3 sequences (none quick) |
 
 Every problem stays under 5 MB, the quick suite under 20 MB (`validate_problems.py`).
 
@@ -201,16 +203,14 @@ when a solver failed on a problem ("n/a" is not a failure) or a result of Label 
 breaks a hard rule.
 
 * Solvers named `rust`, `wasm` or `ts` (optionally `-suffix`) are the Label Anything
-  implementations: they must keep the hard rules, and get the performance targets and the parity table.
-  `--levels` adds `rust-low` and `rust-high`, the engine at the other
-  `placement.aggressiveness` levels.
+  implementations: they must keep the hard rules, and get the performance targets and the parity check.
 * An adapter of `bench/baselines` can be named as a solver (`--solver ggrepel`) to look at one
   tool on the suite's problems; [`baselines/README.md`](baselines/README.md) says how it handles
   soft classes (`--baseline-soft`).
 * Timing: the engines run `--runs` times (default 7), the others `--baseline-runs` times
   (default 1); the runtime is the median and p95 of the wall time and of `stats.runtime_ms`.
-  The engines are timed in steady state, after `--warmup` solves (default 3) in the same
-  process; their wall time is that of a fresh process solving once.
+  The engines' own time is taken in steady state, after `--warmup` solves (default 3) in the
+  same process.
 * Sequences (scenario 11) are solved frame by frame, each frame warm-started from the
   previous result with every box shifted by its anchor's movement.
 
@@ -239,34 +239,36 @@ bench/.venv/bin/python -m bench.perf generate bench/out/perf      # the problems
 ```
 
 The targets are set for a 2023 laptop. A missed target is reported and fails nothing, since
-the times are those of whatever machine runs the benchmark. A run with `--perf` shows its times on its Gallery page (*Performance
-targets*) and keeps them in `results.json` (`perf`). Compare times from the same machine only.
+the times are those of whatever machine runs the benchmark. `bench/run.py --perf` keeps the
+times in `results.json` (`perf`). Compare times from the same machine only.
 
 ## The Gallery page
 
-The documentation's Gallery page ([`docs/gallery.md`](../docs/gallery.md)) shows the
-pictures of a run, each with its title (the slot `showcase`). `bench/page.py` turns the run into
-`bench-report/page.json`, and the site's hook fills the page with it when the site is built
-with a run directory (`bench-report/`, or the one `LA_BENCH_REPORT` names): `mkdocs serve`
-shows your run. `python -m bench.report bench-report/results.json [--previous
-OLD/results.json]` rebuilds the analyses and `page.json` without solving again;
-`python -m bench.gallery --run bench-report` rebuilds the gallery, whose figures and captions
-`bench/gallery.py` lists.
+The documentation's Gallery page ([`docs/gallery.md`](../docs/gallery.md)) shows the problems
+of scenario 13, solved by the engine and drawn as a host would draw them
+(`bench/picture.py`); `bench/gallery.py` lists them with their titles:
 
-Reading a run: Label Anything rows must show 0 hard violations (`naive` ignores collisions).
-A non-zero parity delta between `rust`, `wasm` and `ts` is a bug or an ADR-documented
-difference.
+```sh
+bench/.venv/bin/python -m bench.scenarios build 13
+bench/.venv/bin/python -m bench.gallery --engine rust/target/release/label-anything
+mkdocs serve
+```
+
+The site's hook fills the page with `bench-report/gallery/page.json` when the site is built
+with a run directory (`bench-report/`, or the one `LA_BENCH_REPORT` names).
 
 ## Before a release
 
 Every run fails (exit code 1) when a result of a Label Anything solver, frames of sequences
-included, has a **hard violation**. Whether the values of a release are good is for a person
+included, has a **hard violation**. `naive` ignores collisions and is not checked. Whether the values of a release are good is for a person
 to judge; the run prints what that takes:
 
 * `--previous OLD/results.json` prints the **changes** since that run: per measure, on how
   many problems it got better and worse by more than 2 % (`--threshold`), and every worse
   value beside the share of labels placed, since more labels often cost a little elsewhere.
 * `--perf` prints the times beside the **performance targets**.
+* The **parity** lines name the problems on which `ts` or `wasm` place other labels than `rust`:
+  a bug, or a difference an ADR documents.
 
 Build the engines (*Engine runs* above), run the full suite with every implementation and the
 reference solvers against the results of the previous release, and keep this run's
@@ -292,16 +294,14 @@ docker run --rm -v la-bench-data:/la/bench/data -v la-bench-out:/la/bench/out \
 ```
 
 The entrypoint (`bench/docker-run.sh`) fetches the data, builds the problems, runs the
-comparison and then the quick suite, with the given arguments added.
+comparison, draws the gallery and runs the quick suite, with the given arguments added.
 
 In CI, the `bench` job runs the quick suite on pull requests and pushes to main, and the full
 suite on tags. The site run (`.github/workflows/site-run.yml`) makes what the documentation
-site shows: the comparison, then the quick suite and the gallery's problems with the
-performance targets. On a release tag, CI's `benchmark` job runs everything again. For the
-site of main, the Pages workflow runs again only what changed:
-another tool only on a problem whose key changed
-([`compare/README.md`](compare/README.md#only-what-changed-is-solved-again)), the suite only
-when `rust/`, `spec/`, `fonts/` or `bench/` outside the comparison and the adapters changed.
+site shows: the comparison and the pictures of the gallery. On a release tag, CI's `benchmark`
+job solves everything again. For the site of main, the Pages workflow solves another tool only
+on a problem whose key changed
+([`compare/README.md`](compare/README.md#only-what-changed-is-solved-again)).
 
 ## Determinism and reproducibility
 

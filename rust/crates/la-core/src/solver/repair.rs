@@ -1,6 +1,6 @@
 //! Joint boundary slot assignment (spec §6.6) and the priority repair (spec §10.3).
 
-use super::column::{hungarian, stack, WORK_MIN, WORK_PER_ITEM};
+use super::column::{fit, hungarian, sized, stack, within_ink, WORK_MIN, WORK_PER_ITEM};
 use super::greedy::explain;
 use super::{Reason, Solve};
 use crate::boundary::{column_candidate, column_port, slot_area};
@@ -59,10 +59,7 @@ fn column_cands(
         .iter()
         .map(|&j| s.state.placed[j].map(|c| &s.cands[c as usize]))
         .collect();
-    let vis: Vec<usize> = order
-        .iter()
-        .map(|&j| s.state.placed[j].map_or(0, |c| s.column_variant(j, c, full)))
-        .collect();
+    let vis: Vec<usize> = order.iter().map(|&j| s.column_variant(j, full)).collect();
     let (along, across): (Vec<f64>, Vec<f64>) = order
         .iter()
         .zip(&vis)
@@ -312,14 +309,10 @@ pub fn boundary_fill(s: &mut Solve) {
                 if work == 0 || s.poll_cancel() {
                     return;
                 }
-                work = work.saturating_sub(trial.len());
-                // the members' labels at full size first, at their placed sizes when that
-                // fails
-                let mut laid = side_layout(s, &area, side, &trial, true);
-                if laid.is_err() && s.any_shrunk(&trial) {
-                    work = work.saturating_sub(trial.len());
-                    laid = side_layout(s, &area, side, &trial, false);
-                }
+                let laid = sized(s, &mut work, &trial, |s, full| {
+                    let cands = column_cands(s, &area, side, &trial, full);
+                    fit(s, cands)
+                });
                 match laid {
                     Ok(cands) => {
                         if !within_ink(s, &cands) {
@@ -347,73 +340,6 @@ pub fn boundary_fill(s: &mut Solve) {
                 }
             }
         }
-    }
-}
-
-/// Whether the labels `cands` (replacing the members' own) keep the label area within
-/// `priority.budget.max_ink_fraction`.
-fn within_ink(s: &Solve, cands: &[(usize, Cand)]) -> bool {
-    let (Some(f), Some(whole)) = (s.model.max_ink_fraction, s.model.ink_area()) else {
-        return true;
-    };
-    let mut ink = s.state.label_area_sum;
-    for (j, c) in cands {
-        if let Some(p) = s.state.placed[*j] {
-            ink -= s.cands[p as usize].rect.area();
-        }
-        ink += c.rect.area();
-    }
-    ink / whole.max(1e-9) <= f
-}
-
-/// Lay out a boundary column of `members` (`column_cands`, `full` as there) and test it
-/// against everything else placed, the members' own labels lifted meanwhile. `Err`: the
-/// members that fail, each with the placed item in its way (none: a reason of its own).
-#[allow(clippy::type_complexity)]
-fn side_layout(
-    s: &mut Solve,
-    area: &Rect,
-    side: u8,
-    members: &[usize],
-    full: bool,
-) -> Result<Vec<(usize, Cand)>, Vec<(usize, Option<usize>)>> {
-    let fresh = column_cands(s, area, side, members, full);
-    let saved: Vec<(usize, u32)> = fresh
-        .iter()
-        .filter_map(|&(j, _)| s.state.placed[j].map(|c| (j, c)))
-        .collect();
-    for &(j, _) in &saved {
-        s.state.unplace(j, &s.cands);
-    }
-    let base = s.cands.len();
-    let mut failed: Vec<(usize, Option<usize>)> = Vec::new();
-    let mut placed_now: Vec<usize> = Vec::new();
-    for (j, c) in &fresh {
-        if !c.feasible {
-            failed.push((*j, None));
-            continue;
-        }
-        match s.state.first_conflict(c, &s.cands, s.obs, *j, |_| true) {
-            Some(k) => failed.push((*j, Some(k))),
-            None => {
-                let id = s.cands.len() as u32;
-                s.cands.push(c.clone());
-                s.state.place(*j, id, &s.cands);
-                placed_now.push(*j);
-            }
-        }
-    }
-    for &j in &placed_now {
-        s.state.unplace(j, &s.cands);
-    }
-    s.cands.truncate(base);
-    for &(j, c) in &saved {
-        s.state.place(j, c, &s.cands);
-    }
-    if failed.is_empty() {
-        Ok(fresh)
-    } else {
-        Err(failed)
     }
 }
 

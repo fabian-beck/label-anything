@@ -10,9 +10,6 @@
    "max_lines": 2
   }
  },
- "degrade_options": {
-  "min_scale": 1
- },
  "obstacles": {
   "svg": {
    "path": "europe-map.svg",

@@ -272,8 +272,6 @@ def problem(cs: list[dict], rs: list[dict]) -> dict:
         "preset": "map",
         "canvas": {"width": W, "height": H},
         "defaults": {"wrap": {"max_lines": 2}},
-        # every label keeps its size: the ladder's shrink step stops at the full size
-        "degrade_options": {"min_scale": 1},
         "obstacles": {
             "svg": {
                 "path": f"{NAME}-map.svg",

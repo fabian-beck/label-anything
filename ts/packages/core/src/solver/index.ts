@@ -14,7 +14,7 @@ import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
 import { Stubs, distant, distantDirs, refinedDirs } from "../leaders.js";
 import { cosDeg } from "../detmath.js";
-import { cmpF64, maxf, minf } from "../math.js";
+import { maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
 import type { Obstacles } from "../obstacles.js";
 import type { Priorities } from "../priority.js";
@@ -206,23 +206,22 @@ export class Solve {
   }
 
   /**
-   * The variant of placed item `j` (candidate `c`) in a column (fan or boundary, spec §6.6,
-   * §6.8): its placed one, at full size with `full` when the ladder shrank it.
+   * The variant of item `j` in a column (fan or boundary, spec §6.6, §6.8): its placed one,
+   * with `full` at full size when the ladder shrank it; without a label its first.
    */
-  columnVariant(j: number, c: number, full: boolean): number {
+  columnVariant(j: number, full: boolean): number {
+    const c = this.state.placed[j]!;
+    if (c < 0) return 0;
     const v = this.cands[c]!.variant;
     return full ? fullSize(this.variants[j]!, v) : v;
   }
 
   /**
-   * Whether a placed label among `members` is shrunk: a column takes them at full size
-   * first, and with their placed sizes only when that column fails (spec §6.6, §6.8).
+   * Whether the ladder shrank the label of one of `members`: a column takes them at full
+   * size first, and at their placed sizes only when that fails (spec §6.6, §6.8).
    */
   anyShrunk(members: readonly number[]): boolean {
-    return members.some((j) => {
-      const c = this.state.placed[j]!;
-      return c >= 0 && this.columnVariant(j, c, true) !== this.columnVariant(j, c, false);
-    });
+    return members.some((j) => this.columnVariant(j, true) !== this.columnVariant(j, false));
   }
 
   /** Generate and evaluate candidates for `variants[vis]` of item `i` with `models`. */
@@ -444,56 +443,31 @@ export class Solve {
         this.cands.push(c);
       }
       for (const id of ids) this.byItem[i]!.push(id);
-      if (this.trace !== null) this.trace.generated(i, level, fresh, kept, null, Infinity, early + dropped);
+      if (this.trace !== null) this.trace.generated(i, level, fresh, kept, Infinity, early + dropped);
       return ids;
     }
     const ev = this.evaluator;
-    // the cost of an infeasible candidate is that of the rules up to the one it violates: it
-    // ranks the distant candidates below and is listed with `output.candidates` (or traced).
-    // Every other candidate stops at its first violation (most of those in a crowd of marks)
+    // a candidate stops at its first violation, unless its cost is listed all the same
+    // (`output.candidates`) or traced
     const listed = model.output.candidates || this.trace !== null;
+    let best = Infinity;
     for (const c of kept) {
       const v = this.variants[c.item]![c.variant]!;
-      if (listed || c.kind === Kind.Distant) ev.eval(c, v, null);
+      if (listed) ev.eval(c, v, null);
       else ev.evalUsable(c, v);
+      if (c.feasible) best = minf(best, c.cost);
     }
-    // keep the k_distant cheapest distant candidates per variant
-    const kd = model.placement.kDistant;
-    const keepFlags = new Uint8Array(kept.length).fill(1);
-    for (const vi of vis) {
-      const ds: number[] = [];
-      for (let k = 0; k < kept.length; k++) if (kept[k]!.variant === vi && kept[k]!.kind === Kind.Distant) ds.push(k);
-      if (ds.length <= kd) continue;
-      ds.sort((a, b) => {
-        const ca = kept[a]!;
-        const cb = kept[b]!;
-        const fa = ca.feasible ? 0 : 1;
-        const fb = cb.feasible ? 0 : 1;
-        return fa - fb || cmpF64(ca.cost, cb.cost) || a - b;
-      });
-      for (let k = kd; k < ds.length; k++) keepFlags[ds[k]!] = 0;
-    }
-    // prune expensive feasible candidates
-    let best = Infinity;
-    for (let k = 0; k < kept.length; k++) if (keepFlags[k] && kept[k]!.feasible) best = minf(best, kept[k]!.cost);
     let lim = Infinity;
-    if (Number.isFinite(best)) {
-      lim = model.placement.pruneFactor * Math.abs(best) + 1 + minf(best, 0);
-      for (let k = 0; k < kept.length; k++) {
-        const c = kept[k]!;
-        if (c.feasible && c.cost > lim) keepFlags[k] = 0;
-      }
-    }
+    if (Number.isFinite(best)) lim = model.placement.pruneFactor * Math.abs(best) + 1 + minf(best, 0);
     const ids: number[] = [];
     const byItem = this.byItem[i]!;
-    for (let k = 0; k < kept.length; k++) {
-      if (keepFlags[k]) {
-        ids.push(this.cands.length);
-        byItem.push(this.cands.length);
-        this.cands.push(kept[k]!);
-      }
+    for (const c of kept) {
+      if (c.feasible && c.cost > lim) continue;
+      ids.push(this.cands.length);
+      byItem.push(this.cands.length);
+      this.cands.push(c);
     }
-    if (this.trace !== null) this.trace.generated(i, level, fresh, kept, keepFlags, lim, early + dropped);
+    if (this.trace !== null) this.trace.generated(i, level, fresh, kept, lim, early + dropped);
     return ids;
   }
 
@@ -737,7 +711,6 @@ export class Solve {
     for (let si = 0; si < steps.length; si++) {
       const step = steps[si]!;
       if (step.kind === "omit") break;
-      if (step.kind === "evict_lower") continue;
       const level = (si + 1) & 0xff;
       this.ladderCandidates(i, si);
       if (step.kind !== "alternatives" && step.kind !== "wrap" && step.kind !== "truncate" && step.kind !== "shrink") {

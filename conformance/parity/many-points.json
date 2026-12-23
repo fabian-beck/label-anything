@@ -6078,7 +6078,6 @@
           "wrap",
           "distant",
           "distant:2",
-          "evict_lower",
           "omit"
         ]
       },
@@ -8476,7 +8475,6 @@
           "wrap",
           "distant",
           "distant:2",
-          "evict_lower",
           "omit"
         ]
       },
@@ -10277,7 +10275,6 @@
           "wrap",
           "distant",
           "distant:2",
-          "evict_lower",
           "omit"
         ]
       }
@@ -10294,7 +10291,7 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 8001,
+      "candidates": 9188,
       "omission_order": [
         "m199",
         "m165",
