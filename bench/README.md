@@ -5,7 +5,7 @@
 * **The comparison** ([`compare/`](compare/README.md)): Label Anything next to eight widely
   used labeling tools, on problems that all of them can solve. The documentation's
   Comparison page shows it and explains its method.
-* **The regression suite** (everything else, this README): eleven scenarios built from
+* **The regression suite** (everything else, this README): twelve scenarios built from
   openly licensed data, an implementation-independent evaluator, one renderer for every
   implementation, and a runner that checks the hard rules and reports the parity of the
   implementations, the performance targets and the changes since an earlier run. It tests
@@ -27,6 +27,7 @@ bench/
   perf/            the performance targets (python -m bench.perf)
   run.py           the runner -> bench-report/
   render.py        problem + result -> SVG / PNG
+  picture.py       problem + result -> the Gallery's pictures
   report.py, page.py, gallery.py   the run on the documentation's Gallery page
   Dockerfile       one image with every toolchain
 ```
@@ -98,6 +99,7 @@ bench-report/gallery/                                vector drawings and caption
 | [10](scenarios/10-stress/README.md) | stress / scale (**synthetic**) | scenario 05, jittered copies | 7 sizes (`n00200`) |
 | [11](scenarios/11-stability/README.md) | interactive stability (sequences) | scenarios 05 and 07 | 4 sequences (3 quick) |
 | [12](scenarios/12-priority/README.md) | priority and omission | scenarios 01 and 05 | 20 (`metrics-attr-strict`) |
+| [13](scenarios/13-gallery/README.md) | pictures of the documentation's Gallery | scenarios 01 to 09 | 15 and 3 sequences (none quick; `--gallery`) |
 
 Every problem stays under 5 MB, the quick suite under 20 MB (`validate_problems.py`).
 

@@ -1,6 +1,6 @@
 ---
 title: Gallery
-description: Maps, charts, photographs, networks and animations labeled by Label Anything.
+description: Charts, photographs, networks, maps and animations labeled by Label Anything.
 hide:
   - navigation
   - toc

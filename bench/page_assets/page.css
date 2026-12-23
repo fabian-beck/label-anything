@@ -156,6 +156,7 @@ html.la-allm .la-bench .x, html:not(.la-js) .la-bench .x { display: table-cell; 
   gap: 0.1rem 0.6rem; align-items: baseline; letter-spacing: -0.01em; color: var(--lb-ink); }
 .la-bench h3.grp small { font-size: 0.66rem; color: var(--lb-ink2); letter-spacing: 0; }
 .la-bench .cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.9rem; align-items: start; }
+.la-bench .cases.large { grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: 1.2rem; }
 .la-bench .case { display: grid; align-content: start; min-width: 0; background: var(--lb-surface); border: 1px solid var(--lb-line);
   border-radius: 0.3rem; overflow: hidden; scroll-margin-top: 4.5rem; }
 .la-bench .case.wide, .la-bench .case.open, .la-bench .case:has(> details.vs[open]) { grid-column: 1 / -1; }

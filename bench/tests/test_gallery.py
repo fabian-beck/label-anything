@@ -137,12 +137,38 @@ def test_stability_frames(tmp_path):
     assert ["side changes per zoom step: 25%", "bad"] in st["chips"]
     assert ["80% of labels retained per zoom-in step", ""] in st["chips"]
     assert "25% of the labels still change sides" in st["text"] and st["title"].startswith("Zooming")
+    own = gallery.stability(rep, report, tmp_path / "own", sequence=gallery.Seq("11-stability/zoom", "A title", "Text."))
+    assert (own | gallery.stability_text(own))["title"] == "A title"  # the page's own sequences have theirs
+    assert gallery.stability(rep, report, tmp_path / "own", sequence=gallery.Seq("13-gallery/zoom", "", "")) is None
     html = page.sequence_case_html(report, "zoom", st, rep, page.Pick(["naive", "rust"]))
     assert "frame 30 of 30" in html and html.count('src="la-bench:gallery/img/seq/zoom/') == 3
     assert "<h4>Zooming and panning an airport map</h4>" in html and "id='seq-zoom'" in html
     # unfolded: every method's frames as the run drew them, or why it has none, and the measures
     assert "<b>Compare with the other method</b>" in html and "Not applicable: frame 0: too large" in html
     assert html.count('src="la-bench:img/rust/11-stability/zoom/frame') == 3 and "<td>30</td>" in html
+
+
+def test_the_sections_of_the_page():
+    """Charts first and maps after the other kinds of data; one map of Monaco; every figure is a picture of its own."""
+    ids = [sec.id for sec in gallery.SECTIONS]
+    assert ids == [cid for cid, *_x in page.CHAPTERS if cid != "scale"]
+    assert ids[0] == "charts" and ids.index("maps") > ids.index("graphs") > ids.index("images")
+    keys = [f.key for sec in gallery.SECTIONS for f in sec.figs]
+    assert len(keys) == len(set(keys)) and sum("monaco" in k for k in keys) == 1
+    titles = [f.title for sec in gallery.SECTIONS for f in sec.figs] + [q.title for q in gallery.SEQUENCES]
+    assert len(titles) == len(set(titles)) and not any("{" in t for t in titles)
+
+
+def test_a_run_with_the_gallery_has_its_figures_and_sequences(tmp_path):
+    seqs = [{"name": n, "manifest": f"{n}/sequence.json", "quick": False} for n in ("zoom", "other")]
+    configs = [{"name": n, "files": {"problem": f"{n}.json"}} for n in ("bubbles", "other")]
+    write_json(tmp_path / "13-gallery" / "scenario.json",
+               {"scenario": "13-gallery", "title": "Pictures", "configs": configs, "sequences": seqs})
+    assert run.discover(tmp_path, "quick", None) == ([], [])
+    also = frozenset(gallery.figure_keys() + gallery.sequence_keys())
+    problems, sequences = run.discover(tmp_path, "quick", None, also)
+    assert [p["config"] for p in problems] == ["bubbles"] and [q["name"] for q in sequences] == ["zoom"]
+    assert [len(x) for x in run.discover(tmp_path, "full", None)] == [2, 2]
 
 
 def test_missing_run_parts_are_left_out(tmp_path):

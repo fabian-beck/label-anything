@@ -140,7 +140,7 @@ CSV file lists the points to label ([the tutorial](tutorials/outliers.md)).
 
 ## Where next
 
-* [Gallery](gallery.md): more maps, charts, photographs, networks and animations.
+* [Gallery](gallery.md): more charts, photographs, networks, maps and animations.
 * [Get started](getting-started/index.md) in Python, JavaScript, Java, Rust, C, Go or on
   the command line.
 * [Tutorials](tutorials/index.md): one task each, with code and a picture of the result.

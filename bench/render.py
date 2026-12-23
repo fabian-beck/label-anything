@@ -176,6 +176,16 @@ def _fmt(v: float) -> str:
     return s if s not in ("-0", "") else "0"
 
 
+def icon_shape(it, k: int, b: dict):
+    """The icon or box part ``k`` of an item's composite label as a shape in its box ``b``: a circle where the
+    part says ``"shape": "circle"``, else a rounded square. The problem holds an icon's size and shape, not its
+    picture, so it is drawn as a plain mark in the item's color."""
+    parts = ((it.raw.get("label") or {}).get("parts") or [])
+    if k < len(parts) and parts[k].get("shape") == "circle":
+        return Circle(b["x"] + b["w"] / 2, b["y"] + b["h"] / 2, min(b["w"], b["h"]) / 2)
+    return RoundedRect(b["x"] + b["w"] / 2, b["y"] + b["h"] / 2, b["w"], b["h"], min(b["w"], b["h"]) / 4)
+
+
 def _pts(pts) -> str:
     return " ".join(f"{_fmt(x)},{_fmt(y)}" for x, y in pts)
 
@@ -405,14 +415,13 @@ def render_svg(problem: dict, result: dict, font_href: str | None = None, show_o
             o.append(f"<g{turn}>")
         if p.get("text"):
             o += _text_svg(b["x"], b["y"], p["text"])
-        for part in p.get("parts") or []:
+        for k, part in enumerate(p.get("parts") or []):
             pb = part["box"]
             if part.get("text"):
                 o += _text_svg(pb["x"], pb["y"], part["text"])
             elif part.get("type") in ("icon", "box"):
-                o.append(f'<rect x="{_fmt(pb["x"])}" y="{_fmt(pb["y"])}" width="{_fmt(pb["w"])}" '
-                         f'height="{_fmt(pb["h"])}" rx="{_fmt(min(pb["w"], pb["h"]) / 4)}" fill="{LABEL_TEXT}" '
-                         f'fill-opacity="0.5"/>')
+                c = mark_color(it) or MARK_FILL
+                o.append(_shape_svg(icon_shape(it, k, pb), c, _darker(c), 1.0))
         if turn:
             o.append("</g>")
     o.append("</g>")
@@ -622,11 +631,10 @@ def render_png(problem: dict, result: dict, background_png: str | Path | None = 
         p = by_id.get(it.id)
         if not p or not p.get("placed") or "box" not in p or p.get("rotation"):
             continue
-        for part in p.get("parts") or []:
-            pb = part["box"]
+        for k, part in enumerate(p.get("parts") or []):
             if not part.get("text") and part.get("type") in ("icon", "box"):
-                dr.rounded_rectangle([pb["x"] * s, pb["y"] * s, (pb["x"] + pb["w"]) * s, (pb["y"] + pb["h"]) * s],
-                                     radius=min(pb["w"], pb["h"]) / 4 * s, fill=_hex(LABEL_TEXT, 128))
+                c = mark_color(it) or MARK_FILL
+                _shape_png(dr, icon_shape(it, k, part["box"]), s, _hex(c), _hex(_darker(c)))
     img.alpha_composite(over)
     dr = ImageDraw.Draw(img)
     for it in prob.items:
@@ -738,21 +746,10 @@ def _inline_svg(src: str, w: float, h: float) -> str:
     return f'<svg x="0" y="0" width="{_fmt(w)}" height="{_fmt(h)}"{attrs}>' + body[m.end():]
 
 
-def standalone_svg(problem: dict, result: dict, background_svg: str | Path | None = None,
-                   background_png: str | Path | None = None, title: str | None = None,
-                   show_obstacles: bool | str = "auto", marks: dict | None = None, toggles: bool = False,
-                   omitted: bool = True) -> str:
-    """One self-contained SVG of a result: the problem's background (its SVG sources inlined and its
-    raster sources embedded; otherwise ``background_svg``, else ``background_png``), item marks,
-    leaders, labels set in an embedded subset of Noto Sans, omitted items as red × (unless ``omitted`` is
-    false) and the violations of ``marks`` (``evaluate(..., marks=True)["marks"]``).
-    ``show_obstacles``: draw the vector obstacle layers in grey — True, False, or "auto" = only when
-    there is no background. ``toggles``: the image's fragment can hide the marks of issues (``ISSUES``,
-    ``hide_ids``)."""
-    prob = load_problem(problem)
-    W = prob.width or 800
-    H = prob.height or 600
-    by_id = {p["id"]: p for p in result.get("placements", [])}
+def _backdrop(problem: dict, W: float, H: float, background_svg: str | Path | None = None,
+              background_png: str | Path | None = None) -> tuple[list[str], list[str]]:
+    """What a self-contained drawing shows under the marks: the problem's raster sources embedded and its SVG
+    sources inlined, else ``background_svg``, else ``background_png``; and the SVG sources, for their text."""
     obs = problem.get("obstacles") or {}
     bg: list[str] = []
     rasters = obs.get("raster")
@@ -787,7 +784,11 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
             im.save(buf, "PNG", optimize=True)
         bg.append(f'<image x="0" y="0" width="{_fmt(W)}" height="{_fmt(H)}" preserveAspectRatio="none" '
                   f'href="data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}"/>')
-    # fonts: the glyphs of the labels and of the background's text, per weight
+    return bg, svg_texts
+
+
+def _faces(result: dict, svg_texts: list[str]) -> str:
+    """The ``@font-face`` rules with the glyphs of the labels and of the text in ``svg_texts``, per weight."""
     chars: dict[int, set[str]] = {}
     for t in _texts(result):
         w = 700 if textmod.resolve_weight(t.get("font_weight", 400)) >= 550 else 400
@@ -797,7 +798,25 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
             heavy = re.search(r'font-weight="(bold|[6-9]\d\d)"', m.group(0))
             chars.setdefault(700 if heavy else 400, set()).update(
                 m.group(1).replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
-    faces = "".join(_font_face(w, "".join(sorted(cs))) for w, cs in sorted(chars.items()) if cs)
+    return "".join(_font_face(w, "".join(sorted(cs))) for w, cs in sorted(chars.items()) if cs)
+
+
+def standalone_svg(problem: dict, result: dict, background_svg: str | Path | None = None,
+                   background_png: str | Path | None = None, title: str | None = None,
+                   show_obstacles: bool | str = "auto", marks: dict | None = None, toggles: bool = False) -> str:
+    """One self-contained SVG of a result: the problem's background (its SVG sources inlined and its
+    raster sources embedded; otherwise ``background_svg``, else ``background_png``), item marks,
+    leaders, labels set in an embedded subset of Noto Sans, omitted items as red × and the violations of ``marks``
+    (``evaluate(..., marks=True)["marks"]``).
+    ``show_obstacles``: draw the vector obstacle layers in grey — True, False, or "auto" = only when
+    there is no background. ``toggles``: the image's fragment can hide the marks of issues (``ISSUES``,
+    ``hide_ids``)."""
+    prob = load_problem(problem)
+    W = prob.width or 800
+    H = prob.height or 600
+    by_id = {p["id"]: p for p in result.get("placements", [])}
+    bg, svg_texts = _backdrop(problem, W, H, background_svg, background_png)
+    faces = _faces(result, svg_texts)
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{_fmt(W)}" height="{_fmt(H)}" '
          f'viewBox="0 0 {_fmt(W)} {_fmt(H)}">']
     if title:
@@ -853,27 +872,25 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
             o.append(f"<g{turn}>")
         if p.get("text"):
             o += _glyph_text(b["x"], b["y"], p["text"], halo=True)
-        for part in p.get("parts") or []:
+        for k, part in enumerate(p.get("parts") or []):
             pb = part["box"]
             if part.get("text"):
                 o += _glyph_text(pb["x"], pb["y"], part["text"], halo=True)
             elif part.get("type") in ("icon", "box"):
-                o.append(f'<rect x="{_fmt(pb["x"])}" y="{_fmt(pb["y"])}" width="{_fmt(pb["w"])}" '
-                         f'height="{_fmt(pb["h"])}" rx="{_fmt(min(pb["w"], pb["h"]) / 4)}" fill="{LABEL_TEXT}" '
-                         f'fill-opacity="0.5" stroke="#ffffff" stroke-width="1.5" paint-order="stroke"/>')
+                c = mark_color(it) or MARK_FILL
+                o.append(_shape_svg(icon_shape(it, k, pb), c, _darker(c), 1.0))
         if turn:
             o.append("</g>")
     o.append("</g>")
-    if omitted:
-        o.append(f'<g class="{"unplaced i-n" if toggles else "unplaced"}" stroke="{UNPLACED}" stroke-width="1.2" '
-                 'stroke-linecap="round">')
-        for it in prob.items:
-            p = by_id.get(it.id)
-            if p is not None and not p.get("placed"):
-                x, y = it.ref
-                o.append(f'<path d="M{_fmt(x - 3)} {_fmt(y - 3)} L{_fmt(x + 3)} {_fmt(y + 3)} '
-                         f'M{_fmt(x - 3)} {_fmt(y + 3)} L{_fmt(x + 3)} {_fmt(y - 3)}"/>')
-        o.append("</g>")
+    o.append(f'<g class="{"unplaced i-n" if toggles else "unplaced"}" stroke="{UNPLACED}" stroke-width="1.2" '
+             'stroke-linecap="round">')
+    for it in prob.items:
+        p = by_id.get(it.id)
+        if p is not None and not p.get("placed"):
+            x, y = it.ref
+            o.append(f'<path d="M{_fmt(x - 3)} {_fmt(y - 3)} L{_fmt(x + 3)} {_fmt(y + 3)} '
+                     f'M{_fmt(x - 3)} {_fmt(y + 3)} L{_fmt(x + 3)} {_fmt(y - 3)}"/>')
+    o.append("</g>")
     o += _marks_svg(marks, by_id, toggles)
     o.append("</svg>")
     return "\n".join(o) + "\n"

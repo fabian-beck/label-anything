@@ -94,8 +94,8 @@ fmt = rep.fmt
 # discovery
 # ---------------------------------------------------------------------------
 def discover(root: Path, suite: str, scenarios: list[str] | None, also: frozenset[str] = frozenset()):
-    """The problems and sequences of ``suite`` under ``root``, with the problems named in ``also``
-    (``scenario/config``) whatever the suite."""
+    """The problems and sequences of ``suite`` under ``root``, with those named in ``also``
+    (``scenario/config``, ``scenario/sequence``) whatever the suite."""
     problems, sequences = [], []
     for man_path in sorted(root.glob("*/scenario.json")):
         man = read_json(man_path)
@@ -114,7 +114,7 @@ def discover(root: Path, suite: str, scenarios: list[str] | None, also: frozense
                                  "background_png": (man_path.parent / c["files"]["background_png"])
                                  if "background_png" in c["files"] else None})
         for s in man.get("sequences", []):
-            if suite == "full" or s.get("quick"):
+            if suite == "full" or s.get("quick") or f"{sc}/{s['name']}" in also:
                 sequences.append({"scenario": sc, "title": man.get("title", sc), "name": s["name"],
                                   "manifest": man_path.parent / s["manifest"]})
     return problems, sequences
@@ -581,8 +581,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite", choices=["quick", "full"], default="quick")
     ap.add_argument("--gallery", action="store_true",
-                    help="also solve the problems of the gallery's figures and write the gallery (bench/gallery.py: "
-                         "vector drawings of every result, the figures' captions) for the Gallery page")
+                    help="also solve the problems and sequences of the gallery's figures and write the gallery "
+                         "(bench/gallery.py: vector drawings of every result, the figures' captions) for the "
+                         "Gallery page")
     ap.add_argument("--solver", action="append",
                     help="naive | greedy | NAME=COMMAND | an adapter of bench/baselines (repeatable)")
     ap.add_argument("--engine", help="Rust CLI binary: adds rust=ENGINE place {problem} -o {result} and its overlay")
@@ -627,9 +628,9 @@ def main(argv=None) -> int:
     solvers, skipped = build_solvers(a)
     also = frozenset()
     if a.gallery:
-        from bench.gallery import figure_keys
+        from bench.gallery import figure_keys, sequence_keys
 
-        also = frozenset(figure_keys())
+        also = frozenset(figure_keys() + sequence_keys())
     problems, sequences = discover(Path(a.problems), a.suite, a.scenario, also)
     if not problems and not sequences:
         print("no problems found; run `python -m bench.scenarios build` first", file=sys.stderr)
