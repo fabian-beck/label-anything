@@ -536,7 +536,11 @@ export class Europe implements Example {
     this.go({ k, x: about[0] - ((about[0] - from.x) * k) / from.k, y: about[1] - ((about[1] - from.y) * k) / from.k });
   }
 
-  /** Glides to a view; `fresh`: its labels are placed anew there, not from those shown. */
+  /**
+   * Glides to a view; `fresh`: its labels are placed anew there, not from those shown. The
+   * view is labeled once, at the start, and not the ones on the way: which those are depends
+   * on the frame rate, and the labels would with them.
+   */
   go(to: View, fresh = false): void {
     to = this.#fit(to);
     this.#fresh = fresh;
@@ -546,16 +550,30 @@ export class Europe implements Example {
       return;
     }
     this.#glide = { from: this.view, to, t0: performance.now() };
-    this.#stage.kick();
+    this.#request(true);
   }
 
+  /** Shows a view and labels it. */
   #set(v: View, rest: boolean): void {
+    this.#draw(v, rest);
+    this.#request(rest);
+  }
+
+  #draw(v: View, still: boolean): void {
     this.view = this.#fit(v);
-    this.#soft(rest);
+    this.#soft(still);
     this.#show();
+  }
+
+  /** The view to label: the one the map glides to, else the one shown. */
+  get #next(): View {
+    return this.#glide?.to ?? this.view;
+  }
+
+  #request(rest: boolean): void {
     // "Whole map" asks for the labels of the first view: solved afresh. Zoomed out to the
     // whole map, the names shown stay like after any zoom
-    this.#stage.request(rest, rest && this.#fresh && this.#whole(this.view));
+    this.#stage.request(rest, rest && this.#fresh && this.#whole(this.#next));
     this.#stage.kick();
   }
 
@@ -594,8 +612,6 @@ export class Europe implements Example {
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     this.#pointers.set(ev.pointerId, [ev.clientX, ev.clientY]);
     this.#moved = false;
-    this.#glide = null;
-    this.#fresh = false;
     // a touch pans a zoomed map; the whole map lets the page scroll
     if (ev.pointerType !== "touch" || this.view.k > 1 || this.#pointers.size > 1) this.#stage.svg.setPointerCapture(ev.pointerId);
   }
@@ -633,6 +649,8 @@ export class Europe implements Example {
   #begin(): void {
     if (this.#moved) return;
     this.#moved = true;
+    this.#glide = null;
+    this.#fresh = false;
     this.#stage.gesture = true;
     this.#stage.setHover(null);
     this.#stage.svg.classList.add("is-panning");
@@ -686,7 +704,7 @@ export class Europe implements Example {
     const [a, b] = [mid(from), mid(to)];
     const m: Pt = [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
     if (t >= 1) this.#glide = null;
-    this.#set(t >= 1 ? to : { k, x: W / 2 - m[0] * k, y: H / 2 - m[1] * k }, t >= 1);
+    this.#draw(t >= 1 ? to : { k, x: W / 2 - m[0] * k, y: H / 2 - m[1] * k }, t >= 1);
     return t < 1;
   }
 
@@ -701,7 +719,7 @@ export class Europe implements Example {
   }
 
   solve(rest: boolean): EuropeSolve {
-    const view = this.view;
+    const view = this.#next;
     const problem = this.problem(view);
     const anchors = new Map<string, Pt>();
     for (const it of problem.items) {
