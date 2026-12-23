@@ -43,7 +43,8 @@ is too narrow and gets an outside label.
 
 An item with an `area` anchor labels a region. Its label goes inside the polygon where it
 has the most room. A label that does not fit ("Tiny region") goes outside, beside a small
-dot or on a leader. Areas are not obstacles for other labels.
+dot or on a leader; `"placement": {"area_fallback": "none"}` gives it no label instead.
+Areas are not obstacles for other labels.
 
 A label may be **turned** along a slanted area, as lake names are on a map ("Slanted
 lake"). Its placement then has a `rotation`: draw the label in its `box`, then rotate it

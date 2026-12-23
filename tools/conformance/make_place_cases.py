@@ -582,6 +582,19 @@ CASES["area-rotation-limit"] = case(
     "The strip's main axis is at 65°, more than the 45° a label may be turned by default: "
     "the label takes 45°, where it still fits the 44 px wide strip.")
 
+CASES["area-fallback-none"] = case(
+    "with area_fallback none, an area without room for its label gets none",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"area_fallback": "none", "models": ["adjacent", "slider", "distant"]},
+     "items": [_area("tiny", _slab(70, 65, 20, 10, 0), "Liechtenstein"),
+               {**_area("point", _slab(210, 65, 20, 10, 0), "Luxembourg"), "placement": {"area_fallback": "point"}},
+               _area("wide", _slab(200, 190, 200, 80, 0), "Austria")],
+     "warm_start": {"placements": [{"id": "tiny", "placed": True, "box": {"x": 73, "y": 58, "w": 70, "h": 14}}]}},
+    {"placed": 2, "placed_ids": ["point", "wide"], "unplaced_ids": ["tiny"],
+     "reasons": {"tiny": "no_feasible_candidate"}, "model": {"wide": "internal"}},
+    "The first area is smaller than its label. With area_fallback none the name goes neither "
+    "beside a point in it, where the warm start has it, nor on a leader (the distant model); "
+    "the item that sets area_fallback point for itself is labeled beside its area.")
+
 CASES["area-upright-preferred"] = case(
     "a label with room inside its slanted area stays upright",
     {"canvas": {"width": 400, "height": 300},

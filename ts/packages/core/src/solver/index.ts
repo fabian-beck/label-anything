@@ -64,11 +64,12 @@ const FIRST: Reach = { kind: "first" };
 
 /** Everything the solver works on. */
 /**
- * The models whose candidates an item gets: a line whose label lies along it or nowhere
- * (`placement.line_fallback: none`) takes no label on a leader either.
+ * The models whose candidates an item gets: a label that lies in its area or along its line
+ * or nowhere (`placement.area_fallback`, `line_fallback`: `none`) does not go on a leader
+ * either.
  */
-function lineModels(item: Item, models: Models): Models {
-  return item.lineOnly() ? ((models & ~(Models.DISTANT | Models.BOUNDARY)) as Models) : models;
+function ownModels(item: Item, models: Models): Models {
+  return item.ownOnly() ? ((models & ~(Models.DISTANT | Models.BOUNDARY)) as Models) : models;
 }
 
 export class Solve {
@@ -281,7 +282,7 @@ export class Solve {
         const m0 = reach.kind !== "first" ? Models.DISTANT : models;
         const [dirs, far] = this.rays(reach);
         if (m0 === 0) continue;
-        const m = lineModels(item, m0);
+        const m = ownModels(item, m0);
         const fresh: Cand[] = [];
         if (item.extended()) {
           this.areaCandidates(item, vi, v, m, fresh, adjKeep);
@@ -322,8 +323,8 @@ export class Solve {
       const rank = areaRank(item);
       if (rank !== null) area(item, vi, v, rank, this.model.areaView(), inside);
     }
-    if (inside.length === 0 && item.lineOnly()) {
-      // no place along the line: no label
+    if (inside.length === 0 && item.ownOnly()) {
+      // no place in the area or along the line: no label
     } else if (inside.length === 0) {
       adjacent(item, vi, v, this.model.placement.sliderPerGap, models, this.stubs, fresh, adjKeep);
     } else if (Models.has(models, Models.ADJACENT) || Models.has(models, Models.SLIDER) || Models.has(models, Models.INTERNAL)) {
@@ -413,7 +414,7 @@ export class Solve {
     const fresh: Cand[] = [];
     const sliderPerGap = model.placement.sliderPerGap;
     const circleRatio = model.placement.internalCircleRatio;
-    const gm = lineModels(item, models);
+    const gm = ownModels(item, models);
     for (const vi of vis) {
       const v = variants[vi]!;
       if (item.extended()) {

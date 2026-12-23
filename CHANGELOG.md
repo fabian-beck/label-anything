@@ -45,7 +45,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Labels of areas go where they have room inside the polygon, at places spread over the
   part they fit in, and are turned along a slanted area where an upright label has less
   room (`placement.area_rotation`, 45° at most by default; the placement then has a
-  `rotation` about the center of its `box`).
+  `rotation` about the center of its `box`). `placement.area_fallback: none` omits a label
+  that fits nowhere inside instead of putting it beside a point of the area.
 - Labels of lines: an item with a `line` anchor (`points`, `width`) is an edge of a
   node-link diagram, a street or a river, and its label goes along it — above or below
   the line (`top` and `bottom` of `position_order`), or on a line wide enough for it

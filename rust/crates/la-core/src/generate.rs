@@ -105,6 +105,9 @@ pub fn warm(
         if let Some(c) = area_warm(model, item, area, vi, v, rect) {
             return Some(c);
         }
+        if item.own_only() {
+            return None;
+        }
     }
     if let Some(l) = &item.line {
         // along the line: an internal candidate, turned as it was
@@ -121,7 +124,7 @@ pub fn warm(
         // the label beside the dot of a line without places keeps one
         let mut places = Vec::new();
         line(item, vi, v, model.area_view(), &mut places);
-        if !places.is_empty() || item.line_only() {
+        if !places.is_empty() || item.own_only() {
             return None;
         }
     }

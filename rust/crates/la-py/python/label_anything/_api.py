@@ -270,6 +270,7 @@ def place(
     inner_padding: Optional[Length] = None,
     internal_circle_ratio: Optional[float] = None,
     area_rotation: Optional[float] = None,
+    area_fallback: Optional[str] = None,
     line_rotation: Optional[float] = None,
     line_fallback: Optional[str] = None,
     max_foreign: Optional[float] = None,

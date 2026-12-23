@@ -903,9 +903,9 @@ fn raw_candidates(
     far: Option<f64>,
     placed: Option<&crate::grid::occupancy::Occupancy>,
 ) -> (Vec<Cand>, u32) {
-    // a line whose label lies along it or nowhere (`placement.line_fallback: none`) takes
-    // no label on a leader either
-    let models = if item.line_only() {
+    // a label that lies in its area or along its line or nowhere (`placement.area_fallback`,
+    // `line_fallback`: `none`) does not go on a leader either
+    let models = if item.own_only() {
         Models(models.0 & !(Models::DISTANT | Models::BOUNDARY))
     } else {
         models
@@ -953,7 +953,9 @@ fn raw_candidates(
             if let Some(rank) = generate::area_rank(item) {
                 generate::area(item, vi, v, rank, model.area_view(), &mut inside);
             }
-            if inside.is_empty() {
+            if inside.is_empty() && item.own_only() {
+                // no place inside the area: no label
+            } else if inside.is_empty() {
                 generate::adjacent(
                     item,
                     supports,
@@ -975,7 +977,7 @@ fn raw_candidates(
             // when the label has none (spec §6.5a)
             let mut along: Vec<Cand> = Vec::new();
             generate::line(item, vi, v, model.area_view(), &mut along);
-            if along.is_empty() && item.line_only() {
+            if along.is_empty() && item.own_only() {
                 // no place along the line: no label
             } else if along.is_empty() {
                 generate::adjacent(

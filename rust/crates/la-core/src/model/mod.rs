@@ -627,9 +627,10 @@ pub struct Item {
     pub class_scale: f64,
     pub models: Models,
     pub internal: InternalPolicy,
-    /// A line anchor whose label has no place along the line stands beside the point
-    /// halfway along it (`placement.line_fallback: point`); `false`: it gets no label.
-    pub line_fallback: bool,
+    /// An area or a line anchor whose label has no place in the area or along the line
+    /// becomes a point (`placement.area_fallback`, `line_fallback`: `point`); `false`: it
+    /// gets no label.
+    pub fallback: bool,
     pub positions: Vec<Pos>,
     pub attrs: Value,
     pub explicit_priority: Option<f64>,
@@ -656,10 +657,10 @@ impl Item {
         self.area.is_some() || self.line.is_some()
     }
 
-    /// A line anchor whose label lies along the line or nowhere
-    /// (`placement.line_fallback: none`).
-    pub fn line_only(&self) -> bool {
-        self.line.is_some() && !self.line_fallback
+    /// An area or a line anchor whose label lies in the area or along the line or nowhere
+    /// (`placement.area_fallback`, `line_fallback`: `none`).
+    pub fn own_only(&self) -> bool {
+        self.extended() && !self.fallback
     }
 
     /// Scale the label's text by `f` (font sizes, host-measured text sizes, wrap widths),
@@ -2204,6 +2205,7 @@ struct ItemDefaults {
     position_order: Value,
     area_rotation: f64,
     line_rotation: f64,
+    area_fallback: String,
     line_fallback: String,
 }
 
@@ -2236,6 +2238,7 @@ impl ItemDefaults {
             position_order: o.get("placement.position_order"),
             area_rotation: o.f64("placement.area_rotation"),
             line_rotation: o.f64("placement.line_rotation"),
+            area_fallback: o.string("placement.area_fallback"),
             line_fallback: o.string("placement.line_fallback"),
         }
     }
@@ -2504,10 +2507,15 @@ fn build_item(
             .and_then(|v| v.as_str())
             .unwrap_or(&defs.internal),
     );
-    let line_fallback = ip
-        .and_then(|p| p.get("line_fallback"))
+    let (key, default) = if area.is_some() {
+        ("area_fallback", &defs.area_fallback)
+    } else {
+        ("line_fallback", &defs.line_fallback)
+    };
+    let fallback = ip
+        .and_then(|p| p.get(key))
         .and_then(|v| v.as_str())
-        .unwrap_or(&defs.line_fallback)
+        .unwrap_or(default)
         != "none";
     let positions = position_order(
         ip.and_then(|p| p.get("position_order"))
@@ -2537,7 +2545,7 @@ fn build_item(
         class_scale: 1.0,
         models,
         internal,
-        line_fallback,
+        fallback,
         positions,
         attrs: it
             .get("attrs")

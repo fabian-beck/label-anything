@@ -36,7 +36,8 @@ costs less:
 * `cartographic` (the `map` preset): top-right, top-left, bottom-right, bottom-left, right,
   left, top, bottom, after [Yoeli (1972)](https://doi.org/10.1179/caj.1972.9.2.99).
 * A list of positions allows only those, for distant labels too. `["right"]` keeps the end
-  labels of a line chart off the lines.
+  labels of a line chart off the lines. Where many lines end close together, a column in the
+  margin reads better: `{"models": ["boundary"], "boundary": {"sides": ["right"]}}`.
 
 In a crowd of points, `placement.stubs: "auto"` lets a label stand a little off its mark,
 joined to it by a short stub, so that it cannot be read as a neighbour's

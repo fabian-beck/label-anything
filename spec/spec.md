@@ -964,10 +964,12 @@ bounding boxes. A distance is the least over the cover's boxes, a hard class is 
 when one box touches it, and a covered area is the sum over the boxes × (w · h / the sum
 of the boxes' areas).
 
-**Fallback.** A variant that fits nowhere inside (in no direction) makes the item
-point-like for that variant: a point at the pole with mark `anchor.dot` (default circle
-r = 2), with adjacent and slider candidates. Distant candidates and the ladder's leader
-steps lead to that point in either case.
+**Fallback.** With `placement.area_fallback` `point` (per item:
+`items[].placement.area_fallback`), a variant that fits nowhere inside (in no direction)
+makes the item point-like for that variant: a point at the pole with mark `anchor.dot`
+(default circle r = 2), with adjacent and slider candidates. Distant candidates and the
+ladder's leader steps lead to that point in either case. With `none`, the label lies inside
+the area or nowhere, as for lines (§6.5a, *Fallback*).
 
 ### 6.5a Line anchors
 

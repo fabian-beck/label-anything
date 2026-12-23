@@ -641,6 +641,10 @@ export interface ItemPlacement {
   internal?: InternalPolicy;
   position_order?: PositionOrder;
   /**
+   * For an area anchor: as placement.area_fallback, for this item.
+   */
+  area_fallback?: "point" | "none";
+  /**
    * For a line anchor: as placement.line_fallback, for this item.
    */
   line_fallback?: "point" | "none";
@@ -832,6 +836,10 @@ export interface Placement {
    * Degrees: the label of a line anchor is turned along the line where the line is at most this far from the horizontal, and upright elsewhere (0: always upright; 90: always along the line). A turned label is reported with its rotation.
    */
   line_rotation?: number;
+  /**
+   * What becomes of an area anchor whose label fits nowhere inside the polygon. point: a point at the polygon's pole of inaccessibility, with labels beside it and on leaders. none: the label lies inside the area or is omitted.
+   */
+  area_fallback?: "point" | "none";
   /**
    * What becomes of a line anchor whose label has no place along the line. point: a point halfway along the line, with labels beside it and on leaders. none: the label lies along the line or is omitted.
    */
