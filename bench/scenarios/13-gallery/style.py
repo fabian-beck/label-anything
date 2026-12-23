@@ -18,7 +18,6 @@ WIDE = (1200.0, 640.0)
 THIRD = (480.0, 360.0)  # a frame of a sequence, three side by side
 
 TEXT, MUTED, AXIS, GRID = "#1f2328", "#5f6670", "#9aa1a9", "#e9ebee"
-EDGE = "#c9ced4"
 CONTEXT = "#b4bac1"  # what gives context: unlabeled points, lines that are not the subject
 POINT = "#8b939c"  # the mark of a label that is not an accent
 BLUE, RED, GREEN, YELLOW, VIOLET = "#2a78d6", "#e34948", "#008300", "#eda100", "#4a3aa7"

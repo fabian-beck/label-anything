@@ -568,11 +568,6 @@ CASES["area-upright-preferred"] = case(
     "it upright gains nothing from it.")
 
 # --- line labels (spec §6.5a) -------------------------------------------------------------
-def _line(id_, points, text, **anchor):
-    return {"id": id_, "anchor": {"type": "line", "points": points, **anchor},
-            "label": {"type": "text", "text": text}}
-
-
 def _sized(id_, points, **anchor):
     """A line with a label of 60 × 14 px."""
     return {"id": id_, "anchor": {"type": "line", "points": points, **anchor},

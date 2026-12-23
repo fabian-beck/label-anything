@@ -15,7 +15,6 @@ import tarfile
 import time
 import urllib.error
 import urllib.request
-import zipfile
 from pathlib import Path
 
 from . import paths
@@ -137,9 +136,3 @@ def extract_tar_members(archive: str | Path, members: list[str], dest_dir: str |
             target.write_bytes(f.read())
             out.append(target)
     return out
-
-
-def read_zip_member(archive: str | Path, member: str) -> bytes:
-    with zipfile.ZipFile(archive) as z:
-        return z.read(_safe_name(member))
-
