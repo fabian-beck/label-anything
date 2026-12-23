@@ -96,14 +96,7 @@ interface Item {
   kept: boolean;
 }
 
-/** Search with at most `steps` steps, until `deadlineMs` (0: without a clock). */
-export function localSearch(s: Solve, steps: number, deadlineMs: number): void {
-  const search = new Search(s, steps);
-  search.run(s, deadlineMs);
-  s.iterations = search.steps;
-}
-
-class Search {
+export class Search {
   private readonly items: Item[];
   /** Where the placement changed, in order. */
   private readonly changes: Rect[] = [];
@@ -116,6 +109,7 @@ class Search {
   private readonly soft: boolean;
   /** Steps taken. */
   steps = 0;
+  private rounds = 0;
   // the attempt under way: the item visited, its remaining steps, whether it may remove a
   // label, whether items get all their places, and the labels it moves
   private root = 0;
@@ -124,6 +118,7 @@ class Search {
   private all = false;
   private chain: Chain = [];
 
+  /** A search with at most `stepsLeft` steps in all its runs. */
   constructor(
     s: Solve,
     private stepsLeft: number,
@@ -155,13 +150,14 @@ class Search {
 
   /**
    * Visit the items in total order, round by round, each allowing moves one level deeper
-   * than the last, until a round of the full depth changes nothing.
+   * than the last, until a round of the full depth changes nothing, or `deadlineMs` (0:
+   * without a clock).
    */
   run(s: Solve, deadlineMs: number): void {
     const order = s.pri.order;
     const prefix = s.model.omission === Omission.Prefix;
-    for (let round = 0; round < ROUNDS; round++) {
-      const depth = Math.min(DEPTH, round);
+    for (let k = 0; k < ROUNDS; k++) {
+      const depth = Math.min(DEPTH, this.rounds);
       if (s.trace !== null) s.trace.round(depth);
       let changed = false;
       // with `prefix` omission only the first item that ends the prefix gets a label
@@ -188,8 +184,28 @@ class Search {
         }
         if (prefix && s.state.placed[i]! < 0) ended = true;
       }
+      this.rounds++;
       if (!changed && depth === DEPTH) break;
     }
+  }
+
+  /**
+   * Take in what the columns and the priority repair changed since the placement `before`:
+   * the next run looks there again, and leaves the labels in columns alone.
+   */
+  follow(s: Solve, before: ArrayLike<number>): void {
+    this.items.forEach((it, i) => {
+      const now = s.state.placed[i]!;
+      it.fixed = now >= 0 && (s.cands[now]!.kind === Kind.Fan || s.cands[now]!.kind === Kind.Boundary);
+      if (now !== before[i]) this.note(s, i, before[i]!);
+    });
+  }
+
+  /** Record where the label of item `i` changed, from `from`: later visits look there again. */
+  private note(s: Solve, i: number, from: number): void {
+    for (const c of [from, s.state.placed[i]!]) if (c >= 0) this.changes.push(s.cands[c]!.bbox());
+    const mark = s.state.markBBox(i);
+    if (mark !== null) this.changes.push(mark);
   }
 
   /**
@@ -471,12 +487,7 @@ class Search {
       }
       return false;
     }
-    // where the placement changed: later visits look there again
-    for (const [i, from] of old) {
-      for (const c of [from, s.state.placed[i]!]) if (c >= 0) this.changes.push(s.cands[c]!.bbox());
-      const mark = s.state.markBBox(i);
-      if (mark !== null) this.changes.push(mark);
-    }
+    for (const [i, from] of old) this.note(s, i, from);
     return true;
   }
 }

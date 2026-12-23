@@ -1606,24 +1606,24 @@ of the size of a variant.
 
 ### 10.2 Local search
 
-The local search (ADR solver/search) moves placed labels to cheaper places, and gives
-items without a label one where the labels in the way can move aside. It follows the
-greedy pass and a first pass of fan labels (§6.8), which find room where it cannot (none
-with a `warm_start`: the search then mends the columns there are), and is left out with
-`strategy: "greedy"` or a single item. It uses no random numbers. Hard feasibility is
-invariant; no item loses its label, except one of strictly lower key for a more important
-one; every change without an insertion lowers the cost. Fan labels stay where they are.
+The local search (ADR solver/search) moves placed labels to cheaper places, and gives items
+without a label one where the labels in the way can move aside. It follows the greedy pass
+and a first pass of fan labels (§6.8), which find room where it cannot (none with a
+`warm_start`: the search then mends the columns there are), and is left out with `strategy:
+"greedy"` or a single item. It uses no random numbers. Hard feasibility is invariant; no
+item loses its label, except one of strictly lower key for a more important one; every
+change without an insertion lowers the cost. The labels of a column stay where they are: fan
+labels, and in the second search (§10.3) boundary labels.
 
-**Visits.** The items are visited in total order, in rounds. Round `r = 0, 1, …` nests
-moves up to `d = min(r, 3)` deep. The rounds end with one of depth 3 that changes nothing,
-after 20 of them, or with the step budget. An item is visited when it has a label (not a
-fan label), or has none for lack of a free place (`no_feasible_candidate`,
-`omitted_by_priority`) and belongs to no `keep_with` set; with `prefix` omission, of the
-items without a label only the first that ends the prefix. An item whose last visit found
-nothing is *settled*, and skipped, until the round's depth exceeds that visit's or a label
-changes near its places (its box and leaders, or its item's mark, touch the area of the
-item's places: their boxes and leaders and the item's mark, inflated by the leader reach
-and the largest label margin).
+**Visits.** The items are visited in total order, in rounds. Round `r = 0, 1, …` nests moves
+up to `d = min(r, 3)` deep. The rounds end with one of depth 3 that changes nothing, after 20
+of them, or with the step budget. An item is visited when it has a label (not a column one),
+or has none for lack of a free place (`no_feasible_candidate`, `omitted_by_priority`) and
+belongs to no `keep_with` set; with `prefix` omission, of the items without a label only the
+first that ends the prefix. An item whose last visit found nothing is *settled*, and skipped,
+until the round's depth exceeds that visit's or a label changes near its places (its box and
+leaders, or its item's mark, touch the area of the item's places: their boxes and leaders
+and the item's mark, inflated by the leader reach and the largest label margin).
 
 **Places.** The places of an item are its statically feasible candidates, cheapest static
 cost first (ties by id). From depth 2 on, an item that may take a leader first gets every
@@ -1642,22 +1642,21 @@ visited item while its label has no leader and costs no more than the least a le
   without a label also needs room in the label budgets.
 * A place without conflicts costs the static plus dynamic cost of the candidate less the
   present cost of `j`.
-* A place in conflict with one or two labels, none a fan label, with `d > 0`: each of them
+* A place in conflict with one or two labels, none of a column, with `d > 0`: each of them
   in turn (by item index) takes its `place(·, limit − sum so far, d − 1)`; the changes add
   up. Fails one, the place is none.
 * With soft rules between labels (`avoid.label.labels`, `avoid.leader.labels`,
   `avoid.leader.leaders`), labels in conflict under them move aside as under hard ones; for
   the visited item a place is also tried as it stands, with its dynamic cost.
 
-A visited item with a label takes its chain when it lowers the cost by more than 10⁻⁹,
-also summed over the moved labels in place. One without a label takes any. When there is
-none, it tries again with moves up to `min(d, 2)` deep, in which one label in the way that
-finds no place may be removed instead: of strictly lower key, not required and in no
-`keep_with` set, for a cost of 10⁶ plus its gain. With a label budget (`priority.budget`)
-and still none, it tries once more, up to `d` deep, without the least important label that
-this may be done to (and that is no fan label), whose share of the budget it takes. A
-chain that would leave a mark before the end of the prefix uncovered (`prefix` omission,
-as in §10.3) is not made.
+A visited item with a label takes its chain when it lowers the cost by more than 10⁻⁹, also
+summed over the moved labels in place. One without a label takes any. When there is none, it
+tries again with moves up to `min(d, 2)` deep, in which one label in the way that finds no
+place may be removed instead: of strictly lower key, not required and in no `keep_with` set,
+for a cost of 10⁶ plus its gain. With a label budget (`priority.budget`) and still none, it
+tries once more, up to `d` deep, without the least important label that this may be done to
+(and in no column), whose share of the budget it takes. A chain that would leave a mark
+before the end of the prefix uncovered (`prefix` omission, as in §10.3) is not made.
 
 **Budget.** Looking at one place is a step; generating the places of an item again counts as
 1,000. An attempt of a visit takes at most 5,000 steps, the second one 2,000, all visits of
@@ -1671,7 +1670,10 @@ After the search come the columns: fan labels (§6.8); the boundary labels of ea
 re-stacked jointly (§6.6) when that keeps them feasible and lowers their cost; and the
 sides' columns take in items without a label (§6.6, filling). With `prefix` omission, a
 re-stacking that would leave a mark before the end of the prefix uncovered that a moved
-label covered (§9.2) is not made. Then the **priority repair**.
+label covered (§9.2) is not made. The columns are not built again on the labels they left.
+Then the **priority repair**. When the columns or the repair changed a label, which can give
+the search new openings, search, columns and repair run once more; the second search goes on
+with the first one's budget and settled items.
 
 With `strict` and `weighted` omission the repair (ADR priority/repair) visits the omitted
 items in total order (except `keep_with` members and items cut by the time guard): an item

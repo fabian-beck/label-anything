@@ -25,7 +25,7 @@ import { blockName, leaderJson, shapeJson, textJson } from "./result.js";
 import { type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 
-/** The phases of a solve, in order; `fan` can come a second time. */
+/** The phases of a solve, in order; `fan` to `repair` can come again. */
 export type TracePhase = "prepare" | "candidates" | "greedy" | "fan" | "local" | "boundary" | "repair" | "align" | "verify";
 
 /** A change of the placement: the item and the trace candidate it has now (-1: no label). */

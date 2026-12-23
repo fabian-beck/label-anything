@@ -324,6 +324,8 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
   let end = k + 1;
   while (end < g.end && tr.events[end]!.type !== "phase") end++;
   const events = tr.events.slice(k, end);
+  // (the search and what follows it can run twice)
+  const before = (name: string): boolean => tr.events.slice(g.start, k).some((e) => e.type === "phase" && e.phase === name);
   switch (phase) {
     case "prepare": {
       const sizes = new Array<number>(ex.bands).fill(0);
@@ -347,20 +349,20 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
       };
     case "local":
       return {
-        title: "Local search",
-        html: "<p>The greedy result is good but short-sighted: an early label may sit where a later one has its only place. The search visits the items one by one. A label moves to a cheaper place; an item without a label takes one where the labels in the way can <i>move aside</i>, which can make others move in turn.</p><p>Every move lowers the cost or adds a label. None breaks a hard rule, and a label is given up only for a more important one. There are no random numbers: the same problem always gives the same picture.</p>",
+        title: before("local") ? "Local search, once more" : "Local search",
+        html: before("local")
+          ? "<p>The columns and repairs changed the placement, which can open new places: the search runs once more, with what is left of its budget.</p>"
+          : "<p>The greedy result is good but short-sighted: an early label may sit where a later one has its only place. The search visits the items one by one. A label moves to a cheaper place; an item without a label takes one where the labels in the way can <i>move aside</i>, which can make others move in turn.</p><p>Every move lowers the cost or adds a label. None breaks a hard rule, and a label is given up only for a more important one. There are no random numbers: the same problem always gives the same picture.</p>",
       };
-    case "fan": {
-      const searched = tr.events.slice(g.start, k).some((e) => e.type === "phase" && e.phase === "local");
+    case "fan":
       return {
         title: "Fan labels",
-        html: `<p>Where anchors crowd and items are left without a label, the crowd's labels can be stacked in a column beside it, each with a leader fanning out of the crowd. ${searched ? "The search may have left such a crowd" : "This comes before the search, which would look in vain for room there"}.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No crowd needed a column here.</p>"}`,
+        html: `<p>Where anchors crowd and items are left without a label, the crowd's labels can be stacked in a column beside it, each with a leader fanning out of the crowd. ${before("local") ? "The search may have left such a crowd" : "This comes before the search, which would look in vain for room there"}.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No crowd needed a column here.</p>"}`,
       };
-    }
     case "boundary":
       return {
         title: "Boundary columns",
-        html: `<p>Labels in columns in the canvas margins are restacked jointly, and items still without a label join a column where it stays feasible.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No boundary labels in this problem.</p>"}`,
+        html: `<p>${before("boundary") ? "Once more: labels" : "Labels"} in columns in the canvas margins are restacked jointly, and items still without a label join a column where it stays feasible.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No boundary labels in this problem.</p>"}`,
       };
     case "repair":
       return {

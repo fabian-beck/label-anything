@@ -142,25 +142,37 @@ export function solveValidated(
   const phase = (name: TracePhase): void => {
     if (trace !== null) trace.phase(name);
   };
-  if (!pinned) {
+  if (search && m.warm.size === 0) {
     // (first: the search would look for room where only a column has some; after a warm
     // start it can mend a column that a new one would move as a whole)
-    if (search && m.warm.size === 0) {
-      phase("fan");
-      fanPass(s);
-    }
-    if (search) {
-      phase("local");
-      local.localSearch(s, steps, deadline);
-    }
     phase("fan");
     fanPass(s);
-    phase("boundary");
-    repair.boundaryPass(s);
-    repair.boundaryFill(s);
   }
-  phase("repair");
-  repair.priorityRepair(s);
+  const ls = new local.Search(s, steps);
+  // twice when what follows the search changes something: that can give it new openings
+  let built: Int32Array | null = null;
+  const same = (a: Int32Array): boolean => a.every((c, i) => c === s.state.placed[i]);
+  for (let run = 0; run < 2; run++) {
+    if (search) {
+      phase("local");
+      ls.run(s, deadline);
+    }
+    const searched = s.state.placed.slice();
+    // (the columns not again on the labels they left)
+    if (!pinned && (built === null || !same(built))) {
+      phase("fan");
+      fanPass(s);
+      phase("boundary");
+      repair.boundaryPass(s);
+      repair.boundaryFill(s);
+      built = s.state.placed.slice();
+    }
+    phase("repair");
+    repair.priorityRepair(s);
+    if (!search || same(searched)) break;
+    ls.follow(s, searched);
+  }
+  s.iterations = ls.steps;
   if (search) {
     phase("align");
     alignPass(s);

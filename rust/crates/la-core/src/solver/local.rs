@@ -114,7 +114,7 @@ struct Item {
     kept: bool,
 }
 
-struct Search {
+pub struct Search {
     items: Vec<Item>,
     /// Where the placement changed, in order.
     changes: Vec<Rect>,
@@ -125,7 +125,8 @@ struct Search {
     soft: bool,
     steps_left: u64,
     /// Steps taken.
-    steps: u64,
+    pub steps: u64,
+    rounds: u32,
     // the attempt under way: the item visited, its remaining steps, whether it may remove a
     // label, whether items get all their places, and the labels it moves
     root: usize,
@@ -135,15 +136,9 @@ struct Search {
     chain: Chain,
 }
 
-/// Search with at most `steps` steps, until `deadline_ms` (0: without a clock).
-pub fn local_search(s: &mut Solve, steps: u64, deadline_ms: f64) {
-    let mut search = Search::new(s, steps);
-    search.run(s, deadline_ms);
-    s.iterations = search.steps;
-}
-
 impl Search {
-    fn new(s: &Solve, steps: u64) -> Search {
+    /// A search with at most `steps` steps in all its runs.
+    pub fn new(s: &Solve, steps: u64) -> Search {
         let mut rules = s.obs.dynamic;
         let mut soft = false;
         for rule in [
@@ -185,6 +180,7 @@ impl Search {
             reach: s.state.leader_reach(&rules) + s.state.margin_max() + 2.0 * crate::geom::EPS,
             steps_left: steps,
             steps: 0,
+            rounds: 0,
             root: 0,
             left: 0,
             remove: false,
@@ -194,12 +190,13 @@ impl Search {
     }
 
     /// Visit the items in total order, round by round, each allowing moves one level deeper
-    /// than the last, until a round of the full depth changes nothing.
-    fn run(&mut self, s: &mut Solve, deadline_ms: f64) {
+    /// than the last, until a round of the full depth changes nothing, or `deadline_ms`
+    /// (0: without a clock).
+    pub fn run(&mut self, s: &mut Solve, deadline_ms: f64) {
         let order = s.pri.order.clone();
         let prefix = s.model.omission == Omission::Prefix;
-        for round in 0..ROUNDS {
-            let depth = DEPTH.min(round);
+        for _ in 0..ROUNDS {
+            let depth = DEPTH.min(self.rounds);
             let mut changed = false;
             // with `prefix` omission only the first item that ends the prefix gets a label
             let mut ended = false;
@@ -231,10 +228,33 @@ impl Search {
                 }
                 ended |= prefix && s.state.placed[i].is_none();
             }
+            self.rounds += 1;
             if !changed && depth == DEPTH {
                 break;
             }
         }
+    }
+
+    /// Take in what the columns and the priority repair changed since the placement
+    /// `before`: the next run looks there again, and leaves the labels in columns alone.
+    pub fn follow(&mut self, s: &Solve, before: &[Option<u32>]) {
+        for (i, &from) in before.iter().enumerate() {
+            let now = s.state.placed[i];
+            self.items[i].fixed =
+                now.is_some_and(|c| matches!(s.cands[c as usize].kind, Kind::Fan | Kind::Boundary));
+            if now != from {
+                self.note(s, i, from);
+            }
+        }
+    }
+
+    /// Record where the label of item `i` changed, from `from`: later visits look there
+    /// again.
+    fn note(&mut self, s: &Solve, i: usize, from: Option<u32>) {
+        for c in [from, s.state.placed[i]].into_iter().flatten() {
+            self.changes.push(s.cands[c as usize].bbox());
+        }
+        self.changes.extend(s.state.mark_bbox(i));
     }
 
     /// Whether a visit of item `i` would find nothing: nothing changed near its places
@@ -589,12 +609,8 @@ impl Search {
             }
             return false;
         }
-        // where the placement changed: later visits look there again
         for (i, from, _) in old {
-            for c in [from, s.state.placed[i]].into_iter().flatten() {
-                self.changes.push(s.cands[c as usize].bbox());
-            }
-            self.changes.extend(s.state.mark_bbox(i));
+            self.note(s, i, from);
         }
         true
     }

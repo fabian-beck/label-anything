@@ -19,7 +19,7 @@ a column: a candidate is one label, and a column is a joint decision.
   vain for room there. With a warm start there is only the second one: the search first
   mends the columns there are, as a new column would move all its labels.
 - A column keeps every hard rule and inverts no priority. The local search leaves a
-  built fan as it is and makes room around it.
+  built column as it is and makes room around it.
 
 ## Consequences
 Line charts gain most: the unemployment chart of the benchmark labeled all 14 line ends
