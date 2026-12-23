@@ -1553,12 +1553,13 @@ labels of strictly lower key that conflict with the item's best candidate (fewes
 evictions, then cost) and re-queues them.
 `omit` gives up. Required items are a band of their own above everything.
 
-Time guard (ADR solver/time-budget): with a clock, the pass stops running bands and ladders
-10 × `time_budget_ms` after it began (checked before every band and every 64 items).
+Time guard (ADR solver/time-budget): with `g = max(time_budget_ms, 100)` and a clock, the
+pass stops running bands and ladders `10 g` ms after it began (checked before every band
+and every 64 items).
 The items still undecided then — except `keep_with` members and items whose level-0
 attempt already failed — are visited once more in total order and take their best free
 level-0 candidate as in a band's level-0 pass, without the ladder, until another
-10 × `time_budget_ms` have passed (checked every 64 items); with `prefix` omission the
+`10 g` ms have passed (checked every 64 items); with `prefix` omission the
 first of them without a free level-0 candidate ends the prefix (unless it does not end it
 by §9.2). Every item left
 undecided is `budget_exhausted`. Without a clock the guard never passes.
@@ -1671,7 +1672,7 @@ before the end of the prefix uncovered (`prefix` omission, as in §10.3) is not 
 1,000. An attempt of a visit takes at most 5,000 steps, the second one 2,000, all visits of
 an item 10,000, and the search `min(max_iterations, time_budget_ms × rate)`, `rate` = 10,000
 (Rust) or 4,000 (TS). `stats.iterations` is the number of steps. With a clock the search
-stops 3 × `time_budget_ms` after it began (`stats.time_guard_hit`).
+stops `3 g` ms after it began (`g` as in §10.1; `stats.time_guard_hit`).
 
 ### 10.3 Columns, priority repair, alignment and verification
 

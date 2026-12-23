@@ -2,7 +2,8 @@
 
 A map is labeled again after every pan and zoom. Good labels then don't move while you
 pan, stay beside their points while you zoom, and get cut at the edge of the view instead
-of jumping inside. The Leaflet and MapLibre helpers do all of this. With your own map,
+of jumping inside. The Leaflet and MapLibre helpers do all of this, and `Overlay` does it for
+[a view of your own](../reference/javascript.md#a-view-of-your-own) in JavaScript. Elsewhere,
 three options do it: `warm_start`, its `pin`, and `canvas.overscan`.
 
 ## Leaflet
@@ -110,7 +111,8 @@ px as `strokeWidth`:
 * **Solve about ten times per second**, not on every frame, with
   [smooth transitions](moving-points.md#smooth-transitions) in between.
 * **Keep the overscan to a label's width.** It is solved like the view.
-* **Use a short time budget**, such as `solver.time_budget_ms: 10`. Results stay
-  deterministic.
-* **Solve in a worker** for large maps (`createWorkerEngine`,
-  [JavaScript](../reference/javascript.md)).
+* **Use a short time budget**, such as `solver.time_budget_ms: 10`. It shortens the local
+  search, not the passes before it, which take longer the more items there are. Results
+  stay deterministic (`stats.time_guard_hit` is `false`).
+* **Solve in a worker** for large maps
+  ([Web Workers](../reference/javascript.md#web-workers)).

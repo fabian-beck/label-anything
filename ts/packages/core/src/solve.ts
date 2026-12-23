@@ -142,7 +142,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   const rate = profile === "rust" ? local.STEPS_PER_MS_RUST : local.STEPS_PER_MS;
   const steps = toIndex(minf(m.solver.maxIterations, budget * rate));
   const search = !pinned && m.solver.strategy !== Strategy.Greedy && m.items.length > 1 && steps > 0;
-  const deadline = t0 > 0 || envNow(env) > 0 ? envNow(env) + 3 * budget : 0;
+  const deadline = t0 > 0 || envNow(env) > 0 ? envNow(env) + 3 * m.solver.guardMs() : 0;
   const ls = new local.Search(s, steps);
   const same = (a: Int32Array): boolean => a.every((c, i) => c === s.state.placed[i]);
   if (search && m.warm.size === 0) {

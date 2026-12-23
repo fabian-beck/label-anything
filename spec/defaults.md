@@ -179,8 +179,9 @@ host's to add.
 * **Time budget vs. determinism.** `solver.time_budget_ms` is converted into a fixed
   budget of local-search steps (`budget_ms × 10000` in Rust, `budget_ms × 4000` in
   TypeScript, both capped by `solver.max_iterations`), so a solve is deterministic for a
-  given input and seed on every machine. Most problems need only a small part of it. A wall-clock guard at 3 × the budget stops the
-  search on pathologically slow machines and sets `stats.time_guard_hit`.
+  given input and seed on every machine. Most problems need only a small part of it.
+  Wall-clock guards (spec §10.1, §10.2) stop a solve on pathologically slow machines and set
+  `stats.time_guard_hit`.
 * **Hard vs. soft.** `"hard"` classes are filters: a candidate touching them is discarded.
   Numbers are soft weights per em² of covered area for labels (covered px² / em²) and per
   em of covered length for leaders (spec §8): a label hiding one em² of a class of weight

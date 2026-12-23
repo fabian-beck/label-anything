@@ -5,7 +5,7 @@ use label_anything_core::place;
 use serde_json::json;
 use std::cell::Cell;
 
-/// A clock that advances 5 ms with every host measurement, and only then.
+/// A clock that advances 500 ms with every host measurement, and only then.
 struct SlowMeasure {
     now: Cell<f64>,
 }
@@ -15,7 +15,7 @@ impl Env for SlowMeasure {
         self.now.get()
     }
     fn measure(&self, _text: &str, _font: &FontSpec) -> Option<TextMetrics> {
-        self.now.set(self.now.get() + 5.0);
+        self.now.set(self.now.get() + 500.0);
         None
     }
 }
@@ -28,7 +28,7 @@ fn slow_preparation_does_not_starve_the_greedy_pass() {
                    "label": {"type": "text", "text": format!("L{i}")}, "priority": i as f64})
         })
         .collect();
-    // guard 10 ms; measuring the ten labels alone takes 50 ms on this clock
+    // guard 1 s; measuring the ten labels alone takes 5 s on this clock
     let p = json!({"canvas": {"width": 800, "height": 200}, "items": items,
                    "solver": {"strategy": "greedy", "time_budget_ms": 1}});
     let r = place(
@@ -73,14 +73,14 @@ fn rows(omission: &str) -> serde_json::Value {
                    "label": {"type": "text", "text": format!("L{i}")}, "priority": (200 - i) as f64})
         })
         .collect();
-    // guard 10 ms: it passes after a few bands on this clock
+    // guard 1 s: it passes after a few bands on this clock
     json!({"canvas": {"width": 2020, "height": 420}, "items": items, "priority": {"omission": omission},
            "solver": {"strategy": "greedy", "time_budget_ms": 1}})
 }
 
 #[test]
 fn after_the_guard_the_rest_get_level_0() {
-    let r = place(&rows("strict"), &Ticking::new(1.0)).unwrap();
+    let r = place(&rows("strict"), &Ticking::new(100.0)).unwrap();
     assert_eq!(r["stats"]["time_guard_hit"], true);
     // every label has a free level-0 position: the level-0 pass after the guard places them
     // all instead of leaving them budget_exhausted (ADR solver/time-budget)
@@ -91,7 +91,7 @@ fn after_the_guard_the_rest_get_level_0() {
 fn after_the_guard_a_prefix_continues_at_level_0() {
     // the prefix checks the guard every 64 items: it passes at the first check, and the
     // guard of the level-0 pass ends the prefix at a later one
-    let r = place(&rows("prefix"), &Ticking::new(6.0)).unwrap();
+    let r = place(&rows("prefix"), &Ticking::new(600.0)).unwrap();
     assert_eq!(r["stats"]["time_guard_hit"], true);
     let placements = r["placements"].as_array().unwrap();
     let placed = r["stats"]["placed"].as_u64().unwrap() as usize;
@@ -107,7 +107,7 @@ fn after_the_guard_a_prefix_continues_at_level_0() {
 #[test]
 fn the_level_0_pass_has_its_own_guard() {
     // 1,000 items: the level-0 pass checks its guard every 64 items, one clock reading each,
-    // and stops 10 ms after it began; the rest are budget_exhausted
+    // and stops 1 s after it began; the rest are budget_exhausted
     let items: Vec<_> = (0..1000)
         .map(|i| {
             json!({"id": format!("i{i}"), "anchor": {"type": "point", "x": 20.0 + (i % 50) as f64 * 40.0,
@@ -117,7 +117,7 @@ fn the_level_0_pass_has_its_own_guard() {
         .collect();
     let p = json!({"canvas": {"width": 2020, "height": 640}, "items": items,
                    "solver": {"strategy": "greedy", "time_budget_ms": 1}});
-    let r = place(&p, &Ticking::new(1.0)).unwrap();
+    let r = place(&p, &Ticking::new(100.0)).unwrap();
     assert_eq!(r["stats"]["time_guard_hit"], true);
     let placed = r["stats"]["placed"].as_u64().unwrap();
     let exhausted = r["placements"]

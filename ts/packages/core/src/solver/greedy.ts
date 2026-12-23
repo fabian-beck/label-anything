@@ -170,7 +170,7 @@ export function run(s: Solve): void {
   if (s.model.warmPin && !s.model.warmYield) pin(s, g, s.pri.order.slice());
   // the guard runs from the start of this pass: preparation always completes, and its
   // time must not leave the most important bands unplaced (ADR solver/time-budget)
-  const budgetGuard = s.model.solver.timeBudgetMs * 10;
+  const budgetGuard = s.model.solver.guardMs() * 10;
   const started = s.now();
   if (s.model.omission === Omission.Prefix) {
     const order = s.pri.order.slice();

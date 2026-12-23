@@ -121,5 +121,7 @@ default budgets, 100 ms in Rust and 250 ms in TypeScript, allow the same number 
 steps, so every implementation gives the same result too. Lower the budget for
 interactive use, and raise it for publication graphics.
 
-Only on a very slow machine or a very large problem does a wall-clock guard stop the
-search early. `stats.time_guard_hit` then says that the result may depend on timing.
+Only on a very slow machine or a very large problem do wall-clock guards stop the solve
+early: the greedy pass after ten times the budget, the local search after three times,
+where a budget below 100 ms counts as 100 ms. `stats.time_guard_hit` then says that the
+result may depend on timing.

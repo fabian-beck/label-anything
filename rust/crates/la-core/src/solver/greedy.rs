@@ -103,7 +103,7 @@ pub fn run(s: &mut Solve) {
     }
     // the guard runs from the start of this pass: preparation always completes, and its
     // time must not leave the most important bands unplaced (ADR solver/time-budget)
-    let budget_guard = s.model.solver.time_budget_ms * 10.0;
+    let budget_guard = s.model.solver.guard_ms() * 10.0;
     let started = s.now();
     if s.model.omission == Omission::Prefix {
         let order = s.pri.order.clone();

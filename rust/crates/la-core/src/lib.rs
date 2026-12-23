@@ -191,7 +191,7 @@ pub fn place_validated(
     let steps = (m.solver.max_iterations as f64).min(budget * solver::local::STEPS_PER_MS) as u64;
     let search = !pinned && m.solver.strategy != Strategy::Greedy && m.items.len() > 1 && steps > 0;
     let deadline = if t0 > 0.0 || env.now_ms() > 0.0 {
-        env.now_ms() + 3.0 * budget
+        env.now_ms() + 3.0 * m.solver.guard_ms()
     } else {
         0.0
     };

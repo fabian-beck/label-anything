@@ -370,6 +370,11 @@ export class SolverOpts {
     public seed: number,
   ) {}
 
+  /** What the wall-clock guards take the time budget for (`g` of spec §10.1). */
+  guardMs(): number {
+    return Math.max(this.timeBudgetMs, 100);
+  }
+
   static from(o: Opts): SolverOpts {
     let strategy: Strategy;
     switch (o.string("solver.strategy")) {
