@@ -284,28 +284,30 @@ test("the map is zoomed: the names that sit at their item or along their river s
       const v = sc.examples.europe.view;
       return {
         v: { ...v },
+        solves: sc.stages.europe.solves,
         list: sc.stages.europe.result.placements
           .filter((p) => p.placed)
           .map((p) => {
             const c = [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2];
-            return { id: p.id, model: p.model, leader: !!p.leader, off: [c[0] - p.anchor[0], c[1] - p.anchor[1]], map: [(c[0] - v.x) / v.k, (c[1] - v.y) / v.k] };
+            return { id: p.id, model: p.model, side: p.anchor_side, leader: !!p.leader, off: [c[0] - p.anchor[0], c[1] - p.anchor[1]], map: [(c[0] - v.x) / v.k, (c[1] - v.y) / v.k] };
           }),
       };
     });
   // of the labels both views have, without a leader: the cities' names that kept their
   // place beside their dot, the countries' names inside that kept theirs on the map, and
   // the rivers' names that kept theirs along the river (re-seated by a few px: a name
-  // keeps its gap from the river in px, whatever the scale)
+  // keeps its gap from the river in px, whatever the scale), or went over to the river's
+  // other side there, some 20 px away
   const compare = (a, b) => {
     const now = new Map(b.list.map((l) => [l.id, l]));
-    const t = { cities: 0, citiesMoved: 0, inside: 0, insideMoved: 0, rivers: 0, riversMoved: 0 };
+    const t = { cities: 0, citiesMoved: 0, inside: 0, insideMoved: 0, rivers: 0, riversOver: 0, riversMoved: 0 };
     for (const l of a.list) {
       const m = now.get(l.id);
       if (!m || l.leader || m.leader) continue;
       const onMap = Math.hypot(m.map[0] - l.map[0], m.map[1] - l.map[1]) * b.v.k;
       // (the whole map has its coordinates rounded to 0.1 px, a zoomed view has not)
       if (/^(capital|city)-/.test(l.id)) t[Math.hypot(m.off[0] - l.off[0], m.off[1] - l.off[1]) < 0.2 ? "cities" : "citiesMoved"]++;
-      else if (l.id.startsWith("river-")) t[onMap < 8 ? "rivers" : "riversMoved"]++;
+      else if (l.id.startsWith("river-")) t[onMap < 8 ? "rivers" : m.side !== l.side && onMap < 24 ? "riversOver" : "riversMoved"]++;
       else if (l.model === "internal" && m.model === "internal") t[onMap < 0.5 ? "inside" : "insideMoved"]++;
     }
     return t;
@@ -315,6 +317,9 @@ test("the map is zoomed: the names that sit at their item or along their river s
   await rest(page, "europe");
   const zoomed = await names();
   expect(zoomed.v.k).toBeGreaterThan(1.5);
+  // only the view the map glides to is labeled: solves on the way there, at whatever scales
+  // the frames had, would make the labels depend on the frame rate
+  expect(zoomed.solves).toBe(whole.solves + 1);
   const into = compare(whole, zoomed);
   // (a city's name gives way where a new city's dot or a more important name comes)
   expect(into.cities).toBeGreaterThan(20);
@@ -322,15 +327,17 @@ test("the map is zoomed: the names that sit at their item or along their river s
   expect(into.inside).toBeGreaterThan(10);
   expect(into.insideMoved).toBeLessThanOrEqual(2);
   expect(into.rivers).toBeGreaterThan(8);
-  // (a river whose stretch under the name has no place at the new scale: its name is placed anew;
-  // 3 to 5 of 16, by how many solves the machine makes during the zoom)
-  expect(into.riversMoved).toBeLessThanOrEqual(5);
+  // (at the new scale a river can bend into the side its name was on)
+  expect(into.riversOver).toBeLessThanOrEqual(4);
+  // (a river's name gives way to a new city's dot, too)
+  expect(into.riversMoved).toBeLessThanOrEqual(1);
   // zoomed out again, the names shown stay like after any zoom; "Whole map" is there to
   // bring the first labels back
   await fig.getByRole("button", { name: "Zoom out" }).click();
   await rest(page, "europe");
   const out = await names();
   expect(out.v).toEqual({ k: 1, x: 0, y: 0 });
+  expect(out.solves).toBe(zoomed.solves + 1);
   const back = compare(zoomed, out);
   expect(back.cities).toBeGreaterThan(20);
   expect(back.citiesMoved).toBeLessThanOrEqual(6);

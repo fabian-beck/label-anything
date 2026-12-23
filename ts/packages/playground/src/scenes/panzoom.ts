@@ -1,0 +1,167 @@
+/**
+ * A drawing that is panned and zoomed, seen through the canvas as a window
+ * (`canvas.overscan`): the view, its gestures and buttons, and what the engine is told
+ * about it. A scene keeps its data in base coordinates, those of the view at zoom 1.
+ */
+import type { Pin } from "@label-anything/extras";
+import { clamp, round2 } from "../util.js";
+import type { PointerInfo } from "./scene.js";
+
+type P = [number, number];
+
+/** A view and the size of the drawing it was taken for. */
+export interface Snapshot {
+  k: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * How far beyond the view the drawing is labeled as well, in px: about the width of a label
+ * (`canvas.overscan`, 8 times the font size).
+ */
+export const OVERSCAN = 92;
+
+export class PanZoom implements Snapshot {
+  k = 1;
+  x = 0;
+  y = 0;
+  w = 800;
+  h = 600;
+  #pan: { x: number; y: number } | null = null;
+
+  /** `moved` is called after every change of the view but `resize` and `home`. */
+  constructor(private readonly maxZoom: number, private readonly moved: () => void) {}
+
+  /** A new size; a view that was zoomed in keeps its place in the middle (`center`, in the new base coordinates). */
+  resize(w: number, h: number, center: P): void {
+    this.w = w;
+    this.h = h;
+    if (this.k > 1) {
+      this.x = w / 2 - this.k * center[0];
+      this.y = h / 2 - this.k * center[1];
+      this.#clamp();
+    } else this.home();
+  }
+
+  home(): void {
+    [this.k, this.x, this.y] = [1, 0, 0];
+  }
+
+  toScreen(p: readonly [number, number]): P {
+    return [this.k * p[0] + this.x, this.k * p[1] + this.y];
+  }
+
+  toBase(p: readonly [number, number]): P {
+    return [(p[0] - this.x) / this.k, (p[1] - this.y) / this.k];
+  }
+
+  center(): P {
+    return this.toBase([this.w / 2, this.h / 2]);
+  }
+
+  /** A point of the screen in the view, or at most `margin` px beyond it. */
+  inView(s: readonly [number, number], margin: number): boolean {
+    return s[0] >= -margin && s[1] >= -margin && s[0] <= this.w + margin && s[1] <= this.h + margin;
+  }
+
+  /** Bounds in base coordinates that reach into the view, or at most `margin` px beyond it. */
+  shows(b: readonly [number, number, number, number], margin = 0): boolean {
+    const [x0, y0] = this.toScreen([b[0], b[1]]);
+    const [x1, y1] = this.toScreen([b[2], b[3]]);
+    return x1 >= -margin && y1 >= -margin && x0 <= this.w + margin && y0 <= this.h + margin;
+  }
+
+  /** Keeps some of the drawing in view. */
+  #clamp(): void {
+    const { k, w, h } = this;
+    this.x = clamp(this.x, Math.min(w * 0.5 - k * w * 0.95, 0), Math.max(w * 0.5 - k * w * 0.05, 0));
+    this.y = clamp(this.y, Math.min(h * 0.5 - k * h * 0.95, 0), Math.max(h * 0.5 - k * h * 0.05, 0));
+  }
+
+  /** The view zoomed by `factor` around (x, y); the whole drawing at zoom 1. */
+  #zoomed(x: number, y: number, factor: number): { k: number; x: number; y: number } {
+    const k = clamp(this.k * factor, 1, this.maxZoom);
+    const f = k / this.k;
+    return k === 1 ? { k, x: 0, y: 0 } : { k, x: x - (x - this.x) * f, y: y - (y - this.y) * f };
+  }
+
+  zoom(x: number, y: number, factor: number): boolean {
+    const to = this.#zoomed(x, y, factor);
+    if (to.k === this.k) return true;
+    Object.assign(this, to);
+    this.#clamp();
+    this.moved();
+    return true;
+  }
+
+  /** Zoom buttons; the last one shows the whole drawing. */
+  buttons(all: string, title: string): { label: string; title: string; run(): void }[] {
+    const by = (f: number) => () => this.#animateTo(this.#zoomed(this.w / 2, this.h / 2, f));
+    return [
+      { label: "+", title: "Zoom in", run: by(2) },
+      { label: "−", title: "Zoom out", run: by(0.5) },
+      { label: all, title, run: () => this.#animateTo({ k: 1, x: 0, y: 0 }) },
+    ];
+  }
+
+  #animateTo(to: { k: number; x: number; y: number }): void {
+    const from = { k: this.k, x: this.x, y: this.y };
+    const t0 = performance.now();
+    const dur = 450;
+    const tick = () => {
+      const t = Math.min(1, (performance.now() - t0) / dur);
+      const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      // interpolate the scale geometrically, the translation so that the zoom looks linear
+      this.k = from.k * (to.k / from.k) ** e;
+      const a = (this.k - from.k) / (to.k - from.k || 1);
+      const s = Number.isFinite(a) ? a : e;
+      this.x = from.x + (to.x - from.x) * s;
+      this.y = from.y + (to.y - from.y) * s;
+      this.moved();
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  pointerDown(p: PointerInfo): boolean {
+    this.#pan = { x: p.x, y: p.y };
+    return true;
+  }
+
+  pointerMove(p: PointerInfo): void {
+    if (!this.#pan) return;
+    this.x += p.x - this.#pan.x;
+    this.y += p.y - this.#pan.y;
+    this.#pan = { x: p.x, y: p.y };
+    this.#clamp();
+    this.moved();
+  }
+
+  pointerUp(): void {
+    this.#pan = null;
+  }
+
+  /** The window as problem options: labels may cross the edges of the view, not those of the drawing. */
+  canvas() {
+    const { k, x, y, w, h } = this;
+    return { overscan: OVERSCAN, region: [round2(x), round2(y), round2(k * w), round2(k * h)] as [number, number, number, number] };
+  }
+
+  snapshot(): Snapshot {
+    const { k, x, y, w, h } = this;
+    return { k, x, y, w, h };
+  }
+
+  /**
+   * The drawing as it was, not resized. Panned: every label stays. Zoomed: those that sit at
+   * their item stay, unless a more important one has no other place; a name out on a leader
+   * is free to take a better place, as the room has changed.
+   */
+  pinSince(s: Snapshot): Pin | undefined {
+    if (s.w !== this.w || s.h !== this.h) return undefined;
+    return s.k === this.k ? true : "yield";
+  }
+}

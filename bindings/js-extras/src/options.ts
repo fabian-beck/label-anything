@@ -1,5 +1,5 @@
 /** Options shared by all helpers and the problem they turn into. */
-import type { LabelProblem, PlaceOptions } from "@label-anything/core";
+import type { LabelProblem, PlaceOptions, Polyline } from "@label-anything/core";
 import type { AnyEngine } from "./engine.js";
 import { canvasMeasure, numericWeight, type CssFont, type MeasureFn } from "./measure.js";
 
@@ -8,8 +8,6 @@ export type Label = Item["label"];
 export type LeaderStyle = NonNullable<NonNullable<LabelProblem["leaders"]>["style"]>;
 /** Geometry of a labeled feature (spec §3.2). */
 export type Mark = NonNullable<NonNullable<LabelProblem["defaults"]>["mark"]>;
-/** One layer of `obstacles.vector`: geometry of one class. */
-export type VectorLayer = NonNullable<NonNullable<LabelProblem["obstacles"]>["vector"]>[number];
 /** A point anchor: the `type: "point"` variant of the problem's `Anchor`. */
 export interface PointAnchor {
   type: "point";
@@ -25,8 +23,8 @@ export interface PointAnchor {
 export type LineAnchor = Extract<Item["anchor"], { type: "line" }>;
 
 /** `points` (at least two, see `usableLine`) as the points of a line anchor. */
-export function lineAnchor(points: [number, number][], width?: number): LineAnchor {
-  return { type: "line", points: points as LineAnchor["points"], ...(width !== undefined ? { width } : {}) };
+export function lineAnchor(points: Polyline, width?: number): LineAnchor {
+  return { type: "line", points, ...(width !== undefined ? { width } : {}) };
 }
 
 /**

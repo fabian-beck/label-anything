@@ -1,8 +1,10 @@
-"""The Gallery's charts. Each shows one thing the labeling does; its data are those of an earlier scenario."""
+"""The Gallery's charts. Each shows one thing the labeling does; its data are those of an earlier scenario or of the
+playground."""
 from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -21,6 +23,7 @@ REGION = {0: 0, 4: 0, 1: 1, 2: 2, 3: 3, 5: 4}  # the data's six clusters in five
 REGIONS = [("Asia and Pacific", S.RED), ("Europe and Central Asia", S.BLUE), ("Sub-Saharan Africa", S.VIOLET),
            ("Americas", S.YELLOW), ("Middle East and North Africa", S.GREEN)]
 NAMES = {"Hong Kong, China": "Hong Kong"}
+ATLAS = Path(__file__).resolve().parents[3] / "ts" / "packages" / "playground" / "data" / "atlas.json"
 
 
 def svg_config(wr: Writer, name: str, p: dict, sc, description: str, label: dict | None = None,
@@ -211,6 +214,44 @@ def raster(wr: Writer) -> None:
                           "unusual classes labeled.")
 
 
+def atlas(wr: Writer) -> None:
+    """Topics named inside their areas, and the most cited papers by their titles or shorter: the playground's atlas."""
+    d = json.loads(ATLAS.read_text(encoding="utf-8"))
+    ps = [dict(zip(d["papers"], row)) for row in zip(*d["papers"].values())]  # by falling citations
+    colors = [S.BLUE, S.YELLOW, S.VIOLET, S.RED]  # they tell neighbours apart, no more
+    W, H = S.WIDE
+    pos = lambda q: (24 + q[0] * (W - 48), 20 + q[1] * (H - 40))  # noqa: E731
+    radius = lambda p: 1.3 + math.sqrt(p["citations"]) / 6.5  # noqa: E731
+    sc = S.scene(S.WIDE)
+    items = []
+    for k, t in enumerate(d["topics"]):
+        hull = [tuple(round(v, 2) for v in pos(q)) for q in t["hull"]]
+        c = colors[t["color"]]
+        fill = "#{:02x}{:02x}{:02x}".format(*(round(255 + (int(c[i:i + 2], 16) - 255) * 0.09) for i in (1, 3, 5)))
+        sc.polygon([hull], "topic", "background", fill=fill, stroke=fill, stroke_width=8)
+        label = {"type": "text", "text": t["name"], "font": {"size": 12.5, "weight": 700}, "align": "center",
+                 "wrap": {"max_width": "8em", "max_lines": 2}}
+        items.append({"id": f"topic {k}", "anchor": {"type": "area", "polygon": hull}, "label": label, "tier": 1})
+    named = 40
+    for p in ps[named:]:
+        sc.circle(*pos((p["x"], p["y"])), radius(p), "paper", "points", fill=colors[d["topics"][p["topic"]]["color"]],
+                  opacity=0.55)
+    sc.text(12, H - 14, "2,384 papers on visualization. Near: similar subjects. Large: often cited.", "note", "text",
+            size=11, fill=S.MUTED)
+    for k, p in enumerate(ps[:named]):
+        head = re.split("[:?]", p["title"])[0].strip()
+        it = S.point(f"paper {k}", *pos((p["x"], p["y"])), radius(p), p["title"], wrap=15,
+                     color=colors[d["topics"][p["topic"]]["color"]], citations=p["citations"])
+        it["label"].update(alternatives=[*([head] if len(head) < len(p["title"]) - 3 else []),
+                                         f"{p['author']} {p['year']}"], truncate="end", align="start")
+        items.append(it)
+    p = S.problem(S.WIDE, "scatter", items, font=11.5, priority={"terms": [{"attr": "citations"}]},
+                  degrade=["alternatives", "wrap", "omit"])
+    svg_config(wr, "atlas", p, sc, "2,384 papers on visualization by subject: 16 topics named inside their areas, and "
+                                   "the 40 most cited papers by title or shorter.", {"background": "ignore",
+                                   "points": 0.4, "lower_items": 2}, {"background": "ignore"})
+
+
 def build(wr: Writer) -> None:
-    for make in (bubbles, volcano, line_ends, slopes, raster):
+    for make in (bubbles, volcano, line_ends, slopes, raster, atlas):
         make(wr)

@@ -8,7 +8,7 @@ import {
   balancedWrap,
   extraWrapVariants,
   Font,
-  FontBook,
+  bundledFontBook,
   greedyWrap,
   MeasuredText,
   truncateEnd,
@@ -65,7 +65,7 @@ function checkRanges(font: Font, text: string, sizes: readonly number[]): void {
 }
 
 describe("MeasuredText", () => {
-  const book = FontBook.withBundled();
+  const book = bundledFontBook();
   const regular = book.font(book.resolve("default", 400, false));
 
   it("every range equals simple shaping", () => {

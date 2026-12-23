@@ -21,7 +21,7 @@
  * sigma's edge label renderer; their ids in the result are `edge:<key>`.
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
-import { errorHandler, LatestRunner, resolveEngine } from "./engine.js";
+import { errorHandler, LatestRunner, resolveEngine, type Solve } from "./engine.js";
 import { cssFont, numericWeight } from "./measure.js";
 import { LabelMotion } from "./motion.js";
 import {
@@ -39,7 +39,6 @@ import {
   usableLine,
   type LabelOptions,
   type Overscan,
-  type VectorLayer,
 } from "./options.js";
 import { leadersOf, lineStart } from "./render.js";
 import { LabelMemory } from "./stable.js";
@@ -260,9 +259,9 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   // the camera state the remembered labels were placed for, and whether the graph changed since
   let solvedKey: string | undefined;
   let graphChanged = false;
-  const solve = () => {
+  const prepare = (): Solve | undefined => {
     const { width, height } = renderer.getDimensions();
-    if (!(width > 0 && height > 0)) return;
+    if (!(width > 0 && height > 0)) return undefined;
     const items: LabelProblem["items"] = [];
     const anchors = new Map<string, readonly [number, number]>();
     const pos = new Map<string, DisplayData & P>();
@@ -324,16 +323,16 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       {
         canvas: overscan === null ? { width, height } : { width, height, overscan },
         items,
-        ...(polylines.length ? { obstacles: { vector: [{ class: "edges", polylines: polylines as VectorLayer["polylines"], width: 1 }] } } : {}),
+        ...(polylines.length ? { obstacles: { vector: [{ class: "edges", polylines, width: 1 }] } } : {}),
         ...(warm ? { warm_start: warm } : {}),
       },
       helper,
       font,
     );
-    runner.run(
+    return {
       problem,
-      placeOptionsOf(helper),
-      (r) => {
+      options: placeOptionsOf(helper),
+      onResult(r) {
         memory.remember(r, anchors);
         edgeOffsets = offsets;
         solvedKey = key;
@@ -343,9 +342,9 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
         animate();
         options.onResult?.(r);
       },
-      errorHandler(options.onError),
-    );
+    };
   };
+  const solve = () => runner.run(prepare, errorHandler(options.onError));
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const schedule = () => {

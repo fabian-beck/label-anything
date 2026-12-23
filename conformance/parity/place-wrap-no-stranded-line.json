@@ -1,0 +1,155 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 44,
+      "height": 200
+    },
+    "placement": {
+      "models": [
+        "adjacent"
+      ]
+    },
+    "items": [
+      {
+        "id": "u",
+        "anchor": {
+          "type": "point",
+          "x": 22,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "UpSet",
+          "wrap": {
+            "max_width": 90,
+            "max_lines": 2
+          }
+        }
+      },
+      {
+        "id": "n",
+        "anchor": {
+          "type": "point",
+          "x": 22,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "NodeTrix",
+          "wrap": {
+            "max_width": 90,
+            "max_lines": 2
+          }
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "u",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "blocking": [
+          "items"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        },
+        "degrade_steps": [
+          "alternatives",
+          "wrap",
+          "distant",
+          "distant:2",
+          "omit"
+        ]
+      },
+      {
+        "id": "n",
+        "placed": true,
+        "box": {
+          "x": 4.936,
+          "y": 119.88,
+          "w": 34.128,
+          "h": 27.120000000000005
+        },
+        "anchor": [
+          22.0,
+          150.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Node",
+            "Trix"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998,
+            25.319999999999997
+          ],
+          "line_widths": [
+            30.528,
+            20.472
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998,
+            6.8279999999999985
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.33440000000000003,
+        "degrade_steps": [
+          "wrap"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 2,
+      "placed_weighted": 0.38685280723454163,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "seed": 0,
+      "iterations": 1000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 117,
+      "omission_order": [
+        "u"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 0.33440000000000003,
+      "degraded": {
+        "wrapped": 1
+      },
+      "grid": {
+        "cell": 3.0,
+        "cols": 15,
+        "rows": 67,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

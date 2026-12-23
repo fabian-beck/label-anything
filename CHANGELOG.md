@@ -45,7 +45,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Labels of areas go where they have room inside the polygon, at places spread over the
   part they fit in, and are turned along a slanted area where an upright label has less
   room (`placement.area_rotation`, 45° at most by default; the placement then has a
-  `rotation` about the center of its `box`).
+  `rotation` about the center of its `box`). `placement.area_fallback: none` omits a label
+  that fits nowhere inside instead of putting it beside a point of the area.
 - Labels of lines: an item with a `line` anchor (`points`, `width`) is an edge of a
   node-link diagram, a street or a river, and its label goes along it — above or below
   the line (`top` and `bottom` of `position_order`), or on a line wide enough for it
@@ -68,7 +69,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   along them instead of a legend. The matplotlib helper now also draws a turned label
   turned (the name of a slanted area).
 - A degradation ladder for labels that do not fit: alternative texts, wrapping, distant
-  placement, shrinking, omission.
+  placement, shrinking, omission. An alternative text is used before a text is cut to its
+  `wrap` settings.
 - How hard the engine tries to place every label is one option, `placement.aggressiveness`:
   `medium` (the default) uses leaders and fan columns, `high` also packs labels closer
   (a margin of 0.1 em) and searches finer directions for leaders, `low` keeps labels next
@@ -112,13 +114,14 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   helpers for matplotlib, Plotly and seaborn (`label_anything_extras.matplotlib`,
   `.plotly`, `.seaborn`).
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements
-  as the Rust engine), `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it
-  installs without the TypeScript engine),
-  `@label-anything/cli`, and `@label-anything/extras` for d3, Observable Plot, Vega,
+  as the Rust engine; `/lean` without the bundled fonts, SVG and rasters is half the size),
+  `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it installs
+  without the TypeScript engine), `@label-anything/cli`, and `@label-anything/extras` for d3, Observable Plot, Vega,
   Leaflet, MapLibre, Cytoscape, sigma and Web Workers. The Leaflet, MapLibre and sigma
   helpers treat the view as a window (option `overscan`, 8 times the font size by
   default; `false` keeps every label inside the view) and pin the labels (option `pin`):
   while the view is panned none moves, after a zoom those beside their points stay.
+  `Overlay` does the same for a view of your own.
 - Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
   before.
 - C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go.

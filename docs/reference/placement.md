@@ -36,7 +36,8 @@ costs less:
 * `cartographic` (the `map` preset): top-right, top-left, bottom-right, bottom-left, right,
   left, top, bottom, after [Yoeli (1972)](https://doi.org/10.1179/caj.1972.9.2.99).
 * A list of positions allows only those, for distant labels too. `["right"]` keeps the end
-  labels of a line chart off the lines.
+  labels of a line chart off the lines. Where many lines end close together, a column in the
+  margin reads better: `{"models": ["boundary"], "boundary": {"sides": ["right"]}}`.
 
 In a crowd of points, `placement.stubs: "auto"` lets a label stand a little off its mark,
 joined to it by a short stub, so that it cannot be read as a neighbour's
@@ -120,5 +121,7 @@ default budgets, 100 ms in Rust and 250 ms in TypeScript, allow the same number 
 steps, so every implementation gives the same result too. Lower the budget for
 interactive use, and raise it for publication graphics.
 
-Only on a very slow machine or a very large problem does a wall-clock guard stop the
-search early. `stats.time_guard_hit` then says that the result may depend on timing.
+Only on a very slow machine or a very large problem do wall-clock guards stop the solve
+early: the greedy pass after ten times the budget, the local search after three times,
+where a budget below 100 ms counts as 100 ms. `stats.time_guard_hit` then says that the
+result may depend on timing.

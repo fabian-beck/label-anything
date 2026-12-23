@@ -29,21 +29,25 @@ from bench.page import esc, save_svg, shot, viewer_html  # noqa: E402
 from bench.run import shifted_warm_start  # noqa: E402
 
 SCENARIO = "13-gallery"
+PLAYGROUND = "https://fabian-beck.github.io/label-anything/playground/"
 
 
 @dataclass(frozen=True)
 class Fig:
     """A problem, or a sequence of them, of scenario 13. The page shows the picture and its title alone, so the
-    title says what it is and what the labeling does there. ``look``: how it is drawn (``bench/picture.py``)."""
+    title says what it is and what the labeling does there. ``look``: how it is drawn (``bench/picture.py``). ``live``: the
+    scene of the playground that shows the same data, to which the card links."""
     name: str
     title: str
     wide: bool = False
     look: str = ""
+    live: str = ""
 
 
 SECTIONS: tuple[tuple[str, tuple[Fig, ...]], ...] = (  # charts first, the kinds of data that need a base map later
     ("Charts", (
         Fig("bubbles", "Bubble chart: names inside, beside and on leaders", wide=True),
+        Fig("atlas", "Atlas of papers: topics inside their areas, titles beside their marks", wide=True, live="atlas"),
         Fig("line-ends", "Line ends: a column in the order of the lines"),
         Fig("slopes", "Slope chart: a column on either side"),
         Fig("volcano", "Volcano plot: the outliers named, clear of the cloud"),
@@ -88,9 +92,10 @@ def engine_solve(engine: str, problem: dict) -> dict:
         return read_json(res)
 
 
-def card(images: str, title: str, wide: bool, anchor: str) -> str:
+def card(images: str, title: str, wide: bool, anchor: str, live: str = "") -> str:
+    link = f"<p><a href='{PLAYGROUND}#{esc(live)}'>Explore it in the playground</a></p>" if live else ""
     return (f"<article class='case{' wide' if wide else ''}' id='{esc(anchor)}'>{images}<div class='about'>"
-            f"<h4>{esc(title)}</h4></div></article>")
+            f"<h4>{esc(title)}</h4>{link}</div></article>")
 
 
 def figure(fig: Fig, files: dict[str, Path], solve, out: Path) -> str:
@@ -99,7 +104,7 @@ def figure(fig: Fig, files: dict[str, Path], solve, out: Path) -> str:
     svg = picture.picture_svg(problem, solve(problem), files.get("background_svg"), files.get("background_png"),
                               title=fig.title.split(":")[0], look=fig.look)
     img = save_svg(svg, problem, out, f"img/{fig.name}.svg")
-    return card(shot(img, fig.title, fig.title, cls="shot hero"), fig.title, fig.wide, fig.name)
+    return card(shot(img, fig.title, fig.title, cls="shot hero"), fig.title, fig.wide, fig.name, fig.live)
 
 
 def sequence(fig: Fig, manifest: Path, solve, out: Path) -> str:

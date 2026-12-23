@@ -1,0 +1,372 @@
+/**
+ * An atlas of 2,384 papers on visualization (OpenAlex; tools/make_atlas.py): papers on
+ * similar subjects lie close together, and the map has topics as another has countries. The
+ * names of the topics go inside their areas, then the titles of the most cited papers,
+ * shorter where a title does not fit: the title before its colon, or author and year. The
+ * more the map is zoomed in, the more papers may be named; the others are marks that labels
+ * avoid. A selected paper shows what it cites and what cites it, and these papers are named
+ * first.
+ */
+import type { LabelResult } from "@label-anything/core";
+import type { Pin } from "@label-anything/extras";
+import type { Control } from "../controls.js";
+import type { Obj } from "../util.js";
+import { OVERSCAN, PanZoom, type Snapshot } from "./panzoom.js";
+import type { Anchors, DrawState, Item, PointerInfo, Scene, SceneHost } from "./scene.js";
+
+type P = [number, number];
+
+/** data/atlas.json: positions in the unit square, papers by falling citations. */
+interface Data {
+  topics: { name: string; color: number; hull: P[] }[];
+  papers: Record<"title" | "author", string[]> & Record<"year" | "citations" | "topic" | "x" | "y", number[]> & { cites: number[][] };
+}
+
+interface Paper {
+  id: string;
+  title: string;
+  shorter: string[];
+  author: string;
+  year: number;
+  citations: number;
+  topic: number;
+  /** In the unit square, then in base coordinates. */
+  at: P;
+  base: P;
+  /** Papers it cites and papers that cite it. */
+  linked: number[];
+}
+
+interface Topic {
+  id: string;
+  name: string;
+  color: string;
+  hull: P[];
+  base: P[];
+  bounds: [number, number, number, number];
+}
+
+/** They tell neighbouring topics apart, no more: the names say which topic is which. */
+const COLORS = ["#2a78d6", "#eda100", "#4a3aa7", "#e34948"];
+
+/** What the most important papers are: a score per paper. */
+const IMPORTANCE: Record<string, (p: Paper) => number> = {
+  citations: (p) => p.citations,
+  // (the data are of December 2026)
+  rate: (p) => p.citations / (2027 - p.year),
+  newest: (p) => p.year + p.citations / 1e5,
+};
+
+export class AtlasScene implements Scene {
+  readonly id = "atlas";
+  readonly title = "Atlas of papers";
+  readonly hint = "Drag to pan, scroll or pinch to zoom. Click a paper to see what it cites and what cites it.";
+  readonly about =
+    "2,384 papers on visualization; those on similar subjects lie close together. Topics are area items: their names go inside or nowhere (placement.area_fallback). A paper's title falls back to the title before its colon, then to author and year. The most cited papers come first, and more of them may be named the further you zoom in; the others are obstacles that labels avoid softly. Clicking a paper lifts it and its citations to higher tiers.";
+  readonly credits =
+    'Papers: <a href="https://openalex.org/">OpenAlex</a> (CC0), IEEE Transactions on Visualization and Computer Graphics, December 2026. Size: citations.';
+  readonly classes: readonly string[] = ["points", "lines"];
+  readonly cursor = "grab" as const;
+  readonly anchorsFromResults = true;
+  readonly view = { budgetMoving: 20, maxRate: 20, avoidHud: false };
+  readonly controls: Control[] = [
+    {
+      key: "importance", label: "Importance", kind: "segmented",
+      options: [
+        { value: "citations", label: "citations" },
+        { value: "rate", label: "per year", title: "Citations per year" },
+        { value: "newest", label: "newest" },
+      ],
+    },
+    {
+      key: "named", label: "Papers with a name", kind: "segmented",
+      options: [{ value: 60, label: "60" }, { value: 200, label: "200" }, { value: 2400, label: "all" }],
+      hint: "How many papers may get a label on the whole map; four times as many when it is zoomed in twofold",
+    },
+    { key: "topics", label: "Names of topics", kind: "toggle" },
+  ];
+  readonly params: Obj = { importance: "citations", named: 200, topics: true };
+  readonly animated = false;
+  playing = false;
+
+  #papers: Paper[] = [];
+  #topics: Topic[] = [];
+  /** The papers by falling importance, and the rank of each. */
+  #rank: number[] = [];
+  #selected: number | null = null;
+  #host!: SceneHost;
+  readonly #v = new PanZoom(24, () => this.#host.moved());
+  /** Where the name of each topic is on the map, as of the latest result (base coordinates). */
+  #names = new Map<string, P>();
+
+  async load(host: SceneHost): Promise<void> {
+    this.#host = host;
+    if (this.#papers.length) return;
+    const { topics, papers: d } = (await (await fetch(host.asset("atlas.json"))).json()) as Data;
+    this.#topics = topics.map((t, i) => ({ id: `t${i}`, name: t.name, color: COLORS[t.color]!, hull: t.hull, base: [], bounds: [0, 0, 0, 0] }));
+    this.#papers = d.title.map((title, i) => {
+      const [author, year] = [d.author[i]!, d.year[i]!];
+      const head = title.split(/[:?]/)[0]!.trim();
+      return {
+        id: `p${i}`, title, author, year, citations: d.citations[i]!, topic: d.topic[i]!, at: [d.x[i]!, d.y[i]!], base: [0, 0], linked: [...d.cites[i]!],
+        shorter: [...(head.length < title.length - 3 ? [head] : []), `${author} ${year}`],
+      };
+    });
+    d.cites.forEach((cited, i) => cited.forEach((j) => this.#papers[j]!.linked.push(i)));
+    this.#sort();
+  }
+
+  #sort(): void {
+    const score = IMPORTANCE[String(this.params.importance)] ?? IMPORTANCE.citations!;
+    const order = this.#papers.map((_, i) => i).sort((a, b) => score(this.#papers[b]!) - score(this.#papers[a]!) || a - b);
+    order.forEach((i, rank) => (this.#rank[i] = rank));
+  }
+
+  resize(w: number, h: number): void {
+    const { w: w0, h: h0 } = this.#v;
+    const [x, y] = this.#v.center();
+    this.#v.resize(w, h, [(x * w) / w0, (y * h) / h0]);
+    // (the title of the scene lies on the top of the canvas)
+    const [mx, top, bottom] = [40, 96, 24];
+    const place = (p: P): P => [mx + p[0] * (w - 2 * mx), top + p[1] * (h - top - bottom)];
+    for (const p of this.#papers) p.base = place(p.at);
+    for (const t of this.#topics) {
+      t.base = t.hull.map(place);
+      const [xs, ys] = [t.base.map((p) => p[0]), t.base.map((p) => p[1])];
+      t.bounds = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    }
+    this.#names.clear();
+  }
+
+  setParam(key: string, value: unknown): void {
+    this.params[key] = value;
+    if (key === "importance") this.#sort();
+  }
+
+  reset(): void {
+    this.#v.home();
+    this.#selected = null;
+    this.#host?.invalidate();
+  }
+
+  select(id: string | null): boolean {
+    const next = id?.startsWith("p") ? Number(id.slice(1)) : null;
+    if (next === this.#selected) return false;
+    this.#selected = next;
+    return true;
+  }
+
+  zoom(x: number, y: number, factor: number): boolean {
+    return this.#v.zoom(x, y, factor);
+  }
+
+  viewButtons() {
+    return this.#v.buttons("All", "The whole atlas");
+  }
+
+  pointerDown(p: PointerInfo): boolean {
+    return this.#v.pointerDown(p);
+  }
+
+  pointerMove(p: PointerInfo): void {
+    this.#v.pointerMove(p);
+  }
+
+  pointerUp(): void {
+    this.#v.pointerUp();
+  }
+
+  // --- problem ---------------------------------------------------------------------------
+
+  #radius(p: Paper): number {
+    return Math.min(14, (1.2 + Math.sqrt(p.citations) / 7) * this.#v.k ** 0.35);
+  }
+
+  options() {
+    return {
+      preset: "scatter" as const,
+      canvas: this.#v.canvas(),
+      defaults: { font: { size: 11 }, wrap: { max_width: "15em", max_lines: 2 }, truncate: "end" as const, align: "start" as const },
+      placement: { models: ["adjacent", "slider"] as ("adjacent" | "slider")[], area_rotation: 0, area_fallback: "none" as const },
+      // the name of a paper may cover minor papers
+      avoid: { label: { lower_items: 2, ...Object.fromEntries(this.obstacles().vector.map((l) => [l.class, l.class === "points" ? 0.4 : 0.3])) } },
+      degrade: ["alternatives", "wrap", "omit"],
+    };
+  }
+
+  /** The tier of paper `i`: the selected one above the topics, then those it is linked to, then the others. */
+  #tier(i: number): number {
+    if (this.#selected === null) return 0;
+    return i === this.#selected ? 3 : this.#papers[this.#selected]!.linked.includes(i) ? 1 : 0;
+  }
+
+  /**
+   * The papers in view and a little beyond, those that may get a label first. Which may
+   * follows from the zoom alone, not from the view: a pan adds and removes none.
+   */
+  #split(): { named: number[]; rest: number[] } {
+    const max = Number(this.params.named) * this.#v.k ** 2;
+    const named: number[] = [];
+    const rest: number[] = [];
+    this.#papers.forEach((p, i) => {
+      if (!this.#v.inView(this.#v.toScreen(p.base), 3 * OVERSCAN)) return;
+      (this.#rank[i]! < max || this.#tier(i) > 0 ? named : rest).push(i);
+    });
+    return { named, rest };
+  }
+
+  items(): Item[] {
+    const out: Item[] = [];
+    if (this.params.topics) {
+      for (const t of this.#topics) {
+        if (!this.#v.shows(t.bounds, OVERSCAN)) continue;
+        out.push({
+          id: t.id,
+          anchor: { type: "area", polygon: t.base.map((p) => this.#v.toScreen(p)) },
+          label: { type: "text", text: t.name, font: { size: 13, weight: 700 }, wrap: { max_width: "8em", max_lines: 3 }, padding: 0, align: "center" },
+          tier: 2,
+          placement: { models: ["internal"] },
+        });
+      }
+    }
+    const n = this.#papers.length;
+    for (const i of this.#split().named) {
+      const p = this.#papers[i]!;
+      const [x, y] = this.#v.toScreen(p.base);
+      out.push({
+        id: p.id,
+        anchor: { type: "point", x, y, mark: { shape: "circle", r: this.#radius(p) } },
+        // (the selected one with its whole title, on a leader where it lies in a crowd)
+        ...(i === this.#selected
+          ? {
+              label: { type: "text", text: p.title, font: { weight: 700 }, wrap: { max_width: "15em", max_lines: 6 } },
+              placement: { models: ["adjacent", "slider", "distant"] }, required: true,
+            }
+          : { label: { type: "text", text: p.title, alternatives: p.shorter } }),
+        priority: n - this.#rank[i]!,
+        tier: this.#tier(i),
+      });
+    }
+    return out;
+  }
+
+  #links(): [P, P][] {
+    if (this.#selected === null) return [];
+    const s = this.#papers[this.#selected]!;
+    const from = this.#v.toScreen(s.base);
+    return s.linked.map((j) => [from, this.#v.toScreen(this.#papers[j]!.base)]);
+  }
+
+  obstacles() {
+    const circles = this.#split().rest.map((i): [number, number, number] => [...this.#v.toScreen(this.#papers[i]!.base), this.#radius(this.#papers[i]!)]);
+    const links = this.#links();
+    return { vector: [...(circles.length ? [{ class: "points", circles }] : []), ...(links.length ? [{ class: "lines", polylines: links, width: 1 }] : [])] };
+  }
+
+  snapshot(): Snapshot {
+    return this.#v.snapshot();
+  }
+
+  pinSince(at: unknown): Pin | undefined {
+    const pin = this.#v.pinSince(at as Snapshot);
+    // the selection changed what is important: the labels stay, but give way to the papers it names
+    return pin && this.#selected !== this.#solvedFor ? "yield" : pin;
+  }
+  #solvedFor: number | null = null;
+
+  /** The name of a topic keeps its place on the map (its own middle), that of a paper goes with its mark. */
+  anchorOf(p: LabelResult["placements"][number]): readonly number[] | undefined {
+    return p.id.startsWith("t") && p.box ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
+  }
+
+  onResult(result: LabelResult, at: unknown): void {
+    const v = at as Snapshot;
+    this.#solvedFor = this.#selected;
+    for (const p of result.placements) {
+      const a = p.id.startsWith("t") && this.anchorOf(p);
+      if (a) this.#names.set(p.id, [(a[0]! - v.x) / v.k, (a[1]! - v.y) / v.k]);
+    }
+  }
+
+  anchors(): Anchors {
+    const m: Anchors = new Map();
+    for (const t of this.#topics) m.set(t.id, this.#v.toScreen(this.#names.get(t.id) ?? t.base[0]!));
+    for (const p of this.#papers) m.set(p.id, this.#v.toScreen(p.base));
+    return m;
+  }
+
+  step(): boolean {
+    return false;
+  }
+
+  // --- drawing ----------------------------------------------------------------------------
+
+  draw(ctx: CanvasRenderingContext2D, layer: "background" | "marks", state: DrawState): void {
+    ctx.save();
+    if (layer === "background") {
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 8;
+      for (const t of this.#topics) {
+        if (!this.#v.shows(t.bounds)) continue;
+        ctx.beginPath();
+        for (const p of t.base) ctx.lineTo(...this.#v.toScreen(p));
+        ctx.closePath();
+        // (a tint of the color, opaque: the outline widens the area)
+        ctx.fillStyle = ctx.strokeStyle = tint(t.color, state.selected === t.id || state.hover === t.id ? 0.14 : 0.07);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+    ctx.strokeStyle = "rgba(27, 33, 48, 0.3)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    for (const [a, b] of this.#links()) {
+      ctx.moveTo(...a);
+      ctx.lineTo(...b);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 0.6;
+    // (the most cited first: smaller marks lie on top)
+    this.#papers.forEach((p, i) => {
+      const s = this.#v.toScreen(p.base);
+      if (!this.#v.inView(s, 14)) return;
+      ctx.globalAlpha = this.#selected === null || this.#tier(i) > 0 ? 0.75 : 0.2;
+      ctx.fillStyle = this.#topics[p.topic]!.color;
+      ctx.beginPath();
+      ctx.arc(s[0], s[1], this.#radius(p), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "#1b2130";
+    ctx.lineWidth = 1.5;
+    for (const id of new Set([state.hover, state.selected])) {
+      const p = id?.startsWith("p") ? this.#papers[Number(id.slice(1))] : undefined;
+      if (!p) continue;
+      ctx.beginPath();
+      ctx.arc(...this.#v.toScreen(p.base), this.#radius(p) + 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  hit(x: number, y: number): string | null {
+    let best: Paper | null = null;
+    let least = 5;
+    for (const p of this.#papers) {
+      const s = this.#v.toScreen(p.base);
+      const d = Math.hypot(s[0] - x, s[1] - y) - this.#radius(p);
+      if (d < least) [best, least] = [p, d];
+    }
+    return best?.id ?? null;
+  }
+}
+
+/** `color` (#rrggbb) at `share` on white. */
+function tint(color: string, share: number): string {
+  const c = [1, 3, 5].map((i) => Math.round(255 + (parseInt(color.slice(i, i + 2), 16) - 255) * share));
+  return `rgb(${c.join(", ")})`;
+}

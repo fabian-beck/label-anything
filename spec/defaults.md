@@ -60,6 +60,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `placement.inner_padding` | `"0.2em"` | length ≥ 0 | Clearance of internal labels from the shape boundary. |
 | `placement.internal_circle_ratio` | `1.5` | ≥ 0 | Circles get internal candidates when r ≥ ratio × label height. |
 | `placement.area_rotation` | `45` | 0–90 degrees | The label of an area anchor may be turned along the polygon's main axis, by this angle at most (spec §6.5), where it has more room than a horizontal one; `0`: always horizontal. Hosts draw a turned label rotated by the placement's `rotation` about the center of its `box`. |
+| `placement.area_fallback` | `"point"` | point \| none | An area anchor whose label fits nowhere inside the polygon (spec §6.5): `point` makes it a point at the pole of inaccessibility, with labels beside it and on leaders; `none` leaves it without a label. Per item: `items[].placement.area_fallback`. |
 | `placement.line_rotation` | `90` | 0–90 degrees | The label of a line anchor is turned along the line where the line is at most this far from the horizontal, and upright on steeper stretches (spec §6.5a); `0`: always upright. Hosts draw a turned label rotated by the placement's `rotation` about the center of its `box`. |
 | `placement.line_fallback` | `"point"` | point \| none | A line anchor whose label has no place along the line (spec §6.5a): `point` makes it a point halfway along the line, with labels beside it and on leaders; `none` leaves it without a label. Per item: `items[].placement.line_fallback`. |
 | `placement.prune_factor` | `4` | ≥ 1 | Drop candidates whose static cost exceeds factor × the item's best (+ 1). |
@@ -178,8 +179,9 @@ host's to add.
 * **Time budget vs. determinism.** `solver.time_budget_ms` is converted into a fixed
   budget of local-search steps (`budget_ms × 10000` in Rust, `budget_ms × 4000` in
   TypeScript, both capped by `solver.max_iterations`), so a solve is deterministic for a
-  given input and seed on every machine. Most problems need only a small part of it. A wall-clock guard at 3 × the budget stops the
-  search on pathologically slow machines and sets `stats.time_guard_hit`.
+  given input and seed on every machine. Most problems need only a small part of it.
+  Wall-clock guards (spec §10.1, §10.2) stop a solve on pathologically slow machines and set
+  `stats.time_guard_hit`.
 * **Hard vs. soft.** `"hard"` classes are filters: a candidate touching them is discarded.
   Numbers are soft weights per em² of covered area for labels (covered px² / em²) and per
   em of covered length for leaders (spec §8): a label hiding one em² of a class of weight

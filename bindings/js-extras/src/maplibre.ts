@@ -25,8 +25,8 @@
  * labelMapLibre(map, streets, { line: (d) => d.geometry.coordinates, text: (d) => d.properties.name, strokeWidth: 6 });
  * ```
  */
-import type { LabelProblem, LabelResult } from "@label-anything/core";
-import type { LabelOptions, Mark, Overscan, VectorLayer } from "./options.js";
+import type { LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
+import type { LabelOptions, Mark, Overscan } from "./options.js";
 import { marksMargin, obstacleClass, resolveFont, resolveOverscan } from "./options.js";
 import { mapItems, Overlay, type OverlayItem } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
@@ -208,10 +208,10 @@ function featureObstacles(map: MapLibreLike, layers: string[], lineWidth: number
   for (const [cls, e] of byClass) {
     const layer: VectorLayer = { class: cls };
     if (e.polylines.length) {
-      layer.polylines = e.polylines as VectorLayer["polylines"];
+      layer.polylines = e.polylines;
       layer.width = lineWidth;
     }
-    if (e.polygons.length) layer.polygons = e.polygons as VectorLayer["polygons"];
+    if (e.polygons.length) layer.polygons = e.polygons;
     if (e.points.length) {
       layer.points = e.points;
       layer.r = pointRadius;

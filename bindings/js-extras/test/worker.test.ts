@@ -95,6 +95,42 @@ describe("worker engine", () => {
     expect(workers.length).toBe(2);
   });
 
+  it("an abort without shared memory keeps the other solves", async () => {
+    (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated = false;
+    const engine = createWorkerEngine(() => fakeWorker(fakeEngine()) as never);
+    const controller = new AbortController();
+    const aborted = engine.place(problem, { signal: controller.signal });
+    const other = engine.place(problem);
+    controller.abort();
+    await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
+    expect((await other).placements.length).toBe(1);
+  });
+
+  it("solves once what was asked before the worker served", async () => {
+    const fake = fakeEngine();
+    const solved: number[] = [];
+    const counting: Engine = {
+      place(p, o) {
+        solved.push((p as { solver?: { seed?: number } }).solver?.seed ?? 0);
+        return fake.place(p, o);
+      },
+    };
+    const listeners: ((e: { data: unknown }) => void)[] = [];
+    const scope = { onmessage: null as null | ((e: { data: unknown }) => void), postMessage: (m: unknown) => setTimeout(() => listeners.forEach((f) => f({ data: m }))) };
+    const engine = createWorkerEngine({
+      postMessage: (m: unknown) => setTimeout(() => scope.onmessage?.({ data: m })), // no listener yet: lost
+      addEventListener: (type: string, f: (e: never) => void) => type === "message" && listeners.push(f as never),
+      terminate() {},
+    } as never);
+    const ask = (seed: number) => engine.place({ ...problem, solver: { seed } });
+    const first = [ask(1), ask(2)];
+    await new Promise((r) => setTimeout(r, 5)); // `await init()` in the worker
+    serveEngine(counting, { measure: null }, scope);
+    await Promise.all([...first, ask(3)]);
+    expect((await ask(4)).placements.length).toBe(1);
+    expect(solved.sort()).toEqual([1, 2, 3, 4]);
+  });
+
   it("copies raster pixels: the caller solves with them again", async () => {
     const fake = fakeEngine();
     const posted: unknown[][] = [];

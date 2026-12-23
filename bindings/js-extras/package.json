@@ -18,6 +18,9 @@
     "./worker": { "types": "./dist/worker.d.ts", "default": "./dist/worker.js" },
     "./package.json": "./package.json"
   },
+  "imports": {
+    "#default-engine": { "label-anything-external": "./dist/no-engine.js", "default": "./dist/default-engine.js" }
+  },
   "files": ["dist", "src", "README.md"],
   "sideEffects": false,
   "repository": { "type": "git", "url": "https://github.com/fabian-beck/label-anything", "directory": "bindings/js-extras" },

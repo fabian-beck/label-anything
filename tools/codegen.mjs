@@ -237,12 +237,56 @@ function taggedUnions(node) {
   };
 }
 
+// Two constraints that TypeScript would express in a way that rejects or hides more than it
+// checks; the validators check them.
+//  - `minItems` without `maxItems` becomes a tuple with a rest (`[Point, Point, ...Point[]]`),
+//    to which an array computed at run time is not assignable.
+//  - alternatives that only name required properties (`anyOf: [{required}, ...]`) become an
+//    intersection with an object of any properties, which lets misspelled ones pass.
+function loosened(node) {
+  if (Array.isArray(node)) return node.map(loosened);
+  if (node === null || typeof node !== "object") return node;
+  const out = {};
+  for (const [k, v] of Object.entries(node)) out[k] = loosened(v);
+  if (out.type === "array" && out.maxItems === undefined && !Array.isArray(out.items)) delete out.minItems;
+  const names = (b) => Object.entries(b).every(([k, v]) => k === "required" || (k === "not" && names(v)));
+  for (const k of ["allOf", "anyOf", "oneOf"]) {
+    if (out.properties && Array.isArray(out[k]) && out[k].every(names)) delete out[k];
+  }
+  return out;
+}
+
+/**
+ * json-schema-to-typescript declares a definition once more under a numbered name wherever a
+ * description stands beside its `$ref`. Uses the plain name there and puts the description
+ * on the property.
+ */
+function mergeNumbered(ts) {
+  const decl = /(?:\/\*\*(?:(?!\*\/)[\s\S])*\*\/\n)?export (?:type|interface) (\w+?)(\d*)( = |\s\{)[\s\S]*?\n?(?:;|\})\n(?=\n*(?:\/\*\*|export|$))/g;
+  const parse = (text) => {
+    const doc = /^\/\*\*[\s\S]*?\*\/\n/.exec(text)?.[0] ?? "";
+    return { doc, body: text.slice(doc.length).replace(/^export (type|interface) \w+/, "$1") };
+  };
+  const all = new Map([...ts.matchAll(decl)].map((m) => [m[1] + m[2], { ...parse(m[0]), base: m[1], numbered: m[2] !== "", text: m[0] }]));
+  let out = ts;
+  for (const [name, d] of all) {
+    if (!d.numbered || all.get(d.base)?.body !== d.body) continue;
+    out = out.replace(d.text, "");
+    const doc = d.doc.replace(/^ \*\n(?: \* @.*\n)+/m, "").replace(/^ \* @.*\n/gm, "");
+    const described = doc.replace(/[\s/*]/g, "") !== "" && doc !== all.get(d.base).doc;
+    const use = new RegExp(`^( *)(\\w+\\??: )${name}\\b`, "gm");
+    out = out.replace(use, (_, indent, key) => `${described ? doc.replace(/^(?=.)/gm, indent) : ""}${indent}${key}${d.base}`);
+    out = out.replace(new RegExp(`\\b${name}\\b`, "g"), d.base);
+  }
+  return out;
+}
+
 async function tsTypes() {
   const require = createRequire(join(root, "package.json"));
   const { compile } = require("json-schema-to-typescript");
   const out = {};
   for (const [name, file] of [["problem", "problem.v1.json"], ["result", "result.v1.json"]]) {
-    const schema = taggedUnions(draft07Tuples(readSchema(file)));
+    const schema = loosened(taggedUnions(draft07Tuples(readSchema(file))));
     if (name === "problem") {
       // TypeScript requires named properties to match the index signature; widen the
       // index type of avoid.label so `own_mark` (partial:f) type-checks. Validation is
@@ -251,6 +295,9 @@ async function tsTypes() {
       label.additionalProperties = {
         anyOf: [{ $ref: "#/$defs/avoidValue" }, { $ref: "#/$defs/ownMarkValue" }],
       };
+      // an object that may be null would become an intersection of the object with itself
+      schema.$defs.warmStart.type = "object";
+      schema.properties.warm_start = { anyOf: [{ $ref: "#/$defs/warmStart" }, { type: "null" }] };
     }
     const ts = await compile(schema, schema.title, {
       bannerComment: `/* ${banner} (spec/schema/${file}) */`,
@@ -260,7 +307,7 @@ async function tsTypes() {
       style: { singleQuote: false, semi: true, printWidth: 100 },
       cwd: join(root, "spec/schema"),
     });
-    out[name] = ts;
+    out[name] = mergeNumbered(ts);
   }
   return out;
 }

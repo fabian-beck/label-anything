@@ -20,8 +20,8 @@
  * beside the edge, turned to its direction, clear of the nodes and of the other labels
  * (`edgeLabels: false` leaves edge labels to Cytoscape).
  */
-import type { LabelProblem, LabelResult } from "@label-anything/core";
-import { errorHandler, LatestRunner, resolveEngine } from "./engine.js";
+import type { LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
+import { errorHandler, LatestRunner, resolveEngine, type Solve } from "./engine.js";
 import { numericWeight } from "./measure.js";
 import {
   buildProblem,
@@ -36,7 +36,6 @@ import {
   type Label,
   type LabelOptions,
   type Mark,
-  type VectorLayer,
 } from "./options.js";
 import { renderLabels, type RenderOptions } from "./render.js";
 import { SVG_NS } from "./svg.js";
@@ -189,7 +188,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
     options.onResult?.(r);
   };
 
-  const solve = () => {
+  const prepare = (): Solve => {
     nodes = new Map();
     edges = new Map();
     const items: LabelProblem["items"] = [];
@@ -262,11 +261,12 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
     }
     const vector: VectorLayer[] = [];
     if (unlabeled.length) vector.push({ class: "nodes", shapes: unlabeled });
-    if (polylines.length) vector.push({ class: "edges", polylines: polylines as VectorLayer["polylines"], width: edgeWidth });
+    if (polylines.length) vector.push({ class: "edges", polylines, width: edgeWidth });
     const avoid = { ...options.avoid, label: { nodes: "hard" as const, ...options.avoid?.label } };
     const problem = keepHostText(buildProblem({ items, ...(vector.length ? { obstacles: { vector } } : {}) }, { ...options, avoid }, font));
-    runner.run(problem, placeOptionsOf(options), apply, errorHandler(options.onError));
+    return { problem, options: placeOptionsOf(options), onResult: apply };
   };
+  const solve = () => runner.run(prepare, errorHandler(options.onError));
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const schedule = () => {

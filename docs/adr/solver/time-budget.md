@@ -17,6 +17,8 @@ hang a solve.
 - **Wall-clock guards** are the only place where timing enters (spec §10.1): past a
   multiple of the budget, the greedy pass gives the items still undecided their best free
   position without the ladder, and the local search stops. `stats.time_guard_hit` says so.
+  For the guards a budget counts as at least 100 ms: a short budget, as for a view that
+  moves, asks for less search, and must not make the result depend on the machine.
 - **Cancellation** stops the greedy pass and the local search; the solve still repairs and
   verifies, so its result is valid.
 

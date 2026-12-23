@@ -13,10 +13,16 @@ export type {
   LabelResult,
   Leader,
   PlaceOptions,
+  Point,
+  Polyline,
   PriorityValue,
+  Rect4,
   RgbaPixels,
+  Ring,
   Stats,
   TextMetrics,
   ValidationReport,
+  VectorLayer,
+  WarmStart,
 } from "@label-anything/core";
 export type { InitInput } from "./raw.js";

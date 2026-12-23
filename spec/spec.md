@@ -784,16 +784,21 @@ to texts without line feeds.
 **Variants** of a text label with wrap settings (`max_width = M`, `max_lines = L`):
 `L_min` = lines of `greedy(M)` (without `M`: 1, the single line). If `L_min ≤ L`, the
 variants are `balanced(n, M)` for `n = L_min … min(L_min + 2, L)` without duplicates
-(`wrap.balance: false`: only `greedy(M)`). If `L_min > L`, the text is truncated per
-`truncate`: `end` keeps the first `L − 1` lines of `greedy(M)` and adds
+(`wrap.balance: false`: only `greedy(M)`), without those of more than `L_min` lines that
+have a line narrower than 1.5 em of the label's font at its scale. If `L_min > L`, the
+text is truncated per `truncate`: `end` keeps the first `L − 1` lines of `greedy(M)` and adds
 `truncate_end(rest, M)` for the text from the start of line `L` on; `middle` uses
 `truncate_middle(text, M, L)`; `none` keeps the whole text as `balanced(L)` without `M`
 (lines may be wider than `M`; not counted as truncated). A variant reports its lines and
-`width(line)` of every line. Without wrap settings the normal variant is the single line; the `wrap` ladder step adds
+`width(line)` of every line. When the text of a label is truncated here and one of its
+`alternatives` is not, the variants of the first such alternative are the normal ones
+instead. Without wrap settings the normal variant is the single line; the `wrap` ladder
+step adds
 `balanced(n)` (no `M`) for `n = 2 … degrade_options.wrap_max_lines`, without duplicates,
 without single-line results, without results with an emergency break (a line ending
 neither at a break opportunity nor at the end of the text) and without results with a
-line narrower than 1.5 em of the label's font at its scale.
+line narrower than 1.5 em, as above; with wrap settings, it adds the `balanced(n, M)` for
+the `n ≤ L` beyond the normal variants.
 
 ### 5.4 Label variants
 
@@ -958,10 +963,12 @@ bounding boxes. A distance is the least over the cover's boxes, a hard class is 
 when one box touches it, and a covered area is the sum over the boxes × (w · h / the sum
 of the boxes' areas).
 
-**Fallback.** A variant that fits nowhere inside (in no direction) makes the item
-point-like for that variant: a point at the pole with mark `anchor.dot` (default circle
-r = 2), with adjacent and slider candidates. Distant candidates and the ladder's leader
-steps lead to that point in either case.
+**Fallback.** With `placement.area_fallback` `point` (per item:
+`items[].placement.area_fallback`), a variant that fits nowhere inside (in no direction)
+makes the item point-like for that variant: a point at the pole with mark `anchor.dot`
+(default circle r = 2), with adjacent and slider candidates. Distant candidates and the
+ladder's leader steps lead to that point in either case. With `none`, the label lies inside
+the area or nowhere, as for lines (§6.5a, *Fallback*).
 
 ### 6.5a Line anchors
 
@@ -1551,11 +1558,11 @@ refined search (§6.4) run until one makes a live candidate, which is taken (the
 of that pass). `distant:f` (f > 1) takes the outer rings of §6.4. `omit` gives up.
 Required items are a band of their own above everything.
 
-Time guard (ADR solver/time-budget): with a clock, the pass stops running bands and
-ladders 10 × `time_budget_ms` after it began (checked before every band and every 64
-items). The items still undecided then, except `keep_with` members, are visited once more
-in total order and take their best free level-0 candidate as in a band's level-0 pass,
-without the ladder, until another 10 × `time_budget_ms` have passed (checked every 64
+Time guard (ADR solver/time-budget): with `g = max(time_budget_ms, 100)` and a clock, the
+pass stops running bands and ladders `10 g` ms after it began (checked before every band
+and every 64 items). The items still undecided then, except `keep_with` members, are
+visited once more in total order and take their best free level-0 candidate as in a band's
+level-0 pass, without the ladder, until another `10 g` ms have passed (checked every 64
 items); with `prefix` omission the first of them without a free level-0 candidate ends the
 prefix (unless it does not end it by §9.2). Every item left undecided is
 `budget_exhausted`. Without a clock the guard never passes.
@@ -1667,7 +1674,7 @@ before the end of the prefix uncovered (`prefix` omission, as in §10.3) is not 
 1,000. An attempt of a visit takes at most 5,000 steps, the second one 2,000, all visits of
 an item 10,000, and the search `min(max_iterations, time_budget_ms × rate)`, `rate` = 10,000
 (Rust) or 4,000 (TS). `stats.iterations` is the number of steps. With a clock the search
-stops 3 × `time_budget_ms` after it began (`stats.time_guard_hit`).
+stops `3 g` ms after it began (`g` as in §10.1; `stats.time_guard_hit`).
 
 ### 10.3 Columns, priority repair, alignment and verification
 

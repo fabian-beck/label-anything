@@ -5,14 +5,14 @@ import { describe, expect, it } from "vitest";
 import type { Env } from "../src/env.js";
 import { solveWith } from "../src/place.js";
 
-/** A clock that advances 5 ms with every host measurement, and only then. */
+/** A clock that advances 500 ms with every host measurement, and only then. */
 class SlowMeasure implements Env {
   now = 1;
   nowMs(): number {
     return this.now;
   }
   measure(): null {
-    this.now += 5;
+    this.now += 500;
     return null;
   }
 }
@@ -37,7 +37,7 @@ function rows(omission: string) {
     label: { type: "text", text: `L${i}` },
     priority: 200 - i,
   }));
-  // guard 10 ms: it passes after a few bands on this clock
+  // guard 1 s: it passes after a few bands on this clock
   return { canvas: { width: 2020, height: 420 }, items, priority: { omission },
            solver: { strategy: "greedy", time_budget_ms: 1 } };
 }
@@ -50,7 +50,7 @@ describe("time guard", () => {
       label: { type: "text", text: `L${i}` },
       priority: i,
     }));
-    // guard 10 ms; measuring the ten labels alone takes 50 ms on this clock
+    // guard 1 s; measuring the ten labels alone takes 5 s on this clock
     const p = { canvas: { width: 800, height: 200 }, items, solver: { strategy: "greedy", time_budget_ms: 1 } };
     const r = solveWith(p, new SlowMeasure()) as { stats: Record<string, unknown> };
     expect(r.stats.placed).toBe(10);
@@ -58,7 +58,7 @@ describe("time guard", () => {
   });
 
   it("after_the_guard_the_rest_get_level_0", () => {
-    const r = solveWith(rows("strict"), new Ticking(1)) as Res;
+    const r = solveWith(rows("strict"), new Ticking(100)) as Res;
     expect(r.stats.time_guard_hit).toBe(true);
     // every label has a free level-0 position: the level-0 pass after the guard places them
     // all instead of leaving them budget_exhausted (ADR solver/time-budget)
@@ -68,7 +68,7 @@ describe("time guard", () => {
   it("after_the_guard_a_prefix_continues_at_level_0", () => {
     // the prefix checks the guard every 64 items: it passes at the first check, and the
     // guard of the level-0 pass ends the prefix at a later one
-    const r = solveWith(rows("prefix"), new Ticking(6)) as Res;
+    const r = solveWith(rows("prefix"), new Ticking(600)) as Res;
     expect(r.stats.time_guard_hit).toBe(true);
     const placed = r.stats.placed as number;
     // more than the 63 items before the guard's first check: the level-0 pass places more
@@ -81,7 +81,7 @@ describe("time guard", () => {
 
   it("the_level_0_pass_has_its_own_guard", () => {
     // 1,000 items: the level-0 pass checks its guard every 64 items, one clock reading each,
-    // and stops 10 ms after it began; the rest are budget_exhausted
+    // and stops 1 s after it began; the rest are budget_exhausted
     const items = Array.from({ length: 1000 }, (_, i) => ({
       id: `i${i}`,
       anchor: { type: "point", x: 20 + (i % 50) * 40, y: 20 + Math.floor(i / 50) * 30 },
@@ -89,7 +89,7 @@ describe("time guard", () => {
       priority: 1000 - i,
     }));
     const p = { canvas: { width: 2020, height: 640 }, items, solver: { strategy: "greedy", time_budget_ms: 1 } };
-    const r = solveWith(p, new Ticking(1)) as Res;
+    const r = solveWith(p, new Ticking(100)) as Res;
     expect(r.stats.time_guard_hit).toBe(true);
     const placed = r.stats.placed as number;
     expect(placed).toBeGreaterThan(100);
