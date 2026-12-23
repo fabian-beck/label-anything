@@ -135,6 +135,9 @@ def test_parity_lines_name_the_problems_with_other_placements():
     assert head == "parity of ts and rust: 1 of 2 results identical"
     assert off.startswith("  01-x/c1: ") and off.endswith("0.950 -> 0.960") and off.count("->") == 1
     assert report.parity(rep(entry("rust"))) == []
+    # the placements are compared by value, not as the JSON was written
+    one, two = ({"placements": [{"id": "A", "placed": True, "box": {"x": x}}]} for x in (3, 3.0))
+    assert run.digest(one) == run.digest(two)
 
 
 def test_the_documentation_names_the_slots_the_page_writes():

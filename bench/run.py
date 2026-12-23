@@ -261,7 +261,9 @@ def pct(vals: list[float], q: float) -> float:
 
 
 def digest(res: dict) -> str:
+    """Of the placements by value: an implementation writes 3, another 3.0."""
     keep = [{k: p.get(k) for k in ("id", "placed", "box", "leader")} for p in res.get("placements", [])]
+    keep = json.loads(json.dumps(keep), parse_int=float)
     return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:16]
 
 
