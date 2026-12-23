@@ -1,0 +1,73 @@
+{
+  "kind": "place",
+  "name": "an alternative that fits the wrap settings comes before a truncated text",
+  "$comment": "The text and its first alternative are wider than 90 px, the second alternative is not: its variants are the normal ones, without the ladder. Where every alternative would be truncated, the text is (spec §5.3).",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 200
+    },
+    "degrade": [
+      "omit"
+    ],
+    "items": [
+      {
+        "id": "t",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "org.example.package.ClassName",
+          "alternatives": [
+            "example.package.ClassName",
+            "ClassName",
+            "CN"
+          ],
+          "wrap": {
+            "max_width": 90,
+            "max_lines": 1
+          },
+          "truncate": "end"
+        }
+      },
+      {
+        "id": "n",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 140
+        },
+        "label": {
+          "type": "text",
+          "text": "org.example.package.ClassName",
+          "alternatives": [
+            "example.package.ClassName"
+          ],
+          "wrap": {
+            "max_width": 90,
+            "max_lines": 1
+          },
+          "truncate": "end"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 2,
+    "text_lines": {
+      "t": [
+        "ClassName"
+      ],
+      "n": [
+        "org.example.…"
+      ]
+    }
+  }
+}

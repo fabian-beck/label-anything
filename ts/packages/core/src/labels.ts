@@ -429,6 +429,16 @@ function hardLines(text: string): string[] | null {
   return text.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
 }
 
+/**
+ * Narrowest line of a text that need not be broken into so many lines, in em of the
+ * label's font: `France / 3` strands the 3 (spec §5.3).
+ */
+const MIN_WRAP_LINE_EM = 1.5;
+
+function stranded(spec: TextSpec, scale: number, widths: readonly number[]): boolean {
+  return widths.some((w) => w < MIN_WRAP_LINE_EM * spec.font.size * scale);
+}
+
 /** Normal-level variants of one text (original or alternative). */
 function textVariants(m: Measurer, spec: TextSpec, text: string, pad: number, scale: number, used: string): Variant[] {
   if (spec.explicit !== null) {
@@ -471,7 +481,8 @@ function textVariants(m: Measurer, spec: TextSpec, text: string, pad: number, sc
   const measure = (s: string): number => m.width(spec.font, scale, s);
   const opts = toWrapOpts(spec, scale);
   if (opts === null) return [textVariant(m, spec, pad, scale, [text], used, false)];
-  return wrapVariants(text, opts, m.wrapMeasure(spec.font, scale, measure)).map((tv) => {
+  const variants = wrapVariants(text, opts, m.wrapMeasure(spec.font, scale, measure));
+  return variants.filter((tv, k) => k === 0 || !stranded(spec, scale, tv.widths)).map((tv) => {
     const u = tv.truncated ? "truncated" : used;
     const v = textVariant(m, spec, pad, scale, tv.lines, u, tv.truncated);
     v.penalty += 0.25 * (v.lines() - 1) + (tv.truncated ? 1 : 0);
@@ -484,9 +495,6 @@ function textVariants(m: Measurer, spec: TextSpec, text: string, pad: number, sc
 function sameLines(v: Variant, lines: readonly string[]): boolean {
   return v.text !== null && arrEq(v.text.lines, lines);
 }
-
-/** Narrowest line of a `wrap` step variant, in em of the label's font (spec §5.3). */
-const MIN_WRAP_LINE_EM = 1.5;
 
 /** Variants for the `wrap` ladder step. */
 function extraWrap(
@@ -517,6 +525,7 @@ function extraWrap(
       const lines = balancedWrap(text, n, opts.maxWidth, measure);
       if (lines.length > have && !out.some((v) => sameLines(v, lines))) {
         const v = textVariant(m, spec, pad, scale, lines, used, false);
+        if (stranded(spec, scale, v.text!.widths)) continue;
         v.penalty += 0.25 * (v.lines() - 1);
         v.steps.push("wrap");
         out.push(v);
@@ -524,10 +533,8 @@ function extraWrap(
     }
     return out;
   } else normalMax = wrapMaxLines;
-  // no line narrower than MIN_WRAP_LINE_EM: `France / 3` strands the 3 (spec §5.3)
-  const minLine = MIN_WRAP_LINE_EM * spec.font.size * scale;
   return extraWrapVariants(text, normalMax, measure)
-    .filter((tv) => tv.widths.every((w) => w >= minLine))
+    .filter((tv) => !stranded(spec, scale, tv.widths))
     .map((tv) => {
       const v = textVariant(m, spec, pad, scale, tv.lines, used, tv.truncated);
       v.penalty += 0.25 * (v.lines() - 1);
@@ -654,13 +661,35 @@ function compositeVariant(
   return new Variant(w + 2 * p, h + 2 * p, 0, 0, null, outParts, RECT_SHAPE, null, [], scale);
 }
 
-/** Normal (level-0) variants of an item. */
+/** The variants of the text label's alternative `k`. */
+function alternativeVariants(m: Measurer, spec: TextSpec, k: number, pad: number): Variant[] {
+  const out = textVariants(m, spec, spec.alternatives[k]!, pad, 1, `alternative:${k}`);
+  for (const a of out) {
+    a.penalty += 0.5 * (k + 1);
+    a.steps.unshift("alternatives");
+  }
+  return out;
+}
+
+/**
+ * Normal (level-0) variants of an item. A text that would be truncated gives way to its
+ * first alternative that is not (spec §5.3).
+ */
 export function baseVariants(m: Measurer, item: Item): Variant[] {
   const pad = item.len.padding;
   const label = item.label;
   switch (label.kind) {
-    case "text":
-      return textVariants(m, label.spec, label.spec.text, pad, 1, "original");
+    case "text": {
+      const spec = label.spec;
+      const truncated = (vs: readonly Variant[]): boolean => vs.some((v) => v.text !== null && v.text.truncated);
+      const own = textVariants(m, spec, spec.text, pad, 1, "original");
+      if (!truncated(own)) return own;
+      for (let k = 0; k < spec.alternatives.length; k++) {
+        const vs = alternativeVariants(m, spec, k, pad);
+        if (!truncated(vs)) return vs;
+      }
+      return own;
+    }
     case "fixed":
       return [fixedVariant(label.fixed, label.w, label.h, label.shape, pad, 1)];
     case "composite":
@@ -692,15 +721,7 @@ export function ladderVariants(
     case "alternatives": {
       if (label.kind !== "text") return [];
       const spec = label.spec;
-      const out: Variant[] = [];
-      spec.alternatives.forEach((alt, k) => {
-        for (const a of textVariants(m, spec, alt, pad, 1, `alternative:${k}`)) {
-          a.penalty += 0.5 * (k + 1);
-          a.steps.unshift("alternatives");
-          out.push(a);
-        }
-      });
-      return dedup(out);
+      return dedup(spec.alternatives.flatMap((_, k) => alternativeVariants(m, spec, k, pad)));
     }
     case "wrap": {
       if (label.kind !== "text") return [];

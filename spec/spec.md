@@ -784,16 +784,21 @@ to texts without line feeds.
 **Variants** of a text label with wrap settings (`max_width = M`, `max_lines = L`):
 `L_min` = lines of `greedy(M)` (without `M`: 1, the single line). If `L_min ≤ L`, the
 variants are `balanced(n, M)` for `n = L_min … min(L_min + 2, L)` without duplicates
-(`wrap.balance: false`: only `greedy(M)`). If `L_min > L`, the text is truncated per
-`truncate`: `end` keeps the first `L − 1` lines of `greedy(M)` and adds
+(`wrap.balance: false`: only `greedy(M)`), without those of more than `L_min` lines that
+have a line narrower than 1.5 em of the label's font at its scale. If `L_min > L`, the
+text is truncated per `truncate`: `end` keeps the first `L − 1` lines of `greedy(M)` and adds
 `truncate_end(rest, M)` for the text from the start of line `L` on; `middle` uses
 `truncate_middle(text, M, L)`; `none` keeps the whole text as `balanced(L)` without `M`
 (lines may be wider than `M`; not counted as truncated). A variant reports its lines and
-`width(line)` of every line. Without wrap settings the normal variant is the single line; the `wrap` ladder step adds
+`width(line)` of every line. When the text of a label is truncated here and one of its
+`alternatives` is not, the variants of the first such alternative are the normal ones
+instead. Without wrap settings the normal variant is the single line; the `wrap` ladder
+step adds
 `balanced(n)` (no `M`) for `n = 2 … degrade_options.wrap_max_lines`, without duplicates,
 without single-line results, without results with an emergency break (a line ending
 neither at a break opportunity nor at the end of the text) and without results with a
-line narrower than 1.5 em of the label's font at its scale.
+line narrower than 1.5 em, as above; with wrap settings, it adds the `balanced(n, M)` for
+the `n ≤ L` beyond the normal variants.
 
 ### 5.4 Label variants
 
