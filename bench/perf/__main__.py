@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ..common.jsonio import write_json
 from .generate import main as generate_main
-from .runner import run_perf
+from .runner import PROBLEMS, run_perf
 
 
 def main(argv=None) -> int:
@@ -34,7 +34,7 @@ def main(argv=None) -> int:
     ap.add_argument("--wasm", action="store_true", help="add wasm= the WebAssembly build through the TypeScript CLI")
     ap.add_argument("--warmup", type=int, default=3, help="warm-up solves before each timed solve (rust, ts, wasm)")
     ap.add_argument("--runs", type=int, default=7)
-    ap.add_argument("--problems", default="bench/out/perf", help="where the generated problems are written")
+    ap.add_argument("--problems", default=str(PROBLEMS), help="where the generated problems are written")
     ap.add_argument("--timeout", type=float, default=600.0)
     ap.add_argument("--threads", type=int, default=1,
                     help="worker threads of the native engine (RAYON_NUM_THREADS; the targets are single-threaded; "

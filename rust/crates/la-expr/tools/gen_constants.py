@@ -53,7 +53,6 @@ def lit(x):
 
 LN2 = log(2)
 LN2_HI, LN2_LO = split_bits(LN2, 32)
-INV_LN2 = dbl(1 / LN2)
 D2R_HI, D2R_LO = split(pi / 180)
 R2D_HI, R2D_LO = split(180 / pi)
 
@@ -63,22 +62,6 @@ LN_TAB = [split(log(mpf(j) / 64)) for j in range(LN_J0, LN_J1 + 1)]
 
 # atan(j/8) in degrees for j = 0..=8
 ATAN_TAB = [split(atan(mpf(j) / 8) * 180 / pi) for j in range(0, 9)]
-
-# Initial approximation for cbrt(m), m in [1, 2): least-squares cubic on Chebyshev nodes,
-# coefficients rounded to 6 decimals (only the starting point of Newton's method).
-def cbrt_poly():
-    import numpy as np
-
-    n = 64
-    xs = [1.5 + 0.5 * np.cos((2 * k + 1) * np.pi / (2 * n)) for k in range(n)]
-    ys = [x ** (1.0 / 3.0) for x in xs]
-    c = np.polyfit(xs, ys, 3)  # highest power first
-    return [round(float(v), 6) for v in c[::-1]]  # c0, c1, c2, c3
-
-
-CBRT_C = cbrt_poly()
-CBRT2 = dbl(mpf(2) ** (mpf(1) / 3))
-CBRT4 = dbl(mpf(4) ** (mpf(1) / 3))
 
 
 def check():
@@ -108,7 +91,6 @@ def emit(lang):
         )
     c("LN2_HI", LN2_HI)
     c("LN2_LO", LN2_LO)
-    c("INV_LN2", INV_LN2)
     c("D2R_HI", D2R_HI)
     c("D2R_LO", D2R_LO)
     c("R2D_HI", R2D_HI)
@@ -117,10 +99,6 @@ def emit(lang):
     arr("LN_TAB_LO", [l for _, l in LN_TAB])
     arr("ATAN_TAB_HI", [h for h, _ in ATAN_TAB])
     arr("ATAN_TAB_LO", [l for _, l in ATAN_TAB])
-    for i, v in enumerate(CBRT_C):
-        c(f"CBRT_C{i}", v)
-    c("CBRT2", CBRT2)
-    c("CBRT4", CBRT4)
     print("\n".join(out))
 
 

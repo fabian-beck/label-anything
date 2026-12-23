@@ -5,8 +5,8 @@
 //! result onto an explicit node stack and return `Result<(), Box<ExprError>>` (one word),
 //! and all non-recursive work (operator chains, literals, error messages) lives in
 //! `#[inline(never)]` helpers. One nesting level costs five or six frames:
-//! `or` → `not` → `arith` → `unary` → `group` / `list_items` / `postfix` / `ident` (→
-//! `call_args`) → `or`. The TypeScript parser has the same functions (returning nodes).
+//! `or` → `not` → `arith` → `unary` → `group` / `items` / `postfix` / `ident` (→
+//! `items`) → `or`. The TypeScript parser has the same functions (returning nodes).
 
 use crate::ast::{ArithOp, CmpOp, Func, Node, PostOp, Var};
 use crate::error::{ExprError, EXPR_ARITY, EXPR_UNKNOWN_IDENTIFIER};
@@ -398,7 +398,7 @@ impl Parser {
                 self.make_cmp(op);
             }
             CmpKind::In(negate) => {
-                let n = self.list_items()?;
+                let n = self.items(Tok::RBracket, "',' or ']'")?;
                 self.make_in(n, negate);
             }
         }
@@ -428,7 +428,7 @@ impl Parser {
         match self.peek() {
             Tok::LParen => self.group()?,
             Tok::LBracket => {
-                let n = self.list_items()?;
+                let n = self.items(Tok::RBracket, "',' or ']'")?;
                 self.make_list(n);
             }
             Tok::Ident(_) => self.ident()?,
@@ -456,7 +456,7 @@ impl Parser {
             return self.variable(&name, off);
         }
         let f = lookup_function(&name, off)?;
-        let n = self.call_args()?;
+        let n = self.items(Tok::RParen, "',' or ')'")?;
         check_arity(f, &name, n, off)?;
         let args = self.pop_n(n);
         self.nodes.push(Node::Call(f, args));
@@ -494,45 +494,26 @@ impl Parser {
             return Ok(());
         }
         let f = lookup_function(&name, off)?;
-        let n = self.call_args()?;
+        let n = self.items(Tok::RParen, "',' or ')'")?;
         check_arity(f, &name, n + 1, off)?;
         let args = self.pop_n(n);
         ops.push(PostOp::Method(f, args));
         Ok(())
     }
 
-    /// `'(' Args? ')'`, starting at `(`; pushes the arguments, returns their count.
-    fn call_args(&mut self) -> PResult<usize> {
+    /// `( Or ( ',' Or )* )? close`, starting at the opening bracket; pushes the items, returns
+    /// their count.
+    fn items(&mut self, close: Tok, expected: &str) -> PResult<usize> {
         self.enter()?;
         self.bump();
         let mut n = 0;
-        if self.peek() == &Tok::RParen {
+        if self.peek() == &close {
             self.bump();
         } else {
             loop {
                 self.or()?;
                 n += 1;
-                if !self.separator(&Tok::RParen, "',' or ')'")? {
-                    break;
-                }
-            }
-        }
-        self.depth -= 1;
-        Ok(n)
-    }
-
-    /// `'[' ( Or ( ',' Or )* )? ']'`, starting at `[`; pushes the items, returns their count.
-    fn list_items(&mut self) -> PResult<usize> {
-        self.enter()?;
-        self.bump();
-        let mut n = 0;
-        if self.peek() == &Tok::RBracket {
-            self.bump();
-        } else {
-            loop {
-                self.or()?;
-                n += 1;
-                if !self.separator(&Tok::RBracket, "',' or ']'")? {
+                if !self.separator(&close, expected)? {
                     break;
                 }
             }

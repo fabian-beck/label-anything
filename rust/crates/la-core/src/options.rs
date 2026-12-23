@@ -136,11 +136,6 @@ impl Opts {
         lookup(&self.merged, key).filter(|v| !v.is_null())
     }
 
-    /// Whether the *problem itself* (not the preset) sets `key`.
-    pub fn user_sets(&self, problem: &Value, key: &str) -> bool {
-        lookup(problem, key).is_some()
-    }
-
     /// Effective value: given value, else the default of the aggressiveness level, else
     /// the default (resolving per-implementation defaults), else `Null`.
     pub fn get(&self, key: &str) -> Value {
@@ -251,14 +246,7 @@ mod tests {
         let ladder = |p: Value| Opts::new(&p).strings("degrade");
         assert_eq!(
             ladder(json!({})),
-            vec![
-                "alternatives",
-                "wrap",
-                "distant",
-                "distant:2",
-                "evict_lower",
-                "omit"
-            ]
+            vec!["alternatives", "wrap", "distant", "distant:2", "omit"]
         );
         // high keeps the type size: the ladder of medium, less room, a finer leader search
         let high = json!({"placement": {"aggressiveness": "high"}});
@@ -283,10 +271,7 @@ mod tests {
         assert_eq!(low.get("defaults.margin"), json!("0.3em"));
         // the problem's own value wins over the level's
         assert_eq!(low.get("placement.max_distance"), json!("6em"));
-        assert_eq!(
-            low.strings("degrade"),
-            vec!["alternatives", "wrap", "evict_lower", "omit"]
-        );
+        assert_eq!(low.strings("degrade"), vec!["alternatives", "wrap", "omit"]);
         // keys the level does not list keep the defaults table's
         assert_eq!(low.get("placement.min_distance"), json!("1.5em"));
     }

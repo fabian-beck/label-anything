@@ -26,9 +26,6 @@ export const Pos = {
 } as const;
 export type Pos = (typeof Pos)[keyof typeof Pos];
 
-/** `Pos::ALL`. */
-export const POS_ALL: readonly Pos[] = [0, 1, 2, 3, 4, 5, 6, 7];
-
 const POS_NAMES = ["top", "right", "bottom", "left", "top-right", "bottom-right", "top-left", "bottom-left"] as const;
 /** Angle in degrees, counter-clockwise on screen from +x, by `Pos`. */
 const POS_ANGLES = [90, 0, 270, 180, 45, 315, 135, 225] as const;
@@ -297,11 +294,10 @@ export type Step =
   /** `distant:f`: distant labels on rings beyond `max_distance`, up to `f` times it (spec §6.4). */
   | { kind: "far"; f: number }
   | { kind: "boundary" }
-  | { kind: "evict_lower" }
   | { kind: "shrink"; f: number }
   | { kind: "omit" };
 
-const SIMPLE_STEPS = ["alternatives", "wrap", "truncate", "distant", "boundary", "evict_lower", "omit"];
+const SIMPLE_STEPS = ["alternatives", "wrap", "truncate", "distant", "boundary", "omit"];
 
 /** `Step::parse`. */
 export function stepParse(s: string): Step | null {
@@ -459,7 +455,6 @@ export type SeedMode = (typeof SeedMode)[keyof typeof SeedMode];
 export class PlacementOpts {
   constructor(
     public sliderPerGap: number,
-    public kDistant: number,
     public distantRings: number,
     public distantDirections: number,
     /**
@@ -492,7 +487,6 @@ export class PlacementOpts {
     const seeds = o.get("placement.free_space_seeds");
     return new PlacementOpts(
       asU64(o.get("placement.slider_per_quadrant")) ?? 4,
-      asU64(o.get("placement.k_distant")) ?? 24,
       rings > 1 ? rings : 1,
       dirs > 4 ? dirs : 4,
       asU64(o.get("placement.distant_refine")) ?? 0,

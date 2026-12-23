@@ -377,7 +377,6 @@ pub fn parse(svg: &str, options: &ParseOptions) -> Result<Scene, SvgError> {
             vh,
             opacity,
             attr: None,
-            instance: false,
             depth: 1,
         };
         let bbox = r.render_children(0, &ctx, root_style)?;
@@ -429,10 +428,9 @@ pub(crate) struct Ctx {
     pub vh: f64,
     /// Cumulative opacity of the ancestors (excluding the element itself).
     pub opacity: f64,
-    /// The outermost `<use>` this content is instantiated by.
+    /// The outermost `<use>` this content is instantiated by (its styles inherit from the
+    /// `<use>`).
     pub attr: Option<usize>,
-    /// Inside a `<use>` instance (styles inherit from the `<use>`).
-    pub instance: bool,
     pub depth: u32,
 }
 
@@ -482,7 +480,7 @@ impl<'d> Renderer<'d, '_> {
 
     /// The style of element `i` in this context.
     pub(crate) fn style_of(&self, i: usize, ctx: &Ctx, parent: &Computed) -> Computed {
-        if ctx.instance {
+        if ctx.attr.is_some() {
             compute(&self.doc.specified[i], parent, self.doc.xml_space[i])
         } else {
             self.doc.styles[i].clone()
@@ -512,7 +510,7 @@ impl<'d> Renderer<'d, '_> {
             ));
         }
         let own;
-        let style: &Computed = if ctx.instance {
+        let style: &Computed = if ctx.attr.is_some() {
             own = compute(&doc.specified[i], parent, doc.xml_space[i]);
             &own
         } else {
@@ -554,7 +552,7 @@ impl<'d> Renderer<'d, '_> {
             "image" => self.render_image(i, ctx, style, drawn)?,
             _ => return Ok(None),
         };
-        if !ctx.instance {
+        if ctx.attr.is_none() {
             self.flags[i] = (drawn, bbox.map(to_rect));
         }
         Ok(bbox)
@@ -587,7 +585,7 @@ impl<'d> Renderer<'d, '_> {
                 continue;
             }
             let tag = doc.tag(k);
-            if !(RENDERABLE.contains(&tag) || tag == "image" || tag == "foreignObject") {
+            if !(RENDERABLE.contains(&tag) || tag == "image") {
                 continue;
             }
             if doc.attr(k, "requiredExtensions").is_some() {
@@ -601,9 +599,6 @@ impl<'d> Renderer<'d, '_> {
                 if !ok {
                     continue;
                 }
-            }
-            if tag == "foreignObject" {
-                continue;
             }
             return Some(k);
         }
@@ -696,7 +691,6 @@ impl<'d> Renderer<'d, '_> {
             ctm,
             opacity,
             attr,
-            instance: true,
             depth: ctx.depth + 1,
             ..*ctx
         };
@@ -811,7 +805,7 @@ impl<'d> Renderer<'d, '_> {
                 flatten::poly(ctm, tol, &c, false)
             }
             "polyline" | "polygon" => {
-                let (coords, _) = doc
+                let coords = doc
                     .attr(i, "points")
                     .map(parse_number_list)
                     .unwrap_or_default();

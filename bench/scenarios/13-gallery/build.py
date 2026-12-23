@@ -2,7 +2,7 @@
 
 The other scenarios are regression problems: large, dense and drawn plainly, to find what breaks. These are made to
 be looked at: a chart, photograph, network or map as someone would publish it, each showing one thing the labeling
-does, at the size the page shows it. ``bench/gallery.py`` gives them their order, titles and captions,
+does, at the size the page shows it. ``bench/gallery.py`` gives them their order and titles,
 ``bench/picture.py`` draws them.
 
 ``python bench/scenarios/13-gallery/build.py [PART ...]`` builds only some of the ``PARTS`` (for trying one out; the

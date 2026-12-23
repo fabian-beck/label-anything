@@ -527,15 +527,9 @@ export function clipRing(ring: Ring, r: Rect): P[] {
 
 /**
  * The room of rectangle `r` inside the polygon: its distance from the polygon's boundary
- * (0 when an edge touches or crosses it). For a rectangle inside the polygon.
- */
-export function roomRect(rings: readonly Ring[], r: Rect): number {
-  return roomRectWithin(rings, r, Infinity);
-}
-
-/**
- * {@link roomRect}, but `cap` at most: the edges farther away than the room that counts
- * are skipped by their bounding boxes.
+ * (0 when an edge touches or crosses it), but `cap` at most: the edges farther away than
+ * the room that counts are skipped by their bounding boxes. For a rectangle inside the
+ * polygon.
  */
 export function roomRectWithin(rings: readonly Ring[], r: Rect, cap: number): number {
   let m = cap;

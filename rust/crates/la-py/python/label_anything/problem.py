@@ -66,7 +66,6 @@ OPTION_PATHS: Dict[str, str] = {
     "max_distance": "placement.max_distance",
     "min_distance": "placement.min_distance",
     "slider_per_quadrant": "placement.slider_per_quadrant",
-    "k_distant": "placement.k_distant",
     "distant_rings": "placement.distant_rings",
     "distant_directions": "placement.distant_directions",
     "distant_refine": "placement.distant_refine",

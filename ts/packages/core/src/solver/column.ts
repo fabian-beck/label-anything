@@ -1,12 +1,14 @@
 /**
  * What the column passes share (the boundary columns of spec §6.6, the fan columns of
- * spec §6.8): stacking, slot assignment and the work budget; port of
+ * spec §6.8): the test of a column, stacking, slot assignment and the work budget; port of
  * `rust/crates/la-core/src/solver/column.rs`.
  *
  * @module
  */
 
-import { clampf } from "../math.js";
+import type { Cand } from "../candidates.js";
+import { clampf, maxf } from "../math.js";
+import type { Solve } from "./index.js";
 
 /**
  * Label evaluations of a column pass (the boundary fill, the fan pass): at least this many,
@@ -14,6 +16,83 @@ import { clampf } from "../math.js";
  */
 export const WORK_MIN = 20000;
 export const WORK_PER_ITEM = 20;
+
+/**
+ * The labels of a column, and the members that fail (`null`: none), each with the placed
+ * item in its way (-1: a reason of its own).
+ */
+export interface Laid {
+  cands: [number, Cand][];
+  fails: [number, number][] | null;
+}
+
+/**
+ * Test the labels `fresh` of a column against everything else placed, the members' own
+ * labels lifted meanwhile.
+ */
+export function fit(s: Solve, fresh: [number, Cand][]): Laid {
+  const saved: [number, number][] = [];
+  for (const [j] of fresh) {
+    const c = s.state.placed[j]!;
+    if (c >= 0) saved.push([j, c]);
+  }
+  for (const [j] of saved) s.state.unplace(j, s.cands);
+  const base = s.cands.length;
+  const failed: [number, number][] = [];
+  const placedNow: number[] = [];
+  for (const [j, c] of fresh) {
+    if (!c.feasible) {
+      failed.push([j, -1]);
+      continue;
+    }
+    const k = s.state.firstConflict(c, s.cands, s.obs, j, Infinity);
+    if (k >= 0) failed.push([j, k]);
+    else {
+      const id = s.cands.length;
+      s.cands.push(c.clone());
+      s.state.place(j, id, s.cands);
+      placedNow.push(j);
+    }
+  }
+  for (const j of placedNow) s.state.unplace(j, s.cands);
+  s.cands.length = base;
+  for (const [j, c] of saved) s.state.place(j, c, s.cands);
+  return failed.length === 0 ? { cands: fresh, fails: null } : { cands: fresh, fails: failed };
+}
+
+/**
+ * Lay out and test a column of `members` with `lay`: with their labels at full size and,
+ * when that fails and the ladder shrank one, at their placed sizes. Counts as `pass.work`.
+ */
+export function sized(
+  s: Solve,
+  pass: { work: number },
+  members: readonly number[],
+  lay: (full: boolean) => Laid,
+): Laid {
+  pass.work = Math.max(0, pass.work - members.length);
+  const laid = lay(true);
+  if (laid.fails === null || !s.anyShrunk(members)) return laid;
+  pass.work = Math.max(0, pass.work - members.length);
+  return lay(false);
+}
+
+/**
+ * Whether the labels `cands` (replacing the members' own) keep the label area within
+ * `priority.budget.max_ink_fraction`.
+ */
+export function withinInk(s: Solve, cands: readonly [number, Cand][]): boolean {
+  const f = s.model.maxInkFraction;
+  const whole = s.model.inkArea();
+  if (f === null || whole === null) return true;
+  let ink = s.state.labelAreaSum;
+  for (const [j, c] of cands) {
+    const p = s.state.placed[j]!;
+    if (p >= 0) ink -= s.cands[p]!.rect.area();
+    ink += c.rect.area();
+  }
+  return ink / maxf(whole, 1e-9) <= f;
+}
 
 /**
  * Bounded isotonic stacking: positions `y_i` (sorted order) minimizing Σ (y_i − d_i)²

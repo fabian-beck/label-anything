@@ -37,12 +37,7 @@ public final class Leaders extends Spec {
     AUTO,
     BOUNDARY,
     CENTER,
-    TIP;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    TIP
   }
 
   /** No settings: the defaults (straight leaders). */

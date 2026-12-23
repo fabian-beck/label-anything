@@ -916,7 +916,7 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
     }
   }
   // degradation steps: name the steps instead of quoting the pattern
-  const steps = ["alternatives", "wrap", "truncate", "distant", "boundary", "evict_lower", "omit"];
+  const steps = ["alternatives", "wrap", "truncate", "distant", "boundary", "omit"];
   const degrade = get(root, "degrade");
   for (const e of errors) {
     if (!e.pointer.startsWith("/degrade/") || e.code !== "pattern" || e.pointer.indexOf("/", "/degrade/".length) >= 0) continue;

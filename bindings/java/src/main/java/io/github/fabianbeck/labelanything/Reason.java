@@ -15,11 +15,6 @@ public enum Reason implements JsonName {
   /** Beyond the working extent of a window ({@code canvas.overscan}): a mark only. */
   OUTSIDE;
 
-  @Override
-  public String jsonName() {
-    return JsonName.lower(this);
-  }
-
   /** The constant spelled {@code json} in JSON ({@code null} if unknown). */
   public static Reason fromJson(String json) {
     return JsonName.parse(Reason.class, json);

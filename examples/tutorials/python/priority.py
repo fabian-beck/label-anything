@@ -13,7 +13,7 @@ anchors = [(c["anchor"]["x"], c["anchor"]["y"]) for c in cities]
 names = [c["label"]["text"] for c in cities]
 attrs = [c["attrs"] for c in cities]                 # {"pop": 41000, "region": "North", "capital": true}
 common = dict(ids=names, attrs=attrs, canvas=(480, 320), font_size=14,
-              models=["adjacent", "slider"], degrade=["alternatives", "evict_lower", "omit"])
+              models=["adjacent", "slider"], degrade=["alternatives", "omit"])
 # --8<-- [end:data]
 
 # --8<-- [start:explicit]

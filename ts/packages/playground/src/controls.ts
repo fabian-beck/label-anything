@@ -116,8 +116,8 @@ export const DEGRADE_STEPS: Choice[] = [
   { value: "alternatives", label: "Shorter text", title: "Use the label's alternatives (abbreviations)" },
   { value: "wrap", label: "Wrap", title: "Break long labels into 2–3 lines" },
   { value: "distant", label: "Leader", title: "Move away with a leader" },
+  { value: "distant:2", label: "Long leader", title: "Up to twice as far away" },
   { value: "boundary", label: "Margin", title: "Move to the canvas edge with a leader" },
-  { value: "evict_lower", label: "Evict lower", title: "Displace a less important label" },
   { value: "shrink:0.85", label: "Shrink", title: "Smaller font, down to 70 %" },
   { value: "omit", label: "Omit", title: "Leave the label out (always the last step)" },
 ];

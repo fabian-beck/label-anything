@@ -35,6 +35,8 @@ as long. With a warm start, labels move a little further from frame to frame, as
 them share the room. No optimum is proven.
 
 ## Alternatives
+- **Searching once**: it loses a label or two on one picture in eighty (one in twenty at
+  `low`), one of eleven on a line chart with room beside the line's end.
 - **Simulated annealing**: needs a cooling schedule, a seed and a restore of the best state,
   and finds less.
 - **Three labels in the way**: fewer labels within the budget.

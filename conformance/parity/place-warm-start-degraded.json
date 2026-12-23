@@ -16,7 +16,6 @@
       "wrap",
       "distant",
       "distant:2",
-      "evict_lower",
       "shrink:0.85",
       "omit"
     ],

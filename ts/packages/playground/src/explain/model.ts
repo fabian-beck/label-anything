@@ -54,6 +54,7 @@ export class Explained {
   private checkpoints: Int32Array[] = [];
   /** The last replayed state, for cheap stepping forward. */
   private cursor = -1;
+  #series: { cost: Float64Array; labels: Float64Array } | undefined;
   private state: Int32Array;
 
   constructor(
@@ -118,10 +119,6 @@ export class Explained {
         case "ladder":
         case "omit":
           touched.add(e.item);
-          break;
-        case "evict":
-          touched.add(e.item);
-          for (const j of e.evicted) touched.add(j);
           break;
         case "pass":
           for (const j of e.items) touched.add(j);
@@ -203,13 +200,14 @@ export class Explained {
 
   /** The total cost and the number of labels after each visit of the local search (for the charts). */
   searchSeries(): { cost: Float64Array; labels: Float64Array } {
+    if (this.#series) return this.#series;
     const cost = new Float64Array(this.visits.length);
     const labels = new Float64Array(this.visits.length);
     this.visits.forEach((k, j) => {
       cost[j] = (this.trace.events[k] as Visit).cost;
       labels[j] = this.placementAt(k).filter((c) => c >= 0).length;
     });
-    return { cost, labels };
+    return (this.#series = { cost, labels });
   }
 
   /**

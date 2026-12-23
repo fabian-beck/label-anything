@@ -33,21 +33,24 @@ pub fn pair_conflict(a: &Cand, b: &Cand, dy: &Dynamic, sp: Spacing) -> bool {
 const LOOKAHEAD_TOP: usize = 8;
 
 struct Greedy {
+    /// Per level-0 candidate: feasible, and free of the labels placed so far.
     alive: Vec<bool>,
+    /// The number of live candidates per item.
     live: Vec<u32>,
+    /// Decided items: placed, or omitted with a reason.
     done: Vec<bool>,
+    /// The items of the running band by live candidates and rank, with outdated entries of
+    /// items whose count changed since; and the band's key.
     heap: BinaryHeap<(Reverse<u32>, Reverse<usize>, usize)>,
+    band_key: Option<usize>,
+    /// Scratch of [`lookahead`]: the candidates each item would lose, and those items.
     killed: Vec<u32>,
     touched: Vec<usize>,
-    /// Level-0 attempt failed in the current band pass.
-    tried0: Vec<bool>,
+    /// The `keep_with` set of each item, and the members of each set in total order.
     sets: Vec<Option<usize>>,
     set_members: Vec<Vec<usize>>,
+    /// A label did not fit the label budgets: with `prefix` omission no later one is placed.
     cap_reached: bool,
-    /// Largest key level among placed labels (evict_lower needs a lower-key label).
-    max_key_placed: usize,
-    /// Key of the band whose level-0 pass is running (only its items enter the heap).
-    band_key: Option<usize>,
 }
 
 pub fn run(s: &mut Solve) {
@@ -57,14 +60,12 @@ pub fn run(s: &mut Solve) {
         live: vec![0; n],
         done: vec![false; n],
         heap: BinaryHeap::new(),
+        band_key: None,
         killed: vec![0; n],
         touched: Vec::new(),
-        tried0: vec![false; n],
         sets: vec![None; n],
         set_members: Vec::new(),
         cap_reached: false,
-        max_key_placed: 0,
-        band_key: None,
     };
     for k in 0..s.n_level0 {
         if g.alive[k] {
@@ -78,13 +79,14 @@ pub fn run(s: &mut Solve) {
             s.reasons[i] = Some(Reason::Grouped);
         }
     }
-    for (si, set) in crate::priority::keep_with_sets(s.model)
+    for (si, mut set) in crate::priority::keep_with_sets(s.model)
         .into_iter()
         .enumerate()
     {
         for &i in &set {
             g.sets[i] = Some(si);
         }
+        crate::sort::sort_by_key(&mut set, |&m| s.pri.prio[m].rank);
         g.set_members.push(set);
     }
     // in a window, the points beyond the working extent are marks only (spec §2.3; a
@@ -178,111 +180,87 @@ pub fn run(s: &mut Solve) {
             .progress("greedy", (r - band.len()) as f64 / order.len() as f64);
         let cancelled = s.poll_cancel();
         if cancelled || s.time_guard_hit || guard_passed(s, started, budget_guard) {
+            // (after the guard the undecided items wait for the level-0 pass below)
             s.time_guard_hit |= !cancelled;
-            // after the guard the undecided items wait for the level-0 pass below
-            exhaust(s, &mut g, &band, false);
             continue;
         }
-        // a band that may hit a cap is processed in total order (caps follow priority)
+        // level 0, the most constrained item first, after the labels a warm start keeps; then
+        // the ladder in total order. A band that may hit a cap goes through both in total
+        // order (caps follow priority)
         let capped = cap_may_hit(s, &band);
-        let mut deferred: Vec<usize> = Vec::new();
-        if capped {
-            for (k, &i) in band.iter().enumerate() {
-                if g.done[i] {
-                    continue;
-                }
-                if k % 64 == 63 && guard_passed(s, started, budget_guard) {
-                    s.time_guard_hit = true;
-                    break;
-                }
-                if s.label_cap_reached() {
-                    // nothing later in the total order can be placed: evict_lower only
-                    // evicts lower keys, and none is placed yet
-                    g.done[i] = true;
-                    s.reasons[i] = Some(Reason::OmittedByPriority);
-                    continue;
-                }
-                process_unit(s, &mut g, i, true);
-            }
-            exhaust(s, &mut g, &band, false);
-            continue;
+        if !capped && s.model.weights.stability > 0.0 {
+            keep_warm(s, &mut g, &band);
         }
-        // warm start: labels placed in the previous solve keep their position when it is
-        // still free (stability first; within one band, so priority is unaffected)
-        if s.model.weights.stability > 0.0 {
-            for &i in &band {
-                if g.done[i] || g.sets[i].is_some() {
-                    continue;
-                }
-                let Some(c) = s.warm_cand[i] else { continue };
-                if g.alive[c as usize] && s.budget_allows(&s.cands[c as usize], &[]) {
-                    commit(s, &mut g, i, c);
-                    g.done[i] = true;
-                }
-            }
-            // a warm box that a small change blocked: the nearest free spot along the
-            // slider path instead
-            for &i in &band {
-                if g.done[i] || g.sets[i].is_some() {
-                    continue;
-                }
-                if let Some(c) = best_nudge(s, i) {
-                    if s.budget_allows(&s.cands[c as usize], &[]) {
-                        commit(s, &mut g, i, c);
-                        g.done[i] = true;
-                    }
-                }
-            }
-        }
-        // level-0 pass, most constrained first
+        g.band_key = (!capped).then_some(key);
         g.heap.clear();
-        g.band_key = Some(key);
-        for &i in &band {
-            if !g.done[i] {
-                g.heap
-                    .push((Reverse(g.live[i]), Reverse(s.pri.prio[i].rank), i));
-            }
+        for &i in band.iter().filter(|&&i| !g.done[i]) {
+            let live = if capped { 0 } else { g.live[i] };
+            g.heap.push((Reverse(live), Reverse(s.pri.prio[i].rank), i));
         }
-        let mut popped = 0usize;
-        while let Some((Reverse(cnt), _, i)) = g.heap.pop() {
-            if g.done[i] || g.tried0[i] || cnt != g.live[i] {
-                continue;
-            }
-            popped += 1;
-            if popped.is_multiple_of(64) {
-                if s.poll_cancel() {
+        let mut tried = 0usize;
+        let mut ladder = capped;
+        loop {
+            let Some((Reverse(live), _, i)) = g.heap.pop() else {
+                if ladder {
                     break;
                 }
-                if guard_passed(s, started, budget_guard) {
-                    s.time_guard_hit = true;
-                    break;
+                ladder = true;
+                g.band_key = None;
+                for &i in band.iter().filter(|&&i| !g.done[i]) {
+                    g.heap.push((Reverse(0), Reverse(s.pri.prio[i].rank), i));
                 }
-            }
-            if !process_unit(s, &mut g, i, false) && !g.done[i] {
-                g.tried0[i] = true;
-                deferred.push(i);
-            }
-        }
-        g.band_key = None;
-        // ladder pass in total order
-        crate::sort::sort_by_key(&mut deferred, |&i| s.pri.prio[i].rank);
-        for (k, &i) in deferred.iter().enumerate() {
-            if s.time_guard_hit || g.done[i] || s.poll_cancel() {
+                continue;
+            };
+            if g.done[i] || !ladder && live != g.live[i] {
                 continue;
             }
-            if k % 64 == 63 && guard_passed(s, started, budget_guard) {
-                s.time_guard_hit = true;
+            tried += 1;
+            if tried.is_multiple_of(64)
+                && (s.poll_cancel() || guard_passed(s, started, budget_guard))
+            {
+                s.time_guard_hit |= !s.cancelled;
+                break;
+            }
+            if s.label_cap_reached() {
+                g.done[i] = true;
+                s.reasons[i] = Some(Reason::OmittedByPriority);
                 continue;
             }
-            process_unit(s, &mut g, i, true);
+            process_unit(s, &mut g, i, ladder);
         }
-        exhaust(s, &mut g, &band, false);
     }
     if s.time_guard_hit && !s.cancelled {
         finish_level0(s, &mut g, budget_guard);
     }
-    let all: Vec<usize> = (0..n).collect();
-    exhaust(s, &mut g, &all, true);
+    // what a cancellation or the time guard left undecided
+    for i in 0..n {
+        if !g.done[i] {
+            s.reasons[i] = Some(Reason::BudgetExhausted);
+        }
+    }
+}
+
+/// Warm start: labels placed in the previous solve keep their position when it is still free
+/// (stability first; within one band, so priority is unaffected); then a box that a small
+/// change blocked takes the nearest free spot along the slider path.
+fn keep_warm(s: &mut Solve, g: &mut Greedy, band: &[usize]) {
+    for nudge in [false, true] {
+        for &i in band {
+            if g.done[i] || g.sets[i].is_some() {
+                continue;
+            }
+            let c = if nudge {
+                best_nudge(s, i)
+            } else {
+                s.warm_cand[i].filter(|&c| g.alive[c as usize])
+            };
+            if let Some(c) = c {
+                if s.budget_allows(&s.cands[c as usize], &[]) {
+                    commit(s, g, i, c);
+                }
+            }
+        }
+    }
 }
 
 /// The items in the order of their bands, and how many of them come in a first round:
@@ -324,7 +302,6 @@ fn pin(s: &mut Solve, g: &mut Greedy, items: &[usize]) {
             continue;
         }
         commit(s, g, i, c);
-        g.done[i] = true;
         s.pinned[i] = true;
     }
 }
@@ -337,7 +314,7 @@ fn finish_level0(s: &mut Solve, g: &mut Greedy, guard: f64) {
     let order = s.pri.order.clone();
     let mut tried = 0usize;
     for &i in &order {
-        if g.done[i] || s.state.placed[i].is_some() {
+        if g.done[i] {
             continue;
         }
         tried += 1;
@@ -350,44 +327,19 @@ fn finish_level0(s: &mut Solve, g: &mut Greedy, guard: f64) {
 
 /// The best free level-0 candidate of undecided item `i`, after the greedy guard
 /// (ADR solver/time-budget). Not for members of a `keep_with` set (placed together or not at
-/// all) or items whose level-0 attempt already failed (their candidates have not become freer
-/// since). A cap that the candidate would exceed omits the item; any other failure leaves it
+/// all). A cap that the candidate would exceed omits the item; any other failure leaves it
 /// undecided.
 fn place_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
-    if g.sets[i].is_some() || g.tried0[i] {
+    if g.sets[i].is_some() {
         return false;
     }
-    let Some(c) = best_level0(s, g, i) else {
-        return false;
-    };
-    g.done[i] = true;
-    if !s.budget_allows(&s.cands[c as usize], &[]) {
-        g.cap_reached = true;
-        s.reasons[i] = Some(Reason::OmittedByPriority);
-        return false;
-    }
-    commit(s, g, i, c);
-    true
+    best_level0(s, g, i).is_some_and(|c| commit_within_budget(s, g, i, c))
 }
 
 /// Whether the greedy guard has passed: `guard` ms after `started` (ADR solver/time-budget; never
 /// without a clock).
 fn guard_passed(s: &Solve, started: f64, guard: f64) -> bool {
     s.now() > 0.0 && s.now() - started > guard
-}
-
-/// After a cancellation, or at the end of the pass after the time guard (`last`: its
-/// level-0 pass is over), the undecided items of `band` are `budget_exhausted`.
-fn exhaust(s: &mut Solve, g: &mut Greedy, band: &[usize], last: bool) {
-    if !(s.cancelled || (last && s.time_guard_hit)) {
-        return;
-    }
-    for &i in band {
-        if !g.done[i] && s.state.placed[i].is_none() {
-            g.done[i] = true;
-            s.reasons[i] = Some(Reason::BudgetExhausted);
-        }
-    }
 }
 
 /// The free nudge of item `i`'s warm-start box with the smallest step, the cheaper of
@@ -420,137 +372,86 @@ fn cap_may_hit(s: &Solve, band: &[usize]) -> bool {
     s.model.max_ink_fraction.is_some()
 }
 
-/// Process an item (or its whole keep_with set). Returns whether it was placed.
-/// With `ladder = false` only level-0 candidates are tried and a failing item stays
-/// undecided (deferred); with `ladder = true` the full ladder runs and failures are final.
+/// Place an item, or its whole `keep_with` set or none of it; whether it was placed. Without
+/// `ladder` an item that has no free level-0 candidate stays undecided.
 fn process_unit(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
-    if let Some(si) = g.sets[i] {
-        let members = g.set_members[si].clone();
-        let mut members_sorted = members.clone();
-        crate::sort::sort_by_key(&mut members_sorted, |&m| s.pri.prio[m].rank);
-        let mut placed_now = Vec::new();
-        let mut failed: Option<usize> = None;
-        for &m in &members_sorted {
-            if s.state.placed[m].is_some() {
-                continue;
-            }
-            if place_item(s, g, m) {
-                placed_now.push(m);
-            } else {
-                failed = Some(m);
-                break;
-            }
+    let Some(si) = g.sets[i] else {
+        return place_item(s, g, i, ladder);
+    };
+    let members = g.set_members[si].clone();
+    let before = (g.alive.clone(), g.live.clone());
+    for (k, &m) in members.iter().enumerate() {
+        if place_item(s, g, m, true) {
+            continue;
         }
-        if let Some(f) = failed {
-            for &m in &placed_now {
-                unplace_item(s, g, m);
-            }
-            for &m in &members {
-                g.done[m] = true;
-                if s.state.placed[m].is_none() && s.reasons[m].is_none() {
-                    s.reasons[m] = Some(Reason::KeepWith);
-                }
-            }
-            if s.reasons[f] == Some(Reason::KeepWith) || s.reasons[f].is_none() {
-                s.reasons[f] = Some(explain(s, f));
-            }
-            return false;
+        for &p in &members[..k] {
+            s.state.unplace(p, &s.cands);
         }
+        (g.alive, g.live) = before;
         for &m in &members {
             g.done[m] = true;
-        }
-        return true;
-    }
-    if !ladder {
-        // level 0 only
-        if let Some(c) = best_level0(s, g, i) {
-            if s.budget_allows(&s.cands[c as usize], &[]) {
-                commit(s, g, i, c);
-                g.done[i] = true;
-                return true;
-            }
-            g.done[i] = true;
-            g.cap_reached = true;
-            s.reasons[i] = Some(Reason::OmittedByPriority);
-            return false;
+            s.reasons[m].get_or_insert(Reason::KeepWith);
         }
         return false;
     }
-    place_item(s, g, i)
+    true
 }
 
-/// Try level 0 and then the ladder. Marks the item done; sets the reason on failure.
-fn place_item(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
-    g.done[i] = true;
+/// Try level 0 and then, with `ladder`, the ladder: a failure then decides the item.
+fn place_item(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
     if let Some(c) = best_level0(s, g, i) {
-        if !s.budget_allows(&s.cands[c as usize], &[]) {
-            g.cap_reached = true;
-            s.reasons[i] = Some(Reason::OmittedByPriority);
-            return false;
-        }
-        commit(s, g, i, c);
-        return true;
+        return commit_within_budget(s, g, i, c);
+    }
+    if !ladder {
+        return false;
     }
     // a label the previous solve degraded keeps its box while that is free (ADR motion/warm-starts)
     if s.model.weights.stability > 0.0 {
         if let Some(c) = s.warm_ladder_candidate(i) {
             if s.state.is_free(&s.cands[c as usize], &s.cands, s.obs, i) {
-                if !s.budget_allows(&s.cands[c as usize], &[]) {
-                    g.cap_reached = true;
-                    s.reasons[i] = Some(Reason::OmittedByPriority);
-                    return false;
-                }
-                commit(s, g, i, c);
-                return true;
+                return commit_within_budget(s, g, i, c);
             }
         }
     }
     let steps = s.model.ladder.clone();
     for (si, step) in steps.iter().enumerate() {
         s.steps_tried[i].push(step.name());
-        let choice = match step {
-            Step::Omit => break,
-            Step::EvictLower => {
-                if g.max_key_placed > s.pri.prio[i].key {
-                    evict_lower(s, g, i)
-                } else {
-                    None
-                }
-            }
-            Step::Distant => {
-                let ids = s.ladder_candidates(i, si);
-                let mut c = best_free(s, &ids);
-                // no place in the directions of the first search: those between them
-                while c.is_none() {
-                    let Some(ids) = s.refine_distant(i, (si + 1) as u8) else {
-                        break;
-                    };
-                    c = best_free(s, &ids);
-                }
-                c
-            }
-            _ => {
-                let ids = s.ladder_candidates(i, si);
-                best_free(s, &ids)
-            }
-        };
+        if *step == Step::Omit {
+            break;
+        }
+        let ids = s.ladder_candidates(i, si);
+        let mut choice = best_free(s, &ids);
+        // no place in the directions of the first search: those between them
+        while choice.is_none() && *step == Step::Distant {
+            let Some(ids) = s.refine_distant(i, (si + 1) as u8) else {
+                break;
+            };
+            choice = best_free(s, &ids);
+        }
         if let Some(c) = choice {
-            if !s.budget_allows(&s.cands[c as usize], &[]) {
-                g.cap_reached = true;
-                s.reasons[i] = Some(Reason::OmittedByPriority);
-                return false;
-            }
-            commit(s, g, i, c);
-            return true;
+            return commit_within_budget(s, g, i, c);
         }
     }
+    g.done[i] = true;
     s.reasons[i] = Some(explain(s, i));
+    false
+}
+
+/// Place item `i` at candidate `c`, or omit it when that exceeds the label budgets.
+fn commit_within_budget(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) -> bool {
+    if s.budget_allows(&s.cands[c as usize], &[]) {
+        commit(s, g, i, c);
+        return true;
+    }
+    g.done[i] = true;
+    g.cap_reached = true;
+    s.reasons[i] = Some(Reason::OmittedByPriority);
     false
 }
 
 fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
     s.state.place(i, c, &s.cands);
-    g.max_key_placed = g.max_key_placed.max(s.pri.prio[i].key);
+    g.done[i] = true;
     s.reasons[i] = None;
     // kill conflicting level-0 candidates of other undecided items
     let bb = s.cands[c as usize].bbox();
@@ -576,8 +477,6 @@ fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
         {
             g.alive[k] = false;
             g.live[j] -= 1;
-            // re-queue with its new live count, but only within the running band (items
-            // of later bands must not be placed before this band's ladder pass)
             if !g.done[j] && g.band_key == Some(s.pri.prio[j].key) {
                 g.heap
                     .push((Reverse(g.live[j]), Reverse(s.pri.prio[j].rank), j));
@@ -606,47 +505,6 @@ fn lower_affected(s: &mut Solve, i: usize, c: u32, ids: &mut Vec<u32>) {
     let mut near = Vec::new();
     s.cand_ix.query(&mark, &mut near);
     ids.extend(near);
-}
-
-fn unplace_item(s: &mut Solve, g: &mut Greedy, i: usize) {
-    let Some(c) = s.state.placed[i] else { return };
-    s.state.unplace(i, &s.cands);
-    // The item's own level-0 candidates were not updated while it was placed (commits
-    // only kill candidates of unplaced items): recompute them against the current state.
-    let mut live = 0;
-    for k in s.by_item[i].clone() {
-        let ku = k as usize;
-        if ku >= s.n_level0 {
-            continue;
-        }
-        let ok = s.cands[ku].feasible && s.state.is_free(&s.cands[ku], &s.cands, s.obs, i);
-        g.alive[ku] = ok;
-        live += ok as u32;
-    }
-    g.live[i] = live;
-    // revive level-0 candidates that only conflicted with this label
-    let bb = s.cands[c as usize].bbox();
-    let mut ids = Vec::new();
-    s.cand_ix.query(
-        &bb.inflate(1e-6 + s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max()),
-        &mut ids,
-    );
-    lower_affected(s, i, c, &mut ids);
-    for k in ids {
-        let k = k as usize;
-        if g.alive[k] || !s.cands[k].feasible {
-            continue;
-        }
-        let j = s.cands[k].item as usize;
-        if s.state.placed[j].is_some() {
-            continue;
-        }
-        let cand = &s.cands[k];
-        if s.state.is_free(cand, &s.cands, s.obs, j) {
-            g.alive[k] = true;
-            g.live[j] += 1;
-        }
-    }
 }
 
 /// Best live level-0 candidate with lookahead.
@@ -689,10 +547,6 @@ fn best_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
     crate::sort::sort_by(&mut scored, |a, b| {
         crate::math::cmp_f64(a.0, b.0).then(a.1.cmp(&b.1))
     });
-    let w = &s.model.weights;
-    if w.lookahead == 0.0 && w.starve == 0.0 {
-        return Some(scored[0].1);
-    }
     let mut best = (f64::INFINITY, u32::MAX);
     for &(base, c) in scored.iter().take(LOOKAHEAD_TOP) {
         // the lookahead is never negative: a candidate (and every later one) whose cost
@@ -786,60 +640,6 @@ fn best_free(s: &mut Solve, ids: &[u32]) -> Option<u32> {
         }
     }
     best.map(|b| b.1)
-}
-
-/// evict_lower: displace strictly lower-key labels (fewest, then lowest priority, then cost).
-fn evict_lower(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
-    let key_i = s.pri.prio[i].key;
-    let ids = s.by_item[i].clone();
-    // (eviction rank, candidate, evicted items)
-    type Choice = ((usize, f64, f64), u32, Vec<u32>);
-    let mut best: Option<Choice> = None;
-    let mut confl = Vec::new();
-    for c in ids {
-        s.ensure_eval(c);
-        let cand = &s.cands[c as usize];
-        if !cand.feasible {
-            continue;
-        }
-        s.state
-            .conflicts(cand, &s.cands, &s.obs.dynamic, i, &mut confl);
-        if confl.is_empty() {
-            continue; // would have been chosen already
-        }
-        if !confl.iter().all(|&j| {
-            s.pri.prio[j as usize].key > key_i
-                && !s.model.items[j as usize].required
-                && !s.holds(j as usize)
-        }) {
-            continue;
-        }
-        let gain: f64 = confl.iter().map(|&j| s.pri.prio[j as usize].gain).sum();
-        let score = (confl.len(), gain, cand.cost);
-        let better = match &best {
-            None => true,
-            Some((b, bc, _)) => {
-                score.0 < b.0
-                    || (score.0 == b.0
-                        && (score.1 < b.1
-                            || (score.1 == b.1 && (score.2 < b.2 || (score.2 == b.2 && c < *bc)))))
-            }
-        };
-        if better {
-            best = Some((score, c, confl.clone()));
-        }
-    }
-    let (_, c, evict) = best?;
-    for j in evict {
-        let j = j as usize;
-        s.pinned[j] = false;
-        unplace_item(s, g, j);
-        // evicted items have strictly lower keys: they are processed again with their band
-        g.done[j] = false;
-        g.tried0[j] = false;
-        s.reasons[j] = None;
-    }
-    Some(c)
 }
 
 /// Why item `i` could not be placed. Without a statically feasible candidate among its

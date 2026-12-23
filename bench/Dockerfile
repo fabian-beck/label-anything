@@ -21,7 +21,7 @@
 #
 # The benchmark runs first (python -m bench.compare run --require-tools). Arguments are passed to the
 # regression suite's bench/run.py after the defaults
-#   --suite quick --engine rust/target/release/label-anything --references --gallery --perf
+#   --suite quick --engine rust/target/release/label-anything --references --perf
 FROM ubuntu:24.04
 
 ARG NODE_VERSION=22.22.0

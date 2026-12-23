@@ -375,8 +375,8 @@ function paintSpec(v: string, ctx: CascadeContext): Spec<number | null> | null {
   return spec;
 }
 
-/** Applies one declaration (`allowShorthand`: CSS only, not presentation attributes). */
-export function applyDecl(s: Specified, name: string, value: string, allowShorthand: boolean, ctx: CascadeContext): void {
+/** Applies one declaration. */
+export function applyDecl(s: Specified, name: string, value: string, ctx: CascadeContext): void {
   const v = trimAscii(value);
   if (v.length === 0) return;
   switch (name) {
@@ -466,7 +466,6 @@ export function applyDecl(s: Specified, name: string, value: string, allowShorth
         (x) => (s.non_scaling = x),
       );
     case "font": {
-      if (!allowShorthand) return;
       const lower = asciiLower(v);
       if (lower === "inherit" || lower === "unset") {
         s.font_size = INHERIT;
@@ -505,15 +504,15 @@ export function cascade(
   for (let k = 0; k < attrs.length; k += 2) {
     const q = attrs[k]!;
     if (PRESENTATION.has(q)) {
-      applyDecl(s, q, attrs[k + 1]!, false, ctx);
+      applyDecl(s, q, attrs[k + 1]!, ctx);
       any = true;
     }
   }
   if (!any && css.length === 0 && inline.length === 0) return EMPTY_SPECIFIED;
-  for (const decls of css) for (const d of decls) if (!d.important) applyDecl(s, d.name, d.value, true, ctx);
-  for (const d of inline) if (!d.important) applyDecl(s, d.name, d.value, true, ctx);
-  for (const decls of css) for (const d of decls) if (d.important) applyDecl(s, d.name, d.value, true, ctx);
-  for (const d of inline) if (d.important) applyDecl(s, d.name, d.value, true, ctx);
+  for (const decls of css) for (const d of decls) if (!d.important) applyDecl(s, d.name, d.value, ctx);
+  for (const d of inline) if (!d.important) applyDecl(s, d.name, d.value, ctx);
+  for (const decls of css) for (const d of decls) if (d.important) applyDecl(s, d.name, d.value, ctx);
+  for (const d of inline) if (d.important) applyDecl(s, d.name, d.value, ctx);
   for (const _ in s) return s;
   return EMPTY_SPECIFIED;
 }

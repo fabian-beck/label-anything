@@ -51,18 +51,4 @@ impl Pcg32 {
     pub fn next_below(&mut self, n: u32) -> u32 {
         ((self.next_u32() as u64 * n as u64) >> 32) as u32
     }
-
-    /// Fisher–Yates shuffle from the end: for `i = len−1 … 1`, swap `slice[i]` with
-    /// `slice[next_below(i + 1)]`. Consumes `len − 1` outputs (none for `len ≤ 1`).
-    ///
-    /// # Panics
-    /// If `slice.len() > u32::MAX` (only possible on 64-bit targets).
-    pub fn shuffle<T>(&mut self, slice: &mut [T]) {
-        let len =
-            u32::try_from(slice.len()).expect("Pcg32::shuffle supports at most 2^32 - 1 elements");
-        for i in (1..len).rev() {
-            let j = self.next_below(i + 1);
-            slice.swap(i as usize, j as usize);
-        }
-    }
 }

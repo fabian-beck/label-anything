@@ -22,7 +22,6 @@ interface Node extends SimulationNodeDatum {
   name: string;
   r: number;
   importers: number;
-  imports: number;
   lines: number;
 }
 
@@ -47,7 +46,6 @@ export class NetworkScene implements Scene {
   readonly credits = "Data: the import graph of Label Anything's TypeScript packages, generated from the sources at build time.";
   readonly classes: readonly string[] = ["lines"];
   readonly animated = true;
-  readonly cursor = "default" as const;
   readonly view = { budgetMoving: 10, maxRate: 30 };
   readonly controls: Control[] = [
     {
@@ -109,11 +107,7 @@ export class NetworkScene implements Scene {
     const ids = new Set(mods.map((m) => m.id));
     const links = this.#links.filter(([a, b]) => ids.has(a) && ids.has(b));
     const importers = new Map<string, number>();
-    const imports = new Map<string, number>();
-    for (const [a, b] of links) {
-      importers.set(b, (importers.get(b) ?? 0) + 1);
-      imports.set(a, (imports.get(a) ?? 0) + 1);
-    }
+    for (const [, b] of links) importers.set(b, (importers.get(b) ?? 0) + 1);
     const r = rng(3);
     const names = new Map<string, number>();
     this.#nodes = mods.map((m) => {
@@ -122,7 +116,7 @@ export class NetworkScene implements Scene {
       return {
         id: m.id, pkg: m.pkg, name, lines: m.lines,
         r: 2.5 + Math.sqrt(m.lines) * 0.22,
-        importers: importers.get(m.id) ?? 0, imports: imports.get(m.id) ?? 0,
+        importers: importers.get(m.id) ?? 0,
         x: this.#w / 2 + (r() - 0.5) * this.#w * 0.6, y: this.#h / 2 + (r() - 0.5) * this.#h * 0.6,
       };
     });

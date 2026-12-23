@@ -181,14 +181,8 @@ export class Font {
     let hi = 0;
     let any = false;
     for (let i = 0; i < text.length; i++) {
-      let cp = text.charCodeAt(i);
-      if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < text.length) {
-        const low = text.charCodeAt(i + 1);
-        if (low >= 0xdc00 && low <= 0xdfff) {
-          cp = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00);
-          i++;
-        }
-      }
+      const cp = text.codePointAt(i)!;
+      if (cp > 0xffff) i++;
       const g = this.cmap.glyph(cp);
       const y0 = b[2 * g]!;
       const y1 = b[2 * g + 1]!;
@@ -221,14 +215,8 @@ export class Font {
     const cells: Array<[number, number, number, number]> = [];
     let k = 0;
     for (let i = 0; i < text.length; i++, k++) {
-      let cp = text.charCodeAt(i);
-      if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < text.length) {
-        const low = text.charCodeAt(i + 1);
-        if (low >= 0xdc00 && low <= 0xdfff) {
-          cp = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00);
-          i++;
-        }
-      }
+      const cp = text.codePointAt(i)!;
+      if (cp > 0xffff) i++;
       const g = this.cmap.glyph(cp);
       const y0 = b[2 * g]!;
       const y1 = b[2 * g + 1]!;
@@ -263,14 +251,8 @@ export class Font {
     let total = 0;
     let n = 0;
     for (let i = 0; i < text.length; i++) {
-      let cp = text.charCodeAt(i);
-      if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < text.length) {
-        const low = text.charCodeAt(i + 1);
-        if (low >= 0xdc00 && low <= 0xdfff) {
-          cp = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00);
-          i++;
-        }
-      }
+      const cp = text.codePointAt(i)!;
+      if (cp > 0xffff) i++;
       const glyph = this.cmap.glyph(cp);
       glyphs[n++] = glyph;
       total += this.advances[glyph];
@@ -288,14 +270,8 @@ export class Font {
     const advances = new Float64Array(text.length + 1);
     let n = 0;
     for (let i = 0; i < text.length; i++) {
-      let cp = text.charCodeAt(i);
-      if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < text.length) {
-        const low = text.charCodeAt(i + 1);
-        if (low >= 0xdc00 && low <= 0xdfff) {
-          cp = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00);
-          i++;
-        }
-      }
+      const cp = text.codePointAt(i)!;
+      if (cp > 0xffff) i++;
       const glyph = this.cmap.glyph(cp);
       glyphs[n] = glyph;
       advances[n + 1] = advances[n] + this.advances[glyph];

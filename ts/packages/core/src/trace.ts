@@ -5,7 +5,7 @@
  * A {@link Tracer} attached to a solve (`placeTraced` in `index.ts`) is called at the
  * solver's decisions: candidate generation, the greedy pass (bands, the item taken next,
  * the scores of its free candidates, placements and the candidates they rule out, ladder
- * steps, evictions, omissions), every visit of the local search, and the other passes.
+ * steps, omissions), every visit of the local search, and the other passes.
  * It only reads the solver's state: it never changes it and never draws a random number,
  * so a traced solve makes exactly the decisions of an untraced one (test/trace.test.ts).
  * Every event carries the net change of the placement since the previous event, so
@@ -18,14 +18,14 @@
  * @module
  */
 
-import { type Cand, Kind, kindName, sideName } from "./candidates.js";
+import { type Cand, kindName, sideName } from "./candidates.js";
 import { type Breakdown } from "./cost.js";
 import { type Models, Models as M, labelText } from "./model/index.js";
 import { blockName, leaderJson, shapeJson, textJson } from "./result.js";
 import { type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 
-/** The phases of a solve, in order; `local`, `boundary` and `repair` can come a second time. */
+/** The phases of a solve, in order; `fan` to `repair` can come again. */
 export type TracePhase = "prepare" | "candidates" | "greedy" | "fan" | "local" | "boundary" | "repair" | "align" | "verify";
 
 /** A change of the placement: the item and the trace candidate it has now (-1: no label). */
@@ -33,11 +33,10 @@ export type TraceChange = [item: number, cand: number];
 
 /**
  * What became of a candidate when it was generated: kept; dropped because a placed label
- * of higher or equal priority blocks it (`blocked`); dropped as one of the more expensive
- * distant candidates beyond `k_distant` (`k_distant`); or dropped for costing more than
+ * of higher or equal priority blocks it (`blocked`); or dropped for costing more than
  * `prune_factor` times the item's best (`pruned`).
  */
-export type TraceFate = "kept" | "blocked" | "k_distant" | "pruned";
+export type TraceFate = "kept" | "blocked" | "pruned";
 
 export interface TraceCandidate {
   item: number;
@@ -140,7 +139,6 @@ export type TraceEvent = Base &
       }
     | { type: "defer"; item: number }
     | { type: "ladder"; item: number; step: string; cands: number[]; chosen: number | null }
-    | { type: "evict"; item: number; evicted: number[] }
     | { type: "omit"; item: number; reason: string }
     | {
         /** The local search starts a round over the items, with moves nested up to `depth`; `cost`: the total cost of the placement. */
@@ -261,21 +259,12 @@ export class Tracer {
 
   /**
    * Candidates of item `i` were generated: `fresh` all that were built, `kept` those no
-   * placed label blocks, `flags` which of `kept` stayed (null: all, the lazy ladder
-   * candidates), `lim` the pruning limit, `skipped` the positions rejected before they
-   * were built.
+   * placed label blocks, `lim` the pruning limit, `skipped` the positions rejected before
+   * they were built.
    */
-  generated(i: number, level: number, fresh: readonly Cand[], kept: readonly Cand[], flags: Uint8Array | null, lim: number, skipped: number): void {
-    const keptAt = new Map<Cand, number>();
-    kept.forEach((c, k) => keptAt.set(c, k));
-    const cands: number[] = [];
-    for (const c of fresh) {
-      const k = keptAt.get(c);
-      let fate: TraceFate = "kept";
-      if (k === undefined) fate = "blocked";
-      else if (flags !== null && flags[k] === 0) fate = c.feasible && c.cost > lim ? "pruned" : c.kind === Kind.Distant ? "k_distant" : "pruned";
-      cands.push(this.cid(c, fate));
-    }
+  generated(i: number, level: number, fresh: readonly Cand[], kept: readonly Cand[], lim: number, skipped: number): void {
+    const free = new Set(kept);
+    const cands = fresh.map((c) => this.cid(c, !free.has(c) ? "blocked" : c.feasible && c.cost > lim ? "pruned" : "kept"));
     this.emit({ type: "generate", item: i, level, cands, skipped });
   }
 
@@ -315,10 +304,6 @@ export class Tracer {
 
   ladder(i: number, step: string, ids: readonly number[], chosen: number | null): void {
     this.emit({ type: "ladder", item: i, step, cands: ids.map((c) => this.sid(c)), chosen: chosen === null ? null : this.sid(chosen) });
-  }
-
-  evicted(i: number, items: readonly number[]): void {
-    this.emit({ type: "evict", item: i, evicted: items.slice() });
   }
 
   omitted(i: number): void {

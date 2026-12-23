@@ -15,9 +15,9 @@
 * ``<!-- la:bench SLOT -->`` on a page becomes that part of a run of the benchmark, the
   comparison with other labeling tools: the fragment ``bench/compare/page.py`` wrote into
   ``compare/page.json`` of the run directory (``bench-report/``, or ``LA_BENCH_REPORT``),
-  with the run's images published under ``assets/benchmark/``. ``<!-- la:suite SLOT -->``
-  does the same for a run of the regression suite (``bench/page.py``, ``page.json`` of the
-  same directory, ``assets/suite/``), shown on the Gallery page. Without a run the two pages say so; with
+  with the run's images published under ``assets/benchmark/``. ``<!-- la:gallery SLOT -->``
+  does the same for the pictures of the Gallery page (``bench/gallery.py``,
+  ``gallery/page.json`` of the same directory, ``assets/gallery/``). Without a run the two pages say so; with
   ``LA_BENCH_REPORT``, a run that cannot be shown is a warning.
 """
 
@@ -48,10 +48,10 @@ PROTECTED = re.compile(r"^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$|`[^`]+`|\[[^\]]*\]\
 # Files of the repository searched for citations.
 SOURCES = {".md", ".rs", ".ts", ".mjs", ".js", ".py", ".json", ".toml", ".yml", ".html"}
 
-# The runs a site shows (page.json, written by bench/compare/page.py and bench/page.py).
+# The runs a site shows (page.json, written by bench/page.py).
 BENCH_FORMAT = 1
-BENCH_FILE, BENCH_LINK = "la-bench:", "la-bench-page:"
-BENCH_SLOT = re.compile(r"<!-- la:(bench|suite) ([a-z]+) -->")
+BENCH_FILE = "la-bench:"
+BENCH_SLOT = re.compile(r"<!-- la:(bench|gallery) ([a-z]+) -->")
 
 
 @dataclass(frozen=True)
@@ -70,8 +70,8 @@ class Report:
 REPORTS = {
     "bench": Report("run of the comparison", "comparison.md", "compare", "assets/benchmark",
                     "python -m bench.compare page", ("summary", "problems", "measures"), "bench/compare/README.md"),
-    "suite": Report("run of the regression suite", "gallery.md", "", "assets/suite",
-                    "python -m bench.report", ("showcase",), "bench/README.md"),
+    "gallery": Report("run of the gallery", "gallery.md", "gallery", "assets/gallery",
+                      "python -m bench.gallery", ("pictures",), "bench/README.md"),
 }
 
 
@@ -102,7 +102,6 @@ class Adr:
 
 _adrs: list[Adr] = []
 _bench: dict[str, dict] = {}  # per report: page.json of its run and "dir", its directory; none without a run
-_urls: dict[str, str] = {}  # the site's pages: source path -> address within the site
 
 
 def _ref() -> str:
@@ -161,7 +160,7 @@ def _load_bench() -> None:
     root = Path(named) if named else ROOT / "bench-report"
     note = log.warning if named else log.info  # a run asked for must be shown
     for key, r in REPORTS.items():
-        run = root / r.sub if r.sub else root
+        run = root / r.sub
         path = run / "page.json"
         if not path.is_file():
             note(f"no {r.what} to show: {path} does not exist")
@@ -194,8 +193,6 @@ def on_config(config):
 
 
 def on_files(files: Files, config) -> Files:
-    _urls.clear()
-    _urls.update({f.src_uri: f.url for f in files if f.is_documentation_page()})
     published = [(f"schema/{p.name}", p) for p in sorted((ROOT / "spec" / "schema").glob("*.json"))]
     published += [(f"presets/{p.name}", p) for p in sorted((ROOT / "spec" / "presets").glob("*.json"))]
     for uri, src in published:
@@ -270,15 +267,6 @@ def _gh_url(path: str, ref: str) -> str:
 TAG = re.compile(r"(<[^>]*>)")
 
 
-def _to(src_uri: str, here: str) -> str | None:
-    """The address of the page ``src_uri`` as seen from the directory ``here`` of the site."""
-    url = _urls.get(src_uri)
-    if url is None:
-        return None
-    rel = posixpath.relpath(url.rstrip("/") or ".", here)
-    return rel + "/" if url.endswith("/") or not url else rel
-
-
 def _link_adrs_html(html: str) -> str:
     """"ADR <area>/<name>" in the text of ``html`` (not in tags, links or code) as links to the records."""
     known = {a.id for a in _adrs}
@@ -301,7 +289,7 @@ def _link_adrs_html(html: str) -> str:
 
 def on_post_page(output: str, page, config) -> str:
     """Fill the slots of the runs (after the search index is built: their tables are not indexed)."""
-    if "<!-- la:bench " not in output and "<!-- la:suite " not in output:
+    if "<!-- la:bench " not in output and "<!-- la:gallery " not in output:
         return output
     here = posixpath.dirname(page.file.dest_uri) or "."
     started: set[str] = set()
@@ -318,8 +306,7 @@ def on_post_page(output: str, page, config) -> str:
         if not html:
             return ""
         assets = posixpath.relpath(r.assets, here)
-        link = "" if page.file.src_uri == r.page else _to(r.page, here) or ""
-        html = _link_adrs_html(html).replace(BENCH_FILE, assets + "/").replace(BENCH_LINK, link)
+        html = _link_adrs_html(html).replace(BENCH_FILE, assets + "/")
         if key not in started:  # once per page: the style sheet before the first fragment, the script when parsed
             started.add(key)
             html = (f'<link rel="stylesheet" href="{assets}/page.css">{html}'

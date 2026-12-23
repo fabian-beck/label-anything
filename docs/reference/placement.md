@@ -66,13 +66,12 @@ is where to look when a label takes a place you did not expect.
 | `distant` | places on leaders, even if `distant` is not in `placement.models` |
 | `distant:f` | places on leaders up to f × `placement.max_distance` away |
 | `boundary` | places in the canvas margins |
-| `evict_lower` | removing placed labels of lower priority that are in the way; they are placed again later |
 | `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_scale` |
 | `omit` | nothing more: the label is omitted, with its reason |
 
-The default ladder is `["alternatives", "wrap", "distant", "distant:2", "evict_lower",
-"omit"]`. Each step adds to the label's cost, so a degraded label wins only when nothing
-better is free. The result lists the steps tried for each label (`degrade_steps`).
+The default ladder is `["alternatives", "wrap", "distant", "distant:2", "omit"]`. Each step
+adds to the label's cost, so a degraded label wins only when nothing better is free. The
+result lists the steps tried for each label (`degrade_steps`).
 
 Shorten the ladder to forbid what your output cannot show. With `["omit"]` alone, each
 label is placed as specified or omitted. The default has no `shrink`: smaller type is

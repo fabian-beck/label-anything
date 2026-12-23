@@ -45,9 +45,7 @@ export function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
-
-export const easeInOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+export { clamp, easeInOut } from "../util.js";
 
 /** A count or an amount in words: 1,234 · 83.1 million · 3.86 trillion. */
 export function compact(v: number): string {

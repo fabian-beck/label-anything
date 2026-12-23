@@ -67,7 +67,6 @@ export class ScatterScene implements Scene {
   readonly credits = 'Country data: <a href="https://www.naturalearthdata.com/">Made with Natural Earth</a> (public domain).';
   readonly classes: readonly string[] = ["points"];
   readonly animated = true;
-  readonly cursor = "default" as const;
   readonly view = { budgetMoving: 15, maxRate: 24 };
   readonly controls: Control[] = [
     {

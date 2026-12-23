@@ -379,14 +379,8 @@ fn set<T>(
     }
 }
 
-/// Applies one declaration (`allow_shorthand`: CSS only, not presentation attributes).
-pub(crate) fn apply(
-    s: &mut Specified,
-    name: &str,
-    value: &str,
-    allow_shorthand: bool,
-    url_exists: &dyn Fn(&str) -> bool,
-) {
+/// Applies one declaration.
+pub(crate) fn apply(s: &mut Specified, name: &str, value: &str, url_exists: &dyn Fn(&str) -> bool) {
     let v = value.trim_matches(|c: char| c.is_ascii_whitespace());
     if v.is_empty() {
         return;
@@ -458,7 +452,7 @@ pub(crate) fn apply(
                 None
             }
         }),
-        "font" if allow_shorthand => match v.to_ascii_lowercase().as_str() {
+        "font" => match v.to_ascii_lowercase().as_str() {
             "inherit" | "unset" => {
                 s.font_size = Some(Spec::Inherit);
                 s.font_family = Some(Spec::Inherit);
@@ -507,23 +501,23 @@ pub(crate) fn cascade(
 ) -> Specified {
     let mut s = Specified::default();
     for (name, value) in presentation {
-        apply(&mut s, name, value, false, url_exists);
+        apply(&mut s, name, value, url_exists);
     }
     for decls in css {
         for d in decls.iter().filter(|d| !d.important) {
-            apply(&mut s, &d.name, &d.value, true, url_exists);
+            apply(&mut s, &d.name, &d.value, url_exists);
         }
     }
     for d in inline.iter().filter(|d| !d.important) {
-        apply(&mut s, &d.name, &d.value, true, url_exists);
+        apply(&mut s, &d.name, &d.value, url_exists);
     }
     for decls in css {
         for d in decls.iter().filter(|d| d.important) {
-            apply(&mut s, &d.name, &d.value, true, url_exists);
+            apply(&mut s, &d.name, &d.value, url_exists);
         }
     }
     for d in inline.iter().filter(|d| d.important) {
-        apply(&mut s, &d.name, &d.value, true, url_exists);
+        apply(&mut s, &d.name, &d.value, url_exists);
     }
     s
 }

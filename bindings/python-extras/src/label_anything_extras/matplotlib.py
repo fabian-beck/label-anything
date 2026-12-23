@@ -734,16 +734,6 @@ def _axis_units(axis: Any, v: Any) -> Any:
     return axis.convert_units(list(v) if isinstance(v, Iterator) else v)
 
 
-def _label_aligns(res: la.Result) -> Dict[str, str]:
-    out: Dict[str, str] = {}
-    items = (res.problem or {}).get("items", [])
-    for i, it in enumerate(items):
-        align = it.get("label", {}).get("align")
-        if align:
-            out[str(it.get("id", i))] = str(align)
-    return out
-
-
 def _draw(
     ax: Axes,
     res: la.Result,
@@ -759,7 +749,6 @@ def _draw(
     """Draw the placed labels and leaders. ``colors``: a text colour per item id, for
     labels whose ``text_kw`` sets none."""
     inv = ax.transData.inverted()
-    aligns = _label_aligns(res)
     texts: List[Text] = []
     leaders: List[Line2D] = []
     tkw: Dict[str, Any] = {"zorder": 3, "clip_on": False}
@@ -770,12 +759,11 @@ def _draw(
     def to_data(pts: Any) -> Any:
         return inv.transform(frame.to_display(pts))
 
-    def add_text(box: la.BBox, info: Mapping[str, Any], align: str, whole: la.BBox, rotation: float, color: Any) -> None:
+    def add_text(box: la.BBox, info: Mapping[str, Any], whole: la.BBox, rotation: float, color: Any) -> None:
         lines = list(info.get("lines", []))
         offsets = list(info.get("baseline_offsets", []))
         x_off = float(info.get("x_offset", 0.0))
-        # the lines aligned as the engine laid them out (centered by default)
-        align = str(info.get("align") or align)
+        align = info.get("align")
         size_pt = float(info.get("font_size", 12.0)) * 72.0 / dpi
         family = info.get("font_family") or fontfamily
         if family in ("default", ""):
@@ -823,15 +811,14 @@ def _draw(
     for p in res.placed:
         if p.box is None:
             continue
-        align = aligns.get(p.id, "start")
         rotation = float(getattr(p, "rotation", 0.0) or 0.0)
         color = (colors or {}).get(p.id)
         if p.text:
-            add_text(p.box, p.text, align, p.box, rotation, color)
+            add_text(p.box, p.text, p.box, rotation, color)
         for part in p.parts:
             b, info = part.get("box"), part.get("text")
             if b and info:
-                add_text(la.BBox(b["x"], b["y"], b["w"], b["h"]), info, "start", p.box, rotation, color)
+                add_text(la.BBox(b["x"], b["y"], b["w"], b["h"]), info, p.box, rotation, color)
         for ld in p.all_leaders:
             add_line(ld.points)
             if ld.underline:

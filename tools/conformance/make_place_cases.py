@@ -218,7 +218,7 @@ def random_problem(seed):
 # aggressiveness high then (with shrink:0.85), the defaults under which the property test found it.
 WEIGHTED_INSERT = random_problem(537)
 WEIGHTED_INSERT["solver"]["time_budget_ms"] = 5000
-WEIGHTED_INSERT["degrade"] = ["alternatives", "wrap", "distant", "distant:2", "evict_lower", "shrink:0.85", "omit"]
+WEIGHTED_INSERT["degrade"] = ["alternatives", "wrap", "distant", "distant:2", "shrink:0.85", "omit"]
 CASES["weighted-insert"] = case(
     "weighted omission: an insertion leaves no more important item blocked only by less important labels",
     WEIGHTED_INSERT, {"placed_min": 20})
@@ -604,11 +604,6 @@ CASES["area-upright-preferred"] = case(
     "it upright gains nothing from it.")
 
 # --- line labels (spec §6.5a) -------------------------------------------------------------
-def _line(id_, points, text, **anchor):
-    return {"id": id_, "anchor": {"type": "line", "points": points, **anchor},
-            "label": {"type": "text", "text": text}}
-
-
 def _sized(id_, points, **anchor):
     """A line with a label of 60 × 14 px."""
     return {"id": id_, "anchor": {"type": "line", "points": points, **anchor},
@@ -1346,7 +1341,7 @@ CASES["warm-start-degraded"] = case(
     "a label shrunk in the previous solve keeps its box instead of running the ladder again",
     {"canvas": {"width": 240, "height": 180},
      "placement": {"models": ["adjacent", "slider"]},
-     "degrade": ["alternatives", "wrap", "distant", "distant:2", "evict_lower", "shrink:0.85", "omit"],
+     "degrade": ["alternatives", "wrap", "distant", "distant:2", "shrink:0.85", "omit"],
      "obstacles": {"vector": [{"class": "walls", "rects": [
          [60, 60, 34, 80], [94, 60, 24, 28], [94, 112, 60, 28], [138, 88, 16, 24]]}]},
      "avoid": {"label": {"walls": "hard"}, "leader": {"walls": "hard"}},
@@ -1677,18 +1672,18 @@ CASES["pin-keeps-box"] = case(
 
 CASES["pin-outranks-priority"] = case(
     "pin: a more important newcomer waits for a pinned label in its way",
-    {"canvas": {"width": 300, "height": 120}, "degrade": ["evict_lower", "omit"],
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
      "items": [pt("a", 100, 60, "Alpha", priority=1),
                pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]})],
      "warm_start": pinned(("a", ALPHA_BOX, [100, 60]))},
     {"placed_ids": ["a"], "unplaced_ids": ["b"], "reasons": {"b": "omitted_by_priority"},
      "priority_inversions": 1, "box": {"a": {**ALPHA_BOX, "tol": 0.001}}},
     PIN_ABOUT + " b may only stand below its point, where a's label is. Without the pin, b takes that "
-    "place first and a moves to the right; evict_lower would remove a for b, but not a pinned label.")
+    "place first and a moves to the right.")
 
 CASES["pin-yield"] = case(
     "pin yield: a pinned label gives way to a more important item that has no other place",
-    {"canvas": {"width": 300, "height": 120}, "degrade": ["evict_lower", "omit"],
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
      "items": [pt("a", 100, 60, "Alpha", priority=1),
                pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]}),
                pt("c", 220, 60, "Gamma", priority=1)],
@@ -1697,8 +1692,8 @@ CASES["pin-yield"] = case(
          {"id": "c", "placed": True, "box": {"x": 148.76, "y": 53.796, "w": 48.24, "h": 12.408}, "anchor": [200, 60]}]}},
     {"placed": 3, "anchor_side": {"a": "right", "b": "bottom", "c": "left"},
      "box": {"c": {"x": 168.76, "y": 53.796, "w": 48.24, "h": 12.408, "tol": 0.001}}},
-    PIN_ABOUT + " The items of pin-outranks-priority, and a third. With pin: yield, as after a zoom, b "
-    "evicts the pinned label of the less important a from the only place b has; a is placed again, "
+    PIN_ABOUT + " The items of pin-outranks-priority, and a third. With pin: yield, as after a zoom, the "
+    "pinned label of the less important a leaves the only place b has to b; a is placed again, "
     "to the right. c, in nobody's way, keeps its box. With pin: true b would wait (pin-outranks-priority).")
 
 CASES["pin-yield-line"] = case(
@@ -1719,7 +1714,7 @@ CASES["pin-yield-line"] = case(
 
 CASES["pin-not-this-label"] = case(
     "pin: a label whose placement says pin: false is placed like in a solve without the pin",
-    {"canvas": {"width": 300, "height": 120}, "degrade": ["evict_lower", "omit"],
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
      "items": [pt("a", 100, 60, "Alpha", priority=1),
                pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]}),
                pt("c", 220, 60, "Gamma", priority=1)],

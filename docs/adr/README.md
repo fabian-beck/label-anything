@@ -61,7 +61,7 @@ documentation build fails while it is out of date.
 
 ## Project
 
-* [Ablation](project/ablation.md) — A feature stays only while switching it off costs something that can be measured: four that cost nothing were removed, and free-space seeds are made only where they act.
+* [Ablation](project/ablation.md) — A feature stays only while switching it off costs something that can be measured: those that cost nothing were removed, and free-space seeds are made only where they act.
 * [Benchmark measures](project/benchmark-measures.md) — The evaluator judges every solver by what a reader sees: whose each label is, what it hides, how close labels stand and how much clutter they add, with the engine's defaults as thresholds and text measured as the engine measures it.
 * [Comparison and test suite](project/benchmark-scope.md) — The comparison with other labeling tools has a small set of problems of its own, which every tool solves at its defaults; the regression suite, which tests Label Anything's features and guards its releases, compares it with no other tool.
 * [Decision records](project/decision-records.md) — Major decisions are recorded as short, named records, one per topic and kept current.

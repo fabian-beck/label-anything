@@ -3,7 +3,7 @@
 Three deterministic synthetic problems (``bench/perf/generate.py``) are solved by
 every Label Anything implementation that took part in a run (solver names
 ``rust``, ``wasm``, ``ts``, optionally with a suffix such as ``rust-local``); the
-measured value is the median over ``--perf-runs`` runs of the engine's own
+measured value is the median over the runs of the engine's own
 timing (``stats.runtime_ms``, or ``stats.phases_ms.prepare`` for the raster
 target), not the process wall time, which process start-up dominates. The
 engines are timed in steady state: ``--warmup`` solves of the same problem in the

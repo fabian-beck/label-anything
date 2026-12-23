@@ -479,8 +479,8 @@ jobs:
 
   benchmark:
     # The run a release's documentation site shows (artifact bench-report-site): the comparison
-    # with every tool solved again and the regression suite (RELEASING.md). The site of
-    # main gets its run from the Pages workflow, which runs again only what changed.
+    # with every tool solved again and the gallery (RELEASING.md). The site of main gets its run
+    # from the Pages workflow, which runs again only what changed.
     name: Site run of the release
     if: startsWith(github.ref, 'refs/tags/')
     uses: ./.github/workflows/site-run.yml

@@ -465,8 +465,6 @@ export class Europe implements Example {
         ? { width: W, height: H, overscan: OVERSCAN, region: [round(mx0, 2), round(my0, 2), round(mx1 - mx0, 2), round(my1 - my0, 2)] }
         : { width: W, height: H },
       defaults: { wrap: { max_lines: 2 } },
-      // every label keeps its size: the ladder's shrink step stops at the full size
-      degrade_options: { min_scale: 1 },
       obstacles: {
         svg: {
           source: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">\n${land.markup}\n${this.#seaMarkup(v)}\n</svg>\n`,

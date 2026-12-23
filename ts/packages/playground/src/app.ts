@@ -188,7 +188,7 @@ export class App {
     this.#renderTransport();
     this.#renderCredits();
     this.#invalidate();
-    if (scene.animated && state?.playing !== false) this.setPlaying(true);
+    if (scene.animated) this.setPlaying(true);
   }
 
   // --- options ------------------------------------------------------------------------
@@ -326,7 +326,7 @@ export class App {
     const s = this.scene;
     const top = mergeAll<Obj>({ canvas: { width: round2(this.#size.w), height: round2(this.#size.h) } }, s.options(), this.overrides);
     const p: Obj = { ...top, items: s.items() };
-    let obstacles = s.obstacles() as Obj | undefined;
+    let obstacles = s.obstacles?.() as Obj | undefined;
     const hud = this.view.avoidHud ? this.#hudRects() : [];
     if (hud.length) {
       // the controls drawn over the canvas are obstacles too: labels keep off them
@@ -588,7 +588,7 @@ export class App {
     const c = this.#canvas;
     const info = (e: PointerEvent): PointerInfo => {
       const r = c.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top, touch: e.pointerType === "touch", shift: e.shiftKey };
+      return { x: e.clientX - r.left, y: e.clientY - r.top, touch: e.pointerType === "touch" };
     };
     c.addEventListener("pointerdown", (e) => {
       const p = info(e);
@@ -915,7 +915,7 @@ export class App {
     }
     const params: Obj = {};
     for (const c of this.scene.controls) params[c.key] = this.scene.params[c.key];
-    return { scene: this.scene.id, overrides: this.overrides, view, params, json: this.view.customJson || undefined, playing: this.scene.playing };
+    return { scene: this.scene.id, overrides: this.overrides, view, params, json: this.view.customJson || undefined };
   }
 
   #saveHash(): void {
@@ -966,7 +966,6 @@ export interface HashState {
   view?: Partial<View>;
   params?: Obj;
   json?: string;
-  playing?: boolean;
 }
 
 /** The part of a share link after the scene: options, view settings, scene parameters and extra JSON. */

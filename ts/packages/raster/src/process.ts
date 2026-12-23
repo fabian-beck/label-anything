@@ -200,7 +200,7 @@ function ink(s: Setup, img: Rgba, bg: Rgb, threshold: number): Uint8Array {
           vals[slot] = lastInk ? 2 : 1;
         }
       }
-      if (lastInk) res.addOne(0, px);
+      if (lastInk) res.add(0, px, 1);
     }
     res.endRow(py);
   }
@@ -215,7 +215,7 @@ function alpha(s: Setup, img: Rgba, threshold: number): Uint8Array {
   for (let py = s.rows.lo; py < s.rows.hi; py++) {
     if (!res.beginRow(py)) continue;
     let o = (py * s.w + s.cols.lo) * 4 + 3;
-    for (let px = s.cols.lo; px < s.cols.hi; px++, o += 4) if (table[d[o]!] === 1) res.addOne(0, px);
+    for (let px = s.cols.lo; px < s.cols.hi; px++, o += 4) if (table[d[o]!] === 1) res.add(0, px, 1);
     res.endRow(py);
   }
   return res.finish()[0]!;
@@ -301,7 +301,7 @@ function classmap(
           vals[slot] = lastLabel + 2;
         }
       }
-      if (lastLabel !== NONE) res.addOne(lastLabel, px);
+      if (lastLabel !== NONE) res.add(lastLabel, px, 1);
     }
     res.endRow(py);
   }

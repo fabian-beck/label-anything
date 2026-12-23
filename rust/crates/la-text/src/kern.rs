@@ -578,6 +578,21 @@ fn sweep_ranges(
     }
 }
 
+/// The `[start, end, value]` ranges of a format 2 table.
+fn read_ranges(table: Reader, count: usize) -> Parsed<Vec<(u16, u16, u32)>> {
+    table.check_array(4, count, 6)?;
+    (0..count)
+        .map(|r| {
+            let at = 4 + 6 * r;
+            Ok((
+                table.u16(at)?,
+                table.u16(at + 2)?,
+                u32::from(table.u16(at + 4)?),
+            ))
+        })
+        .collect()
+}
+
 /// Coverage table → `(glyph, coverage index)` sorted by glyph (unknown formats cover nothing).
 fn coverage(table: Reader, num_glyphs: u16) -> Parsed<Vec<(u16, u32)>> {
     let count = usize::from(table.u16(2)?);
@@ -595,20 +610,13 @@ fn coverage(table: Reader, num_glyphs: u16) -> Parsed<Vec<(u16, u32)>> {
             out.dedup_by_key(|entry| entry.0);
         }
         2 => {
-            table.check_array(4, count, 6)?;
-            let ranges = (0..count)
-                .map(|r| {
-                    let at = 4 + 6 * r;
-                    Ok((
-                        table.u16(at)?,
-                        table.u16(at + 2)?,
-                        u32::from(table.u16(at + 4)?),
-                    ))
-                })
-                .collect::<Parsed<Vec<_>>>()?;
-            sweep_ranges(ranges, num_glyphs, |glyph, first_index, start| {
-                out.push((glyph, first_index + u32::from(glyph - start)));
-            });
+            sweep_ranges(
+                read_ranges(table, count)?,
+                num_glyphs,
+                |glyph, first_index, start| {
+                    out.push((glyph, first_index + u32::from(glyph - start)));
+                },
+            );
         }
         _ => {}
     }
@@ -631,18 +639,7 @@ fn class_def(table: Reader, num_glyphs: u16) -> Parsed<Vec<u16>> {
         }
         2 => {
             let count = usize::from(table.u16(2)?);
-            table.check_array(4, count, 6)?;
-            let ranges = (0..count)
-                .map(|r| {
-                    let at = 4 + 6 * r;
-                    Ok((
-                        table.u16(at)?,
-                        table.u16(at + 2)?,
-                        u32::from(table.u16(at + 4)?),
-                    ))
-                })
-                .collect::<Parsed<Vec<_>>>()?;
-            sweep_ranges(ranges, num_glyphs, |glyph, class, _| {
+            sweep_ranges(read_ranges(table, count)?, num_glyphs, |glyph, class, _| {
                 classes[usize::from(glyph)] = class as u16
             });
         }

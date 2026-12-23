@@ -91,7 +91,6 @@
           "wrap",
           "distant",
           "distant:2",
-          "evict_lower",
           "omit"
         ]
       },

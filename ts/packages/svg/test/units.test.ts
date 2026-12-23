@@ -24,8 +24,8 @@ describe("numbers and lengths", () => {
     expect(scanNumber("1.", 0)).toEqual([1, 2]);
     expect(scanNumber("2E-1", 0)).toEqual([0.2, 4]);
     for (const bad of [".", "-", "e5", "", "+e", "1e400"]) expect(scanNumber(bad, 0)).toBeNull();
-    expect(parseNumberList("1,2 3 , 4")).toEqual([[1, 2, 3, 4], true]);
-    expect(parseNumberList("1 2 x 3")).toEqual([[1, 2], false]);
+    expect(parseNumberList("1,2 3 , 4")).toEqual([1, 2, 3, 4]);
+    expect(parseNumberList("1 2 x 3")).toEqual([1, 2]);
   });
 
   it("parses and resolves lengths", () => {
@@ -159,7 +159,7 @@ describe("selectors", () => {
 function styleOf(decls: [string, string][], parent: Computed): Computed {
   const s: Specified = {};
   const ctx = { urlExists: (id: string) => id === "g", paints: new Map() };
-  for (const [n, v] of decls) applyDecl(s, n, v, true, ctx);
+  for (const [n, v] of decls) applyDecl(s, n, v, ctx);
   return compute(s, parent, null);
 }
 

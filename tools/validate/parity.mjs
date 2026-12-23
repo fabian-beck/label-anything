@@ -313,7 +313,7 @@ const EXPRS = ["attrs.a > 1", "attrs.category == 'core'", "attrs.region", "index
   "attrs.é", "\"x\" + 'y'", "1e400 > 1", "!attrs.a", "priority * 2 + tier"];
 const PATTERN_TOKENS = ["0", "1", "2", "9", "00", "05", ".", "..", "-", "+", ":", "#", "a", "f", "F", "g", "G", "x", "px", "pt", "em",
   "PX", "Em", " ", "partial", "partial:", "rounded:", "shrink:", "random", "random(", "(", ")", "input_order", "id", "anchor_x",
-  "rect", "circle", "polygon", "rounded", "_", "é", "😀", "\n", "e", "E", "alternatives", "wrap", "omit", "evict_lower",
+  "rect", "circle", "polygon", "rounded", "_", "é", "😀", "\n", "e", "E", "alternatives", "wrap", "omit",
   "boundary", "distant", "truncate", "fff", "abc", "ABCDEF", "123", "1.0", "0.5", ".5", "1.", "ink", "*", "Z", "z9_"];
 /** A random string from the patterns' alphabets. */
 function patternString(r) {
@@ -747,7 +747,6 @@ const KITCHEN_SINK = {
     max_distance: "8em",
     min_distance: "1em",
     slider_per_quadrant: 3,
-    k_distant: 10,
     distant_rings: 2,
     distant_directions: 8,
     free_space_seeds: false,
@@ -773,7 +772,7 @@ const KITCHEN_SINK = {
     focus: [100, 100],
   },
   solver: { strategy: "local", time_budget_ms: 50, max_iterations: 1000, seed: 42, grid_cell: 4 },
-  degrade: ["alternatives", "wrap", "truncate", "shrink:0.8", "distant", "boundary", "evict_lower", "omit"],
+  degrade: ["alternatives", "wrap", "truncate", "shrink:0.8", "distant", "boundary", "omit"],
   degrade_options: { min_scale: 0.5, wrap_max_lines: 3 },
   weights: { position: 1, distance: 1, leader: 1, leader_length: 1, bends: 1, shape: 1, edge: 1, ambiguity: 1, lookahead: 1, starve: 1, stability: 1 },
   warm_start: { placements: [{ id: "p", placed: true, box: { x: 1, y: 2, w: 3, h: 4 } }] },

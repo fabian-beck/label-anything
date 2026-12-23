@@ -69,8 +69,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   along them instead of a legend. The matplotlib helper now also draws a turned label
   turned (the name of a slanted area).
 - A degradation ladder for labels that do not fit: alternative texts, wrapping, distant
-  placement, eviction of lower priorities, shrinking, omission. An alternative text is
-  used before a text is cut to its `wrap` settings.
+  placement, shrinking, omission. An alternative text is used before a text is cut to its
+  `wrap` settings.
 - How hard the engine tries to place every label is one option, `placement.aggressiveness`:
   `medium` (the default) uses leaders and fan columns, `high` also packs labels closer
   (a margin of 0.1 em) and searches finer directions for leaders, `low` keeps labels next

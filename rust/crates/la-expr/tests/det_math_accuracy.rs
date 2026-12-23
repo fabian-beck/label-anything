@@ -145,56 +145,6 @@ fn ln_1p_vs_std() {
     small.check();
 }
 
-#[test]
-fn exp_vs_std() {
-    let n = samples();
-    let mut rng = Pcg32::new(3);
-    let mut st = Stat::new("exp, [-745, 709.78]");
-    let mut small = Stat::new("exp, |x| in [2^-60, 1]");
-    for _ in 0..n {
-        let x = -745.0 + (709.78 + 745.0) * rng.next_f64();
-        st.add(det_math::exp(x), x.exp(), || format!("exp({x:e})"));
-        let mut y = log_uniform(&mut rng, -60.0, 0.0);
-        if rng.next_u32() & 1 == 1 {
-            y = -y;
-        }
-        small.add(det_math::exp(y), y.exp(), || format!("exp({y:e})"));
-    }
-    st.check();
-    small.check();
-}
-
-#[test]
-fn pow_vs_std() {
-    let n = samples();
-    let mut rng = Pcg32::new(4);
-    let mut real = Stat::new("pow, x in (2^-40, 2^40), |y| < 50");
-    let mut int = Stat::new("pow, |x| < 1000, integer |y| <= 64");
-    let mut near1 = Stat::new("pow, x near 1, |y| up to 1e12");
-    for _ in 0..n {
-        let x = log_uniform(&mut rng, -40.0, 40.0);
-        let y = (rng.next_f64() - 0.5) * 100.0;
-        let want = x.powf(y);
-        if want.is_finite() && want != 0.0 {
-            real.add(det_math::pow(x, y), want, || format!("pow({x:e}, {y:e})"));
-        }
-        let xi = (rng.next_f64() - 0.5) * 2000.0;
-        let yi = rng.next_below(129) as f64 - 64.0;
-        int.add(det_math::pow(xi, yi), xi.powf(yi), || {
-            format!("pow({xi:e}, {yi})")
-        });
-        let x1 = 1.0 + (rng.next_f64() - 0.5) * 1e-9;
-        let y1 = (rng.next_f64() - 0.5) * 2e12;
-        let w1 = x1.powf(y1);
-        if w1.is_finite() && w1 != 0.0 {
-            near1.add(det_math::pow(x1, y1), w1, || format!("pow({x1:e}, {y1:e})"));
-        }
-    }
-    real.check();
-    int.check();
-    near1.check();
-}
-
 /// Reference: the platform sin/cos of the exactly reduced angle, at the same
 /// double-double radian argument as det_math (`sin(x) + cos(x)·xx`).
 fn ref_sin_cos_deg(deg: f64) -> (f64, f64) {
@@ -297,18 +247,4 @@ fn atan2_deg_vs_std() {
     st.check();
     wide.check();
     naive.report();
-}
-
-#[test]
-fn cbrt_vs_std() {
-    let n = samples();
-    let mut rng = Pcg32::new(7);
-    let mut st = Stat::new("cbrt, all finite doubles");
-    for _ in 0..n {
-        let x = rand_bits(&mut rng);
-        if x.is_finite() {
-            st.add(det_math::cbrt(x), x.cbrt(), || format!("cbrt({x:e})"));
-        }
-    }
-    st.check();
 }

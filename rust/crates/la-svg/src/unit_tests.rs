@@ -32,11 +32,8 @@ fn numbers() {
     for bad in [&b"."[..], b"-", b"e5", b"", b"+e", b"1e400"] {
         assert_eq!(scan_number(bad, 0), None, "{bad:?}");
     }
-    assert_eq!(
-        parse_number_list("1,2 3 , 4"),
-        (vec![1.0, 2.0, 3.0, 4.0], true)
-    );
-    assert_eq!(parse_number_list("1 2 x 3"), (vec![1.0, 2.0], false));
+    assert_eq!(parse_number_list("1,2 3 , 4"), vec![1.0, 2.0, 3.0, 4.0]);
+    assert_eq!(parse_number_list("1 2 x 3"), vec![1.0, 2.0]);
 }
 
 #[test]
@@ -322,7 +319,7 @@ fn selector_matching_combinators() {
 fn style_of(decls: &[(&str, &str)], parent: &Computed) -> Computed {
     let mut s = Specified::default();
     for (n, v) in decls {
-        apply(&mut s, n, v, true, &|id| id == "g");
+        apply(&mut s, n, v, &|id| id == "g");
     }
     compute(&s, parent, None)
 }

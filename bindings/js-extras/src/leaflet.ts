@@ -27,8 +27,8 @@
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
-import { idOf, inView, itemExtras, labelOf, lineInView, lineMiddle, marksMargin, resolveFont, resolveOverscan, usableLine } from "./options.js";
-import { Overlay, type OverlayItem } from "./overlay.js";
+import { marksMargin, resolveFont, resolveOverscan } from "./options.js";
+import { mapItems, Overlay, type OverlayItem } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
 type LatLngLike = readonly [number, number] | { lat: number; lng: number };
@@ -118,34 +118,13 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
 
   const collect = (): OverlayItem[] => {
     if (!map) return [];
-    const size = map.getSize();
-    const out: OverlayItem[] = [];
-    rows.forEach((d, i) => {
-      const lls = options.line?.(d, i);
-      if (lls) {
-        const label = labelOf(options, d, i);
-        const pts = usableLine(
-          lls.map((ll) => {
-            const q = map!.latLngToLayerPoint(ll);
-            return [q.x - origin.x, q.y - origin.y] as const;
-          }),
-        );
-        if (!label || !pts || !lineInView(pts, size.x, size.y, marksMargin(overscan))) return;
-        const [x, y] = lineMiddle(pts);
-        const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
-        out.push({ id: idOf(options, d, i), x, y, label, line: pts, ...(width !== undefined ? { width } : {}), extras: itemExtras(options, d, i) });
-        return;
-      }
-      const ll = options.latLng?.(d, i);
-      const label = ll ? labelOf(options, d, i) : null;
-      if (!ll || !label) return;
-      const layer = map!.latLngToLayerPoint(ll);
-      const p = { x: layer.x - origin.x, y: layer.y - origin.y };
-      if (!inView(p.x, p.y, size.x, size.y, marksMargin(overscan))) return;
-      const mark = typeof options.mark === "function" ? options.mark(d, i) : (options.mark ?? { shape: "circle", r: 4 });
-      out.push({ id: idOf(options, d, i), x: p.x, y: p.y, label, mark, extras: itemExtras(options, d, i) });
-    });
-    return out;
+    const m = map;
+    const size = m.getSize();
+    const project = (ll: LatLngLike): [number, number] => {
+      const p = m.latLngToLayerPoint(ll);
+      return [p.x - origin.x, p.y - origin.y];
+    };
+    return mapItems(rows, options, options.latLng, options.line, project, [size.x, size.y], marksMargin(overscan));
   };
 
   const place = () => {

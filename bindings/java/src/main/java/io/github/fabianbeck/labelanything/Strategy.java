@@ -9,11 +9,6 @@ public enum Strategy implements JsonName {
   /** Greedy plus local search. */
   LOCAL;
 
-  @Override
-  public String jsonName() {
-    return JsonName.lower(this);
-  }
-
   /** The constant spelled {@code json} in JSON ({@code null} if unknown). */
   public static Strategy fromJson(String json) {
     return JsonName.parse(Strategy.class, json);

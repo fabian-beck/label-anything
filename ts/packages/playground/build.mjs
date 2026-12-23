@@ -18,8 +18,7 @@
  * generated from the sources on every build.
  */
 import * as esbuild from "esbuild";
-import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -50,14 +49,14 @@ mkdirSync(join(OUT, "data"), { recursive: true });
 // --- static files ----------------------------------------------------------------------
 for (const f of ["index.html", "style.css", "explain.html", "explain.css"]) copyFileSync(join(HERE, f), join(OUT, f));
 for (const f of ["NotoSans-Regular.ttf", "NotoSans-Bold.ttf", "OFL.txt"]) copyFileSync(join(REPO, "fonts", f), join(OUT, "fonts", f));
-copyDir(join(HERE, "data"), join(OUT, "data"));
+cpSync(join(HERE, "data"), join(OUT, "data"), { recursive: true, filter: (f) => !f.endsWith(".md") });
 // the problems the home page's live examples start from (examples/showcase)
 mkdirSync(join(OUT, "data/showcase"), { recursive: true });
 for (const f of ["modules.json", "retina.json"]) copyFileSync(join(REPO, "examples/showcase", f), join(OUT, "data/showcase", f));
 if (hasWasm) copyFileSync(WASM, join(OUT, "label_anything_bg.wasm"));
 else console.warn("warning: no WebAssembly build (npm run build:wasm -w @label-anything/wasm): the playground uses the TypeScript engine only");
 writeFileSync(join(OUT, "data/modules.json"), JSON.stringify(moduleGraph()));
-writeFileSync(join(OUT, "build.json"), JSON.stringify({ commit: gitCommit(), built: new Date().toISOString().slice(0, 10), wasm: hasWasm }));
+writeFileSync(join(OUT, "build.json"), JSON.stringify({ wasm: hasWasm }));
 
 // --- bundles ----------------------------------------------------------------------------
 const common = {
@@ -117,23 +116,6 @@ function notices(metafile) {
     parts.push("", "-".repeat(78), `${name} ${p.version} (${p.license})`, "", p.text);
   }
   return parts.join("\n") + "\n";
-}
-
-function copyDir(from, to) {
-  mkdirSync(to, { recursive: true });
-  for (const name of readdirSync(from)) {
-    const src = join(from, name);
-    if (statSync(src).isDirectory()) copyDir(src, join(to, name));
-    else if (!name.endsWith(".md")) copyFileSync(src, join(to, name));
-  }
-}
-
-function gitCommit() {
-  try {
-    return execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim();
-  } catch {
-    return "";
-  }
 }
 
 /**

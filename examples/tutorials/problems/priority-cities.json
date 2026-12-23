@@ -8,7 +8,7 @@
   },
   "defaults": { "font": { "size": 14 } },
   "placement": { "models": ["adjacent", "slider"] },
-  "degrade": ["alternatives", "evict_lower", "omit"],
+  "degrade": ["alternatives", "omit"],
   "items": [
     { "id": "Walros", "attrs": { "pop": 6882, "region": "South" }, "anchor": { "type": "point", "x": 328.6, "y": 239.6 }, "label": { "type": "text", "text": "Walros" } },
     { "id": "Stedlin", "attrs": { "pop": 33608, "region": "East" }, "anchor": { "type": "point", "x": 360.3, "y": 90.4 }, "label": { "type": "text", "text": "Stedlin" } },

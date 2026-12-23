@@ -23,7 +23,7 @@ from bench.scenarios import load_module  # noqa: E402
 O = load_module("06", "osmmap")
 
 LAND, FRANCE, SEA = "#f6f4ef", "#e4e5e3", "#d3e4ee"
-BUILDING, GREEN, SAND, STREET, STREET_EDGE, RAIL = "#e6e1d9", "#d3e5c8", "#f3e9c9", "#ffffff", "#d5d0c7", "#b9b4ab"
+BUILDING, GREEN, SAND, STREET, STREET_EDGE = "#e6e1d9", "#d3e5c8", "#f3e9c9", "#ffffff", "#d5d0c7"
 BORDER, BAND = "#5f6670", "#c9ccd1"
 MONACO = 36990  # the relation of the country's land area: its border and its coast, in order
 GREENS = {("landuse", "grass"), ("landuse", "forest"), ("landuse", "cemetery"), ("leisure", "park"),

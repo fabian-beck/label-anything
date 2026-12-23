@@ -850,27 +850,26 @@ accepted iff the label box grown by `inner_padding` lies inside the shape (area 
 
 ### 6.4 Distant (with leader)
 
-Positions on `distant_rings` rings with radii evenly spaced in
-`[min_distance, max_distance]` (measured from the shape boundary), in the directions of
-the leader style (`straight`: `distant_directions` evenly spaced; `angles`/`elbow`: the
-listed angles; `orthogonal`: 8 octilinear directions). For each target the label is
-attached by its port side facing the anchor and the leader is built per style (§7).
-Where the solve makes free-space seeds (§4.7), they are further positions, but for the
-`angles` and `elbow` styles: of the seeds no farther from the reference point than
-`max_distance` plus half the larger side of the mark's bounding box, whose clearance is
-at least the label's half-height and that lie farther than that from the reference
-point, the 8 best by `clearance − 0.01 · distance` (ties in row-major order); the label is
-centred on the seed, and its leader ends at the point of the box nearest to its start
-(with the baseline port, §7, on the side edge facing the item). The
-`k_distant` cheapest (static cost) are kept. An item whose `position_order` lists fewer
-than the 8 fixed positions keeps its distant labels on those sides: only directions (and
-seeds, seen from the reference point) within 22.5° of a listed position's direction are
-used (`u·v ≥ cos 22.5° · |u|·|v|` less 10⁻⁹).
+Positions on `distant_rings` rings with radii evenly spaced in `[min_distance,
+max_distance]` (measured from the shape boundary), in the directions of the leader style
+(`straight`: `distant_directions` evenly spaced; `angles`/`elbow`: the listed angles;
+`orthogonal`: 8 octilinear directions). For each target the label is attached by its port
+side facing the anchor and the leader is built per style (§7). Where the solve makes
+free-space seeds (§4.7), they are further positions, but for the `angles` and `elbow`
+styles: of the seeds no farther from the reference point than `max_distance` plus half the
+larger side of the mark's bounding box, whose clearance is at least the label's
+half-height and that lie farther than that from the reference point, the 8 best by
+`clearance − 0.01 · distance` (ties in row-major order); the label is centred on the seed,
+and its leader ends at the point of the box nearest to its start (with the baseline port,
+§7, on the side edge facing the item). An item whose `position_order` lists fewer than the
+8 fixed positions keeps its distant labels on those sides: only directions (and seeds,
+seen from the reference point) within 22.5° of a listed position's direction are used
+(`u·v ≥ cos 22.5° · |u|·|v|` less 10⁻⁹).
 
 **Fallback search.** An item that finds no place on these rings can search further, for
 its full labels (its level-0 variants) and without free-space seeds; the candidates are
-generated like a ladder step's (§6.7: none is cut by `k_distant`), and fan columns treat
-the items labeled by them like items without a label (§6.8; ADR placement/leader-search).
+generated like a ladder step's (§6.7), and fan columns treat the items labeled by them
+like items without a label (§6.8; ADR placement/leader-search).
 
 * **Refined directions** (`placement.distant_refine` = n > 0; `straight` and `curved`
   leaders only). When the ladder's `distant` step leaves an item without a live candidate
@@ -1176,50 +1175,49 @@ Filtering while generating (ADR placement/ladder), always exact:
 
 ### 6.8 Fan labels
 
-Before the search and after it (§10.2, §10.3), crowds of items get their labels stacked in a
-column beside the crowd, each with its own leader (model and anchor side `fan`; ADR
-placement/columns). `placement.fan`: `auto` for crowds with items left without a label, when
-the column places more labels; `always` for every crowd, when the column places at least as
-many; `off`. There are no fans with `prefix` omission, with the `angles` leader style, after
-a cancellation or after the time guard. Items that may not get leaders (neither their
-models, as extended by the `auto` preset, nor the ladder have `distant`, `distant:f` or
-`boundary`), `keep_with` members, area and line anchors and grouped items take no part. `h`
-below is the height of an item's first variant, `em` its font size.
+Before the local search and after it (§10.2, §10.3), crowds of items get their labels
+stacked in a column beside the crowd, each with its own leader (model and anchor side
+`fan`; ADR placement/columns). `placement.fan`: `auto` for crowds with items left without
+a label, when the column places more labels; `always` for every crowd, when the column
+places at least as many; `off`. There are no fans with `prefix` omission, with the
+`angles` leader style, after a cancellation or after the time guard. Items that may not
+get leaders (neither their models, as extended by the `auto` preset, nor the ladder have
+`distant`, `distant:f` or `boundary`), `keep_with` members, area and line anchors and
+grouped items take no part. `h` below is the height of an item's first variant, `em` its
+font size.
 
 * **Crowds.** In total order, every item not yet in a crowd seeds one (`auto`: only items
-  without a label whose reason is `omitted_by_priority`, `no_feasible_candidate` or
-  none, and items labeled by the fallback search of §6.4). Breadth first from the seed, the items whose anchor lies within
-  `(h_a + h_j) / 2` vertically of a member `a`'s and whose mark box is at most the larger
-  `em` of the two away horizontally (the gap between the boxes, 0 when they overlap)
-  join, nearest first (anchor distance, then index), up to 24 items. A crowd of one is
-  left alone.
+  without a label whose reason is `omitted_by_priority`, `no_feasible_candidate` or none,
+  and items labeled by the fallback search of §6.4). Breadth first from the seed, the
+  items whose anchor lies within `(h_a + h_j) / 2` vertically of a member `a`'s and whose
+  mark box is at most the larger `em` of the two away horizontally (the gap between the
+  boxes, 0 when they overlap) join, nearest first (anchor distance, then index), up to 24
+  items. A crowd of one is left alone.
 * **Sides.** A column stands right of the crowd when the seed's `position_order` has
   `right`, `top-right` or `bottom-right`, left of it when it has a left position. Each
   allowed side is laid out; the better plan is applied (labels for more important items:
   the sorted key lists compared lexicographically, then more labels, then the lower total
   static cost) and the other side is laid out again for the members left.
-* **Members.** The crowd's items without a label or labeled by the fallback search
-  (§6.4) (`always`: also those labeled on that side, by a non-internal label whose center x is ≥ the anchor's for the right side, < for
-  the left), except one that fails in a column of its own for a reason of its own
-  (below).
+* **Members.** The crowd's items without a label or labeled by the fallback search (§6.4)
+  (`always`: also those labeled on that side, by a non-internal label whose center x is ≥
+  the anchor's for the right side, < for the left), except one that fails in a column of
+  its own for a reason of its own (below).
 * **Layout.** Members ordered by anchor y, x, index keep their placed variant (else the
   first). Each layout is made at full size (as boundary columns, §6.6) first; when a
   member fails and a member's label is shrunk, it is made again with the placed variants,
   whose failures count. Their slots are stacked like boundary labels (`stack`, gaps
-  `(h_a + h_b) / 2 + max(boundary.gap, g)` with `g` the larger label gap of the two labels,
-  within the label area) around the anchors' heights. The labels' near side is at
-  `edge ± run`: `edge` the outermost side of the members' mark boxes,
-  `run = max(min(rise, room), 1.5 em)` (`rise` the largest vertical distance between a
-  member's anchor height and its slot; `room` what
-  the label area leaves beyond `edge` and the widest label). Members take the slots in
-  their order, unless (equal heights, `straight` leaders) the min-cost matching of anchors
-  to the ports' points by distance is shorter by more than `10⁻⁶ · (1 + total)`. The
-  leader is built like a boundary leader (§7) to the middle of the label's near side; a
-  leader longer than `leaders.max_length` makes the label infeasible. The labels (rank 8)
-  are evaluated (§8) and tested in column order against everything placed, the members'
-  own labels lifted and the members tested before counting as placed: a member fails for a
-  reason of its own (statically infeasible) or because of the first placed label in
-  conflict (in query order), the one in its way.
+  `(h_a + h_b) / 2 + max(boundary.gap, g)` with `g` the
+  larger label gap of the two labels, within the label area) around the anchors' heights.
+  The labels' near side is at `edge ± run`: `edge` the outermost side of the members' mark
+  boxes, `run = max(min(rise, room), 1.5 em)` (`rise` the largest vertical distance
+  between a member's anchor height and its slot; `room` what the label area leaves beyond
+  `edge` and the widest label). Members take the slots in their order. The leader is built
+  like a boundary leader (§7) to the middle of the label's near side; a leader longer than
+  `leaders.max_length` makes the label infeasible. The labels (rank 8) are evaluated (§8)
+  and tested in column order against everything placed, the members' own labels lifted and
+  the members tested before counting as placed: a member fails for a reason of its own
+  (statically infeasible) or because of the first placed label in conflict (in query
+  order), the one in its way.
 * **Repair.** While the column fails: the first label in the way of a failing member
   whose item is placed, takes part, is not fixed, is labeled on that side and has a
   mark box within the crowd's horizontal extent ± `em` joins the column; else the first
@@ -1444,7 +1442,8 @@ cost = Σ_class w_label[class] · covered(label_k, class) / em²
 `key(i) = (required, tier, reserved, band(score))`, compared lexicographically, higher
 wins; the **total order** additionally sorts by `score` and then by the tie rule
 (`input_order`: lower index first; `id`: code-point order; `anchor_x`: smaller x first,
-then index; `random`/`random(n)`: a PCG32 permutation with seed `n` or `solver.seed`).
+then index; `random`/`random(n)`: each item draws a `next_u32()` (§10.4) in input order,
+with the seed `solver.seed` or `n`; the smaller number first, then index).
 `rank` = position in the total order (0 = highest).
 
 * `tier`: `item.tier`, else the first matching `priority.tiers` rule, else 0.
@@ -1546,30 +1545,27 @@ most important labels first.
 ### 10.1 Greedy with ladder
 
 Items are processed band by band in key order. Within a band, the next item is the one
-with the fewest live (feasible, unconflicted) level-0 candidates, ties by total order.
-It takes its live candidate of minimal
-`static + dynamic + lookahead` cost, the lookahead evaluated for the 8 cheapest by
-`static + dynamic` cost, in that order, until one of them costs more by itself than the
-best total so far (ties by candidate id). After a
-band's level-0 pass, every unplaced item of the band runs the degradation ladder in
-total order: for each step, candidates of that level are generated and the cheapest live
-one is taken. After a `distant` step without a live candidate, the passes of the refined
-search (§6.4) run until one makes a live candidate, which is taken (the cheapest of that
-pass). `distant:f` (f > 1) takes the outer rings of §6.4. `evict_lower` removes placed
-labels of strictly lower key that conflict with the item's best candidate (fewest
-evictions, then cost) and re-queues them.
-`omit` gives up. Required items are a band of their own above everything.
+with the fewest live (feasible, unconflicted) level-0 candidates, ties by total order. It
+takes its live candidate of minimal `static + dynamic + lookahead` cost, the lookahead
+evaluated for the 8 cheapest by `static + dynamic` cost, in that order, until one of them
+costs more by itself than the best total so far (ties by candidate id). After a band's
+level-0 pass, every unplaced item of the band runs the degradation ladder in total order:
+for each step, candidates of that level are generated and the cheapest live one is taken.
+A band that may hit a label budget (more items than `max_labels` leaves room for, or any
+`max_ink_fraction`) goes through its items in total order instead, each with level 0 and
+then the ladder. After a `distant` step without a live candidate, the passes of the
+refined search (§6.4) run until one makes a live candidate, which is taken (the cheapest
+of that pass). `distant:f` (f > 1) takes the outer rings of §6.4. `omit` gives up.
+Required items are a band of their own above everything.
 
 Time guard (ADR solver/time-budget): with `g = max(time_budget_ms, 100)` and a clock, the
 pass stops running bands and ladders `10 g` ms after it began (checked before every band
-and every 64 items).
-The items still undecided then — except `keep_with` members and items whose level-0
-attempt already failed — are visited once more in total order and take their best free
-level-0 candidate as in a band's level-0 pass, without the ladder, until another
-`10 g` ms have passed (checked every 64 items); with `prefix` omission the
-first of them without a free level-0 candidate ends the prefix (unless it does not end it
-by §9.2). Every item left
-undecided is `budget_exhausted`. Without a clock the guard never passes.
+and every 64 items). The items still undecided then, except `keep_with` members, are
+visited once more in total order and take their best free level-0 candidate as in a band's
+level-0 pass, without the ladder, until another `10 g` ms have passed (checked every 64
+items); with `prefix` omission the first of them without a free level-0 candidate ends the
+prefix (unless it does not end it by §9.2). Every item left undecided is
+`budget_exhausted`. Without a clock the guard never passes.
 
 Warm starts (`warm_start`, with `weights.stability` > 0; ADR motion/warm-starts):
 
@@ -1578,11 +1574,11 @@ Warm starts (`warm_start`, with `weights.stability` > 0; ADR motion/warm-starts)
   order, take their free nudge (§6.7) of the smallest step, of the two directions the
   cheaper one (static plus dynamic cost), when there is one.
 * An item whose level-0 attempt failed and whose warm box has the size of no level-0
-  variant first tries that box: the ladder's
-  steps run in order, as the ladder runs them (`evict_lower` skipped; up to `omit`), until one creates a variant of the box's size; the box becomes a
+  variant first tries that box: the ladder's steps run in order, as the ladder runs them
+  (up to `omit`), until one creates a variant of the box's size; the box becomes a
   candidate of that variant and level as for level 0 (§6.7). When it is statically
-  feasible and free, the item takes it; otherwise the ladder runs as usual. The steps
-  run only once per item (the ladder reuses their candidates).
+  feasible and free, the item takes it; otherwise the ladder runs as usual. The steps run
+  only once per item (the ladder reuses their candidates).
 
 Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned-labels):
 
@@ -1595,20 +1591,19 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   count.
   An item whose warm-start placement says `pin: false` takes no part in this: it is placed
   in the bands like an item of a solve without the pin, with its warm-start candidates.
-* With `pin: "yield"` the labels give way to more important ones among them. The bands
-  run in two rounds: first those of the items the warm start has a label for, then those
-  of the other items; a band is the items of one key in a round. The items of a band take
+* With `pin: "yield"` the labels give way to more important ones among them. The bands run
+  in two rounds: first those of the items the warm start has a label for, then those of
+  the other items; a band is the items of one key in a round. The items of a band take
   their warm-start candidates when its turn comes (with `prefix` omission there are no
-  rounds: each item takes its own in its turn, in total order). `evict_lower` and the priority repair may remove a pinned label like any label of
-  lower priority (it is then no longer pinned, and is placed again in its turn), and the
-  `regions` class rejects its box like any other. The warm-start box of a line item
-  (§6.5a) that no longer lies along the line as a warm start must is **re-seated**: its candidate is the
-  label of §6.5a at the point of the line nearest to the box's centre (clamped to keep
-  the label on the line), on the line, above or below it, whichever of the places there
-  has its centre nearest across the line to the box's centre (the first on ties); none
-  when that stretch is no place (its bend or chord) or has none.
-* The bands then run for the other items as always. No ladder step removes a pinned
-  label (with `pin: true`): `evict_lower` takes no candidate that conflicts with one.
+  rounds: each item takes its own in its turn, in total order). The priority repair may
+  remove a pinned label like any label of lower priority (it is then no longer pinned),
+  and the `regions` class rejects its box like any other. The warm-start box of a line
+  item (§6.5a) that no longer lies along the line as a warm start must is **re-seated**:
+  its candidate is the label of §6.5a at the point of the line nearest to the box's centre
+  (clamped to keep the label on the line), on the line, above or below it, whichever of
+  the places there has its centre nearest across the line to the box's centre (the first
+  on ties); none when that stretch is no place (its bend or chord) or has none.
+* The bands then run for the other items as always.
 * When a label is pinned, the solve ends after the greedy pass with the priority repair
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item
   left without a label takes a place that is free or that only unpinned labels of lower
@@ -1728,11 +1723,8 @@ Progress is reported per greedy band and per round of the local search as
   |---|---|
   | `ln(x)` | natural logarithm; `ln(±0) = −∞`, `ln(x < 0) = NaN`, `ln(+∞) = +∞` |
   | `ln_1p(x)` | `ln(1 + x)`; `ln_1p(−1) = −∞`, `ln_1p(x < −1) = NaN`, `ln_1p(±0) = ±0` |
-  | `exp(x)` | `eˣ`; overflow → `+∞`, underflow → `+0` (gradual underflow) |
-  | `pow(x, y)` | special cases of C99 Annex F (`pow(x, ±0) = 1`, `pow(1, y) = 1` even for NaN, `pow(−1, ±∞) = 1`, signed zeros and infinities, finite `x < 0` with non-integer `y` → NaN); integer `y` with `\|y\| ≤ 2³⁰` by repeated squaring, otherwise `exp(y · ln\|x\|)` (sign from the parity of `y`), both in double-double precision |
   | `sin_cos_deg(d)` | `(sin d°, cos d°)`: `d % 360` exactly, reduced to `[−45°, 45°]` in degrees, then converted to radians with the double-double constant π/180; exact at multiples of 30° and 45° (`sin 45° = cos 45° = sqrt(0.5)`, `sin 30° = 0.5`, `cos 30° = sqrt(0.75)`); `cos` is never `−0`; `sin(±0) = ±0`, `sin(k·180°) = +0` for `k > 0` and `−0` for `k < 0`; non-finite `d` → NaN |
   | `atan2_deg(y, x)` | angle of `(x, y)` in degrees in `[−180, 180]` with the special cases of C99 `atan2` (signed zeros, infinities); exact on the axes and for `\|x\| = \|y\|` (±45°, ±135°) |
-  | `cbrt(x)` | real cube root (odd function) |
   | `floor`, `ceil`, `trunc` | exact (C semantics incl. signed zeros) |
   | `round_half_away(x)` | nearest integer, halves away from zero (C `round`); **not** JS `Math.round` and not `floor(x + 0.5)` (wrong for 0.49999999999999994) |
 
@@ -1745,11 +1737,7 @@ Progress is reported per greedy band and per round of the local search as
     result `x` rotated right by `rot`;
   * floats: `next_f64() = next_u32() / 2³²` in `[0, 1)`;
   * bounded integers: `next_below(n) = (next_u32() · n) >> 32` for `n < 2³²`, exact in 64
-    bits (`= floor(u32 · n / 2³²)`); `next_below(0) = 0`; every call consumes one output;
-  * `shuffle(a)`: Fisher–Yates from the end — for `i = len−1` down to `1`, swap `a[i]`
-    and `a[next_below(i + 1)]`. A *PCG32 permutation* of `n` items (§9.1 `random` ties)
-    is `shuffle([0, 1, …, n−1])` on a fresh generator; its `k`-th element is the input
-    index of the item at position `k`.
+    bits (`= floor(u32 · n / 2³²)`); `next_below(0) = 0`; every call consumes one output.
 
   TypeScript emulates the 64-bit state without `BigInt` (32-bit halves, 16-bit limbs for
   the products). Vectors: `conformance/math/pcg32.json`.

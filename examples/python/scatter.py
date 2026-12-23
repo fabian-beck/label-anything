@@ -77,7 +77,7 @@ def main() -> None:
         - 0.2 * la.Priority.label_size(),
         max_labels=args.labels,
         # keep names on one line at full size: fall back to the short name, then a leader
-        degrade=["alternatives", "distant", "evict_lower", "omit"],
+        degrade=["alternatives", "distant", "omit"],
         leaders=la.Leaders(style="straight", max_length="7em"),
         fontsize=8,
         text_kw={"color": "#1d2733"},

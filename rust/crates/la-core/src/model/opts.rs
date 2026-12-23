@@ -302,7 +302,6 @@ pub enum Step {
     /// (spec §6.4).
     Far(f64),
     Boundary,
-    EvictLower,
     Shrink(f64),
     Omit,
 }
@@ -315,7 +314,6 @@ impl Step {
             "truncate" => Step::Truncate,
             "distant" => Step::Distant,
             "boundary" => Step::Boundary,
-            "evict_lower" => Step::EvictLower,
             "omit" => Step::Omit,
             _ => match s.strip_prefix("distant:") {
                 Some(f) => Step::Far(f.parse().ok()?),
@@ -331,7 +329,6 @@ impl Step {
             Step::Distant => "distant".into(),
             Step::Far(f) => format!("distant:{f}"),
             Step::Boundary => "boundary".into(),
-            Step::EvictLower => "evict_lower".into(),
             Step::Shrink(f) => format!("shrink:{f}"),
             Step::Omit => "omit".into(),
         }
@@ -475,7 +472,6 @@ pub struct BoundaryOpts {
 #[derive(Clone, Debug)]
 pub struct PlacementOpts {
     pub slider_per_gap: usize,
-    pub k_distant: usize,
     pub distant_rings: usize,
     pub distant_directions: usize,
     /// `placement.distant_refine`: passes of finer directions for an item that the
@@ -502,7 +498,6 @@ impl PlacementOpts {
     pub fn from(o: &Opts) -> PlacementOpts {
         PlacementOpts {
             slider_per_gap: o.get("placement.slider_per_quadrant").as_u64().unwrap_or(4) as usize,
-            k_distant: o.get("placement.k_distant").as_u64().unwrap_or(24) as usize,
             distant_rings: o
                 .get("placement.distant_rings")
                 .as_u64()

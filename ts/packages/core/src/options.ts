@@ -150,11 +150,6 @@ export class Opts {
     return v === null ? undefined : v;
   }
 
-  /** Whether the *problem itself* (not the preset) sets `key` (an explicit `null` counts). */
-  userSets(problem: unknown, key: string): boolean {
-    return lookup(problem, key) !== undefined;
-  }
-
   /**
    * Effective value: given value, else the default of the aggressiveness level, else the
    * default (resolving per-implementation defaults), else `null`. A given value is returned

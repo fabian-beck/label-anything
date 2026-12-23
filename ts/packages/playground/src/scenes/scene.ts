@@ -35,7 +35,6 @@ export interface PointerInfo {
   y: number;
   /** Pointer events of a touch screen. */
   touch: boolean;
-  shift: boolean;
 }
 
 export interface Scene {
@@ -67,7 +66,7 @@ export interface Scene {
   /** The items at their current positions. */
   items(): Item[];
   /** Obstacles besides the items (vector layers). */
-  obstacles(): LabelProblem["obstacles"] | undefined;
+  obstacles?(): LabelProblem["obstacles"] | undefined;
   /** Raster background pixels at canvas size (pictures). */
   raster?(): RgbaPixels | undefined;
   /** Current anchor positions by item id (labels follow them between solves). */
@@ -123,7 +122,7 @@ export interface Scene {
   /** Wheel or pinch zoom by `factor` around (x, y); true when handled. */
   zoom?(x: number, y: number, factor: number): boolean;
   /** Cursor over empty space (CSS class of the canvas). */
-  readonly cursor?: "grab" | "crosshair" | "default";
+  readonly cursor?: "grab" | "crosshair";
   /** The text colour of an item's label (default: black), e.g. that of its line. */
   labelColor?(id: string): string | undefined;
   /** A color legend shown over the drawing (an obstacle like the other controls). */

@@ -15,13 +15,13 @@ reproduce every output **bit for bit**.
 ```jsonc
 {
   "kind": "math",
-  "function": "pow",          // det_math function (Rust name)
+  "function": "atan2_deg",          // det_math function (Rust name)
   "inputs": 2,                // number of f64 arguments
   "outputs": 1,               // number of f64 results
-  "description": "pow(x, y): [x, y, result]",
+  "description": "atan2_deg(y, x): [y, x, result]",
   "generated_by": "rust/crates/la-expr/examples/gen_math_vectors.rs",
   "vectors": [
-    ["0x4000000000000000", "0x3fe0000000000000", "0x3ff6a09e667f3bcd"],
+    ["0x3ff0000000000000", "0x3ff0000000000000", "0x4046800000000000"],
     …
   ]
 }
@@ -43,8 +43,7 @@ reproduce every output **bit for bit**.
   "kind": "math", "function": "pcg32",
   "streams":    [ { "seed": "0x000000000000002a", "next_u32": ["0x…", … 1000 values] } ],
   "next_below": [ { "seed": "0x…", "n": 10, "values": [3, 7, …] } ],
-  "next_f64":   [ { "seed": "0x…", "values": ["0x3fe…", …] } ],
-  "shuffle":    [ { "seed": "0x…", "len": 10, "result": [7, 2, …], "next_u32_after": "0x…" } ]
+  "next_f64":   [ { "seed": "0x…", "values": ["0x3fe…", …] } ]
 }
 ```
 
@@ -52,8 +51,6 @@ reproduce every output **bit for bit**.
 * `streams`: the first 1000 `next_u32()` outputs of `Pcg32::new(seed)`.
 * `next_below`, `next_f64`: successive results of a fresh generator (`next_f64` as f64
   bit patterns).
-* `shuffle`: `shuffle([0, 1, …, len−1])` of a fresh generator and the next `next_u32()`
-  afterwards (so the number of consumed outputs is checked too).
 
 ## Accuracy
 

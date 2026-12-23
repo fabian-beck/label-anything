@@ -190,7 +190,7 @@ export class AtlasScene implements Scene {
       placement: { models: ["adjacent", "slider"] as ("adjacent" | "slider")[], area_rotation: 0, area_fallback: "none" as const },
       // the name of a paper may cover minor papers
       avoid: { label: { lower_items: 2, ...Object.fromEntries(this.obstacles().vector.map((l) => [l.class, l.class === "points" ? 0.4 : 0.3])) } },
-      degrade: ["alternatives", "wrap", "evict_lower", "omit"],
+      degrade: ["alternatives", "wrap", "omit"],
     };
   }
 

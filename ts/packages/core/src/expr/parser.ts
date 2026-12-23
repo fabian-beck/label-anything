@@ -142,7 +142,7 @@ class Parser {
       this.bump();
       if (negate) this.expect("in", "'in' after 'not'");
       if (this.kind() !== "[") throw this.unexpected("'[' after 'in'");
-      const list = this.listItems();
+      const list = this.items("]", "',' or ']'");
       node = { k: "in", lhs, list, negate };
     }
     return this.wrap(node, nots, false);
@@ -196,7 +196,7 @@ class Parser {
         node = this.group();
         break;
       case "[":
-        node = { k: "list", items: this.listItems() };
+        node = { k: "list", items: this.items("]", "',' or ']'") };
         break;
       case "ident":
         node = this.ident();
@@ -255,7 +255,7 @@ class Parser {
       throw new ExprError(EXPR_UNKNOWN_IDENTIFIER, `unknown identifier '${name}'`, off);
     }
     const f = lookupFunction(name, off);
-    const args = this.callArgs();
+    const args = this.items(")", "',' or ')'");
     checkArity(f, args.length, off);
     return { k: "call", f, args };
   }
@@ -291,40 +291,21 @@ class Parser {
     this.bump();
     if (this.kind() !== "(") return { k: "member", name };
     const f = lookupFunction(name, off);
-    const args = this.callArgs();
+    const args = this.items(")", "',' or ')'");
     checkArity(f, args.length + 1, off);
     return { k: "method", f, args };
   }
 
-  /** '(' Args? ')' starting at '(' */
-  private callArgs(): Node[] {
-    this.enter();
-    this.bump();
-    const args: Node[] = [];
-    if (this.kind() === ")") {
-      this.bump();
-    } else {
-      for (;;) {
-        args.push(this.or());
-        if (!this.separator(")", "',' or ')'")) break;
-      }
-    }
-    this.depth--;
-    return args;
-  }
-
-  /** '[' ( Or ( ',' Or )* )? ']' starting at '[' */
-  private listItems(): Node[] {
+  /** ( Or ( ',' Or )* )? close, starting at the opening bracket. */
+  private items(close: ")" | "]", expected: string): Node[] {
     this.enter();
     this.bump();
     const items: Node[] = [];
-    if (this.kind() === "]") {
+    if (this.kind() === close) {
       this.bump();
     } else {
-      for (;;) {
-        items.push(this.or());
-        if (!this.separator("]", "',' or ']'")) break;
-      }
+      do items.push(this.or());
+      while (this.separator(close, expected));
     }
     this.depth--;
     return items;

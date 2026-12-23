@@ -48,7 +48,7 @@ def test_problems_are_the_task_every_tool_supports(built):
         # nothing but data and the two settings that fix the task: no preset, no tuning
         assert set(pr) <= {"version", "canvas", "defaults", "items", "obstacles", "placement", "degrade"}, p["name"]
         assert pr["placement"] == {"internal": "never"}
-        assert pr["degrade"] == ["distant", "distant:2", "evict_lower", "omit"]  # every label keeps its size
+        assert pr["degrade"] == ["distant", "distant:2", "omit"]  # every label keeps its size
         assert set(pr["defaults"]) == {"font"} and set(pr["defaults"]["font"]) == {"size"}
         assert len(pr["items"]) == p["n_items"]
         prios = []
@@ -410,15 +410,15 @@ def test_both_engines_on_same_problem(tmp_path):
 def test_aggressiveness_levels(tmp_path):
     # the Rust engine also runs at low and high, with each level's ladder without the steps that change the text
     assert problems.ladder() == problems.FIXED["degrade"]
-    assert problems.ladder("low") == ["evict_lower", "omit"]
-    assert problems.ladder("high") == ["distant", "distant:2", "evict_lower", "omit"]
+    assert problems.ladder("low") == ["omit"]
+    assert problems.ladder("high") == ["distant", "distant:2", "omit"]
     engine = tmp_path / "label-anything"
     engine.write_text("")
     solvers, missing = run.build_solvers(str(engine), ["rust", "rust-low", "rust-high"], True)
     assert not missing and [s.name for s in solvers] == ["rust", "rust-low", "rust-high"]
     assert "--aggressiveness" not in solvers[0].cmd and "--degrade" not in solvers[0].cmd
-    assert solvers[1].cmd.endswith("--warmup 1 --aggressiveness low --degrade evict_lower,omit")
-    assert solvers[2].cmd.endswith("--aggressiveness high --degrade distant,distant:2,evict_lower,omit")
+    assert solvers[1].cmd.endswith("--warmup 1 --aggressiveness low --degrade omit")
+    assert solvers[2].cmd.endswith("--aggressiveness high --degrade distant,distant:2,omit")
     # the page names every step the level runs, and tells the levels apart from the tools
     for m, lv in page.LEVELS.items():
         assert run.LEVELS[m] == lv and all(f"<code>{st}</code>" in page.ABOUT[m][2] for st in problems.ladder(lv))

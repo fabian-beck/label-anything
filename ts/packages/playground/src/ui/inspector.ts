@@ -14,11 +14,9 @@ const REASONS: Record<string, string> = {
   no_feasible_candidate: "no position is free of hard obstacles",
   omitted_by_priority: "every free position collides with more important labels",
   budget_exhausted: "the label budget or the time guard ran out",
-  label_budget: "the label budget (max_labels) is used up",
-  ink_budget: "the ink budget (max_ink_fraction) is used up",
   keep_with: "a member of its keep_with set has no label",
   outside: "it lies beyond the part of the map that is labeled (the view and its overscan): its mark counts, it gets no label",
-  group_member: "its group is labeled by another member",
+  grouped: "the label of its group covers it",
 };
 
 const PHASE_COLORS: Record<string, string> = {
@@ -26,7 +24,6 @@ const PHASE_COLORS: Record<string, string> = {
   candidates: "#00897b",
   greedy: "#3949ab",
   local: "#7b1fa2",
-  exact: "#c2185b",
   verify: "#ef6c00",
 };
 

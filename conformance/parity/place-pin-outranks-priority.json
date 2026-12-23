@@ -6,7 +6,6 @@
       "height": 120
     },
     "degrade": [
-      "evict_lower",
       "omit"
     ],
     "items": [
@@ -128,7 +127,6 @@
           "rank": 0
         },
         "degrade_steps": [
-          "evict_lower",
           "omit"
         ]
       }

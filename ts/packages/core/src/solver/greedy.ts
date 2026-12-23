@@ -112,21 +112,26 @@ class ItemHeap {
 const POPPED = new Float64Array(3);
 
 class Greedy {
+  /** Per level-0 candidate: feasible, and free of the labels placed so far. */
   alive: Uint8Array;
+  /** The number of live candidates per item. */
   live: Int32Array;
+  /** Decided items: placed, or omitted with a reason. */
   done: Uint8Array;
+  /**
+   * The items of the running band by live candidates and rank, with outdated entries of
+   * items whose count changed since; and the band's key (-1: none).
+   */
   heap = new ItemHeap();
+  bandKey = -1;
+  /** Scratch of {@link lookahead}: the candidates each item would lose, and those items. */
   killed: Uint32Array;
   touched: number[] = [];
-  /** Level-0 attempt failed in the current band pass. */
-  tried0: Uint8Array;
+  /** The `keep_with` set of each item, and the members of each set in total order. */
   sets: Int32Array;
   setMembers: number[][] = [];
+  /** A label did not fit the label budgets: with `prefix` omission no later one is placed. */
   capReached = false;
-  /** Largest key level among placed labels (evict_lower needs a lower-key label). */
-  maxKeyPlaced = 0;
-  /** Key of the band whose level-0 pass is running (only its items enter the heap); -1: none. */
-  bandKey = -1;
   /** Scratch of candidate index queries. */
   ids = new IdList();
 
@@ -137,7 +142,6 @@ class Greedy {
     this.live = new Int32Array(n);
     this.done = new Uint8Array(n);
     this.killed = new Uint32Array(n);
-    this.tried0 = new Uint8Array(n);
     this.sets = new Int32Array(n).fill(-1);
   }
 }
@@ -155,7 +159,7 @@ export function run(s: Solve): void {
   }
   keepWithSets(s.model).forEach((set, si) => {
     for (const i of set) g.sets[i] = si;
-    g.setMembers.push(set);
+    g.setMembers.push(set.slice().sort((a, b) => s.pri.prio[a]!.rank - s.pri.prio[b]!.rank));
   });
   // in a window, the points beyond the working extent are marks only (spec §2.3; a member
   // of a `keep_with` set fails with its set)
@@ -212,13 +216,14 @@ export function run(s: Solve): void {
       if (s.trace !== null) s.trace.pick(i, g.live[i]!, "ordered");
       if (!processUnit(s, g, i, true)) {
         const si = g.sets[i]!;
-        const unit = si >= 0 ? g.setMembers[si]!.slice() : [i];
+        const unit = si >= 0 ? g.setMembers[si]! : [i];
         if (!unit.every((m) => s.inPrefix(m))) cut = true;
       }
     }
     return;
   }
-  // bands in key order
+  // bands in key order; with `pin: "yield"` the bands of the items that had a label first:
+  // they settle among themselves, by priority, before a newcomer takes a place
   const [order, had] = bandOrder(s);
   let r = 0;
   while (r < order.length) {
@@ -234,101 +239,67 @@ export function run(s: Solve): void {
     if (s.trace !== null) s.trace.band(key, band);
     const cancelled = s.pollCancel();
     if (cancelled || s.timeGuardHit || guardPassed(s, started, budgetGuard)) {
+      // (after the guard the undecided items wait for the level-0 pass below)
       s.timeGuardHit = s.timeGuardHit || !cancelled;
-      // after the guard the undecided items wait for the level-0 pass below
-      exhaust(s, g, band, false);
       continue;
     }
-    // a band that may hit a cap is processed in total order (caps follow priority)
+    // level 0, the most constrained item first, after the labels a warm start keeps; then
+    // the ladder in total order. A band that may hit a cap goes through both in total order
+    // (caps follow priority)
     const capped = capMayHit(s, band);
-    const deferred: number[] = [];
-    if (capped) {
-      for (let k = 0; k < band.length; k++) {
-        const i = band[k]!;
-        if (g.done[i]) continue;
-        if (k % 64 === 63 && guardPassed(s, started, budgetGuard)) {
-          s.timeGuardHit = true;
-          break;
-        }
-        if (s.labelCapReached()) {
-          // nothing later in the total order can be placed: evictLower only evicts lower
-          // keys, and none is placed yet
-          g.done[i] = 1;
-          s.reasons[i] = Reason.OmittedByPriority;
-          continue;
-        }
-        if (s.trace !== null) s.trace.pick(i, g.live[i]!, "ordered");
-        processUnit(s, g, i, true);
-      }
-      exhaust(s, g, band, false);
-      continue;
-    }
-    // warm start: labels placed in the previous solve keep their position when it is
-    // still free (stability first; within one band, so priority is unaffected)
-    if (s.model.weights.stability > 0) {
-      for (const i of band) {
-        if (g.done[i] || g.sets[i]! >= 0) continue;
-        const c = s.warmCand[i];
-        if (c === null || c === undefined) continue;
-        if (g.alive[c] && s.budgetAllows(s.cands[c]!)) {
-          commit(s, g, i, c);
-          g.done[i] = 1;
-        }
-      }
-      // a warm box that a small change blocked: the nearest free spot along the slider
-      // path instead
-      for (const i of band) {
-        if (g.done[i] || g.sets[i]! >= 0) continue;
-        const c = bestNudge(s, i);
-        if (c !== null && s.budgetAllows(s.cands[c]!)) {
-          commit(s, g, i, c);
-          g.done[i] = 1;
-        }
-      }
-    }
-    // level-0 pass, most constrained first
+    if (!capped && s.model.weights.stability > 0) keepWarm(s, g, band);
+    g.bandKey = capped ? -1 : key;
     g.heap.clear();
-    g.bandKey = key;
-    for (const i of band) if (!g.done[i]) g.heap.push(g.live[i]!, s.pri.prio[i]!.rank, i);
-    let popped = 0;
-    while (g.heap.pop()) {
-      const cnt = POPPED[0]!;
-      const i = POPPED[2]!;
-      if (g.done[i] || g.tried0[i] || cnt !== g.live[i]) continue;
-      popped += 1;
-      if (popped % 64 === 0) {
-        if (s.pollCancel()) break;
-        if (guardPassed(s, started, budgetGuard)) {
-          s.timeGuardHit = true;
-          break;
-        }
-      }
-      if (s.trace !== null) s.trace.pick(i, cnt, "level0");
-      if (!processUnit(s, g, i, false) && !g.done[i]) {
-        g.tried0[i] = 1;
-        deferred.push(i);
-        if (s.trace !== null) s.trace.deferred(i);
-      }
-    }
-    g.bandKey = -1;
-    // ladder pass in total order
-    deferred.sort((a, b) => s.pri.prio[a]!.rank - s.pri.prio[b]!.rank);
-    for (let k = 0; k < deferred.length; k++) {
-      const i = deferred[k]!;
-      if (s.timeGuardHit || g.done[i] || s.pollCancel()) continue;
-      if (k % 64 === 63 && guardPassed(s, started, budgetGuard)) {
-        s.timeGuardHit = true;
+    for (const i of band) if (!g.done[i]) g.heap.push(capped ? 0 : g.live[i]!, s.pri.prio[i]!.rank, i);
+    let tried = 0;
+    let ladder = capped;
+    for (;;) {
+      if (!g.heap.pop()) {
+        if (ladder) break;
+        ladder = true;
+        g.bandKey = -1;
+        for (const i of band) if (!g.done[i]) g.heap.push(0, s.pri.prio[i]!.rank, i);
         continue;
       }
-      if (s.trace !== null) s.trace.pick(i, g.live[i]!, "ladder");
-      processUnit(s, g, i, true);
+      const i = POPPED[2]!;
+      if (g.done[i] || (!ladder && POPPED[0]! !== g.live[i])) continue;
+      tried += 1;
+      if (tried % 64 === 0 && (s.pollCancel() || guardPassed(s, started, budgetGuard))) {
+        s.timeGuardHit = s.timeGuardHit || !s.cancelled;
+        break;
+      }
+      if (s.labelCapReached()) {
+        g.done[i] = 1;
+        s.reasons[i] = Reason.OmittedByPriority;
+        continue;
+      }
+      if (s.trace !== null) s.trace.pick(i, g.live[i]!, capped ? "ordered" : ladder ? "ladder" : "level0");
+      if (!processUnit(s, g, i, ladder) && !g.done[i] && s.trace !== null) s.trace.deferred(i);
     }
-    exhaust(s, g, band, false);
   }
   if (s.timeGuardHit && !s.cancelled) finishLevel0(s, g, budgetGuard);
-  const all: number[] = [];
-  for (let i = 0; i < n; i++) all.push(i);
-  exhaust(s, g, all, true);
+  // what a cancellation or the time guard left undecided
+  for (let i = 0; i < n; i++) if (!g.done[i]) s.reasons[i] = Reason.BudgetExhausted;
+}
+
+/**
+ * Warm start: labels placed in the previous solve keep their position when it is still free
+ * (stability first; within one band, so priority is unaffected); then a box that a small
+ * change blocked takes the nearest free spot along the slider path.
+ */
+function keepWarm(s: Solve, g: Greedy, band: readonly number[]): void {
+  for (const nudge of [false, true]) {
+    for (const i of band) {
+      if (g.done[i] || g.sets[i]! >= 0) continue;
+      let c: number | null;
+      if (nudge) c = bestNudge(s, i);
+      else {
+        c = s.warmCand[i] ?? null;
+        if (c !== null && !g.alive[c]) c = null;
+      }
+      if (c !== null && s.budgetAllows(s.cands[c]!)) commit(s, g, i, c);
+    }
+  }
 }
 
 /**
@@ -367,7 +338,6 @@ function pin(s: Solve, g: Greedy, items: readonly number[]): void {
     if (c === null) continue;
     if (!s.budgetAllows(s.cands[c]!)) continue;
     commit(s, g, i, c);
-    g.done[i] = 1;
     s.pinned[i] = true;
   }
 }
@@ -382,7 +352,7 @@ function finishLevel0(s: Solve, g: Greedy, guard: number): void {
   const order = s.pri.order.slice();
   let tried = 0;
   for (const i of order) {
-    if (g.done[i] || s.state.placed[i]! >= 0) continue;
+    if (g.done[i]) continue;
     tried += 1;
     if (tried % 64 === 0 && (s.pollCancel() || guardPassed(s, started, guard))) break;
     placeLevel0(s, g, i);
@@ -392,22 +362,13 @@ function finishLevel0(s: Solve, g: Greedy, guard: number): void {
 /**
  * The best free level-0 candidate of undecided item `i`, after the greedy guard
  * (ADR solver/time-budget). Not for members of a `keep_with` set (placed together or not at
- * all) or items whose level-0 attempt already failed (their candidates have not become freer
- * since). A cap that the candidate would exceed omits the item; any other failure leaves it
+ * all). A cap that the candidate would exceed omits the item; any other failure leaves it
  * undecided.
  */
 function placeLevel0(s: Solve, g: Greedy, i: number): boolean {
-  if (g.sets[i]! >= 0 || g.tried0[i]) return false;
+  if (g.sets[i]! >= 0) return false;
   const c = bestLevel0(s, g, i);
-  if (c === null) return false;
-  g.done[i] = 1;
-  if (!s.budgetAllows(s.cands[c]!)) {
-    g.capReached = true;
-    s.reasons[i] = Reason.OmittedByPriority;
-    return false;
-  }
-  commit(s, g, i, c);
-  return true;
+  return c !== null && commitWithinBudget(s, g, i, c);
 }
 
 /**
@@ -416,20 +377,6 @@ function placeLevel0(s: Solve, g: Greedy, i: number): boolean {
  */
 function guardPassed(s: Solve, started: number, guard: number): boolean {
   return s.now() > 0 && s.now() - started > guard;
-}
-
-/**
- * After a cancellation, or at the end of the pass after the time guard (`last`: its level-0
- * pass is over), the undecided items of `band` are `budget_exhausted`.
- */
-function exhaust(s: Solve, g: Greedy, band: readonly number[], last: boolean): void {
-  if (!(s.cancelled || (last && s.timeGuardHit))) return;
-  for (const i of band) {
-    if (!g.done[i] && s.state.placed[i]! < 0) {
-      g.done[i] = 1;
-      s.reasons[i] = Reason.BudgetExhausted;
-    }
-  }
 }
 
 /**
@@ -462,127 +409,78 @@ function capMayHit(s: Solve, band: readonly number[]): boolean {
 }
 
 /**
- * Process an item (or its whole keep_with set). Returns whether it was placed. With
- * `ladder = false` only level-0 candidates are tried and a failing item stays undecided
- * (deferred); with `ladder = true` the full ladder runs and failures are final.
+ * Place an item, or its whole `keep_with` set or none of it; whether it was placed. Without
+ * `ladder` an item that has no free level-0 candidate stays undecided.
  */
 function processUnit(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
   const si = g.sets[i]!;
-  if (si >= 0) {
-    const members = g.setMembers[si]!.slice();
-    const membersSorted = members.slice().sort((a, b) => s.pri.prio[a]!.rank - s.pri.prio[b]!.rank);
-    const placedNow: number[] = [];
-    let failed = -1;
-    for (const m of membersSorted) {
-      if (s.state.placed[m]! >= 0) continue;
-      if (placeItem(s, g, m)) placedNow.push(m);
-      else {
-        failed = m;
-        break;
-      }
-    }
-    if (failed >= 0) {
-      for (const m of placedNow) unplaceItem(s, g, m);
-      for (const m of members) {
-        g.done[m] = 1;
-        if (s.state.placed[m]! < 0 && s.reasons[m] === null) s.reasons[m] = Reason.KeepWith;
-      }
-      if (s.reasons[failed] === Reason.KeepWith || s.reasons[failed] === null) s.reasons[failed] = explain(s, failed);
-      return false;
-    }
-    for (const m of members) g.done[m] = 1;
-    return true;
-  }
-  if (!ladder) {
-    // level 0 only
-    const c = bestLevel0(s, g, i);
-    if (c !== null) {
-      if (s.budgetAllows(s.cands[c]!)) {
-        commit(s, g, i, c);
-        g.done[i] = 1;
-        return true;
-      }
-      g.done[i] = 1;
-      g.capReached = true;
-      s.reasons[i] = Reason.OmittedByPriority;
-      if (s.trace !== null) s.trace.omitted(i);
-      return false;
+  if (si < 0) return placeItem(s, g, i, ladder);
+  const members = g.setMembers[si]!;
+  const alive = g.alive.slice();
+  const live = g.live.slice();
+  for (let k = 0; k < members.length; k++) {
+    if (placeItem(s, g, members[k]!, true)) continue;
+    for (let q = 0; q < k; q++) s.state.unplace(members[q]!, s.cands);
+    g.alive = alive;
+    g.live = live;
+    for (const m of members) {
+      g.done[m] = 1;
+      s.reasons[m] ??= Reason.KeepWith;
     }
     return false;
   }
-  return placeItem(s, g, i);
+  return true;
 }
 
-/** Try level 0 and then the ladder. Marks the item done; sets the reason on failure. */
-function placeItem(s: Solve, g: Greedy, i: number): boolean {
-  g.done[i] = 1;
+/** Try level 0 and then, with `ladder`, the ladder: a failure then decides the item. */
+function placeItem(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
   const c0 = bestLevel0(s, g, i);
-  if (c0 !== null) {
-    if (!s.budgetAllows(s.cands[c0]!)) {
-      g.capReached = true;
-      s.reasons[i] = Reason.OmittedByPriority;
-      if (s.trace !== null) s.trace.omitted(i);
-      return false;
-    }
-    commit(s, g, i, c0);
-    return true;
-  }
+  if (c0 !== null) return commitWithinBudget(s, g, i, c0);
+  if (!ladder) return false;
   // a label the previous solve degraded keeps its box while that is free (ADR motion/warm-starts)
   if (s.model.weights.stability > 0) {
     const c = s.warmLadderCandidate(i);
-    if (c !== null && s.state.isFree(s.cands[c]!, s.cands, s.obs, i)) {
-      if (!s.budgetAllows(s.cands[c]!)) {
-        g.capReached = true;
-        s.reasons[i] = Reason.OmittedByPriority;
-        if (s.trace !== null) s.trace.omitted(i);
-        return false;
-      }
-      commit(s, g, i, c);
-      return true;
-    }
+    if (c !== null && s.state.isFree(s.cands[c]!, s.cands, s.obs, i)) return commitWithinBudget(s, g, i, c);
   }
-  const steps = s.model.ladder.slice();
+  const steps = s.model.ladder;
   for (let si = 0; si < steps.length; si++) {
     const step = steps[si]!;
     s.stepsTried[i]!.push(stepName(step));
-    let choice: number | null;
-    let ids: readonly number[] = [];
     if (step.kind === "omit") break;
-    else if (step.kind === "evict_lower") {
-      choice = g.maxKeyPlaced > s.pri.prio[i]!.key ? evictLower(s, g, i) : null;
-    } else {
-      ids = s.ladderCandidates(i, si);
-      choice = bestFree(s, ids);
-      // no place in the directions of the first search: those between them
-      while (step.kind === "distant" && choice === null) {
-        const more = s.refineDistant(i, si + 1);
-        if (more === null) break;
-        choice = bestFree(s, more);
-        ids = ids.concat(more);
-      }
+    let ids: readonly number[] = s.ladderCandidates(i, si);
+    let choice = bestFree(s, ids);
+    // no place in the directions of the first search: those between them
+    while (choice === null && step.kind === "distant") {
+      const more = s.refineDistant(i, si + 1);
+      if (more === null) break;
+      choice = bestFree(s, more);
+      ids = ids.concat(more);
     }
     if (s.trace !== null) s.trace.ladder(i, stepName(step), ids, choice);
-    if (choice !== null) {
-      const c = choice;
-      if (!s.budgetAllows(s.cands[c]!)) {
-        g.capReached = true;
-        s.reasons[i] = Reason.OmittedByPriority;
-        if (s.trace !== null) s.trace.omitted(i);
-        return false;
-      }
-      commit(s, g, i, c);
-      return true;
-    }
+    if (choice !== null) return commitWithinBudget(s, g, i, choice);
   }
+  g.done[i] = 1;
   s.reasons[i] = explain(s, i);
+  if (s.trace !== null) s.trace.omitted(i);
+  return false;
+}
+
+/** Place item `i` at candidate `c`, or omit it when that exceeds the label budgets. */
+function commitWithinBudget(s: Solve, g: Greedy, i: number, c: number): boolean {
+  if (s.budgetAllows(s.cands[c]!)) {
+    commit(s, g, i, c);
+    return true;
+  }
+  g.done[i] = 1;
+  g.capReached = true;
+  s.reasons[i] = Reason.OmittedByPriority;
   if (s.trace !== null) s.trace.omitted(i);
   return false;
 }
 
 function commit(s: Solve, g: Greedy, i: number, c: number): void {
   s.state.place(i, c, s.cands);
-  const ki = s.pri.prio[i]!.key;
-  if (ki > g.maxKeyPlaced) g.maxKeyPlaced = ki;
+  g.done[i] = 1;
   s.reasons[i] = null;
   // kill conflicting level-0 candidates of other undecided items
   const cand = s.cands[c]!;
@@ -601,8 +499,6 @@ function commit(s: Solve, g: Greedy, i: number, c: number): void {
       g.alive[k] = 0;
       g.live[j] -= 1;
       if (killed !== null) killed.push(k);
-      // re-queue with its new live count, but only within the running band (items of
-      // later bands must not be placed before this band's ladder pass)
       if (!g.done[j] && g.bandKey === s.pri.prio[j]!.key) g.heap.push(g.live[j]!, s.pri.prio[j]!.rank, j);
     }
   }
@@ -623,37 +519,6 @@ function lowerAffected(s: Solve, i: number, c: number, ids: number[]): void {
   const near = new IdList();
   s.candIx.query(mark, near);
   for (let q = 0; q < near.len; q++) ids.push(near.get(q));
-}
-
-function unplaceItem(s: Solve, g: Greedy, i: number): void {
-  const c = s.state.placed[i]!;
-  if (c < 0) return;
-  s.state.unplace(i, s.cands);
-  // The item's own level-0 candidates were not updated while it was placed (commits only
-  // kill candidates of unplaced items): recompute them against the current state.
-  let live = 0;
-  for (const k of s.byItem[i]!.slice()) {
-    if (k >= s.nLevel0) continue;
-    const ok = s.cands[k]!.feasible && s.state.isFree(s.cands[k]!, s.cands, s.obs, i);
-    g.alive[k] = ok ? 1 : 0;
-    live += ok ? 1 : 0;
-  }
-  g.live[i] = live;
-  // revive level-0 candidates that only conflicted with this label
-  const ids = new IdList();
-  s.candIx.query(s.cands[c]!.bbox().inflate(1e-6 + s.state.leaderReach(s.obs.dynamic) + s.state.marginMax()), ids);
-  const all: number[] = [];
-  for (let q = 0; q < ids.len; q++) all.push(ids.get(q));
-  lowerAffected(s, i, c, all);
-  for (const k of all) {
-    if (g.alive[k] || !s.cands[k]!.feasible) continue;
-    const j = s.cands[k]!.item;
-    if (s.state.placed[j]! >= 0) continue;
-    if (s.state.isFree(s.cands[k]!, s.cands, s.obs, j)) {
-      g.alive[k] = 1;
-      g.live[j] += 1;
-    }
-  }
 }
 
 /** Best live level-0 candidate with lookahead. */
@@ -691,11 +556,6 @@ function bestLevel0(s: Solve, g: Greedy, i: number): number | null {
   const idx: number[] = [];
   for (let k = 0; k < m; k++) idx.push(k);
   idx.sort((a, b) => cmpF64(scoredCost[a]!, scoredCost[b]!) || scoredId[a]! - scoredId[b]!);
-  const w = s.model.weights;
-  if (w.lookahead === 0 && w.starve === 0) {
-    if (tr !== null) tr.scored(i, scoredId, scoredCost, null, null, scoredId[idx[0]!]!);
-    return scoredId[idx[0]!]!;
-  }
   let bestTotal = Infinity;
   let bestC = 4294967295;
   const laIds: number[] | null = tr !== null ? [] : null;
@@ -777,47 +637,6 @@ function bestFree(s: Solve, ids: readonly number[]): number | null {
     }
   }
   return bestC < 0 ? null : bestC;
-}
-
-/** evict_lower: displace strictly lower-key labels (fewest, then lowest priority, then cost). */
-function evictLower(s: Solve, g: Greedy, i: number): number | null {
-  const keyI = s.pri.prio[i]!.key;
-  const ids = s.byItem[i]!.slice();
-  // (eviction rank, candidate, evicted items)
-  let best: [number, number, number, number, number[]] | null = null;
-  const confl: number[] = [];
-  for (const c of ids) {
-    s.ensureEval(c);
-    const cand = s.cands[c]!;
-    if (!cand.feasible) continue;
-    s.state.conflicts(cand, s.cands, s.obs.dynamic, i, confl);
-    if (confl.length === 0) continue; // would have been chosen already
-    if (!confl.every((j) => s.pri.prio[j]!.key > keyI && !s.model.items[j]!.required && !s.holds(j))) continue;
-    let gain = -0;
-    for (const j of confl) gain += s.pri.prio[j]!.gain;
-    const s0 = confl.length;
-    const s1 = gain;
-    const s2 = cand.cost;
-    let better: boolean;
-    if (best === null) better = true;
-    else {
-      const [b0, b1, b2, bc] = best;
-      better = s0 < b0 || (s0 === b0 && (s1 < b1 || (s1 === b1 && (s2 < b2 || (s2 === b2 && c < bc)))));
-    }
-    if (better) best = [s0, s1, s2, c, confl.slice()];
-  }
-  if (best === null) return null;
-  const c = best[3];
-  for (const j of best[4]) {
-    s.pinned[j] = false;
-    unplaceItem(s, g, j);
-    // evicted items have strictly lower keys: they are processed again with their band
-    g.done[j] = 0;
-    g.tried0[j] = 0;
-    s.reasons[j] = null;
-  }
-  if (s.trace !== null) s.trace.evicted(i, best[4]);
-  return c;
 }
 
 /**

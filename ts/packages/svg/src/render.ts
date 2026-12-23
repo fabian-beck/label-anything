@@ -105,8 +105,8 @@ export interface Ctx {
   vw: number;
   vh: number;
   opacity: number;
+  /** The outermost `<use>` this content is instantiated by (its styles inherit from the `<use>`). */
   attr: number | null;
-  instance: boolean;
   depth: number;
 }
 
@@ -303,7 +303,7 @@ export function parseScene(svg: string, options: ParseOptions): Scene {
     const vw = viewBox === null ? width : viewBox[2];
     const vh = viewBox === null ? height : viewBox[3];
     const opacity = rootStyle.opacity;
-    const ctx: Ctx = { ctm, vw, vh, opacity, attr: null, instance: false, depth: 1 };
+    const ctx: Ctx = { ctm, vw, vh, opacity, attr: null, depth: 1 };
     const bbox = r.renderChildren(0, ctx, rootStyle);
     elements[0]!.drawn = rootStyle.visible && opacity > 0;
     elements[0]!.bbox = bbox === null ? null : toRect(bbox);
@@ -363,7 +363,7 @@ export class Renderer {
   }
 
   styleOf(i: number, ctx: Ctx, parent: Computed): Computed {
-    return ctx.instance ? compute(this.doc.specified[i]!, parent, this.doc.xmlSpace[i]!) : this.doc.styles[i]!;
+    return ctx.attr !== null ? compute(this.doc.specified[i]!, parent, this.doc.xmlSpace[i]!) : this.doc.styles[i]!;
   }
 
   render(i: number, ctx: Ctx, parent: Computed): BBox | null {
@@ -419,7 +419,7 @@ export class Renderer {
       default:
         return null;
     }
-    if (!ctx.instance) {
+    if (ctx.attr === null) {
       const el = this.elements[i]!;
       el.drawn = drawn;
       el.bbox = bbox === null ? null : toRect(bbox);
@@ -446,7 +446,7 @@ export class Renderer {
       if (typeof c !== "number") continue;
       if (!doc.isSvg[c]) continue;
       const tag = docTag(doc, c);
-      if (!(RENDERABLE.has(tag) || tag === "image" || tag === "foreignObject")) continue;
+      if (!(RENDERABLE.has(tag) || tag === "image")) continue;
       if (docAttr(doc, c, "requiredExtensions") !== undefined) continue;
       const langs = docAttr(doc, c, "systemLanguage");
       if (langs !== undefined) {
@@ -456,7 +456,6 @@ export class Renderer {
         });
         if (!ok) continue;
       }
-      if (tag === "foreignObject") continue;
       return c;
     }
     return null;
@@ -519,7 +518,7 @@ export class Renderer {
     const y = ly === null ? 0 : resolveLength(ly, fs, ctx.vh);
     const ctm = mul(mul(ctx.ctm, docTransform(doc, i)), translate(x, y));
     const attr = ctx.attr ?? i;
-    const base: Ctx = { ...ctx, ctm, opacity, attr, instance: true, depth: ctx.depth + 1 };
+    const base: Ctx = { ...ctx, ctm, opacity, attr, depth: ctx.depth + 1 };
     this.useStack.push(t);
     try {
       switch (docTag(doc, t)) {
@@ -621,7 +620,7 @@ export class Renderer {
       case "polyline":
       case "polygon": {
         const pts = docAttr(doc, i, "points");
-        const coords = pts === undefined ? [] : parseNumberList(pts)[0];
+        const coords = pts === undefined ? [] : parseNumberList(pts);
         if (coords.length < 4) return null;
         geometry = flatten.poly(ctm, tol, coords, tag === "polygon");
         break;

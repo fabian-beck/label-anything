@@ -76,44 +76,6 @@ describe("detmath vs Math (<= 2 ulp)", () => {
     b.check();
   });
 
-  it("exp", () => {
-    const rng = new Pcg32(3);
-    const a = new Stat("exp, [-745, 709.78]");
-    const b = new Stat("exp, |x| in [2^-60, 1]");
-    for (let i = 0; i < N; i++) {
-      const x = -745 + (709.78 + 745) * rng.nextF64();
-      a.add(dm.exp(x), Math.exp(x), () => `exp(${x})`);
-      let y = logUniform(rng, -60, 0);
-      if (rng.nextU32() & 1) y = -y;
-      b.add(dm.exp(y), Math.exp(y), () => `exp(${y})`);
-    }
-    a.check();
-    b.check();
-  });
-
-  it("pow", () => {
-    const rng = new Pcg32(4);
-    const a = new Stat("pow, x in (2^-40, 2^40), |y| < 50");
-    const b = new Stat("pow, |x| < 1000, integer |y| <= 64");
-    const c = new Stat("pow, x near 1, |y| up to 1e12");
-    for (let i = 0; i < N; i++) {
-      const x = logUniform(rng, -40, 40);
-      const y = (rng.nextF64() - 0.5) * 100;
-      const w = Math.pow(x, y);
-      if (Number.isFinite(w) && w !== 0) a.add(dm.pow(x, y), w, () => `pow(${x}, ${y})`);
-      const xi = (rng.nextF64() - 0.5) * 2000;
-      const yi = rng.nextBelow(129) - 64;
-      b.add(dm.pow(xi, yi), Math.pow(xi, yi), () => `pow(${xi}, ${yi})`);
-      const x1 = 1 + (rng.nextF64() - 0.5) * 1e-9;
-      const y1 = (rng.nextF64() - 0.5) * 2e12;
-      const w1 = Math.pow(x1, y1);
-      if (Number.isFinite(w1) && w1 !== 0) c.add(dm.pow(x1, y1), w1, () => `pow(${x1}, ${y1})`);
-    }
-    a.check();
-    b.check();
-    c.check();
-  });
-
   it("sinCosDeg", () => {
     const rng = new Pcg32(5);
     const s = new Stat("sinDeg, [-45, 45] vs Math.sin(d·π/180)");
@@ -181,16 +143,5 @@ describe("detmath vs Math (<= 2 ulp)", () => {
     }
     a.check();
     b.check();
-  });
-
-  it("cbrt", () => {
-    const rng = new Pcg32(7);
-    const a = new Stat("cbrt, 2^-1074..2^1024 both signs");
-    for (let i = 0; i < N; i++) {
-      let x = logUniform(rng, -1074, 1023);
-      if (rng.nextU32() & 1) x = -x;
-      if (Number.isFinite(x)) a.add(dm.cbrt(x), Math.cbrt(x), () => `cbrt(${x})`);
-    }
-    a.check();
   });
 });

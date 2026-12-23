@@ -76,21 +76,17 @@ export function start(doc: Document = document): Showcase | undefined {
       console.warn(`label-anything example ${name}:`, e); // the static figure stays
     }
   };
-  if (typeof IntersectionObserver === "undefined") {
-    for (const f of figures) void boot(f);
-  } else {
-    const seen = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          seen.unobserve(e.target);
-          void boot(e.target as HTMLElement);
-        }
-      },
-      { rootMargin: "600px 0px" },
-    );
-    for (const f of figures) seen.observe(f);
-  }
+  const seen = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        seen.unobserve(e.target);
+        void boot(e.target as HTMLElement);
+      }
+    },
+    { rootMargin: "600px 0px" },
+  );
+  for (const f of figures) seen.observe(f);
   (globalThis as { labelAnythingShowcase?: Showcase }).labelAnythingShowcase = showcase;
   return showcase;
 }

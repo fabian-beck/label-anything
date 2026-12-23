@@ -246,7 +246,7 @@ def atlas(wr: Writer) -> None:
                                          f"{p['author']} {p['year']}"], truncate="end", align="start")
         items.append(it)
     p = S.problem(S.WIDE, "scatter", items, font=11.5, priority={"terms": [{"attr": "citations"}]},
-                  degrade=["alternatives", "wrap", "evict_lower", "omit"])
+                  degrade=["alternatives", "wrap", "omit"])
     svg_config(wr, "atlas", p, sc, "2,384 papers on visualization by subject: 16 topics named inside their areas, and "
                                    "the 40 most cited papers by title or shorter.", {"background": "ignore",
                                    "points": 0.4, "lower_items": 2}, {"background": "ignore"})

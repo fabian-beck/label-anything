@@ -16,11 +16,8 @@ interface MathFile {
 const FUNCS: Record<string, (a: number[]) => number[]> = {
   ln: (a) => [dm.ln(a[0]!)],
   ln_1p: (a) => [dm.ln1p(a[0]!)],
-  exp: (a) => [dm.exp(a[0]!)],
-  pow: (a) => [dm.pow(a[0]!, a[1]!)],
   sin_cos_deg: (a) => dm.sinCosDeg(a[0]!),
   atan2_deg: (a) => [dm.atan2Deg(a[0]!, a[1]!)],
-  cbrt: (a) => [dm.cbrt(a[0]!)],
   floor: (a) => [dm.floor(a[0]!)],
   ceil: (a) => [dm.ceil(a[0]!)],
   trunc: (a) => [dm.trunc(a[0]!)],
@@ -96,36 +93,6 @@ describe("special values", () => {
     is(dm.ln1p(1), Math.LN2);
   });
 
-  it("exp", () => {
-    is(dm.exp(0), 1);
-    is(dm.exp(1), Math.E);
-    is(dm.exp(-Infinity), 0);
-    is(dm.exp(Infinity), Infinity);
-    is(dm.exp(709.8), Infinity);
-    is(dm.exp(-745), 5e-324);
-    is(dm.exp(-745.2), 0);
-  });
-
-  it("pow follows C99, not Math.pow, on the edge cases", () => {
-    is(dm.pow(1, NaN), 1);
-    is(dm.pow(-1, Infinity), 1);
-    is(dm.pow(NaN, 0), 1);
-    is(dm.pow(-0, -3), -Infinity);
-    is(dm.pow(-0, 3), -0);
-    is(dm.pow(-Infinity, -3), -0);
-    is(dm.pow(-Infinity, 3), -Infinity);
-    is(dm.pow(-8, 1 / 3), NaN);
-    is(dm.pow(-2, 3), -8);
-    is(dm.pow(2, 0.5), Math.SQRT2);
-    is(dm.pow(2, -1074), 5e-324);
-    is(dm.pow(10, 22), 1e22);
-    for (let i = 1; i < 200; i++) {
-      const x = 1 + i / 128;
-      is(dm.pow(x, 2), x * x);
-      is(dm.pow(x, -1), 1 / x);
-    }
-  });
-
   it("sinCosDeg is exact at multiples of 30 and 45 degrees", () => {
     const h = Math.SQRT1_2;
     const s3 = Math.sqrt(0.75);
@@ -147,7 +114,6 @@ describe("special values", () => {
       const [gs, gc] = dm.sinCosDeg(d);
       is(gs, s);
       is(gc, c);
-      is(dm.sinDeg(d), s);
       is(dm.cosDeg(d), c);
     }
     const [ns, nc] = dm.sinCosDeg(Infinity);
@@ -167,15 +133,6 @@ describe("special values", () => {
     is(dm.atan2Deg(1, 1), 45);
     is(dm.atan2Deg(2, -2), 135);
     is(dm.atan2Deg(NaN, 1), NaN);
-  });
-
-  it("cbrt", () => {
-    is(dm.cbrt(-0), -0);
-    is(dm.cbrt(-Infinity), -Infinity);
-    for (let k = 1; k < 2000; k++) {
-      is(dm.cbrt(k * k * k), k);
-      is(dm.cbrt(-(k * k * k)), -k);
-    }
   });
 
   it("rounding matches Math.floor/ceil/trunc exactly; roundHalfAway is C round", () => {

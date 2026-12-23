@@ -259,7 +259,7 @@ class BuilderJsonTest {
         .avoid(Avoid.leader().weight("items", 2),
             Avoid.label().ownMarkPartial(0.25).weight("*", 2))
         .debugSvg(true).costBreakdown(true).reportCandidates(false).itemShape(true)
-        .option("placement.k_distant", 12)
+        .option("placement.distant_rings", 3)
         .build();
     assertSameJson("""
         {
@@ -267,7 +267,7 @@ class BuilderJsonTest {
                      "label": {"type": "text", "text": "A"}}],
           "avoid": {"leader": {"items": 2},
                     "label": {"own_mark": "partial:0.25", "*": 2}},
-          "placement": {"k_distant": 12},
+          "placement": {"distant_rings": 3},
           "priority": {
             "terms": [{"attr": "cbo", "transform": "log1p", "weight": 0.5},
                       {"builtin": "label_size", "weight": -0.2},
@@ -370,8 +370,8 @@ class BuilderJsonTest {
     assertEquals("shrink:0.85", Degrade.shrink(0.85).jsonName());
     assertEquals("distant:2", Degrade.distant(2).jsonName());
     assertThrows(IllegalArgumentException.class, () -> Degrade.distant(1));
-    assertEquals(6, Degrade.defaults().size());
-    assertEquals(4, Degrade.defaults(Placement.Aggressiveness.LOW).size());
+    assertEquals(5, Degrade.defaults().size());
+    assertEquals(3, Degrade.defaults(Placement.Aggressiveness.LOW).size());
     assertEquals(Degrade.defaults(), Degrade.defaults(Placement.Aggressiveness.HIGH));
     for (Placement.Aggressiveness level : Placement.Aggressiveness.values()) {
       assertTrue(Degrade.defaults(level).stream().noneMatch(d -> d.jsonName().startsWith("shrink")));
@@ -382,7 +382,8 @@ class BuilderJsonTest {
     // warm start from a parsed result
     LabelResult prev = LabelResult.parse("""
         {"version": "1", "placements": [
-          {"id": "a", "placed": true, "box": {"x": 1, "y": 2, "w": 3, "h": 4}},
+          {"id": "a", "placed": true, "box": {"x": 1, "y": 2, "w": 3, "h": 4},
+           "anchor": [1, 2], "rotation": -30, "model": "adjacent"},
           {"id": "b", "placed": false, "reason": "omitted_by_priority"}],
          "stats": {"placed": 1, "total": 2, "hard_violations": 0, "leader_crossings": 0,
                    "runtime_ms": 1, "seed": 0, "omission_order": ["b"],
@@ -393,14 +394,16 @@ class BuilderJsonTest {
         {"items": [{"id": "a", "anchor": {"type": "point", "x": 1, "y": 2},
                     "label": {"type": "text", "text": "A"}}],
          "warm_start": {"placements": [
-           {"id": "a", "placed": true, "box": {"x": 1, "y": 2, "w": 3, "h": 4}},
+           {"id": "a", "placed": true, "box": {"x": 1, "y": 2, "w": 3, "h": 4},
+            "anchor": [1, 2], "rotation": -30},
            {"id": "b", "placed": false}]}}""", problem.toJson());
     // pinned: every label keeps its box
     assertSameJson("""
         {"items": [{"id": "a", "anchor": {"type": "point", "x": 1, "y": 2},
                     "label": {"type": "text", "text": "A"}}],
          "warm_start": {"pin": true, "placements": [
-           {"id": "a", "placed": true, "box": {"x": 1, "y": 2, "w": 3, "h": 4}},
+           {"id": "a", "placed": true, "box": {"x": 1, "y": 2, "w": 3, "h": 4},
+            "anchor": [1, 2], "rotation": -30},
            {"id": "b", "placed": false}]}}""",
         LabelProblem.builder().item("a", 1, 2, Label.text("A")).warmStart(prev, true).build().toJson());
     assertEquals(Reason.OMITTED_BY_PRIORITY, prev.placement("b").orElseThrow().reason());

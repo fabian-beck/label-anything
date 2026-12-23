@@ -28,7 +28,7 @@ import { Solve } from "./solver/index.js";
 import * as local from "./solver/local.js";
 import * as repair from "./solver/repair.js";
 import { verify } from "./solver/verify.js";
-import { type SolveTrace, Tracer } from "./trace.js";
+import { type SolveTrace, type TracePhase, Tracer } from "./trace.js";
 import { Issue, parseIssue, validate as validateProblem } from "./validate.js";
 
 /**
@@ -143,40 +143,44 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   const steps = toIndex(minf(m.solver.maxIterations, budget * rate));
   const search = !pinned && m.solver.strategy !== Strategy.Greedy && m.items.length > 1 && steps > 0;
   const deadline = t0 > 0 || envNow(env) > 0 ? envNow(env) + 3 * m.solver.guardMs() : 0;
-  const ls = new local.Search(s, steps);
-  const same = (a: Int32Array): boolean => a.every((c, i) => c === s.state.placed[i]);
+  const phase = (name: TracePhase): void => {
+    if (trace !== null) trace.phase(name);
+  };
   if (search && m.warm.size === 0) {
     // (first: the search would look for room where only a column has some; after a warm
     // start it can mend a column that a new one would move as a whole)
-    if (trace !== null) trace.phase("fan");
+    phase("fan");
     fanPass(s);
   }
+  const ls = new local.Search(s, steps);
   // twice when what follows the search changes something: that can give it new openings
-  let left: Int32Array | null = null;
+  let built: Int32Array | null = null;
+  const same = (a: Int32Array): boolean => a.every((c, i) => c === s.state.placed[i]);
   for (let run = 0; run < 2; run++) {
     if (search) {
-      if (trace !== null) trace.phase("local");
+      phase("local");
       ls.run(s, deadline);
     }
     const searched = s.state.placed.slice();
     // (the columns not again on the labels they left)
-    if (!pinned && (left === null || !same(left))) {
-      if (trace !== null) trace.phase("fan");
+    if (!pinned && (built === null || !same(built))) {
+      phase("fan");
       fanPass(s);
-      if (trace !== null) trace.phase("boundary");
+      phase("boundary");
       repair.boundaryPass(s);
       repair.boundaryFill(s);
-      left = s.state.placed.slice();
+      built = s.state.placed.slice();
     }
-    if (trace !== null) trace.phase("repair");
+    phase("repair");
     repair.priorityRepair(s);
     if (!search || same(searched)) break;
-  }
-  if (search) {
-    if (trace !== null) trace.phase("align");
-    alignPass(s);
+    ls.follow(s, searched);
   }
   s.iterations = ls.steps;
+  if (search) {
+    phase("align");
+    alignPass(s);
+  }
   const strategy = search ? "local" : "greedy";
   const t4 = envNow(env);
   if (trace !== null) trace.phase("verify");

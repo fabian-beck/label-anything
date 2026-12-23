@@ -440,13 +440,9 @@ pub fn clip_ring(ring: &[P], r: &Rect) -> Vec<P> {
 }
 
 /// The room of rectangle `r` inside the polygon: its distance from the polygon's boundary
-/// (0 when an edge touches or crosses it). For a rectangle inside the polygon.
-pub fn room_rect(rings: &[Vec<P>], r: &Rect) -> f64 {
-    room_rect_within(rings, r, f64::INFINITY)
-}
-
-/// [`room_rect`], but `cap` at most: the edges farther away than the room that counts are
-/// skipped by their bounding boxes.
+/// (0 when an edge touches or crosses it), but `cap` at most: the edges farther away than
+/// the room that counts are skipped by their bounding boxes. For a rectangle inside the
+/// polygon.
 pub fn room_rect_within(rings: &[Vec<P>], r: &Rect, cap: f64) -> f64 {
     let mut m = cap;
     for (a, b) in edges(rings) {
@@ -537,12 +533,24 @@ mod tests {
     #[test]
     fn room_rect_is_the_distance_from_the_boundary() {
         let sq = [square(0.0, 0.0, 100.0)];
-        assert_eq!(room_rect(&sq, &Rect::new(40.0, 45.0, 60.0, 55.0)), 40.0);
-        assert_eq!(room_rect(&sq, &Rect::new(10.0, 45.0, 60.0, 55.0)), 10.0);
-        assert_eq!(room_rect(&sq, &Rect::new(0.0, 45.0, 60.0, 55.0)), 0.0);
+        assert_eq!(
+            room_rect_within(&sq, &Rect::new(40.0, 45.0, 60.0, 55.0), f64::INFINITY),
+            40.0
+        );
+        assert_eq!(
+            room_rect_within(&sq, &Rect::new(10.0, 45.0, 60.0, 55.0), f64::INFINITY),
+            10.0
+        );
+        assert_eq!(
+            room_rect_within(&sq, &Rect::new(0.0, 45.0, 60.0, 55.0), f64::INFINITY),
+            0.0
+        );
         // a hole counts
         let holed = [square(0.0, 0.0, 100.0), square(70.0, 40.0, 10.0)];
-        assert_eq!(room_rect(&holed, &Rect::new(40.0, 45.0, 60.0, 55.0)), 10.0);
+        assert_eq!(
+            room_rect_within(&holed, &Rect::new(40.0, 45.0, 60.0, 55.0), f64::INFINITY),
+            10.0
+        );
     }
 
     #[test]
