@@ -112,6 +112,9 @@ export interface Scene {
   /** The item whose mark is under the pointer. */
   hit(x: number, y: number): string | null;
 
+  /** An item was selected (`null`: none); true when that changes the problem. */
+  select?(id: string | null): boolean;
+
   /** Pointer handling; return true when the scene takes the gesture. */
   pointerDown?(p: PointerInfo): boolean;
   pointerMove?(p: PointerInfo): void;

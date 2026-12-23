@@ -127,7 +127,7 @@ Without `canvas`, the canvas is:
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |
 | `region` | the item's home on the [region map](avoidance.md#regions), when it is not the region under its anchor |
-| `placement` | per-item `models`, `offset`, `internal`, `position_order`, `line_fallback` |
+| `placement` | per-item `models`, `offset`, `internal`, `position_order`, `area_fallback`, `line_fallback`. Everything else in `placement` applies to all items. |
 
 ## Labels
 
@@ -157,7 +157,7 @@ The label box is the text block plus `padding` on every side.
 | Key | |
 |---|---|
 | `text` | the text. A line feed (`"Paris\n2.1M"`) breaks the line, and such a label keeps its lines: it is never rewrapped or truncated. |
-| `alternatives` | shorter fallbacks, tried in order by the `alternatives` ladder step |
+| `alternatives` | shorter fallbacks, tried in order by the `alternatives` ladder step. The first that needs no truncation takes the place of a text that `truncate` would cut. |
 | `wrap` | `max_width` (a length) and `max_lines`; `balance` (default true) evens out the line lengths |
 | `truncate` | for text that needs more than `max_lines`: `end` (`org.exa…`), `middle` (`org…Name`) or `none` (keep it all) |
 | `width`, `height`, `lines` | the host's own measurement, for example in a browser; the engine then uses it instead of its own |

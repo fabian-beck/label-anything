@@ -7,10 +7,12 @@
  * (callbacks, pixels, cancellation) are passed in {@link PlaceOptions}; they are the
  * non-schema options documented there.
  */
-import type { LabelProblem } from "./generated/problem.js";
+import type { LabelProblem, Point, Polyline, Rect4, Ring, VectorLayer, WarmStart } from "./generated/problem.js";
 import type { Issue, LabelResult } from "./generated/result.js";
 
 export type { LabelProblem, LabelResult, Issue };
+// the geometry of a problem: `[x, y]`, lists of points, `[x, y, w, h]`, a layer of obstacles
+export type { Point, Polyline, Rect4, Ring, VectorLayer, WarmStart };
 
 /** One item of a problem: where the labeled feature is (`anchor`) and what to place (`label`). */
 export type LabelItem = LabelProblem["items"][number];

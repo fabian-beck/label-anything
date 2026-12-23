@@ -74,6 +74,7 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
     // inside the area: an internal candidate, turned as it was
     const c = areaWarm(model, item, item.area, vi, v, rect);
     if (c !== null) return c;
+    if (item.ownOnly()) return null;
   }
   if (item.line !== null) {
     // along the line: an internal candidate, turned as it was
@@ -88,7 +89,7 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
     // label beside the dot of a line without places keeps one
     const places: Cand[] = [];
     line(item, vi, v, model.areaView(), places);
-    if (places.length > 0 || item.lineOnly()) return null;
+    if (places.length > 0 || item.ownOnly()) return null;
   }
   const gap = item.shape.distRect(rect);
   if (gap < -1e-6 || item.shape.overlapsRect(rect)) return null; // on the own mark: internal candidates cover that

@@ -778,6 +778,13 @@
         "position_order": {
           "$ref": "#/$defs/positionOrder"
         },
+        "area_fallback": {
+          "enum": [
+            "point",
+            "none"
+          ],
+          "description": "For an area anchor: as placement.area_fallback, for this item."
+        },
         "line_fallback": {
           "enum": [
             "point",
@@ -1413,6 +1420,13 @@
           "minimum": 0,
           "maximum": 90,
           "description": "Degrees: the label of a line anchor is turned along the line where the line is at most this far from the horizontal, and upright elsewhere (0: always upright; 90: always along the line). A turned label is reported with its rotation."
+        },
+        "area_fallback": {
+          "enum": [
+            "point",
+            "none"
+          ],
+          "description": "What becomes of an area anchor whose label fits nowhere inside the polygon. point: a point at the polygon's pole of inaccessibility, with labels beside it and on leaders. none: the label lies inside the area or is omitted."
         },
         "line_fallback": {
           "enum": [

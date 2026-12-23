@@ -10,7 +10,8 @@ from bench.solvers import greedy
 
 
 def test_the_pictures_become_cards(tmp_path, monkeypatch):
-    monkeypatch.setattr(gallery, "SECTIONS", (("Charts", (gallery.Fig("dots", "Dots & names: all placed", wide=True),)),))
+    monkeypatch.setattr(gallery, "SECTIONS", (("Charts", (gallery.Fig("dots", "Dots & names: all placed", wide=True,
+                                                                           live="scatter"),)),))
     monkeypatch.setattr(gallery, "SEQUENCES", (gallery.Fig("move", "Moving: one name follows"),))
     root = tmp_path / "problems" / gallery.SCENARIO
     write_json(root / "dots.json", problem([item("A", 50, 50), item("B", 120, 50)]))
@@ -31,6 +32,7 @@ def test_the_pictures_become_cards(tmp_path, monkeypatch):
     html = data["slots"]["pictures"]
     assert html.count("<article class='case") == 2 and "<article class='case wide' id='dots'>" in html
     assert "<h4>Dots &amp; names: all placed</h4>" in html and html.count("<h2 class='grp'>") == 2
+    assert html.count("/playground/#scatter'>Explore it in the playground</a>") == html.count("playground</a>") == 1
     # every frame is solved, with the frame before as its warm start; three are shown
     assert len(solved) == 6 and ["warm_start" in p for p in solved] == [False, False, True, True, True, True]
     assert solved[2]["warm_start"]["placements"][0]["id"] == "A"

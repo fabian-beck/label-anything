@@ -17,7 +17,8 @@ draws or applies the result:
 | `@label-anything/extras/maplibre` | MapLibre GL / Mapbox GL | `labelMapLibre(map, data, options)`: an SVG overlay for points and lines that follows the map |
 | `@label-anything/extras/cytoscape` | Cytoscape.js | `labelCytoscape(cy, options)` positions Cytoscape's own node and edge labels |
 | `@label-anything/extras/sigma` | sigma.js v2/v3 | `labelSigma(renderer, options)` replaces sigma's label renderers |
-| `@label-anything/extras/worker` | any | `createWorkerEngine(worker)` / `serveEngine(engine)`: solve in a Web Worker |
+| `@label-anything/extras/worker` | any | `createWorkerEngine(startWorker)` / `serveEngine(engine)`: solve in a Web Worker |
+| `@label-anything/extras` | a view of your own | `Overlay` over any element that pans and zooms, and its parts (`LabelMotion`, `renderLabels`, `canvasMeasure`, ...) |
 
 None of the libraries is a dependency (Observable Plot is an optional peer dependency of
 `/plot`). The helpers solve with `@label-anything/core`, or with the `engine` you pass.

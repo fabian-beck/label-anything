@@ -1,7 +1,7 @@
 // Port of the unit tests of rust/crates/la-core/src/labels.rs.
 import { describe, expect, it } from "vitest";
 import { BasicEnv, type Env } from "../src/env.js";
-import { bundledFonts } from "../src/fonts.js";
+import { bundledFontBook } from "@label-anything/text";
 import { Measurer } from "../src/labels.js";
 import { FontSel } from "../src/model/index.js";
 import { OptionsEnv } from "../src/place.js";
@@ -15,7 +15,7 @@ describe("labels", () => {
     const font = new FontSel("default", 400, false, 12, 1.2, null);
     const width = (): number => 0;
     const prepared = (env: Env, shaping: string): boolean => {
-      const measure = new Measurer(bundledFonts(), env, shaping).wrapMeasure(font, 1.5, width);
+      const measure = new Measurer(bundledFontBook(), env, shaping).wrapMeasure(font, 1.5, width);
       if (typeof measure === "function") return false;
       expect(measure.size).toBe(18);
       return true;

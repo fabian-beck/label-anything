@@ -259,6 +259,15 @@ public final class Placement extends Spec {
   }
 
   /**
+   * What becomes of an area anchor whose label fits nowhere inside: {@code true} (the default)
+   * labels it beside a point in the area or on a leader, {@code false} leaves it without a
+   * label ({@code placement.area_fallback}: {@code point} / {@code none}).
+   */
+  public Placement areaFallback(boolean point) {
+    return with("area_fallback", point ? "point" : "none");
+  }
+
+  /**
    * The label of a line anchor is turned along the line where the line is at most this many
    * degrees from the horizontal, and upright elsewhere (0–90, default 90; 0: always upright).
    * See {@link LabelPlacement#rotation()}.

@@ -1,0 +1,28 @@
+/** The types of the API, the same from both entry points (`index.ts` and `lean.ts`). */
+export type {
+  Anchor,
+  Box,
+  CandidateInfo,
+  FontSpec,
+  Label,
+  LabelAnythingApi,
+  LabelItem,
+  LabelPlacement,
+  LabelProblem,
+  LabelResult,
+  Leader,
+  Issue,
+  PlaceOptions,
+  Point,
+  Polyline,
+  PriorityValue,
+  Rect4,
+  RgbaPixels,
+  Ring,
+  Stats,
+  TextMetrics,
+  ValidationReport,
+  VectorLayer,
+  WarmStart,
+} from "./api.js";
+export type { Env, Geom, SvgBackend, SvgDoc } from "./env.js";

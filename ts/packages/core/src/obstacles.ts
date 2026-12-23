@@ -6,7 +6,6 @@
  * @module
  */
 
-import { backdropLuma, process as rasterProcess } from "@label-anything/raster";
 import {
   EPS,
   P,
@@ -672,7 +671,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
   const rgrid = { originX: grid.ox, originY: grid.oy, cell: grid.cell, cols: grid.cols, rows: grid.rows };
   for (const r of model.rasters) {
     const place = { scale: r.opts.scale, offset: [r.opts.offset.x, r.opts.offset.y] as const };
-    for (const cc of rasterProcess(r.img, r.opts.mode, r.opts.class, place, rgrid)) {
+    for (const cc of model.backends.raster!.process(r.img, r.opts.mode, r.opts.class, place, rgrid)) {
       if (cc.class !== "ignore" && cc.coverage.length === grid.cells()) {
         nameSet.add(cc.class);
         rasterCov.push([cc.class, cc.coverage]);
@@ -686,7 +685,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
       (r) => [r.img, { scale: r.opts.scale, offset: [r.opts.offset.x, r.opts.offset.y] as const }] as const,
     );
     const bgrid = { originX: bg.ox, originY: bg.oy, cell: bg.cell, cols: bg.cols, rows: bg.rows };
-    backdrop = Backdrop.of(bg, backdropLuma(layers, model.background, bgrid));
+    backdrop = Backdrop.of(bg, model.backends.raster!.backdropLuma(layers, model.background, bgrid));
   }
   // the region map and the home of every item (spec §4.8)
   const w = model.weights;

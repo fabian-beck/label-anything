@@ -152,6 +152,22 @@
       ],
       "warnings": []
     },
+    "validate/area-fallback-enum.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/0/placement/area_fallback",
+          "code": "enum",
+          "message": "must be one of \"point\", \"none\""
+        },
+        {
+          "pointer": "/placement/area_fallback",
+          "code": "enum",
+          "message": "must be one of \"point\", \"none\""
+        }
+      ],
+      "warnings": []
+    },
     "validate/area-rotation.json": {
       "valid": false,
       "errors": [

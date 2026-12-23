@@ -404,6 +404,10 @@ fn hard_lines(text: &str) -> Option<Vec<String>> {
     )
 }
 
+/// Narrowest line of a text that need not be broken into so many lines, in em of the
+/// label's font: `France / 3` strands the 3 (spec §5.3).
+const MIN_WRAP_LINE_EM: f64 = 1.5;
+
 /// Normal-level variants of one text (original or alternative).
 fn text_variants(
     m: &Measurer,
@@ -466,7 +470,12 @@ fn text_variants(
             m.wrap_measure(&spec.font, scale, text, &measure),
         )
         .into_iter()
-        .map(|tv| {
+        .enumerate()
+        .filter(|(k, tv)| {
+            let min_line = MIN_WRAP_LINE_EM * spec.font.size * scale;
+            *k == 0 || tv.widths.iter().all(|&w| w >= min_line)
+        })
+        .map(|(_, tv)| {
             let u = if tv.truncated { "truncated" } else { used };
             let mut v = text_variant(m, spec, pad, scale, tv.lines, u, tv.truncated);
             v.penalty += 0.25 * (v.lines() as f64 - 1.0) + if tv.truncated { 1.0 } else { 0.0 };
@@ -481,9 +490,6 @@ fn text_variants(
         .collect(),
     }
 }
-
-/// Narrowest line of a `wrap` step variant, in em of the label's font (spec §5.3).
-const MIN_WRAP_LINE_EM: f64 = 1.5;
 
 /// Variants for the `wrap` ladder step.
 fn extra_wrap(
@@ -500,6 +506,8 @@ fn extra_wrap(
     }
     let width = |s: &str| m.width(&spec.font, scale, s);
     let measure = m.wrap_measure(&spec.font, scale, text, &width);
+    let min_line = MIN_WRAP_LINE_EM * spec.font.size * scale;
+    let stranded = |widths: &[f64]| widths.iter().any(|&w| w < min_line);
     let normal_max = match &spec.wrap {
         Some(w) => {
             // lines beyond the normal variants, up to max_lines
@@ -515,6 +523,9 @@ fn extra_wrap(
                         .any(|v: &Variant| v.text.as_ref().map(|t| &t.lines) == Some(&lines))
                 {
                     let mut v = text_variant(m, spec, pad, scale, lines, used, false);
+                    if v.text.as_ref().is_some_and(|t| stranded(&t.widths)) {
+                        continue;
+                    }
                     v.penalty += 0.25 * (v.lines() as f64 - 1.0);
                     v.steps.push("wrap".into());
                     out.push(v);
@@ -524,11 +535,9 @@ fn extra_wrap(
         }
         None => wrap_max_lines,
     };
-    // no line narrower than MIN_WRAP_LINE_EM: `France / 3` strands the 3 (spec §5.3)
-    let min_line = MIN_WRAP_LINE_EM * spec.font.size * scale;
     la_text::extra_wrap_variants(text, normal_max, measure)
         .into_iter()
-        .filter(|tv| tv.widths.iter().all(|&w| w >= min_line))
+        .filter(|tv| !stranded(&tv.widths))
         .map(|tv| {
             let mut v = text_variant(m, spec, pad, scale, tv.lines, used, tv.truncated);
             v.penalty += 0.25 * (v.lines() as f64 - 1.0);
@@ -703,11 +712,36 @@ fn composite_variant(
     }
 }
 
-/// Normal (level-0) variants of an item.
+/// The variants of the text label's alternative `k`.
+fn alternative_variants(m: &Measurer, spec: &TextSpec, k: usize, pad: f64) -> Vec<Variant> {
+    let used = format!("alternative:{k}");
+    let mut out = text_variants(m, spec, &spec.alternatives[k], pad, 1.0, &used);
+    for a in &mut out {
+        a.penalty += 0.5 * (k as f64 + 1.0);
+        a.steps.insert(0, "alternatives".into());
+    }
+    out
+}
+
+/// Normal (level-0) variants of an item. A text that would be truncated gives way to its
+/// first alternative that is not (spec §5.3).
 pub fn base_variants(m: &Measurer, item: &Item) -> Vec<Variant> {
     let pad = item.len.padding;
     match &item.label {
-        LabelSpec::Text(spec) => text_variants(m, spec, &spec.text, pad, 1.0, "original"),
+        LabelSpec::Text(spec) => {
+            let truncated = |vs: &[Variant]| {
+                vs.iter()
+                    .any(|v| v.text.as_ref().is_some_and(|t| t.truncated))
+            };
+            let own = text_variants(m, spec, &spec.text, pad, 1.0, "original");
+            if !truncated(&own) {
+                return own;
+            }
+            (0..spec.alternatives.len())
+                .map(|k| alternative_variants(m, spec, k, pad))
+                .find(|vs| !truncated(vs))
+                .unwrap_or(own)
+        }
         LabelSpec::Fixed { kind, w, h, shape } => {
             vec![fixed_variant(*kind, *w, *h, shape, pad, 1.0)]
         }
@@ -754,15 +788,11 @@ pub fn ladder_variants(
     };
     match (step, &item.label) {
         (Step::Alternatives, LabelSpec::Text(spec)) => {
-            let mut out = Vec::new();
-            for (k, alt) in spec.alternatives.iter().enumerate() {
-                for mut a in text_variants(m, spec, alt, pad, 1.0, &format!("alternative:{k}")) {
-                    a.penalty += 0.5 * (k as f64 + 1.0);
-                    a.steps.insert(0, "alternatives".into());
-                    out.push(a);
-                }
-            }
-            dedup(out)
+            let all = 0..spec.alternatives.len();
+            dedup(
+                all.flat_map(|k| alternative_variants(m, spec, k, pad))
+                    .collect(),
+            )
         }
         (Step::Wrap, LabelSpec::Text(spec)) => {
             let mut out = extra_wrap(m, spec, &spec.text, pad, 1.0, "original", wrap_max_lines);

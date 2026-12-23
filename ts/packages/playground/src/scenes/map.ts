@@ -11,7 +11,8 @@ import { geoEqualEarth, geoGraticule10, geoInterpolate, geoPath, type GeoProject
 import type { LabelResult } from "@label-anything/core";
 import type { Pin } from "@label-anything/extras";
 import type { Control } from "../controls.js";
-import { clamp, inRing, ringArea, rng, round2, type Obj } from "../util.js";
+import { inRing, ringArea, rng, round2, type Obj } from "../util.js";
+import { OVERSCAN, PanZoom, type Snapshot } from "./panzoom.js";
 import type { Anchors, DrawState, Item, PointerInfo, Scene, SceneHost } from "./scene.js";
 
 type P = [number, number];
@@ -43,24 +44,6 @@ interface Flight {
   speed: number;
   interp: (t: number) => P;
 }
-
-interface ViewT {
-  k: number;
-  x: number;
-  y: number;
-}
-
-/** A view and the size of the drawing it was taken for. */
-interface Snapshot extends ViewT {
-  w: number;
-  h: number;
-}
-
-/**
- * How far beyond the view the map is labeled as well, in px: about the width of a label
- * (`canvas.overscan`, 8 times the font size).
- */
-const OVERSCAN = 92;
 
 /** The type size of the countries' names (px), and the classes of the most important ones. */
 const FONT_SIZE = 11.5;
@@ -115,10 +98,7 @@ export class MapScene implements Scene {
   #proj: GeoProjection = geoEqualEarth();
   #sphere: P[][] = [];
   #graticule: P[][] = [];
-  #w = 800;
-  #h = 600;
-  #v: ViewT = { k: 1, x: 0, y: 0 };
-  #pan: { x: number; y: number } | null = null;
+  readonly #v = new PanZoom(40, () => this.#host.moved());
   #host!: SceneHost;
   /** Poles of the area labels of the latest result, in base coordinates. */
   #poles = new Map<string, P>();
@@ -136,24 +116,15 @@ export class MapScene implements Scene {
   }
 
   resize(w: number, h: number): void {
-    const keep = this.#countries.length > 0;
-    const center = keep ? this.#toBase([this.#w / 2, this.#h / 2]) : null;
-    this.#w = w;
-    this.#h = h;
+    this.#v.resize(w, h, this.#v.center());
     this.#project();
-    if (center && this.#v.k > 1) {
-      // keep the same place in the middle
-      this.#v.x = w / 2 - this.#v.k * center[0];
-      this.#v.y = h / 2 - this.#v.k * center[1];
-      this.#clampView();
-    } else this.#v = { k: 1, x: 0, y: 0 };
     if (!this.#flights.length) this.#spawnFlights();
   }
 
   /** Projects every outline once, for the current size (d3 cuts them at the antimeridian). */
   #project(): void {
     const pad = 12;
-    this.#proj = geoEqualEarth().fitExtent([[pad, pad + 40], [this.#w - pad, this.#h - pad - 40]], { type: "Sphere" });
+    this.#proj = geoEqualEarth().fitExtent([[pad, pad + 40], [this.#v.w - pad, this.#v.h - pad - 40]], { type: "Sphere" });
     const rings = (geom: unknown): P[][] => {
       const out: P[][] = [];
       let cur: P[] = [];
@@ -210,7 +181,7 @@ export class MapScene implements Scene {
   }
 
   reset(): void {
-    this.#v = { k: 1, x: 0, y: 0 };
+    this.#v.home();
     this.#spawnFlights();
     this.#host?.invalidate();
   }
@@ -242,85 +213,24 @@ export class MapScene implements Scene {
 
   // --- view ----------------------------------------------------------------------------
 
-  #toScreen(p: P): P {
-    return [this.#v.k * p[0] + this.#v.x, this.#v.k * p[1] + this.#v.y];
-  }
-
-  #toBase(p: P): P {
-    return [(p[0] - this.#v.x) / this.#v.k, (p[1] - this.#v.y) / this.#v.k];
-  }
-
-  #clampView(): void {
-    const { k } = this.#v;
-    // keep some of the world in view
-    const minX = this.#w * 0.5 - k * this.#w * 0.95;
-    const maxX = this.#w * 0.5 - k * this.#w * 0.05;
-    const minY = this.#h * 0.5 - k * this.#h * 0.95;
-    const maxY = this.#h * 0.5 - k * this.#h * 0.05;
-    this.#v.x = clamp(this.#v.x, Math.min(minX, 0), Math.max(maxX, 0));
-    this.#v.y = clamp(this.#v.y, Math.min(minY, 0), Math.max(maxY, 0));
-  }
-
   zoom(x: number, y: number, factor: number): boolean {
-    const k = clamp(this.#v.k * factor, 1, 40);
-    const f = k / this.#v.k;
-    if (f === 1) return true;
-    this.#v = { k, x: x - (x - this.#v.x) * f, y: y - (y - this.#v.y) * f };
-    if (k === 1) this.#v = { k: 1, x: 0, y: 0 };
-    this.#clampView();
-    this.#host.moved();
-    return true;
+    return this.#v.zoom(x, y, factor);
   }
 
   viewButtons() {
-    return [
-      { label: "+", title: "Zoom in", run: () => this.#animateZoom(2) },
-      { label: "−", title: "Zoom out", run: () => this.#animateZoom(0.5) },
-      { label: "World", title: "The whole world", run: () => this.#animateTo({ k: 1, x: 0, y: 0 }) },
-    ];
-  }
-
-  #animateZoom(f: number): void {
-    const k = clamp(this.#v.k * f, 1, 40);
-    const g = k / this.#v.k;
-    const cx = this.#w / 2;
-    const cy = this.#h / 2;
-    this.#animateTo(k === 1 ? { k: 1, x: 0, y: 0 } : { k, x: cx - (cx - this.#v.x) * g, y: cy - (cy - this.#v.y) * g });
-  }
-
-  #animateTo(to: ViewT): void {
-    const from = { ...this.#v };
-    const t0 = performance.now();
-    const dur = 450;
-    const tick = () => {
-      const t = Math.min(1, (performance.now() - t0) / dur);
-      const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-      // interpolate the scale geometrically, the translation so that the zoom looks linear
-      const k = from.k * (to.k / from.k) ** e;
-      const a = (k - from.k) / (to.k - from.k || 1);
-      this.#v = { k, x: from.x + (to.x - from.x) * (Number.isFinite(a) ? a : e), y: from.y + (to.y - from.y) * (Number.isFinite(a) ? a : e) };
-      this.#host.moved();
-      if (t < 1) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
+    return this.#v.buttons("World", "The whole world");
   }
 
   pointerDown(p: PointerInfo): boolean {
-    this.#pan = { x: p.x, y: p.y };
-    return true;
+    return this.#v.pointerDown(p);
   }
 
   pointerMove(p: PointerInfo): void {
-    if (!this.#pan) return;
-    this.#v.x += p.x - this.#pan.x;
-    this.#v.y += p.y - this.#pan.y;
-    this.#pan = { x: p.x, y: p.y };
-    this.#clampView();
-    this.#host.moved();
+    this.#v.pointerMove(p);
   }
 
   pointerUp(): void {
-    this.#pan = null;
+    this.#v.pointerUp();
   }
 
   // --- problem ---------------------------------------------------------------------------
@@ -331,20 +241,15 @@ export class MapScene implements Scene {
   }
 
   options() {
-    const { k, x, y } = this.#v;
     return {
       preset: "map" as const,
-      // labels may cross the edges of the view, not those of the map: the drawing at zoom 1
-      ...(this.#window
-        ? { canvas: { overscan: OVERSCAN, region: [round2(x), round2(y), round2(k * this.#w), round2(k * this.#h)] as [number, number, number, number] } }
-        : {}),
+      ...(this.#window ? { canvas: this.#v.canvas() } : {}),
       placement: { models: ["internal", "adjacent", "slider", "distant"] as ("internal" | "adjacent" | "slider" | "distant")[], position_order: "cartographic" as const, max_distance: "5em" },
       leaders: { style: "straight" as const, max_length: "6em" },
       defaults: { font: { size: FONT_SIZE } },
     };
   }
 
-  /** In the view, or at most `margin` px beyond it. */
   #score(c: Country): number {
     const imp = this.params.importance as string;
     return imp === "gdp" ? c.gdp : imp === "area" ? c.area : imp === "rank" ? 20 - c.rank + Math.log10(c.pop + 1) / 20 : c.pop;
@@ -371,16 +276,6 @@ export class MapScene implements Scene {
   #fontMap = new Map<string, { size: number; weight: number }>();
   #fontsOf = "";
 
-  #visible(c: Country, margin = 0): boolean {
-    const [x0, y0] = this.#toScreen([c.bounds[0], c.bounds[1]]);
-    const [x1, y1] = this.#toScreen([c.bounds[2], c.bounds[3]]);
-    return x1 >= -margin && y1 >= -margin && x0 <= this.#w + margin && y0 <= this.#h + margin;
-  }
-
-  #inView(s: P, margin: number): boolean {
-    return s[0] >= -margin && s[1] >= -margin && s[0] <= this.#w + margin && s[1] <= this.#h + margin;
-  }
-
   items(): Item[] {
     const flightsFirst = this.params.flightsFirst === true;
     const fonts = this.#fonts();
@@ -393,28 +288,28 @@ export class MapScene implements Scene {
     const at = (v: number): number => (win ? v : round2(v));
     const out: Item[] = [];
     for (const c of this.#countries) {
-      if (!this.#visible(c, marks) || !c.main.length) continue;
+      if (!this.#v.shows(c.bounds, marks) || !c.main.length) continue;
       const [outer, ...inner] = this.#simplified(c);
       // a window gets the whole outline: the label has its place in the country, wherever
       // the view is. Otherwise only the part in view counts, and the label goes there
       // (and unrounded: the same outline in every view, so that its pole stays put)
-      const view: [number, number, number, number] = [-2, -2, this.#w + 2, this.#h + 2];
+      const view: [number, number, number, number] = [-2, -2, this.#v.w + 2, this.#v.h + 2];
       const part = (r: P[]): P[] => {
-        const screen = r.map((p) => this.#toScreen(p));
+        const screen = r.map((p) => this.#v.toScreen(p));
         return win ? screen : clipRing(screen, view).map(roundP);
       };
       const ring = part(outer!);
       let anchor: Record<string, unknown>;
       if (ring.length >= 3 && Math.abs(ringArea(ring)) >= 12) {
         // (a name beside a small country can show while the country is out of reach)
-        if (!this.#visible(c, margin) && !this.#labelShows(c.id)) continue;
+        if (!this.#v.shows(c.bounds, margin) && !this.#labelShows(c.id)) continue;
         anchor = { type: "area", polygon: ring };
         const holes = inner.map(part).filter((h) => h.length >= 3);
         if (holes.length) anchor.holes = holes;
       } else {
         // a country of a few pixels: a point at its label point
-        const s = this.#toScreen(c.labelXY);
-        if (!this.#inView(s, marks)) continue;
+        const s = this.#v.toScreen(c.labelXY);
+        if (!this.#v.inView(s, marks)) continue;
         anchor = { type: "point", x: at(s[0]), y: at(s[1]), mark: { shape: "circle", r: 2 } };
       }
       const label: Record<string, unknown> = { type: "text", text: c.name };
@@ -425,7 +320,7 @@ export class MapScene implements Scene {
     }
     for (const f of this.#flights) {
       const s = this.#flightXY(f);
-      if (!s || !this.#inView(s, marks)) continue;
+      if (!s || !this.#v.inView(s, marks)) continue;
       out.push({
         id: f.id,
         anchor: { type: "point", x: at(s[0]), y: at(s[1]), mark: { shape: "circle", r: 3.5 } },
@@ -456,19 +351,12 @@ export class MapScene implements Scene {
   }
 
   snapshot(): Snapshot {
-    return { ...this.#v, w: this.#w, h: this.#h };
+    return this.#v.snapshot();
   }
 
-  /**
-   * The map as it was, not resized. Panned: every label stays. Zoomed: those that sit at
-   * their item stay, a name inside its country at its place on the map and a name beside
-   * a dot, unless a more important one has no other place; a name out on a leader is
-   * free to take a better place, as the room has changed.
-   */
+  /** (A name inside its country has its place on the map, a name beside a dot its dot: `anchorOf`.) */
   pinSince(at: unknown): Pin | undefined {
-    const s = at as Snapshot;
-    if (!this.#window || s.w !== this.#w || s.h !== this.#h) return undefined;
-    return s.k === this.#v.k ? true : "yield";
+    return this.#window ? this.#v.pinSince(at as Snapshot) : undefined;
   }
 
   /**
@@ -487,7 +375,7 @@ export class MapScene implements Scene {
    * has its own (`anchorOf`), so labels follow that while the map moves.
    */
   onResult(result: LabelResult, at: unknown): void {
-    const v = at as ViewT;
+    const v = at as Snapshot;
     const onMap = (a: readonly number[]): P => [(a[0]! - v.x) / v.k, (a[1]! - v.y) / v.k];
     this.#external.clear();
     for (const p of result.placements) {
@@ -511,8 +399,8 @@ export class MapScene implements Scene {
     const l = this.#labels.get(id);
     const spot = this.#spots.get(id);
     if (!l || !spot) return false;
-    const s = this.#toScreen(spot);
-    return s[0] + l[0] < this.#w && s[1] + l[1] < this.#h && s[0] + l[0] + l[2] > 0 && s[1] + l[1] + l[3] > 0;
+    const s = this.#v.toScreen(spot);
+    return s[0] + l[0] < this.#v.w && s[1] + l[1] < this.#v.h && s[0] + l[0] + l[2] > 0 && s[1] + l[1] + l[3] > 0;
   }
 
   anchors(): Anchors {
@@ -521,7 +409,7 @@ export class MapScene implements Scene {
     const at = (v: number): number => (this.#window ? v : round2(v));
     for (const c of this.#countries) {
       const base = this.#spots.get(c.id) ?? c.labelXY;
-      const s = this.#toScreen(base);
+      const s = this.#v.toScreen(base);
       m.set(c.id, [at(s[0]), at(s[1])]);
     }
     for (const f of this.#flights) {
@@ -534,7 +422,7 @@ export class MapScene implements Scene {
   #flightXY(f: Flight): P | null {
     const ll = f.interp(f.t);
     const p = this.#proj(ll);
-    return p ? this.#toScreen([p[0], p[1]]) : null;
+    return p ? this.#v.toScreen([p[0], p[1]]) : null;
   }
 
   step(dt: number): boolean {
@@ -571,7 +459,7 @@ export class MapScene implements Scene {
       ctx.stroke();
       const focus = state.selected ?? state.hover;
       for (const c of this.#countries) {
-        if (!this.#visible(c)) continue;
+        if (!this.#v.shows(c.bounds)) continue;
         ctx.beginPath();
         for (const part of c.shapes) for (const ring of part) this.#ring(ctx, ring);
         ctx.fillStyle = c.id === focus ? "#dfe3f3" : "#fbfaf7";
@@ -605,10 +493,10 @@ export class MapScene implements Scene {
     ctx.save();
     ctx.fillStyle = "#5d6676";
     for (const c of this.#countries) {
-      if (!state.placed.has(c.id) || !this.#external.has(c.id) || !this.#visible(c)) continue;
+      if (!state.placed.has(c.id) || !this.#external.has(c.id) || !this.#v.shows(c.bounds)) continue;
       const pole = this.#poles.get(c.id);
       if (!pole) continue;
-      const s = this.#toScreen(pole);
+      const s = this.#v.toScreen(pole);
       ctx.beginPath();
       ctx.arc(s[0], s[1], 2, 0, Math.PI * 2);
       ctx.fill();
@@ -640,7 +528,7 @@ export class MapScene implements Scene {
       const s = this.#flightXY(f);
       if (s && Math.hypot(s[0] - x, s[1] - y) < 7) return f.id;
     }
-    const b = this.#toBase([x, y]);
+    const b = this.#v.toBase([x, y]);
     for (const c of this.#countries) {
       if (b[0] < c.bounds[0] || b[0] > c.bounds[2] || b[1] < c.bounds[1] || b[1] > c.bounds[3]) continue;
       for (const part of c.shapes) if (part[0] && inRing(b, part[0])) return c.id;

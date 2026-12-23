@@ -5,7 +5,7 @@
  * `@label-anything/extras/d3`, `/vega`, `/plot`, `/leaflet`, `/maplibre`, `/cytoscape`,
  * `/sigma` and `/worker`. This entry point exports the shared building blocks.
  */
-export { LatestRunner, resolveEngine, setDefaultEngine, type AnyEngine, type AsyncEngine, type Engine } from "./engine.js";
+export { LatestRunner, resolveEngine, setDefaultEngine, type AnyEngine, type AsyncEngine, type Engine, type Solve } from "./engine.js";
 export { canvasMeasure, cssFont, type CssFont, type MeasureFn } from "./measure.js";
 export { buildProblem, inView, lineAnchor, lineInView, lineMiddle, marksMargin, resolveFont, resolveOverscan, usableLine, type FontOptions, type Item, type Label, type LabelOptions, type LeaderStyle, type LineAnchor, type Mark, type Overscan } from "./options.js";
 export { followAnchors, leaderPath, renderLabels, type RenderOptions } from "./render.js";

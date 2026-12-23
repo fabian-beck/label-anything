@@ -1,0 +1,185 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 200
+    },
+    "degrade": [
+      "omit"
+    ],
+    "items": [
+      {
+        "id": "t",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "org.example.package.ClassName",
+          "alternatives": [
+            "example.package.ClassName",
+            "ClassName",
+            "CN"
+          ],
+          "wrap": {
+            "max_width": 90,
+            "max_lines": 1
+          },
+          "truncate": "end"
+        }
+      },
+      {
+        "id": "n",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 140
+        },
+        "label": {
+          "type": "text",
+          "text": "org.example.package.ClassName",
+          "alternatives": [
+            "example.package.ClassName"
+          ],
+          "wrap": {
+            "max_width": 90,
+            "max_lines": 1
+          },
+          "truncate": "end"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "t",
+        "placed": true,
+        "box": {
+          "x": 166.826,
+          "y": 44.16,
+          "w": 66.34800000000001,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          200.0,
+          60.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "ClassName"
+          ],
+          "used": "alternative:1",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            62.748
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.525,
+        "degrade_steps": [
+          "alternatives"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "n",
+        "placed": true,
+        "box": {
+          "x": 156.464,
+          "y": 121.39999999999999,
+          "w": 87.072,
+          "h": 15.600000000000009
+        },
+        "anchor": [
+          200.0,
+          140.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "org.example.…"
+          ],
+          "used": "truncated",
+          "truncated": true,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            83.472
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.525,
+        "degrade_steps": [
+          "truncate"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 2,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "seed": 0,
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 80,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 1.05,
+      "degraded": {
+        "alternative": 1,
+        "truncated": 1
+      },
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 67,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

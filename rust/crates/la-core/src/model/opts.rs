@@ -385,6 +385,11 @@ pub struct SolverOpts {
 }
 
 impl SolverOpts {
+    /// What the wall-clock guards take the time budget for (`g` of spec §10.1).
+    pub fn guard_ms(&self) -> f64 {
+        self.time_budget_ms.max(100.0)
+    }
+
     pub fn from(o: &Opts) -> SolverOpts {
         SolverOpts {
             strategy: match o.string("solver.strategy").as_str() {

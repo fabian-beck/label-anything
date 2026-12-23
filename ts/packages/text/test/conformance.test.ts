@@ -11,7 +11,7 @@ import {
   balancedWrap,
   breakOpportunities,
   extraWrapVariants,
-  FontBook,
+  bundledFontBook,
   greedyWrap,
   truncateEnd,
   truncateMiddle,
@@ -57,7 +57,7 @@ interface TextCase {
 }
 
 function loadFont(spec: TextCase["font"]): Font {
-  const book = FontBook.withBundled();
+  const book = bundledFontBook();
   const weight = spec.weight === "bold" ? 700 : typeof spec.weight === "number" ? spec.weight : 400;
   const italic = spec.style === "italic";
   const id =

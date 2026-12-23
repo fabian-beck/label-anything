@@ -331,6 +331,29 @@ CASES["truncate-middle"] = case(
                                                 "truncate": "middle"})]},
     {"placed": 1})
 
+CASES["wrap-no-stranded-line"] = case(
+    "a text that fits on one line is not broken into lines narrower than 1.5 em",
+    {"canvas": {"width": 44, "height": 200}, "placement": {"models": ["adjacent"]},
+     "items": [pt(i, 22, y, "x", label={"type": "text", "text": text, "wrap": {"max_width": 90, "max_lines": 2}})
+               for i, y, text in (("u", 50, "UpSet"), ("n", 150, "NodeTrix"))]},
+    {"placed": 1, "text_lines": {"n": ["Node", "Trix"]}, "unplaced_ids": ["u"]},
+    "Neither name fits on one line of the narrow canvas. `Node / Trix` does on two; `Up / Set` "
+    "would, but strands two letters (spec §5.3).")
+
+CASES["truncate-alternative-first"] = case(
+    "an alternative that fits the wrap settings comes before a truncated text",
+    {"canvas": {"width": 400, "height": 200}, "degrade": ["omit"],
+     "items": [pt("t", 200, 60, "x", label={"type": "text", "text": "org.example.package.ClassName",
+                                               "alternatives": ["example.package.ClassName", "ClassName", "CN"],
+                                               "wrap": {"max_width": 90, "max_lines": 1}, "truncate": "end"}),
+               pt("n", 200, 140, "x", label={"type": "text", "text": "org.example.package.ClassName",
+                                                "alternatives": ["example.package.ClassName"],
+                                                "wrap": {"max_width": 90, "max_lines": 1}, "truncate": "end"})]},
+    {"placed": 2, "text_lines": {"t": ["ClassName"], "n": ["org.example.…"]}},
+    "The text and its first alternative are wider than 90 px, the second alternative is not: "
+    "its variants are the normal ones, without the ladder. Where every alternative would be "
+    "truncated, the text is (spec §5.3).")
+
 CASES["truncate-none-keeps-lines"] = case(
     "without truncation the text keeps max_lines and may exceed max_width",
     {"canvas": {"width": 400, "height": 200},
@@ -558,6 +581,19 @@ CASES["area-rotation-limit"] = case(
     {"placed": 1, "model": {"sound": "internal"}, "rotation": {"sound": 45}},
     "The strip's main axis is at 65°, more than the 45° a label may be turned by default: "
     "the label takes 45°, where it still fits the 44 px wide strip.")
+
+CASES["area-fallback-none"] = case(
+    "with area_fallback none, an area without room for its label gets none",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"area_fallback": "none", "models": ["adjacent", "slider", "distant"]},
+     "items": [_area("tiny", _slab(70, 65, 20, 10, 0), "Liechtenstein"),
+               {**_area("point", _slab(210, 65, 20, 10, 0), "Luxembourg"), "placement": {"area_fallback": "point"}},
+               _area("wide", _slab(200, 190, 200, 80, 0), "Austria")],
+     "warm_start": {"placements": [{"id": "tiny", "placed": True, "box": {"x": 73, "y": 58, "w": 70, "h": 14}}]}},
+    {"placed": 2, "placed_ids": ["point", "wide"], "unplaced_ids": ["tiny"],
+     "reasons": {"tiny": "no_feasible_candidate"}, "model": {"wide": "internal"}},
+    "The first area is smaller than its label. With area_fallback none the name goes neither "
+    "beside a point in it, where the warm start has it, nor on a leader (the distant model); "
+    "the item that sets area_fallback point for itself is labeled beside its area.")
 
 CASES["area-upright-preferred"] = case(
     "a label with room inside its slanted area stays upright",

@@ -1,0 +1,269 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "placement": {
+      "area_fallback": "none",
+      "models": [
+        "adjacent",
+        "slider",
+        "distant"
+      ]
+    },
+    "items": [
+      {
+        "id": "tiny",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              60.0,
+              60.0
+            ],
+            [
+              80.0,
+              60.0
+            ],
+            [
+              80.0,
+              70.0
+            ],
+            [
+              60.0,
+              70.0
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Liechtenstein"
+        }
+      },
+      {
+        "id": "point",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              200.0,
+              60.0
+            ],
+            [
+              220.0,
+              60.0
+            ],
+            [
+              220.0,
+              70.0
+            ],
+            [
+              200.0,
+              70.0
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Luxembourg"
+        },
+        "placement": {
+          "area_fallback": "point"
+        }
+      },
+      {
+        "id": "wide",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              100.0,
+              150.0
+            ],
+            [
+              300.0,
+              150.0
+            ],
+            [
+              300.0,
+              230.0
+            ],
+            [
+              100.0,
+              230.0
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Austria"
+        }
+      }
+    ],
+    "warm_start": {
+      "placements": [
+        {
+          "id": "tiny",
+          "placed": true,
+          "box": {
+            "x": 73,
+            "y": 58,
+            "w": 70,
+            "h": 14
+          }
+        }
+      ]
+    }
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "tiny",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "blocking": [],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        },
+        "degrade_steps": [
+          "alternatives",
+          "wrap",
+          "distant",
+          "distant:2",
+          "omit"
+        ]
+      },
+      {
+        "id": "point",
+        "placed": true,
+        "box": {
+          "x": 172.164,
+          "y": 46.400000000000006,
+          "w": 75.67200000000003,
+          "h": 15.599999999999994
+        },
+        "anchor": [
+          210.0,
+          65.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Luxembourg"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            72.072
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "wide",
+        "placed": true,
+        "box": {
+          "x": 178.226,
+          "y": 183.718,
+          "w": 43.548,
+          "h": 12.564000000000021
+        },
+        "anchor": [
+          200.0,
+          190.0
+        ],
+        "anchor_side": "internal",
+        "model": "internal",
+        "text": {
+          "lines": [
+            "Austria"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            39.948
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": -0.075,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 3,
+      "placed_weighted": 0.5307212739772434,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "seed": 0,
+      "iterations": 1000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 49,
+      "omission_order": [
+        "tiny"
+      ],
+      "priority_inversions": 0,
+      "total_cost": -0.05,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 100,
+        "classes": []
+      },
+      "flicker": {
+        "moved": 0,
+        "added": 2,
+        "removed": 1,
+        "mean_displacement": 0.0
+      }
+    },
+    "debug_svg": null
+  }
+}

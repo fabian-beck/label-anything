@@ -7,11 +7,6 @@
  * @maxItems 2
  */
 export type Point = [number, number];
-/**
- * @minItems 2
- * @maxItems 2
- */
-export type Point1 = [number, number];
 
 /**
  * Result of a Label Anything solve, version 1. All coordinates are canvas pixels, origin top-left, y down.
@@ -131,32 +126,24 @@ export interface TextInfo {
 }
 export interface Part {
   type: "text" | "icon" | "box";
-  box: Box1;
+  box: Box;
   text?: TextInfo;
-}
-export interface Box1 {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
 }
 export interface Leader {
   /**
    * From the item (boundary + anchor_gap, or tip) to the port.
-   *
-   * @minItems 2
    */
-  points: [Point1, Point1, ...Point1[]];
+  points: Point[];
   style: "straight" | "angles" | "orthogonal" | "elbow" | "curved";
-  port: Point1;
+  port: Point;
   /**
    * For port=baseline: the underline segment below the first line.
    */
-  underline?: Point1[] | null;
+  underline?: Point[] | null;
   /**
    * For style=curved: [start, control, end] of the quadratic Bezier (points holds its flattening).
    */
-  curve?: Point1[] | null;
+  curve?: Point[] | null;
   /**
    * For fan leaders of a group: the member id this leader points to.
    */
@@ -249,7 +236,7 @@ export interface Issue {
 }
 export interface Candidate {
   id: string;
-  box: Box1;
+  box: Box;
   /**
    * As in a placement (absent: 0).
    */

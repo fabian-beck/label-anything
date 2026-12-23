@@ -6,30 +6,12 @@
  * for the same iteration counts. `placeWith(env, problem)` solves with a custom
  * {@link Env} (clock, files, callbacks, SVG backend).
  */
-export type {
-  Anchor,
-  Box,
-  CandidateInfo,
-  FontSpec,
-  Label,
-  LabelAnythingApi,
-  LabelItem,
-  LabelPlacement,
-  LabelProblem,
-  LabelResult,
-  Leader,
-  Issue,
-  PlaceOptions,
-  PriorityValue,
-  RgbaPixels,
-  Stats,
-  TextMetrics,
-  ValidationReport,
-} from "./api.js";
+export type * from "./types.js";
 export { PlaceError } from "./api.js";
 export { VERSION } from "./version.js";
 export { place, validate, renderDebugSvg, type BudgetProfile } from "./place.js";
-export { BasicEnv, BUILTIN_SVG, type Env, type Geom, type SvgBackend, type SvgDoc } from "./env.js";
+export { BasicEnv } from "./env.js";
+export { BUILTIN_SVG } from "./svg-backend.js";
 // the point and the rectangle that `Env` and `Geom` name: an environment or an SVG backend
 // of your own needs them
 export { P, Rect } from "./geom/index.js";
