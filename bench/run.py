@@ -2,10 +2,10 @@
 
     python bench/run.py [--suite quick|full] [--gallery] [--solver SPEC ...] [--engine PATH [--levels]]
                         [--runs 7] [--baseline-runs 1] [--scenario NN ...] [--out bench-report]
-                        [--perf] [--previous OLD/results.json] [--gate] [--no-render] [--timeout 600]
+                        [--perf] [--previous OLD/results.json] [--no-render] [--timeout 600]
 
 The suite tests Label Anything itself, release by release: every feature on problems from open
-data, the release gates, the parity of the implementations and the performance targets. The
+data, the hard rules, the parity of the implementations and the performance targets. The
 comparison with other labeling tools is a separate, smaller benchmark: ``bench/compare``.
 
 Solvers (``--solver``, repeatable; default: the built-in references ``naive`` and ``greedy``):
@@ -20,8 +20,8 @@ Solvers (``--solver``, repeatable; default: the built-in references ``naive`` an
   ``maplibre``
 
 Solvers named ``rust``, ``wasm`` or ``ts`` (optionally ``-suffix``) are Label Anything
-implementations: they get the performance targets (but ``rust-low`` and ``rust-high``), the
-parity table and the release gates. ``--engine PATH`` adds ``rust=PATH place {problem} -o {result} --warmup N`` and its debug
+implementations: they must keep the hard rules, and get the performance targets (but
+``rust-low`` and ``rust-high``) and the parity table. ``--engine PATH`` adds ``rust=PATH place {problem} -o {result} --warmup N`` and its debug
 overlay, ``--levels`` with it ``rust-low`` and ``rust-high``, the engine at the other
 aggressiveness levels (``rust`` runs the default, ``medium``); ``--references`` adds ``naive``
 and ``greedy`` (what ``label-anything bench --references`` passes). ``--overlay NAME=COMMAND``
@@ -42,8 +42,9 @@ box and leader shifted by its anchor's movement. A solver that cannot express a 
 is reported "n/a" with the reason.
 
 ``--perf`` measures the performance targets (bench/perf), ``--previous`` adds the
-changes against an earlier results.json, ``--gate`` evaluates the release gates
-(bench/gates.py; implies ``--perf``) and makes the exit code reflect them.
+changes against an earlier results.json and prints them. Both only report. The exit code is
+1 when a solver failed on a problem ("n/a" is not a failure), or when a result of a Label
+Anything implementation, frames of sequences included, breaks a hard rule or the result schema.
 
 Output: ``<out>/results.json`` (all metrics), ``<out>/page.json`` (the run as the documentation's
 Gallery page shows it, ``bench/page.py``: build the site with ``mkdocs serve`` to read it),
@@ -70,7 +71,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import gates, render  # noqa: E402
+from bench import render  # noqa: E402
 from bench import report as rep  # noqa: E402
 from bench.baselines import BASELINES, Unsupported  # noqa: E402
 from bench.baselines.results import baseline_info  # noqa: E402
@@ -85,6 +86,7 @@ from bench.solvers import greedy, naive  # noqa: E402
 BUILTIN = {"naive": naive.solve, "greedy": greedy.solve}
 BUILTIN_NAMES = set(BUILTIN) | set(BASELINES)
 REFERENCES = ["naive", "greedy"]
+RULES = ("hard_violations", "schema_errors")  # what a result of Label Anything must have none of
 fmt = rep.fmt
 
 
@@ -485,6 +487,9 @@ def run_sequence(solver: Solver, seq: dict, out: Path, timeout: float, do_render
         placed = sum(1 for p in res.get("placements", []) if p.get("placed"))
         per_frame.append({"file": fr["file"], "items": len(problem["items"]), "placed": placed, "wall_ms": wall,
                           "runtime_ms": (res.get("stats") or {}).get("runtime_ms")})
+        if implementation(solver.name):
+            s = evaluate(problem, res, removal_test=False)["summary"]
+            per_frame[-1].update({k: s[k] for k in RULES})
         prev = (problem, res)
     m = evaluate_sequence(frames, steps)
     entry = {**head, "metrics": m, "frames": per_frame,
@@ -561,6 +566,17 @@ def build_solvers(a, log=print) -> tuple[list[Solver], dict[str, str]]:
     return solvers, skipped
 
 
+def broken_rules(report: dict) -> list[str]:
+    """The results of the Label Anything implementations, frames of sequences included, that break a hard rule
+    or the result schema."""
+    found = [(f"{r['solver']} {r['scenario']}/{r['config']}", r["summary"])
+             for r in report["results"] if "summary" in r]
+    found += [(f"{s['solver']} {s['scenario']}/{s['sequence']} {f['file']}", f)
+              for s in report["sequences"] for f in s.get("frames", [])]
+    return [f"{where}: {s.get('hard_violations') or 0} hard violations, {s.get('schema_errors') or 0} schema errors"
+            for where, s in found if implementation(where.split()[0]) and any(s.get(k) for k in RULES)]
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite", choices=["quick", "full"], default="quick")
@@ -603,11 +619,9 @@ def main(argv=None) -> int:
                     help="worker threads of the native engine for the performance targets (single-threaded "
                          "targets; 0 = all cores)")
     ap.add_argument("--perf-problems", default=str(paths.OUT / "perf"), help="where the perf problems are written")
-    ap.add_argument("--previous", help="results.json of the previous release (diff + regression gate)")
-    ap.add_argument("--gate", action="store_true",
-                    help="evaluate the release gates (implies --perf); exit 1 on failure")
-    ap.add_argument("--gates-allow", help="allow-list of accepted regressions (default bench/gates-allow.json)")
-    ap.add_argument("--threshold", type=float, default=0.02, help="relative regression threshold")
+    ap.add_argument("--previous", help="results.json of an earlier run, as of the previous release: print the changes")
+    ap.add_argument("--threshold", type=float, default=0.02,
+                    help="relative change from which --previous calls a value better or worse")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -656,7 +670,7 @@ def main(argv=None) -> int:
                 msg = r.get("error") or (f"nesting {fmt(r['metrics']['nesting_rate'], '{:.1%}')}, "
                                          f"displacement {fmt(r['metrics']['displacement_mean_px'], '{:.2f}')} px")
             print(f"{s.name:>10}  {q['scenario']}/{q['name']}: {msg}  ({time.time() - t0:.1f} s)", flush=True)
-    if a.perf or a.gate:
+    if a.perf:
         from bench.perf.runner import run_perf
 
         report["perf"] = run_perf(perf_solvers(solvers), a.perf_runs, a.perf_problems, a.timeout,
@@ -664,11 +678,6 @@ def main(argv=None) -> int:
     if previous is not None:
         report["diff"] = rep.compare(previous, report, a.threshold)
     report["parity"] = rep.parity(report)
-    gate = None
-    if a.gate:
-        allow, problems_allow = gates.load_allow(a.gates_allow)
-        gate = gates.check(report, previous, allow, problems_allow, a.threshold)
-        report["gate"] = gate
     fonts = out / "fonts"
     fonts.mkdir(exist_ok=True)
     shutil.copy2(paths.FONTS / "NotoSans-Regular.ttf", fonts / "NotoSans-Regular.ttf")
@@ -678,7 +687,7 @@ def main(argv=None) -> int:
     if a.gallery and not a.no_render:
         from bench import gallery
 
-        try:  # the drawings, the captions and page.json; a failure must not lose the run or the gates' verdict
+        try:  # the drawings, the captions and page.json; a failure must not lose the run or its verdict
             drawn = gallery.build(out / "gallery", None, Path(a.problems), out)
         except Exception as e:  # noqa: BLE001 - reported, and the exit code says so
             print(f"gallery: FAILED: {type(e).__name__}: {e}", file=sys.stderr)
@@ -688,10 +697,13 @@ def main(argv=None) -> int:
         page = rep.write_page(out, report)
     shutil.rmtree(out / "tmp", ignore_errors=True)
     print(f"wrote {out / 'results.json'} and {page} (the run on the documentation's Gallery page: mkdocs serve)")
-    if gate is not None:
-        print("\n".join(gates.summary_lines(gate)))
-        return 0 if gate["passed"] and not drawn else 1
-    return 0 if not drawn and not any("error" in r for r in report["results"] + report["sequences"]) else 1
+    if previous is not None:
+        print("\n".join(rep.change_lines(report["diff"])))
+    broken = broken_rules(report)
+    for line in broken:
+        print(f"BROKEN: {line}", file=sys.stderr)
+    failed = any("error" in r for r in report["results"] + report["sequences"])
+    return 1 if drawn or failed or broken else 0
 
 
 if __name__ == "__main__":

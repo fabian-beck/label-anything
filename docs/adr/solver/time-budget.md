@@ -1,6 +1,6 @@
 # Time budget
 
-A solve is bounded by an iteration budget, not the clock, so its result never depends on
+A solve is bounded by a budget of steps, not the clock, so its result never depends on
 machine speed; wall-clock guards and cancellation only cut a solve short, and still return
 a valid result.
 
@@ -11,8 +11,9 @@ machine and its load. Yet a slow machine, a slow host callback or a huge problem
 hang a solve.
 
 ## Decision
-- **Iterations, not time**: `time_budget_ms` becomes a number of local-search moves at a
-  fixed rate per language (spec §10.2).
+- **Steps, not time**: `time_budget_ms` becomes a number of local-search steps, places
+  looked at, at a fixed rate per language (spec §10.2). Each item has a share of its own, so
+  no hopeless one uses up the rest.
 - **Wall-clock guards** are the only place where timing enters (spec §10.1): past a
   multiple of the budget, the greedy pass gives the items still undecided their best free
   position without the ladder, and the local search stops. `stats.time_guard_hit` says so.

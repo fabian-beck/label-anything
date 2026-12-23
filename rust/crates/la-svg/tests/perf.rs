@@ -1,6 +1,6 @@
 //! Performance: a 10 000-element SVG parses and classifies in < 50 ms (release builds).
 //! Shared CI runners (`CI` set) are slower and noisy, so there only gross regressions
-//! (3×) fail; the benchmark's performance targets are the release gate.
+//! (3×) fail.
 //!
 //! `cargo test --release -p label-anything-svg --test perf -- --nocapture` prints timings.
 

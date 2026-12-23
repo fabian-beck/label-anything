@@ -64,12 +64,13 @@ leader (`distant`), at most `max_distance` away.
     --8<-- "examples/tutorials/problems/leaders-curved.json:5:5"
     ```
 
-    A quadratic Bézier curve.
+    A straight line where one passes, else a quadratic Bézier curve. Here every line
+    passes.
 
     ![Curved leaders](../assets/gallery/leaders-curved.svg)
 
 A red cross marks an omitted label: a leader from an inner asteroid would pass too close
-to its neighbours. Curved leaders bend around them and lose none.
+to its neighbours. Straight and curved leaders, free in their direction, lose none.
 
 Every leader option, with its default, is in the [defaults](../reference/defaults.md)
 (`leaders.*`). What leaders may cross is set by `avoid.leader`

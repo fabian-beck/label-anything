@@ -133,7 +133,7 @@ export function fanPass(s: Solve): void {
         if (p !== null && (best === null || betterPlan(s, p, best[1]))) best = [right, p];
       }
       if (best === null) break;
-      const kept = applyUnlessInverting(s, best[1]);
+      const kept = applyUnlessInverting(s, best[1], omitted(s));
       if (s.trace !== null) s.trace.pass("fan", "fan", best[1].cands.map(([j]) => j), kept, true);
       const done = best[0];
       for (let k = sides.length - 1; k >= 0; k--) if (sides[k] === done) sides.splice(k, 1);
@@ -165,7 +165,7 @@ function betterPlan(s: Solve, a: Plan, b: Plan): boolean {
 }
 
 /** First index of the sorted `ys` whose value is not below `t` (`partition_point`). */
-function lowerBound(ys: readonly number[], t: number): number {
+export function lowerBound(ys: readonly number[], t: number): number {
   let lo = 0;
   let hi = ys.length;
   while (lo < hi) {
@@ -419,10 +419,10 @@ function layout(
     const tooLong = l.len > items[j]!.len.leaderMax + 1e-9;
     if (l.len > 0) c.leaders.push(l);
     c.setVariantShape(v);
-    // (a column with an infeasible label is not laid out: the failure below)
-    s.evaluator.evalUsable(c, v);
-    // fan leaders keep to leaders.max_length like distant ones
-    if (tooLong) c.feasible = false;
+    // (a column with an infeasible label is not laid out: the failure below); fan leaders keep
+    // to leaders.max_length like distant ones
+    c.feasible = !tooLong;
+    if (c.feasible) s.evaluator.evalUsable(c, v);
     fresh.push([j, c]);
   }
   // test against everything else placed, the members' own labels lifted meanwhile
@@ -455,15 +455,29 @@ function layout(
   return failed.length === 0 ? { cands: fresh, fails: null } : { cands: fresh, fails: failed };
 }
 
+/** The omitted items with the box around their candidates. */
+export function omitted(s: Solve): [number, Rect][] {
+  const out: [number, Rect][] = [];
+  for (let h = 0; h < s.model.items.length; h++) {
+    if (s.state.placed[h]! >= 0) continue;
+    let around: Rect | null = null;
+    for (const c of s.byItem[h]!) {
+      const b = s.cands[c]!.bbox();
+      around = around === null ? b : around.union(b);
+    }
+    if (around !== null) out.push([h, around]);
+  }
+  return out;
+}
+
 /**
  * Apply a column, unless it lets an omitted item become placeable once labels of strictly
  * lower key are removed (the removal test of the verification, spec §9.2), where it was
- * not before: the items watched are those with a candidate meeting a label the column
- * places or lifts. Returns whether the column stays.
+ * not before: the items watched are those of `out` with a candidate meeting a label the
+ * column places or lifts. Returns whether the column stays.
  */
-export function applyUnlessInverting(s: Solve, plan: Plan): boolean {
-  const n = s.model.items.length;
-  const reach = s.state.leaderReach(s.obs) + s.state.marginMax() + 2 * EPS;
+export function applyUnlessInverting(s: Solve, plan: Plan, out: readonly [number, Rect][]): boolean {
+  const reach = s.state.leaderReach(s.obs.dynamic) + s.state.marginMax() + 2 * EPS;
   const changed: Rect[] = [];
   for (const [j, c] of plan.cands) {
     changed.push(c.bbox().inflate(reach));
@@ -471,8 +485,8 @@ export function applyUnlessInverting(s: Solve, plan: Plan): boolean {
     if (p >= 0) changed.push(s.cands[p]!.bbox().inflate(reach));
   }
   const watch: number[] = [];
-  for (let h = 0; h < n; h++) {
-    if (s.state.placed[h]! >= 0 || plan.cands.some(([j]) => j === h)) continue;
+  for (const [h, around] of out) {
+    if (!changed.some((r) => r.touches(around)) || plan.cands.some(([j]) => j === h)) continue;
     const meets = s.byItem[h]!.some((c) => {
       const b = s.cands[c]!.bbox();
       return changed.some((r) => r.touches(b));

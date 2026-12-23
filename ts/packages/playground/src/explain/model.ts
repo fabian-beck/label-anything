@@ -7,7 +7,7 @@
  */
 import type { LabelResult, SolveTrace, TraceEvent, TracePhase } from "@label-anything/core";
 
-export type GroupId = "prepare" | "candidates" | "greedy" | "search" | "repairs" | "verify";
+export type GroupId = "prepare" | "candidates" | "greedy" | "search" | "verify";
 
 export interface Group {
   id: GroupId;
@@ -22,21 +22,21 @@ export const GROUP_DEFS: { id: GroupId; title: string; phases: TracePhase[] }[] 
   { id: "prepare", title: "Prepare", phases: ["prepare"] },
   { id: "candidates", title: "Candidates", phases: ["candidates"] },
   { id: "greedy", title: "Greedy", phases: ["greedy"] },
-  { id: "search", title: "Local search", phases: ["local"] },
-  { id: "repairs", title: "Repairs", phases: ["fan", "boundary", "uncross", "repair"] },
+  // (the columns and repairs can start the search a second time)
+  { id: "search", title: "Local search and columns", phases: ["fan", "local", "boundary", "repair", "align"] },
   { id: "verify", title: "Verify", phases: ["verify"] },
 ];
 
 const CHECKPOINT = 256;
 const NEVER = 0x7fffffff;
 
-export type Move = Extract<TraceEvent, { type: "move" }>;
+export type Visit = Extract<TraceEvent, { type: "visit" }>;
 
 export class Explained {
   readonly groups: Group[];
   /** The phase of each event. */
   readonly phaseOf: TracePhase[];
-  /** The event that generated each candidate (-1: none, e.g. a fan or uncross candidate). */
+  /** The event that generated each candidate (-1: none, e.g. a fan candidate). */
   readonly genAt: Int32Array;
   /** The event whose placement ruled each level-0 candidate out (NEVER: none). */
   readonly killedAt: Int32Array;
@@ -49,8 +49,8 @@ export class Explained {
   /** The band (0-based) of each item and the number of bands. */
   readonly bandOf: number[];
   readonly bands: number;
-  /** Event indices of the local-search moves (in iteration order). */
-  readonly moves: number[];
+  /** Event indices of the local search's visits. */
+  readonly visits: number[];
   private checkpoints: Int32Array[] = [];
   /** The last replayed state, for cheap stepping forward. */
   private cursor = -1;
@@ -77,7 +77,11 @@ export class Explained {
         if (start < 0) start = k;
         end = k + 1;
       });
-      if (start >= 0) this.groups.push({ ...g, start, end });
+      if (start < 0) continue;
+      // strategy "greedy" leaves out the search
+      const searched = trace.events.some((e) => e.type === "phase" && e.phase === "local");
+      const title = g.id === "search" && !searched ? "Columns and repairs" : g.title;
+      this.groups.push({ ...g, title, start, end });
     }
     const nc = trace.candidates.length;
     this.genAt = new Int32Array(nc).fill(-1);
@@ -86,7 +90,7 @@ export class Explained {
     this.itemEvents = Array.from({ length: n }, () => []);
     this.candsOf = Array.from({ length: n }, () => []);
     trace.candidates.forEach((c, k) => this.candsOf[c.item]!.push(k));
-    this.moves = [];
+    this.visits = [];
     ev.forEach((e, k) => {
       const touched = new Set<number>();
       for (const [i] of e.changes) touched.add(i);
@@ -104,10 +108,9 @@ export class Explained {
           }
           touched.add(e.item);
           break;
-        case "move":
-          this.moves.push(k);
-          if (e.item >= 0 && e.outcome !== "idle") touched.add(e.item);
-          if (e.other >= 0) touched.add(e.other);
+        case "visit":
+          this.visits.push(k);
+          touched.add(e.item);
           break;
         case "pick":
         case "score":
@@ -198,26 +201,20 @@ export class Explained {
     });
   }
 
-  /** The total cost after each local-search move (for the chart), and the temperatures. */
-  searchSeries(): { cost: Float64Array; best: Float64Array; temp: Float64Array; accepted: Uint8Array } {
-    const m = this.moves.length;
-    const cost = new Float64Array(m);
-    const best = new Float64Array(m);
-    const temp = new Float64Array(m);
-    const accepted = new Uint8Array(m);
-    this.moves.forEach((k, j) => {
-      const e = this.trace.events[k] as Move;
-      cost[j] = e.cost;
-      best[j] = e.best;
-      temp[j] = e.temp;
-      accepted[j] = e.outcome === "improved" || e.outcome === "accepted" || e.outcome === "inserted" ? 1 : 0;
+  /** The total cost and the number of labels after each visit of the local search (for the charts). */
+  searchSeries(): { cost: Float64Array; labels: Float64Array } {
+    const cost = new Float64Array(this.visits.length);
+    const labels = new Float64Array(this.visits.length);
+    this.visits.forEach((k, j) => {
+      cost[j] = (this.trace.events[k] as Visit).cost;
+      labels[j] = this.placementAt(k).filter((c) => c >= 0).length;
     });
-    return { cost, best, temp, accepted };
+    return { cost, labels };
   }
 
   /**
    * The next (`dir` 1) or previous (-1) "decision" from event `k`: a placement, an omission
-   * or a ladder step in the greedy pass, a move that changed the placement in the search,
+   * or a ladder step in the greedy pass, a visit that changed the placement in the search,
    * any event elsewhere.
    */
   nextMajor(k: number, dir: 1 | -1): number {
@@ -227,7 +224,7 @@ export class Explained {
       if (e.type === "phase") return t;
       const g = this.groupAt(t).id;
       if (g === "search") {
-        if (e.type !== "move" || e.changes.length > 0) return t;
+        if (e.type !== "visit" || e.changes.length > 0) return t;
       } else if (g === "greedy" || g === "candidates") {
         if (e.type === "pick" || e.type === "generate" || e.type === "band") return t;
       } else return t;

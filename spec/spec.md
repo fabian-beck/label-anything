@@ -20,8 +20,8 @@ report = validate(problem)         // { valid, errors[], warnings[] }
 ```
 
 Pipeline: `validate → normalize → measure label variants → priority (font classes:
-rescale and measure again) → prepare obstacles → candidates → greedy (+ ladder) → local
-search → fan labels → boundary columns → uncross repair → verify → finalize`.
+rescale and measure again) → prepare obstacles → candidates → greedy (+ ladder) → fan
+labels → (local search → columns → priority repair) × 2 → verify → finalize`.
 
 Two implementations (Rust, TypeScript) MUST satisfy the conformance suite
 (`conformance/`). Results need not be bit-identical, but hard-constraint guarantees MUST
@@ -1076,8 +1076,8 @@ the box of a point-like label is the candidate of §6.7.
 
 Boundary candidates come from the `boundary` model or the `boundary` ladder step (ADR
 placement/ladder). Slots in the margins along `placement.boundary.sides`, `margin` from the
-edge: an item's candidates stand at its anchor's height (left and right; its x for top and bottom) and one,
-two and three label heights (widths) above and below it. After the search and the fans
+edge: an item's candidates stand at its anchor's height (left and right; its x for top and
+bottom) and one, two and three label heights (widths) above and below it. After the search
 (§6.8), the labels on each side form a **column** (ADR placement/columns):
 
 * **Layout.** The members, ordered by their anchors along the side (then index), keep
@@ -1134,7 +1134,8 @@ Filtering while generating (ADR placement/ladder), always exact:
   grid covers the extent with square cells of `max(2, sqrt(area / 10⁶))` px.
 * Candidates generated while labels are placed (ladder steps, on-demand distant
   candidates) are not kept when a placed label or leader of higher or equal priority
-  blocks them under a hard policy. With hard label–label overlaps and every placed
+  blocks them under a hard policy. The local search, which may move that label, generates
+  them again (§10.2). With hard label–label overlaps and every placed
   label of key ≤ the item's, rectangular candidates are first tested against the same
   kind of occupancy grid of placed rectangular labels.
 * The warm-start box of an item is an extra level-0 candidate of the level-0 variant of
@@ -1168,15 +1169,15 @@ Filtering while generating (ADR placement/ladder), always exact:
 
 ### 6.8 Fan labels
 
-After the search (§10.3), crowds of items get their labels stacked in a column beside the
-crowd, each with its own leader (model and anchor side `fan`; ADR placement/columns). `placement.fan`:
-`auto` for crowds with items left without a label, when the column places more labels;
-`always` for every crowd, when the column places at least as many; `off`. There are no
-fans with `prefix` omission, with the `angles` leader style, after a cancellation or after
-the time guard. Items that may not get leaders
-(neither their models, as extended by the `auto` preset, nor the ladder have `distant`,
-`distant:f` or `boundary`), `keep_with` members, area and line anchors and grouped items take no part. `h` below
-is the height of an item's first variant, `em` its font size.
+Before the search and after it (§10.2, §10.3), crowds of items get their labels stacked in a
+column beside the crowd, each with its own leader (model and anchor side `fan`; ADR
+placement/columns). `placement.fan`: `auto` for crowds with items left without a label, when
+the column places more labels; `always` for every crowd, when the column places at least as
+many; `off`. There are no fans with `prefix` omission, with the `angles` leader style, after
+a cancellation or after the time guard. Items that may not get leaders (neither their
+models, as extended by the `auto` preset, nor the ladder have `distant`, `distant:f` or
+`boundary`), `keep_with` members, area and line anchors and grouped items take no part. `h`
+below is the height of an item's first variant, `em` its font size.
 
 * **Crowds.** In total order, every item not yet in a crowd seeds one (`auto`: only items
   without a label whose reason is `omitted_by_priority`, `no_feasible_candidate` or
@@ -1265,10 +1266,45 @@ joined to it by a **stub**: a short straight leader at a right angle to the labe
   an adjacent label with a stub does (`s = 0`). Its costs are those of §8 for a leader, except
   that `w_leader_length · len / em` (term `stub`) replaces
   `w_leader + w_leader_length · len / em + w_bends · bends`; the label keeps its
-  `w_distance` term (its gap includes the stub) and has no ambiguity term. The uncross
-  repair (§10.3) does not move labels with stubs.
+  `w_distance` term (its gap includes the stub) and has no ambiguity term.
 * **Crowd.** An adjacent or slider candidate without a stub whose box is ambiguous (the
   rule above) costs `w_leader` more (term `crowd`, §8).
+
+### 6.10 Neighbouring leaders
+
+The search prices each label on its own, so leaders side by side may point anywhere. After
+the search, the **align pass** moves labels with leaders once more, one at a time, now also
+at the cost of their *disorder* (ADR placement/alignment).
+
+* **Labels.** Placed distant labels (§6.4) with one leader; not area and line items, turned
+  labels, groups and `keep_with` members. The pass runs with the `straight` and `angles`
+  leader styles, except with the `baseline` port, `prefix` omission or where §10 has no
+  local search.
+* **Neighbours.** Of a label: those of the 3 nearest anchors among these labels, at most
+  10 em away (its own font size; ties by input index), and every label that has it among its
+  own. They are determined once, before the first move.
+* **Disorder** of a leader against a neighbour's, for their directions `u`, `v` (unit
+  vectors start → port) and lengths `a`, `b`:
+  `1.5 · min(1, 2(1 − u·v)) + 0.75 · min(1, 8((a − b)/(a + b))²) + 0.75` — the last term not
+  when both leaders end on the left, or both on the right edge of their labels and these
+  edges are at most 0.05 em apart in x: such labels stand on one line. A label's disorder is
+  the sum over its neighbours.
+* **Places.** For each of 32 evenly spaced directions `u` from 0° (`angles`: the directions
+  of §6.4) that the item's positions allow (§6.4), a leader from its start (§7) of length
+  `d₀ + k(d₁ − d₀)/8` for `k = 0 … 8`, then of the length at which the label's edge comes to
+  stand on the line of each neighbour whose leader ends on the same edge (left for
+  `u.x > 0`), if that is within `[d₀, d₁]`; none shorter than
+  `leaders.min_length`. `d₀ = min_distance`; `d₁` is the larger of
+  `max_distance` and the label's present leader length, at most `leaders.max_length`. The
+  label keeps its variant and is attached as in §6.4. A place counts when it lies in the
+  label area, is statically feasible and conflicts with no other placed label.
+* **Moves.** The label takes the place with the least sum of cost (§8) and disorder (the
+  first of equals), if that is lower than its present sum by more than 1e−6 and the move
+  leaves no more important item without a label that a removal could give one (as for fan
+  labels, §6.8). The labels are visited in total order (§9.1), at most 3 times; the second and
+  third time only those with a neighbour that has moved since their last visit.
+
+The reported cost (§11) has no disorder.
 
 ---
 
@@ -1445,8 +1481,8 @@ then index; `random`/`random(n)`: a PCG32 permutation with seed `n` or `solver.s
   placed label of higher key covers (§4.4: no candidate is left them). Items after the
   first other omitted item are omitted with reason `omitted_by_priority`.
   `stats.priority_inversions` counts the placed items after it.
-* `weighted`: maximize Σ max(score, 0) + ε per tier, tiers strict. Inversions are
-  reported, not forbidden.
+* `weighted`: maximize Σ max(score, 0) + ε per tier, tiers strict. Inversions are not
+  forbidden; the priority repair (§10.3) removes them, and any left are reported.
 
 `max_labels` caps the placed set by total order.
 
@@ -1565,12 +1601,12 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   when that stretch is no place (its bend or chord) or has none.
 * The bands then run for the other items as always. No ladder step removes a pinned
   label (with `pin: true`): `evict_lower` takes no candidate that conflicts with one.
-* When a label is pinned, the solve ends after the greedy pass with the first rule of the
-  priority repair (§10.3) alone, in one pass over the omitted items (with their pruned
-  level-0 candidates), where no pinned label counts as removable (with `pin: true`): an
-  item left without a label takes a place that is free or that only unpinned labels of
-  lower priority hold. No local search, no fans, no boundary columns, no other repair
-  (§10.2, §10.3); the verification still runs. `stats.strategy_used` is
+* When a label is pinned, the solve ends after the greedy pass with the priority repair
+  (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item
+  left without a label takes a place that is free or that only unpinned labels of lower
+  priority hold. When it has none, it first gets every feasible candidate, as in the local
+  search (§10.2). No local search, no fans, no boundary columns, no align pass; the verification
+  still runs. `stats.strategy_used` is
   `greedy`, `stats.pinned` the number of pinned labels.
 
 `stats.priority_inversions` counts the items more important than a pinned label in their
@@ -1579,68 +1615,96 @@ of the size of a variant.
 
 ### 10.2 Local search
 
-Moves: relocate one item; swap (relocate an item into a position that conflicts with one
-other item which is relocated in turn); insert an unplaced item by an ejection chain of
-depth ≤ 3; switch a label variant. Acceptance: hard feasibility is invariant; the
-priority objective (strict: placed key multiset, lexicographic; prefix: prefix length;
-weighted: tier-wise weight sums) must not get worse — with `prefix` omission no move
-leaves the mark of an item before the end of the prefix uncovered that a moved label
-covered (§9.2), and an insertion tries the item at the end; cost changes are accepted by the
-Metropolis rule `u < exp(−Δ/T)` with a geometric schedule from `T₀` to `T₀/1000` over the
-iteration budget. With `weighted` omission an insertion is undone when it makes an omitted item placeable once labels of strictly lower
-key were removed (the removal test of §9.2) where it was not before: the items checked are
-those with a candidate meeting (within the leader spacing reach) a label the insertion
-places, moves or removes. `T₀` is the median increase of the static cost over 50 random
-relocation probes, of those that increase it (0.1 when none does). `Δ` is the change of
-the moved labels' own costs (static plus dynamic against the other labels); what a move
-changes in the dynamic costs of the other labels is not part of it. The search keeps the
-best state since the last insertion by the running sum of the `Δ`s and returns to it at
-the end when the walk ended above it and its total cost, computed afresh, is lower than
-the walk's. The iteration budget is
-`min(max_iterations, time_budget_ms × rate, 400 × n_items)`, `rate` = 100 (Rust) or 40 (TS).
+The local search (ADR solver/search) moves placed labels to cheaper places, and gives items
+without a label one where the labels in the way can move aside. It follows the greedy pass
+and a first pass of fan labels (§6.8), which find room where it cannot (none with a
+`warm_start`: the search then mends the columns there are), and is left out with `strategy:
+"greedy"` or a single item. It uses no random numbers. Hard feasibility is invariant; no
+item loses its label, except one of strictly lower key for a more important one; every
+change without an insertion lowers the cost. The labels of a column stay where they are: fan
+labels, and in the second search (§10.3) boundary labels.
 
-### 10.3 Uncross repair and verification
+**Visits.** The items are visited in total order, in rounds. Round `r = 0, 1, …` nests moves
+up to `d = min(r, 3)` deep. The rounds end with one of depth 3 that changes nothing, after 20
+of them, or with the step budget. An item is visited when it has a label (not a column one),
+or has none for lack of a free place (`no_feasible_candidate`, `omitted_by_priority`) and
+belongs to no `keep_with` set; with `prefix` omission, of the items without a label only the
+first that ends the prefix. An item whose last visit found nothing is *settled*, and skipped,
+until the round's depth exceeds that visit's or a label changes near its places (its box and
+leaders, or its item's mark, touch the area of the item's places: their boxes and leaders
+and the item's mark, inflated by the leader reach and the largest label margin).
 
-After search: fan labels (§6.8); the boundary labels of each side are re-stacked jointly
-(§6.6) when that keeps them feasible and lowers their cost, and the sides' columns take in
-items without a label (§6.6, filling); any two crossing leaders are uncrossed by
-exchanging label positions when that shortens the total leader length. With `prefix` omission, a re-stacking or exchange that would leave a mark before the
-end of the prefix uncovered (as in §10.2) is not made. With `strict` omission, the **priority repair** then visits the omitted items in
-total order (except `keep_with` members and items cut by the time guard): an item with a
-usable candidate (statically feasible) that
-conflicts with no placed label, or only with labels of strictly lower key (not required),
-takes the candidate with the fewest such labels (then the smallest sum of their gains,
-then the lowest cost, then the lowest candidate id) within the label budgets, and those
-labels are removed and visited in their turn. An item without such a candidate tries, by
-the same rule, its level-0 candidates that the pruning of §6.7 dropped (generated again,
-without distant ones; fan and boundary ones excepted; the first found on ties). An item
-still without one may **move one label aside** (ADR priority/repair): of its usable
-candidates (fan and boundary ones excepted), cheapest first (ties by id), the first 8 whose conflicts are one label `b` of a key not strictly
-lower than its own (or required, not a fan or boundary label) and at most one removable
-label are tried; `b` moves to one of the 16 cheapest of its usable candidates (fan and
-boundary ones excepted) and of its level-0 candidates that the pruning of §6.7 dropped
-(generated again, without distant ones, after all others on ties) that conflicts with
-neither the item's candidate nor a placed label but removable ones; at most one label is
-removed in all, within the label budgets. The choice: fewest removed, then the smallest
-gain removed, then the smallest cost change (the item's candidate plus `b`'s new cost
-minus its old), the first found on ties; the removed label is visited in its turn. When a
-label was moved aside, the pass runs once more without such moves, in which an item tries
-the level-0 candidates that the pruning dropped only when its mark (and area), inflated by
-`placement.offset`, the largest width or height of its level-0 variants and the largest
-label margin, touches the old place (box and leaders) of a moved label. After the repair
-the removal test of §9.2 finds no inversion. Then all hard constraints
-are re-verified exactly. A violation found here is a bug; the offending lower-key label is
-removed and the item reported as omitted.
+**Places.** The places of an item are its statically feasible candidates, cheapest static
+cost first (ties by id). From depth 2 on, an item that may take a leader first gets every
+statically feasible candidate it can have, including those that the pruning and the filter
+of §6.7 dropped, and for an item without a label those of the whole ladder; but not the
+visited item while its label has no leader and costs no more than the least a leader costs.
+
+**The cheapest chain.** `place(j, limit, d)` looks for the change of least cost, below
+`limit`, that puts item `j` at another of its places:
+
+* The places are tried in order until one's static cost alone, less the present cost of `j`
+  (0 without a label), is not below `limit`. `limit` falls to each change found.
+* A place in conflict with a label moved earlier in the chain is none. Neither is one with a
+  leader when the item's label has none and its key is strictly higher than the visited
+  item's: a label beside its mark takes a leader for no less important item. An item
+  without a label also needs room in the label budgets.
+* A place without conflicts costs the static plus dynamic cost of the candidate less the
+  present cost of `j`.
+* A place in conflict with one or two labels, none of a column, with `d > 0`: each of them
+  in turn (by item index) takes its `place(·, limit − sum so far, d − 1)`; the changes add
+  up. Fails one, the place is none.
+* With soft rules between labels (`avoid.label.labels`, `avoid.leader.labels`,
+  `avoid.leader.leaders`), labels in conflict under them move aside as under hard ones; for
+  the visited item a place is also tried as it stands, with its dynamic cost.
+
+A visited item with a label takes its chain when it lowers the cost by more than 10⁻⁹, also
+summed over the moved labels in place. One without a label takes any. When there is none, it
+tries again with moves up to `min(d, 2)` deep, in which one label in the way that finds no
+place may be removed instead: of strictly lower key, not required and in no `keep_with` set,
+for a cost of 10⁶ plus its gain. With a label budget (`priority.budget`) and still none, it
+tries once more, up to `d` deep, without the least important label that this may be done to
+(and in no column), whose share of the budget it takes. A chain that would leave a mark
+before the end of the prefix uncovered (`prefix` omission, as in §10.3) is not made.
+
+**Budget.** Looking at one place is a step; generating the places of an item again counts as
+1,000. An attempt of a visit takes at most 5,000 steps, the second one 2,000, all visits of
+an item 10,000, and the search `min(max_iterations, time_budget_ms × rate)`, `rate` = 10,000
+(Rust) or 4,000 (TS). `stats.iterations` is the number of steps. With a clock the search
+stops 3 × `time_budget_ms` after it began (`stats.time_guard_hit`).
+
+### 10.3 Columns, priority repair, alignment and verification
+
+After the search come the columns: fan labels (§6.8); the boundary labels of each side are
+re-stacked jointly (§6.6) when that keeps them feasible and lowers their cost; and the
+sides' columns take in items without a label (§6.6, filling). With `prefix` omission, a
+re-stacking that would leave a mark before the end of the prefix uncovered that a moved
+label covered (§9.2) is not made. The columns are not built again on the labels they left.
+Then the **priority repair**. When the columns or the repair changed a label, which can give
+the search new openings, search, columns and repair run once more; the second search goes on
+with the first one's budget and settled items.
+
+With `strict` and `weighted` omission the repair (ADR priority/repair) visits the omitted
+items in total order (except `keep_with` members and items cut by the time guard): an item
+with a usable candidate (statically feasible) that conflicts with no placed label, or only
+with labels of strictly lower key (not required), takes the candidate with the fewest such
+labels (then the smallest sum of their gains, then the lowest cost, then the lowest
+candidate id) within the label budgets, and those labels are removed and visited in their
+turn. After the repair the removal test of §9.2 finds no inversion. Then the align pass
+(§6.10) brings neighbouring leaders in line, and all hard constraints are re-verified
+exactly. A violation found here is a bug; the offending lower-key label is removed and the
+item reported as omitted.
 
 ### 10.3a Cancellation and progress
 
 Hosts may cancel a solve (a cancellation token, an `AbortSignal`). The solver polls the
-request at every priority band and every 64 items of the greedy pass and every 256
-local-search moves. Once cancelled it stops improving:
-the greedy pass places no further items (they are reported as `budget_exhausted`), the
-searches keep their best state, and repair and verification still run, so the result
-is valid; `stats.cancelled` is `true`. Progress is reported per greedy band and every
-256 local-search moves as `(phase, fraction)`.
+request at every priority band and every 64 items of the greedy pass and at every item the
+local search or the align pass visits. Once cancelled it stops improving: the greedy pass
+places no further items (they are reported as `budget_exhausted`), the local search and the
+align pass keep what they have, and repair and verification still run, so the result is
+valid; `stats.cancelled` is `true`.
+Progress is reported per greedy band and per round of the local search as
+`(phase, fraction)`.
 
 ### 10.4 Determinism
 
@@ -1666,7 +1730,7 @@ is valid; `stats.cancelled` is `true`. Progress is reported per greedy band and 
 
   NaN results are the canonical quiet NaN (a conformance check accepts any NaN). Measured
   accuracy: `conformance/math/README.md`.
-* Random numbers: PCG32 (PCG-XSH-RR 64/32), `step()`: `state = state ·
+* Random numbers, used by `random` ties (§9.1) alone: PCG32 (PCG-XSH-RR 64/32), `step()`: `state = state ·
   6364136223846793005 + 1442695040888963407 (mod 2⁶⁴)`:
   * seeding with a 64-bit `seed`: `state = 0; step(); state += seed; step()`;
   * `next_u32()`: `old = state; step(); x = u32(((old >> 18) ^ old) >> 27); rot = old >> 59;`

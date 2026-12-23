@@ -93,12 +93,6 @@ export class Solve {
    * mark (reported as `items` among the blocking classes).
    */
   staticDropped: number[];
-  /**
-   * Whether the pruning of §6.7 dropped a level-0 candidate of each item other than a
-   * distant one: only then can the item's regenerated level-0 candidates hold one of its
-   * models at level 0 that it does not have.
-   */
-  prunedLevel0: boolean[];
   /** The warm-start candidate of each item (see `generateWarm`). */
   warmCand: (number | null)[];
   /**
@@ -196,7 +190,6 @@ export class Solve {
     this.warmBox = new Array<[number, Rect] | null>(n).fill(null);
     this.warmNudge = new Array<[number, number][] | null>(n).fill(null);
     this.staticDropped = new Array<number>(n).fill(0);
-    this.prunedLevel0 = new Array<boolean>(n).fill(false);
     this.distantDirs = distantDirs(model);
     this.refinedDirs = [];
     for (let pass = 1; pass <= model.placement.distantRefine; pass++) {
@@ -251,12 +244,10 @@ export class Solve {
   }
 
   /**
-   * Up to `k` statically feasible candidates of item `i` among those that the
-   * placed-label filter of {@link generateMode} may have dropped, generated again without that filter, in
-   * generation order: the distant candidates and the models added by ladder steps of the
-   * item's level-0 variants, and every candidate of its ladder variants, then those of the
-   * fallback search that ran for it (the passes of the refined search, then the ladder's
-   * `distant:f` steps). For the
+   * The first `k` statically feasible candidates of item `i`, generated again without the
+   * pruning and the placed-label filter of {@link generateMode}, in generation order: those
+   * of its variants, then those of the fallback search that ran for it (the passes of the
+   * refined search, then the ladder's `distant:f` steps). For {@link complete}, and for the
    * explanation of an omitted item (spec §9.3) whose kept candidates all violate a static
    * hard constraint: it was blocked by placed labels when one of these exists.
    */
@@ -265,9 +256,6 @@ export class Solve {
     const obs = this.obs;
     const item = model.items[i]!;
     const models = this.models[i]!;
-    // level-0 variants: their adjacent, slider, internal and boundary candidates were
-    // generated before any label was placed (all kept); distant candidates on demand
-    const level0 = (models & ~item.models) | (models & Models.DISTANT);
     const variants = this.variants[i]!;
     const itemOcc = obs.itemOcc;
     const box = KEEP_BOX;
@@ -290,7 +278,7 @@ export class Solve {
         const v = variants[vi]!;
         // the fallback search: the item's full labels alone
         if (reach.kind !== "first" && v.level > 0) continue;
-        const m0 = reach.kind !== "first" ? Models.DISTANT : v.level === 0 ? level0 : models;
+        const m0 = reach.kind !== "first" ? Models.DISTANT : models;
         const [dirs, far] = this.rays(reach);
         if (m0 === 0) continue;
         const m = lineModels(item, m0);
@@ -344,82 +332,22 @@ export class Solve {
   }
 
   /**
-   * The level-0 candidates of item `i` that the pruning of §6.7 dropped: generated again
-   * (without distant ones) and statically feasible, none equal to one the item has. They are not added to the candidates.
+   * Give item `i` all its places (spec §10.2): every statically feasible candidate, those
+   * that the pruning and the placed-label filter of §6.7 dropped included; for an item
+   * without a label, over the whole ladder.
    */
-  unprunedLevel0(i: number): Cand[] {
-    return this.usableUnpruned(i, this.regeneratedLevel0(i));
-  }
-
-  /**
-   * The level-0 candidates of item `i` generated again (without distant ones), none equal
-   * to one the item has, not evaluated yet: those the pruning of §6.7 dropped.
-   */
-  regeneratedLevel0(i: number): Cand[] {
-    const model = this.model;
-    const obs = this.obs;
-    const item = model.items[i]!;
-    const models = this.models[i]! & ~Models.DISTANT;
-    const variants = this.variants[i]!;
-    const itemOcc = obs.itemOcc;
-    const box = KEEP_BOX;
-    // the item-mark test of generateMode, without the placed labels
-    const keep: KeepFn = (vi) =>
-      itemOcc === null || !isRectShape(variants[vi]!.shape) || !itemOcc.blockedBox(box);
-    const adjKeep = itemOcc !== null ? keep : null;
-    const sliderPerGap = model.placement.sliderPerGap;
-    const circleRatio = model.placement.internalCircleRatio;
-    const vis: number[] = [];
-    for (let vi = 0; vi < variants.length; vi++) if (variants[vi]!.level === 0) vis.push(vi);
-    const fresh: Cand[] = [];
-    const gm = lineModels(item, models);
-    for (const vi of vis) {
-      const v = variants[vi]!;
-      if (item.extended()) {
-        this.areaCandidates(item, vi, v, gm, fresh, adjKeep);
-      } else {
-        adjacent(item, vi, v, sliderPerGap, gm, this.stubs, fresh, adjKeep);
-        const rank = internalRank(item, v, gm, circleRatio);
-        if (rank !== null) internal(item, vi, v, rank, fresh);
-      }
+  complete(i: number): void {
+    if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
+    const placed = this.state.placed[i]!;
+    if (placed < 0) for (let si = this.levelDone[i]!; si < this.model.ladder.length; si++) this.ladderCandidates(i, si);
+    this.distantPending[i] = false;
+    const all = this.feasibleUnfiltered(i, Infinity);
+    const ids = this.byItem[i]!.filter((c) => c === placed || this.cands[c]!.warm);
+    for (const c of all) {
+      ids.push(this.cands.length);
+      this.cands.push(c);
     }
-    if (Models.has(gm, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, vis, keep, fresh);
-    const out: Cand[] = [];
-    for (const c of fresh) {
-      c.level = 0;
-      c.setVariantShape(variants[c.variant]!);
-      let known = false;
-      for (const k of this.byItem[i]!) {
-        const o = this.cands[k]!;
-        if (
-          o.variant === c.variant &&
-          o.kind === c.kind &&
-          o.rect.x0 === c.rect.x0 &&
-          o.rect.y0 === c.rect.y0 &&
-          o.rect.x1 === c.rect.x1 &&
-          o.rect.y1 === c.rect.y1
-        ) {
-          known = true;
-          break;
-        }
-      }
-      if (!known) out.push(c);
-    }
-    return out;
-  }
-
-  /**
-   * The candidates of `fresh` (regenerated candidates of item `i`) that are statically
-   * feasible once evaluated.
-   */
-  usableUnpruned(i: number, fresh: readonly Cand[]): Cand[] {
-    const variants = this.variants[i]!;
-    const out: Cand[] = [];
-    for (const c of fresh) {
-      this.evaluator.evalUsable(c, variants[c.variant]!);
-      if (c.feasible) out.push(c);
-    }
-    return out;
+    this.byItem[i] = ids;
   }
 
   /** Statically evaluate candidate `cid` if it is not evaluated yet. */
@@ -446,10 +374,9 @@ export class Solve {
     const item = model.items[i]!;
     // While labels are placed (ladder steps, on-demand distant candidates), candidates
     // blocked (hard) by a placed label or leader of higher or equal priority are dropped
-    // (spec §6.7): they cannot be used while that label stays, and they can never be
-    // evict_lower targets or witnesses of a priority inversion (those only involve
-    // strictly lower-priority labels). The occupancy grid rejects most of them before
-    // their leaders are built; the exact test below decides the rest.
+    // (spec §6.7): they cannot be used while that label stays. The local search, which can
+    // move it, generates them again (`complete`). The occupancy grid rejects most of them
+    // before their leaders are built; the exact test below decides the rest.
     const keyI = this.pri.prio[i]!.key;
     const filter = this.state.nPlaced > 0;
     const mk = this.state.maxPlacedKey();
@@ -554,10 +481,7 @@ export class Solve {
       lim = model.placement.pruneFactor * Math.abs(best) + 1 + minf(best, 0);
       for (let k = 0; k < kept.length; k++) {
         const c = kept[k]!;
-        if (c.feasible && c.cost > lim) {
-          if (keepFlags[k] && c.kind !== Kind.Distant && level === 0) this.prunedLevel0[i] = true;
-          keepFlags[k] = 0;
-        }
+        if (c.feasible && c.cost > lim) keepFlags[k] = 0;
       }
     }
     const ids: number[] = [];

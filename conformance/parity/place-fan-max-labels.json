@@ -284,8 +284,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
-          "labels",
-          "items"
+          "labels"
         ],
         "blocked_by": [
           "beta",
@@ -372,8 +371,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
-          "labels",
-          "items"
+          "labels"
         ],
         "blocked_by": [
           "gamma",
@@ -403,10 +401,10 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 2400,
+      "iterations": 2072,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 43,
+      "candidates": 61,
       "omission_order": [
         "zeta",
         "delta"

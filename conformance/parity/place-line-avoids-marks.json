@@ -47,6 +47,25 @@
           "height": 8,
           "padding": 0
         }
+      },
+      {
+        "id": "right",
+        "anchor": {
+          "type": "point",
+          "x": 275,
+          "y": 150,
+          "mark": {
+            "shape": "circle",
+            "r": 12
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "R",
+          "width": 8,
+          "height": 8,
+          "padding": 0
+        }
       }
     ]
   },
@@ -144,21 +163,67 @@
           "score": 0.0,
           "rank": 1
         }
+      },
+      {
+        "id": "right",
+        "placed": true,
+        "box": {
+          "x": 271.0,
+          "y": 146.0,
+          "w": 8.0,
+          "h": 8.0
+        },
+        "anchor": [
+          275.0,
+          150.0
+        ],
+        "anchor_side": "internal",
+        "model": "internal",
+        "text": {
+          "lines": [
+            "R"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            6.4
+          ],
+          "line_widths": [
+            8.0
+          ],
+          "x_offset": 0.0,
+          "x_offsets": [
+            0.0
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.0,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
       }
     ],
     "stats": {
-      "placed": 2,
-      "total": 2,
+      "placed": 3,
+      "total": 3,
       "placed_weighted": 1.0,
       "required_placed": true,
       "hard_violations": 0,
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 800,
+      "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 59,
+      "candidates": 100,
       "omission_order": [],
       "priority_inversions": 0,
       "total_cost": 0.15,

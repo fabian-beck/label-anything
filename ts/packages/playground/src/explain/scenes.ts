@@ -249,7 +249,7 @@ export class LinesScene implements ExplainScene {
   readonly id = "lines";
   readonly title = "Line ends";
   readonly about =
-    "The end of each line is an item; the lines are soft obstacles. Ends that crowd leave items without a label after the search — until the fan pass stacks the crowd's labels in a column with fanning leaders.";
+    "The end of each line is an item; the lines are soft obstacles. Ends that crowd leave items without a label after the greedy pass — until the fan pass stacks the crowd's labels in a column with fanning leaders.";
   readonly credits = "Generated data (random walks).";
   readonly controls: SceneControl[] = [
     { key: "count", label: "Lines", kind: "range", min: 3, max: 14, step: 1 },

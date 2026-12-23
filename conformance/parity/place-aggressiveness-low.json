@@ -189,9 +189,7 @@
         "id": "a",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "walls"
-        ],
+        "blocking": [],
         "blocked_by": [],
         "priority": {
           "tier": 0,
@@ -209,9 +207,7 @@
         "id": "b",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "walls"
-        ],
+        "blocking": [],
         "blocked_by": [],
         "priority": {
           "tier": 0,
@@ -371,10 +367,10 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 2400,
+      "iterations": 4016,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 84,
+      "candidates": 86,
       "omission_order": [
         "b",
         "a",

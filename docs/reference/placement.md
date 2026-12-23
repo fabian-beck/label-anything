@@ -94,29 +94,32 @@ preset or your problem can override each of them. No level changes the type size
 
 ## Fan labels
 
-Where anchors crowd, as at the ends of a bundle of lines, there is seldom room beside each
-mark. After the search, the engine stacks such a crowd's labels in a column beside it,
-each on a leader fanning out of the crowd. Their placements have the model `fan`.
-`placement.fan` decides when: `"auto"` (default) where the column places more labels than
-the search did, `"always"` for every crowd of two or more items, `"off"` never.
+Where anchors crowd, as at the ends of a bundle of lines, there is seldom room beside
+each mark. Before and after the search, the engine stacks such a crowd's labels in a
+column beside it, each on a leader fanning out of the crowd. Their placements have the
+model `fan`. `placement.fan` decides when: `"auto"` (default) where the column places
+more labels than there were, `"always"` for every crowd of two or more items, `"off"`
+never.
 
 ## The solver
 
-The solver picks one candidate per item, or none: a greedy pass in priority order, then a
-local search, then the [fan labels](#fan-labels), repairs and a final check of every hard
-constraint. [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html)
-steps through these phases on a real solve. `solver.strategy: "greedy"` stops after the
-greedy pass; the default runs the local search as well. `stats.strategy_used` reports
-what ran.
+The solver picks one candidate per item, or none: a greedy pass in priority order, then
+the [fan labels](#fan-labels), then a local search that moves labels to better places
+and aside for items without one. Labels with straight or angled leaders then move once
+more, so that neighbouring leaders have similar directions and lengths and their labels
+line up where there is room. A final check covers every hard constraint. [How it
+works](https://fabian-beck.github.io/label-anything/playground/explain.html) steps
+through these phases on a real solve. `solver.strategy: "greedy"` leaves out the local
+search and the move after it. `stats.strategy_used` reports what ran.
 
-### The time budget is an iteration budget
+### The time budget is a budget of steps
 
 `solver.time_budget_ms` does not stop the search by the clock. It becomes a fixed number
-of local-search moves ([how many](defaults.md#notes)). So the same problem and
-`solver.seed` give the same result on every machine and in every run. The default
-budgets, 100 ms in Rust and 250 ms in TypeScript, make the same number of moves, so every
-implementation gives the same result too. Lower the budget for interactive use, and raise
-it for publication graphics.
+of local-search steps, places looked at ([how many](defaults.md#notes)). So the same
+problem and `solver.seed` give the same result on every machine and in every run. The
+default budgets, 100 ms in Rust and 250 ms in TypeScript, allow the same number of
+steps, so every implementation gives the same result too. Lower the budget for
+interactive use, and raise it for publication graphics.
 
 Only on a very slow machine or a very large problem does a wall-clock guard stop the
 search early. `stats.time_guard_hit` then says that the result may depend on timing.

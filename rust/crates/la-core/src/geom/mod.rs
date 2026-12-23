@@ -484,10 +484,39 @@ pub fn dist_seg_rect(a: P, b: P, r: &Rect) -> f64 {
     if clip_seg_rect(a, b, r).is_some() {
         return 0.0;
     }
+    dist_seg_sides(a, b, r)
+}
+
+/// The bounding box of segment `ab` misses `r`: the segment neither enters nor crosses it.
+#[inline]
+pub fn seg_misses(a: P, b: P, r: &Rect) -> bool {
+    (a.x < r.x0 && b.x < r.x0)
+        || (a.x > r.x1 && b.x > r.x1)
+        || (a.y < r.y0 && b.y < r.y0)
+        || (a.y > r.y1 && b.y > r.y1)
+}
+
+/// The smallest [`seg_seg_dist`] between segment `ab` and a side of `r`.
+pub fn dist_seg_sides(a: P, b: P, r: &Rect) -> f64 {
     let c = r.corners();
+    let side = |i: usize| (c[i], c[(i + 1) % 4]);
+    let cross = |i: usize| seg_cross_proper(a, b, side(i).0, side(i).1);
+    if !seg_misses(a, b, r) && (0..4).any(cross) {
+        return 0.0;
+    }
     let mut m = f64::INFINITY;
-    for i in 0..4 {
-        m = minf(m, seg_seg_dist(a, b, c[i], c[(i + 1) % 4]));
+    for p in [a, b] {
+        // of a point outside, the sides that face it are the nearest
+        let faces = [p.y <= r.y0, p.x >= r.x1, p.y >= r.y1, p.x <= r.x0];
+        let inside = faces == [false; 4];
+        for (i, &f) in faces.iter().enumerate() {
+            if f || inside {
+                m = minf(m, dist_point_seg(p, side(i).0, side(i).1));
+            }
+        }
+    }
+    for q in c {
+        m = minf(m, dist_point_seg(q, a, b));
     }
     m
 }

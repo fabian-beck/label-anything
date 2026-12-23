@@ -28,8 +28,8 @@ The slots (``SLOTS``):
 * ``limits``: the problems on which another method does better, the gallery's notes on known weaknesses, and what
   limits the comparison.
 * ``methods``: the methods compared, their versions and configurations, and the definitions of the measures.
-* ``details``: folded, the performance targets, release gates, implementation parity, changes since the previous
-  release and the runtime against the problem size.
+* ``details``: folded, the performance targets, implementation parity, changes since the previous release
+  and the runtime against the problem size.
 * ``teaser``: four of the gallery's cards as links, for the home page.
 * ``showcase``: the gallery for users: the gallery's pictures of Label Anything's results with their titles, by kind
   of data; no numbers, comparisons, notes on the run or the stress test.
@@ -259,6 +259,9 @@ GLOSSARY = {
     "leader_crossings": ("crossings", "Pairs of crossing leaders."),
     "leader_near_crossings": ("near crossings", "Pairs of leaders closer than 4 px without crossing; they are "
                                                 "perceived as crossing."),
+    "leader_disorder": ("leader disorder", "What leaders lack in common with the three nearest to them, from 0 to 1: "
+                                           "half for direction, a quarter for length, a quarter for labels that "
+                                           "begin or end on one line; high values make a picture look chaotic."),
     "leader_mark_touches": ("leader–mark", "Leaders passing within 1.5 px of the mark of another item."),
     "adjacent_gap_abs_mean": ("gap px", "Mean absolute deviation of adjacent labels from the intended distance to "
                                         "their mark, in px; 0 is best."),
@@ -783,24 +786,6 @@ def perf_html(perf: dict | None) -> str:
     met = sum(1 for r in perf["rows"] if r.get("passed"))
     status = f"{met} of {len(perf['rows'])} met"
     return _more("perf", "Performance targets", status, "".join(o))
-
-
-def gates_html(gate: dict | None) -> str:
-    if not gate:
-        return _more("gates", "Release gates", "not evaluated in this run",
-                     "<p class='note'>Requires <code>--gate</code>, or <code>python -m bench.gates results.json "
-                     "--previous previous/results.json</code>.</p>")
-    o = ["<div class='scroll'><table><tr><th class='l'>gate</th><th class='l'>result</th>"
-         "<th class='l'>details</th></tr>"]
-    for c in gate["checks"]:
-        res = "<td class='l warn'>– skipped</td>" if c.get("skipped") else _status_cell(c["passed"])
-        det = "<br>".join(esc(d) for d in c.get("details", [])[:40])
-        if len(c.get("details", [])) > 40:
-            det += f"<br>… {len(c['details']) - 40} more"
-        o.append(f"<tr><td class='l'>{esc(c['name'])}</td>{res}<td class='l wrap small'>{det}</td></tr>")
-    o.append("</table></div>")
-    status = ("<b class='good'>✓ all gates passed</b>" if gate["passed"] else "<b class='bad'>✗ gates failed</b>")
-    return _more("gates", "Release gates", status, "".join(o))
 
 
 def parity_html(par: dict | None) -> str:
@@ -1751,8 +1736,8 @@ def runtime_html(report: dict) -> str:
 
 
 def details_html(report: dict) -> str:
-    """Folded: the performance targets, release gates, implementation parity, changes and runtimes of the run."""
-    return (perf_html(report.get("perf")) + gates_html(report.get("gate")) + parity_html(report.get("parity"))
+    """Folded: the performance targets, implementation parity, changes and runtimes of the run."""
+    return (perf_html(report.get("perf")) + parity_html(report.get("parity"))
             + diff_html(report.get("diff")) + runtime_html(report))
 
 

@@ -83,7 +83,6 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
-          "canvas_edge",
           "labels"
         ],
         "blocked_by": [
@@ -113,10 +112,10 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 800,
+      "iterations": 1120,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 126,
+      "candidates": 150,
       "omission_order": [
         "low"
       ],

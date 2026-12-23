@@ -4,7 +4,7 @@
 //! non-zero rule the first ring is usually the outer boundary and the rest are holes
 //! (their orientation does not matter for even-odd).
 
-use super::{dist_point_seg, orient, seg_cross_proper, seg_seg_dist, Rect, EPS, P};
+use super::{dist_point_seg, dist_seg_sides, orient, seg_cross_proper, seg_misses, Rect, EPS, P};
 use crate::math::{maxf, minf};
 
 /// Signed area (shoelace), positive for counter-clockwise rings in math orientation
@@ -144,7 +144,7 @@ pub fn overlaps_rect(rings: &[Vec<P>], even_odd: bool, bbox: &Rect, r: &Rect) ->
     }
     // 1. A polygon edge passes through the rectangle interior.
     for (a, b) in edges(rings) {
-        if super::seg_overlaps_rect(a, b, &inner) {
+        if !seg_misses(a, b, &inner) && super::seg_overlaps_rect(a, b, &inner) {
             return true;
         }
     }
@@ -175,12 +175,7 @@ pub fn contains_rect(rings: &[Vec<P>], even_odd: bool, r: &Rect, pad: f64) -> bo
     }
     let rc = rr.corners();
     for (a, b) in edges(rings) {
-        // (an edge whose bounding box misses the rectangle neither enters nor crosses it)
-        if maxf(a.x, b.x) < rr.x0
-            || minf(a.x, b.x) > rr.x1
-            || maxf(a.y, b.y) < rr.y0
-            || minf(a.y, b.y) > rr.y1
-        {
+        if seg_misses(a, b, &rr) {
             continue;
         }
         // Any boundary edge entering the rectangle invalidates containment.
@@ -201,11 +196,11 @@ pub fn dist_rect(rings: &[Vec<P>], even_odd: bool, bbox: &Rect, r: &Rect) -> f64
     if overlaps_rect(rings, even_odd, bbox, r) {
         return 0.0;
     }
-    let rc = r.corners();
     let mut m = f64::INFINITY;
     for (a, b) in edges(rings) {
-        for i in 0..4 {
-            m = minf(m, seg_seg_dist(a, b, rc[i], rc[(i + 1) % 4]));
+        // (an edge farther than the nearest so far, beyond rounding, cannot be nearer)
+        if !seg_misses(a, b, &r.inflate(m * (1.0 + 1e-9))) {
+            m = minf(m, dist_seg_sides(a, b, r));
         }
     }
     m
@@ -610,6 +605,46 @@ mod tests {
         assert!(
             (dist_rect(&poly, false, &bb, &Rect::xywh(13.0, 0.0, 2.0, 2.0)) - 3.0).abs() < 1e-12
         );
+    }
+
+    /// Skipping far edges and sides leaves the distances as they are, bit for bit: against
+    /// every edge and side, for any coordinates and for ones that line up and touch.
+    #[test]
+    fn dist_rect_is_the_nearest_of_every_edge_and_side() {
+        let mut rng = la_expr::det_math::Pcg32::new(3);
+        let mut apart = 0;
+        for t in 0..20_000 {
+            let mut v = || {
+                let x = rng.next_f64() * 12.0;
+                if t % 2 == 0 {
+                    x
+                } else {
+                    x.floor()
+                }
+            };
+            let ring: Vec<P> = (0..5).map(|_| P::new(v(), v())).collect();
+            let (x, y) = (v(), v());
+            let r = Rect::new(x, y, x + 0.5 * v(), y + 0.5 * v());
+            let c = r.corners();
+            let plain = |a: P, b: P| {
+                let side = |i: usize| crate::geom::seg_seg_dist(a, b, c[i], c[(i + 1) % 4]);
+                (0..4).map(side).fold(f64::INFINITY, minf)
+            };
+            let rings = [ring];
+            for (a, b) in edges(&rings) {
+                assert_eq!(dist_seg_sides(a, b, &r).to_bits(), plain(a, b).to_bits());
+            }
+            let bbox = crate::geom::bbox_of(&rings[0]);
+            let want = if overlaps_rect(&rings, false, &bbox, &r) {
+                0.0
+            } else {
+                edges(&rings).fold(f64::INFINITY, |m, (a, b)| minf(m, plain(a, b)))
+            };
+            let got = dist_rect(&rings, false, &bbox, &r);
+            assert_eq!(got.to_bits(), want.to_bits(), "{rings:?} {r:?}");
+            apart += usize::from(want > 0.0);
+        }
+        assert!(apart > 2000, "{apart}");
     }
 
     #[test]

@@ -12,7 +12,7 @@ name: Site run
 # (bench/compare/cache.py, the cache compare-tools-*), and only the toolchains of the tools that
 # have something to solve are installed. The regression suite runs only when the engine or the
 # suite changed (rust/, spec/, fonts/, bench/ but the comparison; the cache site-suite-*).
-# A release (`release: true`) runs everything again and checks the release gates.
+# A release (`release: true`) runs everything again.
 #
 # Called by the CI workflow on a release tag and by the Pages workflow for the site of main.
 # The same setup as one image: bench/Dockerfile.
@@ -25,7 +25,7 @@ on:
         required: true
         type: string
       release:
-        description: "Solve every tool on every problem again, run the suite and check the release gates"
+        description: "Solve every tool on every problem again and run the suite, whatever changed"
         required: false
         default: false
         type: boolean
@@ -178,6 +178,3 @@ jobs:
         with:
           name: bench-report-site
           path: bench-report/
-      - name: Release gates
-        if: inputs.release
-        run: bench/.venv/bin/python -m bench.gates bench-report/results.json

@@ -84,9 +84,7 @@
         "id": "reached",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "blocker"
-        ],
+        "blocking": [],
         "blocked_by": [],
         "priority": {
           "tier": 0,
@@ -153,7 +151,7 @@
       "leader_crossings": 0,
       "strategy_used": "local",
       "seed": 0,
-      "iterations": 800,
+      "iterations": 1000,
       "time_guard_hit": false,
       "cancelled": false,
       "candidates": 2,

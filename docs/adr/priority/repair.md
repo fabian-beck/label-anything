@@ -1,30 +1,21 @@
 # Priority repair
 
-When strict omission leaves an item without a label, the repair tries the positions that
-pruning dropped, and may move one more important label aside to make room, removing at
-most one less important label.
+After the search, every item without a label takes a place that only less important labels
+hold, so that no priority inversion is left.
 
 ## Context
 With strict omission no item may be without a label that could have one if only more
-important labels existed. After the search this can still happen: pruning (spec §6.7) can
-drop an item's only free place, or a more important label stands where another of its
-places would leave room for both. On airport maps, large hubs lost their labels this way.
+important labels existed (spec §9.2). The greedy pass ensures it, but a move of the local
+search can free a place that a less important label then takes.
 
 ## Decision
-With `priority.omission: "strict"`, the repair visits the omitted items in priority order
-after the search (spec §10.3). An item:
-- takes a position that only less important labels hold; those are removed and visited in
-  their turn;
-- else tries its positions that pruning dropped;
-- else may move one label that is at least as important to another of its positions,
-  removing at most one less important label, so that a move never lowers the number of
-  labels.
+With `strict` and `weighted` omission, the repair visits the omitted items in priority order
+after the search (spec §10.3). An item takes a place that is free or that only less important
+labels hold; those are removed and visited in their turn. Making room by moving more important
+labels is the search's task (ADR solver/search). A pinned solve has no search: there an item
+that finds no place first gets every feasible candidate, also those the pruning dropped.
 
 ## Consequences
-Trying the pruned positions removed every priority inversion the benchmark found, and the
-moves aside placed 0.5 % more labels. A hub stays unlabeled where making room would remove
-two labels: there the label count wins over the strict order.
-
-## Alternatives
-- **Removing any number of less important labels**: two more hubs labeled on the
-  1,000-airport map, for 45 labels lost.
+Strict and weighted results have no inversion by construction, unless a pinned label stands
+in the way (ADR motion/pinned-labels). With `strategy: "greedy"` no label moves aside, and a
+few labels fewer find room than with the search.

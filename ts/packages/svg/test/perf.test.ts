@@ -54,7 +54,7 @@ function mixed(n: number): string {
 // Best of several runs: the first ones include JIT tier-up, and shared CI machines are noisy.
 const RUNS = 10;
 // Shared CI runners (`CI` set) are slower and noisy: there only gross regressions (3×)
-// fail; the benchmark's performance targets are the release gate.
+// fail.
 const LIMIT_MS = process.env.CI ? 600 : 200;
 
 function time(label: string, svg: string, expectPrims: number): number {

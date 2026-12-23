@@ -103,8 +103,8 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `priority.term.transform` | `"none"` | enum | Applied to raw values before normalization. |
 | `solver.strategy` | `"auto"` | auto \| greedy \| local | auto and local = greedy + local search; greedy skips the local search. |
 | `solver.time_budget_ms` | `{"rust":100,"ts":250}` | > 0 | Per implementation. Converted to a deterministic iteration budget. |
-| `solver.max_iterations` | `200000` | int ≥ 0 | Cap on local-search iterations. |
-| `solver.seed` | `0` | 0 – 2³²−1 | Seed of the PCG32 generator. |
+| `solver.max_iterations` | `1000000` | int ≥ 0 | Cap on local-search steps (places looked at). |
+| `solver.seed` | `0` | 0 – 2³²−1 | Seed of the PCG32 generator (`random` ties). |
 | `solver.grid_cell` | `"auto"` | auto or > 0 | auto = clamp(min font size / 4, 1, 4) px. |
 | `degrade` | `["alternatives","wrap","distant","distant:2","evict_lower","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant` and `distant:2`. No `shrink` step at any level: smaller type is the host's choice. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
 | `degrade_options.min_scale` | `0.7` | (0,1] | Smallest font scale of `shrink:f` steps (f, f², … ≥ min_scale), relative to the size before a smaller font class (spec §9.4). |
@@ -177,9 +177,9 @@ host's to add.
 ## Notes
 
 * **Time budget vs. determinism.** `solver.time_budget_ms` is converted into a fixed
-  iteration budget (`budget_ms × 100` local-search moves in Rust, `budget_ms × 40` in
-  TypeScript, both capped by `solver.max_iterations` and `400 × number of items`), so a
-  solve is deterministic for a given input and seed on every machine. A wall-clock guard at 3 × the budget stops the
+  budget of local-search steps (`budget_ms × 10000` in Rust, `budget_ms × 4000` in
+  TypeScript, both capped by `solver.max_iterations`), so a solve is deterministic for a
+  given input and seed on every machine. Most problems need only a small part of it. A wall-clock guard at 3 × the budget stops the
   search on pathologically slow machines and sets `stats.time_guard_hit`.
 * **Hard vs. soft.** `"hard"` classes are filters: a candidate touching them is discarded.
   Numbers are soft weights per em² of covered area for labels (covered px² / em²) and per

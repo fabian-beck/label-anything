@@ -147,7 +147,7 @@ pub fn fan_pass(s: &mut Solve) {
                 }
             }
             let Some((right, plan)) = best else { break };
-            apply_unless_inverting(s, plan);
+            apply_unless_inverting(s, plan, &omitted(s));
             sides.retain(|&x| x != right);
         }
     }
@@ -503,11 +503,11 @@ fn layout(
             c.leaders.push(l);
         }
         c.set_variant_shape(v);
-        // (a column with an infeasible label is not laid out: `Err` below)
-        ev.eval_usable(&mut c, v);
-        // fan leaders keep to leaders.max_length like distant ones
-        if too_long {
-            c.feasible = false;
+        // (a column with an infeasible label is not laid out: `Err` below); fan leaders keep
+        // to leaders.max_length like distant ones
+        c.feasible = !too_long;
+        if c.feasible {
+            ev.eval_usable(&mut c, v);
         }
         fresh.push((j, c));
     }
@@ -551,14 +551,25 @@ fn layout(
     }
 }
 
+/// The omitted items with the box around their candidates.
+pub(super) fn omitted(s: &Solve) -> Vec<(usize, Rect)> {
+    (0..s.model.items.len())
+        .filter(|&h| s.state.placed[h].is_none())
+        .filter_map(|h| {
+            let boxes = s.by_item[h].iter().map(|&c| s.cands[c as usize].bbox());
+            Some((h, boxes.reduce(|a, b| a.union(&b))?))
+        })
+        .collect()
+}
+
 /// Apply a column, unless it lets an omitted item become placeable once labels of strictly
 /// lower key are removed (the removal test of the verification, spec §9.2), where it was
-/// not before: the items watched are those with a candidate meeting a label the column
-/// places or lifts. Returns whether the column stays.
-pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan) -> bool {
-    let n = s.model.items.len();
+/// not before: the items watched are those of `omitted` with a candidate meeting a label the
+/// column places or lifts. Returns whether the column stays.
+pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usize, Rect)]) -> bool {
     let keys: Vec<usize> = s.pri.prio.iter().map(|p| p.key).collect();
-    let reach = s.state.leader_reach(s.obs) + s.state.margin_max() + 2.0 * crate::geom::EPS;
+    let reach =
+        s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max() + 2.0 * crate::geom::EPS;
     let mut changed: Vec<Rect> = Vec::new();
     for (j, c) in &plan.cands {
         changed.push(c.bbox().inflate(reach));
@@ -566,15 +577,16 @@ pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan) -> bool {
             changed.push(s.cands[p as usize].bbox().inflate(reach));
         }
     }
-    let watch: Vec<usize> = (0..n)
-        .filter(|&h| {
-            s.state.placed[h].is_none()
+    let watch: Vec<usize> = (omitted.iter())
+        .filter(|&&(h, around)| {
+            changed.iter().any(|r| r.touches(&around))
                 && !plan.cands.iter().any(|&(j, _)| j == h)
                 && s.by_item[h].iter().any(|&c| {
                     let b = s.cands[c as usize].bbox();
                     changed.iter().any(|r| r.touches(&b))
                 })
         })
+        .map(|&(h, _)| h)
         .collect();
     let mut buf = Vec::new();
     let before: Vec<bool> = watch

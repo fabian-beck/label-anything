@@ -7,7 +7,7 @@ name: Pages
 # publishes their images).
 #
 # * after the CI run of a release tag (v*) succeeded. Its job `benchmark` made the run with every
-#   tool solved again, the suite and the release gates (artifact bench-report-site). The site's
+#   tool solved again and the suite (artifact bench-report-site). The site's
 #   links into the repository point to that tag.
 # * after a weekly or dispatched CI run of main succeeded, and on demand (workflow dispatch, of a
 #   commit whose CI passed): the site of that commit. The run is made here (site-run.yml), and

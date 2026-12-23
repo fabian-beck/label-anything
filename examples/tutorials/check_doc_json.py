@@ -89,7 +89,7 @@ def main() -> int:
                 if p.returncode != 0:
                     errors.append(p.stderr.strip())
         else:
-            errors, kind = [], "other JSON"     # e.g. bench/gates-allow.json: parsed only
+            errors, kind = [], "other JSON"     # parsed only
         if errors:
             failures.append(f"{where} ({kind}): " + "; ".join(errors[:5]))
         else:

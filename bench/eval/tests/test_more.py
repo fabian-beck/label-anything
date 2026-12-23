@@ -89,6 +89,28 @@ def test_leaders_near_and_parallel():
     assert m["visual"]["near_crossings"]["parallel"] == 1
 
 
+def test_leader_order():
+    from bench.common.geom import Box
+    from bench.eval.visual import leader_order
+
+    def right(x, y, dx, dy, w=30.0):   # a leader from (x, y) to the middle of its label's left edge
+        return [(x, y), (x + dx, y + dy)], Box(x + dx, y + dy - 6, x + dx + w, y + dy + 6), 12.0
+
+    # parallel, equally long, labels on one line
+    column = [right(0, 20 * k, 20, 10) for k in range(5)]
+    assert leader_order(column)["disorder"] == pytest.approx(0.0)
+    # the same leaders on a diagonal: only the line is missing
+    assert leader_order([right(9 * k, 20 * k, 20, 10) for k in range(5)])["disorder"] == pytest.approx(0.25)
+    # a fan turns little by little
+    fan = leader_order([right(0, 4 * k, 40, 8 * k) for k in range(-4, 5)])
+    assert fan["aligned"] == 1.0 and fan["turn"] < 0.15
+    # leaders at right angles to each other, one of each pair three times as long
+    star = leader_order([right(5 * k, 0, *d) for k, d in enumerate([(20, 0), (0, 60), (-20, 0), (0, -60)])])
+    assert star["turn"] == pytest.approx(1.0) and star["length"] == pytest.approx(2 / 3)
+    # too few leaders to tell
+    assert leader_order(column[:3]) is None
+
+
 def test_leaders_starting_together():
     # B starts 3.6 px from A's start, nearest to A's segment 2 px further along: the start of
     # one leader does not count when the other starts within the clearance (spec §7)

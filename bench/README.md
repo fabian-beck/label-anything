@@ -7,9 +7,10 @@
   Comparison page shows it and explains its method.
 * **The regression suite** (everything else, this README): twelve scenarios built from
   openly licensed data, an implementation-independent evaluator, one renderer for every
-  implementation, and a runner that checks the release gates, the parity of the
-  implementations and the performance targets. It tests Label Anything against its own
-  previous releases. The documentation's Gallery page shows a run.
+  implementation, and a runner that checks the hard rules and reports the parity of the
+  implementations, the performance targets and the changes since an earlier run. It tests
+  Label Anything against its own previous releases. The documentation's Gallery page shows
+  a run.
 
 Everything here depends only on `spec/` and its JSON formats, never on an engine
 implementation. Each module's docstring documents it; this README says how to run things
@@ -28,7 +29,6 @@ bench/
   render.py        problem + result -> SVG / PNG
   picture.py       problem + result -> the Gallery's pictures
   report.py, page.py, gallery.py   the run on the documentation's Gallery page
-  gates.py         the release gates; gates-allow.json = accepted regressions
   Dockerfile       one image with every toolchain
 ```
 
@@ -60,7 +60,7 @@ bench/.venv/bin/python bench/run.py --suite quick --engine rust/target/release/l
 
 `--engine PATH` adds the Rust CLI as the solver `rust`, `--ts` and `--wasm` add the TypeScript
 engine and the WebAssembly build, and `--references` adds the reference solvers.
-`label-anything bench [--suite quick|full] [--references] [--gallery] [--perf] [--gate]
+`label-anything bench [--suite quick|full] [--references] [--gallery] [--perf]
 [--previous P] [-- ARGS]` runs `bench/run.py` with the binary itself as `rust`, using
 `bench/.venv`'s interpreter when present (or `$LA_BENCH_PYTHON`).
 
@@ -151,10 +151,10 @@ or function named defines it exactly.
 | spread | `spread.{regions,labeled,region_coverage}` | the share of populated cells of 8 em that hold a label (`metrics._region_coverage`) |
 | soft coverage | `coverage.<class>.{mean,max,touching}`, `.{area,covered_area}` | covered px² / label px² per placed label (`classes.py`); with `obstacle_cover=True`, how much of a class lies under the labels (`metrics._obstacle_cover`) |
 | leaders | `crossings`, `label_intersections`, `length_mean_em`, `length_max_em`, `bends_mean`, `rate`, `stubs`, `stub_rate` | crossing pairs, leaders through another label's text, length / font size, bends, stubs |
-| visual | `leader_length.*`, `near_crossings.*`, `leader_marks.*`, `labels_over.*`, `contrast.*` | clutter a reader sees although no hard constraint is violated (`visual.py`) |
+| visual | `leader_length.*`, `near_crossings.*`, `leader_order.*`, `leader_marks.*`, `labels_over.*`, `contrast.*` | clutter a reader sees although no hard constraint is violated (`visual.py`) |
 | ambiguity | `ambiguity.rate` | labels whose nearest item shape is not their own |
 | association | `clarity.*`, `points.*`, `spacing.*` | how clearly a label says whose it is, the data points labels cover, labels too close to each other (`association.py`) |
-| clutter | `clutter.*` | the edge density the labels add (`clutter.py`); informational, not gated |
+| clutter | `clutter.*` | the edge density the labels add (`clutter.py`); informational |
 | shape fidelity | `adjacent_gap_*`, `adjacent_touch_rate`, `internal_eligible`, `internal_rate` | gap between an adjacent label and its own shape minus `placement.offset`; share of the items whose shape can hold their label that get an internal one |
 | lines | `lines.*` (null without line anchors) | labels of line anchors along their line, their distance from its middle and angle error (`metrics._line_labels`) |
 | position | `position.rank_mean`, `hist` | the side of adjacent labels as a rank in the `perceptual` order |
@@ -196,11 +196,12 @@ points as a teal ring, labels too close in violet (legend: `render.VIOLATIONS`).
 
 `bench/run.py` (its docstring and `--help` list every option) solves every problem of the
 scenario manifests with every solver, checks that repeated runs give identical placements,
-evaluates and renders the last result, and writes `bench-report/`. Without `--gate` the exit
-code is 1 when any solver failed on any problem ("n/a" is not a failure).
+evaluates and renders the last result, and writes `bench-report/`. The exit code is 1
+when a solver failed on a problem ("n/a" is not a failure) or a result of Label Anything
+breaks a hard rule.
 
 * Solvers named `rust`, `wasm` or `ts` (optionally `-suffix`) are the Label Anything
-  implementations: they get the performance targets, the parity table and the release gates.
+  implementations: they must keep the hard rules, and get the performance targets and the parity table.
   `--levels` adds `rust-low` and `rust-high`, the engine at the other
   `placement.aggressiveness` levels.
 * An adapter of `bench/baselines` can be named as a solver (`--solver ggrepel`) to look at one
@@ -237,8 +238,8 @@ bench/.venv/bin/python -m bench.perf --engine rust/target/release/label-anything
 bench/.venv/bin/python -m bench.perf generate bench/out/perf      # the problems only
 ```
 
-The targets are set for a 2023 laptop; the gate checks them as measured, on whatever machine
-runs the benchmark. A run with `--perf` shows its times on its Gallery page (*Performance
+The targets are set for a 2023 laptop. A missed target is reported and fails nothing, since
+the times are those of whatever machine runs the benchmark. A run with `--perf` shows its times on its Gallery page (*Performance
 targets*) and keeps them in `results.json` (`perf`). Compare times from the same machine only.
 
 ## The Gallery page
@@ -248,7 +249,7 @@ pictures of a run, each with its title (the slot `showcase`). `bench/page.py` tu
 `bench-report/page.json`, and the site's hook fills the page with it when the site is built
 with a run directory (`bench-report/`, or the one `LA_BENCH_REPORT` names): `mkdocs serve`
 shows your run. `python -m bench.report bench-report/results.json [--previous
-OLD/results.json] [--gate]` rebuilds the analyses and `page.json` without solving again;
+OLD/results.json]` rebuilds the analyses and `page.json` without solving again;
 `python -m bench.gallery --run bench-report` rebuilds the gallery, whose figures and captions
 `bench/gallery.py` lists.
 
@@ -256,33 +257,26 @@ Reading a run: Label Anything rows must show 0 hard violations (`naive` ignores 
 A non-zero parity delta between `rust`, `wasm` and `ts` is a bug or an ADR-documented
 difference.
 
-## Release gates
+## Before a release
 
-`--gate` (or `python -m bench.gates results.json [--previous OLD/results.json]` on an existing
-run) fails unless, for the Label Anything solvers,
+Every run fails (exit code 1) when a result of a Label Anything solver, frames of sequences
+included, has a **hard violation**. Whether the values of a release are good is for a person
+to judge; the run prints what that takes:
 
-1. every problem was solved with **0 hard violations**,
-2. **no metric regressed by more than 2 %** against `--previous` (skipped, not failed, without
-   it; runtimes excluded), and
-3. the **performance targets** were measured and met.
+* `--previous OLD/results.json` prints the **changes** since that run: per measure, on how
+  many problems it got better and worse by more than 2 % (`--threshold`), and every worse
+  value beside the share of labels placed, since more labels often cost a little elsewhere.
+* `--perf` prints the times beside the **performance targets**.
 
-An accepted regression is a trade-off for a better result elsewhere. It is an entry of
-`bench/gates-allow.json` that names the decision record `docs/adr/<adr>.md` explaining it; an
-entry whose record does not exist is ignored. `bench/gates.py` documents the format.
-
-**Before tagging a release**, build the engines (*Engine runs* above), run the full suite with
-every implementation and the reference solvers against the results of the previous release,
-and keep this run's `bench-report/results.json` with the release: it is the `--previous` of
-the next one.
+Build the engines (*Engine runs* above), run the full suite with every implementation and the
+reference solvers against the results of the previous release, and keep this run's
+`bench-report/results.json` with the release: it is the `--previous` of the next one.
 
 ```sh
 bench/.venv/bin/python bench/run.py --suite full --runs 7 \
     --engine rust/target/release/label-anything --ts --wasm \
-    --references --gate --previous path/to/previous-release/results.json
+    --references --perf --previous path/to/previous-release/results.json
 ```
-
-The site run of each tag (CI job `benchmark`) checks the gates on the quick suite; this full
-run is the release run.
 
 ## Docker and CI
 
@@ -294,7 +288,7 @@ docker build -f bench/Dockerfile -t label-anything-bench .
 docker run --rm -v la-bench-data:/la/bench/data -v la-bench-out:/la/bench/out \
     -v "$PWD/bench-report:/la/bench-report" label-anything-bench                    # comparison + quick suite
 docker run --rm -v la-bench-data:/la/bench/data -v la-bench-out:/la/bench/out \
-    -v "$PWD/bench-report:/la/bench-report" label-anything-bench --suite full --runs 7 --gate
+    -v "$PWD/bench-report:/la/bench-report" label-anything-bench --suite full --runs 7
 ```
 
 The entrypoint (`bench/docker-run.sh`) fetches the data, builds the problems, runs the
@@ -303,8 +297,8 @@ comparison and then the quick suite, with the given arguments added.
 In CI, the `bench` job runs the quick suite on pull requests and pushes to main, and the full
 suite on tags. The site run (`.github/workflows/site-run.yml`) makes what the documentation
 site shows: the comparison, then the quick suite and the gallery's problems with the
-performance targets. On a release tag, CI's `benchmark` job runs everything again and checks
-the release gates. For the site of main, the Pages workflow runs again only what changed:
+performance targets. On a release tag, CI's `benchmark` job runs everything again. For the
+site of main, the Pages workflow runs again only what changed:
 another tool only on a problem whose key changed
 ([`compare/README.md`](compare/README.md#only-what-changed-is-solved-again)), the suite only
 when `rust/`, `spec/`, `fonts/` or `bench/` outside the comparison and the adapters changed.

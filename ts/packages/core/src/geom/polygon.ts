@@ -22,6 +22,7 @@ import {
   distSegRectXY,
   orientXY,
   segCrossProperXY,
+  segMissesXY,
   segOverlapsRectXY,
   segSegDistXY,
 } from "./index.js";
@@ -198,6 +199,7 @@ export function overlapsRect(rings: readonly Ring[], evenOdd: boolean, bbox: Rec
     for (let i = 0; i < n; i++) {
       const a = ring[i]!;
       const b = ring[(i + 1) % n]!;
+      if (segMissesXY(a.x, a.y, b.x, b.y, ix0, iy0, ix1, iy1)) continue;
       if (segOverlapsRectXY(a.x, a.y, b.x, b.y, ix0, iy0, ix1, iy1)) return true;
     }
   }
@@ -236,7 +238,7 @@ export function containsRect(rings: readonly Ring[], evenOdd: boolean, r: Rect, 
       const a = ring[i]!;
       const b = ring[(i + 1) % n]!;
       // (an edge whose bounding box misses the rectangle neither enters nor crosses it)
-      if (maxf(a.x, b.x) < x0 || minf(a.x, b.x) > x1 || maxf(a.y, b.y) < y0 || minf(a.y, b.y) > y1) continue;
+      if (segMissesXY(a.x, a.y, b.x, b.y, x0, y0, x1, y1)) continue;
       // Any boundary edge entering the rectangle invalidates containment.
       if (segOverlapsRectXY(a.x, a.y, b.x, b.y, x0, y0, x1, y1)) return false;
       for (let c = 0; c < 4; c++) {
@@ -260,6 +262,9 @@ export function distRect(rings: readonly Ring[], evenOdd: boolean, bbox: Rect, r
     for (let i = 0; i < n; i++) {
       const a = ring[i]!;
       const b = ring[(i + 1) % n]!;
+      // (an edge farther than the nearest so far, beyond rounding, cannot be nearer)
+      const f = m * (1 + 1e-9);
+      if (segMissesXY(a.x, a.y, b.x, b.y, x0 - f, y0 - f, x1 + f, y1 + f)) continue;
       for (let c = 0; c < 4; c++) {
         const cx = cornerX(c, x0, x1);
         const cy = cornerY(c, y0, y1);

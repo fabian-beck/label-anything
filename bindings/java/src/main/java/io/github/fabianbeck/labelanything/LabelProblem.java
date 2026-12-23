@@ -576,7 +576,7 @@ public final class LabelProblem {
       return put("solver.strategy", strategy);
     }
 
-    /** Cap on local search iterations. */
+    /** Cap on the steps of the local search. */
     public Builder maxIterations(int iterations) {
       return put("solver.max_iterations", iterations);
     }

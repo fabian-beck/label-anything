@@ -15,7 +15,7 @@ import java.util.Map;
  * @param runtimeMs wall-clock time of the solve
  * @param strategyUsed the strategy that ran (greedy, local)
  * @param seed the PCG32 seed
- * @param iterations local search iterations
+ * @param iterations steps of the local search
  * @param timeGuardHit whether the wall-clock guard stopped a phase early
  * @param candidates number of candidates generated
  * @param omissionOrder omitted ids from the lowest priority upward

@@ -498,6 +498,23 @@ export function segOverlapsRect(a: P, b: P, r: Rect): boolean {
   return segOverlapsRectXY(a.x, a.y, b.x, b.y, r.x0, r.y0, r.x1, r.y1);
 }
 
+/**
+ * The bounding box of segment `ab` misses the rectangle `[x0, x1] × [y0, y1]`: the segment
+ * neither enters nor crosses it (Rust `seg_misses`).
+ */
+export function segMissesXY(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): boolean {
+  return (ax < x0 && bx < x0) || (ax > x1 && bx > x1) || (ay < y0 && by < y0) || (ay > y1 && by > y1);
+}
+
 /** {@link segOverlapsRect} on scalars (rectangle `[x0, x1] × [y0, y1]`). */
 export function segOverlapsRectXY(
   ax: number,

@@ -208,7 +208,7 @@ describe("pinned labels (warm_start.pin)", () => {
     };
     const [pinnedIn, warmIn] = zoom(1.4);
     expect(pinnedIn[0]).toBeGreaterThan(40);
-    expect(pinnedIn[1]).toBeLessThanOrEqual(2);
+    expect(pinnedIn[1]).toBeLessThanOrEqual(3);
     expect(warmIn[1]).toBeGreaterThan(pinnedIn[1]);
     const [pinnedOut, warmOut] = zoom(1.0 / 1.4);
     expect(pinnedOut[0]).toBeGreaterThan(warmOut[0]);

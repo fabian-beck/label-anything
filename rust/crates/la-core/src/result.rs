@@ -300,7 +300,7 @@ pub fn build(
                         .collect()
                 };
                 for c in probes {
-                    s.state.conflicts(&c, &s.cands, s.obs, i, &mut buf);
+                    s.state.conflicts(&c, &s.cands, &s.obs.dynamic, i, &mut buf);
                     for &j in &buf {
                         let jc = &s.cands[s.state.placed[j as usize].unwrap() as usize];
                         // the label itself, or one closer than the label gap (spec §4.4)

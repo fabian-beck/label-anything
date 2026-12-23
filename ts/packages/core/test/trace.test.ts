@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BasicEnv } from "../src/env.js";
 import { placeTraced } from "../src/index.js";
-import type { SolveTrace, TracePhase } from "../src/trace.js";
+import type { SolveTrace } from "../src/trace.js";
 import { jsonDiff, withoutTiming } from "./parity-util.js";
 
 const DIR = fileURLToPath(new URL("../../../../conformance/parity/", import.meta.url));
@@ -22,7 +22,8 @@ interface Fixture {
 
 type Placement = { id: string; placed: boolean; box?: { x: number; y: number; w: number; h: number } | null; leader?: { points: number[][] } | null };
 
-const PHASES: TracePhase[] = ["prepare", "candidates", "greedy", "local", "fan", "boundary", "uncross", "repair", "verify"];
+// (the search and what follows it run a second time when that changed something)
+const PHASES = /^prepare candidates greedy(( fan)? local fan boundary repair( local( fan boundary)? repair)? align|( fan boundary)? repair) verify$/;
 
 /** The placed trace candidate per item after replaying every event. */
 function replay(trace: SolveTrace): number[] {
@@ -45,9 +46,7 @@ describe("solve traces", () => {
       expect(jsonDiff(withoutTiming(result), fx.result)).toEqual([]);
       // the phases come in pipeline order
       const phases = trace.events.flatMap((e) => (e.type === "phase" ? [e.phase] : []));
-      expect(phases.map((p) => PHASES.indexOf(p))).toEqual([...phases.map((p) => PHASES.indexOf(p))].sort((a, b) => a - b));
-      expect(phases[0]).toBe("prepare");
-      expect(phases[phases.length - 1]).toBe("verify");
+      expect(phases.join(" ")).toMatch(PHASES);
       // the replayed placement is the result's
       const placed = replay(trace);
       const ps = (result as unknown as { placements: Placement[] }).placements;
@@ -71,8 +70,6 @@ describe("solve traces", () => {
         if (e.type === "place") expect(trace.candidates[e.cand]!.item).toBe(e.item);
         if (e.type === "generate") for (const c of e.cands) expect(trace.candidates[c]!.item).toBe(e.item);
       }
-      const moves = trace.events.filter((e) => e.type === "move").length;
-      expect(moves).toBeLessThanOrEqual(trace.iterations);
     });
   }
 
@@ -85,7 +82,7 @@ describe("solve traces", () => {
     }
     const { result, trace } = placeTraced(new BasicEnv(), { canvas: { width: 400, height: 300 }, items }, "rust");
     const types = new Set(trace.events.map((e) => e.type));
-    for (const t of ["generate", "band", "pick", "score", "place", "anneal", "move", "verify"]) expect(types, t).toContain(t);
+    for (const t of ["generate", "band", "pick", "score", "place", "round", "visit", "verify"]) expect(types, t).toContain(t);
     // a placement rules out the conflicting level-0 candidates of waiting items
     const killed = trace.events.flatMap((e) => (e.type === "place" ? e.killed : []));
     expect(killed.length).toBeGreaterThan(0);
@@ -96,9 +93,14 @@ describe("solve traces", () => {
       const sum = c.breakdown!.reduce((a, [, v]) => a + v, 0);
       expect(sum).toBeCloseTo(c.cost, 9);
     }
-    // the trace's moves are the budget's
-    const moves = trace.events.filter((e) => e.type === "move");
-    expect(moves.length).toBe(trace.iterations);
-    expect((result.stats as unknown as { iterations: number }).iterations).toBe(moves.length);
+    // the visits take the steps of the search, and a move of a placed label lowers the cost
+    const visits = trace.events.flatMap((e) => (e.type === "visit" ? [e] : []));
+    expect(visits.reduce((a, e) => a + e.steps, 0)).toBe(trace.iterations);
+    expect((result.stats as unknown as { iterations: number }).iterations).toBe(trace.iterations);
+    const placed = new Array<number>(items.length).fill(-1);
+    for (const e of trace.events) {
+      if (e.type === "visit" && e.changes.length > 0 && placed[e.item]! >= 0) expect(e.delta).toBeLessThan(0);
+      for (const [i, c] of e.changes) placed[i] = c;
+    }
   });
 });

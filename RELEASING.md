@@ -7,7 +7,9 @@ and the JAR. A release is a tag `vX.Y.Z` on `main` whose CI run is green.
 
 1. **The regression suite.** Run the full suite with every implementation against
    the results of the previous release, and keep its `results.json` with the release
-   (`bench/README.md`, *Release gates*). The gates must pass.
+   (`bench/README.md`, *Before a release*). The run must succeed: no result breaks a hard
+   rule. Read what got worse since the previous release, and the times against the
+   performance targets.
 2. **The version.** `node tools/version.mjs --set X.Y.Z` writes it everywhere it is named,
    and today's date into `CITATION.cff`.
 3. **The changelog.** Rename *Unreleased* in `CHANGELOG.md` to the version and its date,
@@ -22,8 +24,8 @@ and the JAR. A release is a tag `vX.Y.Z` on `main` whose CI run is green.
 git tag -a vX.Y.Z -m "Label Anything X.Y.Z" && git push origin vX.Y.Z
 ```
 
-The CI run of the tag runs the full regression suite, the release gates and the benchmark
-against other labeling tools; when it succeeds, the Pages workflow publishes the
+The CI run of the tag runs the full regression suite and the benchmark against other
+labeling tools; when it succeeds, the Pages workflow publishes the
 documentation of the tag and the playground.
 
 ## Publishing

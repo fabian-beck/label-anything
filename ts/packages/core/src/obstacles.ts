@@ -67,12 +67,11 @@ class PointCounts {
   /** `(rows + 1) × (cols + 1)` prefix sums, row-major. */
   private readonly sums: Uint32Array;
 
-  constructor(g: GridSpec, prims: readonly [number, Prim][], flag: Uint8Array) {
+  constructor(g: GridSpec, prims: readonly [number, Prim][], points: readonly number[]) {
     const grid = new GridSpec(g.ox, g.oy, 8 * g.cell, Math.ceil(g.cols / 8), Math.ceil(g.rows / 8));
     const w = grid.cols + 1;
     const sums = new Uint32Array(w * (grid.rows + 1));
-    for (let k = 0; k < prims.length; k++) {
-      if (flag[k] !== 1) continue;
+    for (const k of points) {
       // each in the cell of its centre; none outside the grid
       const [u, v] = grid.toCell(primBbox(prims[k]![1]).center());
       if (u >= 0 && v >= 0 && u < grid.cols && v < grid.rows) {
@@ -191,8 +190,9 @@ export class Obstacles {
   /** {@link prims} and {@link primIndex} once built. */
   private primList: [number, Prim][] | null = null;
   private primIx: StaticIndex | null = null;
-  /** {@link pointFlags} once built. */
-  private pointFlag: Uint8Array | null = null;
+  /** {@link points} once found, and the index of their boxes. */
+  private pointList: number[] | null = null;
+  private pointIx: StaticIndex | null = null;
   /**
    * Per item, how far the rule holds against the unlabeled points: as far as one of the
    * places beside the mark of its first variant can meet it ({@link setPointsRule}).
@@ -228,9 +228,9 @@ export class Obstacles {
      * candidate generation.
      */
     public itemOcc: Occupancy | null,
-    /** The item shapes (for {@link itemsSat}, {@link own} and {@link pointFlags}). */
+    /** The item shapes (for {@link itemsSat}, {@link own} and {@link points}). */
     private readonly itemShapes: readonly Shape[],
-    /** `placement.own_nearest: true` (whether {@link pointFlags} flags any point). */
+    /** `placement.own_nearest: true` (whether there are {@link points}). */
     private readonly ownNearestPoints: boolean,
     /** Computes the free space ({@link dt}, {@link seeds}, {@link seedIndex}). */
     private readonly freeSource: () => FreeSpace,
@@ -316,18 +316,18 @@ export class Obstacles {
   }
 
   /**
-   * Which of {@link prims} are unlabeled points (1), which a label beside its mark must not
+   * Those of {@link prims} that are unlabeled points, which a label beside its mark must not
    * stand nearer to than to its own mark (spec §4.4, own mark nearest): the discs of vector
    * layers and the closed shapes of class `points` (the circles and markers an SVG background
    * puts there), of classes labels do not ignore, whose centre lies at least 0.5 px from every
    * item's reference point (a point drawn under an item's mark is that mark). Empty without
    * any, or without `placement.own_nearest: true`. Built on first use (Rust
-   * `Obstacles::point_flag`, built up front).
+   * `Obstacles::points`, built up front).
    */
-  pointFlags(): Uint8Array {
-    let flag = this.pointFlag;
-    if (flag === null) {
-      flag = new Uint8Array(0);
+  points(): readonly number[] {
+    let points = this.pointList;
+    if (points === null) {
+      points = [];
       if (this.ownNearestPoints) {
         const prims = this.prims();
         const f = new Uint8Array(prims.length);
@@ -353,12 +353,22 @@ export class Obstacles {
               if (f[k] === 1 && primBbox(prims[k]![1]).center().dist(c) < 0.5) f[k] = 0;
             }
           }
-          flag = f;
+          for (let k = 0; k < f.length; k++) if (f[k] === 1) points.push(k);
         }
       }
-      this.pointFlag = flag;
+      this.pointList = points;
     }
-    return flag;
+    return points;
+  }
+
+  /** The boxes of {@link points} (Rust `Obstacles::point_index`, built up front). */
+  private pointIndex(): StaticIndex {
+    if (this.pointIx === null) {
+      const prims = this.prims();
+      const boxes = this.points().map((k) => primBbox(prims[k]![1]));
+      this.pointIx = new StaticIndex(boxes, this.primSource.extent, this.indexCell);
+    }
+    return this.pointIx;
   }
 
   /**
@@ -368,19 +378,18 @@ export class Obstacles {
    * `null` if there is none (Rust `Obstacles::point_nearer`).
    */
   pointNearer(item: Item, r: Rect, dOwn: number, clear: number): number | null {
-    const flag = this.pointFlags();
+    const points = this.points();
     const prims = this.prims();
     const ownRef = item.shape.reference();
-    const k = this.primIndex().find(r.inflate(dOwn + clear), (k) => {
-      if (flag[k] !== 1) return false;
-      const p = prims[k]![1];
+    const k = this.pointIndex().find(r.inflate(dOwn + clear), (k) => {
+      const p = prims[points[k]!]![1];
       const b = primBbox(p);
       // a point entirely under the label is hidden, not a competitor
       if (r.containsRect(b)) return false;
       const sep = clear > 0 ? minf(clear, b.center().dist(ownRef)) : 0;
       return primDistRect(p, r) < dOwn + sep - EPS;
     });
-    return k < 0 ? null : prims[k]![0];
+    return k < 0 ? null : prims[points[k]!]![0];
   }
 
   /**
@@ -399,8 +408,8 @@ export class Obstacles {
     variants: readonly (readonly Variant[])[],
     sliders: (item: Item, v: Variant) => Rect[],
   ): void {
-    const flag = this.pointFlags();
-    if (flag.length === 0) return;
+    const points = this.points();
+    if (points.length === 0) return;
     // the points per cell, counted at the first item in a dense field
     let field: PointCounts | null = null;
     this.pointsRule = model.items.map((it, i) => {
@@ -425,12 +434,9 @@ export class Obstacles {
       let reach = Rect.EMPTY;
       for (let k = 0; k < 8; k++) reach = reach.union(fixed[k]!.inflate(dOwn[k]! + margin));
       let n = 0;
-      const dense = this.primIndex().find(reach, (k) => {
-        n += flag[k] === 1 ? 1 : 0;
-        return n > POINTS_FIELD;
-      });
+      const dense = this.pointIndex().find(reach, () => ++n > POINTS_FIELD);
       if (dense >= 0) {
-        field ??= new PointCounts(this.grid, this.prims(), flag);
+        field ??= new PointCounts(this.grid, this.prims(), points);
         const leaders = Rect.fromCenter(it.shape.reference(), it.len.leaderMax + hw, it.len.leaderMax + hh);
         const [m, area] = field.within(leaders);
         const em = it.font.size;
@@ -573,11 +579,12 @@ export function coveredLen(g: GridSpec, sat: Sat, a: P, b: P): number {
   const dy = b.y - a.y;
   let acc = 0;
   let k = k0;
+  let run = maxf(k1 - k0, COVER_RUN);
   while (k < k1) {
     // A run of samples: each coordinate goes one way along the segment, so the run
     // stays in the cells between its first and its last sample. Where the class
     // covers none of them (or they are off the grid), the run adds nothing.
-    const end = k + COVER_RUN < k1 ? k + COVER_RUN : k1;
+    const end = k + run < k1 ? k + run : k1;
     if (end - k > 2) {
       const ta = (k + 0.5) / n;
       const tb = (end - 1 + 0.5) / n;
@@ -601,8 +608,13 @@ export function coveredLen(g: GridSpec, sat: Sat, a: P, b: P): number {
           ) === 0
         ) {
           k = end;
+          run *= 2;
           continue;
         }
+      }
+      if (run > COVER_RUN) {
+        run = maxf(run >> 1, COVER_RUN);
+        continue;
       }
     }
     for (; k < end; k++) {
@@ -621,7 +633,10 @@ export function coveredLen(g: GridSpec, sat: Sat, a: P, b: P): number {
  */
 export const MAX_GRID_CELLS = 16_000_000;
 
-/** {@link Obstacles.coveredLen} tests this many samples at once for cells without coverage. */
+/**
+ * {@link Obstacles.coveredLen} tests all samples at once for cells without coverage, half as
+ * many after a run with some, down to this many, and twice as many after one without any.
+ */
 const COVER_RUN = 8;
 
 /** Number of cells of the grid covering the model extent with cell size `c`. */
