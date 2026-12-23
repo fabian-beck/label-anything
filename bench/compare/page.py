@@ -29,10 +29,10 @@ import math
 import re
 from pathlib import Path
 
-from ..common.jsonio import read_json, write_json
-from .. import render
-from ..page import ASSETS, FILE, FORMAT, TABLE, chips, count, crop_window, marks_key, shot, viewer_html
-from ..report import esc, fmt
+from .. import page, render
+from ..common.jsonio import read_json
+from ..page import chips, count, crop_window, esc, marks_key, shot, viewer_html
+from ..report import fmt
 from .run import OBSTACLE_TOOLS, soft, tool
 
 SLOTS = ("run", "summary", "problems", "measures", "methods", "limits", "teaser")
@@ -783,19 +783,8 @@ def slots(out: Path, report: dict) -> dict[str, str]:
              "teaser": teaser_html(run)}
     wrap = {k: f"<div class='la-bench la-bench-{k}'>{{}}</div>" for k in SLOTS}
     wrap["teaser"] = "<span class='la-bench-teaser'>{}</span>"  # sentences inside a paragraph of the home page
-    return {k: wrap[k].format(parts[k].replace('<table>', TABLE)) if parts[k] else "" for k in SLOTS}
-
-
-def page(out: Path, report: dict) -> dict:
-    parts = slots(out, report)
-    files = sorted({m for html in parts.values() for m in re.findall(re.escape(FILE) + r"([^\"'#?\s]+)", html)})
-    return {"format": FORMAT, "suite": "compare", "generated_at": report.get("generated_at"),
-            "commit": report.get("commit"), "slots": parts, "files": [f for f in files if (out / f).is_file()],
-            "css": (ASSETS / "page.css").read_text(encoding="utf-8"),
-            "js": (ASSETS / "page.js").read_text(encoding="utf-8")}
+    return {k: wrap[k].format(parts[k].replace('<table>', "<table class='plain'>")) if parts[k] else "" for k in SLOTS}
 
 
 def write_page(out: Path, report: dict) -> Path:
-    p = out / "page.json"
-    write_json(p, page(out, report), nd=6, indent=None)
-    return p
+    return page.write_page(out, slots(out, report), report.get("generated_at"))

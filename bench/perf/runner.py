@@ -20,9 +20,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from ..common import paths
 from ..common.jsonio import read_json
 from . import TARGETS, implementation
 from .generate import write_all
+
+PROBLEMS = paths.OUT / "perf"
 
 
 def metric_value(result: dict, metric: str) -> float | None:
@@ -65,7 +68,7 @@ def solve_once(cmd: str, problem: Path, result: Path, timeout: float, env: dict[
     return read_json(result)
 
 
-def run_perf(solvers: list[tuple[str, str]], runs: int = 7, problem_dir: str | Path = "bench/out/perf",
+def run_perf(solvers: list[tuple[str, str]], runs: int = 7, problem_dir: str | Path = PROBLEMS,
              timeout: float = 600.0, log=print, threads: int = 1) -> dict:
     """Measure every (name, command) solver that is a Label Anything implementation."""
     todo = [(n, c) for n, c in solvers if implementation(n) is not None]
@@ -73,7 +76,7 @@ def run_perf(solvers: list[tuple[str, str]], runs: int = 7, problem_dir: str | P
     env = solver_env(threads)
     if not todo:
         return report
-    paths = write_all(problem_dir)
+    files = write_all(problem_dir)
     with tempfile.TemporaryDirectory(prefix="la-perf-") as d:
         for name, cmd in todo:
             impl = implementation(name)
@@ -83,7 +86,7 @@ def run_perf(solvers: list[tuple[str, str]], runs: int = 7, problem_dir: str | P
                 vals, totals = [], []
                 try:
                     for k in range(runs):
-                        res = solve_once(cmd, paths[pname], Path(d) / f"{name}-{pname}-{k}.json", timeout, env)
+                        res = solve_once(cmd, files[pname], Path(d) / f"{name}-{pname}-{k}.json", timeout, env)
                         v = metric_value(res, spec["metric"])
                         if v is None:
                             raise RuntimeError(f"result has no stats.{spec['metric']}")

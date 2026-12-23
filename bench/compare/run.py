@@ -38,15 +38,18 @@ import os
 import shlex
 import shutil
 import statistics
+import subprocess
 import sys
 import time
 from pathlib import Path
 
+from .. import render
 from ..baselines import BASELINES, Unsupported
 from ..baselines.results import baseline_info
 from ..common import paths
 from ..common.jsonio import read_json, write_json
 from ..eval import evaluate
+from ..page import save_svg
 from .cache import Cache
 
 TOOLS = ("ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "qgis", "maplibre")
@@ -259,11 +262,9 @@ def run_one(solver, p: dict, out: Path, runs: int, timeout: float, cache: Cache 
     m = evaluate(problem, res, truth, marks=True, removal_test=False, obstacle_cover=True)
     marks = shown(m.pop("marks", None))
     write_json(out / "metrics" / solver.name / rel, m, nd=6, indent=1)
-    from ..gallery import write_svg
-
-    files = {"background_svg": p.get("background_svg"), "background": p.get("background_png")}
-    img = write_svg(problem, res, files, out, f"img/{solver.name}/{p['group']}__{p['name']}.svg",
-                    f"{p['title']} · {solver.name}", marks, toggles=True)
+    svg = render.standalone_svg(problem, res, p.get("background_svg"), p.get("background_png"),
+                                title=f"{p['title']} · {solver.name}", marks=marks, toggles=True)
+    img = save_svg(svg, problem, out, f"img/{solver.name}/{p['group']}__{p['name']}.svg")
     entry.update(measures=measures(m), time_ms=timing, image=img,
                  result=str(res_path.relative_to(out)), implementation=(res.get("stats") or {}).get("implementation"))
     if solver.kind == "baseline":
@@ -313,7 +314,7 @@ def build_solvers(engine: str | None, only: list[str] | None, require: bool, log
             if why is not None:
                 missing[name] = why
                 continue
-        s = Solver(t, None, soft(name))
+        s = Solver(t, soft(name))
         s.name = name  # the method: the tool, and how it meets the obstacles
         solvers.append(s)
     if missing and require:
@@ -375,6 +376,17 @@ def _parser(prog: str, text: str) -> argparse.ArgumentParser:
     return ap
 
 
+def commit() -> str:
+    """The commit checked out (in a workflow started by another one, ``GITHUB_SHA`` names the newest commit of the
+    default branch instead), else ``GITHUB_SHA``."""
+    try:
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=paths.REPO, capture_output=True, text=True,
+                             check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        sha = ""
+    return (sha or os.environ.get("GITHUB_SHA", "") or "unknown")[:7]
+
+
 def _setup(argv, prog: str, text: str):
     ap = _parser(prog, text)
     a = ap.parse_args(argv)
@@ -382,7 +394,6 @@ def _setup(argv, prog: str, text: str):
         ap.error("--runs must be positive")
     if a.fresh and not a.cache:
         ap.error("--fresh needs --cache")
-    from ..gallery import commit
     from ..perf.runner import machine
 
     measured = {"generated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": commit(), "machine": machine()}
@@ -454,9 +465,6 @@ def main(argv=None) -> int:
     if cache is not None and not a.only and not a.problem:
         for f in cache.prune({cache.path(n, p) for n in todo for p in problems}):
             print(f"removed {f} (no longer in the comparison)")
-    for name in ("NotoSans-Regular.ttf", "OFL.txt"):
-        (out / "fonts").mkdir(exist_ok=True)
-        shutil.copy2(paths.FONTS / name, out / "fonts" / name)
     write_json(out / "results.json", report, nd=6, indent=1)
     from .page import write_page
 

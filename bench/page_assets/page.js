@@ -1,6 +1,6 @@
-// A run on the documentation's Test suite and Comparison pages (bench/page.py, bench/compare/page.py): a card of the gallery unfolded, all
-// metrics, the tabs of a table, the image viewer. Without JavaScript the page shows everything but the viewer;
-// nothing is loaded from other servers.
+// The documentation's Gallery and Comparison pages (bench/gallery.py, bench/compare/page.py): the tabs of a table,
+// the marks of issues, the image viewer. Without JavaScript the page shows everything but the viewer; nothing is
+// loaded from other servers.
 (() => {
   const root = document.documentElement;
   root.classList.add("la-js");
@@ -9,10 +9,7 @@
     set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* private mode: not remembered */ } },
   };
 
-  // --- a card unfolded takes the full width (browsers without :has); a link to a card inside a folded block opens it
-  document.querySelectorAll(".la-bench details.vs").forEach((d) => {
-    d.addEventListener("toggle", () => d.closest(".case").classList.toggle("open", d.open));
-  });
+  // --- a link to a card inside a folded block opens it
   function reveal() {
     let el = null;
     try { el = document.getElementById(decodeURIComponent(window.location.hash.slice(1))); } catch (e) { /* not an id */ }
@@ -22,16 +19,6 @@
   }
   window.addEventListener("hashchange", reveal);
   if (window.location.hash) reveal();
-
-  // --- every metric column, or the main ones
-  const allm = Array.from(document.querySelectorAll(".la-bench .allm-toggle"));
-  function metrics(on, remember) {
-    root.classList.toggle("la-allm", on);
-    allm.forEach((c) => { c.checked = on; });
-    if (remember) store.set("la-bench-allm", on ? "1" : "0");
-  }
-  metrics(store.get("la-bench-allm") === "1", false);
-  allm.forEach((c) => c.addEventListener("change", () => metrics(c.checked, true)));
 
   // --- one measure of a table at a time
   document.querySelectorAll(".la-bench .tabs").forEach((bar) => {
@@ -60,9 +47,9 @@
 
   // --- a comparison's images whole or their densest part
   document.querySelectorAll(".la-bench button.whole").forEach((b) => b.addEventListener("click", () => {
-    const vs = b.closest("details.vs, .case");
-    const on = !vs.classList.contains("whole");
-    vs.classList.toggle("whole", on);
+    const box = b.closest(".case");
+    const on = !box.classList.contains("whole");
+    box.classList.toggle("whole", on);
     b.setAttribute("aria-pressed", on ? "true" : "false");
     b.textContent = on ? "show densest regions" : "show full images";
   }));

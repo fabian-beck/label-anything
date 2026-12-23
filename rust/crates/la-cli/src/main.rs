@@ -6,7 +6,7 @@
 //!                      --background bg.png --preset map -o out.json
 //! label-anything render problem.json result.json -o overlay.svg
 //! label-anything validate problem.json
-//! label-anything bench [--suite full|quick] [--references] [--gallery] [--perf] [--previous old.json] -o bench-report/ [-- ARGS]
+//! label-anything bench [--suite full|quick] [--references] [--perf] [--previous old.json] -o bench-report/ [-- ARGS]
 //! label-anything serve --port 7077
 //! ```
 //! `-` reads stdin / writes stdout. Exit codes: 0 success, 1 invalid problem or input, 2
@@ -202,10 +202,6 @@ struct BenchArgs {
     /// Also run the built-in reference solvers, naive and greedy.
     #[arg(long)]
     references: bool,
-    /// Also solve the problems of the gallery's figures and draw every result as a vector image,
-    /// for the Test suite page of the documentation (built with `mkdocs serve`).
-    #[arg(long)]
-    gallery: bool,
     /// Measure the performance targets.
     #[arg(long)]
     perf: bool,
@@ -215,7 +211,7 @@ struct BenchArgs {
     /// Runs per problem.
     #[arg(long)]
     runs: Option<u32>,
-    /// Output directory of the run (results.json, page.json for the documentation's Test suite page).
+    /// Output directory of the run (results.json, the results and their pictures).
     #[arg(short, long, default_value = "bench-report")]
     output: PathBuf,
     /// Repository root (defaults to the nearest ancestor containing bench/run.py).
@@ -623,9 +619,6 @@ fn bench(args: BenchArgs) -> Result<ExitCode, Failure> {
         .arg(exe);
     if args.references {
         cmd.arg("--references");
-    }
-    if args.gallery {
-        cmd.arg("--gallery");
     }
     if args.perf {
         cmd.arg("--perf");

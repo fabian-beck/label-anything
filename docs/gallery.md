@@ -8,4 +8,4 @@ hide:
 
 # Gallery
 
-<!-- la:suite showcase -->
+<!-- la:gallery pictures -->

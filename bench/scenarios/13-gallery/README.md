@@ -28,6 +28,6 @@ at the national border. The map is turned so that the country fills the rectangl
 border is drawn, and France is a plain grey area.
 
 **Run** (from the repository root): `python -m bench.scenarios fetch 13 && python -m
-bench.scenarios build 13`, then `python bench/run.py --suite quick --gallery --scenario 13
+bench.scenarios build 13`, then `python -m bench.gallery
 --engine rust/target/release/label-anything`. `python bench/scenarios/13-gallery/build.py
 charts` builds one module.
