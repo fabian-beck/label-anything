@@ -87,6 +87,11 @@ const TERMS: Record<string, string> = {
   contrast: "backdrop contrast",
   stability: "moved from before",
   user: "host cost",
+  crowd: "beside a crowd of marks",
+  stub: "short leader",
+  straddle: "across a border of regions",
+  foreign: "over other regions",
+  leader_borders: "leader across borders",
   canvas_edge: "beyond the edge",
 };
 
@@ -192,17 +197,6 @@ export class ExplainApp {
 
   get step(): number {
     return this.#step;
-  }
-
-  get scene(): ExplainScene {
-    return this.#scene;
-  }
-
-  /** Change an algorithm option and solve again (for tests). */
-  async setOption(key: keyof Algo, value: unknown): Promise<void> {
-    (this.#algo as unknown as Record<string, unknown>)[key] = value;
-    this.#buildAlgoOptions();
-    await this.solve();
   }
 
   // --- scenes, options, solving --------------------------------------------------------

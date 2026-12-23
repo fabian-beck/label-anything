@@ -230,10 +230,6 @@ export class PictureScene implements Scene {
     return out;
   }
 
-  obstacles() {
-    return undefined;
-  }
-
   raster(): RgbaPixels | undefined {
     if (this.params.picture === "upload") return this.#upload?.pixels;
     return this.#pixels.get(String(this.params.picture));

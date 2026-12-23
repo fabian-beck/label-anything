@@ -32,7 +32,6 @@ export class SwarmScene implements Scene {
   readonly credits = "Generated data.";
   readonly classes: readonly string[] = [];
   readonly animated = true;
-  readonly cursor = "default" as const;
   readonly view = { budgetMoving: 10, maxRate: 30 };
   playing = false;
   readonly controls: Control[] = [
@@ -127,10 +126,6 @@ export class SwarmScene implements Scene {
       label: { type: "text", text: a.name },
       priority: Math.round(a.r * 100) / 100,
     }));
-  }
-
-  obstacles() {
-    return undefined;
   }
 
   anchors(): Anchors {
