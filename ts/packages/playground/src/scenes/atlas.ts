@@ -189,7 +189,7 @@ export class AtlasScene implements Scene {
       defaults: { font: { size: 11 }, wrap: { max_width: "15em", max_lines: 2 }, truncate: "end" as const, align: "start" as const },
       placement: { models: ["adjacent", "slider"] as ("adjacent" | "slider")[], area_rotation: 0, area_fallback: "none" as const },
       // the name of a paper may cover minor papers
-      avoid: { label: { lower_items: 2, points: 0.4, lines: 0.3 } },
+      avoid: { label: { lower_items: 2, ...Object.fromEntries(this.obstacles().vector.map((l) => [l.class, l.class === "points" ? 0.4 : 0.3])) } },
       degrade: ["alternatives", "wrap", "evict_lower", "omit"],
     };
   }

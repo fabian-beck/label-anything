@@ -27,10 +27,10 @@ const problem = () => {
 
 describe("atlas of papers", () => {
   it("is a valid problem on the whole map, zoomed in and with a paper selected", () => {
-    expect(validate(problem())).toMatchObject({ valid: true, errors: [] });
+    expect(validate(problem())).toMatchObject({ valid: true, errors: [], warnings: [] });
     scene.zoom(500, 400, 6);
     scene.select("p0");
-    expect(validate(problem())).toMatchObject({ valid: true, errors: [] });
+    expect(validate(problem())).toMatchObject({ valid: true, errors: [], warnings: [] });
   });
 
   it("names more papers the further it is zoomed in, and the same ones wherever it is panned", () => {
