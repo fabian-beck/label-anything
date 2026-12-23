@@ -65,6 +65,13 @@ impl Args<'_> {
         self.i = skip_comma_wsp(self.b, j);
         Some(v)
     }
+    fn nums<const N: usize>(&mut self) -> Option<[f64; N]> {
+        let mut out = [0.0; N];
+        for v in &mut out {
+            *v = self.num()?;
+        }
+        Some(out)
+    }
     fn flag(&mut self) -> Option<bool> {
         let v = match self.b.get(self.i)? {
             b'0' => false,
@@ -74,6 +81,12 @@ impl Args<'_> {
         self.i = skip_comma_wsp(self.b, self.i + 1);
         Some(v)
     }
+}
+
+/// The first control point of a smooth curve from (`cx`, `cy`): the last control point of the
+/// curve before it, reflected.
+fn reflected(last: Option<(f64, f64)>, cx: f64, cy: f64) -> (f64, f64) {
+    last.map_or((cx, cy), |(px, py)| (2.0 * cx - px, 2.0 * cy - py))
 }
 
 /// Parses path data into absolute segments.
@@ -124,19 +137,14 @@ pub(crate) fn parse_path(d: &str) -> Vec<Seg> {
                 cy = sy;
             }
             b'M' => {
-                let Some(x) = a.num() else { break };
-                let Some(y) = a.num() else { break };
-                cx = ox + x;
-                cy = oy + y;
-                sx = cx;
-                sy = cy;
+                let Some([x, y]) = a.nums() else { break };
+                (cx, cy) = (ox + x, oy + y);
+                (sx, sy) = (cx, cy);
                 segs.push(Seg::Move(cx, cy));
             }
             b'L' => {
-                let Some(x) = a.num() else { break };
-                let Some(y) = a.num() else { break };
-                cx = ox + x;
-                cy = oy + y;
+                let Some([x, y]) = a.nums() else { break };
+                (cx, cy) = (ox + x, oy + y);
                 segs.push(Seg::Line(cx, cy));
             }
             b'H' => {
@@ -149,67 +157,41 @@ pub(crate) fn parse_path(d: &str) -> Vec<Seg> {
                 cy = oy + y;
                 segs.push(Seg::Line(cx, cy));
             }
-            b'C' => {
-                let Some(x1) = a.num() else { break };
-                let Some(y1) = a.num() else { break };
-                let Some(x2) = a.num() else { break };
-                let Some(y2) = a.num() else { break };
-                let Some(x) = a.num() else { break };
-                let Some(y) = a.num() else { break };
-                let (x2, y2) = (ox + x2, oy + y2);
-                segs.push(Seg::Cubic(ox + x1, oy + y1, x2, y2, ox + x, oy + y));
-                cubic_ctrl = Some((x2, y2));
-                cx = ox + x;
-                cy = oy + y;
-            }
-            b'S' => {
-                let Some(x2) = a.num() else { break };
-                let Some(y2) = a.num() else { break };
-                let Some(x) = a.num() else { break };
-                let Some(y) = a.num() else { break };
-                let (x1, y1) = match last_cubic {
-                    Some((px, py)) => (2.0 * cx - px, 2.0 * cy - py),
-                    None => (cx, cy),
+            up @ (b'C' | b'S') => {
+                let (x1, y1) = if up == b'C' {
+                    let Some([x1, y1]) = a.nums() else { break };
+                    (ox + x1, oy + y1)
+                } else {
+                    reflected(last_cubic, cx, cy)
+                };
+                let Some([x2, y2, x, y]) = a.nums() else {
+                    break;
                 };
                 let (x2, y2) = (ox + x2, oy + y2);
-                segs.push(Seg::Cubic(x1, y1, x2, y2, ox + x, oy + y));
+                (cx, cy) = (ox + x, oy + y);
+                segs.push(Seg::Cubic(x1, y1, x2, y2, cx, cy));
                 cubic_ctrl = Some((x2, y2));
-                cx = ox + x;
-                cy = oy + y;
             }
-            b'Q' => {
-                let Some(x1) = a.num() else { break };
-                let Some(y1) = a.num() else { break };
-                let Some(x) = a.num() else { break };
-                let Some(y) = a.num() else { break };
-                let (x1, y1) = (ox + x1, oy + y1);
-                segs.push(Seg::Quad(x1, y1, ox + x, oy + y));
-                quad_ctrl = Some((x1, y1));
-                cx = ox + x;
-                cy = oy + y;
-            }
-            b'T' => {
-                let Some(x) = a.num() else { break };
-                let Some(y) = a.num() else { break };
-                let (x1, y1) = match last_quad {
-                    Some((px, py)) => (2.0 * cx - px, 2.0 * cy - py),
-                    None => (cx, cy),
+            up @ (b'Q' | b'T') => {
+                let (x1, y1) = if up == b'Q' {
+                    let Some([x1, y1]) = a.nums() else { break };
+                    (ox + x1, oy + y1)
+                } else {
+                    reflected(last_quad, cx, cy)
                 };
-                segs.push(Seg::Quad(x1, y1, ox + x, oy + y));
+                let Some([x, y]) = a.nums() else { break };
+                (cx, cy) = (ox + x, oy + y);
+                segs.push(Seg::Quad(x1, y1, cx, cy));
                 quad_ctrl = Some((x1, y1));
-                cx = ox + x;
-                cy = oy + y;
             }
             b'A' => {
-                let Some(rx) = a.num() else { break };
-                let Some(ry) = a.num() else { break };
-                let Some(rot) = a.num() else { break };
+                let Some([rx, ry, rot]) = a.nums() else {
+                    break;
+                };
                 let Some(large) = a.flag() else { break };
                 let Some(sweep) = a.flag() else { break };
-                let Some(x) = a.num() else { break };
-                let Some(y) = a.num() else { break };
-                cx = ox + x;
-                cy = oy + y;
+                let Some([x, y]) = a.nums() else { break };
+                (cx, cy) = (ox + x, oy + y);
                 segs.push(Seg::Arc {
                     rx,
                     ry,

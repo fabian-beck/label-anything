@@ -87,22 +87,16 @@ pub(crate) fn parse_number(s: &str) -> Option<f64> {
     }
 }
 
-/// Numbers separated by comma-wsp; stops at the first error and returns what was read
-/// plus whether the whole string was consumed.
-pub(crate) fn parse_number_list(s: &str) -> (Vec<f64>, bool) {
+/// Numbers separated by comma-wsp, up to the first error.
+pub(crate) fn parse_number_list(s: &str) -> Vec<f64> {
     let b = s.as_bytes();
     let mut out = Vec::new();
     let mut i = skip_wsp(b, 0);
-    while i < b.len() {
-        match scan_number(b, i) {
-            Some((v, j)) => {
-                out.push(v);
-                i = skip_comma_wsp(b, j);
-            }
-            None => return (out, false),
-        }
+    while let Some((v, j)) = scan_number(b, i) {
+        out.push(v);
+        i = skip_comma_wsp(b, j);
     }
-    (out, true)
+    out
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

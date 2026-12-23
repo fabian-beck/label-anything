@@ -125,13 +125,7 @@ pub fn place(problem: &Value) -> Result<Value, PlaceError> {
 
 /// Solve with a custom environment. Fills `debug_svg` when `output.debug_svg` is set.
 pub fn place_with(problem: &Value, env: &dyn Env) -> Result<Value, PlaceError> {
-    let report = validate(problem);
-    if !report.valid {
-        return Err(PlaceError {
-            errors: report.errors,
-        });
-    }
-    place_validated(problem, env, report)
+    place_validated(problem, env, validate(problem))
 }
 
 /// Solve a problem whose validation report is already known. The report of an invalid
