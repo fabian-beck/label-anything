@@ -67,13 +67,15 @@ class Fig:
     ``{leaders}``, ``{omitted}``, ``{fans}``, ``{tier_placed}``, ``{tier_total}``, ``{omitted_ids}``,
     ``{top_omitted}``, ``{top_placed}``, ``{first_cut}``, ``{first_cut_rank}``, ``{lines}``, ``{lines_placed}``,
     ``{lines_along}``, ``{lines_beside}``, ``{points_placed}``, ``{points_total}``, …; see ``solve_figure``) as in
-    str.format. ``limit``: the figure shows a shortcoming (drawn with the notes of the "Limitations" section)."""
+    str.format. ``limit``: the figure shows a shortcoming (drawn with the notes of the "Limitations" section).
+    ``live``: the scene of the playground that shows the same data, to which the picture links."""
     key: str
     title: str
     text: str
     wide: bool = False
     limit: bool = False
     look: str = ""
+    live: str = ""
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,9 @@ SECTIONS = (  # in the order of the page: charts first, the kinds of data that n
         Fig("13-gallery/bubbles", "Bubble chart: names inside, beside and on leaders",
             "Large bubbles hold their names. The others stand beside them, or on a leader where it is crowded.",
             wide=True),
+        Fig("13-gallery/atlas", "Atlas of papers: topics inside their areas, titles beside their marks",
+            "Topics stand inside their areas. The most cited papers go by their title, its first words, or author "
+            "and year.", wide=True, live="atlas"),
         Fig("13-gallery/line-ends", "Line ends: a column in the order of the lines",
             "Where lines end close together, their names spread into a column in the same order."),
         Fig("13-gallery/slopes", "Slope chart: a column on either side",
@@ -622,7 +627,7 @@ def build(out: Path, solve: Solve | None, problems: Path = paths.PROBLEMS, run: 
         m["settings_json"] = settings_json(m["settings"])
     secs = [{"id": sec.id, "title": sec.title, "sub": sec.sub, "lede": sec.lede,
              "figures": [{"key": f.key, "title": f.title.format(**figs[f.key]), "text": f.text.format(**figs[f.key]),
-                          "wide": f.wide, "limit": f.limit} for f in sec.figs if f.key in figs]}
+                          "wide": f.wide, "limit": f.limit, "live": f.live} for f in sec.figs if f.key in figs]}
             for sec in sections]
     cmps = comparisons(run, report, out, problems, figs) if report is not None else []
     stab = []

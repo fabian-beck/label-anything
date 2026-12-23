@@ -62,6 +62,7 @@ FORMAT = 1
 SLOTS = ("run", "summary", "gallery", "results", "limits", "methods", "details", "teaser", "showcase")
 FILE, PAGE = "la-bench:", "la-bench-page:"
 """How a fragment names a file of the run (``la-bench:gallery/img/x.svg``) and the Gallery page."""
+PLAYGROUND = "https://fabian-beck.github.io/label-anything/playground/"
 
 # ---------------------------------------------------------------------------
 # labelers
@@ -1258,9 +1259,9 @@ def cases(report: dict, gallery: dict | None) -> list[dict]:
     """The problems the gallery shows, by kind of data (``CHAPTERS``; the rest under "more"): the gallery's figures
     in its order, each in the chapter of its section, with their captions, then the run's other problems with the
     descriptions of their scenarios. A case: ``id``, ``scenario``, ``config``, ``group``, ``title``, ``text`` (HTML),
-    ``wide``, ``limit`` (it shows a shortcoming), ``fig`` (the gallery's drawing and numbers of Label Anything's
-    result, if any), ``rows`` (the run's result per solver, none for a figure the run did not solve) and ``cmp``
-    (the gallery's drawings of them)."""
+    ``wide``, ``limit`` (it shows a shortcoming), ``live`` (the playground's scene of the same data), ``fig`` (the
+    gallery's drawing and numbers of Label Anything's result, if any), ``rows`` (the run's result per solver, none
+    for a figure the run did not solve) and ``cmp`` (the gallery's drawings of them)."""
     figs = (gallery or {}).get("figures", {})
     by = per_problem(report)
     entries = {(p["scenario"], p["config"]): p for p in report.get("problems", [])}
@@ -1282,6 +1283,7 @@ def cases(report: dict, gallery: dict | None) -> list[dict]:
                     "group": sec if sec in order else group.get(sc, "more"),
                     "title": f["title"] if f else scenario_title(report, sc), "text": text,
                     "wide": bool(f and f.get("wide")), "limit": bool(f and f.get("limit")),
+                    "live": f.get("live") if f else None,
                     "fig": figs.get(f["key"]) if f else None, "rows": by.get(key, {}), "cmp": cmp, "entry": e}
 
     for sec in (gallery or {}).get("sections", []):
@@ -1333,7 +1335,7 @@ TOOLS = ("<label class='allm'><input type='checkbox' class='allm-toggle'> all me
 def case_html(c: dict, out: Path, pick: Pick, public: bool = False) -> str:
     """A problem's card: Label Anything's result with its caption and numbers; unfolded, every method's result side
     by side (large canvases by their densest part) and the table of their measures. ``public``: the picture and its
-    title only."""
+    title only, and the link to its interactive version if it has one."""
     sc, cfg, fig = c["scenario"], c["config"], c["fig"]
     rows = sorted(c["rows"].values(), key=lambda r: pick.rank(r["solver"]))
     lead = _lead(rows, pick)
@@ -1371,8 +1373,9 @@ def case_html(c: dict, out: Path, pick: Pick, public: bool = False) -> str:
                  f"<div class='tools'>{whole}{TOOLS}</div><div class='cards' data-group='cmp-{esc(c['id'])}'>{cards}"
                  f"</div>{metrics_table(rows, pick, [cfg])}")
     if public:
+        live = f"<p><a href='{PLAYGROUND}#{esc(c['live'])}'>Explore it in the playground</a></p>" if c["live"] else ""
         return (f"<article class='case{' wide' if c['wide'] else ''}' id='{esc(c['id'])}'>{hero}<div class='about'>"
-                f"<h4>{esc(c['title'])}</h4></div></article>")
+                f"<h4>{esc(c['title'])}</h4>{live}</div></article>")
     cls = "case" + (" wide" if c["wide"] else "") + (" limit" if c["limit"] else "")
     return (f"<article class='{cls}' id='{esc(c['id'])}'>{hero}<div class='about'><div class='srcrow'>"
             f"<span class='src'>{esc(sc)} · {esc(cfg)}</span>{who}{limit}</div><h4>{esc(c['title'])}</h4>"

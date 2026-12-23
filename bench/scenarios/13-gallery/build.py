@@ -26,7 +26,8 @@ PARTS = ("charts", "photos", "networks", "maps", "motion")
 
 def main(only: list[str]) -> None:
     wr = Writer(SCENARIO, "Pictures of the Gallery", SOURCES,
-                notes="Made for the documentation's Gallery page; the data are those of the other scenarios.")
+                notes="Made for the documentation's Gallery page; the data are those of the other scenarios and of the "
+                      "playground.")
     for part in only or PARTS:
         load_module("13", part).build(wr)
     wr.finish()

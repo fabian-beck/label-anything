@@ -255,11 +255,12 @@ def test_the_showcase_is_pictures_with_titles(tmp_path):
            "chips": [("10 of 10 placed", "")], "settings_json": "{}"}
     gallery = {"figures": {"01-software-metrics/a": pic, "10-stress/b": pic},
                "sections": [{"id": "charts", "lede": "Charts.", "figures": [
-                   {"key": "01-software-metrics/a", "title": "Outliers", "text": "A caption."}]},
+                   {"key": "01-software-metrics/a", "title": "Outliers", "text": "A caption.", "live": "scatter"}]},
                    {"id": "scale", "figures": [{"key": "10-stress/b", "title": "Stress", "text": "Many."}]}]}
     s = page.slots(tmp_path, cur, gallery)["showcase"]
     # the gallery's pictures under their kind of data, each with its title, and the viewer
     assert "<h2 class='grp'>Charts</h2>" in s and "<h4>Outliers</h4>" in s and "gallery/img/a.svg" in s
+    assert "/playground/#scatter'>Explore it in the playground</a>" in s
     assert '<dialog class="viewer" id="viewer"' in s
     # nothing else: no captions, numbers, settings, comparisons, legend, notes on the run, stress test or run-only
     # problems
