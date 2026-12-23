@@ -1430,7 +1430,8 @@ cost = Σ_class w_label[class] · covered(label_k, class) / em²
 `key(i) = (required, tier, reserved, band(score))`, compared lexicographically, higher
 wins; the **total order** additionally sorts by `score` and then by the tie rule
 (`input_order`: lower index first; `id`: code-point order; `anchor_x`: smaller x first,
-then index; `random`/`random(n)`: a PCG32 permutation with seed `n` or `solver.seed`).
+then index; `random`/`random(n)`: each item draws a `next_u32()` (§10.4) in input order,
+with the seed `solver.seed` or `n`; the smaller number first, then index).
 `rank` = position in the total order (0 = highest).
 
 * `tier`: `item.tier`, else the first matching `priority.tiers` rule, else 0.
@@ -1708,11 +1709,8 @@ Progress is reported per greedy band and per round of the local search as
   |---|---|
   | `ln(x)` | natural logarithm; `ln(±0) = −∞`, `ln(x < 0) = NaN`, `ln(+∞) = +∞` |
   | `ln_1p(x)` | `ln(1 + x)`; `ln_1p(−1) = −∞`, `ln_1p(x < −1) = NaN`, `ln_1p(±0) = ±0` |
-  | `exp(x)` | `eˣ`; overflow → `+∞`, underflow → `+0` (gradual underflow) |
-  | `pow(x, y)` | special cases of C99 Annex F (`pow(x, ±0) = 1`, `pow(1, y) = 1` even for NaN, `pow(−1, ±∞) = 1`, signed zeros and infinities, finite `x < 0` with non-integer `y` → NaN); integer `y` with `\|y\| ≤ 2³⁰` by repeated squaring, otherwise `exp(y · ln\|x\|)` (sign from the parity of `y`), both in double-double precision |
   | `sin_cos_deg(d)` | `(sin d°, cos d°)`: `d % 360` exactly, reduced to `[−45°, 45°]` in degrees, then converted to radians with the double-double constant π/180; exact at multiples of 30° and 45° (`sin 45° = cos 45° = sqrt(0.5)`, `sin 30° = 0.5`, `cos 30° = sqrt(0.75)`); `cos` is never `−0`; `sin(±0) = ±0`, `sin(k·180°) = +0` for `k > 0` and `−0` for `k < 0`; non-finite `d` → NaN |
   | `atan2_deg(y, x)` | angle of `(x, y)` in degrees in `[−180, 180]` with the special cases of C99 `atan2` (signed zeros, infinities); exact on the axes and for `\|x\| = \|y\|` (±45°, ±135°) |
-  | `cbrt(x)` | real cube root (odd function) |
   | `floor`, `ceil`, `trunc` | exact (C semantics incl. signed zeros) |
   | `round_half_away(x)` | nearest integer, halves away from zero (C `round`); **not** JS `Math.round` and not `floor(x + 0.5)` (wrong for 0.49999999999999994) |
 
@@ -1725,11 +1723,7 @@ Progress is reported per greedy band and per round of the local search as
     result `x` rotated right by `rot`;
   * floats: `next_f64() = next_u32() / 2³²` in `[0, 1)`;
   * bounded integers: `next_below(n) = (next_u32() · n) >> 32` for `n < 2³²`, exact in 64
-    bits (`= floor(u32 · n / 2³²)`); `next_below(0) = 0`; every call consumes one output;
-  * `shuffle(a)`: Fisher–Yates from the end — for `i = len−1` down to `1`, swap `a[i]`
-    and `a[next_below(i + 1)]`. A *PCG32 permutation* of `n` items (§9.1 `random` ties)
-    is `shuffle([0, 1, …, n−1])` on a fresh generator; its `k`-th element is the input
-    index of the item at position `k`.
+    bits (`= floor(u32 · n / 2³²)`); `next_below(0) = 0`; every call consumes one output.
 
   TypeScript emulates the 64-bit state without `BigInt` (32-bit halves, 16-bit limbs for
   the products). Vectors: `conformance/math/pcg32.json`.

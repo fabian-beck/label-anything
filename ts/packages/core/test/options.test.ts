@@ -62,8 +62,6 @@ describe("options", () => {
     expect(lookup(o.merged, "obstacles")).toBeUndefined();
     expect(lookup(o.merged, "warm_start")).toBeUndefined();
     expect(o.f64("canvas.height")).toBe(20);
-    expect(o.userSets(problem, "warm_start")).toBe(true);
-    expect(o.userSets(problem, "canvas.padding")).toBe(false);
     // the merged options are a copy: neither the problem nor the presets change
     (o.merged as { canvas: { width: number } }).canvas.width = 99;
     expect(problem.canvas.width).toBe(10);

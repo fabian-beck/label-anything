@@ -8,7 +8,6 @@ interface PcgFile {
   streams: { seed: string; next_u32: string[] }[];
   next_below: { seed: string; n: number; values: number[] }[];
   next_f64: { seed: string; values: string[] }[];
-  shuffle: { seed: string; len: number; result: number[]; next_u32_after: string }[];
 }
 
 const doc = JSON.parse(
@@ -45,19 +44,9 @@ describe("Pcg32 (conformance/math/pcg32.json)", () => {
     }
   });
 
-  it("shuffle", () => {
-    for (const c of doc.shuffle) {
-      const rng = new Pcg32(seedOf(c.seed));
-      const a = Array.from({ length: c.len }, (_, i) => i);
-      rng.shuffle(a);
-      expect(a).toEqual(c.result);
-      expect(hex32(rng.nextU32())).toBe(c.next_u32_after);
-    }
-  });
-
   it("does not use BigInt after construction", () => {
     const proto = Pcg32.prototype as unknown as Record<string, () => unknown>;
-    for (const name of ["nextU32", "nextF64", "nextBelow", "shuffle", "step"]) {
+    for (const name of ["nextU32", "nextF64", "nextBelow", "step"]) {
       const src = String(proto[name]);
       expect(src).not.toMatch(/BigInt|\d+n\b/);
     }

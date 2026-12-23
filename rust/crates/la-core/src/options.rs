@@ -136,11 +136,6 @@ impl Opts {
         lookup(&self.merged, key).filter(|v| !v.is_null())
     }
 
-    /// Whether the *problem itself* (not the preset) sets `key`.
-    pub fn user_sets(&self, problem: &Value, key: &str) -> bool {
-        lookup(problem, key).is_some()
-    }
-
     /// Effective value: given value, else the default of the aggressiveness level, else
     /// the default (resolving per-implementation defaults), else `Null`.
     pub fn get(&self, key: &str) -> Value {

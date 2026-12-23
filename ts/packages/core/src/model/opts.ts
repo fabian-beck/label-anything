@@ -26,9 +26,6 @@ export const Pos = {
 } as const;
 export type Pos = (typeof Pos)[keyof typeof Pos];
 
-/** `Pos::ALL`. */
-export const POS_ALL: readonly Pos[] = [0, 1, 2, 3, 4, 5, 6, 7];
-
 const POS_NAMES = ["top", "right", "bottom", "left", "top-right", "bottom-right", "top-left", "bottom-left"] as const;
 /** Angle in degrees, counter-clockwise on screen from +x, by `Pos`. */
 const POS_ANGLES = [90, 0, 270, 180, 45, 315, 135, 225] as const;

@@ -12,7 +12,7 @@ import {
   overlapsRect,
   polylabel,
   ringCentroid,
-  roomRect,
+  roomRectWithin,
   signedArea,
 } from "../../src/geom/polygon.js";
 import { sinCosDeg } from "../../src/math.js";
@@ -59,12 +59,12 @@ describe("area labels (spec §6.5)", () => {
 
   it("room_rect_is_the_distance_from_the_boundary", () => {
     const sq = [square(0, 0, 100)];
-    expect(roomRect(sq, new Rect(40, 45, 60, 55))).toBe(40);
-    expect(roomRect(sq, new Rect(10, 45, 60, 55))).toBe(10);
-    expect(roomRect(sq, new Rect(0, 45, 60, 55))).toBe(0);
+    expect(roomRectWithin(sq, new Rect(40, 45, 60, 55), Infinity)).toBe(40);
+    expect(roomRectWithin(sq, new Rect(10, 45, 60, 55), Infinity)).toBe(10);
+    expect(roomRectWithin(sq, new Rect(0, 45, 60, 55), Infinity)).toBe(0);
     // a hole counts
     const holed = [square(0, 0, 100), square(70, 40, 10)];
-    expect(roomRect(holed, new Rect(40, 45, 60, 55))).toBe(10);
+    expect(roomRectWithin(holed, new Rect(40, 45, 60, 55), Infinity)).toBe(10);
   });
 });
 
