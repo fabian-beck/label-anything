@@ -20,11 +20,17 @@ export type {
   Leader,
   Issue,
   PlaceOptions,
+  Point,
+  Polyline,
   PriorityValue,
+  Rect4,
   RgbaPixels,
+  Ring,
   Stats,
   TextMetrics,
   ValidationReport,
+  VectorLayer,
+  WarmStart,
 } from "./api.js";
 export { PlaceError } from "./api.js";
 export { VERSION } from "./version.js";

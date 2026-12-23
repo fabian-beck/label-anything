@@ -19,27 +19,11 @@ export type Rect4 = [number, number, number, number];
  */
 export type Affine = [number, number, number, number, number, number];
 /**
- * @minItems 3
- */
-export type Ring = [Point, Point, Point, ...Point[]];
-/**
  * @minItems 2
  * @maxItems 2
  */
 export type Point = [number, number];
-/**
- * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
- *
- * @minItems 2
- * @maxItems 2
- */
-export type Point1 = [number, number];
-/**
- * Optional outline, relative to the icon's top-left corner.
- *
- * @minItems 3
- */
-export type Ring1 = [Point, Point, Point, ...Point[]];
+export type Ring = Point[];
 export type Truncate = "none" | "end" | "middle";
 export type Anchor =
   | {
@@ -97,8 +81,14 @@ export type Anchor =
             shape: "icon";
             w: number;
             h: number;
-            tip?: Point1;
-            silhouette?: Ring1;
+            /**
+             * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
+             */
+            tip?: Point;
+            /**
+             * Optional outline, relative to the icon's top-left corner.
+             */
+            silhouette?: Ring;
           }
         | {
             shape: "from_svg";
@@ -166,8 +156,14 @@ export type Anchor =
             shape: "icon";
             w: number;
             h: number;
-            tip?: Point1;
-            silhouette?: Ring1;
+            /**
+             * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
+             */
+            tip?: Point;
+            /**
+             * Optional outline, relative to the icon's top-left corner.
+             */
+            silhouette?: Ring;
           }
         | {
             shape: "from_svg";
@@ -238,8 +234,14 @@ export type Anchor =
             shape: "icon";
             w: number;
             h: number;
-            tip?: Point1;
-            silhouette?: Ring1;
+            /**
+             * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
+             */
+            tip?: Point;
+            /**
+             * Optional outline, relative to the icon's top-left corner.
+             */
+            silhouette?: Ring;
           }
         | {
             shape: "from_svg";
@@ -254,93 +256,19 @@ export type Anchor =
     };
 /**
  * The line: an edge of a node-link diagram, a street, a river. The label goes along it.
- *
- * @minItems 2
  */
-export type Polyline = [Point, Point, ...Point[]];
+export type Polyline = Point[];
 export type Label = TextLabel | SizedLabel | CompositeLabel;
-export type TextLabel = TextLabel1 & {
-  type: "text";
-  text?: string;
-  /**
-   * Shorter fallbacks, in order of preference.
-   */
-  alternatives?: string[];
-  wrap?: Wrap | null;
-  truncate?: Truncate;
-  font?: Font;
-  padding?: NonNegLength;
-  /**
-   * Host-measured text width in px (disables built-in measurement for this label).
-   */
-  width?: number;
-  /**
-   * Host-measured text height in px.
-   */
-  height?: number;
-  /**
-   * Host-wrapped lines matching width/height.
-   */
-  lines?: string[];
-  /**
-   * How the lines of the label align in its box: centered, flush left (start) or flush right (end); default defaults.align (center).
-   */
-  align?: "start" | "center" | "end";
-};
-export type TextLabel1 = {
-  [k: string]: unknown | undefined;
-};
 export type IconShape = string;
-/**
- * Silhouette for shape=polygon, relative to the top-left corner.
- *
- * @minItems 3
- */
-export type Ring2 = [Point, Point, Point, ...Point[]];
 export type Models = ("adjacent" | "slider" | "internal" | "distant" | "boundary")[];
 export type InternalPolicy = "auto" | "prefer" | "allow" | "never";
-export type PositionOrder = ("perceptual" | "cartographic") | [PositionName, ...PositionName[]];
+export type PositionOrder = ("perceptual" | "cartographic") | PositionName[];
 export type PositionName =
   "top" | "right" | "bottom" | "left" | "top-right" | "bottom-right" | "top-left" | "bottom-left";
-export type VectorLayer = VectorLayer1 & {
-  class?: ClassName;
-  /**
-   * The layer's polygons, rects, circles and shapes on the region map (spec §4.8); a layer with a region and no class adds no obstacles.
-   */
-  region?: string;
-  points?: Point[];
-  /**
-   * Radius for points (px).
-   */
-  r?: number;
-  /**
-   * [x, y, r] triples.
-   */
-  circles?: [number, number, number][];
-  polylines?: Polyline1[];
-  /**
-   * Stroke width for polylines (px).
-   */
-  width?: number;
-  polygons?: Ring[];
-  fill_rule?: "nonzero" | "evenodd";
-  /**
-   * [x, y, w, h] in input units: both corners are mapped by transform, so w and h scale with it.
-   */
-  rects?: Rect4[];
-  shapes?: PositionedShape[];
-};
-export type VectorLayer1 = {
-  [k: string]: unknown | undefined;
-};
 /**
  * Obstacle class name. Reserved: items, labels, leaders, canvas_edge, ink, text.
  */
 export type ClassName = string;
-/**
- * @minItems 2
- */
-export type Polyline1 = [Point, Point, ...Point[]];
 /**
  * A mark shape whose reference point (center for circle/ellipse/rect, tip for icons) is at (x, y). Used for unlabeled obstacles.
  */
@@ -396,8 +324,14 @@ export type MarkBase =
       shape: "icon";
       w: number;
       h: number;
-      tip?: Point1;
-      silhouette?: Ring1;
+      /**
+       * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
+       */
+      tip?: Point;
+      /**
+       * Optional outline, relative to the icon's top-left corner.
+       */
+      silhouette?: Ring;
     }
   | {
       shape: "from_svg";
@@ -409,93 +343,7 @@ export type MarkBase =
       svg_id?: string;
       selector: string;
     };
-export type SvgSource = {
-  /**
-   * SVG markup.
-   */
-  source?: string;
-  /**
-   * File path (CLI, Python, Java, Node).
-   */
-  path?: string;
-  /**
-   * First matching rule wins. Unmatched drawn elements use default_class.
-   */
-  classes?: SvgClassRule[];
-  default_class?: ClassName | "ignore";
-  /**
-   * Regions of the picture (spec §4.8): a selector (every matching element is a region of its own), or region rules, first match wins. Labels keep inside one region; only fills count.
-   */
-  regions?: string | SvgRegionRule[];
-  auto_mark_items?: boolean;
-  /**
-   * Curve flattening tolerance in px.
-   */
-  tolerance?: number;
-} & SvgSource1;
-export type SvgSource1 = {
-  [k: string]: unknown | undefined;
-};
-export type RasterSource = {
-  /**
-   * data: URL, base64 PNG/JPEG/WebP, or a file path (CLI, Python, Java, Node).
-   */
-  source?: string;
-  rgba?: {
-    width: number;
-    height: number;
-    /**
-     * Base64 of width*height*4 bytes, row-major RGBA8.
-     */
-    data: string;
-  };
-  mode?: "ink" | "alpha" | "cost" | "classmap" | "saliency";
-  /**
-   * Obstacle class name. Reserved: items, labels, leaders, canvas_edge, ink, text.
-   */
-  class?: string;
-  ink?: {
-    background?: "auto" | Color;
-    threshold?: number;
-    /**
-     * Dilation in grid cells.
-     */
-    dilate?: number;
-  };
-  alpha?: {
-    threshold?: number;
-  };
-  cost?: {
-    /**
-     * false: dark = high cost; true: bright = high cost.
-     */
-    invert?: boolean;
-  };
-  classmap?: {
-    [k: string]: (ClassName | "ignore") | undefined;
-  };
-  /**
-   * Max OKLab distance for a classmap match.
-   */
-  classmap_tolerance?: number;
-  unmatched?: "ink" | "ignore";
-  /**
-   * Raster pixels per canvas pixel.
-   */
-  scale?: number;
-  offset?: Point2;
-} & RasterSource1;
 export type Color = string;
-/**
- * Canvas position of the raster's top-left corner.
- *
- * @minItems 2
- * @maxItems 2
- */
-export type Point2 = [number, number];
-export type RasterSource1 = {
-  [k: string]: unknown | undefined;
-};
 /**
  * Own-mark policy for external labels: hard (default), ignore, or partial:f (at most fraction f of the mark covered).
  */
@@ -504,108 +352,11 @@ export type OwnMarkValue = ("hard" | "ignore") | string;
  * "hard" (never overlap), "ignore" (no cost), or a non-negative soft weight per unit of covered fraction.
  */
 export type AvoidValue = ("hard" | "ignore") | number;
-export type PriorityTerm = {
-  builtin?:
-    | "outlierness"
-    | "isolation"
-    | "crowding"
-    | "label_size"
-    | "mark_size"
-    | "centrality"
-    | "degree"
-    | "input_order";
-  attr?: string;
-  expr?: Expr;
-  /**
-   * Neighbour count for outlierness.
-   */
-  k?: number;
-  weight?: number;
-  normalize?: "rank" | "minmax" | "none";
-  transform?: "none" | "log1p" | "sqrt" | "neg" | "abs";
-} & PriorityTerm1;
 /**
  * An expression in the Label Anything expression language (spec/expr.peg).
  */
 export type Expr = string;
-export type PriorityTerm1 = {
-  [k: string]: unknown | undefined;
-};
 export type DegradeStep = string;
-/**
- * A previous result (or its placements) to stay close to.
- */
-export type WarmStart = {
-  /**
-   * true: labels keep their boxes exactly, moved with their anchors, where the hard rules still allow it, whatever their priority; the solve only adds labels around them (spec §10.1). For a view that only moved, as a map that was panned. "yield": they keep their boxes likewise, but give way to a more important item that has no other place, and the regions class applies to them. For a view that was zoomed or turned, where the surroundings of a label have changed. Default false.
-   */
-  pin?: boolean | "yield";
-  placements: {
-    id: string;
-    placed?: boolean;
-    anchor?: Point3;
-    /**
-     * The leader the box was placed with, as in a result. With the angles, elbow and orthogonal styles, a leader of the style in use moves with the box and is kept while it still fits (spec §6.7).
-     */
-    leader?: {
-      points?: Point[];
-      style?: string;
-    } | null;
-    /**
-     * The rotation the box was placed with, as in a result (a label turned along an area or a line).
-     */
-    rotation?: number;
-    /**
-     * false: this label is not pinned by `warm_start.pin`; its item is placed as without the pin, warm-started (spec §10.1). For a label that should find a new place in this solve, as one on a leader after a zoom. Default true.
-     */
-    pin?: boolean;
-    box?: {
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-    };
-  }[];
-} & WarmStart1;
-/**
- * The anchor point (canvas px) the box was placed for, as in a result: the box moves with the item's anchor to its position in this problem.
- *
- * @minItems 2
- * @maxItems 2
- */
-export type Point3 = [number, number];
-export type WarmStart1 = {
-  /**
-   * true: labels keep their boxes exactly, moved with their anchors, where the hard rules still allow it, whatever their priority; the solve only adds labels around them (spec §10.1). For a view that only moved, as a map that was panned. "yield": they keep their boxes likewise, but give way to a more important item that has no other place, and the regions class applies to them. For a view that was zoomed or turned, where the surroundings of a label have changed. Default false.
-   */
-  pin?: boolean | "yield";
-  placements: {
-    id: string;
-    placed?: boolean;
-    anchor?: Point3;
-    /**
-     * The leader the box was placed with, as in a result. With the angles, elbow and orthogonal styles, a leader of the style in use moves with the box and is kept while it still fits (spec §6.7).
-     */
-    leader?: {
-      points?: Point[];
-      style?: string;
-    } | null;
-    /**
-     * The rotation the box was placed with, as in a result (a label turned along an area or a line).
-     */
-    rotation?: number;
-    /**
-     * false: this label is not pinned by `warm_start.pin`; its item is placed as without the pin, warm-started (spec §10.1). For a label that should find a new place in this solve, as one on a leader after a zoom. Default true.
-     */
-    pin?: boolean;
-    box?: {
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-    };
-  }[];
-} | null;
 
 /**
  * Label Anything problem description, version 1. Coordinates are canvas pixels with the origin top-left and y pointing down, unless `y_axis` or `transform` say otherwise. Every length accepts a number (px) or a string with a unit suffix: `px`, `pt` (1pt = 4/3 px) or `em` (the label's font size). Defaults are listed in spec/defaults.md.
@@ -638,7 +389,7 @@ export interface LabelProblem {
   degrade?: DegradeStep[];
   degrade_options?: DegradeOptions;
   weights?: Weights;
-  warm_start?: WarmStart;
+  warm_start?: WarmStart | null;
   output?: Output;
 }
 export interface Canvas {
@@ -734,8 +485,14 @@ export interface ItemDefaults {
         shape: "icon";
         w: number;
         h: number;
-        tip?: Point1;
-        silhouette?: Ring1;
+        /**
+         * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
+         */
+        tip?: Point;
+        /**
+         * Optional outline, relative to the icon's top-left corner.
+         */
+        silhouette?: Ring;
       }
     | {
         shape: "from_svg";
@@ -826,47 +583,55 @@ export interface Item {
   region?: string;
   placement?: ItemPlacement;
 }
+export interface TextLabel {
+  type: "text";
+  text?: string;
+  /**
+   * Shorter fallbacks, in order of preference.
+   */
+  alternatives?: string[];
+  wrap?: Wrap | null;
+  truncate?: Truncate;
+  font?: Font;
+  padding?: NonNegLength;
+  /**
+   * Host-measured text width in px (disables built-in measurement for this label).
+   */
+  width?: number;
+  /**
+   * Host-measured text height in px.
+   */
+  height?: number;
+  /**
+   * Host-wrapped lines matching width/height.
+   */
+  lines?: string[];
+  /**
+   * How the lines of the label align in its box: centered, flush left (start) or flush right (end); default defaults.align (center).
+   */
+  align?: "start" | "center" | "end";
+}
 export interface SizedLabel {
   type: "icon" | "box";
   width: number;
   height: number;
   shape?: IconShape;
-  polygon?: Ring2;
+  /**
+   * Silhouette for shape=polygon, relative to the top-left corner.
+   */
+  polygon?: Ring;
   padding?: NonNegLength;
-  font?: Font1;
-}
-/**
- * Only used to resolve em units.
- */
-export interface Font1 {
   /**
-   * "default" selects the bundled Noto Sans.
+   * Only used to resolve em units.
    */
-  family?: string;
-  /**
-   * Font size in px.
-   */
-  size?: number;
-  weight?: number | ("normal" | "bold");
-  style?: "normal" | "italic";
-  /**
-   * Line pitch as a multiple of the font size.
-   */
-  line_height?: number;
-  /**
-   * TTF/OTF/WOFF2 font: a data: URL (any binding) or a file path (CLI, Python, Java, Node).
-   */
-  file?: string | null;
+  font?: Font;
 }
 export interface CompositeLabel {
   type: "composite";
   direction?: "row" | "column";
   gap?: NonNegLength;
   align?: "start" | "center" | "end";
-  /**
-   * @minItems 1
-   */
-  parts: [TextLabel | SizedLabel, ...(TextLabel | SizedLabel)[]];
+  parts: (TextLabel | SizedLabel)[];
   padding?: NonNegLength;
   font?: Font;
 }
@@ -885,6 +650,58 @@ export interface Obstacles {
   svg?: SvgSource | SvgSource[];
   raster?: RasterSource | RasterSource[];
 }
+export interface VectorLayer {
+  class?: ClassName;
+  /**
+   * The layer's polygons, rects, circles and shapes on the region map (spec §4.8); a layer with a region and no class adds no obstacles.
+   */
+  region?: string;
+  points?: Point[];
+  /**
+   * Radius for points (px).
+   */
+  r?: number;
+  /**
+   * [x, y, r] triples.
+   */
+  circles?: [number, number, number][];
+  polylines?: Polyline[];
+  /**
+   * Stroke width for polylines (px).
+   */
+  width?: number;
+  polygons?: Ring[];
+  fill_rule?: "nonzero" | "evenodd";
+  /**
+   * [x, y, w, h] in input units: both corners are mapped by transform, so w and h scale with it.
+   */
+  rects?: Rect4[];
+  shapes?: PositionedShape[];
+}
+export interface SvgSource {
+  /**
+   * SVG markup.
+   */
+  source?: string;
+  /**
+   * File path (CLI, Python, Java, Node).
+   */
+  path?: string;
+  /**
+   * First matching rule wins. Unmatched drawn elements use default_class.
+   */
+  classes?: SvgClassRule[];
+  default_class?: ClassName | "ignore";
+  /**
+   * Regions of the picture (spec §4.8): a selector (every matching element is a region of its own), or region rules, first match wins. Labels keep inside one region; only fills count.
+   */
+  regions?: string | SvgRegionRule[];
+  auto_mark_items?: boolean;
+  /**
+   * Curve flattening tolerance in px.
+   */
+  tolerance?: number;
+}
 export interface SvgClassRule {
   /**
    * CSS subset: type, .class, #id, [attr], [attr=value], descendant combinator, *, comma lists.
@@ -901,6 +718,58 @@ export interface SvgRegionRule {
    * Default "each".
    */
   region?: string;
+}
+export interface RasterSource {
+  /**
+   * data: URL, base64 PNG/JPEG/WebP, or a file path (CLI, Python, Java, Node).
+   */
+  source?: string;
+  rgba?: {
+    width: number;
+    height: number;
+    /**
+     * Base64 of width*height*4 bytes, row-major RGBA8.
+     */
+    data: string;
+  };
+  mode?: "ink" | "alpha" | "cost" | "classmap" | "saliency";
+  /**
+   * Obstacle class name. Reserved: items, labels, leaders, canvas_edge, ink, text.
+   */
+  class?: string;
+  ink?: {
+    background?: "auto" | Color;
+    threshold?: number;
+    /**
+     * Dilation in grid cells.
+     */
+    dilate?: number;
+  };
+  alpha?: {
+    threshold?: number;
+  };
+  cost?: {
+    /**
+     * false: dark = high cost; true: bright = high cost.
+     */
+    invert?: boolean;
+  };
+  classmap?: {
+    [k: string]: (ClassName | "ignore") | undefined;
+  };
+  /**
+   * Max OKLab distance for a classmap match.
+   */
+  classmap_tolerance?: number;
+  unmatched?: "ink" | "ignore";
+  /**
+   * Raster pixels per canvas pixel.
+   */
+  scale?: number;
+  /**
+   * Canvas position of the raster's top-left corner.
+   */
+  offset?: Point;
 }
 export interface Avoid {
   /**
@@ -969,10 +838,7 @@ export interface Placement {
   line_fallback?: "point" | "none";
   prune_factor?: number;
   boundary?: {
-    /**
-     * @minItems 1
-     */
-    sides?: ["left" | "right" | "top" | "bottom", ...("left" | "right" | "top" | "bottom")[]];
+    sides?: ("left" | "right" | "top" | "bottom")[];
     align?: "stack" | "spread";
     /**
      * A non-negative length: number of pixels, or a string with unit px | pt | em.
@@ -1012,10 +878,8 @@ export interface Leaders {
   style?: "straight" | "angles" | "orthogonal" | "elbow" | "curved";
   /**
    * Allowed directions in degrees, 0 = right, 90 = up (counter-clockwise on screen).
-   *
-   * @minItems 1
    */
-  angles?: [number, ...number[]];
+  angles?: number[];
   port?: "nearest" | "side-center" | "baseline";
   attach?: "auto" | "boundary" | "center" | "tip";
   min_length?: NonNegLength;
@@ -1053,6 +917,26 @@ export interface Priority {
    * Font sizes by priority: classes take consecutive stretches of the total priority order and scale the labels' text (spec §9.4).
    */
   font_classes?: FontClass[];
+}
+export interface PriorityTerm {
+  builtin?:
+    | "outlierness"
+    | "isolation"
+    | "crowding"
+    | "label_size"
+    | "mark_size"
+    | "centrality"
+    | "degree"
+    | "input_order";
+  attr?: string;
+  expr?: Expr;
+  /**
+   * Neighbour count for outlierness.
+   */
+  k?: number;
+  weight?: number;
+  normalize?: "rank" | "minmax" | "none";
+  transform?: "none" | "log1p" | "sqrt" | "neg" | "abs";
 }
 export interface FontClass {
   /**
@@ -1098,6 +982,44 @@ export interface Weights {
   foreign?: number;
   leader_borders?: number;
   stability?: number;
+}
+/**
+ * A previous result (or its placements) to stay close to.
+ */
+export interface WarmStart {
+  /**
+   * true: labels keep their boxes exactly, moved with their anchors, where the hard rules still allow it, whatever their priority; the solve only adds labels around them (spec §10.1). For a view that only moved, as a map that was panned. "yield": they keep their boxes likewise, but give way to a more important item that has no other place, and the regions class applies to them. For a view that was zoomed or turned, where the surroundings of a label have changed. Default false.
+   */
+  pin?: boolean | "yield";
+  placements: {
+    id: string;
+    placed?: boolean;
+    /**
+     * The anchor point (canvas px) the box was placed for, as in a result: the box moves with the item's anchor to its position in this problem.
+     */
+    anchor?: Point;
+    /**
+     * The leader the box was placed with, as in a result. With the angles, elbow and orthogonal styles, a leader of the style in use moves with the box and is kept while it still fits (spec §6.7).
+     */
+    leader?: {
+      points?: Point[];
+      style?: string;
+    } | null;
+    /**
+     * The rotation the box was placed with, as in a result (a label turned along an area or a line).
+     */
+    rotation?: number;
+    /**
+     * false: this label is not pinned by `warm_start.pin`; its item is placed as without the pin, warm-started (spec §10.1). For a label that should find a new place in this solve, as one on a leader after a zoom. Default true.
+     */
+    pin?: boolean;
+    box?: {
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    };
+  }[];
 }
 export interface Output {
   debug_svg?: boolean;
