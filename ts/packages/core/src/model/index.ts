@@ -6,8 +6,9 @@
  * @module
  */
 
-import { RasterError, decode, decodeSource, parseHexColor, rgbaFromBase64 } from "@label-anything/raster";
+import { RasterError, parseHexColor } from "@label-anything/raster";
 import type { FontSpec } from "../api.js";
+import { type Backends, NO_BACKENDS } from "../backends.js";
 import {
   type Env,
   type Geom,
@@ -30,7 +31,6 @@ import { clampf, len2d, maxf, minf, sinCosDeg } from "../math.js";
 import { Opts, lookup, sourceOpt } from "../options.js";
 import { Length } from "../units.js";
 import { Issue } from "../validate.js";
-import { bundledFonts } from "../fonts.js";
 import {
   DegradeOpts,
   type InternalPolicy,
@@ -650,6 +650,8 @@ export interface RasterSrc {
 
 /** The resolved problem. */
 export class Model {
+  /** What the entry point of the solve brings along. */
+  backends: Backends = NO_BACKENDS;
   canvas: Rect | null = null;
   /** Labels must stay inside (canvas or region minus padding); null = unbounded. */
   labelArea: Rect | null = null;
@@ -936,8 +938,9 @@ export function base64Decode(s: string): Uint8Array | null {
 }
 
 /** Build the model. `problem` must have passed `validate`. */
-export function build(problem: unknown, env: Env, implementation: "ts" | "rust" = "ts"): Model {
-  const m = buildRaw(problem, env, implementation);
+export function build(problem: unknown, env: Env, implementation: "ts" | "rust", backends: Backends): Model {
+  const m = buildRaw(problem, env, implementation, backends);
+  m.backends = backends;
   resolveGroups(m);
   return m;
 }
@@ -1006,7 +1009,7 @@ const utf8Lossy = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
 
 type SvgEntry = [doc: SvgDoc, src: unknown, ptr: string];
 
-function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust"): Model {
+function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", backends: Backends): Model {
   const o = new Opts(problem);
   o.implementation = implementation;
   const warnings: Issue[] = [];
@@ -1027,6 +1030,10 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust"): Mo
   let overrideImg = envRasterOverride(env);
   if (overrideImg !== null && rasterList.length === 0) rasterList.push({});
   const rasterIsArray = Array.isArray(lookup(problem, "obstacles.raster"));
+  const { raster } = backends;
+  if (raster === null && rasterList.length > 0) {
+    throw err("/obstacles/raster", "unsupported", "raster backgrounds are not part of @label-anything/core/lean: use @label-anything/core");
+  }
   for (let i = 0; i < rasterList.length; i++) {
     const src = rasterList[i];
     if (overrideImg !== null) {
@@ -1042,7 +1049,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust"): Mo
       const w = (asU64(get(rgba, "width")) ?? 0) % 4294967296;
       const h = (asU64(get(rgba, "height")) ?? 0) % 4294967296;
       try {
-        img = rgbaFromBase64(w, h, asStr(get(rgba, "data")) ?? "");
+        img = raster!.rgbaFromBase64(w, h, asStr(get(rgba, "data")) ?? "");
       } catch (e) {
         throw rasterErr(`${ptr}/rgba/data`, e);
       }
@@ -1050,7 +1057,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust"): Mo
       const s = asStr(get(src, "source")) ?? "";
       if (s.startsWith("data:") || looksBase64(s)) {
         try {
-          img = decodeSource(s);
+          img = raster!.decodeSource(s);
         } catch (e) {
           throw rasterErr(`${ptr}/source`, e);
         }
@@ -1062,7 +1069,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust"): Mo
           throw err(`${ptr}/source`, "invalid_value", errorMessage(e));
         }
         try {
-          img = decode(bytes);
+          img = raster!.decode(bytes);
         } catch (e) {
           throw rasterErr(`${ptr}/source`, e);
         }
@@ -1087,7 +1094,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust"): Mo
   for (let i = 0; i < svgList.length; i++) {
     const src = svgList[i];
     const ptr = `/obstacles/svg${svgIsArray ? `/${i}` : ""}`;
-    const backend = envSvg(env);
+    const backend = envSvg(env, backends.svg);
     if (backend === null) {
       throw err(ptr, "unsupported", "SVG backgrounds need an SVG backend (not available in this build)");
     }
@@ -1107,7 +1114,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust"): Mo
     const tol = asF64(sourceOpt(src, "obstacles.svg", "tolerance")) ?? 0.25;
     // SVG text is measured with the bundled fonts (simple shaping); its boxes span their
     // ascender and descender (the same for every bundled font), like label boxes
-    const book = bundledFonts();
+    const book = backends.fontBook();
     const measure = (t: string, size: number, fam: string, w: number): number =>
       book.font(book.resolve(fam, w, false)).width(t, size);
     const font = book.font(book.resolve("default", 400, false));

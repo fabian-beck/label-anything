@@ -14,9 +14,9 @@ To place labels, use [`@label-anything/core`](https://www.npmjs.com/package/@lab
 which builds on this package; use this one for the text part alone.
 
 ```ts
-import { FontBook, greedyWrap, wrapVariants } from "@label-anything/text";
+import { bundledFontBook, greedyWrap, wrapVariants } from "@label-anything/text";
 
-const book = FontBook.withBundled();
+const book = bundledFontBook();
 const font = book.font(book.resolve("default", 400, false));
 font.width("AV", 12); // 14.388: two advances and their kerning
 

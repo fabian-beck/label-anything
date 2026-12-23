@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Font, FontBook, needsComplexShaping, TextError } from "../src/index.js";
+import { Font, bundledFontBook, FontBook, needsComplexShaping, TextError } from "../src/index.js";
 import { NOTO_SANS_REGULAR_BASE64 } from "../src/generated/fonts.js";
 import { decodeBase64 } from "../src/base64.js";
 
@@ -51,7 +51,7 @@ describe("Font", () => {
   });
 
     it("measures long texts without losing precision", () => {
-    const font = FontBook.withBundled().font(0);
+    const font = bundledFontBook().font(0);
     const text = "The quick brown fox jumps over the lazy dog. ".repeat(50);
     expect(font.advanceUnits(text)).toBe(50 * font.advanceUnits("The quick brown fox jumps over the lazy dog. "));
   });
@@ -114,7 +114,7 @@ describe("Font", () => {
 
 describe("FontBook", () => {
   it("resolves family, style and weight", () => {
-    const book = FontBook.withBundled();
+    const book = bundledFontBook();
     expect(book.resolve("default", 400, false)).toBe(0);
     expect(book.resolve("NOTO SANS", 700, false)).toBe(1);
     expect(book.resolve("Unknown", 900, true)).toBe(1);
@@ -124,7 +124,7 @@ describe("FontBook", () => {
   });
 
   it("prefers registered fonts and the requested style", () => {
-    const book = FontBook.withBundled();
+    const book = bundledFontBook();
     const italic = book.register("default", 400, true, regular());
     expect(book.resolve("default", 700, true)).toBe(italic);
     expect(book.resolve("default", 700, false)).toBe(1);

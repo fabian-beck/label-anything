@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BasicEnv, type Env, envHasMeasureCallback } from "../src/env.js";
-import { bundledFonts } from "../src/fonts.js";
+import { BUILTIN } from "../src/builtin.js";
 import { Measurer, baseVariants, ladderVariants, userFonts } from "../src/labels.js";
 import { build } from "../src/model/index.js";
 import { solveWith } from "../src/place.js";
@@ -31,8 +31,8 @@ function assertSameResults(name: string, problem: unknown): void {
  * bit. Returns the number of text lines compared.
  */
 function assertSameVariants(name: string, problem: unknown): number {
-  const m = build(problem, new BasicEnv());
-  const fonts = userFonts(m, new BasicEnv()) ?? bundledFonts();
+  const m = build(problem, new BasicEnv(), "ts", BUILTIN);
+  const fonts = userFonts(m, new BasicEnv(), BUILTIN) ?? BUILTIN.fontBook();
   const fast = new Measurer(fonts, new BasicEnv(), m.shaping);
   const closure = new Measurer(fonts, closurePath, m.shaping);
   let lines = 0;

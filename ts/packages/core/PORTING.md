@@ -11,8 +11,8 @@ for the same number of search steps, both make the same decisions.
 | `x.rs` | `x.ts` |
 | `dir/mod.rs` | `dir/index.ts` |
 | `index.rs` (spatial index) | `spatial.ts` |
-| `lib.rs` (pipeline) | `place.ts` (`solveValidated`, `place`, `validate`, `renderDebugSvg`); public exports in `index.ts` |
-| `env.rs` (`Env`, `NativeEnv` without files) | `env.ts` (`Env` with optional members, `BasicEnv`, `BUILTIN_SVG`); `place.ts` maps `PlaceOptions` to an `Env` |
+| `lib.rs` (pipeline) | `solve.ts` (`solveValidated`, `validate`); `place.ts` and `lean.ts` call it with and without the backends of `backends.ts`; public exports in `index.ts` and `lean.ts` |
+| `env.rs` (`Env`, `NativeEnv` without files) | `env.ts` (`Env` with optional members, `BasicEnv`), `svg-backend.ts` (`BUILTIN_SVG`); `solve.ts` maps `PlaceOptions` to an `Env` |
 | `grid/occupancy.rs` | `grid/occupancy.ts` (32-bit row words instead of 64-bit; same cells and answers) |
 | `la-render/src/lib.rs` (debug SVG) | `render.ts` |
 | `la-cli` (`place`, `validate`, `render`) | `ts/packages/cli` (`label-anything-ts`) |
@@ -36,6 +36,9 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
   ([ADR solver/time-budget](../../../docs/adr/solver/time-budget.md)). `placeWith(…, "rust")`
   and `placeTraced(…, "rust")` (`BudgetProfile`) use the Rust values, so that the parity
   tests run with the same step budgets.
+* **Backends.** The bundled fonts, the SVG backend and the raster code reach the solve as
+  arguments (`backends.ts`), so that the entry `@label-anything/core/lean` can leave them
+  out of a page; Rust has Cargo features for that.
 * **`wrapMeasure`.** Rust picks the font measure when the host cannot measure text
   (`hasMeasureCallback()` is `false`) and shaping is `simple`, or `auto` for a text
   without complex scripts. TypeScript has no full shaping, so the first condition alone
@@ -59,7 +62,7 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
   `Sat.fromSamples`. `MaskRaster.span` sets its samples cell by cell: the same bits.
 * `Cand.bbox()` is cached; the measurer caches fonts; `FontBook.resolve` is memoized.
 * **Solve traces** (`trace.ts`, [ADR project/solve-traces](../../../docs/adr/project/solve-traces.md))
-  exist only here. The calls to the `Tracer` (in `solver/`, `place.ts`) are guarded by a
+  exist only here. The calls to the `Tracer` (in `solver/`, `solve.ts`) are guarded by a
   null check and only read the state; a port of a solver change keeps them at the
   decisions they report.
 

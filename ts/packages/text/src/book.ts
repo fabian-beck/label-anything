@@ -1,6 +1,4 @@
-import { decodeBase64 } from "./base64.js";
 import { Font } from "./font.js";
-import { NOTO_SANS_BOLD_BASE64, NOTO_SANS_REGULAR_BASE64 } from "./generated/fonts.js";
 
 /** Identifies a font of a {@link FontBook} (its position in the book). */
 export type FontId = number;
@@ -10,17 +8,6 @@ interface Entry {
   weight: number;
   italic: boolean;
   font: FontId;
-}
-
-let bundled: [Font, Font] | undefined;
-
-/** The bundled Noto Sans Regular and Bold, parsed once. */
-function bundledFonts(): [Font, Font] {
-  bundled ??= [
-    Font.fromBytes(decodeBase64(NOTO_SANS_REGULAR_BASE64)),
-    Font.fromBytes(decodeBase64(NOTO_SANS_BOLD_BASE64)),
-  ];
-  return bundled;
 }
 
 const asciiLower = (s: string): string => s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
@@ -46,30 +33,22 @@ export class FontBook {
     return new FontBook();
   }
 
-  /**
-   * The bundled Noto Sans subset (Latin, Greek, Cyrillic; metrics only) as the families
-   * `"default"` and `"Noto Sans"`, weights 400 and 700, upright.
-   */
-  static withBundled(): FontBook {
-    const book = new FontBook();
-    book.fonts.push(...bundledFonts());
-    for (const family of ["default", "Noto Sans"]) {
-      book.entries.push(
-        { family, weight: 400, italic: false, font: 0 },
-        { family, weight: 700, italic: false, font: 1 },
-      );
-    }
-    return book;
+  isEmpty(): boolean {
+    return this.fonts.length === 0;
+  }
+
+  /** Registers `font` for each of `uses`. */
+  add(font: Font, uses: readonly { family: string; weight: number; italic: boolean }[]): FontId {
+    this.resolved.clear();
+    const id = this.fonts.length;
+    this.fonts.push(font);
+    for (const u of uses) this.entries.push({ ...u, font: id });
+    return id;
   }
 
   /** Parses `data` (see {@link Font.fromBytes}) and registers it. */
   register(family: string, weight: number, italic: boolean, data: Uint8Array): FontId {
-    const font = Font.fromBytes(data);
-    this.resolved.clear();
-    const id = this.fonts.length;
-    this.fonts.push(font);
-    this.entries.push({ family, weight, italic, font: id });
-    return id;
+    return this.add(Font.fromBytes(data), [{ family, weight, italic }]);
   }
 
   /** The font for a request (see the class docs). Throws if the book is empty. */

@@ -21,6 +21,7 @@ import {
   wrapVariants,
   type WrapOptions,
 } from "@label-anything/text";
+import type { Backends } from "./backends.js";
 import { type Env, envHasMeasureCallback, envReadFile } from "./env.js";
 import { P, Rect } from "./geom/index.js";
 import { convexHull } from "./geom/polygon.js";
@@ -56,7 +57,7 @@ export class FontError extends Error {
  * carry a file are renamed so they never shadow the bundled font for other labels.
  * Throws {@link FontError}.
  */
-export function userFonts(model: Model, env: Env): FontBook | null {
+export function userFonts(model: Model, env: Env, backends: Backends): FontBook | null {
   let book: FontBook | null = null;
   const loaded: [file: string, family: string][] = [];
   for (let i = 0; i < model.items.length; i++) {
@@ -92,7 +93,7 @@ export function userFonts(model: Model, env: Env): FontBook | null {
         }
       }
       const family = asciiEqIgnoreCase(f.family, "default") ? `user-font-${loaded.length}` : f.family;
-      book ??= FontBook.withBundled();
+      book ??= backends.fontBook();
       try {
         book.register(family, f.weight, f.italic, bytes);
       } catch (e) {
@@ -142,6 +143,9 @@ export class Measurer {
   private fontOf(font: FontSel): Font {
     let f = this.resolved.get(font);
     if (f === undefined) {
+      if (this.fonts.isEmpty()) {
+        throw new FontError("/defaults/font", "no font to measure text with: @label-anything/core/lean has no bundled fonts; pass options.measure (it must not return null) or set font.file");
+      }
       f = this.fonts.font(this.fonts.resolve(font.family, font.weight, font.italic));
       this.resolved.set(font, f);
     }

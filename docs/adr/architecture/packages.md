@@ -17,7 +17,10 @@ decoding or full text shaping, and the core must build for `wasm32-unknown-unkno
   are the project's own, because the TypeScript packages mirror them and must give the
   same results.
 - **TypeScript**: `@label-anything/text`, `/svg` and `/raster` have no dependencies, and
-  `@label-anything/core` builds on them. `@label-anything/wasm` carries a copy of the
+  `@label-anything/core` builds on them. A page pays for every module it loads, so the fonts,
+  the SVG backend and the raster code are handed to the solve by the entry point, and the
+  entry `@label-anything/core/lean` has none. The helpers import the engine through a
+  condition that a page with its engine in a worker switches off. `@label-anything/wasm` carries a copy of the
   core's type declarations, so it installs alone.
 - **Python**: the plotting helpers (`label-anything-extras`) use only the public API of
   `label-anything`, which does not know them.
