@@ -6,8 +6,6 @@ import math
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from bench.common.scenario import (Axes, Writer, data_url, merge_avoid, png_bytes, svg_source)  # noqa: E402
