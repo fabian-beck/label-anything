@@ -268,7 +268,7 @@ pub fn process(
             }
             let grids = setup.run(img, 1, |res, px, _, p| {
                 if table[p[3] as usize] {
-                    res.add_one(0, px);
+                    res.add(0, px, 1.0);
                 }
             });
             single(take_first(grids))
@@ -323,7 +323,7 @@ fn ink(setup: &Setup, img: &Rgba, bg: [u8; 3], threshold: f64) -> Vec<u8> {
             }) == 1;
         }
         if last_ink {
-            res.add_one(0, px);
+            res.add(0, px, 1.0);
         }
     });
     take_first(grids)
@@ -400,7 +400,7 @@ fn classmap(
                 .wrapping_sub(1);
         }
         if last_label != NONE {
-            res.add_one(last_label as usize, px);
+            res.add(last_label as usize, px, 1.0);
         }
     });
     classes
