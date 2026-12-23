@@ -11,15 +11,5 @@ public enum RasterMode implements JsonName {
   /** Colours map to obstacle classes. */
   CLASSMAP,
   /** Visual saliency is a soft cost. */
-  SALIENCY;
-
-  @Override
-  public String jsonName() {
-    return JsonName.lower(this);
-  }
-
-  /** The constant spelled {@code json} in JSON ({@code null} if unknown). */
-  public static RasterMode fromJson(String json) {
-    return JsonName.parse(RasterMode.class, json);
-  }
+  SALIENCY
 }

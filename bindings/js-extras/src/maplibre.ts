@@ -27,8 +27,8 @@
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan, VectorLayer } from "./options.js";
-import { idOf, inView, itemExtras, labelOf, lineInView, lineMiddle, marksMargin, obstacleClass, resolveFont, resolveOverscan, usableLine } from "./options.js";
-import { Overlay, type OverlayItem } from "./overlay.js";
+import { marksMargin, obstacleClass, resolveFont, resolveOverscan } from "./options.js";
+import { mapItems, Overlay, type OverlayItem } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
 type LngLatLike = readonly [number, number] | { lng: number; lat: number };
@@ -113,33 +113,11 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   };
   /** The labeled rows at their projected positions: those near the view (the engine labels those in its overscan), or all of them. */
   const collect = (all = false): OverlayItem[] => {
-    const [w, h] = size();
-    const out: OverlayItem[] = [];
-    rows.forEach((d, i) => {
-      const lls = options.line?.(d, i);
-      if (lls) {
-        const label = labelOf(options, d, i);
-        const pts = usableLine(
-          lls.map((ll) => {
-            const q = map.project(ll as LngLatLike);
-            return [q.x, q.y] as const;
-          }),
-        );
-        if (!label || !pts || (!all && !lineInView(pts, w, h, marksMargin(overscan)))) return;
-        const [x, y] = lineMiddle(pts);
-        const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
-        out.push({ id: idOf(options, d, i), x, y, label, line: pts, ...(width !== undefined ? { width } : {}), extras: itemExtras(options, d, i) });
-        return;
-      }
-      const ll = options.lngLat?.(d, i);
-      const label = ll ? labelOf(options, d, i) : null;
-      if (!ll || !label) return;
-      const p = map.project(ll);
-      if (!all && !inView(p.x, p.y, w, h, marksMargin(overscan))) return;
-      const mark = typeof options.mark === "function" ? options.mark(d, i) : (options.mark ?? { shape: "circle", r: 4 });
-      out.push({ id: idOf(options, d, i), x: p.x, y: p.y, label, mark, extras: itemExtras(options, d, i) });
-    });
-    return out;
+    const project = (c: LngLatLike | Position): [number, number] => {
+      const p = map.project(c as LngLatLike);
+      return [p.x, p.y];
+    };
+    return mapItems(rows, options, options.lngLat, options.line, project, all ? null : size(), marksMargin(overscan));
   };
   const obstacles = (): LabelProblem["obstacles"] | undefined => {
     const vector = options.avoidLayers?.length ? featureObstacles(map, options.avoidLayers, options.lineWidth ?? 2, options.pointRadius ?? 3) : [];

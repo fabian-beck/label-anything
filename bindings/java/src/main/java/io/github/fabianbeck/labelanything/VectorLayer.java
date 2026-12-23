@@ -19,12 +19,7 @@ public final class VectorLayer extends Spec {
   /** Fill rule of polygons. */
   public enum FillRule implements JsonName {
     NONZERO,
-    EVENODD;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    EVENODD
   }
 
   /** An empty layer producing obstacles of class {@code className}. */

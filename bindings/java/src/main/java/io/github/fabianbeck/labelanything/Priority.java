@@ -38,12 +38,7 @@ public final class Priority {
     CENTRALITY,
     /** Graph degree. */
     DEGREE,
-    INPUT_ORDER;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    INPUT_ORDER
   }
 
   /** Normalization of a term across items. */
@@ -53,12 +48,7 @@ public final class Priority {
     /** (v − min) / (max − min). */
     MINMAX,
     /** Raw values. */
-    NONE;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    NONE
   }
 
   /** Transform of raw term values before normalization. */
@@ -67,12 +57,7 @@ public final class Priority {
     LOG1P,
     SQRT,
     NEG,
-    ABS;
-
-    @Override
-    public String jsonName() {
-      return JsonName.lower(this);
-    }
+    ABS
   }
 
   private final List<Map<String, Object>> terms;

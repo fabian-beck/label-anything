@@ -18,11 +18,6 @@ public enum Model implements JsonName {
    */
   FAN;
 
-  @Override
-  public String jsonName() {
-    return JsonName.lower(this);
-  }
-
   /** The constant spelled {@code json} in JSON ({@code null} if unknown). */
   public static Model fromJson(String json) {
     return JsonName.parse(Model.class, json);

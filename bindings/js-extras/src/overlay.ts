@@ -7,7 +7,22 @@
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { errorHandler, LatestRunner, resolveEngine } from "./engine.js";
 import type { CssFont } from "./measure.js";
-import { buildProblem, lineAnchor, placeOptionsOf, type Item, type Label, type LabelOptions, type Mark } from "./options.js";
+import {
+  buildProblem,
+  idOf,
+  inView,
+  itemExtras,
+  labelOf,
+  lineAnchor,
+  lineInView,
+  lineMiddle,
+  placeOptionsOf,
+  usableLine,
+  type Item,
+  type Label,
+  type LabelOptions,
+  type Mark,
+} from "./options.js";
 import { LabelMotion } from "./motion.js";
 import { renderLabels, type RenderOptions } from "./render.js";
 import { LabelMemory, type Anchors } from "./stable.js";
@@ -29,6 +44,49 @@ export interface OverlayItem {
   /** The stroke width of the line in px (default 1). */
   width?: number;
   extras?: Partial<Item>;
+}
+
+/** The options of the map layers' items (Leaflet, MapLibre), apart from their coordinates. */
+interface MapItemOptions<D> extends LabelOptions<D> {
+  mark?: Mark | ((d: D, i: number) => Mark | undefined);
+  strokeWidth?: number | ((d: D, i: number) => number | undefined);
+}
+
+/**
+ * The labeled rows of a map layer: a line where `lineOf` gives one, else the point of
+ * `pointOf`, projected to container px; only those within `margin` px of the view of `size`
+ * (`null`: all).
+ */
+export function mapItems<D, C>(
+  rows: readonly D[],
+  options: MapItemOptions<D>,
+  pointOf: ((d: D, i: number) => C | null | undefined) | undefined,
+  lineOf: ((d: D, i: number) => readonly C[] | null | undefined) | undefined,
+  project: (c: C) => [number, number],
+  size: readonly [number, number] | null,
+  margin: number | null,
+): OverlayItem[] {
+  const out: OverlayItem[] = [];
+  rows.forEach((d, i) => {
+    const coords = lineOf?.(d, i);
+    const coord = coords ? null : pointOf?.(d, i);
+    const label = coords || coord ? labelOf(options, d, i) : null;
+    if (!label) return;
+    const common = { id: idOf(options, d, i), label, extras: itemExtras(options, d, i) };
+    if (coords) {
+      const line = usableLine(coords.map(project));
+      if (!line || (size && !lineInView(line, size[0], size[1], margin))) return;
+      const [x, y] = lineMiddle(line);
+      const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
+      out.push({ ...common, x, y, line, ...(width !== undefined ? { width } : {}) });
+    } else {
+      const [x, y] = project(coord!);
+      if (size && !inView(x, y, size[0], size[1], margin)) return;
+      const mark = typeof options.mark === "function" ? options.mark(d, i) : (options.mark ?? { shape: "circle", r: 4 });
+      out.push({ ...common, x, y, mark });
+    }
+  });
+  return out;
 }
 
 export interface OverlayConfig<D> {

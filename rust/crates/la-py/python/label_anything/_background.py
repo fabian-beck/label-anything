@@ -40,38 +40,19 @@ class RawRaster:
 
     def rgba_bytes(self) -> bytes:
         """The pixels as RGBA8 bytes (for embedding into a standalone problem)."""
-        d = self.data
-        if isinstance(d, (bytes, bytearray, memoryview)):
-            raw = bytes(d)
-            n = self.width * self.height
-            if len(raw) == 4 * n:
-                return raw
-            if len(raw) == 3 * n:
-                out = bytearray(4 * n)
-                out[0::4], out[1::4], out[2::4] = raw[0::3], raw[1::3], raw[2::3]
-                out[3::4] = b"\xff" * n
-                return bytes(out)
-            if len(raw) == n:
-                out = bytearray(4 * n)
-                out[0::4] = out[1::4] = out[2::4] = raw
-                out[3::4] = b"\xff" * n
-                return bytes(out)
-            raise ValueError("pixel buffer size does not match width and height")
+        if isinstance(self.data, bytes):  # of a PIL image: RGBA already
+            return self.data
         import numpy as np
 
-        a = np.asarray(d)
+        a = np.asarray(self.data)
         if a.ndim == 2:
             a = a[:, :, None]
         c = a.shape[2]
-        if c == 4:
-            rgba = a
-        elif c == 3:
-            rgba = np.concatenate([a, np.full(a.shape[:2] + (1,), 255, np.uint8)], axis=2)
-        elif c == 2:
-            rgba = np.concatenate([a[:, :, :1]] * 3 + [a[:, :, 1:2]], axis=2)
-        else:
-            rgba = np.concatenate([a] * 3 + [np.full(a.shape[:2] + (1,), 255, np.uint8)], axis=2)
-        return bytes(np.ascontiguousarray(rgba, dtype=np.uint8).tobytes())
+        if c < 3:
+            a = np.concatenate([a[:, :, :1]] * 3 + [a[:, :, 1:]], axis=2)
+        if c in (1, 3):
+            a = np.concatenate([a, np.full(a.shape[:2] + (1,), 255, np.uint8)], axis=2)
+        return np.ascontiguousarray(a, dtype=np.uint8).tobytes()
 
 
 @dataclass

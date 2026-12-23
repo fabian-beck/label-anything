@@ -608,7 +608,7 @@ public final class LabelProblem {
 
     /**
      * Stay close to a previous result (stability across frames): its boxes, with the anchors
-     * they were placed for (boxes move with their items) and their leaders.
+     * they were placed for (boxes move with their items), their rotations and their leaders.
      */
     public Builder warmStart(LabelResult previous) {
       return warmStart(previous, false);
@@ -624,18 +624,11 @@ public final class LabelProblem {
       List<Object> placements = new ArrayList<>();
       for (LabelPlacement p : previous.placements()) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("id", p.id());
-        m.put("placed", p.placed());
-        if (p.box() != null) {
-          m.put("box", Spec.obj("x", p.box().x(), "y", p.box().y(), "w", p.box().w(),
-              "h", p.box().h()));
-        }
-        if (p.anchor() != null) {
-          m.put("anchor", List.of(p.anchor().x(), p.anchor().y()));
-        }
-        Object leader = p.raw().get("leader");
-        if (leader != null && !p.raw().containsKey("leaders")) {
-          m.put("leader", leader);
+        for (String key : List.of("id", "placed", "box", "anchor", "rotation", "leader")) {
+          Object value = p.raw().get(key);
+          if (value != null && !(key.equals("leader") && p.raw().containsKey("leaders"))) {
+            m.put(key, value);
+          }
         }
         placements.add(m);
       }
