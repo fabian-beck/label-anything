@@ -24,6 +24,12 @@ not a labeler's own settings:
   picture looks and how clutter slows visual search (Mack & Oliva 2004; Rosenholtz, Li &
   Nakano 2007; Henderson, Chanceaux & Smith 2009; Chu et al. 2025). Never counted
   as better or worse, since more labels add clutter.
+- **Leader disorder**: how much a leader differs from the three nearest in direction, length
+  and the line its label stands on, which makes a picture look chaotic. It is local, so a
+  fan that turns little by little counts as ordered. The engine lowers the same quantity
+  (ADR placement/alignment); it shows how far that gets, not that readers agree. Rejected,
+  as they do not tell calm pictures from chaotic ones: the entropy of all directions, and
+  the share of leaders parallel to a neighbour or at a multiple of 45°.
 - **Leaders**: one through another label's text is a conflict; one past another mark or
   across an empty corner of a box is not, since it still ends at its own point.
 - **Measured as the engine does**: text boxes fit the ink, and turned and line labels are

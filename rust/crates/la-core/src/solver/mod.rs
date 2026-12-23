@@ -1,6 +1,7 @@
 //! Solver pipeline (spec §10): candidates → greedy with ladder → local search →
 //! verification.
 
+pub mod align;
 pub mod column;
 pub mod fan;
 pub mod greedy;

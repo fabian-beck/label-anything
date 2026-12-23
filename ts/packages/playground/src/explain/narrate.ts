@@ -382,6 +382,11 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
         title: "Priority repair",
         html: `<p>An item without a label that could take a position held only by less important labels takes it, so that no label is missing in favour of a less important one.</p>${events.some((e) => e.type === "pass") ? "" : "<p>Nothing to repair.</p>"}`,
       };
+    case "align":
+      return {
+        title: "Neighbouring leaders",
+        html: `<p>So far every label was priced on its own, and the leaders of neighbours can point anywhere. Labels with leaders now move once more, to where their leader has more in common with those next to it: direction, length, and the line on which the labels begin or end.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No label moved.</p>"}`,
+      };
     case "verify":
       return { title: "Verification", html: "<p>Finally, an independent pass checks the result.</p>" };
     default:
@@ -446,6 +451,8 @@ function narratePass(ex: Explained, e: Extract<TraceEvent, { type: "pass" }>): N
         title: "Priority repaired",
         html: `<p>${name(ex, e.items[0]!)} takes a position held only by less important labels${e.items.length > 1 ? ` (${names(ex, e.items.slice(1))}, tried again in their turn)` : ""}.</p>`,
       };
+    case "align":
+      return { title: "Leader matched to its neighbours", html: `<p>${name(ex, e.items[0]!)} moves to where its leader goes better with those next to it.</p>` };
     default:
       return { title: e.what, html: "" };
   }

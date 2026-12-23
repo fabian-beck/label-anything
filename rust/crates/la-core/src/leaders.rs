@@ -106,7 +106,7 @@ pub fn stub_leader(item: &Item, r: &Rect) -> Option<Leader> {
 }
 
 /// Place a label of half size (hw, hh) so that its port side faces direction `d` at `t`.
-fn attach_label(t: P, d: P, hw: f64, hh: f64, port: Port) -> (Rect, P) {
+pub(crate) fn attach_label(t: P, d: P, hw: f64, hh: f64, port: Port) -> (Rect, P) {
     let sx = crate::math::sign_eps(d.x, 1e-9);
     let sy = crate::math::sign_eps(d.y, 1e-9);
     match port {

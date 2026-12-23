@@ -10,6 +10,12 @@
   anchor end.
 * **Parallel leaders:** leaders of neighbouring items (anchor ends within 1 em) whose
   directions differ by less than ``PARALLEL_DEG``.
+* **Leader disorder:** what a leader lacks in common with the ``NEIGHBOURS`` leaders that
+  start nearest to it, from 0 to 1: half of it for the *turn* between them (full from 60°), a
+  quarter for the difference of their *lengths* (full where one is about twice as long), a
+  quarter where no label of the three begins or ends on the same line as its own (*aligned*).
+  Leaders that turn little by little, are about as long as their neighbours and end on a line
+  read as one group; leaders that each go their own way make a picture look chaotic.
 * **Leaders over marks and data:** a leader passing within ``TOUCH_PX`` of another item's
   mark (beyond half its stroke) touches it and seems to point at it; the same test
   against the vector primitives of every other class gives the leader touches per class.
@@ -41,6 +47,7 @@ TOUCH_PX = 1.0        # a leader passing this close to a mark (beyond half its s
 LONG_EM = 10.0        # the default leaders.max_length
 FAR = 0.25            # fraction of the canvas diagonal
 PARALLEL_DEG = 10.0   # the default leaders.min_angle_between
+NEIGHBOURS = 3        # the nearest leaders a leader is compared with
 START_SKIP_PX = 3.0   # the start of a leader may touch lines that end at its own mark
 RESERVED = spec.NON_OBSTACLE_CLASSES
 CONTRAST_SPREAD = 0.5  # luma spread (10th to 90th percentile) under a label that reads as a border
@@ -91,6 +98,36 @@ def leaders_parallel(A, B, near: float, max_deg: float) -> bool:
         return False
     t1, t2 = _direction(a), _direction(b)
     return t1 is not None and t2 is not None and _angle_between(t1, t2) < max_deg
+
+
+def leader_order(leaders: list[tuple[list[Point], object, float]]) -> dict[str, float] | None:
+    """The disorder of leaders ``(polyline, label box, em)`` and its parts (module docstring);
+    None for a picture with too few leaders to tell."""
+    rays = []   # start, direction, length, label edge the leader ends on: (is it the left one, x), em
+    for pl, box, em in leaders:
+        (ax, ay), (bx, by) = pl[0], pl[-1]
+        n = math.hypot(bx - ax, by - ay)
+        if n < 1e-9:
+            continue
+        edge = next(((left, x) for left, x in ((True, box.x0), (False, box.x1)) if abs(bx - x) < 0.05 * em), None)
+        rays.append(((ax, ay), ((bx - ax) / n, (by - ay) / n), n, edge, em))
+    if len(rays) <= NEIGHBOURS:
+        return None
+    starts = np.array([r[0] for r in rays], dtype=float)
+    turn = length = aligned = 0.0
+    for i, (_s, u, a, edge, em) in enumerate(rays):
+        dist = ((starts - starts[i]) ** 2).sum(axis=1)
+        dist[i] = math.inf
+        on_line = False
+        for j in np.argsort(dist, kind="stable")[:NEIGHBOURS]:
+            _s2, v, b, edge2, _em2 = rays[j]
+            turn += min(1.0, 2 * (1 - u[0] * v[0] - u[1] * v[1])) / NEIGHBOURS
+            length += min(1.0, 8 * ((a - b) / (a + b)) ** 2) / NEIGHBOURS
+            on_line |= (edge is not None and edge2 is not None and edge[0] == edge2[0]
+                        and abs(edge[1] - edge2[1]) <= 0.05 * em)
+        aligned += on_line
+    turn, length, aligned = turn / len(rays), length / len(rays), aligned / len(rays)
+    return {"disorder": turn / 2 + length / 4 + (1 - aligned) / 4, "turn": turn, "length": length, "aligned": aligned}
 
 
 def label_leaders(p) -> list:
@@ -185,6 +222,9 @@ def evaluate_visual(prob, placed, classes: dict, a_label: dict, a_leader: dict, 
             "examples": [[placed[a].id, placed[b].id, round(d, 2)] for (a, b), d in near_sorted[:max_list]],
             "parallel": len(parallel), "parallel_examples": [list(p) for p in parallel[:max_list]]}
 
+    order = leader_order([(pl, placed[k].box, em) for k, (pl, _x), em, _m in leaders]) or \
+        dict.fromkeys(("disorder", "turn", "length", "aligned"))
+
     # ------------------------------------------------------------ leaders vs marks and classes
     item_index = GridIndex(32.0)
     for it in prob.items:
@@ -277,8 +317,8 @@ def evaluate_visual(prob, placed, classes: dict, a_label: dict, a_leader: dict, 
         contrast = {"labels": n, "border": len(border), "rate": len(border) / n if n else None,
                     "examples": border[:max_list]}
 
-    return {"leader_length": length, "near_crossings": near, "leader_marks": marks, "labels_over": under,
-            "contrast": contrast,
+    return {"leader_length": length, "near_crossings": near, "leader_order": order, "leader_marks": marks,
+            "labels_over": under, "contrast": contrast,
             "thresholds": {"near_px": NEAR_PX, "touch_px": TOUCH_PX, "long_em": LONG_EM, "far": FAR,
                            "parallel_deg": PARALLEL_DEG, "contrast_spread": CONTRAST_SPREAD}}
 
@@ -334,6 +374,7 @@ def summary_fields(v: dict) -> dict:
         "leaders_far": v["leader_length"]["far"],
         "leader_near_crossings": v["near_crossings"]["count"],
         "leader_parallel": v["near_crossings"]["parallel"],
+        "leader_disorder": v["leader_order"]["disorder"],
         "leader_mark_touches": v["leader_marks"]["touches"],
         "leader_point_touches": sum(c["points"] for c in v["leader_marks"]["classes"].values()),
         "leader_line_touches": sum(c["lines"] for c in v["leader_marks"]["classes"].values()),

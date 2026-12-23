@@ -158,6 +158,12 @@ function attachCenter(tx: number, ty: number, dx: number, dy: number, hw: number
   AC[1] = ty + sy * hh;
 }
 
+/** The box of {@link attachCenter} for a leader that ends at `t` in direction `d`. */
+export function attachLabel(t: P, d: P, hw: number, hh: number, port: Port): Rect {
+  attachCenter(t.x, t.y, d.x, d.y, hw, hh, port);
+  return new Rect(AC[0]! - hw, AC[1]! - hh, AC[0]! + hw, AC[1]! + hh);
+}
+
 /**
  * The box (width `w`, height `h`) of a label whose leader ends at `(tx, ty)` on its
  * `baseline` port: on the side edge facing the leader (the left edge when the label lies

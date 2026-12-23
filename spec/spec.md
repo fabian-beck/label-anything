@@ -1270,6 +1270,42 @@ joined to it by a **stub**: a short straight leader at a right angle to the labe
 * **Crowd.** An adjacent or slider candidate without a stub whose box is ambiguous (the
   rule above) costs `w_leader` more (term `crowd`, §8).
 
+### 6.10 Neighbouring leaders
+
+The search prices each label on its own, so leaders side by side may point anywhere. After
+the search, the **align pass** moves labels with leaders once more, one at a time, now also
+at the cost of their *disorder* (ADR placement/alignment).
+
+* **Labels.** Placed distant labels (§6.4) with one leader; not area and line items, turned
+  labels, groups and `keep_with` members. The pass runs with the `straight` and `angles`
+  leader styles, except with the `baseline` port, `prefix` omission or where §10 has no
+  local search.
+* **Neighbours.** Of a label: those of the 3 nearest anchors among these labels, at most
+  10 em away (its own font size; ties by input index), and every label that has it among its
+  own. They are determined once, before the first move.
+* **Disorder** of a leader against a neighbour's, for their directions `u`, `v` (unit
+  vectors start → port) and lengths `a`, `b`:
+  `1.5 · min(1, 2(1 − u·v)) + 0.75 · min(1, 8((a − b)/(a + b))²) + 0.75` — the last term not
+  when both leaders end on the left, or both on the right edge of their labels and these
+  edges are at most 0.05 em apart in x: such labels stand on one line. A label's disorder is
+  the sum over its neighbours.
+* **Places.** For each of 32 evenly spaced directions `u` from 0° (`angles`: the directions
+  of §6.4) that the item's positions allow (§6.4), a leader from its start (§7) of length
+  `d₀ + k(d₁ − d₀)/8` for `k = 0 … 8`, then of the length at which the label's edge comes to
+  stand on the line of each neighbour whose leader ends on the same edge (left for
+  `u.x > 0`), if that is within `[d₀, d₁]`; none shorter than
+  `leaders.min_length`. `d₀ = min_distance`; `d₁` is the larger of
+  `max_distance` and the label's present leader length, at most `leaders.max_length`. The
+  label keeps its variant and is attached as in §6.4. A place counts when it lies in the
+  label area, is statically feasible and conflicts with no other placed label.
+* **Moves.** The label takes the place with the least sum of cost (§8) and disorder (the
+  first of equals), if that is lower than its present sum by more than 1e−6 and the move
+  leaves no more important item without a label that a removal could give one (as for fan
+  labels, §6.8). The labels are visited in total order (§9.1), at most 3 times; the second and
+  third time only those with a neighbour that has moved since their last visit.
+
+The reported cost (§11) has no disorder.
+
 ---
 
 ## 7. Leaders
@@ -1569,8 +1605,8 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item
   left without a label takes a place that is free or that only unpinned labels of lower
   priority hold. When it has none, it first gets every feasible candidate, as in the local
-  search (§10.2). No local search, no fans, no boundary columns; the verification still
-  runs. `stats.strategy_used` is
+  search (§10.2). No local search, no fans, no boundary columns, no align pass; the verification
+  still runs. `stats.strategy_used` is
   `greedy`, `stats.pinned` the number of pinned labels.
 
 `stats.priority_inversions` counts the items more important than a pinned label in their
@@ -1637,7 +1673,7 @@ an item 10,000, and the search `min(max_iterations, time_budget_ms × rate)`, `r
 (Rust) or 4,000 (TS). `stats.iterations` is the number of steps. With a clock the search
 stops 3 × `time_budget_ms` after it began (`stats.time_guard_hit`).
 
-### 10.3 Columns, priority repair and verification
+### 10.3 Columns, priority repair, alignment and verification
 
 After the search come the columns: fan labels (§6.8); the boundary labels of each side are
 re-stacked jointly (§6.6) when that keeps them feasible and lowers their cost; and the
@@ -1654,17 +1690,19 @@ with a usable candidate (statically feasible) that conflicts with no placed labe
 with labels of strictly lower key (not required), takes the candidate with the fewest such
 labels (then the smallest sum of their gains, then the lowest cost, then the lowest
 candidate id) within the label budgets, and those labels are removed and visited in their
-turn. After the repair the removal test of §9.2 finds no inversion. Then all hard
-constraints are re-verified exactly. A violation found here is a bug; the offending
-lower-key label is removed and the item reported as omitted.
+turn. After the repair the removal test of §9.2 finds no inversion. Then the align pass
+(§6.10) brings neighbouring leaders in line, and all hard constraints are re-verified
+exactly. A violation found here is a bug; the offending lower-key label is removed and the
+item reported as omitted.
 
 ### 10.3a Cancellation and progress
 
 Hosts may cancel a solve (a cancellation token, an `AbortSignal`). The solver polls the
 request at every priority band and every 64 items of the greedy pass and at every item the
-local search visits. Once cancelled it stops improving: the greedy pass places no further
-items (they are reported as `budget_exhausted`), the local search keeps what it has, and
-repair and verification still run, so the result is valid; `stats.cancelled` is `true`.
+local search or the align pass visits. Once cancelled it stops improving: the greedy pass
+places no further items (they are reported as `budget_exhausted`), the local search and the
+align pass keep what they have, and repair and verification still run, so the result is
+valid; `stats.cancelled` is `true`.
 Progress is reported per greedy band and per round of the local search as
 `(phase, fraction)`.
 

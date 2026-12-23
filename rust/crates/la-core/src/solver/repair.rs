@@ -328,7 +328,7 @@ pub fn boundary_fill(s: &mut Solve) {
                         let added: Vec<usize> = vec![u];
                         let cost = cands.iter().map(|(_, c)| c.cost).sum();
                         let plan = super::fan::Plan { cands, added, cost };
-                        if super::fan::apply_unless_inverting(s, plan) {
+                        if super::fan::apply_unless_inverting(s, plan, &super::fan::omitted(s)) {
                             members = trial;
                         }
                         break;

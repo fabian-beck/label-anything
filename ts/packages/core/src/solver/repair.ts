@@ -11,7 +11,7 @@ import type { Rect } from "../geom/index.js";
 import { cmpF64, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
 import { WORK_MIN, WORK_PER_ITEM, hungarian, stack } from "./column.js";
-import { applyUnlessInverting } from "./fan.js";
+import { applyUnlessInverting, omitted } from "./fan.js";
 import { explain } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
 
@@ -252,7 +252,7 @@ export function boundaryFill(s: Solve): void {
           if (!withinInk(s, res.cands)) break;
           let cost = 0;
           for (const [, c] of res.cands) cost += c.cost;
-          if (applyUnlessInverting(s, { cands: res.cands, added: [u], cost })) {
+          if (applyUnlessInverting(s, { cands: res.cands, added: [u], cost }, omitted(s))) {
             members = trial;
             if (s.trace !== null) s.trace.pass("boundary", "fill", trial);
           }

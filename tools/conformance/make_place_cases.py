@@ -847,6 +847,20 @@ CASES["distant-keeps-sides"] = case(
     "directions within 22.5° of the listed positions: a, walled in on the right for labels and "
     "leaders, is omitted; b goes up-right, its leader over the soft-for-leaders box.")
 
+CASES["leaders-align"] = case(
+    "neighbouring leaders point the same way and their labels stand on one line",
+    {"canvas": {"width": 400, "height": 220}, "placement": {"models": ["distant"]},
+     "items": [pt("a", 200, 60, "Alpha"), pt("b", 206, 90, "Beta"),
+               pt("c", 198, 120, "Gamma"), pt("d", 204, 150, "Delta")]},
+    {"placed": 4, "model": {k: "distant" for k in "abcd"}, "has_leader": {k: True for k in "abcd"},
+     "box": {"a": {"x": 223.6, "y": 34.739, "w": 35.892, "h": 15.6, "tol": 0.31},
+             "b": {"x": 223.6, "y": 65.767, "w": 29.232, "h": 12.288, "tol": 0.31},
+             "c": {"x": 223.6, "y": 97.104, "w": 48.24, "h": 12.408, "tol": 0.31},
+             "d": {"x": 223.6, "y": 128.931, "w": 33.288, "h": 12.84, "tol": 0.31}}},
+    "Each label is as good on either side of its point, and the search puts c's on the left. The "
+    "align pass (spec §6.10) turns it to the side of its neighbours and brings the left edges of "
+    "all four within 0.05 em (0.6 px) of each other, though the points are up to 8 px apart in x.")
+
 CASES["fan-line-ends"] = case(
     "fan labels: crowded line ends get a column of labels with fanning leaders",
     {"canvas": {"width": 320, "height": 200}, "placement": {"position_order": ["right"]},

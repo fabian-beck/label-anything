@@ -220,6 +220,9 @@ pub fn place_validated(
             break;
         }
     }
+    if search {
+        solver::align::align_pass(&mut s);
+    }
     s.iterations = local.steps;
     let strategy = if search { "local" } else { "greedy" };
     let t4 = env.now_ms();

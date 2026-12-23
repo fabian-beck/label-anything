@@ -26,7 +26,7 @@ import { type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 
 /** The phases of a solve, in order; `local`, `boundary` and `repair` can come a second time. */
-export type TracePhase = "prepare" | "candidates" | "greedy" | "fan" | "local" | "boundary" | "repair" | "verify";
+export type TracePhase = "prepare" | "candidates" | "greedy" | "fan" | "local" | "boundary" | "repair" | "align" | "verify";
 
 /** A change of the placement: the item and the trace candidate it has now (-1: no label). */
 export type TraceChange = [item: number, cand: number];
@@ -161,7 +161,7 @@ export type TraceEvent = Base &
         cost: number;
       }
     | {
-        /** A pass changed the placement (`what`: `fan`, `boundary`, `fill`, `repair`). */
+        /** A pass changed the placement (`what`: `fan`, `boundary`, `fill`, `repair`, `align`). */
         type: "pass";
         phase: TracePhase;
         what: string;
