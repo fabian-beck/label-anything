@@ -98,8 +98,9 @@ def cities(proj, margin: float = 6.0) -> tuple[list, list]:
 
 def airports(wr: Writer, name: str, proj, n: int, hubs: int, description: str, font: float = 11.5,
              label=lambda a: NAMES.get(a.city, a.city), r=lambda a: 1.9 + 0.095 * math.sqrt(a.routes),
-             omission: str | None = None, credit: bool = True) -> None:
-    """``n`` cities labeled at their busiest airport, the first ``hubs`` in bold; all other airports as small dots."""
+             omission: str | None = None, credit: bool = True, **options) -> None:
+    """``n`` cities labeled at their busiest airport, the first ``hubs`` in bold; all other airports as small dots.
+    ``options``: further members of the problem."""
     first, rest = cities(proj)
     sc = base_map(proj, credit=credit)
     for _a, x, y in first[n:] + rest:
@@ -111,7 +112,7 @@ def airports(wr: Writer, name: str, proj, n: int, hubs: int, description: str, f
     if omission:
         priority["omission"] = omission
     p = S.problem((proj.width, proj.height), "map", items, font=font, priority=priority,
-                  obstacles={"svg": svg_source(sc)}, leaders={"style": "straight"})
+                  obstacles={"svg": svg_source(sc)}, leaders={"style": "straight"}, **options)
     merge_avoid(p, {"points": 0.3, "text": "hard"}, {"points": 0.1, "text": "hard"}, ignore_background=True)
     wr.config(name, p, truth=sc.truth(), svg=sc.svg(), png=png_bytes(sc.png()), description=description)
 
@@ -127,11 +128,13 @@ def world(wr: Writer) -> None:
 
 
 def rules(wr: Writer) -> None:
-    """The same problem twice: which labels are left out where not all fit."""
+    """The same problem twice: which labels are left out where not all fit. The names are large and stay close to
+    their dots, so that some do not fit: at a distance or in smaller type, almost all do and the rules look alike."""
     for mode, what in (("strict", "a label gives way only to more important ones"),
                        ("prefix", "labels in order of importance, up to the first that does not fit")):
         airports(wr, f"ranking-{mode}", Lambert(8.6, 47.6, 3.3, S.HALF), 80, 0,
-                 f"80 cities by the number of flight routes, omission {mode}: {what}.", omission=mode)
+                 f"80 cities by the number of flight routes, omission {mode}: {what}.", font=13.5, omission=mode,
+                 placement={"models": ["adjacent"]})
 
 
 SYMBOLS = {M.STAR: S.RED, M.MUSEUM: S.BLUE, M.STAGE: S.BLUE, M.CHURCH: S.BLUE, M.TREE: S.GREEN, M.BED: S.VIOLET}
