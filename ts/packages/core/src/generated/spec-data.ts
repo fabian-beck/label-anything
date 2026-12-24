@@ -470,7 +470,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
         "label": {
           "points": 1,
           "lines": 1,
-          "ink": 0.1,
+          "ink": 1,
           "axes": "hard"
         },
         "leader": {
