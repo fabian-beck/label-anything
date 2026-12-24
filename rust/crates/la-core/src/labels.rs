@@ -2,7 +2,7 @@
 
 use crate::env::{Env, FontSpec};
 use crate::geom::{polygon::convex_hull, Rect, P};
-use crate::math::maxf;
+use crate::math::{maxf, minf};
 use crate::model::{
     FixedKind, FontSel, Item, LabelShape, LabelSpec, PartSpec, TextAlign, TextSpec, Truncate,
     WrapSpec,
@@ -178,16 +178,22 @@ impl<'a> Measurer<'a> {
         let f = self
             .fonts
             .font(self.fonts.resolve(&font.family, font.weight, font.italic));
-        let mut corners = Vec::new();
+        let mut corners: Vec<P> = Vec::new();
         for ((line, &base), &x) in lines.iter().zip(baselines).zip(x_offsets) {
             if self.full_shaping(line) {
                 return None;
             }
             for (x0, x1, up, down) in f.ink_cells(line, size)? {
-                corners.push(P::new(x + x0, base - up));
-                corners.push(P::new(x + x1, base - up));
-                corners.push(P::new(x + x1, base + down));
-                corners.push(P::new(x + x0, base + down));
+                let (top, bottom) = (base - up, base + down);
+                match corners.last_chunk_mut::<2>() {
+                    // where two cells meet, only the outer corners count
+                    Some([a, b]) if a.x == x + x0 => {
+                        a.y = minf(a.y, top);
+                        b.y = maxf(b.y, bottom);
+                    }
+                    _ => corners.extend([P::new(x + x0, top), P::new(x + x0, bottom)]),
+                }
+                corners.extend([P::new(x + x1, top), P::new(x + x1, bottom)]);
             }
         }
         let hull = convex_hull(&corners);

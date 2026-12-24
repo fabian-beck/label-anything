@@ -192,7 +192,8 @@ impl Rect {
     /// Closed rectangles intersect (touching counts).
     #[inline]
     pub fn touches(&self, o: &Rect) -> bool {
-        self.x0 <= o.x1 && o.x0 <= self.x1 && self.y0 <= o.y1 && o.y0 <= self.y1
+        // (without branches: an index query tests box after box, some of which touch)
+        (self.x0 <= o.x1) & (o.x0 <= self.x1) & (self.y0 <= o.y1) & (o.y0 <= self.y1)
     }
     #[inline]
     pub fn intersection(&self, o: &Rect) -> Rect {

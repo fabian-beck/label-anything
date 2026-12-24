@@ -41,6 +41,24 @@ fn clip_slab(c0: &mut f64, o0: &mut f64, c1: &mut f64, o1: &mut f64, lo: f64, hi
     true
 }
 
+/// [`minf`] and [`maxf`] of numbers (no NaN).
+#[inline(always)]
+fn min(a: f64, b: f64) -> f64 {
+    if b < a {
+        b
+    } else {
+        a
+    }
+}
+#[inline(always)]
+fn max(a: f64, b: f64) -> f64 {
+    if b > a {
+        b
+    } else {
+        a
+    }
+}
+
 /// Accumulates the union of primitives of one class.
 pub struct MaskRaster {
     pub spec: GridSpec,
@@ -272,6 +290,8 @@ impl MaskRaster {
         let d = b - a;
         let l = d.len();
         let h2 = hw * hw;
+        // its direction, unless it is a disc
+        let u = (l > 0.0).then(|| P::new(d.x / l, d.y / l));
         let mut j = j0;
         while j <= j1 {
             let y = self.sample_y(j);
@@ -283,44 +303,38 @@ impl MaskRaster {
                 let q = h2 - dy * dy;
                 if q >= 0.0 {
                     let s = q.sqrt();
-                    lo = minf(lo, e.x - s);
-                    hi = maxf(hi, e.x + s);
+                    lo = min(lo, e.x - s);
+                    hi = max(hi, e.x + s);
                 }
             }
             // the band |cross(p - a, u)| <= hw, 0 <= dot(p - a, u) <= l
-            if l > 0.0 {
-                let ux = d.x / l;
-                let uy = d.y / l;
+            if let Some(u) = u {
                 // p = (x, y): cross = (x-ax)*uy - (y-ay)*ux ; dot = (x-ax)*ux + (y-ay)*uy
                 let ry = y - a.y;
                 let mut xlo = f64::NEG_INFINITY;
                 let mut xhi = f64::INFINITY;
                 // |t*uy - ry*ux| <= hw with t = x - ax
-                if uy != 0.0 {
-                    let t1 = (-hw + ry * ux) / uy;
-                    let t2 = (hw + ry * ux) / uy;
-                    xlo = maxf(xlo, minf(t1, t2));
-                    xhi = minf(xhi, maxf(t1, t2));
-                } else if (ry * ux).abs() > hw {
+                let across = ry * u.x;
+                if u.y != 0.0 {
+                    let (t1, t2) = ((-hw + across) / u.y, (hw + across) / u.y);
+                    (xlo, xhi) = (min(t1, t2), max(t1, t2));
+                } else if across.abs() > hw {
                     xlo = 1.0;
                     xhi = 0.0;
                 }
                 // 0 <= t*ux + ry*uy <= l
-                if ux != 0.0 {
-                    let t1 = (0.0 - ry * uy) / ux;
-                    let t2 = (l - ry * uy) / ux;
-                    xlo = maxf(xlo, minf(t1, t2));
-                    xhi = minf(xhi, maxf(t1, t2));
-                } else {
-                    let s = ry * uy;
-                    if s < 0.0 || s > l {
-                        xlo = 1.0;
-                        xhi = 0.0;
-                    }
+                let along = ry * u.y;
+                if u.x != 0.0 {
+                    let (t1, t2) = ((0.0 - along) / u.x, (l - along) / u.x);
+                    xlo = max(xlo, min(t1, t2));
+                    xhi = min(xhi, max(t1, t2));
+                } else if along < 0.0 || along > l {
+                    xlo = 1.0;
+                    xhi = 0.0;
                 }
                 if xhi >= xlo {
-                    lo = minf(lo, xlo + a.x);
-                    hi = maxf(hi, xhi + a.x);
+                    lo = min(lo, xlo + a.x);
+                    hi = max(hi, xhi + a.x);
                 }
             }
             if hi > lo {
