@@ -680,6 +680,7 @@ export function gridCell(model: Model, minFont: number): number {
 }
 
 export function prepare(model: Model, minFont: number): Obstacles {
+  const INDEX_CELLS = 262_144;
   const cell = gridCell(model, minFont);
   const grid = GridSpec.covering(model.extent, cell);
   // class names
@@ -799,7 +800,12 @@ export function prepare(model: Model, minFont: number): Obstacles {
   // indexes
   const nItems = model.items.length > 1 ? model.items.length : 1;
   const extArea = maxf(model.extent.area(), 1);
-  const indexCell = clampf(Math.sqrt(extArea / nItems), 16, 128);
+  // canvases far larger than any picture (coordinates in metres): at most `INDEX_CELLS`
+  // buckets or so, and labels that lie in a few of them, not in thousands
+  const indexCell = maxf(
+    clampf(Math.sqrt(extArea / nItems), 16, 128),
+    maxf(Math.sqrt(extArea / INDEX_CELLS), minFont / 4),
+  );
   const itemIndex = new StaticIndex(
     model.items.map((it) => it.shape.bbox()),
     model.extent,

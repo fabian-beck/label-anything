@@ -130,13 +130,25 @@ pub fn build(
 ) -> Value {
     let model = s.model;
     let n = model.items.len();
-    let mut placements = Vec::with_capacity(n);
+    let mut placements = Vec::with_capacity(n + model.unlabeled.len());
+    // the items without a label (spec §5.1), at their places in the input order
+    let mut unlabeled = model.unlabeled.iter().map(|it| {
+        let entry = json!({
+            "id": it.id, "placed": false, "reason": "no_label", "blocking": [], "blocked_by": [],
+        });
+        (it.input, entry)
+    });
+    let mut next_unlabeled = unlabeled.next();
     let mut total_cost = 0.0;
     let mut degraded: std::collections::BTreeMap<&str, i64> = std::collections::BTreeMap::new();
     let mut flicker = (0i64, 0i64, 0i64, 0.0f64, 0usize);
     let mut buf = Vec::new();
     for i in 0..n {
         let item = &model.items[i];
+        while let Some((_, entry)) = next_unlabeled.take_if(|u| u.0 < item.input) {
+            placements.push(entry);
+            next_unlabeled = unlabeled.next();
+        }
         let mut m = Map::new();
         m.insert("id".into(), json!(item.id));
         match s.state.placed[i] {
@@ -342,6 +354,7 @@ pub fn build(
         }
         placements.push(Value::Object(m));
     }
+    placements.extend(next_unlabeled.into_iter().chain(unlabeled).map(|u| u.1));
     // stats
     let placed = s.state.n_placed;
     let gain_all: f64 = s.pri.prio.iter().map(|p| p.gain).sum();

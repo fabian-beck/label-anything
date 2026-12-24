@@ -34,6 +34,59 @@ fn an_area_far_larger_than_the_canvas() {
     }
 }
 
+/// A band with one end far away ("open to the right", or the NODATA value of a raster).
+#[test]
+fn an_area_with_a_far_end() {
+    for end in [1e14, 3.4e38, 1e200] {
+        let problem = json!({
+            "items": [{"id": "band",
+                       "anchor": {"type": "area", "polygon": [[40, 40], [end, 40], [end, 180], [40, 180]]},
+                       "label": {"type": "text", "text": "Band"}}],
+        });
+        let r = solve(&problem, 20).expect("a valid problem");
+        assert_eq!(r["placements"].as_array().unwrap().len(), 1);
+    }
+}
+
+/// A line to a coordinate whose square is not a number any more: every cost overflows.
+#[test]
+fn a_line_with_a_far_end() {
+    let problem = json!({
+        "items": [point("a", 100.0, 100.0), point("b", 104.0, 102.0)],
+        "obstacles": {"vector": [{"class": "line", "polylines": [[[0, 50], [1e200, 60]]]}]},
+    });
+    let r = solve(&problem, 20).expect("a valid problem");
+    assert_eq!(r["placements"].as_array().unwrap().len(), 2);
+}
+
+/// Coordinates and sizes in metres: as many labels as in kilometres, without an index of
+/// millions of buckets.
+#[test]
+fn coordinates_in_metres() {
+    let placed = |unit: f64| {
+        let at = |k: usize, f: f64| (k as f64 * f).fract() * 600.0 * unit;
+        let items: Vec<Value> = (0..200)
+            .map(|k| point(&format!("Town {k}"), at(k, 0.618_034), at(k, 0.414_214)))
+            .collect();
+        let problem = json!({"defaults": {"font": {"size": 10.0 * unit}}, "items": items});
+        solve(&problem, 20).expect("a valid problem")["stats"]["placed"].as_u64()
+    };
+    assert_eq!(placed(1000.0), placed(1.0));
+}
+
+/// A point far from the drawing, whose leaders would cross the region map.
+#[test]
+fn a_leader_from_far_away() {
+    let problem = json!({
+        "preset": "illustration",
+        "canvas": {"width": 400, "height": 300},
+        "items": [point("a", 100.0, -1e10), point("b", 200.0, 100.0)],
+        "obstacles": {"vector": [{"region": "east", "rects": [[150, 0, 250, 300]]}]},
+    });
+    let r = solve(&problem, 20).expect("a valid problem");
+    assert_eq!(r["placements"][1]["placed"], true);
+}
+
 /// `k` nearest neighbours of two points.
 #[test]
 fn more_neighbours_than_points() {

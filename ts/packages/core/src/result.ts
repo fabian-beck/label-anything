@@ -153,8 +153,16 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
   let fSum = 0;
   let fCount = 0;
   const buf: number[] = [];
+  // the items without a label (spec §5.1), at their places in the input order
+  let u = 0;
+  const pushUnlabeled = (before: number): void => {
+    for (; u < model.unlabeled.length && model.unlabeled[u]!.input < before; u++) {
+      placements.push({ id: model.unlabeled[u]!.id, placed: false, reason: "no_label", blocking: [], blocked_by: [] });
+    }
+  };
   for (let i = 0; i < n; i++) {
     const item = model.items[i]!;
+    pushUnlabeled(item.input);
     const m: Json = {};
     m.id = item.id;
     const cid = s.state.placed[i]!;
@@ -299,6 +307,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
     }
     placements.push(m);
   }
+  pushUnlabeled(Infinity);
   // stats
   const placed = s.state.nPlaced;
   let gainAll = -0;

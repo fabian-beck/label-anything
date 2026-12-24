@@ -151,7 +151,7 @@
         "cost_breakdown": { "type": "object", "additionalProperties": { "type": "number" } },
         "degrade_steps": { "type": "array", "items": { "type": "string" } },
         "priority": { "$ref": "#/$defs/priorityInfo" },
-        "reason": { "enum": ["omitted_by_priority", "no_feasible_candidate", "budget_exhausted", "keep_with", "grouped", "outside"] },
+        "reason": { "enum": ["omitted_by_priority", "no_feasible_candidate", "budget_exhausted", "keep_with", "grouped", "outside", "no_label"] },
         "blocking": { "type": "array", "items": { "type": "string" }, "description": "Hard classes that rejected candidates, most frequent first." },
         "blocked_by": { "type": "array", "items": { "type": "string" }, "description": "Placed items whose label or leader conflicts with this item's best feasible candidates (spec §9)." },
         "item_shape": { "type": "object", "description": "Resolved item geometry in canvas px (only with item_shape in output.include)." },
@@ -181,7 +181,7 @@
       "required": ["placed", "total", "hard_violations", "leader_crossings", "runtime_ms", "omission_order", "priority_inversions"],
       "properties": {
         "placed": { "type": "integer", "minimum": 0 },
-        "total": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 0, "description": "Items with a label: all but those with the reason no_label." },
         "placed_weighted": { "type": "number", "minimum": 0, "maximum": 1 },
         "required_placed": { "type": "boolean" },
         "hard_violations": { "type": "integer", "minimum": 0 },

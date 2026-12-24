@@ -318,6 +318,15 @@ CASES["group-fan"] = case(
                pt("g3", 151, 104, "Cluster", group="c")]},
     {"placed_min": 1, "reasons": {"g2": "grouped", "g3": "grouped"}})
 
+CASES["blank-label"] = case(
+    "an item with a blank label is not labeled; a group takes the text of the members that have one",
+    {"canvas": {"width": 300, "height": 200},
+     "items": [pt("a", 80, 60, ""), pt("b", 84, 60, "Beta"), pt("c", 200, 60, " \n\u00a0", required=True),
+               pt("g1", 150, 150, "", group="g"), pt("g2", 153, 151, "Cluster", group="g"),
+               pt("h1", 250, 150, "", group="h"), pt("h2", 253, 151, "", group="h")]},
+    {"placed_ids": ["b", "g1"], "text_lines": {"g1": ["Cluster"]}, "omission_order": ["g2"],
+     "reasons": {"a": "no_label", "c": "no_label", "g2": "grouped", "h1": "no_label", "h2": "no_label"}})
+
 # --- text layout -----------------------------------------------------------------------
 CASES["wrap-class-name"] = case(
     "wrapping at the dots of a qualified name (bundled font, simple shaping)",

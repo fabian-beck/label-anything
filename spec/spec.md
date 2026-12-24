@@ -419,12 +419,14 @@ Decoding of PNG and raw RGBA, every mode, the area averaging and the quantizatio
 evaluated in the order written (left to right), plus exact integer arithmetic.
 
 **Sources.** `source` is a `data:` URL (prefix and `;base64` marker case-insensitive,
-media type not interpreted, payload base64 or percent-encoded) or bare base64; file
-paths are resolved by the host. `rgba.data` is base64 of exactly `width·height·4` bytes.
-Base64 accepts the standard and the URL-safe alphabet, ignores ASCII whitespace, and
-allows padding only when it completes the last quantum (only whitespace may follow
-it); a final quantum of one character is an error. Formats are recognized by
-signature.
+media type not interpreted, payload base64 or percent-encoded), bare base64 or a file
+path, which the host resolves. Bare base64 is text of more than 4096 characters, or text
+that starts, after whitespace, as the base64 of a PNG, JPEG or WebP image does
+(`iVBORw0KGgo`, `/9j/` or `_9j_`, `UklGR`); every other text is a path. `rgba.data` is
+base64 of exactly `width·height·4` bytes. Base64 accepts the standard and the URL-safe
+alphabet, ignores ASCII whitespace, and allows padding only when it completes the last
+quantum (only whitespace may follow it); a final quantum of one character is an error.
+Formats are recognized by signature.
 
 **PNG decoding** (the reference decodes with the Rust `image`/`png` crates; the
 TypeScript decoder reproduces them): colour types 0/2/3/4/6, bit depths 1–16, Adam7.
@@ -645,6 +647,13 @@ without a map every home is open space and the terms of regions (§8) are 0.
   `font`), icon and box parts use their `width × height`; a part's own `padding` is
   ignored, the composite's `padding` (default `defaults.padding`) surrounds the whole
   row or column.
+
+An item is **not labeled** when its label has nothing to draw: a text label with a blank
+text (empty or only white space, §5.3) and without `width` and `height`, or a composite of
+such parts only. In a group (`item.group`), this holds when it does for every member. The
+solve goes on without the item, as if the host had passed the mark of its point anchor as an
+unlabeled point, a shape of the class `points` (§4.4), and nothing for an area or a line
+anchor. Its placement has the reason `no_label` (§9.3), and the statistics leave it out.
 
 The **label box** is the content box grown by `padding` on every side. It is the
 collision box and the reported `box`. Line `i` of a text label, of width `w_i`, starts at
@@ -920,8 +929,8 @@ turned back by `α` about the pole it is an upright box, and everything below ho
 it in that frame.
 
 **Places.** Per direction, the samples are the pole of inaccessibility and the points of
-a grid (spacing = label height, at least 4 px, and at least √(w · h / 65536) for a polygon
-whose bounding box is w × h; from the bounding box's top-left corner plus half the label
+a grid (spacing = label height, at least 4 px, and at least √(w · h / 65536) and
+max(w, h) / 65536 for a polygon whose bounding box is w × h; from the bounding box's top-left corner plus half the label
 size) where the
 label box grown by `inner_padding` lies inside the polygon. When some sample fits but the
 grid's samples lie in fewer than three rows (their centers less than 1.5 spacings apart
@@ -1520,7 +1529,8 @@ static hard constraint), `omitted_by_priority` (blocked only by placed labels/le
 higher or equal key, or cut by `prefix`/`max_labels`), `budget_exhausted` (not reached
 before a cancellation, or past the time guard without a free level-0 candidate: its ladder
 did not run, §10.1), `keep_with` (a member of its set failed), `grouped` (merged into a
-group label), `outside` (a point beyond the working extent of a window, §2.3). `blocking` lists the hard classes that rejected candidates (most frequent
+group label), `outside` (a point beyond the working extent of a window, §2.3), `no_label`
+(its label has nothing to draw, §5.1). `blocking` lists the hard classes that rejected candidates (most frequent
 first); `blocked_by` lists the placed items whose label or leader conflicts with the
 item's best feasible candidates (the 5 cheapest statically feasible ones). Candidates
 dropped while they were generated because placed labels blocked them (§6.7) count: when
@@ -1697,7 +1707,7 @@ before the end of the prefix uncovered (`prefix` omission, as in §10.3) is not 
 1,000. An attempt of a visit takes at most 5,000 steps, the second one 2,000, all visits of
 an item 10,000, and the search `time_budget_ms × rate`, `rate` = 10,000
 (Rust) or 4,000 (TS). `stats.iterations` is the number of steps. With a clock the search
-stops `3 g` ms after it began (`g` as in §10.1; `stats.time_guard_hit`).
+stops `10 g` ms after it began (`g` as in §10.1; `stats.time_guard_hit`).
 
 ### 10.3 Columns, priority repair, alignment and verification
 

@@ -143,7 +143,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   const rate = profile === "rust" ? local.STEPS_PER_MS_RUST : local.STEPS_PER_MS;
   const steps = toIndex(m.solver.timeBudgetMs * rate);
   const search = !pinned && m.solver.effort !== Effort.Low && m.items.length > 1 && steps > 0;
-  const deadline = t0 > 0 || envNow(env) > 0 ? envNow(env) + 3 * m.solver.guardMs() : 0;
+  const deadline = t0 > 0 || envNow(env) > 0 ? envNow(env) + 10 * m.solver.guardMs() : 0;
   const phase = (name: TracePhase): void => {
     if (trace !== null) trace.phase(name);
   };

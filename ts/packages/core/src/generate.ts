@@ -847,8 +847,10 @@ class AreaFrame {
     const bb = this.shape.bbox();
     // an area far larger than any picture is sampled more coarsely, at about
     // `AREA_SAMPLES` places; in a window the grid keeps to the view instead
-    const step =
-      view === null ? maxf(maxf(2.0 * hh, 4.0), Math.sqrt((bb.w() * bb.h()) / AREA_SAMPLES)) : maxf(2.0 * hh, 4.0);
+    let step = maxf(2.0 * hh, 4.0);
+    if (view === null) {
+      step = maxf(step, maxf(Math.sqrt((bb.w() * bb.h()) / AREA_SAMPLES), maxf(bb.w(), bb.h()) / AREA_SAMPLES));
+    }
     const first = pts.length;
     this.grid(step, (c) => {
       if (this.shown(c) && this.fits(c)) pts.push(sample(c));

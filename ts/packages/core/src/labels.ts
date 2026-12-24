@@ -66,8 +66,7 @@ export class FontError extends Error {
 export function userFonts(model: Model, env: Env, backends: Backends): FontBook | null {
   let book: FontBook | null = null;
   const loaded: [file: string, family: string][] = [];
-  for (let i = 0; i < model.items.length; i++) {
-    const item = model.items[i]!;
+  for (const item of model.items) {
     // [composite part index, font]
     const fonts: [part: number | null, font: FontSel][] = [[null, item.font]];
     const label = item.label;
@@ -85,7 +84,7 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
         f.family = known[1];
         continue;
       }
-      const ptr = fontFilePtr(item.raw, i, part, file);
+      const ptr = fontFilePtr(item.raw, item.input, part, file);
       let bytes: Uint8Array;
       if (file.startsWith("data:")) {
         const b = dataUrlBytes(file);
@@ -850,7 +849,7 @@ export function missingGlyphs(m: Measurer, items: readonly Item[]): Issue | null
   if (m.fonts.isEmpty()) return null; // the lean entry: the host measures every text
   const chars = new Set<string>();
   const labels: number[] = [];
-  items.forEach((item, i) => {
+  for (const item of items) {
     let found = false;
     for (const t of texts(item.label)) {
       if (t.explicit !== null) continue;
@@ -862,8 +861,8 @@ export function missingGlyphs(m: Measurer, items: readonly Item[]): Issue | null
         for (const cp of absent) chars.add(String.fromCodePoint(cp));
       }
     }
-    if (found) labels.push(i);
-  });
+    if (found) labels.push(item.input);
+  }
   if (labels.length === 0) return null;
   const list = [...chars].slice(0, MAX_LISTED_CHARS).join("") + (chars.size > MAX_LISTED_CHARS ? "…" : "");
   return new Issue(
