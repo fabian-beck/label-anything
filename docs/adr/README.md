@@ -37,7 +37,7 @@ documentation build fails while it is out of date.
 * [Leader search](placement/leader-search.md) — An item that finds no free place for a label on a leader searches farther (the ladder's `distant:f` step) and, at `high`, finer (the refined search). Only the items that need it pay for it.
 * [Leaders](placement/leaders.md) — Leaders keep 0.4 em from other items' marks and from each other, keep out of the text of other labels, diverge where they start together, stay on the sides an item's position order allows, and bend at most once.
 * [Lines](placement/lines.md) — The label of a line — an edge of a node-link diagram, a street, a river — is a straight box along a stretch of the line, on it or beside it, turned to the stretch's direction.
-* [Margin](placement/margin.md) — A label touches its own mark, keeps a margin of 0.2 em from other items' marks and twice that from other labels, and is clearly nearer to its own mark than to any other.
+* [Margin](placement/margin.md) — A label touches its own mark, keeps a margin of 0.2 em from other items' marks and twice that from other labels, and is clearly nearer to its own mark than to any other. One option, the margin, sets all of it.
 * [Unlabeled points](placement/unlabeled-points.md) — A label beside its mark is never nearer to an unlabeled point than to its own mark, unless it hides the point entirely; where no place beside the mark allows that, the label takes a leader. `placement.own_nearest: "items"` keeps the rule to items' marks.
 
 ## Priority
