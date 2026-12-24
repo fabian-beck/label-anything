@@ -211,7 +211,7 @@ pub struct Element {
     /// Attributes in source order, keyed by their qualified name as written
     /// (`xlink:href`); namespace declarations are not included.
     #[cfg_attr(feature = "serde", serde(serialize_with = "serialize_attributes"))]
-    pub attributes: Vec<(String, String)>,
+    pub attributes: Attributes,
     /// Parent element.
     pub parent: Option<usize>,
     /// End (exclusive) of this element's descendants: they are `index + 1 .. subtree_end`.
@@ -234,19 +234,67 @@ impl Element {
     pub fn attr(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.as_str())
+            .find(|&(k, _)| k == name)
+            .map(|(_, v)| v)
+    }
+}
+
+/// The names and values of the attributes of an element: one text for all of them, since a
+/// drawing has thousands of elements with a few short attributes each.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Attributes {
+    /// The names and values, one after the other.
+    text: Box<str>,
+    /// The end of every name and of every value in `text`.
+    ends: Box<[usize]>,
+}
+
+impl Attributes {
+    pub(crate) fn new<'a, I>(attrs: I) -> Attributes
+    where
+        I: ExactSizeIterator<Item = (&'a str, &'a str)> + Clone,
+    {
+        let len = attrs.clone().map(|(k, v)| k.len() + v.len()).sum();
+        let mut text = String::with_capacity(len);
+        let mut ends = Vec::with_capacity(2 * attrs.len());
+        for (name, value) in attrs {
+            text.push_str(name);
+            ends.push(text.len());
+            text.push_str(value);
+            ends.push(text.len());
+        }
+        Attributes {
+            text: text.into(),
+            ends: ends.into(),
+        }
+    }
+
+    /// The number of attributes.
+    pub fn len(&self) -> usize {
+        self.ends.len() / 2
+    }
+
+    /// Whether there is no attribute.
+    pub fn is_empty(&self) -> bool {
+        self.ends.is_empty()
+    }
+
+    /// Name and value of each attribute, in source order.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        let mut start = 0;
+        self.ends.chunks_exact(2).map(move |e| {
+            let (name, value) = (&self.text[start..e[0]], &self.text[e[0]..e[1]]);
+            start = e[1];
+            (name, value)
+        })
     }
 }
 
 #[cfg(feature = "serde")]
-fn serialize_attributes<S: serde::Serializer>(
-    attrs: &[(String, String)],
-    s: S,
-) -> Result<S::Ok, S::Error> {
+fn serialize_attributes<S: serde::Serializer>(attrs: &Attributes, s: S) -> Result<S::Ok, S::Error> {
     use serde::ser::SerializeMap;
     let mut m = s.serialize_map(Some(attrs.len()))?;
-    for (k, v) in attrs {
+    for (k, v) in attrs.iter() {
         m.serialize_entry(k, v)?;
     }
     m.end()
