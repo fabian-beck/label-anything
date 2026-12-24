@@ -158,6 +158,8 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: build
+    # A supplied report skips the site run, but a successful build still needs deploying.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
