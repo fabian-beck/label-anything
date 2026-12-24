@@ -30,8 +30,11 @@ Switching each feature off in turn shows which ones still earn that cost.
   change together are derived from one: the distances around a label from
   `defaults.margin`, the search detail from `solver.effort`, the rule and costs of regions
   from `placement.regions`, the cost of a leader and of its length from `weights.leader` (ten
-  times the fixed part alone changed the number of leaders by 2 %). The merged option keeps the
-  results of the defaults.
+  times the fixed part alone changed the number of leaders by 2 %), the smallest type from
+  `degrade_options.min_font_size`. Areas and lines share `placement.rotation` and
+  `placement.fallback`. The merged option keeps the results of the defaults.
+- **An option lives where it acts**, so that it cannot be set without effect: `truncate` in
+  the wrap settings, whose width it needs, and `focus` in the `centrality` term.
 - **Averages hide pictures**: a feature is also judged by the picture it loses most on, and
   by which items lose their labels. Removing a label for a more important one (ADR
   solver/search) moves the number of labels by less than the noise, but without it more
