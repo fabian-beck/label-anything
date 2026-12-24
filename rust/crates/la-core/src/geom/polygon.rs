@@ -37,6 +37,103 @@ pub fn orient_holes(rings: &mut [Vec<P>]) {
     }
 }
 
+/// Turns the rings of a polygon so that the non-zero rule fills what the polygon's own rule
+/// fills, wound positively: the rings of several polygons taken together then fill their
+/// union.
+pub fn orient_rings(rings: &mut [Vec<P>], even_odd: bool) {
+    if !even_odd {
+        let sum: f64 = rings.iter().map(|r| signed_area(r)).sum();
+        if sum < 0.0 {
+            rings.iter_mut().for_each(|r| r.reverse());
+        }
+        return;
+    }
+    // a hole lies in an odd number of the other rings
+    let holes: Vec<bool> = (0..rings.len())
+        .map(|i| {
+            let p = rings[i][0];
+            let around = |&(k, r): &(usize, &Vec<P>)| k != i && winding(r, p) % 2 != 0;
+            rings.iter().enumerate().filter(around).count() % 2 == 1
+        })
+        .collect();
+    for (r, hole) in rings.iter_mut().zip(holes) {
+        if (signed_area(r) < 0.0) != hole {
+            r.reverse();
+        }
+    }
+}
+
+/// The outline of a line drawn with a round pen of radius `r`, as rings for the non-zero
+/// rule: one around an open line, one along each side of a closed one. Its bends and ends
+/// are round within the larger of 0.25 px and 1 % of `r`.
+pub fn stroke_rings(line: &[P], r: f64, closed: bool) -> Vec<Vec<P>> {
+    let mut walk = line.to_vec();
+    walk.dedup();
+    if closed && walk.len() > 1 && walk.first() == walk.last() {
+        walk.pop();
+    }
+    match walk.len() {
+        0 => return Vec::new(),
+        1 => walk.push(walk[0] + P::new(EPS, 0.0)), // a dot
+        _ => {}
+    }
+    let back: Vec<P> = walk.iter().rev().copied().collect();
+    if closed {
+        return vec![left_side(&walk, r), left_side(&back, r)];
+    }
+    walk.extend(&back[1..back.len() - 1]);
+    vec![left_side(&walk, r)]
+}
+
+/// The left side (on screen) of a closed walk drawn with a round pen of radius `r`.
+fn left_side(walk: &[P], r: f64) -> Vec<P> {
+    let tol = maxf(0.25, 0.01 * r);
+    let n = walk.len();
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let p = walk[i];
+        let (e0, e1) = (p - walk[(i + n - 1) % n], walk[(i + 1) % n] - p);
+        let (d0, d1) = (e0.norm(), e1.norm());
+        // the points beside `p` on the two edges
+        let (a, b) = (P::new(d0.y, -d0.x) * r, P::new(d1.y, -d1.x) * r);
+        let left = d0.cross(d1) < 0.0;
+        let k = 1.0 + d0.dot(d1);
+        // The sides of the two edges meet at `r/cos` of half the turn from `p`; in a left
+        // turn that shortens both by `r·tan` of it.
+        let meet = if left {
+            -d0.cross(d1) * r < 0.5 * minf(e0.len(), e1.len()) * k
+        } else {
+            2.0 * r * r < (r + tol) * (r + tol) * k
+        };
+        if meet {
+            out.push(p + (a + b) * (1.0 / k));
+        } else if left {
+            // too short for it: by way of `p`, both keep a half that is wound positively
+            out.extend([p + a, p, p + b]);
+        } else {
+            let m = (d0 - d1).norm() * r;
+            out.push(p + a);
+            arc(p, a, m, tol, &mut out);
+            out.push(p + m);
+            arc(p, m, b, tol, &mut out);
+            out.push(p + b);
+        }
+    }
+    out
+}
+
+/// The points between `c + a` and `c + b` that keep the arc around `c` within `tol`.
+fn arc(c: P, a: P, b: P, tol: f64, out: &mut Vec<P>) {
+    let r = a.len();
+    let s = a + b;
+    if r - 0.5 * s.len() > tol {
+        let m = s.norm() * r;
+        arc(c, a, m, tol, out);
+        out.push(c + m);
+        arc(c, m, b, tol, out);
+    }
+}
+
 /// Winding number of `p` with respect to one ring.
 pub fn winding(ring: &[P], p: P) -> i32 {
     let n = ring.len();
@@ -499,6 +596,87 @@ mod tests {
             .iter()
             .map(|&(x, y)| P::new(cx, cy) + P::new(x * 0.5, y * 0.5).rotate(cos, sin))
             .collect()
+    }
+
+    #[test]
+    fn stroke_rings_cover_what_the_pen_does() {
+        // bends both ways, edges shorter than the pen is wide, a way back, a crossing
+        let line: Vec<P> = [
+            (40, 40),
+            (90, 40),
+            (90, 90),
+            (94, 90),
+            (94, 60),
+            (140, 60),
+            (110, 60),
+            (110, 110),
+            (30, 70),
+        ]
+        .iter()
+        .map(|&(x, y)| P::new(x as f64, y as f64))
+        .collect();
+        for r in [0.5, 6.0, 40.0] {
+            for closed in [false, true] {
+                let rings = stroke_rings(&line, r, closed);
+                assert_eq!(rings.len(), if closed { 2 } else { 1 });
+                for k in 0..90 * 80 {
+                    let p = P::new((k % 90) as f64 * 2.0 + 0.7, (k / 90) as f64 * 2.0 + 0.3);
+                    let edges = line.windows(2).map(|e| (e[0], e[1]));
+                    let last = closed.then_some((line[8], line[0]));
+                    let d = edges
+                        .chain(last)
+                        .map(|(a, b)| dist_point_seg(p, a, b))
+                        .fold(f64::INFINITY, minf);
+                    if (d - r).abs() > maxf(0.25, 0.01 * r) {
+                        assert_eq!(contains(&rings, false, p), d < r, "{p:?} {r} {closed}");
+                    }
+                }
+            }
+        }
+        // a dot, and nothing
+        let dot = stroke_rings(&[P::new(5.0, 5.0); 2], 3.0, true);
+        assert!(contains(&dot, false, P::new(7.0, 6.0)));
+        assert!(!contains(&dot, false, P::new(7.5, 7.5)));
+        assert!(stroke_rings(&[], 3.0, false).is_empty());
+        // no edge crosses the inside of a band that bends gently: a label fits in
+        let bow: Vec<P> = (0..=20)
+            .map(|k| P::new(10.0 * k as f64, 0.05 * (k * k) as f64))
+            .collect();
+        let band = stroke_rings(&bow, 12.0, false);
+        assert_eq!(band[0].len(), 2 * 19 + 2 * 9);
+        assert!(contains_rect(
+            &band,
+            false,
+            &Rect::new(20.0, -8.0, 80.0, 8.0),
+            0.0
+        ));
+    }
+
+    #[test]
+    fn oriented_rings_add_up() {
+        let back = |mut r: Vec<P>| {
+            r.reverse();
+            r
+        };
+        // even-odd: a hole wound like its ring, with an island in it
+        let mut target = vec![
+            back(square(0.0, 0.0, 90.0)),
+            back(square(10.0, 10.0, 70.0)),
+            back(square(30.0, 30.0, 30.0)),
+        ];
+        orient_rings(&mut target, true);
+        // non-zero: a frame wound the other way
+        let mut frame = vec![back(square(60.0, 0.0, 40.0)), square(70.0, 10.0, 20.0)];
+        orient_rings(&mut frame, false);
+        let both = [target, frame].concat();
+        let inside = |x: f64, y: f64| contains(&both, false, P::new(x, y));
+        assert!(inside(5.0, 20.0)); // the target's ring
+        assert!(!inside(20.0, 20.0)); // its hole
+        assert!(inside(45.0, 45.0)); // its island
+        assert!(inside(65.0, 20.0)); // the frame, in the hole of the target
+        assert!(!inside(75.0, 20.0)); // the hole of both
+        assert!(inside(85.0, 20.0)); // the target's ring, in the hole of the frame
+        assert!(inside(95.0, 20.0)); // the frame alone
     }
 
     #[test]

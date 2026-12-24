@@ -143,7 +143,7 @@ labeled feature. The anchor point `(x, y)` is the shape's **reference point**:
 | polygon | `points` (+ `holes`); absolute input coords, or px offsets if `relative` | the anchor as given |
 | path | SVG path data, flattened to polygons (tolerance 0.25 px) | the anchor as given |
 | icon | `w × h` box placed so that its `tip` (default `[w/2, h]`) is on the anchor; optional `silhouette` | the tip |
-| from_svg | geometry of the SVG element(s) with `svg_id` / matching `selector` | the anchor as given |
+| from_svg | outline of the SVG element(s) with `svg_id` / matching `selector` (§4.5) | the anchor as given |
 
 Every mark is an obstacle of the reserved class `items` (§4.4). The `holes` of a polygon
 mark and of an area anchor are cut out whichever way they wind: a hole wound like the
@@ -397,7 +397,10 @@ matching elements on the region map (§4.8), whatever their class.
 `auto_mark_items: true`: items with `svg_id` take their mark geometry from that SVG
 element (as `from_svg`), and that element is removed from its class. A `from_svg` mark is
 the element's outline: per drawn shape its fill polygon, else its text boxes, else its
-stroke capsules.
+stroke capsules (round ends and joins within the larger of 0.25 px and 1 % of the half
+width). A mark of several shapes is their union. When no element has the `svg_id`, or what
+is found draws nothing, the mark is a disc of radius 2 px and an `ignored` warning says
+which.
 
 ### 4.6 Raster backgrounds
 

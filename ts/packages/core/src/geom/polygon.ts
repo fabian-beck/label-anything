@@ -58,6 +58,92 @@ export function orientHoles(rings: P[][]): void {
   }
 }
 
+/**
+ * Turns the rings of a polygon so that the non-zero rule fills what the polygon's own rule
+ * fills, wound positively: the rings of several polygons taken together then fill their
+ * union.
+ */
+export function orientRings(rings: P[][], evenOdd: boolean): void {
+  if (!evenOdd) {
+    let sum = 0;
+    for (const r of rings) sum += signedArea(r);
+    if (sum < 0) for (const r of rings) r.reverse();
+    return;
+  }
+  // a hole lies in an odd number of the other rings
+  const holes = rings.map((ring, i) => {
+    const around = rings.filter((r, k) => k !== i && winding(r, ring[0]!) % 2 !== 0);
+    return around.length % 2 === 1;
+  });
+  rings.forEach((r, i) => {
+    if (signedArea(r) < 0 !== holes[i]) r.reverse();
+  });
+}
+
+/**
+ * The outline of a line drawn with a round pen of radius `r`, as rings for the non-zero
+ * rule: one around an open line, one along each side of a closed one. Its bends and ends
+ * are round within the larger of 0.25 px and 1 % of `r`.
+ */
+export function strokeRings(line: readonly P[], r: number, closed: boolean): P[][] {
+  const eq = (a: P, b: P): boolean => a.x === b.x && a.y === b.y;
+  const walk = line.filter((p, i) => i === 0 || !eq(p, line[i - 1]!));
+  if (closed && walk.length > 1 && eq(walk[0]!, walk[walk.length - 1]!)) walk.pop();
+  if (walk.length === 0) return [];
+  if (walk.length === 1) walk.push(walk[0]!.add(new P(EPS, 0))); // a dot
+  const back = walk.slice().reverse();
+  if (closed) return [leftSide(walk, r), leftSide(back, r)];
+  return [leftSide(walk.concat(back.slice(1, -1)), r)];
+}
+
+/** The left side (on screen) of a closed walk drawn with a round pen of radius `r`. */
+function leftSide(walk: readonly P[], r: number): P[] {
+  const tol = maxf(0.25, 0.01 * r);
+  const n = walk.length;
+  const out: P[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = walk[i]!;
+    const e0 = p.sub(walk[(i + n - 1) % n]!);
+    const e1 = walk[(i + 1) % n]!.sub(p);
+    const d0 = e0.norm();
+    const d1 = e1.norm();
+    // the points beside `p` on the two edges
+    const a = new P(d0.y, -d0.x).mul(r);
+    const b = new P(d1.y, -d1.x).mul(r);
+    const left = d0.cross(d1) < 0;
+    const k = 1 + d0.dot(d1);
+    // The sides of the two edges meet at `r/cos` of half the turn from `p`; in a left turn
+    // that shortens both by `r·tan` of it.
+    const meet = left ? -d0.cross(d1) * r < 0.5 * minf(e0.len(), e1.len()) * k : 2 * r * r < (r + tol) * (r + tol) * k;
+    if (meet) {
+      out.push(p.add(a.add(b).mul(1 / k)));
+    } else if (left) {
+      // too short for it: by way of `p`, both keep a half that is wound positively
+      out.push(p.add(a), p, p.add(b));
+    } else {
+      const m = d0.sub(d1).norm().mul(r);
+      out.push(p.add(a));
+      arc(p, a, m, tol, out);
+      out.push(p.add(m));
+      arc(p, m, b, tol, out);
+      out.push(p.add(b));
+    }
+  }
+  return out;
+}
+
+/** The points between `c + a` and `c + b` that keep the arc around `c` within `tol`. */
+function arc(c: P, a: P, b: P, tol: number, out: P[]): void {
+  const r = a.len();
+  const s = a.add(b);
+  if (r - 0.5 * s.len() > tol) {
+    const m = s.norm().mul(r);
+    arc(c, a, m, tol, out);
+    out.push(c.add(m));
+    arc(c, m, b, tol, out);
+  }
+}
+
 /** Winding number of `p` with respect to one ring. */
 export function winding(ring: Ring, p: P): number {
   return windingXY(ring, p.x, p.y);

@@ -1978,21 +1978,27 @@ fn geom_to_prim(g: Geom) -> Prim {
     }
 }
 
-/// Polygon rings of SVG geometry (fills; strokes become thin outlines; rects as rings).
-fn geoms_to_rings(geoms: &[Geom]) -> Vec<Vec<P>> {
-    let mut rings = Vec::new();
+/// The union of the shapes of an SVG outline, as rings for the non-zero rule.
+fn outline_rings(geoms: Vec<Geom>) -> Vec<Vec<P>> {
+    let mut out = Vec::new();
     for g in geoms {
         match g {
-            Geom::Polygon { rings: r, .. } => rings.extend(r.iter().cloned()),
-            Geom::Rect(r) => rings.push(r.corners().to_vec()),
-            Geom::Polyline { points, .. } => {
-                if points.len() >= 3 {
-                    rings.push(points.clone());
-                }
+            Geom::Polygon {
+                mut rings,
+                even_odd,
+            } => {
+                polygon::orient_rings(&mut rings, even_odd);
+                out.extend(rings);
             }
+            Geom::Polyline {
+                points,
+                width,
+                closed,
+            } => out.extend(polygon::stroke_rings(&points, width * 0.5, closed)),
+            Geom::Rect(r) => out.push(r.corners().to_vec()),
         }
     }
-    rings
+    out
 }
 
 /// Build a mark shape from a mark JSON object placed at `at` (canvas px).
@@ -2081,26 +2087,31 @@ pub fn mark_shape(
             (Shape::polygon(vec![ring], false, at), true)
         }
         "from_svg" => {
+            let id = m.get("svg_id").and_then(|v| v.as_str());
+            let sel = m.get("selector").and_then(|v| v.as_str()).unwrap_or("");
+            let mut known = false;
             let mut geoms = Vec::new();
             for (doc, _, _) in svgs {
-                if let Some(id) = m.get("svg_id").and_then(|v| v.as_str()) {
+                if let Some(id) = id {
                     if let Some(g) = doc.geometry_by_id(id) {
+                        known = true;
                         geoms.extend(g);
                     }
-                } else if let Some(sel) = m.get("selector").and_then(|v| v.as_str()) {
+                } else {
                     geoms.extend(
                         doc.geometry_by_selector(sel)
                             .map_err(|e| err(format!("{ptr}/selector"), "pattern", e))?,
                     );
                 }
             }
-            let rings = geoms_to_rings(&geoms);
+            let rings = outline_rings(geoms);
             if rings.is_empty() {
-                warnings.push(Issue::new(
-                    ptr,
-                    "ignored",
-                    "from_svg mark not found in the SVG background; using a point",
-                ));
+                let why = match id {
+                    Some(id) if known => format!("the SVG element '{id}' draws nothing"),
+                    Some(id) => format!("no SVG element has the id '{id}'"),
+                    None => format!("nothing drawn in the SVG matches '{sel}'"),
+                };
+                warnings.push(Issue::new(ptr, "ignored", format!("{why}; using a point")));
                 (Shape::circle(at, 2.0), false)
             } else {
                 (Shape::polygon(rings, false, at), false)

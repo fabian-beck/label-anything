@@ -54,13 +54,13 @@ class BuiltinDoc implements SvgDoc {
 
   geometryById(id: string): Geom[] | null {
     const ps = svg.elementGeometry(this.scene, id);
-    return ps === undefined ? null : ps.map(geomOf);
+    return ps === undefined ? null : svg.outline(ps).map(geomOf);
   }
 
   geometryBySelector(selector: string): Geom[] {
     const r = svg.select(this.scene, selector);
     if (!r.ok) throw new Error(r.error.message);
-    return r.value.map(geomOf);
+    return svg.outline(r.value).map(geomOf);
   }
 
   regions(selectors: readonly string[]): RegionGeom[] {

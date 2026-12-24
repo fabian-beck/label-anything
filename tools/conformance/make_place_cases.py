@@ -993,6 +993,37 @@ CASES["svg-text-box"] = case(
     "the text's box only if the box ends 0.2 em below the baseline (49.4); with the descender of "
     "the bundled font (0.293 em, 53.12) it is blocked and the label goes right.")
 
+CASES["svg-stroke-marks"] = case(
+    "a mark from the SVG is as wide as its strokes are drawn",
+    {"canvas": {"width": 300, "height": 120}, "placement": {"position_order": ["right"]},
+     "obstacles": {"svg": {
+         "source": '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120" '
+                   'fill="none" stroke="#369" stroke-width="20">'
+                   '<path id="pipe" d="M40 20 V100"/><circle id="ring" cx="180" cy="60" r="30"/></svg>',
+         "auto_mark_items": True}},
+     "items": [pt("pipe", 40, 60, "Pipe", svg_id="pipe"),
+               pt("ring", 180, 60, "Ring", svg_id="ring")]},
+    {"placed": 2,
+     "box": {"pipe": {"x": 51, "y": 52.338, "w": 28.104, "h": 15.324, "tol": 0.01},
+             "ring": {"x": 221, "y": 52.338, "w": 28.956, "h": 15.324, "tol": 0.25}}},
+    "The strokes end 10 px beside their lines, at x = 50 and 220.")
+
+CASES["svg-marks-of-nothing"] = case(
+    "a mark that the SVG does not draw is a point, with a warning",
+    {"canvas": {"width": 300, "height": 120}, "placement": {"position_order": ["right"]},
+     "obstacles": {"svg": {
+         "source": '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120">'
+                   '<g id="empty"/><rect id="box" x="20" y="50" width="20" height="20"/></svg>',
+         "auto_mark_items": True}},
+     "items": [pt("box", 30, 60, "Box", svg_id="box"),
+               pt("missing", 130, 60, "Missing", svg_id="boxes"),
+               pt("empty", 230, 60, "Empty", svg_id="empty"),
+               {"id": "circle", "anchor": {"type": "point", "x": 30, "y": 20,
+                                           "mark": {"shape": "from_svg", "selector": "circle"}},
+                "label": {"type": "text", "text": "Circle"}}]},
+    {"placed": 4,
+     "warnings": [{"pointer": f"/items/{i}/anchor/mark", "code": "ignored"} for i in (1, 2, 3)]})
+
 CASES["distant-keeps-sides"] = case(
     "distant labels keep to the sides of an explicit position order",
     {"canvas": {"width": 400, "height": 160}, "placement": {"position_order": ["right"]},
