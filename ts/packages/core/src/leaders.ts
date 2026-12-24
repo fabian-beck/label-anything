@@ -631,7 +631,10 @@ export interface Spacing {
  * start close together).
  */
 export function leadersConflict(a: Leader, b: Leader, clr: number): boolean {
-  if (!a.bbox().inflate(clr).touches(b.bbox())) return false;
+  // a's box grown by clr touches b's
+  const ab = a.bbox();
+  const bb = b.bbox();
+  if (!(ab.x0 - clr <= bb.x1 && bb.x0 <= ab.x1 + clr && ab.y0 - clr <= bb.y1 && bb.y0 <= ab.y1 + clr)) return false;
   const na = a.segCount();
   const nb = b.segCount();
   for (let i = 0; i < na; i++) {

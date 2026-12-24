@@ -103,9 +103,16 @@ export class Leader {
     return out;
   }
 
+  /** Cache of {@link bbox} (computed on first use, once the underline is set). */
+  private bb: Rect | null = null;
+
   bbox(): Rect {
-    let r = bboxOf(this.pts);
-    if (this.underline !== null) r = r.addPoint(this.underline[0]).addPoint(this.underline[1]);
+    let r = this.bb;
+    if (r === null) {
+      r = bboxOf(this.pts);
+      if (this.underline !== null) r = r.addPoint(this.underline[0]).addPoint(this.underline[1]);
+      this.bb = r;
+    }
     return r;
   }
 }

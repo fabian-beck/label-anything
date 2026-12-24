@@ -35,8 +35,8 @@ export const Reason = {
 } as const;
 export type Reason = (typeof Reason)[keyof typeof Reason];
 
-/** No removed items (`Solve.budgetAllows`). */
-const NO_ITEMS: readonly number[] = [];
+/** No removed items ({@link Solve.budgetAllows}). */
+export const NO_ITEMS: readonly number[] = [];
 
 const REASON_NAMES = ["omitted_by_priority", "no_feasible_candidate", "budget_exhausted", "keep_with", "grouped", "outside"] as const;
 
@@ -616,7 +616,7 @@ export class Solve {
     const m = this.model.maxLabels;
     if (m !== null && this.state.nPlaced + 1 > m + removed.length) return false;
     const f = this.model.maxInkFraction;
-    const whole = this.model.inkArea();
+    const whole = f !== null ? this.model.inkArea() : null;
     if (f !== null && whole !== null) {
       let area = this.state.labelAreaSum;
       for (const j of removed) area -= this.cands[this.state.placed[j]!]!.rect.area();

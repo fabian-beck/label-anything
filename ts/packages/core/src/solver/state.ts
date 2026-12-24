@@ -267,14 +267,16 @@ export class State {
     return dy.leaderLeaders.kind === AvoidKind.Hard ? this.reach : 0;
   }
 
-  /** Spacing rules between the leaders of items `i` and `j`. */
+  private readonly sp: Spacing = { clr: 0, near: 0, cosMin: 1, gap: 0 };
+
+  /** Spacing rules between the leaders of items `i` and `j`, valid until the next call. */
   spacing(i: number, j: number): Spacing {
-    return {
-      clr: maxf(this.clr[i]!, this.clr[j]!),
-      near: maxf(this.em[i]!, this.em[j]!),
-      cosMin: this.cosMin,
-      gap: maxf(this.margin[i]!, this.margin[j]!),
-    };
+    const sp = this.sp;
+    sp.clr = maxf(this.clr[i]!, this.clr[j]!);
+    sp.near = maxf(this.em[i]!, this.em[j]!);
+    sp.cosMin = this.cosMin;
+    sp.gap = maxf(this.margin[i]!, this.margin[j]!);
+    return sp;
   }
 
   /** The largest key level among placed labels (null when nothing is placed). */

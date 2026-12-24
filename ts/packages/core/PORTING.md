@@ -60,7 +60,11 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
   their bitset for small windows.
 * **Tables of sample masks.** Rust's generic `Sat::of_cells` is `Sat.fromCoverage` and
   `Sat.fromSamples`. `MaskRaster.span` sets its samples cell by cell: the same bits.
-* `Cand.bbox()` is cached; the measurer caches fonts; `FontBook.resolve` is memoized.
+* **Reused objects.** `State.spacing` fills one object, valid until its next call. The
+  local search lists the labels in the way of a place in one array (`Search.way`) and
+  marks the items of its chain by their number modulo 32, not 64.
+* `Cand.bbox()` and `Leader.bbox()` are cached; the measurer caches fonts;
+  `FontBook.resolve` is memoized.
 * **Solve traces** (`trace.ts`, [ADR project/solve-traces](../../../docs/adr/project/solve-traces.md))
   exist only here. The calls to the `Tracer` (in `solver/`, `solve.ts`) are guarded by a
   null check and only read the state; a port of a solver change keeps them at the
