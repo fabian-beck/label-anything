@@ -28,7 +28,7 @@
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
 import { marksMargin, resolveFont, resolveOverscan } from "./options.js";
-import { mapItems, Overlay, type OverlayItem } from "./overlay.js";
+import { mapRows, Overlay } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
 type LatLngLike = readonly [number, number] | { lat: number; lng: number };
@@ -116,17 +116,6 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
   const overscan = resolveOverscan(options.overscan, font);
   const paneName = options.pane ?? "labelAnything";
 
-  const collect = (): OverlayItem[] => {
-    if (!map) return [];
-    const m = map;
-    const size = m.getSize();
-    const project = (ll: LatLngLike): [number, number] => {
-      const p = m.latLngToLayerPoint(ll);
-      return [p.x - origin.x, p.y - origin.y];
-    };
-    return mapItems(rows, options, options.latLng, options.line, project, [size.x, size.y], marksMargin(overscan));
-  };
-
   const place = () => {
     if (!map || !overlay) return;
     origin = map.containerPointToLayerPoint([0, 0]);
@@ -143,19 +132,24 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
       const pane = m.getPane(paneName) ?? m.createPane(paneName);
       if (!pane.style.zIndex) pane.style.zIndex = "640";
       pane.style.pointerEvents = "none";
+      const size = () => {
+        const s = m.getSize();
+        return [s.x, s.y] as const;
+      };
+      const project = (ll: LatLngLike): [number, number] => {
+        const p = m.latLngToLayerPoint(ll);
+        return [p.x - origin.x, p.y - origin.y];
+      };
       overlay = new Overlay<D>({
         container: pane,
         options,
         font,
         render: { halo: "white", ...options },
-        size: () => {
-          const s = m.getSize();
-          return [s.x, s.y];
-        },
+        size,
         overscan,
         viewKey: () => m.getZoom?.(),
         pin: options.pin,
-        collect,
+        collect: mapRows(() => rows, options, options.latLng, options.line, project, size, marksMargin(overscan)).collect,
         obstacles: options.obstacles ? () => options.obstacles!(m) : undefined,
         transition: options.transition,
         onResult: options.onResult,

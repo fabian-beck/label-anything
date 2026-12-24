@@ -24,7 +24,7 @@ import {
   type Mark,
 } from "./options.js";
 import { LabelMotion } from "./motion.js";
-import { renderLabels, type RenderOptions } from "./render.js";
+import { drawLabels, type Drawing, type RenderOptions } from "./render.js";
 import { LabelMemory, type Anchors } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
@@ -53,41 +53,84 @@ interface MapItemOptions<D> extends LabelOptions<D> {
 }
 
 /**
- * The labeled rows of a map layer: a line where `lineOf` gives one, else the point of
- * `pointOf`, projected to container px; only those within `margin` px of the view of `size`
- * (`null`: all).
+ * The labeled rows of a map layer, for its overlay: a line where `lineOf` gives one, else the
+ * point of `pointOf`, projected to container px. The items are those within `margin` px of
+ * the view, the positions those of all rows: a label follows its anchor out of the view.
  */
-export function mapItems<D, C>(
-  rows: readonly D[],
+export function mapRows<D, C>(
+  rows: () => readonly D[],
   options: MapItemOptions<D>,
   pointOf: ((d: D, i: number) => C | null | undefined) | undefined,
   lineOf: ((d: D, i: number) => readonly C[] | null | undefined) | undefined,
   project: (c: C) => [number, number],
-  size: readonly [number, number] | null,
+  size: () => readonly [number, number],
   margin: number | null,
-): OverlayItem[] {
-  const out: OverlayItem[] = [];
-  rows.forEach((d, i) => {
+): Required<Pick<OverlayConfig<D>, "collect" | "positions">> {
+  /** The label of a row and its line or point, when it has both. */
+  const read = (d: D, i: number) => {
     const coords = lineOf?.(d, i);
     const coord = coords ? null : pointOf?.(d, i);
     const label = coords || coord ? labelOf(options, d, i) : null;
-    if (!label) return;
-    // (called for the items in view only)
-    const common = () => ({ id: idOf(options, d, i), label, extras: itemExtras(options, d, i) });
-    if (coords) {
-      const line = usableLine(coords.map(project));
-      if (!line || (size && !lineInView(line, size[0], size[1], margin))) return;
-      const [x, y] = lineMiddle(line);
-      const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
-      out.push({ ...common(), x, y, line, ...(width !== undefined ? { width } : {}) });
-    } else {
-      const [x, y] = project(coord!);
-      if (size && !inView(x, y, size[0], size[1], margin)) return;
-      const mark = typeof options.mark === "function" ? options.mark(d, i) : (options.mark ?? { shape: "circle", r: 4 });
-      out.push({ ...common(), x, y, mark });
-    }
-  });
-  return out;
+    return label && { label, coords, coord };
+  };
+  const position = (d: D, i: number): [number, number] | undefined => {
+    const row = read(d, i);
+    if (!row?.coords) return row?.coord ? project(row.coord) : undefined;
+    const line = usableLine(row.coords.map(project));
+    return line ? lineMiddle(line) : undefined;
+  };
+  /** The labeled rows of `indexed` by id: made once per solve, and for other rows. */
+  const index = new Map<string, [D, number]>();
+  let indexed: readonly D[] | undefined;
+  return {
+    collect() {
+      indexed = undefined;
+      const [w, h] = size();
+      const out: OverlayItem[] = [];
+      rows().forEach((d, i) => {
+        const row = read(d, i);
+        if (!row) return;
+        // (called for the items in view only)
+        const common = () => ({ id: idOf(options, d, i), label: row.label, extras: itemExtras(options, d, i) });
+        if (row.coords) {
+          const line = usableLine(row.coords.map(project));
+          if (!line || !lineInView(line, w, h, margin)) return;
+          const [x, y] = lineMiddle(line);
+          const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
+          out.push({ ...common(), x, y, line, ...(width !== undefined ? { width } : {}) });
+        } else {
+          const [x, y] = project(row.coord!);
+          if (!inView(x, y, w, h, margin)) return;
+          const mark = typeof options.mark === "function" ? options.mark(d, i) : (options.mark ?? { shape: "circle", r: 4 });
+          out.push({ ...common(), x, y, mark });
+        }
+      });
+      return out;
+    },
+    // a frame needs the positions of the labels shown, however many rows there are: a row is
+    // projected when its position is asked for
+    positions() {
+      if (indexed !== rows()) {
+        indexed = rows();
+        index.clear();
+        indexed.forEach((d, i) => {
+          if (read(d, i)) index.set(idOf(options, d, i), [d, i]);
+        });
+      }
+      return {
+        get(id) {
+          const row = index.get(id);
+          return row && position(...row);
+        },
+        *[Symbol.iterator]() {
+          for (const [id, row] of index) {
+            const p = position(...row);
+            if (p) yield [id, p];
+          }
+        },
+      };
+    },
+  };
 }
 
 export interface OverlayConfig<D> {
@@ -145,6 +188,8 @@ export class Overlay<D> {
   readonly runner: LatestRunner;
   #config: OverlayConfig<D>;
   #frame: number | undefined;
+  /** The last drawing of the current result, for the next frame to change. */
+  #drawing: Drawing | undefined;
   /** The `viewKey` of the view the remembered result was solved for. */
   #solvedKey: unknown;
 
@@ -219,6 +264,7 @@ export class Overlay<D> {
         this.memory.remember(result, anchors);
         this.#solvedKey = key;
         this.motion.target(result, anchors);
+        this.#drawing = undefined;
         this.follow();
         c.onResult?.(result);
       },
@@ -238,12 +284,8 @@ export class Overlay<D> {
     if (!this.motion.result) return;
     const c = this.#config;
     const f = this.motion.frame(anchors ?? c.positions?.() ?? this.#anchors(c.collect()));
-    renderLabels(this.group, f.result, {
-      ...this.#config.render,
-      font: this.#config.font,
-      opacity: f.opacity,
-      leaderOpacity: f.leaderOpacity,
-    });
+    const options = { ...c.render, font: c.font, opacity: f.opacity, leaderOpacity: f.leaderOpacity };
+    this.#drawing = drawLabels(this.group, f.result, options, this.#drawing);
   }
 
   /** Redraws on every animation frame until the labels have settled (at once without rAF). */

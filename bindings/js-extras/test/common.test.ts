@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { LabelResult } from "@label-anything/core";
 import { LatestRunner, resolveEngine, setDefaultEngine, type AsyncEngine } from "../src/engine.js";
 import { buildProblem, keepHostText, labelOf, resolveFont } from "../src/options.js";
-import { followAnchors, leaderPath, renderLabels } from "../src/render.js";
+import { drawLabels, followAnchors, leaderPath, renderLabels, type Placement, type RenderOptions } from "../src/render.js";
 import { LabelMemory } from "../src/stable.js";
 import { fakeEngine } from "./engines.js";
 
@@ -183,6 +183,31 @@ describe("renderLabels", () => {
     expect(g.querySelector('g[data-id="a"]')!.getAttribute("opacity")).toBe("0.5");
     expect(g.querySelector('path[data-id="a"]')!.getAttribute("opacity")).toBe("0.25");
     expect(g.querySelector('g[data-id="b"]')!.hasAttribute("opacity")).toBe(false);
+  });
+
+  it("changes the elements of the drawing before it, for the frames of a moving view", () => {
+    const group = () => document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const g = group();
+    const [a, b] = result.placements as [Placement, Placement];
+    let last = drawLabels(g, result, { font });
+    const text = g.querySelector('text[data-id="a"]');
+    const frame = (placements: Placement[], options: RenderOptions = { font }) => {
+      const fresh = group();
+      renderLabels(fresh, { ...result, placements }, options);
+      last = drawLabels(g, { ...result, placements }, options, last);
+      expect(g.isEqualNode(fresh)).toBe(true);
+      return g.querySelector('text[data-id="a"]') === text;
+    };
+    // a label moves and fades while its leader and another label go, then all are back
+    expect(frame([{ ...a, leader: null, box: { ...a.box!, x: 40 } }], { font, opacity: new Map([["a", 0.5]]) })).toBe(true);
+    expect(frame([b, a])).toBe(true);
+    expect(frame([a, { ...b, text: a.text }])).toBe(true);
+    // new elements beside something of the host's, and for its hooks
+    g.append(group());
+    expect(frame([a, b])).toBe(false);
+    const titled = g.querySelector('text[data-id="a"]');
+    frame([a, b], { font, decorate: (t) => t.setAttribute("title", "T") });
+    expect(g.querySelector('text[data-id="a"]')).not.toBe(titled);
   });
 
   it("writes leader paths, curves and underlines", () => {
