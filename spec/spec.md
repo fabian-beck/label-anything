@@ -442,7 +442,9 @@ data beyond the image is ignored. An image whose expanded size (`w·h` times the
 per pixel after the expansion above, 2 per 16-bit sample) exceeds 512 MiB is rejected
 (`limit_exceeded`) before its data is read.
 JPEG and WebP are decoded where a decoder is available (Rust: `image`; TypeScript:
-`createImageBitmap`); their pixels may differ between decoders.
+`createImageBitmap`); their pixels may differ between decoders. A JPEG is turned upright by
+its EXIF orientation, as every viewer shows it; its size is that of the turned image. The
+metadata of PNG and WebP files is ignored.
 
 Errors are structured, never crashes: `invalid_base64`, `invalid_data_url`,
 `unsupported_format` (unknown signature), `corrupt_image`, `invalid_dimensions`,
