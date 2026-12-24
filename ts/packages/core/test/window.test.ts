@@ -174,13 +174,11 @@ describe("windows (canvas.overscan)", () => {
     }
   });
 
-  // the greedy pass alone: it is the pass that keeps to this budget
   it("the ink budget is a fraction of the working extent", () => {
     // labels of 40 × 20 px: 2 % of the extent of 200 × 200 px, 8 % of the canvas
     const problem = (canvas: Obj): Obj => ({
       version: "1",
       canvas,
-      solver: { strategy: "greedy" },
       priority: { budget: { max_ink_fraction: 0.05 } },
       items: [
         [30, 30],

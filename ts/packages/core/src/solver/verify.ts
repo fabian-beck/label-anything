@@ -86,21 +86,24 @@ export function inversions(s: Solve): number {
     return count;
   }
   let count = 0;
+  const holders = s.budgetHolders();
   const buf: number[] = [];
-  for (let h = 0; h < n; h++) if (inverted(s, h, buf)) count += 1;
+  for (let h = 0; h < n; h++) if (inverted(s, h, holders, buf)) count += 1;
   return count;
 }
 
 /**
- * Whether item `h` is omitted (by priority, or without a feasible candidate) although one
- * of its usable candidates conflicts only with labels of strictly lower key: the removal
- * test of strict and weighted omission (spec §9.2).
+ * Whether item `h` is omitted (by priority, or without a feasible candidate) although only
+ * labels of strictly lower key keep one of its usable candidates from it, by standing in
+ * its way or by their share of the budget: the removal test of strict and weighted
+ * omission (spec §9.2). `holders`: `Solve.budgetHolders`.
  */
-export function inverted(s: Solve, h: number, buf: number[]): boolean {
+export function inverted(s: Solve, h: number, holders: readonly number[], buf: number[]): boolean {
   if (s.state.placed[h]! >= 0) return false;
   const rh = s.reasons[h];
   if (rh !== Reason.OmittedByPriority && rh !== Reason.NoFeasibleCandidate) return false;
   const keyH = s.pri.prio[h]!.key;
+  const below = s.budgetBelow(h, holders);
   const ids = s.byItem[h]!.slice();
   for (const c of ids) {
     // cheap rejection first: a conflict with a higher- or equal-key label
@@ -112,7 +115,12 @@ export function inverted(s: Solve, h: number, buf: number[]): boolean {
     if (!cand.feasible) continue;
     s.state.conflicts(cand, s.cands, s.obs.dynamic, h, buf);
     // placeable once the (strictly) lower-key labels in its way are removed
-    if (buf.length > 0 && buf.every((j) => s.pri.prio[j]!.key > keyH)) return true;
+    if (
+      buf.every((j) => s.pri.prio[j]!.key > keyH) &&
+      (buf.length > 0 || !s.budgetAllows(cand)) &&
+      s.budgetAllows(cand, below)
+    )
+      return true;
   }
   return false;
 }

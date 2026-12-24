@@ -544,6 +544,62 @@ CASES["distant-refine-second-pass"] = case(
     "The second pass takes the 8 directions halfway between 8 evenly spaced ones (22.5°, "
     "67.5°, …; spec §6.4), none of them a direction of the distant step or of the first pass.")
 
+CASES["distant-max-below-min"] = case(
+    "a max_distance below the default min_distance holds for distant labels",
+    {"canvas": {"width": 300, "height": 200}, "degrade": ["distant", "omit"],
+     "placement": {"models": ["distant"], "distant_directions": 4, "max_distance": "0.75em"},
+     "items": [pt("a", 150, 100, "Alpha")]},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 162.5, "y": 92.2, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "Every ring lies at 9 px, 1.5 px (leaders.anchor_gap) outside the mark of radius 2: the "
+    "default min_distance, 18 px, counts as max_distance (spec §6.4).")
+
+# A leader from the centre of a mark (spec §7): its first segment crosses its own mark, and
+# the rings lie outside the mark all the same.
+CASES["leader-attach-center"] = case(
+    "a leader attached to the center of a large mark leaves the mark",
+    {"canvas": {"width": 300, "height": 200}, "degrade": ["distant", "omit"],
+     "placement": {"models": ["distant"], "internal": "never", "distant_directions": 4,
+                   "distant_rings": 1},
+     "leaders": {"attach": "center"},
+     "items": [{**pt("a", 150, 100, "Alpha"),
+                "anchor": {"type": "point", "x": 150, "y": 100, "mark": {"shape": "circle", "r": 30}}}]},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 199.5, "y": 92.2, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The label stands 18 px (min_distance) and 1.5 px (leaders.anchor_gap) from the mark, as "
+    "with a leader from the boundary.")
+
+# The label area budget (spec §9.2, §10.2): a hard cap, and the more important labels' first.
+CASES["ink-budget-cap"] = case(
+    "a label that moves aside does not grow past the label area budget",
+    {"canvas": {"width": 240, "height": 160}, "priority": {"budget": {"max_ink_fraction": 0.141}},
+     "items": [pt("a", 119, 55, "Lima", priority=8), pt("b", 114, 52, "Oslo", priority=7),
+               pt("c", 131, 63, "Finance", priority=6), pt("d", 101, 69, "Rio", priority=5),
+               pt("e", 142, 53, "Other", priority=4),
+               pt("f", 99, 72, "Government and administration", priority=3),
+               pt("g", 125, 101, "Finance", priority=2), pt("h", 120, 100, "Finance", priority=1)]},
+    {"placed": 7, "unplaced_ids": ["h"], "text_lines": {"f": ["Government and", "administration"]}},
+    "The labels may cover 5,414 px². With f on two lines the seven labels cover 5,378 px²; on "
+    "three lines, where f could make more room for the others, it would take 855 px² more.")
+CASES["ink-budget-priority"] = case(
+    "the label area budget goes to the most important label first",
+    {"canvas": {"width": 240, "height": 160}, "priority": {"budget": {"max_ink_fraction": 0.06}},
+     "items": [pt("a", 111, 107, "Wholesale and Retail Trade", priority=5),
+               pt("b", 103, 64, "Agriculture, forestry", priority=4), pt("c", 115, 54, "Lima", priority=3),
+               pt("d", 95, 106, "Ulaanbaatar", priority=2), pt("e", 93, 87, "Ulaanbaatar", priority=1)]},
+    {"placed_ids": ["a"], "unplaced_ids": ["b"]},
+    "The labels may cover 2,304 px²: a's (1,999 px²) or b's (1,825 px²), not both.")
+
+CASES["whole-floats"] = case(
+    "whole numbers written as floats count as the integers they are",
+    {"canvas": {"width": 300, "height": 200},
+     "priority": {"budget": {"max_labels": 2.0}, "tiers": [{"where": "attrs.key == true", "tier": 2.0}]},
+     "items": [pt("plain", 60, 50, "Plain"), pt("tier", 240, 50, "Tier", tier=1.0),
+               pt("rule", 60, 150, "Two short lines", attrs={"key": True},
+                  label={"type": "text", "text": "Two short lines", "wrap": {"max_width": "3em", "max_lines": 1.0}})]},
+    {"placed": 2, "placed_ids": ["rule", "tier"], "unplaced_ids": ["plain"]},
+    "Python hosts write 2.0 where a number was computed; the schema's integer includes it.")
+
 # The ladder's `distant:2` step (spec §6.4): with one ring the distant step tries Alpha's
 # label 18 px from its mark only, where REFINE_WALLS block it; the outer ring lies at twice
 # `max_distance` (96 px). Up and down, its boxes leave the canvas.

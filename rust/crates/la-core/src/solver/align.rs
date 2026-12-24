@@ -11,7 +11,7 @@ use crate::boundary::slot_area;
 use crate::candidates::{Cand, Kind, Leader, Side};
 use crate::cost::Evaluator;
 use crate::geom::{dir_of, Rect, EPS, P};
-use crate::leaders::{attach_label, distant_dirs, keeps_to_positions, leader_start};
+use crate::leaders::{attach_label, distant_dirs, keeps_to_positions, leader_start, ring_start};
 use crate::math::{cmp_f64, maxf, minf};
 use crate::model::opts::{LeaderStyle, Omission, Port};
 
@@ -195,16 +195,17 @@ fn better_place<'a>(
             continue;
         }
         let start = leader_start(model, item, p + u);
+        let from = ring_start(model, item, u);
         let steps = (0..=STEPS).map(|k| least + (most - least) * k as f64 / STEPS as f64);
         let lines = near.iter().filter_map(|o| match o.edge {
-            Some((left, x)) if left == (u.x > 0.0) => Some((x - start.x) / u.x),
+            Some((left, x)) if left == (u.x > 0.0) => Some((x - from.x) / u.x),
             _ => None,
         });
         for run in steps.chain(lines) {
             if !(run > 0.0 && run >= least && run >= len.leader_min && run <= most + 1e-9) {
                 continue;
             }
-            let (rect, port) = attach_label(start + u * run, u, hw, hh, model.leaders.port);
+            let (rect, port) = attach_label(from + u * run, u, hw, hh, model.leaders.port);
             let l = Leader::new(vec![start, port], model.leaders.style);
             let extra = disorder(&Ray::of(&l, &rect));
             // (the least the leader costs, whatever is around)

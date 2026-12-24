@@ -8,7 +8,7 @@
 use super::greedy::pair_conflict;
 use super::{Reason, Solve};
 use crate::candidates::Kind;
-use crate::geom::Rect;
+use crate::geom::{Rect, EPS};
 use crate::model::opts::Omission;
 use crate::obstacles::{AvoidW, Dynamic};
 
@@ -370,6 +370,11 @@ impl Search {
             Some(_) => Vec::new(),
             None => self.chain[1..].iter().map(|m| m.item as u32).collect(),
         };
+        // with a budget of label area, a label that moves gets no larger
+        let most = match (from, s.model.max_ink_fraction) {
+            (Some(c), Some(_)) => s.cands[c as usize].rect.area() + EPS,
+            _ => f64::INFINITY,
+        };
         // the items of the chain, by their number modulo 64
         let mask = self.chain.iter().fold(0, |m, c| m | 1u64 << (c.item % 64));
         let mut places = std::mem::take(&mut self.items[j].places);
@@ -383,6 +388,7 @@ impl Search {
             }
             self.left -= 1;
             if !leaders && p.leader
+                || s.cands[p.cand as usize].rect.area() > most
                 || from.is_none() && !s.budget_allows(&s.cands[p.cand as usize], &out)
             {
                 continue;

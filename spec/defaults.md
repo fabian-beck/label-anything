@@ -50,7 +50,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `placement.position_order` | `"perceptual"` | enum or list | perceptual = top, right, bottom, left, top-right, bottom-right, top-left, bottom-left. A list also keeps distant labels on its sides (spec §6.4). |
 | `placement.offset` | `1` | length ≥ 0 | Gap between the (inflated) mark and an adjacent label. |
 | `placement.max_distance` | `"4em"` | length ≥ 0 | Largest anchor–label distance of distant labels, except those of the ladder's `distant:f` steps, which go up to f times as far. 2.5 em with `placement.aggressiveness` `low`. |
-| `placement.min_distance` | `"1.5em"` | length ≥ 0 | Innermost ring of distant candidates. |
+| `placement.min_distance` | `"1.5em"` | length ≥ 0 | Innermost ring of distant candidates (at most `max_distance`). |
 | `placement.slider_per_quadrant` | `4` | int 0…1000 | Slider samples between two fixed positions. |
 | `placement.distant_rings` | `4` | int 1…100 | Rings between `min_distance` and `max_distance`. |
 | `placement.distant_directions` | `16` | int 4…3600 | Directions per ring for `straight` leaders. |
@@ -77,8 +77,8 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `leaders.style` | `"straight"` | enum | straight \| angles \| orthogonal \| elbow \| curved. |
 | `leaders.angles` | `[0,45,90,135,180,225,270,315]` | list of degrees | 0 = right, 90 = up. Used by `angles` and the first segment of `elbow`. |
 | `leaders.port` | `"nearest"` | nearest \| side-center \| baseline | Where the leader meets the label. |
-| `leaders.attach` | `"auto"` | auto \| boundary \| center \| tip | auto = boundary, tip for icon marks. |
-| `leaders.min_length` | `6` | length ≥ 0 | Shorter leaders are not drawn (label counts as adjacent). |
+| `leaders.attach` | `"auto"` | auto \| boundary \| center \| tip | auto = boundary, tip for icon marks. `center` and `tip`: the mark's reference point (the tip of an icon); the leader then crosses its own mark. |
+| `leaders.min_length` | `6` | length ≥ 0 | Shortest leader of a distant label: a place that would need a shorter one is not used. |
 | `leaders.max_length` | `"10em"` | length ≥ 0 | Longest leader. |
 | `leaders.anchor_gap` | `1.5` | length ≥ 0 | Leaders stop this far from the mark boundary. |
 | `leaders.clearance` | `"0.4em"` | length ≥ 0 | Distance leaders keep from other items' marks and from other leaders (spec §7). |
@@ -103,14 +103,14 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `priority.term.transform` | `"none"` | enum | Applied to raw values before normalization. |
 | `solver.strategy` | `"auto"` | auto \| greedy \| local | auto and local = greedy + local search; greedy skips the local search. |
 | `solver.time_budget_ms` | `{"rust":100,"ts":250}` | > 0 | Per implementation. Converted to a deterministic iteration budget. |
-| `solver.max_iterations` | `1000000` | int ≥ 0 | Cap on local-search steps (places looked at). |
+| `solver.max_iterations` | `1000000000` | int ≥ 0 | Cap on local-search steps (places looked at), the same in every implementation; the default leaves the limit to `time_budget_ms`. |
 | `solver.seed` | `0` | 0 – 2³²−1 | Seed of the PCG32 generator (`random` ties). |
 | `solver.grid_cell` | `"auto"` | auto or > 0 | auto = clamp(min font size / 4, 1, 4) px. |
 | `degrade` | `["alternatives","wrap","distant","distant:2","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant` and `distant:2`. No `shrink` step at any level: smaller type is the host's choice. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
 | `degrade_options.min_scale` | `0.7` | (0,1] | Smallest font scale of `shrink:f` steps (f, f², … ≥ min_scale), relative to the size before a smaller font class (spec §9.4). |
 | `degrade_options.min_font_size` | `0` | ≥ 0 | Smallest font size of `shrink:f` steps, in px: a label with a text of this size or less keeps its size (spec §9.4). |
 | `degrade_options.wrap_max_lines` | `3` | int 1…1000 | Line limit of the `wrap` step for labels without `max_lines`. |
-| `weights.position` | `0.6` | ≥ 0 | × position rank / number of positions. |
+| `weights.position` | `0.6` | ≥ 0 | × position rank / 8. |
 | `weights.distance` | `0.3` | ≥ 0 | × gap between label and own shape, in em; for a label inside its area (spec §6.5): × the room it lacks to 1 em from the polygon's boundary, in em, plus its distance from the pole relative to the polygon's size. |
 | `weights.leader` | `1.0` | ≥ 0 | Fixed cost of having a leader. |
 | `weights.leader_length` | `0.25` | ≥ 0 | × leader length in em. |
@@ -129,7 +129,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `obstacles.vector.width` | `1` | ≥ 0 | Stroke width of vector polylines. |
 | `obstacles.vector.region` | `null` | region or null | The layer's polygons, rects, circles and shapes on the region map (spec §4.8): `each`, `open`, `none` or a region name. |
 | `obstacles.vector.fill_rule` | `"nonzero"` | nonzero \| evenodd | Fill rule of vector polygons. |
-| `obstacles.svg.default_class` | `"ink"` | class or ignore | Class of drawn SVG elements no rule matches. |
+| `obstacles.svg.default_class` | `"ink"` | class or ignore | Class of drawn SVG elements no rule of `classes` matches. No effect without `classes`: the rules of every preset end with one that matches everything. |
 | `obstacles.svg.auto_mark_items` | `false` | bool | Take item marks from SVG elements with the item's `svg_id`. |
 | `obstacles.svg.regions` | `null` | selector, rules or null | Regions of the picture (spec §4.8): every element a selector matches is a region; labels keep inside one region, leaders cross few borders. |
 | `obstacles.svg.tolerance` | `0.25` | > 0 | Curve flattening tolerance (px). |

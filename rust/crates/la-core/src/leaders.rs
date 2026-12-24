@@ -33,6 +33,16 @@ pub fn leader_start(model: &Model, item: &Item, toward: P) -> P {
     }
 }
 
+/// Where the distance of a distant label in direction `d` is measured from: the mark's
+/// boundary, also for a leader that starts inside the mark.
+pub fn ring_start(model: &Model, item: &Item, d: P) -> P {
+    if model.starts_inside(item) {
+        item.shape.boundary_point(d) + d * item.len.anchor_gap
+    } else {
+        leader_start(model, item, item.shape.reference() + d)
+    }
+}
+
 /// Stubs (spec §6.9): what an adjacent candidate needs to decide whether it stands farther
 /// out with a stub.
 pub struct Stubs<'a> {
@@ -288,6 +298,7 @@ pub fn distant(
             continue;
         }
         let start = leader_start(model, item, item.shape.reference() + d);
+        let from = ring_start(model, item, d);
         for j in 0..n {
             let r = match far {
                 // `distant:f`: the rings evenly spaced beyond `max_distance` to f times it
@@ -307,7 +318,7 @@ pub fn distant(
             let k = if far.is_some() { rings + j } else { j };
             match style {
                 LeaderStyle::Elbow => {
-                    let e = start + d * r;
+                    let e = from + d * r;
                     let run = 0.75 * em;
                     let sx = if d.x >= 0.0 { 1.0 } else { -1.0 };
                     let p = P::new(e.x + sx * run, e.y);
@@ -320,7 +331,7 @@ pub fn distant(
                     }
                 }
                 LeaderStyle::Orthogonal => {
-                    let t = start + d * r;
+                    let t = from + d * r;
                     let (rect, port_pt) = attach_label(t, d, hw, hh, Port::SideCenter);
                     if !keep(vi, &rect) {
                         continue;
@@ -334,7 +345,7 @@ pub fn distant(
                     }
                 }
                 LeaderStyle::Curved => {
-                    let t = start + d * r;
+                    let t = from + d * r;
                     let (rect, _) = attach_label(t, d, hw, hh, port);
                     if !keep(vi, &rect) {
                         continue;
@@ -358,7 +369,7 @@ pub fn distant(
                     }
                 }
                 _ => {
-                    let t = start + d * r;
+                    let t = from + d * r;
                     let (rect, mut port_pt) = match under {
                         Some(u) => (attach_baseline(t, d, v.w, v.h, u), t),
                         None => attach_label(t, d, hw, hh, port),

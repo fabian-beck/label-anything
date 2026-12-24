@@ -1,0 +1,515 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 240,
+      "height": 160
+    },
+    "priority": {
+      "budget": {
+        "max_ink_fraction": 0.141
+      }
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 119,
+          "y": 55
+        },
+        "label": {
+          "type": "text",
+          "text": "Lima"
+        },
+        "priority": 8
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 114,
+          "y": 52
+        },
+        "label": {
+          "type": "text",
+          "text": "Oslo"
+        },
+        "priority": 7
+      },
+      {
+        "id": "c",
+        "anchor": {
+          "type": "point",
+          "x": 131,
+          "y": 63
+        },
+        "label": {
+          "type": "text",
+          "text": "Finance"
+        },
+        "priority": 6
+      },
+      {
+        "id": "d",
+        "anchor": {
+          "type": "point",
+          "x": 101,
+          "y": 69
+        },
+        "label": {
+          "type": "text",
+          "text": "Rio"
+        },
+        "priority": 5
+      },
+      {
+        "id": "e",
+        "anchor": {
+          "type": "point",
+          "x": 142,
+          "y": 53
+        },
+        "label": {
+          "type": "text",
+          "text": "Other"
+        },
+        "priority": 4
+      },
+      {
+        "id": "f",
+        "anchor": {
+          "type": "point",
+          "x": 99,
+          "y": 72
+        },
+        "label": {
+          "type": "text",
+          "text": "Government and administration"
+        },
+        "priority": 3
+      },
+      {
+        "id": "g",
+        "anchor": {
+          "type": "point",
+          "x": 125,
+          "y": 101
+        },
+        "label": {
+          "type": "text",
+          "text": "Finance"
+        },
+        "priority": 2
+      },
+      {
+        "id": "h",
+        "anchor": {
+          "type": "point",
+          "x": 120,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Finance"
+        },
+        "priority": 1
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "a",
+        "placed": true,
+        "box": {
+          "x": 157.3410005992184,
+          "y": 26.554637556848785,
+          "w": 30.93599999999998,
+          "h": 12.563999999999997
+        },
+        "anchor": [
+          119.0,
+          55.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Lima"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            27.336
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              122.2335783637895,
+              53.660607986722184
+            ],
+            [
+              157.3410005992184,
+              39.11863755684878
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            157.3410005992184,
+            39.11863755684878
+          ]
+        },
+        "cost": 2.5773105859117424,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 8.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "b",
+        "placed": true,
+        "box": {
+          "x": 106.2187091551904,
+          "y": 36.16000000000212,
+          "w": 29.075999999999993,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          114.0,
+          52.0
+        ],
+        "anchor_side": "top",
+        "model": "slider",
+        "text": {
+          "lines": [
+            "Oslo"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            25.476
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.4137499999999469,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 7.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "c",
+        "placed": true,
+        "box": {
+          "x": 112.6643545775952,
+          "y": 65.99999999999899,
+          "w": 47.016000000000005,
+          "h": 12.563999999999993
+        },
+        "anchor": [
+          131.0,
+          63.0
+        ],
+        "anchor_side": "bottom",
+        "model": "slider",
+        "text": {
+          "lines": [
+            "Finance"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            43.416
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.23874999999997476,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 6.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "d",
+        "placed": true,
+        "box": {
+          "x": 82.45173626721441,
+          "y": 53.43600000000335,
+          "w": 21.420000000000016,
+          "h": 12.563999999999993
+        },
+        "anchor": [
+          101.0,
+          69.0
+        ],
+        "anchor_side": "top-left",
+        "model": "slider",
+        "text": {
+          "lines": [
+            "Rio"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            17.82
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.5637499999999165,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 5.0,
+          "rank": 3
+        }
+      },
+      {
+        "id": "e",
+        "placed": true,
+        "box": {
+          "x": 145.0,
+          "y": 46.58,
+          "w": 36.44400000000002,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          142.0,
+          53.0
+        ],
+        "anchor_side": "right",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Other"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            32.844
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.09999999999999999,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 4.0,
+          "rank": 4
+        }
+      },
+      {
+        "id": "f",
+        "placed": true,
+        "box": {
+          "x": 8.038581689619214,
+          "y": 74.99999999999616,
+          "w": 98.976,
+          "h": 27.24000000000001
+        },
+        "anchor": [
+          99.0,
+          72.0
+        ],
+        "anchor_side": "bottom-left",
+        "model": "slider",
+        "text": {
+          "lines": [
+            "Government and",
+            "administration"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998,
+            25.319999999999997
+          ],
+          "line_widths": [
+            95.376,
+            82.572
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998,
+            8.202000000000002
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 1.0014403051729173,
+        "degrade_steps": [
+          "wrap"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 3.0,
+          "rank": 5
+        }
+      },
+      {
+        "id": "g",
+        "placed": true,
+        "box": {
+          "x": 128.0,
+          "y": 94.718,
+          "w": 47.01600000000002,
+          "h": 12.563999999999993
+        },
+        "anchor": [
+          125.0,
+          101.0
+        ],
+        "anchor_side": "right",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Finance"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            43.416
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.1833333333333333,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 2.0,
+          "rank": 6
+        }
+      },
+      {
+        "id": "h",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items",
+          "labels"
+        ],
+        "blocked_by": [
+          "f"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 1.0,
+          "rank": 7
+        }
+      }
+    ],
+    "stats": {
+      "placed": 7,
+      "total": 8,
+      "placed_weighted": 0.9202054614375518,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "seed": 0,
+      "iterations": 14006,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 492,
+      "omission_order": [
+        "h"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 5.078334224417832,
+      "degraded": {
+        "wrapped": 1
+      },
+      "grid": {
+        "cell": 3.0,
+        "cols": 80,
+        "rows": 54,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

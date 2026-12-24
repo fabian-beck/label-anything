@@ -265,16 +265,17 @@ export function boundaryFill(s: Solve): void {
 export function priorityRepair(s: Solve): void {
   if (s.model.omission === Omission.Prefix || s.cancelled) return;
   const pinned = s.pinned.includes(true);
+  let holders = s.budgetHolders();
   for (const h of s.pri.order) {
     if (s.state.placed[h]! >= 0 || s.model.items[h]!.keepWith !== null) continue;
     // null: removed by this pass
     const rh = s.reasons[h];
     if (rh !== null && rh !== Reason.OmittedByPriority && rh !== Reason.NoFeasibleCandidate) continue;
-    let best = repairChoice(s, h);
+    let best = repairChoice(s, h, holders);
     if (best === null && pinned) {
       // (no local search gave the item all its places)
       s.complete(h);
-      best = repairChoice(s, h);
+      best = repairChoice(s, h, holders);
     }
     if (best !== null) {
       const [c, removed] = best;
@@ -285,6 +286,7 @@ export function priorityRepair(s: Solve): void {
       }
       s.state.place(h, c, s.cands);
       s.reasons[h] = null;
+      holders = s.budgetHolders();
       if (s.trace !== null) s.trace.pass("repair", "repair", [h, ...removed]);
     } else if (s.reasons[h] === null) {
       s.reasons[h] = explain(s, h);
@@ -295,13 +297,15 @@ export function priorityRepair(s: Solve): void {
 /**
  * The candidate that omitted item `h` takes in the priority repair and the labels it
  * removes: those of lower priority, not required, not pinned; the fewest, then the smallest
- * sum of their gains, then the lowest cost.
+ * sum of their gains, then the lowest cost. Where the budget is used up, the least important
+ * labels give their share to it (`holders`: `Solve.budgetHolders`).
  */
-function repairChoice(s: Solve, h: number): [number, number[]] | null {
+function repairChoice(s: Solve, h: number, holders: readonly number[]): [number, number[]] | null {
   const prio = s.pri.prio;
   const items = s.model.items;
   const keyH = prio[h]!.key;
   const confl: number[] = [];
+  const below = s.budgetBelow(h, holders).filter((j) => !items[j]!.required && !s.holds(j));
   let bestN = 0;
   let bestGain = 0;
   let bestCost = 0;
@@ -315,6 +319,10 @@ function repairChoice(s: Solve, h: number): [number, number[]] | null {
     if (!cand.feasible) continue;
     s.state.conflicts(cand, s.cands, s.obs.dynamic, h, confl);
     if (!confl.every((j) => prio[j]!.key > keyH && !items[j]!.required && !s.holds(j))) continue;
+    for (const j of below) {
+      if (s.budgetAllows(cand, confl)) break;
+      if (!confl.includes(j)) confl.push(j);
+    }
     if (!s.budgetAllows(cand, confl)) continue;
     const cost = cand.cost;
     let gain = -0;

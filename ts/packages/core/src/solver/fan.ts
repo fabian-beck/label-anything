@@ -421,13 +421,15 @@ export function applyUnlessInverting(s: Solve, plan: Plan, out: readonly [number
     if (meets) watch.push(h);
   }
   const buf: number[] = [];
-  const before = watch.map((h) => inverted(s, h, buf));
+  let holders = s.budgetHolders();
+  const before = watch.map((h) => inverted(s, h, holders, buf));
   const old = plan.cands.map(([j]) => [j, s.state.placed[j]!, s.reasons[j]!] as const);
   const base = s.cands.length;
   apply(s, plan);
+  holders = s.budgetHolders();
   let inverts = false;
   for (let k = 0; k < watch.length && !inverts; k++) {
-    if (!before[k] && inverted(s, watch[k]!, buf)) inverts = true;
+    if (!before[k] && inverted(s, watch[k]!, holders, buf)) inverts = true;
   }
   if (!inverts) return true;
   // undo: the members' labels as they were, the column's candidates gone

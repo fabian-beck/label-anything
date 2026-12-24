@@ -98,8 +98,8 @@ The omission mode says what the priority order guarantees:
 * `strict` (default): an omitted label would not fit even if only the labels of higher or
   equal priority were placed.
 * `prefix`: the placed labels are the top of the priority order, without gaps.
-* `weighted`: as much total score as possible. A less important label may then take the
-  place of a more important one.
+* `weighted`: meant for as much total score as possible, without the guarantee of `strict`.
+  The solver does not weigh the scores yet, so it gives the results of `strict`.
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:modes"

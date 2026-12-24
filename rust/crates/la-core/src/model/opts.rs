@@ -1,6 +1,7 @@
 //! Typed, resolved options (everything except per-item lengths).
 
 use crate::options::Opts;
+use crate::units::uint;
 use serde_json::Value;
 
 /// The 8 fixed label positions.
@@ -398,8 +399,8 @@ impl SolverOpts {
                 _ => Strategy::Auto,
             },
             time_budget_ms: o.f64("solver.time_budget_ms"),
-            max_iterations: o.get("solver.max_iterations").as_u64().unwrap_or(1_000_000),
-            seed: o.get("solver.seed").as_u64().unwrap_or(0),
+            max_iterations: uint(&o.get("solver.max_iterations")).unwrap_or(1_000_000_000),
+            seed: uint(&o.get("solver.seed")).unwrap_or(0),
         }
     }
 }
@@ -435,9 +436,7 @@ impl DegradeOpts {
         DegradeOpts {
             min_scale: o.f64("degrade_options.min_scale"),
             min_font_size: o.f64("degrade_options.min_font_size"),
-            wrap_max_lines: o
-                .get("degrade_options.wrap_max_lines")
-                .as_u64()
+            wrap_max_lines: uint(&o.get("degrade_options.wrap_max_lines"))
                 .unwrap_or(3)
                 .max(1) as usize,
         }
@@ -499,18 +498,12 @@ pub struct PlacementOpts {
 impl PlacementOpts {
     pub fn from(o: &Opts) -> PlacementOpts {
         PlacementOpts {
-            slider_per_gap: o.get("placement.slider_per_quadrant").as_u64().unwrap_or(4) as usize,
-            distant_rings: o
-                .get("placement.distant_rings")
-                .as_u64()
-                .unwrap_or(4)
-                .max(1) as usize,
-            distant_directions: o
-                .get("placement.distant_directions")
-                .as_u64()
+            slider_per_gap: uint(&o.get("placement.slider_per_quadrant")).unwrap_or(4) as usize,
+            distant_rings: uint(&o.get("placement.distant_rings")).unwrap_or(4).max(1) as usize,
+            distant_directions: uint(&o.get("placement.distant_directions"))
                 .unwrap_or(16)
                 .max(4) as usize,
-            distant_refine: o.get("placement.distant_refine").as_u64().unwrap_or(0) as usize,
+            distant_refine: uint(&o.get("placement.distant_refine")).unwrap_or(0) as usize,
             free_space_seeds: match o.get("placement.free_space_seeds") {
                 Value::Bool(true) => SeedMode::On,
                 Value::Bool(false) => SeedMode::Off,

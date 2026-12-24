@@ -507,10 +507,11 @@ pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usiz
         })
         .map(|&(h, _)| h)
         .collect();
+    let holders = s.budget_holders();
     let mut buf = Vec::new();
     let before: Vec<bool> = watch
         .iter()
-        .map(|&h| verify::inverted(s, h, &keys, &mut buf))
+        .map(|&h| verify::inverted(s, h, &keys, &holders, &mut buf))
         .collect();
     let old: Vec<(usize, Option<u32>, Option<Reason>)> = plan
         .cands
@@ -519,10 +520,11 @@ pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usiz
         .collect();
     let base = s.cands.len();
     apply(s, plan);
+    let holders = s.budget_holders();
     let inverts = watch
         .iter()
         .zip(&before)
-        .any(|(&h, &b)| !b && verify::inverted(s, h, &keys, &mut buf));
+        .any(|(&h, &b)| !b && verify::inverted(s, h, &keys, &holders, &mut buf));
     if !inverts {
         return true;
     }

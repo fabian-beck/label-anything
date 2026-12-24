@@ -226,8 +226,7 @@ fn a_large_area_is_labeled_where_the_whole_area_is() {
 }
 
 /// `priority.budget.max_ink_fraction` is a fraction of the working extent in a window: the
-/// labels in the overscan count, and so does its area. (The greedy pass alone: it is the
-/// pass that keeps to this budget.)
+/// labels in the overscan count, and so does its area.
 #[test]
 fn the_ink_budget_counts_the_working_extent() {
     // labels of 40 × 20 px: 2 % of the extent of 200 × 200 px, 8 % of the canvas
@@ -240,7 +239,7 @@ fn the_ink_budget_counts_the_working_extent() {
         })
         .collect();
     let problem = |canvas: Value| {
-        json!({"version": "1", "canvas": canvas, "items": items, "solver": {"strategy": "greedy"},
+        json!({"version": "1", "canvas": canvas, "items": items,
                "priority": {"budget": {"max_ink_fraction": 0.05}}})
     };
     let r = solve(&problem(

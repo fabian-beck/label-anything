@@ -621,6 +621,26 @@ export class Solve {
     return true;
   }
 
+  /**
+   * With a budget (`priority.budget`), the placed items, the least important first (for
+   * {@link budgetBelow}).
+   */
+  budgetHolders(): readonly number[] {
+    if (this.model.maxLabels === null && this.model.maxInkFraction === null) return NO_ITEMS;
+    return this.pri.order.filter((j) => this.state.placed[j]! >= 0).reverse();
+  }
+
+  /**
+   * The `holders` ({@link budgetHolders}) of strictly lower key than item `h`: the budget is
+   * `h`'s before it is theirs (spec §9.2).
+   */
+  budgetBelow(h: number, holders: readonly number[]): readonly number[] {
+    const prio = this.pri.prio;
+    let k = 0;
+    while (k < holders.length && prio[holders[k]!]!.key > prio[h]!.key) k += 1;
+    return holders.slice(0, k);
+  }
+
   /** Lower bound of the static cost of any leadered candidate of item `i`. */
   leaderCostBound(i: number): number {
     const w = this.model.weights;

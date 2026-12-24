@@ -1,0 +1,95 @@
+{
+  "kind": "place",
+  "name": "the label area budget goes to the most important label first",
+  "$comment": "The labels may cover 2,304 px²: a's (1,999 px²) or b's (1,825 px²), not both.",
+  "problem": {
+    "canvas": {
+      "width": 240,
+      "height": 160
+    },
+    "priority": {
+      "budget": {
+        "max_ink_fraction": 0.06
+      }
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 111,
+          "y": 107
+        },
+        "label": {
+          "type": "text",
+          "text": "Wholesale and Retail Trade"
+        },
+        "priority": 5
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 103,
+          "y": 64
+        },
+        "label": {
+          "type": "text",
+          "text": "Agriculture, forestry"
+        },
+        "priority": 4
+      },
+      {
+        "id": "c",
+        "anchor": {
+          "type": "point",
+          "x": 115,
+          "y": 54
+        },
+        "label": {
+          "type": "text",
+          "text": "Lima"
+        },
+        "priority": 3
+      },
+      {
+        "id": "d",
+        "anchor": {
+          "type": "point",
+          "x": 95,
+          "y": 106
+        },
+        "label": {
+          "type": "text",
+          "text": "Ulaanbaatar"
+        },
+        "priority": 2
+      },
+      {
+        "id": "e",
+        "anchor": {
+          "type": "point",
+          "x": 93,
+          "y": 87
+        },
+        "label": {
+          "type": "text",
+          "text": "Ulaanbaatar"
+        },
+        "priority": 1
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed_ids": [
+      "a"
+    ],
+    "unplaced_ids": [
+      "b"
+    ]
+  }
+}

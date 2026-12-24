@@ -860,7 +860,8 @@ accepted iff the label box grown by `inner_padding` lies inside the shape (area 
 ### 6.4 Distant (with leader)
 
 Positions on `distant_rings` rings with radii evenly spaced in `[min_distance,
-max_distance]` (measured from the shape boundary), in the directions of the leader style
+max_distance]` (measured from the shape boundary; a `min_distance` beyond `max_distance`
+counts as `max_distance`), in the directions of the leader style
 (`straight`: `distant_directions` evenly spaced; `angles`/`elbow`: the listed angles;
 `orthogonal`: 8 octilinear directions). For each target the label is attached by its port
 side facing the anchor and the leader is built per style (§7). Where the solve makes
@@ -1325,7 +1326,9 @@ The reported cost (§11) has no disorder.
 ## 7. Leaders
 
 * Start: on the item's true boundary toward the port, `anchor_gap` outside (or at the
-  icon tip; `attach: center` uses the reference point).
+  icon tip; `attach: center` and `tip` use the reference point). A leader never passes
+  through its own mark, but for the first segment of one that starts at the reference
+  point.
 * `straight`: one segment start → port.
 * `angles`: as straight, but distant candidates are generated along the allowed rays,
   so the segment direction is one of `leaders.angles`.
@@ -1344,9 +1347,8 @@ The reported cost (§11) has no disorder.
   own ports, and labels without text use `side-center`).
 * Leaders never enter their own label except at the port, never pass through other
   labels (with `avoid.leader.labels` hard), and never cross other leaders (with
-  `avoid.leader.leaders` hard). Leaders shorter than `min_length` are dropped
-  (the label is then reported as adjacent) and longer than `max_length` are not
-  generated, except those of boundary labels (§6.6).
+  `avoid.leader.leaders` hard). Leaders shorter than `min_length` or longer
+  than `max_length` are not generated, except those of boundary labels (§6.6).
 * **Text outline.** A leader passes through another text label when a segment passes
   through the label's box and its *text outline*, shrunk by `EPS` (each edge moved inwards
   by `EPS`): the convex hull of the cells of its glyphs. Line `i` has a cell for each code
@@ -1395,7 +1397,7 @@ cost = Σ_class w_label[class] · covered(label_k, class) / em²
      + w_straddle · straddle(label_k) · c² / em² + w_foreign · foreign(label_k) · c² / em²
      + [leader] (w_leader + w_leader_length · len/em + w_bends · bends
                  + w_leader_borders · borders + Σ_class w_leader[class] · covered_len/em)
-     + w_position · rank / n_positions
+     + w_position · rank / 8
      + w_distance · gap(label_k, S_i) / em   (inside an area: w_distance · lack, §6.5)
      + w_shape · shape_penalty(variant)       (+ |rotation| / 180 for a turned label)
      + w_edge · max(0, 1 − dist_to_label_area_edge / em)
@@ -1489,7 +1491,8 @@ with the seed `solver.seed` or `n`; the smaller number first, then index).
   `avoid.label.lower_items`, a placed label of higher key covering the mark of `h`
   leaves `h` no candidate, §4.4). `stats.priority_inversions`
   counts violations of this (verified after solving by the same removal test) and MUST
-  be 0.
+  be 0. The label budgets (`max_labels`, `max_ink_fraction`) count: `h` has no feasible
+  candidate either where those placed items leave it no room in them.
 * `prefix`: the placed set is a prefix of the total order, apart from items unlabeled
   for a reason of their own, which do not end it: members of a group label (`item.group`, reason
   `grouped`) and, with a soft or ignored `avoid.label.lower_items`, items whose mark a
@@ -1497,7 +1500,8 @@ with the seed `solver.seed` or `n`; the smaller number first, then index).
   first other omitted item are omitted with reason `omitted_by_priority`.
   `stats.priority_inversions` counts the placed items after it.
 * `weighted`: maximize Σ max(score, 0) + ε per tier, tiers strict. Inversions are not
-  forbidden; the priority repair (§10.3) removes them, and any left are reported.
+  forbidden; the priority repair (§10.3) removes them, and any left are reported. (The
+  solver of §10 does not weigh the scores: its results are those of `strict`.)
 
 `max_labels` caps the placed set by total order.
 
@@ -1661,7 +1665,8 @@ visited item while its label has no leader and costs no more than the least a le
 * A place in conflict with a label moved earlier in the chain is none. Neither is one with a
   leader when the item's label has none and its key is strictly higher than the visited
   item's: a label beside its mark takes a leader for no less important item. An item
-  without a label also needs room in the label budgets.
+  without a label also needs room in the label budgets, and with `max_ink_fraction` a
+  label that moves takes no larger box than it has.
 * A place without conflicts costs the static plus dynamic cost of the candidate less the
   present cost of `j`.
 * A place in conflict with one or two labels, none of a column, with `d > 0`: each of them
@@ -1703,7 +1708,8 @@ with a usable candidate (statically feasible) that conflicts with no placed labe
 with labels of strictly lower key (not required), takes the candidate with the fewest such
 labels (then the smallest sum of their gains, then the lowest cost, then the lowest
 candidate id) within the label budgets, and those labels are removed and visited in their
-turn. After the repair the removal test of §9.2 finds no inversion. Then the align pass
+turn. Where a budget has no room for the candidate, the labels of strictly lower key (not
+required) give theirs, the least important first, and count among those removed. After the repair the removal test of §9.2 finds no inversion. Then the align pass
 (§6.10) brings neighbouring leaders in line, and all hard constraints are re-verified
 exactly. A violation found here is a bug; the offending lower-key label is removed and the
 item reported as omitted.

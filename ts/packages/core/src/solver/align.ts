@@ -13,7 +13,7 @@
 import { slotArea } from "../boundary.js";
 import { Cand, Kind, Leader, SIDE_DISTANT } from "../candidates.js";
 import { EPS, P, type Rect, dirOf } from "../geom/index.js";
-import { attachLabel, distantDirs, keepsToPositions, leaderStart } from "../leaders.js";
+import { attachLabel, distantDirs, keepsToPositions, leaderStart, ringStart } from "../leaders.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { LeaderStyle, Omission, Port } from "../model/index.js";
 import { applyUnlessInverting, lowerBound, omitted } from "./fan.js";
@@ -165,12 +165,13 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
   for (const u of dirs) {
     if (!keepsToPositions(item, u.x, u.y)) continue;
     const start = leaderStart(model, item, p.add(u));
+    const from = ringStart(model, item, u);
     const runs: number[] = [];
     for (let k = 0; k <= STEPS; k++) runs.push(least + ((most - least) * k) / STEPS);
-    for (const { edge } of near) if (edge !== null && edge.left === u.x > 0) runs.push((edge.x - start.x) / u.x);
+    for (const { edge } of near) if (edge !== null && edge.left === u.x > 0) runs.push((edge.x - from.x) / u.x);
     for (const run of runs) {
       if (!(run > 0 && run >= least && run >= len.leaderMin && run <= most + 1e-9)) continue;
-      const port = start.add(u.mul(run));
+      const port = from.add(u.mul(run));
       const rect = attachLabel(port, u, hw, hh, model.leaders.port);
       const l = new Leader([start, port], model.leaders.style);
       const extra = disorderOf(rayOf(l, rect));

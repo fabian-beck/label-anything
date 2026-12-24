@@ -644,6 +644,24 @@ impl<'a> Solve<'a> {
         true
     }
 
+    /// With a budget (`priority.budget`), the placed items, the least important first (for
+    /// [`Solve::budget_below`]).
+    pub fn budget_holders(&self) -> Vec<u32> {
+        if self.model.max_labels.is_none() && self.model.max_ink_fraction.is_none() {
+            return Vec::new();
+        }
+        let placed = |&&j: &&usize| self.state.placed[j].is_some();
+        let from_last = self.pri.order.iter().rev();
+        from_last.filter(placed).map(|&j| j as u32).collect()
+    }
+
+    /// The `holders` ([`Solve::budget_holders`]) of strictly lower key than item `h`: the
+    /// budget is `h`'s before it is theirs (spec §9.2).
+    pub fn budget_below<'b>(&self, h: usize, holders: &'b [u32]) -> &'b [u32] {
+        let prio = &self.pri.prio;
+        &holders[..holders.partition_point(|&j| prio[j as usize].key > prio[h].key)]
+    }
+
     /// Lower bound of the static cost of any leadered candidate of item `i`.
     pub fn leader_cost_bound(&self, i: usize) -> f64 {
         let w = &self.model.weights;

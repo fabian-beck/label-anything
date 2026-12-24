@@ -521,6 +521,9 @@ export class Evaluator {
     }
     const nseg = l.segCount();
     const nMain = l.pts.length > 0 ? l.pts.length - 1 : 0;
+    // a leader from the tip of an icon or from inside the mark leaves it on its first
+    // segment
+    const leaves = item.tip || (model.startsInside(item) && (l.member ?? i) === i);
     // ownRect.inflate(-0.5)
     const ox0 = ownRect.x0 + 0.5;
     const oy0 = ownRect.y0 + 0.5;
@@ -531,7 +534,7 @@ export class Evaluator {
       const b = l.segB(k);
       // not through the own shape (skip a tiny start piece for tips/boundary starts)
       const a2 = k === 0 ? a.lerp(b, minf(0.5 / maxf(a.dist(b), 1e-9), 0.5)) : a;
-      if ((!item.tip || k > 0) && item.shape.distSegment(a2, b) <= EPS) acc.violate(BLOCK_ITEMS);
+      if ((!leaves || k > 0) && item.shape.distSegment(a2, b) <= EPS) acc.violate(BLOCK_ITEMS);
       // not into the own label except at the port (underline is on the label edge)
       if (k < nMain && segOverlapsRectXY(a.x, a.y, b.x, b.y, ox0, oy0, ox1, oy1)) acc.violate(BLOCK_LABELS);
       if (acc.unusable(this.quick)) return;

@@ -188,7 +188,7 @@
       "description": "Obstacle class name. Reserved: items, labels, leaders, canvas_edge, ink, text."
     },
     "avoidValue": {
-      "description": "\"hard\" (never overlap), \"ignore\" (no cost), or a non-negative soft weight per unit of covered fraction.",
+      "description": "\"hard\" (never overlap), \"ignore\" (no cost), or a non-negative soft weight: per em² of covered area for labels, per em of covered length for leaders (em: the font size).",
       "oneOf": [
         {
           "enum": [

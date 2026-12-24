@@ -1,0 +1,234 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 240,
+      "height": 160
+    },
+    "priority": {
+      "budget": {
+        "max_ink_fraction": 0.06
+      }
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 111,
+          "y": 107
+        },
+        "label": {
+          "type": "text",
+          "text": "Wholesale and Retail Trade"
+        },
+        "priority": 5
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 103,
+          "y": 64
+        },
+        "label": {
+          "type": "text",
+          "text": "Agriculture, forestry"
+        },
+        "priority": 4
+      },
+      {
+        "id": "c",
+        "anchor": {
+          "type": "point",
+          "x": 115,
+          "y": 54
+        },
+        "label": {
+          "type": "text",
+          "text": "Lima"
+        },
+        "priority": 3
+      },
+      {
+        "id": "d",
+        "anchor": {
+          "type": "point",
+          "x": 95,
+          "y": 106
+        },
+        "label": {
+          "type": "text",
+          "text": "Ulaanbaatar"
+        },
+        "priority": 2
+      },
+      {
+        "id": "e",
+        "anchor": {
+          "type": "point",
+          "x": 93,
+          "y": 87
+        },
+        "label": {
+          "type": "text",
+          "text": "Ulaanbaatar"
+        },
+        "priority": 1
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "a",
+        "placed": true,
+        "box": {
+          "x": 33.156000000000006,
+          "y": 128.5,
+          "w": 155.688,
+          "h": 12.839999999999975
+        },
+        "anchor": [
+          111.0,
+          107.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Wholesale and Retail Trade"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            152.088
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              111.0,
+              110.5
+            ],
+            [
+              111.0,
+              128.5
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            111.0,
+            128.5
+          ]
+        },
+        "cost": 1.975,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 5.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "b",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 4.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "c",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 3.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "d",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 2.0,
+          "rank": 3
+        }
+      },
+      {
+        "id": "e",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 1.0,
+          "rank": 4
+        }
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 5,
+      "placed_weighted": 0.3391602052736162,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "seed": 0,
+      "iterations": 6549,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 1076,
+      "omission_order": [
+        "e",
+        "d",
+        "c",
+        "b"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 1.975,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 80,
+        "rows": 54,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

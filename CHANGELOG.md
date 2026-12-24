@@ -112,6 +112,14 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   whose boxes are estimates.
 - `degrade_options.min_font_size` (px) is the smallest size of the ladder's `shrink` steps:
   small names no longer shrink with the large ones.
+- Options that did nothing, or not what they say, now work: `leaders.attach: center` (and
+  `tip` on marks that are no icons) no longer rules out every leader;
+  `priority.budget.max_ink_fraction` is a cap that the search keeps to, and its room goes
+  to the more important labels first; `solver.time_budget_ms` above the default gives the
+  search more steps (`solver.max_iterations`, now 10⁹ by default, capped them);
+  a `placement.max_distance` below `placement.min_distance` holds; and the Rust engine and
+  its bindings accept whole numbers written as floats (`max_labels: 3.0`), which they
+  ignored.
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages

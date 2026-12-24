@@ -109,19 +109,27 @@ pub fn inversions(s: &mut Solve) -> usize {
     }
     let keys: Vec<usize> = s.pri.prio.iter().map(|p| p.key).collect();
     let mut count = 0;
+    let holders = s.budget_holders();
     let mut buf = Vec::new();
     for h in 0..n {
-        if inverted(s, h, &keys, &mut buf) {
+        if inverted(s, h, &keys, &holders, &mut buf) {
             count += 1;
         }
     }
     count
 }
 
-/// Whether item `h` is omitted (by priority, or without a feasible candidate) although one
-/// of its usable candidates conflicts only with labels of strictly lower key: the removal
-/// test of strict and weighted omission (spec §9.2).
-pub fn inverted(s: &mut Solve, h: usize, keys: &[usize], buf: &mut Vec<u32>) -> bool {
+/// Whether item `h` is omitted (by priority, or without a feasible candidate) although only
+/// labels of strictly lower key keep one of its usable candidates from it, by standing in
+/// its way or by their share of the budget: the removal test of strict and weighted
+/// omission (spec §9.2). `holders`: [`Solve::budget_holders`].
+pub fn inverted(
+    s: &mut Solve,
+    h: usize,
+    keys: &[usize],
+    holders: &[u32],
+    buf: &mut Vec<u32>,
+) -> bool {
     if s.state.placed[h].is_some() {
         return false;
     }
@@ -130,6 +138,7 @@ pub fn inverted(s: &mut Solve, h: usize, keys: &[usize], buf: &mut Vec<u32>) -> 
         _ => return false,
     }
     let key_h = keys[h];
+    let below = s.budget_below(h, holders);
     let ids = s.by_item[h].clone();
     for c in ids {
         // cheap rejection first: a conflict with a higher- or equal-key label
@@ -150,7 +159,11 @@ pub fn inverted(s: &mut Solve, h: usize, keys: &[usize], buf: &mut Vec<u32>) -> 
         }
         s.state.conflicts(cand, &s.cands, &s.obs.dynamic, h, buf);
         // placeable once the (strictly) lower-key labels in its way are removed
-        if !buf.is_empty() && buf.iter().all(|&j| keys[j as usize] > key_h) {
+        let cand = &s.cands[c as usize];
+        if buf.iter().all(|&j| keys[j as usize] > key_h)
+            && (!buf.is_empty() || !s.budget_allows(cand, &[]))
+            && s.budget_allows(cand, below)
+        {
             return true;
         }
     }

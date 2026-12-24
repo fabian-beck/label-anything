@@ -23,6 +23,15 @@ export function leaderStart(model: Model, item: Item, toward: P): P {
   return new P(LS[0]!, LS[1]!);
 }
 
+/**
+ * Where the distance of a distant label in direction `d` is measured from: the mark's
+ * boundary, also for a leader that starts inside the mark.
+ */
+export function ringStart(model: Model, item: Item, d: P): P {
+  if (model.startsInside(item)) return item.shape.boundaryPoint(d).add(d.mul(item.len.anchorGap));
+  return leaderStart(model, item, item.shape.reference().add(d));
+}
+
 /** In/out point of {@link leaderStartIn}: `[x, y]`. */
 const LS = new Float64Array(2);
 
@@ -325,6 +334,9 @@ export function distant(
     const startAtRef = leaderStartIn(model, item);
     const sx0 = LS[0]!;
     const sy0 = LS[1]!;
+    const from = model.startsInside(item) ? ringStart(model, item, d) : null;
+    const fx = from === null ? sx0 : from.x;
+    const fy = from === null ? sy0 : from.y;
     let start: P | null = null;
     for (let j = 0; j < n; j++) {
       const r =
@@ -337,9 +349,9 @@ export function distant(
       if (r <= 0) continue;
       // the outer rings rank after the inner ones
       const k = far !== null ? rings + j : j;
-      // t = start + d * r
-      const tx = sx0 + dx * r;
-      const ty = sy0 + dy * r;
+      // t = ring_start(d) + d * r
+      const tx = fx + dx * r;
+      const ty = fy + dy * r;
       switch (style) {
         case LeaderStyle.Elbow: {
           const run = 0.75 * em;

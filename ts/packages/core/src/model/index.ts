@@ -32,6 +32,7 @@ import { Opts, lookup, sourceOpt } from "../options.js";
 import { Length } from "../units.js";
 import { Issue } from "../validate.js";
 import {
+  Attach,
   DegradeOpts,
   type InternalPolicy,
   LeaderOpts,
@@ -449,7 +450,8 @@ export function resolveLengths(l: ItemLengthSpec, em: number): ItemLengths {
     offset: l.offset.px(em),
     innerPadding: l.innerPadding.px(em),
     maxDistance: l.maxDistance.px(em),
-    minDistance: l.minDistance.px(em),
+    // (no ring lies beyond the largest distance)
+    minDistance: minf(l.minDistance.px(em), l.maxDistance.px(em)),
     leaderMin: l.leaderMin.px(em),
     leaderMax: l.leaderMax.px(em),
     anchorGap: l.anchorGap.px(em),
@@ -798,6 +800,15 @@ export class Model {
   groupMembers(rep: number): readonly number[] {
     for (const g of this.groups) if (g[0] === rep) return g[1];
     return NO_MEMBERS;
+  }
+
+  /**
+   * Whether the item's leaders start inside its mark, at the reference point (`attach`
+   * `center`, and `tip` of a mark that is no icon): the first segment crosses the mark.
+   */
+  startsInside(item: Item): boolean {
+    const attach = this.leaders.attach;
+    return !item.tip && (attach === Attach.Center || attach === Attach.Tip);
   }
 }
 

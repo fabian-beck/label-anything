@@ -349,7 +349,7 @@ export type Color = string;
  */
 export type OwnMarkValue = ("hard" | "ignore") | string;
 /**
- * "hard" (never overlap), "ignore" (no cost), or a non-negative soft weight per unit of covered fraction.
+ * "hard" (never overlap), "ignore" (no cost), or a non-negative soft weight: per em² of covered area for labels, per em of covered length for leaders (em: the font size).
  */
 export type AvoidValue = ("hard" | "ignore") | number;
 /**

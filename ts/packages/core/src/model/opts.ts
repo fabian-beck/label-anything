@@ -386,7 +386,7 @@ export class SolverOpts {
     return new SolverOpts(
       strategy,
       o.f64("solver.time_budget_ms"),
-      asU64(o.get("solver.max_iterations")) ?? 1000000,
+      asU64(o.get("solver.max_iterations")) ?? 1000000000,
       asU64(o.get("solver.seed")) ?? 0,
     );
   }

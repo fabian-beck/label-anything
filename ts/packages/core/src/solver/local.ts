@@ -307,6 +307,8 @@ export class Search {
     const old = from >= 0 ? itemCost(s, j, from) : 0;
     // (the label removed for the budget of the visited item, see `attempt`)
     const out = from >= 0 ? [] : this.chain.slice(1).map((c) => c[0]);
+    // with a budget of label area, a label that moves gets no larger
+    const most = from >= 0 && s.model.maxInkFraction !== null ? s.cands[from]!.rect.area() + EPS : Infinity;
     let best: [number, Chain] | null = null;
     // (an item is in a chain once: nothing lists its places again meanwhile)
     for (const p of this.items[j]!.places) {
@@ -314,7 +316,8 @@ export class Search {
       if (p.cand === from) continue;
       this.left -= 1;
       const cand = s.cands[p.cand]!;
-      if ((!leaders && cand.leaders.length > 0) || (from < 0 && !s.budgetAllows(cand, out))) continue;
+      if ((!leaders && cand.leaders.length > 0) || cand.rect.area() > most) continue;
+      if (from < 0 && !s.budgetAllows(cand, out)) continue;
       // with soft rules also as it is, beside labels it conflicts with at a cost
       if (at === 0 && this.soft && s.state.isFree(cand, s.cands, s.obs, j)) {
         const change = itemCost(s, j, p.cand) - old;

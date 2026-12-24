@@ -90,12 +90,12 @@ public final class Leaders extends Spec {
     return with("attach", attach);
   }
 
-  /** Shorter leaders are not drawn, in px (default 6). */
+  /** Shortest leader of a distant label, in px (default 6). */
   public Leaders minLength(double px) {
     return with("min_length", len(px));
   }
 
-  /** Shorter leaders are not drawn ({@code "4pt"}). */
+  /** Shortest leader of a distant label ({@code "4pt"}). */
   public Leaders minLength(String length) {
     return with("min_length", len(length));
   }

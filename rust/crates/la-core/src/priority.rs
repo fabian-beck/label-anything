@@ -6,6 +6,7 @@ use crate::labels::Variant;
 use crate::math::{cmp_f64, ln_1p, maxf, minf};
 use crate::model::opts::Ties;
 use crate::model::{Item, Model, Prim};
+use crate::units::{int, uint};
 use la_expr::det_math::Pcg32;
 use serde_json::Value;
 
@@ -365,7 +366,7 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
         .filter_map(|r| {
             Some((
                 la_expr::parse(r.get("where")?.as_str()?).ok()?,
-                r.get("tier")?.as_i64()?,
+                int(r.get("tier")?)?,
             ))
         })
         .collect();
@@ -409,7 +410,7 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
                 .unwrap_or("none");
             let (name, raw): (String, Vec<Option<f64>>) =
                 if let Some(b) = term.get("builtin").and_then(|b| b.as_str()) {
-                    let k = term.get("k").and_then(|k| k.as_u64()).unwrap_or(5) as usize;
+                    let k = term.get("k").and_then(uint).unwrap_or(5) as usize;
                     (b.to_string(), builtin_values(b, k, model, variants))
                 } else if let Some(a) = term.get("attr").and_then(|a| a.as_str()) {
                     (
@@ -482,10 +483,7 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
             .and_then(|b| b.as_str())
             .and_then(|s| la_expr::parse(s).ok())
         {
-            let m = cov
-                .get("min_per_group")
-                .and_then(|m| m.as_u64())
-                .unwrap_or(1) as usize;
+            let m = cov.get("min_per_group").and_then(uint).unwrap_or(1) as usize;
             let mut order: Vec<usize> = (0..n).collect();
             let none = vec![false; n];
             crate::sort::sort_by(&mut order, |&a, &b| cmp_items(a, b, &none));

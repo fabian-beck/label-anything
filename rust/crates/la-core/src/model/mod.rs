@@ -11,7 +11,7 @@ use crate::geom::shape::Shape;
 use crate::geom::{polygon, Affine, Rect, P};
 use crate::grid::regions::RegionFill;
 use crate::options::{lookup, source_opt, Opts};
-use crate::units::Length;
+use crate::units::{int, uint, Length};
 use crate::validate::Issue;
 use opts::*;
 use serde_json::Value;
@@ -528,6 +528,7 @@ impl ItemLengthSpec {
     /// The lengths in px for a font size of `em` px.
     pub fn resolve(&self, em: f64) -> ItemLengths {
         let margin = self.margin.px(em);
+        let max_distance = self.max_distance.px(em);
         ItemLengths {
             padding: self.padding.px(em),
             margin,
@@ -538,8 +539,9 @@ impl ItemLengthSpec {
             side_margin: self.side_margin.px(em),
             offset: self.offset.px(em),
             inner_padding: self.inner_padding.px(em),
-            max_distance: self.max_distance.px(em),
-            min_distance: self.min_distance.px(em),
+            max_distance,
+            // (no ring lies beyond the largest distance)
+            min_distance: self.min_distance.px(em).min(max_distance),
             leader_min: self.leader_min.px(em),
             leader_max: self.leader_max.px(em),
             anchor_gap: self.anchor_gap.px(em),
@@ -885,6 +887,12 @@ impl Model {
             .map(|g| g.1.as_slice())
             .unwrap_or(&[])
     }
+
+    /// Whether the item's leaders start inside its mark, at the reference point (`attach`
+    /// `center`, and `tip` of a mark that is no icon): the first segment crosses the mark.
+    pub fn starts_inside(&self, item: &Item) -> bool {
+        !item.tip && matches!(self.leaders.attach, Attach::Center | Attach::Tip)
+    }
 }
 
 /// A model-building failure (the problem passed validation but cannot be solved).
@@ -1127,8 +1135,8 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
             err(at, code, format!("{} ({})", e.message, e.code()))
         };
         let img = if let Some(rgba) = src.get("rgba") {
-            let w = rgba["width"].as_u64().unwrap_or(0) as u32;
-            let h = rgba["height"].as_u64().unwrap_or(0) as u32;
+            let w = uint(&rgba["width"]).unwrap_or(0) as u32;
+            let h = uint(&rgba["height"]).unwrap_or(0) as u32;
             la_raster::rgba_from_base64(w, h, rgba["data"].as_str().unwrap_or(""))
                 .map_err(|e| raster_err(format!("{ptr}/rgba/data"), e))?
         } else {
@@ -1843,10 +1851,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         omission,
         ties,
         band: o.f64("priority.band"),
-        max_labels: o
-            .get("priority.budget.max_labels")
-            .as_u64()
-            .map(|v| v as usize),
+        max_labels: uint(&o.get("priority.budget.max_labels")).map(|v| v as usize),
         max_ink_fraction: o.get("priority.budget.max_ink_fraction").as_f64(),
         font_classes: o
             .get("priority.font_classes")
@@ -1927,7 +1932,7 @@ fn raster_opts(src: &Value, ptr: &str) -> Result<RasterOpts, BuildError> {
         _ => RasterMode::Ink {
             background,
             threshold: ink_threshold,
-            dilate: get("ink.dilate").as_u64().unwrap_or(1) as u32,
+            dilate: uint(&get("ink.dilate")).unwrap_or(1) as u32,
         },
     };
     let off = get("offset");
@@ -2365,10 +2370,7 @@ fn build_item(
                     .get("max_width")
                     .and_then(Length::from_value)
                     .map(|l| l.px(f.size)),
-                max_lines: w
-                    .get("max_lines")
-                    .and_then(|x| x.as_u64())
-                    .map(|n| n.max(1) as usize),
+                max_lines: w.get("max_lines").and_then(uint).map(|n| n.max(1) as usize),
                 balance: w.get("balance").and_then(|x| x.as_bool()).unwrap_or(true),
             }),
             _ => None,
@@ -2537,7 +2539,7 @@ fn build_item(
             .cloned()
             .unwrap_or(Value::Object(Default::default())),
         explicit_priority: it.get("priority").and_then(|v| v.as_f64()),
-        explicit_tier: it.get("tier").and_then(|v| v.as_i64()),
+        explicit_tier: it.get("tier").and_then(int),
         required: it
             .get("required")
             .and_then(|v| v.as_bool())

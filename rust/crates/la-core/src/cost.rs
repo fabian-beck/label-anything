@@ -684,6 +684,10 @@ impl<'a> Evaluator<'a> {
         }
         let segs: Vec<(P, P)> = l.segments().collect();
         let n_main = l.pts.len().saturating_sub(1);
+        // a leader from the tip of an icon or from inside the mark leaves it on its first
+        // segment
+        let leaves =
+            item.tip || (model.starts_inside(item) && l.member.unwrap_or(i as u32) == i as u32);
         for (k, &(a, b)) in segs.iter().enumerate() {
             // not through the own shape (skip a tiny start piece for tips/boundary starts)
             let a2 = if k == 0 {
@@ -691,7 +695,7 @@ impl<'a> Evaluator<'a> {
             } else {
                 a
             };
-            if (!item.tip || k > 0) && item.shape.dist_segment(a2, b) <= EPS {
+            if (!leaves || k > 0) && item.shape.dist_segment(a2, b) <= EPS {
                 acc.violate(Block::Items);
             }
             // not into the own label except at the port (underline is on the label edge)
