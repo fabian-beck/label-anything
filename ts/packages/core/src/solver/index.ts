@@ -65,7 +65,7 @@ const FIRST: Reach = { kind: "first" };
 /** Everything the solver works on. */
 /**
  * The models whose candidates an item gets: a label that lies in its area or along its line
- * or nowhere (`placement.area_fallback`, `line_fallback`: `none`) does not go on a leader
+ * or nowhere (`placement.fallback`: `none`) does not go on a leader
  * either.
  */
 function ownModels(item: Item, models: Models): Models {

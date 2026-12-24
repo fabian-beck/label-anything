@@ -45,16 +45,16 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   set important labels larger or bold.
 - Labels of areas go where they have room inside the polygon, at places spread over the
   part they fit in, and are turned along a slanted area where an upright label has less
-  room (`placement.area_rotation`, 45° at most by default; the placement then has a
-  `rotation` about the center of its `box`). `placement.area_fallback: none` omits a label
+  room (`placement.rotation`, 45° at most by default; the placement then has a
+  `rotation` about the center of its `box`). `placement.fallback: none` omits a label
   that fits nowhere inside instead of putting it beside a point of the area.
 - Labels of lines: an item with a `line` anchor (`points`, `width`) is an edge of a
   node-link diagram, a street or a river, and its label goes along it — above or below
   the line (`top` and `bottom` of `position_order`), or on a line wide enough for it
-  (`placement.internal`) —, turned to the line's direction (`placement.line_rotation`,
+  (`placement.internal`) —, turned to the line's direction (`placement.rotation`,
   90° by default; `0`: upright labels), at one of up to nine places from end to end. A
   text goes on a line as wide as its font size; on a steep line it reads upwards (the
-  `rotation` of a result may be as low as −100°); `placement.line_fallback: none` omits a
+  `rotation` of a result may be as low as −100°); `placement.fallback: none` omits a
   label that has no place along its line instead of putting it beside a point of it. A
   label along its line keeps off the lines of the other line items that run along it —
   it does not stand between two rivers, as near to the neighbour as to its own — and
@@ -154,6 +154,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `placement.slider_per_quadrant`, `placement.distant_rings`, `placement.distant_directions`, `placement.distant_refine` | `solver.effort`. The counts are constants (4, 4, 16), the finer search belongs to `placement.aggressiveness` `high` |
   | `placement.max_foreign`, `weights.straddle`, `weights.foreign`, `weights.leader_borders` | `placement.regions`: `"soft"` for `max_foreign: 1`, `"off"` for the three weights at 0, `"strict"` is the default |
   | `weights.leader_length` | `weights.leader`, which now sets both: its value for having a leader, a quarter of it per em of length. For a length weight `w`: `"leader": 4w` |
+  | `placement.area_rotation`, `placement.line_rotation` | `placement.rotation`; not set, it is 45 for areas and 90 for lines as before. It can also be set per item, where a problem has areas and lines and should treat them differently |
+  | `placement.area_fallback`, `placement.line_fallback` | `placement.fallback`, for all items or per item |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages

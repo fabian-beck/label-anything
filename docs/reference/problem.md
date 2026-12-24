@@ -127,7 +127,7 @@ Without `canvas`, the canvas is:
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |
 | `region` | the item's home on the [region map](avoidance.md#regions), when it is not the region under its anchor |
-| `placement` | per-item `models`, `offset`, `internal`, `position_order`, `area_fallback`, `line_fallback`. Everything else in `placement` applies to all items. |
+| `placement` | per-item `models`, `offset`, `internal`, `position_order`, `rotation`, `fallback`. Everything else in `placement` applies to all items. |
 
 ## Labels
 

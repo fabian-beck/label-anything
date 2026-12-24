@@ -6,7 +6,7 @@
       "height": 300
     },
     "placement": {
-      "line_fallback": "none",
+      "fallback": "none",
       "models": [
         "adjacent",
         "slider",
@@ -1252,7 +1252,7 @@
           "padding": 0
         },
         "placement": {
-          "line_fallback": "point"
+          "fallback": "point"
         }
       },
       {

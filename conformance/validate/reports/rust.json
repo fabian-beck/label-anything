@@ -152,33 +152,6 @@
       ],
       "warnings": []
     },
-    "validate/area-fallback-enum.json": {
-      "valid": false,
-      "errors": [
-        {
-          "pointer": "/items/0/placement/area_fallback",
-          "code": "enum",
-          "message": "must be one of \"point\", \"none\""
-        },
-        {
-          "pointer": "/placement/area_fallback",
-          "code": "enum",
-          "message": "must be one of \"point\", \"none\""
-        }
-      ],
-      "warnings": []
-    },
-    "validate/area-rotation.json": {
-      "valid": false,
-      "errors": [
-        {
-          "pointer": "/placement/area_rotation",
-          "code": "range",
-          "message": "must be <= 90"
-        }
-      ],
-      "warnings": []
-    },
     "validate/bad-degrade-step.json": {
       "valid": false,
       "errors": [
@@ -310,6 +283,22 @@
         }
       ]
     },
+    "validate/fallback-enum.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/0/placement/fallback",
+          "code": "enum",
+          "message": "must be one of \"point\", \"none\""
+        },
+        {
+          "pointer": "/placement/fallback",
+          "code": "enum",
+          "message": "must be one of \"point\", \"none\""
+        }
+      ],
+      "warnings": []
+    },
     "validate/free-space-seeds-enum.json": {
       "valid": false,
       "errors": [
@@ -343,22 +332,6 @@
       ],
       "warnings": []
     },
-    "validate/line-fallback-enum.json": {
-      "valid": false,
-      "errors": [
-        {
-          "pointer": "/items/0/placement/line_fallback",
-          "code": "enum",
-          "message": "must be one of \"point\", \"none\""
-        },
-        {
-          "pointer": "/placement/line_fallback",
-          "code": "enum",
-          "message": "must be one of \"point\", \"none\""
-        }
-      ],
-      "warnings": []
-    },
     "validate/line-one-point.json": {
       "valid": false,
       "errors": [
@@ -366,17 +339,6 @@
           "pointer": "/items/0/anchor/points",
           "code": "length",
           "message": "must have at least 2 items"
-        }
-      ],
-      "warnings": []
-    },
-    "validate/line-rotation-range.json": {
-      "valid": false,
-      "errors": [
-        {
-          "pointer": "/placement/line_rotation",
-          "code": "range",
-          "message": "must be <= 90"
         }
       ],
       "warnings": []
@@ -529,6 +491,22 @@
           "pointer": "/placement/regions",
           "code": "enum",
           "message": "must be one of \"strict\", \"soft\", \"off\""
+        }
+      ],
+      "warnings": []
+    },
+    "validate/rotation-range.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/0/placement/rotation",
+          "code": "range",
+          "message": "must be >= 0"
+        },
+        {
+          "pointer": "/placement/rotation",
+          "code": "range",
+          "message": "must be <= 90"
         }
       ],
       "warnings": []

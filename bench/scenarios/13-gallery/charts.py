@@ -421,7 +421,7 @@ def treemap(wr: Writer) -> None:
     sc.text(12, H - 9, "The 220 classes of the software library Flare by package. Area: size of the source code.", "note",
             "text", size=11, fill=S.MUTED)
     p = S.problem(S.WIDE, "scatter", items, font=11, priority={"terms": [{"attr": "size"}]},
-                  placement={"area_fallback": "none", "area_rotation": 0, "inner_padding": 1},
+                  placement={"fallback": "none", "rotation": 0, "inner_padding": 1},
                   degrade=["wrap", "alternatives", "shrink:0.85", "omit"],
                   degrade_options={"min_font_size": 9})
     svg_config(wr, "treemap", p, sc, "A treemap of Flare's 220 classes: names and sizes inside the cells that hold them.")

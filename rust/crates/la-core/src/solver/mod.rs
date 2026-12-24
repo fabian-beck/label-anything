@@ -876,8 +876,8 @@ fn raw_candidates(
     far: Option<f64>,
     placed: Option<&crate::grid::occupancy::Occupancy>,
 ) -> (Vec<Cand>, u32) {
-    // a label that lies in its area or along its line or nowhere (`placement.area_fallback`,
-    // `line_fallback`: `none`) does not go on a leader either
+    // a label that lies in its area or along its line or nowhere (`placement.fallback`:
+    // `none`) does not go on a leader either
     let models = if item.own_only() {
         Models(models.0 & !(Models::DISTANT | Models::BOUNDARY))
     } else {

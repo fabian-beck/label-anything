@@ -111,12 +111,12 @@ describe("labels of area anchors", () => {
 
   it("rotation_is_limited_and_can_be_turned_off", () => {
     const poly = slab(200, 150, 260, 24, -35);
-    const off = solve(problem(poly, { placement: { area_rotation: 0 } })).placements[0]!;
+    const off = solve(problem(poly, { placement: { rotation: 0 } })).placements[0]!;
     expect(off.rotation).toBeUndefined();
     expect(off.model).not.toBe("internal"); // the label fits no upright place
     // a strip at 70° wide enough for a label at 20°
     const steep = slab(200, 150, 260, 70, 70);
-    const p = solve(problem(steep, { placement: { area_rotation: 20 } })).placements[0]!;
+    const p = solve(problem(steep, { placement: { rotation: 20 } })).placements[0]!;
     expect(p.rotation).toBe(20);
     expect(corners(p).every((q) => inside(steep, q))).toBe(true);
   });
@@ -137,7 +137,7 @@ describe("labels of area anchors", () => {
     expect(q.rotation).toBe(p.rotation);
     expect(q.displacement).toBe(0);
     // the warm-start label stays turned where turning is off now
-    const kept = solve(problem(poly, { warm_start: { placements: first.placements }, placement: { area_rotation: 0 } }));
+    const kept = solve(problem(poly, { warm_start: { placements: first.placements }, placement: { rotation: 0 } }));
     expect(kept.placements[0]!.rotation).toBe(p.rotation);
   });
 

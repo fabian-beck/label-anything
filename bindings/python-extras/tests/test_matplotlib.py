@@ -450,11 +450,11 @@ def test_label_lines_takes_arrays_widths_and_place_options() -> None:
     xy = np.column_stack([np.linspace(0, 10, 50), np.linspace(1, 3, 50)])
     gap = np.array([[0.0, 0.0], [1.0, 0.2], [np.nan, np.nan], [2.0, 1.0], [5.0, 1.5], [9.0, 2.5]])
     out = label_lines(
-        ax, [xy, gap], ["rising", "after the gap"], linewidth=[9.0, 1.0], line_rotation=0,
+        ax, [xy, gap], ["rising", "after the gap"], linewidth=[9.0, 1.0], rotation=0,
         item_placement=[{"internal": "prefer"}, None], text_kw={"color": "black"}, ids=["r", "g"],
     )
     res = out.result
-    assert res.problem["placement"]["line_rotation"] == 0
+    assert res.problem["placement"]["rotation"] == 0
     assert res.problem["items"][0]["anchor"]["width"] == pytest.approx(9.0 * 100 / 72)
     # of a line with a gap, the longest run of finite points
     assert len(res.problem["items"][1]["anchor"]["points"]) == 3

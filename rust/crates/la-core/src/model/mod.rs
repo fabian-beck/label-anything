@@ -633,7 +633,7 @@ pub struct Item {
     pub models: Models,
     pub internal: InternalPolicy,
     /// An area or a line anchor whose label has no place in the area or along the line
-    /// becomes a point (`placement.area_fallback`, `line_fallback`: `point`); `false`: it
+    /// becomes a point (`placement.fallback`: `point`); `false`: it
     /// gets no label.
     pub fallback: bool,
     pub positions: Vec<Pos>,
@@ -663,7 +663,7 @@ impl Item {
     }
 
     /// An area or a line anchor whose label lies in the area or along the line or nowhere
-    /// (`placement.area_fallback`, `line_fallback`: `none`).
+    /// (`placement.fallback`: `none`).
     pub fn own_only(&self) -> bool {
         self.extended() && !self.fallback
     }
@@ -2194,10 +2194,8 @@ struct ItemDefaults {
     align: String,
     internal: String,
     position_order: Value,
-    area_rotation: f64,
-    line_rotation: f64,
-    area_fallback: String,
-    line_fallback: String,
+    rotation: Option<f64>,
+    fallback: String,
 }
 
 impl ItemDefaults {
@@ -2223,10 +2221,8 @@ impl ItemDefaults {
             align: o.string("defaults.align"),
             internal: o.string("placement.internal"),
             position_order: o.get("placement.position_order"),
-            area_rotation: o.f64("placement.area_rotation"),
-            line_rotation: o.f64("placement.line_rotation"),
-            area_fallback: o.string("placement.area_fallback"),
-            line_fallback: o.string("placement.line_fallback"),
+            rotation: o.get("placement.rotation").as_f64(),
+            fallback: o.string("placement.fallback"),
         }
     }
 }
@@ -2269,6 +2265,11 @@ fn build_item(
         .get("svg_id")
         .and_then(|v| v.as_str())
         .map(str::to_string);
+    // how far an area's or a line's label may be turned (spec §6.5, §6.5a)
+    let rotation = ip
+        .and_then(|p| p.get("rotation"))
+        .and_then(|v| v.as_f64())
+        .or(defs.rotation);
     let (anchor, shape, area, line, tip) = match anchor_v["type"].as_str() {
         Some("area") => {
             let mut rings = vec![points_of(&anchor_v["polygon"])
@@ -2284,7 +2285,7 @@ fn build_item(
                 rings.push(points_of(h).into_iter().map(|p| to_px.apply(p)).collect());
             }
             polygon::orient_holes(&mut rings);
-            let area = Area::new(rings, defs.area_rotation);
+            let area = Area::new(rings, rotation.unwrap_or(45.0));
             let pole = area.pole;
             let dot = match anchor_v.get("dot") {
                 Some(m) => {
@@ -2303,7 +2304,7 @@ fn build_item(
                 .get("width")
                 .and_then(|v| v.as_f64())
                 .unwrap_or(1.0);
-            let line = Line::new(pts, width, defs.line_rotation);
+            let line = Line::new(pts, width, rotation.unwrap_or(90.0));
             let mid = line.mid;
             let dot = match anchor_v.get("dot") {
                 Some(m) => {
@@ -2475,15 +2476,10 @@ fn build_item(
             .and_then(|v| v.as_str())
             .unwrap_or(&defs.internal),
     );
-    let (key, default) = if area.is_some() {
-        ("area_fallback", &defs.area_fallback)
-    } else {
-        ("line_fallback", &defs.line_fallback)
-    };
     let fallback = ip
-        .and_then(|p| p.get(key))
+        .and_then(|p| p.get("fallback"))
         .and_then(|v| v.as_str())
-        .unwrap_or(default)
+        .unwrap_or(&defs.fallback)
         != "none";
     let positions = position_order(
         ip.and_then(|p| p.get("position_order"))

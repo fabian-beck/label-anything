@@ -197,7 +197,7 @@ def monaco(wr: Writer) -> None:
         if s["name"] in STREETS:
             items.append({"id": f"street:{s['name']}", "anchor": {"type": "line", "points": s["points"], "width": 5.0},
                           "label": {"type": "text", "text": s["name"], "font": {"size": 9.5}, "wrap": {"max_lines": 1}},
-                          "placement": {"internal": "prefer", "line_fallback": "none"},
+                          "placement": {"internal": "prefer", "fallback": "none"},
                           "attrs": {"importance": round(s["rank"], 2), "ink": "#6d675e"}})
     p = S.problem((W, H), "map", items, font=12,
                   priority={"terms": [{"attr": "importance", "normalize": "none"}],

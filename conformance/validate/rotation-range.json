@@ -1,6 +1,6 @@
 {
   "kind": "validate",
-  "name": "line-fallback-enum",
+  "name": "rotation-range",
   "problem": {
     "items": [
       {
@@ -22,24 +22,24 @@
           "text": "A"
         },
         "placement": {
-          "line_fallback": "dot"
+          "rotation": -1
         }
       }
     ],
     "placement": {
-      "line_fallback": "leader"
+      "rotation": 120
     }
   },
   "expect": {
     "valid": false,
     "errors": [
       {
-        "pointer": "/placement/line_fallback",
-        "code": "enum"
+        "pointer": "/placement/rotation",
+        "code": "range"
       },
       {
-        "pointer": "/items/0/placement/line_fallback",
-        "code": "enum"
+        "pointer": "/items/0/placement/rotation",
+        "code": "range"
       }
     ],
     "warnings": []

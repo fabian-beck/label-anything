@@ -641,7 +641,7 @@ def label_lines(
     * the other arguments are those of :func:`label_points`. A text is drawn in the
       colour of its line unless ``text_kw`` sets a ``color``. With
       ``internal="prefer"`` the labels lie on their lines (give them
-      a background with ``text_kw={"bbox": ...}``); ``line_rotation=0`` keeps them
+      a background with ``text_kw={"bbox": ...}``); ``rotation=0`` keeps them
       upright.
 
     Call it when the figure is final, as :func:`label_points`. Lines with fewer than two

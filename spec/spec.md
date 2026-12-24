@@ -896,14 +896,15 @@ like items without a label (§6.8; ADR placement/leader-search).
 The label of an area anchor lies inside the polygon, where it has room, and not beside a
 point (ADR placement/areas). Area polygons are not obstacles of other labels.
 
-**Directions.** A label is upright or, with `placement.area_rotation` > 0, **turned**
+**Directions.** A label is upright or, with a `placement.rotation` (per item:
+`items[].placement.rotation`; 45° for areas when `null`) above 0, **turned**
 along the polygon's **main axis**: the direction of the largest second moment of area of
 the polygon (holes cut out) about its centroid, `α = ½ · atan2(2·μ_xy, μ_xx − μ_yy)` in
 degrees, clockwise on screen (y down), in (−90°, 90°]; 90° reads upwards (−90°). A polygon
 has no main axis when it is degenerate or its larger principal moment is less than twice
 the smaller, and no label is turned by a main axis less
-than 10° from the horizontal. A label is turned by `area_rotation` at most: a steeper
-main axis gives `± area_rotation`. Only text labels in a rectangular box without parts
+than 10° from the horizontal. A label is turned by `rotation` at most: a steeper
+main axis gives `± rotation`. Only text labels in a rectangular box without parts
 are turned. A turned label is its box turned by `α` about its center; in the polygon
 turned back by `α` about the pole it is an upright box, and everything below holds for
 it in that frame.
@@ -968,8 +969,8 @@ bounding boxes. A distance is the least over the cover's boxes, a hard class is 
 when one box touches it, and a covered area is the sum over the boxes × (w · h / the sum
 of the boxes' areas).
 
-**Fallback.** With `placement.area_fallback` `point` (per item:
-`items[].placement.area_fallback`), a variant that fits nowhere inside (in no direction)
+**Fallback.** With `placement.fallback` `point` (per item:
+`items[].placement.fallback`), a variant that fits nowhere inside (in no direction)
 makes the item point-like for that variant: a point at the pole with mark `anchor.dot`
 (default circle r = 2), with adjacent and slider candidates. Distant candidates and the
 ladder's leader steps lead to that point in either case. With `none`, the label lies inside
@@ -1003,8 +1004,8 @@ reversed when `u.x < 0`, or `u.x = 0` and `u.y > 0`. The chord's angle is
 less, so `α` lies in (−100°, 80°]. With `(cos α, sin α)` of that angle, the normal
 `n = (−sin α, cos α)` points below the line as the text reads. The **steepness** of the
 stretch is `min(|α|, 180° − |α|)`. The label is **turned** by `α` about its center when
-`α ≠ 0`, the steepness is at most `placement.line_rotation` and it is text
-in a rectangular box without parts (as in §6.5); else it is upright. `e` is
+`α ≠ 0`, the steepness is at most `placement.rotation` (per item as in §6.5; 90° for lines
+when `null`) and it is text in a rectangular box without parts (as in §6.5); else it is upright. `e` is
 how far the label reaches from its center towards the line: `h/2` for a turned label,
 `(w/2)·|n.x| + (h/2)·|n.y|` for an upright one.
 
@@ -1066,8 +1067,7 @@ lack = 2 · |s − (r₀ + r₁)/2| / (r₁ − r₀)  +  bend / h  +  max(0, 1 
 label adds to the shape penalty (§5.4) and is tested as in §6.5 (*Tests of a turned
 label*).
 
-**Fallback.** With `placement.line_fallback` `point` (per item:
-`items[].placement.line_fallback`), a variant without a place (every stretch bent or
+**Fallback.** With `placement.fallback` `point`, a variant without a place (every stretch bent or
 folded too far, or no position allowed) makes the item point-like for that variant: a
 point halfway along the line with mark `anchor.dot` (default circle r = 2), with adjacent
 and slider candidates. Distant candidates and the ladder's leader steps lead to that
@@ -1088,7 +1088,7 @@ stretch from the box's center along `n`; the bend `d₁ − d₀` is at most `h 
 on the line when `|(d₀ + d₁)/2| ≤ t`, above it when `|d₀ − (g + e)| ≤ t`, below it when
 `|d₁ + g + e| ≤ t` (the first that holds, if the item has that position), and beside the
 line it keeps `max(g − t, 0)` from the whole line. A box that fails is no candidate at
-all while the variant has places along the line or the item's `line_fallback` is `none`;
+all while the variant has places along the line or the item's `fallback` is `none`;
 the box of a point-like label is the candidate of §6.7.
 
 ### 6.6 Boundary
@@ -1166,7 +1166,7 @@ Filtering while generating (ADR placement/ladder), always exact:
   (§10.1). The warm-start box of an area item that lies inside the polygon (grown by
   `inner_padding`) is an internal candidate instead (§6.5), turned by the entry's
   `rotation` (not 0, at most 90° either way; a label that can be turned), whatever
-  `area_rotation` and the main axis are now.
+  `placement.rotation` and the main axis are now.
 * The leader of a distant warm-start candidate, within the leader length limits: with
   the `straight` style, a straight leader to the box; with `angles`, `elbow` and
   `orthogonal`, the entry's `leader` (its `points`, when its `style` is the one in use

@@ -127,7 +127,7 @@ fn line_rotation_limits_the_lines_whose_labels_are_turned() {
     let off = solve(&problem(
         &steep,
         json!({}),
-        json!({"placement": {"line_rotation": 0}}),
+        json!({"placement": {"rotation": 0}}),
     ));
     let p = &off["placements"][0];
     assert!(p.get("rotation").is_none());
@@ -142,14 +142,14 @@ fn line_rotation_limits_the_lines_whose_labels_are_turned() {
     let lim = solve(&problem(
         &steep,
         json!({}),
-        json!({"placement": {"line_rotation": 45}}),
+        json!({"placement": {"rotation": 45}}),
     ));
     assert!(lim["placements"][0].get("rotation").is_none());
     let flat = [[60.0, 100.0], [340.0, 200.0]];
     let lim = solve(&problem(
         &flat,
         json!({}),
-        json!({"placement": {"line_rotation": 45}}),
+        json!({"placement": {"rotation": 45}}),
     ));
     assert!(lim["placements"][0]["rotation"].as_f64().unwrap() > 15.0);
 }
@@ -402,7 +402,7 @@ fn a_steep_line_reads_upwards_whichever_way_it_leans() {
     let lim = solve(&problem(
         &[[190.0, 40.0], [210.0, 260.0]],
         json!({}),
-        json!({"placement": {"line_rotation": 80}}),
+        json!({"placement": {"rotation": 80}}),
     ));
     assert!(lim["placements"][0].get("rotation").is_none());
 }
@@ -431,7 +431,8 @@ fn without_a_fallback_a_line_is_labeled_along_it_or_not_at_all() {
             ]
         })
         .collect();
-    let opts = json!({"placement": {"line_fallback": "none", "models": ["adjacent", "slider", "distant"]}});
+    let opts =
+        json!({"placement": {"fallback": "none", "models": ["adjacent", "slider", "distant"]}});
     let r = solve(&problem(&zigzag, json!({}), opts.clone()));
     let p = &r["placements"][0];
     assert_eq!(p["placed"], false);
@@ -439,7 +440,7 @@ fn without_a_fallback_a_line_is_labeled_along_it_or_not_at_all() {
     assert!(r["candidates"].as_array().unwrap().is_empty());
     // per item, and a straight line is labeled as ever
     let mut own = problem(&zigzag, json!({}), json!({}));
-    own["items"][0]["placement"] = json!({"line_fallback": "none"});
+    own["items"][0]["placement"] = json!({"fallback": "none"});
     assert_eq!(solve(&own)["placements"][0]["placed"], false);
     let straight = solve(&problem(&[[50.0, 150.0], [350.0, 150.0]], json!({}), opts));
     assert_eq!(straight["placements"][0]["model"], "internal");
@@ -454,7 +455,7 @@ fn lines(items: &[(&str, &[[f64; 2]])], extra: Value) -> Value {
         })
         .collect();
     let mut p = json!({"version": "1", "canvas": {"width": 400, "height": 300}, "items": items,
-        "placement": {"line_fallback": "none"}});
+        "placement": {"fallback": "none"}});
     for (k, v) in extra.as_object().into_iter().flatten() {
         p[k] = v.clone();
     }
@@ -490,7 +491,7 @@ fn a_label_does_not_stand_against_another_line_that_runs_along_it() {
             ("upper", &[[50.0, 134.0], [350.0, 134.0]]),
             ("below", &[[50.0, 166.0], [350.0, 166.0]]),
         ],
-        json!({"placement": {"line_fallback": "none", "own_nearest": false}}),
+        json!({"placement": {"fallback": "none", "own_nearest": false}}),
     ));
     assert_eq!(free["placements"][0]["model"], "internal");
     // a line farther than the margin (0.2 em of 12 px) beyond the offset leaves the place

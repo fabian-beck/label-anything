@@ -8,7 +8,7 @@
       "height": 300
     },
     "placement": {
-      "line_fallback": "none"
+      "fallback": "none"
     },
     "items": [
       {

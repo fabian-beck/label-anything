@@ -665,12 +665,12 @@ CASES["area-turned"] = case(
 
 CASES["area-rotation-off"] = case(
     "without rotation, the label of an area it does not fit in stands beside the pole",
-    {"canvas": {"width": 300, "height": 200}, "placement": {"area_rotation": 0},
+    {"canvas": {"width": 300, "height": 200}, "placement": {"rotation": 0},
      "items": [_area("fjord", _slab(150, 100, 220, 26, 30), "Long Fjord")]},
     {"placed": 1, "model": {"fjord": "adjacent"}, "rotation": {"fjord": 0}})
 
 CASES["area-rotation-limit"] = case(
-    "a label is turned by placement.area_rotation at most",
+    "a label is turned by placement.rotation at most",
     {"canvas": {"width": 300, "height": 300},
      "items": [_area("sound", _slab(150, 150, 240, 44, 65), "Sound")]},
     {"placed": 1, "model": {"sound": "internal"}, "rotation": {"sound": 45}},
@@ -678,17 +678,17 @@ CASES["area-rotation-limit"] = case(
     "the label takes 45°, where it still fits the 44 px wide strip.")
 
 CASES["area-fallback-none"] = case(
-    "with area_fallback none, an area without room for its label gets none",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"area_fallback": "none", "models": ["adjacent", "slider", "distant"]},
+    "with fallback none, an area without room for its label gets none",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none", "models": ["adjacent", "slider", "distant"]},
      "items": [_area("tiny", _slab(70, 65, 20, 10, 0), "Liechtenstein"),
-               {**_area("point", _slab(210, 65, 20, 10, 0), "Luxembourg"), "placement": {"area_fallback": "point"}},
+               {**_area("point", _slab(210, 65, 20, 10, 0), "Luxembourg"), "placement": {"fallback": "point"}},
                _area("wide", _slab(200, 190, 200, 80, 0), "Austria")],
      "warm_start": {"placements": [{"id": "tiny", "placed": True, "box": {"x": 73, "y": 58, "w": 70, "h": 14}}]}},
     {"placed": 2, "placed_ids": ["point", "wide"], "unplaced_ids": ["tiny"],
      "reasons": {"tiny": "no_feasible_candidate"}, "model": {"wide": "internal"}},
-    "The first area is smaller than its label. With area_fallback none the name goes neither "
+    "The first area is smaller than its label. With fallback none the name goes neither "
     "beside a point in it, where the warm start has it, nor on a leader (the distant model); "
-    "the item that sets area_fallback point for itself is labeled beside its area.")
+    "the item that sets fallback point for itself is labeled beside its area.")
 
 CASES["area-upright-preferred"] = case(
     "a label with room inside its slanted area stays upright",
@@ -733,15 +733,23 @@ CASES["line-vertical"] = case(
 
 CASES["line-rotation-off"] = case(
     "without rotation, the label of a slanted line is upright beside it",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"line_rotation": 0},
+    {"canvas": {"width": 400, "height": 300}, "placement": {"rotation": 0},
      "items": [_sized("down", [[100, 60], [300, 160]])]},
     {"placed": 1, "model": {"down": "internal"}, "rotation": {"down": 0}, "anchor_side": {"down": "top"}})
 
 CASES["line-rotation-limit"] = case(
-    "a line steeper than placement.line_rotation gets an upright label",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"line_rotation": 45},
+    "a line steeper than placement.rotation gets an upright label",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"rotation": 45},
      "items": [_sized("steep", [[150, 40], [250, 260]]), _sized("flat", [[20, 250], [180, 200]])]},
     {"placed": 2, "rotation": {"steep": 0, "flat": -17.354024636261322}})
+
+CASES["rotation-by-anchor"] = case(
+    "without a placement.rotation, an area's label is turned by 45° at most and a line's along the line",
+    {"canvas": {"width": 600, "height": 300},
+     "items": [_area("sound", _slab(150, 150, 240, 44, 65), "Sound"), _sized("steep", [[300, 40], [400, 260]]),
+               {**_sized("upright", [[450, 40], [550, 260]]), "placement": {"rotation": 0}}]},
+    {"placed": 3, "rotation": {"sound": 45, "steep": 65.55604521958347, "upright": 0}},
+    "Area and lines are about 65° steep. The last line sets rotation 0 for itself.")
 
 CASES["line-on-wide"] = case(
     "a label goes on a line that is at least as wide as the label is high",
@@ -787,23 +795,23 @@ CASES["line-steep-reads-up"] = case(
     "line at 50° reads from the left as it is.")
 
 CASES["line-fallback-none"] = case(
-    "with line_fallback none, a line without a place for its label gets none",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none", "models": ["adjacent", "slider", "distant"]},
+    "with fallback none, a line without a place for its label gets none",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none", "models": ["adjacent", "slider", "distant"]},
      "items": [_sized("zigzag", [[50 + 2 * k, 140 if k % 2 == 0 else 160] for k in range(151)]),
                {**_sized("point", [[50 + 2 * k, 40 if k % 2 == 0 else 60] for k in range(151)]),
-                "placement": {"line_fallback": "point"}},
+                "placement": {"fallback": "point"}},
                _sized("straight", [[50, 250], [350, 250]])]},
     {"placed": 2, "placed_ids": ["point", "straight"], "unplaced_ids": ["zigzag"],
      "reasons": {"zigzag": "no_feasible_candidate"}, "model": {"straight": "internal"},
      "has_leader": {"point": False}},
-    "The zigzag has no stretch straight enough for its label. With line_fallback none it is "
+    "The zigzag has no stretch straight enough for its label. With fallback none it is "
     "not labeled beside a point halfway along it, nor on a leader (the distant model); the "
-    "item that sets line_fallback point for itself is.")
+    "item that sets fallback point for itself is.")
 
 
 CASES["line-other-alongside"] = case(
     "a label along its line does not stand against another line that runs along it",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none"},
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
      "items": [_sized("lower", [[50, 150], [350, 150]]), _sized("upper", [[50, 134], [350, 134]])]},
     {"placed": 2, "anchor_side": {"lower": "bottom", "upper": "top"},
      "box": {"lower": {"x": 170, "y": 151.5, "w": 60, "h": 14, "tol": 0.01},
@@ -814,7 +822,7 @@ CASES["line-other-alongside"] = case(
 
 CASES["line-other-crossing"] = case(
     "a line that only crosses a label does not forbid it",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none"},
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
      "items": [_sized("street", [[170, 150], [230, 150]]), _sized("cross", [[200, 100], [200, 290]])]},
     {"placed": 2, "model": {"street": "internal", "cross": "internal"},
      "box": {"street": {"x": 170, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}},

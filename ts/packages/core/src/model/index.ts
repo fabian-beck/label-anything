@@ -536,7 +536,7 @@ export class Item {
     public internal: InternalPolicy,
     /**
      * An area or a line anchor whose label has no place in the area or along the line
-     * becomes a point (`placement.area_fallback`, `line_fallback`: `point`); `false`: it
+     * becomes a point (`placement.fallback`: `point`); `false`: it
      * gets no label.
      */
     public fallback: boolean,
@@ -573,7 +573,7 @@ export class Item {
 
   /**
    * An area or a line anchor whose label lies in the area or along the line or nowhere
-   * (`placement.area_fallback`, `line_fallback`: `none`).
+   * (`placement.fallback`: `none`).
    */
   ownOnly(): boolean {
     return this.extended() && !this.fallback;
@@ -1788,10 +1788,8 @@ interface ItemDefaults {
   align: string;
   internal: string;
   positionOrder: unknown;
-  areaRotation: number;
-  lineRotation: number;
-  areaFallback: string;
-  lineFallback: string;
+  rotation: number | null;
+  fallback: string;
 }
 
 function itemDefaults(o: Opts): ItemDefaults {
@@ -1816,10 +1814,8 @@ function itemDefaults(o: Opts): ItemDefaults {
     align: o.string("defaults.align"),
     internal: o.string("placement.internal"),
     positionOrder: o.get("placement.position_order"),
-    areaRotation: o.f64("placement.area_rotation"),
-    lineRotation: o.f64("placement.line_rotation"),
-    areaFallback: o.string("placement.area_fallback"),
-    lineFallback: o.string("placement.line_fallback"),
+    rotation: asF64(o.get("placement.rotation")),
+    fallback: o.string("placement.fallback"),
   };
 }
 
@@ -1857,12 +1853,14 @@ function buildItem(
   let area: Area | null = null;
   let line: Line | null = null;
   let tip = false;
+  // how far an area's or a line's label may be turned (spec §6.5, §6.5a)
+  const rotation = asF64(get(ip, "rotation")) ?? defs.rotation;
   if (asStr(get(anchorV, "type")) === "area") {
     const pv = get(anchorV, "polygon");
     const rings: P[][] = [pointsOf(pv === undefined ? null : pv).map((p) => toPx.apply(p))];
     for (const h of itemsOf(get(anchorV, "holes"))) rings.push(pointsOf(h).map((p) => toPx.apply(p)));
     orientHoles(rings);
-    area = newArea(rings, defs.areaRotation);
+    area = newArea(rings, rotation ?? 45);
     const pole = area.pole;
     const dotV = get(anchorV, "dot");
     const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, 2);
@@ -1871,7 +1869,7 @@ function buildItem(
   } else if (asStr(get(anchorV, "type")) === "line") {
     const pv = get(anchorV, "points");
     const pts = pointsOf(pv === undefined ? null : pv).map((p) => toPx.apply(p));
-    line = new Line(pts, asF64(get(anchorV, "width")) ?? 1.0, defs.lineRotation);
+    line = new Line(pts, asF64(get(anchorV, "width")) ?? 1.0, rotation ?? 90);
     const mid = line.mid;
     const dotV = get(anchorV, "dot");
     const dot = dotV !== undefined ? markShape(dotV, mid, toPx, svgs, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(mid, 2);
@@ -1957,8 +1955,7 @@ function buildItem(
   const mv = asArray(get(ip, "models"));
   const models = mv !== null ? Models.fromNames(mv.filter((s): s is string => typeof s === "string")) : globalModels;
   const internal = internalPolicyParse(asStr(get(ip, "internal")) ?? defs.internal);
-  const [fallbackKey, fallbackDefault] = area !== null ? ["area_fallback", defs.areaFallback] : ["line_fallback", defs.lineFallback];
-  const fallback = (asStr(get(ip, fallbackKey)) ?? fallbackDefault) !== "none";
+  const fallback = (asStr(get(ip, "fallback")) ?? defs.fallback) !== "none";
   const pov = get(ip, "position_order");
   const positions = positionOrder(pov !== undefined ? pov : defs.positionOrder);
   const kw = get(it, "keep_with");

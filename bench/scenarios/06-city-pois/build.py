@@ -71,7 +71,7 @@ def street_items(streets) -> list[dict]:
     """The named streets as line anchors with the width they are drawn with. A street of the map is
     narrower than its type is high, and a map writes the name on it all the same (``internal:
     prefer``), in a shorter form where the street is short (``alternatives``), and not at all
-    rather than beside a point of the street (``line_fallback: none``)."""
+    rather than beside a point of the street (``fallback: none``)."""
     out = []
     for s in streets:
         label = {"type": "text", "text": s["name"], "font": {"size": 9.0}}
@@ -81,7 +81,7 @@ def street_items(streets) -> list[dict]:
         out.append({"id": f"street:{s['name']}",
                     "anchor": {"type": "line", "points": s["points"], "width": s["width"]},
                     "label": label,
-                    "placement": {"internal": "prefer", "line_fallback": "none"},
+                    "placement": {"internal": "prefer", "fallback": "none"},
                     "attrs": {"category": "street", "importance": s["rank"], "name": s["name"], "osm": s["osm"],
                               "highway": s["highway"]}})
     return out

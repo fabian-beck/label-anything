@@ -192,7 +192,7 @@ Of a line with gaps (NaN), the longest run is labeled. Its options:
 * `linewidth` (points) overrides the stroke the labels keep clear of;
 * `avoid` starts with little weight on ink (0.1), so that a confidence band does not push
   the labels off their lines;
-* the options of `label_points` and the keywords of `la.place` apply: `line_rotation=0`
+* the options of `label_points` and the keywords of `la.place` apply: `rotation=0`
   keeps the labels upright, and `internal="prefer"` puts them on their
   lines (give them a background with `text_kw={"bbox": ...}`).
 

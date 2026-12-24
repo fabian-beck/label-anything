@@ -229,38 +229,23 @@ public final class Placement extends Spec {
   }
 
   /**
-   * The label of an area anchor may be turned along the area's main axis by this many degrees at
-   * most (0–90, default 45; 0: always upright). See {@link LabelPlacement#rotation()}.
+   * How far the label of an area or line anchor may be turned to follow it, in degrees (0–90;
+   * default 45 for areas, 90 for lines; 0: always upright): an area's label along the area's main
+   * axis by this angle at most, a line's label along the line where the line is at most this far
+   * from the horizontal. See {@link LabelPlacement#rotation()}.
    */
-  public Placement areaRotation(double degrees) {
-    return with("area_rotation", degrees);
+  public Placement rotation(double degrees) {
+    return with("rotation", degrees);
   }
 
   /**
-   * What becomes of an area anchor whose label fits nowhere inside: {@code true} (the default)
-   * labels it beside a point in the area or on a leader, {@code false} leaves it without a
-   * label ({@code placement.area_fallback}: {@code point} / {@code none}).
+   * What becomes of an area whose label fits nowhere inside and of a line whose label has no
+   * place along it: {@code true} (the default) labels it beside a point in the area or halfway
+   * along the line, or on a leader; {@code false} leaves it without a label
+   * ({@code placement.fallback}: {@code point} / {@code none}).
    */
-  public Placement areaFallback(boolean point) {
-    return with("area_fallback", point ? "point" : "none");
-  }
-
-  /**
-   * The label of a line anchor is turned along the line where the line is at most this many
-   * degrees from the horizontal, and upright elsewhere (0–90, default 90; 0: always upright).
-   * See {@link LabelPlacement#rotation()}.
-   */
-  public Placement lineRotation(double degrees) {
-    return with("line_rotation", degrees);
-  }
-
-  /**
-   * What becomes of a line anchor whose label has no place along the line: {@code true} (the
-   * default) labels it beside a point halfway along the line or on a leader, {@code false}
-   * leaves it without a label ({@code placement.line_fallback}: {@code point} / {@code none}).
-   */
-  public Placement lineFallback(boolean point) {
-    return with("line_fallback", point ? "point" : "none");
+  public Placement fallback(boolean point) {
+    return with("fallback", point ? "point" : "none");
   }
 
   /** Drop candidates costing more than factor × the item's best + 1 (default 4). */

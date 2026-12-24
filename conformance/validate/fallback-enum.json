@@ -1,6 +1,6 @@
 {
   "kind": "validate",
-  "name": "area-fallback-enum",
+  "name": "fallback-enum",
   "problem": {
     "items": [
       {
@@ -26,23 +26,23 @@
           "text": "A"
         },
         "placement": {
-          "area_fallback": "dot"
+          "fallback": "dot"
         }
       }
     ],
     "placement": {
-      "area_fallback": "leader"
+      "fallback": "leader"
     }
   },
   "expect": {
     "valid": false,
     "errors": [
       {
-        "pointer": "/placement/area_fallback",
+        "pointer": "/placement/fallback",
         "code": "enum"
       },
       {
-        "pointer": "/items/0/placement/area_fallback",
+        "pointer": "/items/0/placement/fallback",
         "code": "enum"
       }
     ],

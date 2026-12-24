@@ -1,6 +1,6 @@
 {
   "kind": "place",
-  "name": "a label is turned by placement.area_rotation at most",
+  "name": "a label is turned by placement.rotation at most",
   "$comment": "The strip's main axis is at 65°, more than the 45° a label may be turned by default: the label takes 45°, where it still fits the 44 px wide strip.",
   "problem": {
     "canvas": {
