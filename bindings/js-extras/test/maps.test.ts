@@ -197,6 +197,18 @@ describe("Leaflet labelLayer", () => {
     expect(offset()).toBeCloseTo(dragged, 6);
   });
 
+  it("lets a label leave the view with its point", () => {
+    const map = leafletMap();
+    const layer = labelLayer(L, towns, { engine: fakeEngine(), latLng: (d) => [d.lat, d.lng], text: (d) => d.name, id: (d) => d.id, measure: false }).addTo(map);
+    const text = () => map.getPane("labelAnything")!.querySelector('g[data-id="ba"] text')!;
+    const x = Number(text().getAttribute("x"));
+    // far enough that the engine is no longer given the town: its label fades where the town is
+    map.panBy([1000, 0], { animate: false });
+    expect(layer.result!.placements.map((p) => p.id)).not.toContain("ba");
+    expect(Number(text().getAttribute("x"))).toBeCloseTo(x - 1000, 6);
+    layer.remove();
+  });
+
   it.skipIf(!cliEngine)("solves with the Rust engine", () => {
     const map = leafletMap();
     const layer = labelLayer(L, towns, { engine: cliEngine!, latLng: (d) => [d.lat, d.lng], text: (d) => d.name, measure: false }).addTo(map);

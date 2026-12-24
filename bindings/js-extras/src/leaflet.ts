@@ -149,7 +149,7 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
         overscan,
         viewKey: () => m.getZoom?.(),
         pin: options.pin,
-        collect: mapRows(() => rows, options, options.latLng, options.line, project, size, marksMargin(overscan)).collect,
+        ...mapRows(() => rows, options, options.latLng, options.line, project, size, marksMargin(overscan)),
         obstacles: options.obstacles ? () => options.obstacles!(m) : undefined,
         transition: options.transition,
         onResult: options.onResult,
