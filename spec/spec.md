@@ -637,6 +637,13 @@ without a map every home is open space and the terms of regions (§8) are 0.
   ignored, the composite's `padding` (default `defaults.padding`) surrounds the whole
   row or column.
 
+An item is **not labeled** when its label has nothing to draw: a text label with a blank
+text (empty or only white space, §5.3) and without `width` and `height`, or a composite of
+such parts only. In a group (`item.group`), this holds when it does for every member. The
+solve goes on without the item, as if the host had passed the mark of its point anchor as an
+unlabeled point, a shape of the class `points` (§4.4), and nothing for an area or a line
+anchor. Its placement has the reason `no_label` (§9.3), and the statistics leave it out.
+
 The **label box** is the content box grown by `padding` on every side. It is the
 collision box and the reported `box`. Line `i` of a text label, of width `w_i`, starts at
 `x_offsets[i] = padding + (W − w_i) · f` from the box's left edge and stands on the
@@ -1506,7 +1513,8 @@ static hard constraint), `omitted_by_priority` (blocked only by placed labels/le
 higher or equal key, or cut by `prefix`/`max_labels`), `budget_exhausted` (not reached
 before a cancellation, or past the time guard without a free level-0 candidate: its ladder
 did not run, §10.1), `keep_with` (a member of its set failed), `grouped` (merged into a
-group label), `outside` (a point beyond the working extent of a window, §2.3). `blocking` lists the hard classes that rejected candidates (most frequent
+group label), `outside` (a point beyond the working extent of a window, §2.3), `no_label`
+(its label has nothing to draw, §5.1). `blocking` lists the hard classes that rejected candidates (most frequent
 first); `blocked_by` lists the placed items whose label or leader conflicts with the
 item's best feasible candidates (the 5 cheapest statically feasible ones). Candidates
 dropped while they were generated because placed labels blocked them (§6.7) count: when

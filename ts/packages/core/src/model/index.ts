@@ -156,6 +156,22 @@ export function labelText(l: LabelSpec): string {
   }
 }
 
+const BLANK = /^\p{White_Space}*$/u;
+
+/**
+ * Whether the label of the problem `label` has nothing to draw (spec §5.1): blank texts only
+ * (empty or white space), none of a size given by the host.
+ */
+export function isBlankLabel(label: unknown): boolean {
+  const blank = (t: unknown): boolean => {
+    const text = get(t, "text");
+    const sized = typeof get(t, "width") === "number" && typeof get(t, "height") === "number";
+    return get(t, "type") === "text" && !sized && typeof text === "string" && BLANK.test(text);
+  };
+  const parts = get(label, "parts");
+  return Array.isArray(parts) ? parts.every(blank) : blank(label);
+}
+
 /** An area anchor's polygon. */
 export interface Area {
   shape: Shape;
@@ -552,6 +568,8 @@ export class Item {
     public region: string | null,
     /** The original item JSON (for callbacks). */
     public raw: unknown,
+    /** Its place in the problem's `items`: beyond `index` after items without a label. */
+    public readonly input = index,
   ) {}
 
   /** Cache of {@link pole}. */
@@ -673,6 +691,8 @@ export class Model {
    */
   beyond: boolean[] = [];
   items: Item[] = [];
+  /** The items without a label (spec §5.1): not labeled, and no obstacles as items. */
+  unlabeled: Item[] = [];
   /** Vector obstacles by class (problem vector layers and SVG geometry). */
   vector: [string, Prim][] = [];
   rasters: RasterSrc[] = [];
@@ -972,6 +992,23 @@ function groupsOf(items: readonly Item[]): [number, number[]][] {
   return groups.sort((a, b) => a[0] - b[0]);
 }
 
+/**
+ * The items to label, renumbered, and those without a label (spec §5.1): with a blank label,
+ * and in a group when every member's is blank.
+ */
+function splitUnlabeled(items: Item[]): [labeled: Item[], unlabeled: Item[]] {
+  const blank = items.map((it) => isBlankLabel(get(it.raw, "label")));
+  if (!blank.includes(true)) return [items, []];
+  for (const [, members] of groupsOf(items)) {
+    const all = members.every((k) => blank[k]);
+    for (const k of members) blank[k] = all;
+  }
+  const unlabeled = items.filter((_, k) => blank[k]);
+  const labeled = items.filter((_, k) => !blank[k]);
+  labeled.forEach((it, k) => (it.index = k));
+  return [labeled, unlabeled];
+}
+
 /** The anchor of a group's label: the mean of its members' anchors. */
 function centroidOf(items: readonly Item[], members: readonly number[]): P {
   let sum = new P(0, 0);
@@ -1000,7 +1037,7 @@ function resolveGroups(m: Model): void {
     const texts: string[] = [];
     for (const k of members) {
       const s = labelText(m.items[k]!.label);
-      if (s.length > 0 && !texts.includes(s)) texts.push(s);
+      if (!BLANK.test(s) && !texts.includes(s)) texts.push(s);
     }
     const r = m.items[rep]!;
     r.anchor = centroid;
@@ -1008,7 +1045,8 @@ function resolveGroups(m: Model): void {
     r.tip = false;
     if (r.label.kind === "text") {
       const t = r.label.spec;
-      if (texts.length > 1 && t.explicit === null) {
+      // (a representative without a text of its own takes the others')
+      if (texts.length > 0 && !(texts.length === 1 && texts[0] === t.text) && t.explicit === null) {
         t.text = texts.join(", ");
         t.alternatives = [];
       }
@@ -1169,15 +1207,16 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const itemsJson = itemsOf(get(problem, "items"));
   const globalModels = Models.fromNames(o.strings("placement.models"));
   const userSetModels = lookup(problem, "placement.models") !== undefined;
-  const items: Item[] = [];
+  const allItems: Item[] = [];
   const usedSvgIds: string[] = [];
   const autoMarks = svgList.some((s) => asBool(sourceOpt(s, "obstacles.svg", "auto_mark_items")) ?? false);
   const defs = itemDefaults(o);
   for (let i = 0; i < itemsJson.length; i++) {
-    items.push(
+    allItems.push(
       buildItem(i, itemsJson[i], `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, warnings),
     );
   }
+  const [items, unlabeled] = splitUnlabeled(allItems);
 
   // --- vector obstacles ---
   const vector: [string, Prim][] = [];
@@ -1244,6 +1283,8 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     const c = asStr(get(r, "class"));
     if (sel !== null && c !== null) presetRules.push([sel, c]);
   }
+  // the marks of the items without a label (spec §5.1)
+  for (const it of unlabeled) if (!it.extended()) vector.push(["points", { kind: "shape", shape: it.shape }]);
   for (const [doc, src, ptr] of svgs) {
     const classes = asArray(get(src, "classes"));
     let rules: [string, string][];
@@ -1332,11 +1373,11 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     }
   }
   // an item's home region by name must exist
-  for (let i = 0; i < items.length; i++) {
-    const name = items[i]!.region;
+  for (const it of items) {
+    const name = it.region;
     if (name !== null && !regions.ids.has(name)) {
       warnings.push(
-        new Issue(`/items/${i}/region`, "unknown_region", `no region is named '${name}': the item's home is the region at its anchor`),
+        new Issue(`/items/${it.input}/region`, "unknown_region", `no region is named '${name}': the item's home is the region at its anchor`),
       );
     }
   }
@@ -1481,6 +1522,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   m.extent = extent;
   m.window = window;
   m.items = items;
+  m.unlabeled = unlabeled;
   m.vector = vector;
   m.rasters = rasters;
   m.regionFills = regions.fills;

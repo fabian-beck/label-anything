@@ -188,6 +188,22 @@ impl LabelSpec {
     }
 }
 
+/// Whether the label of the problem `label` has nothing to draw (spec §5.1): blank texts
+/// only (empty or white space), none of a size given by the host.
+pub(crate) fn is_blank_label(label: &Value) -> bool {
+    let blank = |t: &Value| {
+        t["type"] == "text"
+            && !(t["width"].is_number() && t["height"].is_number())
+            && t["text"]
+                .as_str()
+                .is_some_and(|s| s.chars().all(char::is_whitespace))
+    };
+    match label["parts"].as_array() {
+        Some(parts) => parts.iter().all(blank),
+        None => blank(label),
+    }
+}
+
 /// An area anchor's polygon.
 #[derive(Clone, Debug)]
 pub struct Area {
@@ -614,6 +630,8 @@ pub enum KeepWith {
 #[derive(Clone, Debug)]
 pub struct Item {
     pub index: usize,
+    /// Its place in the problem's `items`: beyond `index` after items without a label.
+    pub input: usize,
     pub id: String,
     /// Reference point in canvas px.
     pub anchor: P,
@@ -770,6 +788,8 @@ pub struct Model {
     /// they are not labeled, their marks count (spec §2.3).
     pub beyond: Vec<bool>,
     pub items: Vec<Item>,
+    /// The items without a label (spec §5.1): not labeled, and no obstacles as items.
+    pub unlabeled: Vec<Item>,
     /// Vector obstacle primitives (problem vector layers and SVG geometry) with their
     /// class (names shared between primitives).
     pub vector: Vec<(Arc<str>, Prim)>,
@@ -1050,6 +1070,30 @@ fn groups_of(items: &[Item]) -> Vec<(usize, Vec<usize>)> {
     groups
 }
 
+/// The items to label, renumbered, and those without a label (spec §5.1): with a blank
+/// label, and in a group when every member's is blank.
+fn split_unlabeled(items: Vec<Item>) -> (Vec<Item>, Vec<Item>) {
+    let mut blank: Vec<bool> = items
+        .iter()
+        .map(|it| is_blank_label(&it.raw["label"]))
+        .collect();
+    if !blank.contains(&true) {
+        return (items, Vec::new());
+    }
+    for (_, members) in groups_of(&items) {
+        let all = members.iter().all(|&k| blank[k]);
+        for k in members {
+            blank[k] = all;
+        }
+    }
+    let (unlabeled, mut labeled): (Vec<Item>, Vec<Item>) =
+        items.into_iter().partition(|it| blank[it.index]);
+    for (k, it) in labeled.iter_mut().enumerate() {
+        it.index = k;
+    }
+    (labeled, unlabeled)
+}
+
 /// The anchor of a group's label: the mean of its members' anchors.
 fn centroid_of(items: &[Item], members: &[usize]) -> P {
     let sum = members
@@ -1082,7 +1126,7 @@ fn resolve_groups(m: &mut Model) {
             let mut t: Vec<String> = Vec::new();
             for &k in members {
                 let s = m.items[k].label.text();
-                if !s.is_empty() && !t.contains(&s) {
+                if !s.chars().all(char::is_whitespace) && !t.contains(&s) {
                     t.push(s);
                 }
             }
@@ -1093,7 +1137,8 @@ fn resolve_groups(m: &mut Model) {
         r.shape = shape;
         r.tip = false;
         if let LabelSpec::Text(t) = &mut r.label {
-            if texts.len() > 1 && t.explicit.is_none() {
+            // (a representative without a text of its own takes the others')
+            if !texts.is_empty() && texts != [t.text.as_str()] && t.explicit.is_none() {
                 t.text = texts.join(", ");
                 t.alternatives.clear();
             }
@@ -1304,6 +1349,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         )?;
         items.push(item);
     }
+    let (items, unlabeled) = split_unlabeled(items);
 
     // --- vector obstacles ---
     let mut vector: Vec<(Arc<str>, Prim)> = Vec::new();
@@ -1473,6 +1519,10 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
                 .collect()
         })
         .unwrap_or_default();
+    // the marks of the items without a label (spec §5.1)
+    for it in unlabeled.iter().filter(|it| !it.extended()) {
+        vector.push((intern("points"), Prim::Shape(it.shape.clone())));
+    }
     for (doc, src, ptr) in &svgs {
         let rules: Vec<(String, String)> = match src.get("classes").and_then(|v| v.as_array()) {
             Some(a) => a
@@ -1615,11 +1665,11 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         }
     }
     // an item's home region by name must exist
-    for (i, it) in items.iter().enumerate() {
+    for it in &items {
         if let Some(name) = &it.region {
             if !regions.ids.contains_key(name) {
                 warnings.push(Issue::new(
-                    format!("/items/{i}/region"),
+                    format!("/items/{}/region", it.input),
                     "unknown_region",
                     format!(
                         "no region is named '{name}': the item's home is the region at its anchor"
@@ -1843,6 +1893,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         beyond,
         extent,
         items,
+        unlabeled,
         vector,
         rasters,
         region_fills: regions.fills,
@@ -2515,6 +2566,7 @@ fn build_item(
     };
     Ok(Item {
         index: i,
+        input: i,
         id,
         anchor,
         shape,

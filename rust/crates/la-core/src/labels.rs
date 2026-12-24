@@ -22,9 +22,13 @@ pub fn user_fonts(
     use crate::model::{LabelSpec, PartSpec};
     let mut book: Option<FontBook> = None;
     let mut loaded: Vec<(String, String)> = Vec::new(); // (file, family)
-    for (i, item) in model.items.iter_mut().enumerate() {
+    for item in &mut model.items {
         let crate::model::Item {
-            font, label, raw, ..
+            input: i,
+            font,
+            label,
+            raw,
+            ..
         } = item;
         // (composite part index, font)
         let mut fonts: Vec<(Option<usize>, &mut FontSel)> = vec![(None, font)];
@@ -45,7 +49,7 @@ pub fn user_fonts(
                 f.family = fam.clone();
                 continue;
             }
-            let ptr = font_file_ptr(raw, i, part, &file);
+            let ptr = font_file_ptr(raw, *i, part, &file);
             let bytes = font_bytes(&file, env).map_err(|e| (ptr.clone(), e))?;
             let family = if f.family.eq_ignore_ascii_case("default") {
                 format!("user-font-{}", loaded.len())
@@ -916,7 +920,7 @@ const MAX_LISTED_CHARS: usize = 12;
 pub fn missing_glyphs(m: &Measurer, items: &[Item]) -> Option<Issue> {
     let mut chars: Vec<char> = Vec::new();
     let mut labels: Vec<usize> = Vec::new();
-    for (i, item) in items.iter().enumerate() {
+    for item in items {
         let mut found = false;
         for t in texts(&item.label) {
             if t.explicit.is_some() {
@@ -942,7 +946,7 @@ pub fn missing_glyphs(m: &Measurer, items: &[Item]) -> Option<Issue> {
             }
         }
         if found {
-            labels.push(i);
+            labels.push(item.input);
         }
     }
     let first = labels.first()?;
