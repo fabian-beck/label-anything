@@ -49,6 +49,18 @@ describe("labelAnything (Observable Plot mark)", () => {
     expect([...seen].filter((l) => l!.includes("grid"))).toEqual([]);
   });
 
+  it("finds the marks of a plot with only x or only y", () => {
+    const bars = Plot.barX(cars, { x: "power", y: "name" }); // (gives y a band scale)
+    for (const options of [{ x: "power" }, { y: "economy" }, { x: "power", frameAnchor: "bottom" }, { y: "name", frameAnchor: "right" }] as Plot.DotOptions[]) {
+      const engine = fakeEngine();
+      const marks = [options.y === "economy" ? null : bars, Plot.dot(cars, options), labelAnything(cars, { ...options, text: "name", engine } as object)];
+      const svg = Plot.plot({ width: 400, height: 200, marginTop: 5, marginLeft: 60, marks });
+      const near = ([x, y]: number[]) => `${x!.toFixed(2)}, ${y!.toFixed(2)}`;
+      const anchors = engine.last.problem.items.map(({ anchor }) => near([(anchor as { x: number }).x, (anchor as { y: number }).y]));
+      expect(anchors).toEqual(Array.from(svg.querySelectorAll("circle"), (e) => near(position(e, "cx", "cy"))));
+    }
+  });
+
   it("labels each facet in its own part of the plot, around everything drawn there", () => {
     const engine = fakeEngine();
     const rows = ["A", "B", "C"].flatMap((part) => ["D", "E"].flatMap((kind) => cars.map((d) => ({ ...d, part, kind }))));

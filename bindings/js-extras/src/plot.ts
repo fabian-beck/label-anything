@@ -43,7 +43,15 @@ type Values = { x?: ArrayLike<number>; y?: ArrayLike<number>; text?: ArrayLike<u
 /** Of a facet: the data in it, with its number `fi` and its values on the scales `fx` and `fy`. */
 type Index = number[] & { fi?: number; fx?: unknown; fy?: unknown };
 /** Of a facet: its size with the plot's margins around it, and in `facet` the size of the plot. */
-type Dimensions = { width: number; height: number; marginTop: number; marginLeft: number; facet?: { width: number; height: number } };
+type Dimensions = {
+  width: number;
+  height: number;
+  marginTop: number;
+  marginRight: number;
+  marginBottom: number;
+  marginLeft: number;
+  facet?: { width: number; height: number };
+};
 type FacetScale = { (value: unknown): number; domain(): unknown[]; bandwidth(): number; step(): number };
 type Scales = { x?: { bandwidth?(): number }; y?: { bandwidth?(): number }; fx?: FacetScale; fy?: FacetScale };
 type Context = { document?: Document; ownerSVGElement?: SVGSVGElement };
@@ -58,6 +66,15 @@ function facetSpan(scale: FacetScale | undefined, value: unknown, size: number):
   const [start, band] = [scale(value), scale.bandwidth()];
   const gap = scale.step() - band;
   return [start > Math.min(...starts) ? start - gap / 2 : 0, start < Math.max(...starts) ? start + band + gap / 2 : size];
+}
+
+/** Where Plot puts marks without `x` or `y`: at the frame anchor, by default in the middle of the frame. */
+function frameAnchorOf(at: string, d: Dimensions): [number, number] {
+  const [right, bottom] = [d.width - d.marginRight, d.height - d.marginBottom];
+  return [
+    /left$/.test(at) ? d.marginLeft : /right$/.test(at) ? right : (d.marginLeft + right) / 2,
+    /^top/.test(at) ? d.marginTop : /^bottom/.test(at) ? bottom : (d.marginTop + bottom) / 2,
+  ];
 }
 
 /** A `Plot.text` mark whose labels avoid each other and the rest of the plot. */
@@ -92,7 +109,7 @@ export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: Labe
   /** The groups drawn by this mark: those of the facets before are not in their places yet. */
   const own = new WeakSet<Element>();
 
-  function render(index: Index, scales: Scales, values: Values, dimensions: Dimensions, context: Context): SVGGElement {
+  function render(this: { frameAnchor?: string }, index: Index, scales: Scales, values: Values, dimensions: Dimensions, context: Context): SVGGElement {
     const doc = context.document ?? context.ownerSVGElement?.ownerDocument ?? globalThis.document;
     const g = doc.createElementNS(SVG_NS, "g") as SVGGElement;
     g.setAttribute("aria-label", "labels");
@@ -117,14 +134,15 @@ export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: Labe
     // Plot's own mark offset: half a pixel on low-DPI screens (crisp edges), half a band
     const view = doc.defaultView as { devicePixelRatio?: number } | null;
     const offset = view && (view.devicePixelRatio ?? 1) > 1 ? 0 : 0.5;
-    const ox = tx + offset + (scales.x?.bandwidth ? scales.x.bandwidth() / 2 : 0);
-    const oy = ty + offset + (scales.y?.bandwidth ? scales.y.bandwidth() / 2 : 0);
+    const ox = tx + offset + (X && scales.x?.bandwidth ? scales.x.bandwidth() / 2 : 0);
+    const oy = ty + offset + (Y && scales.y?.bandwidth ? scales.y.bandwidth() / 2 : 0);
+    const [cx, cy] = frameAnchorOf(this.frameAnchor ?? "middle", dimensions);
     const items: LabelProblem["items"] = [];
     for (const i of index) {
       const t = T?.[i];
       if (t === null || t === undefined || t === "") continue;
-      const x = (X ? X[i]! : dimensions.width / 2) + ox;
-      const y = (Y ? Y[i]! : dimensions.height / 2) + oy;
+      const x = (X ? X[i]! : cx) + ox;
+      const y = (Y ? Y[i]! : cy) + oy;
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
       const label: LabelProblem["items"][number]["label"] = { type: "text", text: String(t) };
       if (FS && Number.isFinite(FS[i])) label.font = { size: FS[i] };
