@@ -8,10 +8,11 @@ does, at the size the page shows it.
 
 | module | pictures |
 |---|---|
-| `charts.py` | `bubbles`, `line-ends`, `slopes`, `volcano`, `raster` (the chart given as an image), `atlas` |
+| `charts.py` | `bubbles`, `line-ends`, `slopes`, `volcano`, `raster` (the chart given as an image), `atlas`, `treemap`, `phases` (a phase diagram), `driving` (a connected scatterplot) |
 | `photos.py` | `portrait`, `rocket` |
 | `networks.py` | `characters`, `ties` (numbers along edges), `imports` |
 | `maps.py`, `monaco.py` | `europe`, `world`, `monaco`, `ranking-strict` and `ranking-prefix` |
+| `sky.py` | `stars`, light on dark |
 | `motion.py` | the sequences `zoom`, `layout`, `drag` |
 
 `style.py` holds what they share: sizes, colors, axes, legends. `bench/gallery.py` gives the
@@ -23,8 +24,8 @@ explained by a legend or carrying no meaning of its own. Everything that is not 
 label stays pale. No label left out without a visible reason. A map fills its rectangle, or
 its border is drawn and what lies beyond it is named.
 
-**Data.** Those of scenarios 01 to 09, and the playground's `atlas.json`
-([LICENSE.md](LICENSE.md)). The Monaco extract ends
+**Data.** Those of scenarios 01 to 09, the playground's `atlas.json`, and the stars of d3-celestial
+([LICENSE.md](LICENSE.md)); the curves of `phases` are published equations. The Monaco extract ends
 at the national border. The map is turned so that the country fills the rectangle; the
 border is drawn, and France is a plain grey area.
 

@@ -20,8 +20,9 @@ from bench.scenarios import load_module  # noqa: E402
 
 SCENARIO = "13-gallery"
 SOURCES = ["vega-datasets-3.2.1", "galaxy-volcano-input", "react-native-0.63.5", "scikit-image-0.26.0-sdist",
-           "openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed", "osm-monaco"]
-PARTS = ("charts", "photos", "networks", "maps", "motion")
+           "openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed", "osm-monaco",
+           "d3-celestial-0.7.35"]
+PARTS = ("charts", "photos", "networks", "maps", "sky", "motion")
 
 
 def main(only: list[str]) -> None:

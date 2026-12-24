@@ -706,16 +706,16 @@ def _font_face(weight: int, chars: str) -> str:
             f"font-weight:{700 if weight >= 550 else 400};font-style:normal}}")
 
 
-def _glyph_text(x0: float, y0: float, t: dict, color: str = LABEL_TEXT, halo: bool = False) -> list[str]:
+def _glyph_text(x0: float, y0: float, t: dict, color: str = LABEL_TEXT, halo: bool | str = False) -> list[str]:
     """The lines of a measured text, every character at its pen position (kerning as measured); with ``halo``
-    over a white halo (``HALO``)."""
+    over a halo (``HALO``), white or of the color it names."""
     out = []
     size = t.get("font_size", 12)
     weight = int(textmod.resolve_weight(t.get("font_weight", 400)))
     f = textmod.font(weight)
     wa = ' font-weight="700"' if weight >= 550 else ""
     if halo:
-        wa += f' stroke="#ffffff" stroke-width="{_fmt(HALO * size)}" stroke-linejoin="round" paint-order="stroke"'
+        wa += f' stroke="{halo if isinstance(halo, str) else "#ffffff"}" stroke-width="{_fmt(HALO * size)}" stroke-linejoin="round" paint-order="stroke"'
     for line, base, xo in zip(t.get("lines", []), t.get("baseline_offsets", []), _line_starts(t)):
         if not line:
             continue

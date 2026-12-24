@@ -52,6 +52,9 @@ SECTIONS: tuple[tuple[str, tuple[Fig, ...]], ...] = (  # charts first, the kinds
         Fig("slopes", "Slope chart: a column on either side"),
         Fig("volcano", "Volcano plot: the outliers named, clear of the cloud"),
         Fig("raster", "Chart image: names placed by its pixels"),
+        Fig("treemap", "Treemap: names and sizes in the cells that hold them", wide=True),
+        Fig("phases", "Phase diagram: areas, curves and points named together"),
+        Fig("driving", "Connected scatterplot: every year clear of the line"),
     )),
     ("Photographs", (
         Fig("portrait", "Portrait: names in the margins", look="photo"),
@@ -66,6 +69,7 @@ SECTIONS: tuple[tuple[str, tuple[Fig, ...]], ...] = (  # charts first, the kinds
         Fig("europe", "Airports of Europe: busy cities first and in bold", wide=True),
         Fig("monaco", "Monaco: places, streets and the harbour", wide=True),
         Fig("world", "Airports of the world: names move out of dense regions", wide=True, look="ranking"),
+        Fig("stars", "Star chart: bright stars and their constellations on a dark sky", wide=True, look="night"),
     )),
     ("Priority", (
         Fig("ranking-strict", "Strict omission: smaller cities fill the gaps", look="ranking"),

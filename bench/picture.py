@@ -10,11 +10,12 @@ of the home page's figures:
 * the marks of points in their data color (``attrs.color``) with a white rim, with ``attrs.icon`` as a badge with
   that glyph (``GLYPHS``),
 * leaders as thin grey lines,
-* labels in dark text (``attrs.ink``: another color) over a white halo; inside a colored mark in white where that
-  reads well.
+* labels in dark text (``attrs.ink``: another color) over a white halo (``attrs.halo``: another color); inside a
+  colored mark in white where that reads well.
 
 ``look`` adapts it: ``"photo"`` draws leaders with a white casing and the points as small white dots, which show on
-any image; ``"ranking"`` fades the marks of the items without a label, so that a picture shows which ones they are.
+any image; ``"ranking"`` fades the marks of the items without a label, so that a picture shows which ones they are;
+``"night"`` is for a dark canvas (``canvas.background``): light text over a halo of that color, marks without a rim.
 """
 from __future__ import annotations
 
@@ -30,7 +31,8 @@ LEADER = "#5f6670"
 MARK = "#4e79a7"
 FADED = "#a9b0b8"
 OBSTACLE = "#c3c9d0"
-LOOKS = ("", "photo", "ranking")
+LOOKS = ("", "photo", "ranking", "night")
+NIGHT_TEXT, NIGHT_LEADER = "#f1f3f7", "#a9b4cc"
 
 GLYPHS = {
     # drawn in a box of 10 × 10 around the origin, white on the badge; "fill" or "line" (stroke width 1.1)
@@ -78,7 +80,7 @@ def _mark(it, placed: bool, look: str) -> str:
     if glyph in GLYPHS:
         b = it.shape.bbox()
         return badge(x, y, (b.x1 - b.x0) / 2, color, glyph)
-    return _shape_svg(it.shape, color, "#ffffff", 0.85)
+    return _shape_svg(it.shape, color, "none" if look == "night" else "#ffffff", 1.0 if look == "night" else 0.85)
 
 
 def picture_svg(problem: dict, result: dict, background_svg: str | Path | None = None,
@@ -88,6 +90,8 @@ def picture_svg(problem: dict, result: dict, background_svg: str | Path | None =
         raise ValueError(f"look {look!r}: one of {LOOKS}")
     prob = load_problem(problem)
     W, H = prob.width or 800, prob.height or 600
+    night = look == "night"
+    text, halo = (NIGHT_TEXT, problem["canvas"]["background"]) if night else (TEXT, "#ffffff")
     by_id = {p["id"]: p for p in result.get("placements", [])}
     placed = {i: p for i, p in by_id.items() if p.get("placed")}
     bg, svg_texts = render._backdrop(problem, W, H, background_svg, background_png)
@@ -125,7 +129,7 @@ def picture_svg(problem: dict, result: dict, background_svg: str | Path | None =
     if look == "photo":
         o += ['<g class="leaders-under" fill="none" stroke="#ffffff" stroke-width="3" stroke-opacity="0.8">', *lines,
               "</g>"]
-    o += [f'<g class="leaders" fill="none" stroke="{TEXT if look == "photo" else LEADER}" '
+    o += [f'<g class="leaders" fill="none" stroke="{TEXT if look == "photo" else NIGHT_LEADER if night else LEADER}" '
           f'stroke-width="{1 if look == "photo" else 0.8}" stroke-linejoin="round">', *lines, "</g>"]
     if look == "photo":
         o += marks  # the dots at the ends of the leaders
@@ -136,15 +140,16 @@ def picture_svg(problem: dict, result: dict, background_svg: str | Path | None =
             continue
         color = render.mark_color(it) or MARK
         inside = p.get("model") == "internal" and it in points
-        ink = "#ffffff" if inside and reads_white(color) else (it.attrs or {}).get("ink") or TEXT
+        ink = "#ffffff" if inside and reads_white(color) else (it.attrs or {}).get("ink") or text
+        glow = (it.attrs or {}).get("halo") or halo
         turn = _turn(p)
         o.append(f"<g{turn}>" if turn else "<g>")
         if p.get("text"):
-            o += _glyph_text(p["box"]["x"], p["box"]["y"], p["text"], ink, halo=not inside)
+            o += _glyph_text(p["box"]["x"], p["box"]["y"], p["text"], ink, halo=not inside and glow)
         for k, part in enumerate(p.get("parts") or []):
             b = part["box"]
             if part.get("text"):
-                o += _glyph_text(b["x"], b["y"], part["text"], ink, halo=True)
+                o += _glyph_text(b["x"], b["y"], part["text"], ink, halo=glow)
             elif part.get("type") in ("icon", "box"):
                 o.append(_shape_svg(render.icon_shape(it, k, b), color, "#ffffff", 1.0))
         o.append("</g>")

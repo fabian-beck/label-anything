@@ -39,7 +39,7 @@ bench/
 
 ```sh
 python3 -m venv bench/.venv && bench/.venv/bin/pip install -r bench/requirements.txt
-bench/.venv/bin/python -m bench.scenarios fetch          # download + verify SHA-256 (≈ 85 MB)
+bench/.venv/bin/python -m bench.scenarios fetch          # download + verify SHA-256 (≈ 95 MB)
 bench/.venv/bin/python -m bench.scenarios build          # write bench/out/problems/ (a few minutes)
 bench/.venv/bin/python bench/validate_problems.py       # JSON Schema 2020-12 + size budgets
 bench/.venv/bin/python bench/run.py --suite quick       # naive + greedy -> bench-report/
@@ -101,7 +101,7 @@ bench-report/gallery/                                the Gallery page: page.json
 | [10](scenarios/10-stress/README.md) | stress / scale (**synthetic**) | scenario 05, jittered copies | 7 sizes (`n00200`) |
 | [11](scenarios/11-stability/README.md) | interactive stability (sequences) | scenarios 05 and 07 | 4 sequences (3 quick) |
 | [12](scenarios/12-priority/README.md) | priority and omission | scenarios 01 and 05 | 20 (`metrics-attr-strict`) |
-| [13](scenarios/13-gallery/README.md) | pictures of the documentation's Gallery | scenarios 01 to 09, the playground | 16 and 3 sequences (none quick) |
+| [13](scenarios/13-gallery/README.md) | pictures of the documentation's Gallery | scenarios 01 to 09, the playground, d3-celestial | 20 and 3 sequences (none quick) |
 
 Every problem stays under 5 MB, the quick suite under 20 MB (`validate_problems.py`).
 
@@ -129,6 +129,7 @@ sdist's also matches PyPI's published digest). Nothing is committed.
 | `osm-monaco` | `onthegomap/planetiler@7a5e0c59` `planetiler-core/src/test/resources/monaco-latest.osm.pbf` | ODbL 1.0 | "© OpenStreetMap contributors" |
 | `cora-cites`, `cora-content` | `tkipf/pygcn@1600b5b7` `data/cora/` | repository MIT; data: research use, no explicit license (not redistributed) | McCallum et al. 2000; Sen et al. 2008 |
 | `bls-employment-us`, `bls-cpi-us` (comparison only) | `datasets/employment-us@7fe6d364` `data/aat1.csv`, `datasets/cpi-us@a3be3924` `data/cpiai.csv` | US public domain; ODC PDDL 1.0 | U.S. Bureau of Labor Statistics (CPS table A-1, CPI-U) |
+| `d3-celestial-0.7.35` | npm `d3-celestial-0.7.35.tgz` | BSD-3-Clause | © 2015 Olaf Frohn; stars from XHIP (Anderson and Francis 2012) |
 | `scikit-image-0.26.0-sdist` | PyPI `scikit_image-0.26.0.tar.gz` | BSD-3-Clause; images: NASA/SpaceX public domain, retina CC0 | NASA; SpaceX; M. Häggström |
 
 Benchmark tooling dependencies (`requirements.txt`, transitive ones included) are BSD-3-Clause,

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 
-from bench import gallery
+from bench import gallery, picture
 from bench.common.jsonio import read_json, write_json
 from bench.eval.tests.helpers import item, problem
 from bench.solvers import greedy
@@ -48,3 +48,12 @@ def test_the_pictures_become_cards(tmp_path, monkeypatch):
 def test_every_picture_has_a_name_and_a_title_of_its_own():
     figs = [f for _title, figs in gallery.SECTIONS for f in figs] + list(gallery.SEQUENCES)
     assert len({f.name for f in figs}) == len({f.title for f in figs}) == len(figs)
+
+
+def test_a_picture_on_a_dark_canvas_has_light_text_over_a_dark_halo():
+    p = problem([item("A", 50, 50), item("B", 120, 50)])
+    p["canvas"]["background"] = "#0d1430"
+    p["items"][1]["attrs"] = {"ink": "#8fabe0", "halo": "#102030"}
+    svg = picture.picture_svg(p, greedy.solve(p), look="night")
+    assert f'fill="{picture.NIGHT_TEXT}"' in svg and 'stroke="#0d1430"' in svg
+    assert 'fill="#8fabe0"' in svg and 'stroke="#102030"' in svg
