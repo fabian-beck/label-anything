@@ -26,7 +26,9 @@ Spec §10.1:
 - **The playground's maps have zoom levels**, a factor √2 apart. While a map is zoomed it is
   solved at these scales only: zooming in at each of them in turn with `pin: true` from the
   one before (labels on leaders are free), zooming out from the labels the level had on the
-  way in. When the zoom ends, one pinned solve of the view fills the room left.
+  way in. When the zoom ends, one pinned solve of the view fills the room left. Each item may
+  be labeled from a level on that follows from its importance (a country also where its name
+  fits inside), so that a pinned minor label does not hold the room of what comes later.
 
 ## Consequences
 While a view is panned, no label moves and none is lost. The layout depends on the way the

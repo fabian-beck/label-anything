@@ -4,7 +4,7 @@
  * about it. A scene keeps its data in base coordinates, those of the view at zoom 1.
  */
 import type { Pin } from "@label-anything/extras";
-import { scaleOf } from "../levels.js";
+import { levelOf, scaleOf } from "../levels.js";
 import { clamp, round2 } from "../util.js";
 import type { PointerInfo } from "./scene.js";
 
@@ -154,6 +154,14 @@ export class PanZoom implements Snapshot {
   snapshot(): Snapshot {
     const { k, x, y, w, h } = this;
     return { k, x, y, w, h };
+  }
+
+  /**
+   * The scale of the zoom level the view is at. What a scene labels follows from it: between two
+   * levels no item comes in or goes, so nothing is left to change when a zoom ends there.
+   */
+  get levelScale(): number {
+    return scaleOf(levelOf(this.k));
   }
 
   /** Runs `run` in another view: what a scene says of its items is then for that view. */

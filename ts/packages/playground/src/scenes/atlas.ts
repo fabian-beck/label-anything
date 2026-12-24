@@ -63,7 +63,7 @@ export class AtlasScene implements Scene {
   readonly title = "Atlas of papers";
   readonly hint = "Drag to pan, scroll or pinch to zoom. Click a paper to see what it cites and what cites it.";
   readonly about =
-    "2,384 papers on visualization; those on similar subjects lie close together. Topics are area items: their names go inside or nowhere (placement.area_fallback). A paper's title falls back to the title before its colon, then to author and year. The most cited papers come first, and more of them may be named the further you zoom in; the others are obstacles that labels avoid softly. Clicking a paper lifts it and its citations to higher tiers.";
+    "2,384 papers on visualization; those on similar subjects lie close together. Topics are area items: their names go inside or nowhere (placement.area_fallback). A paper's title falls back to the title before its colon, then to author and year. The most cited papers come first; each of the others may be named from a certain zoom level on, and is an obstacle until then that labels avoid softly. Clicking a paper lifts it and its citations to higher tiers.";
   readonly credits =
     'Papers: <a href="https://openalex.org/">OpenAlex</a> (CC0), IEEE Transactions on Visualization and Computer Graphics, December 2026. Size: citations.';
   readonly classes: readonly string[] = ["points", "lines"];
@@ -80,12 +80,12 @@ export class AtlasScene implements Scene {
     },
     {
       key: "named", label: "Papers with a name", kind: "segmented",
-      options: [{ value: 60, label: "60" }, { value: 200, label: "200" }, { value: 2400, label: "all" }],
-      hint: "How many papers may get a label on the whole map; four times as many when it is zoomed in twofold",
+      options: [{ value: 30, label: "30" }, { value: 60, label: "60" }, { value: 200, label: "200" }, { value: 2400, label: "all" }],
+      hint: "How many papers may get a label on the whole map, the most important ones; four times as many when it is zoomed in twofold",
     },
     { key: "topics", label: "Names of topics", kind: "toggle" },
   ];
-  readonly params: Obj = { importance: "citations", named: 200, topics: true };
+  readonly params: Obj = { importance: "citations", named: 60, topics: true };
   readonly animated = false;
   playing = false;
 
@@ -205,7 +205,7 @@ export class AtlasScene implements Scene {
    * follows from the zoom alone, not from the view: a pan adds and removes none.
    */
   #split(): { named: number[]; rest: number[] } {
-    const max = Number(this.params.named) * this.#v.k ** 2;
+    const max = Math.round(Number(this.params.named) * this.#v.levelScale ** 2);
     const named: number[] = [];
     const rest: number[] = [];
     this.#papers.forEach((p, i) => {
