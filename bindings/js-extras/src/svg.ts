@@ -87,6 +87,14 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
     }
   };
   walk(root, clone, undefined);
+  // without a viewBox, the drawing is as large as the page lays it out, whatever its attributes say
+  if (!clone.hasAttribute("viewBox")) {
+    const cs = view?.getComputedStyle?.(root);
+    for (const side of ["width", "height"]) {
+      const size = cs?.getPropertyValue(side) ?? "";
+      if (size.endsWith("px") && Number.parseFloat(size) > 0) clone.setAttribute(side, size);
+    }
+  }
   const XS = (root.ownerDocument?.defaultView as { XMLSerializer?: new () => { serializeToString(n: Node): string } } | null)?.XMLSerializer;
   let source: string;
   if (XS) {

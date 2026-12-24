@@ -118,7 +118,8 @@ labels are drawn in. None of the libraries is a dependency.
 ### d3
 
 `labelSelection(selection, text, options)` labels the selected elements. Everything else
-drawn in the same `<svg>` is an obstacle.
+drawn in the same `<svg>` is an obstacle. The chart must be in the page and visible: its size,
+fonts and styles are read from there.
 
 ```js
 --8<-- "examples/tutorials/js/browser/d3.mjs:d3"

@@ -25,4 +25,14 @@ describe("snapshotSvg", () => {
     expect(snapshot.source).toContain('data-n="1"');
     expect(svg.querySelector("g")!.getAttribute("inkscape:label")).toBe("Layer 1"); // the page is left alone
   });
+
+  it("takes the size of an <svg> from the page, and from its viewBox if it has one", () => {
+    const size = (attrs: string) => {
+      const { scene } = markBoxes(snapshotSvg(page(`<svg ${attrs}></svg>`)));
+      return [scene.width, scene.height];
+    };
+    expect(size('style="width: 640px; height: 400.5px"')).toEqual([640, 400.5]);
+    expect(size('width="100%" height="300" style="width: 320px"')).toEqual([320, 300]);
+    expect(size('viewBox="0 0 64 40" style="width: 640px; height: 400px"')).toEqual([64, 40]);
+  });
 });
