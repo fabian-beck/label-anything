@@ -6,7 +6,7 @@ The pictures (``SECTIONS``, in the order of the page) and the animations (``SEQU
 made for the page (``python -m bench.scenarios build 13``). Each is solved by the engine with the problem's settings
 and drawn as a host would draw it, as one self-contained SVG: a picture by ``bench/picture.py``, an animation by
 ``bench/motion.py``, which needs Node and the JavaScript packages (``npm ci && npm run build``).
-``<out>/page.json`` holds the page's fragment (``bench/page.py``), which the documentation's
+Under each is, folded, the code that makes its problem (``bench/excerpt.py``). ``<out>/page.json`` holds the page's fragment (``bench/page.py``), which the documentation's
 hook puts into the page when the site is built with the run directory (``bench-report/``).
 """
 from __future__ import annotations
@@ -23,10 +23,10 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import motion, page, picture  # noqa: E402
+from bench import excerpt, motion, page, picture  # noqa: E402
 from bench.common import paths  # noqa: E402
 from bench.common.jsonio import read_json, write_json  # noqa: E402
-from bench.page import animation, esc, save_svg, shot, viewer_html  # noqa: E402
+from bench.page import animation, code, esc, save_svg, shot, viewer_html  # noqa: E402
 from bench.run import shifted_warm_start  # noqa: E402
 
 SCENARIO = "13-gallery"
@@ -35,52 +35,59 @@ PLAYGROUND = "https://fabian-beck.github.io/label-anything/playground/"
 
 @dataclass(frozen=True)
 class Fig:
-    """A problem, or a sequence of them, of scenario 13. The page shows the picture and its title alone, so the
-    title says what it is and what the labeling does there. ``look``: how it is drawn (``bench/picture.py``). ``live``: the
-    scene of the playground that shows the same data, to which the card links."""
+    """A problem, or a sequence of them, of scenario 13. The page shows the picture and its title, and on demand
+    the code, so the title says what it is and what the labeling does there. ``look``: how it is drawn (``bench/picture.py``). ``live``: the
+    scene of the playground that shows the same data, to which the card links. ``data``: what the code under the picture
+    calls its lists of items (``bench/excerpt.py``)."""
     name: str
     title: str
     wide: bool = False
     look: str = ""
     live: str = ""
+    data: tuple[str, ...] = ()
 
 
 SECTIONS: tuple[tuple[str, tuple[Fig, ...]], ...] = (  # charts first, the kinds of data that need a base map later
     ("Charts", (
-        Fig("bubbles", "Bubble chart: names inside, beside and on leaders", wide=True),
-        Fig("atlas", "Atlas of papers: topics inside their areas, titles beside their marks", wide=True, live="atlas"),
-        Fig("line-ends", "Line ends: a column in the order of the lines"),
-        Fig("slopes", "Slope chart: a column on either side"),
-        Fig("volcano", "Volcano plot: the outliers named, clear of the cloud"),
-        Fig("raster", "Chart image: names placed by its pixels"),
-        Fig("treemap", "Treemap: names and sizes in the cells that hold them", wide=True),
-        Fig("phases", "Phase diagram: areas, curves and points named together"),
-        Fig("driving", "Connected scatterplot: every year clear of the line"),
+        Fig("bubbles", "Bubble chart: names inside, beside and on leaders", wide=True, data=("giants", "countries")),
+        Fig("atlas", "Atlas of papers: topics inside their areas, titles beside their marks", wide=True, live="atlas",
+            data=("topics", "papers")),
+        Fig("line-ends", "Line ends: a column in the order of the lines", data=("sectors",)),
+        Fig("slopes", "Slope chart: a column on either side", data=("ends",)),
+        Fig("volcano", "Volcano plot: the outliers named, clear of the cloud", data=("genes",)),
+        Fig("raster", "Chart image: names placed by its pixels", data=("classes",)),
+        Fig("treemap", "Treemap: names and sizes in the cells that hold them", wide=True, data=("packages", "files")),
+        Fig("phases", "Phase diagram: areas, curves and points named together", data=("phases", "curves", "points")),
+        Fig("driving", "Connected scatterplot: every year clear of the line", data=("years",)),
     )),
     ("Photographs", (
-        Fig("portrait", "Portrait: names in the margins", look="photo"),
-        Fig("rocket", "Rocket: names in the margins, the picture left clear", look="photo"),
+        Fig("portrait", "Portrait: names in the margins", look="photo", data=("parts", "wrapped")),
+        Fig("rocket", "Rocket: names in the margins, the picture left clear", look="photo",
+            data=("wrapped", "parts")),
     )),
     ("Networks", (
-        Fig("characters", "Characters of Les Misérables: every node named", wide=True),
-        Fig("ties", "Strongest ties: names at nodes, numbers along edges"),
-        Fig("imports", "Software library: only the most connected classes named", look="ranking"),
+        Fig("characters", "Characters of Les Misérables: every node named", wide=True, data=("characters",)),
+        Fig("ties", "Strongest ties: names at nodes, numbers along edges", data=("characters", "ties")),
+        Fig("imports", "Software library: only the most connected classes named", look="ranking", data=("classes",)),
     )),
     ("Maps", (
-        Fig("europe", "Airports of Europe: busy cities first and in bold", wide=True),
-        Fig("monaco", "Monaco: places, streets and the harbour", wide=True),
-        Fig("world", "Airports of the world: names move out of dense regions", wide=True, look="ranking"),
-        Fig("stars", "Star chart: bright stars and their constellations on a dark sky", wide=True, look="night"),
+        Fig("europe", "Airports of Europe: busy cities first and in bold", wide=True, data=("cities",)),
+        Fig("monaco", "Monaco: places, streets and the harbour", wide=True,
+            data=("places", "wrapped", "harbours", "streets")),
+        Fig("world", "Airports of the world: names move out of dense regions", wide=True, look="ranking",
+            data=("cities",)),
+        Fig("stars", "Star chart: bright stars and their constellations on a dark sky", wide=True, look="night",
+            data=("stars", "constellations")),
     )),
     ("Priority", (
-        Fig("ranking-strict", "Strict omission: smaller cities fill the gaps", look="ranking"),
-        Fig("ranking-prefix", "Prefix omission: only the top of the ranking", look="ranking"),
+        Fig("ranking-strict", "Strict omission: smaller cities fill the gaps", look="ranking", data=("cities",)),
+        Fig("ranking-prefix", "Prefix omission: only the top of the ranking", look="ranking", data=("cities",)),
     )),
 )
 SEQUENCES = (
-    Fig("zoom", "Zooming a map: closer in, more cities get their names", wide=True, look="ranking"),
-    Fig("layout", "A layout taking shape: names travel with their nodes"),
-    Fig("drag", "Dragging a node: the names around it make room"),
+    Fig("zoom", "Zooming a map: closer in, more cities get their names", wide=True, look="ranking", data=("cities",)),
+    Fig("layout", "A layout taking shape: names travel with their nodes", data=("nodes",)),
+    Fig("drag", "Dragging a node: the names around it make room", data=("nodes",)),
 )
 
 
@@ -97,10 +104,10 @@ def engine_solve(engine: str, problem: dict) -> dict:
         return read_json(res)
 
 
-def card(images: str, title: str, wide: bool, anchor: str, live: str = "") -> str:
+def card(images: str, title: str, wide: bool, anchor: str, source: str, live: str = "") -> str:
     link = f"<p><a href='{PLAYGROUND}#{esc(live)}'>Explore it in the playground</a></p>" if live else ""
     return (f"<article class='case{' wide' if wide else ''}' id='{esc(anchor)}'>{images}<div class='about'>"
-            f"<h4>{esc(title)}</h4>{link}</div></article>")
+            f"<h4>{esc(title)}</h4>{link}</div>{source}</article>")
 
 
 def figure(fig: Fig, files: dict[str, Path], solve, out: Path) -> str:
@@ -109,7 +116,8 @@ def figure(fig: Fig, files: dict[str, Path], solve, out: Path) -> str:
     svg = picture.picture_svg(problem, solve(problem), files.get("background_svg"), files.get("background_png"),
                               title=fig.title.split(":")[0], look=fig.look)
     img = save_svg(svg, problem, out, f"img/{fig.name}.svg")
-    return card(shot(img, fig.title, fig.title, cls="shot hero"), fig.title, fig.wide, fig.name, fig.live)
+    return card(shot(img, fig.title, fig.title, cls="shot hero"), fig.title, fig.wide, fig.name,
+                code(fig.name, {lang: excerpt.excerpt(problem, lang, fig.data)[0] for lang in excerpt.LANGUAGES}), fig.live)
 
 
 def sequence(fig: Fig, manifest: Path, solve, out: Path, move=motion.label_motion) -> str:
@@ -128,7 +136,8 @@ def sequence(fig: Fig, manifest: Path, solve, out: Path, move=motion.label_motio
     img = save_svg(svg, problems[0], out, f"img/{fig.name}.svg")
     still = save_svg(picture.picture_svg(problems[k], results[k], title=title, look=fig.look), problems[k], out,
                      f"img/{fig.name}-still.svg")
-    return card(animation(img, still, man["frames"][k]["t"], fig.title, fig.title), fig.title, fig.wide, fig.name)
+    return card(animation(img, still, man["frames"][k]["t"], fig.title, fig.title), fig.title, fig.wide, fig.name,
+                code(fig.name, {"javascript": excerpt.motion_excerpt(problems[0], fig.data)}))
 
 
 def build(out: Path, solve, problems: Path = paths.PROBLEMS, move=motion.label_motion) -> Path:

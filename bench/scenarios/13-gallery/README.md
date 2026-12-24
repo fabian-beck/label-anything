@@ -18,6 +18,7 @@ does, at the size the page shows it.
 `style.py` holds what they share: sizes, colors, axes, legends. `bench/gallery.py` gives the
 pictures their order and titles, `bench/picture.py` draws them, and `bench/motion.py` draws the
 animations. A new picture is a config here and a `Fig` there.
+The code under a picture is made from its problem (`bench/excerpt.py`); `Fig.data` names its lists.
 
 **Rules for a picture.** One thing to show, named in the title. At most five colors, each
 explained by a legend or carrying no meaning of its own. Everything that is not a mark or a

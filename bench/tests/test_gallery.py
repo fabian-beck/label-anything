@@ -36,6 +36,9 @@ def test_the_pictures_become_cards(tmp_path, monkeypatch):
     assert html.count("<article class='case") == 2 and "<article class='case wide' id='dots'>" in html
     assert "<h4>Dots &amp; names: all placed</h4>" in html and html.count("<h2 class='grp'>") == 2
     assert html.count("/playground/#scatter'>Explore it in the playground</a>") == html.count("playground</a>") == 1
+    # the code is folded under each: of a picture in both languages, of an animation in JavaScript
+    assert html.count('<details class="code">') == 2 and html.count('data-choice="python"') == 1
+    assert 'id="code-dots-python"' in html and 'id="code-move-javascript"' in html
     # every frame is solved, with the frame before as its warm start
     assert len(solved) == 6 and ["warm_start" in p for p in solved] == [False, False, True, True, True, True]
     assert solved[2]["warm_start"]["placements"][0]["id"] == "A"
