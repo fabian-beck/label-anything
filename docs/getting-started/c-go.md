@@ -2,7 +2,8 @@
 
 `liblabelanything` exposes the Rust engine through a small C ABI: JSON text in, JSON text
 out, and raster pixels by pointer. Any language with a C foreign function interface can
-use it. This page shows C and Go (cgo).
+use it. This page shows C and Go (cgo); PHP and LuaJIT cannot read the header and take
+[its declarations](../reference/c-go.md#other-languages).
 
 ## Build
 

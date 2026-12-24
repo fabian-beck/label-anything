@@ -25,6 +25,7 @@ validate a problem and read its issues.
 | `unsupported` | a feature this build or environment lacks, such as a decoder for an image format |
 | `invalid_value` | semantically invalid: non-finite numbers, degenerate shapes, and the [errors while preparing](#errors-while-preparing) |
 | `limit` | a size limit: grids over 16 million cells, SVGs nested too deeply or with too many elements, raster pixels too large for the memory |
+| `internal` | a bug in the engine, not an error in the problem: please [report it](https://github.com/fabian-beck/label-anything/issues). From C, Java and the HTTP server; the other packages throw an exception |
 
 ## Warning codes
 
