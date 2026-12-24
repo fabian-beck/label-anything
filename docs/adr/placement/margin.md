@@ -1,7 +1,8 @@
 # Margin
 
 A label touches its own mark, keeps a margin of 0.2 em from other items' marks and twice
-that from other labels, and is clearly nearer to its own mark than to any other.
+that from other labels, and is clearly nearer to its own mark than to any other. One
+option, the margin, sets all of it.
 
 ## Context
 A label is read as belonging to what it is closest to. When only overlaps are forbidden,
@@ -13,11 +14,13 @@ costs.
 Hard rules (spec §4.4):
 - **Margin**: `defaults.margin` from other items' marks, never more than the other mark
   keeps from the own mark, so that touching items can still be labeled.
-- **Spacing**: `defaults.spacing`, twice the margin, between labels.
+- **Spacing**: twice the margin between labels, also in boundary and fan columns.
 - **Own mark nearest** (`placement.own_nearest`): a label beside its mark is nearer to it
   than to any other item's mark by the margin, and by more from a mark beside one of its
-  sides, where that mark's own label would go (`defaults.side_margin`). Internal labels and
+  sides, where that mark's own label would go (2.5 times the margin). Internal labels and
   labels on distant leaders are exempt.
+- **Leaders** keep twice the margin from other marks and leaders (ADR placement/leaders),
+  at least 0.2 em.
 - Warm-start candidates need half of each (ADR motion/warm-starts).
 
 ## Consequences
@@ -25,4 +28,10 @@ On six test scenes, at most 0.3 % of the labels are nearer to another mark than 
 own (2–12 % before), for about 3 % fewer labels where space is short.
 
 ## Alternatives
+- **An option for each distance** (`defaults.spacing`, `defaults.side_margin`,
+  `leaders.clearance`, `placement.boundary.gap`): nobody could tell which to change, while
+  all of them scaled together are an even dial from dense to airy. On 48 pictures a margin
+  of 0 places 6 % more labels than 0.2 em, one of 0.4 em 6 % fewer.
+- **Leaders without a least distance**: with a margin of 0, every tenth leader nearly
+  crossed another.
 - **Ties allowed**: a label as near to another point as to its own reads as either's.

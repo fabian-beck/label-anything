@@ -11,7 +11,7 @@ the same object from Python keywords, the Java builder or plain JavaScript objec
 | [`canvas`](#canvas) | size, padding, label region; optional |
 | [`y_axis`, `transform`](#coordinates) | how input coordinates map to canvas pixels |
 | [`preset`](presets.md) | `auto` (default), `scatter`, `map`, `graph`, `illustration`, `none` |
-| [`defaults`, `text`](#label-defaults-and-fonts) | label defaults: font, padding, margin, spacing, mark, wrap, truncate, align; text shaping |
+| [`defaults`, `text`](#label-defaults-and-fonts) | label defaults: font, padding, margin, mark, wrap, truncate, align; text shaping |
 | [`items`](#items) | what to label: anchor, label, attributes, priority |
 | [`obstacles`](#obstacles) | what to avoid besides the items: vector layers, SVG, raster images |
 | [`avoid`](avoidance.md) | how hard to avoid each obstacle class, for labels and for leaders |
@@ -213,14 +213,12 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 | `font.family` | `"default"` is the bundled Noto Sans, weights 400 and 700; italic falls back to upright |
 | `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)) |
 | `padding` | added to the text block on every side; part of the label box |
-| `margin` | the space a label keeps from other items' marks while `avoid.label.items` is hard |
-| `spacing` | the space a label keeps from other labels while `avoid.label.labels` is hard; unset, twice the margin |
-| `side_margin` | how much farther a label keeps from a mark squarely beside one of its sides ([nearer its own mark](avoidance.md#nearer-its-own-mark)) |
+| `margin` | the space around a label: this from other items' marks, twice this from other labels and between leaders (at least 0.2 em there). In px or em; `0` packs labels as tightly as it goes |
 | `mark` | the mark of an item that sets none |
 | `wrap`, `truncate`, `align` | as for [text labels](#text) |
 | `text.shaping` | `simple`: kerning only, identical in every implementation; `full`: HarfBuzz-compatible shaping in the Rust core, for complex scripts; `auto`: full for scripts that need it, where available |
 
-The values, and how margin and spacing combine, are in the [defaults](defaults.md). The
+The values are in the [defaults](defaults.md). The
 [aggressiveness](placement.md#aggressiveness) changes the margin.
 
 ## Obstacles

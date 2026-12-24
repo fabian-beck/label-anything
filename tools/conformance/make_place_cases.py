@@ -1001,7 +1001,7 @@ CASES["fan-always"] = case(
     "Both points get adjacent labels (top and bottom; their centers count as right of the "
     "anchors). With `always` the crowd's column takes them: right of the marks' boxes "
     "(x1 = 106) by the least run of 1.5 em (18 px), stacked around the anchors' heights with "
-    "the labels' spacing (0.4 em = 4.8 px, more than the boundary gap of 2 px): centers 63.628 "
+    "the labels' spacing (0.4 em = 4.8 px): centers 63.628 "
     "and 82.372.")
 
 CASES["fan-max-labels"] = case(
@@ -1137,9 +1137,11 @@ CASES["own-nearest-side"] = case(
     "faces the middle of its left side: more than the margin (2.4 px) farther, but not the side "
     "margin (0.5 em = 6 px; spec §4.4). It stands right of its mark.")
 CASES["own-nearest-side-margin"] = case(
-    "with the side margin at the margin, a mark beside a side needs only the margin",
-    side_case(115.2, 80, defaults={"side_margin": "0.2em"}),
-    {"placed": 2, "anchor_side": {"a": "left", "b": "bottom-left"}})
+    "the side margin is 2.5 times the margin",
+    side_case(115.2, 80, defaults={"margin": "0.1em"}),
+    {"placed": 2, "anchor_side": {"a": "left", "b": "bottom-left"}},
+    "With a margin of 0.1 em the side margin is 0.25 em (3 px): Alpha's mark, 4 px farther from "
+    "Beta's label than Beta's own, is far enough.")
 CASES["own-nearest-side-diagonal"] = case(
     "a mark on the diagonal of the label's corner needs only the margin",
     side_case(117.26, 67.17),
@@ -1389,16 +1391,37 @@ CASES["label-spacing"] = case(
     {"placed_ids": ["a"], "unplaced_ids": ["b"], "reasons": {"b": "omitted_by_priority"}},
     "b's only position is 3.712 px from a's label: less than the spacing of 0.4 em "
     "(spec §4.4), so b goes without a label.")
-CASES["label-spacing-margin"] = case(
-    "with the spacing at the margin, labels may come as close to each other as to other marks",
-    {**SPACED, "defaults": {"spacing": "0.2em"}},
-    {"placed": 2, "box": {"b": {"x": 103, "y": 109.856, "w": 30.444, "h": 12.288, "tol": 0.01}}})
 CASES["label-spacing-twice-margin"] = case(
-    "unless it is set, the spacing is twice the margin",
+    "the spacing is twice the margin",
     {**SPACED, "defaults": {"margin": "0.1em"}},
     {"placed": 2},
     "With a margin of 0.1 em the spacing is 0.2 em (2.4 px): b's label, 3.712 px from a's, "
     "keeps it.")
+
+# Alpha's cheapest leader points down and right and passes Beta's dot on the way.
+def passing(y, **extra):
+    return {"canvas": {"width": 240, "height": 120}, "degrade": ["omit"], **extra,
+            "placement": {"models": ["distant"], "min_distance": "4em", "max_distance": "4em"},
+            "items": [pt("a", 40, 60, "Alpha", placement={"position_order": ["right"]}),
+                      pt("b", 64, y, "B", placement={"models": ["adjacent"]})]}
+
+
+CASES["leader-clearance"] = case(
+    "a leader keeps twice the margin from other marks",
+    passing(64),
+    {"placed": 2, "box": {"a": {"x": 87.58, "y": 24.692, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The leader down would pass 3.49 px from Beta's dot, less than twice the margin (4.8 px, "
+    "spec §7): the label goes up instead.")
+CASES["leader-clearance-margin"] = case(
+    "with a smaller margin, leaders come closer to other marks",
+    passing(64, defaults={"margin": "0.1em"}),
+    {"placed": 2, "box": {"a": {"x": 87.58, "y": 79.708, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "With a margin of 0.1 em, 3.49 px are enough (2.4 px).")
+CASES["leader-clearance-least"] = case(
+    "without a margin, leaders still keep 0.2 em from other marks",
+    passing(65.5, defaults={"margin": 0}),
+    {"placed": 2, "box": {"a": {"x": 87.58, "y": 24.692, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The leader down would pass 2.11 px from Beta's dot, less than 0.2 em (2.4 px, spec §7).")
 
 # Small marks of every shape in a crowd (the concave L is pushed in, spec §4.5): the parity
 # fixture of this case holds every stub of the Rust core, which TypeScript must reproduce.

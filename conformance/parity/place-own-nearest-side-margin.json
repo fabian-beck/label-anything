@@ -9,7 +9,7 @@
       "ambiguity": 0
     },
     "defaults": {
-      "side_margin": "0.2em"
+      "margin": "0.1em"
     },
     "items": [
       {

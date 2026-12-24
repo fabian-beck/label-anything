@@ -227,7 +227,7 @@ def test_lower_items_marks_and_their_labels():
 
 def test_removal_test_keeps_the_label_margin():
     # "lo" may only go right of its mark: [103, 45, 133, 55]; the margin is 0.2 em = 2.4 px,
-    # the label gap twice that (defaults.spacing null)
+    # the label gap twice that
     items = [item("hi", 170, 80, priority=2), item("lo", 100, 50, priority=1)]
     prob = problem(items, placement={"position_order": ["right"]})
     near = result([placed("hi", 134.5, 45), omitted("lo")])   # 1.5 px from the free box
@@ -236,7 +236,7 @@ def test_removal_test_keeps_the_label_margin():
     assert evaluate(prob, close)["priority"]["inversions"] == 0
     far = result([placed("hi", 140, 45), omitted("lo")])      # 7 px away: room enough
     assert evaluate(prob, far)["priority"]["inversions"] == 1
-    prob["defaults"] = {"spacing": "0.2em"}
+    prob["defaults"] = {"margin": "0.1em"}
     assert evaluate(prob, close)["priority"]["inversions"] == 1
     prob["defaults"] = {"margin": 0}
     assert evaluate(prob, near)["priority"]["inversions"] == 1

@@ -507,14 +507,13 @@ pub const MIN_ANGLE: f64 = 10.0;
 /// Spacing rules between the leaders of two items (spec §7).
 #[derive(Clone, Copy, Debug)]
 pub struct Spacing {
-    /// `leaders.clearance` (the larger of the two items').
+    /// The larger clearance of the two items (`ItemLengths::clearance`).
     pub clr: f64,
     /// Distant leaders starting closer than this (the larger font size) must diverge.
     pub near: f64,
     /// Cosine of [`MIN_ANGLE`].
     pub cos_min: f64,
-    /// The space two labels keep: the larger of the two items' label gaps (spacing, at
-    /// least margin).
+    /// The space two labels keep: the larger of the two items' label gaps.
     pub gap: f64,
 }
 

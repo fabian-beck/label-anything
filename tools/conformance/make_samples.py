@@ -181,7 +181,7 @@ problems["leaders-angles"] = {
     "canvas": {"width": 500, "height": 400},
     "items": [pt(f"d{i}", 250 + 6 * math.cos(i), 200 + 6 * math.sin(i), f"Dense label {i}") for i in range(10)],
     "placement": {"models": ["adjacent", "slider", "distant"], "max_distance": "10em"},
-    "leaders": {"style": "angles", "angles": [0, 45, 90, 135, 180, 225, 270, 315], "port": "side-center", "clearance": 3},
+    "leaders": {"style": "angles", "angles": [0, 45, 90, 135, 180, 225, 270, 315], "port": "side-center"},
 }
 
 problems["elbow-boundary"] = {
@@ -189,7 +189,7 @@ problems["elbow-boundary"] = {
     "preset": "illustration",
     "items": [pt(f"part{i}", 250 + 40 * (i % 4), 100 + 50 * (i // 4), f"Part {i}: component") for i in range(8)],
     "leaders": {"style": "elbow", "port": "side-center"},
-    "placement": {"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack", "gap": 4, "margin": 8}},
+    "placement": {"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack", "margin": 8}},
 }
 
 svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">'
@@ -303,7 +303,7 @@ problems["units"] = {
     "items": [pt("u1", 400, 300, "Units everywhere", label={"type": "text", "text": "Units everywhere", "font": {"size": 10, "weight": 400}, "padding": "1px"}),
               pt("u2", 420, 310, "Bold label")],
     "placement": {"offset": "3px", "max_distance": "6em"},
-    "leaders": {"min_length": "4pt", "max_length": "12em", "anchor_gap": "0.1em", "clearance": "2px"},
+    "leaders": {"min_length": "4pt", "max_length": "12em", "anchor_gap": "0.1em"},
 }
 
 problems["presets-map"] = {
@@ -433,7 +433,7 @@ invalid = {
     "max-foreign-range": ({"items": [], "placement": {"max_foreign": 1.5}}, [("/placement/max_foreign", "range")], []),
     "free-space-seeds-enum": ({"items": [], "placement": {"free_space_seeds": "always"}},
                               [("/placement/free_space_seeds", "enum")], []),
-    "side-margin-range": ({"items": [], "defaults": {"side_margin": -1}}, [("/defaults/side_margin", "range")], []),
+    "margin-range": ({"items": [], "defaults": {"margin": -1}}, [("/defaults/margin", "range")], []),
     # a missing discriminator is one error, not the requirements of every variant
     "anchor-missing-type": ({"items": [{"anchor": {"x": 1, "y": 1}, "label": {"type": "text", "text": "A"}}]},
                             [("/items/0/anchor/type", "required")], [], True),

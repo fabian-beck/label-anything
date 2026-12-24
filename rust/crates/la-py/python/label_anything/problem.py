@@ -52,8 +52,6 @@ OPTION_PATHS: Dict[str, str] = {
     "font_file": "defaults.font.file",
     "padding": "defaults.padding",
     "margin": "defaults.margin",
-    "spacing": "defaults.spacing",
-    "side_margin": "defaults.side_margin",
     "mark": "defaults.mark",
     "truncate": "defaults.truncate",
     "align": "defaults.align",

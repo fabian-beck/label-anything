@@ -1,17 +1,17 @@
 {
   "kind": "validate",
-  "name": "side-margin-range",
+  "name": "margin-range",
   "problem": {
     "items": [],
     "defaults": {
-      "side_margin": -1
+      "margin": -1
     }
   },
   "expect": {
     "valid": false,
     "errors": [
       {
-        "pointer": "/defaults/side_margin",
+        "pointer": "/defaults/margin",
         "code": "range"
       }
     ],

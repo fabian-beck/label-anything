@@ -34,8 +34,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   crosses few borders (`weights.straddle`, `weights.foreign`, `weights.leader_borders`,
   `placement.max_foreign`).
 - A label beside its mark stands clearly nearer to it than to any other mark or unlabeled
-  point, and farther still from one beside its side (`placement.own_nearest`,
-  `defaults.side_margin`). Where no place beside the mark is nearer to it, as among the
+  point, and farther still from one beside its side (`placement.own_nearest`).
+  Where no place beside the mark is nearer to it, as among the
   touching dots of a beeswarm, the label takes a leader. Only where the points are dense
   everywhere a leader could reach (more than one per em²) does a label stand among them as
   it can; clusters with room between them, as in a map of films, keep the rule.
@@ -144,6 +144,13 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `solver.max_iterations` | `solver.time_budget_ms`: 1 ms is 10,000 steps, 4,000 in the TypeScript engine |
   | `degrade_options.wrap_max_lines` | `"wrap": {"max_lines": 2, "balance": false}` on labels without a `wrap` of their own; those with a `max_width` get the lines it needs |
   | `obstacles.svg.default_class` | a last rule with the selector `*` |
+
+  Others are merged: one option sets what several did.
+
+  | Merged | Into |
+  |---|---|
+  | `defaults.spacing`, `placement.boundary.gap` | `defaults.margin`: labels keep twice the margin from each other. For 10 px between labels in a column: `"margin": 5` |
+  | `defaults.side_margin`, `leaders.clearance` | `defaults.margin`: 2.5 times and twice the margin (leaders at least 0.2 em). They now follow a margin that is set, and `placement.aggressiveness`: `high` lets leaders come within 0.2 em, `low` keeps them 0.6 em apart |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages

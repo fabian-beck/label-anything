@@ -11,7 +11,7 @@ not happen has to be a hard rule.
 
 ## Decision
 Hard rules (spec §7):
-- **Clearance**: `leaders.clearance` (0.4 em) from other items' marks and from other
+- **Clearance**: twice the label margin (0.4 em) from other items' marks and from other
   leaders, which they do not cross. A mark touching the leader's own must only not be
   crossed, since no leader could start clear of both.
 - **Out of other labels' text**, the outline of its glyphs rather than its box: a leader

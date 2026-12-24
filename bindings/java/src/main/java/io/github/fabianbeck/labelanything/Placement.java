@@ -295,11 +295,6 @@ public final class Placement extends Spec {
     return boundary("align", align);
   }
 
-  /** Gap between stacked boundary labels in px (default 2). */
-  public Placement boundaryGap(double px) {
-    return boundary("gap", len(px));
-  }
-
   /** Distance of boundary labels from the canvas (region) edge in px (default 4). */
   public Placement boundaryMargin(double px) {
     return boundary("margin", len(px));

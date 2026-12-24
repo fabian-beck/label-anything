@@ -334,13 +334,12 @@ function layout(s: Solve, area: Rect, members: readonly number[], right: boolean
   );
   const vis = order.map((j) => s.columnVariant(j, full));
   const hs = order.map((j, k) => s.variants[j]![vis[k]!]!.h);
-  const gap = items[order[0]!]!.len.boundaryGap;
   const desired = order.map((j) => items[j]!.anchor.y);
   // at least the larger label gap of the two labels apart (spec §6.8)
   const gaps: number[] = [];
   for (let k = 1; k < order.length; k++) {
     const m = maxf(labelGap(items[order[k - 1]!]!.len), labelGap(items[order[k]!]!.len));
-    gaps.push((hs[k - 1]! + hs[k]!) * 0.5 + maxf(gap, m));
+    gaps.push((hs[k - 1]! + hs[k]!) * 0.5 + m);
   }
   const ys = stack(desired, gaps, area.y0 + hs[0]! * 0.5, area.y1 - hs[hs.length - 1]! * 0.5);
   // the column stands beyond the members' marks, as far as the steepest leader needs

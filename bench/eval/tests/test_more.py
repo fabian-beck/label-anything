@@ -56,7 +56,7 @@ def test_leader_clearance_from_marks():
     L = {"points": [[22, 50], [90, 50]], "style": "straight", "port": [90, 50]}
     m = evaluate(prob, result([placed("A", 90, 45, side="distant", model="distant", leader=L), omitted("B")]))
     assert m["hard"]["leader_item"] == 1
-    prob["leaders"] = {"clearance": 3}
+    prob["defaults"] = {"margin": 1.5}
     m = evaluate(prob, result([placed("A", 90, 45, side="distant", model="distant", leader=L), omitted("B")]))
     assert m["hard"]["leader_item"] == 0
     # a mark covering the own anchor is no obstacle: no leader of A avoids it

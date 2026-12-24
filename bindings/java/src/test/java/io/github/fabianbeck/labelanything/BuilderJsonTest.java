@@ -53,8 +53,7 @@ class BuilderJsonTest {
             .padding("1px"))
         .item("u2", 420, 310, Label.text("Bold label"))
         .placement(Placement.defaults().offset("3px").maxDistance("6em"))
-        .leaders(Leaders.defaults().minLength("4pt").maxLength("12em").anchorGap("0.1em")
-            .clearance("2px"))
+        .leaders(Leaders.defaults().minLength("4pt").maxLength("12em").anchorGap("0.1em"))
         .build();
     assertSameJson(TestSupport.problem("units.json"), problem.toJson());
   }
@@ -98,7 +97,7 @@ class BuilderJsonTest {
         .leaders(Leaders.elbow().port(Leaders.Port.SIDE_CENTER))
         .placement(Placement.models(Model.BOUNDARY)
             .boundarySides(Placement.Side.LEFT, Placement.Side.RIGHT)
-            .boundaryAlign(Placement.BoundaryAlign.STACK).boundaryGap(4).boundaryMargin(8))
+            .boundaryAlign(Placement.BoundaryAlign.STACK).boundaryMargin(8))
         .build();
     assertSameJson(TestSupport.problem("elbow-boundary.json"), problem.toJson());
   }
@@ -199,17 +198,6 @@ class BuilderJsonTest {
                                 {"selector": "text", "class": "ignore"}],
                     "auto_mark_items": true, "tolerance": 0.5}
           }
-        }""", problem.toJson());
-  }
-
-  @Test
-  void sideMargin() {
-    var problem = LabelProblem.builder().item("a", 1, 2, Label.text("A")).sideMargin("0.6em").build();
-    assertSameJson("""
-        {
-          "items": [{"id": "a", "anchor": {"type": "point", "x": 1, "y": 2},
-                     "label": {"type": "text", "text": "A"}}],
-          "defaults": {"side_margin": "0.6em"}
         }""", problem.toJson());
   }
 

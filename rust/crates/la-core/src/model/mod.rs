@@ -492,12 +492,6 @@ pub struct ItemLengths {
     pub padding: f64,
     /// `defaults.margin`: the space the label keeps from other items' marks.
     pub margin: f64,
-    /// `defaults.spacing`: the space the label keeps from other labels, twice `margin`
-    /// unless set (at least `margin`, see [`ItemLengths::label_gap`]).
-    pub spacing: f64,
-    /// `defaults.side_margin`: how much nearer its own mark the label is than another
-    /// item's mark beside one of its sides (spec §4.4).
-    pub side_margin: f64,
     pub offset: f64,
     pub inner_padding: f64,
     pub max_distance: f64,
@@ -505,8 +499,8 @@ pub struct ItemLengths {
     pub leader_min: f64,
     pub leader_max: f64,
     pub anchor_gap: f64,
+    /// The space the label's leader keeps from other marks and leaders (spec §7).
     pub clearance: f64,
-    pub boundary_gap: f64,
     pub boundary_margin: f64,
     /// `placement.stub_length` and `placement.stub_reach` (spec §6.9).
     pub stub_length: f64,
@@ -514,10 +508,9 @@ pub struct ItemLengths {
 }
 
 impl ItemLengths {
-    /// The space the label keeps from other labels (spec §4.4): its spacing, at least its
-    /// margin.
+    /// The space the label keeps from other labels (spec §4.4).
     pub fn label_gap(&self) -> f64 {
-        crate::math::maxf(self.spacing, self.margin)
+        2.0 * self.margin
     }
 }
 
@@ -526,9 +519,6 @@ impl ItemLengths {
 pub struct ItemLengthSpec {
     pub padding: Length,
     pub margin: Length,
-    /// `None`: twice the margin.
-    pub spacing: Option<Length>,
-    pub side_margin: Length,
     pub offset: Length,
     pub inner_padding: Length,
     pub max_distance: Length,
@@ -536,8 +526,6 @@ pub struct ItemLengthSpec {
     pub leader_min: Length,
     pub leader_max: Length,
     pub anchor_gap: Length,
-    pub clearance: Length,
-    pub boundary_gap: Length,
     pub boundary_margin: Length,
     pub stub_length: Length,
     pub stub_reach: Length,
@@ -551,11 +539,6 @@ impl ItemLengthSpec {
         ItemLengths {
             padding: self.padding.px(em),
             margin,
-            spacing: match self.spacing {
-                Some(l) => l.px(em),
-                None => 2.0 * margin,
-            },
-            side_margin: self.side_margin.px(em),
             offset: self.offset.px(em),
             inner_padding: self.inner_padding.px(em),
             max_distance,
@@ -564,8 +547,8 @@ impl ItemLengthSpec {
             leader_min: self.leader_min.px(em),
             leader_max: self.leader_max.px(em),
             anchor_gap: self.anchor_gap.px(em),
-            clearance: self.clearance.px(em),
-            boundary_gap: self.boundary_gap.px(em),
+            // (leaders without any space between them would read as crossing)
+            clearance: crate::math::maxf(2.0 * margin, 0.2 * em),
             boundary_margin: self.boundary_margin.px(em),
             stub_length: self.stub_length.px(em),
             stub_reach: self.stub_reach.px(em),
@@ -2223,8 +2206,6 @@ impl ItemDefaults {
             len: ItemLengthSpec {
                 padding: o.length("defaults.padding"),
                 margin: o.length("defaults.margin"),
-                spacing: Length::from_value(&o.get("defaults.spacing")),
-                side_margin: o.length("defaults.side_margin"),
                 offset: o.length("placement.offset"),
                 inner_padding: o.length("placement.inner_padding"),
                 max_distance: o.length("placement.max_distance"),
@@ -2232,8 +2213,6 @@ impl ItemDefaults {
                 leader_min: o.length("leaders.min_length"),
                 leader_max: o.length("leaders.max_length"),
                 anchor_gap: o.length("leaders.anchor_gap"),
-                clearance: o.length("leaders.clearance"),
-                boundary_gap: o.length("placement.boundary.gap"),
                 boundary_margin: o.length("placement.boundary.margin"),
                 stub_length: o.length("placement.stub_length"),
                 stub_reach: o.length("placement.stub_reach"),

@@ -229,8 +229,6 @@ def place(
     font_file: Any = None,
     padding: Optional[Length] = None,
     margin: Optional[Length] = None,
-    spacing: Optional[Length] = None,
-    side_margin: Optional[Length] = None,
     mark: Any = None,
     wrap: Optional[WrapLike] = None,
     truncate: Optional[str] = None,

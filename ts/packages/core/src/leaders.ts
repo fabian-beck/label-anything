@@ -628,7 +628,7 @@ export const MIN_ANGLE = 10;
 
 /** Spacing rules between the leaders of two items (spec §7). */
 export interface Spacing {
-  /** `leaders.clearance` (the larger of the two items'). */
+  /** The larger clearance of the two items (`ItemLengths.clearance`). */
   clr: number;
   /** Distant leaders starting closer than this (the larger font size) must diverge. */
   near: number;

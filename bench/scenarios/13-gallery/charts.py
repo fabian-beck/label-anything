@@ -122,8 +122,7 @@ def line_ends(wr: Writer) -> None:
         items.append(it)
     p = S.problem(S.HALF, "scatter", items, font=11.5,
                   priority={"terms": [{"attr": "last"}]},
-                  placement={"models": ["adjacent"], "position_order": ["right"], "fan": "always",
-                             "boundary": {"gap": 2}},
+                  placement={"models": ["adjacent"], "position_order": ["right"], "fan": "always"},
                   leaders={"style": "straight"})
     svg_config(wr, "line-ends", p, sc, "Unemployment in 14 industries: the lines named at their ends.",
                {"lines": 2.0}, {"lines": 0.5})
@@ -157,7 +156,7 @@ def slopes(wr: Writer) -> None:
             it["placement"] = {"position_order": [side]}
             items.append(it)
     p = S.problem(S.HALF, "scatter", items, font=11.5, priority={"terms": [{"attr": "pop"}]},
-                  placement={"models": ["adjacent"], "fan": "always", "boundary": {"gap": 2}},
+                  placement={"models": ["adjacent"], "fan": "always"},
                   leaders={"style": "straight"})
     svg_config(wr, "slopes", p, sc, "Life expectancy of the 16 most populous of 62 countries, 1955 and 2005: a "
                                     "column of labels on either side.", {"lines": 2.0}, {"lines": 0.5})

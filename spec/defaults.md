@@ -37,9 +37,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `defaults.font.style` | `"normal"` | normal \| italic | Bundled font has no italic; italic falls back to upright. |
 | `defaults.font.line_height` | `1.2` | > 0 | Line pitch in em for wrapped text. |
 | `defaults.padding` | `"0.15em"` | length ≥ 0 | Label box inflation (part of the reported box). |
-| `defaults.margin` | `"0.2em"` | length ≥ 0 | Space a label keeps from other items' marks while `avoid.label.items` is hard (spec §4.4): not from its own mark (`placement.offset`), never more than another mark keeps from the own mark's box, half for warm-start candidates; also the least space from other labels. 0.3 em with `placement.aggressiveness` `low`, 0.1 em with `high`. |
-| `defaults.spacing` | `null` | length ≥ 0 or null | Space a label keeps from other labels and their stubs while `avoid.label.labels` is hard (the larger of the two labels' spacings, each at least its margin; spec §4.4); `null`: twice the margin (0.4 em), so that with the padding their letters stand farther apart than the lines of one label. Half for warm-start candidates. |
-| `defaults.side_margin` | `"0.5em"` | length ≥ 0 | With `placement.own_nearest`: how much nearer its own mark a label without a stub is than another point's mark that lies more squarely beside one of its sides than its own, where that point's own label would go (spec §4.4): the full side margin for a mark straight across a side when the own mark is on a corner's diagonal, the margin when the own mark is as squarely beside the label, and never less than the margin. Half for warm-start candidates. |
+| `defaults.margin` | `"0.2em"` | length ≥ 0 | The space around a label (spec §4.4). It keeps the margin from other items' marks (not from its own: `placement.offset`; never more than another mark keeps from the own mark's box), and twice the margin from other labels, also in boundary and fan columns, so that with the padding their letters stand farther apart than the lines of one label. Its leader keeps twice the margin, at least 0.2 em, from other marks and leaders. With `placement.own_nearest` it is nearer to its own mark than to any other by the margin, by up to 2.5 margins where another point's label would go. Warm-start candidates need half. 0.3 em with `placement.aggressiveness` `low`, 0.1 em with `high`. |
 | `defaults.mark` | `{"shape":"circle","r":2}` | mark | Mark of point anchors without `anchor.mark`. |
 | `defaults.wrap` | `null` | wrap or null | No wrap settings: single line; the `wrap` ladder step may still try 2–3 lines. |
 | `defaults.truncate` | `"none"` | none \| end \| middle | Truncation when wrapped text exceeds `max_lines`. |
@@ -65,7 +63,6 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `placement.prune_factor` | `4` | ≥ 1 | Drop candidates whose static cost exceeds factor × the item's best (+ 1). |
 | `placement.boundary.sides` | `["right","left"]` | list | Canvas sides used by the boundary model. |
 | `placement.boundary.align` | `"stack"` | stack \| spread | stack: as close to the anchors as possible; spread: evenly distributed. |
-| `placement.boundary.gap` | `2` | length ≥ 0 | Gap between stacked boundary labels. |
 | `placement.boundary.margin` | `4` | length ≥ 0 | Distance of boundary labels from the canvas (region) edge. |
 | `placement.fan` | `"auto"` | auto \| always \| off | Fan labels (spec §6.8): a crowd's labels stacked in a column beside it with fanning leaders. `auto`: crowds of items left without a label, when that places more labels; `always`: every crowd of two or more items. `off` with `placement.aggressiveness` `low`. |
 | `placement.own_nearest` | `true` | true \| items \| false | A label without a distant leader comes no closer to another item's mark, or to an unlabeled point it does not hide, than to its own, and without a stub it is nearer to its own by its margin (at most by the distance between the two marks; marks it may not cover; marks of less important items it may cover (`lower_items`) but does not hide, each where some fixed position beside the mark keeps clear of them; and unlabeled points, by the margin where some fixed or slider position beside the mark keeps clear of them, else without it — on a leader where no place beside the mark is nearer to it — and not in a dense field of them; spec §4.4). `"items"`: other items' marks only. |
@@ -80,9 +77,8 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `leaders.min_length` | `6` | length ≥ 0 | Shortest leader of a distant label: a place that would need a shorter one is not used. |
 | `leaders.max_length` | `"10em"` | length ≥ 0 | Longest leader. |
 | `leaders.anchor_gap` | `1.5` | length ≥ 0 | Leaders stop this far from the mark boundary. |
-| `leaders.clearance` | `"0.4em"` | length ≥ 0 | Distance leaders keep from other items' marks and from other leaders (spec §7). |
 | `avoid.label` | `{"labels":"hard","items":"hard","text":"hard","canvas_edge":"hard","own_mark":"hard","ink":0.1,"*":1.0}` | map | Label box vs. classes. Key `own_mark`: the own-mark policy; key `lower_items`: the policy for the marks of items of lower priority key (default: that of `items`; when given and not hard, a label covering such a mark excludes that item's label, and with `placement.own_nearest` a label beside its mark hides such a mark entirely or keeps clear of it, where some fixed position beside the mark can; spec §4.4). |
-| `avoid.leader` | `{"leaders":"hard","labels":"hard","items":"hard","ink":0.05,"*":0.2}` | map | Leader vs. classes (`leaders` = crossings and approaches closer than `leaders.clearance`, `items` = other marks within `leaders.clearance`; key `lower_items`: the policy for the marks of items of lower priority key, default that of `items`). |
+| `avoid.leader` | `{"leaders":"hard","labels":"hard","items":"hard","ink":0.05,"*":0.2}` | map | Leader vs. classes (`leaders` = crossings and approaches closer than the leader clearance (twice `defaults.margin`, spec §7), `items` = other marks within it; key `lower_items`: the policy for the marks of items of lower priority key, default that of `items`). |
 | `priority.terms` | `[]` | list | No terms: score = explicit `item.priority`, else 0 (ties by `priority.ties`). |
 | `priority.tiers` | `[]` | list | Tier rules `{where, tier}`, first match wins. |
 | `priority.omission` | `"strict"` | strict \| prefix | Omission semantics (spec §4.4). |
@@ -150,7 +146,7 @@ ladder and fan columns to keep a label clear of what it may not cover and nearer
 own mark than to any other. Both keep distant labels within 4 em, and go up to 8 em for a
 label that finds no place nearer (the ladder's `distant:2`).
 `high` also leaves less room around every label (a margin of 0.1 em, so 0.2 em between
-labels) and searches finer directions for leaders (`placement.distant_refine`). `low`
+labels and beside leaders) and searches finer directions for leaders (`placement.distant_refine`). `low`
 places a label next to its mark, or on a short leader where the models ask for distant
 labels, with more room around it. No level changes the type size: `shrink` steps are the
 host's to add.

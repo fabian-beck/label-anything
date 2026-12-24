@@ -174,7 +174,7 @@ item under `avoid.label.lower_items`), `own_mark`, `internal_outside`, `class:<k
 raster classes by the spec §4.6 mask), `canvas_edge`, `leader_leader` (crossing),
 `leader_label` (a leader through another label's text), `leader_class:<k>`, `leader_canvas`, and
 `leader_own_label` where the leader runs through its own label's text. *Spacing* violations
-break the engine's spacing rules: `leader_near` (closer than `leaders.clearance`),
+break the engine's spacing rules: `leader_near` (closer than twice the margin),
 `leader_angle` (leaders that start together in nearly one direction), `leader_item` (a leader near another item's
 mark) and `leader_own_label` where the leader enters its own label's box but not its text.
 `metrics.evaluate` has the exemptions.

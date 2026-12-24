@@ -418,6 +418,17 @@
       "errors": [],
       "warnings": []
     },
+    "validate/margin-range.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/defaults/margin",
+          "code": "range",
+          "message": "must be >= 0"
+        }
+      ],
+      "warnings": []
+    },
     "validate/mark-extra-prop.json": {
       "valid": false,
       "errors": [
@@ -528,17 +539,6 @@
           "pointer": "/obstacles/svg/regions/0/kind",
           "code": "unknown_property",
           "message": "unknown property 'kind'"
-        }
-      ],
-      "warnings": []
-    },
-    "validate/side-margin-range.json": {
-      "valid": false,
-      "errors": [
-        {
-          "pointer": "/defaults/side_margin",
-          "code": "range",
-          "message": "must be >= 0"
         }
       ],
       "warnings": []

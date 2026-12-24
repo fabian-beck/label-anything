@@ -11,6 +11,10 @@ use crate::obstacles::{AvoidW, Obstacles, OwnMark, PointsRule};
 /// The stroke width of leaders in the tests against obstacles (spec §7), px.
 pub const STROKE: f64 = 1.0;
 
+/// How many margins nearer its own mark a label is than another point's mark straight
+/// across one of its sides (spec §4.4).
+const SIDE_MARGIN: f64 = 2.5;
+
 /// Named cost terms (for `cost_breakdown`).
 pub type Breakdown = Vec<(String, f64)>;
 
@@ -230,16 +234,7 @@ impl<'a> Evaluator<'a> {
         };
         // a mark that lies more squarely beside a side of the label than its own, where its
         // own label would go, must be farther still: up to the side margin
-        let side = if clear > 0.0 {
-            let s = if c.warm {
-                crate::candidates::WARM_MARGIN * item.len.side_margin
-            } else {
-                item.len.side_margin
-            };
-            maxf(s, clear)
-        } else {
-            0.0
-        };
+        let side = SIDE_MARGIN * clear;
         let own_facing = if side > clear {
             facing(&r, item.shape.reference())
         } else {

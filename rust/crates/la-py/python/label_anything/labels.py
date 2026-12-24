@@ -307,7 +307,6 @@ class Leaders:
     min_length: Optional[Length] = None
     max_length: Optional[Length] = None
     anchor_gap: Optional[Length] = None
-    clearance: Optional[Length] = None
 
     def __post_init__(self) -> None:
         if self.angles is not None and not isinstance(self.angles, tuple):

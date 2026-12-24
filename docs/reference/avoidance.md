@@ -54,9 +54,9 @@ classes of its kind of graphic, such as `points` and `lines` for `scatter`.
 By [default](defaults.md), a label may not cover another label, an item's
 mark or SVG text, nor leave the label area. Ink costs it 0.1 per em², everything else 1.
 A leader may not cross another leader, a label or a mark. Ink costs it 0.05 per em,
-everything else 0.2. Hard classes also keep their distance: labels keep the label
-spacing (`defaults.spacing`) from each other and the margin (`defaults.margin`) from other
-items' marks, leaders keep `leaders.clearance`. A label never covers its own mark unless
+everything else 0.2. Hard classes also keep their distance: labels keep the margin
+(`defaults.margin`) from other items' marks and twice that from each other, and leaders keep
+twice the margin from both marks and leaders. A label never covers its own mark unless
 `avoid.label.own_mark` allows it ([shapes](../tutorials/shapes.md#covering-ones-own-mark)).
 
 ## Choosing values

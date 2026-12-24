@@ -145,7 +145,6 @@
       270,
       315
     ],
-    "port": "side-center",
-    "clearance": 3
+    "port": "side-center"
   }
 }

@@ -8,7 +8,7 @@ import java.util.Map;
  *
  * <pre>{@code
  * Leaders.angles(0, 45, 90, 135, 180, 225, 270, 315).port(Leaders.Port.SIDE_CENTER)
- * Leaders.orthogonal().clearance(4)
+ * Leaders.orthogonal().anchorGap(4)
  * }</pre>
  */
 public final class Leaders extends Spec {
@@ -118,16 +118,6 @@ public final class Leaders extends Spec {
   /** Gap between the mark boundary and the leader start. */
   public Leaders anchorGap(String length) {
     return with("anchor_gap", len(length));
-  }
-
-  /** Clearance from other items and leaders in px (default 3). */
-  public Leaders clearance(double px) {
-    return with("clearance", len(px));
-  }
-
-  /** Clearance from other items and leaders. */
-  public Leaders clearance(String length) {
-    return with("clearance", len(length));
   }
 
 }

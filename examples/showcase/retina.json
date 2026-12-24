@@ -8,7 +8,8 @@
  "defaults": {
   "font": {
    "size": 13
-  }
+  },
+  "margin": 5
  },
  "obstacles": {
   "raster": {
@@ -177,8 +178,7 @@
     "right"
    ],
    "align": "stack",
-   "margin": 16,
-   "gap": 10
+   "margin": 16
   }
  },
  "leaders": {

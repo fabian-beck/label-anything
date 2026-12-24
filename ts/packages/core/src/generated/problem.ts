@@ -427,14 +427,6 @@ export interface ItemDefaults {
    */
   margin?: number | string;
   /**
-   * Space a label keeps from other labels and their stubs while avoid.label.labels is hard (the larger of the two labels' spacings, each at least its margin; spec §4.4); null: twice the margin. Half for warm-start candidates.
-   */
-  spacing?: NonNegLength | null;
-  /**
-   * A non-negative length: number of pixels, or a string with unit px | pt | em.
-   */
-  side_margin?: number | string;
-  /**
    * Mark used for point anchors without an explicit mark.
    */
   mark?:
@@ -851,10 +843,6 @@ export interface Placement {
     /**
      * A non-negative length: number of pixels, or a string with unit px | pt | em.
      */
-    gap?: number | string;
-    /**
-     * A non-negative length: number of pixels, or a string with unit px | pt | em.
-     */
     margin?: number | string;
   };
   /**
@@ -893,7 +881,6 @@ export interface Leaders {
   min_length?: NonNegLength;
   max_length?: NonNegLength;
   anchor_gap?: NonNegLength;
-  clearance?: NonNegLength;
 }
 export interface Priority {
   terms?: PriorityTerm[];

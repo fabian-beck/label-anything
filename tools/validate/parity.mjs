@@ -342,8 +342,8 @@ function placePattern(r, p, slot, s) {
       obj(p, "canvas").padding = s;
       break;
     case 3:
-      obj(obj(p, "leaders"), "x").clearance = s; // also an unknown property
-      obj(p, "leaders").clearance = s;
+      obj(obj(p, "leaders"), "x").anchor_gap = s; // also an unknown property
+      obj(p, "leaders").anchor_gap = s;
       break;
     case 4:
       obj(p, "obstacles").vector = [{ class: s }];
@@ -752,9 +752,9 @@ const KITCHEN_SINK = {
     internal: "allow",
     inner_padding: "1px",
     prune_factor: 2,
-    boundary: { sides: ["left", "top"], align: "spread", gap: 1, margin: "2px" },
+    boundary: { sides: ["left", "top"], align: "spread", margin: "2px" },
   },
-  leaders: { style: "orthogonal", angles: [0, 90], port: "baseline", attach: "center", min_length: 4, max_length: "6em", anchor_gap: 1, clearance: 2 },
+  leaders: { style: "orthogonal", angles: [0, 90], port: "baseline", attach: "center", min_length: 4, max_length: "6em", anchor_gap: 1 },
   priority: {
     terms: [
       { builtin: "outlierness", k: 3, weight: 2, normalize: "minmax" },

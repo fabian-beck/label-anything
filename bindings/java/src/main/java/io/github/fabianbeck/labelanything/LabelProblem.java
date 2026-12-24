@@ -295,40 +295,14 @@ public final class LabelProblem {
       return put("defaults.padding", length);
     }
 
-    /** Space labels keep from other items' marks, in px (default 0.2 em). */
+    /** The space around labels: this from other marks, twice this between labels and beside leaders, in px. */
     public Builder margin(double px) {
       return put("defaults.margin", px);
     }
 
-    /** Space labels keep from other items' marks ({@code "0.2em"}). */
+    /** The space around labels: this from other marks, twice this between labels and beside leaders ({@code "0.2em"}). */
     public Builder margin(String length) {
       return put("defaults.margin", length);
-    }
-
-    /** Space labels keep from other labels, in px (default twice the margin, at least the margin). */
-    public Builder spacing(double px) {
-      return put("defaults.spacing", px);
-    }
-
-    /** Space labels keep from other labels ({@code "0.4em"}; default twice the margin, at least the margin). */
-    public Builder spacing(String length) {
-      return put("defaults.spacing", length);
-    }
-
-    /**
-     * How much nearer its own mark a label is than another point's mark that lies more squarely
-     * beside one of its sides than its own, in px (default 0.5 em; spec §4.4).
-     */
-    public Builder sideMargin(double px) {
-      return put("defaults.side_margin", px);
-    }
-
-    /**
-     * How much nearer its own mark a label is than another point's mark that lies more squarely
-     * beside one of its sides than its own ({@code "0.5em"}; spec §4.4).
-     */
-    public Builder sideMargin(String length) {
-      return put("defaults.side_margin", length);
     }
 
     /** Mark of point anchors without their own mark (default circle r = 2). */

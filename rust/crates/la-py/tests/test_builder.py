@@ -339,7 +339,7 @@ def test_label_helpers() -> None:
     assert la.Box(30, 10, shape="rounded:3").to_dict() == {"type": "box", "width": 30, "height": 10, "shape": "rounded:3"}
     assert la.Icon(8, 8, shape="polygon", polygon=[(0, 0), (8, 0), (4, 8)]).to_dict()["polygon"] == [[0.0, 0.0], [8.0, 0.0], [4.0, 8.0]]
     assert la.Font("Noto Sans", 11, 700, "italic", 1.3).to_dict() == {"family": "Noto Sans", "size": 11, "weight": 700, "style": "italic", "line_height": 1.3}
-    assert la.Leaders(style="curved", min_length=4, clearance=1.5).to_dict() == {"style": "curved", "min_length": 4, "clearance": 1.5}
+    assert la.Leaders(style="curved", min_length=4, anchor_gap=1.5).to_dict() == {"style": "curved", "min_length": 4, "anchor_gap": 1.5}
     assert la.Mark.icon(10, 12, tip=(5, 12)) == {"shape": "icon", "w": 10, "h": 12, "tip": [5.0, 12.0]}
     assert la.Mark.from_svg(svg_id="n1") == {"shape": "from_svg", "svg_id": "n1"}
     with pytest.raises(ValueError):

@@ -73,7 +73,6 @@ fn column_cands(
         })
         .unzip();
     let depth = across.iter().copied().fold(0.0, f64::max);
-    let gap = items[order[0]].len.boundary_gap;
     let (lo, hi) = if horizontal_side {
         (area.y0, area.y1)
     } else {
@@ -93,7 +92,7 @@ fn column_cands(
                     items[order[j - 1]].len.label_gap(),
                     items[order[j]].len.label_gap(),
                 );
-                (along[j - 1] + along[j]) * 0.5 + maxf(gap, m)
+                (along[j - 1] + along[j]) * 0.5 + m
             })
             .collect();
         stack(

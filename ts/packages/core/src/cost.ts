@@ -29,6 +29,12 @@ import { IdList } from "./spatial.js";
 /** The stroke width of leaders in the tests against obstacles (spec §7), px. */
 export const STROKE = 1;
 
+/**
+ * How many margins nearer its own mark a label is than another point's mark straight across
+ * one of its sides (spec §4.4).
+ */
+const SIDE_MARGIN = 2.5;
+
 /** Named cost terms (for `cost_breakdown`), in insertion order. */
 export type Breakdown = [string, number][];
 
@@ -200,7 +206,7 @@ export class Evaluator {
     const clear = nearRule && !c.hasStub() ? margin : 0;
     // a mark that lies more squarely beside a side of the label than its own, where its own
     // label would go, must be farther still: up to the side margin
-    const side = clear > 0 ? maxf(c.warm ? WARM_MARGIN * item.len.sideMargin : item.len.sideMargin, clear) : 0;
+    const side = SIDE_MARGIN * clear;
     const ownFacing = side > clear ? facing(r, item.shape.reference()) : 1;
     // no other mark needs more than the side margin's share the own mark leaves
     const reach = maxf(

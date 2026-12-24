@@ -85,7 +85,7 @@ def problem(parts: list[dict]) -> dict:
     return {
         "version": "1",
         "canvas": {"width": W, "height": H, "padding": 10},
-        "defaults": {"font": {"size": 13}},
+        "defaults": {"font": {"size": 13}, "margin": 5},
         "obstacles": {
             "raster": {"source": "../../ts/packages/playground/data/pictures/retina.jpg", "mode": "saliency",
                        "scale": 1, "offset": [OX, OY]},
@@ -96,8 +96,7 @@ def problem(parts: list[dict]) -> dict:
                        "mark": {"shape": "circle", "r": 3}},
             "label": {"type": "text", "text": p["label"]},
         } for p in parts],
-        "placement": {"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack",
-                                                           "margin": 16, "gap": 10}},
+        "placement": {"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack", "margin": 16}},
         "leaders": {"style": "elbow"},
     }
 

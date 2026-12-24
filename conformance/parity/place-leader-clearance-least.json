@@ -3,50 +3,57 @@
   "problem": {
     "canvas": {
       "width": 240,
-      "height": 160
+      "height": 120
     },
     "degrade": [
       "omit"
     ],
+    "defaults": {
+      "margin": 0
+    },
     "placement": {
       "models": [
-        "adjacent"
+        "distant"
       ],
-      "position_order": [
-        "right"
-      ]
+      "min_distance": "4em",
+      "max_distance": "4em"
     },
     "items": [
       {
         "id": "a",
         "anchor": {
           "type": "point",
-          "x": 100,
-          "y": 100
+          "x": 40,
+          "y": 60
         },
         "label": {
           "type": "text",
-          "text": "Ham"
+          "text": "Alpha"
         },
-        "priority": 2
+        "placement": {
+          "position_order": [
+            "right"
+          ]
+        }
       },
       {
         "id": "b",
         "anchor": {
           "type": "point",
-          "x": 100,
-          "y": 116
+          "x": 64,
+          "y": 65.5
         },
         "label": {
           "type": "text",
-          "text": "Ham"
+          "text": "B"
         },
-        "priority": 1
+        "placement": {
+          "models": [
+            "adjacent"
+          ]
+        }
       }
-    ],
-    "defaults": {
-      "spacing": "0.2em"
-    }
+    ]
   },
   "result": {
     "version": "1",
@@ -55,28 +62,28 @@
         "id": "a",
         "placed": true,
         "box": {
-          "x": 103.0,
-          "y": 93.856,
-          "w": 30.444000000000017,
-          "h": 12.288000000000011
+          "x": 87.57979592433126,
+          "y": 24.691803233197877,
+          "w": 35.891999999999996,
+          "h": 15.599999999999998
         },
         "anchor": [
-          100.0,
-          100.0
+          40.0,
+          60.0
         ],
-        "anchor_side": "right",
-        "model": "adjacent",
+        "anchor_side": "distant",
+        "model": "distant",
         "text": {
           "lines": [
-            "Ham"
+            "Alpha"
           ],
           "used": "original",
           "truncated": false,
           "baseline_offsets": [
-            10.367999999999999
+            10.919999999999998
           ],
           "line_widths": [
-            26.844
+            32.292
           ],
           "x_offset": 1.7999999999999998,
           "x_offsets": [
@@ -88,12 +95,28 @@
           "font_weight": 400,
           "scale": 1.0
         },
-        "leader": null,
-        "cost": 0.024999999999999998,
+        "leader": {
+          "points": [
+            [
+              43.233578363789505,
+              58.660607986722184
+            ],
+            [
+              87.57979592433126,
+              40.291803233197875
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            87.57979592433126,
+            40.291803233197875
+          ]
+        },
+        "cost": 2.6,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
-          "score": 2.0,
+          "score": 0.0,
           "rank": 0
         }
       },
@@ -101,20 +124,20 @@
         "id": "b",
         "placed": true,
         "box": {
-          "x": 103.0,
-          "y": 109.856,
-          "w": 30.444000000000017,
-          "h": 12.288000000000011
+          "x": 58.3,
+          "y": 50.331999999999994,
+          "w": 11.400000000000006,
+          "h": 12.168000000000006
         },
         "anchor": [
-          100.0,
-          116.0
+          64.0,
+          65.5
         ],
-        "anchor_side": "right",
+        "anchor_side": "top",
         "model": "adjacent",
         "text": {
           "lines": [
-            "Ham"
+            "B"
           ],
           "used": "original",
           "truncated": false,
@@ -122,7 +145,7 @@
             10.367999999999999
           ],
           "line_widths": [
-            26.844
+            7.8
           ],
           "x_offset": 1.7999999999999998,
           "x_offsets": [
@@ -139,7 +162,7 @@
         "degrade_steps": [],
         "priority": {
           "tier": 0,
-          "score": 1.0,
+          "score": 0.0,
           "rank": 1
         }
       }
@@ -152,18 +175,18 @@
       "hard_violations": 0,
       "leader_crossings": 0,
       "strategy_used": "local",
-      "iterations": 0,
+      "iterations": 1000,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 2,
+      "candidates": 28,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 0.049999999999999996,
+      "total_cost": 2.625,
       "degraded": {},
       "grid": {
         "cell": 3.0,
         "cols": 80,
-        "rows": 54,
+        "rows": 40,
         "classes": []
       }
     },

@@ -403,16 +403,6 @@ export interface ItemLengths {
   padding: number;
   /** `defaults.margin`: the space the label keeps from other items' marks. */
   margin: number;
-  /**
-   * `defaults.spacing`: the space the label keeps from other labels, twice `margin` unless
-   * set (at least `margin`, see {@link labelGap}).
-   */
-  spacing: number;
-  /**
-   * `defaults.side_margin`: how much nearer its own mark the label is than another item's
-   * mark beside one of its sides (spec §4.4).
-   */
-  sideMargin: number;
   offset: number;
   innerPadding: number;
   maxDistance: number;
@@ -420,29 +410,23 @@ export interface ItemLengths {
   leaderMin: number;
   leaderMax: number;
   anchorGap: number;
+  /** The space the label's leader keeps from other marks and leaders (spec §7). */
   clearance: number;
-  boundaryGap: number;
   boundaryMargin: number;
   /** `placement.stub_length` and `placement.stub_reach` (spec §6.9). */
   stubLength: number;
   stubReach: number;
 }
 
-/**
- * `ItemLengths::label_gap`: the space the label keeps from other labels (spec §4.4), its
- * spacing, at least its margin.
- */
+/** `ItemLengths::label_gap`: the space the label keeps from other labels (spec §4.4). */
 export function labelGap(l: ItemLengths): number {
-  return maxf(l.spacing, l.margin);
+  return 2 * l.margin;
 }
 
 /** Per-item lengths before resolution against the item's font size. */
 export interface ItemLengthSpec {
   padding: Length;
   margin: Length;
-  /** `null`: twice the margin. */
-  spacing: Length | null;
-  sideMargin: Length;
   offset: Length;
   innerPadding: Length;
   maxDistance: Length;
@@ -450,8 +434,6 @@ export interface ItemLengthSpec {
   leaderMin: Length;
   leaderMax: Length;
   anchorGap: Length;
-  clearance: Length;
-  boundaryGap: Length;
   boundaryMargin: Length;
   stubLength: Length;
   stubReach: Length;
@@ -463,8 +445,6 @@ export function resolveLengths(l: ItemLengthSpec, em: number): ItemLengths {
   return {
     padding: l.padding.px(em),
     margin,
-    spacing: l.spacing === null ? 2 * margin : l.spacing.px(em),
-    sideMargin: l.sideMargin.px(em),
     offset: l.offset.px(em),
     innerPadding: l.innerPadding.px(em),
     maxDistance: l.maxDistance.px(em),
@@ -473,8 +453,8 @@ export function resolveLengths(l: ItemLengthSpec, em: number): ItemLengths {
     leaderMin: l.leaderMin.px(em),
     leaderMax: l.leaderMax.px(em),
     anchorGap: l.anchorGap.px(em),
-    clearance: l.clearance.px(em),
-    boundaryGap: l.boundaryGap.px(em),
+    // (leaders without any space between them would read as crossing)
+    clearance: maxf(2 * margin, 0.2 * em),
     boundaryMargin: l.boundaryMargin.px(em),
     stubLength: l.stubLength.px(em),
     stubReach: l.stubReach.px(em),
@@ -1819,8 +1799,6 @@ function itemDefaults(o: Opts): ItemDefaults {
     len: {
       padding: o.length("defaults.padding"),
       margin: o.length("defaults.margin"),
-      spacing: Length.fromValue(o.get("defaults.spacing")),
-      sideMargin: o.length("defaults.side_margin"),
       offset: o.length("placement.offset"),
       innerPadding: o.length("placement.inner_padding"),
       maxDistance: o.length("placement.max_distance"),
@@ -1828,8 +1806,6 @@ function itemDefaults(o: Opts): ItemDefaults {
       leaderMin: o.length("leaders.min_length"),
       leaderMax: o.length("leaders.max_length"),
       anchorGap: o.length("leaders.anchor_gap"),
-      clearance: o.length("leaders.clearance"),
-      boundaryGap: o.length("placement.boundary.gap"),
       boundaryMargin: o.length("placement.boundary.margin"),
       stubLength: o.length("placement.stub_length"),
       stubReach: o.length("placement.stub_reach"),

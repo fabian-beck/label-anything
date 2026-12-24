@@ -231,9 +231,9 @@ A soft `lower_items` counts its own coverage cost instead of that of `items` (§
 of a less important `j` (the exact test of `items`) **excludes every label of `j`**: the
 two labels conflict like overlapping labels, whatever `avoid.label.labels` says.
 
-**Label margin and spacing** (`defaults.margin`, `defaults.spacing`; ADR placement/margin).
-An item's **label gap** `g` is its spacing, at least its margin: `g = max(spacing, margin)`,
-with `spacing = 2m` when `defaults.spacing` is `null`.
+**Label margin** (`defaults.margin`; ADR placement/margin). One length sets the space around
+an item's label: its margin `m`, its **label gap** `g = 2m`, its side margin `k = 2.5m`
+(below) and the clearance of its leader, `max(2m, 0.2 em)` (§7).
 
 * With `avoid.label.labels` hard, two labels conflict when their boxes come closer than
   the larger label gap of their items, `g`: `dist(box_a, box_b) < g − EPS`. With
@@ -252,8 +252,8 @@ nearer to its own by its margin: it is infeasible when
 `dist(mark_j, box) < dist(mark_i, box) + s − EPS` for an item `j` (not a member of `i`'s
 group) whose mark the label may not cover (`items`, or `lower_items` for a less important
 `j`, hard), where `s = min(m + (k − m) · max(0, f_j − f_i), |p_j − p_i|)` for a label
-without a stub (`m` its margin and `k` its side margin `defaults.side_margin`, at
-least `m`, both at half for warm-start candidates; `k = m` for an area or line item's mark, its dot;
+without a stub (`m` its margin and `k = 2.5m` its side margin, both at half for warm-start
+candidates; `k = m` for an area or line item's mark, its dot;
 `p` the marks' reference points) and `s = 0` for one with a stub. `f` says how squarely a
 mark lies beside a side of the box: for the offset `(dx, dy)` of its reference point from
 the box (0 along an axis where the point lies within the box's extent),
@@ -1110,7 +1110,7 @@ bottom) and one, two and three label heights (widths) above and below it. After 
   variant that the ladder's `shrink` step made, the first variant at scale 1 with the same
   text (lines, origin, truncation) instead. The labels are stacked by 1-D isotonic packing
   around their anchors' coordinates (`stack`) or evenly spread (`spread`), with gaps of
-  the larger of `placement.boundary.gap` and the two labels' label gap (§4.4). The labels
+  the larger label gap of the two labels (§4.4). The labels
   align on the column's line facing the picture, `margin + depth` from the edge (`depth`
   the widest label on the left and right sides, the tallest on the top and bottom), where
   every leader ends. With `straight` and `angles` leaders the items are assigned to the
@@ -1223,7 +1223,7 @@ font size.
   first). Each layout is made at full size (as boundary columns, §6.6) first; when a
   member fails and a member's label is shrunk, it is made again with the placed variants,
   whose failures count. Their slots are stacked like boundary labels (`stack`, gaps
-  `(h_a + h_b) / 2 + max(boundary.gap, g)` with `g` the
+  `(h_a + h_b) / 2 + g` with `g` the
   larger label gap of the two labels, within the label area) around the anchors' heights.
   The labels' near side is at `edge ± run`: `edge` the outermost side of the members' mark
   boxes, `run = max(min(rise, room), 1.5 em)` (`rise` the largest vertical distance
@@ -1367,7 +1367,7 @@ The reported cost (§11) has no disorder.
   with full shaping, fonts without glyph bounds and text without any glyph outline. The
   soft cost of `avoid.leader.labels` (§8) measures a leader's length in the box.
 * **Clearance from marks** (with `avoid.leader.items` hard): every segment of a
-  leader stays at least `clearance` (the item's `leaders.clearance`) away from the marks of
+  leader stays at least `clearance = max(2m, 0.2 em)` (`m` the item's margin, §4.4) away from the marks of
   other items. Exempt are the marks of
   the item's own group and marks that contain the leader's anchor (the item's reference
   point; for a group label's leader to a member, the member's). The leader of a fan or boundary label (§6.8, §6.6) is also exempt from
@@ -1384,7 +1384,7 @@ The reported cost (§11) has no disorder.
 * **Spacing between leaders** (with `avoid.leader.leaders` hard): two leaders of
   different labels conflict when a segment of one intersects a segment of the other, or
   when a vertex of one (start, bends, port, underline ends) is closer than `clr` to a
-  segment of the other, `clr` being the larger `leaders.clearance` of the two items. The
+  segment of the other, `clr` being the larger clearance of the two items. The
   start of one leader is exempt when the other leader starts within `clr` of it.
 * **Diverging leaders** (with `avoid.leader.leaders` hard): two leaders of distant
   labels whose starts are closer than the larger font size of the two items conflict

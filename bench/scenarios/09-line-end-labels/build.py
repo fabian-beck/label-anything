@@ -136,7 +136,7 @@ def main() -> None:
         it["attrs"]["region"] = G03.REGIONS[region[it["id"]]]
     p["obstacles"] = {"vector": sc.vector_layers()}
     p["placement"] = {"models": ["adjacent", "boundary"], "position_order": ["right"],
-                      "boundary": {"sides": ["right"], "align": "stack", "gap": 1, "margin": 6}}
+                      "boundary": {"sides": ["right"], "align": "stack", "margin": 6}}
     p["leaders"] = {"style": "straight", "port": "side-center"}
     merge_avoid(p, {"lines": 2.0, "grid": 0.2}, {"lines": 0.3, "grid": 0.05})
     wr.config("life-62-boundary", p, svg=sc.svg(), png=png_bytes(sc.png()),

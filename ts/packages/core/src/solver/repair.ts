@@ -59,7 +59,6 @@ function columnCands(s: Solve, area: Rect, side: number, members: readonly numbe
   }
   let depth = 0;
   for (const d of across) depth = maxf(depth, d);
-  const gap = items[order[0]!]!.len.boundaryGap;
   const lo = horizontalSide ? area.y0 : area.x0;
   const hi = horizontalSide ? area.y1 : area.x1;
   let positions: number[];
@@ -72,7 +71,7 @@ function columnCands(s: Solve, area: Rect, side: number, members: readonly numbe
     const gaps: number[] = [];
     for (let j = 1; j < order.length; j++) {
       const m = maxf(labelGap(items[order[j - 1]!]!.len), labelGap(items[order[j]!]!.len));
-      gaps.push((along[j - 1]! + along[j]!) * 0.5 + maxf(gap, m));
+      gaps.push((along[j - 1]! + along[j]!) * 0.5 + m);
     }
     positions = stack(desired, gaps, lo + along[0]! * 0.5, hi - along[along.length - 1]! * 0.5);
   }

@@ -131,7 +131,7 @@ export const SECTIONS: Section[] = [
     controls: [
       { key: "defaults.font.size", label: "Font size", kind: "range", min: 8, max: 22, step: 0.5, format: px },
       { key: "priority.font_classes", label: "Size by importance", kind: "select", options: FONT_CLASSES, hint: "Font classes over the priority order" },
-      { key: "defaults.margin", label: "Margin", kind: "range", min: 0, max: 1, step: 0.05, ...em(0.2), hint: "Space kept from other labels and marks" },
+      { key: "defaults.margin", label: "Margin", kind: "range", min: 0, max: 1, step: 0.05, ...em(0.2), hint: "Space kept from other marks; twice that from labels and leaders" },
       { key: "placement.offset", label: "Offset", kind: "range", min: 0, max: 12, step: 0.5, format: px, hint: "Gap between a mark and its adjacent label" },
       { key: "defaults.padding", label: "Padding", kind: "range", min: 0, max: 0.6, step: 0.05, ...em(0.15) },
       { key: "defaults.wrap", label: "Wrap long labels", kind: "toggle", on: { max_width: "9em", max_lines: 2 }, off: null },
@@ -193,7 +193,6 @@ export const SECTIONS: Section[] = [
         options: ["straight", "angles", "orthogonal", "elbow", "curved"].map((v) => ({ value: v, label: v })),
       },
       { key: "leaders.max_length", label: "Max. length", kind: "range", min: 2, max: 40, step: 0.5, ...em(10) },
-      { key: "leaders.clearance", label: "Clearance", kind: "range", min: 0, max: 1.2, step: 0.05, ...em(0.4), hint: "From other marks and leaders" },
       {
         key: "leaders.port", label: "Port", kind: "segmented",
         options: ["nearest", "side-center", "baseline"].map((v) => ({ value: v, label: v })),

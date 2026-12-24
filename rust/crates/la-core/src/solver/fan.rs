@@ -381,7 +381,6 @@ fn layout(
         .zip(&vis)
         .map(|(&j, &v)| s.variants[j][v].h)
         .collect();
-    let gap = items[order[0]].len.boundary_gap;
     let desired: Vec<f64> = order.iter().map(|&j| items[j].anchor.y).collect();
     // at least the larger label gap of the two labels apart (spec §6.8)
     let gaps: Vec<f64> = (1..order.len())
@@ -390,7 +389,7 @@ fn layout(
                 items[order[k - 1]].len.label_gap(),
                 items[order[k]].len.label_gap(),
             );
-            (hs[k - 1] + hs[k]) * 0.5 + maxf(gap, m)
+            (hs[k - 1] + hs[k]) * 0.5 + m
         })
         .collect();
     let ys = stack(
