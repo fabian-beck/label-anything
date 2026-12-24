@@ -88,6 +88,85 @@ function fixed(): [Huffman, Huffman] {
   return fixedTables;
 }
 
+/** The input that is left: the lowest `count` bits of `bits`, then the bytes from `pos` on. */
+interface Input {
+  pos: number;
+  bits: number;
+  count: number;
+}
+
+/**
+ * Decompresses the symbols of a block to `out`, from `op` on, until it ends or `out` is full.
+ * Returns the end of the output.
+ */
+function inflateBlock(src: Uint8Array, input: Input, lit: Huffman, dist: Huffman, out: Uint8Array, op: number): number {
+  const lt = lit.table;
+  const lmask = (1 << lit.bits) - 1;
+  const dt = dist.table;
+  const dmask = (1 << dist.bits) - 1;
+  const outLen = out.length;
+  const srcLen = src.length;
+  const view = new DataView(src.buffer, src.byteOffset, srcLen);
+  let { pos, bits, count } = input;
+  while (op < outLen) {
+    // at least 24 bits, unless the data ends; bits past `count` are those of the next bytes
+    if (pos + 4 <= srcLen) {
+      bits |= view.getInt32(pos, true) << count;
+      pos += (31 - count) >> 3;
+      count |= 24;
+    } else {
+      for (; count < 24 && pos < srcLen; count += 8) bits |= src[pos++]! << count;
+    }
+    const e = lt[bits & lmask]!;
+    const l = e >>> 9;
+    if (l === 0) fail("invalid literal/length code");
+    if (l > count) fail("compressed data ends early");
+    bits >>>= l;
+    count -= l;
+    const sym = e & 511;
+    if (sym < 256) {
+      out[op++] = sym;
+      continue;
+    }
+    if (sym === 256) break;
+    const li = sym - 257;
+    if (li >= 29) fail("invalid literal/length code");
+    const le = LEN_EXTRA[li]!;
+    if (le > count) fail("compressed data ends early");
+    const length = LEN_BASE[li]! + (bits & ((1 << le) - 1));
+    bits >>>= le;
+    count -= le;
+    for (; count < 24 && pos < srcLen; count += 8) bits |= src[pos++]! << count;
+    const de = dt[bits & dmask]!;
+    const dl = de >>> 9;
+    if (dl === 0) fail("invalid distance code");
+    if (dl > count) fail("compressed data ends early");
+    bits >>>= dl;
+    count -= dl;
+    const ds = de & 511;
+    if (ds >= 30) fail("invalid distance code");
+    const dx = DIST_EXTRA[ds]!;
+    for (; count < dx && pos < srcLen; count += 8) bits |= src[pos++]! << count;
+    if (dx > count) fail("compressed data ends early");
+    const distance = DIST_BASE[ds]! + (bits & ((1 << dx) - 1));
+    bits >>>= dx;
+    count -= dx;
+    if (distance > op) fail("distance too far back");
+    const end = Math.min(op + length, outLen);
+    let from = op - distance;
+    if (distance >= length && length > 16) {
+      out.copyWithin(op, from, from + (end - op));
+      op = end;
+    } else {
+      while (op < end) out[op++] = out[from++]!;
+    }
+  }
+  input.pos = pos;
+  input.bits = bits;
+  input.count = count;
+  return op;
+}
+
 /**
  * Decompresses the zlib stream `src` until `out` is full. Throws a {@link RasterError}
  * (`corrupt_image`) for a bad header, malformed data, or a stream that ends early.
@@ -210,69 +289,10 @@ export function inflateZlib(src: Uint8Array, out: Uint8Array): void {
         lit = buildHuffman(lens.subarray(0, hlit), true);
         dist = buildHuffman(lens.subarray(hlit), true);
       }
-      const lt = lit.table;
-      const lmask = (1 << lit.bits) - 1;
-      const dt = dist.table;
-      const dmask = (1 << dist.bits) - 1;
-      for (;;) {
-        while (bitcnt < 15 && pos < srcLen) {
-          bitbuf |= src[pos++]! << bitcnt;
-          bitcnt += 8;
-        }
-        const e = lt[bitbuf & lmask]!;
-        const l = e >>> 9;
-        if (l === 0) fail("invalid literal/length code");
-        if (l > bitcnt) fail("compressed data ends early");
-        bitbuf >>>= l;
-        bitcnt -= l;
-        const sym = e & 511;
-        if (sym < 256) {
-          out[op++] = sym;
-          if (op === outLen) return;
-          continue;
-        }
-        if (sym === 256) break;
-        const li = sym - 257;
-        if (li >= 29) fail("invalid literal/length code");
-        let length = LEN_BASE[li]!;
-        const le = LEN_EXTRA[li]!;
-        if (le > 0) {
-          need(le);
-          length += bitbuf & ((1 << le) - 1);
-          bitbuf >>>= le;
-          bitcnt -= le;
-        }
-        while (bitcnt < 15 && pos < srcLen) {
-          bitbuf |= src[pos++]! << bitcnt;
-          bitcnt += 8;
-        }
-        const de = dt[bitbuf & dmask]!;
-        const dl = de >>> 9;
-        if (dl === 0) fail("invalid distance code");
-        if (dl > bitcnt) fail("compressed data ends early");
-        bitbuf >>>= dl;
-        bitcnt -= dl;
-        const ds = de & 511;
-        if (ds >= 30) fail("invalid distance code");
-        let distance = DIST_BASE[ds]!;
-        const dx = DIST_EXTRA[ds]!;
-        if (dx > 0) {
-          need(dx);
-          distance += bitbuf & ((1 << dx) - 1);
-          bitbuf >>>= dx;
-          bitcnt -= dx;
-        }
-        if (distance > op) fail("distance too far back");
-        const end = Math.min(op + length, outLen);
-        let from = op - distance;
-        if (distance >= length && length > 16) {
-          out.copyWithin(op, from, from + (end - op));
-          op = end;
-        } else {
-          while (op < end) out[op++] = out[from++]!;
-        }
-        if (op === outLen) return;
-      }
+      const input = { pos, bits: bitbuf, count: bitcnt };
+      op = inflateBlock(src, input, lit, dist, out, op);
+      if (op === outLen) return;
+      ({ pos, bits: bitbuf, count: bitcnt } = input);
     } else {
       fail("invalid block type");
     }
