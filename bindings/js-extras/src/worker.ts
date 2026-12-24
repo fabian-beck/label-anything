@@ -76,8 +76,9 @@ interface Pending {
 /**
  * An asynchronous engine backed by a worker that runs {@link serveEngine}. Pass a factory, or
  * a worker (which cannot be started again after it failed or, without `SharedArrayBuffer`, to
- * abort a solve). The browser does not report a worker that closes itself (`self.close()`):
- * its solves never settle, until `terminate()` rejects them.
+ * abort a solve). The browser reports neither a worker that never serves an engine nor one
+ * that closes itself (`self.close()`): their solves stay pending until `terminate()` rejects
+ * them.
  */
 export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): WorkerEngine {
   const factory = typeof worker === "function" ? worker : undefined;
