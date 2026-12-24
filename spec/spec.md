@@ -497,8 +497,9 @@ Newton steps `y = y − ((y·y)·y − u) / ((3·y)·y)` and return `y·2^(−k)
   followed by `ink` for unmatched pixels if `ink` is not a palette class.
 * `saliency`, on the integers `n` of `cost`: Sobel `gx`, `gy` with replicate-clamped
   neighbours (exact), `G = sqrt(gx·gx + gy·gy)`; the 5×5 window clipped to the image has
-  `k` pixels with sum `S`, `C = |k·n − S| / k`; `v = (G / max G + C / max C) / 2` with the
-  maxima over the whole image (a term is 0 when its maximum is 0).
+  `k` pixels with sum `S`, `C = |k·n − S| / k`. Both are averaged on their own (below), into
+  `covG` and `covC`, and `cov = (covG / max G + covC / max C) / 2` with the maxima over the
+  whole image (a term is 0 when its maximum is 0).
 
 **Area averaging and quantization.** Per axis, a pixel interval `[p0, p1)` and a cell
 interval `[g0, g1)` (computed as in *Placement*) have the weight

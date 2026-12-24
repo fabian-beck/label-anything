@@ -1,7 +1,7 @@
 //! Pixel modes (spec §4.6): per-pixel values in [0, 1], area-averaged into coverage grids.
 
 use crate::color::{composite, estimate_background, oklab_distance, srgb_to_oklab};
-use crate::grid::{dilate, Axis, GridSpec, RasterPlacement, Resampler};
+use crate::grid::{dilate, quantize, Axis, GridSpec, RasterPlacement, Resampler};
 use crate::rgba::Rgba;
 use std::ops::Range;
 
@@ -129,19 +129,32 @@ impl Setup {
 
     /// Runs `row(state, resampler, py, pixels)` for every raster row that touches the grid
     /// (its pixels in columns `cols.lo..cols.hi`), rows ascending, and returns the `k`
-    /// quantized grids. A large raster is processed in blocks of grid rows, each with a
-    /// state of its own from `init`: no sum depends on them.
-    fn run<S>(
+    /// quantized grids.
+    fn run<S: Send>(
         &self,
         img: &Rgba,
         k: usize,
         init: impl Fn() -> S + Sync,
         row: impl Fn(&mut S, &mut Resampler<'_>, usize, &[[u8; 4]]) + Sync,
     ) -> Vec<Vec<u8>> {
+        self.run_as(img, k, quantize, init, row).0
+    }
+
+    /// [`Self::run`] with cells of any kind, made of their coverages by `cell`. A large
+    /// raster is processed in blocks of grid rows, each with a state of its own from `init`
+    /// (no sum depends on them): returns these states as well.
+    fn run_as<S: Send, T: Send>(
+        &self,
+        img: &Rgba,
+        k: usize,
+        cell: fn(f64) -> T,
+        init: impl Fn() -> S + Sync,
+        row: impl Fn(&mut S, &mut Resampler<'_, T>, usize, &[[u8; 4]]) + Sync,
+    ) -> (Vec<Vec<T>>, Vec<S>) {
         let pixels = img.data.as_chunks::<4>().0;
-        let mut blocks = parts(self.grows, self.w * self.h, |grid_rows| {
+        let blocks = parts(self.grows, self.w * self.h, |grid_rows| {
             let mut state = init();
-            let mut res = Resampler::new(&self.cols, &self.rows, self.gcols, grid_rows, k);
+            let mut res = Resampler::new(&self.cols, &self.rows, self.gcols, grid_rows, k, cell);
             for py in self.rows.lo..self.rows.hi {
                 if res.begin_row(py) {
                     let at = py * self.w;
@@ -150,16 +163,20 @@ impl Setup {
                     res.end_row(py);
                 }
             }
-            res.finish()
-        })
-        .into_iter();
-        let mut grids = blocks.next().unwrap_or_default();
-        for block in blocks {
-            for (grid, more) in grids.iter_mut().zip(block) {
-                grid.extend(more);
+            (res.finish(), state)
+        });
+        let (mut grids, mut states) = (Vec::new(), Vec::new());
+        for (block, state) in blocks {
+            states.push(state);
+            if grids.is_empty() {
+                grids = block;
+            } else {
+                for (grid, more) in grids.iter_mut().zip(block) {
+                    grid.extend(more);
+                }
             }
         }
-        grids
+        (grids, states)
     }
 }
 
@@ -332,7 +349,7 @@ pub fn process(
                     for (v, &n) in values.iter_mut().zip(luma.iter()) {
                         *v = f64::from(bright + sign * n) / f64::from(LUMA_DENOM);
                     }
-                    res.set_row(&cells, values);
+                    res.set_row(0, &cells, values);
                 },
             );
             single(take_first(grids))
@@ -476,12 +493,14 @@ struct SaliencyRows<'a> {
     /// rows above and below.
     smooth: Vec<i32>,
     diff: Vec<i32>,
-    /// Per pixel: the square of its Sobel gradient `G`; its local contrast `C`, the distance
-    /// from the mean of its window, as the numerator `|k·n − Σ|` over the number `k` of
-    /// pixels in the window.
-    g2: Vec<f64>,
-    c: Vec<i32>,
+    /// Per pixel: the number of pixels in its window; its Sobel gradient; its contrast, the
+    /// distance from the mean of its window.
     k: Vec<i32>,
+    g: Vec<f64>,
+    c: Vec<f64>,
+    /// The largest gradient and contrast of the rows so far.
+    max_g: f64,
+    max_c: f64,
 }
 
 impl<'a> SaliencyRows<'a> {
@@ -496,13 +515,15 @@ impl<'a> SaliencyRows<'a> {
             five: vec![0; w + 4],
             smooth: vec![0; w + 2],
             diff: vec![0; w + 2],
-            g2: vec![0.0; w],
-            c: vec![0; w],
             k: vec![0; w],
+            g: vec![0.0; w],
+            c: vec![0.0; w],
+            max_g: 0.0,
+            max_c: 0.0,
         }
     }
 
-    /// Fills `g2`, `c` and `k` for row `y`, which lies after the last one.
+    /// Fills `g` and `c` for row `y`, which lies after the last one, and updates the maxima.
     fn compute(&mut self, y: usize) {
         let (w, h) = (self.w, self.h);
         for yy in self.next.unwrap_or(y.saturating_sub(2))..y + 3 {
@@ -529,9 +550,9 @@ impl<'a> SaliencyRows<'a> {
             (v[0], v[w + 1]) = (v[1], v[w]);
         }
         let windows = self.smooth.windows(3).zip(self.diff.windows(3));
-        for (g2, (s, d)) in self.g2.iter_mut().zip(windows) {
+        for (g, (s, d)) in self.g.iter_mut().zip(windows) {
             let (gx, gy) = (f64::from(s[2] - s[0]), f64::from(d[0] + 2 * d[1] + d[2]));
-            *g2 = gx * gx + gy * gy;
+            *g = (gx * gx + gy * gy).sqrt();
         }
         let around = |x: usize, n: usize| (x + 2).min(n - 1) - x.saturating_sub(2) + 1;
         let ky = around(y, h);
@@ -542,66 +563,60 @@ impl<'a> SaliencyRows<'a> {
         }
         let parts = self.k.iter().zip(self.five.windows(5)).zip(mid);
         for (c, ((&k, s), &m)) in self.c.iter_mut().zip(parts) {
-            *c = (k * m - (s[0] + s[1] + s[2] + s[3] + s[4])).abs();
+            *c = f64::from((k * m - (s[0] + s[1] + s[2] + s[3] + s[4])).abs()) / f64::from(k);
         }
-    }
-
-    /// The largest `G²` and `C` of rows `ys`.
-    fn max(mut self, ys: Range<usize>) -> (f64, f64) {
-        let (mut max_g2, mut max_c) = (0.0f64, 0.0f64);
-        // all pixels but two at each end have windows of the same size: their largest
-        // numerator gives the largest quotient
-        let (a, b) = (2.min(self.w), self.w.saturating_sub(2).max(2.min(self.w)));
-        for y in ys {
-            self.compute(y);
-            let (lanes, rest) = self.g2.as_chunks::<4>();
-            let mut max = [max_g2; 4];
-            for lane in lanes {
-                for (m, &g) in max.iter_mut().zip(lane) {
-                    *m = if g > *m { g } else { *m };
-                }
-            }
-            max_g2 = max.iter().chain(rest).fold(max_g2, |m, &g| m.max(g));
-            let contrast = |c: i32, x: usize| f64::from(c) / f64::from(self.k[x]);
-            let most = self.c[a..b].iter().copied().max().unwrap_or(0);
-            let ends = (0..a).chain(b..self.w).map(|x| contrast(self.c[x], x));
-            max_c = ends.fold(max_c.max(contrast(most, self.w / 2)), f64::max);
-        }
-        (max_g2, max_c)
+        self.max_g = largest(&self.g, self.max_g);
+        self.max_c = largest(&self.c, self.max_c);
     }
 }
 
+/// The largest of `values` and `max` (without a NaN), four at a time.
+fn largest(values: &[f64], max: f64) -> f64 {
+    let (lanes, rest) = values.as_chunks::<4>();
+    let mut most = [max; 4];
+    for lane in lanes {
+        for (m, &v) in most.iter_mut().zip(lane) {
+            *m = if v > *m { v } else { *m };
+        }
+    }
+    most.iter().chain(rest).fold(max, |m, &v| m.max(v))
+}
+
 /// Saliency (spec §4.6) on the integer luma numerators `n = 2126·R + 7152·G + 722·B`
-/// (composited over white): all sums are exact integers, so only the final `sqrt`,
-/// divisions and the averaging are rounded.
+/// (composited over white): all sums over pixels are exact integers. The gradients and the
+/// contrasts are averaged on their own, so that one pass over the pixels is enough: their
+/// maxima are known at its end.
 fn saliency(setup: &Setup, img: &Rgba) -> Vec<u8> {
     let (w, h) = (setup.w, setup.h);
     let rows = || SaliencyRows::new(img.data.as_chunks::<4>().0, w, h);
-    // the maxima, without a root and a quotient per pixel: both keep the order
-    let (max_g2, max_c) = parts(h, w * h, |ys| rows().max(ys))
-        .into_iter()
-        .fold((0.0f64, 0.0f64), |m, p| (m.0.max(p.0), m.1.max(p.1)));
-    // (a maximum of 0: all of them are)
-    let max_g = if max_g2 > 0.0 { max_g2.sqrt() } else { 1.0 };
-    let max_c = if max_c > 0.0 { max_c } else { 1.0 };
     let cells = setup.cols.by_cell(setup.gcols);
     let columns = || setup.cols.lo..setup.cols.hi;
-    let grids = setup.run(
+    let (grids, mut blocks) = setup.run_as(
         img,
-        1,
-        || (rows(), vec![0.0; columns().len()]),
-        |(rows, values), res, py, _| {
+        2,
+        |cov| cov,
+        rows,
+        |rows, res, py, _| {
             rows.compute(py);
-            let g2 = &rows.g2[columns()];
-            let c = rows.c[columns()].iter().zip(&rows.k[columns()]);
-            for ((v, &g2), (&c, &k)) in values.iter_mut().zip(g2).zip(c) {
-                let (g, c) = (g2.sqrt(), f64::from(c) / f64::from(k));
-                *v = (g / max_g + c / max_c) / 2.0;
-            }
-            res.set_row(&cells, values);
+            res.set_row(0, &cells, &rows.g[columns()]);
+            res.set_row(1, &cells, &rows.c[columns()]);
         },
     );
-    take_first(grids)
+    // the maxima are those of the whole image, with the rows beyond the grid
+    let mut beyond = rows();
+    for y in (0..h).filter(|&y| setup.rows.misses(y)) {
+        beyond.compute(y);
+    }
+    blocks.push(beyond);
+    let max = |of: fn(&SaliencyRows) -> f64| match blocks.iter().map(of).fold(0.0, f64::max) {
+        0.0 => 1.0, // all of them are 0
+        max => max,
+    };
+    let (max_g, max_c) = (max(|b| b.max_g), max(|b| b.max_c));
+    let cells = grids[0].iter().zip(&grids[1]);
+    cells
+        .map(|(g, c)| quantize((g / max_g + c / max_c) / 2.0))
+        .collect()
 }
 
 #[cfg(all(test, feature = "parallel"))]

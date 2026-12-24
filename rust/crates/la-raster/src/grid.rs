@@ -174,6 +174,11 @@ impl Axis {
         (self.offs[i], self.offs[i + 1])
     }
 
+    /// Whether pixel `i` belongs to no cell.
+    pub(crate) fn misses(&self, i: usize) -> bool {
+        self.offs[i] == self.offs[i + 1]
+    }
+
     /// The weights by cell, for `n_cells` cells.
     pub(crate) fn by_cell(&self, n_cells: usize) -> ByCell {
         let mut cells = vec![(0, 0, 0); n_cells];
@@ -229,8 +234,8 @@ pub(crate) fn quantize(cov: f64) -> u8 {
 /// Streams raster rows (ascending) into the rows `grid_rows` of `k` coverage grids with
 /// exactly the summation order of the module documentation. Only the grid rows touched by
 /// the current raster row are kept as `f64` accumulators (a ring of `rows.span` rows);
-/// finished rows are quantized.
-pub(crate) struct Resampler<'a> {
+/// `cell` makes a cell of each coverage of a finished row ([`quantize`]).
+pub(crate) struct Resampler<'a, T = u8> {
     cols: &'a Axis,
     rows: &'a Axis,
     gcols: usize,
@@ -241,18 +246,20 @@ pub(crate) struct Resampler<'a> {
     acc: Vec<f64>,
     /// `k × gcols` horizontal sums of the current raster row.
     h: Vec<f64>,
-    out: Vec<Vec<u8>>,
+    cell: fn(f64) -> T,
+    out: Vec<Vec<T>>,
     /// Grid rows below this one are final.
     next_final: usize,
 }
 
-impl<'a> Resampler<'a> {
+impl<'a, T> Resampler<'a, T> {
     pub(crate) fn new(
         cols: &'a Axis,
         rows: &'a Axis,
         gcols: usize,
         grid_rows: Range<usize>,
         k: usize,
+        cell: fn(f64) -> T,
     ) -> Self {
         let cap = rows.span.max(1);
         Self {
@@ -263,7 +270,10 @@ impl<'a> Resampler<'a> {
             cap,
             acc: vec![0.0; cap * k * gcols],
             h: vec![0.0; k * gcols],
-            out: vec![Vec::with_capacity(gcols * grid_rows.len()); k],
+            cell,
+            out: (0..k)
+                .map(|_| Vec::with_capacity(gcols * grid_rows.len()))
+                .collect(),
             next_final: grid_rows.start,
             grid_rows,
         }
@@ -301,10 +311,11 @@ impl<'a> Resampler<'a> {
         }
     }
 
-    /// Adds the `values` of all pixels `cols.lo..cols.hi` of a row (one class), given the
-    /// weights by cell.
-    pub(crate) fn set_row(&mut self, by: &ByCell, values: &[f64]) {
-        for (h, &(first, start, end)) in self.h.iter_mut().zip(&by.cells) {
+    /// Adds the `values` of all pixels `cols.lo..cols.hi` of a row to class `class`, given
+    /// the weights by cell.
+    pub(crate) fn set_row(&mut self, class: usize, by: &ByCell, values: &[f64]) {
+        let h = &mut self.h[class * self.gcols..(class + 1) * self.gcols];
+        for (h, &(first, start, end)) in h.iter_mut().zip(&by.cells) {
             let mut sum = 0.0;
             for (&v, &w) in values[first..].iter().zip(&by.weights[start..end]) {
                 sum += v * w;
@@ -327,19 +338,19 @@ impl<'a> Resampler<'a> {
         self.h.fill(0.0);
     }
 
-    /// Quantizes grid row `gy` and frees its slot.
+    /// Makes the cells of grid row `gy` and frees its slot.
     fn finalize(&mut self, gy: usize) {
         let slot = gy % self.cap;
         for (class, out) in self.out.iter_mut().enumerate() {
             let base = (slot * self.k + class) * self.gcols;
             let acc = &mut self.acc[base..base + self.gcols];
-            out.extend(acc.iter().map(|&c| quantize(c)));
+            out.extend(acc.iter().map(|&c| (self.cell)(c)));
             acc.fill(0.0);
         }
     }
 
-    /// Finalizes all remaining rows and returns the `k` quantized grids.
-    pub(crate) fn finish(mut self) -> Vec<Vec<u8>> {
+    /// Finalizes all remaining rows and returns the `k` grids.
+    pub(crate) fn finish(mut self) -> Vec<Vec<T>> {
         while self.next_final < self.grid_rows.end {
             self.finalize(self.next_final);
             self.next_final += 1;
