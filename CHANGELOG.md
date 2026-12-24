@@ -119,7 +119,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   search more steps (`solver.max_iterations`, now 10⁹ by default, capped them);
   a `placement.max_distance` below `placement.min_distance` holds; and the Rust engine and
   its bindings accept whole numbers written as floats (`max_labels: 3.0`), which they
-  ignored.
+  ignored. `leaders: false` of the JavaScript helpers (the default in Vega) draws no leaders:
+  the ladder's `distant` steps and fans still did.
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages
