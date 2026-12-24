@@ -109,6 +109,18 @@ function fakeSigma() {
 }
 
 describe("sigma labels", () => {
+  it("solves only once sigma 3 has processed the changed settings", () => {
+    const r = fakeSigma();
+    // sigma 3: after a change of a setting, the display data have raw coordinates
+    let processed = true;
+    const { getNodeDisplayData, setSetting } = r;
+    r.setSetting = (k, v) => ((processed = false), setSetting(k, v));
+    r.refresh = () => (processed = true);
+    r.getNodeDisplayData = (k) => ({ ...getNodeDisplayData(k)!, ...(processed ? {} : { x: 1e4, y: 1e4 }) });
+    const labels = labelSigma(r, { engine: fakeEngine(), measure: false });
+    expect(labels.result!.placements.map((p) => p.id)).toEqual(["a", "b", "c"]);
+  });
+
   it("draws placed labels at the solved offset and hides the others", async () => {
     const r = fakeSigma();
     const engine = fakeEngine();
@@ -118,7 +130,7 @@ describe("sigma labels", () => {
     expect(problem.canvas).toEqual({ width: 300, height: 200, overscan: 112 });
     expect(problem.items.map((i) => i.id)).toEqual(["a", "b", "c"]);
     expect(problem.obstacles!.vector![0]).toMatchObject({ class: "edges", polylines: [[[10, 10], [100, 10]]] });
-    expect(r.refreshes()).toBe(1);
+    expect(r.refreshes()).toBe(2); // before the solve and after it
     const reducer = r.settings.nodeReducer as (k: string, d: object) => { forceLabel?: boolean; label?: string | null };
     expect(reducer("a", { label: "Alpha" }).forceLabel).toBe(true);
     // canvas drawing at the placed box, following the node
@@ -201,13 +213,13 @@ describe("sigma labels", () => {
       };
       const partial = (nodes: string[], edges: string[]) => [{ partialGraph: { nodes, edges }, skipIndexation: true }];
       const labels = labelSigma(r, { engine, debounce: 1, measure: false, edgeLabels: true, edgeText: () => "links" });
-      expect(r.refreshed).toEqual([partial(["a", "b", "c"], ["ab"])]);
+      expect(r.refreshed).toEqual([[], partial(["a", "b", "c"], ["ab"])]);
       omitted = ["b", "edge:ab"];
       r.fire();
       vi.advanceTimersByTime(2000);
       expect(r.refreshes()).toBeGreaterThan(5);
       // both labels fade out before they go; until then sigma only draws anew
-      const changes = r.refreshed.slice(1).filter(([o]) => o!.partialGraph!.nodes!.length || o!.partialGraph!.edges!.length);
+      const changes = r.refreshed.slice(2).filter(([o]) => o!.partialGraph!.nodes!.length || o!.partialGraph!.edges!.length);
       expect(changes).toEqual([partial(["b"], ["ab"])]);
       // a node that left the graph: sigma refuses, and processes the whole graph
       const refresh = r.refresh!;
@@ -218,7 +230,7 @@ describe("sigma labels", () => {
       omitted = [];
       r.fire();
       vi.advanceTimersByTime(2000);
-      const back = r.refreshed.findIndex(([o]) => o === undefined);
+      const back = r.refreshed.map(([o]) => o).lastIndexOf(undefined);
       expect(r.refreshed[back - 1]).toEqual(partial(["b"], ["ab"]));
       labels.remove();
     } finally {

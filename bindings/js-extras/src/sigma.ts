@@ -376,6 +376,9 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     schedule();
   };
   for (const e of graphEvents) graph.on?.(e, changed);
+  // With the settings changed, sigma 3 has no more than the raw coordinates of its nodes
+  // until it processes them: in the next frame, or now.
+  renderer.refresh?.();
   solve();
 
   const off = (target: { removeListener?(e: string, f: () => void): unknown; off?(e: string, f: () => void): unknown }, e: string, f: () => void) =>
