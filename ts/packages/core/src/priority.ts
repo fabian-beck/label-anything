@@ -100,10 +100,6 @@ function builtinValues(name: string, k: number, model: Model, variants: readonly
       return out;
     case "outlierness":
       return knnGaps(model, k > 1 ? k : 1);
-    case "isolation":
-      return knnGaps(model, 1);
-    case "crowding":
-      return knnGaps(model, 1).map((d) => -d);
     default:
       for (let i = 0; i < n; i++) out.push(null);
       return out;

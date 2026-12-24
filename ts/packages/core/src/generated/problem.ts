@@ -929,15 +929,7 @@ export interface Priority {
   font_classes?: FontClass[];
 }
 export interface PriorityTerm {
-  builtin?:
-    | "outlierness"
-    | "isolation"
-    | "crowding"
-    | "label_size"
-    | "mark_size"
-    | "centrality"
-    | "degree"
-    | "input_order";
+  builtin?: "outlierness" | "label_size" | "mark_size" | "centrality" | "degree" | "input_order";
   attr?: string;
   expr?: Expr;
   /**

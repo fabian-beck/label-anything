@@ -50,8 +50,8 @@ pixels as well, for use elsewhere, e.g. with `label-anything place`.
 `Priority` is a weighted sum of terms that the engine evaluates
 ([priority](../tutorials/priority.md)):
 
-* the terms: `attr(name)`, `expr("attrs.cbo * 2")`, `outlierness(k)`, `isolation()`,
-  `crowding()`, `labelSize()`, `markSize()`, `centrality()`, `degree()` and `inputOrder()`;
+* the terms: `attr(name)`, `expr("attrs.cbo * 2")`, `outlierness(k)`, `labelSize()`,
+  `markSize()`, `centrality()`, `degree()` and `inputOrder()`;
 * per term: a transform (`log1p()`, `sqrt()`, `neg()`, `abs()`), `normalize(..)`,
   `weight(w)` and `k(n)`;
 * terms combine with `plus`, `minus` and `times`.

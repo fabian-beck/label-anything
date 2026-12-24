@@ -1468,8 +1468,6 @@ then index).
   | `centrality` | −distance from the anchor to `priority.focus` (default: the canvas center, else the extent center) |
   | `degree` | numeric `attrs.degree` if present, else the number of `obstacles.vector` polyline endpoints within 0.5 px of the mark (incident edges) |
   | `outlierness` | gap to the `k`-th nearest neighbour: `max(0, d − r_j − r_i)` over the other item marks and the discs of the `points` class, with `d` the center distance and `r` the circle radius or the area-equivalent radius `sqrt(area/π)`; with fewer than `k` neighbours the largest gap found (or the extent size) |
-  | `isolation` | the same gap with `k` = 1 |
-  | `crowding` | −`isolation` |
 
 * Terms: raw value → `transform` (`log1p`, `sqrt`, `neg`, `abs`) → normalization over all
   items: `rank` (average rank of equal values, scaled to [0,1]; 1 = largest),

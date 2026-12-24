@@ -1578,8 +1578,6 @@
         "builtin": {
           "enum": [
             "outlierness",
-            "isolation",
-            "crowding",
             "label_size",
             "mark_size",
             "centrality",

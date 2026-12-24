@@ -30,8 +30,6 @@ public final class Priority {
   public enum Builtin implements JsonName {
     /** Distance to the k nearest neighbours (high for outliers). */
     OUTLIERNESS,
-    ISOLATION,
-    CROWDING,
     LABEL_SIZE,
     MARK_SIZE,
     /** Closeness to {@code priority.focus} (default: canvas center). */
@@ -100,16 +98,6 @@ public final class Priority {
   /** Outlierness over the {@code k} nearest neighbours. */
   public static Priority outlierness(int k) {
     return outlierness().k(k);
-  }
-
-  /** Isolation (free space around the item). */
-  public static Priority isolation() {
-    return builtin(Builtin.ISOLATION);
-  }
-
-  /** Crowding (local density). */
-  public static Priority crowding() {
-    return builtin(Builtin.CROWDING);
   }
 
   /** Label size. */

@@ -61,9 +61,7 @@ and weighted, and an item's score is the sum.
 
 | built-in term | raw value (larger = more important) |
 |---|---|
-| `outlierness` | gap to the `k`-th nearest neighbour (default 5) among the items' marks and the `points` class |
-| `isolation` | gap to the nearest neighbour |
-| `crowding` | −isolation |
+| `outlierness` | gap to the `k`-th nearest neighbour (default 5; 1: the nearest) among the items' marks and the `points` class |
 | `label_size` | area of the label in em² (negative weight: prefer short labels) |
 | `mark_size` | area of the mark in px² |
 | `centrality` | −distance to `priority.focus` (default: the canvas center) |

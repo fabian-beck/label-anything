@@ -19,8 +19,6 @@ from . import expr as ex
 
 BUILTIN_APPROX = {
     "outlierness": "mean distance to the k nearest other anchors (px)",
-    "isolation": "distance to the nearest other anchor (px)",
-    "crowding": "negative number of anchors within 4 em",
     "label_size": "label box area (px²) of the normal variant",
     "mark_size": "mark area (px²)",
     "centrality": "negative distance to priority.focus (default: canvas center)",
@@ -73,14 +71,6 @@ def _builtin_values(name: str, prob: Problem, term: dict) -> list[float | None]:
     items = prob.items
     if name == "outlierness":
         return _knn_mean(items, int(term.get("k", spec.element_default("priority.term.k"))))
-    if name == "isolation":
-        return _knn_mean(items, 1)
-    if name == "crowding":
-        out = []
-        for it in items:
-            r = 4 * it.label.em
-            out.append(-float(sum(1 for o in items if o is not it and math.dist(o.ref, it.ref) <= r)))
-        return out
     if name == "label_size":
         return [it.label.w * it.label.h for it in items]
     if name == "mark_size":

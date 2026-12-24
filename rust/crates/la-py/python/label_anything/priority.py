@@ -64,7 +64,7 @@ class Priority:
         transform: Optional[str] = None,
         normalize: Optional[str] = None,
     ) -> Priority:
-        """A built-in term by name (``outlierness``, ``isolation``, ``crowding``, ...)."""
+        """A built-in term by name (``outlierness``, ``label_size``, ``degree``, ...)."""
         return cls(((_term("builtin", name, transform=transform, normalize=normalize, k=k), 1.0),))
 
     @classmethod
@@ -78,16 +78,6 @@ class Priority:
         """Gap to the ``k``-th nearest neighbour (default ``k`` = 5): distance between
         mark outlines over the other items and the ``points`` class (spec §9.1)."""
         return cls.builtin("outlierness", k=k, transform=transform, normalize=normalize)
-
-    @classmethod
-    def isolation(cls, *, transform: Optional[str] = None, normalize: Optional[str] = None) -> Priority:
-        """Gap to the nearest neighbour (``outlierness`` with ``k`` = 1)."""
-        return cls.builtin("isolation", transform=transform, normalize=normalize)
-
-    @classmethod
-    def crowding(cls, *, transform: Optional[str] = None, normalize: Optional[str] = None) -> Priority:
-        """Negative ``isolation``: larger when the nearest neighbour is close."""
-        return cls.builtin("crowding", transform=transform, normalize=normalize)
 
     @classmethod
     def label_size(cls, *, transform: Optional[str] = None, normalize: Optional[str] = None) -> Priority:

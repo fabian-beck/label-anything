@@ -97,8 +97,6 @@ fn builtin_values(
             })
             .collect(),
         "outlierness" => knn_gaps(model, k.max(1)).into_iter().map(Some).collect(),
-        "isolation" => knn_gaps(model, 1).into_iter().map(Some).collect(),
-        "crowding" => knn_gaps(model, 1).into_iter().map(|d| Some(-d)).collect(),
         _ => vec![None; n],
     }
 }

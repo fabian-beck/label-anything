@@ -182,7 +182,7 @@ def test_avoid_forms() -> None:
 
 def test_priority_forms() -> None:
     assert la.Problem(priority="cbo").build()["priority"] == {"terms": [{"attr": "cbo"}]}
-    assert la.Problem(priority=[{"builtin": "crowding", "weight": -1}]).build()["priority"] == {"terms": [{"builtin": "crowding", "weight": -1}]}
+    assert la.Problem(priority=[{"builtin": "degree", "weight": -1}]).build()["priority"] == {"terms": [{"builtin": "degree", "weight": -1}]}
     assert la.Problem(priority={"omission": "prefix"}).build()["priority"] == {"omission": "prefix"}
     res = la.place([(1, 1), (50, 50)], ["a", "b"], canvas=(100, 100), priority=[0.5, None], tiers=[None, 3])
     items = res.problem["items"]
@@ -361,10 +361,10 @@ def test_priority_algebra() -> None:
         {"builtin": "label_size", "weight": -0.25},
     ]
     assert repr(a) == "Priority(outlierness(k=3) + 2*attr('x') - 0.25*label_size())"
-    assert (-P.isolation()).to_terms() == [{"builtin": "isolation", "weight": -1.0}]
+    assert (-P.outlierness(k=1)).to_terms() == [{"builtin": "outlierness", "weight": -1.0, "k": 1}]
     assert P.expr("attrs.a * 2", "abs", normalize="minmax").to_terms() == [{"expr": "attrs.a * 2", "transform": "abs", "normalize": "minmax"}]
-    assert (P.crowding() + P.degree()).normalized("none").to_terms() == [
-        {"builtin": "crowding", "normalize": "none"},
+    assert (P.centrality() + P.degree()).normalized("none").to_terms() == [
+        {"builtin": "centrality", "normalize": "none"},
         {"builtin": "degree", "normalize": "none"},
     ]
     assert P.mark_size() + P.centrality() + P.input_order() == P.mark_size() + P.centrality() + P.input_order()
