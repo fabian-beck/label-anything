@@ -115,6 +115,8 @@ pub struct Solve<'a> {
     pub level_done: Vec<u8>,
     /// Level-0 distant candidates not generated yet (they are created on demand).
     pub distant_pending: Vec<bool>,
+    /// Items that list all their feasible level-0 places beside (or in) their marks.
+    beside_kept: Vec<bool>,
     /// Candidates of each item dropped during generation because their box covers an item
     /// mark (reported as `items` among the blocking classes).
     pub static_dropped: Vec<u32>,
@@ -205,6 +207,7 @@ impl<'a> Solve<'a> {
             steps_tried: vec![Vec::new(); n],
             level_done: vec![0; n],
             distant_pending: vec![false; n],
+            beside_kept: vec![false; n],
             warm_cand: vec![None; n],
             pinned: vec![false; n],
             warm_ladder: vec![None; n],
@@ -320,6 +323,19 @@ impl<'a> Solve<'a> {
                 if m.0 == 0 {
                     continue;
                 }
+                let level0 = reach == Reach::First && v.level == 0;
+                // whether distant ones were made before
+                let made = !(level0 && self.distant_pending[i]);
+                // those beside the mark are listed, unless some were pruned
+                let listed = level0 && self.beside_kept[i];
+                let ids: &[u32] = if listed { &self.by_item[i] } else { &[] };
+                let known: Vec<Cand> = (ids.iter())
+                    .take_while(|&&c| (c as usize) < self.n_level0)
+                    .map(|&c| &self.cands[c as usize])
+                    .filter(|c| c.variant as usize == vi && c.feasible && !c.warm)
+                    .filter(|c| matches!(c.kind, Kind::Adjacent | Kind::Slider | Kind::Internal))
+                    .cloned()
+                    .collect();
                 let (seeds, dirs, far) = rays(
                     &self.seeds[i],
                     &self.distant_dirs,
@@ -344,6 +360,7 @@ impl<'a> Solve<'a> {
                     &self.supports[i],
                     &self.variants[i],
                     &[vi],
+                    !listed,
                     m,
                     v.level,
                     seeds,
@@ -355,7 +372,7 @@ impl<'a> Solve<'a> {
                         Skip::None
                     },
                 );
-                for mut c in fresh {
+                for mut c in known.into_iter().chain(fresh) {
                     if out.len() >= k {
                         let hit = self.state.first_conflict(&c, &self.cands, obs, i, ahead);
                         if hit.is_some() {
@@ -363,9 +380,18 @@ impl<'a> Solve<'a> {
                             continue;
                         }
                     }
-                    match self.twin(i, &c, &mut at) {
-                        Some(t) => (c.cost, c.feasible, c.evaluated) = (t.cost, t.feasible, true),
-                        None => ev.eval_usable(&mut c, v),
+                    if !c.evaluated {
+                        let twin = if made || c.kind != Kind::Distant {
+                            self.twin(i, &c, &mut at)
+                        } else {
+                            None
+                        };
+                        match twin {
+                            Some(t) => {
+                                (c.cost, c.feasible, c.evaluated) = (t.cost, t.feasible, true)
+                            }
+                            None => ev.eval_usable(&mut c, v),
+                        }
                     }
                     if c.feasible {
                         out.push(c);
@@ -421,7 +447,6 @@ impl<'a> Solve<'a> {
                 self.ladder_candidates(i, si);
             }
         }
-        self.distant_pending[i] = false;
         self.completed[i] = true;
         if self.model.output.explanations {
             // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
@@ -431,6 +456,8 @@ impl<'a> Solve<'a> {
         }
         let all;
         (all, self.label_dropped[i]) = self.feasible_unfiltered(i, k, free);
+        self.distant_pending[i] = false;
+        self.beside_kept[i] = false;
         let cands = &self.cands;
         self.by_item[i].retain(|&c| {
             let k = &cands[c as usize];
@@ -556,6 +583,7 @@ impl<'a> Solve<'a> {
             &self.supports[i],
             &self.variants[i],
             vis,
+            true,
             models,
             level,
             seeds,
@@ -617,9 +645,9 @@ impl<'a> Solve<'a> {
             .iter()
             .map(|m| Models(m.0 & !Models::DISTANT))
             .collect();
-        let generated: Vec<(Vec<Cand>, u32)> = self.each_item(|env, i| {
+        let generated: Vec<(Vec<Cand>, u32, bool)> = self.each_item(|env, i| {
             if model.is_group_member(i) || model.is_beyond(i) || sure[i] {
-                return (Vec::new(), 0);
+                return (Vec::new(), 0, false);
             }
             let vis: Vec<usize> = (0..variants[i].len()).collect();
             let (fresh, dropped, _) = raw_candidates(
@@ -629,6 +657,7 @@ impl<'a> Solve<'a> {
                 &supports[i],
                 &variants[i],
                 &vis,
+                true,
                 models[i],
                 0,
                 &[],
@@ -636,10 +665,13 @@ impl<'a> Solve<'a> {
                 None,
                 Skip::None,
             );
+            let made = fresh.len();
             let kept = evaluate_and_prune(model, obs, env, &variants[i], fresh);
-            (kept, dropped)
+            let all = kept.len() == made;
+            (kept, dropped, all)
         });
-        for (i, ((kept, dropped), warm)) in generated.into_iter().zip(warm).enumerate() {
+        for (i, ((kept, dropped, all), warm)) in generated.into_iter().zip(warm).enumerate() {
+            self.beside_kept[i] = all;
             self.distant_pending[i] = self.models[i].has(Models::DISTANT);
             self.static_dropped[i] += dropped;
             self.by_item[i].reserve_exact(kept.len() + usize::from(warm.is_some()));
@@ -679,6 +711,7 @@ impl<'a> Solve<'a> {
                         if rest.0 != 0 && !sure {
                             let vis: Vec<usize> = (0..self.variants[i].len()).collect();
                             self.generate(i, &vis, rest, 0);
+                            self.beside_kept[i] = false; // (not in the order of `feasible_unfiltered`)
                         }
                     }
                 }
@@ -1099,8 +1132,8 @@ enum Skip<'a> {
 /// The candidates of `item` for the variants `vis` with `models` (spec §6), before the
 /// dynamic filter and the static evaluation, but those in the boxes `skip`; with the number
 /// skipped because their box covers an item mark (`Obstacles::item_occ`), and whether `skip`
-/// held for any. Distant candidates take the directions `dirs`, and with `far` the rings of
-/// the ladder's `distant:f` step.
+/// held for any. `beside`: also those beside and in the mark. Distant candidates take the
+/// directions `dirs`, and with `far` the rings of the ladder's `distant:f` step.
 #[allow(clippy::too_many_arguments)]
 fn raw_candidates(
     model: &Model,
@@ -1109,6 +1142,7 @@ fn raw_candidates(
     supports: &Supports,
     variants: &[Variant],
     vis: &[usize],
+    beside: bool,
     models: Models,
     level: u8,
     seeds: &[crate::leaders::NearSeed],
@@ -1168,7 +1202,9 @@ fn raw_candidates(
         let start = fresh.len();
         let internal_rank =
             generate::internal_rank(item, v, models, model.placement.internal_circle_ratio);
-        if item.area.is_some() {
+        if !beside {
+            // (leaders alone)
+        } else if item.area.is_some() {
             // area anchors: places inside the polygon; beside the dot at the pole only
             // when the label fits nowhere inside (spec §6.5). A pass for leaders alone
             // (the ladder's `distant` and `boundary` steps) makes none of them again.

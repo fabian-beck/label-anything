@@ -90,6 +90,10 @@ export class Solve {
   levelDone: number[];
   /** Level-0 distant candidates not generated yet (they are created on demand). */
   distantPending: boolean[];
+  /** Whether the last pruning dropped a candidate. */
+  private pruned = false;
+  /** Items that list all their feasible level-0 places beside (or in) their marks. */
+  private readonly besideKept: boolean[];
   /**
    * Candidates of each item dropped during generation because their box covers an item
    * mark (reported as `items` among the blocking classes).
@@ -185,6 +189,7 @@ export class Solve {
     for (let i = 0; i < n; i++) this.stepsTried.push([]);
     this.levelDone = new Array<number>(n).fill(0);
     this.distantPending = new Array<boolean>(n).fill(false);
+    this.besideKept = new Array<boolean>(n).fill(false);
     this.warmCand = new Array<number | null>(n).fill(null);
     this.pinned = new Array<boolean>(n).fill(false);
     this.warmLadder = new Array<number | null | undefined>(n).fill(undefined);
@@ -299,7 +304,12 @@ export class Solve {
         const m = ownModels(item, m0);
         labels = out.length >= k && dy.labelLabels.isHard();
         const fresh: Cand[] = [];
-        if (item.extended()) {
+        if (reach.kind === "first" && v.level === 0 && this.besideKept[i]!) {
+          for (const id of this.byItem[i]!) {
+            const c = this.cands[id]!;
+            if (id < this.nLevel0 && c.variant === vi && c.kind <= Kind.Internal && c.feasible && !c.warm) fresh.push(c);
+          }
+        } else if (item.extended()) {
           this.areaCandidates(item, vi, v, m, fresh, adjKeep);
         } else {
           adjacent(item, vi, v, sliderPerGap, m, this.stubs, fresh, adjKeep);
@@ -308,21 +318,27 @@ export class Solve {
         }
         if (Models.has(m, Models.DISTANT)) distant(model, obs, item, vi, v, dirs, reach.kind === "first", far, keep, fresh);
         if (Models.has(m, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, [vi], keep, fresh);
+        // (whether distant ones were made before)
+        const made = v.level > 0 || !this.distantPending[i]!;
         for (const c of fresh) {
-          c.level = v.level;
-          c.setVariantShape(v);
+          if (!c.evaluated) {
+            c.level = v.level;
+            c.setVariantShape(v);
+          }
           if (out.length >= k && this.state.firstConflict(c, this.cands, obs, i, key) >= 0) {
             blocked = true;
             continue;
           }
-          const twin = this.twin(i, c, at);
-          if (twin >= 0) {
-            const t = this.cands[this.byItem[i]![twin]!]!;
-            c.cost = t.cost;
-            c.feasible = t.feasible;
-            c.evaluated = true;
-            at = twin + 1;
-          } else this.evaluator.evalUsable(c, v);
+          if (!c.evaluated) {
+            const twin = made || c.kind !== Kind.Distant ? this.twin(i, c, at) : -1;
+            if (twin >= 0) {
+              const t = this.cands[this.byItem[i]![twin]!]!;
+              c.cost = t.cost;
+              c.feasible = t.feasible;
+              c.evaluated = true;
+              at = twin + 1;
+            } else this.evaluator.evalUsable(c, v);
+          }
           if (c.feasible) {
             out.push(c);
             if (out.length === k && !free) return [out, false];
@@ -398,11 +414,12 @@ export class Solve {
     if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
     const placed = this.state.placed[i]!;
     if (placed < 0) for (let si = this.levelDone[i]!; si < this.model.ladder.length; si++) this.ladderCandidates(i, si);
-    this.distantPending[i] = false;
     this.completed[i] = true;
     // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
     if (this.model.output.explanations) for (const c of this.byItem[i]!) this.ensureEval(c);
     const [all, blocked] = this.feasibleUnfiltered(i, k, free);
+    this.distantPending[i] = false;
+    this.besideKept[i] = false;
     this.labelDropped[i] = blocked;
     const ids = this.byItem[i]!.filter((c) => {
       const k = this.cands[c]!;
@@ -568,8 +585,12 @@ export class Solve {
     if (Number.isFinite(best)) lim = model.placement.pruneFactor * Math.abs(best) + 1 + minf(best, 0);
     const ids: number[] = [];
     const byItem = this.byItem[i]!;
+    this.pruned = false;
     for (const c of kept) {
-      if (c.feasible && c.cost > lim) continue;
+      if (c.feasible && c.cost > lim) {
+        this.pruned = true;
+        continue;
+      }
       ids.push(this.cands.length);
       byItem.push(this.cands.length);
       this.cands.push(c);
@@ -589,7 +610,10 @@ export class Solve {
     for (let i = 0; i < n; i++) {
       const m = this.models[i]!;
       this.distantPending[i] = Models.has(m, Models.DISTANT);
-      if (!sure[i]) this.generate(i, range(this.variants[i]!.length), m & ~Models.DISTANT, 0);
+      if (!sure[i]) {
+        this.generate(i, range(this.variants[i]!.length), m & ~Models.DISTANT, 0);
+        this.besideKept[i] = !this.pruned;
+      }
       const c = warm[i]!;
       if (c === null) continue;
       this.warmCand[i] = this.cands.length;
@@ -626,7 +650,10 @@ export class Solve {
             this.models[i] = this.models[i]! | add;
             if (Models.has(add, Models.DISTANT)) this.distantPending[i] = true;
             const rest = add & ~Models.DISTANT;
-            if (rest !== 0 && !sure[i]) this.generate(i, range(this.variants[i]!.length), rest, 0);
+            if (rest !== 0 && !sure[i]) {
+              this.generate(i, range(this.variants[i]!.length), rest, 0);
+              this.besideKept[i] = false; // (not in the order of `feasibleUnfiltered`)
+            }
           }
         }
       }
