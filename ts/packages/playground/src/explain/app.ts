@@ -50,7 +50,7 @@ const LADDER = ["alternatives", "wrap", "distant", "distant:2", "shrink:0.85"] a
 const MODELS = ["adjacent", "slider", "distant"] as const;
 
 interface Algo {
-  strategy: "auto" | "greedy" | "local";
+  strategy: "auto" | "greedy";
   models: Record<(typeof MODELS)[number], boolean> | null;
   lookahead: boolean;
   steps: number;
@@ -1083,7 +1083,7 @@ export class ExplainApp {
           ["greedy", "greedy", "The greedy pass and the ladder only"],
           ["auto", "local", "Greedy, then local search (the default)"],
         ],
-        () => (a.strategy === "local" ? "auto" : a.strategy),
+        () => a.strategy,
         (v) => (a.strategy = v as Algo["strategy"]),
       ),
       range("Local-search steps", "solver.max_iterations", 0, MAX_STEPS, 500, () => a.steps, (v) => (a.steps = v), (v) => (v === MAX_STEPS ? "until done" : v.toLocaleString("en-US"))),

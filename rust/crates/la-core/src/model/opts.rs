@@ -288,7 +288,6 @@ pub enum Ties {
 pub enum Strategy {
     Auto,
     Greedy,
-    Local,
 }
 
 /// One degradation-ladder step.
@@ -394,7 +393,6 @@ impl SolverOpts {
         SolverOpts {
             strategy: match o.string("solver.strategy").as_str() {
                 "greedy" => Strategy::Greedy,
-                "local" => Strategy::Local,
                 _ => Strategy::Auto,
             },
             time_budget_ms: o.f64("solver.time_budget_ms"),

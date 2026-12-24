@@ -167,8 +167,8 @@ def test_keywords_cover_the_schema(problem_schema: Dict[str, Any]) -> None:
 
 
 def test_specific_keywords_win_over_sections() -> None:
-    built = la.Problem(solver={"seed": 1, "strategy": "local"}, seed=2).build()
-    assert built["solver"] == {"seed": 2, "strategy": "local"}
+    built = la.Problem(solver={"seed": 1, "strategy": "greedy"}, seed=2).build()
+    assert built["solver"] == {"seed": 2, "strategy": "greedy"}
     built = la.Problem(defaults={"font": {"size": 9, "family": "x"}}, font_size=14, font=la.Font(weight=700)).build()
     assert built["defaults"]["font"] == {"size": 14, "family": "x", "weight": 700}
 

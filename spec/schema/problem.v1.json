@@ -1795,8 +1795,7 @@
         "strategy": {
           "enum": [
             "auto",
-            "greedy",
-            "local"
+            "greedy"
           ]
         },
         "time_budget_ms": {

@@ -282,7 +282,7 @@ export type Ties =
   | { kind: "anchor_x" }
   | { kind: "random"; seed: bigint };
 
-export const Strategy = { Auto: 0, Greedy: 1, Local: 2 } as const;
+export const Strategy = { Auto: 0, Greedy: 1 } as const;
 export type Strategy = (typeof Strategy)[keyof typeof Strategy];
 
 /** One degradation-ladder step. */
@@ -372,19 +372,8 @@ export class SolverOpts {
   }
 
   static from(o: Opts): SolverOpts {
-    let strategy: Strategy;
-    switch (o.string("solver.strategy")) {
-      case "greedy":
-        strategy = Strategy.Greedy;
-        break;
-      case "local":
-        strategy = Strategy.Local;
-        break;
-      default:
-        strategy = Strategy.Auto;
-    }
     return new SolverOpts(
-      strategy,
+      o.string("solver.strategy") === "greedy" ? Strategy.Greedy : Strategy.Auto,
       o.f64("solver.time_budget_ms"),
       asU64(o.get("solver.max_iterations")) ?? 1000000000,
       asU64(o.get("solver.seed")) ?? 0,

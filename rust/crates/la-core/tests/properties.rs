@@ -90,7 +90,7 @@ fn rank(p: &Value) -> u64 {
 #[test]
 fn prefix_mode_places_a_prefix_of_the_priority_order() {
     for seed in 0..cases(60) {
-        let p = crowded(seed, "prefix", ["greedy", "local"][seed as usize % 2]);
+        let p = crowded(seed, "prefix", ["greedy", "auto"][seed as usize % 2]);
         let r = place(&p, &BasicEnv).unwrap();
         let mut placed: Vec<u64> = placements(&r)
             .iter()
@@ -112,7 +112,7 @@ fn prefix_mode_places_a_prefix_of_the_priority_order() {
 fn raising_a_placed_items_priority_keeps_it_placed() {
     for seed in 0..cases(60) {
         let omission = ["strict", "prefix"][seed as usize % 2];
-        let strategy = ["greedy", "local"][(seed / 2) as usize % 2];
+        let strategy = ["greedy", "auto"][(seed / 2) as usize % 2];
         let mut p = crowded(seed, omission, strategy);
         let r = place(&p, &BasicEnv).unwrap();
         let placed: Vec<&Value> = placements(&r)

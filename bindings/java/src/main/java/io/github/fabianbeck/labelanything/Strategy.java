@@ -4,13 +4,6 @@ package io.github.fabianbeck.labelanything;
 public enum Strategy implements JsonName {
   /** Greedy plus local search (default). */
   AUTO,
-  /** Greedy with the degradation ladder only (fastest; no time-dependent search). */
-  GREEDY,
-  /** Greedy plus local search. */
-  LOCAL;
-
-  /** The constant spelled {@code json} in JSON ({@code null} if unknown). */
-  public static Strategy fromJson(String json) {
-    return JsonName.parse(Strategy.class, json);
-  }
+  /** Greedy with the degradation ladder only (fastest). */
+  GREEDY
 }

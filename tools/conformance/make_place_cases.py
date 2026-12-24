@@ -202,7 +202,7 @@ def random_problem(seed):
               ["adjacent", "slider", "distant", "boundary"]][below(4)]
     style = ["straight", "angles", "orthogonal", "elbow", "curved"][below(5)]
     omission = ["strict", "strict", "prefix", "strict"][below(4)]
-    strategy = ["greedy", "local", "auto"][below(3)]
+    strategy = ["greedy", "auto", "auto"][below(3)]
     stubs = ["off", "auto"][int(below(3) == 0)]
     return {"canvas": {"width": w, "height": h, "padding": 2}, "items": items, "obstacles": {"vector": vector},
             "avoid": {"label": {"walls": "hard", "points": 0.3, "lines": 1.0}},

@@ -86,7 +86,7 @@ class PlaceIT {
         .build();
     LabelResult r = LabelAnything.place(problem);
     assertEquals(0, r.stats().hardViolations());
-    assertEquals(Strategy.GREEDY, r.stats().strategyUsed());
+    assertEquals(StrategyUsed.GREEDY, r.stats().strategyUsed());
     assertEquals(4, r.stats().total());
     assertEquals(4, r.stats().placed());
     assertEquals("rust/" + LabelAnything.version(), r.stats().implementation());

@@ -13,7 +13,7 @@ import java.util.Map;
  * @param hardViolations hard constraint violations found by the independent verification (0)
  * @param leaderCrossings leader crossings found by the verification
  * @param runtimeMs wall-clock time of the solve
- * @param strategyUsed the strategy that ran (greedy, local)
+ * @param strategyUsed the passes that ran (greedy, local)
  * @param seed the PCG32 seed
  * @param iterations steps of the local search
  * @param timeGuardHit whether the wall-clock guard stopped a phase early
@@ -33,7 +33,7 @@ public record Stats(
     int hardViolations,
     int leaderCrossings,
     double runtimeMs,
-    Strategy strategyUsed,
+    StrategyUsed strategyUsed,
     long seed,
     long iterations,
     boolean timeGuardHit,
@@ -59,7 +59,7 @@ public record Stats(
         Parse.integer(m.get("hard_violations"), 0),
         Parse.integer(m.get("leader_crossings"), 0),
         Parse.dbl(m.get("runtime_ms"), 0),
-        Strategy.fromJson(Parse.str(m.get("strategy_used"))),
+        StrategyUsed.fromJson(Parse.str(m.get("strategy_used"))),
         Parse.lng(m.get("seed"), 0),
         Parse.lng(m.get("iterations"), 0),
         Parse.bool(m.get("time_guard_hit"), false),

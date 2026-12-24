@@ -23,8 +23,8 @@ three moves that make room.
 - **Twice**: columns and the priority repair follow the search (ADR
   placement/columns, priority/repair). When they change a label, the search runs once more. It
   moves no label out of a built column.
-- **`solver.strategy`**: `auto` (the default) and `local` run the greedy pass and the local
-  search; `greedy` the greedy pass and the priority repair.
+- **`solver.strategy`**: `auto` (the default) runs the greedy pass and the local search;
+  `greedy` the greedy pass and the priority repair.
 
 ## Consequences
 On 510 problems made for this decision — generated ones, and altered variants of real

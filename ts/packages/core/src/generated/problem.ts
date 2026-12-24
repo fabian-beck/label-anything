@@ -963,7 +963,7 @@ export interface FontClass {
   weight?: number | ("normal" | "bold");
 }
 export interface Solver {
-  strategy?: "auto" | "greedy" | "local";
+  strategy?: "auto" | "greedy";
   time_budget_ms?: number;
   max_iterations?: number;
   seed?: number;

@@ -1438,7 +1438,7 @@
       "omission": "strict"
     },
     "solver": {
-      "strategy": "local",
+      "strategy": "auto",
       "time_budget_ms": 5000,
       "max_iterations": 3000
     },

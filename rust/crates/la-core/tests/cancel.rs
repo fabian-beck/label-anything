@@ -31,7 +31,7 @@ fn crowded() -> Value {
         })
         .collect();
     json!({"canvas": {"width": 400, "height": 260}, "items": items,
-           "solver": {"strategy": "local", "time_budget_ms": 1e5, "max_iterations": 100000}})
+           "solver": {"time_budget_ms": 1e5, "max_iterations": 100000}})
 }
 
 #[test]

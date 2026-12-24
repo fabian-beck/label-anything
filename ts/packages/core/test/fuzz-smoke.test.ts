@@ -75,7 +75,7 @@ const WORDS = [
   "point", "area", "circle", "ellipse", "rect", "polygon", "path", "icon", "from_svg", "text",
   "box", "composite", "hard", "ignore", "adjacent", "slider", "distant", "boundary", "internal",
   "straight", "angles", "orthogonal", "elbow", "curved", "strict", "prefix", "greedy",
-  "local", "auto", "points", "lines", "ink", "labels", "items", "em", "2em", "3pt", "M0 0L5 5Z",
+  "auto", "points", "lines", "ink", "labels", "items", "em", "2em", "3pt", "M0 0L5 5Z",
   "x + 1",
 ];
 const KEYS = [

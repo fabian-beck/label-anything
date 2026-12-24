@@ -49,7 +49,7 @@ fn the_search_never_loses_a_more_important_label() {
     let mut gained = 0;
     for n in [12, 20, 28, 36, 44] {
         let p = cluster(n);
-        let (greedy, local) = (solve(&p, "greedy"), solve(&p, "local"));
+        let (greedy, local) = (solve(&p, "greedy"), solve(&p, "auto"));
         assert_eq!(local["stats"]["hard_violations"], 0);
         assert_eq!(local["stats"]["priority_inversions"], 0);
         // the items are in the order of their importance: the first difference is a gain
@@ -70,8 +70,8 @@ fn the_search_never_loses_a_more_important_label() {
 #[test]
 fn the_search_is_deterministic_and_ignores_the_seed() {
     let mut p = cluster(36);
-    let first = solve(&p, "local");
-    p["solver"] = json!({"strategy": "local", "seed": 7});
+    let first = solve(&p, "auto");
+    p["solver"] = json!({"seed": 7});
     let other = place(&p, &BasicEnv).unwrap();
     assert_eq!(first["placements"], other["placements"]);
 }
@@ -80,7 +80,7 @@ fn the_search_is_deterministic_and_ignores_the_seed() {
 fn the_steps_stay_within_their_cap() {
     let mut p = cluster(44);
     for cap in [0, 1, 500, 5000] {
-        p["solver"] = json!({"strategy": "local", "max_iterations": cap});
+        p["solver"] = json!({"max_iterations": cap});
         let r = place(&p, &BasicEnv).unwrap();
         assert!(r["stats"]["iterations"].as_u64().unwrap() <= cap);
         assert_eq!(r["stats"]["hard_violations"], 0);
@@ -93,9 +93,9 @@ fn with_a_label_limit_more_important_items_come_first() {
     let mut gained = 0;
     for n in [20, 28, 36, 44] {
         let mut p = cluster(n);
-        let most = placed(&solve(&p, "local")).iter().filter(|&&x| x).count();
+        let most = placed(&solve(&p, "auto")).iter().filter(|&&x| x).count();
         p["priority"] = json!({"budget": {"max_labels": most - 4}});
-        let (greedy, local) = (solve(&p, "greedy"), solve(&p, "local"));
+        let (greedy, local) = (solve(&p, "greedy"), solve(&p, "auto"));
         assert_eq!(local["stats"]["placed"], most - 4);
         assert_eq!(local["stats"]["priority_inversions"], 0);
         let (a, b) = (placed(&greedy), placed(&local));

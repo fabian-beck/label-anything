@@ -116,7 +116,7 @@ struct PlaceArgs {
     #[arg(long, help_heading = "Problem options")]
     seed: Option<u64>,
     /// Solver strategy (solver.strategy); greedy skips the local search.
-    #[arg(long, value_parser = ["auto", "greedy", "local"], help_heading = "Problem options")]
+    #[arg(long, value_parser = ["auto", "greedy"], help_heading = "Problem options")]
     strategy: Option<String>,
     /// Degradation ladder, comma-separated steps (degrade), e.g. `wrap,distant,omit`;
     /// `omit` alone turns the ladder off.
