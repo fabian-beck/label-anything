@@ -69,6 +69,37 @@ def test_vectors_and_current_axes() -> None:
     assert out.result.stats["placed"] > 0
 
 
+@pytest.mark.parametrize("plot", ["stripplot", "swarmplot"])
+@pytest.mark.parametrize("cat", [0, 1])
+def test_labels_go_to_the_dots_of_a_categorical_axis(plot: str, cat: int) -> None:
+    rng = np.random.default_rng(3)
+    df = pd.DataFrame({"ward": np.repeat([10, 20, 30], 12), "days": rng.integers(3, 30, 36), "id": range(36)})
+    x, y = ("days", "ward") if cat else ("ward", "days")
+    ax = getattr(sns, plot)(data=df, x=x, y=y, orient="h" if cat else "v", size=4)
+    ax.figure.set_size_inches(9, 7)
+    rows = df[df.ward > 10].sample(frac=1, random_state=1)
+    items = label_points(ax, data=rows, x=x, y=y, label="id", draw=False).result.problem["items"]
+    ax.figure.canvas.draw()
+    dots = np.vstack([np.asarray(c.get_offsets()) for c in ax.collections])
+    left, _, _, top = ax.get_window_extent().extents
+    drawn = ax.transData.transform(dots) - (np.floor(left), 0)
+    drawn[:, 1] = ax.figure.bbox.height - np.floor(ax.figure.bbox.height - top) - drawn[:, 1]
+    gaps = np.array([np.hypot(*(drawn - (it["anchor"]["x"], it["anchor"]["y"])).T) for it in items])
+    assert gaps.min(axis=1).max() < 0.01
+    mine = gaps.argmin(axis=1)
+    assert len(set(mine)) == 24  # a dot for every row, with its ward and its days
+    assert np.round(dots[mine, cat]).tolist() == (rows.ward / 10 - 1).tolist()
+    assert dots[mine, 1 - cat].tolist() == rows.days.tolist()
+
+
+def test_missing_values_have_no_label_and_no_place() -> None:
+    n = pd.array([1, None, 3, 4], dtype="Int64")
+    df = pd.DataFrame({"n": n, "v": [1.0, 2.0, 3.0, 4.0], "name": ["a", "b", None, "d"]})
+    ax = sns.scatterplot(data=df, x="n", y="v")
+    items = label_points(ax, data=df, x="n", y="v", label="name", draw=False).result.problem["items"]
+    assert [(it["id"], it["label"]["text"]) for it in items] == [("0", "a"), ("2", ""), ("3", "d")]
+
+
 def test_missing_column() -> None:
     df = frame(5)
     ax = sns.scatterplot(data=df, x="gdp", y="life")
