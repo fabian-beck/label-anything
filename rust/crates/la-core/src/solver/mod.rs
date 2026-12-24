@@ -116,7 +116,7 @@ pub struct Solve<'a> {
     /// Candidates of each item dropped during generation because their box covers an item
     /// mark (reported as `items` among the blocking classes).
     pub static_dropped: Vec<u32>,
-    /// The warm-start candidate of each item (see [`warm_candidate`]).
+    /// The warm-start candidate of each item (see `warm_candidate`).
     pub warm_cand: Vec<Option<u32>>,
     /// Items whose label is pinned to its warm-start box (`warm_start.pin`, spec §10.1):
     /// nothing moves or removes it.
