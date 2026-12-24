@@ -18,9 +18,9 @@
           "text": "org.example.package.ClassName",
           "wrap": {
             "max_width": 90,
-            "max_lines": 1
-          },
-          "truncate": "middle"
+            "max_lines": 1,
+            "truncate": "middle"
+          }
         }
       }
     ]

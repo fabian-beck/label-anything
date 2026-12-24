@@ -315,11 +315,6 @@ public final class LabelProblem {
       return put("defaults.wrap", wrap == null ? null : wrap.json);
     }
 
-    /** Default truncation of wrapped text. */
-    public Builder truncate(Truncate truncate) {
-      return put("defaults.truncate", truncate);
-    }
-
     /** Default alignment of the lines of text labels (centered unless set). */
     public Builder align(Label.Align align) {
       return put("defaults.align", align);

@@ -243,7 +243,8 @@ def atlas(wr: Writer) -> None:
         it = S.point(f"paper {k}", *pos((p["x"], p["y"])), radius(p), p["title"], wrap=15,
                      color=colors[d["topics"][p["topic"]]["color"]], citations=p["citations"])
         it["label"].update(alternatives=[*([head] if len(head) < len(p["title"]) - 3 else []),
-                                         f"{p['author']} {p['year']}"], truncate="end", align="start")
+                                         f"{p['author']} {p['year']}"], align="start")
+        it["label"]["wrap"]["truncate"] = "end"
         items.append(it)
     p = S.problem(S.WIDE, "scatter", items, font=11.5, priority={"terms": [{"attr": "citations"}]},
                   degrade=["alternatives", "wrap", "omit"])

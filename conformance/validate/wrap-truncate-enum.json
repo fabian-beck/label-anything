@@ -1,0 +1,41 @@
+{
+  "kind": "validate",
+  "name": "wrap-truncate-enum",
+  "problem": {
+    "items": [
+      {
+        "anchor": {
+          "type": "point",
+          "x": 1,
+          "y": 2
+        },
+        "label": {
+          "type": "text",
+          "text": "A",
+          "wrap": {
+            "truncate": "start"
+          }
+        }
+      }
+    ],
+    "defaults": {
+      "wrap": {
+        "truncate": true
+      }
+    }
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/defaults/wrap/truncate",
+        "code": "enum"
+      },
+      {
+        "pointer": "/items/0/label/wrap/truncate",
+        "code": "enum"
+      }
+    ],
+    "warnings": []
+  }
+}

@@ -331,8 +331,7 @@ CASES["truncate-middle"] = case(
     "middle truncation keeps both ends of the name",
     {"canvas": {"width": 400, "height": 200},
      "items": [pt("t", 200, 100, "x", label={"type": "text", "text": "org.example.package.ClassName",
-                                                "wrap": {"max_width": 90, "max_lines": 1},
-                                                "truncate": "middle"})]},
+                                                "wrap": {"max_width": 90, "max_lines": 1, "truncate": "middle"}})]},
     {"placed": 1})
 
 CASES["wrap-no-stranded-line"] = case(
@@ -349,10 +348,10 @@ CASES["truncate-alternative-first"] = case(
     {"canvas": {"width": 400, "height": 200}, "degrade": ["omit"],
      "items": [pt("t", 200, 60, "x", label={"type": "text", "text": "org.example.package.ClassName",
                                                "alternatives": ["example.package.ClassName", "ClassName", "CN"],
-                                               "wrap": {"max_width": 90, "max_lines": 1}, "truncate": "end"}),
+                                               "wrap": {"max_width": 90, "max_lines": 1, "truncate": "end"}}),
                pt("n", 200, 140, "x", label={"type": "text", "text": "org.example.package.ClassName",
                                                 "alternatives": ["example.package.ClassName"],
-                                                "wrap": {"max_width": 90, "max_lines": 1}, "truncate": "end"})]},
+                                                "wrap": {"max_width": 90, "max_lines": 1, "truncate": "end"}})]},
     {"placed": 2, "text_lines": {"t": ["ClassName"], "n": ["org.example.…"]}},
     "The text and its first alternative are wider than 90 px, the second alternative is not: "
     "its variants are the normal ones, without the ladder. Where every alternative would be "
@@ -362,8 +361,7 @@ CASES["truncate-none-keeps-lines"] = case(
     "without truncation the text keeps max_lines and may exceed max_width",
     {"canvas": {"width": 400, "height": 200},
      "items": [pt("n", 200, 100, "x", label={"type": "text", "text": "aaa bbb ccc ddd",
-                                                "wrap": {"max_width": 20, "max_lines": 2},
-                                                "truncate": "none"})]},
+                                                "wrap": {"max_width": 20, "max_lines": 2, "truncate": "none"}})]},
     {"placed": 1, "text_lines": {"n": ["aaa bbb", "ccc ddd"]}})
 
 LONG_NAME = "Central African Republic in 2015"
@@ -371,10 +369,26 @@ CASES["wrap-no-max-lines"] = case(
     "without max_lines a text gets as many lines as max_width needs",
     {"canvas": {"width": 400, "height": 200}, "defaults": {"wrap": {"max_width": "7em"}},
      "items": [pt("long", 100, 100, LONG_NAME), pt("short", 300, 100, "Cuba"),
-               pt("cut", 200, 160, "x", label={"type": "text", "text": LONG_NAME, "truncate": "end"})]},
+               pt("cut", 200, 160, "x", label={"type": "text", "text": LONG_NAME, "wrap": {"max_width": "7em", "truncate": "end"}})]},
     {"placed": 3, "text_lines": {"long": ["Central African", "Republic in", "2015"], "short": ["Cuba"],
                                  "cut": ["Central Afric…"]}},
     "A truncated text has one line unless max_lines says otherwise (spec §5.3).")
+
+CASES["wrap-label-replaces"] = case(
+    "a label's own wrap settings replace the default ones, truncate included",
+    {"canvas": {"width": 400, "height": 200},
+     "defaults": {"wrap": {"max_width": "7em", "max_lines": 1, "truncate": "end"}},
+     "items": [pt("default", 100, 100, LONG_NAME),
+               pt("own", 300, 100, "x", label={"type": "text", "text": LONG_NAME, "wrap": {"max_width": "7em"}})]},
+    {"placed": 2, "text_lines": {"default": ["Central Afric…"], "own": ["Central African", "Republic in", "2015"]}})
+
+CASES["truncate-needs-width"] = case(
+    "without a max_width, truncate does nothing: the ladder still breaks the text",
+    {"canvas": {"width": 130, "height": 200}, "placement": {"models": ["adjacent"]},
+     "items": [pt("t", 65, 100, "x", label={"type": "text", "text": LONG_NAME, "wrap": {"truncate": "end"}})]},
+    {"placed": 1, "text_lines": {"t": ["Central African", "Republic in 2015"]}},
+    "The text in one line is wider than the canvas. There is no width to shorten it to, so it "
+    "is not held to one line either (spec §5.3).")
 
 CASES["wrap-extra-lines"] = case(
     "without max_lines the ladder's wrap step adds up to three lines",

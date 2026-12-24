@@ -36,7 +36,7 @@ so the [default](defaults.md) applies.
 | `canvas=(w, h)` or a dict; `canvas_padding`, `allow_outside`, `overscan`, `region`, `canvas_background` | `canvas` |
 | `y_axis`, `transform`, `preset`, `weights`, `degrade`, `warm_start` (a `Result` works; `pin=True` pins its labels, `pin="yield"` after a zoom) | the field of that name; `warm_start.pin` |
 | `font` (`la.Font`), `font_family`, `font_size`, `font_weight`, `font_style`, `line_height`, `font_file` | `defaults.font` |
-| `padding`, `margin`, `mark`, `wrap`, `truncate`, `align`; `shaping` | `defaults`; `text.shaping` |
+| `padding`, `margin`, `mark`, `wrap`, `align`; `shaping` | `defaults`; `text.shaping` |
 | every field of `placement` (`aggressiveness`, `models`, `position_order`, `offset`, `max_distance`, `internal`, `boundary`, `fan`, …) | `placement` |
 | `leaders`: a style name or `la.Leaders(style="angles", angles=range(0, 360, 45))` | `leaders` |
 | `avoid` (labels, or a dict with `label`, `leader`), `avoid_leader` | `avoid` |

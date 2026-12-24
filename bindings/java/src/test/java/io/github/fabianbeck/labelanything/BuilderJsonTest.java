@@ -131,7 +131,7 @@ class BuilderJsonTest {
   void itemsLabelsAndObstacles() {
     var problem = LabelProblem.builder()
         .canvas(400, 300).yAxisUp().transform(2, 0, 0, 2, 10, 10).preset(Preset.SCATTER)
-        .defaultMark(Mark.circle(3)).wrap(Wrap.width("8em").maxLines(2)).truncate(Truncate.END)
+        .defaultMark(Mark.circle(3)).wrap(Wrap.width("8em").maxLines(2).truncate(Truncate.END))
         .textShaping(Shaping.SIMPLE)
         .item(Item.point("a", 1, 2).label(Label.text("Alpha").alternatives("A")
                 .wrap(Wrap.lines(2).balance()).align(Label.Align.CENTER))
@@ -162,7 +162,7 @@ class BuilderJsonTest {
           "transform": [2, 0, 0, 2, 10, 10],
           "preset": "scatter",
           "defaults": {"mark": {"shape": "circle", "r": 3},
-                       "wrap": {"max_width": "8em", "max_lines": 2}, "truncate": "end"},
+                       "wrap": {"max_width": "8em", "max_lines": 2, "truncate": "end"}},
           "text": {"shaping": "simple"},
           "items": [
             {"id": "a", "anchor": {"type": "point", "x": 1, "y": 2},

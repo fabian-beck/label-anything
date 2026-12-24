@@ -28,9 +28,9 @@
           ],
           "wrap": {
             "max_width": 90,
-            "max_lines": 1
-          },
-          "truncate": "end"
+            "max_lines": 1,
+            "truncate": "end"
+          }
         }
       },
       {
@@ -48,9 +48,9 @@
           ],
           "wrap": {
             "max_width": 90,
-            "max_lines": 1
-          },
-          "truncate": "end"
+            "max_lines": 1,
+            "truncate": "end"
+          }
         }
       }
     ]

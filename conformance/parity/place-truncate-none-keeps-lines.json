@@ -18,9 +18,9 @@
           "text": "aaa bbb ccc ddd",
           "wrap": {
             "max_width": 20,
-            "max_lines": 2
-          },
-          "truncate": "none"
+            "max_lines": 2,
+            "truncate": "none"
+          }
         }
       }
     ]

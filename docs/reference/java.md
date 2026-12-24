@@ -13,7 +13,7 @@ a number (px) or a string with a unit (`"0.5em"`, `"3px"`, `"2pt"`). The
 | Builder | Problem field |
 |---|---|
 | `canvas(w, h)`, `canvasPadding`, `allowOutside`, `overscan`, `region`, `canvasBackground`, `yAxisUp()`, `transform(a..f)`, `preset(Preset)` | `canvas`, `y_axis`, `transform`, `preset` |
-| `fontSize`, `font(Font.of("default").size(14).bold().lineHeight(1.3))`, `labelPadding`, `margin`, `defaultMark(Mark)`, `wrap(Wrap)`, `truncate(Truncate)`, `align(Label.Align)`, `textShaping` | `defaults`, `text.shaping` |
+| `fontSize`, `font(Font.of("default").size(14).bold().lineHeight(1.3))`, `labelPadding`, `margin`, `defaultMark(Mark)`, `wrap(Wrap)`, `align(Label.Align)`, `textShaping` | `defaults`, `text.shaping` |
 | `item(id, x, y, label)`, `item(id, x, y, label, it -> it.mark(..).attr(..))`, `item(Item.point(..)...)`, `area(id, polygon, label)`, `line(id, points, label)`, `items(...)` | `items` |
 | `backgroundRaster(Path or byte[], RasterMode)`, `backgroundPixels(w, h, ByteBuffer or byte[], mode)`, `backgroundSvg(String or Path)`, `background(Raster... or Svg...)`, `vector(VectorLayer)` | `obstacles` |
 | `avoid(Avoid.label().hard(..).weight(..), Avoid.leader()...)` | `avoid` (merged key by key) |
@@ -36,7 +36,7 @@ a number (px) or a string with a unit (`"0.5em"`, `"3px"`, `"2pt"`). The
 
 **Labels** are:
 
-* `Label.text(..)`, with `alternatives`, `wrap`, `truncate`, `font`, `fontSize`, `padding`,
+* `Label.text(..)`, with `alternatives`, `wrap`, `font`, `fontSize`, `padding`,
   `align`, and `size`/`lines` for text you measured;
 * `Label.icon(w, h)`;
 * `Label.box(w, h)`, with `rect()`, `circle()`, `rounded(r)`, `polygon(..)`;

@@ -24,7 +24,6 @@ export type Affine = [number, number, number, number, number, number];
  */
 export type Point = [number, number];
 export type Ring = Point[];
-export type Truncate = "none" | "end" | "middle";
 export type Anchor =
   | {
       type: "point";
@@ -497,7 +496,6 @@ export interface ItemDefaults {
         selector: string;
       };
   wrap?: Wrap | null;
-  truncate?: Truncate;
   /**
    * How the lines of a text label align in its box: centered (default), flush left (start) or flush right (end).
    */
@@ -533,6 +531,10 @@ export interface Wrap {
    * Lines of even length, and up to two lines more than the width needs. With false, more lines come only with the wrap step of the ladder.
    */
   balance?: boolean;
+  /**
+   * A text that needs more than max_lines lines of max_width: keep all of it (none, the default), or shorten it with an ellipsis at its end (end) or in its middle (middle).
+   */
+  truncate?: "none" | "end" | "middle";
 }
 export interface TextOptions {
   /**
@@ -589,7 +591,6 @@ export interface TextLabel {
    */
   alternatives?: string[];
   wrap?: Wrap | null;
-  truncate?: Truncate;
   font?: Font;
   padding?: NonNegLength;
   /**

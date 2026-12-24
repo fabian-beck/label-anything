@@ -417,17 +417,17 @@ function lineOffsets(widths: readonly number[], wmax: number, p: number, align: 
 
 /**
  * `max_lines` of a text with wrap settings (spec §5.3): without one, a text that is
- * truncated has one line, any other as many as it needs (`null`).
+ * truncated at a width has one line, any other as many as it needs (`null`).
  */
-function maxLines(spec: TextSpec, w: WrapSpec): number | null {
-  return w.maxLines ?? (spec.truncate !== "none" ? 1 : null);
+function maxLines(w: WrapSpec): number | null {
+  return w.maxLines ?? (w.maxWidth !== null && w.truncate !== "none" ? 1 : null);
 }
 
 /** The normal wrap variants of a text with wrap settings (spec §5.3). */
 function normalWraps(spec: TextSpec, text: string, opts: WrapOptions, measure: Measure | FontMeasure): TextVariant[] {
   const out = wrapVariants(text, opts, measure);
   // without max_lines, no more lines than the width needs
-  return spec.wrap !== null && maxLines(spec, spec.wrap) === null ? out.slice(0, 1) : out;
+  return spec.wrap !== null && maxLines(spec.wrap) === null ? out.slice(0, 1) : out;
 }
 
 function toWrapOpts(spec: TextSpec, scale: number): WrapOptions | null {
@@ -435,9 +435,9 @@ function toWrapOpts(spec: TextSpec, scale: number): WrapOptions | null {
   if (w === null) return null;
   return {
     maxWidth: w.maxWidth !== null ? w.maxWidth * scale : null,
-    maxLines: maxLines(spec, w) ?? Infinity,
+    maxLines: maxLines(w) ?? Infinity,
     balance: w.balance,
-    truncate: spec.truncate,
+    truncate: w.truncate,
   };
 }
 
@@ -556,7 +556,7 @@ function extraWrap(
       for (const v of normal) if (v.lines.length > have) have = v.lines.length;
     }
     const out: Variant[] = [];
-    const last = maxLines(spec, w) ?? WRAP_LINES;
+    const last = maxLines(w) ?? WRAP_LINES;
     for (let n = have + 1; n <= last; n++) {
       const lines = balancedWrap(text, n, opts.maxWidth, measure);
       if (lines.length > have && !out.some((v) => sameLines(v, lines))) {

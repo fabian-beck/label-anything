@@ -385,18 +385,18 @@ fn line_offsets(widths: &[f64], wmax: f64, p: f64, align: TextAlign) -> Vec<f64>
 }
 
 /// `max_lines` of a text with wrap settings (spec §5.3): without one, a text that is
-/// truncated has one line, any other as many as it needs (`None`).
-fn max_lines(spec: &TextSpec, w: &WrapSpec) -> Option<usize> {
+/// truncated at a width has one line, any other as many as it needs (`None`).
+fn max_lines(w: &WrapSpec) -> Option<usize> {
     w.max_lines
-        .or((spec.truncate != Truncate::None).then_some(1))
+        .or((w.max_width.is_some() && w.truncate != Truncate::None).then_some(1))
 }
 
 fn to_wrap_opts(spec: &TextSpec, scale: f64) -> Option<WrapOptions> {
     spec.wrap.as_ref().map(|w| WrapOptions {
         max_width: w.max_width.map(|x| x * scale),
-        max_lines: max_lines(spec, w).unwrap_or(usize::MAX),
+        max_lines: max_lines(w).unwrap_or(usize::MAX),
         balance: w.balance,
-        truncate: match spec.truncate {
+        truncate: match w.truncate {
             Truncate::None => la_text::Truncate::None,
             Truncate::End => la_text::Truncate::End,
             Truncate::Middle => la_text::Truncate::Middle,
@@ -412,11 +412,7 @@ fn wrap_variants(
     measure: la_text::Measure,
 ) -> Vec<la_text::TextVariant> {
     let mut out = la_text::wrap_variants(text, opts, measure);
-    if spec
-        .wrap
-        .as_ref()
-        .is_some_and(|w| max_lines(spec, w).is_none())
-    {
+    if spec.wrap.as_ref().is_some_and(|w| max_lines(w).is_none()) {
         out.truncate(1); // no more lines than the width needs
     }
     out
@@ -562,7 +558,7 @@ fn extra_wrap(
             let normal = wrap_variants(spec, text, &opts, measure);
             let have = normal.iter().map(|v| v.lines.len()).max().unwrap_or(1);
             let mut out = Vec::new();
-            for n in (have + 1)..=max_lines(spec, w).unwrap_or(WRAP_LINES) {
+            for n in (have + 1)..=max_lines(w).unwrap_or(WRAP_LINES) {
                 let lines = la_text::balanced_wrap(text, n, opts.max_width, measure);
                 if lines.len() > have
                     && !out

@@ -111,16 +111,17 @@ export class FontSel {
 
 export interface WrapSpec {
   maxWidth: number | null;
-  /** `null`: as many as `max_width` needs, or 1 when the text is truncated (spec §5.3). */
+  /** `null`: as many as `max_width` needs, or 1 with `truncate` (spec §5.3). */
   maxLines: number | null;
   balance: boolean;
+  /** Shortens a text that needs more lines than `max_lines`. */
+  truncate: Truncate;
 }
 
 export interface TextSpec {
   text: string;
   alternatives: string[];
   wrap: WrapSpec | null;
-  truncate: Truncate;
   /** Host-measured `(width, height, lines)`. */
   explicit: [number, number, string[]] | null;
   align: TextAlign;
@@ -1773,6 +1774,7 @@ function wrapSpecOf(w: Record<string, unknown>, f: FontSel): WrapSpec {
     maxWidth: l !== null ? l.px(f.size) : null,
     maxLines: ml !== null ? (ml > 1 ? ml : 1) : null,
     balance: asBool(get(w, "balance")) ?? true,
+    truncate: truncateParse(asStr(get(w, "truncate")) ?? "none"),
   };
 }
 
@@ -1784,7 +1786,6 @@ interface ItemDefaults {
   len: ItemLengthSpec;
   mark: unknown;
   wrap: unknown;
-  truncate: string;
   align: string;
   internal: string;
   positionOrder: unknown;
@@ -1810,7 +1811,6 @@ function itemDefaults(o: Opts): ItemDefaults {
     },
     mark: o.get("defaults.mark"),
     wrap: o.get("defaults.wrap"),
-    truncate: o.string("defaults.truncate"),
     align: o.string("defaults.align"),
     internal: o.string("placement.internal"),
     positionOrder: o.get("placement.position_order"),
@@ -1912,7 +1912,6 @@ function buildItem(
       text: asStr(get(v, "text")) ?? "",
       alternatives: alts !== null ? alts.filter((s): s is string => typeof s === "string") : [],
       wrap,
-      truncate: truncateParse(asStr(get(v, "truncate")) ?? defs.truncate),
       explicit,
       align: textAlignParse(asStr(get(v, "align")) ?? defs.align),
       font: f.clone(),

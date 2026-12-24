@@ -352,15 +352,16 @@
         "balance": {
           "type": "boolean",
           "description": "Lines of even length, and up to two lines more than the width needs. With false, more lines come only with the wrap step of the ladder."
+        },
+        "truncate": {
+          "enum": [
+            "none",
+            "end",
+            "middle"
+          ],
+          "description": "A text that needs more than max_lines lines of max_width: keep all of it (none, the default), or shorten it with an ellipsis at its end (end) or in its middle (middle)."
         }
       }
-    },
-    "truncate": {
-      "enum": [
-        "none",
-        "end",
-        "middle"
-      ]
     },
     "itemDefaults": {
       "type": "object",
@@ -390,9 +391,6 @@
               "type": "null"
             }
           ]
-        },
-        "truncate": {
-          "$ref": "#/$defs/truncate"
         },
         "align": {
           "enum": [
@@ -586,9 +584,6 @@
               "type": "null"
             }
           ]
-        },
-        "truncate": {
-          "$ref": "#/$defs/truncate"
         },
         "font": {
           "$ref": "#/$defs/font"

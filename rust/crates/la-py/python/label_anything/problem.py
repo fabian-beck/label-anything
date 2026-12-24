@@ -53,7 +53,6 @@ OPTION_PATHS: Dict[str, str] = {
     "padding": "defaults.padding",
     "margin": "defaults.margin",
     "mark": "defaults.mark",
-    "truncate": "defaults.truncate",
     "align": "defaults.align",
     "shaping": "text.shaping",
     # placement

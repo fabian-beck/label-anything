@@ -11,7 +11,7 @@ the same object from Python keywords, the Java builder or plain JavaScript objec
 | [`canvas`](#canvas) | size, padding, label region; optional |
 | [`y_axis`, `transform`](#coordinates) | how input coordinates map to canvas pixels |
 | [`preset`](presets.md) | `auto` (default), `scatter`, `map`, `graph`, `illustration`, `none` |
-| [`defaults`, `text`](#label-defaults-and-fonts) | label defaults: font, padding, margin, mark, wrap, truncate, align; text shaping |
+| [`defaults`, `text`](#label-defaults-and-fonts) | label defaults: font, padding, margin, mark, wrap, align; text shaping |
 | [`items`](#items) | what to label: anchor, label, attributes, priority |
 | [`obstacles`](#obstacles) | what to avoid besides the items: vector layers, SVG, raster images |
 | [`avoid`](avoidance.md) | how hard to avoid each obstacle class, for labels and for leaders |
@@ -145,8 +145,7 @@ The label box is the text block plus `padding` on every side.
         "type": "text",
         "text": "org.example.very.long.ClassName",
         "alternatives": ["ClassName", "CN"],
-        "wrap": { "max_width": "12em", "max_lines": 2 },
-        "truncate": "middle",
+        "wrap": { "max_width": "12em", "max_lines": 2, "truncate": "middle" },
         "font": { "size": 11, "weight": "bold" }
       }
     }
@@ -157,9 +156,8 @@ The label box is the text block plus `padding` on every side.
 | Key | |
 |---|---|
 | `text` | the text. A line feed (`"Paris\n2.1M"`) breaks the line, and such a label keeps its lines: it is never rewrapped or truncated. |
-| `alternatives` | shorter fallbacks, tried in order by the `alternatives` ladder step. The first that needs no truncation takes the place of a text that `truncate` would cut. |
-| `wrap` | `max_width` (a length) and `max_lines` (default: as many as the width needs, or 1 with `truncate`); `balance` (default true) evens out the line lengths and offers up to two lines more than the width needs; with `false`, more lines come only with the `wrap` step of the [ladder](placement.md#the-degradation-ladder) |
-| `truncate` | for text that needs more than `max_lines`: `end` (`org.exa…`), `middle` (`org…Name`) or `none` (keep it all) |
+| `alternatives` | shorter fallbacks, tried in order by the `alternatives` ladder step. The first that needs no truncation takes the place of a text that `wrap.truncate` would cut. |
+| `wrap` | `max_width` (a length) and `max_lines` (default: as many as the width needs, or 1 with `truncate`); `balance` (default true) evens out the line lengths and offers up to two lines more than the width needs; with `false`, more lines come only with the `wrap` step of the [ladder](placement.md#the-degradation-ladder); `truncate` shortens text that needs more lines than that: `end` (`org.exa…`), `middle` (`org…Name`) or `none` (default: keep it all). Replaces `defaults.wrap` as a whole |
 | `width`, `height`, `lines` | the host's own measurement, for example in a browser; the engine then uses it instead of its own |
 | `align` | how the lines of a label align: `center` (default, from `defaults.align`), `start` (flush left) or `end` (flush right) |
 | `font`, `padding` | the label's own, as in [`defaults`](#label-defaults-and-fonts) |
@@ -215,7 +213,7 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 | `padding` | added to the text block on every side; part of the label box |
 | `margin` | the space around a label: this from other items' marks, twice this from other labels and between leaders (at least 0.2 em there). In px or em; `0` packs labels as tightly as it goes |
 | `mark` | the mark of an item that sets none |
-| `wrap`, `truncate`, `align` | as for [text labels](#text) |
+| `wrap`, `align` | as for [text labels](#text) |
 | `text.shaping` | `simple`: kerning only, identical in every implementation; `full`: HarfBuzz-compatible shaping in the Rust core, for complex scripts; `auto`: full for scripts that need it, where available |
 
 The values are in the [defaults](defaults.md). The

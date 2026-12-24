@@ -631,6 +631,22 @@
       ],
       "warnings": []
     },
+    "validate/wrap-truncate-enum.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/defaults/wrap/truncate",
+          "code": "enum",
+          "message": "must be one of \"none\", \"end\", \"middle\""
+        },
+        {
+          "pointer": "/items/0/label/wrap/truncate",
+          "code": "enum",
+          "message": "must be one of \"none\", \"end\", \"middle\""
+        }
+      ],
+      "warnings": []
+    },
     "validate/y-up-no-canvas.json": {
       "valid": false,
       "errors": [

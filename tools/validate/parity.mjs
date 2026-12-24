@@ -655,15 +655,14 @@ const KITCHEN_SINK = {
     font: { family: "default", size: 11, weight: "normal", style: "italic", line_height: 1.25, file: null },
     padding: "0.2em",
     mark: { shape: "rect", w: 4, h: 4, corner_radius: 1, rotation: 15 },
-    wrap: { max_width: "10em", max_lines: 2, balance: true },
-    truncate: "end",
+    wrap: { max_width: "10em", max_lines: 2, balance: true, truncate: "end" },
   },
   text: { shaping: "simple" },
   items: [
     {
       id: "p",
       anchor: { type: "point", x: 10, y: 20, mark: { shape: "ellipse", rx: 3, ry: 2, rotation: 10 } },
-      label: { type: "text", text: "Pea", alternatives: ["P"], wrap: null, truncate: "middle", font: { size: 10, weight: 700 }, padding: 1, align: "center" },
+      label: { type: "text", text: "Pea", alternatives: ["P"], wrap: null, font: { size: 10, weight: 700 }, padding: 1, align: "center" },
       attrs: { a: 1, b: [1, 2], c: { d: "e" } },
       priority: 3,
       tier: 1,

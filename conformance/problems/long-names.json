@@ -25,9 +25,9 @@
         ],
         "wrap": {
           "max_width": "12em",
-          "max_lines": 2
-        },
-        "truncate": "middle"
+          "max_lines": 2,
+          "truncate": "middle"
+        }
       }
     },
     {
@@ -42,9 +42,9 @@
         "text": "org.apache.commons.lang3.builder.ReflectionToStringBuilder",
         "wrap": {
           "max_width": "10em",
-          "max_lines": 3
-        },
-        "truncate": "end"
+          "max_lines": 3,
+          "truncate": "end"
+        }
       }
     },
     {

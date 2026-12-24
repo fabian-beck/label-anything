@@ -117,9 +117,11 @@ impl FontSel {
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrapSpec {
     pub max_width: Option<f64>,
-    /// `None`: as many as `max_width` needs, or 1 when the text is truncated (spec §5.3).
+    /// `None`: as many as `max_width` needs, or 1 with `truncate` (spec §5.3).
     pub max_lines: Option<usize>,
     pub balance: bool,
+    /// Shortens a text that needs more lines than `max_lines`.
+    pub truncate: Truncate,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -127,7 +129,6 @@ pub struct TextSpec {
     pub text: String,
     pub alternatives: Vec<String>,
     pub wrap: Option<WrapSpec>,
-    pub truncate: Truncate,
     /// Host-measured `(width, height, lines)`.
     pub explicit: Option<(f64, f64, Vec<String>)>,
     pub align: TextAlign,
@@ -2190,7 +2191,6 @@ struct ItemDefaults {
     len: ItemLengthSpec,
     mark: Value,
     wrap: Value,
-    truncate: String,
     align: String,
     internal: String,
     position_order: Value,
@@ -2217,7 +2217,6 @@ impl ItemDefaults {
             },
             mark: o.get("defaults.mark"),
             wrap: o.get("defaults.wrap"),
-            truncate: o.string("defaults.truncate"),
             align: o.string("defaults.align"),
             internal: o.string("placement.internal"),
             position_order: o.get("placement.position_order"),
@@ -2354,6 +2353,9 @@ fn build_item(
                     .map(|l| l.px(f.size)),
                 max_lines: w.get("max_lines").and_then(uint).map(|n| n.max(1) as usize),
                 balance: w.get("balance").and_then(|x| x.as_bool()).unwrap_or(true),
+                truncate: Truncate::parse(
+                    w.get("truncate").and_then(|t| t.as_str()).unwrap_or("none"),
+                ),
             }),
             _ => None,
         };
@@ -2397,11 +2399,6 @@ fn build_item(
                 })
                 .unwrap_or_default(),
             wrap,
-            truncate: Truncate::parse(
-                v.get("truncate")
-                    .and_then(|t| t.as_str())
-                    .unwrap_or(&defs.truncate),
-            ),
             explicit,
             align: TextAlign::parse(
                 v.get("align")

@@ -331,11 +331,12 @@ def test_numpy_inputs() -> None:
 
 
 def test_label_helpers() -> None:
-    assert la.Text("A", alternatives=["a"], wrap=(60, 2), truncate="end", padding="2px", align="center").to_dict() == {
-        "type": "text", "text": "A", "alternatives": ["a"], "wrap": {"max_width": 60, "max_lines": 2},
-        "truncate": "end", "padding": "2px", "align": "center",
+    assert la.Text("A", alternatives=["a"], wrap=la.Wrap(60, 2, truncate="end"), padding="2px", align="center").to_dict() == {
+        "type": "text", "text": "A", "alternatives": ["a"], "wrap": {"max_width": 60, "max_lines": 2, "truncate": "end"},
+        "padding": "2px", "align": "center",
     }
     assert la.Text("A", wrap=80).to_dict()["wrap"] == {"max_width": 80}
+    assert la.Text("A", wrap=(60, 2)).to_dict()["wrap"] == {"max_width": 60, "max_lines": 2}
     assert la.Box(30, 10, shape="rounded:3").to_dict() == {"type": "box", "width": 30, "height": 10, "shape": "rounded:3"}
     assert la.Icon(8, 8, shape="polygon", polygon=[(0, 0), (8, 0), (4, 8)]).to_dict()["polygon"] == [[0.0, 0.0], [8.0, 0.0], [4.0, 8.0]]
     assert la.Font("Noto Sans", 11, 700, "italic", 1.3).to_dict() == {"family": "Noto Sans", "size": 11, "weight": 700, "style": "italic", "line_height": 1.3}

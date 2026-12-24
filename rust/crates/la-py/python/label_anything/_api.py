@@ -231,7 +231,6 @@ def place(
     margin: Optional[Length] = None,
     mark: Any = None,
     wrap: Optional[WrapLike] = None,
-    truncate: Optional[str] = None,
     align: Optional[str] = None,
     shaping: Optional[str] = None,
     defaults: Optional[Mapping[str, Any]] = None,

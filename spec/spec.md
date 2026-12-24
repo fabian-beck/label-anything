@@ -785,9 +785,10 @@ feed is dropped), as given. It has no wrap or truncation variants — neither fr
 settings nor from the `wrap` and `truncate` ladder steps. The rest of this section applies
 to texts without line feeds.
 
-**Variants** of a text label with wrap settings (`max_width = M`, `max_lines = L`):
+**Variants** of a text label with wrap settings (`max_width = M`, `max_lines = L`, `truncate`;
+the label's `wrap`, else `defaults.wrap`):
 `L_min` = lines of `greedy(M)` (without `M`: 1, the single line). Without `max_lines`, `L` is
-`L_min`, or 1 if `truncate` is `end` or `middle`. If `L_min ≤ L`, the
+`L_min`, or 1 if there is an `M` and `truncate` is `end` or `middle`. If `L_min ≤ L`, the
 variants are `balanced(n, M)` for `n = L_min … min(L_min + 2, L)` without duplicates
 (`wrap.balance: false`: only `greedy(M)`), without those of more than `L_min` lines that
 strand a few letters: that have a line narrower than 1.5 em of the label's font at its
@@ -805,7 +806,7 @@ step adds
 without single-line results, without results with an emergency break (a line ending
 neither at a break opportunity nor at the end of the text) and without results that
 strand a few letters, as above; with wrap settings, it adds the `balanced(n, M)` for
-the `n ≤ L` beyond the normal variants (without `max_lines` and with `truncate: none`: the
+the `n ≤ L` beyond the normal variants (without `max_lines`, unless it is 1 for truncation: the
 `n ≤ 3`).
 
 ### 5.4 Label variants

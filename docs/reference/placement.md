@@ -63,7 +63,7 @@ is where to look when a label takes a place you did not expect.
 |---|---|
 | `alternatives` | the label's shorter `alternatives`, in order |
 | `wrap` | the text in 2 or 3 balanced lines, or in up to `wrap.max_lines` where the label sets it |
-| `truncate` | the text truncated as the label's `truncate` says |
+| `truncate` | the text shortened to one line with an ellipsis, at its end or in its middle: to `wrap.max_width`, or to 60 % of its length |
 | `distant` | places on leaders, even if `distant` is not in `placement.models` |
 | `distant:f` | places on leaders up to f × `placement.max_distance` away |
 | `boundary` | places in the canvas margins |

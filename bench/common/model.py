@@ -69,7 +69,7 @@ def resolve_label(label: dict, opts: dict, base_font: dict | None = None, part: 
     if kind == "text":
         pad = spec.length(label.get("padding", d.get("padding", "0.15em")), em)
         wrap = label["wrap"] if "wrap" in label else d.get("wrap")
-        trunc = label.get("truncate", d.get("truncate", "none"))
+        trunc = (wrap or {}).get("truncate", "none")
         if "width" in label and "height" in label:
             lines = label.get("lines") or [label.get("text", "")]
             lay = text.layout_lines(lines, size, weight, lh, ink=False)  # the host measured it
