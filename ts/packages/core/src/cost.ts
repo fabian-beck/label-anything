@@ -26,6 +26,9 @@ import type { Item, Model } from "./model/index.js";
 import { AvoidKind, type Obstacles, PointsRule, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
+/** The stroke width of leaders in the tests against obstacles (spec §7), px. */
+export const STROKE = 1;
+
 /** Named cost terms (for `cost_breakdown`), in insertion order. */
 export type Breakdown = [string, number][];
 
@@ -506,7 +509,7 @@ export class Evaluator {
     const em = item.em();
     const w = model.weights;
     const dy = obs.dynamic;
-    const hw = model.leaders.width * 0.5;
+    const hw = STROKE * 0.5;
     // a stub (spec §6.9) costs its length, not a leader
     if (l.stub) acc.add("stub", (w.leaderLength * l.len) / em);
     else acc.add("leader", w.leader + (w.leaderLength * l.len) / em + w.bends * l.bends);
@@ -603,7 +606,7 @@ export class Evaluator {
             for (let k = 0; k < nseg; k++) {
               const a = l.segA(k);
               const b = l.segB(k);
-              if (primDistSegment(pr[1], a, b) < hw - EPS || (hw <= EPS && primDistSegment(pr[1], a, b) <= EPS)) {
+              if (primDistSegment(pr[1], a, b) < hw - EPS) {
                 hit = true;
                 break;
               }

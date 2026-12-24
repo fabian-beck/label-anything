@@ -236,7 +236,6 @@ pub struct LeaderOpts {
     pub angles: Vec<f64>,
     pub port: Port,
     pub attach: Attach,
-    pub width: f64,
 }
 
 impl LeaderOpts {
@@ -261,7 +260,6 @@ impl LeaderOpts {
                 "center" => Attach::Center,
                 _ => Attach::Auto,
             },
-            width: o.f64("leaders.width"),
         }
     }
 }

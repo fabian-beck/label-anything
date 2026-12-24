@@ -164,8 +164,7 @@ def _angle_between(a: float, b: float) -> float:
 
 
 def evaluate_visual(prob, placed, classes: dict, a_label: dict, a_leader: dict, max_list: int = 25) -> dict:
-    opts = prob.opts
-    half = float(opts.get("leaders", {}).get("width", 1.0)) / 2
+    half = 0.5    # leaders are drawn 1 px wide
     touch = half + TOUCH_PX
     diag = math.hypot(prob.width, prob.height) if prob.bounded else None
 

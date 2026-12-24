@@ -600,13 +600,8 @@ impl<'a> Solve<'a> {
     /// (`State::dynamic_cost`).
     #[inline]
     pub fn dynamic_cost(&mut self, i: usize, c: u32) -> f64 {
-        self.state.dynamic_cost(
-            &self.cands[c as usize],
-            &self.cands,
-            self.obs,
-            self.model.leaders.width,
-            i,
-        )
+        self.state
+            .dynamic_cost(&self.cands[c as usize], &self.cands, self.obs, i)
     }
 
     /// Whether `priority.budget.max_labels` labels are placed.

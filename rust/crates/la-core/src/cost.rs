@@ -8,6 +8,9 @@ use crate::math::{clampf, maxf, minf};
 use crate::model::{Item, Model};
 use crate::obstacles::{AvoidW, Obstacles, OwnMark, PointsRule};
 
+/// The stroke width of leaders in the tests against obstacles (spec §7), px.
+pub const STROKE: f64 = 1.0;
+
 /// Named cost terms (for `cost_breakdown`).
 pub type Breakdown = Vec<(String, f64)>;
 
@@ -656,7 +659,7 @@ impl<'a> Evaluator<'a> {
         let em = item.em();
         let w = &model.weights;
         let dy = &obs.dynamic;
-        let hw = model.leaders.width * 0.5;
+        let hw = STROKE * 0.5;
         if l.stub {
             // a stub (spec §6.9) costs its length, not a leader
             acc.add("stub", w.leader_length * l.len / em);
@@ -790,10 +793,9 @@ impl<'a> Evaluator<'a> {
                         hit = self.buf2.iter().any(|&p| {
                             let (pc, prim) = &obs.prims[p as usize];
                             *pc == ci
-                                && segs.iter().any(|&(a, b)| {
-                                    prim.dist_segment(a, b) < hw - EPS
-                                        || (hw <= EPS && prim.dist_segment(a, b) <= EPS)
-                                })
+                                && segs
+                                    .iter()
+                                    .any(|&(a, b)| prim.dist_segment(a, b) < hw - EPS)
                         });
                     }
                     if hit {

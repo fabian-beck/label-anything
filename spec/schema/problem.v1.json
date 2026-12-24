@@ -1553,11 +1553,6 @@
         },
         "clearance": {
           "$ref": "#/$defs/nonNegLength"
-        },
-        "width": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Leader stroke width used for collision tests (px)."
         }
       }
     },

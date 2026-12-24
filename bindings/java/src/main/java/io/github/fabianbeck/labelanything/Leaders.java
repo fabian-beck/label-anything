@@ -130,8 +130,4 @@ public final class Leaders extends Spec {
     return with("clearance", len(length));
   }
 
-  /** Stroke width used for collision tests in px (default 1). */
-  public Leaders width(double px) {
-    return with("width", px);
-  }
 }

@@ -537,14 +537,7 @@ impl State {
 
     /// Soft costs of `c` against placed labels and leaders: where `labels` is soft for
     /// labels or for leaders, or `leaders` for leaders (spec §8); 0 while all three are hard.
-    pub fn dynamic_cost(
-        &mut self,
-        c: &Cand,
-        cands: &[Cand],
-        obs: &Obstacles,
-        leader_w: f64,
-        skip: usize,
-    ) -> f64 {
+    pub fn dynamic_cost(&mut self, c: &Cand, cands: &[Cand], obs: &Obstacles, skip: usize) -> f64 {
         let dy = &obs.dynamic;
         let need_labels = matches!(dy.label_labels, AvoidW::Soft(_))
             || matches!(dy.leader_labels, AvoidW::Soft(_));
@@ -591,7 +584,7 @@ impl State {
                     continue;
                 }
                 if let AvoidW::Soft(w) = dy.leader_labels {
-                    cost += w * seg_len_in_rect(a, b, &r) * maxf(leader_w, 1.0) / em2;
+                    cost += w * seg_len_in_rect(a, b, &r) * crate::cost::STROKE / em2;
                 }
                 if let AvoidW::Soft(w) = dy.leader_leaders {
                     for l in &c.leaders {

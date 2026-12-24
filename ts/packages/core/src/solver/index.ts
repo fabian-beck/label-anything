@@ -592,7 +592,7 @@ export class Solve {
    * (`State.dynamicCost`).
    */
   dynamicCost(i: number, c: number): number {
-    return this.state.dynamicCost(this.cands[c]!, this.cands, this.obs, this.model.leaders.width, i);
+    return this.state.dynamicCost(this.cands[c]!, this.cands, this.obs, i);
   }
 
   /** Whether `priority.budget.max_labels` labels are placed. */

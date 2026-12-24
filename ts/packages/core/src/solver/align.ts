@@ -183,7 +183,7 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
       if (!s.state.isFree(c, s.cands, s.obs, i)) continue;
       s.evaluator.evalUsable(c, v);
       if (!c.feasible || c.cost + extra >= limit) continue;
-      const total = c.cost + s.state.dynamicCost(c, s.cands, s.obs, model.leaders.width, i) + extra;
+      const total = c.cost + s.state.dynamicCost(c, s.cands, s.obs, i) + extra;
       if (total < limit) {
         limit = total;
         best = c;

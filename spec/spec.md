@@ -1345,6 +1345,7 @@ The reported cost (§11) has no disorder.
   which continues the leader to the far end of that line (the underline is part of the
   leader; straight, angles and elbow leaders — curved and orthogonal leaders keep their
   own ports, and labels without text use `side-center`).
+* In the tests against obstacle classes a leader is a stroke 1 px wide.
 * Leaders never enter their own label except at the port, never pass through other
   labels (with `avoid.leader.labels` hard), and never cross other leaders (with
   `avoid.leader.leaders` hard). Leaders shorter than `min_length` or longer

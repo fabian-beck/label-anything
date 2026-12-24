@@ -232,9 +232,7 @@ fn better_place<'a>(
             if !c.feasible || c.cost + extra >= limit {
                 continue;
             }
-            let soft = s
-                .state
-                .dynamic_cost(&c, &s.cands, s.obs, model.leaders.width, i);
+            let soft = s.state.dynamic_cost(&c, &s.cands, s.obs, i);
             if c.cost + soft + extra < limit {
                 limit = c.cost + soft + extra;
                 best = Some(c);

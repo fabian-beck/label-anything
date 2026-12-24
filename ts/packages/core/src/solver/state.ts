@@ -10,6 +10,7 @@
 import type { Cand } from "../candidates.js";
 import { EPS, P, Rect, segLenInRect, segSegDistXY } from "../geom/index.js";
 import { Occupancy } from "../grid/occupancy.js";
+import { STROKE } from "../cost.js";
 import { type Spacing, candLeadersConflict } from "../leaders.js";
 import { maxf, minf } from "../math.js";
 import type { Shape } from "../geom/shape.js";
@@ -513,7 +514,7 @@ export class State {
    * Soft costs of `c` against placed labels and leaders: where `labels` is soft for labels
    * or for leaders, or `leaders` for leaders (spec §8); 0 while all three are hard.
    */
-  dynamicCost(c: Cand, cands: readonly Cand[], obs: Obstacles, leaderW: number, skip: number): number {
+  dynamicCost(c: Cand, cands: readonly Cand[], obs: Obstacles, skip: number): number {
     const dy = obs.dynamic;
     const llSoft = dy.labelLabels.kind === AvoidKind.Soft;
     const lbSoft = dy.leaderLabels.kind === AvoidKind.Soft;
@@ -548,7 +549,6 @@ export class State {
     if (needLeaders) {
       // the leaders through the box and those that touch a leader of `c`
       this.segIx.query(c.bbox().inflate(EPS), buf);
-      const llw = maxf(leaderW, 1);
       for (let q = 0; q < buf.len; q++) {
         const s = buf.get(q);
         const j = this.segItem[s]!;
@@ -557,7 +557,7 @@ export class State {
         const ay = this.segAy[s]!;
         const bx = this.segBx[s]!;
         const by = this.segBy[s]!;
-        if (lbSoft) cost += (dy.leaderLabels.w * segLenInRect(new P(ax, ay), new P(bx, by), r) * llw) / em2;
+        if (lbSoft) cost += (dy.leaderLabels.w * segLenInRect(new P(ax, ay), new P(bx, by), r) * STROKE) / em2;
         if (leSoft) {
           for (const l of c.leaders) {
             const n = l.segCount();

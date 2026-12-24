@@ -220,7 +220,6 @@ export class LeaderOpts {
     public angles: number[],
     public port: Port,
     public attach: Attach,
-    public width: number,
   ) {}
 
   static from(o: Opts): LeaderOpts {
@@ -256,7 +255,6 @@ export class LeaderOpts {
       dedup,
       port,
       attach,
-      o.f64("leaders.width"),
     );
   }
 }

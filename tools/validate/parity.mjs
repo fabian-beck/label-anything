@@ -755,7 +755,7 @@ const KITCHEN_SINK = {
     prune_factor: 2,
     boundary: { sides: ["left", "top"], align: "spread", gap: 1, margin: "2px" },
   },
-  leaders: { style: "orthogonal", angles: [0, 90], port: "baseline", attach: "center", min_length: 4, max_length: "6em", anchor_gap: 1, clearance: 2, width: 1.5 },
+  leaders: { style: "orthogonal", angles: [0, 90], port: "baseline", attach: "center", min_length: 4, max_length: "6em", anchor_gap: 1, clearance: 2 },
   priority: {
     terms: [
       { builtin: "outlierness", k: 3, weight: 2, normalize: "minmax" },

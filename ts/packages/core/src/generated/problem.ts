@@ -892,10 +892,6 @@ export interface Leaders {
   max_length?: NonNegLength;
   anchor_gap?: NonNegLength;
   clearance?: NonNegLength;
-  /**
-   * Leader stroke width used for collision tests (px).
-   */
-  width?: number;
 }
 export interface Priority {
   terms?: PriorityTerm[];
