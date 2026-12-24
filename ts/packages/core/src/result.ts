@@ -379,7 +379,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
   return out;
 }
 
-/** Resolved item geometry for `output.item_shape`. */
+/** Resolved item geometry for `item_shape` in `output.include`. */
 export function shapeJson(s: Shape): Json {
   switch (s.kind) {
     case "circle":

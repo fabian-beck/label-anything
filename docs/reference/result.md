@@ -86,14 +86,14 @@ The result, with numbers rounded and `b` shortened:
 | `parts` | for composite labels: each part's `type`, `box` and `text` |
 | `leader` | `null`, or the leader; [below](#leader) |
 | `leaders`, `members` | for group labels: one fan leader per member, and the member ids |
-| `cost`, `cost_breakdown` | the label's final cost; its cost per term with `output.cost_breakdown` |
+| `cost`, `cost_breakdown` | the label's final cost; its cost per term with `cost_breakdown` in `output.include` |
 | `degrade_steps` | the ladder steps tried for it ([the degradation ladder](placement.md#the-degradation-ladder)) |
 | `priority` | `tier`, `score`, `rank` (0 = first in the priority order), `required`, `reserved` (lifted by coverage), `terms`, `font_class` (the item's font class, [priority](../tutorials/priority.md)) |
 | `reason` | for an omitted item: why ([below](#reasons)) |
 | `blocking` | for an omitted item: the hard classes that rejected its candidates. `regions` means too much of the label lay in [other regions](avoidance.md#what-regions-change). |
 | `blocked_by` | for an omitted item: the placed labels in its way ([priority](../tutorials/priority.md)) |
 | `displacement` | with `warm_start`: the distance moved from the previous box |
-| `item_shape` | with `output.item_shape`: the resolved mark geometry |
+| `item_shape` | with `item_shape` in `output.include`: the resolved mark geometry |
 
 ### Reasons
 
@@ -174,4 +174,4 @@ text usually looks better.
 |---|---|
 | `warnings` | validation warnings, such as `unknown_class` ([codes](errors.md#warning-codes)) |
 | `debug_svg` | with `output.debug_svg`: the [debug overlay](../tutorials/debugging.md#the-debug-overlay) |
-| `candidates` | with `output.candidates`: every generated candidate |
+| `candidates` | with `candidates` in `output.include`: every generated candidate |

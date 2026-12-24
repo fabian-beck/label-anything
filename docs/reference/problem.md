@@ -309,13 +309,11 @@ Later sources lie on top of earlier ones: SVG sources first, then vector layers,
 
 ```json
 {
-  "output": { "debug_svg": true, "cost_breakdown": true, "candidates": false, "item_shape": false }
+  "output": { "debug_svg": true, "include": ["cost_breakdown", "item_shape"] }
 }
 ```
 
 | Key | Adds to the result |
 |---|---|
 | `debug_svg` | the [debug overlay](../tutorials/debugging.md#the-debug-overlay), with cost heatmaps, in `result.debug_svg` |
-| `cost_breakdown` | each placed label's cost per term (`cost_breakdown`) |
-| `candidates` | every generated candidate (box, model, cost, feasibility) in `result.candidates`; large |
-| `item_shape` | each item's resolved geometry in canvas pixels (`item_shape`) |
+| `include` | a list of extras: `cost_breakdown`, each placed label's cost per term (`cost_breakdown`); `candidates`, every generated candidate (box, model, cost, feasibility) in `result.candidates`, which is large; `item_shape`, each item's resolved geometry in canvas pixels (`item_shape`) |

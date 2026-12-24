@@ -42,7 +42,7 @@ function problem(polygon: Pt[], extra: Record<string, unknown> = {}): Record<str
         label: { type: "text", text: "Area", width: 60, height: 14, padding: 0 },
       },
     ] as unknown[],
-    output: { candidates: true },
+    output: { include: ["candidates"] },
     ...extra,
   };
 }

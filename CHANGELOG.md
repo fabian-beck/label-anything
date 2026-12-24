@@ -159,6 +159,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `defaults.truncate`, a label's `truncate` | `truncate` in `defaults.wrap` and in a label's `wrap`: it has only ever had an effect together with a `max_width`. A label's own `wrap` replaces the default one as a whole, so it must repeat `truncate` |
   | `priority.focus` | `focus` of the `centrality` term: `{"builtin": "centrality", "focus": [x, y]}`, so that two such terms can have two points |
   | `degrade_options.min_scale` | `degrade_options.min_font_size` in em: `"0.7em"`, the new default, for 0.7. In px, as before, it is now the only limit: a size of 7 lets a name of 20 px shrink to 7 px, where it stopped at 14 |
+  | `output.cost_breakdown`, `output.candidates`, `output.item_shape` | one list, `output.include`: `["cost_breakdown", "item_shape"]`. The result has the same fields |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages

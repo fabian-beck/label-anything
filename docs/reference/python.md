@@ -43,7 +43,7 @@ so the [default](defaults.md) applies.
 | `priority`, `tiers`, `omission`, `coverage`, `ties`, `font_classes`; `max_labels` | `priority`; `priority.budget` |
 | `effort`, `time_budget_ms`, `grid_cell` | `solver` |
 | `min_font_size` | `degrade_options` |
-| `debug_svg`, `cost_breakdown`, `candidates`, `item_shape` | `output` |
+| `debug_svg`, `include` (such as `["cost_breakdown"]`) | `output` |
 | `background` and its options ([below](#backgrounds)), `vector=[{"class": …, "points": …}]`, `obstacles` | `obstacles` |
 | `defaults`, `text`, `placement`, `solver`, `degrade_options`, `output` | the whole section, merged; the keywords above win |
 

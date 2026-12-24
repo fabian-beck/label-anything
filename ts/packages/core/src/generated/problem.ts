@@ -987,7 +987,8 @@ export interface WarmStart {
 }
 export interface Output {
   debug_svg?: boolean;
-  cost_breakdown?: boolean;
-  candidates?: boolean;
-  item_shape?: boolean;
+  /**
+   * Extras of the result. cost_breakdown: the cost per term of every placed label. candidates: every generated candidate (large). item_shape: the resolved geometry of every item in canvas px.
+   */
+  include?: ("cost_breakdown" | "candidates" | "item_shape")[];
 }

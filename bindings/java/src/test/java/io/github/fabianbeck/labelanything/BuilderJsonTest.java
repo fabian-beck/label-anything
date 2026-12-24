@@ -244,7 +244,7 @@ class BuilderJsonTest {
         .weights(Weights.defaults().position(1).leader(0.5))
         .avoid(Avoid.leader().weight("items", 2),
             Avoid.label().ownMarkPartial(0.25).weight("*", 2))
-        .debugSvg(true).costBreakdown(true).reportCandidates(false).itemShape(true)
+        .debugSvg(true).include(Include.COST_BREAKDOWN, Include.ITEM_SHAPE)
         .option("placement.offset", 3)
         .build();
     assertSameJson("""
@@ -271,8 +271,7 @@ class BuilderJsonTest {
           "degrade": ["alternatives", "shrink:0.9", "omit"],
           "degrade_options": {"min_font_size": "0.8em"},
           "weights": {"position": 1, "leader": 0.5},
-          "output": {"debug_svg": true, "cost_breakdown": true, "candidates": false,
-                     "item_shape": true}
+          "output": {"debug_svg": true, "include": ["cost_breakdown", "item_shape"]}
         }""", problem.toJson());
   }
 

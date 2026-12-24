@@ -770,7 +770,7 @@ const KITCHEN_SINK = {
   degrade_options: { min_font_size: "0.5em" },
   weights: { position: 1, distance: 1, leader: 1, bends: 1, shape: 1, edge: 1, ambiguity: 1, lookahead: 1, starve: 1, stability: 1 },
   warm_start: { placements: [{ id: "p", placed: true, box: { x: 1, y: 2, w: 3, h: 4 } }] },
-  output: { debug_svg: true, cost_breakdown: true, candidates: true, item_shape: true },
+  output: { debug_svg: true, include: ["cost_breakdown", "candidates", "item_shape"] },
 };
 
 const ILLUSTRATION = {

@@ -21,7 +21,7 @@ fn problem(polygon: &[[f64; 2]], extra: Value) -> Value {
     let mut p = json!({"version": "1", "canvas": {"width": 400, "height": 300},
         "items": [{"id": "a", "anchor": {"type": "area", "polygon": polygon},
                    "label": {"type": "text", "text": "Area", "width": 60, "height": 14, "padding": 0}}],
-        "output": {"candidates": true}});
+        "output": {"include": ["candidates"]}});
     for (k, v) in extra.as_object().into_iter().flatten() {
         p[k] = v.clone();
     }

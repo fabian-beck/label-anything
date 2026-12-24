@@ -12,7 +12,7 @@ fn problem(points: &[[f64; 2]], anchor: Value, extra: Value) -> Value {
     let mut p = json!({"version": "1", "canvas": {"width": 400, "height": 300},
         "items": [{"id": "a", "anchor": a,
                    "label": {"type": "text", "text": "Line", "width": 60, "height": 14, "padding": 0}}],
-        "output": {"candidates": true}});
+        "output": {"include": ["candidates"]}});
     for (k, v) in extra.as_object().into_iter().flatten() {
         p[k] = v.clone();
     }

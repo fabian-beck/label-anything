@@ -991,7 +991,7 @@ fn evaluate_and_prune(
 ) -> Vec<Cand> {
     let mut ev = Evaluator::new(model, obs, env);
     // a candidate stops at its first violation, unless its cost is listed all the same
-    // (`output.candidates`)
+    // (`output.include`)
     let listed = model.output.candidates;
     for c in &mut fresh {
         let v = &variants[c.variant as usize];

@@ -18,7 +18,7 @@ export interface LabelResult {
   warnings?: Issue[];
   debug_svg?: string | null;
   /**
-   * All generated candidates (only with output.candidates).
+   * All generated candidates (only with candidates in output.include).
    */
   candidates?: Candidate[] | null;
 }
@@ -78,7 +78,7 @@ export interface Placement {
    */
   blocked_by?: string[];
   /**
-   * Resolved item geometry in canvas px (only with output.item_shape).
+   * Resolved item geometry in canvas px (only with item_shape in output.include).
    */
   item_shape?: {};
   /**

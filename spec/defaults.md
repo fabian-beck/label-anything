@@ -119,9 +119,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `obstacles.raster.classmap_tolerance` | `0.08` | ≥ 0 | Max OKLab distance of a classmap match. |
 | `obstacles.raster.unmatched` | `"ink"` | ink \| ignore | Class of non-background pixels no classmap colour matches. |
 | `output.debug_svg` | `false` | bool | Emit the debug SVG overlay in `result.debug_svg`. |
-| `output.cost_breakdown` | `false` | bool | Report per-term costs of placed labels. |
-| `output.candidates` | `false` | bool | Report all candidates. |
-| `output.item_shape` | `false` | bool | Echo resolved item geometry. |
+| `output.include` | `[]` | list of cost_breakdown \| candidates \| item_shape | Extras of the result: `cost_breakdown`: the cost per term of every placed label; `candidates`: all candidates; `item_shape`: the resolved geometry of every item. |
 <!-- defaults:end -->
 
 ## Aggressiveness

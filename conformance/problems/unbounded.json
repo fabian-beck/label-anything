@@ -27,6 +27,8 @@
   ],
   "output": {
     "debug_svg": true,
-    "cost_breakdown": true
+    "include": [
+      "cost_breakdown"
+    ]
   }
 }

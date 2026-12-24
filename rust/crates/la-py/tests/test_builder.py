@@ -73,7 +73,7 @@ def test_builder_fluent_api() -> None:
         .leaders("elbow", port="side-center", angles=(45, 135))
         .priority(la.Priority.attr("pop", normalize="minmax"))
         .tier("attrs.pop > 2", 2)
-        .option("output.cost_breakdown", True)
+        .option("output.include", ["cost_breakdown"])
         .set(max_labels=10, effort="low", time_budget_ms=50, degrade=["wrap", "omit"], coverage=("attrs.region", 2))
     )
     assert len(p) == 4
@@ -111,7 +111,7 @@ def test_builder_fluent_api() -> None:
         },
         "solver": {"effort": "low", "time_budget_ms": 50},
         "degrade": ["wrap", "omit"],
-        "output": {"cost_breakdown": True},
+        "output": {"include": ["cost_breakdown"]},
     }
     report = p.validate()
     assert report.valid, report.errors
@@ -123,7 +123,7 @@ def test_builder_fluent_api() -> None:
 def test_every_option_reaches_its_schema_path() -> None:
     samples: Dict[str, Any] = {
         "models": ["adjacent"], "position_order": "cartographic", "boundary": ["left"], "region": (0, 0, 10, 10),
-        "transform": (1, 0, 0, 1, 0, 0), "coverage": "attrs.g", "degrade": ["omit"],
+        "transform": (1, 0, 0, 1, 0, 0), "coverage": "attrs.g", "degrade": ["omit"], "include": ["candidates"],
         "mark": {"shape": "circle", "r": 3}, "font_file": "font.ttf", "avoid_leader": {"ink": 0.1},
         "font_classes": [{"first": "5%", "scale": 1.3, "weight": "bold"}],
     }

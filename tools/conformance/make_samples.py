@@ -374,7 +374,7 @@ problems["regions-map"] = {
 
 problems["unbounded"] = {
     "items": [pt("n1", -50, -20, "Negative coords"), pt("n2", 5000, 3000, "Far away")],
-    "output": {"debug_svg": True, "cost_breakdown": True},
+    "output": {"debug_svg": True, "include": ["cost_breakdown"]},
 }
 
 # ----------------------------------------------------------------------------------------
@@ -400,6 +400,8 @@ invalid = {
                            [("/defaults/wrap/truncate", "enum"), ("/items/0/label/wrap/truncate", "enum")], []),
     "term-focus-point": ({"items": [], "priority": {"focus": [1, 2], "terms": [{"builtin": "centrality", "focus": [1]}]}},
                          [("/priority/focus", "unknown_property"), ("/priority/terms/0/focus", "length")], []),
+    "output-include": ({"items": [], "output": {"include": ["cost_breakdown", "costs"], "item_shape": True}},
+                       [("/output/item_shape", "unknown_property"), ("/output/include/1", "enum")], []),
     "min-font-size": ({"items": [], "degrade_options": {"min_font_size": "7"}}, [("/degrade_options/min_font_size", "unit")], []),
     "keep-with-unknown": ({"items": [pt("a", 1, 1, "A", keep_with=["zz"])]}, [("/items/0/keep_with/0", "unknown_ref")], []),
     "type-error": ({"items": [{"anchor": {"type": "point", "x": "1", "y": 2}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/x", "type")], []),

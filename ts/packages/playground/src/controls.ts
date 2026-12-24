@@ -274,7 +274,7 @@ export const SECTIONS: Section[] = [
       },
       { key: "view.showBoxes", label: "Label boxes", kind: "toggle", hint: "The collision boxes the engine placed" },
       { key: "view.showOmitted", label: "Omitted labels", kind: "toggle", hint: "Rings at the items without a label" },
-      { key: "view.showCandidates", label: "Candidates of the selection", kind: "toggle", hint: "Every position tried (output.candidates)" },
+      { key: "view.showCandidates", label: "Candidates of the selection", kind: "toggle", hint: "Every position tried (output.include)" },
       { key: "view.showObstacles", label: "Obstacles", kind: "toggle", hint: "The vector obstacles sent to the engine" },
       { key: "view.compare", label: "Compare with naive labels", kind: "toggle", hint: "Left of the divider: every label at its top-right" },
       { key: "view.avoidHud", label: "Keep labels off the controls", kind: "toggle", hint: "The buttons on the drawing are obstacles (class overlay)" },

@@ -443,7 +443,7 @@ export class Solve {
     }
     const ev = this.evaluator;
     // a candidate stops at its first violation, unless its cost is listed all the same
-    // (`output.candidates`) or traced
+    // (`output.include`) or traced
     const listed = model.output.candidates || this.trace !== null;
     let best = Infinity;
     for (const c of kept) {

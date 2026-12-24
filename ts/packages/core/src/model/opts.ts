@@ -377,11 +377,12 @@ export class OutputOpts {
   ) {}
 
   static from(o: Opts): OutputOpts {
+    const include = o.strings("output.include");
     return new OutputOpts(
       o.bool("output.debug_svg"),
-      o.bool("output.cost_breakdown"),
-      o.bool("output.candidates"),
-      o.bool("output.item_shape"),
+      include.includes("cost_breakdown"),
+      include.includes("candidates"),
+      include.includes("item_shape"),
     );
   }
 }

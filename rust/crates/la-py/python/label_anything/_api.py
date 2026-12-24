@@ -294,9 +294,7 @@ def place(
     pin: Union[bool, str, None] = None,
     # --- output ---
     debug_svg: Optional[bool] = None,
-    cost_breakdown: Optional[bool] = None,
-    candidates: Optional[bool] = None,
-    item_shape: Optional[bool] = None,
+    include: Union[str, Iterable[str], None] = None,
     output: Optional[Mapping[str, Any]] = None,
     # --- host callbacks (not schema fields) ---
     measure: Optional[MeasureFn] = None,

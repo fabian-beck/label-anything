@@ -25,7 +25,7 @@ function problem(points: Pt[], anchor: Obj = {}, extra: Obj = {}, item: Obj = {}
         ...item,
       },
     ] as unknown[],
-    output: { candidates: true },
+    output: { include: ["candidates"] },
     ...extra,
   };
 }

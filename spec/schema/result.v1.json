@@ -14,7 +14,7 @@
     "debug_svg": { "type": ["string", "null"] },
     "candidates": {
       "type": ["array", "null"],
-      "description": "All generated candidates (only with output.candidates).",
+      "description": "All generated candidates (only with candidates in output.include).",
       "items": { "$ref": "#/$defs/candidate" }
     }
   },
@@ -154,7 +154,7 @@
         "reason": { "enum": ["omitted_by_priority", "no_feasible_candidate", "budget_exhausted", "keep_with", "grouped", "outside"] },
         "blocking": { "type": "array", "items": { "type": "string" }, "description": "Hard classes that rejected candidates, most frequent first." },
         "blocked_by": { "type": "array", "items": { "type": "string" }, "description": "Placed items whose label or leader conflicts with this item's best feasible candidates (spec §9)." },
-        "item_shape": { "type": "object", "description": "Resolved item geometry in canvas px (only with output.item_shape)." },
+        "item_shape": { "type": "object", "description": "Resolved item geometry in canvas px (only with item_shape in output.include)." },
         "displacement": { "type": "number", "description": "Distance moved relative to warm_start (px)." }
       }
     },

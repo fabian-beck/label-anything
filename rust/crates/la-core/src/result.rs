@@ -435,7 +435,7 @@ pub fn build(
     out
 }
 
-/// Resolved item geometry for `output.item_shape`.
+/// Resolved item geometry for `item_shape` in `output.include`.
 pub fn shape_json(s: &crate::geom::shape::Shape) -> Value {
     use crate::geom::shape::Shape;
     match s {

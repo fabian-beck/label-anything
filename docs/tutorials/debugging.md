@@ -84,6 +84,6 @@ afterwards, it has no heatmaps, candidates or raster backgrounds.
 | C | `output.debug_svg` in the problem | `la_render_svg(problem, result, &svg)` |
 
 Each kind of content is an SVG group that a viewer can hide, such as `heatmap-<class>`,
-`candidates` or `unplaced`. For the numbers behind a choice, add `"cost_breakdown": true`
-to `output` for each label's cost per term, or `"candidates": true` for every candidate
-with its cost.
+`candidates` or `unplaced`. For the numbers behind a choice, set
+`"output": {"include": ["cost_breakdown"]}` for each label's cost per term, or
+`["candidates"]` for every candidate with its cost.

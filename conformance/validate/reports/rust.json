@@ -446,6 +446,22 @@
       ],
       "warnings": []
     },
+    "validate/output-include.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/output/include/1",
+          "code": "enum",
+          "message": "must be one of \"cost_breakdown\", \"candidates\", \"item_shape\""
+        },
+        {
+          "pointer": "/output/item_shape",
+          "code": "unknown_property",
+          "message": "unknown property 'item_shape'"
+        }
+      ],
+      "warnings": []
+    },
     "validate/overscan-range.json": {
       "valid": false,
       "errors": [

@@ -52,7 +52,7 @@ position, its distance from the mark, a changed shape (wrapped, shortened, shrun
 nearness to the canvas edge. `weights` sets the weight of each term; the
 [defaults](defaults.md) list them all.
 
-With `output.cost_breakdown`, the result reports each placed label's cost per term. That
+With `"output": {"include": ["cost_breakdown"]}`, the result reports each placed label's cost per term. That
 is where to look when a label takes a place you did not expect.
 
 ## The degradation ladder

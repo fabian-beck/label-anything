@@ -400,11 +400,13 @@ pub struct OutputOpts {
 
 impl OutputOpts {
     pub fn from(o: &Opts) -> OutputOpts {
+        let include = o.strings("output.include");
+        let has = |extra: &str| include.iter().any(|x| x == extra);
         OutputOpts {
             debug_svg: o.bool("output.debug_svg"),
-            cost_breakdown: o.bool("output.cost_breakdown"),
-            candidates: o.bool("output.candidates"),
-            item_shape: o.bool("output.item_shape"),
+            cost_breakdown: has("cost_breakdown"),
+            candidates: has("candidates"),
+            item_shape: has("item_shape"),
         }
     }
 }

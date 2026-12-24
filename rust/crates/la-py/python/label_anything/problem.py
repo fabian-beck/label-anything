@@ -92,9 +92,7 @@ OPTION_PATHS: Dict[str, str] = {
     "min_font_size": "degrade_options.min_font_size",
     # output
     "debug_svg": "output.debug_svg",
-    "cost_breakdown": "output.cost_breakdown",
-    "candidates": "output.candidates",
-    "item_shape": "output.item_shape",
+    "include": "output.include",
 }
 
 #: Sections given as whole dicts (deep-merged before the specific keywords).
@@ -204,7 +202,7 @@ def _strings(v: Any) -> List[str]:
 
 def _normalize(key: str, value: Any) -> Any:
     """Convert convenient Python values of a path option into schema values."""
-    if key in ("models", "degrade"):
+    if key in ("models", "degrade", "include"):
         return _strings(value)
     if key == "position_order":
         return value if isinstance(value, str) else _strings(value)

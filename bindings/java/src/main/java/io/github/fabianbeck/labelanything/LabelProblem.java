@@ -194,7 +194,7 @@ public final class LabelProblem {
 
     /**
      * Set any option by its dotted path in the problem JSON, e.g. {@code
-     * option("placement.offset", 3)} or {@code option("output.item_shape", true)}. The
+     * option("placement.offset", 3)} or {@code option("output.debug_svg", true)}. The
      * value may be a number, string, boolean, list, map, enum or option object; {@code null}
      * removes the option.
      */
@@ -587,19 +587,9 @@ public final class LabelProblem {
       return put("output.debug_svg", enabled);
     }
 
-    /** Report per-term costs of placed labels. */
-    public Builder costBreakdown(boolean enabled) {
-      return put("output.cost_breakdown", enabled);
-    }
-
-    /** Report all candidates in the result JSON. */
-    public Builder reportCandidates(boolean enabled) {
-      return put("output.candidates", enabled);
-    }
-
-    /** Echo resolved item geometry in the result JSON. */
-    public Builder itemShape(boolean enabled) {
-      return put("output.item_shape", enabled);
+    /** Extras of the result JSON ({@code output.include}); replaces the ones set before. */
+    public Builder include(Include... extras) {
+      return put("output.include", List.of(extras));
     }
 
     // ---------------------------------------------------------------------------------

@@ -1,0 +1,28 @@
+{
+  "kind": "validate",
+  "name": "output-include",
+  "problem": {
+    "items": [],
+    "output": {
+      "include": [
+        "cost_breakdown",
+        "costs"
+      ],
+      "item_shape": true
+    }
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/output/item_shape",
+        "code": "unknown_property"
+      },
+      {
+        "pointer": "/output/include/1",
+        "code": "enum"
+      }
+    ],
+    "warnings": []
+  }
+}
