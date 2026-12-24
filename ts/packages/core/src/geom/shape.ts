@@ -261,7 +261,8 @@ export abstract class ShapeBase {
 
   /** The point lies inside the shape, farther than `d` from its boundary. */
   containsByXY(this: Shape, px: number, py: number, d: number): boolean {
-    return this.kind === "polygon" ? polygonContainsBy(this.poly, px, py, d) : this.signedDistanceXY(px, py) < -d;
+    if (this.kind === "polygon") return polygonContainsBy(this.poly, px, py, d);
+    return this.kind === "ellipse" ? ellipseContainsBy(this, px, py, d) : this.signedDistanceXY(px, py) < -d;
   }
 
   /** Signed distance from `p` to the boundary (negative inside). */
@@ -326,10 +327,6 @@ export abstract class ShapeBase {
         // The nearest point of the rectangle to a disjoint convex shape is a corner, or lies
         // inside an edge, straight across from the shape's extreme point in that edge's
         // normal direction (a closed form for an ellipse).
-        m = minf(m, this.signedDistanceXY(x0, y0));
-        m = minf(m, this.signedDistanceXY(x1, y0));
-        m = minf(m, this.signedDistanceXY(x1, y1));
-        m = minf(m, this.signedDistanceXY(x0, y1));
         const top = this.support(new P(0, -1));
         if (top.y >= y1 && top.x >= x0 && top.x <= x1) m = minf(m, top.y - y1);
         const bottom = this.support(new P(0, 1));
@@ -338,6 +335,10 @@ export abstract class ShapeBase {
         if (left.x >= x1 && left.y >= y0 && left.y <= y1) m = minf(m, left.x - x1);
         const right = this.support(new P(1, 0));
         if (right.x <= x0 && right.y >= y0 && right.y <= y1) m = minf(m, x0 - right.x);
+        m = nearerCorner(s, x0, y0, m);
+        m = nearerCorner(s, x1, y0, m);
+        m = nearerCorner(s, x1, y1, m);
+        m = nearerCorner(s, x0, y1, m);
         return maxf(m, 0);
       }
     }
@@ -634,6 +635,32 @@ function ellipseSd(s: EllipseShape, px: number, py: number): number {
   const dx = px - c.x;
   const dy = py - c.y;
   return ellipseSignedDistance(dx * cos + dy * sin, -dx * sin + dy * cos, s.rx, s.ry);
+}
+
+function ellipseContainsBy(s: EllipseShape, px: number, py: number, d: number): boolean {
+  const { c, rx, ry, cos, sin } = s;
+  if (minf(rx, ry) > 0) {
+    // the ellipse of the same proportions through the point is nowhere nearer
+    const dx = px - c.x;
+    const dy = py - c.y;
+    const gap = (len2d((dx * cos + dy * sin) / rx, (-dx * sin + dy * cos) / ry) - 1) * minf(rx, ry);
+    if (Math.abs(gap) > d + EPS) return gap < 0;
+  }
+  return ellipseSd(s, px, py) < -d;
+}
+
+/** The distance of an ellipse from a corner of a rectangle, if it is less than `m`, else `m`. */
+function nearerCorner(s: EllipseShape, px: number, py: number, m: number): number {
+  // the corner is at least as far as the line across to it that touches the ellipse; most
+  // corners are farther than what is nearest
+  const dx = px - s.c.x;
+  const dy = py - s.c.y;
+  const vx = dx * s.cos + dy * s.sin;
+  const vy = -dx * s.sin + dy * s.cos;
+  const l = len2d(vx, vy);
+  const ux = l > 0 ? vx / l : 0;
+  const uy = l > 0 ? vy / l : 0;
+  return vx * ux + vy * uy - len2d(s.rx * ux, s.ry * uy) <= m + EPS ? minf(m, ellipseSd(s, px, py)) : m;
 }
 
 function roundRectSd(s: RoundRectShape, px: number, py: number): number {

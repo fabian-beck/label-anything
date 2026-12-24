@@ -259,6 +259,21 @@ impl Shape {
                 !polygon::near_boundary(&ps.rings, p, d)
                     && polygon::contains(&ps.rings, ps.even_odd, p)
             }
+            Shape::Ellipse {
+                c,
+                rx,
+                ry,
+                cos,
+                sin,
+            } if minf(*rx, *ry) > 0.0 => {
+                // the ellipse of the same proportions through `p` is nowhere nearer
+                let l = (p - *c).unrotate(*cos, *sin);
+                let gap = (len2d(l.x / rx, l.y / ry) - 1.0) * minf(*rx, *ry);
+                if gap.abs() > d + EPS {
+                    return gap < 0.0;
+                }
+                self.signed_distance(p) < -d
+            }
             _ => self.signed_distance(p) < -d,
         }
     }
@@ -369,7 +384,13 @@ impl Shape {
                 let inner = rotated_rect_corners(*c, hw - rad, hh - rad, *cos, *sin);
                 maxf(convex_poly_rect_distance(&inner, r) - rad, 0.0)
             }
-            Shape::Ellipse { rx, ry, .. } => {
+            Shape::Ellipse {
+                c,
+                rx,
+                ry,
+                cos,
+                sin,
+            } => {
                 if self.overlaps_rect(r) {
                     return 0.0;
                 }
@@ -386,9 +407,6 @@ impl Shape {
                 // The nearest point of the rectangle to a disjoint convex shape is a corner,
                 // or lies inside an edge, straight across from the shape's extreme point in
                 // that edge's normal direction (a closed form for an ellipse).
-                for p in k {
-                    m = minf(m, self.signed_distance(p));
-                }
                 let top = self.support(P::new(0.0, -1.0));
                 if top.y >= r.y1 && top.x >= r.x0 && top.x <= r.x1 {
                     m = minf(m, top.y - r.y1);
@@ -404,6 +422,15 @@ impl Shape {
                 let right = self.support(P::new(1.0, 0.0));
                 if right.x <= r.x0 && right.y >= r.y0 && right.y <= r.y1 {
                     m = minf(m, r.x0 - right.x);
+                }
+                for p in k {
+                    // the corner is at least as far as the line across to it that touches the
+                    // ellipse; most corners are farther than what is nearest
+                    let v = (p - *c).unrotate(*cos, *sin);
+                    let u = v.norm();
+                    if v.dot(u) - len2d(rx * u.x, ry * u.y) <= m + EPS {
+                        m = minf(m, self.signed_distance(p));
+                    }
                 }
                 maxf(m, 0.0)
             }
