@@ -6,7 +6,7 @@ use crate::geom::{Rect, EPS, P};
 use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
 use crate::model::{Item, Model};
-use crate::obstacles::{AvoidW, Obstacles, OwnMark, PointsRule};
+use crate::obstacles::{may_meet, AvoidW, Obstacles, OwnMark, PointsRule};
 
 /// Named cost terms (for `cost_breakdown`).
 pub type Breakdown = Vec<(String, f64)>;
@@ -17,7 +17,6 @@ pub struct Evaluator<'a> {
     pub obs: &'a Obstacles,
     pub env: &'a dyn Env,
     buf: Vec<u32>,
-    buf2: Vec<u32>,
     /// Per-region areas of a label box.
     split: Vec<(u32, f64)>,
     /// While [`Evaluator::eval_usable`] runs.
@@ -149,7 +148,6 @@ impl<'a> Evaluator<'a> {
             obs,
             env,
             buf: Vec::new(),
-            buf2: Vec::new(),
             split: Vec::new(),
             quick: false,
             lower: Vec::new(),
@@ -463,7 +461,6 @@ impl<'a> Evaluator<'a> {
             }
             _ => None,
         };
-        let mut hard_prims_checked = false;
         for (ci, cl) in obs.classes.iter().enumerate() {
             let Some(sat) = &cl.sat else { continue };
             match cl.label {
@@ -471,16 +468,12 @@ impl<'a> Evaluator<'a> {
                     let mut hit = false;
                     if cl.has_raster {
                         hit = c.boxes().iter().any(|b| sat.any(&obs.grid, b));
-                    } else if cl.has_prims {
-                        if !hard_prims_checked {
-                            self.buf2.clear();
-                            obs.prim_index.query(&r, &mut self.buf2);
-                            hard_prims_checked = true;
-                        }
-                        hit = self.buf2.iter().any(|&p| {
+                    } else if cl.has_prims && may_meet(&obs.grid, sat, &r) {
+                        let hits = |p: u32| {
                             let (pc, prim) = &obs.prims[p as usize];
                             *pc == ci && c.boxes().iter().any(|b| prim.overlaps_rect(b))
-                        });
+                        };
+                        hit = obs.prim_index(model).find(&r, hits).is_some();
                     }
                     if hit {
                         acc.violate(Block::Class(ci as u16));
@@ -789,7 +782,7 @@ impl<'a> Evaluator<'a> {
             }
         }
         // static classes
-        let mut prim_ids_loaded = false;
+        let near = l.bbox().inflate(hw + 1.0);
         for (ci, cl) in obs.classes.iter().enumerate() {
             let Some(sat) = &cl.sat else { continue };
             match cl.leader {
@@ -797,21 +790,16 @@ impl<'a> Evaluator<'a> {
                     let mut hit = false;
                     if cl.has_raster {
                         hit = segs.iter().any(|&(a, b)| obs.covered_len(sat, a, b) > 0.0);
-                    } else if cl.has_prims {
-                        if !prim_ids_loaded {
-                            self.buf2.clear();
-                            obs.prim_index
-                                .query(&l.bbox().inflate(hw + 1.0), &mut self.buf2);
-                            prim_ids_loaded = true;
-                        }
-                        hit = self.buf2.iter().any(|&p| {
+                    } else if cl.has_prims && may_meet(&obs.grid, sat, &near) {
+                        let hits = |p: u32| {
                             let (pc, prim) = &obs.prims[p as usize];
                             *pc == ci
                                 && segs.iter().any(|&(a, b)| {
                                     prim.dist_segment(a, b) < hw - EPS
                                         || (hw <= EPS && prim.dist_segment(a, b) <= EPS)
                                 })
-                        });
+                        };
+                        hit = obs.prim_index(model).find(&near, hits).is_some();
                     }
                     if hit {
                         acc.violate(Block::Class(ci as u16));

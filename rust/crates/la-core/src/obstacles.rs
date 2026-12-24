@@ -166,7 +166,8 @@ pub struct Obstacles {
     pub dynamic: Dynamic,
     /// Exact vector primitives (class index, primitive).
     pub prims: Vec<(usize, Prim)>,
-    pub prim_index: StaticIndex,
+    /// Their index, built on first use (see [`Obstacles::prim_index`]).
+    prim_ix: OnceLock<StaticIndex>,
     /// The primitives that are unlabeled points, which a label beside its mark must not stand
     /// nearer to than to its own mark (spec §4.4, own mark nearest), and their boxes.
     points: Vec<u32>,
@@ -218,6 +219,13 @@ pub struct FreeSpace {
 }
 
 impl Obstacles {
+    /// The index of the exact primitives. Only hard classes and unlabeled points need it, so
+    /// it is built on first use.
+    pub fn prim_index(&self, model: &Model) -> &StaticIndex {
+        self.prim_ix
+            .get_or_init(|| prim_index(model, &self.prims, self.index_cell))
+    }
+
     /// The class of the first unlabeled point that the label box `r` of `item` does not hide
     /// and that comes nearer to it than its own mark (`d_own`) plus `clear`, at most the
     /// distance between the point's centre and the own mark's reference point (spec §4.4).
@@ -626,17 +634,15 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     let n_items = model.items.len().max(1) as f64;
     let ext_area = maxf(model.extent.area(), 1.0);
     let index_cell = (ext_area / n_items).sqrt().clamp(16.0, 128.0);
-    let prim_index = StaticIndex::new(
-        prims.iter().map(|(_, p)| p.bbox()).collect(),
-        &model.extent,
-        index_cell,
-    );
+    let prim_ix = OnceLock::new();
     let item_index = StaticIndex::new(
         model.items.iter().map(|it| it.shape.bbox()).collect(),
         &model.extent,
         index_cell,
     );
-    let points = unlabeled_points(model, &classes, &prims, &prim_index);
+    let points = unlabeled_points(model, &classes, &prims, || {
+        prim_ix.get_or_init(|| prim_index(model, &prims, index_cell))
+    });
     let point_index = StaticIndex::new(
         points.iter().map(|&k| prims[k as usize].1.bbox()).collect(),
         &model.extent,
@@ -661,7 +667,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         classes,
         dynamic,
         prims,
-        prim_index,
+        prim_ix,
         points,
         point_index,
         points_rule: Vec::new(),
@@ -688,16 +694,21 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     }
 }
 
+fn prim_index(model: &Model, prims: &[(usize, Prim)], cell: f64) -> StaticIndex {
+    let boxes = prims.iter().map(|(_, p)| p.bbox()).collect();
+    StaticIndex::new(boxes, &model.extent, cell)
+}
+
 /// The primitives that are unlabeled points (spec §4.4, own mark nearest): the discs of vector
 /// layers and the closed shapes of class `points` (the circles and markers an SVG background
 /// puts there), of classes labels do not ignore, whose centre lies at least 0.5 px from every
 /// item's reference point (a point drawn under an item's mark is that mark). Empty without
 /// any, or without `placement.own_nearest: true`.
-fn unlabeled_points(
+fn unlabeled_points<'i>(
     model: &Model,
     classes: &[Class],
     prims: &[(usize, Prim)],
-    prim_index: &StaticIndex,
+    index: impl FnOnce() -> &'i StaticIndex,
 ) -> Vec<u32> {
     if !model.placement.own_nearest_points {
         return Vec::new();
@@ -718,10 +729,11 @@ fn unlabeled_points(
         return Vec::new();
     }
     // the points drawn at an item's reference point are its mark (items are fewer than points)
+    let index = index();
     let mut buf = Vec::new();
     for it in &model.items {
         let c = it.shape.reference();
-        prim_index.query(&Rect::from_center(c, 0.5, 0.5), &mut buf);
+        index.query(&Rect::from_center(c, 0.5, 0.5), &mut buf);
         for &k in &buf {
             if flag[k as usize] && prims[k as usize].1.bbox().center().dist(c) < 0.5 {
                 flag[k as usize] = false;
@@ -813,6 +825,14 @@ fn rasterize_classes(
         }
     }
     out
+}
+
+/// Whether a primitive rasterized into `sat` can overlap or touch `r`: no exact test is needed
+/// when none does. Every point of a primitive in the grid has a cell that the primitive covers
+/// or touches less than half a cell away.
+pub fn may_meet(grid: &GridSpec, sat: &Sat, r: &Rect) -> bool {
+    let around = r.inflate(grid.cell);
+    !grid.extent().contains_rect(&around) || sat.any(grid, &around)
 }
 
 fn rasterize_prim(m: &mut MaskRaster, p: &Prim) {
@@ -1059,7 +1079,77 @@ fn covered_len(grid: &GridSpec, sat: &Sat, a: P, b: P) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geom::shape::Shape;
     use la_expr::det_math::Pcg32;
+
+    /// The coverage around a rectangle tells of every primitive that the exact tests find in it.
+    #[test]
+    fn may_meet_misses_no_primitive() {
+        let mut rng = Pcg32::new(11);
+        let mut any =
+            |lo: f64, hi: f64| lo + (hi - lo) * f64::from(rng.next_below(1 << 20)) / 1048576.0;
+        let (mut met, mut spared) = (0, 0);
+        for k in 0..1500 {
+            let grid = GridSpec {
+                ox: -3.0,
+                oy: 2.0,
+                cell: any(1.0, 4.0),
+                cols: 40,
+                rows: 30,
+            };
+            // from hairlines and dots to shapes of many cells, some beyond the grid
+            let size = [0.0, 0.05, 0.4, 2.0, 15.0][k % 5];
+            let c = P::new(any(-20.0, 140.0), any(-20.0, 110.0));
+            let mut points = |n: usize, d: f64| -> Vec<P> {
+                (0..n).map(|_| c + P::new(any(-d, d), any(-d, d))).collect()
+            };
+            let prim = match k % 7 {
+                0 => Prim::Disc { c, r: size },
+                1 => Prim::Rect(Rect::from_center(c, size, 0.3)),
+                2 => Prim::Polyline {
+                    points: points(1 + k % 4, 30.0),
+                    hw: size,
+                    closed: k % 2 == 0,
+                },
+                3 | 4 => {
+                    let ring = points(3 + k % 5, 0.1 + 2.0 * size);
+                    Prim::Polygon {
+                        bbox: crate::geom::bbox_of(&ring),
+                        rings: vec![ring],
+                        even_odd: k % 2 == 0,
+                    }
+                }
+                5 => Prim::Shape(Shape::ellipse(
+                    c,
+                    0.1 + 3.0 * size,
+                    0.1 + size,
+                    any(0.0, 180.0),
+                )),
+                _ => Prim::Shape(Shape::rect(
+                    c,
+                    0.1 + size,
+                    0.2 + 2.0 * size,
+                    0.3 * size,
+                    any(0.0, 90.0),
+                )),
+            };
+            let mut mask = MaskRaster::new(grid);
+            rasterize_prim(&mut mask, &prim);
+            let sat = mask.into_sat();
+            for _ in 0..40 {
+                let at = c + P::new(any(-30.0, 30.0), any(-30.0, 30.0));
+                let r = Rect::from_center(at, any(0.1, 12.0), any(0.1, 6.0));
+                let hit = prim.overlaps_rect(&r) || prim.dist_rect(&r) <= 0.0;
+                if may_meet(&grid, &sat, &r) {
+                    met += usize::from(hit);
+                } else {
+                    assert!(!hit, "{prim:?} in {r:?}, cell {}", grid.cell);
+                    spared += 1;
+                }
+            }
+        }
+        assert!(met > 5000 && spared > 5000, "{met} {spared}");
+    }
 
     /// Every sample of the segment, one by one.
     fn covered_len_ref(grid: &GridSpec, sat: &Sat, a: P, b: P) -> f64 {
