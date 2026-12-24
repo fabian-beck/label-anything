@@ -16,6 +16,7 @@ import {
   P,
   Rect,
   bboxOf,
+  closestOnSeg,
   cornerX,
   cornerY,
   distPointSegXY,
@@ -190,6 +191,28 @@ export function containsXY(rings: readonly Ring[], evenOdd: boolean, px: number,
   let w = 0;
   for (let k = 0; k < rings.length; k++) w += windingXY(rings[k]!, px, py);
   return w !== 0;
+}
+
+/**
+ * Where the ray from `o` along the unit vector `d` crosses the boundary for the last time
+ * or, if it misses the polygon, the boundary point nearest to `o`.
+ */
+export function lastCrossing(rings: readonly Ring[], o: P, d: P): P {
+  let far = -1;
+  let best = Infinity;
+  let near = o;
+  for (const [a, b] of edges(rings)) {
+    // on which side of the ray's line the ends lie
+    const u = d.cross(a.sub(o));
+    const v = d.cross(b.sub(o));
+    if (u > 0 !== v > 0) far = maxf(far, d.dot(a.add(b.sub(a).mul(u / (u - v))).sub(o)));
+    const c = closestOnSeg(o, a, b);
+    if (o.dist(c) < best) {
+      best = o.dist(c);
+      near = c;
+    }
+  }
+  return far >= 0 ? o.add(d.mul(far)) : near;
 }
 
 /** Distance from `p` to the polygon boundary (unsigned). */

@@ -618,6 +618,21 @@ CASES["leader-attach-center"] = case(
     "The label stands 18 px (min_distance) and 1.5 px (leaders.anchor_gap) from the mark, as "
     "with a leader from the boundary.")
 
+CASES["leader-from-the-middle-of-a-ring"] = case(
+    "the leader of an anchor inside a ring starts on the ring's outside",
+    {"canvas": {"width": 300, "height": 200}, "degrade": ["omit"],
+     "placement": {"models": ["distant"], "position_order": ["right"]},
+     "leaders": {"angles": [0], "style": "angles"},
+     "items": [{**pt("a", 100, 100, "Alpha"),
+                "anchor": {"type": "point", "x": 100, "y": 100, "mark": {
+                    "shape": "polygon", "relative": True,
+                    "points": [[-40, -40], [40, -40], [40, 40], [-40, 40]],
+                    "holes": [[[-30, -30], [30, -30], [30, 30], [-30, 30]]]}}}]},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 159.5, "y": 92.2, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "From the ring's right side (x = 140) the label stands 18 px (min_distance) and 1.5 px "
+    "(leaders.anchor_gap) away; a leader from the reference point would cross the ring.")
+
 CASES["whole-floats"] = case(
     "whole numbers written as floats count as the integers they are",
     {"canvas": {"width": 300, "height": 200},

@@ -4,7 +4,10 @@
 //! non-zero rule the first ring is usually the outer boundary and the rest are holes
 //! (their orientation does not matter for even-odd).
 
-use super::{dist_point_seg, dist_seg_sides, orient, seg_cross_proper, seg_misses, Rect, EPS, P};
+use super::{
+    closest_on_seg, dist_point_seg, dist_seg_sides, orient, seg_cross_proper, seg_misses, Rect,
+    EPS, P,
+};
 use crate::math::{maxf, minf};
 
 /// Signed area (shoelace), positive for counter-clockwise rings in math orientation
@@ -176,6 +179,29 @@ pub fn contains(rings: &[Vec<P>], even_odd: bool, p: P) -> bool {
             w += winding(r, p);
         }
         w != 0
+    }
+}
+
+/// Where the ray from `o` along the unit vector `d` crosses the boundary for the last time
+/// or, if it misses the polygon, the boundary point nearest to `o`.
+pub fn last_crossing(rings: &[Vec<P>], o: P, d: P) -> P {
+    let mut far = -1.0;
+    let (mut best, mut near) = (f64::INFINITY, o);
+    for (a, b) in edges(rings) {
+        // on which side of the ray's line the ends lie
+        let (u, v) = (d.cross(a - o), d.cross(b - o));
+        if (u > 0.0) != (v > 0.0) {
+            far = maxf(far, d.dot(a + (b - a) * (u / (u - v)) - o));
+        }
+        let c = closest_on_seg(o, a, b);
+        if o.dist(c) < best {
+            (best, near) = (o.dist(c), c);
+        }
+    }
+    if far >= 0.0 {
+        o + d * far
+    } else {
+        near
     }
 }
 

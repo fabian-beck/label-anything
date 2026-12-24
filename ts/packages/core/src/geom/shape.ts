@@ -381,7 +381,10 @@ export abstract class ShapeBase {
     return (len * inside) / n;
   }
 
-  /** First boundary point along the ray from the reference point in direction `dir`. */
+  /**
+   * Where the ray from the reference point in direction `dir` leaves the shape; from a point
+   * outside a polygon, where it does so for the last time (spec §3.3).
+   */
   boundaryPoint(this: Shape, dir: P): P {
     BP[0] = dir.x;
     BP[1] = dir.y;
@@ -424,17 +427,17 @@ export abstract class ShapeBase {
         return;
       }
       default: {
-        // bisection on the signed distance along the ray (the reference point may be
-        // outside concave shapes; then the first exit is searched from there)
+        if (!this.containsXY(o.x, o.y)) {
+          const p = s.kind === "polygon" ? polygon.lastCrossing(s.poly.rings, o, new P(dx, dy)) : o;
+          out[0] = p.x;
+          out[1] = p.y;
+          return;
+        }
+        // bisection on containment along the ray
         const bb = this.bbox();
         const far = len2d(bb.w(), bb.h()) + len2d(o.x - (bb.x0 + bb.x1) * 0.5, o.y - (bb.y0 + bb.y1) * 0.5) + 1;
         let lo = 0;
         let hi = far;
-        if (!this.containsXY(o.x, o.y)) {
-          out[0] = o.x;
-          out[1] = o.y;
-          return;
-        }
         for (let i = 0; i < 48; i++) {
           const mid = (lo + hi) * 0.5;
           if (this.containsXY(o.x + dx * mid, o.y + dy * mid)) {

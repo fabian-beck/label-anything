@@ -156,7 +156,11 @@ Every implementation provides the same operations on shapes, with identical algo
 * `bbox()`; `contains(p)`; signed `distance(p)` (negative inside);
 * `support(d)`: the point of the shape that is extreme in direction `d` (for an edge or
   flat side: the point of that edge closest to the reference point's projection);
-* `boundary_point(dir)`: first boundary hit of the ray from the reference point;
+* `boundary_point(dir)`: where the ray from the reference point leaves the shape. Polygons and
+  rectangles find it by 48 halvings of the ray for containment, so that in a concave shape
+  it need not be the first such point. From a reference point outside the shape (the middle
+  of a ring, an anchor beside its mark): where the ray crosses the outline for the last time
+  or, if it misses the shape, the point of the outline nearest to the reference point;
 * `offset(o)`: Minkowski inflation by a disc of radius `o` (support point
   `support(d) + o·d/|d|`, exact for all shapes);
 * `intersects_rect(r)`, `intersects_segment(s)`, `rasterize(grid)`.
@@ -1273,9 +1277,9 @@ joined to it by a **stub**: a short straight leader at a right angle to the labe
   the box, from the mark's boundary point in direction `±x` (`anchor_gap` outside it, or
   the tip of an icon mark) to `(x0, p.y)` or `(x1, p.y)` on the box; vertical when
   `|p.x − c.x| ≤ w / 4` and `p` lies above or below the box, to `(p.x, y0)` or `(p.x, y1)`,
-  likewise. Any other box has no stub. `leaders.style`,
-  `port`, `attach`, `min_length` and `max_length` do not apply; the result reports a stub
-  as the label's `leader` with `stub: true`.
+  likewise. Any other box has no stub, nor has one whose direction misses the mark.
+  `leaders.style`, `port`, `attach`, `min_length` and `max_length` do not apply; the result
+  reports a stub as the label's `leader` with `stub: true`.
 * **Replacement.** The twin with its stub replaces the ambiguous candidate when it has a
   stub and is statically feasible (§6.7, with the rules below); otherwise the candidate
   stays as it is. The candidate filter of §6.7 then applies to the one kept.
@@ -1330,9 +1334,9 @@ The reported cost (§11) has no disorder.
 
 ## 7. Leaders
 
-* Start: on the item's true boundary toward the port, `anchor_gap` outside (or at the
-  icon tip; `attach: center` uses the reference point). A leader never passes
-  through its own mark, but for the first segment of one that starts at the reference
+* Start: on the item's true boundary toward the port (`boundary_point`, §3.3), `anchor_gap`
+  outside (or at the icon tip; `attach: center` uses the reference point). A leader never
+  passes through its own mark, but for the first segment of one that starts at the reference
   point.
 * `straight`: one segment start → port.
 * `angles`: as straight, but distant candidates are generated along the allowed rays,
