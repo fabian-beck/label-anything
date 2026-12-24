@@ -411,6 +411,28 @@ export class LabelMotion {
     this.#check = this.#collisions && [...this.#labels.values()].some((l) => l.blocked);
   }
 
+  /**
+   * The labels go with other points from now on: `from` has those they went with so far, `to` the
+   * new ones, both where they are at this moment. For a host that ties a label to a point of its
+   * place (see {@link target}), before the result that changes the place: the drawn labels stay
+   * where they are, and `frame` is given the new points.
+   */
+  rebase(from: Anchors, to: Anchors): void {
+    for (const l of this.#labels.values()) {
+      const [a, b] = [from.get(l.id), to.get(l.id)];
+      if (!a || !b || (a[0] === b[0] && a[1] === b[1])) continue;
+      const d: Pt = [a[0] - b[0], a[1] - b[1]];
+      const back = (p: Pt): Pt => [p[0] - d[0], p[1] - d[1]];
+      const on = (o: Pt, fixed: boolean): Pt => (fixed ? o : [o[0] + d[0], o[1] + d[1]]);
+      l.a = back(l.a);
+      l.off = on(l.off, l.fixed);
+      l.tOff = on(l.tOff, l.fixed);
+      if (l.old) l.old = { ...l.old, a: back(l.old.a) };
+      if (l.pend) l.pend = { ...l.pend, a: back(l.pend.a), tOff: on(l.pend.tOff, l.pend.fixed) };
+      if (l.next) l.next = { ...l.next, a: back(l.next.a), tOff: on(l.next.tOff, l.next.fixed) };
+    }
+  }
+
   /** A place from the solver: taken at once, or after `moveDelay` while the label is shown. */
   #offer(l: Label, t: Target, now: number): void {
     const same =

@@ -43,6 +43,23 @@ describe("LabelMotion", () => {
     expect(boxOf(m.frame(at(["a", 54, 10]), 10), "a")).toEqual({ x: 39, y: 5, w: 30, h: 10 });
   });
 
+  it("keeps the drawn labels where they are when they go with other points from now on", () => {
+    const m = new LabelMotion({ duration: 300, moveDelay: 0 });
+    const [pole, middle] = [at(["a", 10, 5], ["b", 80, 5]), at(["a", 27, 5], ["b", 80, 5])];
+    m.target(result(lab("a", [12, 0, 30, 20], [10, 5]), lab("b", [82, 0, 30, 20], [80, 5])), pole, 0);
+    // half way to a new place
+    m.target(result(lab("a", [32, 0, 30, 20], [10, 5]), lab("b", [82, 0, 30, 20], [80, 5])), pole, 1000);
+    const x = boxOf(m.frame(pole, 1080), "a")!.x;
+    expect(x).toBeGreaterThan(13);
+    expect(x).toBeLessThan(31);
+    m.rebase(pole, middle);
+    expect(boxOf(m.frame(middle, 1080), "a")!.x).toBeCloseTo(x, 9);
+    // it goes on to where it was going, and moves with the new point then
+    expect(boxOf(m.frame(middle, 3000), "a")!.x).toBeCloseTo(32, 9);
+    expect(boxOf(m.frame(at(["a", 54, 10], ["b", 80, 5]), 3010), "a")).toEqual({ x: 59, y: 5, w: 30, h: 20 });
+    expect(boxOf(m.frame(middle, 3020), "b")!.x).toBe(82);
+  });
+
   it("glides to a new place without overshooting and settles within the duration", () => {
     const m = new LabelMotion({ duration: 300, moveDelay: 0 });
     // 30 px: less than two label heights
