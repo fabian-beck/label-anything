@@ -1008,6 +1008,18 @@ CASES["svg-text-box"] = case(
     "the text's box only if the box ends 0.2 em below the baseline (49.4); with the descender of "
     "the bundled font (0.293 em, 53.12) it is blocked and the label goes right.")
 
+CASES["svg-curve-across-the-picture"] = case(
+    "a curve across the whole picture is a line, not the background",
+    {"canvas": {"width": 200, "height": 120},
+     "placement": {"models": ["adjacent"], "position_order": ["top-right", "bottom-right"]},
+     "obstacles": {"svg": {
+         "source": '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120">'
+                   '<rect width="200" height="120" fill="#fff"/>'
+                   '<path d="M0 120L200 0" fill="none" stroke="#369" stroke-width="3"/></svg>'}},
+     "items": [pt("a", 100, 60, "Alpha")]},
+    {"placed": 1, "anchor_side": {"a": "bottom-right"}},
+    "The curve passes the point and the box above it on the right.")
+
 CASES["svg-stroke-marks"] = case(
     "a mark from the SVG is as wide as its strokes are drawn",
     {"canvas": {"width": 300, "height": 120}, "placement": {"position_order": ["right"]},

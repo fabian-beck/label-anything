@@ -69,4 +69,5 @@ shows what each class covers.
 
 Without `classes`, the preset's rules apply. Those of `auto` and `scatter` suit SVG
 exported from matplotlib, ggplot2, Vega or Plotly: text is `text`, circles and small
-shapes are `points`, paths and lines are `lines` ([presets](../reference/presets.md)).
+shapes are `points`, paths and lines are `lines` ([presets](../reference/presets.md)). A
+filled shape as large as the picture is its background, and ignored.
