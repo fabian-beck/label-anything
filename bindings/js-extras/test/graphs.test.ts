@@ -69,6 +69,10 @@ describe("Cytoscape labels", () => {
   });
 });
 
+/**
+ * A stand-in for sigma 3, which needs WebGL. Like sigma, it has the graph's own coordinates in the
+ * display data from a change of a setting until it renders.
+ */
 function fakeSigma() {
   const nodes: Record<string, { x: number; y: number; size: number; label: string }> = {
     a: { x: 10, y: 10, size: 5, label: "Alpha" },
@@ -85,6 +89,7 @@ function fakeSigma() {
     getState: () => ({ ratio: camera.ratio, angle: 0 }),
   };
   let refreshes = 0;
+  let rendered = true;
   const renderer: SigmaLike & { fire(): void; camera: typeof camera; refreshes(): number; settings: typeof settings } = {
     settings,
     camera,
@@ -92,14 +97,20 @@ function fakeSigma() {
       forEachNode: (f) => Object.entries(nodes).forEach(([k, v]) => f(k, { ...v })),
       forEachEdge: (f) => f("ab", {}, "a", "b"),
     }),
-    getNodeDisplayData: (k) => nodes[k] && { ...nodes[k]! },
-    framedGraphToViewport: (p) => ({ x: p.x + camera.x, y: p.y }),
+    getNodeDisplayData: (k) => nodes[k] && (rendered ? { ...nodes[k]!, x: nodes[k]!.x / 100, y: nodes[k]!.y / 100 } : { ...nodes[k]! }),
+    framedGraphToViewport: (p) => ({ x: p.x * 100 + camera.x, y: p.y * 100 }),
     getDimensions: () => ({ width: 300, height: 200 }),
     getSetting: (k) => settings[k],
-    setSetting: (k, v) => (settings[k] = v),
+    setSetting: (k, v) => {
+      settings[k] = v;
+      rendered = false;
+    },
     getCamera: () => camera,
     on: () => undefined,
-    refresh: () => void refreshes++,
+    refresh: () => {
+      refreshes++;
+      rendered = true;
+    },
     fire: () => cam.get("updated")?.(),
     refreshes: () => refreshes,
   };
@@ -116,7 +127,6 @@ describe("sigma labels", () => {
     expect(problem.canvas).toEqual({ width: 300, height: 200, overscan: 112 });
     expect(problem.items.map((i) => i.id)).toEqual(["a", "b", "c"]);
     expect(problem.obstacles!.vector![0]).toMatchObject({ class: "edges", polylines: [[[10, 10], [100, 10]]] });
-    expect(r.refreshes()).toBe(1);
     const reducer = r.settings.nodeReducer as (k: string, d: object) => { forceLabel?: boolean; label?: string | null };
     expect(reducer("a", { label: "Alpha" }).forceLabel).toBe(true);
     // canvas drawing at the placed box, following the node
@@ -144,6 +154,15 @@ describe("sigma labels", () => {
     expect(engine.last.problem.warm_start?.pin).toBe("yield");
     labels.remove();
     expect(r.settings.nodeReducer).toBeNull();
+  });
+
+  it("labels the nodes in view after a setting has changed", () => {
+    const r = fakeSigma();
+    const engine = fakeEngine();
+    const labels = labelSigma(r, { engine, measure: false });
+    r.setSetting("zIndex", true);
+    labels.update();
+    expect(engine.last.problem.items.map((i) => i.anchor)).toMatchObject([{ x: 10, y: 10 }, { x: 100, y: 10 }, { x: 50, y: 80 }]);
   });
 
   it("moves labels smoothly into the places of a new solve once the camera rests", async () => {

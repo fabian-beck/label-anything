@@ -270,6 +270,9 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   let solvedKey: string | undefined;
   let graphChanged = false;
   const prepare = (): Solve | undefined => {
+    // a change of a setting or of the graph leaves the graph's own coordinates in sigma's
+    // display data; rendering brings them into the view
+    renderer.refresh?.();
     const { width, height } = renderer.getDimensions();
     if (!(width > 0 && height > 0)) {
       rest.failed();
