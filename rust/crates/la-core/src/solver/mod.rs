@@ -53,6 +53,10 @@ impl Reason {
 /// ones, or the first ones found by [`Solve::feasible_unfiltered`]).
 pub const EXPLAIN_CANDIDATES: usize = 5;
 
+/// The level-0 candidates of this many items are generated in parallel (feature
+/// `parallel`).
+const PARALLEL_ITEMS: usize = 64;
+
 /// Which distant candidates a generation makes (spec §6.4).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reach {
@@ -508,7 +512,7 @@ impl<'a> Solve<'a> {
             (0..n).map(|i| per_item(env, i)).collect()
         } else {
             // without host callbacks the evaluation does not use the environment
-            crate::par::map(n, |i| per_item(&crate::env::BasicEnv, i))
+            crate::par::map(n, PARALLEL_ITEMS, |i| per_item(&crate::env::BasicEnv, i))
         };
         for (i, (kept, dropped, warm)) in generated.into_iter().enumerate() {
             self.warm_box[i] = warm_variant(self.model, &self.model.items[i], &self.variants[i]);

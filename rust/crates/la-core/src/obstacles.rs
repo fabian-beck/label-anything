@@ -13,6 +13,7 @@ use crate::model::opts::SeedMode;
 use crate::model::{Item, Model, Prim};
 use serde_json::Value;
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 /// How far the rule of the own mark nearest holds against the unlabeled points for an item
 /// (spec §4.4, [`Obstacles::set_points_rule`]).
@@ -188,9 +189,10 @@ pub struct Obstacles {
     /// during candidate generation.
     pub item_occ: Option<crate::grid::occupancy::Occupancy>,
     /// Coverage of all item marks, and of each item's own mark on an aligned local grid
-    /// (to exclude the own mark from `items` costs).
-    pub items_sat: Sat,
-    pub own: Vec<(GridSpec, Sat)>,
+    /// (to exclude the own mark from `items` costs). Only policies that let labels cover
+    /// marks need them, so each is computed on first use.
+    items_sat: OnceLock<Sat>,
+    own: Vec<OnceLock<Box<(GridSpec, Sat)>>>,
     /// The luma behind labels, for the `contrast` cost term (`None` without rasters, with
     /// `weights.contrast` 0, or when the backdrop is uniform).
     pub backdrop: Option<Backdrop>,
@@ -199,7 +201,7 @@ pub struct Obstacles {
     /// The home region of every item (0 = open; all 0 without a region map).
     pub home: Vec<u32>,
     /// Free space, computed on first use (see [`Obstacles::free_space`]).
-    free: std::sync::OnceLock<FreeSpace>,
+    free: OnceLock<FreeSpace>,
     pub label_area: Option<Rect>,
     pub leader_area: Option<Rect>,
     pub index_cell: f64,
@@ -640,26 +642,6 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         &model.extent,
         index_cell,
     );
-    // items coverage (global and per item)
-    let mut all_items = MaskRaster::new(grid);
-    for it in &model.items {
-        all_items.shape(&it.shape);
-    }
-    let own = crate::par::map(model.items.len(), |i| {
-        let it = &model.items[i];
-        let (c0, c1, r0, r1) = grid.cell_range(&it.shape.bbox().inflate(cell));
-        let local = GridSpec {
-            ox: grid.ox + c0 as f64 * cell,
-            oy: grid.oy + r0 as f64 * cell,
-            cell,
-            cols: (c1 - c0).max(1),
-            rows: (r1 - r0).max(1),
-        };
-        let mut m = MaskRaster::new(local);
-        m.shape(&it.shape);
-        (local, m.into_sat())
-    });
-    let items_sat = all_items.into_sat();
     let item_occ = if dynamic.label_items.is_hard()
         && dynamic.label_lower.is_hard()
         && dynamic.own_mark == OwnMark::Hard
@@ -694,12 +676,12 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
             .collect(),
         item_index,
         item_occ,
-        items_sat,
-        own,
+        items_sat: OnceLock::new(),
+        own: (0..model.items.len()).map(|_| OnceLock::new()).collect(),
         backdrop,
         regions,
         home,
-        free: std::sync::OnceLock::new(),
+        free: OnceLock::new(),
         label_area: model.label_area,
         leader_area: model.leader_area,
         index_cell,
@@ -812,7 +794,7 @@ fn rasterize_classes(
 ) -> Vec<Option<MaskRaster>> {
     let chunks = crate::par::threads().min(prims.len() / 2048).max(1);
     let len = prims.len().div_ceil(chunks).max(1);
-    let parts = crate::par::map(chunks, |k| {
+    let parts = crate::par::map(chunks, 2, |k| {
         let mut masks: Vec<Option<MaskRaster>> = (0..n_classes).map(|_| None).collect();
         for (ci, p) in &prims[(k * len).min(prims.len())..((k + 1) * len).min(prims.len())] {
             rasterize_prim(masks[*ci].get_or_insert_with(|| MaskRaster::new(grid)), p);
@@ -959,20 +941,40 @@ impl Prim {
 }
 
 impl Obstacles {
-    /// Covered area (px²) of `r` by the marks of all items except `i`.
-    pub fn other_items_covered(&self, i: usize, r: &Rect) -> f64 {
-        let all = self.items_sat.covered_area(&self.grid, r);
+    /// Covered area (px²) of `r` by the marks of all `items` except `i`.
+    pub fn other_items_covered(&self, items: &[Item], i: usize, r: &Rect) -> f64 {
+        let sat = self.items_sat.get_or_init(|| {
+            let mut m = MaskRaster::new(self.grid);
+            for it in items {
+                m.shape(&it.shape);
+            }
+            m.into_sat()
+        });
+        let all = sat.covered_area(&self.grid, r);
         if all <= 0.0 {
             return 0.0;
         }
-        let (g, s) = &self.own[i];
-        maxf(all - s.covered_area(g, r), 0.0)
+        maxf(all - self.own_covered(items, i, r), 0.0)
     }
 
-    /// Covered area (px²) of `r` by the mark of item `j`.
-    pub fn own_covered(&self, j: usize, r: &Rect) -> f64 {
-        let (g, s) = &self.own[j];
-        s.covered_area(g, r)
+    /// Covered area (px²) of `r` by the mark of item `j` of `items`.
+    pub fn own_covered(&self, items: &[Item], j: usize, r: &Rect) -> f64 {
+        let own = self.own[j].get_or_init(|| {
+            let (grid, cell) = (&self.grid, self.grid.cell);
+            let shape = &items[j].shape;
+            let (c0, c1, r0, r1) = grid.cell_range(&shape.bbox().inflate(cell));
+            let local = GridSpec {
+                ox: grid.ox + c0 as f64 * cell,
+                oy: grid.oy + r0 as f64 * cell,
+                cell,
+                cols: (c1 - c0).max(1),
+                rows: (r1 - r0).max(1),
+            };
+            let mut m = MaskRaster::new(local);
+            m.shape(shape);
+            Box::new((local, m.into_sat()))
+        });
+        own.1.covered_area(&own.0, r)
     }
 
     /// Mean class coverage (0..1) sampled along segment `ab` once per cell length, times

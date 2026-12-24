@@ -260,7 +260,7 @@ impl<'a> Evaluator<'a> {
                 if quick {
                     self.lower.push(j as u32);
                 } else {
-                    lower_cov += obs.own_covered(j, &r);
+                    lower_cov += obs.own_covered(&model.items, j, &r);
                 }
             }
             if !acc.feasible {
@@ -284,8 +284,8 @@ impl<'a> Evaluator<'a> {
                     }
                     OwnMark::Partial(f) => {
                         if c.label_overlaps_shape(sj) {
-                            let (g, s) = &obs.own[i];
-                            let frac = s.covered_area(g, &r) / maxf(sj.area(), 1e-9);
+                            let own = obs.own_covered(&model.items, i, &r);
+                            let frac = own / maxf(sj.area(), 1e-9);
                             if frac > f {
                                 acc.violate(Block::Items);
                             }
@@ -378,10 +378,10 @@ impl<'a> Evaluator<'a> {
         }
         // (in the order of the query, as above)
         for &j in &self.lower {
-            lower_cov += obs.own_covered(j as usize, &r);
+            lower_cov += obs.own_covered(&model.items, j as usize, &r);
         }
         if let AvoidW::Soft(wt) = dy.label_items {
-            let cov = covered(c, |b| obs.other_items_covered(i, b));
+            let cov = covered(c, |b| obs.other_items_covered(&model.items, i, b));
             let cov = if lower_rule {
                 maxf(cov - lower_cov, 0.0)
             } else {

@@ -2,17 +2,16 @@
 //! keep the element order, so results never depend on the number of threads or on how
 //! the work is split.
 
-/// `(0..n).map(f).collect()`, in parallel with the `parallel` feature.
-pub fn map<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
+/// `(0..n).map(f).collect()`, in parallel with the `parallel` feature from `least` elements
+/// on: fewer are done sooner on the calling thread than the worker threads wake up.
+pub fn map<T: Send>(n: usize, least: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
     #[cfg(feature = "parallel")]
-    {
+    if n >= least {
         use rayon::prelude::*;
-        (0..n).into_par_iter().map(f).collect()
+        return (0..n).into_par_iter().map(f).collect();
     }
-    #[cfg(not(feature = "parallel"))]
-    {
-        (0..n).map(f).collect()
-    }
+    let _ = least;
+    (0..n).map(f).collect()
 }
 
 /// The number of worker threads (1 without the `parallel` feature).
