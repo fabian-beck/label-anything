@@ -40,7 +40,7 @@ assert res.omission_order == sorted((p.id for p in res.unplaced), key=lambda i: 
 # min-max normalization keeps the log-scaled population's spread (rank keeps only its order)
 priority = (la.Priority.expr("log1p(attrs.pop)", normalize="minmax") + 0.5 * la.Priority.outlierness()
             - 0.2 * la.Priority.label_size())
-print(priority.to_terms())   # [{'attr': 'pop', 'transform': 'log1p', 'normalize': 'minmax'}, ...]
+print(priority.to_terms())   # [{'expr': 'log1p(attrs.pop)', 'normalize': 'minmax'}, ...]
 res = la.place(anchors, names, priority=priority, **common)
 # --8<-- [end:terms]
 assert res.stats["priority_inversions"] == 0 and res.placed[0].priority["terms"], res.placed[0].priority

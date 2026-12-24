@@ -132,10 +132,11 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `priority.budget.max_ink_fraction` | `priority.budget.max_labels` |
   | `placement.internal_circle_ratio` | `"placement": {"internal": "allow"}` or `"never"` on the item |
   | `leaders.attach: "tip"` | `"center"`; `"auto"` attaches to the tip of icons |
-  | `leaders.min_angle_between`, `leaders.width` | nothing: always 10° and 1 px, the former defaults |
+  | `leaders.min_angle_between` | nothing: always 10°, the former default |
+  | `leaders.width` | nothing: a leader counts as 1 px wide, the former default. One drawn wider can touch what `avoid.leader` keeps it off, by half of the rest |
   | `solver.strategy: "local"` | `"auto"`: the same results |
   | `solver.max_iterations` | `solver.time_budget_ms`: 1 ms is 10,000 steps, 4,000 in the TypeScript engine |
-  | `degrade_options.wrap_max_lines` | `"wrap": {"max_lines": 2, "balance": false}` on the label or in `defaults` |
+  | `degrade_options.wrap_max_lines` | `"wrap": {"max_lines": 2, "balance": false}` on labels without a `wrap` of their own; those with a `max_width` get the lines it needs |
   | `obstacles.svg.default_class` | a last rule with the selector `*` |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
