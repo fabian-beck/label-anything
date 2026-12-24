@@ -280,7 +280,7 @@ fn large_bodies_are_refused_before_they_arrive() {
 }
 
 #[test]
-fn web_pages_get_no_files() {
+fn problems_read_files_only_where_allowed() {
     // the file is read, and is no image
     let image = format!("{}/../../../fonts/README.md", env!("CARGO_MANIFEST_DIR"));
     let problem = json!({"items": [], "obstacles": {"raster": {"source": image}}}).to_string();
@@ -293,6 +293,8 @@ fn web_pages_get_no_files() {
         answer.body.contains("file access disabled")
     };
     let server = Server::start(&[]);
+    assert!(refused(&server, &from_program) && refused(&server, &from_page));
+    let server = Server::start(&["--allow-files"]);
     assert!(!refused(&server, &from_program) && refused(&server, &from_page));
 }
 

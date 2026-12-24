@@ -82,10 +82,9 @@ enum Cmd {
     Bench(BenchArgs),
     /// HTTP server: POST /place and POST /validate with a JSON body, GET /health.
     ///
-    /// Relative file paths in problems resolve against the working directory. Problems may
-    /// read files only when the server listens on a loopback address, or with --allow-files,
-    /// and never when the request comes from a web page (it has an Origin header). Ctrl-C or
-    /// SIGTERM ends the server once the requests in progress are answered.
+    /// Problems may read files only with --allow-files, and never when the request comes from
+    /// a web page (it has an Origin header). Relative paths resolve against the working
+    /// directory. Ctrl-C or SIGTERM ends the server once the requests in progress are answered.
     Serve(ServeArgs),
 }
 
@@ -230,7 +229,7 @@ struct ServeArgs {
     /// Address to listen on (127.0.0.1: this machine only; 0.0.0.0: every interface).
     #[arg(long, default_value = "127.0.0.1")]
     host: String,
-    /// Let problems read files (backgrounds, fonts) also on a non-loopback --host.
+    /// Let problems read files: the backgrounds and fonts they name.
     #[arg(long)]
     allow_files: bool,
     /// Requests solved at the same time [default: the number of CPUs].

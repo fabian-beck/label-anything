@@ -54,7 +54,6 @@ async fn listen(args: ServeArgs) -> Result<(), String> {
         .await
         .map_err(failed)?;
     let address = listener.local_addr().map_err(failed)?;
-    let files = allow_files || address.ip().is_loopback();
     let workers = workers.map(usize::from).unwrap_or_else(|| {
         std::thread::available_parallelism()
             .map(|n| n.get())
@@ -62,10 +61,10 @@ async fn listen(args: ServeArgs) -> Result<(), String> {
     });
     say(&format!(
         "label-anything serving on http://{address} (POST /place, POST /validate; {workers} workers; file access {})",
-        if files { "on" } else { "off; --allow-files turns it on" }
+        if allow_files { "on" } else { "off; --allow-files turns it on" }
     ));
     let server = Server {
-        files,
+        files: allow_files,
         max_body: (max_body as usize) << 20,
         workers: Arc::new(Semaphore::new(workers)),
         patience: PATIENCE,

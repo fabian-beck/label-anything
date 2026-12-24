@@ -85,10 +85,9 @@ Errors name the row and column.
 
 * It listens on 127.0.0.1:7077 (`--host`, `--port`; port 0 takes a free one). Its first
   line on stderr names the address. It allows any origin (CORS), so a web page can use it.
-* Problems may read files (backgrounds, fonts) only while it listens on a loopback
-  address, or with `--allow-files`. On another `--host`, anyone who can reach the server
-  could otherwise read files of the machine. Relative paths resolve against the server's
-  working directory.
+* Problems may read files (backgrounds, fonts) only with `--allow-files`. Anyone who can
+  reach the server can then see the images, drawings and fonts of the machine. Relative
+  paths resolve against the server's working directory.
 * A request from a web page (one with an `Origin` header) never reads files: any page in
   your browser can reach the server.
 * `--workers` problems are solved at the same time (default: the number of CPUs). Further

@@ -28,9 +28,8 @@ are paths the engine reads. Before you solve problems from an untrusted source:
 * Rust: solve with a `NativeEnv` whose `allow_files` is `false`;
 * JavaScript (`@label-anything/core`, `@label-anything/wasm`): files are read only
   through the `readFile` option; leave it out;
-* the HTTP server (`label-anything serve`) reads files only while it listens on a
-  loopback address, or with `--allow-files`, and never for a request from a web page (one
-  with an `Origin` header);
+* the HTTP server (`label-anything serve`) reads files only with `--allow-files`, and never
+  for a request from a web page (one with an `Origin` header);
 * Python, Java and the C ABI always read the files a problem names: reject problems that
   name files (or validate the paths) before you pass them on.
 
