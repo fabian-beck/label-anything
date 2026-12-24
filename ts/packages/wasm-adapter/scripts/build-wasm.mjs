@@ -4,7 +4,7 @@
  * wasm-bindgen glue into ../wasm (label_anything.js, label_anything_bg.wasm, snippets/).
  *
  *   node scripts/build-wasm.mjs [--no-default-features] [--features a,b]
- *                               [--opt-level z] [--core-opt-level 3] [--keep-names]
+ *                               [--opt-level z] [--core-opt-level 2] [--keep-names]
  *
  * The default build has full shaping, SVG backgrounds and PNG/JPEG/WebP decoding
  * (cargo feature `decode`); `--no-default-features` leaves out the image decoders.
@@ -17,7 +17,8 @@
  * passed with `--config`, so it never invalidates the native release artifacts. Code is
  * optimized for size (opt-level "z") except the crates that run hot: the solver crate
  * label-anything-core, the raster pipeline label-anything-raster and the PNG decoder at
- * opt-level 3, and JSON parsing, the SVG backend, text layout and the other image decoders
+ * opt-level 2 (level 3 is no faster and 7 % more code, which a browser compiles before the
+ * first labels), and JSON parsing, the SVG backend, text layout and the other image decoders
  * at "s" (`HOT`). That is as fast as "s" for all of them (within noise) and 17 KB (gzip)
  * smaller; "z" for the decoders made WebP decoding 1.5x slower, "z" for the JSON, SVG and
  * text crates the SVG-background and large-JSON problems 8-12 % slower. "s" everywhere is
@@ -44,7 +45,7 @@ function option(name, fallback) {
 const features = option("--features", "");
 const noDefault = args.includes("--no-default-features");
 const optLevel = option("--opt-level", "z");
-const coreOptLevel = option("--core-opt-level", "3");
+const coreOptLevel = option("--core-opt-level", "2");
 const keepNames = args.includes("--keep-names");
 
 const pkgDir = fileURLToPath(new URL("../", import.meta.url));
