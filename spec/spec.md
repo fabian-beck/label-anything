@@ -1123,9 +1123,14 @@ bottom) and one, two and three label heights (widths) above and below it. After 
   line); with the other styles they keep their order. Labels the search placed keep their
   rank and level; others get rank 9.
 * **Re-stacking.** The labels the search placed on a side (at least two) are laid out as
-  one column at full size; it replaces them when every label stays feasible and free and
-  their total cost drops. When it does not and a member's label is shrunk, the column is
-  laid out again with the placed variants and replaces them on the same terms.
+  one column at full size; it replaces them when every label stays feasible and free and,
+  with `stack`, their total cost drops. When it does not and a member's label is shrunk, the
+  column is laid out again with the placed variants and replaces them on the same terms.
+* **Straightening.** When no column replaces them, the labels move onto the column's line
+  one by one, by index, in their placed variants (`depth` is that of these). A label moves to
+  the first of the positions `p, p − h/4, p + h/4, p − h/2, …, p + h` along the side (`p` its
+  center, `h` its height; on the top and bottom sides its width) where it is feasible and
+  free on the line and costs no more than before; without one it stays where it is.
 * **Filling.** Then, side by side in the order of `sides`, items without a label that may
   take a boundary label (with `boundary` among their models, from the model or the ladder
   step; not `keep_with` members and grouped items; reason `omitted_by_priority`,
@@ -1697,10 +1702,11 @@ stops `3 g` ms after it began (`g` as in §10.1; `stats.time_guard_hit`).
 ### 10.3 Columns, priority repair, alignment and verification
 
 After the search come the columns: fan labels (§6.8); the boundary labels of each side are
-re-stacked jointly (§6.6) when that keeps them feasible and lowers their cost; and the
-sides' columns take in items without a label (§6.6, filling). With `prefix` omission, a
-re-stacking that would leave a mark before the end of the prefix uncovered that a moved
-label covered (§9.2) is not made. The columns are not built again on the labels they left.
+re-stacked jointly (§6.6) when that keeps them feasible and lowers their cost, or else
+straightened; and the sides' columns take in items without a label (§6.6, filling). With
+`prefix` omission, a re-stacking or a move onto the line that would leave a mark before the
+end of the prefix uncovered that a moved label covered (§9.2) is not made. The columns are
+not built again on the labels they left.
 Then the **priority repair**. When the columns or the repair changed a label, which can give
 the search new openings, search, columns and repair run once more; the second search goes on
 with the first one's budget and settled items.

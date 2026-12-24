@@ -990,6 +990,30 @@ CASES["boundary-column-full-size"] = case(
     "to 0.7225 (8.67 px; the ends 8 px away keep the label margin from so low a box). The "
     "column takes it with the others at its full size, 12 px (spec §6.6).")
 
+CASES["boundary-column-spread"] = case(
+    "a boundary column with `spread` is evenly spread, whatever its leaders cost",
+    {"canvas": {"width": 300, "height": 180},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["right"], "align": "spread"}},
+     "items": [pt(f"v{k}", 100, 70 + 10 * k, f"Valve {k}") for k in (1, 2, 3)]},
+    {"placed": 3, "box": {f"v{k}": {"x": 248.764, "y": round(83.58 + (k - 2) * 172 / 3, 3),
+                                    "w": 43.236, "h": 12.84, "tol": 0.01} for k in (1, 2, 3)}},
+    "The rows are a third of the label area's height, 172 px, apart. Beside the points (y = 80, "
+    "90, 100) the leaders would be shorter.")
+
+CASES["boundary-column-straightened"] = case(
+    "labels of a boundary column that does not fit as a whole still move onto its line",
+    {"canvas": {"width": 300, "height": 180},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["right"]}},
+     "avoid": {"label": {"wall": "hard"}},
+     "obstacles": {"vector": [{"class": "wall", "rects": [[215, 60, 10, 60]]}]},
+     "items": [pt("a", 100, 40, "Alpha"), pt("b", 100, 90, "Be"), pt("c", 100, 140, "Gamma Delta")]},
+    {"placed": 3,
+     "box": {"a": {"x": 210.952, "y": 32.2, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "b": {"x": 273.832, "y": 83.856, "w": 18.168, "h": 12.288, "tol": 0.01},
+             "c": {"x": 210.952, "y": 133.58, "w": 81.048, "h": 12.84, "tol": 0.01}}},
+    "The wall keeps `Be` off the line, 292 − 81.048 (the widest label) = 210.952: it stays at "
+    "the edge, and the other two leave it.")
+
 # --- backgrounds and coordinates ------------------------------------------------------
 CASES["svg-background"] = case(
     "SVG background geometry is avoided",
