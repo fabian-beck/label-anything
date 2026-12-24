@@ -413,7 +413,7 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
         }
     }
     g.done[i] = true;
-    s.reasons[i] = Some(explain(s, i));
+    s.reasons[i] = Some(Reason::NoFeasibleCandidate);
     false
 }
 
@@ -613,19 +613,4 @@ fn best_free(s: &mut Solve, ids: &[u32]) -> Option<u32> {
         }
     }
     best.map(|b| b.1)
-}
-
-/// Why item `i` could not be placed: `omitted_by_priority` with a statically feasible
-/// candidate among its kept ones, else `no_feasible_candidate`, until the result looks at
-/// those that placed labels blocked while they were generated ([`Solve::blocked_feasible`]).
-pub fn explain(s: &mut Solve, i: usize) -> Reason {
-    for k in 0..s.by_item[i].len() {
-        // ladder candidates are evaluated lazily: one never evaluated is not known to be feasible
-        let c = s.by_item[i][k];
-        s.ensure_eval(c);
-        if s.cands[c as usize].feasible {
-            return Reason::OmittedByPriority;
-        }
-    }
-    Reason::NoFeasibleCandidate
 }

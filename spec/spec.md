@@ -1516,22 +1516,26 @@ with the seed `solver.seed` or `n`; the smaller number first, then index).
 ### 9.3 Explanations
 
 Unplaced items report `reason`: `no_feasible_candidate` (every candidate violates a
-static hard constraint), `omitted_by_priority` (blocked only by placed labels/leaders of
-higher or equal key, or cut by `prefix`/`max_labels`), `budget_exhausted` (not reached
+static hard constraint), `omitted_by_priority` (placed labels/leaders of higher or equal
+key block candidates, or `prefix`/`max_labels` cut it), `budget_exhausted` (not reached
 before a cancellation, or past the time guard without a free level-0 candidate: its ladder
 did not run, §10.1), `keep_with` (a member of its set failed), `grouped` (merged into a
-group label), `outside` (a point beyond the working extent of a window, §2.3). `blocking` lists the hard classes that rejected candidates (most frequent
-first); `blocked_by` lists the placed items whose label or leader conflicts with the
-item's best feasible candidates (the 5 cheapest statically feasible ones). Candidates
-dropped while they were generated because placed labels blocked them (§6.7) count: when
-no kept candidate of an omitted item is statically feasible, its dropped candidates are
-generated again without the placed labels — the distant candidates and the models added
-by ladder steps of its level-0 variants, then all candidates of its ladder variants, in
-generation order, then those of the fallback search that ran for it (§6.4): the passes of
-the refined search, pass by pass, then the `distant:f` steps — and evaluated until 5 statically feasible ones are found; with one,
-the reason is `omitted_by_priority` and those candidates stand for the best feasible
-ones. `stats.omission_order` lists omitted ids from the lowest
-total-order position upward.
+group label), `outside` (a point beyond the working extent of a window, §2.3). A candidate
+that placed labels blocked before it was evaluated, or dropped while it was generated
+(§6.7), counts as blocked by them alone. `stats.omission_order` lists omitted ids from the
+lowest total-order position upward.
+
+With `output.explanations` (`output.debug_svg` implies it) they also report what is in the
+way: `blocking` lists the hard classes that rejected candidates (most frequent first),
+`blocked_by` the placed items whose label or leader conflicts with the item's best feasible
+candidates (the 5 cheapest statically feasible ones). The candidates never evaluated are
+evaluated for it. When no kept candidate of an omitted item is statically feasible, those
+dropped because of placed labels are generated again without them — the distant candidates
+and the models added by ladder steps of its level-0 variants, then all candidates of its
+ladder variants, in generation order, then those of the fallback search that ran for it
+(§6.4): the passes of the refined search, pass by pass, then the `distant:f` steps — until 5
+statically feasible ones are found, which stand for the best feasible ones. Without any, the
+reason is `no_feasible_candidate`.
 
 ### 9.4 Font classes
 
@@ -1637,10 +1641,11 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   left without a label takes a place that is free or that only unpinned labels of lower
   priority hold. When it has none, and no label of higher key covers its mark (§4.4), it
   first gets more of the feasible candidates it can have, as in the local search (§10.2):
-  in generation order the first five, which explain its omission (§9.3), then those that no
-  placed label or leader of higher or equal priority blocks. No local search, no fans, no
-  boundary columns, no align pass; the verification still runs. `stats.strategy_used` is
-  `greedy`, `stats.pinned` the number of pinned labels.
+  those that no placed label or leader of higher or equal priority blocks (with
+  `output.explanations` also the first five in generation order, which explain its
+  omission, §9.3). No local search, no fans, no boundary columns, no align pass; the
+  verification still runs. `stats.strategy_used` is `greedy`, `stats.pinned` the number of
+  pinned labels.
 
 `stats.priority_inversions` counts the items more important than a pinned label in their
 way, and their reason is `omitted_by_priority`. Nothing is pinned without a warm-start box

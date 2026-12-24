@@ -399,6 +399,8 @@ export class OutputOpts {
     public costBreakdown: boolean,
     public candidates: boolean,
     public itemShape: boolean,
+    /** What is in the way of each omitted label (spec §9.3); the debug overlay shows it. */
+    public explanations: boolean,
   ) {}
 
   static from(o: Opts): OutputOpts {
@@ -407,6 +409,7 @@ export class OutputOpts {
       o.bool("output.cost_breakdown"),
       o.bool("output.candidates"),
       o.bool("output.item_shape"),
+      o.bool("output.explanations") || o.bool("output.debug_svg"),
     );
   }
 }

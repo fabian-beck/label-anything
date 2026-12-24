@@ -999,19 +999,6 @@
         "id": "m8",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "canvas_edge",
-          "items",
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "m2",
-          "m3",
-          "m11",
-          "m13",
-          "m16"
-        ],
         "priority": {
           "tier": 0,
           "score": 12.0,

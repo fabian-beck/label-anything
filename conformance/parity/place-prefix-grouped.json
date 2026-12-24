@@ -109,8 +109,6 @@
         "id": "b",
         "placed": false,
         "reason": "grouped",
-        "blocking": [],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 3.0,

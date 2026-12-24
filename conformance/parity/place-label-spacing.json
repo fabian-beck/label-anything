@@ -98,12 +98,6 @@
         "id": "b",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels"
-        ],
-        "blocked_by": [
-          "a"
-        ],
         "priority": {
           "tier": 0,
           "score": 1.0,

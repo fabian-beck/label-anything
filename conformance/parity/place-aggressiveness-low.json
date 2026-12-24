@@ -189,10 +189,6 @@
         "id": "a",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "walls"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -208,10 +204,6 @@
         "id": "b",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "walls"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -273,12 +265,6 @@
         "id": "d",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels"
-        ],
-        "blocked_by": [
-          "c"
-        ],
         "priority": {
           "tier": 0,
           "score": 1.0,
@@ -340,12 +326,6 @@
         "id": "f",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels"
-        ],
-        "blocked_by": [
-          "e"
-        ],
         "priority": {
           "tier": 0,
           "score": 1.0,

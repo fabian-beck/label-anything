@@ -122,12 +122,6 @@
         "id": "minor",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "leaders"
-        ],
-        "blocked_by": [
-          "hub"
-        ],
         "priority": {
           "tier": 0,
           "score": 1.0,

@@ -1040,4 +1040,5 @@ export interface Output {
   cost_breakdown?: boolean;
   candidates?: boolean;
   item_shape?: boolean;
+  explanations?: boolean;
 }

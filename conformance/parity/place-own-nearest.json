@@ -65,10 +65,6 @@
         "id": "a",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 2.0,

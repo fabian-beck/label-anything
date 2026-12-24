@@ -8,6 +8,9 @@
     "degrade": [
       "omit"
     ],
+    "output": {
+      "explanations": true
+    },
     "items": [
       {
         "id": "a",

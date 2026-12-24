@@ -283,14 +283,6 @@
         "id": "delta",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels",
-          "items"
-        ],
-        "blocked_by": [
-          "beta",
-          "gamma"
-        ],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -370,14 +362,6 @@
         "id": "zeta",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels",
-          "items"
-        ],
-        "blocked_by": [
-          "gamma",
-          "epsilon"
-        ],
         "priority": {
           "tier": 0,
           "score": 0.0,

@@ -6,6 +6,9 @@
       "width": 200,
       "height": 140
     },
+    "output": {
+      "explanations": true
+    },
     "items": [
       {
         "id": "off",

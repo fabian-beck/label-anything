@@ -1,7 +1,6 @@
 //! Joint boundary slot assignment (spec §6.6) and the priority repair (spec §10.3).
 
 use super::column::{fit, hungarian, sized, stack, within_ink, Misfit, WORK_MIN, WORK_PER_ITEM};
-use super::greedy::explain;
 use super::{Reason, Solve};
 use crate::boundary::{column_candidate, column_port, slot_area};
 use crate::candidates::{Cand, Kind};
@@ -377,8 +376,9 @@ pub fn priority_repair(s: &mut Solve) {
                 s.state.place(h, c, &s.cands);
                 s.reasons[h] = None;
             }
-            None if s.reasons[h].is_none() => s.reasons[h] = Some(explain(s, h)),
-            None => {}
+            None => {
+                s.reasons[h].get_or_insert(Reason::NoFeasibleCandidate);
+            }
         }
     }
 }

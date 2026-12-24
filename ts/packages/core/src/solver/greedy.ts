@@ -444,7 +444,7 @@ function placeItem(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
     if (choice !== null) return commitWithinBudget(s, g, i, choice);
   }
   g.done[i] = 1;
-  s.reasons[i] = explain(s, i);
+  s.reasons[i] = Reason.NoFeasibleCandidate;
   if (s.trace !== null) s.trace.omitted(i);
   return false;
 }
@@ -621,18 +621,4 @@ function bestFree(s: Solve, ids: readonly number[]): number | null {
     }
   }
   return bestC < 0 ? null : bestC;
-}
-
-/**
- * Why item `i` could not be placed: `omitted_by_priority` with a statically feasible
- * candidate among its kept ones, else `no_feasible_candidate`, until the result looks at
- * those that placed labels blocked while they were generated (`Solve.blockedFeasible`).
- */
-export function explain(s: Solve, i: number): Reason {
-  // ladder candidates are evaluated lazily: one never evaluated is not known to be feasible
-  const kept = s.byItem[i]!.some((c) => {
-    s.ensureEval(c);
-    return s.cands[c]!.feasible;
-  });
-  return kept ? Reason.OmittedByPriority : Reason.NoFeasibleCandidate;
 }

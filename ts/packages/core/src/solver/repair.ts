@@ -12,7 +12,6 @@ import { cmpF64, len2d, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
 import { WORK_MIN, WORK_PER_ITEM, fit, fits, hungarian, sized, stack, withinInk } from "./column.js";
 import { applyUnlessInverting, omitted } from "./fan.js";
-import { explain } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
 
 function totalCost(s: Solve, items: readonly number[]): number {
@@ -287,9 +286,7 @@ export function priorityRepair(s: Solve): void {
       s.state.place(h, c, s.cands);
       s.reasons[h] = null;
       if (s.trace !== null) s.trace.pass("repair", "repair", [h, ...removed]);
-    } else if (s.reasons[h] === null) {
-      s.reasons[h] = explain(s, h);
-    }
+    } else s.reasons[h] ??= Reason.NoFeasibleCandidate;
   }
 }
 

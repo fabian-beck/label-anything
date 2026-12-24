@@ -44,11 +44,12 @@ error, and a bug: please [report it](https://github.com/fabian-beck/label-anythi
 
 ## Why a label is missing
 
-The placement of an omitted label says why: its `reason`, such as
-`no_feasible_candidate`, the hard classes `blocking` its candidates, and the placed labels
-it was `blocked_by` ([result format](../reference/result.md#placements)). The
-[priority tutorial](priority.md#reading-the-explanations) reads them for an
-example. What to try depends on what blocks a label you need:
+The placement of an omitted label has a `reason`, such as `no_feasible_candidate`
+([result format](../reference/result.md#reasons)). For more, solve once with
+`"output": {"explanations": true}` (Python `explanations=True`, Java `.explanations(true)`).
+The placement then also lists the hard classes `blocking` its candidates and the placed
+labels it was `blocked_by`. The [priority tutorial](priority.md#reading-the-explanations)
+reads them for an example. What to try depends on what blocks a label you need:
 
 | `blocking` | try |
 |---|---|

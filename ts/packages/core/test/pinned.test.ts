@@ -123,8 +123,10 @@ describe("pinned labels (warm_start.pin)", () => {
     let prev = solve(view(all, 700, 500));
     let omitted = 0;
     for (let step = 1; step <= 5; step++) {
-      const again = (of: Res): Res =>
-        solve(view(all, 700 + 30 * step, 500 - 20 * step, { pin: true, placements: of.placements }));
+      const again = (of: Res): Res => {
+        const p = view(all, 700 + 30 * step, 500 - 20 * step, { pin: true, placements: of.placements });
+        return solve({ ...p, output: { explanations: true } });
+      };
       const r = again(prev);
       const placed = new Set(r.placements.filter((p) => p.placed).map((p) => p.id));
       for (const p of r.placements) {

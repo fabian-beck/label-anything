@@ -156,7 +156,7 @@ describe("random_problems", () => {
 
   for (let seed = 0; seed < Math.min(PARITY, CASES); seed++) {
     it.skipIf(!HAS_RUST_CLI)(`same result as the Rust CLI: seed ${seed}`, () => {
-      const p = problem(seed);
+      const p = { ...problem(seed), output: { explanations: seed % 2 === 1 } };
       const rust = rustResult(p);
       if (rust === null) return; // an older CLI build without --no-clock
       const ts = withoutTiming(solveWith(p, new BasicEnv(), "rust"));

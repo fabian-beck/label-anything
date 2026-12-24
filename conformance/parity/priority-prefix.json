@@ -380,10 +380,6 @@
         "id": "t6",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 94.0,
@@ -394,10 +390,6 @@
         "id": "t7",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 93.0,
@@ -408,10 +400,6 @@
         "id": "t8",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 92.0,
@@ -422,10 +410,6 @@
         "id": "t9",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 91.0,
@@ -436,10 +420,6 @@
         "id": "t10",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 90.0,
@@ -450,10 +430,6 @@
         "id": "t11",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 89.0,
@@ -464,10 +440,6 @@
         "id": "t12",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 88.0,
@@ -478,10 +450,6 @@
         "id": "t13",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 87.0,
@@ -492,10 +460,6 @@
         "id": "t14",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 86.0,
@@ -506,10 +470,6 @@
         "id": "t15",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 85.0,
@@ -520,10 +480,6 @@
         "id": "t16",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 84.0,
@@ -534,10 +490,6 @@
         "id": "t17",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 83.0,
@@ -548,10 +500,6 @@
         "id": "t18",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 82.0,
@@ -562,10 +510,6 @@
         "id": "t19",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 81.0,

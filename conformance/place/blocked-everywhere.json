@@ -53,6 +53,9 @@
     "degrade": [
       "omit"
     ],
+    "output": {
+      "explanations": true
+    },
     "items": [
       {
         "id": "a",
@@ -76,6 +79,11 @@
     "placed": 0,
     "reasons": {
       "a": "no_feasible_candidate"
+    },
+    "blocking": {
+      "a": [
+        "wall"
+      ]
     }
   }
 }

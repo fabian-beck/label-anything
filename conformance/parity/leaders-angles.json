@@ -380,14 +380,6 @@
         "id": "d6",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels"
-        ],
-        "blocked_by": [
-          "d0",
-          "d5"
-        ],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -467,17 +459,6 @@
         "id": "d8",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "d1",
-          "d2",
-          "d3",
-          "d7"
-        ],
         "priority": {
           "tier": 0,
           "score": 0.0,

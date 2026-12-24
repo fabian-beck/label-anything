@@ -148,6 +148,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `output.cost_breakdown` | `false` | bool | Report per-term costs of placed labels. |
 | `output.candidates` | `false` | bool | Report all candidates. |
 | `output.item_shape` | `false` | bool | Echo resolved item geometry. |
+| `output.explanations` | `false` | bool | Report what is in the way of omitted labels (§9.3); implied by `output.debug_svg`. |
 <!-- defaults:end -->
 
 ## Aggressiveness

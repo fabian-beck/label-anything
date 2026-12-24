@@ -4,7 +4,7 @@ use crate::candidates::{Block, Cand, Leader};
 use crate::cost::{Breakdown, Evaluator};
 use crate::labels::{TextLayout, Variant};
 use crate::solver::verify::Verification;
-use crate::solver::{Reason, Solve, EXPLAIN_CANDIDATES};
+use crate::solver::Solve;
 use serde_json::{json, Map, Value};
 
 fn pt(p: crate::geom::P) -> Value {
@@ -136,6 +136,53 @@ fn priority_json(s: &Solve, i: usize) -> Value {
     Value::Object(m)
 }
 
+/// What is in the way of omitted item `i` (spec §9.3), given its `best` feasible candidates:
+/// the hard classes that rejected candidates, most frequent first (`blocking`), and the
+/// placed items that block those (`blocked_by`).
+fn in_the_way(s: &mut Solve, i: usize, best: &[Cand]) -> (Vec<String>, Vec<String>) {
+    let model = s.model;
+    let items = &model.items;
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for &id in &s.by_item[i] {
+        if let Some(b) = s.cands[id as usize].blocked {
+            *counts.entry(block_name(s, b)).or_insert(0) += 1;
+        }
+    }
+    if s.static_dropped[i] > 0 {
+        *counts.entry("items".into()).or_insert(0) += s.static_dropped[i] as usize;
+    }
+    let mut blockers: Vec<u32> = Vec::new();
+    let mut buf = Vec::new();
+    for c in best {
+        s.state.conflicts(c, &s.cands, &s.obs.dynamic, i, &mut buf);
+        for &j in &buf {
+            let jc = &s.cands[s.state.placed[j as usize].unwrap() as usize];
+            // the label itself, or one closer than the label gap (spec §4.4)
+            let gap =
+                crate::math::maxf(items[i].len.label_gap(), items[j as usize].len.label_gap());
+            let key = if c.label_overlaps_gap(jc, gap) {
+                "labels"
+            } else {
+                "leaders"
+            };
+            *counts.entry(key.into()).or_insert(0) += 1;
+            if !blockers.contains(&j) {
+                blockers.push(j);
+            }
+        }
+    }
+    let mut classes: Vec<(String, usize)> = counts.into_iter().collect();
+    crate::sort::sort_by(&mut classes, |a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    crate::sort::sort_by_key(&mut blockers, |&j| s.pri.prio[j as usize].rank);
+    (
+        classes.into_iter().map(|x| x.0).collect(),
+        blockers
+            .iter()
+            .map(|&j| items[j as usize].id.clone())
+            .collect(),
+    )
+}
+
 /// Build the result JSON.
 pub fn build(
     s: &mut Solve,
@@ -150,7 +197,6 @@ pub fn build(
     let mut total_cost = 0.0;
     let mut degraded: std::collections::BTreeMap<&str, i64> = std::collections::BTreeMap::new();
     let mut flicker = (0i64, 0i64, 0i64, 0.0f64, 0usize);
-    let mut buf = Vec::new();
     for i in 0..n {
         let item = &model.items[i];
         let mut m = Map::with_capacity(12);
@@ -271,84 +317,13 @@ pub fn build(
             }
             None => {
                 m.insert("placed".into(), json!(false));
-                let mut reason = s.reasons[i].unwrap_or(Reason::OmittedByPriority);
-                // blocking classes, most frequent first
-                let mut counts: std::collections::BTreeMap<String, usize> =
-                    std::collections::BTreeMap::new();
-                let mut blockers: Vec<u32> = Vec::new();
-                let mut feas: Vec<(f64, u32)> = Vec::new();
-                // ladder candidates are evaluated lazily: evaluate the item's never evaluated ones
-                for k in 0..s.by_item[i].len() {
-                    let cid = s.by_item[i][k];
-                    s.ensure_eval(cid);
-                }
-                for &cid in &s.by_item[i] {
-                    let c = &s.cands[cid as usize];
-                    if let Some(b) = c.blocked {
-                        *counts.entry(block_name(s, b)).or_insert(0) += 1;
-                    } else {
-                        feas.push((c.cost, cid));
-                    }
-                }
-                if s.static_dropped[i] > 0 {
-                    *counts.entry("items".into()).or_insert(0) += s.static_dropped[i] as usize;
-                }
-                crate::sort::sort_by(&mut feas, |a, b| {
-                    crate::math::cmp_f64(a.0, b.0).then(a.1.cmp(&b.1))
-                });
-                let mut probes: Vec<Cand> = feas
-                    .iter()
-                    .take(EXPLAIN_CANDIDATES)
-                    .map(|&(_, cid)| s.cands[cid as usize].clone())
-                    .collect();
-                if reason == Reason::NoFeasibleCandidate {
-                    if probes.is_empty() {
-                        // the feasible ones that the placed labels blocked while they were
-                        // generated decide (stable: ties in generation order)
-                        probes = s.blocked_feasible(i);
-                        crate::sort::sort_by(&mut probes, |a, b| {
-                            crate::math::cmp_f64(a.cost, b.cost)
-                        });
-                    }
-                    if !probes.is_empty() {
-                        reason = Reason::OmittedByPriority;
-                    }
-                }
+                let (reason, best) = s.omission(i);
                 m.insert("reason".into(), json!(reason.name()));
-                for c in probes {
-                    s.state.conflicts(&c, &s.cands, &s.obs.dynamic, i, &mut buf);
-                    for &j in &buf {
-                        let jc = &s.cands[s.state.placed[j as usize].unwrap() as usize];
-                        // the label itself, or one closer than the label gap (spec §4.4)
-                        let gap = crate::math::maxf(
-                            item.len.label_gap(),
-                            model.items[j as usize].len.label_gap(),
-                        );
-                        let key = if c.label_overlaps_gap(jc, gap) {
-                            "labels"
-                        } else {
-                            "leaders"
-                        };
-                        *counts.entry(key.into()).or_insert(0) += 1;
-                        if !blockers.contains(&j) {
-                            blockers.push(j);
-                        }
-                    }
+                if model.output.explanations {
+                    let (blocking, blocked_by) = in_the_way(s, i, &best);
+                    m.insert("blocking".into(), json!(blocking));
+                    m.insert("blocked_by".into(), json!(blocked_by));
                 }
-                let mut cv: Vec<(String, usize)> = counts.into_iter().collect();
-                crate::sort::sort_by(&mut cv, |a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-                m.insert(
-                    "blocking".into(),
-                    json!(cv.into_iter().map(|x| x.0).collect::<Vec<_>>()),
-                );
-                crate::sort::sort_by_key(&mut blockers, |&j| s.pri.prio[j as usize].rank);
-                m.insert(
-                    "blocked_by".into(),
-                    json!(blockers
-                        .iter()
-                        .map(|&j| model.items[j as usize].id.clone())
-                        .collect::<Vec<_>>()),
-                );
                 m.insert("priority".into(), priority_json(s, i));
                 if !s.steps_tried[i].is_empty() {
                     m.insert("degrade_steps".into(), json!(s.steps_tried[i]));
@@ -427,6 +402,10 @@ pub fn build(
         out["warnings"] = json!(model.warnings);
     }
     if model.output.candidates {
+        // (the solve needs no cost of those that placed labels block)
+        for id in 0..s.cands.len() as u32 {
+            s.ensure_eval(id);
+        }
         out["candidates"] = Value::Array(
             s.cands
                 .iter()

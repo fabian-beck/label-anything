@@ -66,12 +66,6 @@
         "id": "town",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels"
-        ],
-        "blocked_by": [
-          "capital"
-        ],
         "priority": {
           "tier": 0,
           "score": 50.0,

@@ -25,9 +25,9 @@ import { atan2Deg } from "./detmath.js";
 import type { P } from "./geom/index.js";
 import type { Shape } from "./geom/shape.js";
 import { type TextLayout, type Variant, partKindName } from "./labels.js";
-import { cmpF64, cmpStr, maxf } from "./math.js";
+import { cmpStr, maxf } from "./math.js";
 import { labelGap, leaderStyleName, stepName } from "./model/index.js";
-import { EXPLAIN_CANDIDATES, Reason, type Solve, reasonName } from "./solver/index.js";
+import { type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 import { VERSION } from "./version.js";
 
@@ -136,6 +136,39 @@ function setKey(o: Json, k: string, v: unknown): void {
   else o[k] = v;
 }
 
+/**
+ * What is in the way of omitted item `i` (spec §9.3), given its `best` feasible candidates:
+ * the hard classes that rejected candidates, most frequent first (`blocking`), and the placed
+ * items that block those (`blocked_by`).
+ */
+function inTheWay(s: Solve, i: number, best: readonly Cand[]): [string[], string[]] {
+  const { items } = s.model;
+  const counts = new Map<string, number>();
+  const add = (k: string, by: number): void => {
+    counts.set(k, (counts.get(k) ?? 0) + by);
+  };
+  for (const id of s.byItem[i]!) {
+    const b = s.cands[id]!.blocked;
+    if (b !== null) add(blockName(s, b), 1);
+  }
+  if (s.staticDropped[i]! > 0) add("items", s.staticDropped[i]!);
+  const blockers: number[] = [];
+  const buf: number[] = [];
+  for (const c of best) {
+    s.state.conflicts(c, s.cands, s.obs.dynamic, i, buf);
+    for (const j of buf) {
+      const jc = s.cands[s.state.placed[j]!]!;
+      // the label itself, or one closer than the label gap (spec §4.4)
+      const gap = maxf(labelGap(items[i]!.len), labelGap(items[j]!.len));
+      add(c.labelOverlapsGap(jc, gap) ? "labels" : "leaders", 1);
+      if (!blockers.includes(j)) blockers.push(j);
+    }
+  }
+  const classes = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || cmpStr(a[0], b[0]));
+  blockers.sort((a, b) => s.pri.prio[a]!.rank - s.pri.prio[b]!.rank);
+  return [classes.map((x) => x[0]), blockers.map((j) => items[j]!.id)];
+}
+
 /** Build the result JSON. */
 export function build(s: Solve, ver: Verification, phases: readonly [string, number][], runtimeMs: number, strategy: string): Json {
   const model = s.model;
@@ -152,7 +185,6 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
   let fRemoved = 0;
   let fSum = 0;
   let fCount = 0;
-  const buf: number[] = [];
   for (let i = 0; i < n; i++) {
     const item = model.items[i]!;
     const m: Json = {};
@@ -243,53 +275,11 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       } else if (model.warm.size > 0) fAdded += 1;
     } else {
       m.placed = false;
-      // blocking classes, most frequent first
-      const counts = new Map<string, number>();
-      const add = (k: string, by: number): void => {
-        counts.set(k, (counts.get(k) ?? 0) + by);
-      };
-      const blockers: number[] = [];
-      const feasCost: number[] = [];
-      const feasId: number[] = [];
-      // ladder candidates are evaluated lazily: evaluate the item's never evaluated ones
-      for (const cid2 of s.byItem[i]!) s.ensureEval(cid2);
-      for (const cid2 of s.byItem[i]!) {
-        const c = s.cands[cid2]!;
-        if (c.blocked !== null) add(blockName(s, c.blocked), 1);
-        else {
-          feasCost.push(c.cost);
-          feasId.push(cid2);
-        }
-      }
-      if (s.staticDropped[i]! > 0) add("items", s.staticDropped[i]!);
-      const fidx: number[] = [];
-      for (let k = 0; k < feasId.length; k++) fidx.push(k);
-      fidx.sort((a, b) => cmpF64(feasCost[a]!, feasCost[b]!) || feasId[a]! - feasId[b]!);
-      let probes = fidx.slice(0, EXPLAIN_CANDIDATES).map((k) => s.cands[feasId[k]!]!);
-      let reason = s.reasons[i] ?? Reason.OmittedByPriority;
-      if (reason === Reason.NoFeasibleCandidate) {
-        if (probes.length === 0) {
-          // the feasible ones that the placed labels blocked while they were generated decide
-          // (stable: ties in generation order)
-          probes = s.blockedFeasible(i).sort((a, b) => cmpF64(a.cost, b.cost));
-        }
-        if (probes.length > 0) reason = s.reasons[i] = Reason.OmittedByPriority;
-      }
+      const [reason, best] = s.omission(i);
+      // (the trace reports it as well)
+      s.reasons[i] = reason;
       m.reason = reasonName(reason);
-      for (const c of probes) {
-        s.state.conflicts(c, s.cands, s.obs.dynamic, i, buf);
-        for (const j of buf) {
-          const jc = s.cands[s.state.placed[j]!]!;
-          // the label itself, or one closer than the label gap (spec §4.4)
-          const gap = maxf(labelGap(item.len), labelGap(model.items[j]!.len));
-          add(c.labelOverlapsGap(jc, gap) ? "labels" : "leaders", 1);
-          if (!blockers.includes(j)) blockers.push(j);
-        }
-      }
-      const cv = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || cmpStr(a[0], b[0]));
-      m.blocking = cv.map((x) => x[0]);
-      blockers.sort((a, b) => s.pri.prio[a]!.rank - s.pri.prio[b]!.rank);
-      m.blocked_by = blockers.map((j) => model.items[j]!.id);
+      if (model.output.explanations) [m.blocking, m.blocked_by] = inTheWay(s, i, best);
       m.priority = priorityJson(s, i);
       if (s.stepsTried[i]!.length > 0) m.degrade_steps = s.stepsTried[i]!.slice();
       const prev = model.warm.get(item.id);
@@ -358,6 +348,8 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
     out.warnings = model.warnings.map((w) => ({ pointer: w.pointer, code: w.code, message: w.message }));
   }
   if (model.output.candidates) {
+    // (the solve needs no cost of those that placed labels block)
+    for (let id = 0; id < s.cands.length; id++) s.ensureEval(id);
     out.candidates = s.cands.map((c) => {
       const b = c.upright();
       const j: Json = {

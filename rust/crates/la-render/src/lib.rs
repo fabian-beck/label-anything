@@ -419,27 +419,21 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
         } else if let Some(m) = model {
             if let Some(it) = m.items.get(k) {
                 let c = it.anchor;
-                let title = format!(
-                    "{} unplaced: {} (blocking: {}; blocked by: {})",
-                    id,
-                    p["reason"].as_str().unwrap_or(""),
-                    p["blocking"]
-                        .as_array()
-                        .map(|a| a
-                            .iter()
-                            .filter_map(|x| x.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", "))
-                        .unwrap_or_default(),
-                    p["blocked_by"]
-                        .as_array()
-                        .map(|a| a
-                            .iter()
-                            .filter_map(|x| x.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", "))
-                        .unwrap_or_default()
-                );
+                let mut title = format!("{id} unplaced: {}", p["reason"].as_str().unwrap_or(""));
+                // (with `output.explanations`)
+                if p.get("blocking").is_some() {
+                    let join = |v: &Value| {
+                        let words = v.as_array().map_or(&[][..], |a| a);
+                        let words: Vec<&str> = words.iter().filter_map(|x| x.as_str()).collect();
+                        words.join(", ")
+                    };
+                    let _ = write!(
+                        title,
+                        " (blocking: {}; blocked by: {})",
+                        join(&p["blocking"]),
+                        join(&p["blocked_by"])
+                    );
+                }
                 let _ = write!(
                     unplaced,
                     r##"<g class="unplaced" data-id="{}"><title>{}</title><path d="M{} {}L{} {}M{} {}L{} {}" stroke="#d32f2f" stroke-width="1.5"/></g>"##,

@@ -85,13 +85,13 @@ CASES["blocked-everywhere"] = case(
      "obstacles": {"vector": [{"class": "wall", "rects": [[0, 0, 200, 64], [0, 76, 200, 64],
                                                           [0, 64, 94, 12], [106, 64, 94, 12]]}]},
      "avoid": {"label": {"wall": "hard"}},
-     "degrade": ["omit"],
+     "degrade": ["omit"], "output": {"explanations": True},
      "items": [pt("a", 100, 70, "Alpha")]},
-    {"placed": 0, "reasons": {"a": "no_feasible_candidate"}})
+    {"placed": 0, "reasons": {"a": "no_feasible_candidate"}, "blocking": {"a": ["wall"]}})
 
 CASES["blocked-with-others"] = case(
     "the blocking classes of an omitted item are reported whatever the search tries for others",
-    {"canvas": {"width": 200, "height": 140},
+    {"canvas": {"width": 200, "height": 140}, "output": {"explanations": True},
      "items": [pt("off", -60, -20, "Outside"), pt("in", 100, 70, "Inside")]},
     {"placed_ids": ["in"], "reasons": {"off": "no_feasible_candidate"}, "blocking": {"off": ["canvas_edge"]}})
 
@@ -127,7 +127,7 @@ CASES["prefix-ladder"] = case(
 # strips beside high's label, 8.3 px wide, are too narrow even for low's shrunk label)
 CASES["explain-blocked-by-labels"] = case(
     "an item whose statically feasible candidates placed labels block is omitted_by_priority",
-    {"canvas": {"width": 396, "height": 296},
+    {"canvas": {"width": 396, "height": 296}, "output": {"explanations": True},
      "items": [{"id": "high", "anchor": {"type": "point", "x": 10, "y": 10},
                 "label": {"type": "box", "width": 368, "height": 268}, "priority": 2.0},
                pt("low", 388, 288, "Low", priority=1.0, placement={"models": ["distant"]})]},
@@ -1288,7 +1288,7 @@ CASES["own-nearest-lower-crowd"] = case(
     "in a crowd, labels hide or keep clear of the marks of less important items where a place beside their mark can",
     {"canvas": {"width": 320, "height": 240},
      "placement": {"models": ["adjacent", "slider"]},
-     "avoid": {"label": {"lower_items": 10}},
+     "avoid": {"label": {"lower_items": 10}}, "output": {"explanations": True},
      "items": [pt(f"m{k}", round(160 + 9.5 * math.sqrt(k) * math.sin(2.4 * k), 2),
                   round(120 + 9.5 * math.sqrt(k) * math.cos(2.4 * k), 2),
                   ["Ash", "Birch", "Cedar", "Elm", "Fir", "Hazel", "Oak", "Pine", "Yew"][k % 9],
@@ -1737,7 +1737,7 @@ CASES["pin-keeps-box"] = case(
 
 CASES["pin-outranks-priority"] = case(
     "pin: a more important newcomer waits for a pinned label in its way",
-    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"], "output": {"explanations": True},
      "items": [pt("a", 100, 60, "Alpha", priority=1),
                pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]})],
      "warm_start": pinned(("a", ALPHA_BOX, [100, 60]))},

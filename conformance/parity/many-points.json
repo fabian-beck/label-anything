@@ -6060,14 +6060,6 @@
         "id": "m118",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "points",
-          "labels"
-        ],
-        "blocked_by": [
-          "m100"
-        ],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -8457,14 +8449,6 @@
         "id": "m165",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "points",
-          "labels"
-        ],
-        "blocked_by": [
-          "m136"
-        ],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -10256,15 +10240,6 @@
         "id": "m199",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels"
-        ],
-        "blocked_by": [
-          "m25",
-          "m168",
-          "m172"
-        ],
         "priority": {
           "tier": 0,
           "score": 0.0,

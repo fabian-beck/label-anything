@@ -86,8 +86,6 @@
         "id": "far",
         "placed": false,
         "reason": "outside",
-        "blocking": [],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,

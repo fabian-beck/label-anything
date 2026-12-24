@@ -313,12 +313,13 @@ Later sources lie on top of earlier ones: SVG sources first, then vector layers,
 
 ```json
 {
-  "output": { "debug_svg": true, "cost_breakdown": true, "candidates": false, "item_shape": false }
+  "output": { "explanations": true, "debug_svg": false, "cost_breakdown": true, "candidates": false, "item_shape": false }
 }
 ```
 
 | Key | Adds to the result |
 |---|---|
+| `explanations` | what is in the way of each omitted label ([`blocking`, `blocked_by`](result.md#placements)); switched on by `debug_svg` as well |
 | `debug_svg` | the [debug overlay](../tutorials/debugging.md#the-debug-overlay), with cost heatmaps, in `result.debug_svg` |
 | `cost_breakdown` | each placed label's cost per term (`cost_breakdown`) |
 | `candidates` | every generated candidate (box, model, cost, feasibility) in `result.candidates`; large |

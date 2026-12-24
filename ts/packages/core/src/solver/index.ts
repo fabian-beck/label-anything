@@ -14,7 +14,7 @@ import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
 import { Stubs, distant, distantDirs, refinedDirs } from "../leaders.js";
 import { cosDeg } from "../detmath.js";
-import { len2d, maxf, minf } from "../math.js";
+import { cmpF64, len2d, maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
 import type { Obstacles } from "../obstacles.js";
 import { type Priorities, keepWithSets } from "../priority.js";
@@ -26,6 +26,7 @@ import type { Tracer } from "../trace.js";
 /** Why an item ended up unplaced. */
 export const Reason = {
   OmittedByPriority: 0,
+  /** During the solve: no free candidate found (`Solve.omission` tells why). */
   NoFeasibleCandidate: 1,
   BudgetExhausted: 2,
   KeepWith: 3,
@@ -94,6 +95,8 @@ export class Solve {
    * mark (reported as `items` among the blocking classes).
    */
   staticDropped: number[];
+  /** Items that lack candidates which placed labels blocked while they were generated. */
+  labelDropped: boolean[];
   /** The warm-start candidate of each item (see `warmCandidate`). */
   warmCand: (number | null)[];
   /**
@@ -188,6 +191,7 @@ export class Solve {
     this.warmBox = new Array<[number, Rect] | null>(n).fill(null);
     this.warmNudge = new Array<[number, number][] | null>(n).fill(null);
     this.staticDropped = new Array<number>(n).fill(0);
+    this.labelDropped = new Array<boolean>(n).fill(false);
     this.distantDirs = distantDirs(model);
     this.refinedDirs = [];
     for (let pass = 1; pass <= model.placement.distantRefine; pass++) {
@@ -244,9 +248,10 @@ export class Solve {
    * pruning and the placed-label filter of {@link generateMode}, in generation order: those
    * of its variants, then those of the fallback search that ran for it (the passes of the
    * refined search, then the ladder's `distant:f` steps); with `free`, after them also those
-   * that pass the filter. For {@link addPlaces} and {@link blockedFeasible}.
+   * that pass the filter; and whether the filter dropped any. For {@link addPlaces} and
+   * {@link omission}.
    */
-  private feasibleUnfiltered(i: number, k: number, free: boolean): Cand[] {
+  private feasibleUnfiltered(i: number, k: number, free: boolean): [Cand[], boolean] {
     const model = this.model;
     const obs = this.obs;
     const item = model.items[i]!;
@@ -260,12 +265,16 @@ export class Solve {
     const dy = obs.dynamic;
     const marks = (dy.labelItems.isHard() || dy.labelLower.isHard()) && itemOcc === null;
     let labels = false;
+    let blocked = false;
     const keep: KeepFn = (vi) => {
       if (!isRectShape(variants[vi]!.shape)) return true;
       if (itemOcc !== null && itemOcc.blockedBox(box)) return false;
       if (!marks && !labels) return true;
       const r = new Rect(box[0]!, box[1]!, box[2]!, box[3]!);
-      return !(marks && obs.coversMark(model, i, r)) && !(labels && this.state.labelInWay(r, i, key, this.cands));
+      if (marks && obs.coversMark(model, i, r)) return false;
+      const inWay = labels && this.state.labelInWay(r, i, key, this.cands);
+      blocked ||= inWay;
+      return !inWay;
     };
     const adjKeep = itemOcc !== null || marks || free ? keep : null;
     const sliderPerGap = model.placement.sliderPerGap;
@@ -302,7 +311,10 @@ export class Solve {
         for (const c of fresh) {
           c.level = v.level;
           c.setVariantShape(v);
-          if (out.length >= k && this.state.firstConflict(c, this.cands, obs, i, key) >= 0) continue;
+          if (out.length >= k && this.state.firstConflict(c, this.cands, obs, i, key) >= 0) {
+            blocked = true;
+            continue;
+          }
           const twin = this.twin(i, c, at);
           if (twin >= 0) {
             const t = this.cands[this.byItem[i]![twin]!]!;
@@ -313,12 +325,12 @@ export class Solve {
           } else this.evaluator.evalUsable(c, v);
           if (c.feasible) {
             out.push(c);
-            if (out.length === k && !free) return out;
+            if (out.length === k && !free) return [out, false];
           }
         }
       }
     }
-    return out;
+    return [out, blocked];
   }
 
   /**
@@ -373,12 +385,12 @@ export class Solve {
 
   /**
    * Give item `i` of a pinned solve, which has no label, the places it may take there (spec
-   * §10.1): as {@link complete}, but of those behind the first {@link EXPLAIN_CANDIDATES},
-   * which explain its omission, only the ones that no label or leader of higher or equal
-   * priority blocks. None of those moves any more.
+   * §10.1): as {@link complete}, but only the ones that no label or leader of higher or
+   * equal priority blocks, as none of those moves any more. The first
+   * {@link EXPLAIN_CANDIDATES} whether blocked or not, when they are to explain its omission.
    */
   completeFree(i: number): void {
-    this.addPlaces(i, EXPLAIN_CANDIDATES, true);
+    this.addPlaces(i, this.model.output.explanations ? EXPLAIN_CANDIDATES : 0, true);
   }
 
   /** Exchange the candidates of item `i` for {@link feasibleUnfiltered}. */
@@ -388,8 +400,10 @@ export class Solve {
     if (placed < 0) for (let si = this.levelDone[i]!; si < this.model.ladder.length; si++) this.ladderCandidates(i, si);
     this.distantPending[i] = false;
     this.completed[i] = true;
-    const all = this.feasibleUnfiltered(i, k, free);
     // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
+    if (this.model.output.explanations) for (const c of this.byItem[i]!) this.ensureEval(c);
+    const [all, blocked] = this.feasibleUnfiltered(i, k, free);
+    this.labelDropped[i] = blocked;
     const ids = this.byItem[i]!.filter((c) => {
       const k = this.cands[c]!;
       return c === placed || k.warm || (k.evaluated && !k.feasible);
@@ -402,12 +416,35 @@ export class Solve {
   }
 
   /**
-   * The statically feasible candidates of omitted item `i` that placed labels blocked while
-   * they were generated, when all it kept violate a static hard constraint (spec §9.3): the
-   * first {@link EXPLAIN_CANDIDATES}. (The list of a completed item lacks none.)
+   * Why item `i` has no label and, with `output.explanations`, its best feasible candidates,
+   * which placed labels block (spec §9.3): the {@link EXPLAIN_CANDIDATES} cheapest kept
+   * ones, else the first ones of those dropped while they were generated. Without the
+   * option, a candidate blocked before it was evaluated counts as feasible.
    */
-  blockedFeasible(i: number): Cand[] {
-    return this.completed[i] ? [] : this.feasibleUnfiltered(i, EXPLAIN_CANDIDATES, false);
+  omission(i: number): [Reason, Cand[]] {
+    const reason = this.reasons[i] ?? Reason.OmittedByPriority;
+    const open = reason === Reason.NoFeasibleCandidate;
+    const kept = this.byItem[i]!;
+    let best: Cand[] = [];
+    let blocked: boolean;
+    if (this.model.output.explanations) {
+      for (const c of kept) this.ensureEval(c);
+      const byCost = (a: Cand, b: Cand): number => cmpF64(a.cost, b.cost);
+      // (sorted stably: ties in the order of the ids, which is that of the list)
+      best = kept
+        .map((c) => this.cands[c]!)
+        .filter((c) => c.feasible)
+        .sort(byCost)
+        .slice(0, EXPLAIN_CANDIDATES);
+      // (the list of a completed item lacks none)
+      if (open && best.length === 0 && !this.completed[i]) {
+        best = this.feasibleUnfiltered(i, EXPLAIN_CANDIDATES, false)[0].sort(byCost);
+      }
+      blocked = best.length > 0;
+    } else {
+      blocked = this.labelDropped[i]! || kept.some((c) => this.cands[c]!.feasible || !this.cands[c]!.evaluated);
+    }
+    return [open && blocked ? Reason.OmittedByPriority : reason, best];
   }
 
   /** Statically evaluate candidate `cid` if it is not evaluated yet. */
@@ -430,7 +467,10 @@ export class Solve {
   generateMode(i: number, vis: readonly number[], models: Models, level: number, lazy: boolean, reach: Reach): number[] {
     const state = this.state;
     // (the label over its mark is in the way of all places of an item)
-    if (this.trace === null && state.markCovered(i, this.cands)) return [];
+    if (this.trace === null && state.markCovered(i, this.cands)) {
+      this.labelDropped[i] = true;
+      return [];
+    }
     const model = this.model;
     const [dirs, far] = this.rays(reach);
     const obs = this.obs;
@@ -502,6 +542,7 @@ export class Solve {
       kept = [];
       for (const c of fresh) if (state.firstConflict(c, this.cands, obs, i, keyI) < 0) kept.push(c);
     }
+    if (early > 0 || kept.length < fresh.length) this.labelDropped[i] = true;
     if (lazy) {
       const ids: number[] = [];
       for (const c of kept) {

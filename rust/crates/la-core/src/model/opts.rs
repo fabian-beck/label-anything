@@ -410,6 +410,8 @@ pub struct OutputOpts {
     pub cost_breakdown: bool,
     pub candidates: bool,
     pub item_shape: bool,
+    /// What is in the way of each omitted label (spec §9.3); the debug overlay shows it.
+    pub explanations: bool,
 }
 
 impl OutputOpts {
@@ -419,6 +421,7 @@ impl OutputOpts {
             cost_breakdown: o.bool("output.cost_breakdown"),
             candidates: o.bool("output.candidates"),
             item_shape: o.bool("output.item_shape"),
+            explanations: o.bool("output.explanations") || o.bool("output.debug_svg"),
         }
     }
 }

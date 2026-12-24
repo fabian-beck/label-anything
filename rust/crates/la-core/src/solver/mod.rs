@@ -28,6 +28,7 @@ use state::{pair_conflict, LowerMarks, State};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
     OmittedByPriority,
+    /// During the solve: no free candidate found ([`Solve::omission`] tells why).
     NoFeasibleCandidate,
     BudgetExhausted,
     KeepWith,
@@ -117,6 +118,8 @@ pub struct Solve<'a> {
     /// Candidates of each item dropped during generation because their box covers an item
     /// mark (reported as `items` among the blocking classes).
     pub static_dropped: Vec<u32>,
+    /// Items that lack candidates which placed labels blocked while they were generated.
+    pub label_dropped: Vec<bool>,
     /// The warm-start candidate of each item (see `warm_candidate`).
     pub warm_cand: Vec<Option<u32>>,
     /// Items whose label is pinned to its warm-start box (`warm_start.pin`, spec §10.1):
@@ -208,6 +211,7 @@ impl<'a> Solve<'a> {
             warm_box: vec![None; n],
             warm_nudge: vec![None; n],
             static_dropped: vec![0; n],
+            label_dropped: vec![false; n],
             distant_dirs: crate::leaders::distant_dirs(model),
             refined_dirs: (1..=model.placement.distant_refine)
                 .map(|pass| crate::leaders::refined_dirs(model, pass))
@@ -274,9 +278,9 @@ impl<'a> Solve<'a> {
     /// The first `k` statically feasible candidates of item `i`, generated again without the
     /// pruning and the placed-label filter of [`Solve::generate_mode`], in generation order:
     /// those of its variants, then those of the fallback search that ran for it; with `free`,
-    /// after them also those that pass the filter. For [`Solve::add_places`] and
-    /// [`Solve::blocked_feasible`].
-    fn feasible_unfiltered(&mut self, i: usize, k: usize, free: bool) -> Vec<Cand> {
+    /// after them also those that pass the filter; and whether the filter dropped any. For
+    /// [`Solve::add_places`] and [`Solve::omission`].
+    fn feasible_unfiltered(&mut self, i: usize, k: usize, free: bool) -> (Vec<Cand>, bool) {
         let (model, obs) = (self.model, self.obs);
         let item = &model.items[i];
         let models = self.models[i];
@@ -290,6 +294,7 @@ impl<'a> Solve<'a> {
         let dy = &obs.dynamic;
         let hard = dy.label_items.is_hard() || dy.label_lower.is_hard();
         let marks = hard && obs.item_occ.is_none();
+        let blocked = std::cell::Cell::new(false);
         let mut out = Vec::new();
         let mut at = 0;
         // then the fallback search that ran for the item: the passes of the refined search,
@@ -325,10 +330,14 @@ impl<'a> Solve<'a> {
                 let labels = out.len() >= k && dy.label_labels.is_hard();
                 let (state, cands) = (&self.state, &self.cands);
                 let skip = |r: &Rect| {
-                    (marks && obs.covers_mark(model, i, r))
-                        || (labels && state.label_in_way(r, i, key, cands))
+                    if marks && obs.covers_mark(model, i, r) {
+                        return true;
+                    }
+                    let in_way = labels && state.label_in_way(r, i, key, cands);
+                    blocked.set(blocked.get() || in_way);
+                    in_way
                 };
-                let (fresh, _) = raw_candidates(
+                let (fresh, ..) = raw_candidates(
                     model,
                     obs,
                     item,
@@ -350,6 +359,7 @@ impl<'a> Solve<'a> {
                     if out.len() >= k {
                         let hit = self.state.first_conflict(&c, &self.cands, obs, i, ahead);
                         if hit.is_some() {
+                            blocked.set(true);
                             continue;
                         }
                     }
@@ -360,13 +370,13 @@ impl<'a> Solve<'a> {
                     if c.feasible {
                         out.push(c);
                         if out.len() == k && !free {
-                            return out;
+                            return (out, false);
                         }
                     }
                 }
             }
         }
-        out
+        (out, blocked.get())
     }
 
     /// The evaluated candidate of item `i` that is the same as the raw candidate `c`: most
@@ -392,11 +402,12 @@ impl<'a> Solve<'a> {
     }
 
     /// Give item `i` of a pinned solve, which has no label, the places it may take there
-    /// (spec §10.1): as [`Solve::complete`], but of those behind the first
-    /// [`EXPLAIN_CANDIDATES`], which explain its omission, only the ones that no label or
-    /// leader of higher or equal priority blocks. None of those moves any more.
+    /// (spec §10.1): as [`Solve::complete`], but only the ones that no label or leader of
+    /// higher or equal priority blocks, as none of those moves any more. The first
+    /// [`EXPLAIN_CANDIDATES`] whether blocked or not, when they are to explain its omission.
     pub fn complete_free(&mut self, i: usize) {
-        self.add_places(i, EXPLAIN_CANDIDATES, true);
+        let explain = self.model.output.explanations;
+        self.add_places(i, if explain { EXPLAIN_CANDIDATES } else { 0 }, true);
     }
 
     /// Exchange the candidates of item `i` for [`Solve::feasible_unfiltered`].
@@ -412,9 +423,15 @@ impl<'a> Solve<'a> {
         }
         self.distant_pending[i] = false;
         self.completed[i] = true;
-        let all = self.feasible_unfiltered(i, k, free);
+        if self.model.output.explanations {
+            // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
+            for k in 0..self.by_item[i].len() {
+                self.ensure_eval(self.by_item[i][k]);
+            }
+        }
+        let all;
+        (all, self.label_dropped[i]) = self.feasible_unfiltered(i, k, free);
         let cands = &self.cands;
-        // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
         self.by_item[i].retain(|&c| {
             let k = &cands[c as usize];
             Some(c) == placed || k.warm || (k.evaluated && !k.feasible)
@@ -425,14 +442,47 @@ impl<'a> Solve<'a> {
         }
     }
 
-    /// The statically feasible candidates of omitted item `i` that placed labels blocked while
-    /// they were generated, when all it kept violate a static hard constraint (spec §9.3):
-    /// the first [`EXPLAIN_CANDIDATES`]. (The list of a completed item lacks none.)
-    pub fn blocked_feasible(&mut self, i: usize) -> Vec<Cand> {
-        if self.completed[i] {
-            return Vec::new();
+    /// Why item `i` has no label and, with `output.explanations`, its best feasible
+    /// candidates, which placed labels block (spec §9.3): the [`EXPLAIN_CANDIDATES`]
+    /// cheapest kept ones, else the first ones of those dropped while they were generated.
+    /// Without the option, a candidate blocked before it was evaluated counts as feasible.
+    pub fn omission(&mut self, i: usize) -> (Reason, Vec<Cand>) {
+        let reason = self.reasons[i].unwrap_or(Reason::OmittedByPriority);
+        let open = reason == Reason::NoFeasibleCandidate;
+        let mut best = Vec::new();
+        let blocked = if self.model.output.explanations {
+            let mut kept = Vec::new();
+            for k in 0..self.by_item[i].len() {
+                let id = self.by_item[i][k];
+                self.ensure_eval(id);
+                let c = &self.cands[id as usize];
+                if c.feasible {
+                    kept.push((c.cost, id));
+                }
+            }
+            crate::sort::sort_by(&mut kept, |a, b| {
+                crate::math::cmp_f64(a.0, b.0).then(a.1.cmp(&b.1))
+            });
+            kept.truncate(EXPLAIN_CANDIDATES);
+            best.extend(kept.iter().map(|&(_, id)| self.cands[id as usize].clone()));
+            // (the list of a completed item lacks none)
+            if open && best.is_empty() && !self.completed[i] {
+                best = self.feasible_unfiltered(i, EXPLAIN_CANDIDATES, false).0;
+                crate::sort::sort_by(&mut best, |a, b| crate::math::cmp_f64(a.cost, b.cost));
+            }
+            !best.is_empty()
+        } else {
+            self.label_dropped[i]
+                || self.by_item[i].iter().any(|&c| {
+                    let c = &self.cands[c as usize];
+                    c.feasible || !c.evaluated
+                })
+        };
+        if open && blocked {
+            (Reason::OmittedByPriority, best)
+        } else {
+            (reason, best)
         }
-        self.feasible_unfiltered(i, EXPLAIN_CANDIDATES, false)
     }
 
     /// Statically evaluate candidate `cid` if it is not evaluated yet.
@@ -467,6 +517,7 @@ impl<'a> Solve<'a> {
     ) -> Vec<u32> {
         // (the label over its mark is in the way of all places of an item)
         if self.state.mark_covered(i, &self.cands) {
+            self.label_dropped[i] = true;
             return Vec::new();
         }
         let item = &self.model.items[i];
@@ -498,7 +549,7 @@ impl<'a> Solve<'a> {
             in_way = move |r: &Rect| state.label_in_way(r, i, key_i, cands);
             Skip::If(&in_way)
         };
-        let (mut fresh, dropped) = raw_candidates(
+        let (mut fresh, dropped, skipped) = raw_candidates(
             self.model,
             self.obs,
             item,
@@ -513,6 +564,7 @@ impl<'a> Solve<'a> {
             skip,
         );
         self.static_dropped[i] += dropped;
+        let n_fresh = fresh.len();
         if reach != Reach::First {
             for c in &mut fresh {
                 c.fallback = true;
@@ -527,6 +579,7 @@ impl<'a> Solve<'a> {
                     .is_none()
             });
         }
+        self.label_dropped[i] |= skipped || fresh.len() < n_fresh;
         if !lazy {
             fresh = evaluate_and_prune(self.model, self.obs, self.env, &self.variants[i], fresh);
         }
@@ -569,7 +622,7 @@ impl<'a> Solve<'a> {
                 return (Vec::new(), 0);
             }
             let vis: Vec<usize> = (0..variants[i].len()).collect();
-            let (fresh, dropped) = raw_candidates(
+            let (fresh, dropped, _) = raw_candidates(
                 model,
                 obs,
                 &model.items[i],
@@ -1045,8 +1098,9 @@ enum Skip<'a> {
 
 /// The candidates of `item` for the variants `vis` with `models` (spec §6), before the
 /// dynamic filter and the static evaluation, but those in the boxes `skip`; with the number
-/// skipped because their box covers an item mark (`Obstacles::item_occ`). Distant candidates
-/// take the directions `dirs`, and with `far` the rings of the ladder's `distant:f` step.
+/// skipped because their box covers an item mark (`Obstacles::item_occ`), and whether `skip`
+/// held for any. Distant candidates take the directions `dirs`, and with `far` the rings of
+/// the ladder's `distant:f` step.
 #[allow(clippy::too_many_arguments)]
 fn raw_candidates(
     model: &Model,
@@ -1061,7 +1115,7 @@ fn raw_candidates(
     dirs: &[(f64, crate::geom::P)],
     far: Option<f64>,
     skip: Skip,
-) -> (Vec<Cand>, u32) {
+) -> (Vec<Cand>, u32, bool) {
     // a label that lies in its area or along its line or nowhere (`placement.area_fallback`,
     // `line_fallback`: `none`) does not go on a leader either
     let models = if item.own_only() {
@@ -1081,6 +1135,7 @@ fn raw_candidates(
     };
     let tested = item_occ.is_some() || !matches!(skip, Skip::None);
     let dropped = std::cell::Cell::new(0u32);
+    let skipped = std::cell::Cell::new(false);
     // `keep` serves non-internal candidates only (internal labels sit on their mark)
     let keep = |vi: usize, r: &Rect| {
         if !tested || !candidates::is_rect_shape(&variants[vi].shape) {
@@ -1098,11 +1153,13 @@ fn raw_candidates(
                 return false;
             }
         }
-        match skip {
-            Skip::None => true,
-            Skip::Placed(occ) => !w.is_some_and(|w| occ.blocked_in(&w)),
-            Skip::If(f) => !f(r),
-        }
+        let hit = match skip {
+            Skip::None => false,
+            Skip::Placed(occ) => w.is_some_and(|w| occ.blocked_in(&w)),
+            Skip::If(f) => f(r),
+        };
+        skipped.set(skipped.get() || hit);
+        !hit
     };
     let stubs = crate::leaders::Stubs::of(model, obs);
     let mut fresh: Vec<Cand> = Vec::new();
@@ -1198,7 +1255,7 @@ fn raw_candidates(
         c.level = level;
         c.set_variant_shape(&variants[c.variant as usize]);
     }
-    (fresh, dropped.get())
+    (fresh, dropped.get(), skipped.get())
 }
 
 /// Static evaluation and pruning of an item's fresh candidates (spec §6.7): feasible ones

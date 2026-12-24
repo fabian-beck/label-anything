@@ -135,8 +135,8 @@ crosses (`weights.leader_borders`).
 One rule is hard. A label on a leader, or an area's label outside the area, names a
 region by where it lies. So at most `placement.max_foreign`, a quarter, of it may lie in
 other regions. A country's name lies at home or in open space; without such a place, it
-goes on a leader into the sea or is omitted, and its `blocking` lists `regions`. A
-point's label without a leader pays only the costs: a capital near a border has its name
-next to its dot. Set `max_foreign` to 1 to leave everything to the weights.
+goes on a leader into the sea or is omitted. A point's label without a leader pays only the
+costs: a capital near a border has its name next to its dot. Set `max_foreign` to 1 to leave
+everything to the weights.
 
 The exact rules are in [spec §4.8](gh:spec/spec.md#48-regions).

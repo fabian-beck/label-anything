@@ -170,7 +170,9 @@ fn an_omitted_label_names_the_labels_in_its_way() {
         );
         let solve = |of: &Value| {
             let warm = json!({"pin": true, "placements": of["placements"]});
-            place(&view(&all, cx, cy, Some(warm)), &BasicEnv).unwrap()
+            let mut p = view(&all, cx, cy, Some(warm));
+            p["output"] = json!({"explanations": true});
+            place(&p, &BasicEnv).unwrap()
         };
         let r = solve(&prev);
         let labels = r["placements"].as_array().unwrap();

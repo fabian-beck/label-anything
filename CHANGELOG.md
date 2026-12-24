@@ -41,9 +41,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   it can; clusters with room between them, as in a map of films, keep the rule.
 - Priority and omission: explicit priorities, attribute expressions, outlierness, tiers
   and per-category coverage decide which labels are left out; the result gives the reason
-  for every omitted label, and the classes that blocked it (`blocking` was often empty for a
-  label with no feasible place, such as that of a point outside the canvas). Font classes
-  set important labels larger or bold.
+  for every omitted label and, with `output.explanations`, the classes and the labels in its
+  way (`blocking`, `blocked_by`). Font classes set important labels larger or bold.
 - Labels of areas go where they have room inside the polygon, at places spread over the
   part they fit in, and are turned along a slanted area where an upright label has less
   room (`placement.area_rotation`, 45° at most by default; the placement then has a
