@@ -132,9 +132,10 @@ export class Solve {
   readonly stubs: Stubs | null;
   /**
    * Statically feasible candidates of unplaced items that the placed-label filter had
-   * dropped (see {@link feasibleUnfiltered}); explanations only.
+   * dropped (see {@link feasibleUnfiltered}), for explanations, with what they were
+   * generated from ({@link sources}).
    */
-  blockedFeasible: Cand[][];
+  blockedFeasible: { cands: Cand[]; of: string }[];
   iterations = 0;
   timeGuardHit = false;
   /** The host cancelled the solve (sticky once seen; see {@link pollCancel}). */
@@ -202,7 +203,7 @@ export class Solve {
     for (let pass = 1; pass <= model.placement.distantRefine; pass++) for (const d of refinedDirs(model, pass)) this.farDirs.push(d);
     this.stubs = Stubs.of(model, obs);
     this.blockedFeasible = [];
-    for (let i = 0; i < n; i++) this.blockedFeasible.push([]);
+    for (let i = 0; i < n; i++) this.blockedFeasible.push({ cands: [], of: "" });
     this.evaluator = new Evaluator(model, obs, env);
   }
 
@@ -244,6 +245,16 @@ export class Solve {
   }
 
   /**
+   * What {@link feasibleUnfiltered} generates the candidates of item `i` from: the numbers
+   * of its variants, models, passes of the refined search and `distant:f` steps, of which
+   * each only grows during a solve.
+   */
+  sources(i: number): string {
+    const far = this.model.ladder.filter((step, si) => step.kind === "far" && this.levelDone[i]! > si).length;
+    return `${this.variants[i]!.length} ${this.models[i]!} ${this.refined[i]!} ${far}`;
+  }
+
+  /**
    * The first `k` statically feasible candidates of item `i`, generated again without the
    * pruning and the placed-label filter of {@link generateMode}, in generation order: those
    * of its variants, then those of the fallback search that ran for it (the passes of the
@@ -266,6 +277,7 @@ export class Solve {
     const sliderPerGap = model.placement.sliderPerGap;
     const circleRatio = model.placement.internalCircleRatio;
     const out: Cand[] = [];
+    let at = 0;
     // then the fallback search that ran for the item: the passes of the refined search,
     // then the ladder's `distant:f` steps (spec §6.4)
     const reaches: Reach[] = [FIRST];
@@ -295,7 +307,14 @@ export class Solve {
         for (const c of fresh) {
           c.level = v.level;
           c.setVariantShape(v);
-          this.evaluator.evalUsable(c, v);
+          const twin = this.twin(i, c, at);
+          if (twin >= 0) {
+            const t = this.cands[this.byItem[i]![twin]!]!;
+            c.cost = t.cost;
+            c.feasible = t.feasible;
+            c.evaluated = true;
+            at = twin + 1;
+          } else this.evaluator.evalUsable(c, v);
           if (c.feasible) {
             out.push(c);
             if (out.length === k) return out;
@@ -304,6 +323,22 @@ export class Solve {
       }
     }
     return out;
+  }
+
+  /**
+   * The position in the list of item `i` of an evaluated candidate that is the same as the
+   * raw candidate `c`, −1 for none: most were evaluated when they were generated the first
+   * time, in about the same order, so the search starts at `at`, behind the last one found.
+   */
+  private twin(i: number, c: Cand, at: number): number {
+    const ids = this.byItem[i]!;
+    const n = ids.length;
+    for (let k = 0; k < n; k++) {
+      const p = at + k < n ? at + k : at + k - n;
+      const t = this.cands[ids[p]!]!;
+      if (t.evaluated && !t.warm && t.samePlace(c)) return p;
+    }
+    return -1;
   }
 
   /**
@@ -341,7 +376,10 @@ export class Solve {
     const placed = this.state.placed[i]!;
     if (placed < 0) for (let si = this.levelDone[i]!; si < this.model.ladder.length; si++) this.ladderCandidates(i, si);
     this.distantPending[i] = false;
-    const all = this.feasibleUnfiltered(i, Infinity);
+    // the explanation of an omitted item found them all when they are few
+    const few = this.blockedFeasible[i]!;
+    const known = few.cands.length < EXPLAIN_CANDIDATES && few.of === this.sources(i);
+    const all = known ? few.cands : this.feasibleUnfiltered(i, Infinity);
     // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
     const ids = this.byItem[i]!.filter((c) => {
       const k = this.cands[c]!;

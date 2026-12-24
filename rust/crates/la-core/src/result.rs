@@ -300,7 +300,7 @@ pub fn build(
                 let probes: Vec<Cand> = if feas.is_empty() {
                     // no kept feasible candidate: the feasible ones the placed labels had
                     // blocked while they were generated (stable: ties in generation order)
-                    let mut u = s.blocked_feasible[i].clone();
+                    let mut u = s.blocked_feasible[i].0.clone();
                     crate::sort::sort_by(&mut u, |a, b| crate::math::cmp_f64(a.cost, b.cost));
                     u
                 } else {

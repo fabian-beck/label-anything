@@ -271,7 +271,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       if (fidx.length === 0) {
         // no kept feasible candidate: the feasible ones the placed labels had blocked while
         // they were generated (ties in generation order)
-        const u = s.blockedFeasible[i]!;
+        const u = s.blockedFeasible[i]!.cands;
         const order = u.map((_, k) => k);
         order.sort((a, b) => cmpF64(u[a]!.cost, u[b]!.cost) || a - b);
         for (const k of order) probes.push(u[k]!);

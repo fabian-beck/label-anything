@@ -654,7 +654,7 @@ export function explain(s: Solve, i: number): Reason {
   });
   if (anyStatic) return Reason.OmittedByPriority;
   const found = s.feasibleUnfiltered(i, EXPLAIN_CANDIDATES);
-  s.blockedFeasible[i] = found;
+  s.blockedFeasible[i] = { cands: found, of: s.sources(i) };
   return found.length > 0 ? Reason.OmittedByPriority : Reason.NoFeasibleCandidate;
 }
 

@@ -663,6 +663,6 @@ pub fn explain(s: &mut Solve, i: usize) -> Reason {
     } else {
         Reason::OmittedByPriority
     };
-    s.blocked_feasible[i] = found;
+    s.blocked_feasible[i] = (found, Some(s.sources(i)));
     reason
 }

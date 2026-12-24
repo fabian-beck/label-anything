@@ -57,6 +57,16 @@ pub const EXPLAIN_CANDIDATES: usize = 5;
 /// `parallel`).
 const PARALLEL_ITEMS: usize = 64;
 
+/// The variants, models, passes of the refined search and `distant:f` steps of an item, of
+/// which each only grows during a solve.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sources {
+    variants: usize,
+    models: Models,
+    refined: u8,
+    far: usize,
+}
+
 /// Which distant candidates a generation makes (spec §6.4).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reach {
@@ -146,8 +156,9 @@ pub struct Solve<'a> {
     /// Free-space seeds near each item (`leaders::item_seeds`), once needed.
     pub seeds: Vec<Option<Vec<crate::leaders::NearSeed>>>,
     /// Statically feasible candidates of unplaced items that the placed-label filter had
-    /// dropped (see [`Solve::feasible_unfiltered`]); explanations only.
-    pub blocked_feasible: Vec<Vec<Cand>>,
+    /// dropped (see [`Solve::feasible_unfiltered`]), for explanations, with what they were
+    /// generated from.
+    pub blocked_feasible: Vec<(Vec<Cand>, Option<Sources>)>,
     pub iterations: u64,
     pub time_guard_hit: bool,
     /// The host cancelled the solve (sticky once seen; see [`Solve::poll_cancel`]).
@@ -224,7 +235,7 @@ impl<'a> Solve<'a> {
                 .collect(),
             supports: (0..n).map(|_| Supports::new()).collect(),
             seeds: vec![None; n],
-            blocked_feasible: vec![Vec::new(); n],
+            blocked_feasible: vec![(Vec::new(), None); n],
             iterations: 0,
             time_guard_hit: false,
             cancelled: false,
@@ -272,6 +283,17 @@ impl<'a> Solve<'a> {
         }
     }
 
+    /// What [`Solve::feasible_unfiltered`] generates the candidates of item `i` from.
+    pub fn sources(&self, i: usize) -> Sources {
+        let done = &self.model.ladder[..self.level_done[i] as usize];
+        Sources {
+            variants: self.variants[i].len(),
+            models: self.models[i],
+            refined: self.refined[i],
+            far: done.iter().filter(|s| matches!(s, Step::Far(_))).count(),
+        }
+    }
+
     /// The first `k` statically feasible candidates of item `i`, generated again without the
     /// pruning and the placed-label filter of [`Solve::generate_mode`], in generation order:
     /// those of its variants, then those of the fallback search that ran for it. For
@@ -284,6 +306,7 @@ impl<'a> Solve<'a> {
         self.ensure_seeds(i, models);
         let mut ev = Evaluator::new(self.model, self.obs, self.env);
         let mut out = Vec::new();
+        let mut at = 0;
         // then the fallback search that ran for the item: the passes of the refined search,
         // then the ladder's `distant:f` steps (spec §6.4)
         let mut reaches = vec![Reach::First];
@@ -329,7 +352,10 @@ impl<'a> Solve<'a> {
                     None,
                 );
                 for mut c in fresh {
-                    ev.eval_usable(&mut c, v);
+                    match self.twin(i, &c, &mut at) {
+                        Some(t) => (c.cost, c.feasible, c.evaluated) = (t.cost, t.feasible, true),
+                        None => ev.eval_usable(&mut c, v),
+                    }
                     if c.feasible {
                         out.push(c);
                         if out.len() == k {
@@ -340,6 +366,21 @@ impl<'a> Solve<'a> {
             }
         }
         out
+    }
+
+    /// The evaluated candidate of item `i` that is the same as the raw candidate `c`: most
+    /// were evaluated when they were generated the first time, in about the same order, so
+    /// the search starts at position `at` of the item's list, behind the last one found.
+    fn twin(&self, i: usize, c: &Cand, at: &mut usize) -> Option<&Cand> {
+        let ids = &self.by_item[i];
+        for k in (*at..ids.len()).chain(0..*at) {
+            let t = &self.cands[ids[k] as usize];
+            if t.rect == c.rect && t.evaluated && !t.warm && t.same_place(c) {
+                *at = k + 1;
+                return Some(t);
+            }
+        }
+        None
     }
 
     /// Give item `i` all its places (spec §10.2): every statically feasible candidate,
@@ -356,7 +397,13 @@ impl<'a> Solve<'a> {
             }
         }
         self.distant_pending[i] = false;
-        let all = self.feasible_unfiltered(i, usize::MAX);
+        // the explanation of an omitted item found them all when they are few
+        let all = match &self.blocked_feasible[i] {
+            (few, Some(of)) if few.len() < EXPLAIN_CANDIDATES && *of == self.sources(i) => {
+                few.clone()
+            }
+            _ => self.feasible_unfiltered(i, usize::MAX),
+        };
         let cands = &self.cands;
         // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
         self.by_item[i].retain(|&c| {
