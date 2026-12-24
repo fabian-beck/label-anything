@@ -21,7 +21,8 @@ const asciiLower = (s: string): string => s.replace(/[A-Z]/g, (c) => String.from
  * → the lighter weight, identical entries → the most recently registered).
  */
 export class FontBook {
-  private readonly fonts: Font[] = [];
+  /** The fonts, or what loads them when they are first used. */
+  private readonly fonts: (Font | (() => Font))[] = [];
   private readonly entries: Entry[] = [];
   /** Memo of {@link resolve} (cleared by {@link register}). */
   private readonly resolved = new Map<string, FontId>();
@@ -37,8 +38,8 @@ export class FontBook {
     return this.fonts.length === 0;
   }
 
-  /** Registers `font` for each of `uses`. */
-  add(font: Font, uses: readonly { family: string; weight: number; italic: boolean }[]): FontId {
+  /** Registers `font`, or what loads it when it is first used, for each of `uses`. */
+  add(font: Font | (() => Font), uses: readonly { family: string; weight: number; italic: boolean }[]): FontId {
     this.resolved.clear();
     const id = this.fonts.length;
     this.fonts.push(font);
@@ -85,6 +86,6 @@ export class FontBook {
   font(id: FontId): Font {
     const font = this.fonts[id];
     if (font === undefined) throw new RangeError(`unknown font id ${id}`);
-    return font;
+    return typeof font === "function" ? (this.fonts[id] = font()) : font;
   }
 }

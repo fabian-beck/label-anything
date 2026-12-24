@@ -3,9 +3,9 @@
 Two packages implement the same API and give the same results:
 
 * **`@label-anything/core`** is the engine in pure TypeScript, without native code or
-  dependencies. It runs in browsers, workers, Node, Deno and Bun, and adds about 250 kB
-  (gzip) to a page, or [half of that](../reference/javascript.md#lean) without the bundled
-  fonts, SVG and raster backgrounds.
+  dependencies. It runs in browsers, workers, Node, Deno and Bun, and adds about 205 kB
+  (gzip) to a page, or [120 kB](../reference/javascript.md#lean) without the bundled fonts,
+  SVG and raster backgrounds.
 * **`@label-anything/wasm`** is the Rust core compiled to WebAssembly, about 1 MB. It adds
   full text shaping and decoders for PNG, JPEG and WebP images ([below](#webassembly)).
 

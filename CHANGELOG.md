@@ -133,7 +133,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   GeoJSON. The matplotlib helper returns the artists of each item (`by_id`), and with
   `background="svg"` it tells the dots of a bubble chart from other ink.
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements
-  as the Rust engine; `/lean` without the bundled fonts, SVG and rasters is half the size),
+  as the Rust engine; `/lean` without the bundled fonts, SVG and rasters is 40 % smaller),
   `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it installs
   without the TypeScript engine), `@label-anything/cli`, and `@label-anything/extras` for d3, Observable Plot, Vega,
   Leaflet, MapLibre, Cytoscape, sigma and Web Workers. The Leaflet, MapLibre and sigma

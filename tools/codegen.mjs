@@ -166,6 +166,113 @@ function tsSpecData(defaults, levels, presets) {
   return lines.join("\n");
 }
 
+/** Big-endian 16-bit values as a buffer. */
+function u16be(...values) {
+  const out = Buffer.alloc(2 * values.length);
+  values.forEach((v, i) => out.writeUInt16BE(v, 2 * i));
+  return out;
+}
+
+/** The parts one after the other, with the offsets of their starts, the first one at `start`. */
+function pack(start, parts) {
+  const offsets = [];
+  for (const part of parts) {
+    offsets.push(start);
+    start += part.length;
+  }
+  return { offsets, data: Buffer.concat(parts) };
+}
+
+/** The PairPos subtable at `at` of a `GPOS` table, with the tables it refers to behind it. */
+function pairPos(gpos, at) {
+  const u16 = (p) => gpos.readUInt16BE(p);
+  const values = (u16(at + 4) * 0x10000 + u16(at + 6)).toString(2).replace(/0/g, "").length;
+  const coverage = (t) => 4 + (u16(t) === 1 ? 2 : 6) * u16(t + 2);
+  const classes = (t) => (u16(t) === 1 ? 6 + 2 * u16(t + 4) : 4 + 6 * u16(t + 2));
+  const pairSet = (t) => 2 + (2 + 2 * values) * u16(t);
+  // where the offsets are, and the size of what they refer to
+  const refs = [[2, coverage]];
+  let size;
+  if (u16(at) === 1) {
+    size = 10 + 2 * u16(at + 8);
+    for (let p = 10; p < size; p += 2) refs.push([p, pairSet]);
+  } else {
+    size = 16 + 2 * values * u16(at + 12) * u16(at + 14);
+    refs.push([8, classes], [10, classes]);
+  }
+  const head = Buffer.from(gpos.subarray(at, at + size));
+  const used = refs.filter(([p]) => u16(at + p) !== 0);
+  const tables = used.map(([p, sizeOf]) => at + u16(at + p)).map((t, k) => gpos.subarray(t, t + used[k][1](t)));
+  const { offsets, data } = pack(size, tables);
+  used.forEach(([p], k) => head.writeUInt16BE(offsets[k], p));
+  return Buffer.concat([head, data]);
+}
+
+/** A `GPOS` table with one feature, `kern`, of the pair lookups of the `kern` features of `gpos`. */
+function kerningOnly(gpos) {
+  const u16 = (p) => gpos.readUInt16BE(p);
+  const [features, lookups] = [u16(6), u16(8)];
+  const used = new Set();
+  for (let f = 0; f < u16(features); f++) {
+    const record = features + 2 + 6 * f;
+    if (gpos.toString("latin1", record, record + 4) !== "kern") continue;
+    const feature = features + u16(record + 4);
+    for (let k = 0; k < u16(feature + 2); k++) used.add(u16(feature + 4 + 2 * k));
+  }
+  const kern = [];
+  for (const l of [...used].sort((a, b) => a - b)) {
+    const lookup = lookups + u16(lookups + 2 + 2 * l);
+    const subtables = [];
+    for (let s = 0; s < u16(lookup + 4); s++) {
+      let at = lookup + u16(lookup + 6 + 2 * s);
+      let type = u16(lookup);
+      if (type === 9) [type, at] = [u16(at + 2), at + gpos.readUInt32BE(at + 4)];
+      if (type === 2) subtables.push(pairPos(gpos, at));
+    }
+    if (subtables.length === 0) continue;
+    const { offsets, data } = pack(6 + 2 * subtables.length, subtables);
+    kern.push(Buffer.concat([u16be(2, u16(lookup + 2), subtables.length, ...offsets), data]));
+  }
+  const tag = (name, offset) => Buffer.concat([u16be(1), Buffer.from(name, "latin1"), u16be(offset)]);
+  const list = pack(2 + 2 * kern.length, kern);
+  const parts = [
+    // one script, whose default language system has the one feature
+    Buffer.concat([tag("DFLT", 8), u16be(4, 0, 0, 0xffff, 1, 0)]),
+    Buffer.concat([tag("kern", 8), u16be(0, kern.length, ...kern.keys())]),
+    Buffer.concat([u16be(kern.length, ...list.offsets), list.data]),
+  ];
+  const { offsets, data } = pack(10, parts);
+  return Buffer.concat([u16be(1, 0, ...offsets), data]);
+}
+
+/**
+ * A metrics font reduced to what simple shaping reads (spec §5.2), about a third of it when
+ * compressed: every web page with the TypeScript engine loads these fonts.
+ */
+function simpleShapingFont(font) {
+  const kept = ["GDEF", "GPOS", "LAvb", "OS/2", "cmap", "head", "hhea", "hmtx", "maxp"];
+  const tables = new Map();
+  for (let i = 0; i < font.readUInt16BE(4); i++) {
+    const record = 12 + 16 * i;
+    const [offset, length] = [font.readUInt32BE(record + 8), font.readUInt32BE(record + 12)];
+    tables.set(font.toString("latin1", record, record + 4), font.subarray(offset, offset + length));
+  }
+  tables.set("GPOS", kerningOnly(tables.get("GPOS")));
+  // tables start at multiples of 4
+  const aligned = kept.map((t) => Buffer.concat([tables.get(t), Buffer.alloc(-tables.get(t).length & 3)]));
+  const { offsets, data } = pack(12 + 16 * kept.length, aligned);
+  // the search fields and the checksums stay 0: nothing reads them
+  const directory = Buffer.alloc(12 + 16 * kept.length);
+  directory.writeUInt32BE(0x00010000, 0);
+  directory.writeUInt16BE(kept.length, 4);
+  kept.forEach((t, i) => {
+    directory.write(t, 12 + 16 * i, "latin1");
+    directory.writeUInt32BE(offsets[i], 20 + 16 * i);
+    directory.writeUInt32BE(tables.get(t).length, 24 + 16 * i);
+  });
+  return Buffer.concat([directory, data]);
+}
+
 function tsFonts() {
   const fonts = [
     ["NOTO_SANS_REGULAR", "fonts/NotoSans-Regular.metrics.ttf", 400],
@@ -173,8 +280,8 @@ function tsFonts() {
   ];
   const lines = [`// ${banner}`, "// Noto Sans 2.015 subset, outlines removed (metrics only). SIL OFL 1.1, see fonts/OFL.txt.", ""];
   for (const [name, path, weight] of fonts) {
-    const b64 = readFileSync(join(root, path)).toString("base64");
-    lines.push(`/** ${path} (weight ${weight}), base64. */`);
+    const b64 = simpleShapingFont(readFileSync(join(root, path))).toString("base64");
+    lines.push(`/** ${path} (weight ${weight}) with the tables of simple shaping, base64. */`);
     lines.push(`export const ${name}_BASE64 =`);
     // split into 120-char chunks to keep editors happy
     const chunks = b64.match(/.{1,120}/g) ?? [];

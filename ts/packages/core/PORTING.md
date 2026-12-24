@@ -38,7 +38,8 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
   tests run with the same step budgets.
 * **Backends.** The bundled fonts, the SVG backend and the raster code reach the solve as
   arguments (`backends.ts`), so that the entry `@label-anything/core/lean` can leave them
-  out of a page; Rust has Cargo features for that.
+  out of a page; Rust has Cargo features for that. The bundled fonts have only the tables
+  that simple shaping reads (`tools/codegen.mjs`).
 * **`wrapMeasure`.** Rust picks the font measure when the host cannot measure text
   (`hasMeasureCallback()` is `false`) and shaping is `simple`, or `auto` for a text
   without complex scripts. TypeScript has no full shaping, so the first condition alone
