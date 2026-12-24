@@ -85,7 +85,7 @@ def problem(parts: list[dict]) -> dict:
     return {
         "version": "1",
         "canvas": {"width": W, "height": H, "padding": 10},
-        "defaults": {"font": {"size": 13}, "margin": 5},
+        "defaults": {"font": {"size": 13}},
         "obstacles": {
             "raster": {"source": "../../ts/packages/playground/data/pictures/retina.jpg", "mode": "saliency",
                        "scale": 1, "offset": [OX, OY]},

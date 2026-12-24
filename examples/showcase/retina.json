@@ -8,8 +8,7 @@
  "defaults": {
   "font": {
    "size": 13
-  },
-  "margin": 5
+  }
  },
  "obstacles": {
   "raster": {
