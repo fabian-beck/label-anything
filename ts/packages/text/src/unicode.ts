@@ -18,6 +18,25 @@ export function isSpace(cp: number): boolean {
   );
 }
 
+/**
+ * White space, control characters and the marks that only steer shaping (soft hyphen,
+ * joiners, direction marks, variation selectors): no one misses their glyph.
+ */
+export function isInvisible(cp: number): boolean {
+  return (
+    isSpace(cp) ||
+    cp < 0x20 ||
+    (cp >= 0x7f && cp <= 0x9f) ||
+    cp === 0xad ||
+    (cp >= 0x200b && cp <= 0x200f) ||
+    (cp >= 0x202a && cp <= 0x202e) ||
+    (cp >= 0x2060 && cp <= 0x206f) ||
+    (cp >= 0xfe00 && cp <= 0xfe0f) ||
+    cp === 0xfeff ||
+    (cp >= 0xe0100 && cp <= 0xe01ef)
+  );
+}
+
 /** `White_Space` except the no-break spaces U+00A0, U+2007 and U+202F: a line may end after it. */
 export function isBreakSpace(cp: number): boolean {
   return isSpace(cp) && cp !== 0xa0 && cp !== 0x2007 && cp !== 0x202f;

@@ -648,8 +648,7 @@ export class Solve {
           item,
           step,
           this.variants[i]!,
-          this.model.degrade.minScale,
-          this.model.degrade.wrapMaxLines,
+          this.model.degrade,
         );
         if (fresh.length === 0) return [];
         const vs = this.variants[i]!;

@@ -349,6 +349,15 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
             let draw_text = |t: &Value, ox: f64, oy: f64, out: &mut String| {
                 let size = t["font_size"].as_f64().unwrap_or(12.0);
                 let weight = t["font_weight"].as_i64().unwrap_or(400);
+                let family = match t["font_family"].as_str() {
+                    None | Some("default") => String::new(),
+                    Some(name) => {
+                        format!(
+                            r#" font-family="'{}', Noto Sans, Arial, sans-serif""#,
+                            esc(name)
+                        )
+                    }
+                };
                 let xo = t["x_offset"].as_f64().unwrap_or(0.0);
                 // each line where it starts (aligned, spec §5.1), else at the block's edge
                 let xs = t["x_offsets"].as_array();
@@ -365,11 +374,12 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
                         .unwrap_or(xo);
                     let _ = write!(
                         out,
-                        r##"<text x="{}" y="{}" font-size="{}" font-weight="{}" fill="#000000">{}</text>"##,
+                        r##"<text x="{}" y="{}" font-size="{}" font-weight="{}"{} fill="#000000">{}</text>"##,
                         f(ox + x),
                         f(oy + base.as_f64().unwrap_or(0.0)),
                         f(size),
                         weight,
+                        family,
                         esc(line.as_str().unwrap_or(""))
                     );
                 }

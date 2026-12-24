@@ -11,6 +11,10 @@ import label_anything as la
 #: then go unlabeled (``avoid`` ``lower_items``, ADR priority/lower-items).
 LOWER_ITEMS: Dict[str, Any] = {"label": {"lower_items": 10}, "leader": {"lower_items": 2.5}}
 
+#: The labels of lines belong on the ink around their lines: a confidence band does not
+#: push them off onto leaders.
+LINE_LABELS: Dict[str, Any] = {"label": {"ink": 0.1}}
+
 
 def default_avoid(opts: Mapping[str, Any]) -> Dict[str, Any]:
     """The helpers' ``avoid`` before the caller's: ``lower_items`` when a priority is given."""

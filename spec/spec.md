@@ -698,6 +698,13 @@ U+A8E0–A8FF, U+A960–A97F, U+A9E0–A9FF, U+AA60–AA7F, U+D7B0–D7FF, U+10E
 U+11B00–11B5F. TypeScript has no full shaping and measures such texts with simple
 shaping unless the host supplies `width`/`height`.
 
+**Missing glyphs:** a code point the font's `cmap` does not map is measured as glyph 0 (the
+empty box), while whatever draws the text takes another font for it. When a text (or an
+alternative) has such code points — other than white space, control characters, soft
+hyphens, joiners, direction marks and variation selectors — and neither `width`/`height`
+nor the host measures it, the result has one **warning** `missing_glyphs` for the problem,
+at the first such label, with the characters and the number of labels.
+
 **Vertical metrics:** ascent = `hhea.ascender`, descent = `−hhea.descender` (or the
 OS/2 typo metrics when USE_TYPO_METRICS, `fsSelection` bit 7, is set), scaled by
 `size/unitsPerEm`.
@@ -782,7 +789,8 @@ settings nor from the `wrap` and `truncate` ladder steps. The rest of this secti
 to texts without line feeds.
 
 **Variants** of a text label with wrap settings (`max_width = M`, `max_lines = L`):
-`L_min` = lines of `greedy(M)` (without `M`: 1, the single line). If `L_min ≤ L`, the
+`L_min` = lines of `greedy(M)` (without `M`: 1, the single line). Without `max_lines`, `L` is
+`L_min`, or 1 if `truncate` is `end` or `middle`. If `L_min ≤ L`, the
 variants are `balanced(n, M)` for `n = L_min … min(L_min + 2, L)` without duplicates
 (`wrap.balance: false`: only `greedy(M)`), without those of more than `L_min` lines that
 have a line narrower than 1.5 em of the label's font at its scale. If `L_min > L`, the
@@ -798,7 +806,8 @@ step adds
 without single-line results, without results with an emergency break (a line ending
 neither at a break opportunity nor at the end of the text) and without results with a
 line narrower than 1.5 em, as above; with wrap settings, it adds the `balanced(n, M)` for
-the `n ≤ L` beyond the normal variants.
+the `n ≤ L` beyond the normal variants (without `max_lines` and with `truncate: none`: the
+`n ≤ degrade_options.wrap_max_lines`).
 
 ### 5.4 Label variants
 
@@ -1534,7 +1543,8 @@ most important labels first.
   (grid cell, candidates, the ladder) uses the scaled sizes. The `shrink` steps start from
   the class size but never go below `degrade_options.min_scale` of the size before a
   smaller class: with class scale `c < 1`, the factors `f, f², …` stop at
-  `min_scale / c`.
+  `min_scale / c`. Nor do they make any text of the label smaller than
+  `degrade_options.min_font_size` px: a label whose smallest text has that size keeps it.
 * `placements[].priority.font_class` reports the class index; `text.font_size` and
   `text.font_weight` the size and weight drawn.
 

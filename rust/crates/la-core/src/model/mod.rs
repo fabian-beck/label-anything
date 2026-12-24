@@ -117,7 +117,8 @@ impl FontSel {
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrapSpec {
     pub max_width: Option<f64>,
-    pub max_lines: usize,
+    /// `None`: as many as `max_width` needs, or 1 when the text is truncated (spec §5.3).
+    pub max_lines: Option<usize>,
     pub balance: bool,
 }
 
@@ -2358,8 +2359,8 @@ fn build_item(
     };
     // label
     let text_spec = |v: &Value, f: &FontSel| -> TextSpec {
-        let wrap = match v.get("wrap") {
-            Some(Value::Object(w)) => Some(WrapSpec {
+        let wrap = match v.get("wrap").unwrap_or(&defs.wrap) {
+            Value::Object(w) => Some(WrapSpec {
                 max_width: w
                     .get("max_width")
                     .and_then(Length::from_value)
@@ -2367,26 +2368,10 @@ fn build_item(
                 max_lines: w
                     .get("max_lines")
                     .and_then(|x| x.as_u64())
-                    .unwrap_or(1)
-                    .max(1) as usize,
+                    .map(|n| n.max(1) as usize),
                 balance: w.get("balance").and_then(|x| x.as_bool()).unwrap_or(true),
             }),
-            Some(Value::Null) => None,
-            _ => match &defs.wrap {
-                Value::Object(w) => Some(WrapSpec {
-                    max_width: w
-                        .get("max_width")
-                        .and_then(Length::from_value)
-                        .map(|l| l.px(f.size)),
-                    max_lines: w
-                        .get("max_lines")
-                        .and_then(|x| x.as_u64())
-                        .unwrap_or(1)
-                        .max(1) as usize,
-                    balance: w.get("balance").and_then(|x| x.as_bool()).unwrap_or(true),
-                }),
-                _ => None,
-            },
+            _ => None,
         };
         let explicit = match (
             v.get("width").and_then(|x| x.as_f64()),

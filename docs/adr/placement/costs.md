@@ -14,7 +14,8 @@ one.
   `weight × covered length / em` (spec §8): hiding one em² of a class of weight 1 costs as
   much as a leader.
 - An em² of data costs the same whatever its mark: the presets `auto` and `scatter` charge
-  points as lines. Internal labels of points pay nothing, since their mark already hides
+  points as lines, and `scatter` ink as both, since a picture does not tell which of its ink
+  is data. Internal labels of points pay nothing, since their mark already hides
   what lies under them.
 - The `illustration` preset, for callouts in the margins, charges an em² of the picture as
   much as a leader.
@@ -25,6 +26,8 @@ points and 19 % less line length than with fractions. In illustrations most call
 in the margins, while regions in the middle of a picture keep their labels close by.
 
 ## Alternatives
+- **Ink at 2 in `scatter`**: labels cover a third as many dots as at 1, but pale fills count as
+  ink too, and labels leave shaded regions for places on leaders.
 - **Hard points and lines, or hard ink for illustrations**: a tenth fewer readable labels,
   and a region in the middle of a picture could never be named.
 - **Leaders around points and lines**: half the coverage, but many more labels on leaders

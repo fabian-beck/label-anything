@@ -30,11 +30,19 @@ this site under `presets/`.
 
 ## scatter
 
+Ink costs a label as much as points and lines: a picture of the chart does not tell which of
+its ink is points. Where pale fills or shaded regions send labels away that could stand on
+them, lower it: `{"avoid": {"label": {"ink": 0.1}}}`.
+
 ```json
 --8<-- "spec/presets/scatter.json"
 ```
 
 ## map
+
+With priorities, the label of an important place may cover the dots of less important ones,
+which then go unlabeled (`lower_items`, [avoidance](avoidance.md)). To keep every dot
+visible, set `{"avoid": {"label": {"lower_items": "hard"}}}`.
 
 ```json
 --8<-- "spec/presets/map.json"

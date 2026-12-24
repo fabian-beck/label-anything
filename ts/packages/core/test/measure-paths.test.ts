@@ -39,9 +39,8 @@ function assertSameVariants(name: string, problem: unknown): number {
   for (const item of m.items) {
     const variants = [baseVariants(fast, item), baseVariants(closure, item)];
     for (const step of m.ladder) {
-      const { minScale, wrapMaxLines } = m.degrade;
-      const a = ladderVariants(fast, item, step, variants[0], minScale, wrapMaxLines);
-      const b = ladderVariants(closure, item, step, variants[1], minScale, wrapMaxLines);
+      const a = ladderVariants(fast, item, step, variants[0], m.degrade);
+      const b = ladderVariants(closure, item, step, variants[1], m.degrade);
       variants[0].push(...a);
       variants[1].push(...b);
     }

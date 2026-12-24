@@ -13,8 +13,10 @@ import {
   FontBook,
   type FontMeasure,
   type Measure,
+  type TextVariant,
   balancedWrap,
   extraWrapVariants,
+  isInvisible,
   needsComplexShaping,
   truncateEnd,
   truncateMiddle,
@@ -32,14 +34,18 @@ import {
   type FontSel,
   type Item,
   type LabelShape,
+  type LabelSpec,
   type Model,
   type PartSpec,
   type Step,
   type TextAlign,
   type TextSpec,
+  type WrapSpec,
   dataUrlBytes,
   textAlignFactor,
 } from "./model/index.js";
+import type { DegradeOpts } from "./model/opts.js";
+import { Issue } from "./validate.js";
 
 /** A font-loading failure: the pointer of the font file and a message. */
 export class FontError extends Error {
@@ -409,12 +415,27 @@ function lineOffsets(widths: readonly number[], wmax: number, p: number, align: 
   return widths.map((w) => p + (wmax - w) * f);
 }
 
+/**
+ * `max_lines` of a text with wrap settings (spec §5.3): without one, a text that is
+ * truncated has one line, any other as many as it needs (`null`).
+ */
+function maxLines(spec: TextSpec, w: WrapSpec): number | null {
+  return w.maxLines ?? (spec.truncate !== "none" ? 1 : null);
+}
+
+/** The normal wrap variants of a text with wrap settings (spec §5.3). */
+function normalWraps(spec: TextSpec, text: string, opts: WrapOptions, measure: Measure | FontMeasure): TextVariant[] {
+  const out = wrapVariants(text, opts, measure);
+  // without max_lines, no more lines than the width needs
+  return spec.wrap !== null && maxLines(spec, spec.wrap) === null ? out.slice(0, 1) : out;
+}
+
 function toWrapOpts(spec: TextSpec, scale: number): WrapOptions | null {
   const w = spec.wrap;
   if (w === null) return null;
   return {
     maxWidth: w.maxWidth !== null ? w.maxWidth * scale : null,
-    maxLines: w.maxLines,
+    maxLines: maxLines(spec, w) ?? Infinity,
     balance: w.balance,
     truncate: spec.truncate,
   };
@@ -481,7 +502,7 @@ function textVariants(m: Measurer, spec: TextSpec, text: string, pad: number, sc
   const measure = (s: string): number => m.width(spec.font, scale, s);
   const opts = toWrapOpts(spec, scale);
   if (opts === null) return [textVariant(m, spec, pad, scale, [text], used, false)];
-  const variants = wrapVariants(text, opts, m.wrapMeasure(spec.font, scale, measure));
+  const variants = normalWraps(spec, text, opts, m.wrapMeasure(spec.font, scale, measure));
   return variants.filter((tv, k) => k === 0 || !stranded(spec, scale, tv.widths)).map((tv) => {
     const u = tv.truncated ? "truncated" : used;
     const v = textVariant(m, spec, pad, scale, tv.lines, u, tv.truncated);
@@ -512,16 +533,17 @@ function extraWrap(
   let normalMax: number;
   const w = spec.wrap;
   if (w !== null) {
-    // lines beyond the normal variants, up to max_lines
+    // lines beyond the normal variants, up to max_lines (or as without settings)
     const opts = toWrapOpts(spec, scale)!;
-    const normal = wrapVariants(text, opts, measure);
+    const normal = normalWraps(spec, text, opts, measure);
     let have = 1;
     if (normal.length > 0) {
       have = 0;
       for (const v of normal) if (v.lines.length > have) have = v.lines.length;
     }
     const out: Variant[] = [];
-    for (let n = have + 1; n <= w.maxLines; n++) {
+    const last = maxLines(spec, w) ?? wrapMaxLines;
+    for (let n = have + 1; n <= last; n++) {
       const lines = balancedWrap(text, n, opts.maxWidth, measure);
       if (lines.length > have && !out.some((v) => sameLines(v, lines))) {
         const v = textVariant(m, spec, pad, scale, lines, used, false);
@@ -703,10 +725,10 @@ export function ladderVariants(
   item: Item,
   step: Step,
   existing: readonly Variant[],
-  minScale: number,
-  wrapMaxLines: number,
+  options: DegradeOpts,
 ): Variant[] {
   const pad = item.len.padding;
+  const wrapMaxLines = options.wrapMaxLines;
   const dedup = (out: Variant[]): Variant[] => {
     const res: Variant[] = [];
     const isDup = (e: Variant, v: Variant): boolean =>
@@ -746,7 +768,9 @@ export function ladderVariants(
     case "shrink": {
       const f = step.f;
       // never below minScale of the size before a smaller font class (spec §9.4)
-      const floor = minScale / minf(item.classScale, 1);
+      // nor below minFontSize
+      const size = smallestFont(item.label);
+      const floor = maxf(options.minScale / minf(item.classScale, 1), size !== null ? options.minFontSize / size : 0);
       const out: Variant[] = [];
       let s = f;
       let k = 0;
@@ -769,6 +793,71 @@ export function ladderVariants(
     default:
       return [];
   }
+}
+
+/** The texts of a label. */
+function texts(label: LabelSpec): TextSpec[] {
+  switch (label.kind) {
+    case "text":
+      return [label.spec];
+    case "composite":
+      return label.parts.flatMap((p) => (p.kind === "text" ? [p.spec] : []));
+    default:
+      return [];
+  }
+}
+
+/** The smallest font size (px) in a label, `null` without text. */
+function smallestFont(label: LabelSpec): number | null {
+  let min: number | null = null;
+  for (const t of texts(label)) min = min === null ? t.font.size : minf(min, t.font.size);
+  return min;
+}
+
+/** The visible code points of `text` that `font` has no glyph for. */
+function missingFrom(font: Font, text: string): number[] {
+  const absent: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const cp = text.codePointAt(i)!;
+    if (cp > 0xffff) i++;
+    if (!font.hasGlyph(cp) && !isInvisible(cp)) absent.push(cp);
+  }
+  return absent;
+}
+
+/** Most characters the message of `missing_glyphs` lists. */
+const MAX_LISTED_CHARS = 12;
+
+/**
+ * The warning for labels with characters their font has no glyph for, unless the host
+ * measures them or gives the text's size (spec §5.2): such characters are measured with
+ * the width of the font's empty glyph, and whatever draws them takes another font.
+ */
+export function missingGlyphs(m: Measurer, items: readonly Item[]): Issue | null {
+  if (m.fonts.isEmpty()) return null; // the lean entry: the host measures every text
+  const chars = new Set<string>();
+  const labels: number[] = [];
+  items.forEach((item, i) => {
+    let found = false;
+    for (const t of texts(item.label)) {
+      if (t.explicit !== null) continue;
+      const font = m.fonts.font(m.fonts.resolve(t.font.family, t.font.weight, t.font.italic));
+      for (const text of [t.text, ...t.alternatives]) {
+        const absent = missingFrom(font, text);
+        if (absent.length === 0 || (m.env.measure?.(text, t.font.spec(1)) ?? null) !== null) continue;
+        found = true;
+        for (const cp of absent) chars.add(String.fromCodePoint(cp));
+      }
+    }
+    if (found) labels.push(i);
+  });
+  if (labels.length === 0) return null;
+  const list = [...chars].slice(0, MAX_LISTED_CHARS).join("") + (chars.size > MAX_LISTED_CHARS ? "…" : "");
+  return new Issue(
+    `/items/${labels[0]}/label`,
+    "missing_glyphs",
+    `the font has no glyph for ${list} (${labels.length} label${labels.length === 1 ? "" : "s"}): the label boxes may be too narrow or too wide; set font.file to a font with these characters, or measure the text in the host`,
+  );
 }
 
 const TRIMMED = new Map<number, string>();

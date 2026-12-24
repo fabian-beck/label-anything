@@ -20,6 +20,23 @@ pub(crate) fn is_space(c: char) -> bool {
     )
 }
 
+/// White space, control characters and the marks that only steer shaping (soft hyphen,
+/// joiners, direction marks, variation selectors): no one misses their glyph.
+pub fn is_invisible(c: char) -> bool {
+    is_space(c)
+        || c.is_control()
+        || matches!(
+            c,
+            '\u{AD}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{FE00}'..='\u{FE0F}'
+                | '\u{FEFF}'
+                | '\u{E0100}'..='\u{E01EF}'
+        )
+}
+
 /// `White_Space` except the no-break spaces U+00A0, U+2007 and U+202F: a line may end
 /// after it.
 pub(crate) fn is_break_space(c: char) -> bool {

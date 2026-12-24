@@ -34,7 +34,44 @@ def _compact(d: Mapping[str, Any]) -> JSONDict:
 
 
 def _points(pts: Iterable[Any]) -> List[List[float]]:
-    return [[float(p[0]), float(p[1])] for p in pts]
+    try:
+        return [[float(p[0]), float(p[1])] for p in pts]
+    except (TypeError, ValueError, IndexError, KeyError):
+        raise TypeError(f"expected a list of (x, y) points or a geometry (got {type(pts).__name__})") from None
+
+
+def _geometry(v: Any) -> Optional[Mapping[str, Any]]:
+    """``v`` as a GeoJSON geometry, if it is one (a dict, or shapely's and GeoPandas'
+    objects through ``__geo_interface__``)."""
+    g = getattr(v, "__geo_interface__", v)
+    return g if isinstance(g, Mapping) and "coordinates" in g else None
+
+
+def _ring_area(ring: Sequence[Any]) -> float:
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, [*ring[1:], ring[0]])))
+
+
+def _rings(geometry: Mapping[str, Any]) -> Tuple[List[Any], List[List[Any]]]:
+    """Outline and holes of a (Multi)Polygon's (largest) polygon, without closing points."""
+    parts = {"Polygon": lambda c: [c], "MultiPolygon": list}.get(geometry.get("type", ""))
+    if parts is None:
+        raise TypeError(f"an area needs a Polygon or MultiPolygon (got a {geometry.get('type')})")
+    polygons = [p for p in parts(geometry["coordinates"]) if p and p[0]]
+    if not polygons:
+        raise TypeError("the geometry is empty")
+    outline, *holes = max(polygons, key=lambda p: _ring_area(p[0]))
+    return list(outline)[:-1], [list(h)[:-1] for h in holes]
+
+
+def _polyline(geometry: Mapping[str, Any]) -> List[Any]:
+    """The points of a (Multi)LineString's (longest) line."""
+    parts = {"LineString": lambda c: [c], "MultiLineString": list}.get(geometry.get("type", ""))
+    if parts is None:
+        raise TypeError(f"a line needs a LineString or MultiLineString (got a {geometry.get('type')})")
+    lines = [ln for ln in parts(geometry["coordinates"]) if ln]
+    if not lines:
+        raise TypeError("the geometry is empty")
+    return list(max(lines, key=lambda ln: sum(math.dist(a[:2], b[:2]) for a, b in zip(ln, ln[1:]))))
 
 
 @dataclass(frozen=True)
@@ -311,17 +348,25 @@ def leaders_dict(leaders: LeadersLike) -> JSONDict:
 class Area:
     """An area anchor: the label goes inside the polygon (spec §6.5)."""
 
-    polygon: Sequence[Point]
+    #: Points, or a (Multi)Polygon of shapely, GeoPandas or GeoJSON: the largest polygon
+    #: with its holes.
+    polygon: Any
+    #: Default: the holes of the geometry.
     holes: Optional[Sequence[Sequence[Point]]] = None
     #: Mark drawn at the pole when the label falls back to an external position.
     dot: Optional[Mapping[str, Any]] = None
 
     def to_dict(self) -> JSONDict:
+        polygon, holes = self.polygon, self.holes
+        geometry = _geometry(polygon)
+        if geometry is not None:
+            polygon, own = _rings(geometry)
+            holes = own or None if holes is None else holes
         return _compact(
             {
                 "type": "area",
-                "polygon": _points(self.polygon),
-                "holes": [_points(h) for h in self.holes] if self.holes is not None else None,
+                "polygon": _points(polygon),
+                "holes": [_points(h) for h in holes] if holes is not None else None,
                 "dot": dict(self.dot) if self.dot is not None else None,
             }
         )
@@ -334,17 +379,19 @@ class Line:
     """A line anchor: the label goes along the polyline, on it or beside it (spec §6.5a):
     an edge of a node-link diagram, a street, a river."""
 
-    points: Sequence[Point]
+    #: Points, or a (Multi)LineString of shapely, GeoPandas or GeoJSON: the longest line.
+    points: Any
     #: Stroke width of the line in px (default 1).
     width: Optional[float] = None
     #: Mark drawn halfway along the line when the label falls back to a position beside it.
     dot: Optional[Mapping[str, Any]] = None
 
     def to_dict(self) -> JSONDict:
+        geometry = _geometry(self.points)
         return _compact(
             {
                 "type": "line",
-                "points": _points(self.points),
+                "points": _points(self.points if geometry is None else _polyline(geometry)),
                 "width": float(self.width) if self.width is not None else None,
                 "dot": dict(self.dot) if self.dot is not None else None,
             }
@@ -369,7 +416,10 @@ def anchor_dict(anchor: Any, pointer: str = "/anchor") -> JSONDict:
     """Normalize an anchor: ``(x, y)``, :class:`Area`, :class:`Line`, an anchor dict or an
     object with ``x``/``y`` attributes."""
     if isinstance(anchor, (Area, Line)):
-        return anchor.to_dict()
+        try:
+            return anchor.to_dict()
+        except TypeError as e:
+            raise ValidationError.single(pointer, "type", str(e)) from None
     if isinstance(anchor, Mapping):
         d = dict(anchor)
         d.setdefault("type", "area" if "polygon" in d else "line" if "points" in d else "point")

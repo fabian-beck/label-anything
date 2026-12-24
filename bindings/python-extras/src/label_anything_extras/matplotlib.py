@@ -43,7 +43,7 @@ from matplotlib.text import Text
 
 import label_anything as la
 
-from ._defaults import default_avoid, item_ids, layered_avoid, take, take_per_item
+from ._defaults import LINE_LABELS, default_avoid, item_ids, layered_avoid, take, take_per_item
 
 __all__ = [
     "FigureBackground",
@@ -67,14 +67,14 @@ def svg_classes(patch_gids: Sequence[str] = (FIGURE_PATCH_GID, AXES_PATCH_GID + 
 
     The figure and axes background patches (rendered with the given gids) are ignored —
     the axes patch covers less than 90 % of the figure, so the generic ``:background``
-    rule of the presets would not catch it. Markers (``<use>``) are ``points``, stroked
-    paths (lines, spines, ticks) are ``lines``, everything else (bars, fills, images) is
-    ``ink``.
+    rule of the presets would not catch it. Markers (``<use>``, and the paths of a scatter
+    plot whose dots differ in size) are ``points``, stroked paths (lines, spines, ticks)
+    are ``lines``, everything else (bars, fills, images) is ``ink``.
     """
     ignore = ", ".join(f"#{g} *" for g in patch_gids)
     return [
         {"selector": ignore, "class": "ignore"},
-        {"selector": "use, circle, ellipse", "class": "points"},
+        {"selector": "use, circle, ellipse, [id^='PathCollection_'] path", "class": "points"},
         {"selector": "path:unfilled, line, polyline", "class": "lines"},
         {"selector": "*", "class": "ink"},
     ]
@@ -131,6 +131,8 @@ class MatplotlibLabels(NamedTuple):
     texts: List[Text]
     #: Leader lines (and baseline underlines).
     leaders: List[Line2D]
+    #: The artists of each placed label (its text lines and leaders), by item id.
+    by_id: Dict[str, List[Artist]]
 
     @property
     def artists(self) -> List[Artist]:
@@ -595,10 +597,11 @@ def label_points(
     )
     texts: List[Text] = []
     leaders: List[Line2D] = []
+    by_id: Dict[str, List[Artist]] = {}
     if draw:
-        texts, leaders = _draw(ax, res, frame, dpi, fontfamily, fontweight, fontstyle, text_kw, leader_kw)
+        texts, leaders, by_id = _draw(ax, res, frame, dpi, fontfamily, fontweight, fontstyle, text_kw, leader_kw)
     _refresh(fig)
-    return MatplotlibLabels(res, texts, leaders)
+    return MatplotlibLabels(res, texts, leaders, by_id)
 
 
 def label_lines(
@@ -637,7 +640,7 @@ def label_lines(
       clear of its stroke.
     * the other arguments are those of :func:`label_points`. A text is drawn in the
       colour of its line unless ``text_kw`` sets a ``color``. With
-      ``item_placement={"internal": "prefer"}`` the labels lie on their lines (give them
+      ``internal="prefer"`` the labels lie on their lines (give them
       a background with ``text_kw={"bbox": ...}``); ``line_rotation=0`` keeps them
       upright.
 
@@ -695,6 +698,7 @@ def label_lines(
         idx.append(i)
         anchors.append(la.Line([(float(a), float(b)) for a, b in pts], width=lw * dpi / 72.0))
     per_item = take_per_item(opts, idx, n, ("attrs", "required", "groups", "keep_with", "item_placement"))
+    opts["avoid"] = layered_avoid(LINE_LABELS, opts.get("avoid"))
     place_opts = _place_options(
         fig, snap, opts, explicit_bg, fontsize, fontfamily, fontweight, fontstyle, measure, avoid_texts, preset
     )
@@ -707,10 +711,13 @@ def label_lines(
     )
     texts: List[Text] = []
     leaders: List[Line2D] = []
+    by_id: Dict[str, List[Artist]] = {}
     if draw:
-        texts, leaders = _draw(ax, res, frame, dpi, fontfamily, fontweight, fontstyle, text_kw, leader_kw, colors)
+        texts, leaders, by_id = _draw(
+            ax, res, frame, dpi, fontfamily, fontweight, fontstyle, text_kw, leader_kw, colors
+        )
     _refresh(fig)
-    return MatplotlibLabels(res, texts, leaders)
+    return MatplotlibLabels(res, texts, leaders, by_id)
 
 
 def _longest_run(pts: Any) -> Any:
@@ -745,12 +752,13 @@ def _draw(
     text_kw: Optional[Mapping[str, Any]],
     leader_kw: Optional[Mapping[str, Any]],
     colors: Optional[Mapping[str, Any]] = None,
-) -> Tuple[List[Text], List[Line2D]]:
+) -> Tuple[List[Text], List[Line2D], Dict[str, List[Artist]]]:
     """Draw the placed labels and leaders. ``colors``: a text colour per item id, for
     labels whose ``text_kw`` sets none."""
     inv = ax.transData.inverted()
     texts: List[Text] = []
     leaders: List[Line2D] = []
+    by_id: Dict[str, List[Artist]] = {}
     tkw: Dict[str, Any] = {"zorder": 3, "clip_on": False}
     tkw.update(text_kw or {})
     lkw: Dict[str, Any] = {"color": "0.35", "linewidth": 0.6, "zorder": 2.5, "clip_on": False}
@@ -811,6 +819,7 @@ def _draw(
     for p in res.placed:
         if p.box is None:
             continue
+        first_text, first_leader = len(texts), len(leaders)
         rotation = float(getattr(p, "rotation", 0.0) or 0.0)
         color = (colors or {}).get(p.id)
         if p.text:
@@ -823,4 +832,5 @@ def _draw(
             add_line(ld.points)
             if ld.underline:
                 add_line(ld.underline)
-    return texts, leaders
+        by_id[p.id] = [*texts[first_text:], *leaders[first_leader:]]
+    return texts, leaders, by_id

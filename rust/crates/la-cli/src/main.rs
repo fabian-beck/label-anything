@@ -499,14 +499,8 @@ fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
     let mut result =
         label_anything::place_validated(&p, &env, report).map_err(|e| e.to_string())?;
     // warnings found while preparing (the validation warnings are printed already)
-    let more: Vec<Issue> = result["warnings"]
-        .as_array()
+    let more: Vec<Issue> = result_warnings(&result)
         .into_iter()
-        .flatten()
-        .map(|w| {
-            let s = |k: &str| w[k].as_str().unwrap_or("").to_string();
-            Issue::new(s("pointer"), &s("code"), s("message"))
-        })
         .filter(|w| {
             !validation_warnings
                 .iter()
@@ -530,6 +524,54 @@ fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The `warnings` of a result.
+fn result_warnings(result: &Value) -> Vec<Issue> {
+    result["warnings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|w| {
+            let s = |k: &str| w[k].as_str().unwrap_or("").to_string();
+            Issue::new(s("pointer"), &s("code"), s("message"))
+        })
+        .collect()
+}
+
+/// The font files that a problem's texts were measured with, by the family that the result
+/// gives them: `(family, file content)`.
+fn label_fonts(
+    problem: &Value,
+    result: &Value,
+    env: &NativeEnv,
+) -> Result<Vec<(String, Vec<u8>)>, Failure> {
+    let mut fonts: Vec<(String, Vec<u8>)> = Vec::new();
+    let of_all = &problem["defaults"]["font"]["file"];
+    let empty = Vec::new();
+    let items = problem["items"].as_array().unwrap_or(&empty);
+    let placements = result["placements"].as_array().unwrap_or(&empty);
+    for (item, placement) in items.iter().zip(placements) {
+        let label = &item["label"];
+        let parts = label["parts"].as_array().unwrap_or(&empty);
+        let placed = placement["parts"].as_array().unwrap_or(&empty);
+        let texts = std::iter::once((label, placement)).chain(parts.iter().zip(placed));
+        for (spec, laid_out) in texts {
+            let file = [&spec["font"]["file"], &label["font"]["file"], of_all];
+            let file = file.into_iter().find_map(|v| v.as_str());
+            let family = laid_out["text"]["font_family"].as_str();
+            let (Some(file), Some(family)) = (file, family) else {
+                continue;
+            };
+            if fonts.iter().any(|(f, _)| f == family) {
+                continue;
+            }
+            let bytes = label_anything::font_bytes(file, env)
+                .map_err(|e| Failure::Other(format!("{file}: {e}")))?;
+            fonts.push((family.to_string(), bytes));
+        }
+    }
+    Ok(fonts)
+}
+
 fn render(args: RenderArgs) -> Result<ExitCode, Failure> {
     let RenderArgs {
         problem,
@@ -539,21 +581,23 @@ fn render(args: RenderArgs) -> Result<ExitCode, Failure> {
     let p = label_anything::parse_json(&read_input(&problem)?)
         .map_err(|e| Failure::Invalid(vec![e]))?;
     let report = label_anything::validate(&p);
-    print_issues("warning", &report.warnings);
     if !report.valid {
+        print_issues("warning", &report.warnings);
         return Err(Failure::Invalid(report.errors));
     }
     let r: Value = serde_json::from_str(&read_input(&result)?)
         .map_err(|e| Failure::Input(format!("{result}: invalid JSON: {e}")))?;
     check_result(&p, &r)
         .map_err(|e| Failure::Input(format!("{result} is not a result of {problem}: {e}")))?;
+    // the solve's warnings: those of the validation, and what it found while preparing
+    print_issues("warning", &result_warnings(&r));
     let env = env_for(Some(&problem));
     let svg = label_anything::render_svg(&p, &r, &env);
     let png = Path::new(&output)
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("png"));
     if png {
-        let png = svg_to_png(&svg)?;
+        let png = svg_to_png(&svg, &label_fonts(&p, &r, &env)?)?;
         std::fs::write(&output, png).map_err(|e| format!("{output}: {e}"))?;
         return Ok(ExitCode::SUCCESS);
     }
@@ -753,7 +797,7 @@ fn respond(mut req: tiny_http::Request, files: bool, max_body: u64) {
                 .with_status_code(status)
                 .with_header(header("Content-Type", "application/json"))
                 .with_header(cors);
-            let _ = req.respond(resp);
+            answer(req, resp);
             return;
         }
     }
@@ -766,7 +810,7 @@ fn respond(mut req: tiny_http::Request, files: bool, max_body: u64) {
             .with_header(header("Access-Control-Allow-Methods", "POST, GET, OPTIONS"))
             .with_header(header("Access-Control-Allow-Headers", "Content-Type"))
             .with_header(header("Access-Control-Max-Age", "86400"));
-        let _ = req.respond(resp);
+        answer(req, resp);
         return;
     }
     let (status, text) = match (req.method(), path) {
@@ -802,7 +846,24 @@ fn respond(mut req: tiny_http::Request, files: bool, max_body: u64) {
         .with_status_code(status)
         .with_header(header("Content-Type", "application/json"))
         .with_header(cors);
-    let _ = req.respond(resp);
+    answer(req, resp);
+}
+
+/// Sends a response in one write. `Request::respond` writes the header and the body
+/// separately, and TCP then holds the body back until the client has acknowledged the
+/// header: on a kept-alive connection, most clients take 40 ms for that.
+fn answer<R: Read>(req: tiny_http::Request, resp: tiny_http::Response<R>) {
+    let mut bytes = Vec::new();
+    let head = req.method() == &tiny_http::Method::Head;
+    let version = req.http_version().clone();
+    if resp
+        .raw_print(&mut bytes, version, req.headers(), head, None)
+        .is_ok()
+    {
+        // a client that is gone needs no answer
+        let mut writer = req.into_writer();
+        let _ = writer.write_all(&bytes).and_then(|_| writer.flush());
+    }
 }
 
 /// The body of an HTTP 500 answer: an error in the engine, not in the problem.
@@ -811,15 +872,26 @@ fn internal_error() -> String {
         .to_string()
 }
 
-/// Rasterize an SVG (the debug overlay) to PNG with the bundled Noto Sans.
+/// Rasterize an SVG (the debug overlay) to PNG with the bundled Noto Sans and `label_fonts`.
 #[cfg(feature = "png")]
-fn svg_to_png(svg: &str) -> Result<Vec<u8>, String> {
+fn svg_to_png(svg: &str, label_fonts: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     use resvg::{tiny_skia, usvg};
     let mut opt = usvg::Options::default();
     let fonts = opt.fontdb_mut();
     fonts.load_font_data(include_bytes!("../assets/NotoSans-Regular.ttf").to_vec());
     fonts.load_font_data(include_bytes!("../assets/NotoSans-Bold.ttf").to_vec());
     fonts.set_sans_serif_family("Noto Sans");
+    for (family, bytes) in label_fonts {
+        let source = usvg::fontdb::Source::Binary(std::sync::Arc::new(bytes.clone()));
+        // the overlay names them as the result does, not by the name inside the file
+        for id in fonts.load_font_source(source) {
+            if let Some(mut face) = fonts.face(id).cloned() {
+                let language = usvg::fontdb::Language::English_UnitedStates;
+                face.families.insert(0, (family.clone(), language));
+                fonts.push_face_info(face);
+            }
+        }
+    }
     let tree =
         usvg::Tree::from_str(svg, &opt).map_err(|e| format!("cannot render the SVG: {e}"))?;
     let size = tree.size().to_int_size();
@@ -832,7 +904,7 @@ fn svg_to_png(svg: &str) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(not(feature = "png"))]
-fn svg_to_png(_svg: &str) -> Result<Vec<u8>, String> {
+fn svg_to_png(_svg: &str, _label_fonts: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     Err("PNG output needs the `png` feature of label-anything-cli; write .svg instead".into())
 }
 

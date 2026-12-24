@@ -1,0 +1,79 @@
+{
+  "kind": "place",
+  "name": "characters the font lacks give one warning, unless the host gives the text's size",
+  "$comment": "The bundled font has Latin, Greek and Cyrillic letters. No one misses the glyph of a zero-width space, a soft hyphen or a variation selector.",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 200
+    },
+    "items": [
+      {
+        "id": "latin",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "A​B­ C️"
+        }
+      },
+      {
+        "id": "sized",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "東京",
+          "width": 24,
+          "height": 14
+        }
+      },
+      {
+        "id": "ja",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 140
+        },
+        "label": {
+          "type": "text",
+          "text": "葛飾北斎"
+        }
+      },
+      {
+        "id": "alt",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 140
+        },
+        "label": {
+          "type": "text",
+          "text": "Tokyo",
+          "alternatives": [
+            "東京"
+          ]
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 4,
+    "warnings": [
+      {
+        "pointer": "/items/2/label",
+        "code": "missing_glyphs"
+      }
+    ]
+  }
+}

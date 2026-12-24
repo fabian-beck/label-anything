@@ -57,6 +57,7 @@ def test_label_points_draws_texts_inside_the_axes() -> None:
     assert len(out.texts) == sum(len(p.lines) for p in res.placed)
     assert all(isinstance(t, Text) for t in out.texts)
     assert {t.get_text() for t in out.texts} == {p.lines[0] for p in res.placed}
+    assert out.artists and out.by_id.keys() == {p.id for p in res.placed}
     # the view is frozen
     assert ax.get_xlim() == pytest.approx(xlim) and ax.get_ylim() == pytest.approx(ylim)
     fig.canvas.draw()
@@ -132,6 +133,15 @@ def test_leader_lines() -> None:
         assert len(ln.get_xdata()) >= 2
 
 
+def test_the_artists_of_an_item() -> None:
+    fig, ax, x, y = scatter(2)
+    out = label_points(ax, x, y, ["New York\n8.3M", "Rome"], ids=["ny", "rome"], models=["distant"])
+    ny = out.by_id["ny"]
+    assert [t.get_text() for t in ny if isinstance(t, Text)] == ["New York", "8.3M"]
+    assert any(isinstance(a, Line2D) for a in ny)
+    assert {id(a) for artists in out.by_id.values() for a in artists} == {id(a) for a in out.artists}
+
+
 def test_raster_background_has_no_text() -> None:
     fig, ax, x, y = scatter(30)
     ax.text(0.0, 0.0, "MMMMMMMM", fontsize=30, ha="center", va="center", color="red")
@@ -170,6 +180,15 @@ def test_svg_background_mode() -> None:
         assert bb.x1 <= band[0] + 1 or bb.x0 >= band[1] - 1
     # the background patches did not leak into the obstacles
     assert ax.patch.get_gid() is None and fig.patch.get_gid() is None
+
+
+def test_svg_dots_of_different_sizes_are_points() -> None:
+    fig, ax = plt.subplots(figsize=(6, 4), dpi=100)
+    rng = np.random.default_rng(1)
+    ax.scatter(rng.random(50), rng.random(50), s=rng.uniform(10, 200, 50))
+    ax.axis("off")
+    out = label_points(ax, [0.5], [0.5], ["x"], background="svg", draw=False)
+    assert out.result.stats["grid"]["classes"] == ["points"]
 
 
 def test_matplotlib_svg_file_as_background() -> None:
@@ -407,6 +426,20 @@ def test_label_lines_labels_the_lines_of_an_axes_along_them() -> None:
     ax_box = ax.get_window_extent(fig.canvas.get_renderer())
     cx = box.x + box.w / 2 + math.floor(ax_box.x0)
     assert (bb.x0 + bb.x1) / 2 == pytest.approx(cx, abs=1.5)
+
+
+def test_a_confidence_band_keeps_labels_along_their_lines() -> None:
+    fig, ax = plt.subplots(figsize=(4, 3), dpi=100)
+    t = np.linspace(0, 10, 80)
+    for k in range(5):
+        y = np.sin(t / 2 + k) + k * 1.2
+        ax.plot(t, y, label=f"Series {k} of 5")
+        ax.fill_between(t, y - 0.3, y + 0.3, alpha=0.2)
+    res = label_lines(ax, draw=False).result
+    assert all(p.model == "internal" for p in res.placements)
+    # with ink as dear as for the labels of points, some would leave their line
+    res = label_lines(ax, avoid={"ink": 1}, draw=False).result
+    assert any(p.model != "internal" for p in res.placements)
 
 
 def test_label_lines_takes_arrays_widths_and_place_options() -> None:

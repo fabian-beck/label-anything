@@ -14,6 +14,11 @@ labels move little. A d3-force layout, labeled every 4th tick:
 
 [Pan and zoom maps](interactive-maps.md#warm-starts) explains warm starts and pins.
 
+Where many points move through a crowd, as planes on a radar, add `"pin": "yield"` to the
+warm start: about half as many labels jump from one side of their point to another. In
+return, about a tenth fewer labels are shown: new ones wait until a place comes free
+([pins](interactive-maps.md#a-pan-moves-no-label)).
+
 ## Smooth transitions
 
 Each solve still moves some labels and adds or removes others, and drawn as they come,

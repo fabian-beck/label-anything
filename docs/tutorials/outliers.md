@@ -75,16 +75,17 @@ C, Go and the CLI read the problem as JSON. It is the same problem the other lan
 
 ![The 20 outliers labeled over the chart](../assets/figures/outliers.svg)
 
-Each label sits right next to its point, clear of the other points and labels. The point of
-LayoutBuilder lies between those of IndexView and EventClient, so its label goes out on a
-short leader, which makes clear whose label it is.
+Most labels sit right next to their points, clear of the other points and labels. The point
+of LayoutBuilder lies between those of IndexView and EventClient, and right of EventClient
+runs the trend line. So these two labels go out on short leaders, which make clear whose
+labels they are.
 
 * **The background.** `scatter.png` became an obstacle. Every pixel that differs clearly
   from the white background is *ink*. Without a `canvas`, the canvas is the image size.
-* **The preset.** `scatter` lets labels cover ink at a small cost: they prefer empty
-  space, but may touch a dot when nothing better is free
+* **The preset.** `scatter` lets labels cover ink at a cost: they prefer empty space, but
+  may touch a dot when nothing better is free
   ([avoidance](../reference/avoidance.md)).
-* **The result.** Every label has its `box`, and LayoutBuilder's also a `leader`
+* **The result.** Every label has its `box`, and the two on leaders also a `leader`
   ([the result format](../reference/result.md)). A label that fits nowhere would be
   *omitted* ([how labels are placed](../reference/placement.md)).
 

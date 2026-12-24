@@ -254,7 +254,7 @@ class BuilderJsonTest {
         .ties(Ties.ANCHOR_X).band(0.05).maxLabels(10).maxInkFraction(0.4).focus(100, 50)
         .timeBudgetMs(200).seed(7).strategy(Strategy.GREEDY).maxIterations(1000).gridCell(2)
         .degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.9), Degrade.OMIT)
-        .minScale(0.8).wrapMaxLines(2)
+        .minScale(0.8).minFontSize(7).wrapMaxLines(2)
         .weights(Weights.defaults().position(1).leaderLength(0.5))
         .avoid(Avoid.leader().weight("items", 2),
             Avoid.label().ownMarkPartial(0.25).weight("*", 2))
@@ -284,7 +284,7 @@ class BuilderJsonTest {
           "solver": {"time_budget_ms": 200, "seed": 7, "strategy": "greedy",
                      "max_iterations": 1000, "grid_cell": 2},
           "degrade": ["alternatives", "shrink:0.9", "omit"],
-          "degrade_options": {"min_scale": 0.8, "wrap_max_lines": 2},
+          "degrade_options": {"min_scale": 0.8, "min_font_size": 7, "wrap_max_lines": 2},
           "weights": {"position": 1, "leader_length": 0.5},
           "output": {"debug_svg": true, "cost_breakdown": true, "candidates": false,
                      "item_shape": true}

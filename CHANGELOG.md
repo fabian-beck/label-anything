@@ -82,7 +82,11 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   these labels (off by default). Only the labels that need them pay for the searches.
 - Presets `auto`, `scatter`, `map`, `graph`, `illustration` and `none`. `auto` and
   `scatter` charge a label for the unlabeled points it hides as for lines (weight 1.0 per
-  em², 0.3 before): labels hide fewer points, and as many are placed.
+  em², 0.3 before): labels hide fewer points, and as many are placed. `scatter` charges ink
+  likewise (0.1 before), as a picture of a chart does not tell which of its ink is points:
+  labels hide a third as much of the dots, without more leaders. In charts with pale fills
+  or shaded regions, a few more labels take leaders; `avoid.label.ink: 0.1` brings the old
+  weight back.
 - Warm starts and stability costs for interactive and animated views.
 - Windows for views that pan and zoom: with `canvas.overscan` the canvas shows part of a
   larger drawing. What lies up to that far beyond the canvas is labeled as well, labels
@@ -102,17 +106,26 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   depend on the machine's speed. The local search moves labels aside for items without one,
   up to three deep, before it leaves an item out.
 - Text measurement with a bundled Noto Sans subset, with the host's fonts, or through a
-  callback; line breaking, wrapping and truncation.
+  callback; line breaking, wrapping and truncation. A text with a `wrap.max_width` and no
+  `wrap.max_lines` gets as many lines as it needs (it had one before, so the width did
+  nothing). The result warns of characters the font has no glyph for (`missing_glyphs`),
+  whose boxes are estimates.
+- `degrade_options.min_font_size` (px) is the smallest size of the ladder's `shrink` steps:
+  small names no longer shrink with the large ones.
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages
 
 - Rust: the crate `label-anything` and its parts (`label-anything-core`, `-text`,
   `-expr`, `-svg`, `-raster`, `-render`).
-- Command line: `label-anything` (`place`, `render`, `validate`, `bench`, `serve`).
+- Command line: `label-anything` (`place`, `render`, `validate`, `bench`, `serve`). `serve`
+  answers a small problem on a kept-alive connection in under 1 ms (44 ms before), and
+  `render` draws a PNG with the problem's own fonts.
 - Python ≥ 3.9: `label-anything`, and `label-anything-extras`, which builds on it, with
   helpers for matplotlib, Plotly and seaborn (`label_anything_extras.matplotlib`,
-  `.plotly`, `.seaborn`).
+  `.plotly`, `.seaborn`). `la.Area` and `la.Line` take geometries of shapely, GeoPandas and
+  GeoJSON. The matplotlib helper returns the artists of each item (`by_id`), and with
+  `background="svg"` it tells the dots of a bubble chart from other ink.
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements
   as the Rust engine; `/lean` without the bundled fonts, SVG and rasters is half the size),
   `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it installs

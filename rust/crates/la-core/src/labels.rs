@@ -5,7 +5,9 @@ use crate::geom::{polygon::convex_hull, Rect, P};
 use crate::math::maxf;
 use crate::model::{
     FixedKind, FontSel, Item, LabelShape, LabelSpec, PartSpec, TextAlign, TextSpec, Truncate,
+    WrapSpec,
 };
+use crate::validate::Issue;
 use la_text::{FontBook, WrapOptions};
 use std::sync::Arc;
 
@@ -43,12 +45,7 @@ pub fn user_fonts(
                 continue;
             }
             let ptr = font_file_ptr(raw, i, part, &file);
-            let bytes = if file.starts_with("data:") {
-                crate::model::data_url_bytes(&file)
-                    .ok_or_else(|| (ptr.clone(), "invalid data URL".to_string()))?
-            } else {
-                env.read_file(&file).map_err(|e| (ptr.clone(), e))?
-            };
+            let bytes = font_bytes(&file, env).map_err(|e| (ptr.clone(), e))?;
             let family = if f.family.eq_ignore_ascii_case("default") {
                 format!("user-font-{}", loaded.len())
             } else {
@@ -62,6 +59,15 @@ pub fn user_fonts(
         }
     }
     Ok(book)
+}
+
+/// The content of a `font.file`: a path or a data URL.
+pub fn font_bytes(file: &str, env: &dyn Env) -> Result<Vec<u8>, String> {
+    if file.starts_with("data:") {
+        crate::model::data_url_bytes(file).ok_or_else(|| "invalid data URL".to_string())
+    } else {
+        env.read_file(file)
+    }
 }
 
 /// Where the font file of item `i` (of its composite part `part`) is set: the part's or
@@ -378,10 +384,17 @@ fn line_offsets(widths: &[f64], wmax: f64, p: f64, align: TextAlign) -> Vec<f64>
     widths.iter().map(|&w| p + (wmax - w) * f).collect()
 }
 
+/// `max_lines` of a text with wrap settings (spec §5.3): without one, a text that is
+/// truncated has one line, any other as many as it needs (`None`).
+fn max_lines(spec: &TextSpec, w: &WrapSpec) -> Option<usize> {
+    w.max_lines
+        .or((spec.truncate != Truncate::None).then_some(1))
+}
+
 fn to_wrap_opts(spec: &TextSpec, scale: f64) -> Option<WrapOptions> {
     spec.wrap.as_ref().map(|w| WrapOptions {
         max_width: w.max_width.map(|x| x * scale),
-        max_lines: w.max_lines,
+        max_lines: max_lines(spec, w).unwrap_or(usize::MAX),
         balance: w.balance,
         truncate: match spec.truncate {
             Truncate::None => la_text::Truncate::None,
@@ -389,6 +402,24 @@ fn to_wrap_opts(spec: &TextSpec, scale: f64) -> Option<WrapOptions> {
             Truncate::Middle => la_text::Truncate::Middle,
         },
     })
+}
+
+/// The normal wrap variants of a text with wrap settings (spec §5.3).
+fn wrap_variants(
+    spec: &TextSpec,
+    text: &str,
+    opts: &WrapOptions,
+    measure: la_text::Measure,
+) -> Vec<la_text::TextVariant> {
+    let mut out = la_text::wrap_variants(text, opts, measure);
+    if spec
+        .wrap
+        .as_ref()
+        .is_some_and(|w| max_lines(spec, w).is_none())
+    {
+        out.truncate(1); // no more lines than the width needs
+    }
+    out
 }
 
 /// The lines of a text broken by line feeds (hard breaks, spec §5.3; a `\r` before a
@@ -464,7 +495,8 @@ fn text_variants(
             used,
             false,
         )],
-        Some(opts) => la_text::wrap_variants(
+        Some(opts) => wrap_variants(
+            spec,
             text,
             &opts,
             m.wrap_measure(&spec.font, scale, text, &measure),
@@ -510,12 +542,12 @@ fn extra_wrap(
     let stranded = |widths: &[f64]| widths.iter().any(|&w| w < min_line);
     let normal_max = match &spec.wrap {
         Some(w) => {
-            // lines beyond the normal variants, up to max_lines
+            // lines beyond the normal variants, up to max_lines (or as without settings)
             let opts = to_wrap_opts(spec, scale).unwrap();
-            let normal = la_text::wrap_variants(text, &opts, measure);
+            let normal = wrap_variants(spec, text, &opts, measure);
             let have = normal.iter().map(|v| v.lines.len()).max().unwrap_or(1);
             let mut out = Vec::new();
-            for n in (have + 1)..=w.max_lines {
+            for n in (have + 1)..=max_lines(spec, w).unwrap_or(wrap_max_lines) {
                 let lines = la_text::balanced_wrap(text, n, opts.max_width, measure);
                 if lines.len() > have
                     && !out
@@ -768,10 +800,10 @@ pub fn ladder_variants(
     item: &Item,
     step: &crate::model::opts::Step,
     existing: &[Variant],
-    min_scale: f64,
-    wrap_max_lines: usize,
+    options: &crate::model::opts::DegradeOpts,
 ) -> Vec<Variant> {
     use crate::model::opts::Step;
+    let wrap_max_lines = options.wrap_max_lines;
     let pad = item.len.padding;
     let dedup = |out: Vec<Variant>| -> Vec<Variant> {
         let mut res: Vec<Variant> = Vec::new();
@@ -823,7 +855,11 @@ pub fn ladder_variants(
         (Step::Truncate, LabelSpec::Text(spec)) => dedup(truncated(m, spec, &spec.text, pad, 1.0)),
         (Step::Shrink(f), _) => {
             // never below min_scale of the size before a smaller font class (spec §9.4)
-            let min_scale = min_scale / item.class_scale.min(1.0);
+            // nor below min_font_size
+            let min_scale = maxf(
+                options.min_scale / item.class_scale.min(1.0),
+                smallest_font(&item.label).map_or(0.0, |size| options.min_font_size / size),
+            );
             let mut out = Vec::new();
             let mut s = *f;
             let mut k = 0;
@@ -843,6 +879,80 @@ pub fn ladder_variants(
         }
         _ => vec![],
     }
+}
+
+/// The texts of a label.
+fn texts(label: &LabelSpec) -> Vec<&TextSpec> {
+    match label {
+        LabelSpec::Text(t) => vec![t],
+        LabelSpec::Composite { parts, .. } => parts
+            .iter()
+            .filter_map(|p| match p {
+                PartSpec::Text(t) => Some(t),
+                _ => None,
+            })
+            .collect(),
+        LabelSpec::Fixed { .. } => vec![],
+    }
+}
+
+/// The smallest font size (px) in a label, `None` without text.
+fn smallest_font(label: &LabelSpec) -> Option<f64> {
+    texts(label).iter().map(|t| t.font.size).reduce(f64::min)
+}
+
+/// Most characters the message of `missing_glyphs` lists.
+const MAX_LISTED_CHARS: usize = 12;
+
+/// The warning for labels with characters their font has no glyph for, unless the host
+/// measures them or gives the text's size (spec §5.2): such characters are measured with
+/// the width of the font's empty glyph, and whatever draws them takes another font.
+pub fn missing_glyphs(m: &Measurer, items: &[Item]) -> Option<Issue> {
+    let mut chars: Vec<char> = Vec::new();
+    let mut labels: Vec<usize> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        let mut found = false;
+        for t in texts(&item.label) {
+            if t.explicit.is_some() {
+                continue;
+            }
+            let font = m.fonts.font(
+                m.fonts
+                    .resolve(&t.font.family, t.font.weight, t.font.italic),
+            );
+            for text in std::iter::once(&t.text).chain(&t.alternatives) {
+                let missing = |c: &char| !la_text::is_invisible(*c) && !font.has_glyph(*c);
+                if !text.chars().any(|c| missing(&c))
+                    || m.env.measure(text, &t.font.spec(1.0)).is_some()
+                {
+                    continue;
+                }
+                found = true;
+                for c in text.chars().filter(missing) {
+                    if !chars.contains(&c) {
+                        chars.push(c);
+                    }
+                }
+            }
+        }
+        if found {
+            labels.push(i);
+        }
+    }
+    let first = labels.first()?;
+    let mut list: String = chars.iter().take(MAX_LISTED_CHARS).collect();
+    if chars.len() > MAX_LISTED_CHARS {
+        list.push('…');
+    }
+    Some(Issue::new(
+        format!("/items/{first}/label"),
+        "missing_glyphs",
+        format!(
+            "the font has no glyph for {list} ({} label{}): the label boxes may be too narrow or too wide; set font.file to a font with these characters, or measure the text in the host",
+            labels.len(),
+            if labels.len() == 1 { "" } else { "s" }
+        ),
+    ))
 }
 
 fn trim_float(x: f64) -> String {

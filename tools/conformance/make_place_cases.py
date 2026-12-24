@@ -362,6 +362,35 @@ CASES["truncate-none-keeps-lines"] = case(
                                                 "truncate": "none"})]},
     {"placed": 1, "text_lines": {"n": ["aaa bbb", "ccc ddd"]}})
 
+LONG_NAME = "Central African Republic in 2015"
+CASES["wrap-no-max-lines"] = case(
+    "without max_lines a text gets as many lines as max_width needs",
+    {"canvas": {"width": 400, "height": 200}, "defaults": {"wrap": {"max_width": "7em"}},
+     "items": [pt("long", 100, 100, LONG_NAME), pt("short", 300, 100, "Cuba"),
+               pt("cut", 200, 160, "x", label={"type": "text", "text": LONG_NAME, "truncate": "end"})]},
+    {"placed": 3, "text_lines": {"long": ["Central African", "Republic in", "2015"], "short": ["Cuba"],
+                                 "cut": ["Central Afric…"]}},
+    "A truncated text has one line unless max_lines says otherwise (spec §5.3).")
+
+CASES["wrap-extra-lines"] = case(
+    "without max_lines the ladder's wrap step adds lines up to wrap_max_lines",
+    {"canvas": {"width": 60, "height": 120}, "defaults": {"wrap": {"max_width": "12em"}},
+     "degrade": ["wrap", "omit"], "placement": {"models": ["adjacent"]},
+     "items": [pt("a", 30, 60, "Central African Republic")]},
+    {"placed": 1, "text_lines": {"a": ["Central", "African", "Republic"]}},
+    "The width needs two lines, which are too wide for the canvas.")
+
+CASES["missing-glyphs"] = case(
+    "characters the font lacks give one warning, unless the host gives the text's size",
+    {"canvas": {"width": 400, "height": 200},
+     "items": [pt("latin", 60, 60, "A\u200bB\u00ad\u00a0C\ufe0f"),
+               pt("sized", 300, 60, "x", label={"type": "text", "text": "\u6771\u4eac", "width": 24, "height": 14}),
+               pt("ja", 60, 140, "\u845b\u98fe\u5317\u658e"),
+               pt("alt", 300, 140, "x", label={"type": "text", "text": "Tokyo", "alternatives": ["\u6771\u4eac"]})]},
+    {"placed": 4, "warnings": [{"pointer": "/items/2/label", "code": "missing_glyphs"}]},
+    "The bundled font has Latin, Greek and Cyrillic letters. No one misses the glyph of a "
+    "zero-width space, a soft hyphen or a variation selector.")
+
 CASES["hard-line-breaks"] = case(
     "a line feed breaks the line; the given lines are never rewrapped (CRLF too)",
     {"canvas": {"width": 400, "height": 200},
@@ -976,6 +1005,19 @@ CASES["font-class-shrink-floor"] = case(
     "The text fits the canvas only at 0.7225 of 10 px (0.85², the last shrink factor above "
     "min_scale 0.7): a, in a class of scale 1, gets it; b's class (0.9) keeps it at or above "
     "0.7 × 10 px, i.e. factors down to 0.7 / 0.9 = 0.778: 0.85 × 9 px is too wide.")
+
+CASES["shrink-min-font-size"] = case(
+    "the shrink step makes no text smaller than min_font_size",
+    {"canvas": {"width": 53, "height": 90, "padding": 0}, "defaults": {"font": {"size": 10}},
+     "degrade": ["shrink:0.85", "omit"], "degrade_options": {"min_scale": 0.3, "min_font_size": 7},
+     "placement": {"models": ["adjacent"], "position_order": ["right"]},
+     "items": [pt("large", 10, 15, "Abcdefghij"),
+               pt("small", 10, 45, "x", label={"type": "text", "text": "Abcdefghijkl", "font": {"size": 8}}),
+               pt("mixed", 10, 75, "x", label={"type": "composite", "direction": "column", "parts": [
+                   {"type": "text", "text": "Abcdefghij"}, {"type": "text", "text": "2015", "font": {"size": 7}}]})]},
+    {"placed": 1, "placed_ids": ["large"], "font": {"large": {"size": 7.225}}},
+    "At 0.7225 (0.85²) the text of 10 px fits, and 7.225 px is allowed. The one of 8 px would "
+    "need 6.8 px, and the composite's small line is at the limit already.")
 
 # --- own mark nearest, stubs -------------------------------------------------------------
 # Beta's mark overlaps Alpha's, so the label margin does not keep it from Alpha's label; above

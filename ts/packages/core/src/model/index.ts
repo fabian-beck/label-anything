@@ -111,7 +111,8 @@ export class FontSel {
 
 export interface WrapSpec {
   maxWidth: number | null;
-  maxLines: number;
+  /** `null`: as many as `max_width` needs, or 1 when the text is truncated (spec §5.3). */
+  maxLines: number | null;
   balance: boolean;
 }
 
@@ -1787,10 +1788,10 @@ export function markShape(
 function wrapSpecOf(w: Record<string, unknown>, f: FontSel): WrapSpec {
   const mw = get(w, "max_width");
   const l = mw === undefined ? null : Length.fromValue(mw);
-  const ml = asU64(get(w, "max_lines")) ?? 1;
+  const ml = asU64(get(w, "max_lines"));
   return {
     maxWidth: l !== null ? l.px(f.size) : null,
-    maxLines: ml > 1 ? ml : 1,
+    maxLines: ml !== null ? (ml > 1 ? ml : 1) : null,
     balance: asBool(get(w, "balance")) ?? true,
   };
 }
