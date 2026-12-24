@@ -46,9 +46,11 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
 * **Candidate filter before construction.** The port calls the same `keep` on the same
   boxes in the same order as Rust, but before it builds the candidate (`KeepFn`, box in
   `KEEP_BOX`), not after.
-* **Lazy obstacle structures.** The exact primitive list is built on first use, from the
-  same inputs in the same order (Rust does so with the primitive index and the item-mark
-  coverages, `items_sat` and per-item `own`).
+* **Lazy obstacle structures.** An exact primitive carries its class (`Prim.cls`), so there
+  is no list of pairs. Their boxes are one flat array, built with the index on first use
+  from the same inputs in the same order (Rust does so with the primitive index and the
+  item-mark coverages, `items_sat` and per-item `own`). The index of the unlabeled points
+  is the same one when every primitive is such a point.
 * **Early-exit scans.** `State.firstConflict` walks `DynIndex.scanStart/scanNext`, which
   yield the ids of `query` in the same order, and stops at the first conflict.
   `Evaluator` walks the marks near a label the same way (`StaticIndex.scanStart/scanNext`

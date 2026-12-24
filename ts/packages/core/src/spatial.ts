@@ -80,11 +80,16 @@ class Buckets {
 
   /** The inclusive bucket range of `r`, clamped, into {@link RANGE}. */
   range(r: Rect): void {
+    this.rangeXY(r.x0, r.y0, r.x1, r.y1);
+  }
+
+  /** {@link range} on scalars. */
+  rangeXY(x0: number, y0: number, x1: number, y1: number): void {
     // cell of coordinate v = floor(v), clamped; truncation equals floor for v >= 0
-    RANGE[0] = clampBucket((r.x0 - this.ox) / this.cell, this.cols);
-    RANGE[1] = clampBucket((r.x1 - this.ox) / this.cell, this.cols);
-    RANGE[2] = clampBucket((r.y0 - this.oy) / this.cell, this.rows);
-    RANGE[3] = clampBucket((r.y1 - this.oy) / this.cell, this.rows);
+    RANGE[0] = clampBucket((x0 - this.ox) / this.cell, this.cols);
+    RANGE[1] = clampBucket((x1 - this.ox) / this.cell, this.cols);
+    RANGE[2] = clampBucket((y0 - this.oy) / this.cell, this.rows);
+    RANGE[3] = clampBucket((y1 - this.oy) / this.cell, this.rows);
   }
 }
 
@@ -98,13 +103,25 @@ function clampBucket(v: number, n: number): number {
   return toIndex(v);
 }
 
+/** The sides `[x0, y0, x1, y1]` of `boxes`, one box after the other. */
+function sidesOf(boxes: readonly Rect[]): Float64Array {
+  const bx = new Float64Array(4 * boxes.length);
+  for (let id = 0; id < boxes.length; id++) {
+    const r = boxes[id]!;
+    bx[4 * id] = r.x0;
+    bx[4 * id + 1] = r.y0;
+    bx[4 * id + 2] = r.x1;
+    bx[4 * id + 3] = r.y1;
+  }
+  return bx;
+}
+
 /** Static index over a fixed set of bounding boxes (compressed sparse rows). */
 export class StaticIndex {
   private readonly b: Buckets;
   private readonly offsets: Uint32Array;
   private readonly ids: Uint32Array;
-  private readonly boxes: Rect[];
-  /** The boxes as `[x0, y0, x1, y1]` per id, for the scans. */
+  /** The boxes as `[x0, y0, x1, y1]` per id. */
   private readonly bx: Float64Array;
   private readonly stamp: Uint32Array;
   private gen = 0;
@@ -120,19 +137,28 @@ export class StaticIndex {
 
   /**
    * Index `boxes` (ids are their positions; empty boxes are skipped) on buckets of size
-   * `cell` covering `extent` (at most 4096 × 4096). The array is kept, not copied.
+   * `cell` covering `extent` (at most 4096 × 4096). The boxes, or their sides
+   * `[x0, y0, x1, y1]` one box after the other, which are kept, not copied.
    */
-  constructor(boxes: Rect[], extent: Rect, cell: number) {
+  constructor(boxes: readonly Rect[] | Float64Array, extent: Rect, cell: number) {
+    const bx = boxes instanceof Float64Array ? boxes : sidesOf(boxes);
+    const n = bx.length / 4;
     const b = new Buckets(extent, cell);
     const counts = new Uint32Array(b.cols * b.rows + 1);
-    for (let id = 0; id < boxes.length; id++) {
-      const r = boxes[id]!;
-      if (r.isEmpty()) continue;
-      b.range(r);
+    // the bucket of a box that lies in one (else -1)
+    const one = new Int32Array(n).fill(-1);
+    for (let id = 0; id < n; id++) {
+      if (!this.rangeOf(b, bx, id)) continue;
       const c0 = RANGE[0]!;
       const c1 = RANGE[1]!;
       const r0 = RANGE[2]!;
       const r1 = RANGE[3]!;
+      if (c0 === c1 && r0 === r1) {
+        const k = r0 * b.cols + c0;
+        one[id] = k;
+        counts[k + 1] += 1;
+        continue;
+      }
       for (let row = r0; row <= r1; row++) {
         for (let col = c0; col <= c1; col++) counts[row * b.cols + col + 1] += 1;
       }
@@ -140,10 +166,14 @@ export class StaticIndex {
     for (let i = 1; i < counts.length; i++) counts[i] += counts[i - 1]!;
     const fill = counts.slice();
     const ids = new Uint32Array(counts[counts.length - 1]!);
-    for (let id = 0; id < boxes.length; id++) {
-      const r = boxes[id]!;
-      if (r.isEmpty()) continue;
-      b.range(r);
+    for (let id = 0; id < n; id++) {
+      const k = one[id]!;
+      if (k >= 0) {
+        ids[fill[k]!] = id;
+        fill[k] += 1;
+        continue;
+      }
+      if (!this.rangeOf(b, bx, id)) continue;
       const c0 = RANGE[0]!;
       const c1 = RANGE[1]!;
       const r0 = RANGE[2]!;
@@ -156,30 +186,34 @@ export class StaticIndex {
         }
       }
     }
-    const bx = new Float64Array(4 * boxes.length);
-    for (let id = 0; id < boxes.length; id++) {
-      const r = boxes[id]!;
-      bx[4 * id] = r.x0;
-      bx[4 * id + 1] = r.y0;
-      bx[4 * id + 2] = r.x1;
-      bx[4 * id + 3] = r.y1;
-    }
     this.b = b;
     this.offsets = counts;
     this.ids = ids;
-    this.boxes = boxes;
     this.bx = bx;
-    this.stamp = new Uint32Array(boxes.length);
+    this.stamp = new Uint32Array(n);
+  }
+
+  /** The bucket range of box `id` into {@link RANGE}; false for an empty box. */
+  private rangeOf(b: Buckets, bx: Float64Array, id: number): boolean {
+    const o = 4 * id;
+    const x0 = bx[o]!;
+    const y0 = bx[o + 1]!;
+    const x1 = bx[o + 2]!;
+    const y1 = bx[o + 3]!;
+    // (Rect.isEmpty)
+    if (!(x1 >= x0 && y1 >= y0)) return false;
+    b.rangeXY(x0, y0, x1, y1);
+    return true;
   }
 
   /** Number of boxes. */
   len(): number {
-    return this.boxes.length;
+    return this.stamp.length;
   }
 
   /** No boxes. */
   isEmpty(): boolean {
-    return this.boxes.length === 0;
+    return this.stamp.length === 0;
   }
 
   /**
@@ -188,7 +222,7 @@ export class StaticIndex {
    */
   query(r: Rect, out: IdList): void {
     out.clear();
-    if (this.boxes.length === 0) return;
+    if (this.stamp.length === 0) return;
     const b = this.b;
     b.range(r);
     const c0 = RANGE[0]!;
@@ -238,7 +272,7 @@ export class StaticIndex {
    * if there is none (Rust `StaticIndex::find`).
    */
   find(r: Rect, f: (id: number) => boolean): number {
-    if (this.boxes.length === 0) return -1;
+    if (this.stamp.length === 0) return -1;
     const b = this.b;
     b.range(r);
     const c0 = RANGE[0]!;
@@ -284,14 +318,18 @@ export class StaticIndex {
   }
 
   /**
-   * Start a scan of the ids whose boxes touch `r`: the ids of {@link query} in the same
-   * order, one at a time from {@link scanNext}, so that a caller that stops early does not
-   * pay for the rest (Rust `StaticIndex::scan`). One scan per index at a time, and no
-   * {@link query} or {@link find} of it meanwhile.
+   * Start a scan of the ids whose boxes touch `r` grown by `grow`: the ids of {@link query}
+   * in the same order, one at a time from {@link scanNext}, so that a caller that stops
+   * early does not pay for the rest (Rust `StaticIndex::scan`). One scan per index at a
+   * time, and no {@link query} or {@link find} of it meanwhile.
    */
-  scanStart(r: Rect): void {
+  scanStart(r: Rect, grow = 0): void {
     const b = this.b;
-    b.range(r);
+    const x0 = r.x0 - grow;
+    const y0 = r.y0 - grow;
+    const x1 = r.x1 + grow;
+    const y1 = r.y1 + grow;
+    b.rangeXY(x0, y0, x1, y1);
     const c0 = RANGE[0]!;
     const r0 = RANGE[2]!;
     let gen = (this.gen + 1) >>> 0;
@@ -301,10 +339,10 @@ export class StaticIndex {
     }
     this.gen = gen;
     const sb = this.sbox;
-    sb[0] = r.x0;
-    sb[1] = r.y0;
-    sb[2] = r.x1;
-    sb[3] = r.y1;
+    sb[0] = x0;
+    sb[1] = y0;
+    sb[2] = x1;
+    sb[3] = y1;
     this.sc0 = c0;
     this.sc1 = RANGE[1]!;
     this.sr1 = RANGE[3]!;

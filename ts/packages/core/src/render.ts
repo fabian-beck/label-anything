@@ -176,8 +176,8 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
     const parts: string[] = ['<g id="obstacles" opacity="0.6">'];
     const n = model.vector.length < 200000 ? model.vector.length : 200000;
     for (let k = 0; k < n; k++) {
-      const [cls, p] = model.vector[k]!;
-      const t = `<title>${esc(cls)}</title>`;
+      const p = model.vector[k]!;
+      const t = `<title>${esc(p.cls)}</title>`;
       switch (p.kind) {
         case "disc":
           parts.push(`<circle cx="${f(p.c.x)}" cy="${f(p.c.y)}" r="${f(maxf(p.r, 0.5))}" fill="#9e9e9e">${t}</circle>`);

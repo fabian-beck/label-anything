@@ -18,12 +18,13 @@ import {
   WARM_MARGIN,
 } from "./candidates.js";
 import type { Env } from "./env.js";
+import type { GridSpec, Sat } from "./grid/index.js";
 import type { SplitScratch } from "./grid/regions.js";
 import { EPS, P, Rect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, maxf, minf, sinCosDeg } from "./math.js";
-import type { Item, Model } from "./model/index.js";
-import { AvoidKind, type Obstacles, PointsRule, primDistSegment, primOverlapsRect } from "./obstacles.js";
+import type { Item, Model, Prim } from "./model/index.js";
+import { AvoidKind, type Obstacles, PointsRule, mayMeet, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
 /** Named cost terms (for `cost_breakdown`), in insertion order. */
@@ -34,6 +35,13 @@ class Acc {
   feasible = true;
   blocked: Block | null = null;
   breakdown: Breakdown | null = null;
+
+  start(breakdown: Breakdown | null): void {
+    this.cost = 0;
+    this.feasible = true;
+    this.blocked = null;
+    this.breakdown = breakdown;
+  }
 
   add(name: string, v: number): void {
     if (v === 0) return;
@@ -120,6 +128,25 @@ function anyBox(c: Cand, f: (b: Rect) => boolean): boolean {
   return false;
 }
 
+// The tests of a turned label. (Apart from `eval`: with these closures in it, every label
+// would allocate what they capture, once per class.)
+
+function turnedAny(c: Cand, sat: Sat, grid: GridSpec): boolean {
+  return anyBox(c, (b) => sat.any(grid, b));
+}
+
+function turnedOverlaps(c: Cand, p: Prim): boolean {
+  return anyBox(c, (b) => primOverlapsRect(p, b));
+}
+
+function turnedArea(c: Cand, sat: Sat, grid: GridSpec): number {
+  return covered(c, (b) => sat.coveredArea(grid, b));
+}
+
+function turnedItems(c: Cand, obs: Obstacles): number {
+  return covered(c, (b) => obs.otherItemsCovered(c.item, b));
+}
+
 function finish(c: Cand, acc: Acc): void {
   c.evaluated = true;
   c.cost = acc.cost;
@@ -130,7 +157,7 @@ function finish(c: Cand, acc: Acc): void {
 /** Evaluates static costs. Holds scratch buffers. */
 export class Evaluator {
   private readonly buf = new IdList();
-  private readonly buf2 = new IdList();
+  private readonly acc = new Acc();
   /** Per-region areas of a label box. */
   private readonly split: SplitScratch = { ids: [], areas: [] };
   /** While {@link evalUsable} runs. */
@@ -174,8 +201,8 @@ export class Evaluator {
     const w = model.weights;
     const dy = obs.dynamic;
     const quick = this.quick;
-    const acc = new Acc();
-    acc.breakdown = breakdown;
+    const acc = this.acc;
+    acc.start(breakdown);
 
     // 1. label area (canvas_edge)
     const la = obs.labelArea;
@@ -215,7 +242,7 @@ export class Evaluator {
     const buf = this.buf;
     buf.clear();
     const marks = obs.itemIndex;
-    marks.scanStart(r.inflate(reach));
+    marks.scanStart(r, reach);
     for (let j = marks.scanNext(); j >= 0; j = marks.scanNext()) {
       buf.push(j);
       const lower = lowerRule && j !== i && model.isLower(i, j);
@@ -306,7 +333,7 @@ export class Evaluator {
     // (in the order of the query, as above)
     for (const j of lowerJs) lowerCov += obs.ownCovered(j, r);
     if (dy.labelItems.kind === AvoidKind.Soft) {
-      const cov = turned ? covered(c, (b) => obs.otherItemsCovered(i, b)) : obs.otherItemsCovered(i, r);
+      const cov = turned ? turnedItems(c, obs) : obs.otherItemsCovered(i, r);
       acc.add("items", (dy.labelItems.w * (lowerRule ? maxf(cov - lowerCov, 0) : cov)) / em2);
     }
     if (lowerRule && dy.labelLower.kind === AvoidKind.Soft) acc.add("lower_items", (dy.labelLower.w * lowerCov) / em2);
@@ -355,7 +382,6 @@ export class Evaluator {
       online = item.line.inside(b.center(), 0.5 * b.w(), 0.5 * b.h(), cos, sin);
       onWidth = minf(item.line.width, b.h());
     }
-    let hardPrimsChecked = false;
     const classes = obs.classes;
     const grid = obs.grid;
     for (let ci = 0; ci < classes.length; ci++) {
@@ -365,20 +391,14 @@ export class Evaluator {
       const lk = cl.label.kind;
       if (lk === AvoidKind.Hard) {
         let hit = false;
-        if (cl.hasRaster) hit = turned ? anyBox(c, (b) => sat.any(grid, b)) : sat.any(grid, r);
-        else if (cl.hasPrims) {
-          const buf2 = this.buf2;
-          if (!hardPrimsChecked) {
-            obs.primIndex().query(r, buf2);
-            hardPrimsChecked = true;
-          }
-          const prims = obs.prims();
-          for (let q = 0; q < buf2.len; q++) {
-            const pr = prims[buf2.get(q)]!;
-            if (pr[0] === ci && (turned ? anyBox(c, (b) => primOverlapsRect(pr[1], b)) : primOverlapsRect(pr[1], r))) {
-              hit = true;
-              break;
-            }
+        if (cl.hasRaster) hit = turned ? turnedAny(c, sat, grid) : sat.any(grid, r);
+        else if (cl.hasPrims && mayMeet(grid, sat, r)) {
+          const ix = obs.primIndex();
+          ix.scanStart(r);
+          for (let k = ix.scanNext(); k >= 0 && !hit; k = ix.scanNext()) {
+            if (obs.primClass(k) !== ci) continue;
+            const p = obs.prim(k);
+            hit = turned ? turnedOverlaps(c, p) : primOverlapsRect(p, r);
           }
         }
         if (hit) {
@@ -386,8 +406,8 @@ export class Evaluator {
           if (acc.unusable(quick)) return finish(c, acc);
         }
       } else if (lk === AvoidKind.Soft) {
-        if (!onMark && (turned ? anyBox(c, (b) => sat.any(grid, b)) : sat.any(grid, r))) {
-          let cov = turned ? covered(c, (b) => sat.coveredArea(grid, b)) : sat.coveredArea(grid, r);
+        if (!onMark && (turned ? turnedAny(c, sat, grid) : sat.any(grid, r))) {
+          let cov = turned ? turnedArea(c, sat, grid) : sat.coveredArea(grid, r);
           if (online !== null) {
             let len = 0;
             for (const [a, b] of online) len += obs.touchedLen(sat, a, b);
@@ -529,8 +549,8 @@ export class Evaluator {
     if (rm !== null) acc.add("leader_borders", w.leaderBorders * rm.crossings(l.pts));
     // leaders stay on the canvas
     const ca = obs.leaderArea;
-    if (ca !== null && !l.pts.every((p) => ca.containsPoint(p))) {
-      acc.violate(BLOCK_EDGE);
+    if (ca !== null) {
+      for (const p of l.pts) if (!ca.containsPoint(p)) acc.violate(BLOCK_EDGE);
       if (acc.unusable(this.quick)) return;
     }
     const nseg = l.segCount();
@@ -590,7 +610,7 @@ export class Evaluator {
       }
     }
     // static classes
-    let primIdsLoaded = false;
+    let near: Rect | null = null;
     const classes = obs.classes;
     for (let ci = 0; ci < classes.length; ci++) {
       const cl = classes[ci]!;
@@ -602,21 +622,16 @@ export class Evaluator {
         if (cl.hasRaster) {
           for (let k = 0; k < nseg && !hit; k++) hit = obs.coveredLen(sat, l.segA(k), l.segB(k)) > 0;
         } else if (cl.hasPrims) {
-          const buf2 = this.buf2;
-          if (!primIdsLoaded) {
-            obs.primIndex().query(l.bbox().inflate(hw + 1), buf2);
-            primIdsLoaded = true;
-          }
-          const prims = obs.prims();
-          for (let q = 0; q < buf2.len && !hit; q++) {
-            const pr = prims[buf2.get(q)]!;
-            if (pr[0] !== ci) continue;
-            for (let k = 0; k < nseg; k++) {
-              const a = l.segA(k);
-              const b = l.segB(k);
-              if (primDistSegment(pr[1], a, b) < hw - EPS || (hw <= EPS && primDistSegment(pr[1], a, b) <= EPS)) {
-                hit = true;
-                break;
+          near ??= l.bbox().inflate(hw + 1);
+          if (mayMeet(obs.grid, sat, near)) {
+            const ix = obs.primIndex();
+            ix.scanStart(near);
+            for (let q = ix.scanNext(); q >= 0 && !hit; q = ix.scanNext()) {
+              if (obs.primClass(q) !== ci) continue;
+              const p = obs.prim(q);
+              for (let k = 0; k < nseg && !hit; k++) {
+                const d = primDistSegment(p, l.segA(k), l.segB(k));
+                hit = d < hw - EPS || (hw <= EPS && d <= EPS);
               }
             }
           }

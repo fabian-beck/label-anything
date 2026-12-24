@@ -418,18 +418,24 @@ export function segLenInRect(a: P, b: P, r: Rect): number {
  */
 export const CLIP = new Float64Array(2);
 
+/** Output of {@link sampleRangeInRect}: `[k0, k1]`. */
+export const SAMPLES = new Float64Array(2);
+
 /**
  * Index range `[k0, k1)` (a superset, by two samples on each side) of the samples
- * `a + (b − a)·(k + 0.5)/n`, `k < n`, that can lie in the closed rectangle `r`; empty
- * when `ab` misses `r`. Mirrors `sample_range_in_rect`.
+ * `a + (b − a)·(k + 0.5)/n`, `k < n`, that can lie in the closed rectangle `r` grown by
+ * `grow`, into {@link SAMPLES}; empty when `ab` misses it. Mirrors `sample_range_in_rect`.
  */
-export function sampleRangeInRect(a: P, b: P, n: number, r: Rect): [number, number] {
-  if (!clipSegRectXY(a.x, a.y, b.x, b.y, r.x0, r.y0, r.x1, r.y1)) return [0, 0];
+export function sampleRangeInRect(a: P, b: P, n: number, r: Rect, grow: number): void {
+  SAMPLES[0] = 0;
+  SAMPLES[1] = 0;
+  if (!clipSegRectXY(a.x, a.y, b.x, b.y, r.x0 - grow, r.y0 - grow, r.x1 + grow, r.y1 + grow)) return;
   const k0f = Math.floor(CLIP[0]! * n - 0.5) - 2;
   const k1f = Math.ceil(CLIP[1]! * n - 0.5) + 3;
   const k0 = k0f > 0 ? Math.min(toIndex(k0f), n) : 0;
   const k1 = k1f > 0 ? Math.min(toIndex(k1f), n) : 0;
-  return [k0, Math.max(k1, k0)];
+  SAMPLES[0] = k0;
+  SAMPLES[1] = Math.max(k1, k0);
 }
 
 /** Liang–Barsky clipping: the parameter interval `[t0, t1]` of `ab` inside `r`. */

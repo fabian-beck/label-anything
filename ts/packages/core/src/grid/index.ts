@@ -59,9 +59,13 @@ export class GridSpec {
     return new P(this.ox + (col + 0.5) * this.cell, this.oy + (row + 0.5) * this.cell);
   }
 
+  /** Cache of {@link extent}. */
+  private ext: Rect | null = null;
+
   /** The extent covered by the grid. */
   extent(): Rect {
-    return new Rect(this.ox, this.oy, this.ox + this.cols * this.cell, this.oy + this.rows * this.cell);
+    this.ext ??= new Rect(this.ox, this.oy, this.ox + this.cols * this.cell, this.oy + this.rows * this.cell);
+    return this.ext;
   }
 
   /** Integer cell range `[c0, c1) × [r0, r1)` of cells touched by `r`, clamped. */

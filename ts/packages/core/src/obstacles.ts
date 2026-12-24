@@ -14,6 +14,7 @@ import {
   distPointSegXY,
   distSegRectXY,
   rectDistPointXY,
+  SAMPLES,
   sampleRangeInRect,
   segOverlapsRectXY,
   segSegDistXY,
@@ -25,10 +26,10 @@ import { Occupancy } from "./grid/occupancy.js";
 import { RegionMap } from "./grid/regions.js";
 import { MaskRaster } from "./grid/raster.js";
 import { get } from "./json.js";
-import { clampf, cmpStr, maxf, minf, toIndex } from "./math.js";
+import { clampf, cmpStr, len2d, maxf, minf, toIndex } from "./math.js";
 import { type Shape, touchCenter } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { type Item, type Model, type Prim, SeedMode, primBbox } from "./model/index.js";
+import { type Item, type Model, type Prim, SeedMode, primBboxInto } from "./model/index.js";
 import { parseRustF64 } from "./json.js";
 import { IdList, StaticIndex } from "./spatial.js";
 
@@ -66,13 +67,14 @@ class PointCounts {
   /** `(rows + 1) × (cols + 1)` prefix sums, row-major. */
   private readonly sums: Uint32Array;
 
-  constructor(g: GridSpec, prims: readonly [number, Prim][], points: readonly number[]) {
+  constructor(g: GridSpec, boxes: Float64Array, points: readonly number[]) {
     const grid = new GridSpec(g.ox, g.oy, 8 * g.cell, Math.ceil(g.cols / 8), Math.ceil(g.rows / 8));
     const w = grid.cols + 1;
     const sums = new Uint32Array(w * (grid.rows + 1));
     for (const k of points) {
       // each in the cell of its centre; none outside the grid
-      const [u, v] = grid.toCell(primBbox(prims[k]![1]).center());
+      const u = ((boxes[4 * k]! + boxes[4 * k + 2]!) * 0.5 - grid.ox) / grid.cell;
+      const v = ((boxes[4 * k + 1]! + boxes[4 * k + 3]!) * 0.5 - grid.oy) / grid.cell;
       if (u >= 0 && v >= 0 && u < grid.cols && v < grid.rows) {
         const i = (Math.floor(v) + 1) * w + Math.floor(u) + 1;
         sums[i] = sums[i]! + 1;
@@ -174,20 +176,27 @@ export interface Dynamic {
 
 /**
  * The model's vector primitives that are kept as exact obstacles: their positions in
- * `model.vector` and their class indices (see {@link Obstacles.prims}).
+ * `model.vector` and their class indices (see {@link Obstacles.prim}).
  */
 export interface PrimSource {
-  vector: readonly (readonly [string, Prim])[];
+  vector: readonly Prim[];
   at: Int32Array;
   cls: Int32Array;
   n: number;
   extent: Rect;
 }
 
+/** The distance between the centre of box `k` of `boxes` (`[x0, y0, x1, y1]` each) and `p`. */
+function centerDist(boxes: Float64Array, k: number, p: P): number {
+  const x = (boxes[4 * k]! + boxes[4 * k + 2]!) * 0.5;
+  const y = (boxes[4 * k + 1]! + boxes[4 * k + 3]!) * 0.5;
+  return len2d(x - p.x, y - p.y);
+}
+
 /** Prepared static obstacles. */
 export class Obstacles {
-  /** {@link prims} and {@link primIndex} once built. */
-  private primList: [number, Prim][] | null = null;
+  /** The boxes of the exact primitives and their index once built. */
+  private boxes: Float64Array | null = null;
   private primIx: StaticIndex | null = null;
   /** {@link points} once found, and the index of their boxes. */
   private pointList: number[] | null = null;
@@ -212,7 +221,7 @@ export class Obstacles {
     public grid: GridSpec,
     public classes: Class[],
     public dynamic: Dynamic,
-    /** The exact vector primitives ({@link prims}), not yet materialized. */
+    /** The exact vector primitives ({@link prim}). */
     private readonly primSource: PrimSource,
     /**
      * The items with a line anchor, each with the bounding box of its line's stroke (spec
@@ -284,38 +293,39 @@ export class Obstacles {
     return mode === SeedMode.On || (mode === SeedMode.Auto && this.regions !== null);
   }
 
+  /** The `k`-th exact vector primitive, in model order. */
+  prim(k: number): Prim {
+    return this.primSource.vector[this.primSource.at[k]!]!;
+  }
+
+  /** The class index of {@link prim} `k`. */
+  primClass(k: number): number {
+    return this.primSource.cls[k]!;
+  }
+
+  /** The bounding boxes of the exact primitives, `[x0, y0, x1, y1]` each. */
+  private primBoxes(): Float64Array {
+    let b = this.boxes;
+    if (b === null) {
+      const n = this.primSource.n;
+      b = new Float64Array(4 * n);
+      for (let k = 0; k < n; k++) primBboxInto(this.prim(k), b, 4 * k);
+      this.boxes = b;
+    }
+    return b;
+  }
+
   /**
-   * Exact vector primitives (class index, primitive), in model order. Only hard classes
-   * query them, so the list and its index ({@link primIndex}) are built on first use
-   * (the same list and index as when built up front).
+   * Index of the bounding boxes of the exact primitives (built on first use: only tests of
+   * hard classes and the unlabeled points need it).
    */
-  prims(): [number, Prim][] {
-    let l = this.primList;
-    if (l === null) {
-      const src = this.primSource;
-      l = [];
-      for (let k = 0; k < src.n; k++) l.push([src.cls[k]!, src.vector[src.at[k]!]![1]]);
-      this.primList = l;
-    }
-    return l;
-  }
-
-  /** Index of the bounding boxes of {@link prims} (built on first use). */
   primIndex(): StaticIndex {
-    let ix = this.primIx;
-    if (ix === null) {
-      ix = new StaticIndex(
-        this.prims().map((e) => primBbox(e[1])),
-        this.primSource.extent,
-        this.indexCell,
-      );
-      this.primIx = ix;
-    }
-    return ix;
+    this.primIx ??= new StaticIndex(this.primBoxes(), this.primSource.extent, this.indexCell);
+    return this.primIx;
   }
 
   /**
-   * Those of {@link prims} that are unlabeled points, which a label beside its mark must not
+   * The exact primitives that are unlabeled points, which a label beside its mark must not
    * stand nearer to than to its own mark (spec §4.4, own mark nearest): the discs of vector
    * layers and the closed shapes of class `points` (the circles and markers an SVG background
    * puts there), of classes labels do not ignore, whose centre lies at least 0.5 px from every
@@ -328,13 +338,16 @@ export class Obstacles {
     if (points === null) {
       points = [];
       if (this.ownNearestPoints) {
-        const prims = this.prims();
-        const f = new Uint8Array(prims.length);
+        const n = this.primSource.n;
+        const f = new Uint8Array(n);
         let any = false;
-        for (let k = 0; k < prims.length; k++) {
-          const [ci, p] = prims[k]!;
-          const cl = this.classes[ci]!;
-          if (!cl.label.isIgnore() && (p.kind === "disc" || (p.kind !== "polyline" && cl.name === "points"))) {
+        // per class: 0 no points, 1 its discs, 2 its closed shapes too
+        const of = this.classes.map((cl) => (cl.label.isIgnore() ? 0 : cl.name === "points" ? 2 : 1));
+        for (let k = 0; k < n; k++) {
+          const c = of[this.primClass(k)]!;
+          if (c === 0) continue;
+          const kind = this.prim(k).kind;
+          if (kind === "disc" || (c === 2 && kind !== "polyline")) {
             f[k] = 1;
             any = true;
           }
@@ -343,16 +356,17 @@ export class Obstacles {
           // the points drawn at an item's reference point are its mark (items are fewer than
           // points)
           const ix = this.primIndex();
+          const bx = this.primBoxes();
           const buf = new IdList();
           for (const shape of this.itemShapes) {
             const c = shape.reference();
             ix.query(Rect.fromCenter(c, 0.5, 0.5), buf);
             for (let q = 0; q < buf.len; q++) {
               const k = buf.get(q);
-              if (f[k] === 1 && primBbox(prims[k]![1]).center().dist(c) < 0.5) f[k] = 0;
+              if (f[k] === 1 && centerDist(bx, k, c) < 0.5) f[k] = 0;
             }
           }
-          for (let k = 0; k < f.length; k++) if (f[k] === 1) points.push(k);
+          for (let k = 0; k < n; k++) if (f[k] === 1) points.push(k);
         }
       }
       this.pointList = points;
@@ -363,9 +377,17 @@ export class Obstacles {
   /** The boxes of {@link points} (Rust `Obstacles::point_index`, built up front). */
   private pointIndex(): StaticIndex {
     if (this.pointIx === null) {
-      const prims = this.prims();
-      const boxes = this.points().map((k) => primBbox(prims[k]![1]));
-      this.pointIx = new StaticIndex(boxes, this.primSource.extent, this.indexCell);
+      const points = this.points();
+      if (points.length === this.primSource.n) this.pointIx = this.primIndex();
+      else {
+        const all = this.primBoxes();
+        const bx = new Float64Array(4 * points.length);
+        for (let i = 0; i < points.length; i++) {
+          const o = 4 * points[i]!;
+          for (let q = 0; q < 4; q++) bx[4 * i + q] = all[o + q]!;
+        }
+        this.pointIx = new StaticIndex(bx, this.primSource.extent, this.indexCell);
+      }
     }
     return this.pointIx;
   }
@@ -378,17 +400,21 @@ export class Obstacles {
    */
   pointNearer(item: Item, r: Rect, dOwn: number, clear: number): number | null {
     const points = this.points();
-    const prims = this.prims();
+    const bx = this.primBoxes();
     const ownRef = item.shape.reference();
-    const k = this.pointIndex().find(r.inflate(dOwn + clear), (k) => {
-      const p = prims[points[k]!]![1];
-      const b = primBbox(p);
-      // a point entirely under the label is hidden, not a competitor
-      if (r.containsRect(b)) return false;
-      const sep = clear > 0 ? minf(clear, b.center().dist(ownRef)) : 0;
-      return primDistRect(p, r) < dOwn + sep - EPS;
-    });
-    return k < 0 ? null : prims[points[k]!]![0];
+    const ix = this.pointIndex();
+    ix.scanStart(r, dOwn + clear);
+    for (let i = ix.scanNext(); i >= 0; i = ix.scanNext()) {
+      const k = points[i]!;
+      const o = 4 * k;
+      // a point entirely under the label is hidden, not a competitor (Rect.containsRect)
+      if (bx[o]! >= r.x0 - EPS && bx[o + 2]! <= r.x1 + EPS && bx[o + 1]! >= r.y0 - EPS && bx[o + 3]! <= r.y1 + EPS) {
+        continue;
+      }
+      const sep = clear > 0 ? minf(clear, centerDist(bx, k, ownRef)) : 0;
+      if (primDistRect(this.prim(k), r) < dOwn + sep - EPS) return this.primClass(k);
+    }
+    return null;
   }
 
   /**
@@ -435,7 +461,7 @@ export class Obstacles {
       let n = 0;
       const dense = this.pointIndex().find(reach, () => ++n > POINTS_FIELD);
       if (dense >= 0) {
-        field ??= new PointCounts(this.grid, this.prims(), points);
+        field ??= new PointCounts(this.grid, this.primBoxes(), points);
         const leaders = Rect.fromCenter(it.shape.reference(), it.len.leaderMax + hw, it.len.leaderMax + hh);
         const [m, area] = field.within(leaders);
         const em = it.font.size;
@@ -589,8 +615,9 @@ export function coveredLen(g: GridSpec, sat: Sat, a: P, b: P): number {
   const n = nc > 1 ? nc : 1;
   // only the samples that can fall on the grid (the others never count; the margin of
   // one cell absorbs rounding)
-  const area = g.extent().inflate(step);
-  const [k0, k1] = sampleRangeInRect(a, b, n, area);
+  sampleRangeInRect(a, b, n, g.extent(), step);
+  const k0 = SAMPLES[0]!;
+  const k1 = SAMPLES[1]!;
   const cols = g.cols;
   const rows = g.rows;
   const dx = b.x - a.x;
@@ -685,7 +712,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
   // class names
   const nameSet = new Set<string>();
   const vector = model.vector;
-  for (let k = 0; k < vector.length; k++) nameSet.add(vector[k]![0]);
+  for (let k = 0; k < vector.length; k++) nameSet.add(vector[k]!.cls);
   const rasterCov: [string, Uint8Array][] = [];
   const rgrid = { originX: grid.ox, originY: grid.oy, cell: grid.cell, cols: grid.cols, rows: grid.rows };
   for (const r of model.rasters) {
@@ -732,14 +759,13 @@ export function prepare(model: Model, minFont: number): Obstacles {
   names.forEach((n, i) => classIndex.set(n, i));
   // rasterize vector primitives per class into masks, collect exact prims
   const masks: (MaskRaster | null)[] = classes.map(() => null);
-  // the exact primitives, as positions in `vector` (materialized on demand)
+  // the exact primitives, as positions in `vector`
   const primAt = new Int32Array(vector.length);
   const primCls = new Int32Array(vector.length);
   let nPrims = 0;
   for (let k = 0; k < vector.length; k++) {
-    const e = vector[k]!;
-    const prim = e[1];
-    const ci = classIndex.get(e[0]);
+    const prim = vector[k]!;
+    const ci = classIndex.get(prim.cls);
     if (ci === undefined) continue;
     const c = classes[ci]!;
     if (c.label.isIgnore() && c.leader.isIgnore()) continue;
@@ -882,7 +908,18 @@ function freeSpace(
   return { dt, seeds, seedIndex };
 }
 
-function rasterizePrim(m: MaskRaster, p: Prim): void {
+/**
+ * Whether a primitive rasterized into `sat` can overlap or touch `r`: no exact test is
+ * needed when none does. Every point of a primitive in the grid has a cell that the
+ * primitive covers or touches less than half a cell away.
+ */
+export function mayMeet(grid: GridSpec, sat: Sat, r: Rect): boolean {
+  const around = r.inflate(grid.cell);
+  return !grid.extent().containsRect(around) || sat.any(grid, around);
+}
+
+/** Set the samples of `p` in the mask of its class. */
+export function rasterizePrim(m: MaskRaster, p: Prim): void {
   switch (p.kind) {
     case "disc":
       m.disc(p.c, p.r);

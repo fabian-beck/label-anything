@@ -92,7 +92,7 @@ function builtinValues(name: string, k: number, model: Model, variants: readonly
           continue;
         }
         let deg = 0;
-        for (const [, p] of model.vector) {
+        for (const p of model.vector) {
           if (p.kind !== "polyline" || p.points.length === 0) continue;
           for (const e of [p.points[0]!, p.points[p.points.length - 1]!]) {
             if (it.shape.signedDistance(e) <= 0.5) deg += 1;
@@ -125,8 +125,8 @@ function eqRadius(it: Item): number {
  */
 function knnGaps(model: Model, k: number): number[] {
   const pts: Disc[] = model.items.map((it, i) => [it.anchor, eqRadius(it), i]);
-  for (const [c, p] of model.vector) {
-    if (c === "points" && p.kind === "disc") pts.push([p.c, p.r, null]);
+  for (const p of model.vector) {
+    if (p.cls === "points" && p.kind === "disc") pts.push([p.c, p.r, null]);
   }
   const bbox = bboxOf(pts.map((p) => p[0]));
   const tree = new KdTree(pts);

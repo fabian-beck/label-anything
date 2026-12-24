@@ -27,6 +27,7 @@ import {
   distSegRectXY,
   orientXY,
   rectDistPointXY,
+  SAMPLES,
   sampleRangeInRect,
   segCrossProperXY,
   segSegDistXY,
@@ -373,7 +374,9 @@ export abstract class ShapeBase {
     const n = toIndex(maxf(Math.ceil(len / maxf(step, 0.25)), 1));
     let inside = 0;
     // only the samples that can fall inside the shape (the margin absorbs rounding)
-    const [k0, k1] = sampleRangeInRect(a, b, n, this.containsBound().inflate(1));
+    sampleRangeInRect(a, b, n, this.containsBound(), 1);
+    const k0 = SAMPLES[0]!;
+    const k1 = SAMPLES[1]!;
     for (let k = k0; k < k1; k++) {
       const t = (k + 0.5) / n;
       if (this.containsXY(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) inside += 1;
