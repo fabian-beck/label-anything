@@ -60,6 +60,48 @@ describe("LabelMotion", () => {
     expect(boxOf(m.frame(middle, 3020), "b")!.x).toBe(82);
   });
 
+  it("held, starts no change; settled, it shows them all in one transition, without the delays", () => {
+    const m = new LabelMotion({ duration: 300, appearDelay: 200, holdTime: 400, moveDelay: 400 });
+    const [a, b, c] = [lab("a", [0, 0, 30, 20], [0, 0]), lab("b", [100, 0, 30, 20], [100, 0]), lab("c", [200, 0, 30, 20], [200, 0])];
+    m.target(result(a, b, c), undefined, 0);
+    // a moves a little, b goes, c jumps, d is new
+    const last = result(lab("a", [10, 0, 30, 20], [0, 0]), lab("c", [200, 100, 30, 20], [200, 0]), lab("d", [300, 0, 30, 20], [300, 0]));
+    m.target(last, undefined, 100);
+    m.hold(true, 150);
+    let f = m.frame(undefined, 2000);
+    expect(idsOf(f).sort()).toEqual(["a", "b", "c"]);
+    expect([boxOf(f, "a")!.x, boxOf(f, "c")!.y, f.opacity.size]).toEqual([0, 0, 0]);
+    expect(m.moving).toBe(true);
+    m.target(last, undefined, 2000);
+    m.settle(2000);
+    f = m.frame(undefined, 2050);
+    expect(boxOf(f, "a")!.x).toBeGreaterThan(0);
+    expect([f.opacity.get("b"), f.opacity.get("c")].every((o) => o! < 1)).toBe(true);
+    expect(f.opacity.get("d")).toBeGreaterThan(0);
+    // the jump is the longest: out in half the duration, and in
+    for (let t = 2060; t <= 2480; t += 10) f = m.frame(undefined, t);
+    expect([idsOf(f).sort(), f.opacity.size, boxOf(f, "c")!.y]).toEqual([["a", "c", "d"], 0, 100]);
+    expect(boxOf(f, "a")!.x).toBeCloseTo(10, 1);
+    m.frame(undefined, 2600);
+    expect(m.moving).toBe(false);
+  });
+
+  it("goes on with the changes that were due when it is held no more", () => {
+    const m = new LabelMotion({ duration: 200, appearDelay: 200 });
+    m.target(result(lab("a", [0, 0, 10, 10], [0, 0])), undefined, 0);
+    m.target(result(lab("a", [0, 0, 10, 10], [0, 0]), lab("b", [30, 0, 10, 10], [30, 0])), undefined, 100);
+    m.frame(undefined, 400);
+    // under way: it goes on
+    m.hold(true, 400);
+    expect(m.frame(undefined, 600).opacity.size).toBe(0);
+    m.hold(false, 600);
+    m.target(result(lab("a", [0, 0, 10, 10], [0, 0])), undefined, 700);
+    m.hold(true, 750);
+    expect(idsOf(m.frame(undefined, 5000)).sort()).toEqual(["a", "b"]);
+    m.hold(false, 5000);
+    expect(idsOf(m.frame(undefined, 5300))).toEqual(["a"]);
+  });
+
   it("glides to a new place without overshooting and settles within the duration", () => {
     const m = new LabelMotion({ duration: 300, moveDelay: 0 });
     // 30 px: less than two label heights

@@ -20,6 +20,9 @@
  *   clear for `appearDelay`; a new label waits until the labels that make way for it are
  *   gone.
  *
+ * When the drawing comes to rest, `hold` and `settle` show what is left to change in one
+ * transition instead.
+ *
  * ```js
  * const motion = new LabelMotion();
  * motion.target(result);                       // after every solve
@@ -326,6 +329,8 @@ export class LabelMotion {
   #result: LabelResult | undefined;
   /** Hidden labels may be clear after a new result: the next frame checks. */
   #check = false;
+  /** Held since (ms; `Infinity`: not): no transition that is due later starts (`hold`). */
+  #heldSince = Infinity;
 
   constructor(options: MotionOptions = {}) {
     this.#duration = Math.max(0, options.duration ?? 300);
@@ -433,6 +438,39 @@ export class LabelMotion {
     }
   }
 
+  /**
+   * While held, no label starts to move or fade; transitions under way go on. For a host whose
+   * drawing has come to rest and that still solves for it: the delays, which keep labels calm
+   * while the drawing moves, would let the changes trickle in one after another. `settle` then
+   * shows them all in one transition.
+   */
+  hold(on: boolean, now: number = performance.now()): void {
+    if (on === (this.#heldSince !== Infinity)) return;
+    this.#advance(now);
+    this.#heldSince = on ? now : Infinity;
+  }
+
+  /**
+   * Shows the latest result in one transition, without the delays, and ends a `hold`: every
+   * label starts to move, appear or fade now (one that needs the room of another, or that jumps,
+   * as soon as that has faded out). Call it after the `target` of the last solve of a drawing at
+   * rest, where no later result can undo a change.
+   */
+  settle(now: number = performance.now()): void {
+    this.#advance(now);
+    this.#heldSince = Infinity;
+    for (const l of this.#labels.values()) {
+      if (!l.live) {
+        l.released = true;
+        continue;
+      }
+      l.born = l.clear = -Infinity;
+      l.blocked = false;
+      l.hitSince = Infinity;
+      if (l.pend) this.#adopt(l, now);
+    }
+  }
+
   /** A place from the solver: taken at once, or after `moveDelay` while the label is shown. */
   #offer(l: Label, t: Target, now: number): void {
     const same =
@@ -440,7 +478,7 @@ export class LabelMotion {
       Math.hypot(t.tOff[0] - l.tOff[0], t.tOff[1] - l.tOff[1]) <= 0.5 &&
       Math.abs(t.tSize[0] - l.tSize[0]) <= 0.5 &&
       Math.abs(t.tSize[1] - l.tSize[1]) <= 0.5;
-    if (same || l.next || l.opacity <= 0 || this.#moveDelay === 0) {
+    if (same || l.next || l.opacity <= 0 || (this.#moveDelay === 0 && this.#heldSince === Infinity)) {
       l.pend = null;
       this.#retarget(l, t, now);
       return;
@@ -501,13 +539,14 @@ export class LabelMotion {
   #want(l: Label, now: number): [number, number] {
     if (l.next) return [0, l.nextSince];
     if ((l.live && (l.blocked || l.waits)) || (!l.live && l.released)) return [0, -Infinity];
+    const due = (at: number): boolean => now >= at && at <= this.#heldSince;
     if (l.live) {
       // it waits after it appeared, and after a collision
       const at = Math.max(l.shown === Infinity ? l.born + this.#delay : -Infinity, l.clear + this.#delay);
-      return now < at ? [0, -Infinity] : [1, at];
+      return due(at) ? [1, at] : [0, -Infinity];
     }
     const at = l.gone + this.#hold;
-    return now < at ? [l.opacity > 0 ? 1 : 0, -Infinity] : [0, at];
+    return due(at) ? [0, at] : [l.opacity > 0 ? 1 : 0, -Infinity];
   }
 
   /**
@@ -520,7 +559,7 @@ export class LabelMotion {
     const leaderOpacity = new Map<string, number>();
     const fading: Placement[] = [];
     const live: Placement[] = [];
-    if (this.#collisions) {
+    if (this.#collisions && this.#heldSince === Infinity) {
       const points = new PointGrid();
       if (anchors) for (const [id, a] of anchors) points.add(id, a[0], a[1]);
       else for (const l of this.#labels.values()) points.add(l.id, l.a[0], l.a[1]);
@@ -660,6 +699,7 @@ export class LabelMotion {
   clear(): void {
     this.#labels.clear();
     this.#first = true;
+    this.#heldSince = Infinity;
     this.#result = undefined;
   }
 
@@ -678,7 +718,8 @@ export class LabelMotion {
     if (dt === 0 || this.#duration === 0) return;
     const fade = dt / this.#duration;
     for (const l of [...this.#labels.values()]) {
-      if (l.pend && now - l.pendSince >= this.#moveDelay) this.#adopt(l, l.pendSince + this.#moveDelay);
+      const moves = l.pendSince + this.#moveDelay;
+      if (l.pend && now >= moves && moves <= this.#heldSince) this.#adopt(l, moves);
       spring(l.off, l.vel, l.tOff, dt, this.#omega);
       spring(l.size, l.vsize, l.tSize, dt, this.#omega);
       const [want, at] = this.#want(l, now);

@@ -17,6 +17,10 @@ results in time:
   that is back within that time never blinks.
 - **Make way**: of two labels that meet between solves, the less important one moves on,
   fades or waits.
+- **At rest, once**: when the drawing stops, `hold` keeps labels from starting to change until
+  the last solve is there, and `settle` shows it in one transition without the delays. No
+  later result can undo it, and changes that trickle in after everything else has stopped
+  draw the eye. The playground does so.
 
 ## Consequences
 In the playground's moving scenes, label motion fell by a quarter to four fifths and
@@ -27,4 +31,6 @@ rest on a point for half a second after the solver moved it away.
 - **Holding labels in the engine**: breaks strict priority or overlaps labels.
 - **Tweens restarted at every solve**: the motion stutters when solves come faster than
   the transition.
+- **The delays at rest too**: the labels of the playground changed in up to four stages, for
+  up to three seconds after a zoom or a layout had ended.
 - **Gliding every move**: two to three times the motion and the overlaps.
