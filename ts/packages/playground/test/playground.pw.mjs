@@ -262,6 +262,42 @@ for (const scene of ["map", "atlas"]) {
   });
 }
 
+for (const [scene, animate] of [["map", "zoom"], ["atlas", "zoom"], ["network", "layout"], ["swarm", "pause"]]) {
+  test(`${scene}: once it is at rest, the labels change in one transition`, async ({ page }) => {
+    const errors = await open(page, scene, scene === "swarm" ? 8 : 1);
+    if (animate === "zoom") await page.waitForTimeout(1500);
+    // the times at which drawn pixels differ from those of the frame before, from the last movement on
+    const changes = await page.evaluate(async (animate) => {
+      const app = globalThis.playground;
+      const c = document.getElementById("stage");
+      const probe = new OffscreenCanvas(c.width / 2, c.height / 2).getContext("2d", { willReadFrequently: true });
+      const view = () => JSON.stringify([app.scene.snapshot?.() ?? null, app.scene.playing]);
+      if (animate === "zoom") [...document.querySelectorAll("#hud-view button")].find((b) => b.textContent === "+").click();
+      if (animate === "pause") app.setPlaying(false);
+      let [end, last, before] = [performance.now(), "", null];
+      const at = [];
+      while (performance.now() - end < 2600) {
+        await new Promise(requestAnimationFrame);
+        const now = performance.now();
+        if (view() !== last || app.scene.playing) [end, last, before, at.length] = [now, view(), null, 0];
+        probe.clearRect(0, 0, c.width, c.height);
+        probe.drawImage(c, 0, 0, c.width / 2, c.height / 2);
+        const data = new Uint32Array(probe.getImageData(0, 0, c.width / 2, c.height / 2).data.buffer);
+        if (before && data.some((v, i) => v !== before[i])) at.push(now - end);
+        before = data;
+      }
+      return at;
+    }, animate);
+    // what the animation began ends within 100 ms or goes over into it; then no still time, and soon over
+    const last = changes.filter((t) => t > 100);
+    expect(last.length).toBeGreaterThan(3);
+    const pauses = last.slice(1).map((t, i) => t - last[i]);
+    expect(Math.max(...pauses)).toBeLessThan(200);
+    expect(changes.at(-1)).toBeLessThan(1000);
+    expect(errors).toEqual([]);
+  });
+}
+
 test("atlas: a click on a paper names it and the papers it is linked to; a click beside the papers undoes it", async ({ page }) => {
   const errors = await open(page, "atlas");
   const box = await page.locator("#stage").boundingBox();

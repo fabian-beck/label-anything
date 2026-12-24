@@ -8,7 +8,8 @@
  * motion stops (warm start, the full budget, a lower stability weight, so that the labels
  * that a better place awaits move there). A map that is zoomed is labeled at zoom levels on
  * the way (levels.ts), and once more for its view when the zoom ends. Results of a problem
- * that is out of date are dropped.
+ * that is out of date are dropped. Once things are at rest, only the last result is shown, in
+ * one transition (`#present`).
  */
 import type { LabelProblem, LabelResult, RgbaPixels } from "@label-anything/core";
 import { LabelMotion } from "@label-anything/extras";
@@ -18,7 +19,7 @@ import { ENGINE_NAMES, Engines, type EngineId, type Solved } from "./engines.js"
 import { ZoomLevels, levelOf, scaleOf, type Kept } from "./levels.js";
 import { drawBoxes, drawCandidates, drawHighlight, drawLabels, drawNaive, drawObstacles, drawOmitted, labelAt, type Candidate, type Placement } from "./render.js";
 import type { PanZoom, Snapshot } from "./scenes/panzoom.js";
-import type { PointerInfo, Scene, SceneHost } from "./scenes/scene.js";
+import type { Anchors, PointerInfo, Scene, SceneHost } from "./scenes/scene.js";
 import { CodeView } from "./ui/code.js";
 import { h, icon } from "./ui/dom.js";
 import { Inspector } from "./ui/inspector.js";
@@ -54,8 +55,17 @@ function defaultsFor(top: Obj, presetOpts: Obj): Obj {
   return Object.entries(column).reduce<Obj>((acc, [k, v]) => setPath(acc, k, v), DEFAULT_TREE);
 }
 
-/** A map whose scale has not changed for this long (ms) is no longer being zoomed. */
-const ZOOM_REST = 400;
+/** What a solve answered: its result, and the problem, the snapshot and the anchors it was for. */
+interface Answer {
+  kind: SolveKind;
+  result: LabelResult;
+  problem: LabelProblem;
+  snapshot: unknown;
+  anchors: Anchors;
+}
+
+/** A drawing in which nothing has moved for this long (ms) is at rest. */
+const REST = 60;
 /** The wheel's steps are taken over about this time (ms, an exponential decay), so that the zoom glides. */
 const WHEEL_GLIDE = 45;
 
@@ -98,14 +108,15 @@ export class App {
   #version = 0;
   #inFlight = false;
   #coldPending = true;
+  /** Something has moved since the last solve, and since the last one at rest (`#final`). */
   #positionsDirty = false;
-  #needsSettle = false;
-  /** The scene's snapshot of the problem that `result` solved. */
-  #resultSnapshot: unknown;
-  /** The labels of the map at its zoom levels, its scale at the last frame, and when that changed. */
+  #due = false;
+  /** The latest answer, which the next solve starts from; the one shown (`result`); the last one, at rest, before it shows. */
+  #solved: Answer | null = null;
+  #shown: Answer | null = null;
+  #final: Answer | null = null;
+  /** The labels of the map at its zoom levels. */
   #levels = new ZoomLevels();
-  #scale = 1;
-  #zoomedAt = -1e9;
   /** What is left to zoom of the wheel's steps (in octaves), about the point (x, y). */
   #wheel: { x: number; y: number; left: number } | null = null;
   #lastStart = -1e9;
@@ -167,7 +178,7 @@ export class App {
       asset: (path) => new URL(`data/${path}`, document.baseURI).href,
       invalidate: () => this.#invalidate(),
       moved: () => {
-        this.#positionsDirty = true;
+        this.#positionsDirty = this.#due = true;
         this.#lastMoveAt = performance.now();
         this.#redraw = true;
       },
@@ -185,8 +196,7 @@ export class App {
     else this.view.customJson = this.#json.get(scene.id) ?? "";
     this.#parseJson();
     this.#motion = motionOf(this.view);
-    this.result = undefined;
-    this.problem = undefined;
+    this.#forget();
     this.#wheel = null;
     this.history = [];
     this.hover = this.selected = null;
@@ -280,7 +290,6 @@ export class App {
         this.#json.set(this.scene.id, String(value));
         this.#parseJson();
       }
-      if (k === "warmStart" && value === false) this.#needsSettle = false;
       if (k === "warmStart" || k === "pin") this.#levels = new ZoomLevels();
       if (DRAW_ONLY.has(k)) this.#redraw = true;
       else if (k === "showCandidates" || k === "customJson" || k.startsWith("budget")) this.#invalidate();
@@ -355,7 +364,7 @@ export class App {
     if (getPath(this.overrides, "solver.time_budget_ms") === undefined && getPath(json, "solver.time_budget_ms") === undefined) {
       p.solver = { ...(p.solver as Obj | undefined), time_budget_ms: moving ? this.view.budgetMoving : this.view.budgetRest };
     }
-    if (kind !== "cold" && this.view.warmStart && this.result) p.warm_start = this.#warmStart(kind, level);
+    if (kind !== "cold" && this.view.warmStart && this.#solved) p.warm_start = this.#warmStart(kind, level);
     if (kind === "settle") {
       const stability = lookup(this.effectiveOptions(), "weights.stability");
       p.weights = { ...(p.weights as Obj | undefined), stability: round2((typeof stability === "number" ? stability : 1) * 0.3) };
@@ -365,14 +374,14 @@ export class App {
     return { problem, raster: s.raster?.() };
   }
 
-  /** The labels to start from: the ones shown, on a map also those of its zoom levels. */
+  /** The labels to start from: the latest ones, on a map also those of its zoom levels. */
   #warmStart(kind: SolveKind, level: number | null): Obj {
     const s = this.scene;
-    const at = this.#resultSnapshot;
+    const { result, snapshot: at } = this.#solved!;
     // a view that only moved since the labels were placed: they are pinned, none moves.
     // Zoomed: those that sit at their items are (the scene says which)
     let pin = kind === "warm" && this.view.pin && at !== undefined ? s.pinSince?.(at) : undefined;
-    let labels = this.result!.placements.map((p) => ({ p, at: at as Snapshot }));
+    let labels = result.placements.map((p) => ({ p, at: at as Snapshot }));
     if (level !== null) {
       const from = this.#levels.start(level, labels);
       labels = from.labels;
@@ -399,55 +408,106 @@ export class App {
     this.#redraw = true;
   }
 
+  /** Nothing moves any more: neither the items nor the view. */
+  #resting(now: number): boolean {
+    return !this.scene.playing && now - this.#lastMoveAt > REST;
+  }
+
   #schedule(now: number): void {
-    if (this.#inFlight || !this.scene) return;
-    const moving = this.scene.playing || this.#dragging;
+    if (this.#inFlight || this.#final) return;
+    const rest = this.#resting(now);
     if (this.#coldPending) {
-      this.#coldPending = false;
-      this.#positionsDirty = false;
-      this.#solve("cold", moving);
+      this.#coldPending = this.#positionsDirty = false;
+      if (rest) this.#due = this.#warmPending = false;
+      this.#solve("cold", rest);
       return;
     }
     if (this.#warmPending) {
       this.#warmPending = false;
       this.#levels = new ZoomLevels();
-      this.#positionsDirty = false;
-      this.#solve("warm", moving);
-      return;
+      this.#positionsDirty = this.#due = true;
     }
     const gap = this.view.maxRate >= 60 ? 0 : 1000 / this.view.maxRate;
-    if (this.#positionsDirty && now - this.#lastStart >= gap) {
-      const map = this.#map;
-      if (map && this.result) {
-        const last = this.#resultSnapshot as Snapshot;
-        const level = this.#levels.next(map.k, last.k);
-        if (level !== null) {
-          this.#solve("warm", true, level);
-          return;
-        }
-        // still being zoomed: the labels of its level do, where they are known
-        if (now - this.#zoomedAt < ZOOM_REST && map.within(last)) return;
+    if (rest ? !this.#due : !this.#positionsDirty || now - this.#lastStart < gap) return;
+    const map = this.#map;
+    if (map && this.#solved) {
+      const last = this.#solved.snapshot as Snapshot;
+      const level = this.#levels.next(map.k, last.k);
+      if (level !== null) {
+        this.#solve("warm", false, level);
+        return;
       }
-      this.#positionsDirty = false;
-      this.#solve("warm", true);
-      return;
+      // being zoomed: the labels of its level do, where they are known
+      if (!rest && map.k !== last.k && map.within(last)) return;
     }
-    if (this.#needsSettle && !this.#positionsDirty && !moving && now - this.#lastMoveAt > 400) {
-      this.#needsSettle = false;
-      this.#solve("settle", false);
-    }
+    this.#positionsDirty = false;
+    if (rest) this.#due = false;
+    // (pinned labels stay where they are: they are not freed to settle)
+    const pinned = this.view.pin && this.#solved && this.scene.pinSince?.(this.#solved.snapshot) !== undefined;
+    this.#solve(rest && this.view.settle && this.view.warmStart && !pinned ? "settle" : "warm", rest);
   }
 
-  /** Solves for the current view; `level`: for the map's view at this zoom level. */
-  #solve(kind: SolveKind, moving: boolean, level: number | null = null): void {
+  /**
+   * Shows the results. While something moves, each one, with the delays of the transitions.
+   * At rest only the last one, in one transition: until it is there, no label starts to change.
+   */
+  #present(now: number): void {
+    const rest = this.#resting(now);
+    const f = this.#final;
+    if (f && !rest && f.kind !== "cold") {
+      // something moves again: the next results replace it
+      this.#final = null;
+      this.#positionsDirty = this.#due = true;
+    } else if (f) {
+      this.#final = null;
+      this.#solved = f;
+      this.#show(f);
+      if (rest) this.#motion.settle(now);
+    }
+    if (!rest && this.#solved && this.#solved !== this.#shown) this.#show(this.#solved);
+    this.#motion.hold(rest && (this.#due || this.#inFlight || this.#final !== null), now);
+  }
+
+  #show(a: Answer): void {
+    this.#shown = a;
+    this.result = a.result;
+    this.problem = a.problem;
+    const before = new Map(this.scene.anchors());
+    this.scene.onResult?.(a.result, a.snapshot);
+    // (a label's place says which point of the drawing it goes with)
+    this.#motion.rebase(before, this.scene.anchors());
+    // (the points the labels go with, where the scene says them, as of this result)
+    const anchors = new Map(a.anchors);
+    if (this.scene.anchorOf) {
+      for (const q of a.result.placements) {
+        const at = this.scene.anchorOf(q, a.snapshot);
+        if (at) anchors.set(q.id, [at[0]!, at[1]!]);
+      }
+    }
+    this.#motion.target(a.result, anchors);
+    this.#redraw = true;
+    this.#renderStats();
+    this.#panel.update();
+    this.#refreshTabs();
+  }
+
+  /** Forgets every result: the next one appears at once, as the first. */
+  #forget(): void {
+    this.result = undefined;
+    this.problem = undefined;
+    this.#solved = this.#shown = this.#final = null;
+  }
+
+  /** Solves for the current view, at rest for the last time (`last`); `level`: for the map's view at this zoom level. */
+  #solve(kind: SolveKind, last: boolean, level: number | null = null): void {
     const map = this.scene.map;
     if (level !== null && map && map.k !== scaleOf(level)) {
-      map.at(map.atLevel(level), () => this.#solve(kind, moving, level));
+      map.at(map.atLevel(level), () => this.#solve(kind, last, level));
       return;
     }
     let built: { problem: LabelProblem; raster?: RgbaPixels };
     try {
-      built = this.buildProblem(kind, moving, level);
+      built = this.buildProblem(kind, !last, level);
     } catch (e) {
       this.toast(`Could not build the problem: ${(e as Error).message}`, "error");
       return;
@@ -473,36 +533,18 @@ export class App {
         this.#hideToast();
         if (level !== null) {
           levels.keep(level, result, snapshot as Snapshot);
-          if (this.result && (snapshot as Snapshot).k < (this.#resultSnapshot as Snapshot).k) result = levels.lasting(result, level, this.result);
+          const s = this.#solved;
+          if (s && (snapshot as Snapshot).k < (s.snapshot as Snapshot).k) result = levels.lasting(result, level, s.result);
         }
-        this.result = result;
-        this.problem = built.problem;
-        this.#resultSnapshot = snapshot;
-        const before = new Map(this.scene.anchors());
-        this.scene.onResult?.(result, snapshot);
-        // (a label's place says which point of the drawing it goes with)
-        this.#motion.rebase(before, this.scene.anchors());
-        // (the points the labels go with, where the scene says them, as of this result)
-        if (this.scene.anchorOf) {
-          for (const q of result.placements) {
-            const a = this.scene.anchorOf(q, snapshot);
-            if (a) anchors.set(q.id, [a[0]!, a[1]!]);
-          }
-        }
-        this.#motion.target(result, anchors);
+        const answer: Answer = { kind, result, problem: built.problem, snapshot, anchors };
+        if (last) this.#final = answer;
+        else this.#solved = answer;
         const st = result.stats;
         this.history.push({
           kind, engine, runtime: st.runtime_ms, roundTrip, placed: st.placed, total: st.total,
           moved: st.flicker?.mean_displacement, at: performance.now(),
         });
         if (this.history.length > 240) this.history.splice(0, this.history.length - 240);
-        // (pinned labels have not moved: there is nothing to settle)
-        const pinned = Boolean((built.problem.warm_start as { pin?: boolean | string } | null | undefined)?.pin);
-        if (kind === "warm" && this.view.settle && this.view.warmStart && !pinned) this.#needsSettle = true;
-        this.#redraw = true;
-        this.#renderStats();
-        this.#panel.update();
-        this.#refreshTabs();
       },
       (err: unknown) => {
         this.#inFlight = false;
@@ -555,19 +597,20 @@ export class App {
     this.#last = now;
     if (this.scene) {
       this.#glide(dt);
-      const k = this.scene.map?.k ?? 1;
-      if (k !== this.#scale) [this.#scale, this.#zoomedAt] = [k, now];
       if (this.scene.playing && this.scene.step(dt * this.view.speed)) {
-        this.#positionsDirty = true;
+        this.#positionsDirty = this.#due = true;
         this.#lastMoveAt = now;
         this.#redraw = true;
       }
       if (this.scene.playing !== this.#wasPlaying) {
         // the scene started or stopped by itself (a layout that came to rest, a drag)
         this.#wasPlaying = this.scene.playing;
-        if (!this.scene.playing && this.view.settle && this.view.warmStart) this.#needsSettle = true;
+        this.#due = true;
+        // (its labels take the room of the title now, not when it would go by itself)
+        if (!this.scene.playing) this.#fadeTitle();
         this.#renderTransport();
       }
+      this.#present(now);
       this.#schedule(now);
       if (this.#redraw || this.#motion.moving) {
         this.#redraw = false;
@@ -780,7 +823,7 @@ export class App {
     if (!this.scene.animated) return;
     this.scene.playing = on;
     this.#lastMoveAt = performance.now();
-    if (!on && this.view.settle && this.view.warmStart) this.#needsSettle = true;
+    this.#due = true;
     this.#renderTransport();
   }
 
@@ -908,7 +951,7 @@ export class App {
       });
       parts.push(h("label", { class: "speed" }, "Speed", speed, label));
     }
-    parts.push(h("button", { type: "button", title: "Back to the start", onclick: () => { s.reset(); this.#motion.clear(); this.result = undefined; this.#invalidate(); } }, icon("reset"), "Reset"));
+    parts.push(h("button", { type: "button", title: "Back to the start", onclick: () => { s.reset(); this.#motion.clear(); this.#forget(); this.#invalidate(); } }, icon("reset"), "Reset"));
     el.replaceChildren(...parts);
     const legend = document.getElementById("hud-legend")!;
     const entries = s.legend?.() ?? [];
