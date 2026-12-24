@@ -698,10 +698,9 @@ export interface SvgSource {
    */
   path?: string;
   /**
-   * First matching rule wins. Unmatched drawn elements use default_class.
+   * First matching rule wins. Drawn elements no rule matches are ink; a last rule with the selector * gives them another class.
    */
   classes?: SvgClassRule[];
-  default_class?: ClassName | "ignore";
   /**
    * Regions of the picture (spec §4.8): a selector (every matching element is a region of its own), or region rules, first match wins. Labels keep inside one region; only fills count.
    */

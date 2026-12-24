@@ -19,7 +19,6 @@
     "  <use id=\"u\" xlink:href=\"#tpl\" x=\"170\" y=\"10\"/>",
     "</svg>"
   ],
-  "default_class": "ignore",
   "expect": {
     "regions": [
       {

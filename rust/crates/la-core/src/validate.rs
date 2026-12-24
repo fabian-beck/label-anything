@@ -1159,9 +1159,6 @@ fn known_classes(root: &Map<String, Value>) -> BTreeSet<String> {
                     }
                 }
             }
-            if let Some(c) = s.get("default_class").and_then(|c| c.as_str()) {
-                k.insert(c.to_string());
-            }
         }
         let rasters: Vec<&Value> = match obs.get("raster") {
             Some(Value::Array(a)) => a.iter().collect(),

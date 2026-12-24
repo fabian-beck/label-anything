@@ -246,7 +246,6 @@ def place(
     background_offset: Optional[Sequence[float]] = None,
     background_options: Optional[Mapping[str, Any]] = None,
     svg_classes: Any = None,
-    svg_default_class: Optional[str] = None,
     auto_mark_items: Optional[bool] = None,
     vector: Optional[Iterable[Mapping[str, Any]]] = None,
     obstacles: Optional[Mapping[str, Any]] = None,

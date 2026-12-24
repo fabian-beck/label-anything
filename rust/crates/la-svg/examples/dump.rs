@@ -11,7 +11,7 @@
 //!
 //! ```text
 //! {"svg": "...", "canvas": [w, h] | null, "tolerance": t | null,
-//!  "rules": [{"selector": "...", "class": "..."}] | null, "default_class": "ink",
+//!  "rules": [{"selector": "...", "class": "..."}] | null,
 //!  "select": ["selector", ...] | null, "regions": ["selector", ...] | null}
 //! ```
 //!
@@ -54,8 +54,7 @@ fn run_case(case: &Value) -> Value {
                 )
             })
             .collect();
-        let default_class = case["default_class"].as_str().unwrap_or("ink");
-        out["classified"] = match classify(&scene, &rules, default_class) {
+        out["classified"] = match classify(&scene, &rules) {
             Ok(list) => list
                 .iter()
                 .map(|c| json!({ "class": c.class, "index": c.index }))

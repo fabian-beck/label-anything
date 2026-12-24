@@ -120,7 +120,6 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `obstacles.vector.width` | `1` | ≥ 0 | Stroke width of vector polylines. |
 | `obstacles.vector.region` | `null` | region or null | The layer's polygons, rects, circles and shapes on the region map (spec §4.8): `each`, `open`, `none` or a region name. |
 | `obstacles.vector.fill_rule` | `"nonzero"` | nonzero \| evenodd | Fill rule of vector polygons. |
-| `obstacles.svg.default_class` | `"ink"` | class or ignore | Class of drawn SVG elements no rule of `classes` matches. No effect without `classes`: the rules of every preset end with one that matches everything. |
 | `obstacles.svg.auto_mark_items` | `false` | bool | Take item marks from SVG elements with the item's `svg_id`. |
 | `obstacles.svg.regions` | `null` | selector, rules or null | Regions of the picture (spec §4.8): every element a selector matches is a region; labels keep inside one region, leaders cross few borders. |
 | `obstacles.svg.tolerance` | `0.25` | > 0 | Curve flattening tolerance (px). |

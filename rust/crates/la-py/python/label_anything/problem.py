@@ -128,7 +128,6 @@ BACKGROUND_OPTIONS = {
     "background_offset": "offset",
     "background_options": "options",
     "svg_classes": "svg_classes",
-    "svg_default_class": "svg_default_class",
     "auto_mark_items": "auto_mark_items",
 }
 
@@ -703,7 +702,6 @@ class Problem:
         scale: Optional[float] = None,
         offset: Optional[Sequence[float]] = None,
         svg_classes: Any = None,
-        svg_default_class: Optional[str] = None,
         auto_mark_items: Optional[bool] = None,
         options: Optional[Mapping[str, Any]] = None,
     ) -> Problem:
@@ -717,7 +715,6 @@ class Problem:
                 ("scale", scale),
                 ("offset", offset),
                 ("svg_classes", svg_classes),
-                ("svg_default_class", svg_default_class),
                 ("auto_mark_items", auto_mark_items),
                 ("options", options),
             )

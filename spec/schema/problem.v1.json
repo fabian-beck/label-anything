@@ -1027,17 +1027,7 @@
           "items": {
             "$ref": "#/$defs/svgClassRule"
           },
-          "description": "First matching rule wins. Unmatched drawn elements use default_class."
-        },
-        "default_class": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/className"
-            },
-            {
-              "const": "ignore"
-            }
-          ]
+          "description": "First matching rule wins. Drawn elements no rule matches are ink; a last rule with the selector * gives them another class."
         },
         "regions": {
           "description": "Regions of the picture (spec §4.8): a selector (every matching element is a region of its own), or region rules, first match wins. Labels keep inside one region; only fills count.",

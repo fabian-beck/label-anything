@@ -48,7 +48,10 @@ export function subtreePrimitivesImpl(scene: Scene, element: number): Primitive[
   return scene.primitives.slice(lo, hi);
 }
 
-export function classifyImpl(scene: Scene, rules: readonly ClassRule[], defaultClass: string): Classified[] {
+/** The class of geometry that no rule matches. */
+const UNMATCHED = "ink";
+
+export function classifyImpl(scene: Scene, rules: readonly ClassRule[]): Classified[] {
   const selectors: Selector[] = [];
   rules.forEach((r, k) => {
     try {
@@ -61,11 +64,11 @@ export function classifyImpl(scene: Scene, rules: readonly ClassRule[], defaultC
   const ctx = matchContext(scene);
   const out: Classified[] = [];
   let memoEl = -1;
-  let memoClass = defaultClass;
+  let memoClass = UNMATCHED;
   scene.primitives.forEach((p, index) => {
     if (p.element !== memoEl) {
       memoEl = p.element;
-      memoClass = defaultClass;
+      memoClass = UNMATCHED;
       for (let k = 0; k < selectors.length; k++) {
         if (selectorMatches(selectors[k]!, scene.elements, p.element, ctx)) {
           memoClass = rules[k]!.class;

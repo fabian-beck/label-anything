@@ -114,7 +114,7 @@ Its options:
 * `background_class`, `background_scale`, `background_offset`;
 * `background_options`, merged into the source, e.g. `{"ink": {"threshold": 0.2}}`;
 * `svg_classes`: `(selector, class)` pairs, a `{selector: class}` dict or rule objects;
-* `svg_default_class` and `auto_mark_items`.
+* `auto_mark_items`.
 
 `la.capabilities()` lists the image formats this build decodes. The tutorials cover
 [raster](../tutorials/raster-backgrounds.md) and [SVG](../tutorials/svg-background.md)

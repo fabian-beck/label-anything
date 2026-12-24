@@ -986,8 +986,6 @@ function knownClasses(root: JsonObject): Set<string> {
           if (typeof c === "string") k.add(c);
         }
       }
-      const c = get(s, "default_class");
-      if (typeof c === "string") k.add(c);
     }
     for (const r of oneOrMany(get(obs, "raster"))) {
       const c = get(r, "class");

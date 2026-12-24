@@ -241,8 +241,6 @@ def _raster_options(src: JSONDict, o: Mapping[str, Any]) -> None:
 def _svg_options(src: JSONDict, o: Mapping[str, Any]) -> None:
     if o.get("svg_classes") is not None:
         src["classes"] = svg_rules(o["svg_classes"])
-    if o.get("svg_default_class") is not None:
-        src["default_class"] = o["svg_default_class"]
     if o.get("auto_mark_items") is not None:
         src["auto_mark_items"] = bool(o["auto_mark_items"])
     if o.get("options"):
@@ -252,7 +250,7 @@ def _svg_options(src: JSONDict, o: Mapping[str, Any]) -> None:
 def sources(entries: Sequence[Tuple[Any, Mapping[str, Any]]], *, embed: bool = False) -> Sources:
     """Build the obstacle sources of ``(background, options)`` entries; a background may
     be a list. Options: ``mode``, ``cls``, ``scale``, ``offset`` (rasters),
-    ``svg_classes``, ``svg_default_class``, ``auto_mark_items`` (SVG) and ``options``
+    ``svg_classes``, ``auto_mark_items`` (SVG) and ``options``
     (merged into every source object)."""
     out = Sources([], [], None)
     for background, opts in entries:

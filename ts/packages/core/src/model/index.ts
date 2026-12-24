@@ -1240,10 +1240,9 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
         if (sel !== null && c !== null) rules.push([sel, c]);
       }
     } else rules = presetRules.slice();
-    const defaultClass = asStr(sourceOpt(src, "obstacles.svg", "default_class")) ?? "ink";
     let geoms: [string, Geom][];
     try {
-      geoms = doc.classify(rules, defaultClass, usedSvgIds);
+      geoms = doc.classify(rules, usedSvgIds);
     } catch (e) {
       if (e instanceof SvgRuleError) throw err(`${ptr}/classes/${e.rule}/selector`, "pattern", e.message);
       throw e;

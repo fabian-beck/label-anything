@@ -47,7 +47,7 @@ describe("api", () => {
     expect(r.ok).toBe(false);
     const scene = ok(parseSvg(svg));
     for (const bad of ["", "a[", "a >", ":hover", "a + b", "[x~=y]", "#", ".", "a,", "::before", "a]"]) {
-      const c = classify(scene, [{ selector: bad, class: "x" }], "ink");
+      const c = classify(scene, [{ selector: bad, class: "x" }]);
       expect(c.ok, bad).toBe(false);
       if (!c.ok) expect(c.error.code).toBe("pattern");
       const s = select(scene, bad);
@@ -104,7 +104,7 @@ describe("api", () => {
       { selector: ".pts use", class: "points" },
       { selector: "path", class: "ignore" },
     ];
-    expect(ok(classify(scene, rules, "ink")).map((c) => c.class)).toEqual(["points", "points", "ink", "ink"]);
+    expect(ok(classify(scene, rules)).map((c) => c.class)).toEqual(["points", "points", "ink", "ink"]);
     for (let k = 1; k < scene.primitives.length; k++) {
       expect(scene.primitives[k - 1]!.element).toBeLessThanOrEqual(scene.primitives[k]!.element);
     }
@@ -155,7 +155,7 @@ describe("api", () => {
         const r = parseSvg(s, { canvas: { width: 120, height: 90 } });
         expect(typeof r.ok).toBe("boolean");
         if (r.ok) {
-          const c = classify(r.value, [{ selector: ":small", class: "s" }], "ink");
+          const c = classify(r.value, [{ selector: ":small", class: "s" }]);
           expect(c.ok).toBe(true);
         }
       }),

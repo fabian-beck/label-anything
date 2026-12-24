@@ -383,7 +383,7 @@ and selectors see that element, never the referenced ones.
 
 **Classification.** Primitives are classified by the first rule of `classes` (else the
 preset's `svg_classes`) whose selector matches the element they are attributed to, else
-by `default_class`; class `ignore` drops them. Selector subset (also for `from_svg`):
+as `ink`; class `ignore` drops them. Selector subset (also for `from_svg`):
 type selectors (case-sensitive), `*`, `.class`, `#id`, `[attr]`, `[attr=value]` (value
 quoted or not, exact match), `[attr^=value]`, `[attr$=value]`, `[attr*=value]` (prefix,
 suffix, substring; an empty value matches nothing), compound selectors, descendant

@@ -154,7 +154,7 @@ class BuilderJsonTest {
             .polygon(new double[][] {{0, 0}, {1, 0}, {1, 1}})
             .fillRule(VectorLayer.FillRule.EVENODD).shape(Mark.rect(2, 2), 8, 8))
         .background(Svg.markup("<svg/>").classify(".o", "outliers").ignore("text")
-            .defaultClass("ink").autoMarkItems().tolerance(0.5))
+            .autoMarkItems().tolerance(0.5))
         .build();
     assertSameJson("""
         {
@@ -197,7 +197,7 @@ class BuilderJsonTest {
             "svg": {"source": "<svg/>",
                     "classes": [{"selector": ".o", "class": "outliers"},
                                 {"selector": "text", "class": "ignore"}],
-                    "default_class": "ink", "auto_mark_items": true, "tolerance": 0.5}
+                    "auto_mark_items": true, "tolerance": 0.5}
           }
         }""", problem.toJson());
   }

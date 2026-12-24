@@ -28,7 +28,7 @@ let rules = vec![
     ClassRule::new("text", "text"),
     ClassRule::new("circle", "points"),
 ];
-let classified = classify(&scene, &rules, "ink").unwrap();
+let classified = classify(&scene, &rules).unwrap();
 assert_eq!(classified.len(), 2);
 assert_eq!(classified[0].class, "points");
 ```

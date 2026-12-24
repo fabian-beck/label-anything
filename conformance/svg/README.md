@@ -19,12 +19,11 @@ ideal shapes), not copied from an implementation. Runners:
   "tolerance": 0.1,                  // optional flattening tolerance (default 0.25 px)
   "classes": [ { "selector": "circle", "class": "points" } ],  // class rules, first match wins
   "preset": "auto",                  // instead of "classes": spec/presets/<preset>.json#svg_classes
-  "default_class": "ink",            // default "ink"; may be "ignore"
   "expect": { … }                    // see below; every listed property must hold
 }
 ```
 
-Without `classes` and `preset` the rule list is empty (everything gets `default_class`).
+Without `classes` and `preset` the rule list is empty (everything is of class `ink`).
 
 ### `expect`
 

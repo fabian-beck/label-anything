@@ -722,11 +722,10 @@ const KITCHEN_SINK = {
       {
         source: "<svg xmlns='http://www.w3.org/2000/svg'/>",
         classes: [{ selector: "circle", class: "points" }, { selector: "text", class: "ignore" }],
-        default_class: "ink",
         auto_mark_items: true,
         tolerance: 0.5,
       },
-      { path: "bg.svg", default_class: "ignore" },
+      { path: "bg.svg", classes: [{ selector: "*", class: "ignore" }] },
     ],
     raster: [
       { rgba: { width: 1, height: 1, data: "AAAAAA==" }, mode: "ink", class: "ink", ink: { background: "#ffffff", threshold: 0.2, dilate: 2 }, scale: 1, offset: [0, 0] },

@@ -355,7 +355,7 @@ fn mutated_svgs_never_panic() {
     fuzz("svg", &seeds, 2, |bytes| {
         let text = String::from_utf8_lossy(bytes);
         if let Ok(scene) = la_svg::parse(&text, &la_svg::ParseOptions::default()) {
-            let _ = la_svg::classify(&scene, &rules, "ink");
+            let _ = la_svg::classify(&scene, &rules);
         }
     });
 }

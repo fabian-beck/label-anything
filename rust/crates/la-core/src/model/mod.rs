@@ -1462,12 +1462,8 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
                 .collect(),
             None => preset_rules.clone(),
         };
-        let default_class = source_opt(src, "obstacles.svg", "default_class")
-            .as_str()
-            .unwrap_or("ink")
-            .to_string();
         let geoms = doc
-            .classify(&rules, &default_class, &used_svg_ids)
+            .classify(&rules, &used_svg_ids)
             .map_err(|(ri, m)| err(format!("{ptr}/classes/{ri}/selector"), "pattern", m))?;
         for (class, g) in geoms {
             vector.push((intern(&class), geom_to_prim(g)));
