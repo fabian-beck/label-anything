@@ -29,6 +29,8 @@ interface Country {
   label: P;
   /** Projected rings (base projection), per part: outer ring then holes. */
   shapes: P[][][];
+  /** The same as a path, from the first time it is drawn. */
+  path?: Path2D;
   /** The part the label is for (the largest), and its bounds. */
   main: P[][];
   bounds: [number, number, number, number];
@@ -98,6 +100,8 @@ export class MapScene implements Scene {
   #proj: GeoProjection = geoEqualEarth();
   #sphere: P[][] = [];
   #graticule: P[][] = [];
+  /** Both as paths, from the first time they are drawn. */
+  #globe: { sphere: Path2D; graticule: Path2D } | null = null;
   readonly #v = new PanZoom(40, () => this.#host.moved());
   #host!: SceneHost;
   /** Poles of the area labels of the latest result, in base coordinates. */
@@ -140,6 +144,7 @@ export class MapScene implements Scene {
     };
     this.#sphere = rings({ type: "Sphere" });
     this.#graticule = rings(geoGraticule10());
+    this.#globe = null;
     this.#countries = (this.#raw?.countries ?? []).map((c) => {
       // world.json keeps its rings open, GeoJSON closes them: d3 drops a ring's last point
       // as the repeat of its first, and a small island whose turn that flips would be read
@@ -448,25 +453,26 @@ export class MapScene implements Scene {
 
   draw(ctx: CanvasRenderingContext2D, layer: "background" | "marks", state: DrawState): void {
     if (layer === "background") {
+      // the outlines are paths in base coordinates, seen through the view (lines keep their width)
+      const { k, x, y } = this.#v;
       ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(k, k);
+      const globe = (this.#globe ??= { sphere: pathOf(this.#sphere, true), graticule: pathOf(this.#graticule, false) });
       ctx.fillStyle = "#e9eff5";
-      this.#path(ctx, this.#sphere);
-      ctx.fill();
+      ctx.fill(globe.sphere);
       ctx.strokeStyle = "rgba(120, 140, 165, 0.16)";
-      ctx.lineWidth = 0.6;
-      ctx.beginPath();
-      for (const line of this.#graticule) this.#line(ctx, line);
-      ctx.stroke();
+      ctx.lineWidth = 0.6 / k;
+      ctx.stroke(globe.graticule);
       const focus = state.selected ?? state.hover;
       for (const c of this.#countries) {
         if (!this.#v.shows(c.bounds)) continue;
-        ctx.beginPath();
-        for (const part of c.shapes) for (const ring of part) this.#ring(ctx, ring);
+        const path = (c.path ??= pathOf(c.shapes.flat(), true));
         ctx.fillStyle = c.id === focus ? "#dfe3f3" : "#fbfaf7";
-        ctx.fill("evenodd");
+        ctx.fill(path, "evenodd");
         ctx.strokeStyle = c.id === focus ? "#3949ab" : "#b9c0ca";
-        ctx.lineWidth = c.id === focus ? 1.5 : 0.6;
-        ctx.stroke();
+        ctx.lineWidth = (c.id === focus ? 1.5 : 0.6) / k;
+        ctx.stroke(path);
       }
       ctx.restore();
       return;
@@ -507,22 +513,6 @@ export class MapScene implements Scene {
   /** Countries labeled outside their area (they get a dot at their anchor). */
   #external = new Set<string>();
 
-  #path(ctx: CanvasRenderingContext2D, rings: P[][]): void {
-    ctx.beginPath();
-    for (const r of rings) this.#ring(ctx, r);
-  }
-
-  #ring(ctx: CanvasRenderingContext2D, ring: P[]): void {
-    const v = this.#v;
-    ring.forEach((p, i) => (i ? ctx.lineTo(v.k * p[0] + v.x, v.k * p[1] + v.y) : ctx.moveTo(v.k * p[0] + v.x, v.k * p[1] + v.y)));
-    ctx.closePath();
-  }
-
-  #line(ctx: CanvasRenderingContext2D, line: P[]): void {
-    const v = this.#v;
-    line.forEach((p, i) => (i ? ctx.lineTo(v.k * p[0] + v.x, v.k * p[1] + v.y) : ctx.moveTo(v.k * p[0] + v.x, v.k * p[1] + v.y)));
-  }
-
   hit(x: number, y: number): string | null {
     for (const f of this.#flights) {
       const s = this.#flightXY(f);
@@ -535,6 +525,15 @@ export class MapScene implements Scene {
     }
     return null;
   }
+}
+
+function pathOf(lines: P[][], closed: boolean): Path2D {
+  const path = new Path2D();
+  for (const line of lines) {
+    line.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+    if (closed) path.closePath();
+  }
+  return path;
 }
 
 /** Douglas–Peucker: vertices closer than `tol` to the outline add nothing at this zoom. */
