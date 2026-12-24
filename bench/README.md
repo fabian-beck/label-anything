@@ -14,7 +14,7 @@
 `gallery.py` makes the pictures of the documentation's Gallery page.
 
 Everything here depends only on `spec/` and its JSON formats, never on an engine
-implementation. Each module's docstring documents it; this README says how to run things
+implementation (the Gallery's animations also need the JavaScript helpers). Each module's docstring documents it; this README says how to run things
 and where to look.
 
 ```
@@ -29,6 +29,7 @@ bench/
   run.py           the runner -> bench-report/
   render.py        problem + result -> SVG / PNG
   picture.py       problem + result -> the Gallery's pictures
+  motion.py        a sequence of problems and results -> an animation of the Gallery (motion.mjs: its labels)
   report.py        what a run says: changes since another run, parity of the implementations
   gallery.py       the pictures of the documentation's Gallery page
   page.py, page_assets/   what the Gallery and the Comparison page share
@@ -246,10 +247,12 @@ times in `results.json` (`perf`). Compare times from the same machine only.
 ## The Gallery page
 
 The documentation's Gallery page ([`docs/gallery.md`](../docs/gallery.md)) shows the problems
-of scenario 13, solved by the engine and drawn as a host would draw them
-(`bench/picture.py`); `bench/gallery.py` lists them with their titles:
+of scenario 13, solved by the engine and drawn as a host would draw them (`bench/picture.py`,
+and `bench/motion.py` for the animations, whose labels `LabelMotion` of the JavaScript helpers
+moves between the solves); `bench/gallery.py` lists them with their titles:
 
 ```sh
+npm ci && npm run build
 bench/.venv/bin/python -m bench.scenarios build 13
 bench/.venv/bin/python -m bench.gallery --engine rust/target/release/label-anything
 mkdocs serve
