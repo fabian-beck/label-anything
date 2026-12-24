@@ -308,7 +308,6 @@ class Leaders:
     max_length: Optional[Length] = None
     anchor_gap: Optional[Length] = None
     clearance: Optional[Length] = None
-    min_angle_between: Optional[float] = None
     #: Stroke width used for collision tests (px).
     width: Optional[float] = None
 

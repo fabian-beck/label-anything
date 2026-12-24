@@ -130,11 +130,6 @@ public final class Leaders extends Spec {
     return with("clearance", len(length));
   }
 
-  /** Nearby leaders differ at least this much in direction, degrees 0–90 (default 10). */
-  public Leaders minAngleBetween(double degrees) {
-    return with("min_angle_between", degrees);
-  }
-
   /** Stroke width used for collision tests in px (default 1). */
   public Leaders width(double px) {
     return with("width", px);

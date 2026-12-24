@@ -180,11 +180,7 @@ impl<'a> Solve<'a> {
                 model.items.iter().map(|it| it.len.clearance).collect(),
                 model.items.iter().map(|it| it.em()).collect(),
                 model.items.iter().map(|it| it.len.label_gap()).collect(),
-                if model.leaders.min_angle_between > 0.0 {
-                    la_expr::det_math::cos_deg(model.leaders.min_angle_between)
-                } else {
-                    1.0
-                },
+                la_expr::det_math::cos_deg(crate::leaders::MIN_ANGLE),
                 obs.dynamic.lower_cover.then(|| {
                     LowerMarks::new(
                         model.items.iter().map(|it| it.shape.clone()).collect(),

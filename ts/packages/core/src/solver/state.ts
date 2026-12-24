@@ -86,7 +86,7 @@ export class State {
   private maxKey = -1;
   /**
    * Leader spacing rules: clearance and font size per item, the cosine of
-   * `leaders.min_angle_between`, and how far they reach beyond a candidate's box.
+   * `MIN_ANGLE`, and how far they reach beyond a candidate's box.
    */
   private clr: readonly number[];
   private em: readonly number[];
@@ -109,7 +109,7 @@ export class State {
   /**
    * `keys`: the priority key level of every item (smaller = more important); `clr` and
    * `em`: the leader clearance and font size of every item; `margin`: the space the label of
-   * every item keeps from other labels; `cosMin`: the cosine of `leaders.min_angle_between`.
+   * every item keeps from other labels; `cosMin`: the cosine of `MIN_ANGLE`.
    */
   constructor(
     nItems: number,

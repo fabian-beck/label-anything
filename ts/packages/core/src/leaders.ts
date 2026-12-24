@@ -623,13 +623,16 @@ export function curvePoints(a: P, b: P, bow: number): P[] {
   return out;
 }
 
+/** Distant leaders that start close together differ in direction by at least this many degrees (spec §7). */
+export const MIN_ANGLE = 10;
+
 /** Spacing rules between the leaders of two items (spec §7). */
 export interface Spacing {
   /** `leaders.clearance` (the larger of the two items'). */
   clr: number;
   /** Distant leaders starting closer than this (the larger font size) must diverge. */
   near: number;
-  /** Cosine of `leaders.min_angle_between`; 1 turns the angle rule off. */
+  /** Cosine of {@link MIN_ANGLE}. */
   cosMin: number;
   /** The space two labels keep: the larger of the two items' label gaps (spacing, at least margin). */
   gap: number;
@@ -698,10 +701,10 @@ function vertexNear(a: Leader, b: Leader, clr: number): boolean {
 
 /**
  * Whether two leaders start closer than `near` and leave in directions less than
- * `leaders.min_angle_between` apart (`cosMin` its cosine).
+ * {@link MIN_ANGLE} apart (`cosMin` its cosine).
  */
 export function leadersParallel(a: Leader, b: Leader, near: number, cosMin: number): boolean {
-  if (a.pts.length < 2 || b.pts.length < 2 || cosMin >= 1) return false;
+  if (a.pts.length < 2 || b.pts.length < 2) return false;
   const a0 = a.pts[0]!;
   const b0 = b.pts[0]!;
   if (a0.dist(b0) >= near) return false;

@@ -1382,8 +1382,7 @@ The reported cost (§11) has no disorder.
 * **Diverging leaders** (with `avoid.leader.leaders` hard): two leaders of distant
   labels whose starts are closer than the larger font size of the two items conflict
   when the directions of their first segments differ by less than
-  `leaders.min_angle_between` (`u·v > cos(α)·|u|·|v|`, `cos` from the deterministic math;
-  0 turns the rule off). Boundary and fan leaders are exempt.
+  10° (`u·v > cos(10°)·|u|·|v|`, `cos` from the deterministic math). Boundary and fan leaders are exempt.
 
 ---
 

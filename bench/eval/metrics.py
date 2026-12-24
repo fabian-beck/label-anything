@@ -552,7 +552,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
             note("leader_leader", [placed[a].id, placed[b].id])
         # leaders closer than the clearance (except where both start), and distant leaders
         # starting within 1 em in nearly the same direction (spec §7)
-        min_angle = float(lopts.get("min_angle_between", 10))
+        min_angle = 10.0
         with_leaders = [k for k, p in enumerate(placed) if p.leaders]
         reach = max((max(clearance(placed[k].item), placed[k].item.label.em) for k in with_leaders), default=0.0)
         lb_index = GridIndex(32.0)

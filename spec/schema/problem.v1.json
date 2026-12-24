@@ -1554,11 +1554,6 @@
         "clearance": {
           "$ref": "#/$defs/nonNegLength"
         },
-        "min_angle_between": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 90
-        },
         "width": {
           "type": "number",
           "minimum": 0,

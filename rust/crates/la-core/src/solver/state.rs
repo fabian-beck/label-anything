@@ -66,7 +66,7 @@ pub struct State {
     key_count: Vec<u32>,
     max_key: Option<usize>,
     /// Leader spacing rules: clearance and font size per item, the cosine of
-    /// `leaders.min_angle_between`, and how far they reach beyond a candidate's box.
+    /// `leaders::MIN_ANGLE`, and how far they reach beyond a candidate's box.
     clr: Vec<f64>,
     em: Vec<f64>,
     /// The space each item's label keeps from other labels and stubs (its spacing, at least
@@ -89,7 +89,7 @@ impl State {
     /// `keys`: the priority key level of every item (smaller = more important); `clr`
     /// and `em`: the leader clearance and font size of every item; `margin`: the space the
     /// label of every item keeps from other labels; `cos_min`: the cosine of
-    /// `leaders.min_angle_between`.
+    /// `leaders::MIN_ANGLE`.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         n_items: usize,

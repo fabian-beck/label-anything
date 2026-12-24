@@ -220,7 +220,6 @@ export class LeaderOpts {
     public angles: number[],
     public port: Port,
     public attach: Attach,
-    public minAngleBetween: number,
     public width: number,
   ) {}
 
@@ -257,7 +256,6 @@ export class LeaderOpts {
       dedup,
       port,
       attach,
-      o.f64("leaders.min_angle_between"),
       o.f64("leaders.width"),
     );
   }

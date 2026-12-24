@@ -500,6 +500,10 @@ pub fn curve_points(a: P, b: P, bow: f64) -> Vec<P> {
         .collect()
 }
 
+/// Distant leaders that start close together differ in direction by at least this many
+/// degrees (spec §7).
+pub const MIN_ANGLE: f64 = 10.0;
+
 /// Spacing rules between the leaders of two items (spec §7).
 #[derive(Clone, Copy, Debug)]
 pub struct Spacing {
@@ -507,7 +511,7 @@ pub struct Spacing {
     pub clr: f64,
     /// Distant leaders starting closer than this (the larger font size) must diverge.
     pub near: f64,
-    /// Cosine of `leaders.min_angle_between`; 1 turns the angle rule off.
+    /// Cosine of [`MIN_ANGLE`].
     pub cos_min: f64,
     /// The space two labels keep: the larger of the two items' label gaps (spacing, at
     /// least margin).
@@ -533,9 +537,9 @@ pub fn leaders_conflict(a: &Leader, b: &Leader, clr: f64) -> bool {
 }
 
 /// Whether two leaders start closer than `near` and leave in directions less than
-/// `leaders.min_angle_between` apart (`cos_min` its cosine).
+/// [`MIN_ANGLE`] apart (`cos_min` its cosine).
 pub fn leaders_parallel(a: &Leader, b: &Leader, near: f64, cos_min: f64) -> bool {
-    if a.pts.len() < 2 || b.pts.len() < 2 || cos_min >= 1.0 {
+    if a.pts.len() < 2 || b.pts.len() < 2 {
         return false;
     }
     let (a0, b0) = (a.pts[0], b.pts[0]);

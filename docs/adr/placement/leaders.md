@@ -17,7 +17,7 @@ Hard rules (spec §7):
 - **Out of other labels' text**, the outline of its glyphs rather than its box: a leader
   across a corner the text leaves empty reads as clearly as one beside the box.
 - **Diverging starts**: leaders that start close together differ in direction by
-  `leaders.min_angle_between`.
+  at least 10°.
 - **Position order**: an item that lists fewer than the 8 positions keeps its leaders near
   the listed directions.
 - **One bend**: orthogonal leaders to boundary and fan labels are `po`, as

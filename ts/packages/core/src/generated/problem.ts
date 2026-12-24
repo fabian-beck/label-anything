@@ -892,7 +892,6 @@ export interface Leaders {
   max_length?: NonNegLength;
   anchor_gap?: NonNegLength;
   clearance?: NonNegLength;
-  min_angle_between?: number;
   /**
    * Leader stroke width used for collision tests (px).
    */
