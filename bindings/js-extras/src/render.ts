@@ -66,11 +66,13 @@ export function lineStart(t: TextInfo, i: number): number {
 
 /** What, besides the font, moves the letters of a text: as the labels were measured and laid out. */
 const TEXT_STYLE =
-  "letter-spacing:0;word-spacing:0;text-transform:none;text-anchor:start;dominant-baseline:alphabetic;writing-mode:horizontal-tb";
+  "letter-spacing:0;word-spacing:0;text-transform:none;text-anchor:start;dominant-baseline:alphabetic;direction:ltr;writing-mode:horizontal-tb";
+/** Every line starts at the left of its box, but its letters decide the reading order (Hebrew, Arabic). */
+const READING_ORDER = { "unicode-bidi": "plaintext" };
 
 function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls: string): SVGTextElement {
   const x = box.x + lineStart(t, 0);
-  const attrs: Record<string, string | number> = { class: `${cls}-label`, x: r2(x), y: r2(box.y + (t.baseline_offsets[0] ?? 0)) };
+  const attrs: Record<string, string | number> = { class: `${cls}-label`, x: r2(x), y: r2(box.y + (t.baseline_offsets[0] ?? 0)), ...READING_ORDER };
   const font = { ...o.font, family: t.font_family ?? o.font.family, size: r2(t.font_size), weight: t.font_weight ?? o.font.weight };
   if (font.family !== o.font.family) attrs["font-family"] = font.family;
   if (font.size !== o.font.size) attrs["font-size"] = font.size;
@@ -83,7 +85,7 @@ function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls
     text.textContent = t.lines[0] ?? "";
   } else {
     t.lines.forEach((line, i) => {
-      const span = el(doc, "tspan", { x: r2(box.x + lineStart(t, i)), y: r2(box.y + (t.baseline_offsets[i] ?? 0)) });
+      const span = el(doc, "tspan", { x: r2(box.x + lineStart(t, i)), y: r2(box.y + (t.baseline_offsets[i] ?? 0)), ...READING_ORDER });
       span.textContent = line;
       text.appendChild(span);
     });
@@ -106,7 +108,7 @@ export function renderLabels(group: SVGGElement | Element, result: LabelResult, 
   });
   const f = options.font;
   // What each text has in its style is here for documents without CSS: the boxes are laid out
-  // from the text's start and its alphabetic baseline.
+  // from the text's left and its alphabetic baseline.
   const textAttrs: Record<string, string | number> = {
     class: `${cls}-texts`,
     "font-family": f.family,
@@ -115,6 +117,7 @@ export function renderLabels(group: SVGGElement | Element, result: LabelResult, 
     "font-style": f.italic ? "italic" : "normal",
     "text-anchor": "start",
     "dominant-baseline": "alphabetic",
+    direction: "ltr",
     fill: options.fill ?? "currentColor",
   };
   if (options.halo) {

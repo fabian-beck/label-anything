@@ -188,17 +188,17 @@ describe("renderLabels", () => {
   });
 
   it("draws the texts as they were measured, whatever the page's style sheets say", () => {
-    document.body.innerHTML = `<style>text { font: 20px Georgia; letter-spacing: 2px; text-anchor: middle; text-transform: uppercase }</style><svg><g/></svg>`;
+    document.body.innerHTML = `<style>text { font: 20px Georgia; letter-spacing: 2px; text-anchor: middle; text-transform: uppercase; direction: rtl }</style><svg><g/></svg>`;
     const g = document.querySelector("g")!;
     const [a, b] = result.placements;
     renderLabels(g, { ...result, placements: [a!, { ...b!, text: { ...b!.text!, font_family: "Courier", font_weight: 700 } }] }, { font });
     const drawn = Array.from(g.querySelectorAll("text"), (t) => {
       const css = getComputedStyle(t);
-      return [css.font, css.letterSpacing, css.getPropertyValue("text-anchor"), css.textTransform];
+      return [css.font, css.letterSpacing, css.getPropertyValue("text-anchor"), css.textTransform, css.direction];
     });
     expect(drawn).toEqual([
-      ["400 10px Arial", "0", "start", "none"],
-      ["700 12px Courier", "0", "start", "none"],
+      ["400 10px Arial", "0", "start", "none", "ltr"],
+      ["700 12px Courier", "0", "start", "none", "ltr"],
     ]);
     // without CSS, by the attributes
     expect(g.querySelectorAll("text")[1]!.getAttribute("font-family")).toBe("Courier");

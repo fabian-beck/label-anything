@@ -48,3 +48,19 @@ test("labels keep to their boxes whatever the page's style sheets say", async ({
   });
   expect(r).toEqual({ placed: 4, strayed: [] });
 });
+
+for (const dir of ["ltr", "rtl"]) {
+  test(`Latin and Hebrew labels keep to their boxes and read right on a page with direction ${dir}`, async ({ page }) => {
+    await open(page, `html { direction: ${dir} }`);
+    const r = await page.evaluate(() => {
+      const chart = globalThis.t.scatterplot(["Haifa?", "חיפה?", "האוניברסיטה,\nחיפה?"]);
+      // where the question mark is, seen from the letter before it
+      const marks = [...chart.svg.querySelectorAll(".la-label")].map((t) => {
+        const last = t.getNumberOfChars() - 1;
+        return t.getExtentOfChar(last).x < t.getExtentOfChar(last - 1).x ? "left" : "right";
+      });
+      return { marks, strayed: globalThis.t.strayed(chart) };
+    });
+    expect(r).toEqual({ marks: ["right", "left", "left"], strayed: [] });
+  });
+}
