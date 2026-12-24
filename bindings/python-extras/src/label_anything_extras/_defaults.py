@@ -1,8 +1,11 @@
-"""What the plotting helpers share: their defaults and the handling of per-point options."""
+"""What the plotting helpers share: their defaults, the handling of per-point options and
+warnings."""
 
 from __future__ import annotations
 
 import copy
+import sys
+import warnings
 from typing import Any, Dict, Iterable, List, Mapping, MutableMapping, Optional
 
 import label_anything as la
@@ -72,3 +75,12 @@ def take_per_item(opts: MutableMapping[str, Any], keep: Any, n: int, keys: Itera
             if len(vals) == n and all(t is None or isinstance(t, (int, float)) or hasattr(t, "item") for t in vals):
                 opts[k] = [vals[i] for i in keep]
     return per_item
+
+
+def warn(message: str) -> None:
+    """Warn at the line that called the helper (one helper may have called another)."""
+    package = __name__.split(".")[0]
+    frame, level = sys._getframe(1), 2
+    while frame.f_back is not None and str(frame.f_globals.get("__name__")).split(".")[0] == package:
+        frame, level = frame.f_back, level + 1
+    warnings.warn(message, stacklevel=level)

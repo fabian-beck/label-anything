@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import math
+import warnings
 from typing import Any, List, Tuple
 
 import pytest
@@ -340,6 +341,19 @@ def test_figure_region_and_log_scale() -> None:
         assert gap < 40, (p.id, gap)
 
 
+def test_margin_labels_are_kept_by_a_tight_bounding_box() -> None:
+    fig, ax = plt.subplots(figsize=(6, 4), dpi=100)
+    fig.subplots_adjust(right=0.7)
+    ax.plot([0, 10], [0, 1])
+    ax.set_xlim(0, 10)
+    out = label_points(ax, [10], [1], ["United Kingdom"], region="figure", position_order=["right"])
+    fig.canvas.draw()
+    tight = fig.get_tightbbox(fig.canvas.get_renderer())
+    (text,) = extents(out.texts, fig)
+    assert text.x1 > ax.get_window_extent().x1 + 50  # in the margin
+    assert text.x1 / fig.dpi <= tight.x1
+
+
 def test_no_background_no_draw_and_removal() -> None:
     fig, ax, x, y = scatter(30)
     n_children = len(ax.get_children())
@@ -351,6 +365,10 @@ def test_no_background_no_draw_and_removal() -> None:
     assert len(ax.get_children()) > n_children
     drawn.remove()
     assert len(ax.get_children()) == n_children
+    drawn.remove()  # nothing left to remove
+    cleared = label_points(ax, x, y, [f"s{i}" for i in range(30)])
+    ax.clear()
+    cleared.remove()
 
 
 def test_non_finite_points_are_skipped() -> None:
@@ -401,6 +419,32 @@ def test_points_outside_the_canvas_warn() -> None:
     with pytest.warns(UserWarning, match="none of the 2 points lies inside the axes"):
         out = label_points(ax, [100, 200], [100, 200], ["a", "b"])
     assert out.result.placed == []
+
+
+def test_fixing_the_limits_of_empty_axes_warns() -> None:
+    fig, axs = plt.subplots(1, 3, sharex=True, sharey=True)
+    axs[0].scatter([1, 2], [1, 2])
+    with pytest.warns(UserWarning, match="axes that share them have no data yet") as seen:
+        label_points(axs[0], [1, 2], [1, 2], ["a", "b"])
+    assert [w.filename for w in seen] == [__file__]
+    # all panels plotted first (the last one stays unused): nothing to warn about
+    fig, axs = plt.subplots(1, 3, sharex=True, sharey=True)
+    for k in (1, 2):
+        axs[k - 1].scatter([k, 5 * k], [1, 2])
+    axs[2].set_visible(False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        for k in (1, 2):
+            label_points(axs[k - 1], [k, 5 * k], [1, 2], ["a", "b"])
+    assert axs[0].get_xlim()[1] > 10
+
+
+def test_engine_warnings_are_passed_on() -> None:
+    fig, ax, x, y = scatter(5)
+    with pytest.warns(UserWarning) as seen:
+        out = label_points(ax, x, y, list("abcde"), priority="population", avoid={"dots": "hard"})
+    assert [str(w.message) for w in seen] == [w["message"] for w in out.result.warnings]
+    assert len(seen) == 2 and {w.filename for w in seen} == {__file__}
 
 
 def test_font_keys_of_text_kw_are_measured() -> None:
@@ -473,7 +517,10 @@ def test_labels_stay_at_their_points_with_a_layout_engine(layout: str) -> None:
     """Reading the figure without its texts must not let the layout engine move the axes."""
     rng = np.random.default_rng(3)
     x, y = rng.uniform(0, 10, 30), rng.uniform(0, 10, 30)
-    fig, ax = plt.subplots(figsize=(6.4, 4.8), dpi=100, layout=layout)
+    try:
+        fig, ax = plt.subplots(figsize=(6.4, 4.8), dpi=100, layout=layout)
+    except ValueError:
+        pytest.skip(f"matplotlib {matplotlib.__version__} has no layout {layout!r}")
     ax.scatter(x, y, s=16)
     ax.set_title("A title")
     ax.set_xlabel("x")

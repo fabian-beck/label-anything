@@ -26,8 +26,7 @@ from __future__ import annotations
 import contextlib
 import io
 import math
-import warnings
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple, Union
 
@@ -45,7 +44,7 @@ from matplotlib.text import Annotation, Text
 
 import label_anything as la
 
-from ._defaults import LINE_LABELS, default_avoid, item_ids, layered_avoid, take, take_per_item
+from ._defaults import LINE_LABELS, default_avoid, item_ids, layered_avoid, take, take_per_item, warn
 
 __all__ = [
     "FigureBackground",
@@ -143,9 +142,10 @@ class MatplotlibLabels(NamedTuple):
         return [*self.texts, *self.leaders]
 
     def remove(self) -> None:
-        """Remove the created artists from the axes."""
+        """Remove the created artists from the axes (those that are still there)."""
         for a in self.artists:
-            a.remove()
+            with contextlib.suppress(ValueError, NotImplementedError):  # removed, axes cleared
+                a.remove()
 
 
 def _root_figure(obj: Union[Axes, Figure]) -> Figure:
@@ -530,6 +530,22 @@ def _place_options(
     return place_opts
 
 
+def _fix_limits(ax: Axes, name: str) -> None:
+    """Switch autoscaling off, as the layout is only valid for the current limits."""
+    shared: Set[Axes] = set()
+    if ax.get_autoscalex_on():
+        shared.update(ax.get_shared_x_axes().get_siblings(ax))
+    if ax.get_autoscaley_on():
+        shared.update(ax.get_shared_y_axes().get_siblings(ax))
+    if any(other is not ax and other.get_visible() and not other.has_data() for other in shared):
+        warn(
+            f"{name} fixes the limits of the axes, and axes that share them have no data yet: what is "
+            "plotted there later may be cut off (plot into all axes first, then label them)"
+        )
+    ax.set_xlim(ax.get_xlim())
+    ax.set_ylim(ax.get_ylim())
+
+
 def _font_px(fontsize: Union[float, str, None], dpi: float) -> float:
     pt = FontProperties(size=fontsize).get_size_in_points()
     return float(pt) * dpi / 72.0
@@ -539,7 +555,7 @@ def label_points(
     ax: Axes,
     x: Any,
     y: Any,
-    labels: Sequence[Any],
+    labels: Iterable[Any],
     *,
     region: str = "axes",
     background: Any = "raster",
@@ -587,8 +603,10 @@ def label_points(
     matplotlib units are converted like the plotted data. The axes limits are fixed
     (autoscaling off), because the layout is computed for the current view; call
     ``label_points`` when the figure is final (size, layout, scales, colorbars and
-    legends), as later changes move the data under the labels. Points with non-finite
-    coordinates are skipped; a warning says when no point lies inside the canvas.
+    legends), as later changes move the data under the labels. Of axes that share their
+    limits, plot into all before you label the first. Points with non-finite coordinates
+    are skipped. The warnings of the result (``result.warnings``) are also given as Python
+    warnings, as is one when no point lies inside the canvas.
     """
     for k in ("canvas", "anchors", "labels"):
         if k in opts:
@@ -605,9 +623,7 @@ def label_points(
     n = len(label_list)
     if len(xs) != n or len(ys) != n:
         raise ValueError(f"x, y and labels must have the same length ({len(xs)}, {len(ys)}, {n})")
-    # fix the view: the layout is only valid for these limits
-    ax.set_xlim(ax.get_xlim())
-    ax.set_ylim(ax.get_ylim())
+    _fix_limits(ax, "label_points")
 
     kind, explicit_bg = _background_kind(background)
     snap = _snapshot(ax, kind, region)
@@ -621,10 +637,9 @@ def label_points(
     inside = (canvas_xy[idx] >= 0.0).all(axis=1) & (canvas_xy[idx] <= (frame.width, frame.height)).all(axis=1)
     if len(idx) and not inside.any():
         where = "axes" if region == "axes" else "figure"
-        warnings.warn(
+        warn(
             f"label_points: none of the {len(idx)} points lies inside the {where} "
-            "(are x and y in the units of the plotted data?)",
-            stacklevel=2,
+            "(are x and y in the units of the plotted data?)"
         )
 
     ids = item_ids(opts, n)
@@ -650,6 +665,8 @@ def label_points(
         **per_item,
         **place_opts,
     )
+    for w in res.warnings:
+        warn(w["message"])
     texts: List[Text] = []
     leaders: List[Line2D] = []
     by_id: Dict[str, List[Artist]] = {}
@@ -661,8 +678,8 @@ def label_points(
 
 def label_lines(
     ax: Axes,
-    lines: Optional[Sequence[Any]] = None,
-    labels: Optional[Sequence[Any]] = None,
+    lines: Optional[Iterable[Any]] = None,
+    labels: Optional[Iterable[Any]] = None,
     *,
     region: str = "axes",
     background: Any = "raster",
@@ -723,8 +740,7 @@ def label_lines(
         label_list = list(labels)
     if len(label_list) != n:
         raise ValueError(f"lines and labels must have the same length ({n}, {len(label_list)})")
-    ax.set_xlim(ax.get_xlim())
-    ax.set_ylim(ax.get_ylim())
+    _fix_limits(ax, "label_lines")
 
     kind, explicit_bg = _background_kind(background)
     snap = _snapshot(ax, kind, region)
@@ -764,6 +780,8 @@ def label_lines(
         **per_item,
         **place_opts,
     )
+    for w in res.warnings:
+        warn(w["message"])
     texts: List[Text] = []
     leaders: List[Line2D] = []
     by_id: Dict[str, List[Artist]] = {}
@@ -814,10 +832,12 @@ def _draw(
     texts: List[Text] = []
     leaders: List[Line2D] = []
     by_id: Dict[str, List[Artist]] = {}
-    tkw: Dict[str, Any] = {"zorder": 3, "clip_on": False}
-    tkw.update(text_kw or {})
-    lkw: Dict[str, Any] = {"color": "0.35", "linewidth": 0.6, "zorder": 2.5, "clip_on": False}
-    lkw.update(leader_kw or {})
+    # a layout engine would make the axes smaller for the labels, at every draw
+    fig = _root_figure(ax)
+    engine = fig.get_constrained_layout() or fig.get_tight_layout()
+    both: Dict[str, Any] = {"clip_on": False, "in_layout": not engine}
+    tkw = {**both, "zorder": 3, **(text_kw or {})}
+    lkw = {**both, "color": "0.35", "linewidth": 0.6, "zorder": 2.5, **(leader_kw or {})}
 
     def to_data(pts: Any) -> Any:
         return inv.transform(frame.to_display(pts))
@@ -859,7 +879,6 @@ def _draw(
             if fontstyle:
                 kw.setdefault("fontstyle", fontstyle)
             t = ax.text(dx, dy, line, ha=ha, va="baseline", **kw)
-            t.set_in_layout(False)
             texts.append(t)
 
     def add_line(pts: Sequence[Tuple[float, float]]) -> None:
@@ -867,7 +886,6 @@ def _draw(
             return
         d = to_data(pts)
         ln = Line2D(d[:, 0], d[:, 1], **lkw)
-        ln.set_in_layout(False)
         ax.add_artist(ln)
         leaders.append(ln)
 
