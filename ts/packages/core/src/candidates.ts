@@ -6,7 +6,7 @@
  * @module
  */
 
-import { EPS, P, Rect, bboxOf, distSegRect, segOverlapsConvex, segOverlapsRect } from "./geom/index.js";
+import { EPS, P, Rect, bboxOf, distSegRect, segOverlapsConvexXY, segOverlapsRect } from "./geom/index.js";
 import { RoundRectShape, Shape, shapesOverlap } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
 import { ceilFast, clampf, minf } from "./math.js";
@@ -327,11 +327,11 @@ export class Cand {
     if (this.turn === null) {
       const ink = this.ink;
       if (ink !== null && !(l.stub && gap > EPS)) {
-        const o = new P(this.rect.x0, this.rect.y0);
+        const r = this.rect;
         for (let k = 0; k < l.segCount(); k++) {
           const a = l.segA(k);
           const b = l.segB(k);
-          if (segOverlapsRect(a, b, this.rect) && segOverlapsConvex(a.sub(o), b.sub(o), ink)) return true;
+          if (segOverlapsRect(a, b, r) && segOverlapsConvexXY(a.x - r.x0, a.y - r.y0, b.x - r.x0, b.y - r.y0, ink)) return true;
         }
         return false;
       }

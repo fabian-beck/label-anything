@@ -557,19 +557,27 @@ export function segOverlapsRectXY(
  * moved inwards by `EPS`.
  */
 export function segOverlapsConvex(a: P, b: P, hull: readonly P[]): boolean {
+  return segOverlapsConvexXY(a.x, a.y, b.x, b.y, hull);
+}
+
+/** {@link segOverlapsConvex} on scalars. */
+export function segOverlapsConvexXY(ax: number, ay: number, bx: number, by: number, hull: readonly P[]): boolean {
   const n = hull.length;
   if (n < 3) return false;
-  const d = b.sub(a);
+  const dx = bx - ax;
+  const dy = by - ay;
   let t0 = 0;
   let t1 = 1;
   for (let k = 0; k < n; k++) {
     const p = hull[k]!;
-    const e = hull[(k + 1) % n]!.sub(p);
-    const len = e.len();
+    const q = hull[k + 1 < n ? k + 1 : 0]!;
+    const ex = q.x - p.x;
+    const ey = q.y - p.y;
+    const len = len2d(ex, ey);
     if (len <= 0) continue;
     // inside where e × (a + t·d − p) > EPS·|e|: f + t·g > 0
-    const f = e.cross(a.sub(p)) - EPS * len;
-    const g = e.cross(d);
+    const f = ex * (ay - p.y) - ey * (ax - p.x) - EPS * len;
+    const g = ex * dy - ey * dx;
     if (g === 0) {
       if (f <= 0) return false;
     } else {
@@ -582,7 +590,7 @@ export function segOverlapsConvex(a: P, b: P, hull: readonly P[]): boolean {
       if (t1 < t0) return false;
     }
   }
-  return (t1 - t0) * a.dist(b) > EPS;
+  return (t1 - t0) * len2d(dx, dy) > EPS;
 }
 
 /** Distance between segment `ab` and rectangle `r` (0 if they touch or intersect). */
