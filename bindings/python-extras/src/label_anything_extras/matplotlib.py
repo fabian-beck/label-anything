@@ -39,7 +39,7 @@ from matplotlib.colors import to_hex, to_rgba
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties, weight_dict
 from matplotlib.lines import Line2D
-from matplotlib.text import Text
+from matplotlib.text import Annotation, Text
 
 import label_anything as la
 
@@ -175,16 +175,49 @@ def _agg_canvas(fig: Figure) -> Iterator[Any]:
         fig.set_canvas(canvas)
 
 
+def _lay_out(fig: Figure, canvas: Any) -> None:
+    """Bring the layout of the figure up to date, as drawing it does."""
+    if canvas.get_default_filetype() == "png":
+        fig.draw_without_rendering()
+    else:  # (it would lay the figure out for the renderer of that file type)
+        canvas.draw()
+
+
+def _visible_texts(fig: Figure) -> List[Text]:
+    return [t for t in fig.findobj(match=Text) if t.get_visible()]
+
+
+def _settled_without_text(fig: Figure) -> bool:
+    """Whether a drawing without texts puts everything where a full drawing does: no layout
+    engine moves the axes with every drawing, and no text keeps a state from its drawing
+    (as an annotation does for its arrow)."""
+    engine = getattr(fig, "get_layout_engine", None)  # matplotlib >= 3.6
+    if engine is None or engine() is not None:
+        return False
+    return all(
+        type(t) is Text or (type(t) is Annotation and t.arrow_patch is None) for t in _visible_texts(fig)
+    )
+
+
+def _draw_without_text(fig: Figure, canvas: Any) -> bool:
+    """Draw the figure without its texts; false if the drawing added texts (tick labels),
+    which it may have drawn."""
+    with _without_text(fig, canvas.get_renderer()) as hidden:
+        canvas.draw()
+    known = {id(t) for t in hidden}
+    return all(id(t) in known for t in _visible_texts(fig))
+
+
 @contextlib.contextmanager
-def _without_text(fig: Figure, renderer: RendererAgg) -> Iterator[None]:
+def _without_text(fig: Figure, renderer: RendererAgg) -> Iterator[List[Text]]:
     """Draw no visible text artist (and mute the renderer's text calls).
 
     The texts stay visible and only their drawing is skipped: a layout engine
     (constrained, tight, compressed) runs with every draw, and it would give the room of
     hidden tick labels and titles to the axes, so that the figure read here would not be
-    the figure the labels are drawn into.
+    the figure the labels are drawn into. Yields these texts.
     """
-    hidden = [t for t in fig.findobj(match=Text) if t.get_visible()]
+    hidden = _visible_texts(fig)
 
     def _nothing(*args: Any, **kwargs: Any) -> None:
         return None
@@ -195,7 +228,7 @@ def _without_text(fig: Figure, renderer: RendererAgg) -> Iterator[None]:
     for name in muted:
         setattr(renderer, name, _nothing)
     try:
-        yield
+        yield hidden
     finally:
         for name in muted:
             with contextlib.suppress(AttributeError):
@@ -247,7 +280,10 @@ def figure_background(
     if ax is None:
         region = "figure"
     with _agg_canvas(fig) as canvas:
-        canvas.draw()
+        # one drawing for the positions and the pixels where possible, else two
+        drawn = kind == "raster" and _settled_without_text(fig) and _draw_without_text(fig, canvas)
+        if not drawn:
+            _lay_out(fig, canvas)
         renderer: Any = canvas.get_renderer()
         # the Agg buffer has integer size; SVG keeps the exact figure size
         if kind == "svg":
@@ -264,10 +300,10 @@ def figure_background(
                 frame = Frame(fig_h, float(c0), float(r0), float(c1 - c0), float(r1 - r0))
         else:
             frame = Frame(fig_h, 0.0, 0.0, fig_w, fig_h)
-        # boxes of the visible texts and legends, measured before the texts are hidden
+        # boxes of the visible texts and legends
         text_rects: List[List[float]] = []
-        for t in fig.findobj(match=Text):
-            if not t.get_visible() or not t.get_text().strip():
+        for t in _visible_texts(fig):
+            if not t.get_text().strip():
                 continue
             bb = t.get_window_extent(renderer)
             if bb.width > 0 and bb.height > 0:
@@ -281,9 +317,9 @@ def figure_background(
         options: Dict[str, Any] = {"canvas": (frame.width, frame.height)}
         background: Any = None
         if kind == "raster":
-            with _without_text(fig, renderer):
-                canvas.draw()
-                rgba = np.asarray(canvas.buffer_rgba())
+            if not drawn:
+                _draw_without_text(fig, canvas)
+            rgba = np.asarray(canvas.buffer_rgba())
             c0, r0 = int(frame.left), int(frame.top)
             background = rgba[r0 : r0 + int(frame.height), c0 : c0 + int(frame.width)].copy()
             face = _facecolor(ax.get_facecolor(), fig.get_facecolor()) if region == "axes" and ax is not None else _facecolor(fig.get_facecolor())
