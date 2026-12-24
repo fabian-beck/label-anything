@@ -23,7 +23,7 @@ a number (px) or a string with a unit (`"0.5em"`, `"3px"`, `"2pt"`). The
 | `timeBudgetMs`, `seed`, `strategy(Strategy)`, `maxIterations`, `gridCell` | `solver` |
 | `degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.85), ...)`, `minScale`, `minFontSize`, `wrapMaxLines` | `degrade`, `degrade_options` |
 | `weights(Weights.defaults().position(1))`, `warmStart(previousResult)`, `warmStart(previousResult, true)` (pinned; after a zoom `option("warm_start.pin", "yield")`) | `weights`, `warm_start`, `warm_start.pin` |
-| `debugSvg`, `costBreakdown`, `reportCandidates`, `itemShape` | `output` |
+| `explanations`, `debugSvg`, `costBreakdown`, `reportCandidates`, `itemShape` | `output` |
 | `option("placement.distant_rings", 3)` | any field, by its dotted path |
 
 **Items** are `Item.point(id, x, y)`, `Item.area(id, polygon)` or `Item.line(id, points)`
@@ -72,9 +72,9 @@ input order, `omissionOrder()` and `stats()`. The
 
 A `LabelPlacement` has these fields of the [result format](result.md): `id`, `placed`,
 `box`, `anchor`, `anchorSide`, `model`, `leader` (with its polyline `points()`), `lines`,
-`priority`, `degradeSteps`; for omitted items `reason`, `blocking`, `blockedBy`; for group
-labels `members` and `fanLeaders`. `rotation()` gives the turn of a label along an area or
-a line, and `raw()` the whole JSON object.
+`priority`, `degradeSteps`; for omitted items `reason` and, with `explanations(true)`,
+`blocking` and `blockedBy`; for group labels `members` and `fanLeaders`. `rotation()` gives
+the turn of a label along an area or a line, and `raw()` the whole JSON object.
 
 `LabelResult` also has `warnings()`, `debugSvg()` and `json()`, the result text.
 `LabelResult.parse(json)` reads a result written elsewhere, e.g. by the CLI.

@@ -95,6 +95,19 @@ def test_debug_svg_from_the_solve() -> None:
     assert plain.debug_svg is None
 
 
+def test_explanations_on_request() -> None:
+    def omitted(explanations: bool) -> la.Placement:
+        # both labels want the only free place, right of the points
+        res = la.place([(30, 20), (30, 20)], ["Alpha", "Beta"], priority=[2, 1], canvas=(90, 40),
+                       position_order=["right"], models=["adjacent"], degrade=["omit"], explanations=explanations)
+        (p,) = res.unplaced
+        assert p.id == "1" and p.reason == "omitted_by_priority"
+        return p
+
+    assert omitted(False).blocking == omitted(False).blocked_by == ()
+    assert omitted(True).blocking == ("labels",) and omitted(True).blocked_by == ("0",)
+
+
 def test_result_without_problem() -> None:
     res = la.Result({"version": "1", "placements": [], "stats": {"placed": 0, "total": 0}})
     with pytest.raises(ValueError):

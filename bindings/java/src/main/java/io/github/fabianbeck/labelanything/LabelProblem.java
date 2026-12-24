@@ -665,6 +665,11 @@ public final class LabelProblem {
       return put("output.item_shape", enabled);
     }
 
+    /** Report what is in the way of omitted labels: {@link LabelPlacement#blocking()}, {@link LabelPlacement#blockedBy()}. */
+    public Builder explanations(boolean enabled) {
+      return put("output.explanations", enabled);
+    }
+
     // ---------------------------------------------------------------------------------
     // build
     // ---------------------------------------------------------------------------------

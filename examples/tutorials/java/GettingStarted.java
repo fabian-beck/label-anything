@@ -31,7 +31,7 @@ public class GettingStarted {
       if (p.placed()) {
         System.out.println(p.id() + " " + p.lines() + " " + p.box() + " " + p.model() + " " + p.anchorSide());
       } else {
-        System.out.println(p.id() + " omitted: " + p.reason() + ", blocked by " + p.blockedBy());
+        System.out.println(p.id() + " omitted: " + p.reason());
       }
     }
     System.out.println(result.stats().placed() + "/" + result.stats().total() + ", omitted " + result.omissionOrder());

@@ -99,9 +99,9 @@ class Placement:
     members: Tuple[str, ...] = ()
     #: Degradation steps used (``wrap``, ``shrink:0.85``, ...).
     degrade_steps: Tuple[str, ...] = ()
-    #: Hard classes that rejected candidates (unplaced items).
+    #: Hard classes that rejected candidates (unplaced items, with ``explanations=True``).
     blocking: Tuple[str, ...] = ()
-    #: Placed items of higher or equal priority in the way (unplaced items).
+    #: Placed items of higher or equal priority in the way (as ``blocking``).
     blocked_by: Tuple[str, ...] = ()
     #: Text layout: ``baseline_offsets``, ``x_offsets`` (each line's start, aligned per
     #: ``align``), ``font_size``, ``line_widths``, ...

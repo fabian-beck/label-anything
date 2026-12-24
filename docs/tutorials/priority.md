@@ -2,7 +2,7 @@
 
 Most real labeling problems do not fit: forty city names in a small map, a thousand
 classes in a scatter plot. Something must be left out, and you should decide what. A
-**priority** orders the items, and every omitted label comes with an **explanation**.
+**priority** orders the items, and the engine can **explain** every omitted label.
 
 The examples label 40 cities in a 480 × 320 canvas at 14 px, where not all names fit:
 
@@ -25,6 +25,9 @@ important, and a less important label never takes the place of a more important 
 ```
 
 ## Reading the explanations
+
+Every omitted label has a `reason`. With `explanations=True` (`output.explanations` in JSON)
+it also lists what is in its way:
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:explain"

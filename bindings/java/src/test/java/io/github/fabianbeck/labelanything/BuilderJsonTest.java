@@ -258,7 +258,7 @@ class BuilderJsonTest {
         .weights(Weights.defaults().position(1).leaderLength(0.5))
         .avoid(Avoid.leader().weight("items", 2),
             Avoid.label().ownMarkPartial(0.25).weight("*", 2))
-        .debugSvg(true).costBreakdown(true).reportCandidates(false).itemShape(true)
+        .debugSvg(true).costBreakdown(true).reportCandidates(false).itemShape(true).explanations(true)
         .option("placement.distant_rings", 3)
         .build();
     assertSameJson("""
@@ -287,7 +287,7 @@ class BuilderJsonTest {
           "degrade_options": {"min_scale": 0.8, "min_font_size": 7, "wrap_max_lines": 2},
           "weights": {"position": 1, "leader_length": 0.5},
           "output": {"debug_svg": true, "cost_breakdown": true, "candidates": false,
-                     "item_shape": true}
+                     "item_shape": true, "explanations": true}
         }""", problem.toJson());
   }
 

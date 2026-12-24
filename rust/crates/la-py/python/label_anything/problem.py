@@ -111,6 +111,7 @@ OPTION_PATHS: Dict[str, str] = {
     "cost_breakdown": "output.cost_breakdown",
     "candidates": "output.candidates",
     "item_shape": "output.item_shape",
+    "explanations": "output.explanations",
 }
 
 #: Sections given as whole dicts (deep-merged before the specific keywords).

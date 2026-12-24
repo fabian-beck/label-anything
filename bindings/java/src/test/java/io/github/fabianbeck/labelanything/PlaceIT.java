@@ -173,7 +173,7 @@ class PlaceIT {
     }
     LabelResult byCallback = LabelAnything.place(
         b.priority(Priority.callback(item -> item.attr("rank", 0))).build());
-    LabelResult byTerm = LabelAnything.place(b.priority(Priority.attr("rank")).build());
+    LabelResult byTerm = LabelAnything.place(b.priority(Priority.attr("rank")).explanations(true).build());
     for (LabelResult r : List.of(byCallback, byTerm)) {
       assertEquals(0, r.stats().hardViolations());
       assertTrue(r.placement("high").orElseThrow().placed(), r.json());
@@ -182,6 +182,9 @@ class PlaceIT {
       assertEquals(Reason.OMITTED_BY_PRIORITY, r.placement("low").orElseThrow().reason());
     }
     assertEquals(3.0, byCallback.placement("high").orElseThrow().priority().score());
+    // what is in the way: on request
+    assertEquals(List.of(), byCallback.placement("low").orElseThrow().blockedBy());
+    assertTrue(byTerm.placement("low").orElseThrow().blockedBy().contains("high"), byTerm.json());
   }
 
   @Test

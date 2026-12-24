@@ -68,7 +68,7 @@ order:
 ```
 
 A placed label has a `box` and, at a distance from its anchor, a `leader`. An omitted
-label has a `reason` and the labels in its way, `blockedBy`.
+label has a `reason`.
 
 ## Next
 
