@@ -1112,7 +1112,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       }
     } else {
       const s = asStr(get(src, "source")) ?? "";
-      if (s.startsWith("data:") || looksBase64(s)) {
+      if (s.startsWith("data:") || isBase64(s)) {
         try {
           img = raster!.decodeSource(s);
         } catch (e) {
@@ -1569,17 +1569,12 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   return m;
 }
 
-/** Bare base64 (no `.`; file paths must carry an extension). */
-function looksBase64(s: string): boolean {
-  if (s.length < 16) return false;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    const alnum = (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
-    if (!alnum && c !== 0x2b && c !== 0x2f && c !== 0x3d && c !== 0x2d && c !== 0x5f && c !== 0x0a && c !== 0x0d && c !== 0x20) {
-      return false;
-    }
-  }
-  return true;
+/**
+ * Bare base64, not a path (spec §4.6): it starts as a PNG, JPEG or WebP image does, or it is
+ * longer than any path.
+ */
+function isBase64(s: string): boolean {
+  return s.length > 4096 || /^[\t\n\f\r ]*(iVBORw0KGgo|\/9j\/|_9j_|UklGR)/.test(s);
 }
 
 function rasterOpts(src: unknown, ptr: string): RasterOpts {

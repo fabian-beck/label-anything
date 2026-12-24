@@ -172,6 +172,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - On a busy machine, fewer solves stop at the clock instead of at their budget, and fewer
   results differ from run to run: the local search has as much time as the greedy pass, ten
   times the budget (three times before).
+- The path of a raster image needs no extension: only text that starts like a PNG, JPEG or
+  WebP image is taken for base64.
 
 ### Packages
 

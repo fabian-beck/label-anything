@@ -412,12 +412,14 @@ Decoding of PNG and raw RGBA, every mode, the area averaging and the quantizatio
 evaluated in the order written (left to right), plus exact integer arithmetic.
 
 **Sources.** `source` is a `data:` URL (prefix and `;base64` marker case-insensitive,
-media type not interpreted, payload base64 or percent-encoded) or bare base64; file
-paths are resolved by the host. `rgba.data` is base64 of exactly `width·height·4` bytes.
-Base64 accepts the standard and the URL-safe alphabet, ignores ASCII whitespace, and
-allows padding only when it completes the last quantum (only whitespace may follow
-it); a final quantum of one character is an error. Formats are recognized by
-signature.
+media type not interpreted, payload base64 or percent-encoded), bare base64 or a file
+path, which the host resolves. Bare base64 is text of more than 4096 characters, or text
+that starts, after whitespace, as the base64 of a PNG, JPEG or WebP image does
+(`iVBORw0KGgo`, `/9j/` or `_9j_`, `UklGR`); every other text is a path. `rgba.data` is
+base64 of exactly `width·height·4` bytes. Base64 accepts the standard and the URL-safe
+alphabet, ignores ASCII whitespace, and allows padding only when it completes the last
+quantum (only whitespace may follow it); a final quantum of one character is an error.
+Formats are recognized by signature.
 
 **PNG decoding** (the reference decodes with the Rust `image`/`png` crates; the
 TypeScript decoder reproduces them): colour types 0/2/3/4/6, bit depths 1–16, Adam7.

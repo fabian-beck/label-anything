@@ -1202,7 +1202,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
                 .map_err(|e| raster_err(format!("{ptr}/rgba/data"), e))?
         } else {
             let s = src["source"].as_str().unwrap_or("");
-            if s.starts_with("data:") || looks_base64(s) {
+            if s.starts_with("data:") || is_base64(s) {
                 la_raster::decode_source(s).map_err(|e| raster_err(format!("{ptr}/source"), e))?
             } else {
                 let bytes = env
@@ -1942,13 +1942,14 @@ pub(crate) fn points_of_single(v: &Value) -> Option<P> {
     Some(P::new(v.get(0)?.as_f64()?, v.get(1)?.as_f64()?))
 }
 
-/// Bare base64 (no `.`; file paths must carry an extension).
-fn looks_base64(s: &str) -> bool {
-    s.len() >= 16
-        && s.bytes().all(|c| {
-            c.is_ascii_alphanumeric()
-                || matches!(c, b'+' | b'/' | b'=' | b'-' | b'_' | b'\n' | b'\r' | b' ')
-        })
+/// Bare base64, not a path (spec §4.6): it starts as a PNG, JPEG or WebP image does, or it
+/// is longer than any path.
+fn is_base64(s: &str) -> bool {
+    let start = s.trim_ascii_start();
+    s.len() > 4096
+        || ["iVBORw0KGgo", "/9j/", "_9j_", "UklGR"]
+            .iter()
+            .any(|p| start.starts_with(p))
 }
 
 fn raster_opts(src: &Value, ptr: &str) -> Result<RasterOpts, BuildError> {
