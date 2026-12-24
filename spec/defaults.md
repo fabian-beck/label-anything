@@ -88,8 +88,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `solver.time_budget_ms` | `{"rust":100,"ts":250}` | > 0 | Per implementation. Converted to a fixed number of search steps, so results do not depend on the machine (see the notes). |
 | `solver.grid_cell` | `"auto"` | auto or > 0 | auto = clamp(min font size / 4, 1, 4) px. |
 | `degrade` | `["alternatives","wrap","distant","distant:2","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant` and `distant:2`. No `shrink` step at any level: smaller type is the host's choice. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
-| `degrade_options.min_scale` | `0.7` | (0,1] | Smallest font scale of `shrink:f` steps (f, f², … ≥ min_scale), relative to the size before a smaller font class (spec §9.4). |
-| `degrade_options.min_font_size` | `0` | ≥ 0 | Smallest font size of `shrink:f` steps, in px: a label with a text of this size or less keeps its size (spec §9.4). |
+| `degrade_options.min_font_size` | `"0.7em"` | length ≥ 0 | How small the `shrink:f` steps may make a text (sizes f, f², … of the size it has): in px, or in em of its size before a smaller font class (spec §9.4). A label with a text at the limit keeps its size. |
 | `weights.position` | `0.6` | ≥ 0 | × position rank / 8. |
 | `weights.distance` | `0.3` | ≥ 0 | × gap between label and own shape, in em; for a label inside its area (spec §6.5): × the room it lacks to 1 em from the polygon's boundary, in em, plus its distance from the pole relative to the polygon's size. |
 | `weights.leader` | `1.0` | ≥ 0 | Cost of a leader: the weight for having one, and a quarter of it per em of its length. A larger weight gives shorter leaders. |

@@ -535,14 +535,17 @@ public final class LabelProblem {
       return put("degrade", new ArrayList<Object>(steps));
     }
 
-    /** Smallest font scale of shrink steps (default 0.7). */
-    public Builder minScale(double scale) {
-      return put("degrade_options.min_scale", scale);
+    /** How small shrink steps may make a text, in px: a label of this size keeps it. */
+    public Builder minFontSize(double px) {
+      return put("degrade_options.min_font_size", Spec.len(px));
     }
 
-    /** Smallest font size of shrink steps in px (default 0): a label of this size keeps it. */
-    public Builder minFontSize(double px) {
-      return put("degrade_options.min_font_size", px);
+    /**
+     * How small shrink steps may make a text, with a unit: {@code "7px"}, or {@code "0.7em"} (the
+     * default) for 70 % of the size it has.
+     */
+    public Builder minFontSize(String length) {
+      return put("degrade_options.min_font_size", Spec.len(length));
     }
 
     /**

@@ -89,7 +89,6 @@ OPTION_PATHS: Dict[str, str] = {
     "grid_cell": "solver.grid_cell",
     # degradation ladder
     "degrade": "degrade",
-    "min_scale": "degrade_options.min_scale",
     "min_font_size": "degrade_options.min_font_size",
     # output
     "debug_svg": "output.debug_svg",

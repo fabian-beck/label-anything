@@ -7,6 +7,7 @@ use crate::model::{
     FixedKind, FontSel, Item, LabelShape, LabelSpec, PartSpec, TextAlign, TextSpec, Truncate,
     WrapSpec,
 };
+use crate::units::Length;
 use crate::validate::Issue;
 use la_text::{FontBook, WrapOptions};
 use std::sync::Arc;
@@ -859,12 +860,12 @@ pub fn ladder_variants(
         }
         (Step::Truncate, LabelSpec::Text(spec)) => dedup(truncated(m, spec, &spec.text, pad, 1.0)),
         (Step::Shrink(f), _) => {
-            // never below min_scale of the size before a smaller font class (spec §9.4)
-            // nor below min_font_size
-            let min_scale = maxf(
-                options.min_scale / item.class_scale.min(1.0),
-                smallest_font(&item.label).map_or(0.0, |size| options.min_font_size / size),
-            );
+            // no text below min_font_size: em of its size before a smaller font class, or px
+            // (spec §9.4)
+            let min_scale = match options.min_font_size {
+                Length::Em(m) => m / item.class_scale.min(1.0),
+                Length::Px(px) => smallest_font(&item.label).map_or(0.0, |size| px / size),
+            };
             let mut out = Vec::new();
             let mut s = *f;
             let mut k = 0;

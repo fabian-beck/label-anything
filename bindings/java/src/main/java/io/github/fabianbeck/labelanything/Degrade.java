@@ -38,7 +38,7 @@ public final class Degrade implements JsonName {
     return new Degrade("distant:" + Spec.plainNumber(factor));
   }
 
-  /** Shrink the font by {@code factor} (0 &lt; factor &le; 1), repeatedly down to min_scale. */
+  /** Shrink the font by {@code factor} (0 &lt; factor &le; 1), repeatedly down to min_font_size. */
   public static Degrade shrink(double factor) {
     if (!(factor > 0 && factor <= 1)) {
       throw new IllegalArgumentException("shrink factor must be in (0, 1]: " + factor);

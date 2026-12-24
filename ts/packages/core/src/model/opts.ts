@@ -12,6 +12,7 @@ import { cmpF64, maxf } from "../math.js";
 import { P } from "../geom/index.js";
 import type { Opts } from "../options.js";
 import { fmtF64, parseRustF64 } from "../json.js";
+import type { Length } from "../units.js";
 
 /** The 8 fixed label positions (Rust `enum Pos`, in declaration order). */
 export const Pos = {
@@ -388,12 +389,12 @@ export class OutputOpts {
 /** Degradation options. */
 export class DegradeOpts {
   constructor(
-    public minScale: number,
-    public minFontSize: number,
+    /** The smallest text of a `shrink` step. */
+    public minFontSize: Length,
   ) {}
 
   static from(o: Opts): DegradeOpts {
-    return new DegradeOpts(o.f64("degrade_options.min_scale"), o.f64("degrade_options.min_font_size"));
+    return new DegradeOpts(o.length("degrade_options.min_font_size"));
   }
 }
 

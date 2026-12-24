@@ -926,11 +926,10 @@ export interface Solver {
   grid_cell?: "auto" | number;
 }
 export interface DegradeOptions {
-  min_scale?: number;
   /**
-   * Smallest font size of the shrink steps, in px: a label with a text of this size or less keeps its size.
+   * A non-negative length: number of pixels, or a string with unit px | pt | em.
    */
-  min_font_size?: number;
+  min_font_size?: number | string;
 }
 export interface Weights {
   position?: number;

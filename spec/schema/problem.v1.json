@@ -1723,15 +1723,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "min_scale": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "maximum": 1
-        },
         "min_font_size": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Smallest font size of the shrink steps, in px: a label with a text of this size or less keeps its size."
+          "$ref": "#/$defs/nonNegLength",
+          "description": "How small the shrink steps may make a text: in px, or in em of the size it has before (0.7em by default). A label with a text at the limit keeps its size."
         }
       }
     },

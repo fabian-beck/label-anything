@@ -1,6 +1,7 @@
 //! Typed, resolved options (everything except per-item lengths).
 
 use crate::options::Opts;
+use crate::units::Length;
 use serde_json::Value;
 
 /// The 8 fixed label positions.
@@ -410,15 +411,14 @@ impl OutputOpts {
 
 #[derive(Clone, Debug)]
 pub struct DegradeOpts {
-    pub min_scale: f64,
-    pub min_font_size: f64,
+    /// The smallest text of a `shrink` step.
+    pub min_font_size: Length,
 }
 
 impl DegradeOpts {
     pub fn from(o: &Opts) -> DegradeOpts {
         DegradeOpts {
-            min_scale: o.f64("degrade_options.min_scale"),
-            min_font_size: o.f64("degrade_options.min_font_size"),
+            min_font_size: o.length("degrade_options.min_font_size"),
         }
     }
 }

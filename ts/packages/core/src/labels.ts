@@ -780,10 +780,10 @@ export function ladderVariants(
     }
     case "shrink": {
       const f = step.f;
-      // never below minScale of the size before a smaller font class (spec §9.4)
-      // nor below minFontSize
+      // no text below minFontSize: em of its size before a smaller font class, or px (spec §9.4)
+      const min = options.minFontSize;
       const size = smallestFont(item.label);
-      const floor = maxf(options.minScale / minf(item.classScale, 1), size !== null ? options.minFontSize / size : 0);
+      const floor = min.kind === "Em" ? min.value / minf(item.classScale, 1) : size !== null ? min.value / size : 0;
       const out: Variant[] = [];
       let s = f;
       let k = 0;

@@ -115,7 +115,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `wrap` ladder step rejected; it still breaks off no letters (`Up / Set`, `France / 3`).
   The result warns of characters the font has no glyph for (`missing_glyphs`),
   whose boxes are estimates.
-- `degrade_options.min_font_size` (px) is the smallest size of the ladder's `shrink` steps:
+- `degrade_options.min_font_size` in px is the smallest size of the ladder's `shrink` steps:
   small names no longer shrink with the large ones.
 - Options that did nothing, or not what they say, now work: `leaders.attach: center` no
   longer rules out every leader; `solver.time_budget_ms` above the default gives the search
@@ -158,6 +158,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `placement.area_fallback`, `placement.line_fallback` | `placement.fallback`, for all items or per item |
   | `defaults.truncate`, a label's `truncate` | `truncate` in `defaults.wrap` and in a label's `wrap`: it has only ever had an effect together with a `max_width`. A label's own `wrap` replaces the default one as a whole, so it must repeat `truncate` |
   | `priority.focus` | `focus` of the `centrality` term: `{"builtin": "centrality", "focus": [x, y]}`, so that two such terms can have two points |
+  | `degrade_options.min_scale` | `degrade_options.min_font_size` in em: `"0.7em"`, the new default, for 0.7. In px, as before, it is now the only limit: a size of 7 lets a name of 20 px shrink to 7 px, where it stopped at 14 |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages

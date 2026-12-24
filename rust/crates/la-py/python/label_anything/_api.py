@@ -287,8 +287,7 @@ def place(
     solver: Optional[Mapping[str, Any]] = None,
     # --- degradation ladder, weights, warm start ---
     degrade: Optional[Iterable[str]] = None,
-    min_scale: Optional[float] = None,
-    min_font_size: Optional[float] = None,
+    min_font_size: Optional[Length] = None,
     degrade_options: Optional[Mapping[str, Any]] = None,
     weights: Optional[Mapping[str, float]] = None,
     warm_start: Any = None,

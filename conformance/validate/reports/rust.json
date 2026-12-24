@@ -413,6 +413,17 @@
       ],
       "warnings": []
     },
+    "validate/min-font-size.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/degrade_options/min_font_size",
+          "code": "unit",
+          "message": "invalid length \"7\": use a number (px) or <number>px|pt|em"
+        }
+      ],
+      "warnings": []
+    },
     "validate/missing-anchor-y.json": {
       "valid": false,
       "errors": [
