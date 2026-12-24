@@ -2,10 +2,11 @@
 
     python -m bench.gallery --engine rust/target/release/label-anything [--out bench-report/gallery]
 
-The pictures (``SECTIONS``, in the order of the page) and the animations (``SEQUENCES``: the first, the middle and
-the last frame) are problems of scenario 13, made for the page (``python -m bench.scenarios build 13``). Each is
-solved by the engine with the problem's settings and drawn by ``bench/picture.py`` as a host would draw it, as one
-self-contained SVG. ``<out>/page.json`` holds the page's fragment (``bench/page.py``), which the documentation's
+The pictures (``SECTIONS``, in the order of the page) and the animations (``SEQUENCES``) are problems of scenario 13,
+made for the page (``python -m bench.scenarios build 13``). Each is solved by the engine with the problem's settings
+and drawn as a host would draw it, as one self-contained SVG: a picture by ``bench/picture.py``, an animation by
+``bench/motion.py``, which needs Node and the JavaScript packages (``npm ci && npm run build``).
+``<out>/page.json`` holds the page's fragment (``bench/page.py``), which the documentation's
 hook puts into the page when the site is built with the run directory (``bench-report/``).
 """
 from __future__ import annotations
@@ -22,10 +23,10 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bench import page, picture  # noqa: E402
+from bench import motion, page, picture  # noqa: E402
 from bench.common import paths  # noqa: E402
 from bench.common.jsonio import read_json, write_json  # noqa: E402
-from bench.page import esc, save_svg, shot, viewer_html  # noqa: E402
+from bench.page import animation, esc, save_svg, shot, viewer_html  # noqa: E402
 from bench.run import shifted_warm_start  # noqa: E402
 
 SCENARIO = "13-gallery"
@@ -77,7 +78,7 @@ SECTIONS: tuple[tuple[str, tuple[Fig, ...]], ...] = (  # charts first, the kinds
     )),
 )
 SEQUENCES = (
-    Fig("zoom", "Zooming into a map: more cities get their names", look="ranking"),
+    Fig("zoom", "Zooming a map: closer in, more cities get their names", wide=True, look="ranking"),
     Fig("layout", "A layout taking shape: names travel with their nodes"),
     Fig("drag", "Dragging a node: the names around it make room"),
 )
@@ -111,33 +112,34 @@ def figure(fig: Fig, files: dict[str, Path], solve, out: Path) -> str:
     return card(shot(img, fig.title, fig.title, cls="shot hero"), fig.title, fig.wide, fig.name, fig.live)
 
 
-def sequence(fig: Fig, manifest: Path, solve, out: Path) -> str:
-    """The card of a sequence: three of its frames, each frame solved with the previous result as warm start."""
-    frames = [read_json(manifest.parent / f["file"]) for f in read_json(manifest)["frames"]]
-    n, last, shots = len(frames), None, []
-    for k, problem in enumerate(frames):
-        if last is not None:
-            problem = {**problem, "warm_start": shifted_warm_start(*last, problem)}
-        result = solve(problem)
-        last = (problem, result)
-        if k in (0, n // 2, n - 1):
-            svg = picture.picture_svg(problem, result, title=f"Frame {k + 1}", look=fig.look)
-            img = save_svg(svg, problem, out, f"img/{fig.name}/frame{k:03d}.svg")
-            of = f"frame {k + 1} of {n}"
-            shots.append(shot(img, f"{fig.title.split(':')[0]}, {of}", f"{fig.title} · {of}"))
-    return card(f"<div class='frames hero' data-group='{esc(fig.name)}'>{''.join(shots)}</div>", fig.title, True,
-                fig.name)
+def sequence(fig: Fig, manifest: Path, solve, out: Path, move=motion.label_motion) -> str:
+    """The card of a sequence: every frame solved with the previous result as warm start, and all of them drawn as
+    one animation; one frame as a still image, for those who prefer no motion."""
+    man = read_json(manifest)
+    problems, results = [], []
+    for f in man["frames"]:
+        problem = read_json(manifest.parent / f["file"])
+        if results:
+            problem = {**problem, "warm_start": shifted_warm_start(problems[-1], results[-1], problem)}
+        problems.append(problem)
+        results.append(solve(problem))
+    title, k = fig.title.split(":")[0], man["still"]
+    svg = motion.motion_svg(man, manifest.parent, problems, results, title, fig.look, move)
+    img = save_svg(svg, problems[0], out, f"img/{fig.name}.svg")
+    still = save_svg(picture.picture_svg(problems[k], results[k], title=title, look=fig.look), problems[k], out,
+                     f"img/{fig.name}-still.svg")
+    return card(animation(img, still, man["frames"][k]["t"], fig.title, fig.title), fig.title, fig.wide, fig.name)
 
 
-def build(out: Path, solve, problems: Path = paths.PROBLEMS) -> Path:
-    """Draw every picture into ``out`` and write its ``page.json``."""
+def build(out: Path, solve, problems: Path = paths.PROBLEMS, move=motion.label_motion) -> Path:
+    """Draw every picture and animation into ``out`` and write its ``page.json``."""
     shutil.rmtree(out / "img", ignore_errors=True)
     root = problems / SCENARIO
     man = read_json(root / "scenario.json")
     files = {c["name"]: {k: root / f for k, f in c["files"].items()} for c in man["configs"]}
     manifests = {s["name"]: root / s["manifest"] for s in man["sequences"]}
     groups = [(title, [figure(f, files[f.name], solve, out) for f in figs]) for title, figs in SECTIONS]
-    groups.append(("Motion", [sequence(f, manifests[f.name], solve, out) for f in SEQUENCES]))
+    groups.append(("Motion", [sequence(f, manifests[f.name], solve, out, move) for f in SEQUENCES]))
     html = "".join(f"<h2 class='grp'>{esc(title)}</h2><div class='cases large'>{''.join(cards)}</div>"
                    for title, cards in groups)
     return page.write_page(out, {"pictures": f"<div class='la-bench'>{html}{viewer_html()}</div>"})

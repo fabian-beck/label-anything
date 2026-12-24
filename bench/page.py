@@ -7,7 +7,8 @@ documentation's hook (``docs/_hooks/la_docs.py``) fills the slots and publishes 
 with a run directory (``bench-report/``, or ``LA_BENCH_REPORT``); without one the page says so. A fragment names a
 file as ``la-bench:<path relative to page.json>``, which the hook turns into its address.
 
-Nothing is loaded from other servers; without JavaScript the pages show everything but the image viewer.
+Nothing is loaded from other servers; without JavaScript the pages show everything but the image viewer, and the
+animations play without a way to pause them.
 """
 from __future__ import annotations
 
@@ -97,6 +98,17 @@ def shot(m: dict, alt: str, caption: str, prefix: str = "", lazy: bool = True, c
     return (f'<a class="{cls}" href="{esc(prefix + full)}" target="_blank" rel="noopener"{data}{vec}{style} '
             f'data-caption="{esc(caption)}"><img src="{esc(prefix + m["img"])}" alt="{esc(alt)}"{dims}{load}'
             f'{istyle}>{badge}</a>')
+
+
+def animation(m: dict, still: dict, still_at: float, alt: str, caption: str) -> str:
+    """The animated SVG ``m`` as a ``shot`` of the viewer; ``still``, the same drawing at ``still_at`` ms without
+    motion, for those who prefer that. The page's script puts the SVG into the page, with a button that pauses it."""
+    a = shot(m, alt, caption, cls="shot hero")
+    a = a.replace("<img ", f'<picture><source media="(prefers-reduced-motion: reduce)" srcset="{esc(FILE + still["img"])}">'
+                           "<img ", 1).replace("</a>", "</picture></a>")
+    return (f'<div class="motion" data-still="{esc(FILE + still["img"])}" data-still-at="{still_at / 1000:g}">{a}'
+            f'<button type="button" class="play" hidden>{_icon("M7 4V16M13 4V16")}{_icon("M7 4L16 10L7 16Z")}'
+            "</button></div>")
 
 
 def marks_key(violations=None) -> str:

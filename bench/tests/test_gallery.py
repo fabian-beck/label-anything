@@ -4,6 +4,7 @@ from __future__ import annotations
 import xml.etree.ElementTree as ET
 
 from bench import gallery, picture
+from bench.tests.test_motion import undelayed
 from bench.common.jsonio import read_json, write_json
 from bench.eval.tests.helpers import item, problem
 from bench.solvers import greedy
@@ -17,7 +18,9 @@ def test_the_pictures_become_cards(tmp_path, monkeypatch):
     write_json(root / "dots.json", problem([item("A", 50, 50), item("B", 120, 50)]))
     for k in range(5):
         write_json(root / "move" / f"f{k}.json", problem([item("A", 50 + 10 * k, 50)]))
-    write_json(root / "move" / "sequence.json", {"frames": [{"file": f"f{k}.json"} for k in range(5)]})
+    write_json(root / "move" / "sequence.json", {
+        "name": "move", "frames": [{"file": f"f{k}.json", "t": 100 * k} for k in range(5)], "duration": 1000,
+        "loop": "fade", "still": 2})
     write_json(root / "scenario.json", {
         "scenario": gallery.SCENARIO, "configs": [{"name": "dots", "files": {"problem": "dots.json"}}],
         "sequences": [{"name": "move", "manifest": "move/sequence.json"}]})
@@ -27,18 +30,20 @@ def test_the_pictures_become_cards(tmp_path, monkeypatch):
         solved.append(p)
         return greedy.solve(p)
 
-    path = gallery.build(tmp_path / "out", solve, tmp_path / "problems")
+    path = gallery.build(tmp_path / "out", solve, tmp_path / "problems", undelayed)
     data = read_json(path)
     html = data["slots"]["pictures"]
     assert html.count("<article class='case") == 2 and "<article class='case wide' id='dots'>" in html
     assert "<h4>Dots &amp; names: all placed</h4>" in html and html.count("<h2 class='grp'>") == 2
     assert html.count("/playground/#scatter'>Explore it in the playground</a>") == html.count("playground</a>") == 1
-    # every frame is solved, with the frame before as its warm start; three are shown
+    # every frame is solved, with the frame before as its warm start
     assert len(solved) == 6 and ["warm_start" in p for p in solved] == [False, False, True, True, True, True]
     assert solved[2]["warm_start"]["placements"][0]["id"] == "A"
-    assert sorted(data["files"]) == ["img/dots.svg", "img/move/frame000.svg", "img/move/frame002.svg",
-                                     "img/move/frame004.svg"]
-    assert "frame 3 of 5" in html
+    # the page gets one animation, and a still image for those who prefer no motion
+    assert sorted(data["files"]) == ["img/dots.svg", "img/move-still.svg", "img/move.svg"]
+    assert "data-still-at=\"0.2\"" in html and "media=\"(prefers-reduced-motion: reduce)\"" in html
+    film, still = ((tmp_path / "out" / "img" / f).read_text(encoding="utf-8") for f in ("move.svg", "move-still.svg"))
+    assert "<animateTransform" in film and "<animate" not in still
     # a picture is a self-contained vector image, without marks of issues or omitted items
     svg = (tmp_path / "out" / "img" / "dots.svg").read_text(encoding="utf-8")
     assert ET.fromstring(svg).get("viewBox") == "0 0 200 100" and "@font-face" in svg
