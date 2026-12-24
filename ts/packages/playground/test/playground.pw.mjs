@@ -388,6 +388,15 @@ test("a share link restores the scene and its options", async ({ page, context }
   expect(v).toEqual(["lines", "elbow", "column"]);
 });
 
+test("a share link with options that are gone opens with the others", async ({ page }) => {
+  const state = { o: { leaders: { style: "elbow", clearance: "1em" }, solver: { strategy: "greedy" }, priority: { omission: "weighted" } }, v: {}, p: {} };
+  const errors = await open(page, `scatter:${Buffer.from(JSON.stringify(state)).toString("base64url")}`);
+  const v = await page.evaluate(() => ["leaders.style", "solver.effort", "priority.omission"].map((k) => globalThis.playground.getValue(k)));
+  expect(v).toEqual(["elbow", "low", "strict"]);
+  expect((await stats(page)).placed).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
 test("clicking the picture adds a label there", async ({ page }) => {
   await open(page, "picture");
   const box = await page.locator("#stage").boundingBox();

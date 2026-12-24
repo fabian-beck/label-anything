@@ -4,7 +4,7 @@
  * parameter of the scene. Problem fields show the value in effect: the user's, else the
  * scene's, else the preset's, else the engine default (spec/defaults.md).
  */
-import { emValue } from "./util.js";
+import { deepEqual, emValue, getPath, setPath, type Obj } from "./util.js";
 
 export interface Choice {
   value: unknown;
@@ -131,7 +131,7 @@ export const SECTIONS: Section[] = [
     controls: [
       { key: "defaults.font.size", label: "Font size", kind: "range", min: 8, max: 22, step: 0.5, format: px },
       { key: "priority.font_classes", label: "Size by importance", kind: "select", options: FONT_CLASSES, hint: "Font classes over the priority order" },
-      { key: "defaults.margin", label: "Margin", kind: "range", min: 0, max: 1, step: 0.05, ...em(0.2), hint: "Space kept from other marks; twice that from labels and leaders" },
+      { key: "defaults.margin", label: "Margin", kind: "range", min: 0, max: 1, step: 0.05, ...em(0.2), hint: "Space kept from other marks; twice that from labels" },
       { key: "placement.offset", label: "Offset", kind: "range", min: 0, max: 12, step: 0.5, format: px, hint: "Gap between a mark and its adjacent label" },
       { key: "defaults.padding", label: "Padding", kind: "range", min: 0, max: 0.6, step: 0.05, ...em(0.15) },
       { key: "defaults.wrap", label: "Wrap long labels", kind: "toggle", on: { max_width: "9em", max_lines: 2 }, off: null },
@@ -296,4 +296,21 @@ function hasModel(get: (key: string) => unknown, model: string): boolean {
 function hasStep(get: (key: string) => unknown, step: string): boolean {
   const d = get("degrade");
   return Array.isArray(d) && d.includes(step);
+}
+
+/**
+ * The options of a share link as far as the panel still has them. Links outlive options:
+ * one that the engine no longer knows would fail every solve, with no control to undo it.
+ */
+export function linkedOptions(options: Obj): Obj {
+  let out: Obj = {};
+  for (const c of SECTIONS.flatMap((s) => s.controls)) {
+    const v = getPath(options, c.key);
+    if (v === undefined) continue;
+    if ((c.kind === "select" || c.kind === "segmented") && !c.options.some((o) => deepEqual(o.value, v))) continue;
+    out = setPath(out, c.key, v);
+  }
+  // the former name of the only strategy that was not the default
+  if (getPath(options, "solver.strategy") === "greedy") out = setPath(out, "solver.effort", "low");
+  return out;
 }

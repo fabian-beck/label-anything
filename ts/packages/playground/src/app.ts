@@ -14,7 +14,7 @@
 import type { LabelProblem, LabelResult, RgbaPixels } from "@label-anything/core";
 import { LabelMotion } from "@label-anything/extras";
 import { AGGRESSIVENESS, DEFAULTS, PRESETS } from "../../core/src/generated/spec-data.js";
-import { SECTIONS, type Control, type Section } from "./controls.js";
+import { linkedOptions, SECTIONS, type Control, type Section } from "./controls.js";
 import { ENGINE_NAMES, Engines, type EngineId, type Solved } from "./engines.js";
 import { ZoomLevels, levelOf, scaleOf, type Kept } from "./levels.js";
 import { drawBoxes, drawCandidates, drawHighlight, drawLabels, drawNaive, drawObstacles, drawOmitted, labelAt, type Candidate, type Placement } from "./render.js";
@@ -1058,7 +1058,7 @@ export class App {
     if (m[2]) {
       try {
         const v = JSON.parse(fromBase64Url(m[2])) as { o?: Obj; v?: Partial<View>; p?: Obj; j?: string };
-        if (isObject(v.o)) state.overrides = v.o;
+        if (isObject(v.o)) state.overrides = linkedOptions(v.o);
         if (isObject(v.v)) state.view = v.v;
         if (isObject(v.p)) state.params = v.p;
         if (typeof v.j === "string") state.json = v.j;
