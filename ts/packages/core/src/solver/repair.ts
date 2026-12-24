@@ -8,9 +8,9 @@
 import { columnCandidate, columnPort, sideCode, slotArea } from "../boundary.js";
 import { type Cand, Kind } from "../candidates.js";
 import type { Rect } from "../geom/index.js";
-import { cmpF64, maxf } from "../math.js";
+import { cmpF64, len2d, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
-import { WORK_MIN, WORK_PER_ITEM, fit, hungarian, sized, stack, withinInk } from "./column.js";
+import { WORK_MIN, WORK_PER_ITEM, fit, fits, hungarian, sized, stack, withinInk } from "./column.js";
 import { applyUnlessInverting, omitted } from "./fan.js";
 import { explain } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
@@ -32,8 +32,8 @@ function totalCost(s: Solve, items: readonly number[]): number {
  * anchors along the side, stacked (`stack`, or evenly spread), matched to the slots by
  * total leader length (straight and `angles` leaders; else in order) and aligned on the
  * column's line facing the picture; each keeps its placed variant (with `full` at full size
- * when the ladder shrank it; else its first), its rank and its level, and is evaluated. In
- * the members' order along the side.
+ * when the ladder shrank it; else its first), its rank and its level. In the members' order
+ * along the side, not evaluated yet.
  */
 function columnCands(s: Solve, area: Rect, side: number, members: readonly number[], full: boolean): [number, Cand][] {
   const model = s.model;
@@ -83,7 +83,13 @@ function columnCands(s: Solve, area: Rect, side: number, members: readonly numbe
   if (style === LeaderStyle.Straight || style === LeaderStyle.Angles) {
     const cost = order.map((i) => {
       const a = items[i]!.anchor;
-      return positions.map((p) => a.dist(columnPort(area, items[i]!, side, p, depth)));
+      // (along the side the port is at the slot's position)
+      const port = columnPort(area, items[i]!, side, 0, depth);
+      const row = new Float64Array(positions.length);
+      for (let k = 0; k < row.length; k++) {
+        row[k] = horizontalSide ? len2d(a.x - port.x, a.y - positions[k]!) : len2d(a.x - positions[k]!, a.y - port.y);
+      }
+      return row;
     });
     assign = hungarian(cost);
   } else assign = order.map((_, k) => k);
@@ -97,8 +103,6 @@ function columnCands(s: Solve, area: Rect, side: number, members: readonly numbe
     const c = columnCandidate(model, area, item, vis[k]!, v, side, positions[assign[k]!]!, depth, rank);
     c.level = p !== null ? p.level : (item.models & Models.BOUNDARY) !== 0 ? v.level : stepLevel;
     c.setVariantShape(v);
-    // (the callers drop a column with an infeasible label)
-    s.evaluator.evalUsable(c, v);
     fresh.push([j, c]);
   }
   return fresh;
@@ -132,7 +136,10 @@ export function boundaryPass(s: Solve): void {
  */
 function restack(s: Solve, area: Rect, side: number, members: readonly number[], full: boolean, guard: number | null): boolean {
   const fresh = columnCands(s, area, side, members, full);
-  if (fresh.some(([, c]) => !c.feasible)) return false;
+  for (const [i, c] of fresh) {
+    s.evaluator.evalUsable(c, s.variants[i]![c.variant]!);
+    if (!c.feasible) return false;
+  }
   const order = fresh.map(([i]) => i);
   const old: [number, number][] = order.map((i) => [i, s.state.placed[i]!]);
   const before = totalCost(s, order);
@@ -229,8 +236,9 @@ export function boundaryFill(s: Solve): void {
       trial.push(u);
       for (;;) {
         if (pass.work === 0 || s.pollCancel()) return;
-        const res = sized(s, pass, trial, (full) => fit(s, columnCands(s, area, side, trial, full)));
-        if (res.fails === null) {
+        const joins = (k: number): boolean => capable[k]! && !trial.includes(k) && movable(k);
+        const res = sized(s, pass, trial, (full) => fit(s, columnCands(s, area, side, trial, full), joins));
+        if (fits(res)) {
           if (!withinInk(s, res.cands)) break;
           let cost = 0;
           for (const [, c] of res.cands) cost += c.cost;
@@ -240,16 +248,9 @@ export function boundaryFill(s: Solve): void {
           }
           break;
         }
+        if (res.joins < 0) break;
         // a placed label in the way joins the column
-        let joins = -1;
-        for (const [, b] of res.fails) {
-          if (b >= 0 && capable[b]! && !trial.includes(b) && movable(b)) {
-            joins = b;
-            break;
-          }
-        }
-        if (joins < 0) break;
-        trial.push(joins);
+        trial.push(res.joins);
       }
     }
   }

@@ -12,9 +12,9 @@
 
 import { slotArea } from "../boundary.js";
 import { Cand, Kind, Leader, SIDE_DISTANT } from "../candidates.js";
-import { EPS, P, type Rect, dirOf } from "../geom/index.js";
+import { EPS, P, Rect, dirOf } from "../geom/index.js";
 import { attachLabel, distantDirs, keepsToPositions, leaderStart } from "../leaders.js";
-import { cmpF64, maxf, minf } from "../math.js";
+import { cmpF64, len2d, maxf, minf } from "../math.js";
 import { LeaderStyle, Omission, Port } from "../model/index.js";
 import { applyUnlessInverting, lowerBound, omitted } from "./fan.js";
 import type { Solve } from "./index.js";
@@ -38,31 +38,50 @@ const STEPS = 8;
 /** Rounds over the labels; after the first, over those with a neighbour that moved. */
 const ROUNDS = 3;
 
+/** The label box tried (see {@link attachLabel}). */
+const BOX = new Float64Array(4);
+
 /**
  * A leader as its neighbours see it: direction, length, and the label edge it ends on, left
- * or right, with its x (none for the middle of a top or bottom edge).
+ * (-1) or right (1), with its x (0: the middle of a top or bottom edge).
  */
 interface Ray {
-  dir: P;
+  dx: number;
+  dy: number;
   len: number;
-  edge: { left: boolean; x: number } | null;
+  side: number;
+  x: number;
+}
+
+/** The ray of a leader of length `len` from `a` to `(bx, by)` at a label from `x0` to `x1`, into `r`. */
+function setRay(r: Ray, a: P, bx: number, by: number, len: number, x0: number, x1: number): void {
+  const dx = bx - a.x;
+  const dy = by - a.y;
+  const l = len2d(dx, dy);
+  r.dx = l > 0 ? dx / l : 0;
+  r.dy = l > 0 ? dy / l : 0;
+  r.len = len;
+  r.side = Math.abs(bx - x0) <= EPS ? -1 : Math.abs(bx - x1) <= EPS ? 1 : 0;
+  r.x = r.side < 0 ? x0 : x1;
 }
 
 function rayOf(l: Leader, r: Rect): Ray {
-  const x = l.port.x;
-  let edge: Ray["edge"] = null;
-  if (Math.abs(x - r.x0) <= EPS) edge = { left: true, x: r.x0 };
-  else if (Math.abs(x - r.x1) <= EPS) edge = { left: false, x: r.x1 };
-  return { dir: l.port.sub(l.pts[0]!).norm(), len: l.len, edge };
+  const ray = { dx: 0, dy: 0, len: 0, side: 0, x: 0 };
+  setRay(ray, l.pts[0]!, l.port.x, l.port.y, l.len, r.x0, r.x1);
+  return ray;
 }
 
-/** What two neighbouring leaders lack in common. */
-function disorder(a: Ray, b: Ray, em: number): number {
-  const turn = minf(2 * (1 - a.dir.dot(b.dir)), 1);
-  const q = (a.len - b.len) / (a.len + b.len);
-  const aligned =
-    a.edge !== null && b.edge !== null && a.edge.left === b.edge.left && Math.abs(a.edge.x - b.edge.x) <= 0.05 * em;
-  return TURN * turn + LENGTH * minf(8 * q * q, 1) + (aligned ? 0 : LINE);
+/** What a leader and its neighbours `near` lack in common. */
+function disorder(a: Ray, near: readonly Ray[], em: number): number {
+  let sum = 0;
+  for (let k = 0; k < near.length; k++) {
+    const b = near[k]!;
+    const turn = minf(2 * (1 - (a.dx * b.dx + a.dy * b.dy)), 1);
+    const q = (a.len - b.len) / (a.len + b.len);
+    const aligned = a.side !== 0 && a.side === b.side && Math.abs(a.x - b.x) <= 0.05 * em;
+    sum += TURN * turn + LENGTH * minf(8 * q * q, 1) + (aligned ? 0 : LINE);
+  }
+  return sum;
 }
 
 export function alignPass(s: Solve): void {
@@ -148,36 +167,48 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
   const id = s.state.placed[i]!;
   const was = s.cands[id]!;
   const ray = rayOf(was.leaders[0]!, was.rect);
-  const disorderOf = (r: Ray): number => {
-    let sum = 0;
-    for (const o of near) sum += disorder(r, o, em);
-    return sum;
-  };
   const v = s.variants[i]![was.variant]!;
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
   // no farther than distant labels go, or than this one is
   const least = len.minDistance;
   const most = minf(maxf(len.maxDistance, ray.len), len.leaderMax);
-  let limit = was.cost + s.dynamicCost(i, id) + disorderOf(ray) - 1e-6;
+  let limit = was.cost + s.dynamicCost(i, id) + disorder(ray, near, em) - 1e-6;
   let best: Cand | null = null;
   const p = item.shape.reference();
+  const style = model.leaders.style;
+  const box = BOX;
   for (const u of dirs) {
     if (!keepsToPositions(item, u.x, u.y)) continue;
     const start = leaderStart(model, item, p.add(u));
-    const runs: number[] = [];
-    for (let k = 0; k <= STEPS; k++) runs.push(least + ((most - least) * k) / STEPS);
-    for (const { edge } of near) if (edge !== null && edge.left === u.x > 0) runs.push((edge.x - start.x) / u.x);
-    for (const run of runs) {
+    // evenly spaced distances, then those that bring its edge to a neighbour's line
+    for (let k = 0; k <= STEPS + near.length; k++) {
+      let run: number;
+      if (k <= STEPS) run = least + ((most - least) * k) / STEPS;
+      else {
+        const o = near[k - STEPS - 1]!;
+        if (o.side !== (u.x > 0 ? -1 : 1)) continue;
+        run = (o.x - start.x) / u.x;
+      }
       if (!(run > 0 && run >= least && run >= len.leaderMin && run <= most + 1e-9)) continue;
-      const port = start.add(u.mul(run));
-      const rect = attachLabel(port, u, hw, hh, model.leaders.port);
-      const l = new Leader([start, port], model.leaders.style);
-      const extra = disorderOf(rayOf(l, rect));
-      // (the least the leader costs, whatever is around)
-      if (w.leader + (w.leaderLength * l.len) / em + extra >= limit || !area.containsRect(rect)) continue;
-      const c = new Cand(i, was.variant, was.level, Kind.Distant, SIDE_DISTANT, 8, rect);
-      c.leaders.push(l);
+      const px = start.x + u.x * run;
+      const py = start.y + u.y * run;
+      // the least the leader costs, whatever is around, without the disorder and with it
+      const length = len2d(start.x - px, start.y - py);
+      const lead = w.leader + (w.leaderLength * length) / em;
+      if (lead >= limit) continue;
+      attachLabel(px, py, u, hw, hh, model.leaders.port, box);
+      const x0 = box[0]!;
+      const y0 = box[1]!;
+      const x1 = box[2]!;
+      const y1 = box[3]!;
+      // (area.containsRect)
+      if (!(x0 >= area.x0 - EPS && x1 <= area.x1 + EPS && y0 >= area.y0 - EPS && y1 <= area.y1 + EPS)) continue;
+      setRay(ray, start, px, py, length, x0, x1);
+      const extra = disorder(ray, near, em);
+      if (lead + extra >= limit) continue;
+      const c = new Cand(i, was.variant, was.level, Kind.Distant, SIDE_DISTANT, 8, new Rect(x0, y0, x1, y1));
+      c.leaders.push(new Leader([start, new P(px, py)], style));
       c.setVariantShape(v);
       if (!s.state.isFree(c, s.cands, s.obs, i)) continue;
       s.evaluator.evalUsable(c, v);

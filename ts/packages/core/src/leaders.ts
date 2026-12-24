@@ -158,10 +158,13 @@ function attachCenter(tx: number, ty: number, dx: number, dy: number, hw: number
   AC[1] = ty + sy * hh;
 }
 
-/** The box of {@link attachCenter} for a leader that ends at `t` in direction `d`. */
-export function attachLabel(t: P, d: P, hw: number, hh: number, port: Port): Rect {
-  attachCenter(t.x, t.y, d.x, d.y, hw, hh, port);
-  return new Rect(AC[0]! - hw, AC[1]! - hh, AC[0]! + hw, AC[1]! + hh);
+/** The box `[x0, y0, x1, y1]` of {@link attachCenter} for a leader that ends at `(tx, ty)` in direction `d`. */
+export function attachLabel(tx: number, ty: number, d: P, hw: number, hh: number, port: Port, out: Float64Array): void {
+  attachCenter(tx, ty, d.x, d.y, hw, hh, port);
+  out[0] = AC[0]! - hw;
+  out[1] = AC[1]! - hh;
+  out[2] = AC[0]! + hw;
+  out[3] = AC[1]! + hh;
 }
 
 /**

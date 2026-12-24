@@ -17,20 +17,26 @@ import type { Solve } from "./index.js";
 export const WORK_MIN = 20000;
 export const WORK_PER_ITEM = 20;
 
-/**
- * The labels of a column, and the members that fail (`null`: none), each with the placed
- * item in its way (-1: a reason of its own).
- */
+/** The labels of a column, and why it does not fit. */
 export interface Laid {
   cands: [number, Cand][];
-  fails: [number, number][] | null;
+  /** The first placed label in the way that may join the column (-1: none). */
+  joins: number;
+  /** The members that fail, while no label may join. */
+  fails: number[];
+}
+
+/** Whether a column fits. */
+export function fits(l: Laid): boolean {
+  return l.joins < 0 && l.fails.length === 0;
 }
 
 /**
- * Test the labels `fresh` of a column against everything else placed, the members' own
- * labels lifted meanwhile.
+ * Evaluate the labels `fresh` of a column one after the other and test them against
+ * everything else placed, the members' own labels lifted meanwhile. Ends at a placed label
+ * in the way that may join the column (`joins`): the column is laid out again with it.
  */
-export function fit(s: Solve, fresh: [number, Cand][]): Laid {
+export function fit(s: Solve, fresh: [number, Cand][], joins: (k: number) => boolean): Laid {
   const saved: [number, number][] = [];
   for (const [j] of fresh) {
     const c = s.state.placed[j]!;
@@ -38,26 +44,28 @@ export function fit(s: Solve, fresh: [number, Cand][]): Laid {
   }
   for (const [j] of saved) s.state.unplace(j, s.cands);
   const base = s.cands.length;
-  const failed: [number, number][] = [];
+  const fails: number[] = [];
+  let joining = -1;
   const placedNow: number[] = [];
   for (const [j, c] of fresh) {
+    if (c.feasible) s.evaluator.evalUsable(c, s.variants[j]![c.variant]!);
     if (!c.feasible) {
-      failed.push([j, -1]);
+      fails.push(j);
       continue;
     }
     const k = s.state.firstConflict(c, s.cands, s.obs, j, Infinity);
-    if (k >= 0) failed.push([j, k]);
-    else {
-      const id = s.cands.length;
-      s.cands.push(c.clone());
-      s.state.place(j, id, s.cands);
+    if (k < 0) {
+      s.state.place(j, s.cands.push(c) - 1, s.cands);
       placedNow.push(j);
-    }
+    } else if (joins(k)) {
+      joining = k;
+      break;
+    } else fails.push(j);
   }
   for (const j of placedNow) s.state.unplace(j, s.cands);
   s.cands.length = base;
   for (const [j, c] of saved) s.state.place(j, c, s.cands);
-  return failed.length === 0 ? { cands: fresh, fails: null } : { cands: fresh, fails: failed };
+  return { cands: fresh, joins: joining, fails };
 }
 
 /**
@@ -72,7 +80,7 @@ export function sized(
 ): Laid {
   pass.work = Math.max(0, pass.work - members.length);
   const laid = lay(true);
-  if (laid.fails === null || !s.anyShrunk(members)) return laid;
+  if (fits(laid) || !s.anyShrunk(members)) return laid;
   pass.work = Math.max(0, pass.work - members.length);
   return lay(false);
 }
@@ -143,56 +151,66 @@ export function stack(desired: readonly number[], gaps: readonly number[], lo: n
  * with a row that has no finite cost left (infinite or NaN costs, from geometry beyond
  * what a double holds) has no such assignment: rows keep their columns (the identity).
  */
-export function hungarian(cost: readonly (readonly number[])[]): number[] {
+export function hungarian(cost: readonly ArrayLike<number>[]): number[] {
   const n = cost.length;
-  if (n === 0) return [];
-  const inf = Infinity;
-  const u = new Array<number>(n + 1).fill(0);
-  const v = new Array<number>(n + 1).fill(0);
-  const p = new Array<number>(n + 1).fill(0);
-  const way = new Array<number>(n + 1).fill(0);
-  for (let i = 1; i <= n; i++) {
-    p[0] = i;
-    let j0 = 0;
-    const minv = new Array<number>(n + 1).fill(inf);
-    const used = new Array<boolean>(n + 1).fill(false);
+  // the potentials, the row of every column, and the column before it on the path
+  const u = new Float64Array(n);
+  const v = new Float64Array(n);
+  const rowOf = new Int32Array(n).fill(-1);
+  const before = new Int32Array(n).fill(-1);
+  // the least reduced cost of each column, and the potentials of the columns not reached
+  // yet; −∞ keeps a reached one out
+  const slack = new Float64Array(n);
+  const open = new Float64Array(n);
+  const reached: number[] = [];
+  for (let i = 0; i < n; i++) {
+    slack.fill(Infinity);
+    open.set(v);
+    reached.length = 0;
+    let j = -1;
+    let delta = 0;
     for (;;) {
-      used[j0] = true;
-      const i0 = p[j0]!;
-      let delta = inf;
-      let j1 = 0;
-      for (let j = 1; j <= n; j++) {
-        if (!used[j]) {
-          const cur = cost[i0 - 1]![j - 1]! - u[i0]! - v[j]!;
-          if (cur < minv[j]!) {
-            minv[j] = cur;
-            way[j] = j0;
-          }
-          if (minv[j]! < delta) {
-            delta = minv[j]!;
-            j1 = j;
-          }
+      const row = j < 0 ? i : rowOf[j]!;
+      if (row < 0) break;
+      const c = cost[row]!;
+      const ui = u[row]!;
+      let least = Infinity;
+      let at = 0;
+      for (let k = 0; k < n; k++) {
+        // (lowered by the step before)
+        let d = slack[k]! - delta;
+        const cur = c[k]! - ui - open[k]!;
+        if (cur < d) {
+          d = cur;
+          before[k] = j;
+        }
+        slack[k] = d;
+        if (d < least) {
+          least = d;
+          at = k;
         }
       }
-      // no free column at a finite cost: the search below would never end
-      if (j1 === 0) return Array.from({ length: n }, (_, k) => k);
-      for (let j = 0; j <= n; j++) {
-        if (used[j]) {
-          u[p[j]!] += delta;
-          v[j] -= delta;
-        } else minv[j] -= delta;
+      // no free column at a finite cost: the search would never end
+      if (least === Infinity) return Array.from({ length: n }, (_, k) => k);
+      j = at;
+      delta = least;
+      u[i]! += delta;
+      for (let k = 0; k < reached.length; k++) {
+        const r = reached[k]!;
+        u[rowOf[r]!]! += delta;
+        v[r]! -= delta;
       }
-      j0 = j1;
-      if (p[j0] === 0) break;
+      reached.push(j);
+      slack[j] = Infinity;
+      open[j] = -Infinity;
     }
-    for (;;) {
-      const j1 = way[j0]!;
-      p[j0] = p[j1]!;
-      j0 = j1;
-      if (j0 === 0) break;
+    while (before[j]! >= 0) {
+      rowOf[j] = rowOf[before[j]!]!;
+      j = before[j]!;
     }
+    rowOf[j] = i;
   }
   const assign = new Array<number>(n).fill(0);
-  for (let j = 1; j <= n; j++) if (p[j]! > 0) assign[p[j]! - 1] = j - 1;
+  for (let j = 0; j < n; j++) assign[rowOf[j]!] = j;
   return assign;
 }

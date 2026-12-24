@@ -32,7 +32,7 @@ import { Cand, Kind, SIDE_FAN } from "../candidates.js";
 import { EPS, P, Rect } from "../geom/index.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { FanMode, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
-import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, sized, stack, withinInk } from "./column.js";
+import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, fits, sized, stack, withinInk } from "./column.js";
 import { Reason, type Solve } from "./index.js";
 import { inverted } from "./verify.js";
 
@@ -239,8 +239,8 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       continue;
     }
     pass.work = Math.max(0, pass.work - 1);
-    const r = layout(s, area, [j], right, true);
-    if (r.fails === null || r.fails[0]![1] >= 0) members.push(j);
+    const r = layout(s, area, [j], right, true, () => true);
+    if (r.joins >= 0 || fits(r)) members.push(j);
   }
   // the crowd's strip: labels in the way join the column only for items standing in it
   let sx0 = Infinity;
@@ -264,9 +264,13 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       if (!dropLowestUnlabeled(s, members)) return null;
       continue;
     }
-    const r = sized(s, pass, members, (full) => layout(s, area, members, right, full));
-    const fails = r.fails;
-    if (fails === null) {
+    const joins = (k: number): boolean => {
+      if (pass.excluded[k]! || fixed.includes(k) || members.includes(k) || s.state.placed[k]! < 0 || !onSide(k)) return false;
+      const b = items[k]!.shape.bbox();
+      return b.x1 >= sx0 - em && b.x0 <= sx1 + em;
+    };
+    const r = sized(s, pass, members, (full) => layout(s, area, members, right, full, joins));
+    if (fits(r)) {
       if (!withinInk(s, r.cands)) {
         if (!dropLowestUnlabeled(s, members)) return null;
         continue;
@@ -277,38 +281,20 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       return { cands: r.cands, added, cost };
     }
     // a placed label in the way joins the column
-    let joins = -1;
-    for (const [, k] of fails) {
-      if (k < 0) continue;
-      if (
-        !pass.excluded[k]! &&
-        !fixed.includes(k) &&
-        !members.includes(k) &&
-        s.state.placed[k]! >= 0 &&
-        onSide(k)
-      ) {
-        const b = items[k]!.shape.bbox();
-        if (b.x1 >= sx0 - em && b.x0 <= sx1 + em) {
-          joins = k;
-          break;
-        }
-      }
-    }
-    if (joins >= 0) {
-      members.push(joins);
+    if (r.joins >= 0) {
+      members.push(r.joins);
       continue;
     }
     // a placed member that cannot move into the column keeps its label
-    const kept = fails.find(([j]) => s.state.placed[j]! >= 0);
+    const kept = r.fails.find((j) => s.state.placed[j]! >= 0);
     if (kept !== undefined) {
-      const k = kept[0];
-      members.splice(members.indexOf(k), 1);
-      fixed.push(k);
+      members.splice(members.indexOf(kept), 1);
+      fixed.push(kept);
       continue;
     }
     // the lowest-priority member without a label among those that fail leaves
     let k = -1;
-    for (const [j] of fails) if (k < 0 || s.pri.prio[j]!.rank >= s.pri.prio[k]!.rank) k = j;
+    for (const j of r.fails) if (k < 0 || s.pri.prio[j]!.rank >= s.pri.prio[k]!.rank) k = j;
     members.splice(members.indexOf(k), 1);
   }
 }
@@ -326,9 +312,16 @@ function dropLowestUnlabeled(s: Solve, members: number[]): boolean {
 
 /**
  * Stack `members` in one column (`full`: shrunk labels at full size) and test it against
- * everything else placed.
+ * everything else placed (see {@link fit}).
  */
-function layout(s: Solve, area: Rect, members: readonly number[], right: boolean, full: boolean): Laid {
+function layout(
+  s: Solve,
+  area: Rect,
+  members: readonly number[],
+  right: boolean,
+  full: boolean,
+  joins: (k: number) => boolean,
+): Laid {
   const model = s.model;
   const items = model.items;
   const order = members.slice();
@@ -373,13 +366,11 @@ function layout(s: Solve, area: Rect, members: readonly number[], right: boolean
     const tooLong = l.len > items[j]!.len.leaderMax + 1e-9;
     if (l.len > 0) c.leaders.push(l);
     c.setVariantShape(v);
-    // (a column with an infeasible label is not laid out: the failure below); fan leaders keep
-    // to leaders.max_length like distant ones
+    // fan leaders keep to leaders.max_length like distant ones
     c.feasible = !tooLong;
-    if (c.feasible) s.evaluator.evalUsable(c, v);
     fresh.push([j, c]);
   }
-  return fit(s, fresh);
+  return fit(s, fresh, joins);
 }
 
 /** The omitted items with the box around their candidates. */
