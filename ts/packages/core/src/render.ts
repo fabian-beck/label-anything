@@ -161,13 +161,7 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
   if (debug !== null) {
     debug.classes.forEach(([name, cov], k) => {
       if (cov.every((c) => c === 0)) return;
-      const [r, g, b] = PALETTE[k % PALETTE.length]!;
-      const png = pngRgba(debug.grid.cols, debug.grid.rows, (i, out, o) => {
-        out[o] = r;
-        out[o + 1] = g;
-        out[o + 2] = b;
-        out[o + 3] = cov[i]!;
-      });
+      const png = pngTint(debug.grid.cols, debug.grid.rows, PALETTE[k % PALETTE.length]!, cov);
       s += `<g id="heatmap-${esc(name)}" opacity="0.45"><title>cost grid: ${esc(name)}</title><image x="${f(debug.grid.ox)}" y="${f(debug.grid.oy)}" width="${f(debug.grid.cols * debug.grid.cell)}" height="${f(debug.grid.rows * debug.grid.cell)}" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,${base64(png)}"/></g>`;
     });
   }
@@ -343,17 +337,13 @@ function adler32(data: Uint8Array): number {
   return ((b << 16) | a) >>> 0;
 }
 
-/** Encode an RGBA image (uncompressed deflate; small debug images only). */
-export function pngRgba(w: number, h: number, px: (i: number, out: Uint8Array, o: number) => void): Uint8Array {
-  const raw = new Uint8Array((w * 4 + 1) * h);
-  let o = 0;
-  for (let y = 0; y < h; y++) {
-    raw[o++] = 0;
-    for (let x = 0; x < w; x++) {
-      px(y * w + x, raw, o);
-      o += 4;
-    }
-  }
+/**
+ * Encode an image of one color, given the opacity of each pixel: these are indices into a
+ * palette of the color at every opacity (uncompressed deflate; small debug images only).
+ */
+export function pngTint(w: number, h: number, rgb: readonly [number, number, number], alpha: Uint8Array): Uint8Array {
+  const raw = new Uint8Array((w + 1) * h);
+  for (let y = 0; y < h; y++) raw.set(alpha.subarray(y * w, (y + 1) * w), y * (w + 1) + 1);
   const nChunks = Math.ceil(raw.length / 65535);
   const z = new Uint8Array(2 + (nChunks === 0 ? 5 : nChunks * 5 + raw.length) + 4);
   let zo = 0;
@@ -382,7 +372,9 @@ export function pngRgba(w: number, h: number, px: (i: number, out: Uint8Array, o
   z[zo++] = (ad >>> 8) & 0xff;
   z[zo++] = ad & 0xff;
   const chunks: [string, Uint8Array][] = [
-    ["IHDR", new Uint8Array([w >>> 24, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff, h >>> 24, (h >>> 16) & 0xff, (h >>> 8) & 0xff, h & 0xff, 8, 6, 0, 0, 0])],
+    ["IHDR", new Uint8Array([w >>> 24, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff, h >>> 24, (h >>> 16) & 0xff, (h >>> 8) & 0xff, h & 0xff, 8, 3, 0, 0, 0])],
+    ["PLTE", Uint8Array.from({ length: 768 }, (_, i) => rgb[i % 3]!)],
+    ["tRNS", Uint8Array.from({ length: 256 }, (_, i) => i)],
     ["IDAT", z],
     ["IEND", new Uint8Array(0)],
   ];
@@ -414,22 +406,13 @@ const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /** Standard base64. */
 export function base64(data: Uint8Array): string {
-  const parts: string[] = [];
-  let s = "";
+  const out = new Uint8Array(Math.ceil(data.length / 3) * 4).fill(61); // "="
+  let o = 0;
   for (let i = 0; i < data.length; i += 3) {
-    const n0 = data[i]!;
-    const n1 = i + 1 < data.length ? data[i + 1]! : 0;
-    const n2 = i + 2 < data.length ? data[i + 2]! : 0;
-    const n = (n0 << 16) | (n1 << 8) | n2;
-    s += B64[(n >>> 18) & 63]!;
-    s += B64[(n >>> 12) & 63]!;
-    s += i + 1 < data.length ? B64[(n >>> 6) & 63]! : "=";
-    s += i + 2 < data.length ? B64[n & 63]! : "=";
-    if (s.length >= 8192) {
-      parts.push(s);
-      s = "";
-    }
+    const n = (data[i]! << 16) | ((data[i + 1] ?? 0) << 8) | (data[i + 2] ?? 0);
+    const chars = Math.min(4, data.length - i + 1);
+    for (let k = 0; k < chars; k++) out[o + k] = B64.charCodeAt((n >>> (18 - 6 * k)) & 63);
+    o += 4;
   }
-  parts.push(s);
-  return parts.join("");
+  return new TextDecoder().decode(out);
 }
