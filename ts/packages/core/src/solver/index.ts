@@ -246,7 +246,7 @@ export class Solve {
    * refined search, then the ladder's `distant:f` steps). For {@link complete} and
    * {@link blockedFeasible}.
    */
-  feasibleUnfiltered(i: number, k: number): Cand[] {
+  private feasibleUnfiltered(i: number, k: number): Cand[] {
     const model = this.model;
     const obs = this.obs;
     const item = model.items[i]!;
@@ -254,10 +254,15 @@ export class Solve {
     const variants = this.variants[i]!;
     const itemOcc = obs.itemOcc;
     const box = KEEP_BOX;
-    // the item-mark test of generateMode, without the placed labels
-    const keep: KeepFn = (vi) =>
-      itemOcc === null || !isRectShape(variants[vi]!.shape) || !itemOcc.blockedBox(box);
-    const adjKeep = itemOcc !== null ? keep : null;
+    // most places in a crowd cover a mark: these are skipped before their leaders are built
+    const dy = obs.dynamic;
+    const marks = dy.labelItems.isHard() || dy.labelLower.isHard();
+    const keep: KeepFn = (vi) => {
+      if (!marks || !isRectShape(variants[vi]!.shape)) return true;
+      if (itemOcc !== null) return !itemOcc.blockedBox(box);
+      return !obs.coversMark(model, i, new Rect(box[0]!, box[1]!, box[2]!, box[3]!));
+    };
+    const adjKeep = marks ? keep : null;
     const sliderPerGap = model.placement.sliderPerGap;
     const circleRatio = model.placement.internalCircleRatio;
     const out: Cand[] = [];
@@ -401,6 +406,9 @@ export class Solve {
    * seeds.
    */
   generateMode(i: number, vis: readonly number[], models: Models, level: number, lazy: boolean, reach: Reach): number[] {
+    const state = this.state;
+    // (the label over its mark is in the way of all places of an item)
+    if (this.trace === null && state.markCovered(i, this.cands)) return [];
     const model = this.model;
     const [dirs, far] = this.rays(reach);
     const obs = this.obs;
@@ -408,26 +416,26 @@ export class Solve {
     // While labels are placed (ladder steps, on-demand distant candidates), candidates
     // blocked (hard) by a placed label or leader of higher or equal priority are dropped
     // (spec §6.7): they cannot be used while that label stays. The local search, which can
-    // move it, generates them again (`complete`). The occupancy grid rejects most of them
-    // before their leaders are built; the exact test below decides the rest.
+    // move it, generates them again (`complete`). The occupancy grid, or while it holds less
+    // important labels too (pinned ones) a test of the box, rejects most of them before their
+    // leaders are built; the exact test below decides the rest.
     const keyI = this.pri.prio[i]!.key;
-    const filter = this.state.nPlaced > 0;
-    const mk = this.state.maxPlacedKey();
-    const quick = filter && obs.dynamic.labelLabels.isHard() && mk !== null && mk <= keyI;
-    const state = this.state;
+    const filter = state.nPlaced > 0;
+    const labels = filter && obs.dynamic.labelLabels.isHard();
+    const mk = state.maxPlacedKey();
+    const occ = labels && mk !== null && mk <= keyI ? state.occupancy() : null;
     const variants = this.variants[i]!;
     const itemOcc = obs.itemOcc;
-    const occ = state.occupancy();
     // both grids cover the model extent with the same cells: one window serves both
-    const shared = itemOcc === null || itemOcc.sameCells(occ);
+    const shared = itemOcc !== null && occ !== null && itemOcc.sameCells(occ);
     const win = this.window;
     let dropped = 0;
     let early = 0;
     // `keep` serves non-internal candidates only (internal labels sit on their mark)
     const box = KEEP_BOX;
     const keep: KeepFn = (vi) => {
-      if (!(quick || itemOcc !== null) || !isRectShape(variants[vi]!.shape)) return true;
-      const w = occ.windowBox(box, win);
+      if (!(labels || itemOcc !== null) || !isRectShape(variants[vi]!.shape)) return true;
+      const w = occ !== null && occ.windowBox(box, win);
       if (itemOcc !== null) {
         const hit = shared ? w && itemOcc.blockedIn(win) : itemOcc.blockedBox(box);
         if (hit) {
@@ -435,14 +443,16 @@ export class Solve {
           return false;
         }
       }
-      const blocked = quick && state.nPlaced > 0 && w && occ.blockedIn(win);
+      let blocked = false;
+      if (occ !== null) blocked = w && occ.blockedIn(win);
+      else if (labels) blocked = state.labelInWay(new Rect(box[0]!, box[1]!, box[2]!, box[3]!), i, keyI, this.cands);
       if (blocked) early += 1;
       return !blocked;
     };
     // Rust creates the adjacent and slider candidates and then drops those `keep` rejects;
     // `adjacent` applies the same test to the same boxes in the same order before creating
     // them (internal candidates are exempt either way).
-    const adjKeep = quick || itemOcc !== null ? keep : null;
+    const adjKeep = labels || itemOcc !== null ? keep : null;
     const fresh: Cand[] = [];
     const sliderPerGap = model.placement.sliderPerGap;
     const circleRatio = model.placement.internalCircleRatio;

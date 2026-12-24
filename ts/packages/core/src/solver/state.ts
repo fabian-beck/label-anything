@@ -536,6 +536,25 @@ export class State {
   }
 
   /**
+   * Whether a rectangular label of item `i` in the box `r` conflicts with a placed one of
+   * key ≤ `key`, when labels may not overlap: a quick part of {@link firstConflict} for a
+   * box without a candidate yet.
+   */
+  labelInWay(r: Rect, i: number, key: number, cands: readonly Cand[]): boolean {
+    const lix = this.labelIx;
+    lix.scanStart(r, this.marginMaxV);
+    for (let j = lix.scanNext(); j >= 0; j = lix.scanNext()) {
+      const pid = this.placed[j]!;
+      if (pid < 0 || j === i || this.keys[j]! > key) continue;
+      const p = cands[pid]!;
+      if (p.lshape !== null) continue;
+      const gap = maxf(this.margin[i]!, this.margin[j]!);
+      if (gap > EPS ? r.distRect(p.rect) < gap - EPS : r.overlaps(p.rect)) return true;
+    }
+    return false;
+  }
+
+  /**
    * Whether the placed candidate `p` of item `j` has a leader through the label of `c` (or a
    * stub closer than the margin), or a leader that conflicts with a leader of `c`.
    */

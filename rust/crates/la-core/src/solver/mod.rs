@@ -15,6 +15,7 @@ use crate::cost::Evaluator;
 use crate::env::Env;
 use crate::generate::{self, Supports};
 use crate::geom::Rect;
+use crate::grid::occupancy::Occupancy;
 use crate::index::StaticIndex;
 use crate::labels::{self, Measurer, Variant};
 use crate::model::opts::{Models, Step};
@@ -274,11 +275,22 @@ impl<'a> Solve<'a> {
     /// pruning and the placed-label filter of [`Solve::generate_mode`], in generation order:
     /// those of its variants, then those of the fallback search that ran for it. For
     /// [`Solve::complete`] and [`Solve::blocked_feasible`].
-    pub fn feasible_unfiltered(&mut self, i: usize, k: usize) -> Vec<Cand> {
-        let item = &self.model.items[i];
+    fn feasible_unfiltered(&mut self, i: usize, k: usize) -> Vec<Cand> {
+        let (model, obs) = (self.model, self.obs);
+        let item = &model.items[i];
         let models = self.models[i];
         self.ensure_seeds(i, models);
-        let mut ev = Evaluator::new(self.model, self.obs, self.env);
+        let mut ev = Evaluator::new(model, obs, self.env);
+        // most places in a crowd cover a mark: these are skipped before their leaders are
+        // built (unless a grid holds the marks, which skips them)
+        let dy = &obs.dynamic;
+        let hard = dy.label_items.is_hard() || dy.label_lower.is_hard();
+        let covers = |r: &Rect| obs.covers_mark(model, i, r);
+        let skip = if hard && obs.item_occ.is_none() {
+            Skip::If(&covers)
+        } else {
+            Skip::None
+        };
         let mut out = Vec::new();
         let mut at = 0;
         // then the fallback search that ran for the item: the passes of the refined search,
@@ -312,8 +324,8 @@ impl<'a> Solve<'a> {
                     reach,
                 );
                 let (fresh, _) = raw_candidates(
-                    self.model,
-                    self.obs,
+                    model,
+                    obs,
                     item,
                     &self.supports[i],
                     &self.variants[i],
@@ -323,7 +335,7 @@ impl<'a> Solve<'a> {
                     seeds,
                     dirs,
                     far,
-                    None,
+                    skip,
                 );
                 for mut c in fresh {
                     match self.twin(i, &c, &mut at) {
@@ -425,6 +437,10 @@ impl<'a> Solve<'a> {
         lazy: bool,
         reach: Reach,
     ) -> Vec<u32> {
+        // (the label over its mark is in the way of all places of an item)
+        if self.state.mark_covered(i, &self.cands) {
+            return Vec::new();
+        }
         let item = &self.model.items[i];
         if reach == Reach::First {
             self.ensure_seeds(i, models);
@@ -439,13 +455,21 @@ impl<'a> Solve<'a> {
         // While labels are placed (ladder steps, on-demand distant candidates), candidates
         // blocked (hard) by a placed label or leader of higher or equal priority are
         // dropped (spec §6.7): they cannot be used while that label stays. The local search,
-        // which can move it, generates them again (`complete`). The occupancy grid rejects
-        // most of them before their leaders are built; the exact test below decides the rest.
+        // which can move it, generates them again (`complete`). The occupancy grid, or while
+        // it holds less important labels too (pinned ones) a test of the box, rejects most of
+        // them before their leaders are built; the exact test below decides the rest.
         let key_i = self.pri.prio[i].key;
         let filter = self.state.n_placed > 0;
-        let quick = filter
-            && self.obs.dynamic.label_labels.is_hard()
-            && self.state.max_placed_key().is_some_and(|k| k <= key_i);
+        let in_way;
+        let skip = if !filter || !self.obs.dynamic.label_labels.is_hard() {
+            Skip::None
+        } else if self.state.max_placed_key().is_some_and(|k| k <= key_i) {
+            Skip::Placed(self.state.occupancy())
+        } else {
+            let (state, cands) = (&self.state, &self.cands);
+            in_way = move |r: &Rect| state.label_in_way(r, i, key_i, cands);
+            Skip::If(&in_way)
+        };
         let (mut fresh, dropped) = raw_candidates(
             self.model,
             self.obs,
@@ -458,7 +482,7 @@ impl<'a> Solve<'a> {
             seeds,
             dirs,
             far,
-            quick.then(|| self.state.occupancy()),
+            skip,
         );
         self.static_dropped[i] += dropped;
         if reach != Reach::First {
@@ -529,7 +553,7 @@ impl<'a> Solve<'a> {
                 &[],
                 dirs,
                 None,
-                None,
+                Skip::None,
             );
             let kept = evaluate_and_prune(model, obs, env, &variants[i], fresh);
             (kept, dropped)
@@ -980,12 +1004,21 @@ impl<'a> Solve<'a> {
     }
 }
 
+/// Boxes of rectangular labels that [`raw_candidates`] skips before it builds their
+/// candidates, besides those over a mark in `Obstacles::item_occ`.
+#[derive(Clone, Copy)]
+enum Skip<'a> {
+    None,
+    /// Those over a placed label in this grid.
+    Placed(&'a Occupancy),
+    /// Those the test holds for.
+    If(&'a dyn Fn(&Rect) -> bool),
+}
+
 /// The candidates of `item` for the variants `vis` with `models` (spec §6), before the
-/// dynamic filter and the static evaluation, with the number skipped because their box
-/// covers an item mark (`Obstacles::item_occ`). With `placed` (the occupancy of placed
-/// labels of higher or equal priority, when labels must not overlap), boxes over a placed
-/// label are skipped as well, before their leaders are built. Distant candidates take the
-/// directions `dirs`, and with `far` the rings of the ladder's `distant:f` step.
+/// dynamic filter and the static evaluation, but those in the boxes `skip`; with the number
+/// skipped because their box covers an item mark (`Obstacles::item_occ`). Distant candidates
+/// take the directions `dirs`, and with `far` the rings of the ladder's `distant:f` step.
 #[allow(clippy::too_many_arguments)]
 fn raw_candidates(
     model: &Model,
@@ -999,7 +1032,7 @@ fn raw_candidates(
     seeds: &[crate::leaders::NearSeed],
     dirs: &[(f64, crate::geom::P)],
     far: Option<f64>,
-    placed: Option<&crate::grid::occupancy::Occupancy>,
+    skip: Skip,
 ) -> (Vec<Cand>, u32) {
     // a label that lies in its area or along its line or nowhere (`placement.area_fallback`,
     // `line_fallback`: `none`) does not go on a leader either
@@ -1009,17 +1042,20 @@ fn raw_candidates(
         models
     };
     let item_occ = obs.item_occ.as_ref();
+    let placed = match skip {
+        Skip::Placed(occ) => Some(occ),
+        _ => None,
+    };
     // both grids cover the model extent with the same cells: one window serves both
     let shared = match (item_occ, placed) {
         (Some(o), Some(p)) => o.same_cells(p),
         _ => true,
     };
+    let tested = item_occ.is_some() || !matches!(skip, Skip::None);
     let dropped = std::cell::Cell::new(0u32);
     // `keep` serves non-internal candidates only (internal labels sit on their mark)
     let keep = |vi: usize, r: &Rect| {
-        if !(placed.is_some() || item_occ.is_some())
-            || !candidates::is_rect_shape(&variants[vi].shape)
-        {
+        if !tested || !candidates::is_rect_shape(&variants[vi].shape) {
             return true;
         }
         let w = placed.and_then(|occ| occ.window(r));
@@ -1034,7 +1070,11 @@ fn raw_candidates(
                 return false;
             }
         }
-        !placed.is_some_and(|occ| w.is_some_and(|w| occ.blocked_in(&w)))
+        match skip {
+            Skip::None => true,
+            Skip::Placed(occ) => !w.is_some_and(|w| occ.blocked_in(&w)),
+            Skip::If(f) => !f(r),
+        }
     };
     let stubs = crate::leaders::Stubs::of(model, obs);
     let mut fresh: Vec<Cand> = Vec::new();
@@ -1109,7 +1149,7 @@ fn raw_candidates(
                 generate::internal(item, vi, v, rank, &mut fresh);
             }
         }
-        if placed.is_some() || item_occ.is_some() {
+        if tested {
             let mut w = start;
             for r in start..fresh.len() {
                 if fresh[r].kind == Kind::Internal || keep(vi, &fresh[r].rect) {
@@ -1203,4 +1243,76 @@ fn warm_candidate(
     c.set_variant_shape(v);
     Evaluator::new(model, obs, env).eval(&mut c, v, None);
     c.feasible.then_some(c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::env::BasicEnv;
+    use la_expr::det_math::Pcg32;
+    use serde_json::json;
+
+    /// A crowd of `n` points, whose labels may cover less important marks at a cost.
+    fn crowd(n: usize) -> serde_json::Value {
+        let mut rng = Pcg32::new(3);
+        let mut any = |k: u32| rng.next_below(k);
+        let items: Vec<_> = (0..n)
+            .map(|i| {
+                let mark = if i % 3 == 0 {
+                    json!({"shape": "rect", "w": 9, "h": 5})
+                } else {
+                    json!({"shape": "circle", "r": 1 + any(5)})
+                };
+                json!({"id": format!("i{i}"), "priority": any(6),
+                       "anchor": {"type": "point", "x": any(400), "y": any(300), "mark": mark},
+                       "label": {"type": "text", "text": "a", "width": 20 + any(30), "height": 11}})
+            })
+            .collect();
+        json!({"canvas": {"width": 400, "height": 300}, "items": items,
+               "avoid": {"label": {"lower_items": 10}}})
+    }
+
+    /// The tests of a box that spare building its candidate reject none that the tests of the
+    /// candidate accept.
+    #[test]
+    fn a_skipped_box_has_no_usable_candidate() {
+        let p = crowd(150);
+        let m = crate::model::build(&p, &BasicEnv).unwrap();
+        let measurer = Measurer {
+            fonts: crate::fonts::bundled_fonts(),
+            env: &BasicEnv,
+            shaping: &m.shaping,
+        };
+        let variants: Vec<_> = (m.items.iter())
+            .map(|it| labels::base_variants(&measurer, it))
+            .collect();
+        let pri = crate::priority::compute(&m, &p, &variants, &BasicEnv);
+        let obs = crate::obstacles::prepare(&m, 12.0);
+        assert!(obs.item_occ.is_none());
+        let mut s = Solve::new(&m, &obs, &BasicEnv, &pri, measurer, variants);
+        s.generate_level0();
+        greedy::run(&mut s);
+        let (mut marks, mut labels, mut usable) = (0, 0, 0);
+        for id in 0..s.cands.len() as u32 {
+            s.ensure_eval(id);
+            let c = &s.cands[id as usize];
+            let i = c.item as usize;
+            let key = pri.prio[i].key;
+            if c.kind == Kind::Internal || c.lshape.is_some() {
+                continue;
+            }
+            let covers = obs.covers_mark(&m, i, &c.rect);
+            let in_way = s.state.label_in_way(&c.rect, i, key, &s.cands);
+            let mine = |j: usize| pri.prio[j].key <= key;
+            let blocked = s.state.first_conflict(c, &s.cands, &obs, i, mine).is_some();
+            assert!(!(covers && c.feasible) && !(in_way && !blocked), "{c:?}");
+            marks += usize::from(covers);
+            labels += usize::from(in_way);
+            usable += usize::from(c.feasible && !blocked);
+        }
+        assert!(
+            marks > 500 && labels > 500 && usable > 100,
+            "{marks} {labels} {usable}"
+        );
+    }
 }

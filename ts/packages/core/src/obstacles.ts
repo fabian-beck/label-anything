@@ -393,6 +393,25 @@ export class Obstacles {
   }
 
   /**
+   * Whether a rectangular label of item `i` in the box `r`, not an internal one, covers a mark
+   * that it may not cover: the first of the rules a candidate is tested against (spec §4.4),
+   * for a box without a candidate yet.
+   */
+  coversMark(model: Model, i: number, r: Rect): boolean {
+    const dy = this.dynamic;
+    const items = dy.labelItems.isHard();
+    const lower = dy.labelLower.isHard();
+    const own = dy.ownMark.kind === "hard";
+    const ix = this.itemIndex;
+    ix.scanStart(r);
+    for (let j = ix.scanNext(); j >= 0; j = ix.scanNext()) {
+      const hard = j === i ? own : items === lower ? items : model.isLower(i, j) ? lower : items;
+      if (hard && model.items[j]!.shape.overlapsRect(r)) return true;
+    }
+    return false;
+  }
+
+  /**
    * The class of the first unlabeled point that the label box `r` of `item` does not hide
    * and that comes nearer to it than its own mark (`dOwn`) plus `clear`, at most the
    * distance between the point's centre and the own mark's reference point (spec §4.4);

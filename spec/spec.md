@@ -1162,7 +1162,8 @@ Filtering while generating (ADR placement/ladder), always exact:
   blocks them under a hard policy. The local search, which may move that label, generates
   them again (§10.2). With hard label–label overlaps and every placed
   label of key ≤ the item's, rectangular candidates are first tested against the same
-  kind of occupancy grid of placed rectangular labels.
+  kind of occupancy grid of placed rectangular labels, else their boxes against those labels
+  of key ≤ the item's. An item whose mark a label of higher key covers (§4.4) gets none.
 * The warm-start box of an item is an extra level-0 candidate of the level-0 variant of
   its size (width and height within 0.5 px; ADR motion/warm-starts): slider-kind on the allowed
   position its center points to when it is at most `offset + 1` px from the mark, else a

@@ -232,6 +232,24 @@ impl Obstacles {
             .get_or_init(|| prim_index(model, &self.prims, self.index_cell))
     }
 
+    /// Whether a rectangular label of item `i` in the box `r`, not an internal one, covers a
+    /// mark that it may not cover: the first of the rules a candidate is tested against (spec
+    /// §4.4), for a box without a candidate yet.
+    pub fn covers_mark(&self, model: &Model, i: usize, r: &Rect) -> bool {
+        let dy = &self.dynamic;
+        let hard = |j: usize| {
+            if j == i {
+                dy.own_mark == OwnMark::Hard
+            } else if model.is_lower(i, j) {
+                dy.label_lower.is_hard()
+            } else {
+                dy.label_items.is_hard()
+            }
+        };
+        let covers = |j: usize| hard(j) && model.items[j].shape.overlaps_rect(r);
+        self.item_index.find(r, |j| covers(j as usize)).is_some()
+    }
+
     /// The class of the first unlabeled point that the label box `r` of `item` does not hide
     /// and that comes nearer to it than its own mark (`d_own`) plus `clear`, at most the
     /// distance between the point's centre and the own mark's reference point (spec §4.4).

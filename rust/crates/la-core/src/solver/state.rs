@@ -577,6 +577,25 @@ impl State {
         None
     }
 
+    /// Whether a rectangular label of item `i` in the box `r` conflicts with a placed one of
+    /// key ≤ `key`, when labels may not overlap: a quick part of [`State::first_conflict`]
+    /// for a box without a candidate yet.
+    pub fn label_in_way(&self, r: &Rect, i: usize, key: usize, cands: &[Cand]) -> bool {
+        self.label_ix.any(&r.inflate(self.margin_max), |j, b| {
+            let j = j as usize;
+            let Some(pid) = self.placed[j].filter(|_| self.keys[j] <= key && j != i) else {
+                return false;
+            };
+            let gap = maxf(self.margin[i], self.margin[j]);
+            cands[pid as usize].lshape.is_none()
+                && if gap > EPS {
+                    r.dist_rect(b) < gap - EPS
+                } else {
+                    r.overlaps(b)
+                }
+        })
+    }
+
     /// Soft costs of `c` against placed labels and leaders: where `labels` is soft for
     /// labels or for leaders, or `leaders` for leaders (spec §8); 0 while all three are hard.
     pub fn dynamic_cost(
