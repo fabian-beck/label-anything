@@ -951,8 +951,7 @@ fn raw_candidates(
     for &vi in vis {
         let v = &variants[vi];
         let start = fresh.len();
-        let internal_rank =
-            generate::internal_rank(item, v, models, model.placement.internal_circle_ratio);
+        let internal_rank = generate::internal_rank(item, v, models);
         if item.area.is_some() {
             // area anchors: places inside the polygon; beside the dot at the pole only
             // when the label fits nowhere inside (spec §6.5). A pass for leaders alone

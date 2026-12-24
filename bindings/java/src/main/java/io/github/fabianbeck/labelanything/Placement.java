@@ -237,11 +237,6 @@ public final class Placement extends Spec {
     return with("inner_padding", len(length));
   }
 
-  /** Circles get internal candidates when r &ge; ratio × label height (default 1.5). */
-  public Placement internalCircleRatio(double ratio) {
-    return with("internal_circle_ratio", ratio);
-  }
-
   /**
    * On a region map (spec §4.8), the largest share of an area's label (internal ones aside)
    * or a leader's label that may lie in other items' regions (default 0.25; 1: no limit).

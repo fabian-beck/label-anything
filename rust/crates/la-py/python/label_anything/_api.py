@@ -267,7 +267,6 @@ def place(
     free_space_seeds: Union[bool, str, None] = None,
     internal: Optional[str] = None,
     inner_padding: Optional[Length] = None,
-    internal_circle_ratio: Optional[float] = None,
     area_rotation: Optional[float] = None,
     area_fallback: Optional[str] = None,
     line_rotation: Optional[float] = None,

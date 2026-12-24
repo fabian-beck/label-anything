@@ -632,8 +632,11 @@ export function samplePath(path: readonly CVertex[], k: number, shape: Shape, o:
   return out;
 }
 
+/** Circles take internal labels by themselves from this radius on, in label heights (spec §6.3). */
+const INTERNAL_CIRCLE = 1.5;
+
 /** Whether internal candidates apply to this item, and their rank. */
-export function internalRank(item: Item, v: Variant, models: Models, circleRatio: number): number | null {
+export function internalRank(item: Item, v: Variant, models: Models): number | null {
   // prefer: ahead of every external position; allow: on par with the best one (the
   // distance term then favours the label that sits on its mark)
   const prefer = -1;
@@ -649,7 +652,7 @@ export function internalRank(item: Item, v: Variant, models: Models, circleRatio
       if (item.area !== null) return prefer;
       if (item.tip) return null;
       const s = item.shape;
-      if (s.kind === "circle") return s.r >= circleRatio * v.h || Models.has(models, Models.INTERNAL) ? allow : null;
+      if (s.kind === "circle") return s.r >= INTERNAL_CIRCLE * v.h || Models.has(models, Models.INTERNAL) ? allow : null;
       return prefer;
     }
   }

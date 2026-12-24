@@ -1405,11 +1405,6 @@
         "inner_padding": {
           "$ref": "#/$defs/nonNegLength"
         },
-        "internal_circle_ratio": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Circles get internal candidates when r >= ratio * label height (internal=auto)."
-        },
         "area_rotation": {
           "type": "number",
           "minimum": 0,

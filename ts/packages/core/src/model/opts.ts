@@ -444,7 +444,6 @@ export class PlacementOpts {
      */
     public distantRefine: number,
     public freeSpaceSeeds: SeedMode,
-    public internalCircleRatio: number,
     public pruneFactor: number,
     public boundary: BoundaryOpts,
     public fan: FanMode,
@@ -472,7 +471,6 @@ export class PlacementOpts {
       dirs > 4 ? dirs : 4,
       asU64(o.get("placement.distant_refine")) ?? 0,
       seeds === true ? SeedMode.On : seeds === false ? SeedMode.Off : SeedMode.Auto,
-      o.f64("placement.internal_circle_ratio"),
       maxf(prune, 1),
       { sides: o.strings("placement.boundary.sides"), spread: o.string("placement.boundary.align") === "spread" },
       fanMode(o.string("placement.fan")),

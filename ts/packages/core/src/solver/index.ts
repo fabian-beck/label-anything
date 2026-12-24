@@ -264,7 +264,6 @@ export class Solve {
       itemOcc === null || !isRectShape(variants[vi]!.shape) || !itemOcc.blockedBox(box);
     const adjKeep = itemOcc !== null ? keep : null;
     const sliderPerGap = model.placement.sliderPerGap;
-    const circleRatio = model.placement.internalCircleRatio;
     const out: Cand[] = [];
     // then the fallback search that ran for the item: the passes of the refined search,
     // then the ladder's `distant:f` steps (spec §6.4)
@@ -287,7 +286,7 @@ export class Solve {
           this.areaCandidates(item, vi, v, m, fresh, adjKeep);
         } else {
           adjacent(item, vi, v, sliderPerGap, m, this.stubs, fresh, adjKeep);
-          const rank = internalRank(item, v, m, circleRatio);
+          const rank = internalRank(item, v, m);
           if (rank !== null) internal(item, vi, v, rank, fresh);
         }
         if (Models.has(m, Models.DISTANT)) distant(model, obs, item, vi, v, dirs, reach.kind === "first", far, keep, fresh);
@@ -412,7 +411,6 @@ export class Solve {
     const adjKeep = quick || itemOcc !== null ? keep : null;
     const fresh: Cand[] = [];
     const sliderPerGap = model.placement.sliderPerGap;
-    const circleRatio = model.placement.internalCircleRatio;
     const gm = ownModels(item, models);
     for (const vi of vis) {
       const v = variants[vi]!;
@@ -420,7 +418,7 @@ export class Solve {
         this.areaCandidates(item, vi, v, gm, fresh, adjKeep);
       } else {
         adjacent(item, vi, v, sliderPerGap, gm, this.stubs, fresh, adjKeep);
-        const rank = internalRank(item, v, gm, circleRatio);
+        const rank = internalRank(item, v, gm);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
       if (Models.has(gm, Models.DISTANT)) distant(model, obs, item, vi, v, dirs, reach.kind === "first", far, keep, fresh);

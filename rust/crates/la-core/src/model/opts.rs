@@ -471,7 +471,6 @@ pub struct PlacementOpts {
     /// ladder's `distant` step leaves without a place (spec §6.4).
     pub distant_refine: usize,
     pub free_space_seeds: SeedMode,
-    pub internal_circle_ratio: f64,
     pub prune_factor: f64,
     pub boundary: BoundaryOpts,
     pub fan: FanMode,
@@ -501,7 +500,6 @@ impl PlacementOpts {
                 Value::Bool(false) => SeedMode::Off,
                 _ => SeedMode::Auto,
             },
-            internal_circle_ratio: o.f64("placement.internal_circle_ratio"),
             prune_factor: o.f64("placement.prune_factor").max(1.0),
             boundary: BoundaryOpts {
                 sides: o.strings("placement.boundary.sides"),

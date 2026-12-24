@@ -721,8 +721,12 @@ fn sample_path(
     }
 }
 
+/// Circles take internal labels by themselves from this radius on, in label heights
+/// (spec §6.3).
+const INTERNAL_CIRCLE: f64 = 1.5;
+
 /// Whether internal candidates apply to this item, and their rank.
-pub fn internal_rank(item: &Item, v: &Variant, models: Models, circle_ratio: f64) -> Option<f64> {
+pub fn internal_rank(item: &Item, v: &Variant, models: Models) -> Option<f64> {
     // prefer: ahead of every external position; allow: on par with the best one (the
     // distance term then favours the label that sits on its mark)
     let prefer = Some(-1.0);
@@ -740,7 +744,7 @@ pub fn internal_rank(item: &Item, v: &Variant, models: Models, circle_ratio: f64
             }
             match &item.shape {
                 Shape::Circle { r, .. } => {
-                    if *r >= circle_ratio * v.h || models.has(Models::INTERNAL) {
+                    if *r >= INTERNAL_CIRCLE * v.h || models.has(Models::INTERNAL) {
                         allow
                     } else {
                         None

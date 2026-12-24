@@ -827,10 +827,6 @@ export interface Placement {
   internal?: InternalPolicy;
   inner_padding?: NonNegLength;
   /**
-   * Circles get internal candidates when r >= ratio * label height (internal=auto).
-   */
-  internal_circle_ratio?: number;
-  /**
    * Degrees: the label of an area anchor may be turned along the polygon's main axis by this angle at most (0: always horizontal). A turned label is reported with its rotation.
    */
   area_rotation?: number;

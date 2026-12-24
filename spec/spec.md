@@ -852,7 +852,7 @@ curve (excluding the endpoints). Their rank is the mean of the two neighbours' r
 
 If `models` contains `internal` and the internal policy allows it (`auto`: prefer for
 rect, ellipse, polygon, path marks and area anchors; allow for circles with
-`r ≥ internal_circle_ratio × label height`; never for icons and r < that), candidates
+`r ≥ 1.5 × label height`; never for icons and r < that), candidates
 at the pole of inaccessibility (polylabel, precision 0.5 px) and at the reference point,
 accepted iff the label box grown by `inner_padding` lies inside the shape (area anchors:
 §6.5). `prefer` gives them rank −1; `allow` gives rank 8.

@@ -72,7 +72,6 @@ OPTION_PATHS: Dict[str, str] = {
     "free_space_seeds": "placement.free_space_seeds",
     "internal": "placement.internal",
     "inner_padding": "placement.inner_padding",
-    "internal_circle_ratio": "placement.internal_circle_ratio",
     "area_rotation": "placement.area_rotation",
     "area_fallback": "placement.area_fallback",
     "line_rotation": "placement.line_rotation",
