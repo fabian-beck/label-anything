@@ -421,3 +421,47 @@ def test_builder_copy_is_independent() -> None:
     assert len(p) == 1 and len(q) == 2
     assert "solver" not in p.build()
     assert repr(p) == "<Problem items=1 canvas=10×10>"
+
+
+class Geometry:
+    """What shapely's and GeoPandas' geometries have in common."""
+
+    def __init__(self, type_: str, coordinates: Any) -> None:
+        self.__geo_interface__ = {"type": type_, "coordinates": coordinates}
+
+
+def test_areas_and_lines_take_geometries() -> None:
+    ring = ((0, 0), (9, 0), (9, 9), (0, 9), (0, 0))
+    hole = ((1, 1), (2, 1), (2, 2), (1, 1))
+    small = ((20, 0), (21, 0), (21, 1), (20, 0))
+    area = la.Area(Geometry("MultiPolygon", [(small,), (ring, hole)])).to_dict()
+    assert area["polygon"] == [[0, 0], [9, 0], [9, 9], [0, 9]]
+    assert area["holes"] == [[[1, 1], [2, 1], [2, 2]]]
+    geojson = {"type": "Polygon", "coordinates": [[[0, 0, 5], [4, 0, 5], [4, 4, 5], [0, 0, 5]]]}
+    assert la.Area(geojson).to_dict() == {"type": "area", "polygon": [[0, 0], [4, 0], [4, 4]]}
+    line = la.Line(Geometry("MultiLineString", [((0, 0), (1, 0)), ((0, 0), (0, 5), (0, 9))]), width=2)
+    assert line.to_dict()["points"] == [[0, 0], [0, 5], [0, 9]]
+    assert la.Line(Geometry("LineString", ((0, 0), (1, 0)))).to_dict()["points"] == [[0, 0], [1, 0]]
+
+
+@pytest.mark.parametrize(
+    ("anchor", "message"),
+    [
+        (la.Area(Geometry("Point", (1, 2))), "an area needs a Polygon or MultiPolygon (got a Point)"),
+        (la.Area(Geometry("Polygon", ())), "the geometry is empty"),
+        (la.Line(Geometry("Polygon", ())), "a line needs a LineString or MultiLineString (got a Polygon)"),
+        (la.Area(object()), "expected a list of (x, y) points or a geometry (got object)"),
+        (la.Line([1, 2]), "expected a list of (x, y) points or a geometry (got list)"),
+    ],
+)
+def test_a_bad_geometry_names_its_item(anchor: Any, message: str) -> None:
+    with pytest.raises(la.ValidationError) as e:
+        la.place([(1, 2), anchor], ["a", "b"])
+    assert e.value.errors == [{"pointer": "/items/1/anchor", "code": "type", "message": message}]
+
+
+def test_options_of_the_wrong_kind_are_named() -> None:
+    with pytest.raises(TypeError, match="item placement must be a sequence with one entry per item .got {'internal'"):
+        la.place([(1, 2)], ["a"], item_placement={"internal": "prefer"})  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="transform needs 6 numbers .got {'scale': 2}"):
+        la.place([(1, 2)], ["a"], transform={"scale": 2})  # type: ignore[arg-type]

@@ -105,6 +105,7 @@ OPTION_PATHS: Dict[str, str] = {
     # degradation ladder
     "degrade": "degrade",
     "min_scale": "degrade_options.min_scale",
+    "min_font_size": "degrade_options.min_font_size",
     "wrap_max_lines": "degrade_options.wrap_max_lines",
     # output
     "debug_svg": "output.debug_svg",
@@ -206,7 +207,10 @@ def set_path(doc: Dict[str, Any], path: str, value: Any) -> None:
 
 
 def _numbers(v: Any, n: int, name: str) -> List[float]:
-    vals = [float(x) for x in v]
+    try:
+        vals = [float(x) for x in v]
+    except (TypeError, ValueError):
+        raise TypeError(f"{name} needs {n} numbers (got {v!r})") from None
     if len(vals) != n:
         raise ValueError(f"{name} needs {n} numbers (got {len(vals)})")
     return vals
@@ -425,8 +429,8 @@ def _length(v: Any) -> Optional[int]:
 def per_item(name: str, values: Any, n: int) -> Optional[List[Any]]:
     if values is None:
         return None
-    if isinstance(values, (str, bytes)):
-        raise TypeError(f"{name} must be a sequence with one entry per item")
+    if isinstance(values, (str, bytes, Mapping)):
+        raise TypeError(f"{name} must be a sequence with one entry per item (got {values!r:.60})")
     vals = list(values)
     if len(vals) != n:
         raise ValueError(f"{name} has {len(vals)} entries but there are {n} items")
@@ -660,7 +664,7 @@ class Problem:
         group_list = per_item("groups", groups, n)
         keep_list = per_item("keep_with", keep_with, n)
         svg_list = per_item("svg_ids", svg_ids, n)
-        place_list = per_item("placement", placement, n)
+        place_list = per_item("item placement", placement, n)
         req_list: Optional[List[Any]] = None
         if required is not None:
             req = list(required) if not isinstance(required, (set, frozenset)) else None

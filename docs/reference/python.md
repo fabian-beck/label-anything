@@ -11,7 +11,9 @@ call, see [Get started: Python](../getting-started/python.md).
 **Anchors** are `(x, y)` pairs, an `(N, 2)` array or a two-column DataFrame. They may be
 mixed with `la.Area(polygon)`, labeled inside the area, and `la.Line(points, width=...)`,
 labeled along the line ([shapes](../tutorials/shapes.md),
-[node-link diagrams](../tutorials/node-link.md)).
+[node-link diagrams](../tutorials/node-link.md)). Both also take a geometry of shapely,
+GeoPandas or GeoJSON, in canvas pixels or with a `transform`. Of a multi-part one they take
+the largest polygon, with its holes, or the longest line.
 
 **Labels** are strings or `la.Text`, `la.Icon`, `la.Box` and `la.Composite` objects.
 
@@ -40,7 +42,7 @@ so the [default](defaults.md) applies.
 | `avoid` (labels, or a dict with `label`, `leader`), `avoid_leader` | `avoid` |
 | `priority`, `tiers`, `omission`, `coverage`, `ties`, `band`, `focus`, `font_classes`; `max_labels`, `max_ink_fraction` | `priority`; `priority.budget` |
 | `strategy`, `time_budget_ms`, `max_iterations`, `seed`, `grid_cell` | `solver` |
-| `min_scale`, `wrap_max_lines` | `degrade_options` |
+| `min_scale`, `min_font_size`, `wrap_max_lines` | `degrade_options` |
 | `debug_svg`, `cost_breakdown`, `candidates`, `item_shape` | `output` |
 | `background` and its options ([below](#backgrounds)), `vector=[{"class": …, "points": …}]`, `obstacles` | `obstacles` |
 | `defaults`, `text`, `placement`, `solver`, `degrade_options`, `output` | the whole section, merged; the keywords above win |
@@ -165,7 +167,9 @@ Its own options (all others go to `la.place`):
 * `text_kw`, `leader_kw`: extra properties of the `Text` and `Line2D` artists;
 * `preset` (default `"scatter"`).
 
-It returns the `result` and the artists it added (`texts`, `leaders`). The labels are in
+It returns the `result` and the artists it added: `texts`, `leaders`, and `by_id`, which
+lists those of each item, e.g. to colour a label:
+`for a in out.by_id["Cuba"]: a.set_color("red")`. The labels are in
 data coordinates, so any savefig dpi works, but changing the axes' size or scale afterwards
 moves the points away from their labels. A second call adds a second set of labels; remove
 the first with the `remove()` of what the call returned.
@@ -186,8 +190,10 @@ Of a line with gaps (NaN), the longest run is labeled. Its options:
 * `lines=` takes the artists to label, or `(N, 2)` arrays of data coordinates with
   `labels=`;
 * `linewidth` (points) overrides the stroke the labels keep clear of;
+* `avoid` starts with little weight on ink (0.1), so that a confidence band does not push
+  the labels off their lines;
 * the options of `label_points` and the keywords of `la.place` apply: `line_rotation=0`
-  keeps the labels upright, and `item_placement={"internal": "prefer"}` puts them on their
+  keeps the labels upright, and `internal="prefer"` puts them on their
   lines (give them a background with `text_kw={"bbox": ...}`).
 
 ### Plotly
