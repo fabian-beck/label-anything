@@ -77,9 +77,9 @@ the result under which the tool does better by its own numbers: more usable labe
 priority-weighted, then fewer conflicts, then `hard` (`bench/run.py --baseline-soft best`, the
 default; `hard` or `ignore` force one way; a sequence keeps the way chosen on its first
 frame). The result's warnings say which (`soft-classes`), and `results.json` keeps what both
-gave (`baseline.soft_choice`). The comparison chooses neither: it shows both, each tool there
-being two methods ([`bench/compare/README.md`](../compare/README.md#the-methods)). Tools told no
-obstacles (d3fc, ECharts) run once.
+gave (`baseline.soft_choice`). The comparison always uses `ignore`
+([`bench/compare/README.md`](../compare/README.md#the-methods)). Tools told no obstacles (d3fc,
+ECharts) run once.
 
 **Not applicable.** A problem a tool cannot run at all is reported "n/a" with the reason, not
 as an error.

@@ -20,11 +20,12 @@ The Comparison page states the method in full. Its decisions:
   maintained, and run headless from pinned packages.
 - **Defaults for everyone**, Label Anything included. Each tool is told what the problem
   states, and time limits become iteration limits.
-- **Soft obstacles both ways**: a tool that can only forbid an obstacle solves each problem
-  with and without them, and the better result counts.
+- **Obstacles are not compared**: the other tools can only forbid an obstacle, where Label
+  Anything pays a cost for covering it, so they are not told the unlabeled points and edges
+  and no measure counts what labels cover. Label Anything keeps its defaults, that cost
+  included.
 - **Measures without an engine threshold**: whether each label is readable, ambiguous, lost
-  or not drawn, the share of the obstacles under labels, and the time, taken alike for
-  every method.
+  or not drawn, and the time, taken alike for every method.
 - **The page states losses**: its summary names the problems on which another tool keeps
   more labels.
 

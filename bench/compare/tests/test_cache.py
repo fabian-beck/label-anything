@@ -18,15 +18,12 @@ from bench.compare.tests.test_compare import _engine, _tiny
 
 @pytest.fixture
 def tool(monkeypatch):
-    """The stand-in tool as the run's only other tool, besides the engine: two methods, avoiding the obstacles and
-    ignoring them."""
+    """The stand-in tool as the run's only other tool, besides the engine."""
     monkeypatch.chdir(paths.REPO)
     for k in run.THREADS:
         monkeypatch.setenv(k, os.environ.get(k, ""))
     monkeypatch.setitem(BASELINES, "stand-in", Baseline("stand-in", "bench.compare.tests.stand_in", "none"))
-    monkeypatch.setattr(run, "METHODS", ("rust", "stand-in", "stand-in-ignore"))
-    monkeypatch.setattr(run, "OBSTACLE_TOOLS", ("stand-in",))
-    monkeypatch.setattr(page, "OBSTACLE_TOOLS", ("stand-in",))
+    monkeypatch.setattr(run, "METHODS", ("rust", "stand-in"))
     monkeypatch.setattr(stand_in, "MISSING", None)
     stand_in.SOLVES.clear()
     cache.tool_inputs.cache_clear()
@@ -58,18 +55,14 @@ def _rows(rep: dict, method: str) -> list[dict]:
 def test_a_tool_is_solved_once_then_reused(tool, tmp_path, capsys):
     _tiny(tmp_path / "problems")
     assert _plan(tmp_path, capsys) == "stand-in"
-    assert "stand-in-ignore" in capsys.last_err  # each method has its own entries; the tool is named once
     code, first = _run(tmp_path)
-    # each method warmed up and timed twice, the tool told the obstacles or not
-    assert code == 0 and tool == ["hard"] * 3 + ["ignore"] * 3
+    # warmed up and timed twice, the tool not told the obstacles
+    assert code == 0 and tool == ["ignore"] * 3
     (row,) = _rows(first, "stand-in")
-    (other,) = _rows(first, "stand-in-ignore")
-    assert "measured" not in row and row["tool"]["soft"] == "hard" and other["tool"]["soft"] == "ignore"
-    assert row["tool"]["name"] == other["tool"]["name"] == "stand-in" and "tried" not in row["tool"]
+    assert "measured" not in row and row["tool"]["name"] == "stand-in"
     entry = read_json(tmp_path / "cache" / "stand-in" / "charts__tiny.json")
-    assert entry["version"] == "1.0" and "soft" not in entry and "trials" not in entry
-    assert read_json(tmp_path / "cache" / "stand-in-ignore" / "charts__tiny.json")["key"] != entry["key"]
-    assert first["versions"] == {"stand-in": "1.0", "stand-in-ignore": "1.0"}
+    assert entry["version"] == "1.0"
+    assert first["versions"] == {"stand-in": "1.0"}
 
     tool.clear()
     assert _plan(tmp_path, capsys) == ""
@@ -78,11 +71,10 @@ def test_a_tool_is_solved_once_then_reused(tool, tmp_path, capsys):
     (kept,) = _rows(again, "stand-in")
     assert kept["measured"]["commit"] == first["commit"] and kept["measured"]["generated_at"] == first["generated_at"]
     assert {k: v for k, v in kept.items() if k != "measured"} == row  # the same row, scored again
-    assert "measured" in _rows(again, "stand-in-ignore")[0]
     assert _rows(again, "rust")[0].get("measured") is None
-    assert again["versions"] == {"stand-in": "1.0", "stand-in-ignore": "1.0"}
+    assert again["versions"] == {"stand-in": "1.0"}
     text = re.sub("<[^>]+>", "", page.run_html(page.Run(again)))
-    assert "It took over 2 results of the other tools, with their times, from earlier runs" in text
+    assert "It took over 1 result of the other tools, with its times, from earlier runs" in text
     assert "taken over" not in page.run_html(page.Run(first)) and "took over" not in page.run_html(page.Run(first))
 
 
@@ -100,16 +92,16 @@ def test_what_is_solved_again(tool, tmp_path, capsys):
     # another number of timed solves, or --fresh: solved again
     assert _plan(tmp_path, capsys, "--runs", "3") == "stand-in" and "changed: 1" in capsys.last_err
     assert _plan(tmp_path, capsys, "--fresh") == "stand-in" and "fresh run: 1" in capsys.last_err
-    # one method's entry gone, or written by another format: that method alone is solved again
-    (tmp_path / "cache" / "stand-in-ignore" / "charts__tiny.json").unlink()
+    # the entry gone, or written by another format: solved again
     e = tmp_path / "cache" / "stand-in" / "charts__tiny.json"
+    e.unlink()
     assert _plan(tmp_path, capsys) == "stand-in" and "not solved before: 1" in capsys.last_err
     tool.clear()
     assert _run(tmp_path)[0] == 0 and tool == ["ignore"] * 3
     entry = json.loads(e.read_text(encoding="utf-8"))
     e.write_text(json.dumps({**entry, "format": 1}), encoding="utf-8")
     tool.clear()
-    assert _run(tmp_path)[0] == 0 and tool == ["hard"] * 3 and read_json(e)["format"] == cache.FORMAT
+    assert _run(tmp_path)[0] == 0 and tool == ["ignore"] * 3 and read_json(e)["format"] == cache.FORMAT
 
 
 def test_a_tool_needs_no_toolchain_while_nothing_changed(tool, tmp_path, monkeypatch):
@@ -160,7 +152,7 @@ def test_entries_of_tools_and_problems_no_longer_compared_are_removed(tool, tmp_
     assert not old.exists() and (tmp_path / "cache" / "stand-in" / "charts__tiny.json").is_file()
 
 
-def test_the_key_of_a_tool():
+def test_the_key_of_a_tool(monkeypatch):
     adjust = dict(cache.tool_inputs("adjusttext"))
     assert "bench/baselines/adjusttext_baseline.py" in adjust and "bench/baselines/scene.py" in adjust
     assert "bench/eval/classes.py" in adjust and "bench/eval/priority.py" in adjust  # the adapter uses them
@@ -180,6 +172,9 @@ def test_the_key_of_a_tool():
     # every tool has a key, without its toolchain installed
     for name in BASELINES:
         assert cache.tool_inputs(name)
-    # a tool's two methods have keys of their own: the same tool, told the obstacles or not
+    # every tool has a key of its own, and told the obstacles it would have another
     f = paths.REPO / "bench" / "compare" / "tests" / "stand_in.py"
-    assert cache.key("textalloc", f, 5) != cache.key("textalloc-ignore", f, 5) != cache.key("adjusttext-ignore", f, 5)
+    kept = cache.key("textalloc", f, 5)
+    assert kept != cache.key("adjusttext", f, 5)
+    monkeypatch.setattr(run, "SOFT", "hard")
+    assert kept != cache.key("textalloc", f, 5)

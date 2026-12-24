@@ -8,10 +8,10 @@ point, labels that keep off each other and off the marks**. A problem holds noth
 * the labeled points in one type size, each with its mark radius and an explicit importance
   (``item.priority``; every tool gets the points in that order),
 * the unlabeled data points (class ``points``) and the edges of the graphs, the lines of the line chart and the
-  path of the connected scatterplot (class ``lines``): what labels should rather not cover,
+  path of the connected scatterplot (class ``lines``): what labels should rather not cover, told to no other tool
+  (``bench/compare/run.py``, ``SOFT``),
 * two settings that keep the task the same for every tool: ``placement.internal: "never"`` (no label inside
-  its own mark) and the default ladder without ``alternatives`` and ``wrap`` (the label box is fixed; the
-  comparison runs the levels ``low`` and ``high`` with their ladders likewise; no level changes the type size).
+  its own mark) and the default ladder without ``alternatives`` and ``wrap`` (the label box is fixed).
 
 No preset, no type sizes by importance, no tiers, no per-problem tuning: Label Anything runs these problems
 with its defaults, as the other tools run them with theirs. Axes, grid lines, thresholds and country outlines
@@ -38,17 +38,16 @@ TEXT_STEPS = ("alternatives", "wrap", "truncate")
 """The ladder steps that change the text of a label, which the problems leave out."""
 
 
-def ladder(level: str = "medium") -> list[str]:
-    """The ladder of an aggressiveness level (``spec/defaults.md``) without the steps that change the text: the
-    distant searches and ``omit``."""
+def ladder() -> list[str]:
+    """The default ladder (``spec/defaults.md``) without the steps that change the text: the distant searches and
+    ``omit``."""
     from ..common.spec import aggressiveness_table
 
-    return [s for s in aggressiveness_table()[level]["degrade"] if s.split(":")[0] not in TEXT_STEPS]
+    return [s for s in aggressiveness_table()["medium"]["degrade"] if s.split(":")[0] not in TEXT_STEPS]
 
 
 FIXED = {"placement": {"internal": "never"}, "degrade": ladder()}
-"""The two settings every problem carries (see the module text): the default level's ladder without the steps that
-change the text."""
+"""The two settings every problem carries (see the module text)."""
 GREY = "#8d98a3"
 
 
@@ -315,7 +314,7 @@ def life_lines(wr: Writer) -> None:
     wr.config(f"life-expectancy-{len(items)}", problem(W, H, 10.0, items, [lines], region), **backdrop(sc),
               kind="line chart", title=f"Life expectancy: {len(items)} countries, {first}–{last}",
               description=f"One line per country from {first} to {last}, colored by region, each named at its end in "
-                          "a strip to the right of the plot; the lines are obstacles.")
+                          "a strip to the right of the plot.")
 
 
 PHILLIPS_YEARS = (1948, 2024)
@@ -369,8 +368,8 @@ def phillips(wr: Writer) -> None:
     wr.config("phillips-curve", problem(W, H, 10.0, items, [path], plot), **backdrop(sc), kind="connected scatterplot",
               title=f"US Phillips curve: {len(items)} years, {first}–{last}",
               description=f"Unemployment against inflation in the United States, one point per year from {first} to "
-                          f"{last}, joined in the order of the years and colored by decade; every year is named, and "
-                          "the path through the points, which crosses itself, is an obstacle.")
+                          f"{last}, joined in the order of the years and colored by decade; every year is named. "
+                          "The path through the points crosses itself.")
 
 
 # ---------------------------------------------------------------------------
@@ -431,7 +430,7 @@ def lesmis(wr: Writer) -> None:
     wr.config("lesmis", problem(W, H, 10.0, items, [edges]), **backdrop(sc), kind="node-link diagram",
               title="Les Misérables: 77 characters",
               description="The co-occurrence network of the novel's characters in a force layout, node size by "
-                          "the number of neighbours; every character is named, the 254 edges are obstacles.")
+                          "the number of neighbours; every character is named.")
 
 
 def flare(wr: Writer) -> None:
@@ -457,13 +456,11 @@ def flare(wr: Writer) -> None:
             rest.setdefault(r, []).append(pos[n])
             sc.circle(*pos[n], r, "node", "points", fill=c, opacity=0.75, stroke="#ffffff", stroke_width=0.6)
     layers = [edges] + [points_layer(rest[r], r) for r in sorted(rest)]
-    n_rest = sum(len(v) for v in rest.values())
     wr.config("flare-imports", problem(W, H, 9.0, items, layers), **backdrop(sc), kind="node-link diagram",
               title=f"Flare: {len(items)} of {F.number_of_nodes()} classes",
               description=f"The classes of the Flare visualization toolkit and their {F.number_of_edges()} imports in "
                           "a force layout, node size by the number of neighbours, color by package; the "
-                          f"{len(items)} most connected classes are named, the other {n_rest} classes and the edges "
-                          "are obstacles.")
+                          f"{len(items)} most connected classes are named.")
 
 
 GROUPS = (

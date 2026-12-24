@@ -19,8 +19,9 @@ networks built from open data:
   [MapLibre GL JS](https://maplibre.org/maplibre-gl-js/docs/).
 * **The problem:** the one all of them solve. Points with a mark and one line of text get
   labels that must not overlap each other or the marks.
-* **Fair terms:** every tool gets the same input and runs at its defaults. One evaluator
-  scores every result with exact geometry, and one renderer draws it.
+* **Fair terms:** every tool gets the same labels, points and priorities and runs at its
+  defaults. Avoiding other obstacles is [not compared](#settings). One evaluator scores
+  every result with exact geometry, and one renderer draws it.
 
 <!-- la:bench run -->
 
@@ -53,8 +54,8 @@ Earth, under [these licenses](gh:bench/README.md#data-sources-and-licenses).
 Each item is a point with a round mark and one line of text, whose box is measured once and
 handed to every tool. A label may stand anywhere in the plot or map, with or without a
 leader, but not over another label or the mark of a labeled point. Tools that omit labels
-are told the items' priorities. Unlabeled points, edges and lines may be covered, at a
-cost.
+are told the items' priorities. Labels may cover unlabeled points, edges and lines: no
+measure counts it.
 
 ### The measures
 
@@ -68,16 +69,12 @@ reason, so the readable share and the three reasons add up to 100%:
 
 | Not readable | because the label |
 |---|---|
-| **Ambiguous** | stands nearer to another labeled point than to its own: it reads as that point's label. A leader attributes its label. An unlabeled point has no label to be mistaken for: a label over it covers an obstacle. |
+| **Ambiguous** | stands nearer to another labeled point than to its own: it reads as that point's label. A leader attributes its label. An unlabeled point has no label to be mistaken for. |
 | **In conflict** | lies over a labeled point's mark or outside the plot, or it is the less important of two labels that overlap, whose leaders cross, or one of which has a leader through the other's text. |
 | **Not labeled** | is not drawn. |
 
 Of two labels that collide, only the less important one is lost, as if the host removed it.
 This puts tools that omit labels and tools that draw every label on one scale.
-
-**Obstacles covered** is what the labels cost the rest of the picture: the share of the
-area of the unlabeled points, edges and lines that lies under the text of labels. A tool
-that draws fewer labels covers less, so read it next to the readable labels.
 
 **Time** is the median of five solves on one thread, after an untimed warm-up. Only the
 solve call is timed, without process startup and file input or output. Label Anything's
@@ -89,9 +86,6 @@ The [exact definitions](gh:bench/README.md#evaluator-metrics) are on GitHub.
 ### Settings
 
 Every tool runs at its defaults, Label Anything included: no preset, no tuning per problem.
-Label Anything also runs at `low` and `high`, the other two values of
-[`placement.aggressiveness`](reference/defaults.md#aggressiveness); the findings are those
-of the default, `medium`.
 
 ??? info "Where a tool departs from its defaults, alike on every problem"
 
@@ -108,12 +102,10 @@ of the default, `medium`.
       more readable labels with it than with their own.
     * **Iterations instead of time limits**, so that results do not depend on the machine:
       ggrepel runs to its own limit of 10,000 iterations, adjustText 100 iterations.
-    * **Obstacles both ways.** For Label Anything, unlabeled points and edges are soft
-      obstacles: covering them costs, but is allowed. The other tools know only forbidden
-      areas. So each tool that can avoid obstacles is shown twice: avoiding the unlabeled
-      points and edges, where it may lose labels to them, and ignoring them, where its
-      labels cover them freely. Neither result is chosen for it; both are measured.
-      ECharts and d3fc avoid no obstacles and are shown once.
+    * **Obstacles ignored.** The other tools are not told the unlabeled points, edges and
+      lines. They know obstacles only as forbidden areas, where Label Anything pays a cost
+      for covering them, so a comparison of how obstacles are avoided would not be fair.
+      Label Anything keeps its defaults, which cover few of them.
 
     Each tool's exact configuration is under [The tools](#the-tools) and
     [on GitHub](gh:bench/baselines/README.md).
