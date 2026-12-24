@@ -4,8 +4,7 @@ import { ExplainApp } from "./app.js";
 import { scenes } from "./scenes.js";
 
 async function main(): Promise<void> {
-  await loadLabelFont();
-  const app = new ExplainApp(scenes(), new URL(".", import.meta.url));
+  const app = new ExplainApp(scenes(), new URL(".", import.meta.url), loadLabelFont());
   (globalThis as unknown as { explainer: ExplainApp }).explainer = app;
   await app.start();
 }

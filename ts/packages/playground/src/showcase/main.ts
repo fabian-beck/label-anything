@@ -9,7 +9,8 @@
  * (e.g. under `mkdocs serve`) the static figures stay.
  */
 import type { LabelProblem } from "@label-anything/core";
-import { createWorkerEngine, type WorkerEngine } from "@label-anything/extras/worker";
+import type { WorkerEngine } from "@label-anything/extras/worker";
+import { loadEngine } from "../engines.js";
 import { Economies, type WorldCountry } from "./economies.js";
 import { Europe, type WorldRiver } from "./europe.js";
 import { Modules } from "./modules.js";
@@ -67,9 +68,9 @@ export function start(doc: Document = document): Showcase | undefined {
   let engine: WorkerEngine | undefined;
   const boot = async (figure: HTMLElement) => {
     const name = figure.dataset.laExample!;
+    engine ??= loadEngine("label-anything-showcase");
     try {
       const [example] = await Promise.all([EXAMPLES[name]!(), loadFonts()]);
-      engine ??= createWorkerEngine(() => new Worker(at("engine-ts.js"), { type: "module", name: "label-anything-showcase" }));
       showcase.examples[name] = example;
       showcase.stages[name] = new Stage(figure, example, engine);
     } catch (e) {
