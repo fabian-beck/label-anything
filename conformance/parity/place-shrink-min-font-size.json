@@ -1,0 +1,200 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 53,
+      "height": 90,
+      "padding": 0
+    },
+    "defaults": {
+      "font": {
+        "size": 10
+      }
+    },
+    "degrade": [
+      "shrink:0.85",
+      "omit"
+    ],
+    "degrade_options": {
+      "min_scale": 0.3,
+      "min_font_size": 7
+    },
+    "placement": {
+      "models": [
+        "adjacent"
+      ],
+      "position_order": [
+        "right"
+      ]
+    },
+    "items": [
+      {
+        "id": "large",
+        "anchor": {
+          "type": "point",
+          "x": 10,
+          "y": 15
+        },
+        "label": {
+          "type": "text",
+          "text": "Abcdefghij"
+        }
+      },
+      {
+        "id": "small",
+        "anchor": {
+          "type": "point",
+          "x": 10,
+          "y": 45
+        },
+        "label": {
+          "type": "text",
+          "text": "Abcdefghijkl",
+          "font": {
+            "size": 8
+          }
+        }
+      },
+      {
+        "id": "mixed",
+        "anchor": {
+          "type": "point",
+          "x": 10,
+          "y": 75
+        },
+        "label": {
+          "type": "composite",
+          "direction": "column",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Abcdefghij"
+            },
+            {
+              "type": "text",
+              "text": "2015",
+              "font": {
+                "size": 7
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "large",
+        "placed": true,
+        "box": {
+          "x": 13.0,
+          "y": 10.2856875,
+          "w": 38.33584999999999,
+          "h": 9.428624999999998
+        },
+        "anchor": [
+          10.0,
+          15.0
+        ],
+        "anchor_side": "right",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Abcdefghij"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            6.610875
+          ],
+          "line_widths": [
+            36.16835
+          ],
+          "x_offset": 1.0837499999999998,
+          "x_offsets": [
+            1.0837499999999998
+          ],
+          "align": "center",
+          "font_size": 7.225,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 0.7224999999999999
+        },
+        "leader": null,
+        "cost": 0.474217,
+        "degrade_steps": [
+          "shrink:0.7225"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "small",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "blocking": [],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        },
+        "degrade_steps": [
+          "shrink:0.85",
+          "omit"
+        ]
+      },
+      {
+        "id": "mixed",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "blocking": [],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        },
+        "degrade_steps": [
+          "shrink:0.85",
+          "omit"
+        ]
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 3,
+      "placed_weighted": 0.46927872602275655,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "seed": 0,
+      "iterations": 2000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 5,
+      "omission_order": [
+        "mixed",
+        "small"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 0.474217,
+      "degraded": {
+        "shrunk": 1
+      },
+      "grid": {
+        "cell": 1.75,
+        "cols": 31,
+        "rows": 52,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

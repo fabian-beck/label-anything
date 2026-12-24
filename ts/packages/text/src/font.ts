@@ -200,6 +200,14 @@ export class Font {
   }
 
   /**
+   * Whether the font maps a code point to a glyph; one it does not map is measured as glyph
+   * 0, the empty box.
+   */
+  hasGlyph(cp: number): boolean {
+    return this.cmap.glyph(cp) !== 0;
+  }
+
+  /**
    * The cells of the glyphs of `text` at `size` px under simple shaping (spec §5.2), one per
    * code point whose glyph has an outline, in order: `[x0, x1, up, down]`, the cell spanning
    * from `x0`, the width of the code points before it, to `x1`, the width through it, and from

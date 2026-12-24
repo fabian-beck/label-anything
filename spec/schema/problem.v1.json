@@ -346,7 +346,8 @@
         "max_lines": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1000
+          "maximum": 1000,
+          "description": "Default: as many lines as max_width needs, or 1 when the text is truncated."
         },
         "balance": {
           "type": "boolean"
@@ -1838,11 +1839,16 @@
           "exclusiveMinimum": 0,
           "maximum": 1
         },
+        "min_font_size": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Smallest font size of the shrink steps, in px: a label with a text of this size or less keeps its size."
+        },
         "wrap_max_lines": {
           "type": "integer",
           "minimum": 1,
           "maximum": 1000,
-          "description": "Line limit for the wrap step when the label has no wrap settings."
+          "description": "Line limit for the wrap step when the label has no max_lines."
         }
       }
     },

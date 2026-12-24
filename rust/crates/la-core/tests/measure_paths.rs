@@ -44,11 +44,9 @@ fn assert_same_variants(name: &str, problem: &Value) -> usize {
             labels::base_variants(&fast, item),
             labels::base_variants(&closure, item),
         ];
-        let (min_scale, wrap_max_lines) = (m.degrade.min_scale, m.degrade.wrap_max_lines);
         for step in &m.ladder {
-            let [a, b] = [(&fast, &variants[0]), (&closure, &variants[1])].map(|(measurer, v)| {
-                labels::ladder_variants(measurer, item, step, v, min_scale, wrap_max_lines)
-            });
+            let [a, b] = [(&fast, &variants[0]), (&closure, &variants[1])]
+                .map(|(measurer, v)| labels::ladder_variants(measurer, item, step, v, &m.degrade));
             variants[0].extend(a);
             variants[1].extend(b);
         }

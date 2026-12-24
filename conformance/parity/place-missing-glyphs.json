@@ -1,0 +1,285 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 200
+    },
+    "items": [
+      {
+        "id": "latin",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "A​B­ C️"
+        }
+      },
+      {
+        "id": "sized",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "東京",
+          "width": 24,
+          "height": 14
+        }
+      },
+      {
+        "id": "ja",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 140
+        },
+        "label": {
+          "type": "text",
+          "text": "葛飾北斎"
+        }
+      },
+      {
+        "id": "alt",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 140
+        },
+        "label": {
+          "type": "text",
+          "text": "Tokyo",
+          "alternatives": [
+            "東京"
+          ]
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "latin",
+        "placed": true,
+        "box": {
+          "x": 39.582,
+          "y": 44.592,
+          "w": 40.836000000000006,
+          "h": 12.408000000000001
+        },
+        "anchor": [
+          60.0,
+          60.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "A​B­ C️"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.488
+          ],
+          "line_widths": [
+            37.236
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "sized",
+        "placed": true,
+        "box": {
+          "x": 286.2,
+          "y": 39.400000000000006,
+          "w": 27.600000000000023,
+          "h": 17.599999999999994
+        },
+        "anchor": [
+          300.0,
+          60.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "東京"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            13.0
+          ],
+          "line_widths": [
+            24.0
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "ja",
+        "placed": true,
+        "box": {
+          "x": 43.8,
+          "y": 117.05599999999998,
+          "w": 32.400000000000006,
+          "h": 19.944000000000017
+        },
+        "anchor": [
+          60.0,
+          140.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "葛飾北斎"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            14.628
+          ],
+          "line_widths": [
+            28.8
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "alt",
+        "placed": true,
+        "box": {
+          "x": 281.76,
+          "y": 121.39999999999999,
+          "w": 36.48000000000002,
+          "h": 15.600000000000009
+        },
+        "anchor": [
+          300.0,
+          140.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Tokyo"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            32.88
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 3
+        }
+      }
+    ],
+    "stats": {
+      "placed": 4,
+      "total": 4,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "seed": 0,
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 160,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.09999999999999999,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 67,
+        "classes": []
+      }
+    },
+    "debug_svg": null,
+    "warnings": [
+      {
+        "pointer": "/items/2/label",
+        "code": "missing_glyphs",
+        "message": "the font has no glyph for 葛飾北斎東京 (2 labels): the label boxes may be too narrow or too wide; set font.file to a font with these characters, or measure the text in the host"
+      }
+    ]
+  }
+}

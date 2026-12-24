@@ -300,6 +300,12 @@ impl Font {
         self.cmap.glyph(u32::from(c))
     }
 
+    /// Whether the font maps a code point to a glyph; one it does not map is measured as
+    /// glyph 0, the empty box.
+    pub fn has_glyph(&self, c: char) -> bool {
+        self.glyph(c) != 0
+    }
+
     /// The `hmtx` advance of a glyph, in font units.
     #[inline]
     pub(crate) fn glyph_advance(&self, glyph: u16) -> i64 {

@@ -151,6 +151,10 @@ def check(problem: Dict[str, Any], exp: Dict[str, Any]) -> List[str]:
         got = underline_at_port(by_id[i]) if i in by_id else False
         if got != want:
             f.append(f"underline.{i}: expected {want}, got {got}")
+    if "warnings" in exp:
+        got = [{"pointer": w["pointer"], "code": w["code"]} for w in res.raw["warnings"]]
+        if got != exp["warnings"]:
+            f.append(f"warnings: expected {exp['warnings']}, got {got}")
     for i, want in exp.get("text_lines", {}).items():
         got = by_id.get(i, {}).get("text", {}).get("lines")
         if got != want:

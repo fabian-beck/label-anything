@@ -3,7 +3,7 @@
 //! runner can verify on its own (label overlaps, canvas bounds, leader crossings).
 //! `validate` cases are run by `label-anything-core`'s own test; `text`, `expr`, `math`,
 //! `raster` and `svg` cases by their crates.
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 fn conformance_dir() -> PathBuf {
@@ -322,6 +322,15 @@ fn check_place(name: &str, problem: &Value, exp: &Value) -> Vec<String> {
             if Some(got) != want.as_bool() {
                 f.push(format!("underline.{id}: expected {want}, got {got}"));
             }
+        }
+    }
+    if let Some(want) = exp.get("warnings") {
+        let warnings = r["warnings"].as_array().into_iter().flatten();
+        let got: Vec<Value> = warnings
+            .map(|w| json!({"pointer": w["pointer"], "code": w["code"]}))
+            .collect();
+        if &json!(got) != want {
+            f.push(format!("warnings: expected {want}, got {}", json!(got)));
         }
     }
     if let Some(Value::Object(m)) = exp.get("text_lines") {

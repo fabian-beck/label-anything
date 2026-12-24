@@ -36,8 +36,9 @@ costs less:
 * `cartographic` (the `map` preset): top-right, top-left, bottom-right, bottom-left, right,
   left, top, bottom, after [Yoeli (1972)](https://doi.org/10.1179/caj.1972.9.2.99).
 * A list of positions allows only those, for distant labels too. `["right"]` keeps the end
-  labels of a line chart off the lines. Where many lines end close together, a column in the
-  margin reads better: `{"models": ["boundary"], "boundary": {"sides": ["right"]}}`.
+  labels of a line chart off the lines. Where many lines end close together, add
+  `"fan": "always"`: their labels stand in a column beside the ends ([fan
+  labels](#fan-labels)).
 
 In a crowd of points, `placement.stubs: "auto"` lets a label stand a little off its mark,
 joined to it by a short stub, so that it cannot be read as a neighbour's
@@ -66,16 +67,18 @@ is where to look when a label takes a place you did not expect.
 | `distant` | places on leaders, even if `distant` is not in `placement.models` |
 | `distant:f` | places on leaders up to f × `placement.max_distance` away |
 | `boundary` | places in the canvas margins |
-| `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_scale` |
+| `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_scale`, and never below `degrade_options.min_font_size` px |
 | `omit` | nothing more: the label is omitted, with its reason |
 
 The default ladder is `["alternatives", "wrap", "distant", "distant:2", "omit"]`. Each step
-adds to the label's cost, so a degraded label wins only when nothing better is free. The
+builds on the ones before it: `["wrap", "shrink:0.9"]` also tries the wrapped text smaller,
+`["shrink:0.9", "wrap"]` never does. Each step adds to the label's cost, so a degraded label wins only when nothing better is free. The
 result lists the steps tried for each label (`degrade_steps`).
 
 Shorten the ladder to forbid what your output cannot show. With `["omit"]` alone, each
 label is placed as specified or omitted. The default has no `shrink`: smaller type is
-yours to ask for. Nor does it have `boundary`, since a label that fits nowhere near its
+yours to ask for. Set `min_font_size` with it, so that the names already set small do not
+shrink with the large ones. Nor does it have `boundary`, since a label that fits nowhere near its
 point would get a leader across half the picture; add it where margin labels are intended.
 
 ## Aggressiveness

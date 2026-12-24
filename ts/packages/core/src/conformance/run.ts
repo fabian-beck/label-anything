@@ -309,6 +309,11 @@ export function checkPlace(problem: unknown, exp: unknown): string[] {
       if (got !== ul[id]) f.push(`underline.${id}: expected ${show(ul[id])}, got ${got}`);
     }
   }
+  const warnings = get(exp, "warnings");
+  if (warnings !== undefined) {
+    const got = (r.warnings as unknown[]).map((w) => ({ pointer: get(w, "pointer"), code: get(w, "code") }));
+    if (!jsonEq(got, warnings)) f.push(`warnings: expected ${show(warnings)}, got ${show(got)}`);
+  }
   const tl = get(exp, "text_lines");
   if (isObject(tl)) {
     for (const id of Object.keys(tl)) {

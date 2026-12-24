@@ -158,7 +158,7 @@ The label box is the text block plus `padding` on every side.
 |---|---|
 | `text` | the text. A line feed (`"Paris\n2.1M"`) breaks the line, and such a label keeps its lines: it is never rewrapped or truncated. |
 | `alternatives` | shorter fallbacks, tried in order by the `alternatives` ladder step. The first that needs no truncation takes the place of a text that `truncate` would cut. |
-| `wrap` | `max_width` (a length) and `max_lines`; `balance` (default true) evens out the line lengths |
+| `wrap` | `max_width` (a length) and `max_lines` (default: as many as the width needs, or 1 with `truncate`); `balance` (default true) evens out the line lengths |
 | `truncate` | for text that needs more than `max_lines`: `end` (`org.exa…`), `middle` (`org…Name`) or `none` (keep it all) |
 | `width`, `height`, `lines` | the host's own measurement, for example in a browser; the engine then uses it instead of its own |
 | `align` | how the lines of a label align: `center` (default, from `defaults.align`), `start` (flush left) or `end` (flush right) |
@@ -211,7 +211,7 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 | Key | |
 |---|---|
 | `font.family` | `"default"` is the bundled Noto Sans, weights 400 and 700; italic falls back to upright |
-| `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used |
+| `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)) |
 | `padding` | added to the text block on every side; part of the label box |
 | `margin` | the space a label keeps from other items' marks while `avoid.label.items` is hard |
 | `spacing` | the space a label keeps from other labels while `avoid.label.labels` is hard; unset, twice the margin |

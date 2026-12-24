@@ -672,8 +672,7 @@ impl<'a> Solve<'a> {
                     item,
                     &step,
                     &self.variants[i],
-                    self.model.degrade.min_scale,
-                    self.model.degrade.wrap_max_lines,
+                    &self.model.degrade,
                 );
                 if new.is_empty() {
                     return vec![];
