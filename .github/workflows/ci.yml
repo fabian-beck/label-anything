@@ -1,12 +1,32 @@
 name: CI
-run-name: Fresh comparison on one runner for 3a33bc7
+run-name: Package the single-runner comparison with the updated Gallery
 on:
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
 jobs:
-  benchmark:
-    uses: ./.github/workflows/site-run.yml
-    with:
-      ref: 3a33bc7fff47ff7a2186fa677958dfc021b7ca98
-      release: true
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bench-report-site
+          run-id: 51575628480
+          github-token: ${{ github.token }}
+          path: fresh
+      - uses: actions/download-artifact@v4
+        with:
+          name: bench-report-site
+          run-id: 51577198970
+          github-token: ${{ github.token }}
+          path: current
+      - run: |
+          mkdir report
+          cp -r fresh/compare current/gallery report/
+          test -s report/gallery/page.json
+          jq -e '(.results|length)==120 and all(.results[]; .measured==null)' report/compare/results.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-report-site
+          path: report/
