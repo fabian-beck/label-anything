@@ -95,8 +95,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `degrade_options.min_font_size` | `0` | ≥ 0 | Smallest font size of `shrink:f` steps, in px: a label with a text of this size or less keeps its size (spec §9.4). |
 | `weights.position` | `0.6` | ≥ 0 | × position rank / 8. |
 | `weights.distance` | `0.3` | ≥ 0 | × gap between label and own shape, in em; for a label inside its area (spec §6.5): × the room it lacks to 1 em from the polygon's boundary, in em, plus its distance from the pole relative to the polygon's size. |
-| `weights.leader` | `1.0` | ≥ 0 | Fixed cost of having a leader. |
-| `weights.leader_length` | `0.25` | ≥ 0 | × leader length in em. |
+| `weights.leader` | `1.0` | ≥ 0 | Cost of a leader: the weight for having one, and a quarter of it per em of its length. A larger weight gives shorter leaders. |
 | `weights.bends` | `0.3` | ≥ 0 | × number of leader bends. |
 | `weights.shape` | `0.5` | ≥ 0 | × shape penalty (wrap, alternative, truncate, shrink, a turned area label). |
 | `weights.edge` | `0.2` | ≥ 0 | × proximity to the edge of the label area (1 at the edge, 0 at ≥ 1 em); none where labels are not bounded (`canvas.allow_outside`, a window without a region). |

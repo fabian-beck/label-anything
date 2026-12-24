@@ -29,7 +29,8 @@ Switching each feature off in turn shows which ones still earn that cost.
 - **Options with one intention are one option.** Several numbers that a host would only
   change together are derived from one: the distances around a label from
   `defaults.margin`, the search detail from `solver.effort`, the rule and costs of regions
-  from `placement.regions`. The merged option keeps the
+  from `placement.regions`, the cost of a leader and of its length from `weights.leader` (ten
+  times the fixed part alone changed the number of leaders by 2 %). The merged option keeps the
   results of the defaults.
 - **Averages hide pictures**: a feature is also judged by the picture it loses most on, and
   by which items lose their labels. Removing a label for a more important one (ADR

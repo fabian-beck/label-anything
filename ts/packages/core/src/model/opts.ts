@@ -317,6 +317,7 @@ export class Weights {
   position = 0;
   distance = 0;
   leader = 0;
+  /** Per em of a leader's length: a quarter of `leader` (spec §8). */
   leaderLength = 0;
   bends = 0;
   shape = 0;
@@ -332,7 +333,7 @@ export class Weights {
     w.position = o.f64("weights.position");
     w.distance = o.f64("weights.distance");
     w.leader = o.f64("weights.leader");
-    w.leaderLength = o.f64("weights.leader_length");
+    w.leaderLength = 0.25 * w.leader;
     w.bends = o.f64("weights.bends");
     w.shape = o.f64("weights.shape");
     w.edge = o.f64("weights.edge");

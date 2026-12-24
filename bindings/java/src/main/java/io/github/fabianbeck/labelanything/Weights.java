@@ -27,14 +27,9 @@ public final class Weights extends Spec {
     return with("distance", w);
   }
 
-  /** Fixed cost of a leader (default 1.0). */
+  /** Cost of a leader: the weight, and a quarter of it per em of its length (default 1.0). */
   public Weights leader(double w) {
     return with("leader", w);
-  }
-
-  /** × leader length in em (default 0.25). */
-  public Weights leaderLength(double w) {
-    return with("leader_length", w);
   }
 
   /** × number of leader bends (default 0.3). */

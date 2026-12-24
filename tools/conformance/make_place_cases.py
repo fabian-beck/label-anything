@@ -571,6 +571,27 @@ CASES["distant-max-below-min"] = case(
 
 # A leader from the centre of a mark (spec §7): its first segment crosses its own mark, and
 # the rings lie outside the mark all the same.
+# A disc of a soft class covers the boxes of the nearer rings; the label on the outer ring
+# leaves it at the price of 30 px more leader.
+def disc(**extra):
+    return {"canvas": {"width": 300, "height": 200}, "degrade": ["omit"],
+            "placement": {"models": ["distant"], "position_order": ["right"]},
+            "obstacles": {"vector": [{"class": "disc", "circles": [[150, 100, 46]]}]},
+            "avoid": {"label": {"disc": 0.15}, "leader": {"disc": 0}},
+            "items": [pt("a", 150, 100, "Alpha")], **extra}
+
+
+CASES["leader-weight"] = case(
+    "a leader costs a quarter of its weight per em of length",
+    disc(),
+    {"placed": 1, "has_leader": {"a": True}, "box": {"a": {"x": 169.863, "y": 108.228, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "2.5 em more leader cost 0.63 (weights.leader 1, spec §8), more than the disc under the label.")
+CASES["leader-weight-low"] = case(
+    "with a lower leader weight a label takes a longer leader to a better place",
+    disc(weights={"leader": 0.2}),
+    {"placed": 1, "has_leader": {"a": True}, "box": {"a": {"x": 188.341, "y": 115.881, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "2.5 em more leader cost 0.13 (spec §8), less than the disc under the label.")
+
 CASES["leader-attach-center"] = case(
     "a leader attached to the center of a large mark leaves the mark",
     {"canvas": {"width": 300, "height": 200}, "degrade": ["distant", "omit"],

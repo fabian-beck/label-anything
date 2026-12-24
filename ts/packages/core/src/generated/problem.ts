@@ -939,8 +939,10 @@ export interface DegradeOptions {
 export interface Weights {
   position?: number;
   distance?: number;
+  /**
+   * Cost of a leader: the weight for having one, and a quarter of it per em of its length.
+   */
   leader?: number;
-  leader_length?: number;
   bends?: number;
   shape?: number;
   edge?: number;

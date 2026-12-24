@@ -153,6 +153,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `solver.strategy` | `solver.effort`: `"low"` for `"greedy"` (no local search); `"medium"`, the default, for `"auto"`; `"high"` also tries twice as many leader directions |
   | `placement.slider_per_quadrant`, `placement.distant_rings`, `placement.distant_directions`, `placement.distant_refine` | `solver.effort`. The counts are constants (4, 4, 16), the finer search belongs to `placement.aggressiveness` `high` |
   | `placement.max_foreign`, `weights.straddle`, `weights.foreign`, `weights.leader_borders` | `placement.regions`: `"soft"` for `max_foreign: 1`, `"off"` for the three weights at 0, `"strict"` is the default |
+  | `weights.leader_length` | `weights.leader`, which now sets both: its value for having a leader, a quarter of it per em of length. For a length weight `w`: `"leader": 4w` |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages

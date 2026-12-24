@@ -1764,11 +1764,8 @@
         },
         "leader": {
           "type": "number",
-          "minimum": 0
-        },
-        "leader_length": {
-          "type": "number",
-          "minimum": 0
+          "minimum": 0,
+          "description": "Cost of a leader: the weight for having one, and a quarter of it per em of its length."
         },
         "bends": {
           "type": "number",

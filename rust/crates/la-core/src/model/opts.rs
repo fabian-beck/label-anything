@@ -334,6 +334,7 @@ pub struct Weights {
     pub position: f64,
     pub distance: f64,
     pub leader: f64,
+    /// Per em of a leader's length: a quarter of `leader` (spec §8).
     pub leader_length: f64,
     pub bends: f64,
     pub shape: f64,
@@ -351,7 +352,7 @@ impl Weights {
             position: o.f64("weights.position"),
             distance: o.f64("weights.distance"),
             leader: o.f64("weights.leader"),
-            leader_length: o.f64("weights.leader_length"),
+            leader_length: 0.25 * o.f64("weights.leader"),
             bends: o.f64("weights.bends"),
             shape: o.f64("weights.shape"),
             edge: o.f64("weights.edge"),

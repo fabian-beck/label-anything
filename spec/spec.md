@@ -1280,8 +1280,8 @@ joined to it by a **stub**: a short straight leader at a right angle to the labe
   (§4.4): a stub and the box of another label conflict when they come closer than the
   larger label gap of the two items, `g` (`dist < g − EPS`). The label itself follows §4.4 as
   an adjacent label with a stub does (`s = 0`). Its costs are those of §8 for a leader, except
-  that `w_leader_length · len / em` (term `stub`) replaces
-  `w_leader + w_leader_length · len / em + w_bends · bends`; the label keeps its
+  that `w_leader · 0.25 · len / em` (term `stub`) replaces
+  `w_leader · (1 + 0.25 · len / em) + w_bends · bends`; the label keeps its
   `w_distance` term (its gap includes the stub) and has no ambiguity term.
 * **Crowd.** An adjacent or slider candidate without a stub whose box is ambiguous (the
   rule above) costs `w_leader` more (term `crowd`, §8).
@@ -1396,7 +1396,7 @@ For candidate `k` of item `i` (all terms ≥ 0, summed in this order):
 cost = Σ_class w_label[class] · covered(label_k, class) / em²
      + w_contrast · (4 · D(label_k) · C² / 65025) / em²
      + 0.5 · straddle(label_k) · c² / em² + 0.5 · foreign(label_k) · c² / em²
-     + [leader] (w_leader + w_leader_length · len/em + w_bends · bends
+     + [leader] (w_leader · (1 + 0.25 · len/em) + w_bends · bends
                  + borders + Σ_class w_leader[class] · covered_len/em)
      + w_position · rank / 8
      + w_distance · gap(label_k, S_i) / em   (inside an area: w_distance · lack, §6.5)
