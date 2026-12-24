@@ -371,7 +371,7 @@ CASES["wrap-no-max-lines"] = case(
     "A truncated text has one line unless max_lines says otherwise (spec §5.3).")
 
 CASES["wrap-extra-lines"] = case(
-    "without max_lines the ladder's wrap step adds lines up to wrap_max_lines",
+    "without max_lines the ladder's wrap step adds up to three lines",
     {"canvas": {"width": 60, "height": 120}, "defaults": {"wrap": {"max_width": "12em"}},
      "degrade": ["wrap", "omit"], "placement": {"models": ["adjacent"]},
      "items": [pt("a", 30, 60, "Central African Republic")]},

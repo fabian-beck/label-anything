@@ -414,7 +414,6 @@ impl OutputOpts {
 pub struct DegradeOpts {
     pub min_scale: f64,
     pub min_font_size: f64,
-    pub wrap_max_lines: usize,
 }
 
 impl DegradeOpts {
@@ -422,9 +421,6 @@ impl DegradeOpts {
         DegradeOpts {
             min_scale: o.f64("degrade_options.min_scale"),
             min_font_size: o.f64("degrade_options.min_font_size"),
-            wrap_max_lines: uint(&o.get("degrade_options.wrap_max_lines"))
-                .unwrap_or(3)
-                .max(1) as usize,
         }
     }
 }

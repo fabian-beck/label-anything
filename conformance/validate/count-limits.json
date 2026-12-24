@@ -11,9 +11,6 @@
       "distant_rings": 101,
       "distant_directions": 3601
     },
-    "degrade_options": {
-      "wrap_max_lines": 1001
-    },
     "items": [
       {
         "id": "a",
@@ -45,10 +42,6 @@
       },
       {
         "pointer": "/placement/distant_directions",
-        "code": "range"
-      },
-      {
-        "pointer": "/degrade_options/wrap_max_lines",
         "code": "range"
       },
       {

@@ -523,6 +523,9 @@ fn text_variants(
     }
 }
 
+/// The most lines the `wrap` ladder step gives a text without `max_lines` (spec §5.3).
+const WRAP_LINES: usize = 3;
+
 /// Variants for the `wrap` ladder step.
 fn extra_wrap(
     m: &Measurer,
@@ -531,7 +534,6 @@ fn extra_wrap(
     pad: f64,
     scale: f64,
     used: &str,
-    wrap_max_lines: usize,
 ) -> Vec<Variant> {
     if spec.explicit.is_some() || text.contains('\n') {
         return vec![];
@@ -547,7 +549,7 @@ fn extra_wrap(
             let normal = wrap_variants(spec, text, &opts, measure);
             let have = normal.iter().map(|v| v.lines.len()).max().unwrap_or(1);
             let mut out = Vec::new();
-            for n in (have + 1)..=max_lines(spec, w).unwrap_or(wrap_max_lines) {
+            for n in (have + 1)..=max_lines(spec, w).unwrap_or(WRAP_LINES) {
                 let lines = la_text::balanced_wrap(text, n, opts.max_width, measure);
                 if lines.len() > have
                     && !out
@@ -565,7 +567,7 @@ fn extra_wrap(
             }
             return out;
         }
-        None => wrap_max_lines,
+        None => WRAP_LINES,
     };
     la_text::extra_wrap_variants(text, normal_max, measure)
         .into_iter()
@@ -803,7 +805,6 @@ pub fn ladder_variants(
     options: &crate::model::opts::DegradeOpts,
 ) -> Vec<Variant> {
     use crate::model::opts::Step;
-    let wrap_max_lines = options.wrap_max_lines;
     let pad = item.len.padding;
     let dedup = |out: Vec<Variant>| -> Vec<Variant> {
         let mut res: Vec<Variant> = Vec::new();
@@ -827,7 +828,7 @@ pub fn ladder_variants(
             )
         }
         (Step::Wrap, LabelSpec::Text(spec)) => {
-            let mut out = extra_wrap(m, spec, &spec.text, pad, 1.0, "original", wrap_max_lines);
+            let mut out = extra_wrap(m, spec, &spec.text, pad, 1.0, "original");
             for (k, alt) in spec.alternatives.iter().enumerate() {
                 if existing.iter().any(|e| {
                     e.text
@@ -835,15 +836,7 @@ pub fn ladder_variants(
                         .map(|t| t.used == format!("alternative:{k}"))
                         .unwrap_or(false)
                 }) {
-                    for mut a in extra_wrap(
-                        m,
-                        spec,
-                        alt,
-                        pad,
-                        1.0,
-                        &format!("alternative:{k}"),
-                        wrap_max_lines,
-                    ) {
+                    for mut a in extra_wrap(m, spec, alt, pad, 1.0, &format!("alternative:{k}")) {
                         a.penalty += 0.5 * (k as f64 + 1.0);
                         a.steps.insert(0, "alternatives".into());
                         out.push(a);

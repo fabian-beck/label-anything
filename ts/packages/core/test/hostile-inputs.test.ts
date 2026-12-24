@@ -66,7 +66,6 @@ describe("hostile inputs", { timeout: 20_000 }, () => {
       ["placement", "distant_directions", 1e9],
       ["placement", "distant_refine", 1e9],
       ["placement", "distant_rings", 1e9],
-      ["degrade_options", "wrap_max_lines", 1e15],
     ] as const) {
       const problem = { canvas: { width: 400, height: 300 }, items: [point("a", 100, 100)], [section]: { [key]: value } };
       expect(solve(problem), key).toEqual(["range"]);

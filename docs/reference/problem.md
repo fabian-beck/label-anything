@@ -158,7 +158,7 @@ The label box is the text block plus `padding` on every side.
 |---|---|
 | `text` | the text. A line feed (`"Paris\n2.1M"`) breaks the line, and such a label keeps its lines: it is never rewrapped or truncated. |
 | `alternatives` | shorter fallbacks, tried in order by the `alternatives` ladder step. The first that needs no truncation takes the place of a text that `truncate` would cut. |
-| `wrap` | `max_width` (a length) and `max_lines` (default: as many as the width needs, or 1 with `truncate`); `balance` (default true) evens out the line lengths |
+| `wrap` | `max_width` (a length) and `max_lines` (default: as many as the width needs, or 1 with `truncate`); `balance` (default true) evens out the line lengths and offers up to two lines more than the width needs; with `false`, more lines come only with the `wrap` step of the [ladder](placement.md#the-degradation-ladder) |
 | `truncate` | for text that needs more than `max_lines`: `end` (`org.exa…`), `middle` (`org…Name`) or `none` (keep it all) |
 | `width`, `height`, `lines` | the host's own measurement, for example in a browser; the engine then uses it instead of its own |
 | `align` | how the lines of a label align: `center` (default, from `defaults.align`), `start` (flush left) or `end` (flush right) |

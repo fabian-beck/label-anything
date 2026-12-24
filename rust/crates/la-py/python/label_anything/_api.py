@@ -300,7 +300,6 @@ def place(
     degrade: Optional[Iterable[str]] = None,
     min_scale: Optional[float] = None,
     min_font_size: Optional[float] = None,
-    wrap_max_lines: Optional[int] = None,
     degrade_options: Optional[Mapping[str, Any]] = None,
     weights: Optional[Mapping[str, float]] = None,
     warm_start: Any = None,

@@ -517,6 +517,9 @@ function sameLines(v: Variant, lines: readonly string[]): boolean {
   return v.text !== null && arrEq(v.text.lines, lines);
 }
 
+/** The most lines the `wrap` ladder step gives a text without `max_lines` (spec §5.3). */
+const WRAP_LINES = 3;
+
 /** Variants for the `wrap` ladder step. */
 function extraWrap(
   m: Measurer,
@@ -525,7 +528,6 @@ function extraWrap(
   pad: number,
   scale: number,
   used: string,
-  wrapMaxLines: number,
 ): Variant[] {
   if (spec.explicit !== null || text.includes("\n")) return [];
   const width = (s: string): number => m.width(spec.font, scale, s);
@@ -542,7 +544,7 @@ function extraWrap(
       for (const v of normal) if (v.lines.length > have) have = v.lines.length;
     }
     const out: Variant[] = [];
-    const last = maxLines(spec, w) ?? wrapMaxLines;
+    const last = maxLines(spec, w) ?? WRAP_LINES;
     for (let n = have + 1; n <= last; n++) {
       const lines = balancedWrap(text, n, opts.maxWidth, measure);
       if (lines.length > have && !out.some((v) => sameLines(v, lines))) {
@@ -554,7 +556,7 @@ function extraWrap(
       }
     }
     return out;
-  } else normalMax = wrapMaxLines;
+  } else normalMax = WRAP_LINES;
   return extraWrapVariants(text, normalMax, measure)
     .filter((tv) => !stranded(spec, scale, tv.widths))
     .map((tv) => {
@@ -728,7 +730,6 @@ export function ladderVariants(
   options: DegradeOpts,
 ): Variant[] {
   const pad = item.len.padding;
-  const wrapMaxLines = options.wrapMaxLines;
   const dedup = (out: Variant[]): Variant[] => {
     const res: Variant[] = [];
     const isDup = (e: Variant, v: Variant): boolean =>
@@ -748,11 +749,11 @@ export function ladderVariants(
     case "wrap": {
       if (label.kind !== "text") return [];
       const spec = label.spec;
-      const out = extraWrap(m, spec, spec.text, pad, 1, "original", wrapMaxLines);
+      const out = extraWrap(m, spec, spec.text, pad, 1, "original");
       spec.alternatives.forEach((alt, k) => {
         const used = `alternative:${k}`;
         if (existing.some((e) => e.text !== null && e.text.used === used)) {
-          for (const a of extraWrap(m, spec, alt, pad, 1, used, wrapMaxLines)) {
+          for (const a of extraWrap(m, spec, alt, pad, 1, used)) {
             a.penalty += 0.5 * (k + 1);
             a.steps.unshift("alternatives");
             out.push(a);

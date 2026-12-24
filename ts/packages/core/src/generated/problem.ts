@@ -537,6 +537,9 @@ export interface Wrap {
    * Default: as many lines as max_width needs, or 1 when the text is truncated.
    */
   max_lines?: number;
+  /**
+   * Lines of even length, and up to two lines more than the width needs. With false, more lines come only with the wrap step of the ladder.
+   */
   balance?: boolean;
 }
 export interface TextOptions {
@@ -950,10 +953,6 @@ export interface DegradeOptions {
    * Smallest font size of the shrink steps, in px: a label with a text of this size or less keeps its size.
    */
   min_font_size?: number;
-  /**
-   * Line limit for the wrap step when the label has no max_lines.
-   */
-  wrap_max_lines?: number;
 }
 export interface Weights {
   position?: number;

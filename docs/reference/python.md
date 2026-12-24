@@ -42,7 +42,7 @@ so the [default](defaults.md) applies.
 | `avoid` (labels, or a dict with `label`, `leader`), `avoid_leader` | `avoid` |
 | `priority`, `tiers`, `omission`, `coverage`, `ties`, `focus`, `font_classes`; `max_labels` | `priority`; `priority.budget` |
 | `strategy`, `time_budget_ms`, `grid_cell` | `solver` |
-| `min_scale`, `min_font_size`, `wrap_max_lines` | `degrade_options` |
+| `min_scale`, `min_font_size` | `degrade_options` |
 | `debug_svg`, `cost_breakdown`, `candidates`, `item_shape` | `output` |
 | `background` and its options ([below](#backgrounds)), `vector=[{"class": …, "points": …}]`, `obstacles` | `obstacles` |
 | `defaults`, `text`, `placement`, `solver`, `degrade_options`, `output` | the whole section, merged; the keywords above win |

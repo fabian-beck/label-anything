@@ -69,7 +69,6 @@ fn counts_beyond_their_limits() {
         ("placement", "distant_directions", 1e9),
         ("placement", "distant_refine", 1e9),
         ("placement", "distant_rings", 1e9),
-        ("degrade_options", "wrap_max_lines", 1e15),
     ] {
         let mut problem = json!({
             "canvas": {"width": 400, "height": 300},

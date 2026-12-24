@@ -62,7 +62,7 @@ is where to look when a label takes a place you did not expect.
 | Step | Tries |
 |---|---|
 | `alternatives` | the label's shorter `alternatives`, in order |
-| `wrap` | the text in 2 to `degrade_options.wrap_max_lines` balanced lines |
+| `wrap` | the text in 2 or 3 balanced lines, or in up to `wrap.max_lines` where the label sets it |
 | `truncate` | the text truncated as the label's `truncate` says |
 | `distant` | places on leaders, even if `distant` is not in `placement.models` |
 | `distant:f` | places on leaders up to f × `placement.max_distance` away |

@@ -350,7 +350,8 @@
           "description": "Default: as many lines as max_width needs, or 1 when the text is truncated."
         },
         "balance": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Lines of even length, and up to two lines more than the width needs. With false, more lines come only with the wrap step of the ladder."
         }
       }
     },
@@ -1795,12 +1796,6 @@
           "type": "number",
           "minimum": 0,
           "description": "Smallest font size of the shrink steps, in px: a label with a text of this size or less keeps its size."
-        },
-        "wrap_max_lines": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1000,
-          "description": "Line limit for the wrap step when the label has no max_lines."
         }
       }
     },

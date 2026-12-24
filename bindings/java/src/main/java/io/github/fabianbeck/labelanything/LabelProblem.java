@@ -581,11 +581,6 @@ public final class LabelProblem {
       return put("degrade_options.min_font_size", px);
     }
 
-    /** Line limit of the wrap step for labels without {@code max_lines} (default 3). */
-    public Builder wrapMaxLines(int lines) {
-      return put("degrade_options.wrap_max_lines", lines);
-    }
-
     /**
      * Stay close to a previous result (stability across frames): its boxes, with the anchors
      * they were placed for (boxes move with their items), their rotations and their leaders.

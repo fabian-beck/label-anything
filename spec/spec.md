@@ -800,12 +800,12 @@ text is truncated per `truncate`: `end` keeps the first `L − 1` lines of `gree
 `alternatives` is not, the variants of the first such alternative are the normal ones
 instead. Without wrap settings the normal variant is the single line; the `wrap` ladder
 step adds
-`balanced(n)` (no `M`) for `n = 2 … degrade_options.wrap_max_lines`, without duplicates,
+`balanced(n)` (no `M`) for `n = 2` and `3`, without duplicates,
 without single-line results, without results with an emergency break (a line ending
 neither at a break opportunity nor at the end of the text) and without results with a
 line narrower than 1.5 em, as above; with wrap settings, it adds the `balanced(n, M)` for
 the `n ≤ L` beyond the normal variants (without `max_lines` and with `truncate: none`: the
-`n ≤ degrade_options.wrap_max_lines`).
+`n ≤ 3`).
 
 ### 5.4 Label variants
 

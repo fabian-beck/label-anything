@@ -101,7 +101,6 @@ OPTION_PATHS: Dict[str, str] = {
     "degrade": "degrade",
     "min_scale": "degrade_options.min_scale",
     "min_font_size": "degrade_options.min_font_size",
-    "wrap_max_lines": "degrade_options.wrap_max_lines",
     # output
     "debug_svg": "output.debug_svg",
     "cost_breakdown": "output.cost_breakdown",

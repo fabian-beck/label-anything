@@ -390,12 +390,10 @@ export class DegradeOpts {
   constructor(
     public minScale: number,
     public minFontSize: number,
-    public wrapMaxLines: number,
   ) {}
 
   static from(o: Opts): DegradeOpts {
-    const wml = asU64(o.get("degrade_options.wrap_max_lines")) ?? 3;
-    return new DegradeOpts(o.f64("degrade_options.min_scale"), o.f64("degrade_options.min_font_size"), wml > 1 ? wml : 1);
+    return new DegradeOpts(o.f64("degrade_options.min_scale"), o.f64("degrade_options.min_font_size"));
   }
 }
 
