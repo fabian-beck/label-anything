@@ -358,6 +358,8 @@ export class LabelMotion {
       if (!settled(l.off, l.vel, l.tOff) || !settled(l.size, l.vsize, l.tSize)) return true;
       // fading, or waiting to appear
       if (l.opacity !== (l.blocked ? 0 : 1)) return true;
+      // waiting to give way to a label it has met
+      if (l.hitSince !== Infinity && !l.blocked && this.#heldSince === Infinity) return true;
     }
     return false;
   }

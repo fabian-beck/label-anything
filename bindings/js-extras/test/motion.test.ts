@@ -250,6 +250,7 @@ describe("LabelMotion", () => {
     // b's point moves onto a's label: a new solve usually separates them soon
     const met = at(["a", 0, 0], ["b", 15, 0]);
     expect(m.frame(met, 100).opacity.size).toBe(0);
+    expect(m.moving).toBe(true); // also if nothing moves any more
     expect(m.frame(met, 249).opacity.size).toBe(0);
     m.frame(met, 250); // it did not: b makes way
     expect(m.frame(met, 325).opacity.get("b")).toBeCloseTo(0.5, 9);
