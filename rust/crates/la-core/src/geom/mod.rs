@@ -244,9 +244,14 @@ impl Rect {
     /// Gap between two rectangles (0 if they touch or overlap).
     #[inline]
     pub fn dist_rect(&self, o: &Rect) -> f64 {
+        self.dist2_rect(o).sqrt()
+    }
+    /// The square of [`Rect::dist_rect`].
+    #[inline]
+    pub fn dist2_rect(&self, o: &Rect) -> f64 {
         let dx = maxf(maxf(o.x0 - self.x1, self.x0 - o.x1), 0.0);
         let dy = maxf(maxf(o.y0 - self.y1, self.y0 - o.y1), 0.0);
-        len2d(dx, dy)
+        dx * dx + dy * dy
     }
     /// Corners in order top-left, top-right, bottom-right, bottom-left.
     pub fn corners(&self) -> [P; 4] {
@@ -352,13 +357,18 @@ pub fn seg_cross_proper(a: P, b: P, c: P, d: P) -> bool {
 
 /// Minimum distance between segments `ab` and `cd` (0 if they intersect).
 pub fn seg_seg_dist(a: P, b: P, c: P, d: P) -> f64 {
+    dist2_seg_seg(a, b, c, d).sqrt()
+}
+
+/// The square of [`seg_seg_dist`].
+pub fn dist2_seg_seg(a: P, b: P, c: P, d: P) -> f64 {
     if seg_cross_proper(a, b, c, d) {
         return 0.0;
     }
     let mut m2 = dist2_point_seg(a, c, d);
     m2 = minf(m2, dist2_point_seg(b, c, d));
     m2 = minf(m2, dist2_point_seg(c, a, b));
-    minf(m2, dist2_point_seg(d, a, b)).sqrt()
+    minf(m2, dist2_point_seg(d, a, b))
 }
 
 /// Length of the part of segment `ab` inside the closed rectangle `r` (Liang–Barsky).
@@ -487,10 +497,15 @@ pub fn seg_overlaps_convex(a: P, b: P, hull: &[P]) -> bool {
 
 /// Distance between segment `ab` and rectangle `r` (0 if they touch or intersect).
 pub fn dist_seg_rect(a: P, b: P, r: &Rect) -> f64 {
+    dist2_seg_rect(a, b, r).sqrt()
+}
+
+/// The square of [`dist_seg_rect`].
+pub fn dist2_seg_rect(a: P, b: P, r: &Rect) -> f64 {
     if clip_seg_rect(a, b, r).is_some() {
         return 0.0;
     }
-    dist_seg_sides(a, b, r)
+    dist2_seg_sides(a, b, r)
 }
 
 /// The bounding box of segment `ab` misses `r`: the segment neither enters nor crosses it.
@@ -502,8 +517,8 @@ pub fn seg_misses(a: P, b: P, r: &Rect) -> bool {
         || (a.y > r.y1 && b.y > r.y1)
 }
 
-/// The smallest [`seg_seg_dist`] between segment `ab` and a side of `r`.
-pub fn dist_seg_sides(a: P, b: P, r: &Rect) -> f64 {
+/// The smallest [`dist2_seg_seg`] between segment `ab` and a side of `r`.
+pub fn dist2_seg_sides(a: P, b: P, r: &Rect) -> f64 {
     let c = r.corners();
     let side = |i: usize| (c[i], c[(i + 1) % 4]);
     let cross = |i: usize| seg_cross_proper(a, b, side(i).0, side(i).1);
@@ -524,7 +539,7 @@ pub fn dist_seg_sides(a: P, b: P, r: &Rect) -> f64 {
     for q in c {
         m2 = minf(m2, dist2_point_seg(q, a, b));
     }
-    m2.sqrt()
+    m2
 }
 
 /// Bounding box of points.

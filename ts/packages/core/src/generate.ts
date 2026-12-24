@@ -9,7 +9,7 @@
 import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT, SIDE_INTERNAL, type Side, isRectShape, turnOf } from "./candidates.js";
 import { atan2Deg } from "./detmath.js";
 import { P, Rect, dirOf, distPointSegXY } from "./geom/index.js";
-import { clipRing, containsRect, roomRectWithin } from "./geom/polygon.js";
+import { Rings, clipRing, containsRect, roomRectWithin } from "./geom/polygon.js";
 import { Shape, TC, TC_ARGS, touchCenterAt } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
 import { type Stubs, distantDirs, leaderStart } from "./leaders.js";
@@ -33,7 +33,7 @@ import {
 function needsPushIn(shape: Shape): boolean {
   if (shape.kind !== "polygon") return false;
   const p = shape.poly;
-  return !(p.rings.length === 1 && p.rings[0]!.length === p.hull.length);
+  return !(p.rings.list.length === 1 && p.rings.list[0]!.length === p.hull.length);
 }
 
 /**
@@ -44,7 +44,7 @@ function needsPushIn(shape: Shape): boolean {
 export function pushIn(shape: Shape, o: number, c: P, hw: number, hh: number): P {
   if (shape.kind !== "polygon") return c;
   const p = shape.poly;
-  if (p.rings.length === 1 && p.rings[0]!.length === p.hull.length) return c; // convex
+  if (p.rings.list.length === 1 && p.rings.list[0]!.length === p.hull.length) return c; // convex
   const gap = shape.distRect(Rect.fromCenter(c, hw, hh)) - o;
   if (gap <= 0.25) return c;
   const d = c.sub(shape.reference()).norm();
@@ -683,7 +683,7 @@ class AreaFrame {
    * In a window (spec §6.5): the polygon cut to the view's surroundings, for the tests of
    * boxes that touch the view (`null`: no window).
    */
-  readonly cut: P[][] | null;
+  readonly cut: Rings | null;
 
   /** `view`: in a window, the view, which the label box of a grid sample touches. */
   constructor(
@@ -705,24 +705,24 @@ class AreaFrame {
    * is as much inside the cut polygon as inside the whole one, and has the same room up to
    * 1 em (spec §6.5).
    */
-  static near(shape: Shape, view: Rect, hw: number, hh: number, em: number, pad: number): P[][] {
-    if (shape.kind !== "polygon") return [];
+  static near(shape: Shape, view: Rect, hw: number, hh: number, em: number, pad: number): Rings {
+    if (shape.kind !== "polygon") return new Rings([]);
     const gx = 2.0 * hw + em + pad + 1.0;
     const gy = 2.0 * hh + em + pad + 1.0;
     const cut = new Rect(view.x0 - gx, view.y0 - gy, view.x1 + gx, view.y1 + gy);
     const rings: P[][] = [];
-    for (const r of shape.poly.rings) {
+    for (const r of shape.poly.rings.list) {
       const c = clipRing(r, cut);
       if (c.length >= 3) rings.push(c);
     }
-    return rings;
+    return new Rings(rings);
   }
 
   /**
    * The rings to test the box `r` against: the polygon cut to the view's surroundings for
    * a box that touches the view, else the whole polygon.
    */
-  rings(r: Rect): readonly (readonly P[])[] | null {
+  rings(r: Rect): Rings | null {
     if (this.cut !== null && this.view!.touches(r)) return this.cut;
     return this.shape.kind === "polygon" ? this.shape.poly.rings : null;
   }
@@ -991,7 +991,7 @@ function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, re
   const [sin, cos] = sinCosDeg(angle);
   const back = (q: P): P => c.add(q.sub(c).unrotate(cos, sin));
   const turned = Shape.polygon(
-    s.poly.rings.map((r) => r.map(back)),
+    s.poly.rings.list.map((r) => r.map(back)),
     false,
     back(ar.pole),
   );

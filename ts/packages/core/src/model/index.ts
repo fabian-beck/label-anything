@@ -23,7 +23,7 @@ import {
 } from "../env.js";
 import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect } from "../geom/index.js";
 import { PathError, flatten } from "../geom/path.js";
-import { convexHull, mainAxis, orientHoles, polylabel } from "../geom/polygon.js";
+import { Rings, convexHull, mainAxis, orientHoles, polylabel } from "../geom/polygon.js";
 import { Shape } from "../geom/shape.js";
 import type { RegionFill } from "../grid/regions.js";
 import { asArray, asBool, asF64, asI64, asStr, asU64, at, errorMessage, get, isObject, items as itemsOf, parseRustF64 } from "../json.js";
@@ -185,13 +185,14 @@ export interface AreaTurn {
 export const AREA_TURN_MIN = 10.0;
 
 /** `Area::new`. */
-export function newArea(rings: P[][], maxRotation: number): Area {
+export function newArea(outline: P[][], maxRotation: number): Area {
+  const rings = new Rings(outline);
   const [pole, poleDist] = polylabel(rings, false, 0.5);
-  const angle = areaAngle(mainAxis(rings, pole), maxRotation);
+  const angle = areaAngle(mainAxis(outline, pole), maxRotation);
   let turn: AreaTurn | null = null;
   if (angle !== null) {
     const [sin, cos] = sinCosDeg(angle);
-    const turned = rings.map((r) => r.map((q) => pole.add(q.sub(pole).unrotate(cos, sin))));
+    const turned = outline.map((r) => r.map((q) => pole.add(q.sub(pole).unrotate(cos, sin))));
     turn = { angle, cos, sin, shape: Shape.polygon(turned, false, pole) };
   }
   const shape = Shape.polygon(rings, false, pole);
@@ -644,7 +645,7 @@ export class Item {
 export type Prim =
   | { kind: "disc"; cls: string; c: P; r: number }
   | { kind: "rect"; cls: string; rect: Rect }
-  | { kind: "polygon"; cls: string; rings: P[][]; evenOdd: boolean; bbox: Rect }
+  | { kind: "polygon"; cls: string; rings: Rings; evenOdd: boolean; bbox: Rect }
   | { kind: "polyline"; cls: string; points: P[]; hw: number; closed: boolean }
   | { kind: "shape"; cls: string; shape: Shape };
 
@@ -1229,7 +1230,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     for (const pg of itemsOf(get(layer, "polygons"))) {
       const ring = pointsOf(pg).map((p) => toPx.apply(p));
       const bbox = bboxOf(ring);
-      vector.push({ kind: "polygon", cls, rings: [ring], evenOdd, bbox });
+      vector.push({ kind: "polygon", cls, rings: new Rings([ring]), evenOdd, bbox });
     }
     for (const rc of itemsOf(get(layer, "rects"))) {
       const v = itemsOf(rc).map((x) => asF64(x) ?? 0);
@@ -1246,7 +1247,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
             new P(v[0]!, v[1]! + v[3]!),
           ].map((p) => toPx.apply(p));
           const bbox = bboxOf(ring);
-          vector.push({ kind: "polygon", cls, rings: [ring], evenOdd: false, bbox });
+          vector.push({ kind: "polygon", cls, rings: new Rings([ring]), evenOdd: false, bbox });
         }
       }
     }
@@ -1634,7 +1635,7 @@ function geomToPrim(cls: string, g: Geom): Prim {
     case "polygon": {
       let bbox = Rect.EMPTY;
       for (const r of g.rings) bbox = bbox === Rect.EMPTY ? bboxOf(r) : bbox.union(bboxOf(r));
-      return { kind: "polygon", cls, rings: g.rings, evenOdd: g.evenOdd, bbox };
+      return { kind: "polygon", cls, rings: new Rings(g.rings), evenOdd: g.evenOdd, bbox };
     }
     case "polyline":
       return { kind: "polyline", cls, points: g.points, hw: g.width * 0.5, closed: g.closed };

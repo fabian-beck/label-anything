@@ -23,6 +23,7 @@
 
 use la_expr::det_math::{sin_cos_deg, Pcg32};
 use label_anything_core::geom::path::flatten;
+use label_anything_core::geom::polygon::Rings;
 use label_anything_core::geom::shape::{shapes_overlap, sign_dir, Shape};
 use label_anything_core::geom::{self, polygon, Affine, Rect, P};
 use label_anything_core::grid::dt::{distance_transform, dt_maxima};
@@ -772,7 +773,7 @@ fn section_polygon(g: &mut Gen) -> Vec<Value> {
     for i in 0..12 {
         let c = g.point(30.0, 70.0);
         let size = g.coord(8.0, 25.0);
-        let rings = random_rings(g, c, size);
+        let rings = Rings::from(random_rings(g, c, size));
         let all: Vec<P> = rings.iter().flatten().copied().collect();
         let bbox = geom::bbox_of(&all);
         let mut points: Vec<P> = (0..7)

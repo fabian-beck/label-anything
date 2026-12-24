@@ -934,7 +934,7 @@ export function rasterizePrim(m: MaskRaster, p: Prim): void {
       m.rect(p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1);
       break;
     case "polygon":
-      m.polygon(p.rings, p.evenOdd);
+      m.polygon(p.rings.list, p.evenOdd);
       break;
     case "polyline": {
       const pts = p.points;
@@ -1018,19 +1018,8 @@ export function primDistSegment(p: Prim, a: P, b: P): number {
       return maxf(distPointSegXY(p.c.x, p.c.y, a.x, a.y, b.x, b.y) - p.r, 0);
     case "rect":
       return distSegRectXY(a.x, a.y, b.x, b.y, p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1);
-    case "polygon": {
-      if (polygon.containsXY(p.rings, p.evenOdd, a.x, a.y) || polygon.containsXY(p.rings, p.evenOdd, b.x, b.y)) return 0;
-      let m = Infinity;
-      for (const ring of p.rings) {
-        const n = ring.length;
-        for (let i = 0; i < n; i++) {
-          const q = ring[i]!;
-          const s = ring[(i + 1) % n]!;
-          m = minf(m, segSegDistXY(a.x, a.y, b.x, b.y, q.x, q.y, s.x, s.y));
-        }
-      }
-      return m;
-    }
+    case "polygon":
+      return polygon.distSegmentXY(p.rings, p.evenOdd, a.x, a.y, b.x, b.y);
     case "polyline": {
       const pts = p.points;
       const n = pts.length;

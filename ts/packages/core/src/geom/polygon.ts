@@ -4,7 +4,7 @@
  *
  * A polygon is a list of rings (`P[][]`); rings are implicitly closed. With the non-zero
  * rule the first ring is usually the outer boundary and the rest are holes (their
- * orientation does not matter for even-odd).
+ * orientation does not matter for even-odd). Queries take {@link Rings}.
  *
  * @module
  */
@@ -19,16 +19,194 @@ import {
   cornerX,
   cornerY,
   dist2PointSegXY,
-  distSegRectXY,
-  distSegSidesXY,
+  dist2SegRectXY,
+  dist2SegSegXY,
+  dist2SegSidesXY,
+  distPointSegXY,
   orientXY,
   segCrossProperXY,
   segMissesXY,
   segOverlapsRectXY,
+  rectDist2XY,
 } from "./index.js";
 
 /** A ring: implicitly closed list of vertices. */
 export type Ring = readonly P[];
+
+/** Most edges of a run of {@link Rings}. */
+const RUN = 8;
+/** The numbers of a run in {@link Rings.runs}. */
+const STRIDE = 7;
+
+/**
+ * The rings of a polygon with the bounding boxes of runs of neighboring edges, so that a
+ * query passes over the parts of a long outline that are far away.
+ */
+export class Rings {
+  readonly list: P[][];
+  /**
+   * How often the rings of `runs` occur: 2 when the second half of `list` repeats the first,
+   * as the stroke of an SVG element repeats its fill.
+   */
+  readonly times: number;
+  /**
+   * Seven numbers for each run, the edges of a ring that start at its vertices `start..end`:
+   * x0, y0, x1, y1 of their bounding box, grown by `EPS` (what lies outside is apart from
+   * the edges in spite of rounding), the ring, `start` and `end`.
+   */
+  readonly runs: number[] = [];
+
+  constructor(list: P[][]) {
+    this.list = list;
+    const half = list.length >> 1;
+    this.times = half > 0 && 2 * half === list.length && repeats(list, half) ? 2 : 1;
+    for (let k = 0; k < list.length / this.times; k++) {
+      const ring = list[k]!;
+      for (let start = 0; start < ring.length; start += RUN) {
+        const end = Math.min(start + RUN, ring.length);
+        let { x: x0, y: y0 } = next(ring, end);
+        let x1 = x0;
+        let y1 = y0;
+        for (let i = start; i < end; i++) {
+          const { x, y } = ring[i]!;
+          x0 = minf(x0, x);
+          y0 = minf(y0, y);
+          x1 = maxf(x1, x);
+          y1 = maxf(y1, y);
+        }
+        this.runs.push(x0 - EPS, y0 - EPS, x1 + EPS, y1 + EPS, k, start, end);
+      }
+    }
+  }
+
+  /** The rings without those that repeat others. */
+  distinct(): P[][] {
+    return this.times === 1 ? this.list : this.list.slice(0, this.list.length / this.times);
+  }
+}
+
+/** The rings of `list` from `half` on are the same as those before. */
+function repeats(list: readonly Ring[], half: number): boolean {
+  for (let k = 0; k < half; k++) {
+    const a = list[k]!;
+    const b = list[half + k]!;
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!a[i]!.eq(b[i]!)) return false;
+  }
+  return true;
+}
+
+/** Vertex `i` of a closed ring, `i` at most its length. */
+function next(ring: Ring, i: number): P {
+  return ring[i < ring.length ? i : 0]!;
+}
+
+/** How often the edges of run `at` pass a point on its right upwards, less how often downwards. */
+function turns(rings: Rings, at: number, evenOdd: boolean, px: number, py: number): number {
+  const runs = rings.runs;
+  if (py < runs[at + 1]! || py > runs[at + 3]! || px > runs[at + 2]!) return 0;
+  const ring = rings.list[runs[at + 4]!]!;
+  const end = runs[at + 6]!;
+  let a = ring[runs[at + 5]!]!;
+  // all of the run is on the right: its edges pass the point like one from end to end
+  if (px < runs[at]!) return rises(a.y, next(ring, end).y, py);
+  let w = 0;
+  for (let i = runs[at + 5]! + 1; i <= end; i++) {
+    const b = next(ring, i);
+    const up = rises(a.y, b.y, py);
+    if (up !== 0) {
+      if (evenOdd ? px < a.x + ((py - a.y) / (b.y - a.y)) * (b.x - a.x) : up * orientXY(a.x, a.y, b.x, b.y, px, py) > 0) w += up;
+    }
+    a = b;
+  }
+  return w;
+}
+
+/** How a way between two heights passes the height `y`: upwards 1, downwards −1, else 0. */
+function rises(from: number, to: number, y: number): number {
+  return (to > y ? 1 : 0) - (from > y ? 1 : 0);
+}
+
+/** A point with the winding number `w` of the distinct rings lies in the polygon. */
+function covers(rings: Rings, evenOdd: boolean, w: number): boolean {
+  return evenOdd ? w % 2 !== 0 && rings.times === 1 : w !== 0;
+}
+
+/** The edges of run `at` come as near to a point as `d`. */
+function comesNear(rings: Rings, at: number, px: number, py: number, d: number): boolean {
+  const runs = rings.runs;
+  const h = d + EPS;
+  if (runs[at]! > px + h || runs[at + 2]! < px - h || runs[at + 1]! > py + h || runs[at + 3]! < py - h) return false;
+  const ring = rings.list[runs[at + 4]!]!;
+  const end = runs[at + 6]!;
+  let a = ring[runs[at + 5]!]!;
+  for (let i = runs[at + 5]! + 1; i <= end; i++) {
+    const b = next(ring, i);
+    if (!segMissesXY(a.x, a.y, b.x, b.y, px - h, py - h, px + h, py + h) && distPointSegXY(px, py, a.x, a.y, b.x, b.y) <= d) return true;
+    a = b;
+  }
+  return false;
+}
+
+/** What {@link nearest} looks for: the point a, segment ab, the sides of the rectangle from a to b, or that rectangle. */
+const POINT = 0;
+const SEGMENT = 1;
+const SIDES = 2;
+const RECT = 3;
+
+/**
+ * The smallest square of a distance between an edge and what `to` says, but `m2` at most. It
+ * starts with the nearest run, so that most others can be passed over.
+ */
+function nearest(rings: Rings, to: number, ax: number, ay: number, bx: number, by: number, m2: number): number {
+  const x0 = to === SEGMENT ? minf(ax, bx) : ax;
+  const y0 = to === SEGMENT ? minf(ay, by) : ay;
+  const x1 = to === SEGMENT ? maxf(ax, bx) : bx;
+  const y1 = to === SEGMENT ? maxf(ay, by) : by;
+  const { list, runs } = rings;
+  const n = runs.length;
+  let first = 0;
+  if (n > STRIDE) {
+    let d2 = Infinity;
+    for (let at = 0; at < n; at += STRIDE) {
+      const g = rectDist2XY(runs[at]!, runs[at + 1]!, runs[at + 2]!, runs[at + 3]!, x0, y0, x1, y1);
+      if (g < d2) {
+        first = at;
+        d2 = g;
+      }
+    }
+  }
+  // the nearest run, then the others in order
+  for (let k = -STRIDE; k < n; k += STRIDE) {
+    if (k === first || (k < 0 && n === 0)) continue;
+    const at = k < 0 ? first : k;
+    if (k >= 0 && rectDist2XY(runs[at]!, runs[at + 1]!, runs[at + 2]!, runs[at + 3]!, x0, y0, x1, y1) > m2) continue;
+    const ring = list[runs[at + 4]!]!;
+    const end = runs[at + 6]!;
+    let p = ring[runs[at + 5]!]!;
+    for (let i = runs[at + 5]! + 1; i <= end; i++) {
+      const q = next(ring, i);
+      if (to === POINT) m2 = minf(m2, dist2PointSegXY(ax, ay, p.x, p.y, q.x, q.y));
+      else if (!apart(p, q, x0, y0, x1, y1, m2)) {
+        const d2 =
+          to === SEGMENT
+            ? dist2SegSegXY(ax, ay, bx, by, p.x, p.y, q.x, q.y)
+            : to === SIDES
+              ? dist2SegSidesXY(p.x, p.y, q.x, q.y, x0, y0, x1, y1)
+              : dist2SegRectXY(p.x, p.y, q.x, q.y, x0, y0, x1, y1);
+        m2 = minf(m2, d2);
+      }
+      p = q;
+    }
+  }
+  return m2;
+}
+
+/** The bounding box of the edge `ab` is farther from a rectangle than the square root of `m2`, beyond rounding. */
+function apart(a: P, b: P, x0: number, y0: number, x1: number, y1: number, m2: number): boolean {
+  const g = rectDist2XY(minf(a.x, b.x) - EPS, minf(a.y, b.y) - EPS, maxf(a.x, b.x) + EPS, maxf(a.y, b.y) + EPS, x0, y0, x1, y1);
+  return g > m2;
+}
 
 /**
  * Signed area (shoelace), positive for counter-clockwise rings in math orientation
@@ -60,70 +238,98 @@ export function orientHoles(rings: P[][]): void {
 
 /** Winding number of `p` with respect to one ring. */
 export function winding(ring: Ring, p: P): number {
-  return windingXY(ring, p.x, p.y);
-}
-
-function windingXY(ring: Ring, px: number, py: number): number {
   const n = ring.length;
   let w = 0;
   for (let i = 0; i < n; i++) {
     const a = ring[i]!;
     const b = ring[(i + 1) % n]!;
-    if (a.y <= py) {
-      if (b.y > py && orientXY(a.x, a.y, b.x, b.y, px, py) > 0) w += 1;
-    } else if (b.y <= py && orientXY(a.x, a.y, b.x, b.y, px, py) < 0) {
-      w -= 1;
-    }
+    const up = rises(a.y, b.y, p.y);
+    if (up !== 0 && up * orientXY(a.x, a.y, b.x, b.y, p.x, p.y) > 0) w += up;
   }
   return w;
 }
 
 /** Point-in-polygon for multi-ring polygons with the non-zero or even-odd rule. */
-export function contains(rings: readonly Ring[], evenOdd: boolean, p: P): boolean {
+export function contains(rings: Rings, evenOdd: boolean, p: P): boolean {
   return containsXY(rings, evenOdd, p.x, p.y);
 }
 
 /** {@link contains} on scalars. */
-export function containsXY(rings: readonly Ring[], evenOdd: boolean, px: number, py: number): boolean {
-  if (evenOdd) {
-    let inside = false;
-    for (let k = 0; k < rings.length; k++) {
-      const r = rings[k]!;
-      const n = r.length;
-      for (let i = 0; i < n; i++) {
-        const a = r[i]!;
-        const b = r[(i + 1) % n]!;
-        if (a.y > py !== b.y > py) {
-          const x = a.x + ((py - a.y) / (b.y - a.y)) * (b.x - a.x);
-          if (px < x) inside = !inside;
-        }
-      }
-    }
-    return inside;
-  }
+export function containsXY(rings: Rings, evenOdd: boolean, px: number, py: number): boolean {
   let w = 0;
-  for (let k = 0; k < rings.length; k++) w += windingXY(rings[k]!, px, py);
-  return w !== 0;
+  for (let at = 0; at < rings.runs.length; at += STRIDE) w += turns(rings, at, evenOdd, px, py);
+  return covers(rings, evenOdd, w);
+}
+
+/** The polygon's boundary comes as near to a point as `d` ({@link distBoundary} is at most `d`). */
+export function nearBoundaryXY(rings: Rings, px: number, py: number, d: number): boolean {
+  for (let at = 0; at < rings.runs.length; at += STRIDE) if (comesNear(rings, at, px, py, d)) return true;
+  return false;
+}
+
+/**
+ * How far the polygon (closed) goes from (`ox`, `oy`), a point in it, in direction (`dx`, `dy`):
+ * a bisection between 0 and `far` for a place where it ends.
+ */
+export function reachXY(rings: Rings, evenOdd: boolean, ox: number, oy: number, dx: number, dy: number, far: number): number {
+  let lo = 0;
+  let hi = far;
+  // the runs that are not alike to all points between `lo` and `hi`, and the winding number
+  // that the others give each of these points
+  const { list, runs } = rings;
+  const left: number[] = [];
+  for (let at = 0; at < runs.length; at += STRIDE) left.push(at);
+  let n = left.length;
+  let w = 0;
+  for (let step = 0; step < 48; step++) {
+    if (n > 1) {
+      const ax = ox + dx * lo;
+      const ay = oy + dy * lo;
+      const bx = ox + dx * hi;
+      const by = oy + dy * hi;
+      const x0 = minf(ax, bx);
+      const y0 = minf(ay, by);
+      const x1 = maxf(ax, bx);
+      const y1 = maxf(ay, by);
+      let m = 0;
+      for (let k = 0; k < n; k++) {
+        const at = left[k]!;
+        // apart from the way between them, on whichever side but the right
+        if (y1 < runs[at + 1]! || y0 > runs[at + 3]! || x0 > runs[at + 2]!) continue;
+        if (x1 < runs[at]!) {
+          const ring = list[runs[at + 4]!]!;
+          const p = ring[runs[at + 5]!]!;
+          const q = next(ring, runs[at + 6]!);
+          if (p.y > y0 === p.y > y1 && q.y > y0 === q.y > y1) {
+            w += rises(p.y, q.y, y0);
+            continue;
+          }
+        }
+        left[m++] = at;
+      }
+      n = m;
+    }
+    const mid = (lo + hi) * 0.5;
+    const px = ox + dx * mid;
+    const py = oy + dy * mid;
+    let t = w;
+    for (let k = 0; k < n; k++) t += turns(rings, left[k]!, evenOdd, px, py);
+    let inside = covers(rings, evenOdd, t);
+    for (let k = 0; k < n && !inside; k++) inside = comesNear(rings, left[k]!, px, py, 0);
+    if (inside) lo = mid;
+    else hi = mid;
+  }
+  return lo;
 }
 
 /** Distance from `p` to the polygon boundary (unsigned). */
-export function distBoundary(rings: readonly Ring[], p: P): number {
+export function distBoundary(rings: Rings, p: P): number {
   return distBoundaryXY(rings, p.x, p.y);
 }
 
 /** {@link distBoundary} on scalars. */
-export function distBoundaryXY(rings: readonly Ring[], px: number, py: number): number {
-  let m2 = Infinity;
-  for (let k = 0; k < rings.length; k++) {
-    const r = rings[k]!;
-    const n = r.length;
-    for (let i = 0; i < n; i++) {
-      const a = r[i]!;
-      const b = r[(i + 1) % n]!;
-      m2 = minf(m2, dist2PointSegXY(px, py, a.x, a.y, b.x, b.y));
-    }
-  }
-  return Math.sqrt(m2);
+export function distBoundaryXY(rings: Rings, px: number, py: number): number {
+  return Math.sqrt(nearest(rings, POINT, px, py, px, py, Infinity));
 }
 
 function cmpPoints(a: P, b: P): number {
@@ -174,16 +380,8 @@ export function convexHull(points: readonly P[]): P[] {
   return lower;
 }
 
-/** All edges of a multi-ring polygon as segment pairs `[r[i], r[(i + 1) % n]]`. */
-export function* edges(rings: readonly Ring[]): Generator<[P, P]> {
-  for (const r of rings) {
-    const n = r.length;
-    for (let i = 0; i < n; i++) yield [r[i]!, r[(i + 1) % n]!];
-  }
-}
-
 /** The open rectangle `r` intersects the polygon's interior (overlap > `EPS`). */
-export function overlapsRect(rings: readonly Ring[], evenOdd: boolean, bbox: Rect, r: Rect): boolean {
+export function overlapsRect(rings: Rings, evenOdd: boolean, bbox: Rect, r: Rect): boolean {
   if (!bbox.overlaps(r)) return false;
   // inner = r.inflate(-EPS)
   const d = -EPS;
@@ -193,35 +391,31 @@ export function overlapsRect(rings: readonly Ring[], evenOdd: boolean, bbox: Rec
   const iy1 = r.y1 + d;
   if (!(ix1 >= ix0 && iy1 >= iy0)) return false;
   // 1. A polygon edge passes through the rectangle interior.
-  for (let k = 0; k < rings.length; k++) {
-    const ring = rings[k]!;
-    const n = ring.length;
-    for (let i = 0; i < n; i++) {
-      const a = ring[i]!;
-      const b = ring[(i + 1) % n]!;
-      if (segMissesXY(a.x, a.y, b.x, b.y, ix0, iy0, ix1, iy1)) continue;
-      if (segOverlapsRectXY(a.x, a.y, b.x, b.y, ix0, iy0, ix1, iy1)) return true;
+  let corner = false;
+  const { list, runs } = rings;
+  for (let at = 0; at < runs.length; at += STRIDE) {
+    if (runs[at]! > ix1 || runs[at + 2]! < ix0 || runs[at + 1]! > iy1 || runs[at + 3]! < iy0) continue;
+    const ring = list[runs[at + 4]!]!;
+    const start = runs[at + 5]!;
+    const end = runs[at + 6]!;
+    let a = ring[start]!;
+    if (start === 0 && a.x >= ix0 && a.x <= ix1 && a.y >= iy0 && a.y <= iy1) corner = true;
+    for (let i = start + 1; i <= end; i++) {
+      const b = next(ring, i);
+      if (!segMissesXY(a.x, a.y, b.x, b.y, ix0, iy0, ix1, iy1) && segOverlapsRectXY(a.x, a.y, b.x, b.y, ix0, iy0, ix1, iy1)) return true;
+      a = b;
     }
   }
-  // 2. No edge enters the rectangle: either the rectangle is inside the polygon or
-  //    disjoint (or the polygon is inside the rectangle).
-  if (containsXY(rings, evenOdd, (ix0 + ix1) * 0.5, (iy0 + iy1) * 0.5)) return true;
-  // 3. Polygon inside rectangle: any vertex strictly inside.
-  for (let k = 0; k < rings.length; k++) {
-    const ring = rings[k]!;
-    if (ring.length > 0) {
-      const v = ring[0]!;
-      if (v.x >= ix0 && v.x <= ix1 && v.y >= iy0 && v.y <= iy1) return true;
-    }
-  }
-  return false;
+  // 2. No edge enters the rectangle: either the polygon is inside the rectangle (then a
+  //    vertex of a ring is), or the rectangle is inside the polygon or disjoint.
+  return corner || containsXY(rings, evenOdd, (ix0 + ix1) * 0.5, (iy0 + iy1) * 0.5);
 }
 
 /**
  * Rectangle `r` lies completely inside the polygon (with clearance `pad` from the
  * boundary).
  */
-export function containsRect(rings: readonly Ring[], evenOdd: boolean, r: Rect, pad: number): boolean {
+export function containsRect(rings: Rings, evenOdd: boolean, r: Rect, pad: number): boolean {
   // rr = r.inflate(pad); corners top-left, top-right, bottom-right, bottom-left
   const x0 = r.x0 - pad;
   const y0 = r.y0 - pad;
@@ -231,20 +425,23 @@ export function containsRect(rings: readonly Ring[], evenOdd: boolean, r: Rect, 
   if (!containsXY(rings, evenOdd, x1, y0)) return false;
   if (!containsXY(rings, evenOdd, x1, y1)) return false;
   if (!containsXY(rings, evenOdd, x0, y1)) return false;
-  for (let k = 0; k < rings.length; k++) {
-    const ring = rings[k]!;
-    const n = ring.length;
-    for (let i = 0; i < n; i++) {
-      const a = ring[i]!;
-      const b = ring[(i + 1) % n]!;
-      // (an edge whose bounding box misses the rectangle neither enters nor crosses it)
-      if (segMissesXY(a.x, a.y, b.x, b.y, x0, y0, x1, y1)) continue;
+  const { list, runs } = rings;
+  for (let at = 0; at < runs.length; at += STRIDE) {
+    if (runs[at]! > x1 || runs[at + 2]! < x0 || runs[at + 1]! > y1 || runs[at + 3]! < y0) continue;
+    const ring = list[runs[at + 4]!]!;
+    const end = runs[at + 6]!;
+    let a = ring[runs[at + 5]!]!;
+    for (let i = runs[at + 5]! + 1; i <= end; i++) {
+      const p = a;
+      const b = next(ring, i);
+      a = b;
+      if (segMissesXY(p.x, p.y, b.x, b.y, x0, y0, x1, y1)) continue;
       // Any boundary edge entering the rectangle invalidates containment.
-      if (segOverlapsRectXY(a.x, a.y, b.x, b.y, x0, y0, x1, y1)) return false;
+      if (segOverlapsRectXY(p.x, p.y, b.x, b.y, x0, y0, x1, y1)) return false;
       for (let c = 0; c < 4; c++) {
         const cx = cornerX(c, x0, x1);
         const cy = cornerY(c, y0, y1);
-        if (segCrossProperXY(a.x, a.y, b.x, b.y, cx, cy, cornerX(c + 1, x0, x1), cornerY(c + 1, y0, y1))) return false;
+        if (segCrossProperXY(p.x, p.y, b.x, b.y, cx, cy, cornerX(c + 1, x0, x1), cornerY(c + 1, y0, y1))) return false;
       }
     }
   }
@@ -252,23 +449,15 @@ export function containsRect(rings: readonly Ring[], evenOdd: boolean, r: Rect, 
 }
 
 /** Distance between the polygon (as an area) and a rectangle; 0 if they overlap or touch. */
-export function distRect(rings: readonly Ring[], evenOdd: boolean, bbox: Rect, r: Rect): number {
+export function distRect(rings: Rings, evenOdd: boolean, bbox: Rect, r: Rect): number {
   if (overlapsRect(rings, evenOdd, bbox, r)) return 0;
-  const { x0, y0, x1, y1 } = r;
-  let m = Infinity;
-  for (let k = 0; k < rings.length; k++) {
-    const ring = rings[k]!;
-    const n = ring.length;
-    for (let i = 0; i < n; i++) {
-      const a = ring[i]!;
-      const b = ring[(i + 1) % n]!;
-      // (an edge farther than the nearest so far, beyond rounding, cannot be nearer)
-      const f = m * (1 + 1e-9);
-      if (segMissesXY(a.x, a.y, b.x, b.y, x0 - f, y0 - f, x1 + f, y1 + f)) continue;
-      m = minf(m, distSegSidesXY(a.x, a.y, b.x, b.y, x0, y0, x1, y1));
-    }
-  }
-  return m;
+  return Math.sqrt(nearest(rings, SIDES, r.x0, r.y0, r.x1, r.y1, Infinity));
+}
+
+/** Distance between the polygon (as an area) and the segment `ab`; 0 if they touch. */
+export function distSegmentXY(rings: Rings, evenOdd: boolean, ax: number, ay: number, bx: number, by: number): number {
+  if (containsXY(rings, evenOdd, ax, ay) || containsXY(rings, evenOdd, bx, by)) return 0;
+  return Math.sqrt(nearest(rings, SEGMENT, ax, ay, bx, by, Infinity));
 }
 
 /** A polylabel cell: center, half size, signed distance, potential, sequence number. */
@@ -331,20 +520,21 @@ class CellHeap {
   }
 }
 
-/**
- * Polylabel: the pole of inaccessibility (point inside the polygon farthest from its
- * boundary), with the given precision. Returns the point and its distance.
- *
- * Deterministic: the queue is ordered by (potential, insertion index).
- */
 /** Starting cells of {@link polylabel} at most (beyond, the cells grow). */
 export const POLYLABEL_START_CELLS = 4096;
 
 /** Refinement iterations of {@link polylabel}: `clamp(POLYLABEL_EDGE_WORK / edges, 256, 100000)`. */
 export const POLYLABEL_EDGE_WORK = 50_000_000;
 
-export function polylabel(rings: readonly Ring[], evenOdd: boolean, precision: number): [P, number] {
-  const bb = bboxOf(rings.length > 0 ? rings[0]! : []);
+/**
+ * Polylabel: the pole of inaccessibility (point inside the polygon farthest from its
+ * boundary), with the given precision. Returns the point and its distance.
+ *
+ * Deterministic: the queue is ordered by (potential, insertion index).
+ */
+export function polylabel(rings: Rings, evenOdd: boolean, precision: number): [P, number] {
+  const { list } = rings;
+  const bb = bboxOf(list.length > 0 ? list[0]! : []);
   if (bb.isEmpty()) return [new P(0, 0), 0];
   const w = bb.w();
   const h = bb.h();
@@ -355,32 +545,42 @@ export function polylabel(rings: readonly Ring[], evenOdd: boolean, precision: n
   if ((w / cell) * (h / cell) > POLYLABEL_START_CELLS) {
     cell = maxf(Math.sqrt((w * h) / POLYLABEL_START_CELLS), maxf(w, h) / POLYLABEL_START_CELLS);
   }
-  const sdist = (p: P): number => {
-    const d = distBoundaryXY(rings, p.x, p.y);
-    return containsXY(rings, evenOdd, p.x, p.y) ? d : -d;
-  };
   const sqrt2 = Math.SQRT2;
-  const mk = (c: P, h: number, seq: number): Cell => {
-    const d = sdist(c);
-    return { c, h, d, max: d + h * sqrt2, seq };
-  };
+  const mk = (c: P, h: number, d: number, seq: number): Cell => ({ c, h, d, max: d + h * sqrt2, seq });
   // Initial best: centroid, then bbox center (their sequence number u64::MAX is never
   // compared: they are not queued).
-  const centroid = ringCentroid(rings[0]!);
-  let best = mk(centroid, 0, Infinity);
-  const bc = mk(bb.center(), 0, Infinity);
+  const place = (c: P): Cell => {
+    const d = distBoundaryXY(rings, c.x, c.y);
+    return mk(c, 0, containsXY(rings, evenOdd, c.x, c.y) ? d : -d, Infinity);
+  };
+  let best = place(ringCentroid(list[0]!));
+  const m = bb.center();
+  const bc = place(m);
   if (bc.d > best.d) best = bc;
+  // no point in a ring is farther from it than the middle of a box is from its sides
+  const most = minf(minf(m.x - bb.x0, bb.x1 - m.x), minf(m.y - bb.y0, bb.y1 - m.y));
+  if (list.length === rings.times && best.d >= most) return [best.c, best.d];
   // Cells that can neither win nor be refined are not queued: `best` only gets better.
+  // (one that is useless inside the polygon is as useless outside)
   const useless = (c: Cell): boolean => c.d <= best.d && c.max - best.d <= precision;
-  let seq = 0;
   const queue = new CellHeap();
+  const add = (c: P, h: number, seq: number): void => {
+    const d = distBoundaryXY(rings, c.x, c.y);
+    let cell = mk(c, h, d, seq);
+    if (useless(cell)) return;
+    if (!containsXY(rings, evenOdd, c.x, c.y)) {
+      cell = mk(c, h, -d, seq);
+      if (useless(cell)) return;
+    }
+    queue.push(cell);
+  };
+  let seq = 0;
   const half = cell * 0.5;
   let y = bb.y0;
   while (y < bb.y1) {
     let x = bb.x0;
     while (x < bb.x1) {
-      const c = mk(new P(x + half, y + half), half, seq);
-      if (!useless(c)) queue.push(c);
+      add(new P(x + half, y + half), half, seq);
       seq += 1;
       x += cell;
     }
@@ -388,7 +588,7 @@ export function polylabel(rings: readonly Ring[], evenOdd: boolean, precision: n
   }
   // bounded work: each iteration evaluates 4 cells, each O(edges)
   let edges = 0;
-  for (const r of rings) edges += r.length;
+  for (const r of list) edges += r.length;
   const maxIterations = Math.min(Math.max(Math.trunc(POLYLABEL_EDGE_WORK / Math.max(edges, 1)), 256), 100_000);
   let iterations = 0;
   for (let c = queue.pop(); c !== null; c = queue.pop()) {
@@ -400,8 +600,7 @@ export function polylabel(rings: readonly Ring[], evenOdd: boolean, precision: n
     for (let k = 0; k < 4; k++) {
       const dx = k === 0 || k === 2 ? -1 : 1;
       const dy = k < 2 ? -1 : 1;
-      const q = mk(new P(c.c.x + dx * h2, c.c.y + dy * h2), h2, seq);
-      if (!useless(q)) queue.push(q);
+      add(new P(c.c.x + dx * h2, c.c.y + dy * h2), h2, seq);
       seq += 1;
     }
   }
@@ -527,26 +726,13 @@ export function clipRing(ring: Ring, r: Rect): P[] {
 
 /**
  * The room of rectangle `r` inside the polygon: its distance from the polygon's boundary
- * (0 when an edge touches or crosses it), but `cap` at most: the edges farther away than
- * the room that counts are skipped by their bounding boxes. For a rectangle inside the
+ * (0 when an edge touches or crosses it), but `cap` at most. For a rectangle inside the
  * polygon.
  */
-export function roomRectWithin(rings: readonly Ring[], r: Rect, cap: number): number {
-  let m = cap;
-  for (let k = 0; k < rings.length; k++) {
-    const ring = rings[k]!;
-    const n = ring.length;
-    for (let i = 0; i < n; i++) {
-      const a = ring[i]!;
-      const b = ring[(i + 1) % n]!;
-      // an edge whose bounding box is no nearer than the nearest edge so far is skipped
-      const dx = maxf(maxf(r.x0 - maxf(a.x, b.x), minf(a.x, b.x) - r.x1), 0.0);
-      const dy = maxf(maxf(r.y0 - maxf(a.y, b.y), minf(a.y, b.y) - r.y1), 0.0);
-      if (dx * dx + dy * dy >= m * m) continue;
-      m = minf(m, distSegRectXY(a.x, a.y, b.x, b.y, r.x0, r.y0, r.x1, r.y1));
-    }
-  }
-  return m;
+export function roomRectWithin(rings: Rings, r: Rect, cap: number): number {
+  // (a little more than `cap`, which is exact for a room that is not smaller)
+  const far = cap + EPS;
+  return minf(cap, Math.sqrt(nearest(rings, RECT, r.x0, r.y0, r.x1, r.y1, far * far)));
 }
 
 /**

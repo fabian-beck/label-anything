@@ -232,9 +232,7 @@ export class Rect {
 
   /** Gap between two rectangles (0 if they touch or overlap). */
   distRect(o: Rect): number {
-    const dx = maxf(maxf(o.x0 - this.x1, this.x0 - o.x1), 0);
-    const dy = maxf(maxf(o.y0 - this.y1, this.y0 - o.y1), 0);
-    return len2d(dx, dy);
+    return Math.sqrt(rectDist2XY(this.x0, this.y0, this.x1, this.y1, o.x0, o.y0, o.x1, o.y1));
   }
 
   /** Corners in order top-left, top-right, bottom-right, bottom-left. */
@@ -253,6 +251,22 @@ export function rectDistPointXY(x0: number, y0: number, x1: number, y1: number, 
   const dx = maxf(maxf(x0 - px, 0), px - x1);
   const dy = maxf(maxf(y0 - py, 0), py - y1);
   return len2d(dx, dy);
+}
+
+/** The square of {@link Rect.distRect} between `[ax0, ax1] × [ay0, ay1]` and `[bx0, bx1] × [by0, by1]`. */
+export function rectDist2XY(
+  ax0: number,
+  ay0: number,
+  ax1: number,
+  ay1: number,
+  bx0: number,
+  by0: number,
+  bx1: number,
+  by1: number,
+): number {
+  const dx = maxf(maxf(bx0 - ax1, ax0 - bx1), 0);
+  const dy = maxf(maxf(by0 - ay1, ay0 - by1), 0);
+  return dx * dx + dy * dy;
 }
 
 /** The six coefficients `[a, b, c, d, e, f]` of an {@link Affine}. */
@@ -405,11 +419,25 @@ export function segSegDistXY(
   dx: number,
   dy: number,
 ): number {
+  return Math.sqrt(dist2SegSegXY(ax, ay, bx, by, cx, cy, dx, dy));
+}
+
+/** The square of {@link segSegDistXY}. */
+export function dist2SegSegXY(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+): number {
   if (segCrossProperXY(ax, ay, bx, by, cx, cy, dx, dy)) return 0;
   let m2 = dist2PointSegXY(ax, ay, cx, cy, dx, dy);
   m2 = minf(m2, dist2PointSegXY(bx, by, cx, cy, dx, dy));
   m2 = minf(m2, dist2PointSegXY(cx, cy, ax, ay, bx, by));
-  return Math.sqrt(minf(m2, dist2PointSegXY(dx, dy, ax, ay, bx, by)));
+  return minf(m2, dist2PointSegXY(dx, dy, ax, ay, bx, by));
 }
 
 /** Length of the part of segment `ab` inside the closed rectangle `r` (Liang–Barsky). */
@@ -615,11 +643,25 @@ export function distSegRectXY(
   x1: number,
   y1: number,
 ): number {
-  return clipSegRectXY(ax, ay, bx, by, x0, y0, x1, y1) ? 0 : distSegSidesXY(ax, ay, bx, by, x0, y0, x1, y1);
+  return Math.sqrt(dist2SegRectXY(ax, ay, bx, by, x0, y0, x1, y1));
 }
 
-/** The smallest {@link segSegDist} between segment `ab` and a side of `[x0, x1] × [y0, y1]`. */
-export function distSegSidesXY(
+/** The square of {@link distSegRectXY}. */
+export function dist2SegRectXY(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): number {
+  return clipSegRectXY(ax, ay, bx, by, x0, y0, x1, y1) ? 0 : dist2SegSidesXY(ax, ay, bx, by, x0, y0, x1, y1);
+}
+
+/** The smallest {@link dist2SegSegXY} between segment `ab` and a side of `[x0, x1] × [y0, y1]`. */
+export function dist2SegSidesXY(
   ax: number,
   ay: number,
   bx: number,
@@ -652,7 +694,7 @@ export function distSegSidesXY(
   for (let i = 0; i < 4; i++) {
     m2 = minf(m2, dist2PointSegXY(cornerX(i, x0, x1), cornerY(i, y0, y1), ax, ay, bx, by));
   }
-  return Math.sqrt(m2);
+  return m2;
 }
 
 /** x of corner `i % 4` of a rectangle (top-left, top-right, bottom-right, bottom-left). */

@@ -224,7 +224,7 @@ impl Occupancy {
             let y = self.oy + (row as f64 + 0.5) * cell;
             for c in c0..c1 {
                 let x = self.ox + (c as f64 + 0.5) * cell;
-                if s.signed_distance(crate::geom::P::new(x, y)) < -OCC_MARGIN {
+                if s.contains_by(crate::geom::P::new(x, y), OCC_MARGIN) {
                     let v = &mut self.count[row * self.cols + c];
                     *v = v.saturating_add(1);
                     self.bits[row * self.words + c / 64] |= 1u64 << (c % 64);

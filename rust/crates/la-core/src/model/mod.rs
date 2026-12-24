@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use crate::env::{Env, FontSpec, Geom, RasterMode, RasterOpts, RgbaImage, SvgDoc};
 use crate::geom::path;
+use crate::geom::polygon::Rings;
 use crate::geom::shape::Shape;
 use crate::geom::{polygon, Affine, Rect, P};
 use crate::grid::regions::RegionFill;
@@ -217,10 +218,11 @@ pub const AREA_TURN_MIN: f64 = 10.0;
 
 impl Area {
     pub fn new(rings: Vec<Vec<P>>, max_rotation: f64) -> Area {
+        let rings = Rings::from(rings);
         let (pole, pole_dist) = polygon::polylabel(&rings, false, 0.5);
         let turn = area_angle(polygon::main_axis(&rings, pole), max_rotation).map(|angle| {
             let (sin, cos) = crate::math::sin_cos_deg(angle);
-            let turned = rings
+            let turned: Vec<Vec<P>> = rings
                 .iter()
                 .map(|r| {
                     r.iter()
@@ -737,7 +739,7 @@ pub enum Prim {
     },
     Rect(Rect),
     Polygon {
-        rings: Vec<Vec<P>>,
+        rings: Rings,
         even_odd: bool,
         bbox: Rect,
     },
@@ -1383,7 +1385,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
             vector.push((
                 class.clone(),
                 Prim::Polygon {
-                    rings: vec![ring],
+                    rings: vec![ring].into(),
                     even_odd,
                     bbox,
                 },
@@ -1428,7 +1430,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
                     vector.push((
                         class.clone(),
                         Prim::Polygon {
-                            rings: vec![ring],
+                            rings: vec![ring].into(),
                             even_odd: false,
                             bbox,
                         },
@@ -1964,7 +1966,7 @@ fn geom_to_prim(g: Geom) -> Prim {
         Geom::Polygon { rings, even_odd } => {
             let bbox = crate::geom::bbox_of(rings.iter().flatten());
             Prim::Polygon {
-                rings,
+                rings: rings.into(),
                 even_odd,
                 bbox,
             }

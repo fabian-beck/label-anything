@@ -402,7 +402,7 @@ export function shapeJson(s: Shape): Json {
         shape: "polygon",
         x: num(s.poly.reference.x),
         y: num(s.poly.reference.y),
-        rings: s.poly.rings.map((r) => r.map(pt)),
+        rings: s.poly.rings.list.map((r) => r.map(pt)),
       };
   }
 }

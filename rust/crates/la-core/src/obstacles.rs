@@ -951,17 +951,7 @@ impl Prim {
             Prim::Rect(rect) => dist_seg_rect(a, b, rect),
             Prim::Polygon {
                 rings, even_odd, ..
-            } => {
-                if polygon::contains(rings, *even_odd, a) || polygon::contains(rings, *even_odd, b)
-                {
-                    return 0.0;
-                }
-                let mut m = f64::INFINITY;
-                for (p, q) in polygon::edges(rings) {
-                    m = minf(m, crate::geom::seg_seg_dist(a, b, p, q));
-                }
-                m
-            }
+            } => polygon::dist_segment(rings, *even_odd, a, b),
             Prim::Polyline { points, hw, closed } => {
                 let n = points.len();
                 let segs = n.saturating_sub(1) + if *closed && n > 2 { 1 } else { 0 };
@@ -1137,7 +1127,7 @@ mod tests {
                     let ring = points(3 + k % 5, 0.1 + 2.0 * size);
                     Prim::Polygon {
                         bbox: crate::geom::bbox_of(&ring),
-                        rings: vec![ring],
+                        rings: vec![ring].into(),
                         even_odd: k % 2 == 0,
                     }
                 }

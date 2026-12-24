@@ -302,7 +302,7 @@ export class Occupancy {
       const y = this.oy + (row + 0.5) * cell;
       for (let c = c0; c < c1; c++) {
         const x = this.ox + (c + 0.5) * cell;
-        if (s.signedDistanceXY(x, y) < -OCC_MARGIN) {
+        if (s.containsByXY(x, y, OCC_MARGIN)) {
           const k = row * this.cols + c;
           const v = this.count[k]!;
           this.count[k] = v < 65535 ? v + 1 : v;

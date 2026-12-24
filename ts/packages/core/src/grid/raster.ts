@@ -568,7 +568,7 @@ export class MaskRaster {
         this.discXY(s.c.x, s.c.y, s.r);
         break;
       case "polygon":
-        this.polygon(s.poly.rings, s.poly.evenOdd);
+        this.polygon(s.poly.rings.list, s.poly.evenOdd);
         break;
       default:
         this.polygon(s.outlineRingsView(), false);

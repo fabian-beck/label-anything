@@ -1,6 +1,7 @@
 // Port of the unit tests of rust/crates/la-core/src/obstacles.rs.
 import { describe, expect, it } from "vitest";
 import { P, Rect, bboxOf } from "../src/geom/index.js";
+import { Rings } from "../src/geom/polygon.js";
 import { Shape } from "../src/geom/shape.js";
 import { GridSpec, Sat } from "../src/grid/index.js";
 import { MaskRaster } from "../src/grid/raster.js";
@@ -53,7 +54,7 @@ describe("obstacles", () => {
         case 3:
         case 4: {
           const ring = points(3 + (k % 5), 0.1 + 2 * size);
-          prim = { kind: "polygon", cls, rings: [ring], evenOdd: k % 2 === 0, bbox: bboxOf(ring) };
+          prim = { kind: "polygon", cls, rings: new Rings([ring]), evenOdd: k % 2 === 0, bbox: bboxOf(ring) };
           break;
         }
         case 5:

@@ -92,7 +92,7 @@ function pathOf(points: readonly P[], close: boolean): string {
 function shapeSvg(s: Shape, style: string): string {
   if (s.kind === "circle") return `<circle cx="${f(s.c.x)}" cy="${f(s.c.y)}" r="${f(maxf(s.r, 0.75))}" ${style}/>`;
   if (s.kind === "polygon") {
-    const d = s.poly.rings.map((r) => pathOf(r, true)).join("");
+    const d = s.poly.rings.list.map((r) => pathOf(r, true)).join("");
     return `<path d="${d}" fill-rule="${s.poly.evenOdd ? "evenodd" : "nonzero"}" ${style}/>`;
   }
   return `<path d="${pathOf(s.outline(), true)}" ${style}/>`;
@@ -186,7 +186,7 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
           parts.push(`<rect x="${f(p.rect.x0)}" y="${f(p.rect.y0)}" width="${f(p.rect.w())}" height="${f(p.rect.h())}" fill="#bdbdbd">${t}</rect>`);
           break;
         case "polygon": {
-          const d = p.rings.map((r) => pathOf(r, true)).join("");
+          const d = p.rings.list.map((r) => pathOf(r, true)).join("");
           parts.push(`<path d="${d}" fill="#e0e0e0" stroke="#9e9e9e" stroke-width="0.5">${t}</path>`);
           break;
         }
