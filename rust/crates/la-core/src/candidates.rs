@@ -61,7 +61,7 @@ pub enum Block {
     Items,
     Labels,
     Leaders,
-    /// A label too much in other items' regions (`placement.max_foreign`).
+    /// A label too much in other items' regions (`placement.regions`).
     Regions,
     /// A static obstacle class (index into `Obstacles::classes`).
     Class(u16),

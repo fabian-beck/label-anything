@@ -1560,9 +1560,9 @@ CASES["regions-stay-home"] = case(
     "(straddle cost), right lies in the east (foreign cost); left lies in the west only.")
 
 CASES["regions-off"] = case(
-    "without the region weights the label takes the first position across the border",
+    "with regions off the label takes the first position across the border",
     {"canvas": {"width": 300, "height": 120}, "obstacles": WEST_EAST,
-     "weights": {"straddle": 0, "foreign": 0, "leader_borders": 0}, "items": [pt("a", 146, 40, "Border")]},
+     "placement": {"regions": "off"}, "items": [pt("a", 146, 40, "Border")]},
     {"placed": 1, "anchor_side": {"a": "top"}})
 
 CASES["regions-item-home"] = case(
@@ -1591,7 +1591,7 @@ CASES["regions-area-to-open"] = case(
     "an area's name that fits only in other regions goes out on a leader into open space",
     {"canvas": {"width": 300, "height": 160}, "obstacles": STRIP, "items": [STRIP_ITEM]},
     {"placed": 1, "model": {"s": "distant"}, "has_leader": {"s": True}},
-    "Beside its dot the name would lie mostly in the west or the east (more than max_foreign); "
+    "Beside its dot the name would lie mostly in the west or the east (more than a quarter of it); "
     "the ladder's distant step finds open space below the regions.")
 
 CASES["regions-area-omitted"] = case(
@@ -1599,9 +1599,9 @@ CASES["regions-area-omitted"] = case(
     {"canvas": {"width": 300, "height": 80}, "obstacles": STRIP, "items": [STRIP_ITEM]},
     {"placed": 0, "reasons": {"s": "no_feasible_candidate"}})
 
-CASES["regions-max-foreign-1"] = case(
-    "with max_foreign 1 an area's name may lie in another region",
-    {"canvas": {"width": 300, "height": 120}, "obstacles": STRIP, "placement": {"max_foreign": 1},
+CASES["regions-soft"] = case(
+    "with soft regions an area's name may lie in another region",
+    {"canvas": {"width": 300, "height": 120}, "obstacles": STRIP, "placement": {"regions": "soft"},
      "items": [STRIP_ITEM]},
     {"placed": 1})
 
@@ -1622,7 +1622,7 @@ CASES["regions-seed-open-space"] = case(
     "placement.free_space_seeds is auto: the problem has a region map, so the distance transform is "
     "computed with every region as occupied (spec §4.7). Its maximum is the middle of the bay, and the "
     "name is centred there, on a leader from the strip's dot. Every ring position (spec §6.4) lies "
-    "more than max_foreign in the west or the east.")
+    "more than a quarter in the west or the east.")
 
 # walls all over the canvas but for a gap of 60 x 60 px within the leader reach of the point,
 # which no ring position of the point meets
@@ -1893,7 +1893,7 @@ CASES["pin-regions"] = case(
     {"placed": 1, "anchor_side": {"s": "right"},
      "box": {"s": {"x": 173, "y": 32.2, "w": 54.576, "h": 15.6, "tol": 0.001}}},
     PIN_ABOUT + " The strip of case regions-area-omitted, moved by 20 px with the view. Its name lay "
-    "in the east, more than max_foreign of it; the regions class, which the cells of the region map "
+    "in the east, more than a quarter of it; the regions class, which the cells of the region map "
     "decide, does not take the place of a pinned label. Without the pin the name is left out.")
 
 CASES["pin-own-nearest"] = case(

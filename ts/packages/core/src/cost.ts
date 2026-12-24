@@ -22,7 +22,7 @@ import type { SplitScratch } from "./grid/regions.js";
 import { EPS, P, Rect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, maxf, minf, sinCosDeg } from "./math.js";
-import type { Item, Model } from "./model/index.js";
+import { type Item, type Model, RegionMode } from "./model/index.js";
 import { AvoidKind, type Obstacles, PointsRule, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
@@ -34,6 +34,18 @@ export const STROKE = 1;
  * one of its sides (spec §4.4).
  */
 const SIDE_MARGIN = 2.5;
+
+/**
+ * On a region map (spec §4.8, §8): the cost per em² of a label across a border, and of one
+ * in regions other than its item's.
+ */
+const REGION_WEIGHT = 0.5;
+
+/**
+ * The largest share of a label that may lie in other items' regions where it names a region
+ * by where it lies (spec §4.8).
+ */
+const MAX_FOREIGN = 0.25;
 
 /** Named cost terms (for `cost_breakdown`), in insertion order. */
 export type Breakdown = [string, number][];
@@ -422,13 +434,13 @@ export class Evaluator {
       // a label that names a region by where it lies (an area's, not inside it, or one on a
       // leader) lies mostly at home or in open space. Not so the box of a pinned solve: the
       // view has moved, and with it the map's cells under a box that had its place
-      if (sp.foreign > model.placement.maxForeign * sp.area && c.kind !== Kind.Internal && (item.area !== null || c.leaders.length > 0) && !c.pin) {
+      if (model.placement.regions === RegionMode.Strict && sp.foreign > MAX_FOREIGN * sp.area && c.kind !== Kind.Internal && (item.area !== null || c.leaders.length > 0) && !c.pin) {
         acc.violate(BLOCK_REGIONS);
         return finish(c, acc);
       }
       const c2 = rm.grid.cell * rm.grid.cell;
-      acc.add("straddle", (w.straddle * (sp.straddle() * c2)) / em2);
-      acc.add("foreign", (w.foreign * (sp.foreign * c2)) / em2);
+      acc.add("straddle", (REGION_WEIGHT * (sp.straddle() * c2)) / em2);
+      acc.add("foreign", (REGION_WEIGHT * (sp.foreign * c2)) / em2);
     }
     // 4. leaders
     for (const l of c.leaders) {
@@ -536,7 +548,7 @@ export class Evaluator {
     else acc.add("leader", w.leader + (w.leaderLength * l.len) / em + w.bends * l.bends);
     // region borders on the way
     const rm = obs.regions;
-    if (rm !== null) acc.add("leader_borders", w.leaderBorders * rm.crossings(l.pts));
+    if (rm !== null) acc.add("leader_borders", rm.crossings(l.pts));
     // leaders stay on the canvas
     const ca = obs.leaderArea;
     if (ca !== null && !l.pts.every((p) => ca.containsPoint(p))) {

@@ -1450,11 +1450,13 @@
           "$ref": "#/$defs/nonNegLength",
           "description": "A label is ambiguous where another item's mark comes closer than this to its adjacent box."
         },
-        "max_foreign": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1,
-          "description": "On a region map (spec §4.8): the largest share of the box of an area item's label (internal ones aside) or of a label on a leader that may lie in other items' regions; 1: no limit, the foreign weight decides."
+        "regions": {
+          "enum": [
+            "strict",
+            "soft",
+            "off"
+          ],
+          "description": "How far labels keep to their region on a region map (spec §4.8). strict: costs for a label across a border or in another region and for the borders a leader crosses, and at most a quarter of the box of an area item's label (internal ones aside) or of a label on a leader in other items' regions; soft: the costs alone; off: the map changes nothing."
         }
       }
     },
@@ -1793,18 +1795,6 @@
           "minimum": 0
         },
         "contrast": {
-          "type": "number",
-          "minimum": 0
-        },
-        "straddle": {
-          "type": "number",
-          "minimum": 0
-        },
-        "foreign": {
-          "type": "number",
-          "minimum": 0
-        },
-        "leader_borders": {
           "type": "number",
           "minimum": 0
         },

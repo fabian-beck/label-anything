@@ -93,6 +93,16 @@ public final class Placement extends Spec {
     HIGH
   }
 
+  /** How far labels keep to their region on a region map. */
+  public enum Regions implements JsonName {
+    /** Costs, and at most a quarter of an area's or a leader's label in other regions. */
+    STRICT,
+    /** The costs alone. */
+    SOFT,
+    /** The region map changes nothing. */
+    OFF
+  }
+
   /** When crowds of items get fan labels (spec §6.8). */
   public enum Fan implements JsonName {
     /** Crowds with items left without a label, when the column places more labels (default). */
@@ -213,12 +223,9 @@ public final class Placement extends Spec {
     return with("inner_padding", len(length));
   }
 
-  /**
-   * On a region map (spec §4.8), the largest share of an area's label (internal ones aside)
-   * or a leader's label that may lie in other items' regions (default 0.25; 1: no limit).
-   */
-  public Placement maxForeign(double share) {
-    return with("max_foreign", share);
+  /** How far labels keep to their region on a region map (spec §4.8; default strict). */
+  public Placement regions(Regions mode) {
+    return with("regions", mode);
   }
 
   /**

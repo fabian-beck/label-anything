@@ -325,9 +325,6 @@ export class Weights {
   lookahead = 0;
   starve = 0;
   contrast = 0;
-  straddle = 0;
-  foreign = 0;
-  leaderBorders = 0;
   stability = 0;
 
   static from(o: Opts): Weights {
@@ -343,9 +340,6 @@ export class Weights {
     w.lookahead = o.f64("weights.lookahead");
     w.starve = o.f64("weights.starve");
     w.contrast = o.f64("weights.contrast");
-    w.straddle = o.f64("weights.straddle");
-    w.foreign = o.f64("weights.foreign");
-    w.leaderBorders = o.f64("weights.leader_borders");
     w.stability = o.f64("weights.stability");
     return w;
   }
@@ -429,6 +423,18 @@ function fanMode(s: string): FanMode {
 export const SeedMode = { Auto: 0, On: 1, Off: 2 } as const;
 export type SeedMode = (typeof SeedMode)[keyof typeof SeedMode];
 
+/**
+ * `placement.regions`: how far labels keep to their region on a region map (spec §4.8);
+ * `Strict`: costs, and a hard limit for labels that name a region by where they lie;
+ * `Soft`: the costs alone; `Off`: no region map.
+ */
+export const RegionMode = { Strict: 0, Soft: 1, Off: 2 } as const;
+export type RegionMode = (typeof RegionMode)[keyof typeof RegionMode];
+
+function regionMode(s: string): RegionMode {
+  return s === "off" ? RegionMode.Off : s === "soft" ? RegionMode.Soft : RegionMode.Strict;
+}
+
 /** Placement options that do not depend on the label's font size. */
 export class PlacementOpts {
   constructor(
@@ -447,11 +453,7 @@ export class PlacementOpts {
     public ownNearest: boolean,
     /** `placement.own_nearest` `true`: the rule holds against the unlabeled points too. */
     public ownNearestPoints: boolean,
-    /**
-     * `placement.max_foreign`: the largest share of the box of an area item's label (not an
-     * internal one) or of a label on a leader that may lie in other items' regions (spec §4.8).
-     */
-    public maxForeign: number,
+    public regions: RegionMode,
   ) {}
 
   static from(o: Opts): PlacementOpts {
@@ -466,7 +468,7 @@ export class PlacementOpts {
       o.string("placement.stubs") === "auto",
       o.get("placement.own_nearest") !== false,
       o.get("placement.own_nearest") === true,
-      o.f64("placement.max_foreign"),
+      regionMode(o.string("placement.regions")),
     );
   }
 }

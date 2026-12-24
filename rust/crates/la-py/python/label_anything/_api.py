@@ -264,7 +264,7 @@ def place(
     area_fallback: Optional[str] = None,
     line_rotation: Optional[float] = None,
     line_fallback: Optional[str] = None,
-    max_foreign: Optional[float] = None,
+    regions: Optional[str] = None,
     prune_factor: Optional[float] = None,
     boundary: Any = None,
     fan: Optional[str] = None,

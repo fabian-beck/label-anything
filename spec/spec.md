@@ -604,10 +604,10 @@ item's home. Both are in cells²; times `c²` they are px².
 
 **Foreign labels.** A label that names its item's region by where it lies — the label of
 an area item, internal ones aside, and any label with a leader — is infeasible when its
-foreign area exceeds `placement.max_foreign · A`. The hard class that rejects it is
+foreign area exceeds `A / 4`, with `placement.regions` `strict` (the default). The hard class that rejects it is
 `regions` (`blocking`, §9.3); only the box of a pinned solve is exempt (§10.1). The
 internal labels of area items and the labels of point items without a leader may lie in
-other regions at the cost `w_foreign`.
+other regions at a cost (§8).
 
 **A leader on the map.** The polyline from the leader's start to its port (not an
 underline) is sampled at its first point and, along each segment `a → b`, at
@@ -615,9 +615,8 @@ underline) is sampled at its first point and, along each segment `a → b`, at
 as many **borders** as consecutive samples lie in different regions (a sample's region
 is that of its cell; outside the grid, open).
 
-The map is built only when one of `weights.straddle`, `weights.foreign` and
-`weights.leader_borders` is positive and a source has fills on it; without a map every
-home is open space and the terms are 0.
+The map is built only when a source has fills on it and `placement.regions` is not `off`;
+without a map every home is open space and the terms of regions (§8) are 0.
 
 ---
 
@@ -1375,8 +1374,8 @@ The reported cost (§11) has no disorder.
   weight `w`, every mark closer than `clearance` costs `w · (1 − d / clearance)`. The
   marks of less important items follow `avoid.leader.lower_items` where it is given
   (§4.4).
-* **Region borders** (§4.8): on a region map, every border a leader crosses costs
-  `weights.leader_borders`.
+* **Region borders** (§4.8): on a region map, every border a leader crosses costs 1, as
+  much as having a leader does by default.
 * **Spacing between leaders** (with `avoid.leader.leaders` hard): two leaders of
   different labels conflict when a segment of one intersects a segment of the other, or
   when a vertex of one (start, bends, port, underline ends) is closer than `clr` to a
@@ -1396,9 +1395,9 @@ For candidate `k` of item `i` (all terms ≥ 0, summed in this order):
 ```
 cost = Σ_class w_label[class] · covered(label_k, class) / em²
      + w_contrast · (4 · D(label_k) · C² / 65025) / em²
-     + w_straddle · straddle(label_k) · c² / em² + w_foreign · foreign(label_k) · c² / em²
+     + 0.5 · straddle(label_k) · c² / em² + 0.5 · foreign(label_k) · c² / em²
      + [leader] (w_leader + w_leader_length · len/em + w_bends · bends
-                 + w_leader_borders · borders + Σ_class w_leader[class] · covered_len/em)
+                 + borders + Σ_class w_leader[class] · covered_len/em)
      + w_position · rank / 8
      + w_distance · gap(label_k, S_i) / em   (inside an area: w_distance · lack, §6.5)
      + w_shape · shape_penalty(variant)       (+ |rotation| / 180 for a turned label)
@@ -1424,7 +1423,8 @@ cost = Σ_class w_label[class] · covered(label_k, class) / em²
   clamped to the grid: `(u1 − u0) · (v1 − v0)`); `D = 0` when `A ≤ 0`, when
   `D ≤ 10⁻¹² · I₂` and without a backdrop. Internal labels of point items have none.
 * `straddle(label_k)` and `foreign(label_k)`: the straddle and the foreign area of the box
-  (§4.8), in cells² of the region map; `borders` is the number of region borders the
+  (§4.8), in cells² of the region map (terms `straddle` and `foreign`); `borders` (term
+  `leader_borders`) is the number of region borders the
   leader crosses (§4.8). Internal labels of point items have neither; without a region
   map all three are 0.
 * `d` = the distance between the centers of the label box and the item's warm-start box

@@ -15,7 +15,7 @@ Spec §10.1:
   allow it, and nothing later moves or removes it. A more important item whose place it
   holds waits for a solve without `pin: true`.
 - **The region map does not unpin a label** (ADR obstacles/regions): its cells move with
-  the view, and a box at the limit of `placement.max_foreign` would lose its place to a
+  the view, and a box at the limit of a quarter in other regions would lose its place to a
   one-pixel pan.
 - **Nor does `placement.own_nearest`** (ADR placement/unlabeled-points): the mark a label
   is measured against comes into view, or nears it as the marks grow with the map.

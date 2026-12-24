@@ -31,10 +31,8 @@
         }
       ]
     },
-    "weights": {
-      "straddle": 0,
-      "foreign": 0,
-      "leader_borders": 0
+    "placement": {
+      "regions": "off"
     },
     "items": [
       {

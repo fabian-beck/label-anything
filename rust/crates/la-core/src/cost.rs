@@ -5,6 +5,7 @@ use crate::env::Env;
 use crate::geom::{Rect, EPS, P};
 use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
+use crate::model::opts::RegionMode;
 use crate::model::{Item, Model};
 use crate::obstacles::{AvoidW, Obstacles, OwnMark, PointsRule};
 
@@ -14,6 +15,14 @@ pub const STROKE: f64 = 1.0;
 /// How many margins nearer its own mark a label is than another point's mark straight
 /// across one of its sides (spec §4.4).
 const SIDE_MARGIN: f64 = 2.5;
+
+/// On a region map (spec §4.8, §8): the cost per em² of a label across a border, and of one
+/// in regions other than its item's.
+const REGION_WEIGHT: f64 = 0.5;
+
+/// The largest share of a label that may lie in other items' regions where it names a region
+/// by where it lies (spec §4.8).
+const MAX_FOREIGN: f64 = 0.25;
 
 /// Named cost terms (for `cost_breakdown`).
 pub type Breakdown = Vec<(String, f64)>;
@@ -526,7 +535,8 @@ impl<'a> Evaluator<'a> {
                 // one on a leader) lies mostly at home or in open space. Not so the box of
                 // a pinned solve: the view has moved, and with it the map's cells under a
                 // box that had its place
-                if sp.foreign > model.placement.max_foreign * sp.area
+                if model.placement.regions == RegionMode::Strict
+                    && sp.foreign > MAX_FOREIGN * sp.area
                     && c.kind != Kind::Internal
                     && (item.area.is_some() || !c.leaders.is_empty())
                     && !c.pin
@@ -535,8 +545,8 @@ impl<'a> Evaluator<'a> {
                     return finish(c, acc);
                 }
                 let c2 = rm.grid.cell * rm.grid.cell;
-                acc.add("straddle", w.straddle * (sp.straddle() * c2) / em2);
-                acc.add("foreign", w.foreign * (sp.foreign * c2) / em2);
+                acc.add("straddle", REGION_WEIGHT * (sp.straddle() * c2) / em2);
+                acc.add("foreign", REGION_WEIGHT * (sp.foreign * c2) / em2);
             }
         }
         // 4. leaders
@@ -689,10 +699,7 @@ impl<'a> Evaluator<'a> {
         }
         // region borders on the way
         if let Some(rm) = &obs.regions {
-            acc.add(
-                "leader_borders",
-                w.leader_borders * f64::from(rm.crossings(&l.pts)),
-            );
+            acc.add("leader_borders", f64::from(rm.crossings(&l.pts)));
         }
         // leaders stay on the canvas
         if let Some(ca) = obs.leader_area {

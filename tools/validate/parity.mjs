@@ -748,6 +748,7 @@ const KITCHEN_SINK = {
     free_space_seeds: false,
     internal: "allow",
     inner_padding: "1px",
+    regions: "soft",
     prune_factor: 2,
     boundary: { sides: ["left", "top"], align: "spread", margin: "2px" },
   },

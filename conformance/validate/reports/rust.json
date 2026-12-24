@@ -451,17 +451,6 @@
       ],
       "warnings": []
     },
-    "validate/max-foreign-range.json": {
-      "valid": false,
-      "errors": [
-        {
-          "pointer": "/placement/max_foreign",
-          "code": "range",
-          "message": "must be <= 1"
-        }
-      ],
-      "warnings": []
-    },
     "validate/missing-anchor-y.json": {
       "valid": false,
       "errors": [
@@ -529,6 +518,17 @@
           "pointer": "/obstacles/svg/regions/0/kind",
           "code": "unknown_property",
           "message": "unknown property 'kind'"
+        }
+      ],
+      "warnings": []
+    },
+    "validate/regions-enum.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/placement/regions",
+          "code": "enum",
+          "message": "must be one of \"strict\", \"soft\", \"off\""
         }
       ],
       "warnings": []

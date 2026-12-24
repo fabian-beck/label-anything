@@ -31,8 +31,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   forbidden or at a cost.
 - Regions: the countries of a map, the bars of a chart (`obstacles.svg.regions`, a vector
   layer's `region`). A label stays in its own region or in open space, and its leader
-  crosses few borders (`weights.straddle`, `weights.foreign`, `weights.leader_borders`,
-  `placement.max_foreign`).
+  crosses few borders (`placement.regions`).
 - A label beside its mark stands clearly nearer to it than to any other mark or unlabeled
   point, and farther still from one beside its side (`placement.own_nearest`).
   Where no place beside the mark is nearer to it, as among the
@@ -153,6 +152,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `defaults.side_margin`, `leaders.clearance` | `defaults.margin`: 2.5 times and twice the margin (leaders at least 0.2 em). They now follow a margin that is set, and `placement.aggressiveness`: `high` lets leaders come within 0.2 em, `low` keeps them 0.6 em apart |
   | `solver.strategy` | `solver.effort`: `"low"` for `"greedy"` (no local search); `"medium"`, the default, for `"auto"`; `"high"` also tries twice as many leader directions |
   | `placement.slider_per_quadrant`, `placement.distant_rings`, `placement.distant_directions`, `placement.distant_refine` | `solver.effort`. The counts are constants (4, 4, 16), the finer search belongs to `placement.aggressiveness` `high` |
+  | `placement.max_foreign`, `weights.straddle`, `weights.foreign`, `weights.leader_borders` | `placement.regions`: `"soft"` for `max_foreign: 1`, `"off"` for the three weights at 0, `"strict"` is the default |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages

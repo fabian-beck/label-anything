@@ -1,6 +1,6 @@
 {
   "kind": "place",
-  "name": "with max_foreign 1 an area's name may lie in another region",
+  "name": "with soft regions an area's name may lie in another region",
   "problem": {
     "canvas": {
       "width": 300,
@@ -44,7 +44,7 @@
       ]
     },
     "placement": {
-      "max_foreign": 1
+      "regions": "soft"
     },
     "items": [
       {

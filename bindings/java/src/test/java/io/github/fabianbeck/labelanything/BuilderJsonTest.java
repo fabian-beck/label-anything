@@ -208,8 +208,7 @@ class BuilderJsonTest {
         .vector(VectorLayer.regionOf("island").rect(0, 0, 10, 10))
         .vector(VectorLayer.of("roads").polyline(0, 0, 10, 10).region("none"))
         .background(Svg.markup("<svg/>").ignore("*").region(".lake", "open").regions(".land path"))
-        .weights(Weights.defaults().straddle(0.4).foreign(0.6).leaderBorders(2))
-        .placement(Placement.defaults().maxForeign(0.5))
+        .placement(Placement.defaults().regions(Placement.Regions.SOFT))
         .build();
     assertSameJson("""
         {
@@ -222,8 +221,7 @@ class BuilderJsonTest {
                     "regions": [{"selector": ".lake", "region": "open"},
                                 {"selector": ".land path", "region": "each"}]}
           },
-          "weights": {"straddle": 0.4, "foreign": 0.6, "leader_borders": 2},
-          "placement": {"max_foreign": 0.5}
+          "placement": {"regions": "soft"}
         }""", problem.toJson());
   }
 

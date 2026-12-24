@@ -859,9 +859,9 @@ export interface Placement {
    */
   stub_reach?: number | string;
   /**
-   * On a region map (spec §4.8): the largest share of the box of an area item's label (internal ones aside) or of a label on a leader that may lie in other items' regions; 1: no limit, the foreign weight decides.
+   * How far labels keep to their region on a region map (spec §4.8). strict: costs for a label across a border or in another region and for the borders a leader crosses, and at most a quarter of the box of an area item's label (internal ones aside) or of a label on a leader in other items' regions; soft: the costs alone; off: the map changes nothing.
    */
-  max_foreign?: number;
+  regions?: "strict" | "soft" | "off";
 }
 export interface Leaders {
   style?: "straight" | "angles" | "orthogonal" | "elbow" | "curved";
@@ -948,9 +948,6 @@ export interface Weights {
   lookahead?: number;
   starve?: number;
   contrast?: number;
-  straddle?: number;
-  foreign?: number;
-  leader_borders?: number;
   stability?: number;
 }
 /**

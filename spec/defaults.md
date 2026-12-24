@@ -65,7 +65,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `placement.stubs` | `"off"` | off \| auto | Stubs (spec §6.9): with `auto`, a label next to its mark that another item's mark comes within `stub_reach` of stands `stub_length` farther out, joined to its mark by a short leader at a right angle to its side (`leader.stub`; in the middle of a left or right side), where that is feasible; such a crowded label without a stub costs as much as a leader (`w_leader`). |
 | `placement.stub_length` | `"0.5em"` | length ≥ 0 | How much farther out a label with a stub stands than an adjacent one. |
 | `placement.stub_reach` | `"0.75em"` | length ≥ 0 | A label is ambiguous where another item's mark comes closer than this to its adjacent box. |
-| `placement.max_foreign` | `0.25` | 0–1 | On a region map (spec §4.8), the largest share of a label that names a region by where it lies — an area item's (internal ones aside), or one on a leader — that may lie in other items' regions: a name stays mostly in its own country or in open space, smaller, on a leader into the sea, or left out rather than misplaced. 1: no limit (`weights.foreign` decides). |
+| `placement.regions` | `"strict"` | strict \| soft \| off | How far labels keep to their region on a region map (spec §4.8). `strict`: a label costs more across a border or in another region, a leader for each border it crosses, and a label that names a region by where it lies — an area item's (internal ones aside), or one on a leader — has at most a quarter of its box in other regions: a name stays mostly in its own country or in open space, smaller, on a leader into the sea, or left out rather than misplaced. `soft`: the costs alone. `off`: the map changes nothing. |
 | `leaders.style` | `"straight"` | enum | straight \| angles \| orthogonal \| elbow \| curved. |
 | `leaders.angles` | `[0,45,90,135,180,225,270,315]` | list of degrees | 0 = right, 90 = up. Used by `angles` and the first segment of `elbow`. |
 | `leaders.port` | `"nearest"` | nearest \| side-center \| baseline | Where the leader meets the label. |
@@ -104,9 +104,6 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `weights.lookahead` | `0.3` | ≥ 0 | × Σ fraction of other unplaced items' candidates invalidated. |
 | `weights.starve` | `2.0` | ≥ 0 | × number of unplaced items whose last candidates would be invalidated. |
 | `weights.contrast` | `0.5` | ≥ 0 | × 4 · lightness variance of the raster backdrop under the label box, per em² (spec §8): a label half on black, half on white costs the weight per em² of its box. |
-| `weights.straddle` | `0.5` | ≥ 0 | × 4 · Σ a_r · a_s / A over the pairs of regions under the label box, per em² (spec §4.8, §8): a label half in one region, half in another (or in open space) costs the weight per em² of its box, as one half on black and half on white does (`contrast`). |
-| `weights.foreign` | `0.5` | ≥ 0 | × the area of the label box in regions other than its item's home, per em² (open space is free): a label in a neighbouring country costs the weight per em² of its box. |
-| `weights.leader_borders` | `1.0` | ≥ 0 | × the region borders a leader crosses (spec §7): each costs as much as having a leader. |
 | `weights.stability` | `1.0` | ≥ 0 | × displacement from `warm_start`: 1 per em up to 1 em, then 1/4 per em up to 5 em (at most 2 per label). |
 | `obstacles.vector.r` | `2` | ≥ 0 | Radius of vector points. |
 | `obstacles.vector.width` | `1` | ≥ 0 | Stroke width of vector polylines. |

@@ -1,18 +1,18 @@
 {
   "kind": "validate",
-  "name": "max-foreign-range",
+  "name": "regions-enum",
   "problem": {
     "items": [],
     "placement": {
-      "max_foreign": 1.5
+      "regions": "hard"
     }
   },
   "expect": {
     "valid": false,
     "errors": [
       {
-        "pointer": "/placement/max_foreign",
-        "code": "range"
+        "pointer": "/placement/regions",
+        "code": "enum"
       }
     ],
     "warnings": []

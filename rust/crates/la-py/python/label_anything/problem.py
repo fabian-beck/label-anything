@@ -70,7 +70,7 @@ OPTION_PATHS: Dict[str, str] = {
     "area_fallback": "placement.area_fallback",
     "line_rotation": "placement.line_rotation",
     "line_fallback": "placement.line_fallback",
-    "max_foreign": "placement.max_foreign",
+    "regions": "placement.regions",
     "prune_factor": "placement.prune_factor",
     "boundary": "placement.boundary",
     "fan": "placement.fan",

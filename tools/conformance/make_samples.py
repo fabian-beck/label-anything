@@ -430,7 +430,7 @@ invalid = {
     "region-rule-unknown-property": ({"items": [], "obstacles": {"svg": {"source": "<svg/>",
                                                                        "regions": [{"selector": "path", "kind": "each"}]}}},
                                      [("/obstacles/svg/regions/0/kind", "unknown_property")], []),
-    "max-foreign-range": ({"items": [], "placement": {"max_foreign": 1.5}}, [("/placement/max_foreign", "range")], []),
+    "regions-enum": ({"items": [], "placement": {"regions": "hard"}}, [("/placement/regions", "enum")], []),
     "free-space-seeds-enum": ({"items": [], "placement": {"free_space_seeds": "always"}},
                               [("/placement/free_space_seeds", "enum")], []),
     "margin-range": ({"items": [], "defaults": {"margin": -1}}, [("/defaults/margin", "range")], []),
