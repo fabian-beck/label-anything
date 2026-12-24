@@ -242,11 +242,12 @@ pub fn run(s: &mut Solve) {
 
 /// Warm start: labels placed in the previous solve keep their position when it is still free
 /// (stability first; within one band, so priority is unaffected); then a box that a small
-/// change blocked takes the nearest free spot along the slider path.
+/// change blocked takes the nearest free spot along the slider path. Not the labels that a pinned
+/// solve frees (spec §10.1): no local search would find them a better place afterwards.
 fn keep_warm(s: &mut Solve, g: &mut Greedy, band: &[usize]) {
     for nudge in [false, true] {
         for &i in band {
-            if g.done[i] || g.sets[i].is_some() {
+            if g.done[i] || g.sets[i].is_some() || s.model.frees(i) {
                 continue;
             }
             let c = if nudge {
