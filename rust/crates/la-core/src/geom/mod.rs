@@ -310,13 +310,18 @@ pub fn orient(a: P, b: P, c: P) -> f64 {
 
 /// Distance from point `p` to segment `ab`.
 pub fn dist_point_seg(p: P, a: P, b: P) -> f64 {
+    dist2_point_seg(p, a, b).sqrt()
+}
+
+/// The square of [`dist_point_seg`].
+pub fn dist2_point_seg(p: P, a: P, b: P) -> f64 {
     let ab = b - a;
     let l2 = ab.len2();
     if l2 <= 0.0 {
-        return p.dist(a);
+        return (p - a).len2();
     }
     let t = crate::math::clampf((p - a).dot(ab) / l2, 0.0, 1.0);
-    p.dist(a + ab * t)
+    (p - (a + ab * t)).len2()
 }
 
 /// Closest point on segment `ab` to `p`.
@@ -350,10 +355,10 @@ pub fn seg_seg_dist(a: P, b: P, c: P, d: P) -> f64 {
     if seg_cross_proper(a, b, c, d) {
         return 0.0;
     }
-    let mut m = dist_point_seg(a, c, d);
-    m = minf(m, dist_point_seg(b, c, d));
-    m = minf(m, dist_point_seg(c, a, b));
-    minf(m, dist_point_seg(d, a, b))
+    let mut m2 = dist2_point_seg(a, c, d);
+    m2 = minf(m2, dist2_point_seg(b, c, d));
+    m2 = minf(m2, dist2_point_seg(c, a, b));
+    minf(m2, dist2_point_seg(d, a, b)).sqrt()
 }
 
 /// Length of the part of segment `ab` inside the closed rectangle `r` (Liang–Barsky).
@@ -505,21 +510,21 @@ pub fn dist_seg_sides(a: P, b: P, r: &Rect) -> f64 {
     if !seg_misses(a, b, r) && (0..4).any(cross) {
         return 0.0;
     }
-    let mut m = f64::INFINITY;
+    let mut m2 = f64::INFINITY;
     for p in [a, b] {
         // of a point outside, the sides that face it are the nearest
         let faces = [p.y <= r.y0, p.x >= r.x1, p.y >= r.y1, p.x <= r.x0];
         let inside = faces == [false; 4];
         for (i, &f) in faces.iter().enumerate() {
             if f || inside {
-                m = minf(m, dist_point_seg(p, side(i).0, side(i).1));
+                m2 = minf(m2, dist2_point_seg(p, side(i).0, side(i).1));
             }
         }
     }
     for q in c {
-        m = minf(m, dist_point_seg(q, a, b));
+        m2 = minf(m2, dist2_point_seg(q, a, b));
     }
-    m
+    m2.sqrt()
 }
 
 /// Bounding box of a point list.

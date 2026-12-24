@@ -4,7 +4,7 @@
 //! non-zero rule the first ring is usually the outer boundary and the rest are holes
 //! (their orientation does not matter for even-odd).
 
-use super::{dist_point_seg, dist_seg_sides, orient, seg_cross_proper, seg_misses, Rect, EPS, P};
+use super::{dist2_point_seg, dist_seg_sides, orient, seg_cross_proper, seg_misses, Rect, EPS, P};
 use crate::math::{maxf, minf};
 
 /// Signed area (shoelace), positive for counter-clockwise rings in math orientation
@@ -84,14 +84,14 @@ pub fn contains(rings: &[Vec<P>], even_odd: bool, p: P) -> bool {
 
 /// Distance from `p` to the polygon boundary (unsigned).
 pub fn dist_boundary(rings: &[Vec<P>], p: P) -> f64 {
-    let mut m = f64::INFINITY;
+    let mut m2 = f64::INFINITY;
     for r in rings {
         let n = r.len();
         for i in 0..n {
-            m = minf(m, dist_point_seg(p, r[i], r[(i + 1) % n]));
+            m2 = minf(m2, dist2_point_seg(p, r[i], r[(i + 1) % n]));
         }
     }
-    m
+    m2.sqrt()
 }
 
 /// Convex hull (Andrew's monotone chain). Returns vertices counter-clockwise in math
@@ -282,6 +282,15 @@ pub fn polylabel(rings: &[Vec<P>], even_odd: bool, precision: f64) -> (P, f64) {
             seq,
         }
     };
+    // Initial best: centroid, then bbox center.
+    let centroid = ring_centroid(&rings[0]);
+    let mut best = mk(centroid, 0.0, u64::MAX);
+    let bc = mk(bb.center(), 0.0, u64::MAX);
+    if bc.d > best.d {
+        best = bc;
+    }
+    // Cells that can neither win nor be refined are not queued: `best` only gets better.
+    let useless = |c: &Cell, best: &Cell| c.d <= best.d && c.max - best.d <= precision;
     let mut seq = 0u64;
     let mut queue = std::collections::BinaryHeap::new();
     let half = cell * 0.5;
@@ -289,18 +298,14 @@ pub fn polylabel(rings: &[Vec<P>], even_odd: bool, precision: f64) -> (P, f64) {
     while y < bb.y1 {
         let mut x = bb.x0;
         while x < bb.x1 {
-            queue.push(mk(P::new(x + half, y + half), half, seq));
+            let c = mk(P::new(x + half, y + half), half, seq);
+            if !useless(&c, &best) {
+                queue.push(c);
+            }
             seq += 1;
             x += cell;
         }
         y += cell;
-    }
-    // Initial best: centroid, then bbox center.
-    let centroid = ring_centroid(&rings[0]);
-    let mut best = mk(centroid, 0.0, u64::MAX);
-    let bc = mk(bb.center(), 0.0, u64::MAX);
-    if bc.d > best.d {
-        best = bc;
     }
     // bounded work: each iteration evaluates 4 cells, each O(edges)
     let edges: usize = rings.iter().map(|r| r.len()).sum();
@@ -319,7 +324,10 @@ pub fn polylabel(rings: &[Vec<P>], even_odd: bool, precision: f64) -> (P, f64) {
         }
         let h2 = c.h * 0.5;
         for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-            queue.push(mk(P::new(c.c.x + dx * h2, c.c.y + dy * h2), h2, seq));
+            let c = mk(P::new(c.c.x + dx * h2, c.c.y + dy * h2), h2, seq);
+            if !useless(&c, &best) {
+                queue.push(c);
+            }
             seq += 1;
         }
     }

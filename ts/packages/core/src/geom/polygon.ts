@@ -18,13 +18,13 @@ import {
   bboxOf,
   cornerX,
   cornerY,
-  distPointSegXY,
+  dist2PointSegXY,
   distSegRectXY,
+  distSegSidesXY,
   orientXY,
   segCrossProperXY,
   segMissesXY,
   segOverlapsRectXY,
-  segSegDistXY,
 } from "./index.js";
 
 /** A ring: implicitly closed list of vertices. */
@@ -113,17 +113,17 @@ export function distBoundary(rings: readonly Ring[], p: P): number {
 
 /** {@link distBoundary} on scalars. */
 export function distBoundaryXY(rings: readonly Ring[], px: number, py: number): number {
-  let m = Infinity;
+  let m2 = Infinity;
   for (let k = 0; k < rings.length; k++) {
     const r = rings[k]!;
     const n = r.length;
     for (let i = 0; i < n; i++) {
       const a = r[i]!;
       const b = r[(i + 1) % n]!;
-      m = minf(m, distPointSegXY(px, py, a.x, a.y, b.x, b.y));
+      m2 = minf(m2, dist2PointSegXY(px, py, a.x, a.y, b.x, b.y));
     }
   }
-  return m;
+  return Math.sqrt(m2);
 }
 
 function cmpPoints(a: P, b: P): number {
@@ -265,11 +265,7 @@ export function distRect(rings: readonly Ring[], evenOdd: boolean, bbox: Rect, r
       // (an edge farther than the nearest so far, beyond rounding, cannot be nearer)
       const f = m * (1 + 1e-9);
       if (segMissesXY(a.x, a.y, b.x, b.y, x0 - f, y0 - f, x1 + f, y1 + f)) continue;
-      for (let c = 0; c < 4; c++) {
-        const cx = cornerX(c, x0, x1);
-        const cy = cornerY(c, y0, y1);
-        m = minf(m, segSegDistXY(a.x, a.y, b.x, b.y, cx, cy, cornerX(c + 1, x0, x1), cornerY(c + 1, y0, y1)));
-      }
+      m = minf(m, distSegSidesXY(a.x, a.y, b.x, b.y, x0, y0, x1, y1));
     }
   }
   return m;
@@ -368,6 +364,14 @@ export function polylabel(rings: readonly Ring[], evenOdd: boolean, precision: n
     const d = sdist(c);
     return { c, h, d, max: d + h * sqrt2, seq };
   };
+  // Initial best: centroid, then bbox center (their sequence number u64::MAX is never
+  // compared: they are not queued).
+  const centroid = ringCentroid(rings[0]!);
+  let best = mk(centroid, 0, Infinity);
+  const bc = mk(bb.center(), 0, Infinity);
+  if (bc.d > best.d) best = bc;
+  // Cells that can neither win nor be refined are not queued: `best` only gets better.
+  const useless = (c: Cell): boolean => c.d <= best.d && c.max - best.d <= precision;
   let seq = 0;
   const queue = new CellHeap();
   const half = cell * 0.5;
@@ -375,18 +379,13 @@ export function polylabel(rings: readonly Ring[], evenOdd: boolean, precision: n
   while (y < bb.y1) {
     let x = bb.x0;
     while (x < bb.x1) {
-      queue.push(mk(new P(x + half, y + half), half, seq));
+      const c = mk(new P(x + half, y + half), half, seq);
+      if (!useless(c)) queue.push(c);
       seq += 1;
       x += cell;
     }
     y += cell;
   }
-  // Initial best: centroid, then bbox center (their sequence number u64::MAX is never
-  // compared: they are not queued).
-  const centroid = ringCentroid(rings[0]!);
-  let best = mk(centroid, 0, Infinity);
-  const bc = mk(bb.center(), 0, Infinity);
-  if (bc.d > best.d) best = bc;
   // bounded work: each iteration evaluates 4 cells, each O(edges)
   let edges = 0;
   for (const r of rings) edges += r.length;
@@ -401,7 +400,8 @@ export function polylabel(rings: readonly Ring[], evenOdd: boolean, precision: n
     for (let k = 0; k < 4; k++) {
       const dx = k === 0 || k === 2 ? -1 : 1;
       const dy = k < 2 ? -1 : 1;
-      queue.push(mk(new P(c.c.x + dx * h2, c.c.y + dy * h2), h2, seq));
+      const q = mk(new P(c.c.x + dx * h2, c.c.y + dy * h2), h2, seq);
+      if (!useless(q)) queue.push(q);
       seq += 1;
     }
   }

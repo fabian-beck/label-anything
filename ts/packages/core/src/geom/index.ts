@@ -338,12 +338,18 @@ export function distPointSeg(p: P, a: P, b: P): number {
 
 /** {@link distPointSeg} on scalars. */
 export function distPointSegXY(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  return Math.sqrt(dist2PointSegXY(px, py, ax, ay, bx, by));
+}
+
+/** The square of {@link distPointSegXY}. */
+export function dist2PointSegXY(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const abx = bx - ax;
   const aby = by - ay;
   const l2 = abx * abx + aby * aby;
-  if (l2 <= 0) return len2d(px - ax, py - ay);
-  const t = clampf(((px - ax) * abx + (py - ay) * aby) / l2, 0, 1);
-  return len2d(px - (ax + abx * t), py - (ay + aby * t));
+  const t = l2 <= 0 ? 0 : clampf(((px - ax) * abx + (py - ay) * aby) / l2, 0, 1);
+  const x = px - (ax + abx * t);
+  const y = py - (ay + aby * t);
+  return x * x + y * y;
 }
 
 /** Closest point on segment `ab` to `p`. */
@@ -400,10 +406,10 @@ export function segSegDistXY(
   dy: number,
 ): number {
   if (segCrossProperXY(ax, ay, bx, by, cx, cy, dx, dy)) return 0;
-  let m = distPointSegXY(ax, ay, cx, cy, dx, dy);
-  m = minf(m, distPointSegXY(bx, by, cx, cy, dx, dy));
-  m = minf(m, distPointSegXY(cx, cy, ax, ay, bx, by));
-  return minf(m, distPointSegXY(dx, dy, ax, ay, bx, by));
+  let m2 = dist2PointSegXY(ax, ay, cx, cy, dx, dy);
+  m2 = minf(m2, dist2PointSegXY(bx, by, cx, cy, dx, dy));
+  m2 = minf(m2, dist2PointSegXY(cx, cy, ax, ay, bx, by));
+  return Math.sqrt(minf(m2, dist2PointSegXY(dx, dy, ax, ay, bx, by)));
 }
 
 /** Length of the part of segment `ab` inside the closed rectangle `r` (Liang–Barsky). */
@@ -609,14 +615,44 @@ export function distSegRectXY(
   x1: number,
   y1: number,
 ): number {
-  if (clipSegRectXY(ax, ay, bx, by, x0, y0, x1, y1)) return 0;
-  // corners top-left, top-right, bottom-right, bottom-left; edges i → i + 1 (a loop with
-  // one call site, which the JIT can inline)
-  let m = Infinity;
-  for (let i = 0; i < 4; i++) {
-    m = minf(m, segSegDistXY(ax, ay, bx, by, cornerX(i, x0, x1), cornerY(i, y0, y1), cornerX(i + 1, x0, x1), cornerY(i + 1, y0, y1)));
+  return clipSegRectXY(ax, ay, bx, by, x0, y0, x1, y1) ? 0 : distSegSidesXY(ax, ay, bx, by, x0, y0, x1, y1);
+}
+
+/** The smallest {@link segSegDist} between segment `ab` and a side of `[x0, x1] × [y0, y1]`. */
+export function distSegSidesXY(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): number {
+  // corners top-left, top-right, bottom-right, bottom-left; side i: corner i → i + 1 (loops
+  // with one call site, which the JIT can inline)
+  if (!segMissesXY(ax, ay, bx, by, x0, y0, x1, y1)) {
+    for (let i = 0; i < 4; i++) {
+      if (segCrossProperXY(ax, ay, bx, by, cornerX(i, x0, x1), cornerY(i, y0, y1), cornerX(i + 1, x0, x1), cornerY(i + 1, y0, y1))) {
+        return 0;
+      }
+    }
   }
-  return m;
+  let m2 = Infinity;
+  for (let k = 0; k < 8; k++) {
+    const px = k < 4 ? ax : bx;
+    const py = k < 4 ? ay : by;
+    const i = k & 3;
+    // of a point outside, the sides that face it are the nearest
+    const faces = i === 0 ? py <= y0 : i === 1 ? px >= x1 : i === 2 ? py >= y1 : px <= x0;
+    if (faces || !(py <= y0 || px >= x1 || py >= y1 || px <= x0)) {
+      m2 = minf(m2, dist2PointSegXY(px, py, cornerX(i, x0, x1), cornerY(i, y0, y1), cornerX(i + 1, x0, x1), cornerY(i + 1, y0, y1)));
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    m2 = minf(m2, dist2PointSegXY(cornerX(i, x0, x1), cornerY(i, y0, y1), ax, ay, bx, by));
+  }
+  return Math.sqrt(m2);
 }
 
 /** x of corner `i % 4` of a rectangle (top-left, top-right, bottom-right, bottom-left). */
