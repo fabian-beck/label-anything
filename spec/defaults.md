@@ -77,7 +77,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `leaders.style` | `"straight"` | enum | straight \| angles \| orthogonal \| elbow \| curved. |
 | `leaders.angles` | `[0,45,90,135,180,225,270,315]` | list of degrees | 0 = right, 90 = up. Used by `angles` and the first segment of `elbow`. |
 | `leaders.port` | `"nearest"` | nearest \| side-center \| baseline | Where the leader meets the label. |
-| `leaders.attach` | `"auto"` | auto \| boundary \| center \| tip | auto = boundary, tip for icon marks. `center` and `tip`: the mark's reference point (the tip of an icon); the leader then crosses its own mark. |
+| `leaders.attach` | `"auto"` | auto \| boundary \| center | auto = boundary, tip for icon marks. `center`: the mark's reference point (the tip of an icon); the leader then crosses its own mark. |
 | `leaders.min_length` | `6` | length ≥ 0 | Shortest leader of a distant label: a place that would need a shorter one is not used. |
 | `leaders.max_length` | `"10em"` | length ≥ 0 | Longest leader. |
 | `leaders.anchor_gap` | `1.5` | length ≥ 0 | Leaders stop this far from the mark boundary. |

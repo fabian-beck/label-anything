@@ -888,10 +888,10 @@ impl Model {
             .unwrap_or(&[])
     }
 
-    /// Whether the item's leaders start inside its mark, at the reference point (`attach`
-    /// `center`, and `tip` of a mark that is no icon): the first segment crosses the mark.
+    /// Whether the item's leaders start inside its mark, at the reference point (`attach:
+    /// center` of a mark that is no icon): the first segment crosses the mark.
     pub fn starts_inside(&self, item: &Item) -> bool {
-        !item.tip && matches!(self.leaders.attach, Attach::Center | Attach::Tip)
+        !item.tip && self.leaders.attach == Attach::Center
     }
 }
 

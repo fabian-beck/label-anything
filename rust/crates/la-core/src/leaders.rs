@@ -10,27 +10,17 @@ use crate::obstacles::FreeSpace;
 
 /// Leader start on the item for a leader toward `toward` (boundary + gap, center or tip).
 pub fn leader_start(model: &Model, item: &Item, toward: P) -> P {
-    let attach = match model.leaders.attach {
-        Attach::Auto => {
-            if item.tip {
-                Attach::Tip
-            } else {
-                Attach::Boundary
-            }
-        }
-        a => a,
+    let at_ref = match model.leaders.attach {
+        Attach::Auto => item.tip,
+        Attach::Center => true,
+        Attach::Boundary => false,
     };
     let refp = item.shape.reference();
-    match attach {
-        Attach::Tip | Attach::Center => refp,
-        _ => {
-            let d = (toward - refp).norm();
-            if d.len2() == 0.0 {
-                return refp;
-            }
-            item.shape.boundary_point(d) + d * item.len.anchor_gap
-        }
+    let d = (toward - refp).norm();
+    if at_ref || d.len2() == 0.0 {
+        return refp;
     }
+    item.shape.boundary_point(d) + d * item.len.anchor_gap
 }
 
 /// Where the distance of a distant label in direction `d` is measured from: the mark's

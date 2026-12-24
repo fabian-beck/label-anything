@@ -891,7 +891,7 @@ export interface Leaders {
    */
   angles?: number[];
   port?: "nearest" | "side-center" | "baseline";
-  attach?: "auto" | "boundary" | "center" | "tip";
+  attach?: "auto" | "boundary" | "center";
   min_length?: NonNegLength;
   max_length?: NonNegLength;
   anchor_gap?: NonNegLength;

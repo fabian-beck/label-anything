@@ -1326,7 +1326,7 @@ The reported cost (§11) has no disorder.
 ## 7. Leaders
 
 * Start: on the item's true boundary toward the port, `anchor_gap` outside (or at the
-  icon tip; `attach: center` and `tip` use the reference point). A leader never passes
+  icon tip; `attach: center` uses the reference point). A leader never passes
   through its own mark, but for the first segment of one that starts at the reference
   point.
 * `straight`: one segment start → port.

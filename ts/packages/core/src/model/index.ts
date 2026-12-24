@@ -803,12 +803,11 @@ export class Model {
   }
 
   /**
-   * Whether the item's leaders start inside its mark, at the reference point (`attach`
-   * `center`, and `tip` of a mark that is no icon): the first segment crosses the mark.
+   * Whether the item's leaders start inside its mark, at the reference point (`attach:
+   * center` of a mark that is no icon): the first segment crosses the mark.
    */
   startsInside(item: Item): boolean {
-    const attach = this.leaders.attach;
-    return !item.tip && (attach === Attach.Center || attach === Attach.Tip);
+    return !item.tip && this.leaders.attach === Attach.Center;
   }
 }
 

@@ -41,10 +41,9 @@ const LS = new Float64Array(2);
  * when the start is the item's reference point.
  */
 function leaderStartIn(model: Model, item: Item): boolean {
-  let attach = model.leaders.attach;
-  if (attach === Attach.Auto) attach = item.tip ? Attach.Tip : Attach.Boundary;
+  const attach = model.leaders.attach;
   const refp = item.shape.reference();
-  if (attach !== Attach.Tip && attach !== Attach.Center) {
+  if (attach === Attach.Boundary || (attach === Attach.Auto && !item.tip)) {
     // d = (toward - refp).norm()
     const vx = LS[0]! - refp.x;
     const vy = LS[1]! - refp.y;

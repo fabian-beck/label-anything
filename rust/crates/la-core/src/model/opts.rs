@@ -228,7 +228,6 @@ pub enum Attach {
     Auto,
     Boundary,
     Center,
-    Tip,
 }
 
 #[derive(Clone, Debug)]
@@ -261,7 +260,6 @@ impl LeaderOpts {
             attach: match o.string("leaders.attach").as_str() {
                 "boundary" => Attach::Boundary,
                 "center" => Attach::Center,
-                "tip" => Attach::Tip,
                 _ => Attach::Auto,
             },
             min_angle_between: o.f64("leaders.min_angle_between"),

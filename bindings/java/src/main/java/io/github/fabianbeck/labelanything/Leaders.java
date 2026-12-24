@@ -36,8 +36,8 @@ public final class Leaders extends Spec {
     /** Boundary, or the tip for icon marks (default). */
     AUTO,
     BOUNDARY,
-    CENTER,
-    TIP
+    /** The mark's reference point: its center, or the tip of an icon. */
+    CENTER
   }
 
   /** No settings: the defaults (straight leaders). */

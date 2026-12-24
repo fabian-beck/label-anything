@@ -302,7 +302,7 @@ class Leaders:
     angles: Optional[Iterable[float]] = None
     #: ``"nearest"``, ``"side-center"`` or ``"baseline"``.
     port: Optional[str] = None
-    #: ``"auto"``, ``"boundary"``, ``"center"`` or ``"tip"``.
+    #: ``"auto"``, ``"boundary"`` or ``"center"``.
     attach: Optional[str] = None
     min_length: Optional[Length] = None
     max_length: Optional[Length] = None

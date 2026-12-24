@@ -210,7 +210,7 @@ export function leaderStyleName(s: LeaderStyle): string {
 export const Port = { Nearest: 0, SideCenter: 1, Baseline: 2 } as const;
 export type Port = (typeof Port)[keyof typeof Port];
 
-export const Attach = { Auto: 0, Boundary: 1, Center: 2, Tip: 3 } as const;
+export const Attach = { Auto: 0, Boundary: 1, Center: 2 } as const;
 export type Attach = (typeof Attach)[keyof typeof Attach];
 
 /** Leader options. */
@@ -248,9 +248,6 @@ export class LeaderOpts {
         break;
       case "center":
         attach = Attach.Center;
-        break;
-      case "tip":
-        attach = Attach.Tip;
         break;
       default:
         attach = Attach.Auto;
