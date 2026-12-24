@@ -427,8 +427,8 @@ export abstract class ShapeBase {
         return;
       }
       default: {
-        if (!this.containsXY(o.x, o.y)) {
-          const p = s.kind === "polygon" ? polygon.lastCrossing(s.poly.rings, o, new P(dx, dy)) : o;
+        if (s.kind === "polygon" && !this.containsXY(o.x, o.y)) {
+          const p = polygon.lastCrossing(s.poly.rings, o, new P(dx, dy));
           out[0] = p.x;
           out[1] = p.y;
           return;
@@ -436,6 +436,12 @@ export abstract class ShapeBase {
         // bisection on containment along the ray
         const bb = this.bbox();
         const far = len2d(bb.w(), bb.h()) + len2d(o.x - (bb.x0 + bb.x1) * 0.5, o.y - (bb.y0 + bb.y1) * 0.5) + 1;
+        if (s.kind === "polygon") {
+          const t = polygon.exitRay(s.poly.rings, s.poly.evenOdd, o, dx, dy, far);
+          out[0] = o.x + dx * t;
+          out[1] = o.y + dy * t;
+          return;
+        }
         let lo = 0;
         let hi = far;
         for (let i = 0; i < 48; i++) {

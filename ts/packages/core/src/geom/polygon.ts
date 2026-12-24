@@ -153,16 +153,26 @@ export function winding(ring: Ring, p: P): number {
 function windingXY(ring: Ring, px: number, py: number): number {
   const n = ring.length;
   let w = 0;
-  for (let i = 0; i < n; i++) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % n]!;
-    if (a.y <= py) {
-      if (b.y > py && orientXY(a.x, a.y, b.x, b.y, px, py) > 0) w += 1;
-    } else if (b.y <= py && orientXY(a.x, a.y, b.x, b.y, px, py) < 0) {
-      w -= 1;
-    }
-  }
+  for (let i = 0; i < n; i++) w += turn(ring[i]!, ring[(i + 1) % n]!, false, px, py);
   return w;
+}
+
+/**
+ * What the edge `ab` adds to the winding number of a point: ±1 when it passes the row of the
+ * point on one side of it (with the even-odd rule, which only counts edges, always 1).
+ */
+function turn(a: P, b: P, evenOdd: boolean, px: number, py: number): number {
+  if (evenOdd) {
+    if (a.y > py === b.y > py) return 0;
+    return px < a.x + ((py - a.y) / (b.y - a.y)) * (b.x - a.x) ? 1 : 0;
+  }
+  if (a.y <= py) return b.y > py && orientXY(a.x, a.y, b.x, b.y, px, py) > 0 ? 1 : 0;
+  return b.y <= py && orientXY(a.x, a.y, b.x, b.y, px, py) < 0 ? -1 : 0;
+}
+
+/** Whether a point with the winding number `w` (even-odd: the number of edges) is inside. */
+export function fills(w: number, evenOdd: boolean): boolean {
+  return evenOdd ? w % 2 !== 0 : w !== 0;
 }
 
 /** Point-in-polygon for multi-ring polygons with the non-zero or even-odd rule. */
@@ -172,25 +182,64 @@ export function contains(rings: readonly Ring[], evenOdd: boolean, p: P): boolea
 
 /** {@link contains} on scalars. */
 export function containsXY(rings: readonly Ring[], evenOdd: boolean, px: number, py: number): boolean {
-  if (evenOdd) {
-    let inside = false;
-    for (let k = 0; k < rings.length; k++) {
-      const r = rings[k]!;
-      const n = r.length;
-      for (let i = 0; i < n; i++) {
-        const a = r[i]!;
-        const b = r[(i + 1) % n]!;
-        if (a.y > py !== b.y > py) {
-          const x = a.x + ((py - a.y) / (b.y - a.y)) * (b.x - a.x);
-          if (px < x) inside = !inside;
-        }
+  let w = 0;
+  for (let k = 0; k < rings.length; k++) {
+    const r = rings[k]!;
+    const n = r.length;
+    for (let i = 0; i < n; i++) w += turn(r[i]!, r[(i + 1) % n]!, evenOdd, px, py);
+  }
+  return fills(w, evenOdd);
+}
+
+/**
+ * How far the ray from `o`, a point of the polygon, runs along the unit vector `(dx, dy)`
+ * until it leaves it: 48 halvings of `0..far` for a point that is inside or on an edge.
+ */
+export function exitRay(rings: readonly Ring[], evenOdd: boolean, o: P, dx: number, dy: number, far: number): number {
+  let lo = 0;
+  let hi = far;
+  // The edges (both ends of each) that can still tell points of `lo..hi` apart, and what the
+  // others add to the winding number of all of them.
+  const open: P[] = [];
+  for (const r of rings) for (let i = 0; i < r.length; i++) open.push(r[i]!, r[(i + 1) % r.length]!);
+  let rest = 0;
+  for (let step = 0; step < 48; step++) {
+    const mid = (lo + hi) * 0.5;
+    const x = o.x + dx * mid;
+    const y = o.y + dy * mid;
+    let w = rest;
+    for (let k = 0; k < open.length; k += 2) w += turn(open[k]!, open[k + 1]!, evenOdd, x, y);
+    let inside = fills(w, evenOdd);
+    for (let k = 0; k < open.length && !inside; k += 2) {
+      const a = open[k]!;
+      const b = open[k + 1]!;
+      inside = distPointSegXY(x, y, a.x, a.y, b.x, b.y) === 0;
+    }
+    if (inside) lo = mid;
+    else hi = mid;
+    const px = o.x + dx * lo;
+    const py = o.y + dy * lo;
+    const qx = o.x + dx * hi;
+    const qy = o.y + dy * hi;
+    let n = 0;
+    for (let k = 0; k < open.length; k += 2) {
+      const a = open[k]!;
+      const b = open[k + 1]!;
+      // no point of `lo..hi` is on the edge's line, nor in the row of one of its ends
+      const u = orientXY(a.x, a.y, b.x, b.y, px, py);
+      const v = orientXY(a.x, a.y, b.x, b.y, qx, qy);
+      const tol = EPS * a.dist(b);
+      if ((minf(u, v) > tol || maxf(u, v) < -tol) && a.y > py === a.y > qy && b.y > py === b.y > qy) {
+        rest += turn(a, b, evenOdd, px, py);
+      } else {
+        open[n] = a;
+        open[n + 1] = b;
+        n += 2;
       }
     }
-    return inside;
+    open.length = n;
   }
-  let w = 0;
-  for (let k = 0; k < rings.length; k++) w += windingXY(rings[k]!, px, py);
-  return w !== 0;
+  return lo;
 }
 
 /**

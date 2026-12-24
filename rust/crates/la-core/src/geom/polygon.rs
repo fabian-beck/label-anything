@@ -142,44 +142,76 @@ pub fn winding(ring: &[P], p: P) -> i32 {
     let n = ring.len();
     let mut w = 0;
     for i in 0..n {
-        let a = ring[i];
-        let b = ring[(i + 1) % n];
-        if a.y <= p.y {
-            if b.y > p.y && orient(a, b, p) > 0.0 {
-                w += 1;
-            }
-        } else if b.y <= p.y && orient(a, b, p) < 0.0 {
-            w -= 1;
-        }
+        w += turn(ring[i], ring[(i + 1) % n], false, p);
     }
     w
 }
 
-/// Point-in-polygon for multi-ring polygons with the non-zero or even-odd rule.
-pub fn contains(rings: &[Vec<P>], even_odd: bool, p: P) -> bool {
+/// What the edge `ab` adds to the winding number of `p`: ±1 when it passes the row of `p` on
+/// one side of it (with the even-odd rule, which only counts edges, always 1).
+#[inline]
+fn turn(a: P, b: P, even_odd: bool, p: P) -> i32 {
     if even_odd {
-        let mut inside = false;
-        for r in rings {
-            let n = r.len();
-            for i in 0..n {
-                let a = r[i];
-                let b = r[(i + 1) % n];
-                if (a.y > p.y) != (b.y > p.y) {
-                    let x = a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x);
-                    if p.x < x {
-                        inside = !inside;
-                    }
-                }
-            }
-        }
-        inside
+        let passes = (a.y > p.y) != (b.y > p.y);
+        i32::from(passes && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x))
+    } else if a.y <= p.y {
+        i32::from(b.y > p.y && orient(a, b, p) > 0.0)
     } else {
-        let mut w = 0;
-        for r in rings {
-            w += winding(r, p);
-        }
+        -i32::from(b.y <= p.y && orient(a, b, p) < 0.0)
+    }
+}
+
+/// Whether a point with the winding number `w` (even-odd: the number of edges) is inside.
+#[inline]
+pub fn fills(w: i32, even_odd: bool) -> bool {
+    if even_odd {
+        w % 2 != 0
+    } else {
         w != 0
     }
+}
+
+/// Point-in-polygon for multi-ring polygons with the non-zero or even-odd rule.
+pub fn contains(rings: &[Vec<P>], even_odd: bool, p: P) -> bool {
+    let w = edges(rings).map(|(a, b)| turn(a, b, even_odd, p)).sum();
+    fills(w, even_odd)
+}
+
+/// How far the ray from `o`, a point of the polygon, runs along the unit vector `d` until it
+/// leaves it: 48 halvings of `0..far` for a point that is inside or on an edge.
+pub fn exit_ray(rings: &[Vec<P>], even_odd: bool, o: P, d: P, far: f64) -> f64 {
+    let (mut lo, mut hi) = (0.0, far);
+    // The edges that can still tell points of `lo..hi` apart, and what the others add to the
+    // winding number of all of them.
+    let mut open: Vec<(P, P)> = edges(rings).collect();
+    let mut rest = 0;
+    for _ in 0..48 {
+        let mid = (lo + hi) * 0.5;
+        let p = o + d * mid;
+        let w = open
+            .iter()
+            .map(|&(a, b)| turn(a, b, even_odd, p))
+            .sum::<i32>()
+            + rest;
+        if fills(w, even_odd) || open.iter().any(|&(a, b)| dist_point_seg(p, a, b) == 0.0) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+        let (p, q) = (o + d * lo, o + d * hi);
+        open.retain(|&(a, b)| {
+            // no point of `lo..hi` is on the edge's line, nor in the row of one of its ends
+            let (u, v, tol) = (orient(a, b, p), orient(a, b, q), EPS * a.dist(b));
+            let settled = (minf(u, v) > tol || maxf(u, v) < -tol)
+                && (a.y > p.y) == (a.y > q.y)
+                && (b.y > p.y) == (b.y > q.y);
+            if settled {
+                rest += turn(a, b, even_odd, p);
+            }
+            !settled
+        });
+    }
+    lo
 }
 
 /// Where the ray from `o` along the unit vector `d` crosses the boundary for the last time
@@ -857,6 +889,52 @@ mod tests {
             apart += usize::from(want > 0.0);
         }
         assert!(apart > 2000, "{apart}");
+    }
+
+    /// Edges that no longer count change nothing: against halvings that look at every edge,
+    /// bit for bit, with both rules, for any coordinates and for ones that line up.
+    #[test]
+    fn exit_ray_is_the_bisection_on_containment() {
+        let mut rng = la_expr::det_math::Pcg32::new(5);
+        let mut inside = 0;
+        for t in 0..6000 {
+            let even_odd = t % 4 < 2;
+            let mut v = || {
+                let x = rng.next_f64() * 12.0;
+                if t % 2 == 0 {
+                    x
+                } else {
+                    x.floor()
+                }
+            };
+            let rings: Vec<Vec<P>> = (0..2)
+                .map(|_| (0..7).map(|_| P::new(v(), v())).collect())
+                .collect();
+            let (o, to) = (P::new(v(), v()), P::new(v(), v()));
+            // a third of the rays along the axes
+            let d = match t % 6 {
+                0 | 1 => P::new(to.x - o.x, 0.0).norm(),
+                2 => P::new(0.0, to.y - o.y).norm(),
+                _ => (to - o).norm(),
+            };
+            let holds = |p: P| contains(&rings, even_odd, p) || dist_boundary(&rings, p) == 0.0;
+            if !holds(o) {
+                continue;
+            }
+            inside += 1;
+            let (mut lo, mut hi) = (0.0, 18.0);
+            for _ in 0..48 {
+                let mid = (lo + hi) * 0.5;
+                if holds(o + d * mid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            let got = exit_ray(&rings, even_odd, o, d, 18.0);
+            assert_eq!(got.to_bits(), f64::to_bits(lo), "{rings:?} {o:?} {d:?}");
+        }
+        assert!(inside > 1500, "{inside}");
     }
 
     #[test]

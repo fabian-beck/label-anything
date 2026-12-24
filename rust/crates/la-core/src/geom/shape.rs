@@ -456,16 +456,14 @@ impl Shape {
                 }
                 *c + d * (1.0 / den.sqrt())
             }
+            Shape::Polygon(p) if !self.contains(o) => polygon::last_crossing(&p.rings, o, d),
             _ => {
-                if !self.contains(o) {
-                    return match self {
-                        Shape::Polygon(p) => polygon::last_crossing(&p.rings, o, d),
-                        _ => o,
-                    };
-                }
                 // bisection on containment along the ray
                 let bb = self.bbox();
                 let far = len2d(bb.w(), bb.h()) + o.dist(bb.center()) + 1.0;
+                if let Shape::Polygon(p) = self {
+                    return o + d * polygon::exit_ray(&p.rings, p.even_odd, o, d, far);
+                }
                 let mut lo = 0.0;
                 let mut hi = far;
                 for _ in 0..48 {

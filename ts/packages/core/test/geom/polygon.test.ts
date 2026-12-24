@@ -6,8 +6,10 @@ import {
   contains,
   containsRect,
   convexHull,
+  distBoundary,
   distRect,
   edges,
+  exitRay,
   mainAxis,
   orientRings,
   overlapsRect,
@@ -18,6 +20,7 @@ import {
   strokeRings,
 } from "../../src/geom/polygon.js";
 import { sinCosDeg } from "../../src/math.js";
+import { Pcg32 } from "../../src/pcg.js";
 
 function square(x: number, y: number, s: number): P[] {
   return [new P(x, y), new P(x + s, y), new P(x + s, y + s), new P(x, y + s)];
@@ -162,6 +165,34 @@ describe("geom::polygon", () => {
     expect(containsRect(poly, false, Rect.xywh(2, 2, 3, 3), 0.5)).toBe(true);
     expect(containsRect(poly, false, Rect.xywh(8, 2, 3, 3), 0)).toBe(false);
     expect(Math.abs(distRect(poly, false, bb, Rect.xywh(13, 0, 2, 2)) - 3)).toBeLessThan(1e-12);
+  });
+
+  it("exit_ray_is_the_bisection_on_containment", () => {
+    // edges that no longer count change nothing: against halvings that look at every edge, bit
+    // for bit, with both rules, for any coordinates and for ones that line up
+    const rng = new Pcg32(5);
+    let inside = 0;
+    for (let t = 0; t < 6000; t++) {
+      const evenOdd = t % 4 < 2;
+      const v = (): number => (t % 2 === 0 ? rng.nextF64() * 12 : Math.floor(rng.nextF64() * 12));
+      const rings = [0, 1].map(() => Array.from({ length: 7 }, () => new P(v(), v())));
+      const o = new P(v(), v());
+      const to = new P(v(), v());
+      // a third of the rays along the axes
+      const d = (t % 6 < 2 ? new P(to.x - o.x, 0) : t % 6 === 2 ? new P(0, to.y - o.y) : to.sub(o)).norm();
+      const holds = (p: P): boolean => contains(rings, evenOdd, p) || distBoundary(rings, p) === 0;
+      if (!holds(o)) continue;
+      inside++;
+      let lo = 0;
+      let hi = 18;
+      for (let i = 0; i < 48; i++) {
+        const mid = (lo + hi) * 0.5;
+        if (holds(o.add(d.mul(mid)))) lo = mid;
+        else hi = mid;
+      }
+      expect(exitRay(rings, evenOdd, o, d.x, d.y, 18)).toBe(lo);
+    }
+    expect(inside).toBeGreaterThan(1500);
   });
 
   it("polylabel_square_center", () => {
