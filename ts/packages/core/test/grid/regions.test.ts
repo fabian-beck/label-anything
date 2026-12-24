@@ -48,6 +48,12 @@ describe("grid::regions", () => {
     expect(m.crossings([new P(0.5, 0.5), new P(9.5, 0.5)])).toBe(4);
     expect(m.crossings([new P(0.5, 3.5), new P(1.5, 3.5)])).toBe(0);
     expect(m.crossings([new P(0.5, 3.5)])).toBe(0);
+    // the same from and to far beyond the map: open → 1 → 3 → 1 → 2 → open, and back
+    const west = new P(-1e9, 0.5);
+    const east = new P(1e9, 0.5);
+    expect(m.crossings([west, east])).toBe(5);
+    expect(m.crossings([west, east, west])).toBe(10);
+    expect(m.crossings([west, new P(-1e9, 1e9)])).toBe(0);
   });
 
   it("home_falls_back_to_the_regions_under_the_mark", () => {

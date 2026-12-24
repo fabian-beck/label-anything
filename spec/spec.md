@@ -920,8 +920,8 @@ turned back by `α` about the pole it is an upright box, and everything below ho
 it in that frame.
 
 **Places.** Per direction, the samples are the pole of inaccessibility and the points of
-a grid (spacing = label height, at least 4 px, and at least √(w · h / 65536) for a polygon
-whose bounding box is w × h; from the bounding box's top-left corner plus half the label
+a grid (spacing = label height, at least 4 px, and at least √(w · h / 65536) and
+max(w, h) / 65536 for a polygon whose bounding box is w × h; from the bounding box's top-left corner plus half the label
 size) where the
 label box grown by `inner_padding` lies inside the polygon. When some sample fits but the
 grid's samples lie in fewer than three rows (their centers less than 1.5 spacings apart

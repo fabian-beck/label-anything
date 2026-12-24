@@ -442,6 +442,7 @@ pub fn grid_cell(model: &Model, min_font: f64) -> f64 {
 }
 
 pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
+    const INDEX_CELLS: f64 = 262_144.0;
     let cell = grid_cell(model, min_font);
     let grid = GridSpec::covering(&model.extent, cell);
     // class names
@@ -623,6 +624,12 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     let n_items = model.items.len().max(1) as f64;
     let ext_area = maxf(model.extent.area(), 1.0);
     let index_cell = (ext_area / n_items).sqrt().clamp(16.0, 128.0);
+    // canvases far larger than any picture (coordinates in metres): at most `INDEX_CELLS`
+    // buckets or so, and labels that lie in a few of them, not in thousands
+    let index_cell = maxf(
+        index_cell,
+        maxf((ext_area / INDEX_CELLS).sqrt(), min_font / 4.0),
+    );
     let prim_index = StaticIndex::new(
         prims.iter().map(|(_, p)| p.bbox()).collect(),
         &model.extent,
