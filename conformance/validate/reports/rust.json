@@ -597,6 +597,17 @@
       ],
       "warnings": []
     },
+    "validate/unknown-attr-expr-warning.json": {
+      "valid": true,
+      "errors": [],
+      "warnings": [
+        {
+          "pointer": "/priority/terms/1/expr",
+          "code": "unknown_attr",
+          "message": "no item has the attribute 'pip' (in attrs): it is null for every item"
+        }
+      ]
+    },
     "validate/unknown-attr-warning.json": {
       "valid": true,
       "errors": [],

@@ -140,3 +140,48 @@ pub(crate) enum Node {
     },
     Call(Func, Vec<Node>),
 }
+
+impl Node {
+    /// Appends the attributes read by name, each once, in reading order.
+    pub(crate) fn attr_names<'a>(&'a self, out: &mut Vec<&'a str>) {
+        let all = |nodes: &'a [Node], out: &mut Vec<&'a str>| {
+            nodes.iter().for_each(|n| n.attr_names(out));
+        };
+        match self {
+            Node::Null | Node::Bool(_) | Node::Num(_) | Node::Str(_) | Node::Var(_) => {}
+            Node::List(v) | Node::And(v) | Node::Or(v) | Node::Call(_, v) => all(v, out),
+            Node::Not(e) | Node::Neg(e) => e.attr_names(out),
+            Node::Cmp(_, l, r) => {
+                l.attr_names(out);
+                r.attr_names(out);
+            }
+            Node::In { lhs, list, .. } => {
+                lhs.attr_names(out);
+                all(list, out);
+            }
+            Node::Arith { first, rest } => {
+                first.attr_names(out);
+                rest.iter().for_each(|(_, n)| n.attr_names(out));
+            }
+            Node::Postfix { base, ops } => {
+                base.attr_names(out);
+                if let (Node::Var(Var::Attrs), Some(op)) = (&**base, ops.first()) {
+                    let name = match op {
+                        PostOp::Member(s) | PostOp::Index(Node::Str(s)) => Some(s.as_str()),
+                        _ => None,
+                    };
+                    if let Some(name) = name.filter(|n| !out.contains(n)) {
+                        out.push(name);
+                    }
+                }
+                for op in ops {
+                    match op {
+                        PostOp::Member(_) => {}
+                        PostOp::Index(n) => n.attr_names(out),
+                        PostOp::Method(_, args) => all(args, out),
+                    }
+                }
+            }
+        }
+    }
+}

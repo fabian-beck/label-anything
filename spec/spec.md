@@ -1467,7 +1467,8 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
 * Terms: raw value → normalization over all items: `rank` (average rank of equal values,
   scaled to [0,1]; 1 = largest), `minmax` ((v − min)/(max − min), 0 when max = min), `none`. Missing values → 0 after
   normalization (and are excluded from min/max/rank). An `attr` term whose attribute no
-  item has in its `attrs` produces a validation **warning** `unknown_attr`.
+  item has in its `attrs` produces a validation **warning** `unknown_attr`, as does every
+  such attribute that an `expr` term reads by name (`attrs.pop`, `attrs["pop"]`).
 * Coverage: with `priority.coverage = {by, min_per_group: n}`, the top-n items (in total
   order) of every group get `reserved = true`.
 * `keep_with` sets are handled as one unit with the maximum key of their members.

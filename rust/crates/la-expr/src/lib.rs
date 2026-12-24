@@ -64,6 +64,13 @@ impl Expr {
         eval::term_number_v(&eval::eval(&self.root, ctx))
     }
 
+    /// The attributes read by name (`attrs.pop`, `attrs["pop"]`), each once, in reading order.
+    pub fn attr_names(&self) -> Vec<&str> {
+        let mut out = Vec::new();
+        self.root.attr_names(&mut out);
+        out
+    }
+
     /// The source text the expression was parsed from.
     pub fn source(&self) -> &str {
         &self.source
