@@ -138,7 +138,8 @@ links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).
 
 `labelAnything(data, options)` is a text mark. Its labels avoid each other and the marks
 drawn before it, so add it last. They may cover the lines of Plot's grid. In a faceted plot,
-they stay in their facet.
+they stay in their facet. The mark takes the options of `Plot.text` (`fill`, `title`,
+`lineWidth`, …), but for those that place or turn the text (`dx`, `textAnchor`, `rotate`, …).
 
 ```js
 --8<-- "examples/tutorials/js/browser/plot.mjs:plot"

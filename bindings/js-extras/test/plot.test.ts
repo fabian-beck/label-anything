@@ -2,7 +2,7 @@
 import * as Plot from "@observablehq/plot";
 import { describe, expect, it } from "vitest";
 import type { LabelResult } from "@label-anything/core";
-import { labelAnything } from "../src/plot.js";
+import { labelAnything, type LabelMarkOptions } from "../src/plot.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 
 const cars = [
@@ -59,6 +59,43 @@ describe("labelAnything (Observable Plot mark)", () => {
       const anchors = engine.last.problem.items.map(({ anchor }) => near([(anchor as { x: number }).x, (anchor as { y: number }).y]));
       expect(anchors).toEqual(Array.from(svg.querySelectorAll("circle"), (e) => near(position(e, "cx", "cy"))));
     }
+  });
+
+  it.each([
+    { text: "n", fill: "side" },
+    { text: "day", fill: "red", stroke: "white", strokeOpacity: 0.7, ariaLabel: "side" },
+    { text: "note", lineWidth: 5, title: "side", href: (d: { side: string }) => `#${d.side}`, target: "_top" },
+    { text: "note", lineWidth: 5, textOverflow: "ellipsis", opacity: 0.5, mixBlendMode: "multiply" },
+  ] satisfies LabelMarkOptions<unknown>[])("draws its texts as Plot.text does: %o", (options) => {
+    const rows = [
+      { x: 1, y: 2, n: 12345.6, day: new Date("2024-02-01"), side: "north", note: "a rather long remark" },
+      { x: 2, y: 9, n: 0.5, day: new Date("2024-03-01"), side: "south", note: "short" },
+    ];
+    const plot = (mark: Plot.Markish) => Plot.plot({ clip: true, marks: [mark] });
+    const texts = (svg: Element) =>
+      Array.from(svg.querySelectorAll("[aria-label=labels] text, [aria-label=text] text"), (t) => ({
+        words: Array.from(t.querySelector("tspan") ? t.children : [t], (e) => e.firstChild!.nodeValue),
+        title: t.querySelector("title")?.textContent,
+        link: t.closest("a")?.outerHTML.replace(/>.*/, ""),
+        name: t.getAttribute("aria-label"),
+        blend: (t as SVGTextElement).style.getPropertyValue("mix-blend-mode"),
+        ...Object.fromEntries(["fill", "stroke", "stroke-width", "stroke-opacity", "paint-order", "opacity"].map((a) => [a, t.closest(`[${a}]`)?.getAttribute(a)])),
+      }));
+    const svg = plot(labelAnything(rows, { x: "x", y: "y", ...options }));
+    expect(texts(svg)).toEqual(texts(plot(Plot.text(rows, { x: "x", y: "y", ...options }))));
+    expect(svg.querySelectorAll("[clip-path] .la-label").length).toBe(0); // those in the margins would be cut
+  });
+
+  it("measures the texts in the font of its options, else of the plot", () => {
+    const font = (style: string, options: LabelMarkOptions<unknown>) => {
+      const engine = fakeEngine();
+      Plot.plot({ style, marks: [labelAnything(cars, { x: "power", y: "economy", text: "name", engine, ...options })] });
+      return engine.last.problem.defaults!.font;
+    };
+    expect(font("font: italic 700 16px Georgia", {})).toEqual({ family: "Georgia", size: 16, weight: 700, style: "italic" });
+    expect(font("font: 1.5em Georgia", { fontSize: "12px", monospace: true })).toEqual({ family: "ui-monospace, monospace", size: 12, weight: 400, style: "normal" });
+    // @ts-expect-error the engine places the texts
+    labelAnything(cars, { rotate: 45 });
   });
 
   it("labels each facet in its own part of the plot, around everything drawn there", () => {
