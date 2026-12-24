@@ -2,6 +2,7 @@
 import { select } from "d3-selection";
 import { beforeEach, describe, expect, it } from "vitest";
 import { labelSelection } from "../src/d3.js";
+import { snapshotSvg } from "../src/svg.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 
 const cities = [
@@ -57,6 +58,15 @@ describe("labelSelection", () => {
     const texts = svg.selectAll("g[data-la-labels] text").nodes() as SVGTextElement[];
     expect(texts.length).toBe(result.placements.filter((p) => p.placed).length);
     expect(texts[0]!.textContent).toBe("Bamberg");
+  });
+
+  it("inlines the rules of a stylesheet, for what is drawn only", () => {
+    const { svg, dots } = chart();
+    select(document.body).append("style").text("svg text, title { font-size: 7px } circle { opacity: 0.5; font-size: 7px }");
+    dots.append("title").text((d) => d.name);
+    const { source } = snapshotSvg(svg.node()!);
+    expect(source).toMatch(/<text [^>]*style="[^"]*font-size:7px;[^"]*">Franconia/);
+    expect(source).toMatch(/<circle [^>]*style="[^"]*opacity:0.5;"><title>Bamberg/);
   });
 
   it("re-labeling replaces the label group and leaves it out of the background", () => {
