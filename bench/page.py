@@ -18,9 +18,14 @@ import re
 import time
 from pathlib import Path
 
+from pygments import highlight
+from pygments.formatters import HtmlFormatter
+from pygments.lexers import get_lexer_by_name
+
 from . import render
 from .common.jsonio import write_json
 from .common.model import load_problem
+from .excerpt import LANGUAGES
 
 ASSETS = Path(__file__).resolve().parent / "page_assets"
 FORMAT = 1
@@ -109,6 +114,20 @@ def animation(m: dict, still: dict, still_at: float, alt: str, caption: str) -> 
     return (f'<div class="motion" data-still="{esc(FILE + still["img"])}" data-still-at="{still_at / 1000:g}">{a}'
             f'<button type="button" class="play" hidden>{_icon("M7 4V16M13 4V16")}{_icon("M7 4L16 10L7 16Z")}'
             "</button></div>")
+
+
+def code(name: str, texts: dict[str, str]) -> str:
+    """Code under a picture, folded: ``texts`` by language (``excerpt.LANGUAGES``), a tab each. The page's script shows
+    the same language in every card; the theme colors the code and adds its copy button."""
+    def pane(lang: str, text: str) -> str:
+        body = highlight(text, get_lexer_by_name(lang), HtmlFormatter(nowrap=True))
+        return (f'<div class="highlight" id="code-{esc(name)}-{lang}"><pre tabindex="0"><code>{body}</code></pre></div>')
+
+    tabs = "".join(f'<button type="button" class="tab" role="tab" aria-controls="code-{esc(name)}-{lang}" '
+                   f'data-choice="{lang}">{LANGUAGES[lang]}</button>' for lang in texts)
+    bar = f'<div class="tabs" role="tablist" aria-label="Language" data-remember="la-code">{tabs}</div>'
+    return (f'<details class="code"><summary><b>Code</b><span>{" and ".join(LANGUAGES[x] for x in texts)}</span></summary>'
+            f'<div class="in">{bar if len(texts) > 1 else ""}{"".join(pane(*t) for t in texts.items())}</div></details>')
 
 
 def marks_key(violations=None) -> str:

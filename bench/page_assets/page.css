@@ -138,6 +138,13 @@
 .md-typeset .la-bench .whole a.shot.crop { aspect-ratio: auto !important; }
 .md-typeset .la-bench .whole a.shot.crop img { position: static; width: 100% !important; }
 .la-bench .whole a.shot .badge { display: none; }
+/* the code under a picture, folded */
+.md-typeset .la-bench details.code { border-width: 1px 0 0; border-radius: 0; min-width: 0; }
+.md-typeset .la-bench details.code > .in { padding: 0.1rem 0.75rem 0.75rem; }
+.md-typeset .la-bench details.code .highlight { margin: 0; min-width: 0; }
+.md-typeset .la-bench details.code pre { margin: 0; line-height: 1.45; }
+.md-typeset .la-bench details.code pre > code { max-height: 26rem; overflow: auto; font-size: 0.62rem; }
+html:not(.la-js) .la-bench details.code .tabs { display: none; }
 /* an animation, with the button that pauses it and plays it on */
 .la-bench .motion { position: relative; min-width: 0; }
 .md-typeset .la-bench .motion svg.film { display: block; width: 100%; height: auto; max-width: none; }
