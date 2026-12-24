@@ -950,6 +950,27 @@ export function build(problem: unknown, env: Env, implementation: "ts" | "rust",
   return m;
 }
 
+/** The groups of two items or more: (representative, members incl. the representative), by representative. */
+function groupsOf(items: readonly Item[]): [number, number[]][] {
+  const byName = new Map<string, number[]>();
+  for (const it of items) {
+    if (it.group === null) continue;
+    const v = byName.get(it.group);
+    if (v === undefined) byName.set(it.group, [it.index]);
+    else v.push(it.index);
+  }
+  const groups: [number, number[]][] = [];
+  for (const v of byName.values()) if (v.length >= 2) groups.push([v[0]!, v]);
+  return groups.sort((a, b) => a[0] - b[0]);
+}
+
+/** The anchor of a group's label: the mean of its members' anchors. */
+function centroidOf(items: readonly Item[], members: readonly number[]): P {
+  let sum = new P(0, 0);
+  for (const k of members) sum = sum.add(items[k]!.anchor);
+  return sum.mul(1 / members.length);
+}
+
 /**
  * Merge items sharing a `group` id into one label (docs/reference/problem.md): the first member
  * (input order) represents the group; its mark becomes the convex hull of all member
@@ -958,29 +979,14 @@ export function build(problem: unknown, env: Env, implementation: "ts" | "rust",
 function resolveGroups(m: Model): void {
   const n = m.items.length;
   m.groupOf = new Array<number | null>(n).fill(null);
-  const byName = new Map<string, number[]>();
-  for (const it of m.items) {
-    if (it.group !== null) {
-      let v = byName.get(it.group);
-      if (v === undefined) {
-        v = [];
-        byName.set(it.group, v);
-      }
-      v.push(it.index);
-    }
-  }
-  const groups: [number, number[]][] = [];
-  for (const v of byName.values()) if (v.length >= 2) groups.push([v[0]!, v]);
-  groups.sort((a, b) => a[0] - b[0]);
+  const groups = groupsOf(m.items);
   for (const [rep, members] of groups) {
     const pts: P[] = [];
-    let centroid = new P(0, 0);
     for (const k of members) {
       for (const q of m.items[k]!.shape.outline()) pts.push(q);
-      centroid = centroid.add(m.items[k]!.anchor);
       m.groupOf[k] = rep;
     }
-    centroid = centroid.mul(1 / members.length);
+    const centroid = centroidOf(m.items, members);
     const hull = convexHull(pts);
     const shape = hull.length >= 3 ? Shape.polygon([hull], false, centroid) : Shape.circle(centroid, 2);
     const texts: string[] = [];
@@ -1403,6 +1409,8 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   // (spec §6.7): the previous result can be passed as it is
   const refs = new Map<string, P>();
   for (const it of items) refs.set(it.id, it.shape.reference());
+  // (a group's label is placed for, and reported with, the middle of its members)
+  for (const [rep, members] of groupsOf(items)) refs.set(items[rep]!.id, centroidOf(items, members));
   const leaders = LeaderOpts.from(o);
   const ls = leaders.style;
   const leaderStyle =

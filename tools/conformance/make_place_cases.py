@@ -1539,6 +1539,20 @@ CASES["warm-start-follows-anchor"] = case(
     "would be first otherwise). Without the shift the old box, 50 px away, would be "
     "kept as a distant label.")
 
+CASES["warm-start-group"] = case(
+    "the label of a group stays where it was: its warm start refers to the middle of the group",
+    {"canvas": {"width": 400, "height": 240},
+     "items": [pt("a", 180, 100, "Pair", group="g"), pt("b", 220, 130, "Pair", group="g"),
+               pt("c", 60, 60, "Pair of two", group="h"), pt("d", 100, 60, "Pair of two", group="h")],
+     "warm_start": {"placements": [
+         {"id": "a", "placed": True, "anchor": [200.0, 115.0], "box": {"x": 167.178, "y": 84.434, "w": 25.644, "h": 12.564}},
+         {"id": "c", "placed": True, "anchor": [70.0, 57.0], "box": {"x": 16.051, "y": 41.098, "w": 64.296, "h": 12.9}}]}},
+    {"placed": 2, "reasons": {"b": "grouped", "d": "grouped"},
+     "box": {"a": {"x": 167.178, "y": 84.434, "w": 25.644, "h": 12.564, "tol": 0.01},
+             "c": {"x": 26.051, "y": 44.098, "w": 64.296, "h": 12.9, "tol": 0.01}}},
+    "a and c represent their groups. The first group is where it was, the second has moved by "
+    "(10, 3): its label moves along, not by the distance of c to the middle of the group.")
+
 CASES["warm-start-degraded"] = case(
     "a label shrunk in the previous solve keeps its box instead of running the ladder again",
     {"canvas": {"width": 240, "height": 180},

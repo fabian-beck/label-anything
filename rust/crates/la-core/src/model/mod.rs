@@ -1025,16 +1025,13 @@ pub fn build(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
     Ok(m)
 }
 
-/// Merge items sharing a `group` id into one label (docs/reference/problem.md): the first member
-/// (input order) represents the group; its mark becomes the convex hull of all member
-/// marks, its anchor their centroid, and its text lists the distinct member texts.
-fn resolve_groups(m: &mut Model) {
-    let n = m.items.len();
-    m.group_of = vec![None; n];
-    let mut by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for it in &m.items {
+/// The groups of two items or more: (representative, members incl. the representative), by
+/// representative.
+fn groups_of(items: &[Item]) -> Vec<(usize, Vec<usize>)> {
+    let mut by_name: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for it in items {
         if let Some(g) = &it.group {
-            by_name.entry(g.clone()).or_default().push(it.index);
+            by_name.entry(g.as_str()).or_default().push(it.index);
         }
     }
     let mut groups: Vec<(usize, Vec<usize>)> = by_name
@@ -1043,15 +1040,31 @@ fn resolve_groups(m: &mut Model) {
         .map(|v| (v[0], v))
         .collect();
     crate::sort::sort_by_key(&mut groups, |g| g.0);
+    groups
+}
+
+/// The anchor of a group's label: the mean of its members' anchors.
+fn centroid_of(items: &[Item], members: &[usize]) -> P {
+    let sum = members
+        .iter()
+        .fold(P::new(0.0, 0.0), |c, &k| c + items[k].anchor);
+    sum * (1.0 / members.len() as f64)
+}
+
+/// Merge items sharing a `group` id into one label (docs/reference/problem.md): the first member
+/// (input order) represents the group; its mark becomes the convex hull of all member
+/// marks, its anchor their centroid, and its text lists the distinct member texts.
+fn resolve_groups(m: &mut Model) {
+    let n = m.items.len();
+    m.group_of = vec![None; n];
+    let groups = groups_of(&m.items);
     for (rep, members) in &groups {
         let mut pts: Vec<P> = Vec::new();
-        let mut centroid = P::new(0.0, 0.0);
         for &k in members {
             pts.extend(m.items[k].shape.outline());
-            centroid = centroid + m.items[k].anchor;
             m.group_of[k] = Some(*rep);
         }
-        centroid = centroid * (1.0 / members.len() as f64);
+        let centroid = centroid_of(&m.items, members);
         let hull = polygon::convex_hull(&pts);
         let shape = if hull.len() >= 3 {
             Shape::polygon(vec![hull], false, centroid)
@@ -1723,10 +1736,14 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
     // --- warm start ---
     // a box that comes with the anchor it was placed for moves with the item's anchor
     // (spec §6.7): the previous result can be passed as it is
-    let refs: BTreeMap<&str, P> = items
+    let mut refs: BTreeMap<&str, P> = items
         .iter()
         .map(|it| (it.id.as_str(), it.shape.reference()))
         .collect();
+    // (a group's label is placed for, and reported with, the middle of its members)
+    for (rep, members) in groups_of(&items) {
+        refs.insert(&items[rep].id, centroid_of(&items, &members));
+    }
     let leaders = LeaderOpts::from(&o);
     let leader_style = matches!(
         leaders.style,

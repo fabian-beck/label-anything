@@ -1163,8 +1163,8 @@ Filtering while generating (ADR placement/ladder), always exact:
   distant candidate; none when it overlaps the own mark or is statically infeasible. A
   `warm_start` entry with an `anchor` (the anchor point it was placed for, as a result
   reports it) is first moved by the item's anchor movement: `box + (reference − anchor)`,
-  the reference point of §11. The same box can become a candidate of a ladder variant
-  (§10.1). The warm-start box of an area item that lies inside the polygon (grown by
+  the reference point of §11 (for the label of a group, the mean of its members' anchors).
+  The same box can become a candidate of a ladder variant (§10.1). The warm-start box of an area item that lies inside the polygon (grown by
   `inner_padding`) is an internal candidate instead (§6.5), turned by the entry's
   `rotation` (not 0, at most 90° either way; a label that can be turned), whatever
   `placement.rotation` and the main axis are now.

@@ -123,6 +123,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   engine and its bindings accept whole numbers written as floats (`max_labels: 3.0`), which
   they ignored. `leaders: false` of the JavaScript helpers (the default in Vega) draws no
   leaders: the ladder's `distant` steps and fans still did.
+- The label of a group (`item.group`) keeps its place in a warm start. Its box was moved by
+  the distance from the group's first member to the middle of the group, so that the label
+  drifted from solve to solve although nothing had changed.
 - Fewer options: those that no one needs to set, or that another one covers, are gone, in
   every binding too. A problem that sets one is rejected; results with the default options
   are the same. What to write instead:
