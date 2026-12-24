@@ -12,7 +12,7 @@
  * its edge are labeled too (`overscan`), and a label at the edge is cut there instead of
  * being pushed inside. The labels keep their places (`pin`): while the camera only pans,
  * none moves; after a zoom those beside their nodes stay there. In between, labels follow
- * their nodes; after a solve they glide
+ * their nodes, and of two that meet the less important one fades out; after a solve they glide
  * into their new places and fade in and out (`transition`). Labels are drawn by a
  * replacement of sigma's label renderer; omitted labels are hidden via `nodeReducer`.
  *
@@ -77,7 +77,10 @@ export interface SigmaLike {
   on(e: string, f: () => void): unknown;
   removeListener?(e: string, f: () => void): unknown;
   off?(e: string, f: () => void): unknown;
+  /** Reads the graph again and draws. */
   refresh?(): unknown;
+  /** Draws in the next frame (sigma 3). */
+  scheduleRender?(): unknown;
 }
 
 export interface SigmaNode {
@@ -155,16 +158,52 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     priority: typeof options.priority === "function" ? (n) => (options.priority as (k: string, a: Attrs) => number)(n.key, n.attributes) : options.priority,
   };
   const motion = new LabelMotion({ duration: options.transition ?? 300 });
-  // the labels as drawn now (moving or fading), at the positions of their last solve
+
+  const viewport = (key: string): (DisplayData & P) | undefined => {
+    const d = renderer.getNodeDisplayData(key);
+    if (!d || d.hidden) return undefined;
+    const p = renderer.framedGraphToViewport(d);
+    return { ...d, x: p.x, y: p.y };
+  };
+  // the labels as drawn now (moving or fading), at the positions of the last `snapshot`
   let shown = new Map<string, { p: Placement; opacity: number; leaderOpacity: number }>();
+  // the labeled edges: their nodes, and where the label's anchor lies relative to the point
+  // halfway between these
+  let edges = new Map<string, { source: string; target: string; dx: number; dy: number }>();
+  /** Where the anchors of the labels are now. */
+  const positions = () => {
+    const ids = new Set(shown.keys());
+    for (const p of memory.result?.placements ?? []) if (p.placed) ids.add(p.id);
+    const out = new Map<string, readonly [number, number]>();
+    for (const id of ids) {
+      const e = edges.get(id);
+      const a = viewport(e ? e.source : id);
+      const b = e ? viewport(e.target) : a;
+      if (a && b) out.set(id, [(a.x + b.x) / 2 + (e?.dx ?? 0), (a.y + b.y) / 2 + (e?.dy ?? 0)]);
+    }
+    return out;
+  };
+  // a label has come since sigma last read the graph: our reducer has to tell it
+  let unread = false;
   const snapshot = () => {
-    const f = motion.frame();
+    const f = motion.frame(positions());
+    const before = shown;
     shown = new Map(
       f.result.placements.map((p) => {
         const opacity = f.opacity.get(p.id) ?? 1;
         return [p.id, { p, opacity, leaderOpacity: f.leaderOpacity.get(p.id) ?? opacity }];
       }),
     );
+    for (const id of shown.keys()) unread ||= !before.has(id);
+  };
+  /** Has sigma draw. Reading the graph again takes long for a large one: only when it must. */
+  const render = () => {
+    if (!unread && renderer.scheduleRender) {
+      renderer.scheduleRender();
+      return;
+    }
+    unread = false;
+    renderer.refresh?.();
   };
   let frame: number | undefined;
   const animate = () => {
@@ -173,30 +212,20 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     if (typeof raf !== "function") {
       motion.finish();
       snapshot();
-      renderer.refresh?.();
+      render();
       return;
     }
-    const step = () => {
+    frame = raf(() => {
       frame = undefined;
-      snapshot();
-      renderer.refresh?.();
-      if (motion.moving) frame = raf(step);
-    };
-    frame = raf(step);
+      redraw();
+    });
   };
   const redraw = () => {
     snapshot();
-    renderer.refresh?.();
+    render();
     animate();
   };
   const rest = new Rest(motion, runner, redraw);
-
-  const viewport = (key: string): (DisplayData & P) | undefined => {
-    const d = renderer.getNodeDisplayData(key);
-    if (!d || d.hidden) return undefined;
-    const p = renderer.framedGraphToViewport(d);
-    return { ...d, x: p.x, y: p.y };
-  };
 
   // Labels: drawn at their offset from the node's current position (an edge's label: from
   // the edge's), a turned label about the center of its box.
@@ -235,12 +264,10 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     ctx.restore();
   };
   const draw: DrawLabel = (ctx, data) => paint(ctx, data.key, data.x, data.y);
-  // where an edge's label anchor lies relative to the point halfway between its nodes
-  let edgeOffsets = new Map<string, readonly [number, number]>();
   const drawEdge: DrawEdgeLabel = (ctx, edge, source, target) => {
     const id = edgeId(edge.key);
-    const o = edgeOffsets.get(id);
-    if (o) paint(ctx, id, (source.x + target.x) / 2 + o[0], (source.y + target.y) / 2 + o[1]);
+    const e = edges.get(id);
+    if (e) paint(ctx, id, (source.x + target.x) / 2 + e.dx, (source.y + target.y) / 2 + e.dy);
   };
   const v3 = renderer.getSetting("defaultDrawNodeLabel") !== undefined;
   const drawKey = v3 ? "defaultDrawNodeLabel" : "labelRenderer";
@@ -296,7 +323,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       items.push({ id: key, anchor: { type: "point", x: d.x, y: d.y, mark: { shape: "circle", r } }, label, ...itemExtras(helper, { key, attributes: attrs }, 0) });
     });
     const polylines: [number, number][][] = [];
-    const offsets = new Map<string, readonly [number, number]>();
+    const labeled: typeof edges = new Map();
     if (options.avoidEdges !== false || edgeLabels) {
       const scale = (size: number) => (renderer.scaleSize ? renderer.scaleSize(size) : size);
       graph.forEachEdge((k, attrs, s, t) => {
@@ -324,7 +351,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
         const id = edgeId(k);
         const mid = lineMiddle(line);
         anchors.set(id, mid);
-        offsets.set(id, [mid[0] - (a.x + b.x) / 2, mid[1] - (a.y + b.y) / 2]);
+        labeled.set(id, { source: s, target: t, dx: mid[0] - (a.x + b.x) / 2, dy: mid[1] - (a.y + b.y) / 2 });
         items.push({ id, anchor: lineAnchor(line, scale(data?.size ?? 1)), label });
       });
     }
@@ -350,7 +377,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       options: placeOptionsOf(helper),
       onResult(r) {
         memory.remember(r, anchors);
-        edgeOffsets = offsets;
+        edges = labeled;
         solvedKey = key;
         motion.target(r, anchors);
         rest.settle();
@@ -366,9 +393,18 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       report(e);
     });
 
+  // the camera or the graph moved: labels may meet, and the less important one gives way
+  let moved = false;
+  const rendered = () => {
+    if (!moved) return;
+    moved = false;
+    snapshot();
+    animate();
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const debounce = options.debounce ?? 120;
   const schedule = () => {
+    moved = true;
     if (timer !== undefined) clearTimeout(timer);
     rest.end();
     timer = setTimeout(() => {
@@ -381,6 +417,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   const graphEvents = ["nodeAdded", "nodeDropped", "edgeAdded", "edgeDropped", "nodeAttributesUpdated", "cleared"];
   camera.on("updated", schedule);
   renderer.on("resize", schedule);
+  renderer.on("afterRender", rendered);
   const changed = () => {
     graphChanged = true;
     schedule();
@@ -402,6 +439,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       runner.cancel();
       off(camera, "updated", schedule);
       off(renderer, "resize", schedule);
+      off(renderer, "afterRender", rendered);
       for (const e of graphEvents) off(graph, e, changed);
       renderer.setSetting(drawKey, previousDraw);
       renderer.setSetting("nodeReducer", previousReducer ?? null);
