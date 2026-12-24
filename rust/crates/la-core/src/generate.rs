@@ -410,6 +410,9 @@ pub fn warm_nudges(
     out
 }
 
+/// Slider positions between two fixed ones (spec §6.2).
+const SLIDER_POSITIONS: usize = 4;
+
 /// Adjacent and slider candidates of one variant. With `stubs`, a candidate that another
 /// item's mark comes near is replaced by the same position `stub_length` farther out, with a
 /// stub, where the stub meets a side of the label squarely and the candidate is statically
@@ -420,7 +423,6 @@ pub fn adjacent(
     supports: &Supports,
     vi: usize,
     v: &Variant,
-    slider_per_gap: usize,
     models: Models,
     stubs: Option<&crate::leaders::Stubs>,
     out: &mut Vec<Cand>,
@@ -470,7 +472,7 @@ pub fn adjacent(
             out.push(stubbed.unwrap_or(plain));
         }
     }
-    if !models.has(Models::SLIDER) || slider_per_gap == 0 {
+    if !models.has(Models::SLIDER) {
         return;
     }
     let mut path = [CVertex::ZERO; MAX_GAP_VERTS];
@@ -481,7 +483,7 @@ pub fn adjacent(
             continue;
         };
         let cand = |j: usize, c: P| {
-            let t = (j + 1) as f64 / (slider_per_gap + 1) as f64;
+            let t = (j + 1) as f64 / (SLIDER_POSITIONS + 1) as f64;
             let rank = ra + (rb - ra) * t + 0.25;
             let side = if t < 0.5 { a } else { b };
             Cand::new(
@@ -496,13 +498,13 @@ pub fn adjacent(
         };
         let n = cspace_path(shape, o, hw, hh, k, Some(st), &mut path);
         let Some(s) = stubs else {
-            sample_path(&path[..n], slider_per_gap, shape, o, hw, hh, |j, c| {
+            sample_path(&path[..n], SLIDER_POSITIONS, shape, o, hw, hh, |j, c| {
                 out.push(cand(j, push_in(shape, o, c, hw, hh)))
             });
             continue;
         };
-        let mut samples: Vec<P> = Vec::with_capacity(slider_per_gap);
-        sample_path(&path[..n], slider_per_gap, shape, o, hw, hh, |_, c| {
+        let mut samples: Vec<P> = Vec::with_capacity(SLIDER_POSITIONS);
+        sample_path(&path[..n], SLIDER_POSITIONS, shape, o, hw, hh, |_, c| {
             samples.push(push_in(shape, o, c, hw, hh))
         });
         // the boxes another mark comes near, and the samples of the path of labels with
@@ -514,7 +516,7 @@ pub fn adjacent(
         let mut far: Vec<P> = Vec::new();
         if near.contains(&true) {
             let n = cspace_path(shape, os, hw, hh, k, None, &mut path);
-            sample_path(&path[..n], slider_per_gap, shape, os, hw, hh, |_, c| {
+            sample_path(&path[..n], SLIDER_POSITIONS, shape, os, hw, hh, |_, c| {
                 far.push(push_in(shape, os, c, hw, hh))
             });
         }
@@ -530,14 +532,13 @@ pub fn adjacent(
 
 /// The boxes of the slider positions of `item` for the variant `v` (spec §6.2): none for an
 /// item without the `slider` model.
-pub fn slider_boxes(item: &Item, v: &Variant, slider_per_gap: usize) -> Vec<Rect> {
+pub fn slider_boxes(item: &Item, v: &Variant) -> Vec<Rect> {
     let mut out = Vec::new();
     adjacent(
         item,
         &Supports::new(),
         0,
         v,
-        slider_per_gap,
         Models(item.models.0 & Models::SLIDER),
         None,
         &mut out,
@@ -721,8 +722,12 @@ fn sample_path(
     }
 }
 
+/// Circles take internal labels by themselves from this radius on, in label heights
+/// (spec §6.3).
+const INTERNAL_CIRCLE: f64 = 1.5;
+
 /// Whether internal candidates apply to this item, and their rank.
-pub fn internal_rank(item: &Item, v: &Variant, models: Models, circle_ratio: f64) -> Option<f64> {
+pub fn internal_rank(item: &Item, v: &Variant, models: Models) -> Option<f64> {
     // prefer: ahead of every external position; allow: on par with the best one (the
     // distance term then favours the label that sits on its mark)
     let prefer = Some(-1.0);
@@ -740,7 +745,7 @@ pub fn internal_rank(item: &Item, v: &Variant, models: Models, circle_ratio: f64
             }
             match &item.shape {
                 Shape::Circle { r, .. } => {
-                    if *r >= circle_ratio * v.h || models.has(Models::INTERNAL) {
+                    if *r >= INTERNAL_CIRCLE * v.h || models.has(Models::INTERNAL) {
                         allow
                     } else {
                         None

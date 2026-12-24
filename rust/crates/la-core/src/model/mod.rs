@@ -11,7 +11,7 @@ use crate::geom::shape::Shape;
 use crate::geom::{polygon, Affine, Rect, P};
 use crate::grid::regions::RegionFill;
 use crate::options::{lookup, source_opt, Opts};
-use crate::units::Length;
+use crate::units::{int, uint, Length};
 use crate::validate::Issue;
 use opts::*;
 use serde_json::Value;
@@ -117,9 +117,11 @@ impl FontSel {
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrapSpec {
     pub max_width: Option<f64>,
-    /// `None`: as many as `max_width` needs, or 1 when the text is truncated (spec §5.3).
+    /// `None`: as many as `max_width` needs, or 1 with `truncate` (spec §5.3).
     pub max_lines: Option<usize>,
     pub balance: bool,
+    /// Shortens a text that needs more lines than `max_lines`.
+    pub truncate: Truncate,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -127,7 +129,6 @@ pub struct TextSpec {
     pub text: String,
     pub alternatives: Vec<String>,
     pub wrap: Option<WrapSpec>,
-    pub truncate: Truncate,
     /// Host-measured `(width, height, lines)`.
     pub explicit: Option<(f64, f64, Vec<String>)>,
     pub align: TextAlign,
@@ -492,12 +493,6 @@ pub struct ItemLengths {
     pub padding: f64,
     /// `defaults.margin`: the space the label keeps from other items' marks.
     pub margin: f64,
-    /// `defaults.spacing`: the space the label keeps from other labels, twice `margin`
-    /// unless set (at least `margin`, see [`ItemLengths::label_gap`]).
-    pub spacing: f64,
-    /// `defaults.side_margin`: how much nearer its own mark the label is than another
-    /// item's mark beside one of its sides (spec §4.4).
-    pub side_margin: f64,
     pub offset: f64,
     pub inner_padding: f64,
     pub max_distance: f64,
@@ -505,8 +500,8 @@ pub struct ItemLengths {
     pub leader_min: f64,
     pub leader_max: f64,
     pub anchor_gap: f64,
+    /// The space the label's leader keeps from other marks and leaders (spec §7).
     pub clearance: f64,
-    pub boundary_gap: f64,
     pub boundary_margin: f64,
     /// `placement.stub_length` and `placement.stub_reach` (spec §6.9).
     pub stub_length: f64,
@@ -514,10 +509,9 @@ pub struct ItemLengths {
 }
 
 impl ItemLengths {
-    /// The space the label keeps from other labels (spec §4.4): its spacing, at least its
-    /// margin.
+    /// The space the label keeps from other labels (spec §4.4).
     pub fn label_gap(&self) -> f64 {
-        crate::math::maxf(self.spacing, self.margin)
+        2.0 * self.margin
     }
 }
 
@@ -526,9 +520,6 @@ impl ItemLengths {
 pub struct ItemLengthSpec {
     pub padding: Length,
     pub margin: Length,
-    /// `None`: twice the margin.
-    pub spacing: Option<Length>,
-    pub side_margin: Length,
     pub offset: Length,
     pub inner_padding: Length,
     pub max_distance: Length,
@@ -536,8 +527,6 @@ pub struct ItemLengthSpec {
     pub leader_min: Length,
     pub leader_max: Length,
     pub anchor_gap: Length,
-    pub clearance: Length,
-    pub boundary_gap: Length,
     pub boundary_margin: Length,
     pub stub_length: Length,
     pub stub_reach: Length,
@@ -547,23 +536,20 @@ impl ItemLengthSpec {
     /// The lengths in px for a font size of `em` px.
     pub fn resolve(&self, em: f64) -> ItemLengths {
         let margin = self.margin.px(em);
+        let max_distance = self.max_distance.px(em);
         ItemLengths {
             padding: self.padding.px(em),
             margin,
-            spacing: match self.spacing {
-                Some(l) => l.px(em),
-                None => 2.0 * margin,
-            },
-            side_margin: self.side_margin.px(em),
             offset: self.offset.px(em),
             inner_padding: self.inner_padding.px(em),
-            max_distance: self.max_distance.px(em),
-            min_distance: self.min_distance.px(em),
+            max_distance,
+            // (no ring lies beyond the largest distance)
+            min_distance: self.min_distance.px(em).min(max_distance),
             leader_min: self.leader_min.px(em),
             leader_max: self.leader_max.px(em),
             anchor_gap: self.anchor_gap.px(em),
-            clearance: self.clearance.px(em),
-            boundary_gap: self.boundary_gap.px(em),
+            // (not the margin's: with less, leaders crowd; with more, labels are lost)
+            clearance: 0.4 * em,
             boundary_margin: self.boundary_margin.px(em),
             stub_length: self.stub_length.px(em),
             stub_reach: self.stub_reach.px(em),
@@ -648,7 +634,7 @@ pub struct Item {
     pub models: Models,
     pub internal: InternalPolicy,
     /// An area or a line anchor whose label has no place in the area or along the line
-    /// becomes a point (`placement.area_fallback`, `line_fallback`: `point`); `false`: it
+    /// becomes a point (`placement.fallback`: `point`); `false`: it
     /// gets no label.
     pub fallback: bool,
     pub positions: Vec<Pos>,
@@ -678,7 +664,7 @@ impl Item {
     }
 
     /// An area or a line anchor whose label lies in the area or along the line or nowhere
-    /// (`placement.area_fallback`, `line_fallback`: `none`).
+    /// (`placement.fallback`: `none`).
     pub fn own_only(&self) -> bool {
         self.extended() && !self.fallback
     }
@@ -805,9 +791,7 @@ pub struct Model {
     pub output: OutputOpts,
     pub omission: Omission,
     pub ties: Ties,
-    pub band: f64,
     pub max_labels: Option<usize>,
-    pub max_ink_fraction: Option<f64>,
     /// `priority.font_classes`.
     pub font_classes: Vec<FontClass>,
     /// The font class of each item (set once the priorities are known).
@@ -815,7 +799,8 @@ pub struct Model {
     /// Priority key level of every item (spec §9.1; 0 = the most important), set with the
     /// font classes; empty before priorities are computed.
     pub key_level: Vec<usize>,
-    pub focus: Option<P>,
+    /// Input coordinates to canvas px (spec §2.2).
+    pub to_px: Affine,
     pub priority_value: Value,
     /// `auto` preset: (crowded fraction, models when crowded) unless the user set models.
     pub auto_crowded: Option<(f64, Models)>,
@@ -844,12 +829,6 @@ pub struct Model {
 }
 
 impl Model {
-    /// The area `priority.budget.max_ink_fraction` is a fraction of: the canvas, in a
-    /// window the working extent (spec §2.3); `None` without a canvas.
-    pub fn ink_area(&self) -> Option<f64> {
-        self.canvas.map(|_| self.extent.area())
-    }
-
     /// Whether item `i` lies beyond the working extent of a window: it gets no label
     /// (reason `outside`), its mark counts (spec §2.3).
     #[inline]
@@ -910,6 +889,12 @@ impl Model {
             .find(|g| g.0 == rep)
             .map(|g| g.1.as_slice())
             .unwrap_or(&[])
+    }
+
+    /// Whether the item's leaders start inside its mark, at the reference point (`attach:
+    /// center` of a mark that is no icon): the first segment crosses the mark.
+    pub fn starts_inside(&self, item: &Item) -> bool {
+        !item.tip && self.leaders.attach == Attach::Center
     }
 }
 
@@ -1047,16 +1032,13 @@ pub fn build(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
     Ok(m)
 }
 
-/// Merge items sharing a `group` id into one label (docs/reference/problem.md): the first member
-/// (input order) represents the group; its mark becomes the convex hull of all member
-/// marks, its anchor their centroid, and its text lists the distinct member texts.
-fn resolve_groups(m: &mut Model) {
-    let n = m.items.len();
-    m.group_of = vec![None; n];
-    let mut by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for it in &m.items {
+/// The groups of two items or more: (representative, members incl. the representative), by
+/// representative.
+fn groups_of(items: &[Item]) -> Vec<(usize, Vec<usize>)> {
+    let mut by_name: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for it in items {
         if let Some(g) = &it.group {
-            by_name.entry(g.clone()).or_default().push(it.index);
+            by_name.entry(g.as_str()).or_default().push(it.index);
         }
     }
     let mut groups: Vec<(usize, Vec<usize>)> = by_name
@@ -1065,15 +1047,31 @@ fn resolve_groups(m: &mut Model) {
         .map(|v| (v[0], v))
         .collect();
     crate::sort::sort_by_key(&mut groups, |g| g.0);
+    groups
+}
+
+/// The anchor of a group's label: the mean of its members' anchors.
+fn centroid_of(items: &[Item], members: &[usize]) -> P {
+    let sum = members
+        .iter()
+        .fold(P::new(0.0, 0.0), |c, &k| c + items[k].anchor);
+    sum * (1.0 / members.len() as f64)
+}
+
+/// Merge items sharing a `group` id into one label (docs/reference/problem.md): the first member
+/// (input order) represents the group; its mark becomes the convex hull of all member
+/// marks, its anchor their centroid, and its text lists the distinct member texts.
+fn resolve_groups(m: &mut Model) {
+    let n = m.items.len();
+    m.group_of = vec![None; n];
+    let groups = groups_of(&m.items);
     for (rep, members) in &groups {
         let mut pts: Vec<P> = Vec::new();
-        let mut centroid = P::new(0.0, 0.0);
         for &k in members {
             pts.extend(m.items[k].shape.outline());
-            centroid = centroid + m.items[k].anchor;
             m.group_of[k] = Some(*rep);
         }
-        centroid = centroid * (1.0 / members.len() as f64);
+        let centroid = centroid_of(&m.items, members);
         let hull = polygon::convex_hull(&pts);
         let shape = if hull.len() >= 3 {
             Shape::polygon(vec![hull], false, centroid)
@@ -1153,8 +1151,8 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
             err(at, code, format!("{} ({})", e.message, e.code()))
         };
         let img = if let Some(rgba) = src.get("rgba") {
-            let w = rgba["width"].as_u64().unwrap_or(0) as u32;
-            let h = rgba["height"].as_u64().unwrap_or(0) as u32;
+            let w = uint(&rgba["width"]).unwrap_or(0) as u32;
+            let h = uint(&rgba["height"]).unwrap_or(0) as u32;
             la_raster::rgba_from_base64(w, h, rgba["data"].as_str().unwrap_or(""))
                 .map_err(|e| raster_err(format!("{ptr}/rgba/data"), e))?
         } else {
@@ -1488,12 +1486,8 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
                 .collect(),
             None => preset_rules.clone(),
         };
-        let default_class = source_opt(src, "obstacles.svg", "default_class")
-            .as_str()
-            .unwrap_or("ink")
-            .to_string();
         let geoms = doc
-            .classify(&rules, &default_class, &used_svg_ids)
+            .classify(&rules, &used_svg_ids)
             .map_err(|(ri, m)| err(format!("{ptr}/classes/{ri}/selector"), "pattern", m))?;
         for (class, g) in geoms {
             vector.push((intern(&class), geom_to_prim(g)));
@@ -1707,7 +1701,6 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
     // --- priority options ---
     let omission = match o.string("priority.omission").as_str() {
         "prefix" => Omission::Prefix,
-        "weighted" => Omission::Weighted,
         _ => Omission::Strict,
     };
     let ties_s = o.string("priority.ties");
@@ -1715,13 +1708,8 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
     let ties = match ties_s.as_str() {
         "id" => Ties::Id,
         "anchor_x" => Ties::AnchorX,
-        "random" => Ties::Random(solver.seed),
-        s if s.starts_with("random(") => Ties::Random(s[7..s.len() - 1].parse().unwrap_or(0)),
         _ => Ties::InputOrder,
     };
-    let focus = lookup(problem, "priority.focus")
-        .and_then(points_of_single)
-        .map(|p| to_px.apply(p));
 
     // --- ladder ---
     let ladder: Vec<Step> = o
@@ -1755,10 +1743,14 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
     // --- warm start ---
     // a box that comes with the anchor it was placed for moves with the item's anchor
     // (spec §6.7): the previous result can be passed as it is
-    let refs: BTreeMap<&str, P> = items
+    let mut refs: BTreeMap<&str, P> = items
         .iter()
         .map(|it| (it.id.as_str(), it.shape.reference()))
         .collect();
+    // (a group's label is placed for, and reported with, the middle of its members)
+    for (rep, members) in groups_of(&items) {
+        refs.insert(&items[rep].id, centroid_of(&items, &members));
+    }
     let leaders = LeaderOpts::from(&o);
     let leader_style = matches!(
         leaders.style,
@@ -1868,12 +1860,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         output: OutputOpts::from(&o),
         omission,
         ties,
-        band: o.f64("priority.band"),
-        max_labels: o
-            .get("priority.budget.max_labels")
-            .as_u64()
-            .map(|v| v as usize),
-        max_ink_fraction: o.get("priority.budget.max_ink_fraction").as_f64(),
+        max_labels: uint(&o.get("priority.budget.max_labels")).map(|v| v as usize),
         font_classes: o
             .get("priority.font_classes")
             .as_array()
@@ -1881,7 +1868,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
             .unwrap_or_default(),
         font_class: Vec::new(),
         key_level: Vec::new(),
-        focus,
+        to_px,
         priority_value: o.get("priority"),
         auto_crowded,
         grid_cell,
@@ -1900,7 +1887,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
     })
 }
 
-fn points_of_single(v: &Value) -> Option<P> {
+pub(crate) fn points_of_single(v: &Value) -> Option<P> {
     Some(P::new(v.get(0)?.as_f64()?, v.get(1)?.as_f64()?))
 }
 
@@ -1953,7 +1940,7 @@ fn raster_opts(src: &Value, ptr: &str) -> Result<RasterOpts, BuildError> {
         _ => RasterMode::Ink {
             background,
             threshold: ink_threshold,
-            dilate: get("ink.dilate").as_u64().unwrap_or(1) as u32,
+            dilate: uint(&get("ink.dilate")).unwrap_or(1) as u32,
         },
     };
     let off = get("offset");
@@ -2226,14 +2213,11 @@ struct ItemDefaults {
     len: ItemLengthSpec,
     mark: Value,
     wrap: Value,
-    truncate: String,
     align: String,
     internal: String,
     position_order: Value,
-    area_rotation: f64,
-    line_rotation: f64,
-    area_fallback: String,
-    line_fallback: String,
+    rotation: Option<f64>,
+    fallback: String,
 }
 
 impl ItemDefaults {
@@ -2242,8 +2226,6 @@ impl ItemDefaults {
             len: ItemLengthSpec {
                 padding: o.length("defaults.padding"),
                 margin: o.length("defaults.margin"),
-                spacing: Length::from_value(&o.get("defaults.spacing")),
-                side_margin: o.length("defaults.side_margin"),
                 offset: o.length("placement.offset"),
                 inner_padding: o.length("placement.inner_padding"),
                 max_distance: o.length("placement.max_distance"),
@@ -2251,22 +2233,17 @@ impl ItemDefaults {
                 leader_min: o.length("leaders.min_length"),
                 leader_max: o.length("leaders.max_length"),
                 anchor_gap: o.length("leaders.anchor_gap"),
-                clearance: o.length("leaders.clearance"),
-                boundary_gap: o.length("placement.boundary.gap"),
                 boundary_margin: o.length("placement.boundary.margin"),
                 stub_length: o.length("placement.stub_length"),
                 stub_reach: o.length("placement.stub_reach"),
             },
             mark: o.get("defaults.mark"),
             wrap: o.get("defaults.wrap"),
-            truncate: o.string("defaults.truncate"),
             align: o.string("defaults.align"),
             internal: o.string("placement.internal"),
             position_order: o.get("placement.position_order"),
-            area_rotation: o.f64("placement.area_rotation"),
-            line_rotation: o.f64("placement.line_rotation"),
-            area_fallback: o.string("placement.area_fallback"),
-            line_fallback: o.string("placement.line_fallback"),
+            rotation: o.get("placement.rotation").as_f64(),
+            fallback: o.string("placement.fallback"),
         }
     }
 }
@@ -2309,6 +2286,11 @@ fn build_item(
         .get("svg_id")
         .and_then(|v| v.as_str())
         .map(str::to_string);
+    // how far an area's or a line's label may be turned (spec §6.5, §6.5a)
+    let rotation = ip
+        .and_then(|p| p.get("rotation"))
+        .and_then(|v| v.as_f64())
+        .or(defs.rotation);
     let (anchor, shape, area, line, tip) = match anchor_v["type"].as_str() {
         Some("area") => {
             let mut rings = vec![points_of(&anchor_v["polygon"])
@@ -2324,7 +2306,7 @@ fn build_item(
                 rings.push(points_of(h).into_iter().map(|p| to_px.apply(p)).collect());
             }
             polygon::orient_holes(&mut rings);
-            let area = Area::new(rings, defs.area_rotation);
+            let area = Area::new(rings, rotation.unwrap_or(45.0));
             let pole = area.pole;
             let dot = match anchor_v.get("dot") {
                 Some(m) => {
@@ -2343,7 +2325,7 @@ fn build_item(
                 .get("width")
                 .and_then(|v| v.as_f64())
                 .unwrap_or(1.0);
-            let line = Line::new(pts, width, defs.line_rotation);
+            let line = Line::new(pts, width, rotation.unwrap_or(90.0));
             let mid = line.mid;
             let dot = match anchor_v.get("dot") {
                 Some(m) => {
@@ -2391,11 +2373,11 @@ fn build_item(
                     .get("max_width")
                     .and_then(Length::from_value)
                     .map(|l| l.px(f.size)),
-                max_lines: w
-                    .get("max_lines")
-                    .and_then(|x| x.as_u64())
-                    .map(|n| n.max(1) as usize),
+                max_lines: w.get("max_lines").and_then(uint).map(|n| n.max(1) as usize),
                 balance: w.get("balance").and_then(|x| x.as_bool()).unwrap_or(true),
+                truncate: Truncate::parse(
+                    w.get("truncate").and_then(|t| t.as_str()).unwrap_or("none"),
+                ),
             }),
             _ => None,
         };
@@ -2439,11 +2421,6 @@ fn build_item(
                 })
                 .unwrap_or_default(),
             wrap,
-            truncate: Truncate::parse(
-                v.get("truncate")
-                    .and_then(|t| t.as_str())
-                    .unwrap_or(&defs.truncate),
-            ),
             explicit,
             align: TextAlign::parse(
                 v.get("align")
@@ -2518,15 +2495,10 @@ fn build_item(
             .and_then(|v| v.as_str())
             .unwrap_or(&defs.internal),
     );
-    let (key, default) = if area.is_some() {
-        ("area_fallback", &defs.area_fallback)
-    } else {
-        ("line_fallback", &defs.line_fallback)
-    };
     let fallback = ip
-        .and_then(|p| p.get(key))
+        .and_then(|p| p.get("fallback"))
         .and_then(|v| v.as_str())
-        .unwrap_or(default)
+        .unwrap_or(&defs.fallback)
         != "none";
     let positions = position_order(
         ip.and_then(|p| p.get("position_order"))
@@ -2563,7 +2535,7 @@ fn build_item(
             .cloned()
             .unwrap_or(Value::Object(Default::default())),
         explicit_priority: it.get("priority").and_then(|v| v.as_f64()),
-        explicit_tier: it.get("tier").and_then(|v| v.as_i64()),
+        explicit_tier: it.get("tier").and_then(int),
         required: it
             .get("required")
             .and_then(|v| v.as_bool())

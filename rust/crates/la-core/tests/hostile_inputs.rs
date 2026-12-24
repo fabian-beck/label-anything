@@ -65,11 +65,8 @@ fn labels_too_large_for_numbers() {
 #[test]
 fn counts_beyond_their_limits() {
     for (section, key, value) in [
-        ("placement", "slider_per_quadrant", 1e9),
-        ("placement", "distant_directions", 1e9),
-        ("placement", "distant_refine", 1e9),
-        ("placement", "distant_rings", 1e9),
-        ("degrade_options", "wrap_max_lines", 1e15),
+        ("defaults", "wrap", json!({"max_lines": 1e9})),
+        ("defaults", "font", json!({"weight": 1e9})),
     ] {
         let mut problem = json!({
             "canvas": {"width": 400, "height": 300},

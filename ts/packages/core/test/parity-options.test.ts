@@ -16,13 +16,13 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
 
 /**
- * `p` with at most 1500 local-search moves: without a clock nothing else bounds the
+ * `p` with at most 1500 local-search steps (at the rate of the Rust core): without a clock nothing else bounds the
  * search, and a few sample problems take seconds per variant with the full budget.
  */
 function bounded(p: Obj): Obj {
   const solver = obj(p.solver);
-  const it = typeof solver.max_iterations === "number" ? Math.min(solver.max_iterations, 1500) : 1500;
-  return { ...p, solver: { ...solver, max_iterations: it } };
+  const ms = typeof solver.time_budget_ms === "number" ? Math.min(solver.time_budget_ms, 0.15) : 0.15;
+  return { ...p, solver: { ...solver, time_budget_ms: ms } };
 }
 
 /** `p` with `avoid.<section>` extended by `add`. */

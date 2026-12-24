@@ -158,7 +158,7 @@ fn bad_options_and_selectors() {
     ] {
         let rules = vec![ClassRule::new(bad, "x")];
         assert_eq!(
-            classify(&scene, &rules, "ink").unwrap_err().code,
+            classify(&scene, &rules).unwrap_err().code,
             SvgErrorCode::Pattern,
             "{bad:?}"
         );

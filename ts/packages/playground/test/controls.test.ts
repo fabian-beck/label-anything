@@ -2,7 +2,7 @@
 // helpers behave like the engine's merge rule.
 import { validate } from "@label-anything/core";
 import { describe, expect, it } from "vitest";
-import { SECTIONS, type Control } from "../src/controls.js";
+import { linkedOptions, SECTIONS, type Control } from "../src/controls.js";
 import { samePlacements } from "../src/engines.js";
 import { fromBase64Url, getPath, merge, setPath, toBase64Url } from "../src/util.js";
 
@@ -54,6 +54,19 @@ describe("option controls", () => {
       }
     });
   }
+});
+
+describe("options of a share link", () => {
+  it("keep every value that a control can write", () => {
+    for (const c of SECTIONS.flatMap((s) => s.controls).filter((c) => !c.key.startsWith("view."))) {
+      for (const v of samples(c)) expect(linkedOptions(setPath({}, c.key, v)), c.key).toEqual(setPath({}, c.key, v));
+    }
+  });
+
+  it("lose the options and values that are gone, and keep the rest", () => {
+    expect(linkedOptions({ leaders: { clearance: "1em", style: "elbow" }, solver: { strategy: "local" }, priority: { omission: "weighted" } })).toEqual({ leaders: { style: "elbow" } });
+    expect(linkedOptions({ solver: { strategy: "greedy" } })).toEqual({ solver: { effort: "low" } });
+  });
 });
 
 describe("merge", () => {

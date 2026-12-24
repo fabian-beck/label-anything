@@ -170,7 +170,7 @@ def test_label_lines_takes_traces_labels_and_options() -> None:
     fig = go.Figure()
     fig.add_scatter(x=xs, y=xs, mode="lines", name="a")
     fig.add_scatter(x=xs, y=[19 - v for v in xs], mode="lines+markers", name="b")
-    out = label_lines(fig, [1], ["the second"], add=False, line_rotation=0, annotation_kw={"font": {"color": "red"}})
+    out = label_lines(fig, [1], ["the second"], add=False, rotation=0, annotation_kw={"font": {"color": "red"}})
     assert [a["text"] for a in out.annotations] == ["the second"]
     assert "textangle" not in out.annotations[0] and out.annotations[0]["font"]["color"] == "red"
     assert not fig.layout.annotations

@@ -217,7 +217,7 @@ def label_lines(
     * ``labels``: one label per trace (default: the traces' names).
     * ``xref`` / ``yref`` (or ``row`` / ``col``), ``font_size``, ``avoid_traces``, ``add``,
       ``annotation_kw``, ``line_kw``, ``**opts``: as for :func:`label_points`;
-      ``line_rotation=0`` keeps the labels upright.
+      ``rotation=0`` keeps the labels upright.
     """
     if row is not None or col is not None:
         sub = fig.get_subplot(row or 1, col or 1)

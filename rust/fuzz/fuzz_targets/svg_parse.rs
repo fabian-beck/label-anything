@@ -10,6 +10,6 @@ fuzz_target!(|data: &[u8]| {
         la_svg::ClassRule::new("*", "ink"),
     ];
     if let Ok(scene) = la_svg::parse(&text, &la_svg::ParseOptions::default()) {
-        let _ = la_svg::classify(&scene, &rules, "ink");
+        let _ = la_svg::classify(&scene, &rules);
     }
 });

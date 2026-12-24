@@ -1,0 +1,20 @@
+{
+  "kind": "validate",
+  "name": "regions-enum",
+  "problem": {
+    "items": [],
+    "placement": {
+      "regions": "hard"
+    }
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/placement/regions",
+        "code": "enum"
+      }
+    ],
+    "warnings": []
+  }
+}

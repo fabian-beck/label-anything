@@ -14,6 +14,7 @@
  */
 
 import type { Node } from "./ast.js";
+import { attrNames } from "./ast.js";
 import type { ExprContext } from "./eval.js";
 import { ev } from "./eval.js";
 import { parseNode } from "./parser.js";
@@ -63,4 +64,9 @@ export function exprMatches(expr: Expr, ctx: ExprContext): boolean {
 /** `termNumber(evalExpr(expr, ctx))` (priority terms; null = missing). */
 export function exprNumber(expr: Expr, ctx: ExprContext): number | null {
   return termNumber(ev(expr.root, ctx));
+}
+
+/** The attributes read by name (`attrs.pop`, `attrs["pop"]`), each once, in reading order. */
+export function exprAttrNames(expr: Expr): string[] {
+  return [...attrNames(expr.root, new Set())];
 }

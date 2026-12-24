@@ -527,7 +527,7 @@ fn classification_and_lookup() {
         ClassRule::new(".pts use", "points"),
         ClassRule::new("path", "ignore"),
     ];
-    let c = classify(&scene, &rules, "ink").unwrap();
+    let c = classify(&scene, &rules).unwrap();
     let classes: Vec<&str> = c.iter().map(|x| x.class).collect();
     assert_eq!(classes, vec!["points", "points", "ink", "ink"]);
     // Primitives are sorted by element, so subtrees are contiguous.

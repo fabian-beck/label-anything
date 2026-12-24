@@ -28,7 +28,7 @@ def test_splitmix64_reference_values():
 def test_perf_problems_are_deterministic_and_as_specified():
     p = scatter_problem(200, 10_000, 800, 600, seed=1)
     assert p == scatter_problem(200, 10_000, 800, 600, seed=1)
-    assert p["solver"] == {"strategy": "greedy"} and p["preset"] == "scatter"
+    assert p["solver"] == {"effort": "low"} and p["preset"] == "scatter"
     assert len(p["items"]) == 200 and p["items"][7]["id"] == "i7" and p["items"][7]["label"]["text"] == "Label 7"
     (layer,) = p["obstacles"]["vector"]
     assert layer["class"] == "points" and layer["r"] == 1.5 and len(layer["points"]) == 10_000
@@ -249,7 +249,7 @@ class _Stub:
         self.modes.append(mode)
         ids = ["A", "B"] if mode == "ignore" else ["A"]
         res = {"version": "1", "stats": {"placed": len(ids), "total": 2, "hard_violations": 0,
-                                         "leader_crossings": 0, "runtime_ms": 1.0, "seed": 0},
+                                         "leader_crossings": 0, "runtime_ms": 1.0},
                "placements": [{"id": i, "placed": i in ids, "anchor_side": "top-right", "model": "adjacent",
                                "box": {"x": x + 4, "y": 30, "w": 30, "h": 10}} if i in ids else
                               {"id": i, "placed": False, "reason": "no_feasible_candidate"}

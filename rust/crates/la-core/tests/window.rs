@@ -224,29 +224,3 @@ fn a_large_area_is_labeled_where_the_whole_area_is() {
         }
     }
 }
-
-/// `priority.budget.max_ink_fraction` is a fraction of the working extent in a window: the
-/// labels in the overscan count, and so does its area. (The greedy pass alone: it is the
-/// pass that keeps to this budget.)
-#[test]
-fn the_ink_budget_counts_the_working_extent() {
-    // labels of 40 × 20 px: 2 % of the extent of 200 × 200 px, 8 % of the canvas
-    let items: Vec<Value> = [[30.0, 30.0], [70.0, 70.0], [130.0, 130.0]]
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            json!({"id": format!("l{i}"), "anchor": {"type": "point", "x": p[0], "y": p[1]},
-                   "label": {"type": "text", "text": "L", "width": 40, "height": 20, "padding": 0}})
-        })
-        .collect();
-    let problem = |canvas: Value| {
-        json!({"version": "1", "canvas": canvas, "items": items, "solver": {"strategy": "greedy"},
-               "priority": {"budget": {"max_ink_fraction": 0.05}}})
-    };
-    let r = solve(&problem(
-        json!({"width": 100, "height": 100, "overscan": 50}),
-    ));
-    assert_eq!(r["stats"]["placed"], 2, "{}", r["stats"]);
-    let r = solve(&problem(json!({"width": 100, "height": 100})));
-    assert_eq!(r["stats"]["placed"], 0, "{}", r["stats"]);
-}

@@ -4,7 +4,7 @@
  * parameter of the scene. Problem fields show the value in effect: the user's, else the
  * scene's, else the preset's, else the engine default (spec/defaults.md).
  */
-import { emValue } from "./util.js";
+import { deepEqual, emValue, getPath, setPath, type Obj } from "./util.js";
 
 export interface Choice {
   value: unknown;
@@ -131,7 +131,7 @@ export const SECTIONS: Section[] = [
     controls: [
       { key: "defaults.font.size", label: "Font size", kind: "range", min: 8, max: 22, step: 0.5, format: px },
       { key: "priority.font_classes", label: "Size by importance", kind: "select", options: FONT_CLASSES, hint: "Font classes over the priority order" },
-      { key: "defaults.margin", label: "Margin", kind: "range", min: 0, max: 1, step: 0.05, ...em(0.2), hint: "Space kept from other labels and marks" },
+      { key: "defaults.margin", label: "Margin", kind: "range", min: 0, max: 1, step: 0.05, ...em(0.2), hint: "Space kept from other marks; twice that from labels" },
       { key: "placement.offset", label: "Offset", kind: "range", min: 0, max: 12, step: 0.5, format: px, hint: "Gap between a mark and its adjacent label" },
       { key: "defaults.padding", label: "Padding", kind: "range", min: 0, max: 0.6, step: 0.05, ...em(0.15) },
       { key: "defaults.wrap", label: "Wrap long labels", kind: "toggle", on: { max_width: "9em", max_lines: 2 }, off: null },
@@ -193,7 +193,6 @@ export const SECTIONS: Section[] = [
         options: ["straight", "angles", "orthogonal", "elbow", "curved"].map((v) => ({ value: v, label: v })),
       },
       { key: "leaders.max_length", label: "Max. length", kind: "range", min: 2, max: 40, step: 0.5, ...em(10) },
-      { key: "leaders.clearance", label: "Clearance", kind: "range", min: 0, max: 1.2, step: 0.05, ...em(0.4), hint: "From other marks and leaders" },
       {
         key: "leaders.port", label: "Port", kind: "segmented",
         options: ["nearest", "side-center", "baseline"].map((v) => ({ value: v, label: v })),
@@ -222,7 +221,6 @@ export const SECTIONS: Section[] = [
         options: [
           { value: "strict", label: "strict", title: "A label is left out only if every more important one is placed" },
           { value: "prefix", label: "prefix", title: "Placed labels are a prefix of the priority order" },
-          { value: "weighted", label: "weighted", title: "Maximize the weighted number of labels" },
         ],
       },
       {
@@ -241,8 +239,8 @@ export const SECTIONS: Section[] = [
     title: "Solver",
     controls: [
       {
-        key: "solver.strategy", label: "Strategy", kind: "segmented",
-        options: ["auto", "greedy", "local"].map((v) => ({ value: v, label: v })),
+        key: "solver.effort", label: "Effort", kind: "segmented",
+        options: ["low", "medium", "high"].map((v) => ({ value: v, label: v })),
       },
       { key: "view.budgetRest", label: "Budget at rest", kind: "range", min: 5, max: 1000, step: 1, log: true, format: ms, hint: "solver.time_budget_ms of static views" },
       { key: "view.budgetMoving", label: "Budget while moving", kind: "range", min: 2, max: 200, step: 1, log: true, format: ms, hint: "solver.time_budget_ms of the frames of an animation" },
@@ -276,7 +274,7 @@ export const SECTIONS: Section[] = [
       },
       { key: "view.showBoxes", label: "Label boxes", kind: "toggle", hint: "The collision boxes the engine placed" },
       { key: "view.showOmitted", label: "Omitted labels", kind: "toggle", hint: "Rings at the items without a label" },
-      { key: "view.showCandidates", label: "Candidates of the selection", kind: "toggle", hint: "Every position tried (output.candidates)" },
+      { key: "view.showCandidates", label: "Candidates of the selection", kind: "toggle", hint: "Every position tried (output.include)" },
       { key: "view.showObstacles", label: "Obstacles", kind: "toggle", hint: "The vector obstacles sent to the engine" },
       { key: "view.compare", label: "Compare with naive labels", kind: "toggle", hint: "Left of the divider: every label at its top-right" },
       { key: "view.avoidHud", label: "Keep labels off the controls", kind: "toggle", hint: "The buttons on the drawing are obstacles (class overlay)" },
@@ -298,4 +296,21 @@ function hasModel(get: (key: string) => unknown, model: string): boolean {
 function hasStep(get: (key: string) => unknown, step: string): boolean {
   const d = get("degrade");
   return Array.isArray(d) && d.includes(step);
+}
+
+/**
+ * The options of a share link as far as the panel still has them. Links outlive options:
+ * one that the engine no longer knows would fail every solve, with no control to undo it.
+ */
+export function linkedOptions(options: Obj): Obj {
+  let out: Obj = {};
+  for (const c of SECTIONS.flatMap((s) => s.controls)) {
+    const v = getPath(options, c.key);
+    if (v === undefined) continue;
+    if ((c.kind === "select" || c.kind === "segmented") && !c.options.some((o) => deepEqual(o.value, v))) continue;
+    out = setPath(out, c.key, v);
+  }
+  // the former name of the only strategy that was not the default
+  if (getPath(options, "solver.strategy") === "greedy") out = setPath(out, "solver.effort", "low");
+  return out;
 }

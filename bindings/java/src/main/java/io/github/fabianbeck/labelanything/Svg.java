@@ -8,7 +8,7 @@ import java.util.Map;
  * selectors (first matching rule wins).
  *
  * <pre>{@code
- * Svg.markup(svgText).classify(".outlier", "outliers").classify("text", "text").defaultClass("ink")
+ * Svg.markup(svgText).classify(".outlier", "outliers").classify("text", "text").ignore("*")
  * }</pre>
  */
 public final class Svg extends Spec {
@@ -38,11 +38,6 @@ public final class Svg extends Spec {
   /** Elements matching {@code selector} are not obstacles. */
   public Svg ignore(String selector) {
     return classify(selector, "ignore");
-  }
-
-  /** Class of drawn elements no rule matches (default {@code ink}; {@code "ignore"} drops them). */
-  public Svg defaultClass(String className) {
-    return with("default_class", className);
   }
 
   /** Take item marks from SVG elements with the item's {@code svg_id}. */

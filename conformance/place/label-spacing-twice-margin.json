@@ -1,6 +1,6 @@
 {
   "kind": "place",
-  "name": "unless it is set, the spacing is twice the margin",
+  "name": "the spacing is twice the margin",
   "$comment": "With a margin of 0.1 em the spacing is 0.2 em (2.4 px): b's label, 3.712 px from a's, keeps it.",
   "problem": {
     "canvas": {

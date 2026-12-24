@@ -24,7 +24,6 @@ export type Affine = [number, number, number, number, number, number];
  */
 export type Point = [number, number];
 export type Ring = Point[];
-export type Truncate = "none" | "end" | "middle";
 export type Anchor =
   | {
       type: "point";
@@ -349,7 +348,7 @@ export type Color = string;
  */
 export type OwnMarkValue = ("hard" | "ignore") | string;
 /**
- * "hard" (never overlap), "ignore" (no cost), or a non-negative soft weight per unit of covered fraction.
+ * "hard" (never overlap), "ignore" (no cost), or a non-negative soft weight: per em² of covered area for labels, per em of covered length for leaders (em: the font size).
  */
 export type AvoidValue = ("hard" | "ignore") | number;
 /**
@@ -427,14 +426,6 @@ export interface ItemDefaults {
    */
   margin?: number | string;
   /**
-   * Space a label keeps from other labels and their stubs while avoid.label.labels is hard (the larger of the two labels' spacings, each at least its margin; spec §4.4); null: twice the margin. Half for warm-start candidates.
-   */
-  spacing?: NonNegLength | null;
-  /**
-   * A non-negative length: number of pixels, or a string with unit px | pt | em.
-   */
-  side_margin?: number | string;
-  /**
    * Mark used for point anchors without an explicit mark.
    */
   mark?:
@@ -505,7 +496,6 @@ export interface ItemDefaults {
         selector: string;
       };
   wrap?: Wrap | null;
-  truncate?: Truncate;
   /**
    * How the lines of a text label align in its box: centered (default), flush left (start) or flush right (end).
    */
@@ -537,7 +527,14 @@ export interface Wrap {
    * Default: as many lines as max_width needs, or 1 when the text is truncated.
    */
   max_lines?: number;
+  /**
+   * Lines of even length, and up to two lines more than the width needs. With false, more lines come only with the wrap step of the ladder.
+   */
   balance?: boolean;
+  /**
+   * A text that needs more than max_lines lines of max_width: keep all of it (none, the default), or shorten it with an ellipsis at its end (end) or in its middle (middle).
+   */
+  truncate?: "none" | "end" | "middle";
 }
 export interface TextOptions {
   /**
@@ -594,7 +591,6 @@ export interface TextLabel {
    */
   alternatives?: string[];
   wrap?: Wrap | null;
-  truncate?: Truncate;
   font?: Font;
   padding?: NonNegLength;
   /**
@@ -644,13 +640,13 @@ export interface ItemPlacement {
   internal?: InternalPolicy;
   position_order?: PositionOrder;
   /**
-   * For an area anchor: as placement.area_fallback, for this item.
+   * For an area or line anchor: as placement.rotation, for this item.
    */
-  area_fallback?: "point" | "none";
+  rotation?: number;
   /**
-   * For a line anchor: as placement.line_fallback, for this item.
+   * For an area or line anchor: as placement.fallback, for this item.
    */
-  line_fallback?: "point" | "none";
+  fallback?: "point" | "none";
 }
 export interface Obstacles {
   vector?: VectorLayer[];
@@ -695,10 +691,9 @@ export interface SvgSource {
    */
   path?: string;
   /**
-   * First matching rule wins. Unmatched drawn elements use default_class.
+   * First matching rule wins. Drawn elements no rule matches are ink; a last rule with the selector * gives them another class.
    */
   classes?: SvgClassRule[];
-  default_class?: ClassName | "ignore";
   /**
    * Regions of the picture (spec §4.8): a selector (every matching element is a region of its own), or region rules, first match wins. Labels keep inside one region; only fills count.
    */
@@ -796,7 +791,7 @@ export interface AvoidMap {
 }
 export interface Placement {
   /**
-   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan, placement.distant_refine and defaults.margin (spec/defaults.md); never the type size. high: less room around every label and a finer search for leaders; medium: distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label.
+   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md); never the type size. high: less room around every label and a finer search for leaders; medium: distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label.
    */
   aggressiveness?: "low" | "medium" | "high";
   models?: Models;
@@ -813,13 +808,6 @@ export interface Placement {
    * A non-negative length: number of pixels, or a string with unit px | pt | em.
    */
   min_distance?: number | string;
-  slider_per_quadrant?: number;
-  distant_rings?: number;
-  distant_directions?: number;
-  /**
-   * Passes of a finer search for an item that the ladder's distant step leaves without a place: each tries the leader directions between those tried so far (straight and curved leaders; spec §6.4). 0: none.
-   */
-  distant_refine?: number;
   /**
    * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels may not cover. auto: only on a region map (spec §4.8), where they lie in open space; true: always; false: never.
    */
@@ -827,33 +815,17 @@ export interface Placement {
   internal?: InternalPolicy;
   inner_padding?: NonNegLength;
   /**
-   * Circles get internal candidates when r >= ratio * label height (internal=auto).
+   * Degrees: how far the label of an area or line anchor may be turned to follow it. An area's label is turned along the polygon's main axis by this angle at most; a line's label along the line where the line is at most this far from the horizontal, and upright elsewhere. null: 45 for areas, 90 for lines; 0: always upright. A turned label is reported with its rotation.
    */
-  internal_circle_ratio?: number;
+  rotation?: number | null;
   /**
-   * Degrees: the label of an area anchor may be turned along the polygon's main axis by this angle at most (0: always horizontal). A turned label is reported with its rotation.
+   * What becomes of an area whose label fits nowhere inside and of a line whose label has no place along it. point: a point (at the area's pole of inaccessibility, halfway along the line) with labels beside it and on leaders. none: no label.
    */
-  area_rotation?: number;
-  /**
-   * Degrees: the label of a line anchor is turned along the line where the line is at most this far from the horizontal, and upright elsewhere (0: always upright; 90: always along the line). A turned label is reported with its rotation.
-   */
-  line_rotation?: number;
-  /**
-   * What becomes of an area anchor whose label fits nowhere inside the polygon. point: a point at the polygon's pole of inaccessibility, with labels beside it and on leaders. none: the label lies inside the area or is omitted.
-   */
-  area_fallback?: "point" | "none";
-  /**
-   * What becomes of a line anchor whose label has no place along the line. point: a point halfway along the line, with labels beside it and on leaders. none: the label lies along the line or is omitted.
-   */
-  line_fallback?: "point" | "none";
+  fallback?: "point" | "none";
   prune_factor?: number;
   boundary?: {
     sides?: ("left" | "right" | "top" | "bottom")[];
     align?: "stack" | "spread";
-    /**
-     * A non-negative length: number of pixels, or a string with unit px | pt | em.
-     */
-    gap?: number | string;
     /**
      * A non-negative length: number of pixels, or a string with unit px | pt | em.
      */
@@ -880,9 +852,9 @@ export interface Placement {
    */
   stub_reach?: number | string;
   /**
-   * On a region map (spec §4.8): the largest share of the box of an area item's label (internal ones aside) or of a label on a leader that may lie in other items' regions; 1: no limit, the foreign weight decides.
+   * How far labels keep to their region on a region map (spec §4.8). strict: costs for a label across a border or in another region and for the borders a leader crosses, and at most a quarter of the box of an area item's label (internal ones aside) or of a label on a leader in other items' regions; soft: the costs alone; off: the map changes nothing.
    */
-  max_foreign?: number;
+  regions?: "strict" | "soft" | "off";
 }
 export interface Leaders {
   style?: "straight" | "angles" | "orthogonal" | "elbow" | "curved";
@@ -891,16 +863,10 @@ export interface Leaders {
    */
   angles?: number[];
   port?: "nearest" | "side-center" | "baseline";
-  attach?: "auto" | "boundary" | "center" | "tip";
+  attach?: "auto" | "boundary" | "center";
   min_length?: NonNegLength;
   max_length?: NonNegLength;
   anchor_gap?: NonNegLength;
-  clearance?: NonNegLength;
-  min_angle_between?: number;
-  /**
-   * Leader stroke width used for collision tests (px).
-   */
-  width?: number;
 }
 export interface Priority {
   terms?: PriorityTerm[];
@@ -908,45 +874,34 @@ export interface Priority {
     where: Expr;
     tier: number;
   }[];
-  omission?: "strict" | "prefix" | "weighted";
+  omission?: "strict" | "prefix";
   coverage?: {
     by: Expr;
     min_per_group?: number;
   } | null;
-  ties?: string;
-  /**
-   * Scores within this distance form one equal-key band.
-   */
-  band?: number;
+  ties?: "input_order" | "id" | "anchor_x";
   budget?: {
     max_labels?: number | null;
-    max_ink_fraction?: number | null;
   };
-  focus?: Point | null;
   /**
    * Font sizes by priority: classes take consecutive stretches of the total priority order and scale the labels' text (spec §9.4).
    */
   font_classes?: FontClass[];
 }
 export interface PriorityTerm {
-  builtin?:
-    | "outlierness"
-    | "isolation"
-    | "crowding"
-    | "label_size"
-    | "mark_size"
-    | "centrality"
-    | "degree"
-    | "input_order";
+  builtin?: "outlierness" | "label_size" | "mark_size" | "centrality" | "degree" | "input_order";
   attr?: string;
   expr?: Expr;
   /**
    * Neighbour count for outlierness.
    */
   k?: number;
+  /**
+   * For centrality: the point the distance is measured to, in the coordinates of the anchors. null: the canvas center.
+   */
+  focus?: Point | null;
   weight?: number;
   normalize?: "rank" | "minmax" | "none";
-  transform?: "none" | "log1p" | "sqrt" | "neg" | "abs";
 }
 export interface FontClass {
   /**
@@ -963,28 +918,26 @@ export interface FontClass {
   weight?: number | ("normal" | "bold");
 }
 export interface Solver {
-  strategy?: "auto" | "greedy" | "local";
+  /**
+   * How long the engine searches for good places. low: each label takes the best place free at its turn, and none moves aside afterwards (no local search); medium: with the local search; high: also twice as many leader directions.
+   */
+  effort?: "low" | "medium" | "high";
   time_budget_ms?: number;
-  max_iterations?: number;
-  seed?: number;
   grid_cell?: "auto" | number;
 }
 export interface DegradeOptions {
-  min_scale?: number;
   /**
-   * Smallest font size of the shrink steps, in px: a label with a text of this size or less keeps its size.
+   * A non-negative length: number of pixels, or a string with unit px | pt | em.
    */
-  min_font_size?: number;
-  /**
-   * Line limit for the wrap step when the label has no max_lines.
-   */
-  wrap_max_lines?: number;
+  min_font_size?: number | string;
 }
 export interface Weights {
   position?: number;
   distance?: number;
+  /**
+   * Cost of a leader: the weight for having one, and a quarter of it per em of its length.
+   */
   leader?: number;
-  leader_length?: number;
   bends?: number;
   shape?: number;
   edge?: number;
@@ -992,9 +945,6 @@ export interface Weights {
   lookahead?: number;
   starve?: number;
   contrast?: number;
-  straddle?: number;
-  foreign?: number;
-  leader_borders?: number;
   stability?: number;
 }
 /**
@@ -1037,7 +987,8 @@ export interface WarmStart {
 }
 export interface Output {
   debug_svg?: boolean;
-  cost_breakdown?: boolean;
-  candidates?: boolean;
-  item_shape?: boolean;
+  /**
+   * Extras of the result. cost_breakdown: the cost per term of every placed label. candidates: every generated candidate (large). item_shape: the resolved geometry of every item in canvas px.
+   */
+  include?: ("cost_breakdown" | "candidates" | "item_shape")[];
 }

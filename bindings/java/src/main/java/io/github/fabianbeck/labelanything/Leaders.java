@@ -8,7 +8,7 @@ import java.util.Map;
  *
  * <pre>{@code
  * Leaders.angles(0, 45, 90, 135, 180, 225, 270, 315).port(Leaders.Port.SIDE_CENTER)
- * Leaders.orthogonal().clearance(4)
+ * Leaders.orthogonal().anchorGap(4)
  * }</pre>
  */
 public final class Leaders extends Spec {
@@ -36,8 +36,8 @@ public final class Leaders extends Spec {
     /** Boundary, or the tip for icon marks (default). */
     AUTO,
     BOUNDARY,
-    CENTER,
-    TIP
+    /** The mark's reference point: its center, or the tip of an icon. */
+    CENTER
   }
 
   /** No settings: the defaults (straight leaders). */
@@ -90,12 +90,12 @@ public final class Leaders extends Spec {
     return with("attach", attach);
   }
 
-  /** Shorter leaders are not drawn, in px (default 6). */
+  /** Shortest leader of a distant label, in px (default 6). */
   public Leaders minLength(double px) {
     return with("min_length", len(px));
   }
 
-  /** Shorter leaders are not drawn ({@code "4pt"}). */
+  /** Shortest leader of a distant label ({@code "4pt"}). */
   public Leaders minLength(String length) {
     return with("min_length", len(length));
   }
@@ -120,23 +120,4 @@ public final class Leaders extends Spec {
     return with("anchor_gap", len(length));
   }
 
-  /** Clearance from other items and leaders in px (default 3). */
-  public Leaders clearance(double px) {
-    return with("clearance", len(px));
-  }
-
-  /** Clearance from other items and leaders. */
-  public Leaders clearance(String length) {
-    return with("clearance", len(length));
-  }
-
-  /** Nearby leaders differ at least this much in direction, degrees 0–90 (default 10). */
-  public Leaders minAngleBetween(double degrees) {
-    return with("min_angle_between", degrees);
-  }
-
-  /** Stroke width used for collision tests in px (default 1). */
-  public Leaders width(double px) {
-    return with("width", px);
-  }
 }

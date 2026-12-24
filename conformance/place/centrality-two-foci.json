@@ -1,0 +1,108 @@
+{
+  "kind": "place",
+  "name": "every centrality term has a focus of its own",
+  "$comment": "Each of the two is at one of the points.",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "y_axis": "up",
+    "priority": {
+      "terms": [
+        {
+          "builtin": "centrality",
+          "focus": [
+            100,
+            200
+          ],
+          "normalize": "minmax"
+        },
+        {
+          "builtin": "centrality",
+          "focus": [
+            300,
+            200
+          ],
+          "normalize": "minmax",
+          "weight": 0.9
+        }
+      ],
+      "budget": {
+        "max_labels": 2
+      }
+    },
+    "items": [
+      {
+        "id": "nw",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 200
+        },
+        "label": {
+          "type": "text",
+          "text": "nw"
+        }
+      },
+      {
+        "id": "ne",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 200
+        },
+        "label": {
+          "type": "text",
+          "text": "ne"
+        }
+      },
+      {
+        "id": "sw",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "sw"
+        }
+      },
+      {
+        "id": "se",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "se"
+        }
+      },
+      {
+        "id": "mid",
+        "anchor": {
+          "type": "point",
+          "x": 210,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "mid"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed_ids": [
+      "ne",
+      "nw"
+    ]
+  }
+}

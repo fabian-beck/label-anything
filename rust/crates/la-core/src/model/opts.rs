@@ -1,6 +1,7 @@
 //! Typed, resolved options (everything except per-item lengths).
 
 use crate::options::Opts;
+use crate::units::Length;
 use serde_json::Value;
 
 /// The 8 fixed label positions.
@@ -227,7 +228,6 @@ pub enum Attach {
     Auto,
     Boundary,
     Center,
-    Tip,
 }
 
 #[derive(Clone, Debug)]
@@ -236,8 +236,6 @@ pub struct LeaderOpts {
     pub angles: Vec<f64>,
     pub port: Port,
     pub attach: Attach,
-    pub min_angle_between: f64,
-    pub width: f64,
 }
 
 impl LeaderOpts {
@@ -260,11 +258,8 @@ impl LeaderOpts {
             attach: match o.string("leaders.attach").as_str() {
                 "boundary" => Attach::Boundary,
                 "center" => Attach::Center,
-                "tip" => Attach::Tip,
                 _ => Attach::Auto,
             },
-            min_angle_between: o.f64("leaders.min_angle_between"),
-            width: o.f64("leaders.width"),
         }
     }
 }
@@ -273,7 +268,6 @@ impl LeaderOpts {
 pub enum Omission {
     Strict,
     Prefix,
-    Weighted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -281,14 +275,15 @@ pub enum Ties {
     InputOrder,
     Id,
     AnchorX,
-    Random(u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Strategy {
-    Auto,
-    Greedy,
-    Local,
+pub enum Effort {
+    /// The greedy pass and the priority repair: no local search.
+    Low,
+    Medium,
+    /// Twice as many leader directions as `Medium`.
+    High,
 }
 
 /// One degradation-ladder step.
@@ -340,6 +335,7 @@ pub struct Weights {
     pub position: f64,
     pub distance: f64,
     pub leader: f64,
+    /// Per em of a leader's length: a quarter of `leader` (spec §8).
     pub leader_length: f64,
     pub bends: f64,
     pub shape: f64,
@@ -348,9 +344,6 @@ pub struct Weights {
     pub lookahead: f64,
     pub starve: f64,
     pub contrast: f64,
-    pub straddle: f64,
-    pub foreign: f64,
-    pub leader_borders: f64,
     pub stability: f64,
 }
 
@@ -360,7 +353,7 @@ impl Weights {
             position: o.f64("weights.position"),
             distance: o.f64("weights.distance"),
             leader: o.f64("weights.leader"),
-            leader_length: o.f64("weights.leader_length"),
+            leader_length: 0.25 * o.f64("weights.leader"),
             bends: o.f64("weights.bends"),
             shape: o.f64("weights.shape"),
             edge: o.f64("weights.edge"),
@@ -368,9 +361,6 @@ impl Weights {
             lookahead: o.f64("weights.lookahead"),
             starve: o.f64("weights.starve"),
             contrast: o.f64("weights.contrast"),
-            straddle: o.f64("weights.straddle"),
-            foreign: o.f64("weights.foreign"),
-            leader_borders: o.f64("weights.leader_borders"),
             stability: o.f64("weights.stability"),
         }
     }
@@ -378,10 +368,8 @@ impl Weights {
 
 #[derive(Clone, Debug)]
 pub struct SolverOpts {
-    pub strategy: Strategy,
+    pub effort: Effort,
     pub time_budget_ms: f64,
-    pub max_iterations: u64,
-    pub seed: u64,
 }
 
 impl SolverOpts {
@@ -392,14 +380,12 @@ impl SolverOpts {
 
     pub fn from(o: &Opts) -> SolverOpts {
         SolverOpts {
-            strategy: match o.string("solver.strategy").as_str() {
-                "greedy" => Strategy::Greedy,
-                "local" => Strategy::Local,
-                _ => Strategy::Auto,
+            effort: match o.string("solver.effort").as_str() {
+                "low" => Effort::Low,
+                "high" => Effort::High,
+                _ => Effort::Medium,
             },
             time_budget_ms: o.f64("solver.time_budget_ms"),
-            max_iterations: o.get("solver.max_iterations").as_u64().unwrap_or(1_000_000),
-            seed: o.get("solver.seed").as_u64().unwrap_or(0),
         }
     }
 }
@@ -414,32 +400,27 @@ pub struct OutputOpts {
 
 impl OutputOpts {
     pub fn from(o: &Opts) -> OutputOpts {
+        let include = o.strings("output.include");
+        let has = |extra: &str| include.iter().any(|x| x == extra);
         OutputOpts {
             debug_svg: o.bool("output.debug_svg"),
-            cost_breakdown: o.bool("output.cost_breakdown"),
-            candidates: o.bool("output.candidates"),
-            item_shape: o.bool("output.item_shape"),
+            cost_breakdown: has("cost_breakdown"),
+            candidates: has("candidates"),
+            item_shape: has("item_shape"),
         }
     }
 }
 
 #[derive(Clone, Debug)]
 pub struct DegradeOpts {
-    pub min_scale: f64,
-    pub min_font_size: f64,
-    pub wrap_max_lines: usize,
+    /// The smallest text of a `shrink` step.
+    pub min_font_size: Length,
 }
 
 impl DegradeOpts {
     pub fn from(o: &Opts) -> DegradeOpts {
         DegradeOpts {
-            min_scale: o.f64("degrade_options.min_scale"),
-            min_font_size: o.f64("degrade_options.min_font_size"),
-            wrap_max_lines: o
-                .get("degrade_options.wrap_max_lines")
-                .as_u64()
-                .unwrap_or(3)
-                .max(1) as usize,
+            min_font_size: o.length("degrade_options.min_font_size"),
         }
     }
 }
@@ -463,6 +444,17 @@ pub enum FanMode {
     Off,
 }
 
+/// `placement.regions`: how far labels keep to their region on a region map (spec §4.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RegionMode {
+    /// Costs, and a hard limit for labels that name a region by where they lie.
+    Strict,
+    /// The costs alone.
+    Soft,
+    /// No region map.
+    Off,
+}
+
 /// Boundary model options.
 #[derive(Clone, Debug)]
 pub struct BoundaryOpts {
@@ -473,14 +465,10 @@ pub struct BoundaryOpts {
 /// Placement options that do not depend on the label's font size.
 #[derive(Clone, Debug)]
 pub struct PlacementOpts {
-    pub slider_per_gap: usize,
-    pub distant_rings: usize,
-    pub distant_directions: usize,
-    /// `placement.distant_refine`: passes of finer directions for an item that the
+    /// `placement.aggressiveness` `high`: the refined directions for an item that the
     /// ladder's `distant` step leaves without a place (spec §6.4).
-    pub distant_refine: usize,
+    pub refine: bool,
     pub free_space_seeds: SeedMode,
-    pub internal_circle_ratio: f64,
     pub prune_factor: f64,
     pub boundary: BoundaryOpts,
     pub fan: FanMode,
@@ -490,33 +478,18 @@ pub struct PlacementOpts {
     pub own_nearest: bool,
     /// `placement.own_nearest` `true`: the rule holds against the unlabeled points too.
     pub own_nearest_points: bool,
-    /// `placement.max_foreign`: the largest share of the box of an area item's label (not
-    /// an internal one) or of a label on a leader that may lie in other items' regions
-    /// (spec §4.8).
-    pub max_foreign: f64,
+    pub regions: RegionMode,
 }
 
 impl PlacementOpts {
     pub fn from(o: &Opts) -> PlacementOpts {
         PlacementOpts {
-            slider_per_gap: o.get("placement.slider_per_quadrant").as_u64().unwrap_or(4) as usize,
-            distant_rings: o
-                .get("placement.distant_rings")
-                .as_u64()
-                .unwrap_or(4)
-                .max(1) as usize,
-            distant_directions: o
-                .get("placement.distant_directions")
-                .as_u64()
-                .unwrap_or(16)
-                .max(4) as usize,
-            distant_refine: o.get("placement.distant_refine").as_u64().unwrap_or(0) as usize,
+            refine: o.string("placement.aggressiveness") == "high",
             free_space_seeds: match o.get("placement.free_space_seeds") {
                 Value::Bool(true) => SeedMode::On,
                 Value::Bool(false) => SeedMode::Off,
                 _ => SeedMode::Auto,
             },
-            internal_circle_ratio: o.f64("placement.internal_circle_ratio"),
             prune_factor: o.f64("placement.prune_factor").max(1.0),
             boundary: BoundaryOpts {
                 sides: o.strings("placement.boundary.sides"),
@@ -530,7 +503,11 @@ impl PlacementOpts {
             stubs: o.string("placement.stubs") == "auto",
             own_nearest: o.get("placement.own_nearest").as_bool() != Some(false),
             own_nearest_points: o.get("placement.own_nearest").as_bool() == Some(true),
-            max_foreign: o.f64("placement.max_foreign"),
+            regions: match o.string("placement.regions").as_str() {
+                "off" => RegionMode::Off,
+                "soft" => RegionMode::Soft,
+                _ => RegionMode::Strict,
+            },
         }
     }
 }

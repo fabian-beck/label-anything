@@ -15,7 +15,7 @@ for p in res.placements:
 assert res.stats["placed"] == 3 and res.stats["hard_violations"] == 0
 
 # --8<-- [start:builder]
-p = (la.Problem(canvas=(480, 320), font_size=12, seed=1)
+p = (la.Problem(canvas=(480, 320), font_size=12)
        .item((120, 80), "Bamberg", id="bamberg", attrs={"pop": 77}, mark=la.Mark.circle(4))
        .item((128, 90), "Nuremberg", id="nuremberg", attrs={"pop": 518})
        .vector("rivers", polylines=[[(0, 120), (480, 60)]], width=3)

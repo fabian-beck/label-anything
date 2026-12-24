@@ -63,7 +63,7 @@ export class AtlasScene implements Scene {
   readonly title = "Atlas of papers";
   readonly hint = "Drag to pan, scroll or pinch to zoom. Click a paper to see what it cites and what cites it.";
   readonly about =
-    "2,384 papers on visualization; those on similar subjects lie close together. Topics are area items: their names go inside or nowhere (placement.area_fallback). A paper's title falls back to the title before its colon, then to author and year. The most cited papers come first; each of the others may be named from a certain zoom level on, and is an obstacle until then that labels avoid softly. Clicking a paper lifts it and its citations to higher tiers.";
+    "2,384 papers on visualization; those on similar subjects lie close together. Topics are area items: their names go inside or nowhere (placement.fallback). A paper's title falls back to the title before its colon, then to author and year. The most cited papers come first; each of the others may be named from a certain zoom level on, and is an obstacle until then that labels avoid softly. Clicking a paper lifts it and its citations to higher tiers.";
   readonly credits =
     'Papers: <a href="https://openalex.org/">OpenAlex</a> (CC0), IEEE Transactions on Visualization and Computer Graphics, December 2026. Size: citations.';
   readonly classes: readonly string[] = ["points", "lines"];
@@ -186,8 +186,8 @@ export class AtlasScene implements Scene {
     return {
       preset: "scatter" as const,
       canvas: this.#v.canvas(),
-      defaults: { font: { size: 11 }, wrap: { max_width: "15em", max_lines: 2 }, truncate: "end" as const, align: "start" as const },
-      placement: { models: ["adjacent", "slider"] as ("adjacent" | "slider")[], area_rotation: 0, area_fallback: "none" as const },
+      defaults: { font: { size: 11 }, wrap: { max_width: "15em", max_lines: 2, truncate: "end" as const }, align: "start" as const },
+      placement: { models: ["adjacent", "slider"] as ("adjacent" | "slider")[], rotation: 0, fallback: "none" as const },
       // the name of a paper may cover minor papers
       avoid: { label: { lower_items: 2, ...Object.fromEntries(this.obstacles().vector.map((l) => [l.class, l.class === "points" ? 0.4 : 0.3])) } },
       degrade: ["alternatives", "wrap", "omit"],
@@ -223,7 +223,7 @@ export class AtlasScene implements Scene {
         out.push({
           id: t.id,
           anchor: { type: "area", polygon: t.base.map((p) => this.#v.toScreen(p)) },
-          label: { type: "text", text: t.name, font: { size: 13, weight: 700 }, wrap: { max_width: "8em", max_lines: 3 }, padding: 0, align: "center" },
+          label: { type: "text", text: t.name, font: { size: 13, weight: 700 }, wrap: { max_width: "8em", max_lines: 3, truncate: "end" }, padding: 0, align: "center" },
           tier: 2,
           placement: { models: ["internal"] },
         });
@@ -239,7 +239,7 @@ export class AtlasScene implements Scene {
         // (the selected one with its whole title, on a leader where it lies in a crowd)
         ...(i === this.#selected
           ? {
-              label: { type: "text", text: p.title, font: { weight: 700 }, wrap: { max_width: "15em", max_lines: 6 } },
+              label: { type: "text", text: p.title, font: { weight: 700 }, wrap: { max_width: "15em", max_lines: 6, truncate: "end" } },
               placement: { models: ["adjacent", "slider", "distant"] }, required: true,
             }
           : { label: { type: "text", text: p.title, alternatives: p.shorter } }),

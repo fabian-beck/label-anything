@@ -27,14 +27,9 @@ public final class Weights extends Spec {
     return with("distance", w);
   }
 
-  /** Fixed cost of a leader (default 1.0). */
+  /** Cost of a leader: the weight, and a quarter of it per em of its length (default 1.0). */
   public Weights leader(double w) {
     return with("leader", w);
-  }
-
-  /** × leader length in em (default 0.25). */
-  public Weights leaderLength(double w) {
-    return with("leader_length", w);
   }
 
   /** × number of leader bends (default 0.3). */
@@ -73,24 +68,6 @@ public final class Weights extends Spec {
    */
   public Weights contrast(double w) {
     return with("contrast", w);
-  }
-
-  /**
-   * × the area of the label across region borders, per em² (default 0.5): on a region map
-   * (spec §4.8), labels stay inside one region.
-   */
-  public Weights straddle(double w) {
-    return with("straddle", w);
-  }
-
-  /** × the label's area in regions other than its item's and open space, per em² (default 0.5). */
-  public Weights foreign(double w) {
-    return with("foreign", w);
-  }
-
-  /** × number of region borders a leader crosses (default 1.0). */
-  public Weights leaderBorders(double w) {
-    return with("leader_borders", w);
   }
 
   /** Displacement from the warm start in em (default 1.0). */

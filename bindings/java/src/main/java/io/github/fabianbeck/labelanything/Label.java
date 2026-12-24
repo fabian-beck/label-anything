@@ -10,7 +10,7 @@ import java.util.Map;
  * composite of those in a row or column.
  *
  * <pre>{@code
- * Label.text("org.example.Foo").wrap(Wrap.width(60).maxLines(2)).truncate(Truncate.END)
+ * Label.text("org.example.Foo").wrap(Wrap.width(60).maxLines(2).truncate(Truncate.END))
  * Label.icon(16, 16).rounded(3)
  * Label.composite(Label.icon(12, 12), Label.text("Server A")).gap(3)
  * }</pre>
@@ -104,11 +104,6 @@ public abstract sealed class Label extends Spec {
     /** Wrapping settings ({@code null} for none). */
     public Text wrap(Wrap wrap) {
       return with("wrap", wrap == null ? null : wrap.json);
-    }
-
-    /** Truncation of wrapped text that exceeds its line limit. */
-    public Text truncate(Truncate truncate) {
-      return with("truncate", truncate);
     }
 
     /** Font settings of this label. */

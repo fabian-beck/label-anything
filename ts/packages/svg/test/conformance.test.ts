@@ -88,7 +88,6 @@ function runCase(c: J): string[] {
   else if (c.preset !== undefined) {
     rules = JSON.parse(readFileSync(join(repo, "spec/presets", `${c.preset}.json`), "utf8")).svg_classes;
   }
-  const defaultClass: string = c.default_class ?? "ink";
 
   for (const key of ["width", "height", "canvas_width", "canvas_height"] as const) {
     if (ex[key] !== undefined && Math.abs(scene[key] - ex[key]) > 1e-6 * Math.max(1, Math.abs(ex[key]))) {
@@ -104,7 +103,7 @@ function runCase(c: J): string[] {
     if (JSON.stringify(want) !== JSON.stringify(got)) errs.push(`warnings = ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
   }
 
-  const cl = classify(scene, rules, defaultClass);
+  const cl = classify(scene, rules);
   if (!cl.ok) {
     if (ex.classify_error !== cl.error.code) errs.push(`classify failed: ${cl.error.code}: ${cl.error.message}`);
   } else {

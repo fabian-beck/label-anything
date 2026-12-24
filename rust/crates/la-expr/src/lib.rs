@@ -12,7 +12,7 @@
 //! assert_eq!(expr.eval(&Context::new(&attrs)), Value::Bool(true));
 //! ```
 //!
-//! [`det_math`] holds the deterministic math functions and the PCG32 generator shared bit
+//! [`det_math`] holds the deterministic math functions (and the PCG32 generator of the tests) shared bit
 //! for bit with the TypeScript implementation (`ts/packages/core/src/detmath.ts`,
 //! `pcg.ts`, `expr/`).
 
@@ -62,6 +62,13 @@ impl Expr {
     /// `term_number(&self.eval(ctx))` without materializing the result (priority terms).
     pub fn eval_number(&self, ctx: &Context) -> Option<f64> {
         eval::term_number_v(&eval::eval(&self.root, ctx))
+    }
+
+    /// The attributes read by name (`attrs.pop`, `attrs["pop"]`), each once, in reading order.
+    pub fn attr_names(&self) -> Vec<&str> {
+        let mut out = Vec::new();
+        self.root.attr_names(&mut out);
+        out
     }
 
     /// The source text the expression was parsed from.

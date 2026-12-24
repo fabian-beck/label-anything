@@ -17,7 +17,7 @@ on a line and let the leaders turn gradually from one to the next.
   and hard rules, the set of labels and the priorities stay as it left them.
 - **Lines come from neighbours**: a label is also tried where its edge meets the line of a
   neighbour's label, so columns form by themselves where there is room.
-- **No option**: `weights.leader_length` and `weights.stability` already trade against it.
+- **No option**: `weights.leader` and `weights.stability` already trade against it.
 
 ## Consequences
 On the benchmark leaders turn less from one to the next, their lengths differ by about a

@@ -96,10 +96,8 @@ def problem(parts: list[dict]) -> dict:
                        "mark": {"shape": "circle", "r": 3}},
             "label": {"type": "text", "text": p["label"]},
         } for p in parts],
-        "placement": {"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack",
-                                                           "margin": 16, "gap": 10}},
+        "placement": {"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack", "margin": 16}},
         "leaders": {"style": "elbow"},
-        "solver": {"seed": 1},
     }
 
 

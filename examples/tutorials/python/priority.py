@@ -38,9 +38,9 @@ assert res.omission_order == sorted((p.id for p in res.unplaced), key=lambda i: 
 
 # --8<-- [start:terms]
 # min-max normalization keeps the log-scaled population's spread (rank keeps only its order)
-priority = (la.Priority.attr("pop", "log1p", normalize="minmax") + 0.5 * la.Priority.outlierness()
+priority = (la.Priority.expr("log1p(attrs.pop)", normalize="minmax") + 0.5 * la.Priority.outlierness()
             - 0.2 * la.Priority.label_size())
-print(priority.to_terms())   # [{'attr': 'pop', 'transform': 'log1p', 'normalize': 'minmax'}, ...]
+print(priority.to_terms())   # [{'expr': 'log1p(attrs.pop)', 'normalize': 'minmax'}, ...]
 res = la.place(anchors, names, priority=priority, **common)
 # --8<-- [end:terms]
 assert res.stats["priority_inversions"] == 0 and res.placed[0].priority["terms"], res.placed[0].priority
@@ -63,18 +63,17 @@ print({r: len(ids) for r, ids in by_region.items()}, [p.id for p in res if p.pri
 assert all(len(ids) >= 2 for ids in by_region.values()), by_region
 
 # --8<-- [start:modes]
-for omission in ["strict", "prefix", "weighted"]:
+for omission in ["strict", "prefix"]:
     res = la.place(anchors, names, priority=[a["pop"] for a in attrs], omission=omission, max_labels=25, **common)
     st = res.stats
-    print(f"{omission:8} placed {st['placed']:2}  inversions {st['priority_inversions']}  "
+    print(f"{omission:6} placed {st['placed']:2}  inversions {st['priority_inversions']}  "
           f"placed_weighted {st['placed_weighted']:.3f}")
 # --8<-- [end:modes]
     assert st["placed"] <= 25
     ranks = sorted(p.priority["rank"] for p in res.placed)
     if omission == "prefix":
         assert ranks == list(range(len(ranks))), ranks            # the top of the priority order
-    if omission != "weighted":
-        assert st["priority_inversions"] == 0
+    assert st["priority_inversions"] == 0
 
 # --8<-- [start:font-classes]
 classes = [{"first": 4, "scale": 1.4, "weight": "bold"},   # the 4 most important cities

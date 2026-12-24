@@ -1,4 +1,5 @@
-//! PCG32 (PCG-XSH-RR 64/32), the engine's only random number generator.
+//! PCG32 (PCG-XSH-RR 64/32), the random number generator of the tests, benchmarks and
+//! generators; the engine draws no random numbers.
 
 /// LCG multiplier.
 const MULT: u64 = 6364136223846793005;

@@ -92,8 +92,7 @@ function crowded(shaping: string): Record<string, unknown> {
         label.wrap = { max_width: 60 + (i % 50), max_lines: 1 + (i % 4) };
         break;
       case 2:
-        label.wrap = { max_width: 50, max_lines: 2 };
-        label.truncate = ["end", "middle", "none"][i % 3];
+        label.wrap = { max_width: 50, max_lines: 2, truncate: ["end", "middle", "none"][i % 3] };
         break;
       case 3:
         label.alternatives = [name.split(".").pop(), "x.y"];
@@ -111,7 +110,7 @@ function crowded(shaping: string): Record<string, unknown> {
     items,
     text: { shaping },
     degrade: ["alternatives", "wrap", "truncate", "distant", "shrink:0.85", "omit"],
-    solver: { max_iterations: 2000 },
+    solver: { time_budget_ms: 0.5 },
   };
 }
 

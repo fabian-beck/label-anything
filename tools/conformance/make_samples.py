@@ -108,7 +108,7 @@ problems["bubbles"] = {
         ])
     ],
     "placement": {"internal": "auto"},
-    "priority": {"terms": [{"attr": "pop", "transform": "log1p"}]},
+    "priority": {"terms": [{"attr": "pop"}]},
 }
 
 problems["icons-composite"] = {
@@ -128,9 +128,9 @@ problems["long-names"] = {
     "defaults": {"font": {"size": 11}},
     "items": [
         pt("Foo.java", 320, 200, "org.example.very.long.ClassName", label={"type": "text", "text": "org.example.very.long.ClassName",
-           "alternatives": ["ClassName", "CN"], "wrap": {"max_width": "12em", "max_lines": 2}, "truncate": "middle"}),
+           "alternatives": ["ClassName", "CN"], "wrap": {"max_width": "12em", "max_lines": 2, "truncate": "middle"}}),
         pt("Bar.java", 330, 210, "org.apache.commons.lang3.builder.ReflectionToStringBuilder",
-           label={"type": "text", "text": "org.apache.commons.lang3.builder.ReflectionToStringBuilder", "wrap": {"max_width": "10em", "max_lines": 3}, "truncate": "end"}),
+           label={"type": "text", "text": "org.apache.commons.lang3.builder.ReflectionToStringBuilder", "wrap": {"max_width": "10em", "max_lines": 3, "truncate": "end"}}),
         pt("gene", 100, 100, "HALLMARK_EPITHELIAL_MESENCHYMAL_TRANSITION",
            label={"type": "text", "text": "HALLMARK_EPITHELIAL_MESENCHYMAL_TRANSITION", "wrap": {"max_width": 90, "max_lines": 3}}),
         pt("paper", 500, 400, "A Very Long Paper Title That Goes On and On: The Sequel", label={"type": "text", "text": "A Very Long Paper Title That Goes On and On: The Sequel"}),
@@ -142,7 +142,7 @@ problems["priority-attrs"] = {
     "canvas": {"width": 800, "height": 600},
     "items": [pt(f"c{i}", x, y, f"Class{i}", attrs={"cbo": (i * 7) % 50, "category": "core" if i % 3 == 0 else "util"}) for i, (x, y) in enumerate(pts)],
     "priority": {
-        "terms": [{"attr": "cbo", "transform": "log1p", "weight": 0.5}, {"builtin": "label_size", "weight": -0.2}, {"builtin": "outlierness", "k": 5}],
+        "terms": [{"expr": "log1p(attrs.cbo)", "normalize": "minmax", "weight": 0.5}, {"builtin": "label_size", "weight": -0.2}, {"builtin": "outlierness", "k": 5}],
         "tiers": [{"where": "attrs.category == 'core'", "tier": 1}],
         "omission": "strict",
     },
@@ -154,11 +154,11 @@ problems["priority-prefix"] = {
     "priority": {"omission": "prefix", "budget": {"max_labels": 10}},
 }
 
-problems["weighted-coverage"] = {
+problems["coverage-minmax"] = {
     "canvas": {"width": 600, "height": 400},
     "items": [pt(f"w{i}", x, y, f"City {i}", attrs={"traffic": (i * 37) % 100, "region": ["north", "south", "east"][i % 3]})
               for i, (x, y) in enumerate(scatter_points(40, 31, 600, 400))],
-    "priority": {"terms": [{"attr": "traffic", "normalize": "minmax"}], "omission": "weighted",
+    "priority": {"terms": [{"attr": "traffic", "normalize": "minmax"}],
                  "coverage": {"by": "attrs.region", "min_per_group": 2}, "ties": "anchor_x"},
 }
 
@@ -181,7 +181,7 @@ problems["leaders-angles"] = {
     "canvas": {"width": 500, "height": 400},
     "items": [pt(f"d{i}", 250 + 6 * math.cos(i), 200 + 6 * math.sin(i), f"Dense label {i}") for i in range(10)],
     "placement": {"models": ["adjacent", "slider", "distant"], "max_distance": "10em"},
-    "leaders": {"style": "angles", "angles": [0, 45, 90, 135, 180, 225, 270, 315], "port": "side-center", "clearance": 3},
+    "leaders": {"style": "angles", "angles": [0, 45, 90, 135, 180, 225, 270, 315], "port": "side-center"},
 }
 
 problems["elbow-boundary"] = {
@@ -189,7 +189,7 @@ problems["elbow-boundary"] = {
     "preset": "illustration",
     "items": [pt(f"part{i}", 250 + 40 * (i % 4), 100 + 50 * (i // 4), f"Part {i}: component") for i in range(8)],
     "leaders": {"style": "elbow", "port": "side-center"},
-    "placement": {"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack", "gap": 4, "margin": 8}},
+    "placement": {"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack", "margin": 8}},
 }
 
 svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">'
@@ -303,7 +303,7 @@ problems["units"] = {
     "items": [pt("u1", 400, 300, "Units everywhere", label={"type": "text", "text": "Units everywhere", "font": {"size": 10, "weight": 400}, "padding": "1px"}),
               pt("u2", 420, 310, "Bold label")],
     "placement": {"offset": "3px", "max_distance": "6em"},
-    "leaders": {"min_length": "4pt", "max_length": "12em", "anchor_gap": "0.1em", "clearance": "2px"},
+    "leaders": {"min_length": "4pt", "max_length": "12em", "anchor_gap": "0.1em"},
 }
 
 problems["presets-map"] = {
@@ -316,7 +316,7 @@ problems["presets-map"] = {
         for i, ((x, y), name) in enumerate(zip(scatter_points(8, 51, 600, 400), ["Museum", "Café", "Station", "Park", "Library", "Bakery", "Zoo", "Bridge"]))
     ],
     "obstacles": {"vector": [{"class": "lines", "polylines": [[[0, 200], [600, 210]], [[300, 0], [310, 400]]], "width": 4}]},
-    "priority": {"terms": [{"attr": "rank", "transform": "neg"}]},
+    "priority": {"terms": [{"expr": "-attrs.rank"}]},
 }
 
 problems["polygon-path-marks"] = {
@@ -337,7 +337,7 @@ problems["many-points"] = {
     "canvas": {"width": 800, "height": 600},
     "items": [pt(f"m{i}", x, y, f"L{i}") for i, (x, y) in enumerate(scatter_points(200, 61))],
     "obstacles": {"vector": [{"class": "points", "points": scatter_points(2000, 63), "r": 1.5}]},
-    "solver": {"strategy": "greedy", "seed": 7},
+    "solver": {"effort": "low"},
 }
 
 # regions (spec §4.8): the paths of an SVG map, a lake cut out of them as open space, an
@@ -374,7 +374,7 @@ problems["regions-map"] = {
 
 problems["unbounded"] = {
     "items": [pt("n1", -50, -20, "Negative coords"), pt("n2", 5000, 3000, "Far away")],
-    "output": {"debug_svg": True, "cost_breakdown": True},
+    "output": {"debug_svg": True, "include": ["cost_breakdown"]},
 }
 
 # ----------------------------------------------------------------------------------------
@@ -389,13 +389,20 @@ invalid = {
     "line-zero-length": ({"items": [{"anchor": {"type": "line", "points": [[3, 4], [3, 4], [3, 4]]}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/points", "invalid_value")], []),
     "line-one-point": ({"items": [{"anchor": {"type": "line", "points": [[0, 0]]}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/points", "length")], []),
     "line-width-range": ({"items": [{"anchor": {"type": "line", "points": [[0, 0], [9, 9]], "width": -1}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/width", "range")], []),
-    "line-rotation-range": ({"items": [], "placement": {"line_rotation": 120}}, [("/placement/line_rotation", "range")], []),
-    "area-fallback-enum": ({"items": [{"anchor": {"type": "area", "polygon": [[0, 0], [9, 0], [9, 9]]}, "label": {"type": "text", "text": "A"},
-                                       "placement": {"area_fallback": "dot"}}], "placement": {"area_fallback": "leader"}},
-                           [("/placement/area_fallback", "enum"), ("/items/0/placement/area_fallback", "enum")], []),
-    "line-fallback-enum": ({"items": [{"anchor": {"type": "line", "points": [[0, 0], [9, 9]]}, "label": {"type": "text", "text": "A"},
-                                       "placement": {"line_fallback": "dot"}}], "placement": {"line_fallback": "leader"}},
-                           [("/placement/line_fallback", "enum"), ("/items/0/placement/line_fallback", "enum")], []),
+    "rotation-range": ({"items": [{"anchor": {"type": "line", "points": [[0, 0], [9, 9]]}, "label": {"type": "text", "text": "A"},
+                                   "placement": {"rotation": -1}}], "placement": {"rotation": 120}},
+                       [("/placement/rotation", "range"), ("/items/0/placement/rotation", "range")], []),
+    "fallback-enum": ({"items": [{"anchor": {"type": "area", "polygon": [[0, 0], [9, 0], [9, 9]]}, "label": {"type": "text", "text": "A"},
+                                       "placement": {"fallback": "dot"}}], "placement": {"fallback": "leader"}},
+                           [("/placement/fallback", "enum"), ("/items/0/placement/fallback", "enum")], []),
+    "wrap-truncate-enum": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 2}, "label": {"type": "text", "text": "A", "wrap": {"truncate": "start"}}}],
+                            "defaults": {"wrap": {"truncate": True}}},
+                           [("/defaults/wrap/truncate", "enum"), ("/items/0/label/wrap/truncate", "enum")], []),
+    "term-focus-point": ({"items": [], "priority": {"focus": [1, 2], "terms": [{"builtin": "centrality", "focus": [1]}]}},
+                         [("/priority/focus", "unknown_property"), ("/priority/terms/0/focus", "length")], []),
+    "output-include": ({"items": [], "output": {"include": ["cost_breakdown", "costs"], "item_shape": True}},
+                       [("/output/item_shape", "unknown_property"), ("/output/include/1", "enum")], []),
+    "min-font-size": ({"items": [], "degrade_options": {"min_font_size": "7"}}, [("/degrade_options/min_font_size", "unit")], []),
     "keep-with-unknown": ({"items": [pt("a", 1, 1, "A", keep_with=["zz"])]}, [("/items/0/keep_with/0", "unknown_ref")], []),
     "type-error": ({"items": [{"anchor": {"type": "point", "x": "1", "y": 2}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/x", "type")], []),
     "canvas-range": ({"canvas": {"width": 0, "height": 10}, "items": []}, [("/canvas/width", "range")], []),
@@ -408,6 +415,10 @@ invalid = {
     "unknown-attr-warning": ({"items": [pt("a", 1, 1, "A", attrs={"pop": 3})],
                               "priority": {"terms": [{"attr": "pop"}, {"attr": "poop"}]}},
                              [], [("/priority/terms/1/attr", "unknown_attr")]),
+    "unknown-attr-expr-warning": ({"items": [pt("a", 1, 1, "A", attrs={"pop": 3})],
+                                   "priority": {"terms": [{"expr": "log1p(attrs.pop)"},
+                                                          {"expr": "attrs.poop / attrs[\"pip\"] + attrs.pop - attrs.poop"}]}},
+                                  [], [("/priority/terms/1/expr", "unknown_attr"), ("/priority/terms/1/expr", "unknown_attr")]),
     # lower_items is a key of the label and leader maps (spec §4.4), not an unknown class
     "lower-items-key": ({"items": [], "avoid": {"label": {"lower_items": 2.0}, "leader": {"lower_items": "hard"}}},
                         [], []),
@@ -426,10 +437,10 @@ invalid = {
     "region-rule-unknown-property": ({"items": [], "obstacles": {"svg": {"source": "<svg/>",
                                                                        "regions": [{"selector": "path", "kind": "each"}]}}},
                                      [("/obstacles/svg/regions/0/kind", "unknown_property")], []),
-    "max-foreign-range": ({"items": [], "placement": {"max_foreign": 1.5}}, [("/placement/max_foreign", "range")], []),
+    "regions-enum": ({"items": [], "placement": {"regions": "hard"}}, [("/placement/regions", "enum")], []),
     "free-space-seeds-enum": ({"items": [], "placement": {"free_space_seeds": "always"}},
                               [("/placement/free_space_seeds", "enum")], []),
-    "side-margin-range": ({"items": [], "defaults": {"side_margin": -1}}, [("/defaults/side_margin", "range")], []),
+    "margin-range": ({"items": [], "defaults": {"margin": -1}}, [("/defaults/margin", "range")], []),
     # a missing discriminator is one error, not the requirements of every variant
     "anchor-missing-type": ({"items": [{"anchor": {"x": 1, "y": 1}, "label": {"type": "text", "text": "A"}}]},
                             [("/items/0/anchor/type", "required")], [], True),

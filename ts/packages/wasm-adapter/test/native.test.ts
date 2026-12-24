@@ -40,7 +40,7 @@ describe.skipIf(!built || !cli)("WebAssembly equals the native CLI (greedy)", ()
   for (const file of files) {
     it(basename(file), () => {
       const problem = JSON.parse(readFileSync(file, "utf8")) as AnyProblem;
-      problem.solver = { ...(problem.solver ?? {}), strategy: "greedy" };
+      problem.solver = { ...(problem.solver ?? {}), effort: "low" };
       const path = join(dir, basename(file));
       writeFileSync(path, JSON.stringify(problem));
       const native = JSON.parse(

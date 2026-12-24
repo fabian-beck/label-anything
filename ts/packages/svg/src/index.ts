@@ -55,11 +55,11 @@ export function parseSelector(selector: string): Result<Selector> {
 
 /**
  * Classifies all primitives: the first rule whose selector matches the primitive's element
- * (the outermost `<use>` for instance geometry) wins, else `defaultClass`; class `"ignore"`
- * drops the primitive. Errors: `pattern`.
+ * (the outermost `<use>` for instance geometry) wins, else the class is
+ * `"ink"`; class `"ignore"` drops the primitive. Errors: `pattern`.
  */
-export function classify(scene: Scene, rules: readonly ClassRule[], defaultClass: string): Result<Classified[]> {
-  return guard(() => classifyImpl(scene, rules, defaultClass));
+export function classify(scene: Scene, rules: readonly ClassRule[]): Result<Classified[]> {
+  return guard(() => classifyImpl(scene, rules));
 }
 
 /**

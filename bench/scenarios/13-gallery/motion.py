@@ -90,7 +90,7 @@ def zoom(wr: Writer) -> None:
         sc.prims += credit.prims
         items = [S.point(a.code, x, y, 3.4, MAPS.NAMES.get(a.city, a.city), color=S.BLUE, routes=a.routes)
                  for a, (x, y) in ((a, on(x, y)) for a, x, y in towns) if 4 <= x <= W - 4 and 4 <= y <= H - 4]
-        p = S.problem(S.WIDE, "map", items, font=13, priority={"terms": [{"attr": "routes", "transform": "log1p"}]},
+        p = S.problem(S.WIDE, "map", items, font=13, priority={"terms": [{"attr": "routes"}]},
                       obstacles={"svg": svg_source(sc)}, leaders={"style": "straight"},
                       placement={"models": ["adjacent", "slider"]}, degrade=["omit"])
         return merge_avoid(p, {"text": "hard"}, {"text": "hard"}, ignore_background=True), view

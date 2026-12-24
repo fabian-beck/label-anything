@@ -27,7 +27,7 @@ describe("lean entry", () => {
 
   it("says what it lacks", () => {
     expect(errorsOf(problem, {})).toMatch(/\/defaults\/font invalid_value: .*options\.measure/);
-    expect(errorsOf({ ...problem, obstacles: { svg: { source: "<svg xmlns='http://www.w3.org/2000/svg'/>", default_class: "ink" } } })).toContain("/obstacles/svg unsupported");
+    expect(errorsOf({ ...problem, obstacles: { svg: { source: "<svg xmlns='http://www.w3.org/2000/svg'/>" } } })).toContain("/obstacles/svg unsupported");
     const raster = { width: 1, height: 1, data: new Uint8Array(4) };
     expect(errorsOf(problem, { measure, raster })).toContain("/obstacles/raster unsupported");
   });

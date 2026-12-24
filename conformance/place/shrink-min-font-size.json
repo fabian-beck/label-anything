@@ -18,7 +18,6 @@
       "omit"
     ],
     "degrade_options": {
-      "min_scale": 0.3,
       "min_font_size": 7
     },
     "placement": {

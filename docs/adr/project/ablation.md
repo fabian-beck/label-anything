@@ -17,6 +17,24 @@ Switching each feature off in turn shows which ones still earn that cost.
   ring (`defaults.buffer`, `avoid.buffer`), `canvas.device_pixel_ratio`, the `evict_lower`
   ladder step (items are placed in priority order, and the priority repair does the rest)
   and `placement.k_distant` (pruning by cost already drops the distant places it cut).
+- **Options are judged like features.** One goes when another option already says the same, or
+  when nobody could tell which value to choose and the default serves; then a constant
+  takes its place. Removed for this: `priority.band`, `ties:
+  random` with `solver.seed`, `omission: weighted`, the terms `isolation` and `crowding`,
+  the `transform` of terms, `budget.max_ink_fraction`, `placement.internal_circle_ratio`,
+  `leaders.clearance`, `leaders.min_angle_between`, `leaders.width`, `attach: tip`, `solver.strategy: local`,
+  `solver.max_iterations`, `degrade_options.wrap_max_lines` and
+  `obstacles.svg.default_class`. `avoid.label.own_mark` stayed: `ignore` finds room for
+  boundary and distant labels that have none otherwise.
+- **Options with one intention are one option.** Several numbers that a host would only
+  change together are derived from one: the distances around a label from
+  `defaults.margin`, the search detail from `solver.effort`, the rule and costs of regions
+  from `placement.regions`, the cost of a leader and of its length from `weights.leader` (ten
+  times the fixed part alone changed the number of leaders by 2 %), the smallest type from
+  `degrade_options.min_font_size`. Areas and lines share `placement.rotation` and
+  `placement.fallback`. The merged option keeps the results of the defaults.
+- **An option lives where it acts**, so that it cannot be set without effect: `truncate` in
+  the wrap settings, whose width it needs, and `focus` in the `centrality` term.
 - **Averages hide pictures**: a feature is also judged by the picture it loses most on, and
   by which items lose their labels. Removing a label for a more important one (ADR
   solver/search) moves the number of labels by less than the noise, but without it more

@@ -61,14 +61,16 @@ and weighted, and an item's score is the sum.
 
 | built-in term | raw value (larger = more important) |
 |---|---|
-| `outlierness` | gap to the `k`-th nearest neighbour (default 5) among the items' marks and the `points` class |
-| `isolation` | gap to the nearest neighbour |
-| `crowding` | −isolation |
+| `outlierness` | gap to the `k`-th nearest neighbour (default 5; 1: the nearest) among the items' marks and the `points` class |
 | `label_size` | area of the label in em² (negative weight: prefer short labels) |
 | `mark_size` | area of the mark in px² |
-| `centrality` | −distance to `priority.focus` (default: the canvas center) |
+| `centrality` | −distance to the term's `focus`, a point in the coordinates of the anchors (default: the canvas center) |
 | `degree` | `attrs.degree`, else the number of `obstacles.vector` polyline ends on the mark |
 | `input_order` | earlier items first |
+
+By default (`normalize: "rank"`), only the order of a term's values counts. With `"minmax"`
+their sizes count too; an expression then keeps one huge value from outweighing all others:
+`{"expr": "log1p(attrs.pop)", "normalize": "minmax"}`.
 
 ## Tiers and required items
 
@@ -98,8 +100,6 @@ The omission mode says what the priority order guarantees:
 * `strict` (default): an omitted label would not fit even if only the labels of higher or
   equal priority were placed.
 * `prefix`: the placed labels are the top of the priority order, without gaps.
-* `weighted`: as much total score as possible. A less important label may then take the
-  place of a more important one.
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:modes"
@@ -108,7 +108,6 @@ The omission mode says what the priority order guarantees:
 ```text
 strict   placed 25  inversions 0  placed_weighted 0.703
 prefix   placed  2  inversions 0  placed_weighted 0.147
-weighted placed 25  inversions 0  placed_weighted 0.703
 ```
 
 `prefix` stops at Aukel, the third city in the order, which has no place.
@@ -145,8 +144,7 @@ weighted placed 25  inversions 0  placed_weighted 0.703
 
 === "Limits"
 
-    `max_labels` caps the number of labels, in priority order, and `max_ink_fraction`
-    the share of the canvas the labels cover.
+    `max_labels` caps the number of labels, in priority order.
 
 Every priority field, with its default, is in the [defaults](../reference/defaults.md).
 

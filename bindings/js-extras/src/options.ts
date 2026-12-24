@@ -188,6 +188,9 @@ export function itemExtras<D>(options: LabelOptions<D>, d: D, i: number): Partia
   return out;
 }
 
+/** The default degradation ladder (`degrade` in spec/defaults.md). */
+const DEFAULT_DEGRADE = ["alternatives", "wrap", "distant", "distant:2", "omit"];
+
 /** Assembles the problem: helper-built parts, then the option sections, then `options.problem`. */
 export function buildProblem<D>(
   base: Pick<LabelProblem, "canvas" | "items"> & Partial<LabelProblem>,
@@ -211,7 +214,9 @@ export function buildProblem<D>(
   if (options.placement) p.placement = { ...options.placement };
   if (options.leaders === false) {
     const models = (p.placement?.models ?? ["adjacent", "slider"]).filter((m) => m !== "distant" && m !== "boundary");
-    p.placement = { ...p.placement, models };
+    p.placement = { ...p.placement, models, fan: "off" };
+    // (the ladder's steps would put labels on leaders all the same)
+    p.degrade = (p.degrade ?? DEFAULT_DEGRADE).filter((s) => !/^(distant|boundary)/.test(s));
   } else if (typeof options.leaders === "string") {
     p.leaders = { style: options.leaders };
     const models = p.placement?.models ?? ["adjacent", "slider"];
@@ -223,9 +228,6 @@ export function buildProblem<D>(
   if (options.solver) p.solver = options.solver;
   return { ...p, ...options.problem };
 }
-
-/** The default degradation ladder (`degrade` in spec/defaults.md). */
-const DEFAULT_DEGRADE = ["alternatives", "wrap", "distant", "distant:2", "omit"];
 
 /**
  * For helpers whose host draws the label text itself (Vega, Cytoscape) and only moves it:

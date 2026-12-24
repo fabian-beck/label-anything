@@ -24,7 +24,7 @@ class BuilderJsonTest {
         .backgroundRaster(Path.of("map.png"), RasterMode.INK)
         .avoid(Avoid.label().hard("labels").weight("ink", 0.5))
         .leaders(Leaders.angles(0, 45, 90, 135, 180, 225, 270, 315))
-        .priority(Priority.attr("traffic").log1p().plus(Priority.outlierness(5)))
+        .priority(Priority.attr("traffic").plus(Priority.outlierness(5)))
         .omission(Omission.STRICT)
         .build();
     String png = Json.write(Path.of("map.png").toAbsolutePath().toString());
@@ -37,7 +37,7 @@ class BuilderJsonTest {
           "obstacles": {"raster": {"source": %s, "mode": "ink"}},
           "avoid": {"label": {"labels": "hard", "ink": 0.5}},
           "leaders": {"style": "angles", "angles": [0, 45, 90, 135, 180, 225, 270, 315]},
-          "priority": {"terms": [{"attr": "traffic", "transform": "log1p"},
+          "priority": {"terms": [{"attr": "traffic"},
                                  {"builtin": "outlierness", "k": 5}],
                        "omission": "strict"}
         }""".formatted(png), problem.toJson());
@@ -53,8 +53,7 @@ class BuilderJsonTest {
             .padding("1px"))
         .item("u2", 420, 310, Label.text("Bold label"))
         .placement(Placement.defaults().offset("3px").maxDistance("6em"))
-        .leaders(Leaders.defaults().minLength("4pt").maxLength("12em").anchorGap("0.1em")
-            .clearance("2px"))
+        .leaders(Leaders.defaults().minLength("4pt").maxLength("12em").anchorGap("0.1em"))
         .build();
     assertSameJson(TestSupport.problem("units.json"), problem.toJson());
   }
@@ -98,7 +97,7 @@ class BuilderJsonTest {
         .leaders(Leaders.elbow().port(Leaders.Port.SIDE_CENTER))
         .placement(Placement.models(Model.BOUNDARY)
             .boundarySides(Placement.Side.LEFT, Placement.Side.RIGHT)
-            .boundaryAlign(Placement.BoundaryAlign.STACK).boundaryGap(4).boundaryMargin(8))
+            .boundaryAlign(Placement.BoundaryAlign.STACK).boundaryMargin(8))
         .build();
     assertSameJson(TestSupport.problem("elbow-boundary.json"), problem.toJson());
   }
@@ -132,7 +131,7 @@ class BuilderJsonTest {
   void itemsLabelsAndObstacles() {
     var problem = LabelProblem.builder()
         .canvas(400, 300).yAxisUp().transform(2, 0, 0, 2, 10, 10).preset(Preset.SCATTER)
-        .defaultMark(Mark.circle(3)).wrap(Wrap.width("8em").maxLines(2)).truncate(Truncate.END)
+        .defaultMark(Mark.circle(3)).wrap(Wrap.width("8em").maxLines(2).truncate(Truncate.END))
         .textShaping(Shaping.SIMPLE)
         .item(Item.point("a", 1, 2).label(Label.text("Alpha").alternatives("A")
                 .wrap(Wrap.lines(2).balance()).align(Label.Align.CENTER))
@@ -154,7 +153,7 @@ class BuilderJsonTest {
             .polygon(new double[][] {{0, 0}, {1, 0}, {1, 1}})
             .fillRule(VectorLayer.FillRule.EVENODD).shape(Mark.rect(2, 2), 8, 8))
         .background(Svg.markup("<svg/>").classify(".o", "outliers").ignore("text")
-            .defaultClass("ink").autoMarkItems().tolerance(0.5))
+            .autoMarkItems().tolerance(0.5))
         .build();
     assertSameJson("""
         {
@@ -163,7 +162,7 @@ class BuilderJsonTest {
           "transform": [2, 0, 0, 2, 10, 10],
           "preset": "scatter",
           "defaults": {"mark": {"shape": "circle", "r": 3},
-                       "wrap": {"max_width": "8em", "max_lines": 2}, "truncate": "end"},
+                       "wrap": {"max_width": "8em", "max_lines": 2, "truncate": "end"}},
           "text": {"shaping": "simple"},
           "items": [
             {"id": "a", "anchor": {"type": "point", "x": 1, "y": 2},
@@ -197,19 +196,8 @@ class BuilderJsonTest {
             "svg": {"source": "<svg/>",
                     "classes": [{"selector": ".o", "class": "outliers"},
                                 {"selector": "text", "class": "ignore"}],
-                    "default_class": "ink", "auto_mark_items": true, "tolerance": 0.5}
+                    "auto_mark_items": true, "tolerance": 0.5}
           }
-        }""", problem.toJson());
-  }
-
-  @Test
-  void sideMargin() {
-    var problem = LabelProblem.builder().item("a", 1, 2, Label.text("A")).sideMargin("0.6em").build();
-    assertSameJson("""
-        {
-          "items": [{"id": "a", "anchor": {"type": "point", "x": 1, "y": 2},
-                     "label": {"type": "text", "text": "A"}}],
-          "defaults": {"side_margin": "0.6em"}
         }""", problem.toJson());
   }
 
@@ -220,8 +208,7 @@ class BuilderJsonTest {
         .vector(VectorLayer.regionOf("island").rect(0, 0, 10, 10))
         .vector(VectorLayer.of("roads").polyline(0, 0, 10, 10).region("none"))
         .background(Svg.markup("<svg/>").ignore("*").region(".lake", "open").regions(".land path"))
-        .weights(Weights.defaults().straddle(0.4).foreign(0.6).leaderBorders(2))
-        .placement(Placement.defaults().maxForeign(0.5))
+        .placement(Placement.defaults().regions(Placement.Regions.SOFT))
         .build();
     assertSameJson("""
         {
@@ -234,8 +221,7 @@ class BuilderJsonTest {
                     "regions": [{"selector": ".lake", "region": "open"},
                                 {"selector": ".land path", "region": "each"}]}
           },
-          "weights": {"straddle": 0.4, "foreign": 0.6, "leader_borders": 2},
-          "placement": {"max_foreign": 0.5}
+          "placement": {"regions": "soft"}
         }""", problem.toJson());
   }
 
@@ -243,23 +229,23 @@ class BuilderJsonTest {
   void priorityTiersCoverageSolverAndOutput() {
     var problem = LabelProblem.builder()
         .item("a", 1, 2, Label.text("A"))
-        .priority(Priority.attr("cbo").log1p().weight(0.5)
+        .priority(Priority.attr("cbo").weight(0.5)
             .minus(Priority.labelSize().times(0.2))
             .plus(Priority.expr("attrs.loc * 2").normalize(Priority.Normalize.MINMAX))
-            .plus(Priority.centrality().sqrt()))
+            .plus(Priority.centrality(100, 50)))
         .tier("attrs.category == 'core'", 1)
         .tier("attrs.category == 'test'", -1)
-        .omission(Omission.WEIGHTED)
+        .omission(Omission.PREFIX)
         .coverage("attrs.region", 2)
-        .ties(Ties.ANCHOR_X).band(0.05).maxLabels(10).maxInkFraction(0.4).focus(100, 50)
-        .timeBudgetMs(200).seed(7).strategy(Strategy.GREEDY).maxIterations(1000).gridCell(2)
+        .ties(Ties.ANCHOR_X).maxLabels(10)
+        .timeBudgetMs(200).effort(Effort.LOW).gridCell(2)
         .degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.9), Degrade.OMIT)
-        .minScale(0.8).minFontSize(7).wrapMaxLines(2)
-        .weights(Weights.defaults().position(1).leaderLength(0.5))
+        .minFontSize("0.8em")
+        .weights(Weights.defaults().position(1).leader(0.5))
         .avoid(Avoid.leader().weight("items", 2),
             Avoid.label().ownMarkPartial(0.25).weight("*", 2))
-        .debugSvg(true).costBreakdown(true).reportCandidates(false).itemShape(true)
-        .option("placement.distant_rings", 3)
+        .debugSvg(true).include(Include.COST_BREAKDOWN, Include.ITEM_SHAPE)
+        .option("placement.offset", 3)
         .build();
     assertSameJson("""
         {
@@ -267,27 +253,25 @@ class BuilderJsonTest {
                      "label": {"type": "text", "text": "A"}}],
           "avoid": {"leader": {"items": 2},
                     "label": {"own_mark": "partial:0.25", "*": 2}},
-          "placement": {"distant_rings": 3},
+          "placement": {"offset": 3},
           "priority": {
-            "terms": [{"attr": "cbo", "transform": "log1p", "weight": 0.5},
+            "terms": [{"attr": "cbo", "weight": 0.5},
                       {"builtin": "label_size", "weight": -0.2},
                       {"expr": "attrs.loc * 2", "normalize": "minmax"},
-                      {"builtin": "centrality", "transform": "sqrt"}],
+                      {"builtin": "centrality", "focus": [100, 50]}],
             "tiers": [{"where": "attrs.category == 'core'", "tier": 1},
                       {"where": "attrs.category == 'test'", "tier": -1}],
-            "omission": "weighted",
+            "omission": "prefix",
             "coverage": {"by": "attrs.region", "min_per_group": 2},
-            "ties": "anchor_x", "band": 0.05,
-            "budget": {"max_labels": 10, "max_ink_fraction": 0.4},
-            "focus": [100, 50]
+            "ties": "anchor_x",
+            "budget": {"max_labels": 10}
           },
-          "solver": {"time_budget_ms": 200, "seed": 7, "strategy": "greedy",
-                     "max_iterations": 1000, "grid_cell": 2},
+          "solver": {"time_budget_ms": 200, "effort": "low",
+                     "grid_cell": 2},
           "degrade": ["alternatives", "shrink:0.9", "omit"],
-          "degrade_options": {"min_scale": 0.8, "min_font_size": 7, "wrap_max_lines": 2},
-          "weights": {"position": 1, "leader_length": 0.5},
-          "output": {"debug_svg": true, "cost_breakdown": true, "candidates": false,
-                     "item_shape": true}
+          "degrade_options": {"min_font_size": "0.8em"},
+          "weights": {"position": 1, "leader": 0.5},
+          "output": {"debug_svg": true, "include": ["cost_breakdown", "item_shape"]}
         }""", problem.toJson());
   }
 
@@ -315,7 +299,7 @@ class BuilderJsonTest {
     assertThrows(IllegalArgumentException.class, () -> LabelProblem.builder()
         .item("a", 1, 2, Label.text("A")).priority(Priority.callback(i -> Double.NaN)).build());
     assertThrows(IllegalStateException.class,
-        () -> Priority.attr("a").plus(Priority.attr("b")).log1p());
+        () -> Priority.attr("a").plus(Priority.attr("b")).k(3));
   }
 
   @Test
@@ -386,7 +370,7 @@ class BuilderJsonTest {
            "anchor": [1, 2], "rotation": -30, "model": "adjacent"},
           {"id": "b", "placed": false, "reason": "omitted_by_priority"}],
          "stats": {"placed": 1, "total": 2, "hard_violations": 0, "leader_crossings": 0,
-                   "runtime_ms": 1, "seed": 0, "omission_order": ["b"],
+                   "runtime_ms": 1, "omission_order": ["b"],
                    "priority_inversions": 0}}""");
     var problem = LabelProblem.builder().item("a", 1, 2, Label.text("A"))
         .warmStart(prev).build();

@@ -1,14 +1,14 @@
 {
   "kind": "place",
-  "name": "with line_fallback none, a line without a place for its label gets none",
-  "$comment": "The zigzag has no stretch straight enough for its label. With line_fallback none it is not labeled beside a point halfway along it, nor on a leader (the distant model); the item that sets line_fallback point for itself is.",
+  "name": "with fallback none, a line without a place for its label gets none",
+  "$comment": "The zigzag has no stretch straight enough for its label. With fallback none it is not labeled beside a point halfway along it, nor on a leader (the distant model); the item that sets fallback point for itself is.",
   "problem": {
     "canvas": {
       "width": 400,
       "height": 300
     },
     "placement": {
-      "line_fallback": "none",
+      "fallback": "none",
       "models": [
         "adjacent",
         "slider",
@@ -1254,7 +1254,7 @@
           "padding": 0
         },
         "placement": {
-          "line_fallback": "point"
+          "fallback": "point"
         }
       },
       {

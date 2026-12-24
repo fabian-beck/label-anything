@@ -5,8 +5,24 @@ use crate::env::Env;
 use crate::geom::{Rect, EPS, P};
 use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
+use crate::model::opts::RegionMode;
 use crate::model::{Item, Model};
 use crate::obstacles::{AvoidW, Obstacles, OwnMark, PointsRule};
+
+/// The stroke width of leaders in the tests against obstacles (spec §7), px.
+pub const STROKE: f64 = 1.0;
+
+/// How many margins nearer its own mark a label is than another point's mark straight
+/// across one of its sides (spec §4.4).
+const SIDE_MARGIN: f64 = 2.5;
+
+/// On a region map (spec §4.8, §8): the cost per em² of a label across a border, and of one
+/// in regions other than its item's.
+const REGION_WEIGHT: f64 = 0.5;
+
+/// The largest share of a label that may lie in other items' regions where it names a region
+/// by where it lies (spec §4.8).
+const MAX_FOREIGN: f64 = 0.25;
 
 /// Named cost terms (for `cost_breakdown`).
 pub type Breakdown = Vec<(String, f64)>;
@@ -227,16 +243,7 @@ impl<'a> Evaluator<'a> {
         };
         // a mark that lies more squarely beside a side of the label than its own, where its
         // own label would go, must be farther still: up to the side margin
-        let side = if clear > 0.0 {
-            let s = if c.warm {
-                crate::candidates::WARM_MARGIN * item.len.side_margin
-            } else {
-                item.len.side_margin
-            };
-            maxf(s, clear)
-        } else {
-            0.0
-        };
+        let side = SIDE_MARGIN * clear;
         let own_facing = if side > clear {
             facing(&r, item.shape.reference())
         } else {
@@ -528,7 +535,8 @@ impl<'a> Evaluator<'a> {
                 // one on a leader) lies mostly at home or in open space. Not so the box of
                 // a pinned solve: the view has moved, and with it the map's cells under a
                 // box that had its place
-                if sp.foreign > model.placement.max_foreign * sp.area
+                if model.placement.regions == RegionMode::Strict
+                    && sp.foreign > MAX_FOREIGN * sp.area
                     && c.kind != Kind::Internal
                     && (item.area.is_some() || !c.leaders.is_empty())
                     && !c.pin
@@ -537,8 +545,8 @@ impl<'a> Evaluator<'a> {
                     return finish(c, acc);
                 }
                 let c2 = rm.grid.cell * rm.grid.cell;
-                acc.add("straddle", w.straddle * (sp.straddle() * c2) / em2);
-                acc.add("foreign", w.foreign * (sp.foreign * c2) / em2);
+                acc.add("straddle", REGION_WEIGHT * (sp.straddle() * c2) / em2);
+                acc.add("foreign", REGION_WEIGHT * (sp.foreign * c2) / em2);
             }
         }
         // 4. leaders
@@ -679,7 +687,7 @@ impl<'a> Evaluator<'a> {
         let em = item.em();
         let w = &model.weights;
         let dy = &obs.dynamic;
-        let hw = model.leaders.width * 0.5;
+        let hw = STROKE * 0.5;
         if l.stub {
             // a stub (spec §6.9) costs its length, not a leader
             acc.add("stub", w.leader_length * l.len / em);
@@ -691,10 +699,7 @@ impl<'a> Evaluator<'a> {
         }
         // region borders on the way
         if let Some(rm) = &obs.regions {
-            acc.add(
-                "leader_borders",
-                w.leader_borders * f64::from(rm.crossings(&l.pts)),
-            );
+            acc.add("leader_borders", f64::from(rm.crossings(&l.pts)));
         }
         // leaders stay on the canvas
         if let Some(ca) = obs.leader_area {
@@ -707,6 +712,10 @@ impl<'a> Evaluator<'a> {
         }
         let segs: Vec<(P, P)> = l.segments().collect();
         let n_main = l.pts.len().saturating_sub(1);
+        // a leader from the tip of an icon or from inside the mark leaves it on its first
+        // segment
+        let leaves =
+            item.tip || (model.starts_inside(item) && l.member.unwrap_or(i as u32) == i as u32);
         for (k, &(a, b)) in segs.iter().enumerate() {
             // not through the own shape (skip a tiny start piece for tips/boundary starts)
             let a2 = if k == 0 {
@@ -714,7 +723,7 @@ impl<'a> Evaluator<'a> {
             } else {
                 a
             };
-            if (!item.tip || k > 0) && item.shape.dist_segment(a2, b) <= EPS {
+            if (!leaves || k > 0) && item.shape.dist_segment(a2, b) <= EPS {
                 acc.violate(Block::Items);
             }
             // not into the own label except at the port (underline is on the label edge)
@@ -809,10 +818,9 @@ impl<'a> Evaluator<'a> {
                         hit = self.buf2.iter().any(|&p| {
                             let (pc, prim) = &obs.prims[p as usize];
                             *pc == ci
-                                && segs.iter().any(|&(a, b)| {
-                                    prim.dist_segment(a, b) < hw - EPS
-                                        || (hw <= EPS && prim.dist_segment(a, b) <= EPS)
-                                })
+                                && segs
+                                    .iter()
+                                    .any(|&(a, b)| prim.dist_segment(a, b) < hw - EPS)
                         });
                     }
                     if hit {

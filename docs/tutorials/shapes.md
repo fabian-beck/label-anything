@@ -43,13 +43,13 @@ is too narrow and gets an outside label.
 
 An item with an `area` anchor labels a region. Its label goes inside the polygon where it
 has the most room. A label that does not fit ("Tiny region") goes outside, beside a small
-dot or on a leader; `"placement": {"area_fallback": "none"}` gives it no label instead.
+dot or on a leader; `"placement": {"fallback": "none"}` gives it no label instead.
 Areas are not obstacles for other labels.
 
 A label may be **turned** along a slanted area, as lake names are on a map ("Slanted
 lake"). Its placement then has a `rotation`: draw the label in its `box`, then rotate it
 about the box's center ([the result format](../reference/result.md#placements)).
-`"placement": {"area_rotation": 0}` keeps labels upright.
+`"placement": {"rotation": 0}` keeps labels upright.
 
 ## Line anchors
 
@@ -73,13 +73,13 @@ anchor has the line's `points`, as drawn, and its stroke `width`:
 
 * **Along the line.** The label stands above the middle of the line, turned to its
   direction, with a `rotation` as a turned area label has. When something is in the way,
-  it moves along the line or to the other side. `"placement": {"line_rotation": 0}` keeps
+  it moves along the line or to the other side. `"placement": {"rotation": 0}` keeps
   labels upright.
 * **On the line.** A line at least as wide as the font size carries the label on it ("Main
   Street"). A narrower one has it above or below ("Mill Lane").
 * **Straight stretches.** A label is never bent along a curve. A line with no stretch
   straight enough gets its label beside a dot halfway along it, or on a leader.
-  `"placement": {"line_fallback": "none"}` gives it no label instead, as on a printed map.
+  `"placement": {"fallback": "none"}` gives it no label instead, as on a printed map.
 * **Not an obstacle.** A line anchor keeps no other label off its line. To keep other
   labels off it, list it under `obstacles` as well.
 
@@ -89,9 +89,10 @@ In Python the anchor is `la.Line(points, width=...)`.
 
 ## Covering one's own mark
 
-By default, a label never covers its own mark (`avoid.label.own_mark: "hard"`). For tiny
-marks under long labels, `"partial:0.3"` lets external labels cover up to 30 % of it, and
-`"ignore"` any part.
+By default, a label never covers its own mark (`avoid.label.own_mark: "hard"`).
+`"partial:0.3"` lets a boundary or distant label cover up to 30 % of it, and `"ignore"` any
+part, which helps where the mark lies at the edge or among many others. A label beside its
+mark keeps its distance either way.
 
 ## In Python
 

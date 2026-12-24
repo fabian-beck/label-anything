@@ -18,7 +18,7 @@ export interface LabelResult {
   warnings?: Issue[];
   debug_svg?: string | null;
   /**
-   * All generated candidates (only with output.candidates).
+   * All generated candidates (only with candidates in output.include).
    */
   candidates?: Candidate[] | null;
 }
@@ -27,7 +27,7 @@ export interface Placement {
   placed: boolean;
   box?: Box;
   /**
-   * Degrees, clockwise on screen, by which the label is turned about the center of its box (only the label of an area anchor, placement.area_rotation, or of a line anchor, placement.line_rotation; absent: 0). From -90 to 90, and down to -100 for a label along a steep line, which reads upwards. Hosts draw the label in box and rotate it.
+   * Degrees, clockwise on screen, by which the label is turned about the center of its box (only the label of an area or line anchor, placement.rotation; absent: 0). From -90 to 90, and down to -100 for a label along a steep line, which reads upwards. Hosts draw the label in box and rotate it.
    */
   rotation?: number;
   anchor?: Point;
@@ -78,7 +78,7 @@ export interface Placement {
    */
   blocked_by?: string[];
   /**
-   * Resolved item geometry in canvas px (only with output.item_shape).
+   * Resolved item geometry in canvas px (only with item_shape in output.include).
    */
   item_shape?: {};
   /**
@@ -185,7 +185,6 @@ export interface Stats {
     [k: string]: number | undefined;
   };
   strategy_used?: "greedy" | "local";
-  seed: number;
   iterations?: number;
   /**
    * The wall-clock guard stopped a phase early (result may then depend on machine speed).

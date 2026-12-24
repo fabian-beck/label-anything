@@ -77,7 +77,7 @@ fn time(label: &str, svg: &str, expect_prims: usize) -> f64 {
     for _ in 0..5 {
         let t = Instant::now();
         let scene = parse(svg, &ParseOptions::default()).unwrap();
-        let classified = classify(&scene, &rules, "ink").unwrap();
+        let classified = classify(&scene, &rules).unwrap();
         let ms = t.elapsed().as_secs_f64() * 1000.0;
         assert_eq!(scene.primitives.len(), expect_prims, "{label}");
         assert!(classified.len() <= scene.primitives.len());

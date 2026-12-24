@@ -3433,8 +3433,5 @@
  "degrade": [
   "distant",
   "omit"
- ],
- "solver": {
-  "seed": 1
- }
+ ]
 }

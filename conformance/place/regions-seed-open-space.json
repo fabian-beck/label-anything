@@ -1,7 +1,7 @@
 {
   "kind": "place",
   "name": "free-space seeds: on a region map an area's name finds the open space that no ring position meets",
-  "$comment": "placement.free_space_seeds is auto: the problem has a region map, so the distance transform is computed with every region as occupied (spec §4.7). Its maximum is the middle of the bay, and the name is centred there, on a leader from the strip's dot. Every ring position (spec §6.4) lies more than max_foreign in the west or the east.",
+  "$comment": "placement.free_space_seeds is auto: the problem has a region map, so the distance transform is computed with every region as occupied (spec §4.7). Its maximum is the middle of the bay, and the name is centred there, on a leader from the strip's dot. Every ring position (spec §6.4) lies more than a quarter in the west or the east.",
   "problem": {
     "canvas": {
       "width": 300,

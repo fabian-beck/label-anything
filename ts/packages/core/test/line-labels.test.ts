@@ -25,7 +25,7 @@ function problem(points: Pt[], anchor: Obj = {}, extra: Obj = {}, item: Obj = {}
         ...item,
       },
     ] as unknown[],
-    output: { candidates: true },
+    output: { include: ["candidates"] },
     ...extra,
   };
 }
@@ -111,16 +111,16 @@ describe("line labels", () => {
 
   it("line_rotation_limits_the_lines_whose_labels_are_turned", () => {
     const steep: Pt[] = [[150, 40], [250, 260]];
-    const p = solve(problem(steep, {}, { placement: { line_rotation: 0 } })).placements[0]!;
+    const p = solve(problem(steep, {}, { placement: { rotation: 0 } })).placements[0]!;
     expect(p.rotation).toBeUndefined();
     expect(p.model).toBe("internal");
     // the upright box touches the line's clearance with a corner
     const d = Math.min(...corners(p).map((q) => distSeg(q, steep[0]!, steep[1]!)));
     expect(Math.abs(d - 1.5)).toBeLessThan(1e-6);
     // a line steeper than the limit gets an upright label, a flatter one a turned label
-    expect(solve(problem(steep, {}, { placement: { line_rotation: 45 } })).placements[0]!.rotation).toBeUndefined();
+    expect(solve(problem(steep, {}, { placement: { rotation: 45 } })).placements[0]!.rotation).toBeUndefined();
     const flat: Pt[] = [[60, 100], [340, 200]];
-    expect(solve(problem(flat, {}, { placement: { line_rotation: 45 } })).placements[0]!.rotation!).toBeGreaterThan(15);
+    expect(solve(problem(flat, {}, { placement: { rotation: 45 } })).placements[0]!.rotation!).toBeGreaterThan(15);
   });
 
   it("a_label_goes_on_a_line_that_is_wide_enough_or_when_asked", () => {
@@ -280,7 +280,7 @@ describe("line labels", () => {
     expect(q.box).toEqual(p.box);
     expect(q.rotation).toBe(p.rotation);
     // a limit on the rotation counts the steepness
-    expect(solve(problem(line, {}, { placement: { line_rotation: 80 } })).placements[0]!.rotation).toBeUndefined();
+    expect(solve(problem(line, {}, { placement: { rotation: 80 } })).placements[0]!.rotation).toBeUndefined();
   });
 
   it("a_line_as_wide_as_the_type_carries_its_label", () => {
@@ -296,14 +296,14 @@ describe("line labels", () => {
   it("without_a_fallback_a_line_is_labeled_along_it_or_not_at_all", () => {
     const zigzag: Pt[] = [];
     for (let k = 0; k <= 150; k++) zigzag.push([50 + 2 * k, k % 2 === 0 ? 140 : 160]);
-    const opts = { placement: { line_fallback: "none", models: ["adjacent", "slider", "distant"] } };
+    const opts = { placement: { fallback: "none", models: ["adjacent", "slider", "distant"] } };
     const r = solve(problem(zigzag, {}, opts));
     const p = r.placements[0]! as unknown as { placed: boolean; reason: string };
     expect(p.placed).toBe(false);
     expect(p.reason).toBe("no_feasible_candidate");
     expect(r.candidates.length).toBe(0);
     // per item, and a straight line is labeled as ever
-    expect(solve(problem(zigzag, {}, {}, { placement: { line_fallback: "none" } })).placements[0]!.placed).toBe(false);
+    expect(solve(problem(zigzag, {}, {}, { placement: { fallback: "none" } })).placements[0]!.placed).toBe(false);
     expect(solve(problem([[50, 150], [350, 150]], {}, opts)).placements[0]!.model).toBe("internal");
   });
 
@@ -316,7 +316,7 @@ describe("line labels", () => {
         anchor: { type: "line", points },
         label: { type: "text", text: "Line", width: 60, height: 14, padding: 0 },
       })),
-      placement: { line_fallback: "none" },
+      placement: { fallback: "none" },
       ...extra,
     };
   }
@@ -332,7 +332,7 @@ describe("line labels", () => {
     const between = solve(lines(three));
     expect(between.placements[0]!.placed).toBe(false);
     // the rule is part of own_nearest
-    const free = solve(lines(three, { placement: { line_fallback: "none", own_nearest: false } }));
+    const free = solve(lines(three, { placement: { fallback: "none", own_nearest: false } }));
     expect(free.placements[0]!.model).toBe("internal");
     // a line farther than the margin (0.2 em of 12 px) beyond the offset leaves the place
     const far = solve(lines([["lower", lower], ["upper", [[50, 130], [350, 130]]]]));

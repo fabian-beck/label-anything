@@ -1,0 +1,51 @@
+{
+  "kind": "validate",
+  "name": "fallback-enum",
+  "problem": {
+    "items": [
+      {
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              0,
+              0
+            ],
+            [
+              9,
+              0
+            ],
+            [
+              9,
+              9
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "A"
+        },
+        "placement": {
+          "fallback": "dot"
+        }
+      }
+    ],
+    "placement": {
+      "fallback": "leader"
+    }
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/placement/fallback",
+        "code": "enum"
+      },
+      {
+        "pointer": "/items/0/placement/fallback",
+        "code": "enum"
+      }
+    ],
+    "warnings": []
+  }
+}

@@ -28,7 +28,7 @@ def test_excerpt_example_problem() -> None:
         leaders=la.Leaders(style="angles", angles=range(0, 360, 45)),
         preset="scatter",
         attrs=[{"cbo": 3}, {"cbo": 10}, {"cbo": 7}],
-        priority=la.Priority.outlierness(k=5) + 0.5 * la.Priority.attr("cbo", "log1p") - 0.2 * la.Priority.label_size(),
+        priority=la.Priority.outlierness(k=5) + 0.5 * la.Priority.attr("cbo") - 0.2 * la.Priority.label_size(),
         omission="strict",
         max_labels=None,
     )
@@ -51,7 +51,7 @@ def test_excerpt_example_problem() -> None:
             "omission": "strict",
             "terms": [
                 {"builtin": "outlierness", "k": 5},
-                {"attr": "cbo", "transform": "log1p", "weight": 0.5},
+                {"attr": "cbo", "weight": 0.5},
                 {"builtin": "label_size", "weight": -0.2},
             ],
         },
@@ -62,7 +62,7 @@ def test_excerpt_example_problem() -> None:
 
 def test_builder_fluent_api() -> None:
     p = (
-        la.Problem(preset="map", seed=3)
+        la.Problem(preset="map")
         .canvas(400, 300, padding=2, region=(10, 10, 380, 280))
         .item((10, 20), "A", id="a", attrs={"pop": 3}, mark=la.Mark.rect(8, 4), priority=2.5, tier=1, required=True)
         .item(la.Area([(50, 50), (150, 50), (150, 120)]), la.Text("Lake", font=la.Font(weight="bold")), id="lake", group="water", keep_with=["a"])
@@ -71,10 +71,10 @@ def test_builder_fluent_api() -> None:
         .avoid(roads=0.8, text="hard")
         .avoid_leader({"roads": 0.3})
         .leaders("elbow", port="side-center", angles=(45, 135))
-        .priority(la.Priority.attr("pop", "sqrt"))
+        .priority(la.Priority.attr("pop", normalize="minmax"))
         .tier("attrs.pop > 2", 2)
-        .option("output.cost_breakdown", True)
-        .set(max_labels=10, strategy="greedy", time_budget_ms=50, degrade=["wrap", "omit"], coverage=("attrs.region", 2))
+        .option("output.include", ["cost_breakdown"])
+        .set(max_labels=10, effort="low", time_budget_ms=50, degrade=["wrap", "omit"], coverage=("attrs.region", 2))
     )
     assert len(p) == 4
     assert p.build() == {
@@ -104,14 +104,14 @@ def test_builder_fluent_api() -> None:
         "avoid": {"label": {"roads": 0.8, "text": "hard"}, "leader": {"roads": 0.3}},
         "leaders": {"style": "elbow", "port": "side-center", "angles": [45.0, 135.0]},
         "priority": {
-            "terms": [{"attr": "pop", "transform": "sqrt"}],
+            "terms": [{"attr": "pop", "normalize": "minmax"}],
             "tiers": [{"where": "attrs.pop > 2", "tier": 2}],
             "budget": {"max_labels": 10},
             "coverage": {"by": "attrs.region", "min_per_group": 2},
         },
-        "solver": {"seed": 3, "strategy": "greedy", "time_budget_ms": 50},
+        "solver": {"effort": "low", "time_budget_ms": 50},
         "degrade": ["wrap", "omit"],
-        "output": {"cost_breakdown": True},
+        "output": {"include": ["cost_breakdown"]},
     }
     report = p.validate()
     assert report.valid, report.errors
@@ -123,7 +123,7 @@ def test_builder_fluent_api() -> None:
 def test_every_option_reaches_its_schema_path() -> None:
     samples: Dict[str, Any] = {
         "models": ["adjacent"], "position_order": "cartographic", "boundary": ["left"], "region": (0, 0, 10, 10),
-        "focus": (1, 2), "transform": (1, 0, 0, 1, 0, 0), "coverage": "attrs.g", "degrade": ["omit"],
+        "transform": (1, 0, 0, 1, 0, 0), "coverage": "attrs.g", "degrade": ["omit"], "include": ["candidates"],
         "mark": {"shape": "circle", "r": 3}, "font_file": "font.ttf", "avoid_leader": {"ink": 0.1},
         "font_classes": [{"first": "5%", "scale": 1.3, "weight": "bold"}],
     }
@@ -167,8 +167,8 @@ def test_keywords_cover_the_schema(problem_schema: Dict[str, Any]) -> None:
 
 
 def test_specific_keywords_win_over_sections() -> None:
-    built = la.Problem(solver={"seed": 1, "strategy": "local"}, seed=2).build()
-    assert built["solver"] == {"seed": 2, "strategy": "local"}
+    built = la.Problem(solver={"time_budget_ms": 10, "effort": "low"}, time_budget_ms=20).build()
+    assert built["solver"] == {"time_budget_ms": 20, "effort": "low"}
     built = la.Problem(defaults={"font": {"size": 9, "family": "x"}}, font_size=14, font=la.Font(weight=700)).build()
     assert built["defaults"]["font"] == {"size": 14, "family": "x", "weight": 700}
 
@@ -182,7 +182,7 @@ def test_avoid_forms() -> None:
 
 def test_priority_forms() -> None:
     assert la.Problem(priority="cbo").build()["priority"] == {"terms": [{"attr": "cbo"}]}
-    assert la.Problem(priority=[{"builtin": "crowding", "weight": -1}]).build()["priority"] == {"terms": [{"builtin": "crowding", "weight": -1}]}
+    assert la.Problem(priority=[{"builtin": "degree", "weight": -1}]).build()["priority"] == {"terms": [{"builtin": "degree", "weight": -1}]}
     assert la.Problem(priority={"omission": "prefix"}).build()["priority"] == {"omission": "prefix"}
     res = la.place([(1, 1), (50, 50)], ["a", "b"], canvas=(100, 100), priority=[0.5, None], tiers=[None, 3])
     items = res.problem["items"]
@@ -298,12 +298,12 @@ def test_anchor_forms() -> None:
     assert [it["anchor"]["type"] for it in items] == ["point", "area"]
     # a line: the class, or a dict with points
     items = (
-        la.Problem(line_rotation=45, line_fallback="none", area_fallback="none")
+        la.Problem(rotation=45, fallback="none")
         .item(la.Line([(0, 0), (40, 30)], width=6, dot=la.Mark.circle(1)), "edge")
         .item({"points": [(0, 0), (9, 0)]}, "street")
         .build()
     )
-    assert items["placement"] == {"line_rotation": 45, "line_fallback": "none", "area_fallback": "none"}
+    assert items["placement"] == {"rotation": 45, "fallback": "none"}
     assert items["items"][0]["anchor"] == {
         "type": "line",
         "points": [[0.0, 0.0], [40.0, 30.0]],
@@ -323,23 +323,24 @@ def test_anchor_forms() -> None:
 def test_numpy_inputs() -> None:
     np = pytest.importorskip("numpy")
     pts = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float32)
-    res = la.place(pts, np.array(["a", "b"]), canvas=(50, 50), attrs={"v": np.array([1, 2], dtype=np.int64)}, priority=np.array([0.1, 0.9]), seed=np.int64(5))
+    res = la.place(pts, np.array(["a", "b"]), canvas=(50, 50), attrs={"v": np.array([1, 2], dtype=np.int64)}, priority=np.array([0.1, 0.9]), max_labels=np.int64(5))
     items = res.problem["items"]
     assert items[0]["anchor"] == {"type": "point", "x": 1.0, "y": 2.0}
     assert items[1]["priority"] == pytest.approx(0.9)
-    assert res.problem["solver"]["seed"] == 5
+    assert res.problem["priority"]["budget"]["max_labels"] == 5
 
 
 def test_label_helpers() -> None:
-    assert la.Text("A", alternatives=["a"], wrap=(60, 2), truncate="end", padding="2px", align="center").to_dict() == {
-        "type": "text", "text": "A", "alternatives": ["a"], "wrap": {"max_width": 60, "max_lines": 2},
-        "truncate": "end", "padding": "2px", "align": "center",
+    assert la.Text("A", alternatives=["a"], wrap=la.Wrap(60, 2, truncate="end"), padding="2px", align="center").to_dict() == {
+        "type": "text", "text": "A", "alternatives": ["a"], "wrap": {"max_width": 60, "max_lines": 2, "truncate": "end"},
+        "padding": "2px", "align": "center",
     }
     assert la.Text("A", wrap=80).to_dict()["wrap"] == {"max_width": 80}
+    assert la.Text("A", wrap=(60, 2)).to_dict()["wrap"] == {"max_width": 60, "max_lines": 2}
     assert la.Box(30, 10, shape="rounded:3").to_dict() == {"type": "box", "width": 30, "height": 10, "shape": "rounded:3"}
     assert la.Icon(8, 8, shape="polygon", polygon=[(0, 0), (8, 0), (4, 8)]).to_dict()["polygon"] == [[0.0, 0.0], [8.0, 0.0], [4.0, 8.0]]
     assert la.Font("Noto Sans", 11, 700, "italic", 1.3).to_dict() == {"family": "Noto Sans", "size": 11, "weight": 700, "style": "italic", "line_height": 1.3}
-    assert la.Leaders(style="curved", min_length=4, width=1.5).to_dict() == {"style": "curved", "min_length": 4, "width": 1.5}
+    assert la.Leaders(style="curved", min_length=4, anchor_gap=1.5).to_dict() == {"style": "curved", "min_length": 4, "anchor_gap": 1.5}
     assert la.Mark.icon(10, 12, tip=(5, 12)) == {"shape": "icon", "w": 10, "h": 12, "tip": [5.0, 12.0]}
     assert la.Mark.from_svg(svg_id="n1") == {"shape": "from_svg", "svg_id": "n1"}
     with pytest.raises(ValueError):
@@ -361,15 +362,16 @@ def test_priority_algebra() -> None:
         {"builtin": "label_size", "weight": -0.25},
     ]
     assert repr(a) == "Priority(outlierness(k=3) + 2*attr('x') - 0.25*label_size())"
-    assert (-P.isolation()).to_terms() == [{"builtin": "isolation", "weight": -1.0}]
-    assert P.expr("attrs.a * 2", "abs", normalize="minmax").to_terms() == [{"expr": "attrs.a * 2", "transform": "abs", "normalize": "minmax"}]
-    assert (P.crowding() + P.degree()).normalized("none").to_terms() == [
-        {"builtin": "crowding", "normalize": "none"},
+    assert (-P.outlierness(k=1)).to_terms() == [{"builtin": "outlierness", "weight": -1.0, "k": 1}]
+    assert P.expr("attrs.a * 2", normalize="minmax").to_terms() == [{"expr": "attrs.a * 2", "normalize": "minmax"}]
+    assert (P.centrality() + P.degree()).normalized("none").to_terms() == [
+        {"builtin": "centrality", "normalize": "none"},
         {"builtin": "degree", "normalize": "none"},
     ]
+    assert P.centrality((3, 4)).to_terms() == [{"builtin": "centrality", "focus": [3, 4]}]
     assert P.mark_size() + P.centrality() + P.input_order() == P.mark_size() + P.centrality() + P.input_order()
     with pytest.raises(ValueError):
-        P.attr("x", "log")
+        P.attr("x", normalize="log")
     with pytest.raises(TypeError):
         P.attr("x") + 1  # type: ignore[operator]
 
@@ -417,7 +419,7 @@ def test_pinned_labels_keep_their_boxes() -> None:
 
 def test_builder_copy_is_independent() -> None:
     p = la.Problem(canvas=(10, 10)).item((1, 1), "a")
-    q = p.copy().item((2, 2), "b").set(seed=4)
+    q = p.copy().item((2, 2), "b").set(effort="low")
     assert len(p) == 1 and len(q) == 2
     assert "solver" not in p.build()
     assert repr(p) == "<Problem items=1 canvas=10×10>"

@@ -21,7 +21,7 @@ fn problem(polygon: &[[f64; 2]], extra: Value) -> Value {
     let mut p = json!({"version": "1", "canvas": {"width": 400, "height": 300},
         "items": [{"id": "a", "anchor": {"type": "area", "polygon": polygon},
                    "label": {"type": "text", "text": "Area", "width": 60, "height": 14, "padding": 0}}],
-        "output": {"candidates": true}});
+        "output": {"include": ["candidates"]}});
     for (k, v) in extra.as_object().into_iter().flatten() {
         p[k] = v.clone();
     }
@@ -114,7 +114,7 @@ fn a_label_is_turned_along_a_slanted_area_it_fits_no_other_way() {
 #[test]
 fn rotation_is_limited_and_can_be_turned_off() {
     let poly = slab(200.0, 150.0, 260.0, 24.0, -35.0);
-    let off = solve(&problem(&poly, json!({"placement": {"area_rotation": 0}})));
+    let off = solve(&problem(&poly, json!({"placement": {"rotation": 0}})));
     let p = &off["placements"][0];
     assert!(p.get("rotation").is_none(), "{p}");
     assert_ne!(
@@ -123,10 +123,7 @@ fn rotation_is_limited_and_can_be_turned_off() {
     );
     // a strip at 70° wide enough for a label at 20°
     let steep = slab(200.0, 150.0, 260.0, 70.0, 70.0);
-    let r = solve(&problem(
-        &steep,
-        json!({"placement": {"area_rotation": 20}}),
-    ));
+    let r = solve(&problem(&steep, json!({"placement": {"rotation": 20}})));
     let p = &r["placements"][0];
     assert_eq!(p["rotation"], 20.0, "{p}");
     assert!(corners(p).into_iter().all(|q| inside(&steep, q)), "{p}");
@@ -156,7 +153,7 @@ fn a_turned_label_keeps_its_place_as_a_warm_start() {
     // the warm-start label stays turned where turning is off now
     let kept = solve(&problem(
         &poly,
-        json!({"warm_start": {"placements": first["placements"]}, "placement": {"area_rotation": 0}}),
+        json!({"warm_start": {"placements": first["placements"]}, "placement": {"rotation": 0}}),
     ));
     assert_eq!(kept["placements"][0]["rotation"], p["rotation"]);
 }

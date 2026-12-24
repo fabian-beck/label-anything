@@ -1,6 +1,6 @@
 //! Joint boundary slot assignment (spec §6.6) and the priority repair (spec §10.3).
 
-use super::column::{fit, hungarian, sized, stack, within_ink, WORK_MIN, WORK_PER_ITEM};
+use super::column::{fit, hungarian, sized, stack, WORK_MIN, WORK_PER_ITEM};
 use super::greedy::explain;
 use super::{Reason, Solve};
 use crate::boundary::{column_candidate, column_port, slot_area};
@@ -73,7 +73,6 @@ fn column_cands(
         })
         .unzip();
     let depth = across.iter().copied().fold(0.0, f64::max);
-    let gap = items[order[0]].len.boundary_gap;
     let (lo, hi) = if horizontal_side {
         (area.y0, area.y1)
     } else {
@@ -93,7 +92,7 @@ fn column_cands(
                     items[order[j - 1]].len.label_gap(),
                     items[order[j]].len.label_gap(),
                 );
-                (along[j - 1] + along[j]) * 0.5 + maxf(gap, m)
+                (along[j - 1] + along[j]) * 0.5 + m
             })
             .collect();
         stack(
@@ -315,9 +314,6 @@ pub fn boundary_fill(s: &mut Solve) {
                 });
                 match laid {
                     Ok(cands) => {
-                        if !within_ink(s, &cands) {
-                            break;
-                        }
                         let added: Vec<usize> = vec![u];
                         let cost = cands.iter().map(|(_, c)| c.cost).sum();
                         let plan = super::fan::Plan { cands, added, cost };
@@ -343,7 +339,7 @@ pub fn boundary_fill(s: &mut Solve) {
     }
 }
 
-/// Strict and weighted omission (spec §9.2, §10.3): an omitted item that has a usable
+/// Strict omission (spec §9.2, §10.3): an omitted item that has a usable
 /// candidate in conflict with no placed label or only with labels of strictly lower
 /// priority takes it, in priority order, and those labels are tried again in their turn.
 /// The search keeps the priority objective, but a move can free a position that a lower
@@ -355,6 +351,7 @@ pub fn priority_repair(s: &mut Solve) {
     }
     let pinned = s.pinned.iter().any(|&p| p);
     let order = s.pri.order.clone();
+    let mut holders = s.budget_holders();
     for h in order {
         if s.state.placed[h].is_some() || s.model.items[h].keep_with.is_some() {
             continue;
@@ -366,11 +363,11 @@ pub fn priority_repair(s: &mut Solve) {
         ) {
             continue;
         }
-        let mut best = repair_choice(s, h);
+        let mut best = repair_choice(s, h, &holders);
         if best.is_none() && pinned {
             // (no local search gave the item all its places)
             s.complete(h);
-            best = repair_choice(s, h);
+            best = repair_choice(s, h, &holders);
         }
         match best {
             Some((c, removed)) => {
@@ -381,6 +378,7 @@ pub fn priority_repair(s: &mut Solve) {
                 }
                 s.state.place(h, c, &s.cands);
                 s.reasons[h] = None;
+                holders = s.budget_holders();
             }
             None if s.reasons[h].is_none() => s.reasons[h] = Some(explain(s, h)),
             None => {}
@@ -390,13 +388,16 @@ pub fn priority_repair(s: &mut Solve) {
 
 /// The candidate that omitted item `h` takes in the priority repair and the labels it
 /// removes: those of lower priority, not required, not pinned; the fewest, then the
-/// smallest sum of their gains, then the lowest cost.
-fn repair_choice(s: &mut Solve, h: usize) -> Option<(u32, Vec<u32>)> {
+/// smallest sum of their gains, then the lowest cost. Where the budget is used up, the least
+/// important labels give their share to it (`holders`: [`Solve::budget_holders`]).
+fn repair_choice(s: &mut Solve, h: usize, holders: &[u32]) -> Option<(u32, Vec<u32>)> {
     let key_h = s.pri.prio[h].key;
     // ((removed labels, their gain, cost), candidate, removed)
     type Choice = ((usize, f64, f64), u32, Vec<u32>);
     let mut best: Option<Choice> = None;
     let mut confl = Vec::new();
+    let mut below = s.budget_below(h, holders).to_vec();
+    below.retain(|&j| !s.model.items[j as usize].required && !s.holds(j as usize));
     for c in s.by_item[h].clone() {
         let cand = &s.cands[c as usize];
         if cand.evaluated && !cand.feasible {
@@ -423,7 +424,15 @@ fn repair_choice(s: &mut Solve, h: usize) -> Option<(u32, Vec<u32>)> {
         }) {
             continue;
         }
-        if !s.budget_allows(cand, &confl) {
+        for &j in &below {
+            if s.budget_allows(confl.len()) {
+                break;
+            }
+            if !confl.contains(&j) {
+                confl.push(j);
+            }
+        }
+        if !s.budget_allows(confl.len()) {
             continue;
         }
         let gain: f64 = confl.iter().map(|&j| s.pri.prio[j as usize].gain).sum();

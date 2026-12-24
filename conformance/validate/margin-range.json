@@ -1,0 +1,20 @@
+{
+  "kind": "validate",
+  "name": "margin-range",
+  "problem": {
+    "items": [],
+    "defaults": {
+      "margin": -1
+    }
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/defaults/margin",
+        "code": "range"
+      }
+    ],
+    "warnings": []
+  }
+}

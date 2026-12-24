@@ -11,14 +11,14 @@ the same object from Python keywords, the Java builder or plain JavaScript objec
 | [`canvas`](#canvas) | size, padding, label region; optional |
 | [`y_axis`, `transform`](#coordinates) | how input coordinates map to canvas pixels |
 | [`preset`](presets.md) | `auto` (default), `scatter`, `map`, `graph`, `illustration`, `none` |
-| [`defaults`, `text`](#label-defaults-and-fonts) | label defaults: font, padding, margin, spacing, mark, wrap, truncate, align; text shaping |
+| [`defaults`, `text`](#label-defaults-and-fonts) | label defaults: font, padding, margin, mark, wrap, align; text shaping |
 | [`items`](#items) | what to label: anchor, label, attributes, priority |
 | [`obstacles`](#obstacles) | what to avoid besides the items: vector layers, SVG, raster images |
 | [`avoid`](avoidance.md) | how hard to avoid each obstacle class, for labels and for leaders |
 | [`placement`](placement.md#candidate-models) | candidate models and their options |
 | [`leaders`](../tutorials/leaders.md) | leader style and geometry |
 | [`priority`](../tutorials/priority.md) | priority terms, tiers, coverage, omission mode, budget |
-| [`solver`](placement.md#the-solver) | strategy, time budget, seed, grid cell |
+| [`solver`](placement.md#the-solver) | effort, time budget, grid cell |
 | [`degrade`, `degrade_options`](placement.md#the-degradation-ladder) | the degradation ladder |
 | [`weights`](placement.md#costs) | weights of the cost terms |
 | [`warm_start`](../tutorials/interactive-maps.md) | a previous result to stay close to; `pin: true` keeps its boxes exactly, `pin: "yield"` unless a more important label needs the place |
@@ -46,7 +46,7 @@ mapped in two steps:
 2. with `y_axis: "up"`, `y'' = canvas.height − y'`.
 
 The mapping applies to anchors, absolute polygons and paths, area polygons, the points of
-lines, vector obstacles and `priority.focus`. Radii, widths, sizes and offsets are pixel
+lines, vector obstacles and the `focus` of a priority term. Radii, widths, sizes and offsets are pixel
 lengths and are never transformed. SVG and raster backgrounds are in canvas pixels
 already.
 
@@ -127,7 +127,7 @@ Without `canvas`, the canvas is:
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |
 | `region` | the item's home on the [region map](avoidance.md#regions), when it is not the region under its anchor |
-| `placement` | per-item `models`, `offset`, `internal`, `position_order`, `area_fallback`, `line_fallback`. Everything else in `placement` applies to all items. |
+| `placement` | per-item `models`, `offset`, `internal`, `position_order`, `rotation`, `fallback`. Everything else in `placement` applies to all items. |
 
 ## Labels
 
@@ -145,8 +145,7 @@ The label box is the text block plus `padding` on every side.
         "type": "text",
         "text": "org.example.very.long.ClassName",
         "alternatives": ["ClassName", "CN"],
-        "wrap": { "max_width": "12em", "max_lines": 2 },
-        "truncate": "middle",
+        "wrap": { "max_width": "12em", "max_lines": 2, "truncate": "middle" },
         "font": { "size": 11, "weight": "bold" }
       }
     }
@@ -157,9 +156,8 @@ The label box is the text block plus `padding` on every side.
 | Key | |
 |---|---|
 | `text` | the text. A line feed (`"Paris\n2.1M"`) breaks the line, and such a label keeps its lines: it is never rewrapped or truncated. |
-| `alternatives` | shorter fallbacks, tried in order by the `alternatives` ladder step. The first that needs no truncation takes the place of a text that `truncate` would cut. |
-| `wrap` | `max_width` (a length) and `max_lines` (default: as many as the width needs, or 1 with `truncate`); `balance` (default true) evens out the line lengths |
-| `truncate` | for text that needs more than `max_lines`: `end` (`org.exa…`), `middle` (`org…Name`) or `none` (keep it all) |
+| `alternatives` | shorter fallbacks, tried in order by the `alternatives` ladder step. The first that needs no truncation takes the place of a text that `wrap.truncate` would cut. |
+| `wrap` | `max_width` (a length) and `max_lines` (default: as many as the width needs, or 1 with `truncate`); `balance` (default true) evens out the line lengths and offers up to two lines more than the width needs; with `false`, more lines come only with the `wrap` step of the [ladder](placement.md#the-degradation-ladder); `truncate` shortens text that needs more lines than that: `end` (`org.exa…`), `middle` (`org…Name`) or `none` (default: keep it all). Replaces `defaults.wrap` as a whole |
 | `width`, `height`, `lines` | the host's own measurement, for example in a browser; the engine then uses it instead of its own |
 | `align` | how the lines of a label align: `center` (default, from `defaults.align`), `start` (flush left) or `end` (flush right) |
 | `font`, `padding` | the label's own, as in [`defaults`](#label-defaults-and-fonts) |
@@ -213,14 +211,12 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 | `font.family` | `"default"` is the bundled Noto Sans, weights 400 and 700; italic falls back to upright |
 | `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)) |
 | `padding` | added to the text block on every side; part of the label box |
-| `margin` | the space a label keeps from other items' marks while `avoid.label.items` is hard |
-| `spacing` | the space a label keeps from other labels while `avoid.label.labels` is hard; unset, twice the margin |
-| `side_margin` | how much farther a label keeps from a mark squarely beside one of its sides ([nearer its own mark](avoidance.md#nearer-its-own-mark)) |
+| `margin` | the space around a label: this from other items' marks, twice this from other labels. Leaders keep 0.4 em whatever the margin. In px or em; `0` packs labels as tightly as it goes |
 | `mark` | the mark of an item that sets none |
-| `wrap`, `truncate`, `align` | as for [text labels](#text) |
+| `wrap`, `align` | as for [text labels](#text) |
 | `text.shaping` | `simple`: kerning only, identical in every implementation; `full`: HarfBuzz-compatible shaping in the Rust core, for complex scripts; `auto`: full for scripts that need it, where available |
 
-The values, and how margin and spacing combine, are in the [defaults](defaults.md). The
+The values are in the [defaults](defaults.md). The
 [aggressiveness](placement.md#aggressiveness) changes the margin.
 
 ## Obstacles
@@ -313,13 +309,11 @@ Later sources lie on top of earlier ones: SVG sources first, then vector layers,
 
 ```json
 {
-  "output": { "debug_svg": true, "cost_breakdown": true, "candidates": false, "item_shape": false }
+  "output": { "debug_svg": true, "include": ["cost_breakdown", "item_shape"] }
 }
 ```
 
 | Key | Adds to the result |
 |---|---|
 | `debug_svg` | the [debug overlay](../tutorials/debugging.md#the-debug-overlay), with cost heatmaps, in `result.debug_svg` |
-| `cost_breakdown` | each placed label's cost per term (`cost_breakdown`) |
-| `candidates` | every generated candidate (box, model, cost, feasibility) in `result.candidates`; large |
-| `item_shape` | each item's resolved geometry in canvas pixels (`item_shape`) |
+| `include` | a list of extras: `cost_breakdown`, each placed label's cost per term (`cost_breakdown`); `candidates`, every generated candidate (box, model, cost, feasibility) in `result.candidates`, which is large; `item_shape`, each item's resolved geometry in canvas pixels (`item_shape`) |

@@ -1094,7 +1094,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
             )
         };
     }
-    // priority terms on attributes that no item has → warnings (the term is 0 everywhere)
+    // priority terms on attributes that no item has → warnings (a term on it is 0 everywhere)
     if let Some(Value::Array(terms)) = p.pointer("/priority/terms") {
         let has = |name: &str| {
             items.is_some_and(|its| {
@@ -1109,6 +1109,16 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                         format!("/priority/terms/{i}/attr"),
                         "unknown_attr",
                         format!("no item has the attribute '{name}' (in attrs): the term is 0 for every item"),
+                    ));
+                }
+            }
+            let expr = t.get("expr").and_then(|e| e.as_str());
+            if let Some(e) = expr.and_then(|e| la_expr::parse(e).ok()) {
+                for name in e.attr_names().into_iter().filter(|name| !has(name)) {
+                    warnings.push(Issue::new(
+                        format!("/priority/terms/{i}/expr"),
+                        "unknown_attr",
+                        format!("no item has the attribute '{name}' (in attrs): it is null for every item"),
                     ));
                 }
             }
@@ -1158,9 +1168,6 @@ fn known_classes(root: &Map<String, Value>) -> BTreeSet<String> {
                         }
                     }
                 }
-            }
-            if let Some(c) = s.get("default_class").and_then(|c| c.as_str()) {
-                k.insert(c.to_string());
             }
         }
         let rasters: Vec<&Value> = match obs.get("raster") {

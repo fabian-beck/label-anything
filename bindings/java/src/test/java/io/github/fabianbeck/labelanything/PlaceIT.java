@@ -50,7 +50,7 @@ class PlaceIT {
         .item("B", 20, 12, Label.text("B"), it -> it.attr("traffic", 3))
         .avoid(Avoid.label().hard("labels").weight("ink", 0.5))
         .leaders(Leaders.angles(0, 45, 90, 135, 180, 225, 270, 315))
-        .priority(Priority.attr("traffic").log1p().plus(Priority.outlierness(5)))
+        .priority(Priority.attr("traffic").plus(Priority.outlierness(5)))
         .omission(Omission.STRICT);
     LabelResult fromFile = LabelAnything.place(
         b.backgroundRaster(png, RasterMode.INK).build());
@@ -66,7 +66,7 @@ class PlaceIT {
         .item("B", 20, 12, Label.text("B"), it -> it.attr("traffic", 3))
         .avoid(Avoid.label().hard("labels").weight("ink", 0.5))
         .leaders(Leaders.angles(0, 45, 90, 135, 180, 225, 270, 315))
-        .priority(Priority.attr("traffic").log1p().plus(Priority.outlierness(5)))
+        .priority(Priority.attr("traffic").plus(Priority.outlierness(5)))
         .omission(Omission.STRICT)
         .backgroundRaster(inkPng(), RasterMode.INK);
     assertSameResult(fromFile.json(), LabelAnything.place(b2.build()).json(), "file vs bytes");
@@ -76,7 +76,7 @@ class PlaceIT {
   void typedResultFields() {
     var problem = LabelProblem.builder()
         .canvas(500, 400)
-        .strategy(Strategy.GREEDY)
+        .effort(Effort.LOW)
         .debugSvg(true)
         .item(Item.point("hub", 250, 200).mark(Mark.circle(30)).label(Label.text("Hub")))
         .item("long", 100, 300, Label.text("A rather long label for wrapping")
@@ -86,7 +86,7 @@ class PlaceIT {
         .build();
     LabelResult r = LabelAnything.place(problem);
     assertEquals(0, r.stats().hardViolations());
-    assertEquals(Strategy.GREEDY, r.stats().strategyUsed());
+    assertEquals(StrategyUsed.GREEDY, r.stats().strategyUsed());
     assertEquals(4, r.stats().total());
     assertEquals(4, r.stats().placed());
     assertEquals("rust/" + LabelAnything.version(), r.stats().implementation());
@@ -162,7 +162,7 @@ class PlaceIT {
         .canvas(300, 100)
         .placement(Placement.models(Model.ADJACENT).positions(Placement.Position.TOP))
         .degrade(Degrade.OMIT)
-        .strategy(Strategy.GREEDY);
+        .effort(Effort.LOW);
     for (String id : new String[] {"low", "high", "mid"}) {
       b.item(Item.point(id, 150, 50).mark(Mark.circle(1))
           .label(Label.text("Wide label")).attr("rank", switch (id) {

@@ -90,7 +90,7 @@ fn mutate(rng: &mut Rng, data: &[u8], other: &[u8]) -> Vec<u8> {
 }
 
 /// Schema words, so that structural mutations produce mostly well-formed problems.
-const WORDS: [&str; 40] = [
+const WORDS: [&str; 38] = [
     "point",
     "area",
     "circle",
@@ -117,9 +117,7 @@ const WORDS: [&str; 40] = [
     "curved",
     "strict",
     "prefix",
-    "weighted",
     "greedy",
-    "local",
     "auto",
     "points",
     "lines",
@@ -287,8 +285,7 @@ fn bound(v: &mut Value) {
     if let Some(o) = v.as_object_mut() {
         let solver = o.entry("solver").or_insert(json!({}));
         if let Some(s) = solver.as_object_mut() {
-            s.insert("time_budget_ms".into(), json!(50));
-            s.insert("max_iterations".into(), json!(2000));
+            s.insert("time_budget_ms".into(), json!(0.2));
         }
     }
 }
@@ -358,7 +355,7 @@ fn mutated_svgs_never_panic() {
     fuzz("svg", &seeds, 2, |bytes| {
         let text = String::from_utf8_lossy(bytes);
         if let Ok(scene) = la_svg::parse(&text, &la_svg::ParseOptions::default()) {
-            let _ = la_svg::classify(&scene, &rules, "ink");
+            let _ = la_svg::classify(&scene, &rules);
         }
     });
 }

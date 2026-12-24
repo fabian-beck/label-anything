@@ -1,6 +1,6 @@
 {
   "kind": "place",
-  "name": "without max_lines the ladder's wrap step adds lines up to wrap_max_lines",
+  "name": "without max_lines the ladder's wrap step adds up to three lines",
   "$comment": "The width needs two lines, which are too wide for the canvas.",
   "problem": {
     "canvas": {

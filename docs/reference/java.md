@@ -13,18 +13,18 @@ a number (px) or a string with a unit (`"0.5em"`, `"3px"`, `"2pt"`). The
 | Builder | Problem field |
 |---|---|
 | `canvas(w, h)`, `canvasPadding`, `allowOutside`, `overscan`, `region`, `canvasBackground`, `yAxisUp()`, `transform(a..f)`, `preset(Preset)` | `canvas`, `y_axis`, `transform`, `preset` |
-| `fontSize`, `font(Font.of("default").size(14).bold().lineHeight(1.3))`, `labelPadding`, `margin`, `spacing`, `defaultMark(Mark)`, `wrap(Wrap)`, `truncate(Truncate)`, `align(Label.Align)`, `textShaping` | `defaults`, `text.shaping` |
+| `fontSize`, `font(Font.of("default").size(14).bold().lineHeight(1.3))`, `labelPadding`, `margin`, `defaultMark(Mark)`, `wrap(Wrap)`, `align(Label.Align)`, `textShaping` | `defaults`, `text.shaping` |
 | `item(id, x, y, label)`, `item(id, x, y, label, it -> it.mark(..).attr(..))`, `item(Item.point(..)...)`, `area(id, polygon, label)`, `line(id, points, label)`, `items(...)` | `items` |
 | `backgroundRaster(Path or byte[], RasterMode)`, `backgroundPixels(w, h, ByteBuffer or byte[], mode)`, `backgroundSvg(String or Path)`, `background(Raster... or Svg...)`, `vector(VectorLayer)` | `obstacles` |
 | `avoid(Avoid.label().hard(..).weight(..), Avoid.leader()...)` | `avoid` (merged key by key) |
-| `leaders(Leaders.straight()/angles(..)/orthogonal()/elbow(..)/curved().port(..).clearance(..))` | `leaders` |
+| `leaders(Leaders.straight()/angles(..)/orthogonal()/elbow(..)/curved().port(..).anchorGap(..))` | `leaders` |
 | `placement(Placement.models(Model...).maxDistance("10em").boundarySides(..))`, `Placement.defaults().aggressiveness(Placement.Aggressiveness.LOW)` | `placement` |
-| `priority(Priority)`, `tier(where, tier)`, `omission(Omission)`, `coverage(by, n)`, `ties`, `tiesRandom(seed)`, `band`, `maxLabels`, `maxInkFraction`, `focus`, `fontClasses(FontClass...)` | `priority` |
-| `timeBudgetMs`, `seed`, `strategy(Strategy)`, `maxIterations`, `gridCell` | `solver` |
-| `degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.85), ...)`, `minScale`, `minFontSize`, `wrapMaxLines` | `degrade`, `degrade_options` |
+| `priority(Priority)`, `tier(where, tier)`, `omission(Omission)`, `coverage(by, n)`, `ties`, `maxLabels`, `fontClasses(FontClass...)` | `priority` |
+| `timeBudgetMs`, `effort(Effort)`, `gridCell` | `solver` |
+| `degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.85), ...)`, `minFontSize` | `degrade`, `degrade_options` |
 | `weights(Weights.defaults().position(1))`, `warmStart(previousResult)`, `warmStart(previousResult, true)` (pinned; after a zoom `option("warm_start.pin", "yield")`) | `weights`, `warm_start`, `warm_start.pin` |
-| `debugSvg`, `costBreakdown`, `reportCandidates`, `itemShape` | `output` |
-| `option("placement.distant_rings", 3)` | any field, by its dotted path |
+| `debugSvg`, `include(Include...)` | `output` |
+| `option("placement.offset", 3)` | any field, by its dotted path |
 
 **Items** are `Item.point(id, x, y)`, `Item.area(id, polygon)` or `Item.line(id, points)`
 (with `width`). Each takes:
@@ -36,7 +36,7 @@ a number (px) or a string with a unit (`"0.5em"`, `"3px"`, `"2pt"`). The
 
 **Labels** are:
 
-* `Label.text(..)`, with `alternatives`, `wrap`, `truncate`, `font`, `fontSize`, `padding`,
+* `Label.text(..)`, with `alternatives`, `wrap`, `font`, `fontSize`, `padding`,
   `align`, and `size`/`lines` for text you measured;
 * `Label.icon(w, h)`;
 * `Label.box(w, h)`, with `rect()`, `circle()`, `rounded(r)`, `polygon(..)`;
@@ -50,14 +50,13 @@ pixels as well, for use elsewhere, e.g. with `label-anything place`.
 `Priority` is a weighted sum of terms that the engine evaluates
 ([priority](../tutorials/priority.md)):
 
-* the terms: `attr(name)`, `expr("attrs.cbo * 2")`, `outlierness(k)`, `isolation()`,
-  `crowding()`, `labelSize()`, `markSize()`, `centrality()`, `degree()` and `inputOrder()`;
-* per term: a transform (`log1p()`, `sqrt()`, `neg()`, `abs()`), `normalize(..)`,
-  `weight(w)` and `k(n)`;
+* the terms: `attr(name)`, `expr("attrs.cbo * 2")`, `outlierness(k)`, `labelSize()`,
+  `markSize()`, `centrality()` or `centrality(x, y)`, `degree()` and `inputOrder()`;
+* per term: `normalize(..)`, `weight(w)` and `k(n)`;
 * terms combine with `plus`, `minus` and `times`.
 
 ```java
-Priority.attr("cbo").log1p().normalize(Priority.Normalize.MINMAX).times(0.5)
+Priority.expr("log1p(attrs.cbo)").normalize(Priority.Normalize.MINMAX).times(0.5)
     .plus(Priority.outlierness(5)).minus(Priority.labelSize().times(0.2))
 ```
 

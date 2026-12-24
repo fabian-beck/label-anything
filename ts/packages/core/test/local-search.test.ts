@@ -32,8 +32,8 @@ describe("local search", () => {
   it("never loses a more important label", () => {
     let gained = 0;
     for (const n of [12, 20, 28, 36, 44]) {
-      const greedy = solve(n, { strategy: "greedy" });
-      const local = solve(n, { strategy: "local" });
+      const greedy = solve(n, { effort: "low" });
+      const local = solve(n, {});
       expect(local.stats.hard_violations).toBe(0);
       expect(local.stats.priority_inversions).toBe(0);
       // the items are in the order of their importance: the first difference is a gain
@@ -51,12 +51,12 @@ describe("local search", () => {
   it("places more important items first with a label limit", () => {
     let gained = 0;
     for (const n of [20, 28, 36, 44]) {
-      const most = solve(n, { strategy: "local" }).stats.placed - 4;
-      const [a, b] = ["greedy", "local"].map((strategy) => {
-        const p = { ...cluster(n, { strategy }), priority: { budget: { max_labels: most } } };
+      const most = solve(n, {}).stats.placed - 4;
+      const [a, b] = ["low", "medium"].map((effort) => {
+        const p = { ...cluster(n, { effort }), priority: { budget: { max_labels: most } } };
         const r = solveWith(p, NO_CLOCK) as unknown as Res;
         expect(r.stats.priority_inversions).toBe(0);
-        if (strategy === "local") expect(r.stats.placed).toBe(most);
+        if (effort === "medium") expect(r.stats.placed).toBe(most);
         return r.placements.map((q) => q.placed);
       }) as [boolean[], boolean[]];
       const k = a.findIndex((v, i) => v !== b[i]);
@@ -66,13 +66,13 @@ describe("local search", () => {
     expect(gained).toBeGreaterThan(1);
   });
 
-  it("is deterministic and ignores the seed", () => {
-    expect(solve(36, { strategy: "local", seed: 7 }).placements).toEqual(solve(36, { strategy: "local" }).placements);
+  it("is deterministic", () => {
+    expect(solve(36, {}).placements).toEqual(solve(36, {}).placements);
   });
 
   it("stays within its step cap", () => {
-    for (const cap of [0, 1, 500, 5000]) {
-      const r = solve(44, { strategy: "local", max_iterations: cap });
+    for (const cap of [1, 500, 5000]) {
+      const r = solve(44, { time_budget_ms: cap / 4000 });
       expect(r.stats.iterations).toBeLessThanOrEqual(cap);
       expect(r.stats.hard_violations).toBe(0);
       expect(r.stats.priority_inversions).toBe(0);

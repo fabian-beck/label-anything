@@ -80,22 +80,22 @@ describe("label-anything-ts", () => {
   it("reads stdin, applies overrides and writes the debug SVG", () => {
     const svg = join(tmp, "debug.svg");
     const t = io(readFileSync(join(PROBLEMS, "minimal.json"), "utf8"));
-    expect(run(["place", "-", "--seed", "3", "--time", "50", "--debug-svg", svg, "--pretty"], t)).toBe(0);
+    expect(run(["place", "-", "--time", "50", "--debug-svg", svg, "--pretty"], t)).toBe(0);
     const r = JSON.parse(t.out) as Result;
-    expect(r.stats.seed).toBe(3);
+    expect(r.stats.iterations).toBeLessThanOrEqual(50 * 4000);
     expect(r.debug_svg).toBeNull();
     expect(readFileSync(svg, "utf8")).toMatch(/^<svg /);
   });
 
-  it("--strategy sets solver.strategy", () => {
-    const out = join(tmp, "greedy.json");
-    expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "-o", out, "--strategy", "greedy"], io())).toBe(0);
+  it("--effort sets solver.effort", () => {
+    const out = join(tmp, "low.json");
+    expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "-o", out, "--effort", "low"], io())).toBe(0);
     expect((JSON.parse(readFileSync(out, "utf8")) as Result).stats.strategy_used).toBe("greedy");
     expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "-o", out], io())).toBe(0);
     expect((JSON.parse(readFileSync(out, "utf8")) as Result).stats.strategy_used).toBe("local");
     const bad = io();
-    expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "--strategy", "nope"], bad)).toBe(1);
-    expect(bad.err).toContain("/solver/strategy");
+    expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "--effort", "nope"], bad)).toBe(1);
+    expect(bad.err).toContain("/solver/effort");
   });
 
   it("--degrade sets the degradation ladder", () => {

@@ -14,7 +14,7 @@
  * stands in the crowd's strip joins the column; a placed member that cannot move into it
  * keeps its label; a member without a label that fails leaves it (lowest priority first).
  * The column is applied when it places more labels (`always`: at least as many, in a
- * column of two or more), within the label budgets (`priority.budget`), and unless it
+ * column of two or more), within the label budget (`priority.budget`), and unless it
  * inverts priorities: an omitted item that would become placeable once less important
  * labels were removed.
  *
@@ -32,7 +32,7 @@ import { Cand, Kind, SIDE_FAN } from "../candidates.js";
 import { EPS, P, Rect } from "../geom/index.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { FanMode, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
-import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, sized, stack, withinInk } from "./column.js";
+import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, sized, stack } from "./column.js";
 import { Reason, type Solve } from "./index.js";
 import { inverted } from "./verify.js";
 
@@ -267,10 +267,6 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
     const r = sized(s, pass, members, (full) => layout(s, area, members, right, full));
     const fails = r.fails;
     if (fails === null) {
-      if (!withinInk(s, r.cands)) {
-        if (!dropLowestUnlabeled(s, members)) return null;
-        continue;
-      }
       const added = members.filter((j) => s.state.placed[j]! < 0);
       let cost = 0;
       for (const [, c] of r.cands) cost += c.cost;
@@ -338,13 +334,12 @@ function layout(s: Solve, area: Rect, members: readonly number[], right: boolean
   );
   const vis = order.map((j) => s.columnVariant(j, full));
   const hs = order.map((j, k) => s.variants[j]![vis[k]!]!.h);
-  const gap = items[order[0]!]!.len.boundaryGap;
   const desired = order.map((j) => items[j]!.anchor.y);
   // at least the larger label gap of the two labels apart (spec §6.8)
   const gaps: number[] = [];
   for (let k = 1; k < order.length; k++) {
     const m = maxf(labelGap(items[order[k - 1]!]!.len), labelGap(items[order[k]!]!.len));
-    gaps.push((hs[k - 1]! + hs[k]!) * 0.5 + maxf(gap, m));
+    gaps.push((hs[k - 1]! + hs[k]!) * 0.5 + m);
   }
   const ys = stack(desired, gaps, area.y0 + hs[0]! * 0.5, area.y1 - hs[hs.length - 1]! * 0.5);
   // the column stands beyond the members' marks, as far as the steepest leader needs
@@ -421,13 +416,15 @@ export function applyUnlessInverting(s: Solve, plan: Plan, out: readonly [number
     if (meets) watch.push(h);
   }
   const buf: number[] = [];
-  const before = watch.map((h) => inverted(s, h, buf));
+  let holders = s.budgetHolders();
+  const before = watch.map((h) => inverted(s, h, holders, buf));
   const old = plan.cands.map(([j]) => [j, s.state.placed[j]!, s.reasons[j]!] as const);
   const base = s.cands.length;
   apply(s, plan);
+  holders = s.budgetHolders();
   let inverts = false;
   for (let k = 0; k < watch.length && !inverts; k++) {
-    if (!before[k] && inverted(s, watch[k]!, buf)) inverts = true;
+    if (!before[k] && inverted(s, watch[k]!, holders, buf)) inverts = true;
   }
   if (!inverts) return true;
   // undo: the members' labels as they were, the column's candidates gone

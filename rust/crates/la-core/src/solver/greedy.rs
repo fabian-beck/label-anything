@@ -49,7 +49,7 @@ struct Greedy {
     /// The `keep_with` set of each item, and the members of each set in total order.
     sets: Vec<Option<usize>>,
     set_members: Vec<Vec<usize>>,
-    /// A label did not fit the label budgets: with `prefix` omission no later one is placed.
+    /// A label did not fit the label budget: with `prefix` omission no later one is placed.
     cap_reached: bool,
 }
 
@@ -256,7 +256,7 @@ fn keep_warm(s: &mut Solve, g: &mut Greedy, band: &[usize]) {
                 s.warm_cand[i].filter(|&c| g.alive[c as usize])
             };
             if let Some(c) = c {
-                if s.budget_allows(&s.cands[c as usize], &[]) {
+                if s.budget_allows(0) {
                     commit(s, g, i, c);
                 }
             }
@@ -282,7 +282,7 @@ fn band_order(s: &Solve) -> (Vec<usize>, usize) {
 
 /// Pinned labels (`warm_start.pin`, spec §10.1): the `items`, in their order, keep their
 /// warm-start boxes where these are statically feasible, free of the labels placed
-/// before them and within the label budgets. Before any band every item, whatever its
+/// before them and within the label budget. Before any band every item, whatever its
 /// key; with `pin: "yield"` the items of a band when its turn comes. The box is the
 /// level-0 warm-start candidate, else that of a ladder variant (a label the previous
 /// solve degraded). Not for the members of `keep_with` sets.
@@ -299,7 +299,7 @@ fn pin(s: &mut Solve, g: &mut Greedy, items: &[usize]) {
                 .filter(|&c| s.state.is_free(&s.cands[c as usize], &s.cands, s.obs, i)),
         };
         let Some(c) = c else { continue };
-        if !s.budget_allows(&s.cands[c as usize], &[]) {
+        if !s.budget_allows(0) {
             continue;
         }
         commit(s, g, i, c);
@@ -365,12 +365,9 @@ fn best_nudge(s: &mut Solve, i: usize) -> Option<u32> {
 }
 
 fn cap_may_hit(s: &Solve, band: &[usize]) -> bool {
-    if let Some(m) = s.model.max_labels {
-        if s.state.n_placed + band.len() > m {
-            return true;
-        }
-    }
-    s.model.max_ink_fraction.is_some()
+    s.model
+        .max_labels
+        .is_some_and(|m| s.state.n_placed + band.len() > m)
 }
 
 /// Place an item, or its whole `keep_with` set or none of it; whether it was placed. Without
@@ -423,10 +420,8 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
         let ids = s.ladder_candidates(i, si);
         let mut choice = best_free(s, &ids);
         // no place in the directions of the first search: those between them
-        while choice.is_none() && *step == Step::Distant {
-            let Some(ids) = s.refine_distant(i, (si + 1) as u8) else {
-                break;
-            };
+        if choice.is_none() && *step == Step::Distant {
+            let ids = s.refine_distant(i, (si + 1) as u8);
             choice = best_free(s, &ids);
         }
         if let Some(c) = choice {
@@ -438,9 +433,9 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
     false
 }
 
-/// Place item `i` at candidate `c`, or omit it when that exceeds the label budgets.
+/// Place item `i` at candidate `c`, or omit it when that exceeds the label budget.
 fn commit_within_budget(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) -> bool {
-    if s.budget_allows(&s.cands[c as usize], &[]) {
+    if s.budget_allows(0) {
         commit(s, g, i, c);
         return true;
     }

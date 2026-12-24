@@ -148,7 +148,6 @@ def problem(nodes, edges, pos, curves) -> dict:
         "leaders": {"style": "straight", "max_length": "6em"},
         "priority": {"font_classes": [{"first": 8, "scale": 1.2, "weight": "bold"}, {"scale": 0.95}]},
         "degrade": ["distant", "omit"],
-        "solver": {"seed": 1},
     }
 
 

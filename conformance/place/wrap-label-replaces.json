@@ -1,0 +1,63 @@
+{
+  "kind": "place",
+  "name": "a label's own wrap settings replace the default ones, truncate included",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 200
+    },
+    "defaults": {
+      "wrap": {
+        "max_width": "7em",
+        "max_lines": 1,
+        "truncate": "end"
+      }
+    },
+    "items": [
+      {
+        "id": "default",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Central African Republic in 2015"
+        }
+      },
+      {
+        "id": "own",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Central African Republic in 2015",
+          "wrap": {
+            "max_width": "7em"
+          }
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 2,
+    "text_lines": {
+      "default": [
+        "Central Afric…"
+      ],
+      "own": [
+        "Central African",
+        "Republic in",
+        "2015"
+      ]
+    }
+  }
+}

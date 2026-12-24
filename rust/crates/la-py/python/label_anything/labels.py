@@ -126,10 +126,18 @@ class Wrap:
     max_width: Optional[Length] = None
     max_lines: Optional[int] = None
     balance: Optional[bool] = None
+    #: What becomes of a text that needs more than ``max_lines`` lines of ``max_width``:
+    #: ``"none"`` (kept), ``"end"`` or ``"middle"`` (where the ellipsis goes).
+    truncate: Optional[str] = None
 
     def to_dict(self) -> JSONDict:
         return _compact(
-            {"max_width": self.max_width, "max_lines": self.max_lines, "balance": self.balance}
+            {
+                "max_width": self.max_width,
+                "max_lines": self.max_lines,
+                "balance": self.balance,
+                "truncate": self.truncate,
+            }
         )
 
     __la_json__ = to_dict
@@ -161,8 +169,6 @@ class Text:
     #: Shorter fallbacks, in order of preference.
     alternatives: Optional[Sequence[str]] = None
     wrap: Optional[WrapLike] = None
-    #: ``"none"``, ``"end"`` or ``"middle"``.
-    truncate: Optional[str] = None
     font: Optional[FontLike] = None
     padding: Optional[Length] = None
     #: Host-measured size in px (disables built-in measurement for this label).
@@ -180,7 +186,6 @@ class Text:
                 "text": self.text,
                 "alternatives": list(self.alternatives) if self.alternatives is not None else None,
                 "wrap": wrap_dict(self.wrap) if self.wrap is not None else None,
-                "truncate": self.truncate,
                 "font": font_dict(self.font) if self.font is not None else None,
                 "padding": self.padding,
                 "width": self.width,
@@ -302,15 +307,11 @@ class Leaders:
     angles: Optional[Iterable[float]] = None
     #: ``"nearest"``, ``"side-center"`` or ``"baseline"``.
     port: Optional[str] = None
-    #: ``"auto"``, ``"boundary"``, ``"center"`` or ``"tip"``.
+    #: ``"auto"``, ``"boundary"`` or ``"center"``.
     attach: Optional[str] = None
     min_length: Optional[Length] = None
     max_length: Optional[Length] = None
     anchor_gap: Optional[Length] = None
-    clearance: Optional[Length] = None
-    min_angle_between: Optional[float] = None
-    #: Stroke width used for collision tests (px).
-    width: Optional[float] = None
 
     def __post_init__(self) -> None:
         if self.angles is not None and not isinstance(self.angles, tuple):

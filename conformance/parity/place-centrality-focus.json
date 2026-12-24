@@ -1,0 +1,237 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "y_axis": "up",
+    "priority": {
+      "terms": [
+        {
+          "builtin": "centrality",
+          "focus": [
+            310,
+            90
+          ]
+        }
+      ],
+      "budget": {
+        "max_labels": 1
+      }
+    },
+    "items": [
+      {
+        "id": "nw",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 200
+        },
+        "label": {
+          "type": "text",
+          "text": "nw"
+        }
+      },
+      {
+        "id": "ne",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 200
+        },
+        "label": {
+          "type": "text",
+          "text": "ne"
+        }
+      },
+      {
+        "id": "sw",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "sw"
+        }
+      },
+      {
+        "id": "se",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "se"
+        }
+      },
+      {
+        "id": "mid",
+        "anchor": {
+          "type": "point",
+          "x": 210,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "mid"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "nw",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 4,
+          "terms": {
+            "centrality": 0.0
+          }
+        }
+      },
+      {
+        "id": "ne",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.75,
+          "rank": 1,
+          "terms": {
+            "centrality": 0.75
+          }
+        }
+      },
+      {
+        "id": "sw",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.25,
+          "rank": 3,
+          "terms": {
+            "centrality": 0.25
+          }
+        }
+      },
+      {
+        "id": "se",
+        "placed": true,
+        "box": {
+          "x": 291.942,
+          "y": 186.728,
+          "w": 16.115999999999985,
+          "h": 10.271999999999991
+        },
+        "anchor": [
+          300.0,
+          200.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "se"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            8.352
+          ],
+          "line_widths": [
+            12.516
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 1.0,
+          "rank": 0,
+          "terms": {
+            "centrality": 1.0
+          }
+        }
+      },
+      {
+        "id": "mid",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.5,
+          "rank": 2,
+          "terms": {
+            "centrality": 0.5
+          }
+        }
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 5,
+      "placed_weighted": 0.3391602052736161,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 6704,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 1092,
+      "omission_order": [
+        "nw",
+        "sw",
+        "mid",
+        "ne"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 0.024999999999999998,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 100,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

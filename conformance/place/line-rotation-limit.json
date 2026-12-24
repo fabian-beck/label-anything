@@ -1,13 +1,13 @@
 {
   "kind": "place",
-  "name": "a line steeper than placement.line_rotation gets an upright label",
+  "name": "a line steeper than placement.rotation gets an upright label",
   "problem": {
     "canvas": {
       "width": 400,
       "height": 300
     },
     "placement": {
-      "line_rotation": 45
+      "rotation": 45
     },
     "items": [
       {

@@ -50,7 +50,7 @@ def placement(it: Item, box: Box | None, side: str | None = None, model: str | N
 
 def result(placements: list[dict], runtime_ms: float, implementation: str, **extra) -> dict:
     stats = {"placed": sum(1 for p in placements if p["placed"]), "total": len(placements),
-             "hard_violations": 0, "leader_crossings": 0, "runtime_ms": runtime_ms, "seed": 0,
+             "hard_violations": 0, "leader_crossings": 0, "runtime_ms": runtime_ms,
              "omission_order": [p["id"] for p in placements if not p["placed"]], "priority_inversions": 0,
              "implementation": implementation}
     stats.update(extra)

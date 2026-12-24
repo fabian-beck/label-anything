@@ -1,6 +1,7 @@
 {
   "kind": "place",
-  "name": "with the side margin at the margin, a mark beside a side needs only the margin",
+  "name": "the side margin is 2.5 times the margin",
+  "$comment": "With a margin of 0.1 em the side margin is 0.25 em (3 px): Alpha's mark, 4 px farther from Beta's label than Beta's own, is far enough.",
   "problem": {
     "canvas": {
       "width": 300,
@@ -10,7 +11,7 @@
       "ambiguity": 0
     },
     "defaults": {
-      "side_margin": "0.2em"
+      "margin": "0.1em"
     },
     "items": [
       {

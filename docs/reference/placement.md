@@ -52,7 +52,7 @@ position, its distance from the mark, a changed shape (wrapped, shortened, shrun
 nearness to the canvas edge. `weights` sets the weight of each term; the
 [defaults](defaults.md) list them all.
 
-With `output.cost_breakdown`, the result reports each placed label's cost per term. That
+With `"output": {"include": ["cost_breakdown"]}`, the result reports each placed label's cost per term. That
 is where to look when a label takes a place you did not expect.
 
 ## The degradation ladder
@@ -62,12 +62,12 @@ is where to look when a label takes a place you did not expect.
 | Step | Tries |
 |---|---|
 | `alternatives` | the label's shorter `alternatives`, in order |
-| `wrap` | the text in 2 to `degrade_options.wrap_max_lines` balanced lines |
-| `truncate` | the text truncated as the label's `truncate` says |
+| `wrap` | the text in 2 or 3 balanced lines, or in up to `wrap.max_lines` where the label sets it |
+| `truncate` | the text shortened to one line with an ellipsis, at its end or in its middle: to `wrap.max_width`, or to 60 % of its length |
 | `distant` | places on leaders, even if `distant` is not in `placement.models` |
 | `distant:f` | places on leaders up to f × `placement.max_distance` away |
 | `boundary` | places in the canvas margins |
-| `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_scale`, and never below `degrade_options.min_font_size` px |
+| `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_font_size`: a size in px, or in em of the size the text has (default `"0.7em"`) |
 | `omit` | nothing more: the label is omitted, with its reason |
 
 The default ladder is `["alternatives", "wrap", "distant", "distant:2", "omit"]`. Each step
@@ -77,8 +77,8 @@ result lists the steps tried for each label (`degrade_steps`).
 
 Shorten the ladder to forbid what your output cannot show. With `["omit"]` alone, each
 label is placed as specified or omitted. The default has no `shrink`: smaller type is
-yours to ask for. Set `min_font_size` with it, so that the names already set small do not
-shrink with the large ones. Nor does it have `boundary`, since a label that fits nowhere near its
+yours to ask for. Set `min_font_size` in px with it where names have different sizes, so
+that the small ones do not shrink with the large ones. Nor does it have `boundary`, since a label that fits nowhere near its
 point would get a leader across half the picture; add it where margin labels are intended.
 
 ## Aggressiveness
@@ -112,17 +112,30 @@ and aside for items without one. Labels with straight or angled leaders then mov
 more, so that neighbouring leaders have similar directions and lengths and their labels
 line up where there is room. A final check covers every hard constraint. [How it
 works](https://fabian-beck.github.io/label-anything/playground/explain.html) steps
-through these phases on a real solve. `solver.strategy: "greedy"` leaves out the local
-search and the move after it. `stats.strategy_used` reports what ran.
+through these phases on a real solve. `stats.strategy_used` reports what ran.
+
+`solver.effort` sets how long the engine searches:
+
+| `effort` | What it does | For |
+|---|---|---|
+| `"low"` | the greedy pass alone: no label moves aside for another | many labels at once, or previews |
+| `"medium"` (default) | with the local search | most pictures |
+| `"high"` | also twice as many leader directions | crowded pictures that are made once |
+
+On the benchmark's pictures, `low` takes about a third less time than `medium` and labels
+4 % fewer items; `high` takes 10 to 20 % more time and labels 1 % more.
 
 ### The time budget is a budget of steps
 
 `solver.time_budget_ms` does not stop the search by the clock. It becomes a fixed number
 of local-search steps, places looked at ([how many](defaults.md#notes)). So the same
-problem and `solver.seed` give the same result on every machine and in every run. The
+problem gives the same result on every machine and in every run. The
 default budgets, 100 ms in Rust and 250 ms in TypeScript, allow the same number of
 steps, so every implementation gives the same result too. Lower the budget for
-interactive use, and raise it for publication graphics.
+interactive use (fractions of a millisecond count too), and raise it for publication
+graphics. For a budget of your own to give the same result in the TypeScript engine as in
+the packages that run the Rust engine (Python, Java, WebAssembly, the command line), make
+it 2.5 times as large there.
 
 Only on a very slow machine or a very large problem do wall-clock guards stop the solve
 early: the greedy pass after ten times the budget, the local search after three times,

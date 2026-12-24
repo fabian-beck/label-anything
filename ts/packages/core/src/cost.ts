@@ -22,9 +22,30 @@ import type { SplitScratch } from "./grid/regions.js";
 import { EPS, P, Rect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, maxf, minf, sinCosDeg } from "./math.js";
-import type { Item, Model } from "./model/index.js";
+import { type Item, type Model, RegionMode } from "./model/index.js";
 import { AvoidKind, type Obstacles, PointsRule, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
+
+/** The stroke width of leaders in the tests against obstacles (spec §7), px. */
+export const STROKE = 1;
+
+/**
+ * How many margins nearer its own mark a label is than another point's mark straight across
+ * one of its sides (spec §4.4).
+ */
+const SIDE_MARGIN = 2.5;
+
+/**
+ * On a region map (spec §4.8, §8): the cost per em² of a label across a border, and of one
+ * in regions other than its item's.
+ */
+const REGION_WEIGHT = 0.5;
+
+/**
+ * The largest share of a label that may lie in other items' regions where it names a region
+ * by where it lies (spec §4.8).
+ */
+const MAX_FOREIGN = 0.25;
 
 /** Named cost terms (for `cost_breakdown`), in insertion order. */
 export type Breakdown = [string, number][];
@@ -197,7 +218,7 @@ export class Evaluator {
     const clear = nearRule && !c.hasStub() ? margin : 0;
     // a mark that lies more squarely beside a side of the label than its own, where its own
     // label would go, must be farther still: up to the side margin
-    const side = clear > 0 ? maxf(c.warm ? WARM_MARGIN * item.len.sideMargin : item.len.sideMargin, clear) : 0;
+    const side = SIDE_MARGIN * clear;
     const ownFacing = side > clear ? facing(r, item.shape.reference()) : 1;
     // no other mark needs more than the side margin's share the own mark leaves
     const reach = maxf(
@@ -413,13 +434,13 @@ export class Evaluator {
       // a label that names a region by where it lies (an area's, not inside it, or one on a
       // leader) lies mostly at home or in open space. Not so the box of a pinned solve: the
       // view has moved, and with it the map's cells under a box that had its place
-      if (sp.foreign > model.placement.maxForeign * sp.area && c.kind !== Kind.Internal && (item.area !== null || c.leaders.length > 0) && !c.pin) {
+      if (model.placement.regions === RegionMode.Strict && sp.foreign > MAX_FOREIGN * sp.area && c.kind !== Kind.Internal && (item.area !== null || c.leaders.length > 0) && !c.pin) {
         acc.violate(BLOCK_REGIONS);
         return finish(c, acc);
       }
       const c2 = rm.grid.cell * rm.grid.cell;
-      acc.add("straddle", (w.straddle * (sp.straddle() * c2)) / em2);
-      acc.add("foreign", (w.foreign * (sp.foreign * c2)) / em2);
+      acc.add("straddle", (REGION_WEIGHT * (sp.straddle() * c2)) / em2);
+      acc.add("foreign", (REGION_WEIGHT * (sp.foreign * c2)) / em2);
     }
     // 4. leaders
     for (const l of c.leaders) {
@@ -521,13 +542,13 @@ export class Evaluator {
     const em = item.em();
     const w = model.weights;
     const dy = obs.dynamic;
-    const hw = model.leaders.width * 0.5;
+    const hw = STROKE * 0.5;
     // a stub (spec §6.9) costs its length, not a leader
     if (l.stub) acc.add("stub", (w.leaderLength * l.len) / em);
     else acc.add("leader", w.leader + (w.leaderLength * l.len) / em + w.bends * l.bends);
     // region borders on the way
     const rm = obs.regions;
-    if (rm !== null) acc.add("leader_borders", w.leaderBorders * rm.crossings(l.pts));
+    if (rm !== null) acc.add("leader_borders", rm.crossings(l.pts));
     // leaders stay on the canvas
     const ca = obs.leaderArea;
     if (ca !== null && !l.pts.every((p) => ca.containsPoint(p))) {
@@ -536,6 +557,9 @@ export class Evaluator {
     }
     const nseg = l.segCount();
     const nMain = l.pts.length > 0 ? l.pts.length - 1 : 0;
+    // a leader from the tip of an icon or from inside the mark leaves it on its first
+    // segment
+    const leaves = item.tip || (model.startsInside(item) && (l.member ?? i) === i);
     // ownRect.inflate(-0.5)
     const ox0 = ownRect.x0 + 0.5;
     const oy0 = ownRect.y0 + 0.5;
@@ -546,7 +570,7 @@ export class Evaluator {
       const b = l.segB(k);
       // not through the own shape (skip a tiny start piece for tips/boundary starts)
       const a2 = k === 0 ? a.lerp(b, minf(0.5 / maxf(a.dist(b), 1e-9), 0.5)) : a;
-      if ((!item.tip || k > 0) && item.shape.distSegment(a2, b) <= EPS) acc.violate(BLOCK_ITEMS);
+      if ((!leaves || k > 0) && item.shape.distSegment(a2, b) <= EPS) acc.violate(BLOCK_ITEMS);
       // not into the own label except at the port (underline is on the label edge)
       if (k < nMain && segOverlapsRectXY(a.x, a.y, b.x, b.y, ox0, oy0, ox1, oy1)) acc.violate(BLOCK_LABELS);
       if (acc.unusable(this.quick)) return;
@@ -615,7 +639,7 @@ export class Evaluator {
             for (let k = 0; k < nseg; k++) {
               const a = l.segA(k);
               const b = l.segB(k);
-              if (primDistSegment(pr[1], a, b) < hw - EPS || (hw <= EPS && primDistSegment(pr[1], a, b) <= EPS)) {
+              if (primDistSegment(pr[1], a, b) < hw - EPS) {
                 hit = true;
                 break;
               }

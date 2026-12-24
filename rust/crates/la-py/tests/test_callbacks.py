@@ -288,13 +288,13 @@ def test_gil_is_released_while_solving(with_callback: bool) -> None:
 
 
 def test_concurrent_solves_are_independent() -> None:
-    problems = [(grid(150), [f"P{i}" for i in range(150)], seed) for seed in range(4)]
-    expected = [la.place(p, l, canvas=(1000, 1000), seed=s).raw["placements"] for p, l, s in problems]
+    problems = [(grid(150), [f"P{i}" for i in range(150)], 8 + size) for size in range(4)]
+    expected = [la.place(p, l, canvas=(1000, 1000), font_size=s).raw["placements"] for p, l, s in problems]
     got: Dict[int, Any] = {}
 
     def run(k: int) -> None:
         p, l, s = problems[k]
-        got[k] = la.place(p, l, canvas=(1000, 1000), seed=s).raw["placements"]
+        got[k] = la.place(p, l, canvas=(1000, 1000), font_size=s).raw["placements"]
 
     threads = [threading.Thread(target=run, args=(k,)) for k in range(4)]
     for t in threads:

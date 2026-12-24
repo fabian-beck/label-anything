@@ -1,7 +1,7 @@
 # 12 — Priority and omission showcase
 
 **What.** Far more labels than fit, so that the priority function and the omission mode
-decide what is shown: two datasets × three priority types × three omission modes = 18
+decide what is shown: two datasets × three priority types × two omission modes = 12
 problems named `<dataset>-<type>-<mode>`.
 
 * datasets: `metrics` (all 1,206 classes of scenario 01) and `airports` (all served airports
@@ -9,8 +9,8 @@ problems named `<dataset>-<type>-<mode>`.
 * types: `attr` (an attribute), `outlier` (the built-in outlierness) and `coverage` (`attr`
   plus at least one label per package area or country);
 * modes: `strict` (no omitted item may have a free position given the more important labels:
-  `inversions` must be 0), `prefix` (the placed labels are a prefix of the priority order)
-  and `weighted` (the most priority-weighted labels).
+  `inversions` must be 0) and `prefix` (the placed labels are a prefix of the priority
+  order).
 
 Two more problems on scenario 05's Europe map, `europe-attr-strict` and
 `europe-attr-prefix`, label the 250 busiest airports among context dots.

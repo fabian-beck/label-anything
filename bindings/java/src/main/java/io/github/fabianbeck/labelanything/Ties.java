@@ -7,7 +7,5 @@ public enum Ties implements JsonName {
   /** Code-point order of ids. */
   ID,
   /** Smaller anchor x first. */
-  ANCHOR_X,
-  /** At random (seeded with solver.seed, so always the same). */
-  RANDOM
+  ANCHOR_X
 }

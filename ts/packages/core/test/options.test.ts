@@ -30,8 +30,6 @@ describe("options", () => {
     const o = new Opts(high);
     expect(o.get("placement.max_distance")).toBe("4em");
     expect(o.get("defaults.margin")).toBe("0.1em");
-    expect(o.get("placement.distant_refine")).toBe(1);
-    expect(new Opts({}).get("placement.distant_refine")).toBe(0);
     for (const level of ["low", "medium", "high"]) {
       expect(ladder({ placement: { aggressiveness: level } }).some((s) => s.startsWith("shrink"))).toBe(false);
     }
@@ -71,13 +69,13 @@ describe("options", () => {
   });
 
   it("resolves defaults, null and missing values", () => {
-    const o = new Opts({ preset: "none", canvas: { padding: null }, leaders: { width: 3 }, placement: { offset: "1.5em" } });
+    const o = new Opts({ preset: "none", canvas: { padding: null }, weights: { leader: 3 }, placement: { offset: "1.5em" } });
     expect(o.presetName).toBe("none");
     expect(o.preset).toBe(preset("none"));
     // an explicit null falls back to the default
     expect(o.given("canvas.padding")).toBeUndefined();
     expect(o.get("canvas.padding")).toBe(4);
-    expect(o.f64("leaders.width")).toBe(3);
+    expect(o.f64("weights.leader")).toBe(3);
     expect(o.length("placement.offset")).toEqual(Length.Em(1.5));
     expect(o.length("defaults.padding")).toEqual(Length.Em(0.15));
     expect(o.length("no.such.key")).toEqual(Length.Px(0));
@@ -85,7 +83,7 @@ describe("options", () => {
     expect(o.bool("canvas.allow_outside")).toBe(false);
     expect(o.bool("placement.own_nearest")).toBe(true);
     expect(o.string("leaders.style")).toBe("straight");
-    expect(o.string("leaders.width")).toBe("");
+    expect(o.string("weights.leader")).toBe("");
     expect(o.numbers("leaders.angles")).toEqual([0, 45, 90, 135, 180, 225, 270, 315]);
     expect(o.strings("leaders.angles")).toEqual([]);
     // the default map, then the given keys

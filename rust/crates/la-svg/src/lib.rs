@@ -18,7 +18,7 @@
 //!     ClassRule::new("text", "text"),
 //!     ClassRule::new("circle", "points"),
 //! ];
-//! let classified = classify(&scene, &rules, "ink").unwrap();
+//! let classified = classify(&scene, &rules).unwrap();
 //! assert_eq!(classified.len(), 2);
 //! assert_eq!(classified[0].class, "points");
 //! assert!(matches!(classified[1].primitive.geometry, Geometry::Rect { .. }));
@@ -68,7 +68,8 @@ mod unit_tests;
 mod xml;
 
 pub use classify::{
-    classify, element_geometry, outline, regions, select, ClassRule, Classified, RegionFill, IGNORE,
+    classify, element_geometry, outline, regions, select, ClassRule, Classified, RegionFill,
+    IGNORE, UNMATCHED,
 };
 pub use error::{SvgError, SvgErrorCode};
 pub use render::parse;

@@ -62,11 +62,8 @@ describe("hostile inputs", { timeout: 20_000 }, () => {
 
   it("counts_beyond_their_limits", () => {
     for (const [section, key, value] of [
-      ["placement", "slider_per_quadrant", 1e9],
-      ["placement", "distant_directions", 1e9],
-      ["placement", "distant_refine", 1e9],
-      ["placement", "distant_rings", 1e9],
-      ["degrade_options", "wrap_max_lines", 1e15],
+      ["defaults", "wrap", { max_lines: 1e9 }],
+      ["defaults", "font", { weight: 1e9 }],
     ] as const) {
       const problem = { canvas: { width: 400, height: 300 }, items: [point("a", 100, 100)], [section]: { [key]: value } };
       expect(solve(problem), key).toEqual(["range"]);

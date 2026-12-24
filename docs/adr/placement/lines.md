@@ -16,7 +16,7 @@ The geometry, positions and costs are in spec §6.5a.
 - **Above, below or on the line**, by `position_order` and `placement.internal`.
 - **Turned along the line**, reading left to right, and upwards on stretches steeper than
   80°, away from the verticals a drawing is full of; upright beyond
-  `placement.line_rotation`. The angle is never clamped: a label neither upright nor along
+  `placement.rotation`. The angle is never clamped: a label neither upright nor along
   its line reads as a mistake.
 - **The label belongs to its line**, as an area's to its area (ADR placement/areas): no
   gap to a mark and no own-mark rule.
@@ -27,7 +27,7 @@ The geometry, positions and costs are in spec §6.5a.
   other labels should keep off it. A label on its own line is not charged for what lies
   under the stroke: it covers the line on purpose, and the charge pushed names off the very
   streets that carry them.
-- **Fallback** (`placement.line_fallback`): by default a label without a place along its
+- **Fallback** (`placement.fallback`): by default a label without a place along its
   line stands beside the dot or on a leader; with `none`, which the map helpers set, it is
   omitted, since a street's name beside a point of the street reads as a stray label.
 
@@ -37,6 +37,9 @@ turned labels already had. Line labels take no part in fan and boundary columns,
 labels keep off the dot of a labeled line although nothing is drawn there.
 
 ## Alternatives
+- **Options of their own** for the rotation and fallback of areas and of lines: they say the
+  same of two kinds of anchors. One option each, `null` for 45° and 90°, and per item where a
+  problem has both.
 - **Text on a path**, glyph by glyph: no host could draw it from a box and an angle.
 - **The line as the item's mark**: every labeled line would be a hard obstacle, so no node
   label could cross a labeled edge.

@@ -13,12 +13,13 @@ same.
 - **Regions** are named by selector in SVG sources and by `region` in vector layers; the
   rest of the canvas is open space (spec §4.8). An item's home is `item.region`, else the
   region under its reference point.
-- **Three costs**: for a box across borders (`weights.straddle`), for its area in other
-  items' regions (`weights.foreign`), and per border a leader crosses
-  (`weights.leader_borders`).
-- **One hard rule**, `placement.max_foreign`: an area's label (internal ones aside) and any
+- **Three costs**: for a box across borders, for its area in other items' regions, and per
+  border a leader crosses.
+- **One hard rule**: an area's label (internal ones aside) and any
   label on a leader lie at most a quarter in other regions. Labels of points without
   leaders pay only the cost, so a capital's name stays next to its dot.
+- **`placement.regions`** is the one option: `strict` (the default) is all of this, `soft`
+  the costs alone, `off` none of it.
 - **Free-space seeds** are made only on a region map, where they put labels on leaders in
   open space, the sea rather than the next country (ADR project/ablation).
 
@@ -27,5 +28,7 @@ On the Europe example, the labels lying more than a quarter in other countries f
 to 8, for 2 of 89 labels lost. Problems without regions are unchanged.
 
 ## Alternatives
+- **An option for each cost and for the limit**: each value says how much a border counts in
+  units a host has no reason to know, and all three costs at 0 silently turned off the limit.
 - **Costs alone**: strict priority places every item with a feasible candidate, however
   expensive, so names that fit nowhere else stay in their neighbours.

@@ -8,6 +8,9 @@ use crate::{Geometry, Primitive, Scene};
 /// The class name that drops matching primitives.
 pub const IGNORE: &str = "ignore";
 
+/// The class of geometry that no rule matches.
+pub const UNMATCHED: &str = "ink";
+
 /// A class rule `{selector, class}` (`class` may be `"ignore"`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClassRule {
@@ -39,12 +42,12 @@ pub struct Classified<'a> {
 }
 
 /// Classifies all primitives: the first rule whose selector matches the primitive's
-/// element (the outermost `<use>` for instance geometry) wins, else `default_class`.
+/// element (the outermost `<use>` for instance geometry) wins, else it is of class
+/// [`UNMATCHED`].
 /// Primitives of class `"ignore"` are dropped. Errors: selector syntax (`pattern`).
 pub fn classify<'a>(
     scene: &'a Scene,
     rules: &'a [ClassRule],
-    default_class: &'a str,
 ) -> Result<Vec<Classified<'a>>, SvgError> {
     let mut selectors = Vec::with_capacity(rules.len());
     for (k, r) in rules.iter().enumerate() {
@@ -64,7 +67,7 @@ pub fn classify<'a>(
                 let c = selectors
                     .iter()
                     .position(|s| s.matches_in(&scene.elements, p.element, &ctx))
-                    .map_or(default_class, |k| rules[k].class.as_str());
+                    .map_or(UNMATCHED, |k| rules[k].class.as_str());
                 memo = Some((p.element, c));
                 c
             }

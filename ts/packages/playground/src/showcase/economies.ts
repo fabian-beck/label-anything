@@ -297,7 +297,6 @@ export class Economies implements Example {
       leaders: { style: "straight", max_length: "9em" },
       priority: { font_classes: CLASSES },
       degrade: ["distant", "omit"],
-      solver: { seed: 1 },
     } as unknown as LabelProblem;
   }
 

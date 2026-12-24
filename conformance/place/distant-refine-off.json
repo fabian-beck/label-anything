@@ -1,10 +1,11 @@
 {
   "kind": "place",
   "name": "without the refined search, an item whose leader directions are all blocked gets no label",
+  "$comment": "The 16 directions of a straight leader (spec §6.4), a dot in each label's box.",
   "problem": {
     "canvas": {
-      "width": 300,
-      "height": 200
+      "width": 400,
+      "height": 400
     },
     "degrade": [
       "distant",
@@ -14,9 +15,9 @@
       "models": [
         "distant"
       ],
-      "distant_directions": 4,
-      "distant_rings": 1,
-      "distant_refine": 0
+      "min_distance": "6em",
+      "max_distance": "6em",
+      "aggressiveness": "medium"
     },
     "obstacles": {
       "vector": [
@@ -24,28 +25,100 @@
           "class": "wall",
           "rects": [
             [
-              180,
-              99.5,
-              15,
+              278.0,
+              199.5,
+              1,
               1
             ],
             [
-              105,
-              99.5,
-              15,
+              272.025,
+              169.459,
+              1,
               1
             ],
             [
-              149.5,
-              70,
+              255.008,
+              143.992,
               1,
-              8
+              1
             ],
             [
-              149.5,
-              122,
+              229.541,
+              126.975,
               1,
-              8
+              1
+            ],
+            [
+              199.5,
+              121.0,
+              1,
+              1
+            ],
+            [
+              169.459,
+              126.975,
+              1,
+              1
+            ],
+            [
+              143.992,
+              143.992,
+              1,
+              1
+            ],
+            [
+              126.975,
+              169.459,
+              1,
+              1
+            ],
+            [
+              121.0,
+              199.5,
+              1,
+              1
+            ],
+            [
+              126.975,
+              229.541,
+              1,
+              1
+            ],
+            [
+              143.992,
+              255.008,
+              1,
+              1
+            ],
+            [
+              169.459,
+              272.025,
+              1,
+              1
+            ],
+            [
+              199.5,
+              278.0,
+              1,
+              1
+            ],
+            [
+              229.541,
+              272.025,
+              1,
+              1
+            ],
+            [
+              255.008,
+              255.008,
+              1,
+              1
+            ],
+            [
+              272.025,
+              229.541,
+              1,
+              1
             ]
           ]
         }
@@ -61,8 +134,8 @@
         "id": "a",
         "anchor": {
           "type": "point",
-          "x": 150,
-          "y": 100
+          "x": 200,
+          "y": 200
         },
         "label": {
           "type": "text",

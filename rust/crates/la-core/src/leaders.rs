@@ -4,32 +4,32 @@ use crate::candidates::{Cand, Kind, Leader, Side};
 use crate::geom::{dir_of, Rect, P};
 use crate::labels::Variant;
 use crate::math::minf;
-use crate::model::opts::{Attach, LeaderStyle, Port};
+use crate::model::opts::{Attach, Effort, LeaderStyle, Port};
 use crate::model::{Item, Model};
 use crate::obstacles::FreeSpace;
 
 /// Leader start on the item for a leader toward `toward` (boundary + gap, center or tip).
 pub fn leader_start(model: &Model, item: &Item, toward: P) -> P {
-    let attach = match model.leaders.attach {
-        Attach::Auto => {
-            if item.tip {
-                Attach::Tip
-            } else {
-                Attach::Boundary
-            }
-        }
-        a => a,
+    let at_ref = match model.leaders.attach {
+        Attach::Auto => item.tip,
+        Attach::Center => true,
+        Attach::Boundary => false,
     };
     let refp = item.shape.reference();
-    match attach {
-        Attach::Tip | Attach::Center => refp,
-        _ => {
-            let d = (toward - refp).norm();
-            if d.len2() == 0.0 {
-                return refp;
-            }
-            item.shape.boundary_point(d) + d * item.len.anchor_gap
-        }
+    let d = (toward - refp).norm();
+    if at_ref || d.len2() == 0.0 {
+        return refp;
+    }
+    item.shape.boundary_point(d) + d * item.len.anchor_gap
+}
+
+/// Where the distance of a distant label in direction `d` is measured from: the mark's
+/// boundary, also for a leader that starts inside the mark.
+pub fn ring_start(model: &Model, item: &Item, d: P) -> P {
+    if model.starts_inside(item) {
+        item.shape.boundary_point(d) + d * item.len.anchor_gap
+    } else {
+        leader_start(model, item, item.shape.reference() + d)
     }
 }
 
@@ -169,19 +169,26 @@ pub fn distant_dirs(model: &Model) -> Vec<(f64, P)> {
         .collect()
 }
 
-/// The directions of pass `pass` (1, 2, …) of the refined search (spec §6.4,
-/// `placement.distant_refine`): halfway between `distant_directions · 2^(pass − 1)` evenly
-/// spaced ones, so that no pass repeats a direction of the first search or of another
-/// pass. None for the leader styles whose directions are given (`angles`, `elbow`,
-/// `orthogonal`).
-pub fn refined_dirs(model: &Model, pass: usize) -> Vec<(f64, P)> {
-    if !matches!(
-        model.leaders.style,
-        LeaderStyle::Straight | LeaderStyle::Curved
-    ) {
+/// The rings of distant candidates from `min_distance` to `max_distance` (spec §6.4).
+const RINGS: usize = 4;
+
+/// Evenly spaced directions of `straight` and `curved` leaders (spec §6.4).
+fn direction_count(model: &Model) -> usize {
+    match model.solver.effort {
+        Effort::High => 32,
+        _ => 16,
+    }
+}
+
+/// The directions of the refined search (spec §6.4): halfway between those of the first
+/// one. None at an aggressiveness below `high`, and for the leader styles whose directions
+/// are given (`angles`, `elbow`, `orthogonal`).
+pub fn refined_dirs(model: &Model) -> Vec<(f64, P)> {
+    let style = model.leaders.style;
+    if !model.placement.refine || !matches!(style, LeaderStyle::Straight | LeaderStyle::Curved) {
         return Vec::new();
     }
-    let n = model.placement.distant_directions.max(4) << (pass - 1);
+    let n = direction_count(model);
     (0..n)
         .map(|k| {
             let t = 360.0 * (k as f64 + 0.5) / n as f64;
@@ -201,7 +208,7 @@ fn directions(model: &Model) -> Vec<f64> {
         }
         LeaderStyle::Orthogonal => (0..8).map(|k| 45.0 * k as f64).collect(),
         _ => {
-            let n = model.placement.distant_directions.max(4);
+            let n = direction_count(model);
             (0..n).map(|k| 360.0 * k as f64 / n as f64).collect()
         }
     }
@@ -209,7 +216,7 @@ fn directions(model: &Model) -> Vec<f64> {
 
 /// Distant candidates of one variant. Label boxes for which `keep(vi, box)` is false are
 /// skipped before their leaders are built. With `far` (the ladder's `distant:f` step), half
-/// as many rings (rounded up) lie beyond `max_distance`, up to `f` times it.
+/// as many rings lie beyond `max_distance`, up to `f` times it.
 #[allow(clippy::too_many_arguments)]
 pub fn distant(
     model: &Model,
@@ -226,13 +233,8 @@ pub fn distant(
     let hh = v.h * 0.5;
     let em = item.em();
     let len = &item.len;
-    let rings = model.placement.distant_rings.max(1);
-    // `distant:f`: half as many rings (rounded up) beyond `max_distance`
-    let n = if far.is_some() {
-        rings.div_ceil(2)
-    } else {
-        rings
-    };
+    // `distant:f`: half as many rings beyond `max_distance`
+    let n = if far.is_some() { RINGS / 2 } else { RINGS };
     let style = model.leaders.style;
     let port = model.leaders.port;
     let it = item.index as u32;
@@ -288,26 +290,26 @@ pub fn distant(
             continue;
         }
         let start = leader_start(model, item, item.shape.reference() + d);
+        let from = ring_start(model, item, d);
         for j in 0..n {
             let r = match far {
                 // `distant:f`: the rings evenly spaced beyond `max_distance` to f times it
                 Some(f) => {
                     len.max_distance + (f - 1.0) * len.max_distance * (j + 1) as f64 / n as f64
                 }
-                None if rings == 1 => len.min_distance,
                 None => {
                     len.min_distance
-                        + (len.max_distance - len.min_distance) * j as f64 / (rings - 1) as f64
+                        + (len.max_distance - len.min_distance) * j as f64 / (RINGS - 1) as f64
                 }
             };
             if r <= 0.0 {
                 continue;
             }
             // the outer rings rank after the inner ones
-            let k = if far.is_some() { rings + j } else { j };
+            let k = if far.is_some() { RINGS + j } else { j };
             match style {
                 LeaderStyle::Elbow => {
-                    let e = start + d * r;
+                    let e = from + d * r;
                     let run = 0.75 * em;
                     let sx = if d.x >= 0.0 { 1.0 } else { -1.0 };
                     let p = P::new(e.x + sx * run, e.y);
@@ -320,7 +322,7 @@ pub fn distant(
                     }
                 }
                 LeaderStyle::Orthogonal => {
-                    let t = start + d * r;
+                    let t = from + d * r;
                     let (rect, port_pt) = attach_label(t, d, hw, hh, Port::SideCenter);
                     if !keep(vi, &rect) {
                         continue;
@@ -334,7 +336,7 @@ pub fn distant(
                     }
                 }
                 LeaderStyle::Curved => {
-                    let t = start + d * r;
+                    let t = from + d * r;
                     let (rect, _) = attach_label(t, d, hw, hh, port);
                     if !keep(vi, &rect) {
                         continue;
@@ -358,7 +360,7 @@ pub fn distant(
                     }
                 }
                 _ => {
-                    let t = start + d * r;
+                    let t = from + d * r;
                     let (rect, mut port_pt) = match under {
                         Some(u) => (attach_baseline(t, d, v.w, v.h, u), t),
                         None => attach_label(t, d, hw, hh, port),
@@ -409,7 +411,7 @@ pub fn distant(
         if matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {
             continue; // angle-restricted styles only use their rays
         }
-        push(rect, pts, rings, baseline.is_some(), out);
+        push(rect, pts, RINGS, baseline.is_some(), out);
     }
 }
 
@@ -499,17 +501,20 @@ pub fn curve_points(a: P, b: P, bow: f64) -> Vec<P> {
         .collect()
 }
 
+/// Distant leaders that start close together differ in direction by at least this many
+/// degrees (spec §7).
+pub const MIN_ANGLE: f64 = 10.0;
+
 /// Spacing rules between the leaders of two items (spec §7).
 #[derive(Clone, Copy, Debug)]
 pub struct Spacing {
-    /// `leaders.clearance` (the larger of the two items').
+    /// The larger clearance of the two items (`ItemLengths::clearance`).
     pub clr: f64,
     /// Distant leaders starting closer than this (the larger font size) must diverge.
     pub near: f64,
-    /// Cosine of `leaders.min_angle_between`; 1 turns the angle rule off.
+    /// Cosine of [`MIN_ANGLE`].
     pub cos_min: f64,
-    /// The space two labels keep: the larger of the two items' label gaps (spacing, at
-    /// least margin).
+    /// The space two labels keep: the larger of the two items' label gaps.
     pub gap: f64,
 }
 
@@ -532,9 +537,9 @@ pub fn leaders_conflict(a: &Leader, b: &Leader, clr: f64) -> bool {
 }
 
 /// Whether two leaders start closer than `near` and leave in directions less than
-/// `leaders.min_angle_between` apart (`cos_min` its cosine).
+/// [`MIN_ANGLE`] apart (`cos_min` its cosine).
 pub fn leaders_parallel(a: &Leader, b: &Leader, near: f64, cos_min: f64) -> bool {
-    if a.pts.len() < 2 || b.pts.len() < 2 || cos_min >= 1.0 {
+    if a.pts.len() < 2 || b.pts.len() < 2 {
         return false;
     }
     let (a0, b0) = (a.pts[0], b.pts[0]);

@@ -2,7 +2,7 @@
 with the one-call ``la.place(...)``.
 
 Keyword options map 1:1 to schema fields (``spec/schema/problem.v1.json``): a keyword is
-the field's name (``seed`` → ``solver.seed``, ``max_labels`` →
+the field's name (``effort`` → ``solver.effort``, ``max_labels`` →
 ``priority.budget.max_labels``), prefixed where a name occurs twice (``canvas_padding``
 → ``canvas.padding`` vs. ``padding`` → ``defaults.padding``). Whole sections can be given
 as dicts (``solver={...}``, ``placement={...}``) and are deep-merged; specific keywords
@@ -52,10 +52,7 @@ OPTION_PATHS: Dict[str, str] = {
     "font_file": "defaults.font.file",
     "padding": "defaults.padding",
     "margin": "defaults.margin",
-    "spacing": "defaults.spacing",
-    "side_margin": "defaults.side_margin",
     "mark": "defaults.mark",
-    "truncate": "defaults.truncate",
     "align": "defaults.align",
     "shaping": "text.shaping",
     # placement
@@ -65,19 +62,12 @@ OPTION_PATHS: Dict[str, str] = {
     "offset": "placement.offset",
     "max_distance": "placement.max_distance",
     "min_distance": "placement.min_distance",
-    "slider_per_quadrant": "placement.slider_per_quadrant",
-    "distant_rings": "placement.distant_rings",
-    "distant_directions": "placement.distant_directions",
-    "distant_refine": "placement.distant_refine",
     "free_space_seeds": "placement.free_space_seeds",
     "internal": "placement.internal",
     "inner_padding": "placement.inner_padding",
-    "internal_circle_ratio": "placement.internal_circle_ratio",
-    "area_rotation": "placement.area_rotation",
-    "area_fallback": "placement.area_fallback",
-    "line_rotation": "placement.line_rotation",
-    "line_fallback": "placement.line_fallback",
-    "max_foreign": "placement.max_foreign",
+    "rotation": "placement.rotation",
+    "fallback": "placement.fallback",
+    "regions": "placement.regions",
     "prune_factor": "placement.prune_factor",
     "boundary": "placement.boundary",
     "fan": "placement.fan",
@@ -91,27 +81,18 @@ OPTION_PATHS: Dict[str, str] = {
     "omission": "priority.omission",
     "coverage": "priority.coverage",
     "ties": "priority.ties",
-    "band": "priority.band",
     "max_labels": "priority.budget.max_labels",
-    "max_ink_fraction": "priority.budget.max_ink_fraction",
-    "focus": "priority.focus",
     "font_classes": "priority.font_classes",
     # solver
-    "strategy": "solver.strategy",
+    "effort": "solver.effort",
     "time_budget_ms": "solver.time_budget_ms",
-    "max_iterations": "solver.max_iterations",
-    "seed": "solver.seed",
     "grid_cell": "solver.grid_cell",
     # degradation ladder
     "degrade": "degrade",
-    "min_scale": "degrade_options.min_scale",
     "min_font_size": "degrade_options.min_font_size",
-    "wrap_max_lines": "degrade_options.wrap_max_lines",
     # output
     "debug_svg": "output.debug_svg",
-    "cost_breakdown": "output.cost_breakdown",
-    "candidates": "output.candidates",
-    "item_shape": "output.item_shape",
+    "include": "output.include",
 }
 
 #: Sections given as whole dicts (deep-merged before the specific keywords).
@@ -134,7 +115,6 @@ BACKGROUND_OPTIONS = {
     "background_offset": "offset",
     "background_options": "options",
     "svg_classes": "svg_classes",
-    "svg_default_class": "svg_default_class",
     "auto_mark_items": "auto_mark_items",
 }
 
@@ -194,7 +174,7 @@ def merge(dst: Dict[str, Any], src: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def set_path(doc: Dict[str, Any], path: str, value: Any) -> None:
-    """Set a dotted path (``"solver.seed"``), creating intermediate objects."""
+    """Set a dotted path (``"solver.effort"``), creating intermediate objects."""
     keys = path.split(".")
     node = doc
     for k in keys[:-1]:
@@ -222,7 +202,7 @@ def _strings(v: Any) -> List[str]:
 
 def _normalize(key: str, value: Any) -> Any:
     """Convert convenient Python values of a path option into schema values."""
-    if key in ("models", "degrade"):
+    if key in ("models", "degrade", "include"):
         return _strings(value)
     if key == "position_order":
         return value if isinstance(value, str) else _strings(value)
@@ -232,8 +212,6 @@ def _normalize(key: str, value: Any) -> Any:
         return {"sides": _strings(value)}
     if key == "region":
         return _numbers(value, 4, "region")
-    if key == "focus":
-        return _numbers(value, 2, "focus")
     if key == "transform":
         return _numbers(value, 6, "transform")
     if key == "coverage":
@@ -709,7 +687,6 @@ class Problem:
         scale: Optional[float] = None,
         offset: Optional[Sequence[float]] = None,
         svg_classes: Any = None,
-        svg_default_class: Optional[str] = None,
         auto_mark_items: Optional[bool] = None,
         options: Optional[Mapping[str, Any]] = None,
     ) -> Problem:
@@ -723,7 +700,6 @@ class Problem:
                 ("scale", scale),
                 ("offset", offset),
                 ("svg_classes", svg_classes),
-                ("svg_default_class", svg_default_class),
                 ("auto_mark_items", auto_mark_items),
                 ("options", options),
             )

@@ -384,7 +384,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     items_hard = spec.is_hard(a_label, "items")
     lower_hard = lower_policy(a_label) == "hard"
     covers_lower = lower_cover(a_label)
-    item_keys = pr.keys(infos, float(opts.get("priority", {}).get("band", 0) or 0))
+    item_keys = pr.keys(infos)
     edge_hard = spec.is_hard(a_label, "canvas_edge")
     own_policy = a_label.get("own_mark", "hard")
     hard_classes = sorted(c for c in classes if c not in RESERVED and spec.is_hard(a_label, c))
@@ -497,10 +497,9 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                     cross_points.append(geom.crossing_point(a, b, c, d))
                     cross_labels.append((k, k2))
     leader_crossings = len(crossing_pairs)
-    lopts = opts.get("leaders", {})
 
     def clearance(it):
-        return spec.length(lopts["clearance"], it.label.em)
+        return 0.4 * it.label.em
 
     if spec.is_hard(a_leader, "leaders"):
         hard["leader_leader"] = leader_crossings
@@ -510,7 +509,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
             note("leader_leader", [placed[a].id, placed[b].id])
         # leaders closer than the clearance (except where both start), and distant leaders
         # starting within 1 em in nearly the same direction (spec §7)
-        min_angle = float(lopts.get("min_angle_between", 10))
+        min_angle = 10.0
         with_leaders = [k for k, p in enumerate(placed) if p.leaders]
         reach = max((max(clearance(placed[k].item), placed[k].item.label.em) for k in with_leaders), default=0.0)
         lb_index = GridIndex(32.0)
@@ -1018,7 +1017,7 @@ def _removal_test(prob: Problem, placed: list[Placed], infos: dict, classes: dic
 
     Conservative: a position counts as feasible only if the label box *grown* by ``tol``
     is free, so contacts within the tolerance never produce an inversion. Hard labels keep
-    the label gap (the spacing, at least the margin) and hard marks the label margin
+    the label gap (twice the margin) and hard marks the label margin
     (spec §4.4) from it, by ``tol`` more; with ``placement.own_nearest`` the position must
     be nearer to the item's own mark than to any other mark it may not cover by the margin
     (or the distance between the marks), by ``tol`` more, likewise than to the mark of any
@@ -1030,7 +1029,6 @@ def _removal_test(prob: Problem, placed: list[Placed], infos: dict, classes: dic
     """
     opts = prob.opts
     margin_opt = (opts.get("defaults") or {}).get("margin", "0.2em")
-    spacing_opt = (opts.get("defaults") or {}).get("spacing")
     own_nearest_opt = (opts.get("placement") or {}).get("own_nearest", True)
     own_nearest = own_nearest_opt is not False
 
@@ -1038,11 +1036,9 @@ def _removal_test(prob: Problem, placed: list[Placed], infos: dict, classes: dic
         return spec.length(margin_opt, it.label.em)
 
     def label_gap(it: Item) -> float:
-        m = margin(it)
-        return max(m, 2 * m if spacing_opt is None else spec.length(spacing_opt, it.label.em))
+        return 2 * margin(it)
 
-    band = float(opts.get("priority", {}).get("band", 0) or 0)
-    keys = pr.keys(infos, band)
+    keys = pr.keys(infos)
     a_label = opts.get("avoid", {}).get("label", {})
     a_leader = opts.get("avoid", {}).get("leader", {})
     labels_hard = spec.is_hard(a_label, "labels")

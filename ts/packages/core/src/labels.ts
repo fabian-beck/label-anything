@@ -417,17 +417,17 @@ function lineOffsets(widths: readonly number[], wmax: number, p: number, align: 
 
 /**
  * `max_lines` of a text with wrap settings (spec §5.3): without one, a text that is
- * truncated has one line, any other as many as it needs (`null`).
+ * truncated at a width has one line, any other as many as it needs (`null`).
  */
-function maxLines(spec: TextSpec, w: WrapSpec): number | null {
-  return w.maxLines ?? (spec.truncate !== "none" ? 1 : null);
+function maxLines(w: WrapSpec): number | null {
+  return w.maxLines ?? (w.maxWidth !== null && w.truncate !== "none" ? 1 : null);
 }
 
 /** The normal wrap variants of a text with wrap settings (spec §5.3). */
 function normalWraps(spec: TextSpec, text: string, opts: WrapOptions, measure: Measure | FontMeasure): TextVariant[] {
   const out = wrapVariants(text, opts, measure);
   // without max_lines, no more lines than the width needs
-  return spec.wrap !== null && maxLines(spec, spec.wrap) === null ? out.slice(0, 1) : out;
+  return spec.wrap !== null && maxLines(spec.wrap) === null ? out.slice(0, 1) : out;
 }
 
 function toWrapOpts(spec: TextSpec, scale: number): WrapOptions | null {
@@ -435,9 +435,9 @@ function toWrapOpts(spec: TextSpec, scale: number): WrapOptions | null {
   if (w === null) return null;
   return {
     maxWidth: w.maxWidth !== null ? w.maxWidth * scale : null,
-    maxLines: maxLines(spec, w) ?? Infinity,
+    maxLines: maxLines(w) ?? Infinity,
     balance: w.balance,
-    truncate: spec.truncate,
+    truncate: w.truncate,
   };
 }
 
@@ -529,6 +529,9 @@ function sameLines(v: Variant, lines: readonly string[]): boolean {
   return v.text !== null && arrEq(v.text.lines, lines);
 }
 
+/** The most lines the `wrap` ladder step gives a text without `max_lines` (spec §5.3). */
+const WRAP_LINES = 3;
+
 /** Variants for the `wrap` ladder step. */
 function extraWrap(
   m: Measurer,
@@ -537,7 +540,6 @@ function extraWrap(
   pad: number,
   scale: number,
   used: string,
-  wrapMaxLines: number,
 ): Variant[] {
   if (spec.explicit !== null || text.includes("\n")) return [];
   const width = (s: string): number => m.width(spec.font, scale, s);
@@ -554,7 +556,7 @@ function extraWrap(
       for (const v of normal) if (v.lines.length > have) have = v.lines.length;
     }
     const out: Variant[] = [];
-    const last = maxLines(spec, w) ?? wrapMaxLines;
+    const last = maxLines(w) ?? WRAP_LINES;
     for (let n = have + 1; n <= last; n++) {
       const lines = balancedWrap(text, n, opts.maxWidth, measure);
       if (lines.length > have && !out.some((v) => sameLines(v, lines))) {
@@ -566,7 +568,7 @@ function extraWrap(
       }
     }
     return out;
-  } else normalMax = wrapMaxLines;
+  } else normalMax = WRAP_LINES;
   return extraWrapVariants(text, normalMax, measure)
     .filter((tv) => !stranded(spec, scale, text, tv.lines, tv.widths))
     .map((tv) => {
@@ -740,7 +742,6 @@ export function ladderVariants(
   options: DegradeOpts,
 ): Variant[] {
   const pad = item.len.padding;
-  const wrapMaxLines = options.wrapMaxLines;
   const dedup = (out: Variant[]): Variant[] => {
     const res: Variant[] = [];
     const isDup = (e: Variant, v: Variant): boolean =>
@@ -760,11 +761,11 @@ export function ladderVariants(
     case "wrap": {
       if (label.kind !== "text") return [];
       const spec = label.spec;
-      const out = extraWrap(m, spec, spec.text, pad, 1, "original", wrapMaxLines);
+      const out = extraWrap(m, spec, spec.text, pad, 1, "original");
       spec.alternatives.forEach((alt, k) => {
         const used = `alternative:${k}`;
         if (existing.some((e) => e.text !== null && e.text.used === used)) {
-          for (const a of extraWrap(m, spec, alt, pad, 1, used, wrapMaxLines)) {
+          for (const a of extraWrap(m, spec, alt, pad, 1, used)) {
             a.penalty += 0.5 * (k + 1);
             a.steps.unshift("alternatives");
             out.push(a);
@@ -779,10 +780,10 @@ export function ladderVariants(
     }
     case "shrink": {
       const f = step.f;
-      // never below minScale of the size before a smaller font class (spec §9.4)
-      // nor below minFontSize
+      // no text below minFontSize: em of its size before a smaller font class, or px (spec §9.4)
+      const min = options.minFontSize;
       const size = smallestFont(item.label);
-      const floor = maxf(options.minScale / minf(item.classScale, 1), size !== null ? options.minFontSize / size : 0);
+      const floor = min.kind === "Em" ? min.value / minf(item.classScale, 1) : size !== null ? min.value / size : 0;
       const out: Variant[] = [];
       let s = f;
       let k = 0;

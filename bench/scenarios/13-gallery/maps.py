@@ -106,7 +106,7 @@ def airports(wr: Writer, name: str, proj, n: int, hubs: int, description: str, f
     for _a, x, y in first[n:] + rest:
         sc.circle(x, y, 1.1, "airport", "points", fill="#b3bac1")
     items = [S.point(a.code, x, y, r(a), label(a), color=S.BLUE, routes=a.routes) for a, x, y in first[:n]]
-    priority = {"terms": [{"attr": "routes", "transform": "log1p"}]}
+    priority = {"terms": [{"attr": "routes"}]}
     if hubs:
         priority["font_classes"] = [{"first": hubs, "scale": 1.15, "weight": "bold"}, {"scale": 1.0}]
     if omission:
@@ -197,7 +197,7 @@ def monaco(wr: Writer) -> None:
         if s["name"] in STREETS:
             items.append({"id": f"street:{s['name']}", "anchor": {"type": "line", "points": s["points"], "width": 5.0},
                           "label": {"type": "text", "text": s["name"], "font": {"size": 9.5}, "wrap": {"max_lines": 1}},
-                          "placement": {"internal": "prefer", "line_fallback": "none"},
+                          "placement": {"internal": "prefer", "fallback": "none"},
                           "attrs": {"importance": round(s["rank"], 2), "ink": "#6d675e"}})
     p = S.problem((W, H), "map", items, font=12,
                   priority={"terms": [{"attr": "importance", "normalize": "none"}],

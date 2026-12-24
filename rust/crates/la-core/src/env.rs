@@ -58,12 +58,11 @@ pub trait SvgDoc {
     /// Viewport size in px (before mapping to the canvas).
     fn size(&self) -> (f64, f64);
     /// Classify drawn geometry by the first matching `(selector, class)` rule; class
-    /// `"ignore"` drops geometry. Elements whose id is in `exclude_ids` are skipped.
+    /// `"ignore"` drops geometry, what no rule matches is `"ink"`. Elements whose id is in `exclude_ids` are skipped.
     /// Selector errors return `(rule index, message)`.
     fn classify(
         &self,
         rules: &[(String, String)],
-        default_class: &str,
         exclude_ids: &[String],
     ) -> Result<Vec<(String, Geom)>, (usize, String)>;
     /// Geometry of the element with this id (and its descendants).
@@ -148,7 +147,6 @@ impl SvgDoc for BuiltinDoc {
     fn classify(
         &self,
         rules: &[(String, String)],
-        default_class: &str,
         exclude_ids: &[String],
     ) -> Result<Vec<(String, Geom)>, (usize, String)> {
         // report the first rule whose selector does not parse
@@ -168,8 +166,7 @@ impl SvgDoc for BuiltinDoc {
             .filter_map(|id| self.scene.element_by_id(id))
             .map(|e| (e, self.scene.elements[e].subtree_end))
             .collect();
-        let out =
-            la_svg::classify(&self.scene, &rules, default_class).map_err(|e| (0, e.message))?;
+        let out = la_svg::classify(&self.scene, &rules).map_err(|e| (0, e.message))?;
         Ok(out
             .into_iter()
             .filter(|c| {
