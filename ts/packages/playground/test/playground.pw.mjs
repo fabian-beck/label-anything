@@ -172,7 +172,7 @@ test("the world map is a window on the map: labels are cut at its border, none m
       return t;
     });
   await page.mouse.move(cx, cy);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 8; i++) {
     await page.mouse.wheel(0, -240);
     await page.waitForTimeout(100);
     if (i === 1) {

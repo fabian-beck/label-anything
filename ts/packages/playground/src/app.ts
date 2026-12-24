@@ -20,7 +20,7 @@ import { CodeView } from "./ui/code.js";
 import { h, icon } from "./ui/dom.js";
 import { Inspector } from "./ui/inspector.js";
 import { Panel, type PanelModel } from "./ui/panel.js";
-import { deepEqual, fromBase64Url, getPath, isObject, merge, mergeAll, round2, setPath, toBase64Url, warmPlacement, type Obj } from "./util.js";
+import { deepEqual, fromBase64Url, getPath, isObject, merge, mergeAll, round2, setPath, toBase64Url, warmPlacement, wheelOctaves, type Obj } from "./util.js";
 import { VIEW_DEFAULTS, type View } from "./view.js";
 
 type SolveKind = "cold" | "warm" | "settle";
@@ -50,6 +50,9 @@ function defaultsFor(top: Obj, presetOpts: Obj): Obj {
   const column = AGGRESSIVENESS[level] ?? {};
   return Object.entries(column).reduce<Obj>((acc, [k, v]) => setPath(acc, k, v), DEFAULT_TREE);
 }
+
+/** The wheel's steps are taken over about this time (ms, an exponential decay), so that the zoom glides. */
+const WHEEL_GLIDE = 45;
 
 /** Settings that change only the drawing (no solve). */
 const DRAW_ONLY = new Set(["labelStyle", "showBoxes", "showOmitted", "showObstacles", "compare", "speed"]);
@@ -94,6 +97,8 @@ export class App {
   #needsSettle = false;
   /** The scene's snapshot of the problem that `result` solved. */
   #resultSnapshot: unknown;
+  /** What is left to zoom of the wheel's steps (in octaves), about the point (x, y). */
+  #wheel: { x: number; y: number; left: number } | null = null;
   #lastStart = -1e9;
   #lastMoveAt = 0;
   #redraw = true;
@@ -173,6 +178,7 @@ export class App {
     this.#motion = motionOf(this.view);
     this.result = undefined;
     this.problem = undefined;
+    this.#wheel = null;
     this.history = [];
     this.hover = this.selected = null;
     scene.select?.(null);
@@ -490,6 +496,7 @@ export class App {
     const dt = Math.min(50, Math.max(0, now - this.#last));
     this.#last = now;
     if (this.scene) {
+      this.#glide(dt);
       if (this.scene.playing && this.scene.step(dt * this.view.speed)) {
         this.#positionsDirty = true;
         this.#lastMoveAt = now;
@@ -508,6 +515,16 @@ export class App {
       }
     }
     requestAnimationFrame((t) => this.#loop(t));
+  }
+
+  /** Zooms by the wheel's share of a frame of `dt` ms. */
+  #glide(dt: number): void {
+    const w = this.#wheel;
+    if (!w) return;
+    const step = Math.abs(w.left) < 0.002 ? w.left : w.left * (1 - Math.exp(-dt / WHEEL_GLIDE));
+    w.left -= step;
+    if (w.left === 0) this.#wheel = null;
+    this.scene.zoom?.(w.x, w.y, 2 ** step);
   }
 
   #render(now: number): void {
@@ -592,6 +609,7 @@ export class App {
     };
     c.addEventListener("pointerdown", (e) => {
       const p = info(e);
+      this.#wheel = null;
       this.#fadeTitle();
       this.#pointers.set(e.pointerId, { x: p.x, y: p.y });
       c.setPointerCapture(e.pointerId);
@@ -659,8 +677,8 @@ export class App {
       (e) => {
         if (!this.scene.zoom) return;
         const r = c.getBoundingClientRect();
-        const factor = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
-        if (this.scene.zoom(e.clientX - r.left, e.clientY - r.top, factor)) e.preventDefault();
+        this.#wheel = { x: e.clientX - r.left, y: e.clientY - r.top, left: (this.#wheel?.left ?? 0) + wheelOctaves(e) };
+        e.preventDefault();
       },
       { passive: false },
     );
