@@ -1691,7 +1691,7 @@ before the end of the prefix uncovered (`prefix` omission, as in §10.3) is not 
 1,000. An attempt of a visit takes at most 5,000 steps, the second one 2,000, all visits of
 an item 10,000, and the search `time_budget_ms × rate`, `rate` = 10,000
 (Rust) or 4,000 (TS). `stats.iterations` is the number of steps. With a clock the search
-stops `3 g` ms after it began (`g` as in §10.1; `stats.time_guard_hit`).
+stops `10 g` ms after it began (`g` as in §10.1; `stats.time_guard_hit`).
 
 ### 10.3 Columns, priority repair, alignment and verification
 
