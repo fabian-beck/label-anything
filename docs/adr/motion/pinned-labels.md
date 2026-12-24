@@ -17,6 +17,8 @@ Spec §10.1:
 - **The region map does not unpin a label** (ADR obstacles/regions): its cells move with
   the view, and a box at the limit of `placement.max_foreign` would lose its place to a
   one-pixel pan.
+- **Nor does `placement.own_nearest`** (ADR placement/unlabeled-points): the mark a label
+  is measured against comes into view, or nears it as the marks grow with the map.
 - **`pin: "yield"`**, after a zoom: the items that had a label take their boxes first, band
   by band, so a label whose box no longer holds is placed anew before a less important one
   keeps its box; newcomers take what is left.
@@ -25,7 +27,7 @@ Spec §10.1:
 ## Consequences
 While a view is panned, no label moves and none is lost. The layout depends on the way the
 view came, and with `pin: true` a more important newcomer can be without a label until the
-next zoom.
+next zoom. A pinned label may stand nearer to another item's mark than to its own.
 
 ## Alternatives
 - **A high `weights.stability`**: a more important newcomer still takes its place first.

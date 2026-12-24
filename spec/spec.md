@@ -1597,8 +1597,8 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   a ladder variant (above). An item takes it when it is statically feasible, free of the
   labels pinned before it and within the label budgets; its label is then **pinned**.
   With `prefix` omission the pinned labels are no part of the prefix. The `regions` class
-  (§4.8) does not reject these two candidates of a pinned solve; their region costs
-  count.
+  (§4.8) and `placement.own_nearest` (§4.4) do not reject these two candidates of a pinned
+  solve; their costs count.
   An item whose warm-start placement says `pin: false` takes no part in this: it is placed
   in the bands like an item of a solve without the pin, with its warm-start candidates.
 * With `pin: "yield"` the labels give way to more important ones among them. The bands run
@@ -1607,8 +1607,8 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   their warm-start candidates when its turn comes (with `prefix` omission there are no
   rounds: each item takes its own in its turn, in total order). The priority repair may
   remove a pinned label like any label of lower priority (it is then no longer pinned),
-  and the `regions` class rejects its box like any other. The warm-start box of a line
-  item (§6.5a) that no longer lies along the line as a warm start must is **re-seated**:
+  and the `regions` class and `placement.own_nearest` reject its box like any other. The
+  warm-start box of a line item (§6.5a) that no longer lies along the line as a warm start must is **re-seated**:
   its candidate is the label of §6.5a at the point of the line nearest to the box's centre
   (clamped to keep the label on the line), on the line, above or below it, whichever of
   the places there has its centre nearest across the line to the box's centre (the first

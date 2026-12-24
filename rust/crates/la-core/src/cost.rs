@@ -209,8 +209,10 @@ impl<'a> Evaluator<'a> {
             item.len.margin
         };
         // a label without a distant leader comes no closer to another item's mark than to
-        // its own, and without a stub it is nearer to its own by its margin (spec §4.4)
+        // its own, and without a stub it is nearer to its own by its margin (spec §4.4). Not so
+        // the box of a pinned solve: zoomed in, a mark that lay under it or beyond it passes by
         let near_rule = model.placement.own_nearest
+            && !c.pin
             && c.kind != Kind::Internal
             && (c.leaders.is_empty() || c.has_stub());
         let d_own = if near_rule {

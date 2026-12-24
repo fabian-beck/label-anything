@@ -189,9 +189,10 @@ export class Evaluator {
     const gapGuess = item.len.offset + 0.5 * em;
     const margin = c.warm ? WARM_MARGIN * item.len.margin : item.len.margin;
     // a label without a distant leader comes no closer to another item's mark than to its
-    // own, and without a stub it is nearer to its own by its margin (spec §4.4)
+    // own, and without a stub it is nearer to its own by its margin (spec §4.4). Not so the
+    // box of a pinned solve: zoomed in, a mark that lay under it or beyond it passes by
     const nearRule =
-      model.placement.ownNearest && c.kind !== Kind.Internal && (c.leaders.length === 0 || c.hasStub());
+      model.placement.ownNearest && !c.pin && c.kind !== Kind.Internal && (c.leaders.length === 0 || c.hasStub());
     const dOwn = nearRule ? item.shape.distRect(r) : 0;
     const clear = nearRule && !c.hasStub() ? margin : 0;
     // a mark that lies more squarely beside a side of the label than its own, where its own
