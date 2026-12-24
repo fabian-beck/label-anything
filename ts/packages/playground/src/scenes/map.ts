@@ -16,6 +16,7 @@ import { OVERSCAN, PanZoom, type Snapshot } from "./panzoom.js";
 import type { Anchors, DrawState, Item, PointerInfo, Scene, SceneHost } from "./scene.js";
 
 type P = [number, number];
+type Placement = LabelResult["placements"][number];
 
 interface Country {
   id: string;
@@ -59,12 +60,10 @@ export class MapScene implements Scene {
   readonly title = "World map";
   readonly hint = "Drag to pan, scroll or pinch to zoom: labels stay put, also at the border, and fill in as space opens.";
   readonly about =
-    "Each country is an area item: its label goes inside where it fits, else beside it or on a leader. Names are in full; abbreviations can be offered as shorter alternatives the engine falls back to. Type size follows importance. Every pan and zoom is solved again from the previous labels (warm start): labels stay put, and zooming in only adds labels. The view is a window on the map (canvas.overscan): a label at its border keeps its place and is cut there.";
+    "Each country is an area item: its label goes inside where it fits, else beside it or on a leader. Names are in full; abbreviations can be offered as shorter alternatives the engine falls back to. Type size follows importance. Labels are pinned (warm_start.pin) as the map moves: panning only adds labels, zooming in adds more and moves few but those on leaders, and zooming out goes back to the labels of before. The view is a window on the map (canvas.overscan): a label at its border keeps its place and is cut there.";
   readonly credits = 'Map data: <a href="https://www.naturalearthdata.com/">Made with Natural Earth</a> (public domain).';
   readonly classes: readonly string[] = [];
   readonly cursor = "grab" as const;
-  // the labels of the last result move with the map, not with each country's pole of the moment
-  readonly anchorsFromResults = true;
   // the controls drawn over the map are no obstacles: like the border of the view, they
   // would push the labels around as the map moves under them
   readonly view = { budgetMoving: 20, maxRate: 20, avoidHud: false };
@@ -356,7 +355,7 @@ export class MapScene implements Scene {
 
   /** (A name inside its country has its place on the map, a name beside a dot its dot: `anchorOf`.) */
   pinSince(at: unknown): Pin | undefined {
-    return this.#window ? this.#v.pinSince(at as Snapshot) : undefined;
+    return this.#window ? this.#v.pinSince(at as Snapshot, this.map !== undefined) : undefined;
   }
 
   /**
@@ -365,9 +364,22 @@ export class MapScene implements Scene {
    * its item's anchor: a name beside a country's dot or out on a leader with that dot, a
    * flight's with the flight, wherever that is now.
    */
-  anchorOf(p: LabelResult["placements"][number]): readonly number[] | undefined {
+  anchorOf(p: Placement): readonly number[] | undefined {
     if (p.id.startsWith("f")) return undefined;
     return p.placed && p.box && p.model === "internal" ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
+  }
+
+  /** (The label moves with the map, not with its country's pole of the moment.) */
+  anchorNow(p: Placement, at: unknown): P | undefined {
+    const f = p.id.startsWith("f") ? this.#flights.find((q) => q.id === p.id) : undefined;
+    if (f) return this.#flightXY(f) ?? undefined;
+    const a = this.anchorOf(p);
+    return a && this.#v.follow(a, at as Snapshot);
+  }
+
+  /** (With flights over it, the map is labeled all the time, at every scale.) */
+  get map(): PanZoom | undefined {
+    return this.#window && !this.animated ? this.#v : undefined;
   }
 
   /**

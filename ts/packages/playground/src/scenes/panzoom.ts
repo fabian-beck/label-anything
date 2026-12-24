@@ -4,6 +4,7 @@
  * about it. A scene keeps its data in base coordinates, those of the view at zoom 1.
  */
 import type { Pin } from "@label-anything/extras";
+import { scaleOf } from "../levels.js";
 import { clamp, round2 } from "../util.js";
 import type { PointerInfo } from "./scene.js";
 
@@ -155,13 +156,49 @@ export class PanZoom implements Snapshot {
     return { k, x, y, w, h };
   }
 
+  /** Runs `run` in another view: what a scene says of its items is then for that view. */
+  at<T>(view: Snapshot, run: () => T): T {
+    const now = this.snapshot();
+    Object.assign(this, view);
+    try {
+      return run();
+    } finally {
+      Object.assign(this, now);
+    }
+  }
+
+  /** The view at a zoom level (`ZoomLevels`) with the same middle; the first is the whole drawing. */
+  atLevel(level: number): Snapshot {
+    const { w, h } = this;
+    if (level === 0) return { k: 1, x: 0, y: 0, w, h };
+    const k = scaleOf(level);
+    const [cx, cy] = this.center();
+    return { k, x: w / 2 - k * cx, y: h / 2 - k * cy, w, h };
+  }
+
+  /** Whether all of the drawing that shows now was labeled in the view `s`, or at most `OVERSCAN` px beyond it. */
+  within(s: Snapshot): boolean {
+    const { w, h } = this;
+    const [x0, y0] = this.toBase([0, 0]);
+    const [x1, y1] = this.toBase([w, h]);
+    const from = (v: number, o: number) => (-OVERSCAN - o) / s.k <= Math.max(v, 0) + 1e-6;
+    const to = (v: number, o: number, size: number) => (size + OVERSCAN - o) / s.k >= Math.min(v, size) - 1e-6;
+    return from(x0, s.x) && from(y0, s.y) && to(x1, s.x, w) && to(y1, s.y, h);
+  }
+
+  /** Where the point `p` of the view `s` is now. */
+  follow(p: readonly number[], s: Snapshot): P {
+    return this.toScreen([(p[0]! - s.x) / s.k, (p[1]! - s.y) / s.k]);
+  }
+
   /**
-   * The drawing as it was, not resized. Panned: every label stays. Zoomed: those that sit at
-   * their item stay, unless a more important one has no other place; a name out on a leader
-   * is free to take a better place, as the room has changed.
+   * The drawing as it was, not resized. Panned: every label stays; zoomed as well when it is
+   * labeled at zoom levels (`levels`). Otherwise those that sit at their item stay then, unless
+   * a more important one has no other place; a name out on a leader is free to take a better
+   * place, as the room has changed.
    */
-  pinSince(s: Snapshot): Pin | undefined {
+  pinSince(s: Snapshot, levels: boolean): Pin | undefined {
     if (s.w !== this.w || s.h !== this.h) return undefined;
-    return s.k === this.k ? true : "yield";
+    return s.k === this.k || levels ? true : "yield";
   }
 }

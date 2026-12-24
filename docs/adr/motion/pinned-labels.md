@@ -23,16 +23,28 @@ Spec §10.1:
   by band, so a label whose box no longer holds is placed anew before a less important one
   keeps its box; newcomers take what is left.
 - **The map helpers** pin after a pan and yield after a zoom by default.
+- **The playground's maps have zoom levels**, a factor √2 apart. While a map is zoomed it is
+  solved at these scales only: zooming in at each of them in turn with `pin: true` from the
+  one before (labels on leaders are free), zooming out from the labels the level had on the
+  way in. When the zoom ends, one pinned solve of the view fills the room left.
 
 ## Consequences
 While a view is panned, no label moves and none is lost. The layout depends on the way the
 view came, and with `pin: true` a more important newcomer can be without a label until the
 next zoom. A pinned label may stand nearer to another item's mark than to its own.
 
+Zoom levels cut the labels that move, or go and come back, in a zoom by 11 and back from
+215 to 3 on the atlas of papers and from 198 to 50 on the world map, where countries change
+between leaders and places inside.
+
 ## Alternatives
 - **A high `weights.stability`**: a more important newcomer still takes its place first.
 - **`pin: true` after a zoom as well**: a less important label keeps a place that a more
-  important one needs.
+  important one needs. (With zoom levels it had that place at a smaller scale too.)
+- **Settings alone** for the zoom (`weights.stability`, fewer solves, longer delays before
+  labels change): each solve is still for a scale of its own, and only delays that hide a
+  third of the labels or more calm the zoom.
+- **Leaving out levels** when zooming in fast: labels then move on the way out.
 - **Giving way to newcomers too**: zooming out, the items that come into view push the
   labels shown aside.
 - **Letting a more important newcomer remove a pinned label after a pan**: the label comes
