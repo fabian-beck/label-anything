@@ -111,6 +111,93 @@ def test_existing_texts_and_legends_are_avoided() -> None:
             assert not overlaps(bb, other, tol=1.0)
 
 
+def test_every_legend_is_avoided() -> None:
+    fig, ax, x, y = scatter(150)
+    dots = [Line2D([], [], marker="o", color=c, label=f"group {c}") for c in ("C0", "C1", "C2")]
+    legends = [ax.legend(handles=dots, loc=loc) for loc in ("upper left", "upper right", "lower left")]
+    for lg in legends[:2]:  # an axes keeps its last legend only
+        ax.add_artist(lg)
+    legends.append(fig.legend(handles=dots, loc="lower right"))
+    legends.pop(1).set_visible(False)
+    out = label_points(ax, x, y, [f"n{i}" for i in range(150)], region="figure")
+    layer = next(v for v in out.result.problem["obstacles"]["vector"] if v["class"] == "legend")
+    assert len(layer["rects"]) == 3
+    fig.canvas.draw()
+    for lg in legends:
+        frame = lg.get_window_extent(fig.canvas.get_renderer())
+        assert not any(overlaps(bb, frame) for bb in extents(out.texts, fig))
+
+
+def test_labels_keep_out_of_insets_colorbars_and_panels() -> None:
+    fig, (ax, panel) = plt.subplots(1, 2, figsize=(8, 4), dpi=100)
+    rng = np.random.default_rng(2)
+    x, y = rng.beta(4, 1.3, 90), rng.uniform(size=90)
+    bar = fig.colorbar(ax.scatter(x, y, c=y, s=16), ax=ax)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    inset = ax.inset_axes([0.1, 0.6, 0.35, 0.35])
+    out = label_points(ax, x, y, [f"Site {i}" for i in range(90)], region="figure")
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    for other in (inset, bar.ax, panel):
+        frame = other.get_window_extent(renderer)
+        assert not any(overlaps(bb, frame) for bb in extents(out.texts, fig))
+        for line in out.leaders:  # a leader under another axes would be hidden
+            path = line.get_transform().transform_path(line.get_path())
+            assert not path.intersects_bbox(frame, filled=False)
+    # a point under the inset: no room for its label
+    covered = label_points(ax, [0.25], [0.8], ["hidden"], draw=False).result
+    assert "axes" in covered.unplaced[0].blocking
+
+
+def test_axes_behind_the_labeled_ones_are_no_obstacle() -> None:
+    fig, ax = plt.subplots(dpi=100)
+    fig.add_axes([0, 0, 1, 1], zorder=-1)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    twin = ax.twinx()
+    glass = fig.add_axes([0.2, 0.2, 0.4, 0.4], facecolor="none")
+    inset = ax.inset_axes([0.6, 0.6, 0.5, 0.5])  # sticks out of its parent
+    hidden = fig.add_axes([0.2, 0.2, 0.2, 0.2])
+    hidden.set_visible(False)
+    # the inset with its x and y ticks
+    assert len(figure_background(ax).axes_rects) == len(figure_background(twin).axes_rects) == 3
+    glass.set_visible(False)
+    assert figure_background(inset).axes_rects == []
+    fig.add_axes([0.8, 0.0, 0.2, 0.2], projection="3d")
+    assert len(figure_background(inset).axes_rects) == 4  # with three axes
+
+
+def test_only_the_texts_drawn_are_obstacles() -> None:
+    fig, (ax, off, hidden) = plt.subplots(1, 3, figsize=(9, 3), dpi=100)
+    ax.set_xticks([0, 0.5, 1])
+    ax.set_yticks([])
+    ax.set_xlim(0.1, 0.9)  # without the ticks at 0 and 1
+    off.axis("off")
+    hidden.set_visible(False)
+    ax.annotate("elsewhere", (2, 0.5), (0.5, 0.5))
+    assert len(figure_background(ax).text_rects) == 1
+
+
+def test_an_annotation_is_its_text_and_its_arrow() -> None:
+    fig, ax = plt.subplots(dpi=100)
+    note = ax.annotate("note", (0.9, 0.1), (0.1, 0.9), va="center", arrowprops={"arrowstyle": "->", "color": "red"})
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for kind in ("raster", "svg"):
+        bg = figure_background(ax, kind=kind)
+        text = Text.get_window_extent(note, fig.canvas.get_renderer())
+        (rect,) = bg.text_rects
+        assert rect == pytest.approx(bg.frame.rect(*text.extents))
+        if kind == "raster":  # the arrow is drawn into the background
+            r, g, b = (bg.background[..., k].astype(int) for k in range(3))
+            assert ((r > 200) & (g < 100) & (b < 100)).sum() > 100
+    # a frame around a text belongs to it
+    note.set_bbox({"boxstyle": "round,pad=1"})
+    (framed,) = figure_background(ax).text_rects
+    assert framed[3] > rect[3] + 1.9 * note.get_fontsize() * 100 / 72
+
+
 def test_a_priority_lets_important_labels_cover_minor_dots() -> None:
     fig, ax, x, y = scatter(40)
     names = [f"n{i}" for i in range(40)]
@@ -342,6 +429,30 @@ def test_temporary_canvas_is_restored() -> None:
     out = label_points(ax, [1, 2, 3], [1, 4, 9], ["a", "b", "c"])
     assert fig.canvas is canvas
     assert len(out.result.placed) == 3
+
+
+def test_only_a_canvas_on_screen_is_redrawn() -> None:
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.backends.backend_pdf import FigureCanvasPdf
+
+    fig, ax, x, y = scatter(20)
+    names = [f"n{i}" for i in range(20)]
+    boxes = [p.box for p in label_points(ax, x, y, names, draw=False).result.placements]
+    FigureCanvasPdf(fig)
+    out = label_points(ax, x, y, names)
+    assert fig.dpi == 100 and [p.box for p in out.result.placements] == boxes
+    out.remove()
+
+    class Window(FigureCanvasAgg):
+        required_interactive_framework = "tk"
+        redraws = 0
+
+        def draw_idle(self, *args: Any, **kwargs: Any) -> None:
+            self.redraws += 1
+
+    window = Window(fig)
+    label_points(ax, x, y, names)
+    assert window.redraws == 1
 
 
 def test_text_measure_matches_matplotlib() -> None:

@@ -10,7 +10,8 @@
    RGBA array of the axes region (``background="raster"``, the default), or as SVG
    (``background="svg"``) with explicit class rules;
 3. adds the existing visible texts (titles, tick labels, annotations, earlier labels)
-   as hard ``text`` obstacles and legends as hard ``legend`` obstacles;
+   as hard ``text`` obstacles, legends as hard ``legend`` obstacles and the other axes
+   (insets, colorbars, neighbouring panels) as hard ``axes`` obstacles;
 4. measures label text with the figure's own renderer, so the boxes match the drawn text;
 5. solves with :func:`label_anything.place` (``**opts`` are its keyword options) and
    draws a text artist per label line plus ``Line2D`` leaders.
@@ -28,7 +29,7 @@ import math
 import warnings
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple, Union
 
 import numpy as np
 from matplotlib import cbook, rcParams
@@ -38,8 +39,9 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg, RendererAgg
 from matplotlib.colors import to_hex, to_rgba
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties, weight_dict
+from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
-from matplotlib.text import Text
+from matplotlib.text import Annotation, Text
 
 import label_anything as la
 
@@ -116,10 +118,12 @@ class FigureBackground:
     #: ``la.place`` keyword options: ``canvas`` and, for SVG, ``region``, ``svg_classes``;
     #: for rasters, ``background_options`` with the ink background colour.
     options: Dict[str, Any] = field(default_factory=dict)
-    #: Canvas ``[x, y, w, h]`` of the visible texts (before they were hidden).
+    #: Canvas ``[x, y, w, h]`` of the texts left out.
     text_rects: List[List[float]] = field(default_factory=list)
     #: Canvas ``[x, y, w, h]`` of the legends.
     legend_rects: List[List[float]] = field(default_factory=list)
+    #: Canvas ``[x, y, w, h]`` of the axes beside or over the target axes, and of their ticks.
+    axes_rects: List[List[float]] = field(default_factory=list)
     renderer: Optional[RendererAgg] = None
 
 
@@ -153,10 +157,12 @@ def _root_figure(obj: Union[Axes, Figure]) -> Figure:
 
 
 def _refresh(fig: Figure) -> None:
-    """Schedule a redraw of interactive canvases (plain Agg canvases redraw on save)."""
-    if type(fig.canvas) is not FigureCanvasAgg:
-        with contextlib.suppress(Exception):
-            fig.canvas.draw_idle()
+    """Schedule a redraw of a canvas on screen: one of a GUI, or an Agg canvas of a web
+    page. The others draw on save (and a PDF canvas asked to draw changes ``fig.dpi``)."""
+    canvas: Any = fig.canvas
+    web = isinstance(canvas, FigureCanvasAgg) and type(canvas) is not FigureCanvasAgg
+    if canvas.required_interactive_framework or web:
+        canvas.draw_idle()
 
 
 @contextlib.contextmanager
@@ -176,33 +182,74 @@ def _agg_canvas(fig: Figure) -> Iterator[Any]:
 
 
 @contextlib.contextmanager
-def _without_text(fig: Figure, renderer: RendererAgg) -> Iterator[None]:
-    """Draw no visible text artist (and mute the renderer's text calls).
+def _without_text(fig: Figure) -> Iterator[Set[Text]]:
+    """Draw no text artist, only the arrow of an annotation. Yields the set that collects the
+    texts a draw comes to: not the tick labels beyond the limits or the texts of hidden axes.
 
     The texts stay visible and only their drawing is skipped: a layout engine
     (constrained, tight, compressed) runs with every draw, and it would give the room of
     hidden tick labels and titles to the axes, so that the figure read here would not be
     the figure the labels are drawn into.
     """
-    hidden = [t for t in fig.findobj(match=Text) if t.get_visible()]
+    skipped: Set[Text] = set()
 
-    def _nothing(*args: Any, **kwargs: Any) -> None:
-        return None
+    def skip(text: Any) -> Callable[[Any], None]:
+        annotation = isinstance(text, Annotation)
 
-    for t in hidden:
-        setattr(t, "draw", _nothing)  # on the instance: shadows Text.draw
-    muted = ("draw_text", "draw_tex")
-    for name in muted:
-        setattr(renderer, name, _nothing)
+        def draw(renderer: Any) -> None:
+            if not text.get_visible() or annotation and not text._check_xy(renderer):
+                return  # hidden, or an annotation of a point outside the axes
+            if annotation and text.arrow_patch is not None:
+                text.update_positions(renderer)
+                text.arrow_patch.draw(renderer)
+            skipped.add(text)
+
+        return draw
+
+    texts = fig.findobj(match=Text)
+    for t in texts:
+        setattr(t, "draw", skip(t))  # on the instance: shadows Text.draw
     try:
-        yield
+        yield skipped
     finally:
-        for name in muted:
-            with contextlib.suppress(AttributeError):
-                delattr(renderer, name)
-        for t in hidden:
-            with contextlib.suppress(AttributeError):
-                delattr(t, "draw")
+        for t in texts:
+            vars(t).pop("draw", None)
+
+
+def _text_box(text: Any, renderer: RendererAgg) -> Any:
+    """Display box of a drawn text: with its frame (``bbox``), without an annotation's arrow."""
+    frame = text.get_bbox_patch()
+    return frame.get_window_extent(renderer) if frame is not None else Text.get_window_extent(text, renderer)
+
+
+def _shown(artist: Any, kind: Any) -> Iterator[Any]:
+    """The artists of a class inside ``artist`` that are shown: visible, and so is every
+    artist they belong to."""
+    for child in artist.get_children():
+        if child.get_visible():
+            if isinstance(child, kind):
+                yield child
+            yield from _shown(child, kind)
+
+
+def _other_axes(ax: Axes, fig: Figure, renderer: RendererAgg) -> List[Any]:
+    """Display boxes of the axes that labels of ``ax`` keep out of (insets, colorbars, other
+    panels), and of their ticks with the tick labels. Axes behind ``ax`` (a twin, the parent of
+    an inset, a backdrop) and transparent ones over it do not count."""
+    boxes: List[Any] = []
+    own = ax.get_window_extent(renderer)
+    center = (own.x0 + own.x1) / 2.0, (own.y0 + own.y1) / 2.0
+    for other in _shown(fig, Axes):
+        solid = hasattr(other, "zaxis")  # 3-D axes: drawn with their patch whatever the settings say
+        if other is ax or not (solid or other.axison):
+            continue
+        box, patch = other.get_window_extent(renderer), other.patch
+        filled = (solid or other.get_frame_on()) and patch.get_visible() and to_rgba(patch.get_facecolor())[3] > 0
+        behind = box.contains(*center) and box.width * box.height > 0.99 * own.width * own.height
+        if not behind and (filled or not own.fully_overlaps(box)):
+            ticks = [getattr(other, name) for name in ("xaxis", "yaxis", "zaxis") if hasattr(other, name)]
+            boxes += [box, *(axis.get_tightbbox(renderer) for axis in ticks)]
+    return [bb for bb in boxes if bb is not None]
 
 
 def _engine_weight(weight: Union[int, str, None]) -> Union[int, str, None]:
@@ -236,8 +283,16 @@ def figure_background(
 
     ``target``: the axes whose region is the canvas (``region="axes"``), or a figure
     (whole figure). ``kind``: ``"raster"`` (Agg RGBA array), ``"svg"`` (SVG markup with
-    :func:`svg_classes` rules) or ``None`` (only the frame, text and legend boxes).
+    :func:`svg_classes` rules) or ``None`` (only the frame and the boxes of the texts,
+    legends and other axes).
     """
+    snap = _snapshot(target, kind, region)
+    _refresh(_root_figure(target))
+    return snap
+
+
+def _snapshot(target: Union[Axes, Figure], kind: Optional[str], region: str) -> FigureBackground:
+    """:func:`figure_background`, but a canvas on screen still shows the figure without texts."""
     if kind not in ("raster", "svg", None):
         raise ValueError(f"kind must be 'raster', 'svg' or None (got {kind!r})")
     if region not in ("axes", "figure"):
@@ -264,26 +319,20 @@ def figure_background(
                 frame = Frame(fig_h, float(c0), float(r0), float(c1 - c0), float(r1 - r0))
         else:
             frame = Frame(fig_h, 0.0, 0.0, fig_w, fig_h)
-        # boxes of the visible texts and legends, measured before the texts are hidden
-        text_rects: List[List[float]] = []
-        for t in fig.findobj(match=Text):
-            if not t.get_visible() or not t.get_text().strip():
-                continue
-            bb = t.get_window_extent(renderer)
-            if bb.width > 0 and bb.height > 0:
-                text_rects.append(frame.rect(bb.x0, bb.y0, bb.x1, bb.y1))
-        legends = [lg for lg in [*(a.get_legend() for a in fig.axes), *fig.legends] if lg is not None]
-        legend_rects = []
-        for lg in legends:
-            if lg.get_visible():
-                bb = lg.get_window_extent(renderer)
-                legend_rects.append(frame.rect(bb.x0, bb.y0, bb.x1, bb.y1))
+        # boxes of the texts, legends and other axes, measured before the figure is drawn
+        # without texts (as SVG with another dpi)
+        text_boxes = [
+            (t, _text_box(t, renderer)) for t in fig.findobj(match=Text) if t.get_visible() and t.get_text().strip()
+        ]
+        legend_rects = [frame.rect(*lg.get_window_extent(renderer).extents) for lg in _shown(fig, Legend)]
+        axes_rects = [frame.rect(*bb.extents) for bb in _other_axes(ax, fig, renderer)] if ax is not None else []
         options: Dict[str, Any] = {"canvas": (frame.width, frame.height)}
         background: Any = None
-        if kind == "raster":
-            with _without_text(fig, renderer):
+        if kind != "svg":
+            with _without_text(fig) as skipped:
                 canvas.draw()
-                rgba = np.asarray(canvas.buffer_rgba())
+        if kind == "raster":
+            rgba = np.asarray(canvas.buffer_rgba())
             c0, r0 = int(frame.left), int(frame.top)
             background = rgba[r0 : r0 + int(frame.height), c0 : c0 + int(frame.width)].copy()
             face = _facecolor(ax.get_facecolor(), fig.get_facecolor()) if region == "axes" and ax is not None else _facecolor(fig.get_facecolor())
@@ -296,7 +345,7 @@ def figure_background(
                 p.set_gid(g)
             buf = io.StringIO()
             try:
-                with _without_text(fig, renderer):
+                with _without_text(fig) as skipped:
                     fig.savefig(buf, format="svg", bbox_inches=fig.bbox_inches)
             finally:
                 for p, g0 in zip(patches, old):
@@ -306,13 +355,15 @@ def figure_background(
             if region == "axes" and ax is not None:
                 x0, y0, x1, y1 = _axes_box(ax, renderer)
                 options["region"] = frame.rect(x0, y0, x1, y1)
-    _refresh(fig)
     return FigureBackground(
         background=background,
         frame=frame,
         options=options,
-        text_rects=text_rects,
+        text_rects=[
+            frame.rect(*bb.extents) for t, bb in text_boxes if t in skipped and bb.width > 0 and bb.height > 0
+        ],
         legend_rects=legend_rects,
+        axes_rects=axes_rects,
         renderer=renderer,
     )
 
@@ -433,8 +484,8 @@ def _place_options(
     preset: Optional[str],
 ) -> Dict[str, Any]:
     """The keyword options of :func:`label_anything.place` for a rendered figure: canvas,
-    background, the figure's texts and legends as obstacles, the label font and its
-    measurement, then the caller's ``opts``."""
+    background, the figure's texts, legends and other axes as obstacles, the label font and
+    its measurement, then the caller's ``opts``."""
     dpi = float(fig.dpi)
     font_px = _font_px(fontsize, dpi)
     measure_fn: Any = None
@@ -446,11 +497,14 @@ def _place_options(
     vector = list(opts.pop("vector", None) or [])
     if avoid_texts and snap.text_rects:
         vector.append({"class": "text", "rects": snap.text_rects})
-    if snap.legend_rects:
-        vector.append({"class": "legend", "rects": snap.legend_rects})
+    hard: Dict[str, Any] = {}
+    for name, rects in (("legend", snap.legend_rects), ("axes", snap.axes_rects)):
+        if rects:
+            vector.append({"class": name, "rects": rects})
+            hard[name] = "hard"
     avoid = layered_avoid(
         default_avoid(opts),
-        {"label": {"legend": "hard"}} if snap.legend_rects else None,
+        {"label": hard, "leader": hard} if hard else None,
         opts.pop("avoid", None),
     )
 
@@ -505,7 +559,8 @@ def label_points(
     """Place and draw labels for the points ``(x, y)`` (data coordinates) of ``ax``.
 
     * ``region``: ``"axes"`` (labels stay inside the axes) or ``"figure"`` (labels may
-      use the figure margins).
+      use the figure margins). Legends and other axes (insets, colorbars, other panels)
+      are hard obstacles of the classes ``legend`` and ``axes``.
     * ``background``: ``"raster"`` (the figure rendered with Agg without its texts, the
       default), ``"svg"`` (the figure as SVG without its texts, classified with
       :func:`svg_classes`), ``None``/``False`` (no background), or any ``background=``
@@ -555,7 +610,7 @@ def label_points(
     ax.set_ylim(ax.get_ylim())
 
     kind, explicit_bg = _background_kind(background)
-    snap = figure_background(ax, kind=kind, region=region)
+    snap = _snapshot(ax, kind, region)
     frame = snap.frame
     dpi = float(fig.dpi)
 
@@ -672,7 +727,7 @@ def label_lines(
     ax.set_ylim(ax.get_ylim())
 
     kind, explicit_bg = _background_kind(background)
-    snap = figure_background(ax, kind=kind, region=region)
+    snap = _snapshot(ax, kind, region)
     frame = snap.frame
     dpi = float(fig.dpi)
 
