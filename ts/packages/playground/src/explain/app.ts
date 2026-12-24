@@ -60,6 +60,8 @@ interface Algo {
 
 /** More steps than the small scenes need: the search ends by itself. */
 const MAX_STEPS = 50000;
+/** Local-search steps per ms of `solver.time_budget_ms`, at the rate of the Rust core (see worker.ts). */
+const STEPS_PER_MS = 10000;
 
 function defaultAlgo(): Algo {
   return {
@@ -222,8 +224,8 @@ export class ExplainApp {
     const a = this.#algo;
     const p: Record<string, unknown> = {};
     const solver: Record<string, unknown> = {};
-    if (a.strategy !== "auto") solver.strategy = a.strategy;
-    if (a.steps !== MAX_STEPS) solver.max_iterations = a.steps;
+    if (a.strategy !== "auto" || a.steps === 0) solver.strategy = "greedy";
+    else if (a.steps !== MAX_STEPS) solver.time_budget_ms = a.steps / STEPS_PER_MS;
     if (Object.keys(solver).length) p.solver = solver;
     if (a.models) p.placement = { models: MODELS.filter((m) => a.models![m]) };
     if (!a.lookahead) p.weights = { lookahead: 0, starve: 0 };
@@ -1086,7 +1088,7 @@ export class ExplainApp {
         () => a.strategy,
         (v) => (a.strategy = v as Algo["strategy"]),
       ),
-      range("Local-search steps", "solver.max_iterations", 0, MAX_STEPS, 500, () => a.steps, (v) => (a.steps = v), (v) => (v === MAX_STEPS ? "until done" : v.toLocaleString("en-US"))),
+      range("Local-search steps", "solver.time_budget_ms", 0, MAX_STEPS, 500, () => a.steps, (v) => (a.steps = v), (v) => (v === MAX_STEPS ? "until done" : v.toLocaleString("en-US"))),
       h("div", { class: "ctl" }, h("div", { class: "head" }, h("span", { class: "name" }, "Candidate models"), h("span", { class: "key" }, "placement.models")), models),
       h(
         "label",

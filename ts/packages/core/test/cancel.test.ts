@@ -30,7 +30,7 @@ function crowded(): Record<string, unknown> {
   return {
     canvas: { width: 400, height: 260 },
     items,
-    solver: { time_budget_ms: 1e5, max_iterations: 100000 },
+    solver: { time_budget_ms: 25 },
   };
 }
 

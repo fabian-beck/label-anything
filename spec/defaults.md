@@ -96,8 +96,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `priority.term.weight` | `1` | number | Term weight. |
 | `priority.term.normalize` | `"rank"` | rank \| minmax \| none | Normalization of a term across items. |
 | `solver.strategy` | `"auto"` | auto \| greedy | auto = greedy + local search; greedy skips the local search. |
-| `solver.time_budget_ms` | `{"rust":100,"ts":250}` | > 0 | Per implementation. Converted to a deterministic iteration budget. |
-| `solver.max_iterations` | `1000000000` | int ≥ 0 | Cap on local-search steps (places looked at), the same in every implementation; the default leaves the limit to `time_budget_ms`. |
+| `solver.time_budget_ms` | `{"rust":100,"ts":250}` | > 0 | Per implementation. Converted to a fixed number of search steps, so results do not depend on the machine (see the notes). |
 | `solver.grid_cell` | `"auto"` | auto or > 0 | auto = clamp(min font size / 4, 1, 4) px. |
 | `degrade` | `["alternatives","wrap","distant","distant:2","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant` and `distant:2`. No `shrink` step at any level: smaller type is the host's choice. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
 | `degrade_options.min_scale` | `0.7` | (0,1] | Smallest font scale of `shrink:f` steps (f, f², … ≥ min_scale), relative to the size before a smaller font class (spec §9.4). |
@@ -172,8 +171,9 @@ host's to add.
 
 * **Time budget vs. determinism.** `solver.time_budget_ms` is converted into a fixed
   budget of local-search steps (`budget_ms × 10000` in Rust, `budget_ms × 4000` in
-  TypeScript, both capped by `solver.max_iterations`), so a solve is deterministic for a
-  given input and seed on every machine. Most problems need only a small part of it.
+  TypeScript), so a solve is deterministic for a given input on every machine. The default
+  is the same number of steps in both; a fraction is a short search (`0.2`: 2,000 steps in
+  Rust, 800 in TypeScript). Most problems need only a small part of it.
   Wall-clock guards (spec §10.1, §10.2) stop a solve on pathologically slow machines and set
   `stats.time_guard_hit`.
 * **Hard vs. soft.** `"hard"` classes are filters: a candidate touching them is discarded.

@@ -942,7 +942,6 @@ export interface FontClass {
 export interface Solver {
   strategy?: "auto" | "greedy";
   time_budget_ms?: number;
-  max_iterations?: number;
   grid_cell?: "auto" | number;
 }
 export interface DegradeOptions {

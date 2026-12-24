@@ -372,7 +372,6 @@ impl Weights {
 pub struct SolverOpts {
     pub strategy: Strategy,
     pub time_budget_ms: f64,
-    pub max_iterations: u64,
 }
 
 impl SolverOpts {
@@ -388,7 +387,6 @@ impl SolverOpts {
                 _ => Strategy::Auto,
             },
             time_budget_ms: o.f64("solver.time_budget_ms"),
-            max_iterations: uint(&o.get("solver.max_iterations")).unwrap_or(1_000_000_000),
         }
     }
 }

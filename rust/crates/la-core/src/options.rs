@@ -233,8 +233,6 @@ mod tests {
             vec!["adjacent", "slider", "distant"]
         );
         assert_eq!(o.f64("solver.time_budget_ms"), 100.0);
-        // (no cap on the steps that a larger time budget would meet)
-        assert!(o.f64("solver.max_iterations") >= 1e9);
         let m = o.map("avoid.label");
         assert_eq!(m["points"].as_f64(), Some(1.0));
         assert_eq!(m["labels"], json!("hard"));

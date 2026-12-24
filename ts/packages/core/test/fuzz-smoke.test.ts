@@ -170,8 +170,7 @@ function bound(v: Json): void {
   const s = o.solver;
   if (s !== null && typeof s === "object" && !Array.isArray(s)) {
     const so = s as Record<string, Json>;
-    so.time_budget_ms = 50;
-    so.max_iterations = 2000;
+    so.time_budget_ms = 0.5;
   }
 }
 

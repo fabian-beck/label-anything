@@ -208,15 +208,14 @@ def random_problem(seed):
             "avoid": {"label": {"walls": "hard", "points": 0.3, "lines": 1.0}},
             "placement": {"models": models, "stubs": stubs}, "leaders": {"style": style},
             "priority": {"omission": omission},
-            "solver": {"strategy": strategy, "time_budget_ms": 200, "max_iterations": 3000}}
+            "solver": {"strategy": strategy, "time_budget_ms": 0.75}}
 
 
 # random problem 537 of the property test: an insertion of the local search moved a more
 # important label aside and freed the room of an omitted item but for the label it inserted,
-# which the priority repair settles (spec §10.3). With a budget that the iterations use up before the clock, and the ladder of
-# aggressiveness high then (with shrink:0.85), the defaults under which the property test found it.
+# which the priority repair settles (spec §10.3). With the ladder of aggressiveness high then
+# (with shrink:0.85), the default under which the property test found it.
 INSERT = random_problem(537)
-INSERT["solver"]["time_budget_ms"] = 5000
 INSERT["degrade"] = ["alternatives", "wrap", "distant", "distant:2", "shrink:0.85", "omit"]
 CASES["insert-no-inversion"] = case(
     "an insertion leaves no more important item blocked only by less important labels",

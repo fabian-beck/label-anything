@@ -131,7 +131,7 @@ function problem(seed: number): Record<string, unknown> {
     placement: { models, stubs },
     leaders: { style },
     priority: { omission },
-    solver: { strategy, time_budget_ms: 200, max_iterations: 3000 },
+    solver: { strategy, time_budget_ms: 0.75 },
   };
 }
 

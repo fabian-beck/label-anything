@@ -285,8 +285,7 @@ fn bound(v: &mut Value) {
     if let Some(o) = v.as_object_mut() {
         let solver = o.entry("solver").or_insert(json!({}));
         if let Some(s) = solver.as_object_mut() {
-            s.insert("time_budget_ms".into(), json!(50));
-            s.insert("max_iterations".into(), json!(2000));
+            s.insert("time_budget_ms".into(), json!(0.2));
         }
     }
 }

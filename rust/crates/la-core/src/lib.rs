@@ -189,8 +189,7 @@ pub fn place_validated(
     // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
     // and the priority repair; what lies between would move labels
     let pinned = s.pinned.iter().any(|&p| p);
-    let budget = m.solver.time_budget_ms;
-    let steps = (m.solver.max_iterations as f64).min(budget * solver::local::STEPS_PER_MS) as u64;
+    let steps = (m.solver.time_budget_ms * solver::local::STEPS_PER_MS) as u64;
     let search = !pinned && m.solver.strategy != Strategy::Greedy && m.items.len() > 1 && steps > 0;
     let deadline = if t0 > 0.0 || env.now_ms() > 0.0 {
         env.now_ms() + 3.0 * m.solver.guard_ms()

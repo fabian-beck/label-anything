@@ -71,8 +71,8 @@ describe("local search", () => {
   });
 
   it("stays within its step cap", () => {
-    for (const cap of [0, 1, 500, 5000]) {
-      const r = solve(44, { max_iterations: cap });
+    for (const cap of [1, 500, 5000]) {
+      const r = solve(44, { time_budget_ms: cap / 4000 });
       expect(r.stats.iterations).toBeLessThanOrEqual(cap);
       expect(r.stats.hard_violations).toBe(0);
       expect(r.stats.priority_inversions).toBe(0);

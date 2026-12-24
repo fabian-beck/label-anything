@@ -75,7 +75,7 @@ fn crowded(seed: u64, omission: &str, strategy: &str) -> Value {
         "avoid": {"label": {"points": 0.3}},
         "placement": {"models": models},
         "priority": {"omission": omission},
-        "solver": {"strategy": strategy, "time_budget_ms": 1e7, "max_iterations": 2000}
+        "solver": {"strategy": strategy, "time_budget_ms": 0.2}
     })
 }
 
@@ -213,7 +213,7 @@ fn adjacent_labels_touch_the_inflated_true_shape() {
             "canvas": {"width": 400, "height": 300},
             "items": items,
             "placement": {"models": ["adjacent", "slider"], "offset": offset, "internal": "never"},
-            "solver": {"time_budget_ms": 1e7, "max_iterations": 500}
+            "solver": {"time_budget_ms": 0.05}
         });
         let res = place(&p, &BasicEnv).unwrap();
         for (k, q) in placements(&res).iter().enumerate() {
@@ -267,7 +267,7 @@ fn leaders_start_at_the_anchor_gap_and_end_at_the_port() {
             "avoid": {"label": {"items": "ignore", "own_mark": "hard"}},
             "placement": {"models": ["distant"], "internal": "never"},
             "leaders": {"style": style, "anchor_gap": gap},
-            "solver": {"time_budget_ms": 1e7, "max_iterations": 500}
+            "solver": {"time_budget_ms": 0.05}
         });
         let res = place(&p, &BasicEnv).unwrap();
         assert_eq!(res["stats"]["hard_violations"], 0, "seed {seed}");

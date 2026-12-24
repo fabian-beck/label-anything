@@ -351,7 +351,6 @@ export class SolverOpts {
   constructor(
     public strategy: Strategy,
     public timeBudgetMs: number,
-    public maxIterations: number,
   ) {}
 
   /** What the wall-clock guards take the time budget for (`g` of spec §10.1). */
@@ -363,7 +362,6 @@ export class SolverOpts {
     return new SolverOpts(
       o.string("solver.strategy") === "greedy" ? Strategy.Greedy : Strategy.Auto,
       o.f64("solver.time_budget_ms"),
-      asU64(o.get("solver.max_iterations")) ?? 1000000000,
     );
   }
 }

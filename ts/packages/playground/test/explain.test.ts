@@ -29,7 +29,7 @@ const VARIANTS: [string, Record<string, unknown>][] = [
   ["defaults", {}],
   ["greedy only", { solver: { strategy: "greedy" } }],
   ["no lookahead, short ladder", { weights: { lookahead: 0, starve: 0 }, degrade: ["wrap", "omit"] }],
-  ["few steps", { solver: { max_iterations: 500 } }],
+  ["few steps", { solver: { time_budget_ms: 0.05 } }],
 ];
 
 function check(problem: LabelProblem): void {

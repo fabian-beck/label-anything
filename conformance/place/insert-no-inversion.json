@@ -1439,8 +1439,7 @@
     },
     "solver": {
       "strategy": "auto",
-      "time_budget_ms": 5000,
-      "max_iterations": 3000
+      "time_budget_ms": 0.75
     },
     "degrade": [
       "alternatives",

@@ -122,7 +122,10 @@ of local-search steps, places looked at ([how many](defaults.md#notes)). So the 
 problem gives the same result on every machine and in every run. The
 default budgets, 100 ms in Rust and 250 ms in TypeScript, allow the same number of
 steps, so every implementation gives the same result too. Lower the budget for
-interactive use, and raise it for publication graphics.
+interactive use (fractions of a millisecond count too), and raise it for publication
+graphics. For a budget of your own to give the same result in the TypeScript engine as in
+the packages that run the Rust engine (Python, Java, WebAssembly, the command line), make
+it 2.5 times as large there.
 
 Only on a very slow machine or a very large problem do wall-clock guards stop the solve
 early: the greedy pass after ten times the budget, the local search after three times,

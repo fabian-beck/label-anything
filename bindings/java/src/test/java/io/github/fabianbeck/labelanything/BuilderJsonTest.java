@@ -252,7 +252,7 @@ class BuilderJsonTest {
         .omission(Omission.PREFIX)
         .coverage("attrs.region", 2)
         .ties(Ties.ANCHOR_X).maxLabels(10).focus(100, 50)
-        .timeBudgetMs(200).strategy(Strategy.GREEDY).maxIterations(1000).gridCell(2)
+        .timeBudgetMs(200).strategy(Strategy.GREEDY).gridCell(2)
         .degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.9), Degrade.OMIT)
         .minScale(0.8).minFontSize(7).wrapMaxLines(2)
         .weights(Weights.defaults().position(1).leaderLength(0.5))
@@ -282,7 +282,7 @@ class BuilderJsonTest {
             "focus": [100, 50]
           },
           "solver": {"time_budget_ms": 200, "strategy": "greedy",
-                     "max_iterations": 1000, "grid_cell": 2},
+                     "grid_cell": 2},
           "degrade": ["alternatives", "shrink:0.9", "omit"],
           "degrade_options": {"min_scale": 0.8, "min_font_size": 7, "wrap_max_lines": 2},
           "weights": {"position": 1, "leader_length": 0.5},

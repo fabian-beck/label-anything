@@ -1438,8 +1438,7 @@
     },
     "solver": {
       "strategy": "auto",
-      "time_budget_ms": 5000,
-      "max_iterations": 3000
+      "time_budget_ms": 0.75
     },
     "degrade": [
       "alternatives",
@@ -3744,10 +3743,10 @@
       "hard_violations": 0,
       "leader_crossings": 0,
       "strategy_used": "local",
-      "iterations": 3000,
+      "iterations": 7500,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 1544,
+      "candidates": 2113,
       "omission_order": [
         "i35",
         "i32",

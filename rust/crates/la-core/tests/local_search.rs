@@ -77,8 +77,8 @@ fn the_search_is_deterministic() {
 #[test]
 fn the_steps_stay_within_their_cap() {
     let mut p = cluster(44);
-    for cap in [0, 1, 500, 5000] {
-        p["solver"] = json!({"max_iterations": cap});
+    for cap in [1u64, 500, 5000] {
+        p["solver"] = json!({"time_budget_ms": cap as f64 / 10_000.0});
         let r = place(&p, &BasicEnv).unwrap();
         assert!(r["stats"]["iterations"].as_u64().unwrap() <= cap);
         assert_eq!(r["stats"]["hard_violations"], 0);

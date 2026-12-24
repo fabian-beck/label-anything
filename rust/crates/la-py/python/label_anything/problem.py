@@ -96,7 +96,6 @@ OPTION_PATHS: Dict[str, str] = {
     # solver
     "strategy": "solver.strategy",
     "time_budget_ms": "solver.time_budget_ms",
-    "max_iterations": "solver.max_iterations",
     "grid_cell": "solver.grid_cell",
     # degradation ladder
     "degrade": "degrade",

@@ -1765,10 +1765,6 @@
           "type": "number",
           "exclusiveMinimum": 0
         },
-        "max_iterations": {
-          "type": "integer",
-          "minimum": 0
-        },
         "grid_cell": {
           "oneOf": [
             {

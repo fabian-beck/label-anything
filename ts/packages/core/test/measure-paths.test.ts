@@ -111,7 +111,7 @@ function crowded(shaping: string): Record<string, unknown> {
     items,
     text: { shaping },
     degrade: ["alternatives", "wrap", "truncate", "distant", "shrink:0.85", "omit"],
-    solver: { max_iterations: 2000 },
+    solver: { time_budget_ms: 0.5 },
   };
 }
 

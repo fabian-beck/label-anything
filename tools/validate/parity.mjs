@@ -769,7 +769,7 @@ const KITCHEN_SINK = {
     budget: { max_labels: 5 },
     focus: [100, 100],
   },
-  solver: { strategy: "greedy", time_budget_ms: 50, max_iterations: 1000, grid_cell: 4 },
+  solver: { strategy: "greedy", time_budget_ms: 50, grid_cell: 4 },
   degrade: ["alternatives", "wrap", "truncate", "shrink:0.8", "distant", "boundary", "omit"],
   degrade_options: { min_scale: 0.5, min_font_size: 6, wrap_max_lines: 3 },
   weights: { position: 1, distance: 1, leader: 1, leader_length: 1, bends: 1, shape: 1, edge: 1, ambiguity: 1, lookahead: 1, starve: 1, stability: 1 },

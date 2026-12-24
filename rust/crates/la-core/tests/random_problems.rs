@@ -115,7 +115,7 @@ fn problem(seed: u64) -> Value {
         "placement": {"models": models, "stubs": stubs},
         "leaders": {"style": style},
         "priority": {"omission": omission},
-        "solver": {"strategy": strategy, "time_budget_ms": 200, "max_iterations": 3000}
+        "solver": {"strategy": strategy, "time_budget_ms": 0.3}
     })
 }
 

@@ -556,11 +556,6 @@ public final class LabelProblem {
       return put("solver.strategy", strategy);
     }
 
-    /** Cap on the steps of the local search. */
-    public Builder maxIterations(int iterations) {
-      return put("solver.max_iterations", iterations);
-    }
-
     /** Coverage grid cell size in px (default auto). */
     public Builder gridCell(double px) {
       return put("solver.grid_cell", px);
