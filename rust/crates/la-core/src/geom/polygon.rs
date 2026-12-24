@@ -5,8 +5,8 @@
 //! (their orientation does not matter for even-odd). Queries take [`Rings`].
 
 use super::{
-    bbox_of, dist2_point_seg, dist2_seg_rect, dist2_seg_seg, dist2_seg_sides, dist_point_seg,
-    orient, seg_cross_proper, seg_misses, Rect, EPS, P,
+    bbox_of, clip_seg_rect, dist2_point_seg, dist2_seg_rect, dist2_seg_seg, dist2_seg_sides,
+    dist_point_seg, orient, seg_cross_proper, seg_misses, Rect, EPS, P,
 };
 use crate::math::{maxf, minf};
 
@@ -109,29 +109,7 @@ impl Rings {
             let (a, b) = self.ends(run);
             return rises(a, b, p);
         }
-        if !even_odd {
-            return self.edges(run).map(|(a, b)| passes(a, b, p)).sum();
-        }
-        let passes = |(a, b): (P, P)| {
-            let up = rises(a, b, p);
-            if up != 0 && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) {
-                up
-            } else {
-                0
-            }
-        };
-        self.edges(run).map(passes).sum()
-    }
-    /// [`Rings::turns`] of all points of `r` if the run is apart from `r` and they are alike.
-    #[inline]
-    fn turns_all(&self, run: &Run, r: &Rect) -> Option<i32> {
-        let bb = &run.bbox;
-        if r.y1 < bb.y0 || r.y0 > bb.y1 || r.x0 > bb.x1 {
-            return Some(0);
-        }
-        let (a, b) = self.ends(run);
-        let alike = |a: P| (a.y > r.y0) == (a.y > r.y1);
-        (r.x1 < bb.x0 && alike(a) && alike(b)).then(|| rises(a, b, P::new(r.x0, r.y0)))
+        self.edges(run).map(|(a, b)| turn(a, b, even_odd, p)).sum()
     }
     /// A point with the winding number `w` of the distinct rings lies in the polygon.
     #[inline]
@@ -224,10 +202,35 @@ fn passes(a: P, b: P, p: P) -> i32 {
     }
 }
 
+/// [`passes`] with the arithmetic of the even-odd rule or of the non-zero rule.
+#[inline]
+fn turn(a: P, b: P, even_odd: bool, p: P) -> i32 {
+    if !even_odd {
+        return passes(a, b, p);
+    }
+    let up = rises(a, b, p);
+    if up != 0 && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) {
+        up
+    } else {
+        0
+    }
+}
+
 /// How a way from `a` to `b` passes the height of `p`: upwards 1, downwards −1, else 0.
 #[inline]
 fn rises(a: P, b: P, p: P) -> i32 {
     i32::from(b.y > p.y) - i32::from(a.y > p.y)
+}
+
+/// How often edges from `a` to `b` in the box `bb` (grown by `EPS`) pass a point of `r` on
+/// its right, if they are apart from `r` and all its points are alike.
+#[inline]
+fn turns_all(a: P, b: P, bb: &Rect, r: &Rect) -> Option<i32> {
+    if r.y1 < bb.y0 || r.y0 > bb.y1 || r.x0 > bb.x1 {
+        return Some(0);
+    }
+    let alike = |a: P| (a.y > r.y0) == (a.y > r.y1);
+    (r.x1 < bb.x0 && alike(a) && alike(b)).then(|| rises(a, b, P::new(r.x0, r.y0)))
 }
 
 /// Point-in-polygon for multi-ring polygons with the non-zero or even-odd rule.
@@ -241,29 +244,56 @@ pub fn near_boundary(rings: &Rings, p: P, d: f64) -> bool {
     rings.runs.iter().any(|run| rings.comes_near(run, p, d))
 }
 
+/// The `x` up to which the way from `p` to the right is clear of the boundary, which comes
+/// nowhere as near to it as `d`; `far` at most, and less than `p.x` if it is that near to `p`.
+pub fn clear_to(rings: &Rings, p: P, far: f64, d: f64) -> f64 {
+    let way = Rect::new(p.x, p.y, far, p.y).inflate(d);
+    let mut x = far;
+    for run in &rings.runs {
+        if run.bbox.touches(&way) {
+            for (a, b) in rings.edges(run) {
+                if let Some((t0, t1)) = clip_seg_rect(a, b, &way) {
+                    let dx = b.x - a.x;
+                    x = minf(x, a.x + minf(dx * t0, dx * t1) - d);
+                }
+            }
+        }
+    }
+    x
+}
+
 /// How far the polygon (closed) goes from `o`, a point in it, in direction `d`: a bisection
 /// between 0 and `far` for a place where it ends.
 pub fn reach(rings: &Rings, even_odd: bool, o: P, d: P, far: f64) -> f64 {
     let (mut lo, mut hi) = (0.0, far);
-    // the runs that are not alike to all points between `lo` and `hi`, and the winding
-    // number that the others give each of these points
-    let (mut runs, mut w) = (rings.runs.clone(), 0);
+    // the runs, and once they are few their edges, that are not alike to all points between
+    // `lo` and `hi`, and the winding number that the others give each of these points
+    let (mut runs, mut edges, mut w) = (rings.runs.clone(), Vec::new(), 0);
     for _ in 0..48 {
-        if runs.len() > 1 {
+        if !runs.is_empty() || edges.len() > 1 {
             let way = bbox_of(&[o + d * lo, o + d * hi]);
-            runs.retain(|run| match rings.turns_all(run, &way) {
-                Some(turns) => {
-                    w += turns;
-                    false
-                }
-                None => true,
+            let mut differs = |a: P, b: P, bb: &Rect| {
+                let turns = turns_all(a, b, bb, &way);
+                w += turns.unwrap_or(0);
+                turns.is_none()
+            };
+            runs.retain(|run| {
+                let (a, b) = rings.ends(run);
+                differs(a, b, &run.bbox)
             });
+            if runs.len() < 3 {
+                edges.extend(runs.iter().flat_map(|run| rings.edges(run)));
+                runs.clear();
+            }
+            edges.retain(|&(a, b)| differs(a, b, &bbox_of(&[a, b]).inflate(EPS)));
         }
         let mid = (lo + hi) * 0.5;
         let p = o + d * mid;
-        let turns = runs.iter().map(|run| rings.turns(run, even_odd, p));
-        if rings.covers(even_odd, w + turns.sum::<i32>())
+        let by_run = runs.iter().map(|run| rings.turns(run, even_odd, p));
+        let by_edge = edges.iter().map(|&(a, b)| turn(a, b, even_odd, p));
+        if rings.covers(even_odd, w + by_run.chain(by_edge).sum::<i32>())
             || runs.iter().any(|run| rings.comes_near(run, p, 0.0))
+            || edges.iter().any(|&(a, b)| dist2_point_seg(p, a, b) <= 0.0)
         {
             lo = mid;
         } else {

@@ -265,6 +265,14 @@ export abstract class ShapeBase {
     return this.kind === "ellipse" ? ellipseContainsBy(this, px, py, d) : this.signedDistanceXY(px, py) < -d;
   }
 
+  /**
+   * The `x` up to which the points on the right of a point are on the same side of the
+   * boundary and all farther than `d` from it; `far` at most, `px` if that is not known.
+   */
+  clearToXY(this: Shape, px: number, py: number, far: number, d: number): number {
+    return this.kind === "polygon" ? maxf(polygon.clearToXY(this.poly.rings, px, py, far, d), px) : px;
+  }
+
   /** Signed distance from `p` to the boundary (negative inside). */
   signedDistance(this: Shape, p: P): number {
     return this.signedDistanceXY(p.x, p.y);

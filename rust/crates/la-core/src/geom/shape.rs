@@ -278,6 +278,15 @@ impl Shape {
         }
     }
 
+    /// The `x` up to which the points on the right of `p` are on the same side of the boundary
+    /// as `p` and all farther than `d` from it; `far` at most, `p.x` if that is not known.
+    pub fn clear_to(&self, p: P, far: f64, d: f64) -> f64 {
+        match self {
+            Shape::Polygon(ps) => maxf(polygon::clear_to(&ps.rings, p, far, d), p.x),
+            _ => p.x,
+        }
+    }
+
     /// Signed distance from `p` to the boundary (negative inside).
     pub fn signed_distance(&self, p: P) -> f64 {
         match self {

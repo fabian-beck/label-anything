@@ -12,10 +12,12 @@
 import { atan2Deg } from "../detmath.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import {
+  CLIP,
   EPS,
   P,
   Rect,
   bboxOf,
+  clipSegRectXY,
   cornerX,
   cornerY,
   dist2PointSegXY,
@@ -113,18 +115,34 @@ function turns(rings: Rings, at: number, evenOdd: boolean, px: number, py: numbe
   let w = 0;
   for (let i = runs[at + 5]! + 1; i <= end; i++) {
     const b = next(ring, i);
-    const up = rises(a.y, b.y, py);
-    if (up !== 0) {
-      if (evenOdd ? px < a.x + ((py - a.y) / (b.y - a.y)) * (b.x - a.x) : up * orientXY(a.x, a.y, b.x, b.y, px, py) > 0) w += up;
-    }
+    w += turn(a.x, a.y, b.x, b.y, evenOdd, px, py);
     a = b;
   }
   return w;
 }
 
+/** How an edge passes a point on its right: upwards 1, downwards −1, not at all 0. */
+function turn(ax: number, ay: number, bx: number, by: number, evenOdd: boolean, px: number, py: number): number {
+  const up = rises(ay, by, py);
+  if (up === 0) return 0;
+  return (evenOdd ? px < ax + ((py - ay) / (by - ay)) * (bx - ax) : up * orientXY(ax, ay, bx, by, px, py) > 0) ? up : 0;
+}
+
 /** How a way between two heights passes the height `y`: upwards 1, downwards −1, else 0. */
 function rises(from: number, to: number, y: number): number {
   return (to > y ? 1 : 0) - (from > y ? 1 : 0);
+}
+
+/** {@link turnsAll} of edges that are not alike to all points. */
+const DIFFER = 2;
+
+/**
+ * How often edges between two heights in a box (`bx0`… grown by `EPS`) pass a point of the
+ * rectangle `x0`… on its right, if they are apart from it and all its points are alike.
+ */
+function turnsAll(from: number, to: number, bx0: number, by0: number, bx1: number, by1: number, x0: number, y0: number, x1: number, y1: number): number {
+  if (y1 < by0 || y0 > by1 || x0 > bx1) return 0;
+  return x1 < bx0 && from > y0 === from > y1 && to > y0 === to > y1 ? rises(from, to, y0) : DIFFER;
 }
 
 /** A point with the winding number `w` of the distinct rings lies in the polygon. */
@@ -243,8 +261,7 @@ export function winding(ring: Ring, p: P): number {
   for (let i = 0; i < n; i++) {
     const a = ring[i]!;
     const b = ring[(i + 1) % n]!;
-    const up = rises(a.y, b.y, p.y);
-    if (up !== 0 && up * orientXY(a.x, a.y, b.x, b.y, p.x, p.y) > 0) w += up;
+    w += turn(a.x, a.y, b.x, b.y, false, p.x, p.y);
   }
   return w;
 }
@@ -268,21 +285,53 @@ export function nearBoundaryXY(rings: Rings, px: number, py: number, d: number):
 }
 
 /**
+ * The `x` up to which the way from a point to the right is clear of the boundary, which comes
+ * nowhere as near to it as `d`; `far` at most, and less than `px` if it is that near to the point.
+ */
+export function clearToXY(rings: Rings, px: number, py: number, far: number, d: number): number {
+  const { list, runs } = rings;
+  const x0 = px - d;
+  const y0 = py - d;
+  const x1 = far + d;
+  const y1 = py + d;
+  let x = far;
+  for (let at = 0; at < runs.length; at += STRIDE) {
+    if (runs[at]! > x1 || runs[at + 2]! < x0 || runs[at + 1]! > y1 || runs[at + 3]! < y0) continue;
+    const ring = list[runs[at + 4]!]!;
+    const end = runs[at + 6]!;
+    let a = ring[runs[at + 5]!]!;
+    for (let i = runs[at + 5]! + 1; i <= end; i++) {
+      const b = next(ring, i);
+      if (clipSegRectXY(a.x, a.y, b.x, b.y, x0, y0, x1, y1)) {
+        const dx = b.x - a.x;
+        x = minf(x, a.x + minf(dx * CLIP[0]!, dx * CLIP[1]!) - d);
+      }
+      a = b;
+    }
+  }
+  return x;
+}
+
+/** The runs and the edges (ax, ay, bx, by) left in {@link reachXY}. */
+const LEFT: number[] = [];
+const EDGES: number[] = [];
+
+/**
  * How far the polygon (closed) goes from (`ox`, `oy`), a point in it, in direction (`dx`, `dy`):
  * a bisection between 0 and `far` for a place where it ends.
  */
 export function reachXY(rings: Rings, evenOdd: boolean, ox: number, oy: number, dx: number, dy: number, far: number): number {
   let lo = 0;
   let hi = far;
-  // the runs that are not alike to all points between `lo` and `hi`, and the winding number
-  // that the others give each of these points
+  // the runs (`n`), and once they are few their edges (`m` numbers), that are not alike to all
+  // points between `lo` and `hi`, and the winding number that the others give each of these points
   const { list, runs } = rings;
-  const left: number[] = [];
-  for (let at = 0; at < runs.length; at += STRIDE) left.push(at);
-  let n = left.length;
+  let n = 0;
+  let m = 0;
   let w = 0;
+  for (let at = 0; at < runs.length; at += STRIDE) LEFT[n++] = at;
   for (let step = 0; step < 48; step++) {
-    if (n > 1) {
+    if (n > 0 || m > 4) {
       const ax = ox + dx * lo;
       const ay = oy + dy * lo;
       const bx = ox + dx * hi;
@@ -291,35 +340,67 @@ export function reachXY(rings: Rings, evenOdd: boolean, ox: number, oy: number, 
       const y0 = minf(ay, by);
       const x1 = maxf(ax, bx);
       const y1 = maxf(ay, by);
-      let m = 0;
-      for (let k = 0; k < n; k++) {
-        const at = left[k]!;
-        // apart from the way between them, on whichever side but the right
-        if (y1 < runs[at + 1]! || y0 > runs[at + 3]! || x0 > runs[at + 2]!) continue;
-        if (x1 < runs[at]!) {
-          const ring = list[runs[at + 4]!]!;
-          const p = ring[runs[at + 5]!]!;
-          const q = next(ring, runs[at + 6]!);
-          if (p.y > y0 === p.y > y1 && q.y > y0 === q.y > y1) {
-            w += rises(p.y, q.y, y0);
-            continue;
-          }
-        }
-        left[m++] = at;
+      let k = 0;
+      for (let i = 0; i < n; i++) {
+        const at = LEFT[i]!;
+        const ring = list[runs[at + 4]!]!;
+        const from = ring[runs[at + 5]!]!.y;
+        const t = turnsAll(from, next(ring, runs[at + 6]!).y, runs[at]!, runs[at + 1]!, runs[at + 2]!, runs[at + 3]!, x0, y0, x1, y1);
+        if (t === DIFFER) LEFT[k++] = at;
+        else w += t;
       }
-      n = m;
+      n = k;
+      if (n < 3) {
+        for (let i = 0; i < n; i++) m = pushEdges(rings, LEFT[i]!, m);
+        n = 0;
+      }
+      k = 0;
+      for (let i = 0; i < m; i += 4) {
+        const ax = EDGES[i]!;
+        const ay = EDGES[i + 1]!;
+        const bx = EDGES[i + 2]!;
+        const by = EDGES[i + 3]!;
+        const t = turnsAll(ay, by, minf(ax, bx) - EPS, minf(ay, by) - EPS, maxf(ax, bx) + EPS, maxf(ay, by) + EPS, x0, y0, x1, y1);
+        if (t === DIFFER) {
+          EDGES[k] = ax;
+          EDGES[k + 1] = ay;
+          EDGES[k + 2] = bx;
+          EDGES[k + 3] = by;
+          k += 4;
+        } else w += t;
+      }
+      m = k;
     }
     const mid = (lo + hi) * 0.5;
     const px = ox + dx * mid;
     const py = oy + dy * mid;
     let t = w;
-    for (let k = 0; k < n; k++) t += turns(rings, left[k]!, evenOdd, px, py);
+    for (let i = 0; i < n; i++) t += turns(rings, LEFT[i]!, evenOdd, px, py);
+    for (let i = 0; i < m; i += 4) t += turn(EDGES[i]!, EDGES[i + 1]!, EDGES[i + 2]!, EDGES[i + 3]!, evenOdd, px, py);
     let inside = covers(rings, evenOdd, t);
-    for (let k = 0; k < n && !inside; k++) inside = comesNear(rings, left[k]!, px, py, 0);
+    for (let i = 0; i < n && !inside; i++) inside = comesNear(rings, LEFT[i]!, px, py, 0);
+    for (let i = 0; i < m && !inside; i += 4) inside = dist2PointSegXY(px, py, EDGES[i]!, EDGES[i + 1]!, EDGES[i + 2]!, EDGES[i + 3]!) <= 0;
     if (inside) lo = mid;
     else hi = mid;
   }
   return lo;
+}
+
+/** Appends the edges of run `at` to {@link EDGES} at `m`; the new end. */
+function pushEdges(rings: Rings, at: number, m: number): number {
+  const ring = rings.list[rings.runs[at + 4]!]!;
+  const end = rings.runs[at + 6]!;
+  let a = ring[rings.runs[at + 5]!]!;
+  for (let i = rings.runs[at + 5]! + 1; i <= end; i++) {
+    const b = next(ring, i);
+    EDGES[m] = a.x;
+    EDGES[m + 1] = a.y;
+    EDGES[m + 2] = b.x;
+    EDGES[m + 3] = b.y;
+    m += 4;
+    a = b;
+  }
+  return m;
 }
 
 /** Distance from `p` to the polygon boundary (unsigned). */
