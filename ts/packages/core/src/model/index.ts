@@ -900,8 +900,6 @@ function asList(v: unknown): unknown[] {
   return [];
 }
 
-const utf8 = new TextEncoder();
-
 /** Decode `data:` URLs (base64 or percent-encoded) into bytes. */
 export function dataUrlBytes(s: string): Uint8Array | null {
   if (!s.startsWith("data:")) return null;
@@ -926,7 +924,7 @@ function hexByte(b: Uint8Array, i: number): number {
 }
 
 function percentDecode(s: string): Uint8Array {
-  const b = utf8.encode(s);
+  const b = new TextEncoder().encode(s);
   const out: number[] = [];
   let i = 0;
   while (i < b.length) {
@@ -1062,8 +1060,6 @@ function rasterErr(at: string, e: unknown): BuildError {
   throw e;
 }
 
-const utf8Lossy = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
-
 type SvgEntry = [doc: SvgDoc, src: unknown, ptr: string];
 
 function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", backends: Backends): Model {
@@ -1166,7 +1162,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       } catch (e) {
         throw err(`${ptr}/path`, "invalid_value", errorMessage(e));
       }
-      markup = utf8Lossy.decode(b);
+      markup = new TextDecoder("utf-8", { ignoreBOM: true }).decode(b);
     } else markup = "";
     const tol = asF64(sourceOpt(src, "obstacles.svg", "tolerance")) ?? 0.25;
     // SVG text is measured with the bundled fonts (simple shaping); its boxes span their
