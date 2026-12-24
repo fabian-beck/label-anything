@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { canvasMeasure } from "../src/measure.js";
+import { canvasMeasure, cssFont } from "../src/measure.js";
 
 const font = { family: "Inter", size: 10, weight: 400, italic: false };
 
@@ -14,6 +14,13 @@ function workerScope() {
   Object.assign(globalThis, { OffscreenCanvas: Canvas, fonts: scope.fonts });
   return scope;
 }
+
+describe("cssFont", () => {
+  it("writes the problem's default family as one CSS knows", () => {
+    expect(cssFont({ family: "default", size: 12 })).toBe("400 12px sans-serif");
+    expect(cssFont({ family: "Inter, serif", size: 9.5, weight: 700, italic: true })).toBe("italic 700 9.5px Inter, serif");
+  });
+});
 
 describe("canvasMeasure", () => {
   afterEach(() => {

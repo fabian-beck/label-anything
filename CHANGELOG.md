@@ -140,7 +140,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   helpers treat the view as a window (option `overscan`, 8 times the font size by
   default; `false` keeps every label inside the view) and pin the labels (option `pin`):
   while the view is panned none moves, after a zoom those beside their points stay.
-  `Overlay` does the same for a view of your own.
+  `Overlay` does the same for a view of your own. The Observable Plot mark lets labels
+  cover Plot's faint grid lines, which pushed them onto the data before. `canvasMeasure`
+  measures a problem without a font family in `sans-serif`: the browser ignored the family
+  `default`, and with it the font size.
 - Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
   before.
 - C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go.

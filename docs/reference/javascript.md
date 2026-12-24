@@ -130,7 +130,7 @@ links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).
 ### Observable Plot
 
 `labelAnything(data, options)` is a text mark. Its labels avoid each other and the marks
-drawn before it, so add it last.
+drawn before it, so add it last. They may cover the lines of Plot's grid.
 
 ```js
 --8<-- "examples/tutorials/js/browser/plot.mjs:plot"
