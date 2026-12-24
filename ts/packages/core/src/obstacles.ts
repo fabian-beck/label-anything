@@ -559,6 +559,25 @@ export class Obstacles {
   coveredLen(sat: Sat, a: P, b: P): number {
     return coveredLen(this.grid, sat, a, b);
   }
+
+  /**
+   * How much of the segment `ab` lies over cells the class covers at all, sampled once per
+   * cell length.
+   */
+  touchedLen(sat: Sat, a: P, b: P): number {
+    const g = this.grid;
+    const len = a.dist(b);
+    const nc = toIndex(Math.ceil(len / g.cell));
+    const n = nc > 1 ? nc : 1;
+    let hits = 0;
+    for (let k = 0; k < n; k++) {
+      const p = a.lerp(b, (k + 0.5) / n);
+      const u = (p.x - g.ox) / g.cell;
+      const v = (p.y - g.oy) / g.cell;
+      if (u >= 0 && v >= 0 && u < g.cols && v < g.rows && sat.cell(toIndex(u), toIndex(v)) > 0) hits += 1;
+    }
+    return (len * hits) / n;
+  }
 }
 
 /** {@link Obstacles.coveredLen} for the table `sat` of a class on the grid `g`. */

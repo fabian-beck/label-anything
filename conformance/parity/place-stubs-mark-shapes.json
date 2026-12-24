@@ -1000,6 +1000,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "canvas_edge",
           "items",
           "labels",
           "leaders"

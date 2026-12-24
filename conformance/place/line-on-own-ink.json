@@ -1,0 +1,124 @@
+{
+  "kind": "place",
+  "name": "a label on its line does not pay for covering it",
+  "$comment": "Both lines are listed as obstacles, to keep other labels off them. What a class has under the stroke of the label's own line is free (spec §6.5a), so the labels go on their lines.",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "items": [
+      {
+        "id": "street",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              50,
+              100
+            ],
+            [
+              350,
+              40
+            ]
+          ],
+          "width": 18
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      },
+      {
+        "id": "contour",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              50,
+              250
+            ],
+            [
+              200,
+              215
+            ],
+            [
+              350,
+              250
+            ]
+          ],
+          "width": 2
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        },
+        "placement": {
+          "internal": "prefer"
+        }
+      }
+    ],
+    "avoid": {
+      "label": {
+        "roads": 1
+      }
+    },
+    "obstacles": {
+      "vector": [
+        {
+          "class": "roads",
+          "polylines": [
+            [
+              [
+                50,
+                100
+              ],
+              [
+                350,
+                40
+              ]
+            ]
+          ],
+          "width": 18
+        },
+        {
+          "class": "roads",
+          "polylines": [
+            [
+              [
+                50,
+                250
+              ],
+              [
+                200,
+                215
+              ],
+              [
+                350,
+                250
+              ]
+            ]
+          ],
+          "width": 2
+        }
+      ]
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 2,
+    "anchor_side": {
+      "street": "internal",
+      "contour": "internal"
+    }
+  }
+}

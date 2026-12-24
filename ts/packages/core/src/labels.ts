@@ -456,8 +456,20 @@ function hardLines(text: string): string[] | null {
  */
 const MIN_WRAP_LINE_EM = 1.5;
 
-function stranded(spec: TextSpec, scale: number, widths: readonly number[]): boolean {
-  return widths.some((w) => w < MIN_WRAP_LINE_EM * spec.font.size * scale);
+/**
+ * Whether breaking `text` into `lines` of these `widths` strands a few letters: a line is too
+ * narrow, and not a first word that white space ends (`La / Paz`; not `Up / Set`).
+ */
+function stranded(spec: TextSpec, scale: number, text: string, lines: readonly string[], widths: readonly number[]): boolean {
+  const minLine = MIN_WRAP_LINE_EM * spec.font.size * scale;
+  return widths.some((w, k) => w < minLine && !(k === 0 && endsWord(text, lines)));
+}
+
+/** Whether white space ends the first of the `lines` of `text`: the second one does not follow it directly. */
+function endsWord(text: string, lines: readonly string[]): boolean {
+  if (lines.length < 2) return false;
+  const at = text.indexOf(lines[0]!);
+  return at >= 0 && !text.startsWith(lines[1]!, at + lines[0]!.length);
 }
 
 /** Normal-level variants of one text (original or alternative). */
@@ -503,7 +515,7 @@ function textVariants(m: Measurer, spec: TextSpec, text: string, pad: number, sc
   const opts = toWrapOpts(spec, scale);
   if (opts === null) return [textVariant(m, spec, pad, scale, [text], used, false)];
   const variants = normalWraps(spec, text, opts, m.wrapMeasure(spec.font, scale, measure));
-  return variants.filter((tv, k) => k === 0 || !stranded(spec, scale, tv.widths)).map((tv) => {
+  return variants.filter((tv, k) => k === 0 || !stranded(spec, scale, text, tv.lines, tv.widths)).map((tv) => {
     const u = tv.truncated ? "truncated" : used;
     const v = textVariant(m, spec, pad, scale, tv.lines, u, tv.truncated);
     v.penalty += 0.25 * (v.lines() - 1) + (tv.truncated ? 1 : 0);
@@ -547,7 +559,7 @@ function extraWrap(
       const lines = balancedWrap(text, n, opts.maxWidth, measure);
       if (lines.length > have && !out.some((v) => sameLines(v, lines))) {
         const v = textVariant(m, spec, pad, scale, lines, used, false);
-        if (stranded(spec, scale, v.text!.widths)) continue;
+        if (stranded(spec, scale, text, lines, v.text!.widths)) continue;
         v.penalty += 0.25 * (v.lines() - 1);
         v.steps.push("wrap");
         out.push(v);
@@ -556,7 +568,7 @@ function extraWrap(
     return out;
   } else normalMax = wrapMaxLines;
   return extraWrapVariants(text, normalMax, measure)
-    .filter((tv) => !stranded(spec, scale, tv.widths))
+    .filter((tv) => !stranded(spec, scale, text, tv.lines, tv.widths))
     .map((tv) => {
       const v = textVariant(m, spec, pad, scale, tv.lines, used, tv.truncated);
       v.penalty += 0.25 * (v.lines() - 1);

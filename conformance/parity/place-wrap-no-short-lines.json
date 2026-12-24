@@ -95,7 +95,9 @@
         "id": "fr",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [],
+        "blocking": [
+          "canvas_edge"
+        ],
         "blocked_by": [],
         "priority": {
           "tier": 0,

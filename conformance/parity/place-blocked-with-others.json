@@ -1,0 +1,134 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 200,
+      "height": 140
+    },
+    "items": [
+      {
+        "id": "off",
+        "anchor": {
+          "type": "point",
+          "x": -60,
+          "y": -20
+        },
+        "label": {
+          "type": "text",
+          "text": "Outside"
+        }
+      },
+      {
+        "id": "in",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 70
+        },
+        "label": {
+          "type": "text",
+          "text": "Inside"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "off",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "blocking": [
+          "canvas_edge"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        },
+        "degrade_steps": [
+          "alternatives",
+          "wrap",
+          "distant",
+          "distant:2",
+          "omit"
+        ]
+      },
+      {
+        "id": "in",
+        "placed": true,
+        "box": {
+          "x": 80.962,
+          "y": 54.16,
+          "w": 38.07599999999999,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          100.0,
+          70.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Inside"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            34.476
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 2,
+      "placed_weighted": 0.38685280723454163,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "seed": 0,
+      "iterations": 1000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 176,
+      "omission_order": [
+        "off"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 0.024999999999999998,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 67,
+        "rows": 47,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

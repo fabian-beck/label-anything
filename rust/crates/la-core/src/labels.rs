@@ -439,6 +439,23 @@ fn hard_lines(text: &str) -> Option<Vec<String>> {
 /// label's font: `France / 3` strands the 3 (spec §5.3).
 const MIN_WRAP_LINE_EM: f64 = 1.5;
 
+/// Whether breaking `text` into `lines` of these `widths` strands a few letters: a line is
+/// too narrow, and not a first word that white space ends (`La / Paz`; not `Up / Set`).
+fn stranded(spec: &TextSpec, scale: f64, text: &str, lines: &[String], widths: &[f64]) -> bool {
+    let min_line = MIN_WRAP_LINE_EM * spec.font.size * scale;
+    // (no white space: the second line follows the first one in the text)
+    let word = || match lines {
+        [a, b, ..] => text
+            .split_once(a.as_str())
+            .is_some_and(|(_, rest)| !rest.starts_with(b.as_str())),
+        _ => false,
+    };
+    widths
+        .iter()
+        .enumerate()
+        .any(|(k, &w)| w < min_line && !(k == 0 && word()))
+}
+
 /// Normal-level variants of one text (original or alternative).
 fn text_variants(
     m: &Measurer,
@@ -503,10 +520,7 @@ fn text_variants(
         )
         .into_iter()
         .enumerate()
-        .filter(|(k, tv)| {
-            let min_line = MIN_WRAP_LINE_EM * spec.font.size * scale;
-            *k == 0 || tv.widths.iter().all(|&w| w >= min_line)
-        })
+        .filter(|(k, tv)| *k == 0 || !stranded(spec, scale, text, &tv.lines, &tv.widths))
         .map(|(_, tv)| {
             let u = if tv.truncated { "truncated" } else { used };
             let mut v = text_variant(m, spec, pad, scale, tv.lines, u, tv.truncated);
@@ -538,8 +552,7 @@ fn extra_wrap(
     }
     let width = |s: &str| m.width(&spec.font, scale, s);
     let measure = m.wrap_measure(&spec.font, scale, text, &width);
-    let min_line = MIN_WRAP_LINE_EM * spec.font.size * scale;
-    let stranded = |widths: &[f64]| widths.iter().any(|&w| w < min_line);
+    let stranded = |lines: &[String], widths: &[f64]| stranded(spec, scale, text, lines, widths);
     let normal_max = match &spec.wrap {
         Some(w) => {
             // lines beyond the normal variants, up to max_lines (or as without settings)
@@ -555,7 +568,10 @@ fn extra_wrap(
                         .any(|v: &Variant| v.text.as_ref().map(|t| &t.lines) == Some(&lines))
                 {
                     let mut v = text_variant(m, spec, pad, scale, lines, used, false);
-                    if v.text.as_ref().is_some_and(|t| stranded(&t.widths)) {
+                    if v.text
+                        .as_ref()
+                        .is_some_and(|t| stranded(&t.lines, &t.widths))
+                    {
                         continue;
                     }
                     v.penalty += 0.25 * (v.lines() as f64 - 1.0);
@@ -569,7 +585,7 @@ fn extra_wrap(
     };
     la_text::extra_wrap_variants(text, normal_max, measure)
         .into_iter()
-        .filter(|tv| !stranded(&tv.widths))
+        .filter(|tv| !stranded(&tv.lines, &tv.widths))
         .map(|tv| {
             let mut v = text_variant(m, spec, pad, scale, tv.lines, used, tv.truncated);
             v.penalty += 0.25 * (v.lines() as f64 - 1.0);

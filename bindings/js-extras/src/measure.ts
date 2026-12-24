@@ -11,9 +11,13 @@ export interface CssFont {
   italic: boolean;
 }
 
-/** The CSS `font` shorthand of a font. */
+/**
+ * The CSS `font` shorthand of a font. The problem's `default` family is `sans-serif` here: it
+ * is no CSS family, and a canvas ignores a `font` it cannot parse.
+ */
 export function cssFont(font: { family: string; size: number; weight?: number; italic?: boolean }): string {
-  return `${font.italic ? "italic " : ""}${font.weight ?? 400} ${font.size}px ${font.family}`;
+  const family = /^default$/i.test(font.family) ? "sans-serif" : font.family;
+  return `${font.italic ? "italic " : ""}${font.weight ?? 400} ${font.size}px ${family}`;
 }
 
 type Ctx2d = Pick<CanvasRenderingContext2D, "font" | "measureText">;

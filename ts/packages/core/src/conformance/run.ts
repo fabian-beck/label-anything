@@ -252,6 +252,7 @@ export function checkPlace(problem: unknown, exp: unknown): string[] {
   }
   for (const [key, field] of [
     ["reasons", "reason"],
+    ["blocking", "blocking"],
     ["anchor_side", "anchor_side"],
     ["model", "model"],
   ] as const) {

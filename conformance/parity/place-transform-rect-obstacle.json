@@ -84,7 +84,9 @@
         "id": "reached",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [],
+        "blocking": [
+          "blocker"
+        ],
         "blocked_by": [],
         "priority": {
           "tier": 0,

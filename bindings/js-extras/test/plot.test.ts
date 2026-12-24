@@ -38,6 +38,18 @@ describe("labelAnything (Observable Plot mark)", () => {
     expect(svg.querySelectorAll("g[aria-label=labels] text").length).toBe(engine.calls.length && 5 - countUnplaced(engine));
   });
 
+  it("lets labels cover the grid, but not the axes and lines", () => {
+    const engine = fakeEngine();
+    const xy = { x: "power", y: "economy" };
+    const svg = Plot.plot({ grid: true, marks: [Plot.lineY(cars, xy), labelAnything(cars, { ...xy, text: "name", engine })] });
+    const labels = (s: string) => new Set(Array.from(s.matchAll(/aria-label="([^"]+)"/g), (m) => m[1]));
+    expect(labels(svg.outerHTML)).toContain("x-grid");
+    const seen = labels((engine.last.problem.obstacles!.svg as { source: string }).source);
+    expect(seen).toContain("line");
+    expect(seen).toContain("x-axis tick label");
+    expect([...seen].filter((l) => l!.includes("grid"))).toEqual([]);
+  });
+
   it("fills in labels when an asynchronous engine answers", async () => {
     const fake = fakeEngine();
     const engine = { place: (p: never, o: never) => Promise.resolve(fake.place(p, o)) };
