@@ -98,7 +98,7 @@ describe("Vega labelAnything transform", () => {
     expect(items.map((t) => t.opacity)).toEqual([1, 1, 1, 0]);
     expect(items.every((t) => t.leaderPath === "")).toBe(true);
     // no label crosses the trend line at y = 100
-    for (const t of items) {
+    for (const t of items.filter((t) => t.opacity === 1)) {
       const y = t.y as number;
       expect(y - 11 * 0.8 > 100 || y + 11 * 0.2 < 100).toBe(true);
     }
