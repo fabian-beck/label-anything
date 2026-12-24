@@ -249,7 +249,7 @@ class BuilderJsonTest {
             .plus(Priority.centrality().sqrt()))
         .tier("attrs.category == 'core'", 1)
         .tier("attrs.category == 'test'", -1)
-        .omission(Omission.WEIGHTED)
+        .omission(Omission.PREFIX)
         .coverage("attrs.region", 2)
         .ties(Ties.ANCHOR_X).band(0.05).maxLabels(10).maxInkFraction(0.4).focus(100, 50)
         .timeBudgetMs(200).seed(7).strategy(Strategy.GREEDY).maxIterations(1000).gridCell(2)
@@ -275,7 +275,7 @@ class BuilderJsonTest {
                       {"builtin": "centrality", "transform": "sqrt"}],
             "tiers": [{"where": "attrs.category == 'core'", "tier": 1},
                       {"where": "attrs.category == 'test'", "tier": -1}],
-            "omission": "weighted",
+            "omission": "prefix",
             "coverage": {"by": "attrs.region", "min_per_group": 2},
             "ties": "anchor_x", "band": 0.05,
             "budget": {"max_labels": 10, "max_ink_fraction": 0.4},

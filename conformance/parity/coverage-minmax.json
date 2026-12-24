@@ -1,6 +1,6 @@
 {
   "kind": "parity",
-  "problem_file": "../problems/weighted-coverage.json",
+  "problem_file": "../problems/coverage-minmax.json",
   "result": {
     "version": "1",
     "placements": [

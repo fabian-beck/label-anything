@@ -5,7 +5,5 @@ public enum Omission implements JsonName {
   /** An omitted label has no feasible position given the placed labels of higher or equal priority (default). */
   STRICT,
   /** The placed set is a prefix of the priority order. */
-  PREFIX,
-  /** Maximize the summed priority, tiers strict. */
-  WEIGHTED
+  PREFIX
 }

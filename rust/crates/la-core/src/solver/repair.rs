@@ -343,7 +343,7 @@ pub fn boundary_fill(s: &mut Solve) {
     }
 }
 
-/// Strict and weighted omission (spec §9.2, §10.3): an omitted item that has a usable
+/// Strict omission (spec §9.2, §10.3): an omitted item that has a usable
 /// candidate in conflict with no placed label or only with labels of strictly lower
 /// priority takes it, in priority order, and those labels are tried again in their turn.
 /// The search keeps the priority objective, but a move can free a position that a lower

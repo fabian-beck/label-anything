@@ -90,7 +90,7 @@ fn mutate(rng: &mut Rng, data: &[u8], other: &[u8]) -> Vec<u8> {
 }
 
 /// Schema words, so that structural mutations produce mostly well-formed problems.
-const WORDS: [&str; 40] = [
+const WORDS: [&str; 39] = [
     "point",
     "area",
     "circle",
@@ -117,7 +117,6 @@ const WORDS: [&str; 40] = [
     "curved",
     "strict",
     "prefix",
-    "weighted",
     "greedy",
     "local",
     "auto",

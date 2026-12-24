@@ -116,7 +116,7 @@ function problem(seed: number): Record<string, unknown> {
     ["adjacent", "slider", "distant", "boundary"],
   ][r.below(4)]!;
   const style = ["straight", "angles", "orthogonal", "elbow", "curved"][r.below(5)]!;
-  const omission = ["strict", "strict", "prefix", "weighted"][r.below(4)]!;
+  const omission = ["strict", "strict", "prefix", "strict"][r.below(4)]!;
   const strategy = ["greedy", "local", "auto"][r.below(3)]!;
   // drawn last, so that the problems are otherwise those of the seeds before
   const stubs = r.below(3) === 0 ? "auto" : "off";

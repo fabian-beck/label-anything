@@ -908,7 +908,7 @@ export interface Priority {
     where: Expr;
     tier: number;
   }[];
-  omission?: "strict" | "prefix" | "weighted";
+  omission?: "strict" | "prefix";
   coverage?: {
     by: Expr;
     min_per_group?: number;

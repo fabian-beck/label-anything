@@ -274,7 +274,6 @@ impl LeaderOpts {
 pub enum Omission {
     Strict,
     Prefix,
-    Weighted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

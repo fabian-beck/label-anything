@@ -201,7 +201,7 @@ def random_problem(seed):
     models = [["adjacent", "slider"], ["adjacent", "slider", "distant"], ["adjacent", "slider", "boundary"],
               ["adjacent", "slider", "distant", "boundary"]][below(4)]
     style = ["straight", "angles", "orthogonal", "elbow", "curved"][below(5)]
-    omission = ["strict", "strict", "prefix", "weighted"][below(4)]
+    omission = ["strict", "strict", "prefix", "strict"][below(4)]
     strategy = ["greedy", "local", "auto"][below(3)]
     stubs = ["off", "auto"][int(below(3) == 0)]
     return {"canvas": {"width": w, "height": h, "padding": 2}, "items": items, "obstacles": {"vector": vector},
@@ -211,17 +211,16 @@ def random_problem(seed):
             "solver": {"strategy": strategy, "time_budget_ms": 200, "max_iterations": 3000}}
 
 
-# random problem 537 of the property test, weighted omission: an insertion of the local search
-# moved a more important label aside and freed the room of an omitted item but for the label
-# it inserted; no priority repair follows weighted omission, so the insertion is undone (spec
-# §10.2). With a budget that the iterations use up before the clock, and the ladder of
+# random problem 537 of the property test: an insertion of the local search moved a more
+# important label aside and freed the room of an omitted item but for the label it inserted,
+# which the priority repair settles (spec §10.3). With a budget that the iterations use up before the clock, and the ladder of
 # aggressiveness high then (with shrink:0.85), the defaults under which the property test found it.
-WEIGHTED_INSERT = random_problem(537)
-WEIGHTED_INSERT["solver"]["time_budget_ms"] = 5000
-WEIGHTED_INSERT["degrade"] = ["alternatives", "wrap", "distant", "distant:2", "shrink:0.85", "omit"]
-CASES["weighted-insert"] = case(
-    "weighted omission: an insertion leaves no more important item blocked only by less important labels",
-    WEIGHTED_INSERT, {"placed_min": 20})
+INSERT = random_problem(537)
+INSERT["solver"]["time_budget_ms"] = 5000
+INSERT["degrade"] = ["alternatives", "wrap", "distant", "distant:2", "shrink:0.85", "omit"]
+CASES["insert-no-inversion"] = case(
+    "an insertion leaves no more important item blocked only by less important labels",
+    INSERT, {"placed_min": 20})
 
 # the hub's only position (27.288 × 12.84 px, from x = 63) hides the mark of a minor item (r 2 at
 # (86, 50)) entirely: by default the mark blocks it; with lower_items soft the hub is labeled
@@ -1890,9 +1889,9 @@ CASES["scatter-basic"] = case(
     {"problem_file": "../problems/scatter-basic.json"},
     {"placed": 20})
 
-CASES["weighted-coverage"] = case(
-    "weighted omission with coverage reservation",
-    {"problem_file": "../problems/weighted-coverage.json"},
+CASES["coverage-minmax"] = case(
+    "coverage reservation with a normalized term, ties by anchor x",
+    {"problem_file": "../problems/coverage-minmax.json"},
     {"placed_min": 36})
 
 CASES["outliers-hard"] = case(

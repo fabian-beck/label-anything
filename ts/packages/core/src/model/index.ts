@@ -1386,17 +1386,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const leaderArea = allowOutside || window ? null : canvas;
 
   // --- priority options ---
-  let omission: Omission;
-  switch (o.string("priority.omission")) {
-    case "prefix":
-      omission = Omission.Prefix;
-      break;
-    case "weighted":
-      omission = Omission.Weighted;
-      break;
-    default:
-      omission = Omission.Strict;
-  }
+  const omission = o.string("priority.omission") === "prefix" ? Omission.Prefix : Omission.Strict;
   const tiesS = o.string("priority.ties");
   const solver = SolverOpts.from(o);
   let ties: Ties;

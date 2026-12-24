@@ -121,7 +121,7 @@ pub fn inversions(s: &mut Solve) -> usize {
 
 /// Whether item `h` is omitted (by priority, or without a feasible candidate) although only
 /// labels of strictly lower key keep one of its usable candidates from it, by standing in
-/// its way or by their share of the budget: the removal test of strict and weighted
+/// its way or by their share of the budget: the removal test of strict
 /// omission (spec §9.2). `holders`: [`Solve::budget_holders`].
 pub fn inverted(
     s: &mut Solve,

@@ -11,6 +11,11 @@
       "errors": [],
       "warnings": []
     },
+    "problems/coverage-minmax.json": {
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
     "problems/elbow-boundary.json": {
       "valid": true,
       "errors": [],
@@ -122,11 +127,6 @@
       "warnings": []
     },
     "problems/warm-start.json": {
-      "valid": true,
-      "errors": [],
-      "warnings": []
-    },
-    "problems/weighted-coverage.json": {
       "valid": true,
       "errors": [],
       "warnings": []

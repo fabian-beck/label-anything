@@ -23,8 +23,6 @@ pub struct Prio {
     pub rank: usize,
     /// Key level: equal-key items share a level; 0 = highest.
     pub key: usize,
-    /// Weight for `weighted` omission.
-    pub weight: f64,
     /// NDCG gain `1 / log2(rank + 2)`.
     pub gain: f64,
 }
@@ -518,7 +516,6 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
             terms: std::mem::take(&mut contribs[i]),
             rank: 0,
             key: 0,
-            weight: maxf(scores[i], 0.0) + 1e-6,
             gain: 0.0,
         })
         .collect();

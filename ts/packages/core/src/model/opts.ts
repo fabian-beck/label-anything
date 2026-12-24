@@ -272,7 +272,7 @@ export function remEuclid(a: number, b: number): number {
   return r < 0 ? r + Math.abs(b) : r;
 }
 
-export const Omission = { Strict: 0, Prefix: 1, Weighted: 2 } as const;
+export const Omission = { Strict: 0, Prefix: 1 } as const;
 export type Omission = (typeof Omission)[keyof typeof Omission];
 
 /** Tie rule; `random` carries its PCG32 seed (a 64-bit integer as a bigint). */

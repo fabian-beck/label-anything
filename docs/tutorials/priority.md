@@ -98,8 +98,6 @@ The omission mode says what the priority order guarantees:
 * `strict` (default): an omitted label would not fit even if only the labels of higher or
   equal priority were placed.
 * `prefix`: the placed labels are the top of the priority order, without gaps.
-* `weighted`: meant for as much total score as possible, without the guarantee of `strict`.
-  The solver does not weigh the scores yet, so it gives the results of `strict`.
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:modes"
@@ -108,7 +106,6 @@ The omission mode says what the priority order guarantees:
 ```text
 strict   placed 25  inversions 0  placed_weighted 0.703
 prefix   placed  2  inversions 0  placed_weighted 0.147
-weighted placed 25  inversions 0  placed_weighted 0.703
 ```
 
 `prefix` stops at Aukel, the third city in the order, which has no place.

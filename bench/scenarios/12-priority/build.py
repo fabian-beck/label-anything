@@ -9,9 +9,9 @@ function and the omission semantics decide what is shown:
 * priority types: ``attr`` (RFC / routes, log1p), ``outlier`` (built-in
   ``{"builtin": "outlierness", "k": 5}``), ``coverage`` (attribute priority plus
   ``priority.coverage``: at least one label per area of the code base / per country),
-* omission modes: ``strict``, ``prefix``, ``weighted``.
+* omission modes: ``strict``, ``prefix``.
 
-18 problems named ``<dataset>-<type>-<mode>``; quick suite: ``metrics-attr-strict``.
+12 problems named ``<dataset>-<type>-<mode>``; quick suite: ``metrics-attr-strict``.
 
 Two more on the Europe map of scenario 05 (``europe-attr-strict``, ``europe-attr-prefix``): the
 250 busiest airports in the window are items with city labels, every other airport a context dot
@@ -32,7 +32,7 @@ B1 = load_module("01", "build")
 A = load_module("05", "airports")
 B5 = load_module("05", "build")
 SCENARIO = "12-priority"
-MODES = ["strict", "prefix", "weighted"]
+MODES = ["strict", "prefix"]
 
 
 def metrics_items():

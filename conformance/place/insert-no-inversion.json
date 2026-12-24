@@ -1,6 +1,6 @@
 {
   "kind": "place",
-  "name": "weighted omission: an insertion leaves no more important item blocked only by less important labels",
+  "name": "an insertion leaves no more important item blocked only by less important labels",
   "problem": {
     "canvas": {
       "width": 456.74576222661057,
@@ -1435,7 +1435,7 @@
       "style": "curved"
     },
     "priority": {
-      "omission": "weighted"
+      "omission": "strict"
     },
     "solver": {
       "strategy": "local",

@@ -1689,7 +1689,6 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
     // --- priority options ---
     let omission = match o.string("priority.omission").as_str() {
         "prefix" => Omission::Prefix,
-        "weighted" => Omission::Weighted,
         _ => Omission::Strict,
     };
     let ties_s = o.string("priority.ties");

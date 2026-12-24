@@ -16,8 +16,6 @@ try, it would find the room taken by less important labels.
   unlabeled while space exists.
 - **The greedy pass runs band by band** (spec §10.1), each band with its ladder before the
   next: no less important label exists yet, so strictness holds without eviction.
-- **`weighted` omission** maximizes the summed scores per tier, and the number of labels
-  among equal sums.
 
 ## Consequences
 `stats.priority_inversions` is 0 in strict and prefix mode by construction; the passes

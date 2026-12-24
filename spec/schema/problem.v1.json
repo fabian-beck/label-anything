@@ -1670,8 +1670,7 @@
         "omission": {
           "enum": [
             "strict",
-            "prefix",
-            "weighted"
+            "prefix"
           ]
         },
         "coverage": {

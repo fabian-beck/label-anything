@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "weighted omission with coverage reservation",
-  "problem_file": "../problems/weighted-coverage.json",
+  "name": "coverage reservation with a normalized term, ties by anchor x",
+  "problem_file": "../problems/coverage-minmax.json",
   "expect": {
     "hard_violations": 0,
     "leader_crossings": 0,

@@ -26,8 +26,6 @@ export interface Prio {
   rank: number;
   /** Key level: equal-key items share a level; 0 = highest. */
   key: number;
-  /** Weight for `weighted` omission. */
-  weight: number;
   /** NDCG gain `1 / log2(rank + 2)`. */
   gain: number;
 }
@@ -449,7 +447,6 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
       terms: contribs[i]!,
       rank: 0,
       key: 0,
-      weight: maxf(scores[i]!, 0) + 1e-6,
       gain: 0,
     });
   }

@@ -222,7 +222,6 @@ export const SECTIONS: Section[] = [
         options: [
           { value: "strict", label: "strict", title: "A label is left out only if every more important one is placed" },
           { value: "prefix", label: "prefix", title: "Placed labels are a prefix of the priority order" },
-          { value: "weighted", label: "weighted", title: "Maximize the weighted number of labels" },
         ],
       },
       {

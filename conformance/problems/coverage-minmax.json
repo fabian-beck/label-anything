@@ -652,7 +652,6 @@
         "normalize": "minmax"
       }
     ],
-    "omission": "weighted",
     "coverage": {
       "by": "attrs.region",
       "min_per_group": 2

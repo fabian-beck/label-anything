@@ -145,7 +145,7 @@ struct PlaceArgs {
     #[arg(long, help_heading = "Problem options")]
     max_labels: Option<u64>,
     /// Omission mode (priority.omission).
-    #[arg(long, value_parser = ["strict", "prefix", "weighted"], help_heading = "Problem options")]
+    #[arg(long, value_parser = ["strict", "prefix"], help_heading = "Problem options")]
     omission: Option<String>,
 
     /// CSV file with anchors, or `-` for stdin: one item per row, with x, y and label

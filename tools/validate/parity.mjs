@@ -764,7 +764,7 @@ const KITCHEN_SINK = {
       { expr: "attrs.a * 2", weight: 0.5 },
     ],
     tiers: [{ where: "attrs.a > 0", tier: 2 }],
-    omission: "weighted",
+    omission: "prefix",
     coverage: { by: "attrs.c.d", min_per_group: 1 },
     ties: "random(7)",
     band: 0.5,

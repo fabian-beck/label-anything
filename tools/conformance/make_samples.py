@@ -154,11 +154,11 @@ problems["priority-prefix"] = {
     "priority": {"omission": "prefix", "budget": {"max_labels": 10}},
 }
 
-problems["weighted-coverage"] = {
+problems["coverage-minmax"] = {
     "canvas": {"width": 600, "height": 400},
     "items": [pt(f"w{i}", x, y, f"City {i}", attrs={"traffic": (i * 37) % 100, "region": ["north", "south", "east"][i % 3]})
               for i, (x, y) in enumerate(scatter_points(40, 31, 600, 400))],
-    "priority": {"terms": [{"attr": "traffic", "normalize": "minmax"}], "omission": "weighted",
+    "priority": {"terms": [{"attr": "traffic", "normalize": "minmax"}],
                  "coverage": {"by": "attrs.region", "min_per_group": 2}, "ties": "anchor_x"},
 }
 

@@ -88,7 +88,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `avoid.leader` | `{"leaders":"hard","labels":"hard","items":"hard","ink":0.05,"*":0.2}` | map | Leader vs. classes (`leaders` = crossings and approaches closer than `leaders.clearance`, `items` = other marks within `leaders.clearance`; key `lower_items`: the policy for the marks of items of lower priority key, default that of `items`). |
 | `priority.terms` | `[]` | list | No terms: score = explicit `item.priority`, else 0 (ties by `priority.ties`). |
 | `priority.tiers` | `[]` | list | Tier rules `{where, tier}`, first match wins. |
-| `priority.omission` | `"strict"` | strict \| prefix \| weighted | Omission semantics (spec §4.4). |
+| `priority.omission` | `"strict"` | strict \| prefix | Omission semantics (spec §4.4). |
 | `priority.coverage` | `null` | object or null | Keep ≥ `min_per_group` labels per group of `by`. |
 | `priority.coverage.min_per_group` | `1` | int ≥ 1 | Used when `priority.coverage` is given. |
 | `priority.ties` | `"input_order"` | enum | Deterministic tie-breaker. |

@@ -1499,9 +1499,6 @@ with the seed `solver.seed` or `n`; the smaller number first, then index).
   placed label of higher key covers (§4.4: no candidate is left them). Items after the
   first other omitted item are omitted with reason `omitted_by_priority`.
   `stats.priority_inversions` counts the placed items after it.
-* `weighted`: maximize Σ max(score, 0) + ε per tier, tiers strict. Inversions are not
-  forbidden; the priority repair (§10.3) removes them, and any left are reported. (The
-  solver of §10 does not weigh the scores: its results are those of `strict`.)
 
 `max_labels` caps the placed set by total order.
 
@@ -1702,7 +1699,7 @@ Then the **priority repair**. When the columns or the repair changed a label, wh
 the search new openings, search, columns and repair run once more; the second search goes on
 with the first one's budget and settled items.
 
-With `strict` and `weighted` omission the repair (ADR priority/repair) visits the omitted
+With `strict` omission the repair (ADR priority/repair) visits the omitted
 items in total order (except `keep_with` members and items cut by the time guard): an item
 with a usable candidate (statically feasible) that conflicts with no placed label, or only
 with labels of strictly lower key (not required), takes the candidate with the fewest such
