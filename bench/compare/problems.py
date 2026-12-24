@@ -234,14 +234,19 @@ def swarm(xs: list[float], d: float) -> list[float]:
     return [off[k] for k in range(len(xs))]
 
 
+BEESWARM_POP = 10_000_000
+"""The population from which a country is in the beeswarm: 87 of 187 countries, with 95% of the people."""
+
+
 def beeswarm(wr: Writer) -> None:
-    """The countries of the world by income as a beeswarm (vega-datasets ``gapminder-health-income.csv``): one dot
-    per country, packed along a log axis, colored by region; every country is named, the most populous first."""
+    """The larger countries of the world by income as a beeswarm (vega-datasets ``gapminder-health-income.csv``): one dot
+    per country, packed along a log axis, colored by region; every one is named, the most populous first."""
     B = load_module("03", "build")
     tgz = fetch.ensure("vega-datasets-3.2.1", verbose=False)
     raw = fetch.read_tar_member(tgz, "package/data/gapminder-health-income.csv").decode("utf-8")
-    rows = sorted(csv.DictReader(io.StringIO(raw)), key=lambda q: (-int(q["population"]), q["country"]))
-    W, H, r = 1000.0, 420.0, 5.0
+    rows = sorted((q for q in csv.DictReader(io.StringIO(raw)) if int(q["population"]) >= BEESWARM_POP),
+                  key=lambda q: (-int(q["population"]), q["country"]))
+    W, H, r, sw = 1000.0, 420.0, 8.0, 5.0  # the radius of a dot and of a swatch of the legend
     plot = (40.0, 36.0, 960.0, 360.0)
     ax = Axes(*plot, (500.0, 150000.0), (0.0, 1.0), xlog=True)
     xs = [ax.px(float(q["income"]), 0.0)[0] for q in rows]
@@ -259,15 +264,15 @@ def beeswarm(wr: Writer) -> None:
             "axistitle", "text", size=11.0, anchor="middle", fill="#333333")
     f, x = font(400), plot[0]
     for c in sorted(B.REGIONS):  # the legend, above the plot
-        sc.circle(x + r, 18, r, "swatch", "legend", fill=B.COLORS[c])
-        sc.text(x + 2 * r + 5, 21.5, B.REGIONS[c], "legendtext", "text", size=10.0, fill="#333333")
-        x += 2 * r + 5 + f.width(B.REGIONS[c], 10.0) + 18
+        sc.circle(x + sw, 18, sw, "swatch", "legend", fill=B.COLORS[c])
+        sc.text(x + 2 * sw + 5, 21.5, B.REGIONS[c], "legendtext", "text", size=10.0, fill="#333333")
+        x += 2 * sw + 5 + f.width(B.REGIONS[c], 10.0) + 18
     items = [point_item(q["country"], *p, r, q["country"], math.log1p(int(q["population"])),
                         B.COLORS[REGION_CLUSTER[q["region"]]]) for q, p in zip(rows, pos)]
     wr.config("income-beeswarm", problem(W, H, 10.0, items, plot), **backdrop(sc), kind="beeswarm",
               title=f"Income per person: {len(rows)} countries",
-              description=f"GDP per person of {len(rows)} countries, one dot each, packed along a log axis and colored "
-                          "by region; every country is named.")
+              description=f"GDP per person of the {len(rows)} countries with at least {BEESWARM_POP // 10 ** 6} million "
+                          "people, one dot each, packed along a log axis and colored by region; every one is named.")
 
 
 def life_lines(wr: Writer) -> None:
