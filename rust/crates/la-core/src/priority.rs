@@ -3,7 +3,7 @@
 use crate::env::Env;
 use crate::geom::P;
 use crate::labels::Variant;
-use crate::math::{cmp_f64, ln_1p, maxf, minf};
+use crate::math::{cmp_f64, maxf, minf};
 use crate::model::opts::Ties;
 use crate::model::{Item, Model, Prim};
 use crate::units::{int, uint};
@@ -290,16 +290,6 @@ fn attr_number(v: &Value) -> Option<f64> {
     }
 }
 
-fn transform(v: f64, t: &str) -> Option<f64> {
-    match t {
-        "log1p" => (v > -1.0).then(|| ln_1p(v)),
-        "sqrt" => (v >= 0.0).then(|| v.sqrt()),
-        "neg" => Some(-v),
-        "abs" => Some(v.abs()),
-        _ => Some(v),
-    }
-}
-
 /// Normalize values across items (spec §9.1). Missing values become 0.
 pub fn normalize(vals: &[Option<f64>], how: &str) -> Vec<f64> {
     let present: Vec<(usize, f64)> = vals
@@ -399,10 +389,6 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
                 .get("normalize")
                 .and_then(|w| w.as_str())
                 .unwrap_or("rank");
-            let tr = term
-                .get("transform")
-                .and_then(|w| w.as_str())
-                .unwrap_or("none");
             let (name, raw): (String, Vec<Option<f64>>) =
                 if let Some(b) = term.get("builtin").and_then(|b| b.as_str()) {
                     let k = term.get("k").and_then(uint).unwrap_or(5) as usize;
@@ -430,11 +416,11 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
                 } else {
                     continue;
                 };
-            let transformed: Vec<Option<f64>> = raw
+            let finite: Vec<Option<f64>> = raw
                 .into_iter()
-                .map(|v| v.and_then(|x| transform(x, tr)).filter(|x| x.is_finite()))
+                .map(|v| v.filter(|x| x.is_finite()))
                 .collect();
-            let norm = normalize(&transformed, how);
+            let norm = normalize(&finite, how);
             for i in 0..n {
                 let c = weight * norm[i];
                 scores[i] += c;

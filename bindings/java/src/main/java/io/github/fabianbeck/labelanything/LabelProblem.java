@@ -24,7 +24,7 @@ import java.util.function.ToDoubleFunction;
  *     .backgroundRaster(Path.of("map.png"), RasterMode.INK)
  *     .avoid(Avoid.label().hard("labels").weight("ink", 0.5))
  *     .leaders(Leaders.angles(0, 45, 90, 135, 180, 225, 270, 315))
- *     .priority(Priority.attr("traffic").log1p().plus(Priority.outlierness(5)))
+ *     .priority(Priority.attr("traffic").plus(Priority.outlierness(5)))
  *     .omission(Omission.STRICT)
  *     .build();
  * }</pre>

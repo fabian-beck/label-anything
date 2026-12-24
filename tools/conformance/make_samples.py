@@ -108,7 +108,7 @@ problems["bubbles"] = {
         ])
     ],
     "placement": {"internal": "auto"},
-    "priority": {"terms": [{"attr": "pop", "transform": "log1p"}]},
+    "priority": {"terms": [{"attr": "pop"}]},
 }
 
 problems["icons-composite"] = {
@@ -142,7 +142,7 @@ problems["priority-attrs"] = {
     "canvas": {"width": 800, "height": 600},
     "items": [pt(f"c{i}", x, y, f"Class{i}", attrs={"cbo": (i * 7) % 50, "category": "core" if i % 3 == 0 else "util"}) for i, (x, y) in enumerate(pts)],
     "priority": {
-        "terms": [{"attr": "cbo", "transform": "log1p", "weight": 0.5}, {"builtin": "label_size", "weight": -0.2}, {"builtin": "outlierness", "k": 5}],
+        "terms": [{"expr": "log1p(attrs.cbo)", "normalize": "minmax", "weight": 0.5}, {"builtin": "label_size", "weight": -0.2}, {"builtin": "outlierness", "k": 5}],
         "tiers": [{"where": "attrs.category == 'core'", "tier": 1}],
         "omission": "strict",
     },
@@ -316,7 +316,7 @@ problems["presets-map"] = {
         for i, ((x, y), name) in enumerate(zip(scatter_points(8, 51, 600, 400), ["Museum", "Café", "Station", "Park", "Library", "Bakery", "Zoo", "Bridge"]))
     ],
     "obstacles": {"vector": [{"class": "lines", "polylines": [[[0, 200], [600, 210]], [[300, 0], [310, 400]]], "width": 4}]},
-    "priority": {"terms": [{"attr": "rank", "transform": "neg"}]},
+    "priority": {"terms": [{"expr": "-attrs.rank"}]},
 }
 
 problems["polygon-path-marks"] = {

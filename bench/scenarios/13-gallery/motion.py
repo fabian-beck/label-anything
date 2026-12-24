@@ -52,7 +52,7 @@ def zoom(wr: Writer) -> None:
         items = [S.point(a.code, x, y, 3.2, MAPS.NAMES.get(a.city, a.city), color=S.BLUE, routes=a.routes)
                  for a, x, y in first if a.routes >= 90]
         p = S.problem(S.THIRD, "map", items, font=12,
-                      priority={"terms": [{"attr": "routes", "transform": "log1p"}]},
+                      priority={"terms": [{"attr": "routes"}]},
                       obstacles={"svg": svg_source(sc)}, leaders={"style": "straight"},
                       placement={"models": ["adjacent", "slider"]}, degrade=["omit"])
         merge_avoid(p, ignore_background=True)

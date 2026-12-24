@@ -50,7 +50,7 @@ class PlaceIT {
         .item("B", 20, 12, Label.text("B"), it -> it.attr("traffic", 3))
         .avoid(Avoid.label().hard("labels").weight("ink", 0.5))
         .leaders(Leaders.angles(0, 45, 90, 135, 180, 225, 270, 315))
-        .priority(Priority.attr("traffic").log1p().plus(Priority.outlierness(5)))
+        .priority(Priority.attr("traffic").plus(Priority.outlierness(5)))
         .omission(Omission.STRICT);
     LabelResult fromFile = LabelAnything.place(
         b.backgroundRaster(png, RasterMode.INK).build());
@@ -66,7 +66,7 @@ class PlaceIT {
         .item("B", 20, 12, Label.text("B"), it -> it.attr("traffic", 3))
         .avoid(Avoid.label().hard("labels").weight("ink", 0.5))
         .leaders(Leaders.angles(0, 45, 90, 135, 180, 225, 270, 315))
-        .priority(Priority.attr("traffic").log1p().plus(Priority.outlierness(5)))
+        .priority(Priority.attr("traffic").plus(Priority.outlierness(5)))
         .omission(Omission.STRICT)
         .backgroundRaster(inkPng(), RasterMode.INK);
     assertSameResult(fromFile.json(), LabelAnything.place(b2.build()).json(), "file vs bytes");

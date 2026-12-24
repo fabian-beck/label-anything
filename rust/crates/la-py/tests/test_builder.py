@@ -28,7 +28,7 @@ def test_excerpt_example_problem() -> None:
         leaders=la.Leaders(style="angles", angles=range(0, 360, 45)),
         preset="scatter",
         attrs=[{"cbo": 3}, {"cbo": 10}, {"cbo": 7}],
-        priority=la.Priority.outlierness(k=5) + 0.5 * la.Priority.attr("cbo", "log1p") - 0.2 * la.Priority.label_size(),
+        priority=la.Priority.outlierness(k=5) + 0.5 * la.Priority.attr("cbo") - 0.2 * la.Priority.label_size(),
         omission="strict",
         max_labels=None,
     )
@@ -51,7 +51,7 @@ def test_excerpt_example_problem() -> None:
             "omission": "strict",
             "terms": [
                 {"builtin": "outlierness", "k": 5},
-                {"attr": "cbo", "transform": "log1p", "weight": 0.5},
+                {"attr": "cbo", "weight": 0.5},
                 {"builtin": "label_size", "weight": -0.2},
             ],
         },
@@ -71,7 +71,7 @@ def test_builder_fluent_api() -> None:
         .avoid(roads=0.8, text="hard")
         .avoid_leader({"roads": 0.3})
         .leaders("elbow", port="side-center", angles=(45, 135))
-        .priority(la.Priority.attr("pop", "sqrt"))
+        .priority(la.Priority.attr("pop", normalize="minmax"))
         .tier("attrs.pop > 2", 2)
         .option("output.cost_breakdown", True)
         .set(max_labels=10, strategy="greedy", time_budget_ms=50, degrade=["wrap", "omit"], coverage=("attrs.region", 2))
@@ -104,7 +104,7 @@ def test_builder_fluent_api() -> None:
         "avoid": {"label": {"roads": 0.8, "text": "hard"}, "leader": {"roads": 0.3}},
         "leaders": {"style": "elbow", "port": "side-center", "angles": [45.0, 135.0]},
         "priority": {
-            "terms": [{"attr": "pop", "transform": "sqrt"}],
+            "terms": [{"attr": "pop", "normalize": "minmax"}],
             "tiers": [{"where": "attrs.pop > 2", "tier": 2}],
             "budget": {"max_labels": 10},
             "coverage": {"by": "attrs.region", "min_per_group": 2},
@@ -339,7 +339,7 @@ def test_label_helpers() -> None:
     assert la.Box(30, 10, shape="rounded:3").to_dict() == {"type": "box", "width": 30, "height": 10, "shape": "rounded:3"}
     assert la.Icon(8, 8, shape="polygon", polygon=[(0, 0), (8, 0), (4, 8)]).to_dict()["polygon"] == [[0.0, 0.0], [8.0, 0.0], [4.0, 8.0]]
     assert la.Font("Noto Sans", 11, 700, "italic", 1.3).to_dict() == {"family": "Noto Sans", "size": 11, "weight": 700, "style": "italic", "line_height": 1.3}
-    assert la.Leaders(style="curved", min_length=4, width=1.5).to_dict() == {"style": "curved", "min_length": 4, "width": 1.5}
+    assert la.Leaders(style="curved", min_length=4, clearance=1.5).to_dict() == {"style": "curved", "min_length": 4, "clearance": 1.5}
     assert la.Mark.icon(10, 12, tip=(5, 12)) == {"shape": "icon", "w": 10, "h": 12, "tip": [5.0, 12.0]}
     assert la.Mark.from_svg(svg_id="n1") == {"shape": "from_svg", "svg_id": "n1"}
     with pytest.raises(ValueError):
@@ -362,14 +362,14 @@ def test_priority_algebra() -> None:
     ]
     assert repr(a) == "Priority(outlierness(k=3) + 2*attr('x') - 0.25*label_size())"
     assert (-P.outlierness(k=1)).to_terms() == [{"builtin": "outlierness", "weight": -1.0, "k": 1}]
-    assert P.expr("attrs.a * 2", "abs", normalize="minmax").to_terms() == [{"expr": "attrs.a * 2", "transform": "abs", "normalize": "minmax"}]
+    assert P.expr("attrs.a * 2", normalize="minmax").to_terms() == [{"expr": "attrs.a * 2", "normalize": "minmax"}]
     assert (P.centrality() + P.degree()).normalized("none").to_terms() == [
         {"builtin": "centrality", "normalize": "none"},
         {"builtin": "degree", "normalize": "none"},
     ]
     assert P.mark_size() + P.centrality() + P.input_order() == P.mark_size() + P.centrality() + P.input_order()
     with pytest.raises(ValueError):
-        P.attr("x", "log")
+        P.attr("x", normalize="log")
     with pytest.raises(TypeError):
         P.attr("x") + 1  # type: ignore[operator]
 

@@ -100,7 +100,6 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `priority.term.k` | `5` | int ≥ 1 | Neighbour count of `outlierness`. |
 | `priority.term.weight` | `1` | number | Term weight. |
 | `priority.term.normalize` | `"rank"` | rank \| minmax \| none | Normalization of a term across items. |
-| `priority.term.transform` | `"none"` | enum | Applied to raw values before normalization. |
 | `solver.strategy` | `"auto"` | auto \| greedy | auto = greedy + local search; greedy skips the local search. |
 | `solver.time_budget_ms` | `{"rust":100,"ts":250}` | > 0 | Per implementation. Converted to a deterministic iteration budget. |
 | `solver.max_iterations` | `1000000000` | int ≥ 0 | Cap on local-search steps (places looked at), the same in every implementation; the default leaves the limit to `time_budget_ms`. |

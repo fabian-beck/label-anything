@@ -51,7 +51,7 @@ public class Main {
         .background(Raster.pixels(W, H, rgba).mode(RasterMode.INK))
         .avoid(Avoid.label().hard("labels").weight("ink", 5))
         .leaders(Leaders.angles(0, 45, 90, 135, 180, 225, 270, 315))
-        .priority(Priority.attr("traffic").log1p().plus(Priority.outlierness(5).times(0.5)))
+        .priority(Priority.attr("traffic").plus(Priority.outlierness(5).times(0.5)))
         .omission(Omission.STRICT);
     long seed = 42;
     for (int i = 0; i < 40; i++) {

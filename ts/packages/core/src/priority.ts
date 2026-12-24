@@ -10,7 +10,7 @@ import { type Expr, type ExprContext, type Value, evalExpr, parseExpr, termNumbe
 import { P, bboxOf } from "./geom/index.js";
 import { asArray, asF64, asI64, asStr, asU64, get, isObject, items as itemsOf } from "./json.js";
 import { type Variant, labelSizeEm2 } from "./labels.js";
-import { cmpF64, cmpStr, ln, ln1p, maxf, minf } from "./math.js";
+import { cmpF64, cmpStr, ln, maxf, minf } from "./math.js";
 import { type Item, type Model, labelText } from "./model/index.js";
 
 /** Resolved priority of one item. */
@@ -247,21 +247,6 @@ function attrNumber(v: unknown): number | null {
   return null;
 }
 
-function transform(v: number, t: string): number | null {
-  switch (t) {
-    case "log1p":
-      return v > -1 ? ln1p(v) : null;
-    case "sqrt":
-      return v >= 0 ? Math.sqrt(v) : null;
-    case "neg":
-      return -v;
-    case "abs":
-      return Math.abs(v);
-    default:
-      return v;
-  }
-}
-
 /** Normalize values across items (spec §9.1). Missing values become 0. */
 export function normalize(vals: readonly (number | null)[], how: string): number[] {
   const present: [number, number][] = [];
@@ -336,7 +321,6 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
     for (const term of terms) {
       const weight = asF64(get(term, "weight")) ?? 1;
       const how = asStr(get(term, "normalize")) ?? "rank";
-      const tr = asStr(get(term, "transform")) ?? "none";
       let name: string;
       let raw: (number | null)[];
       const b = asStr(get(term, "builtin"));
@@ -354,12 +338,7 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
         raw = e !== null ? model.items.map((it, i) => termNumber(evalItem(e, it, attrs[i]!))) : new Array(n).fill(null);
         name = src;
       } else continue;
-      const transformed = raw.map((v) => {
-        if (v === null) return null;
-        const x = transform(v, tr);
-        return x !== null && Number.isFinite(x) ? x : null;
-      });
-      const norm = normalize(transformed, how);
+      const norm = normalize(raw.map((v) => (v !== null && Number.isFinite(v) ? v : null)), how);
       for (let i = 0; i < n; i++) {
         const c = weight * norm[i]!;
         scores[i] += c;

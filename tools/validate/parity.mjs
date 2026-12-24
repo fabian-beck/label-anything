@@ -759,8 +759,8 @@ const KITCHEN_SINK = {
   leaders: { style: "orthogonal", angles: [0, 90], port: "baseline", attach: "center", min_length: 4, max_length: "6em", anchor_gap: 1, clearance: 2, min_angle_between: 15, width: 1.5 },
   priority: {
     terms: [
-      { builtin: "outlierness", k: 3, weight: 2, normalize: "minmax", transform: "log1p" },
-      { attr: "a", normalize: "none", transform: "neg" },
+      { builtin: "outlierness", k: 3, weight: 2, normalize: "minmax" },
+      { attr: "a", normalize: "none" },
       { expr: "attrs.a * 2", weight: 0.5 },
     ],
     tiers: [{ where: "attrs.a > 0", tier: 2 }],

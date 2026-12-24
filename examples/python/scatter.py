@@ -73,7 +73,7 @@ def main() -> None:
         names,
         attrs={"cbo": cbo},
         priority=la.Priority.outlierness(k=5)
-        + 0.5 * la.Priority.attr("cbo", "log1p")
+        + 0.5 * la.Priority.attr("cbo")
         - 0.2 * la.Priority.label_size(),
         max_labels=args.labels,
         # keep names on one line at full size: fall back to the short name, then a leader

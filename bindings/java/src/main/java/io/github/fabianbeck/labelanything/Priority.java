@@ -10,16 +10,16 @@ import java.util.function.ToDoubleFunction;
 
 /**
  * The priority score that decides which labels are omitted first (spec §9): a weighted
- * sum of terms, each a data attribute, an expression or a built-in measure, transformed
- * and normalized across items by the engine.
+ * sum of terms, each a data attribute, an expression or a built-in measure, normalized
+ * across items by the engine.
  *
  * <pre>{@code
- * Priority.attr("traffic").log1p().plus(Priority.outlierness(5))
- * Priority.attr("cbo").log1p().times(0.5).minus(Priority.labelSize().times(0.2))
+ * Priority.attr("traffic").plus(Priority.outlierness(5))
+ * Priority.expr("log1p(attrs.cbo)").normalize(Priority.Normalize.MINMAX).times(0.5).minus(Priority.labelSize().times(0.2))
  * Priority.callback(item -> item.attr("population", 0) / 1e6)
  * }</pre>
  *
- * <p>Transforms ({@link #log1p()}, ...), {@link #normalize}, {@link #weight} and {@link #k}
+ * <p>{@link #normalize}, {@link #weight} and {@link #k}
  * apply to a single term, before {@link #plus}/{@link #minus}; {@link #times} scales every
  * term. A {@linkplain #callback callback} is evaluated in Java when the problem is built
  * and writes explicit {@code priority} values into the items that have none; it combines
@@ -47,15 +47,6 @@ public final class Priority {
     MINMAX,
     /** Raw values. */
     NONE
-  }
-
-  /** Transform of raw term values before normalization. */
-  public enum Transform implements JsonName {
-    NONE,
-    LOG1P,
-    SQRT,
-    NEG,
-    ABS
   }
 
   private final List<Map<String, Object>> terms;
@@ -152,31 +143,6 @@ public final class Priority {
       throw new IllegalStateException(what + " applies to a single engine term; call it before plus()/minus()");
     }
     return new Priority(List.of(Spec.with(terms.get(0), key, value)), null);
-  }
-
-  /** Transform raw values with {@code ln(1 + v)}. */
-  public Priority log1p() {
-    return transform(Transform.LOG1P);
-  }
-
-  /** Transform raw values with the square root. */
-  public Priority sqrt() {
-    return transform(Transform.SQRT);
-  }
-
-  /** Negate raw values (reverses the order). */
-  public Priority neg() {
-    return transform(Transform.NEG);
-  }
-
-  /** Absolute raw values. */
-  public Priority abs() {
-    return transform(Transform.ABS);
-  }
-
-  /** A transform of the raw values. */
-  public Priority transform(Transform transform) {
-    return single("transform", "transform", transform);
   }
 
   /** Normalization across items. */

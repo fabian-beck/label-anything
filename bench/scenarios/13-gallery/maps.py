@@ -106,7 +106,7 @@ def airports(wr: Writer, name: str, proj, n: int, hubs: int, description: str, f
     for _a, x, y in first[n:] + rest:
         sc.circle(x, y, 1.1, "airport", "points", fill="#b3bac1")
     items = [S.point(a.code, x, y, r(a), label(a), color=S.BLUE, routes=a.routes) for a, x, y in first[:n]]
-    priority = {"terms": [{"attr": "routes", "transform": "log1p"}]}
+    priority = {"terms": [{"attr": "routes"}]}
     if hubs:
         priority["font_classes"] = [{"first": hubs, "scale": 1.15, "weight": "bold"}, {"scale": 1.0}]
     if omission:

@@ -96,20 +96,6 @@ def _builtin_values(name: str, prob: Problem, term: dict) -> list[float | None]:
     return [None] * len(items)
 
 
-def _transform(v: float | None, t: str) -> float | None:
-    if v is None:
-        return None
-    if t == "log1p":
-        return math.log1p(v) if v > -1 else None
-    if t == "sqrt":
-        return math.sqrt(v) if v >= 0 else None
-    if t == "neg":
-        return -v
-    if t == "abs":
-        return abs(v)
-    return v
-
-
 def _normalize(vals: list[float | None], how: str) -> list[float]:
     present = [(v, i) for i, v in enumerate(vals) if v is not None and math.isfinite(v)]
     out = [0.0] * len(vals)
@@ -159,9 +145,7 @@ def reference(prob: Problem) -> dict[str, PriorityInfo]:
                 raw.append(ex.term_number(ex.evaluate(node, ex.item_context(it.raw, it.index, it.ref))))
         else:
             raw = _builtin_values(t["builtin"], prob, t)
-        tr = t.get("transform", "none")
-        vals = [_transform(v, tr) for v in raw]
-        norm = _normalize(vals, t.get("normalize", "rank"))
+        norm = _normalize(raw, t.get("normalize", "rank"))
         w = float(t.get("weight", 1.0))
         for i in range(n):
             scores[i] += w * norm[i]

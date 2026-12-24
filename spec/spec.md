@@ -1469,9 +1469,8 @@ then index).
   | `degree` | numeric `attrs.degree` if present, else the number of `obstacles.vector` polyline endpoints within 0.5 px of the mark (incident edges) |
   | `outlierness` | gap to the `k`-th nearest neighbour: `max(0, d − r_j − r_i)` over the other item marks and the discs of the `points` class, with `d` the center distance and `r` the circle radius or the area-equivalent radius `sqrt(area/π)`; with fewer than `k` neighbours the largest gap found (or the extent size) |
 
-* Terms: raw value → `transform` (`log1p`, `sqrt`, `neg`, `abs`) → normalization over all
-  items: `rank` (average rank of equal values, scaled to [0,1]; 1 = largest),
-  `minmax` ((v − min)/(max − min), 0 when max = min), `none`. Missing values → 0 after
+* Terms: raw value → normalization over all items: `rank` (average rank of equal values,
+  scaled to [0,1]; 1 = largest), `minmax` ((v − min)/(max − min), 0 when max = min), `none`. Missing values → 0 after
   normalization (and are excluded from min/max/rank). An `attr` term whose attribute no
   item has in its `attrs` produces a validation **warning** `unknown_attr`.
 * `band(score)`: with `priority.band = b > 0`, sorted scores are cut into bands whenever

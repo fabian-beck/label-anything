@@ -52,12 +52,11 @@ pixels as well, for use elsewhere, e.g. with `label-anything place`.
 
 * the terms: `attr(name)`, `expr("attrs.cbo * 2")`, `outlierness(k)`, `labelSize()`,
   `markSize()`, `centrality()`, `degree()` and `inputOrder()`;
-* per term: a transform (`log1p()`, `sqrt()`, `neg()`, `abs()`), `normalize(..)`,
-  `weight(w)` and `k(n)`;
+* per term: `normalize(..)`, `weight(w)` and `k(n)`;
 * terms combine with `plus`, `minus` and `times`.
 
 ```java
-Priority.attr("cbo").log1p().normalize(Priority.Normalize.MINMAX).times(0.5)
+Priority.expr("log1p(attrs.cbo)").normalize(Priority.Normalize.MINMAX).times(0.5)
     .plus(Priority.outlierness(5)).minus(Priority.labelSize().times(0.2))
 ```
 

@@ -1606,15 +1606,6 @@
             "minmax",
             "none"
           ]
-        },
-        "transform": {
-          "enum": [
-            "none",
-            "log1p",
-            "sqrt",
-            "neg",
-            "abs"
-          ]
         }
       },
       "oneOf": [

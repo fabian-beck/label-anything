@@ -938,7 +938,6 @@ export interface PriorityTerm {
   k?: number;
   weight?: number;
   normalize?: "rank" | "minmax" | "none";
-  transform?: "none" | "log1p" | "sqrt" | "neg" | "abs";
 }
 export interface FontClass {
   /**

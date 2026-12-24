@@ -24,7 +24,7 @@ class BuilderJsonTest {
         .backgroundRaster(Path.of("map.png"), RasterMode.INK)
         .avoid(Avoid.label().hard("labels").weight("ink", 0.5))
         .leaders(Leaders.angles(0, 45, 90, 135, 180, 225, 270, 315))
-        .priority(Priority.attr("traffic").log1p().plus(Priority.outlierness(5)))
+        .priority(Priority.attr("traffic").plus(Priority.outlierness(5)))
         .omission(Omission.STRICT)
         .build();
     String png = Json.write(Path.of("map.png").toAbsolutePath().toString());
@@ -37,7 +37,7 @@ class BuilderJsonTest {
           "obstacles": {"raster": {"source": %s, "mode": "ink"}},
           "avoid": {"label": {"labels": "hard", "ink": 0.5}},
           "leaders": {"style": "angles", "angles": [0, 45, 90, 135, 180, 225, 270, 315]},
-          "priority": {"terms": [{"attr": "traffic", "transform": "log1p"},
+          "priority": {"terms": [{"attr": "traffic"},
                                  {"builtin": "outlierness", "k": 5}],
                        "omission": "strict"}
         }""".formatted(png), problem.toJson());
@@ -243,10 +243,10 @@ class BuilderJsonTest {
   void priorityTiersCoverageSolverAndOutput() {
     var problem = LabelProblem.builder()
         .item("a", 1, 2, Label.text("A"))
-        .priority(Priority.attr("cbo").log1p().weight(0.5)
+        .priority(Priority.attr("cbo").weight(0.5)
             .minus(Priority.labelSize().times(0.2))
             .plus(Priority.expr("attrs.loc * 2").normalize(Priority.Normalize.MINMAX))
-            .plus(Priority.centrality().sqrt()))
+            .plus(Priority.centrality()))
         .tier("attrs.category == 'core'", 1)
         .tier("attrs.category == 'test'", -1)
         .omission(Omission.PREFIX)
@@ -269,10 +269,10 @@ class BuilderJsonTest {
                     "label": {"own_mark": "partial:0.25", "*": 2}},
           "placement": {"distant_rings": 3},
           "priority": {
-            "terms": [{"attr": "cbo", "transform": "log1p", "weight": 0.5},
+            "terms": [{"attr": "cbo", "weight": 0.5},
                       {"builtin": "label_size", "weight": -0.2},
                       {"expr": "attrs.loc * 2", "normalize": "minmax"},
-                      {"builtin": "centrality", "transform": "sqrt"}],
+                      {"builtin": "centrality"}],
             "tiers": [{"where": "attrs.category == 'core'", "tier": 1},
                       {"where": "attrs.category == 'test'", "tier": -1}],
             "omission": "prefix",
@@ -315,7 +315,7 @@ class BuilderJsonTest {
     assertThrows(IllegalArgumentException.class, () -> LabelProblem.builder()
         .item("a", 1, 2, Label.text("A")).priority(Priority.callback(i -> Double.NaN)).build());
     assertThrows(IllegalStateException.class,
-        () -> Priority.attr("a").plus(Priority.attr("b")).log1p());
+        () -> Priority.attr("a").plus(Priority.attr("b")).k(3));
   }
 
   @Test

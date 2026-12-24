@@ -2,14 +2,13 @@
 
 Terms combine with ``+`` and ``-`` and scale with a number::
 
-    la.Priority.outlierness(k=5) + 0.5 * la.Priority.attr("cbo", "log1p", normalize="minmax") \\
-        - 0.2 * la.Priority.label_size()
+    la.Priority.outlierness(k=5) + 0.5 * la.Priority.attr("cbo") - 0.2 * la.Priority.label_size()
 
-gives the terms ``outlierness(k=5)`` (weight 1), ``attr cbo`` with ``log1p`` (weight 0.5)
-and ``label_size`` (weight -0.2). Each term's raw value is transformed, normalized over
-all items (``rank`` by default, ``minmax`` or ``none``) and weighted; the item's score is
-the sum. Under ``rank`` only the order of a term's values counts, so a monotonic
-transform (``log1p``, ``sqrt``) changes the scores only with ``minmax`` or ``none``.
+gives the terms ``outlierness(k=5)`` (weight 1), ``attr cbo`` (weight 0.5) and
+``label_size`` (weight -0.2). Each term's raw value is normalized over all items (``rank``
+by default, ``minmax`` or ``none``) and weighted; the item's score is the sum. Under
+``rank`` only the order of a term's values counts; where their sizes matter, an expression
+can scale them: ``la.Priority.expr("log1p(attrs.pop)", normalize="minmax")``.
 """
 
 from __future__ import annotations
@@ -20,7 +19,6 @@ from ._types import JSONDict
 
 __all__ = ["Priority"]
 
-_TRANSFORMS = ("none", "log1p", "sqrt", "neg", "abs")
 _NORMALIZE = ("rank", "minmax", "none")
 
 
@@ -28,19 +26,14 @@ def _term(
     kind: str,
     value: Any,
     *,
-    transform: Optional[str] = None,
     normalize: Optional[str] = None,
     k: Optional[int] = None,
 ) -> JSONDict:
-    if transform is not None and transform not in _TRANSFORMS:
-        raise ValueError(f"transform must be one of {', '.join(_TRANSFORMS)} (got {transform!r})")
     if normalize is not None and normalize not in _NORMALIZE:
         raise ValueError(f"normalize must be one of {', '.join(_NORMALIZE)} (got {normalize!r})")
     d: Dict[str, Any] = {kind: value}
     if k is not None:
         d["k"] = int(k)
-    if transform is not None:
-        d["transform"] = transform
     if normalize is not None:
         d["normalize"] = normalize
     return d
@@ -61,73 +54,69 @@ class Priority:
         name: str,
         *,
         k: Optional[int] = None,
-        transform: Optional[str] = None,
         normalize: Optional[str] = None,
     ) -> Priority:
         """A built-in term by name (``outlierness``, ``label_size``, ``degree``, ...)."""
-        return cls(((_term("builtin", name, transform=transform, normalize=normalize, k=k), 1.0),))
+        return cls(((_term("builtin", name, normalize=normalize, k=k), 1.0),))
 
     @classmethod
     def outlierness(
         cls,
         k: Optional[int] = None,
         *,
-        transform: Optional[str] = None,
         normalize: Optional[str] = None,
     ) -> Priority:
         """Gap to the ``k``-th nearest neighbour (default ``k`` = 5): distance between
         mark outlines over the other items and the ``points`` class (spec §9.1)."""
-        return cls.builtin("outlierness", k=k, transform=transform, normalize=normalize)
+        return cls.builtin("outlierness", k=k, normalize=normalize)
 
     @classmethod
-    def label_size(cls, *, transform: Optional[str] = None, normalize: Optional[str] = None) -> Priority:
+    def label_size(cls, *, normalize: Optional[str] = None) -> Priority:
         """Area of the first label variant in em² (use a negative weight to favour short
         labels)."""
-        return cls.builtin("label_size", transform=transform, normalize=normalize)
+        return cls.builtin("label_size", normalize=normalize)
 
     @classmethod
-    def mark_size(cls, *, transform: Optional[str] = None, normalize: Optional[str] = None) -> Priority:
+    def mark_size(cls, *, normalize: Optional[str] = None) -> Priority:
         """Area of the item's mark shape in px²."""
-        return cls.builtin("mark_size", transform=transform, normalize=normalize)
+        return cls.builtin("mark_size", normalize=normalize)
 
     @classmethod
-    def centrality(cls, *, transform: Optional[str] = None, normalize: Optional[str] = None) -> Priority:
+    def centrality(cls, *, normalize: Optional[str] = None) -> Priority:
         """Closeness to ``priority.focus`` (default: the canvas center)."""
-        return cls.builtin("centrality", transform=transform, normalize=normalize)
+        return cls.builtin("centrality", normalize=normalize)
 
     @classmethod
-    def degree(cls, *, transform: Optional[str] = None, normalize: Optional[str] = None) -> Priority:
+    def degree(cls, *, normalize: Optional[str] = None) -> Priority:
         """``attrs.degree`` if numeric, else the number of ``obstacles.vector`` polyline
         endpoints at the mark (incident edges of a node)."""
-        return cls.builtin("degree", transform=transform, normalize=normalize)
+        return cls.builtin("degree", normalize=normalize)
 
     @classmethod
-    def input_order(cls, *, transform: Optional[str] = None, normalize: Optional[str] = None) -> Priority:
+    def input_order(cls, *, normalize: Optional[str] = None) -> Priority:
         """Earlier items are more important (raw value ``n - index``)."""
-        return cls.builtin("input_order", transform=transform, normalize=normalize)
+        return cls.builtin("input_order", normalize=normalize)
 
     @classmethod
     def attr(
         cls,
         name: str,
-        transform: Optional[str] = None,
         *,
         normalize: Optional[str] = None,
     ) -> Priority:
         """An item attribute (``item.attrs[name]``), e.g.
-        ``attr("pop", "log1p", normalize="minmax")``."""
-        return cls(((_term("attr", name, transform=transform, normalize=normalize), 1.0),))
+        ``attr("pop", normalize="minmax")``."""
+        return cls(((_term("attr", name, normalize=normalize), 1.0),))
 
     @classmethod
     def expr(
         cls,
         src: str,
-        transform: Optional[str] = None,
         *,
         normalize: Optional[str] = None,
     ) -> Priority:
-        """An expression (``spec/expr.peg``), e.g. ``expr("attrs.a * attrs.b")``."""
-        return cls(((_term("expr", src, transform=transform, normalize=normalize), 1.0),))
+        """An expression (``spec/expr.peg``), e.g. ``expr("log1p(attrs.pop)")``."""
+        return cls(((_term("expr", src, normalize=normalize), 1.0),))
 
     # --- algebra ------------------------------------------------------------------
     def __add__(self, other: object) -> Priority:
@@ -197,8 +186,6 @@ class Priority:
             name = t[kind] if kind == "builtin" else kind
             if "k" in t:
                 args.append(f"k={t['k']}")
-            if "transform" in t:
-                args.append(repr(t["transform"]) if kind != "builtin" else f"transform={t['transform']!r}")
             if "normalize" in t:
                 args.append(f"normalize={t['normalize']!r}")
             call = f"{name}({', '.join(args)})"

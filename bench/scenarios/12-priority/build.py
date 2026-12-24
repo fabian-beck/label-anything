@@ -6,7 +6,7 @@ function and the omission semantics decide what is shown:
 * datasets: ``metrics`` (all 1,206 React Native classes, FQCN labels, CBO vs RFC
   scatterplot of scenario 01) and ``airports`` (all served airports, city
   labels, world map of scenario 05),
-* priority types: ``attr`` (RFC / routes, log1p), ``outlier`` (built-in
+* priority types: ``attr`` (RFC / routes), ``outlier`` (built-in
   ``{"builtin": "outlierness", "k": 5}``), ``coverage`` (attribute priority plus
   ``priority.coverage``: at least one label per area of the code base / per country),
 * omission modes: ``strict``, ``prefix``.
@@ -50,15 +50,15 @@ def airport_items():
 
 PRIORITIES = {
     "metrics": {
-        "attr": {"terms": [{"attr": "rfc", "transform": "log1p"}]},
+        "attr": {"terms": [{"attr": "rfc"}]},
         "outlier": {"terms": [{"builtin": "outlierness", "k": 5}]},
-        "coverage": {"terms": [{"attr": "rfc", "transform": "log1p"}],
+        "coverage": {"terms": [{"attr": "rfc"}],
                      "coverage": {"by": "attrs.area", "min_per_group": 1}},
     },
     "airports": {
-        "attr": {"terms": [{"attr": "routes", "transform": "log1p"}]},
+        "attr": {"terms": [{"attr": "routes"}]},
         "outlier": {"terms": [{"builtin": "outlierness", "k": 5}]},
-        "coverage": {"terms": [{"attr": "routes", "transform": "log1p"}],
+        "coverage": {"terms": [{"attr": "routes"}],
                      "coverage": {"by": "attrs.country", "min_per_group": 1}},
     },
 }
