@@ -65,6 +65,19 @@ pub struct MaskRaster {
     mask: Vec<u32>,
     /// Sample spacing in px.
     step: f64,
+    /// The edges of a polygon, those that meet a row of samples, and where they do.
+    edges: Vec<Edge>,
+    active: Vec<usize>,
+    xs: Vec<(f64, i32)>,
+}
+
+/// A polygon edge (see [`MaskRaster::polygon`]).
+struct Edge {
+    ymin: f64,
+    ymax: f64,
+    x_at_ymin: f64,
+    slope: f64,
+    dir: i32,
 }
 
 impl MaskRaster {
@@ -73,6 +86,9 @@ impl MaskRaster {
             spec,
             mask: vec![0; spec.cells()],
             step: spec.cell / 4.0,
+            edges: Vec::new(),
+            active: Vec::new(),
+            xs: Vec::new(),
         }
     }
 
@@ -181,6 +197,15 @@ impl MaskRaster {
         let mut cy = crate::math::floor_fast(v0) as i64;
         let ex = crate::math::floor_fast(u1) as i64;
         let ey = crate::math::floor_fast(v1) as i64;
+        let mut touch = |cx: i64, cy: i64| {
+            if cx >= 0 && cy >= 0 && cx < cols && cy < rows {
+                self.mask[cy as usize * self.spec.cols + cx as usize] |= TOUCH;
+            }
+        };
+        // (most edges of small marks stay in one cell)
+        if cx == ex && cy == ey {
+            return touch(cx, cy);
+        }
         let dx = u1 - u0;
         let dy = v1 - v0;
         let stepx: i64 = if dx > 0.0 {
@@ -223,10 +248,7 @@ impl MaskRaster {
         };
         let max_steps = (ex - cx).abs() + (ey - cy).abs() + 2;
         for _ in 0..=max_steps {
-            if cx >= 0 && cy >= 0 && cx < cols && cy < rows {
-                let i = cy as usize * self.spec.cols + cx as usize;
-                self.mask[i] |= TOUCH;
-            }
+            touch(cx, cy);
             if cx == ex && cy == ey {
                 break;
             }
@@ -346,14 +368,12 @@ impl MaskRaster {
 
     /// Polygon fill (multi-ring, non-zero or even-odd) with an active edge list.
     pub fn polygon(&mut self, rings: &[Vec<P>], even_odd: bool) {
-        struct Edge {
-            ymin: f64,
-            ymax: f64,
-            x_at_ymin: f64,
-            slope: f64,
-            dir: i32,
-        }
-        let mut edges: Vec<Edge> = Vec::new();
+        // (their buffers serve one polygon after the other)
+        let mut edges = std::mem::take(&mut self.edges);
+        let mut active = std::mem::take(&mut self.active);
+        let mut xs = std::mem::take(&mut self.xs);
+        edges.clear();
+        active.clear();
         let mut ylo = f64::INFINITY;
         let mut yhi = f64::NEG_INFINITY;
         for ring in rings {
@@ -383,14 +403,9 @@ impl MaskRaster {
                 });
             }
         }
-        if edges.is_empty() {
-            return;
-        }
         crate::sort::sort_by(&mut edges, |p, q| crate::math::cmp_f64(p.ymin, q.ymin));
         let (j0, j1) = self.sample_row_range(ylo, yhi);
         let mut next = 0usize;
-        let mut active: Vec<usize> = Vec::new();
-        let mut xs: Vec<(f64, i32)> = Vec::new();
         let mut j = j0;
         while j <= j1 {
             let y = self.sample_y(j);
@@ -430,6 +445,7 @@ impl MaskRaster {
             }
             j += 1;
         }
+        (self.edges, self.active, self.xs) = (edges, active, xs);
     }
 
     /// Rasterize a mark shape (its true geometry; curved shapes via their outline).

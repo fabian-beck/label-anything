@@ -527,8 +527,8 @@ pub fn dist_seg_sides(a: P, b: P, r: &Rect) -> f64 {
     m2.sqrt()
 }
 
-/// Bounding box of a point list.
-pub fn bbox_of(points: &[P]) -> Rect {
+/// Bounding box of points.
+pub fn bbox_of<'a>(points: impl IntoIterator<Item = &'a P>) -> Rect {
     let mut r = Rect::EMPTY;
     for &p in points {
         r = r.add_point(p);

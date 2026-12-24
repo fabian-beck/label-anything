@@ -329,6 +329,12 @@ export class MaskRaster {
     let cy = floorFast(v0);
     const ex = floorFast(u1);
     const ey = floorFast(v1);
+    const mask = this.mask;
+    // (most edges of small marks stay in one cell)
+    if (cx === ex && cy === ey) {
+      if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) mask[cy * cols + cx] |= TOUCH;
+      return;
+    }
     const dx = u1 - u0;
     const dy = v1 - v0;
     const stepx = dx > 0 ? 1 : dx < 0 ? -1 : 0;
@@ -338,7 +344,6 @@ export class MaskRaster {
     let tmx = dx > 0 ? (cx + 1 - u0) / dx : dx < 0 ? (u0 - cx) / -dx : Infinity;
     let tmy = dy > 0 ? (cy + 1 - v0) / dy : dy < 0 ? (v0 - cy) / -dy : Infinity;
     const maxSteps = Math.abs(ex - cx) + Math.abs(ey - cy) + 2;
-    const mask = this.mask;
     for (let s = 0; s <= maxSteps; s++) {
       if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) mask[cy * cols + cx] |= TOUCH;
       if (cx === ex && cy === ey) break;

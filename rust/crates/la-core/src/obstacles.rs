@@ -48,7 +48,7 @@ struct PointCounts {
 }
 
 impl PointCounts {
-    fn new(obs: &Obstacles) -> PointCounts {
+    fn new(obs: &Obstacles, model: &Model) -> PointCounts {
         let g = obs.grid;
         let grid = GridSpec {
             ox: g.ox,
@@ -61,7 +61,7 @@ impl PointCounts {
         let mut sums = vec![0u32; w * (grid.rows + 1)];
         for &k in &obs.points {
             // each in the cell of its centre; none outside the grid
-            let (u, v) = grid.to_cell(obs.prims[k as usize].1.bbox().center());
+            let (u, v) = grid.to_cell(obs.prim(model, k).1.bbox().center());
             if u >= 0.0 && v >= 0.0 && u < grid.cols as f64 && v < grid.rows as f64 {
                 sums[(v as usize + 1) * w + u as usize + 1] += 1;
             }
@@ -164,8 +164,8 @@ pub struct Obstacles {
     pub grid: GridSpec,
     pub classes: Vec<Class>,
     pub dynamic: Dynamic,
-    /// Exact vector primitives (class index, primitive).
-    pub prims: Vec<(usize, Prim)>,
+    /// Exact vector primitives: class index, index into [`Model::vector`].
+    pub prims: Vec<(usize, usize)>,
     /// Their index, built on first use (see [`Obstacles::prim_index`]).
     prim_ix: OnceLock<StaticIndex>,
     /// The primitives that are unlabeled points, which a label beside its mark must not stand
@@ -219,6 +219,12 @@ pub struct FreeSpace {
 }
 
 impl Obstacles {
+    /// The class index and the geometry of exact primitive `k`.
+    pub fn prim<'m>(&self, model: &'m Model, k: u32) -> (usize, &'m Prim) {
+        let (class, i) = self.prims[k as usize];
+        (class, &model.vector[i].1)
+    }
+
     /// The index of the exact primitives. Only hard classes and unlabeled points need it, so
     /// it is built on first use.
     pub fn prim_index(&self, model: &Model) -> &StaticIndex {
@@ -229,12 +235,19 @@ impl Obstacles {
     /// The class of the first unlabeled point that the label box `r` of `item` does not hide
     /// and that comes nearer to it than its own mark (`d_own`) plus `clear`, at most the
     /// distance between the point's centre and the own mark's reference point (spec §4.4).
-    pub fn point_nearer(&self, item: &Item, r: &Rect, d_own: f64, clear: f64) -> Option<usize> {
+    pub fn point_nearer(
+        &self,
+        model: &Model,
+        item: &Item,
+        r: &Rect,
+        d_own: f64,
+        clear: f64,
+    ) -> Option<usize> {
         let own_ref = item.shape.reference();
-        let prim = |k: u32| &self.prims[self.points[k as usize] as usize];
+        let prim = |k: u32| self.prim(model, self.points[k as usize]);
         self.point_index
             .find(&r.inflate(d_own + clear), |k| {
-                let prim = &prim(k).1;
+                let prim = prim(k).1;
                 let b = prim.bbox();
                 // a point entirely under the label is hidden, not a competitor
                 if r.contains_rect(&b) {
@@ -286,7 +299,7 @@ impl Obstacles {
                     let c = crate::geom::shape::touch_center(&it.shape, it.len.offset, d, hw, hh);
                     let b = Rect::from_center(c, hw, hh);
                     let d_own = it.shape.dist_rect(&b);
-                    if self.point_nearer(it, &b, d_own, margin).is_none() {
+                    if self.point_nearer(model, it, &b, d_own, margin).is_none() {
                         return PointsRule::Clear;
                     }
                     *f = (b, d_own);
@@ -304,7 +317,7 @@ impl Obstacles {
                     n > POINTS_FIELD
                 });
                 if dense.is_some() {
-                    let counts = field.get_or_insert_with(|| PointCounts::new(self));
+                    let counts = field.get_or_insert_with(|| PointCounts::new(self, model));
                     let leaders = Rect::from_center(
                         it.shape.reference(),
                         it.len.leader_max + hw,
@@ -318,7 +331,7 @@ impl Obstacles {
                 }
                 // the item's slider positions: made only here
                 let clear = sliders(it, v).iter().any(|b| {
-                    self.point_nearer(it, b, it.shape.dist_rect(b), margin)
+                    self.point_nearer(model, it, b, it.shape.dist_rect(b), margin)
                         .is_none()
                 });
                 if clear {
@@ -561,7 +574,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     let mut prims = Vec::new();
     // consecutive primitives mostly share their class (and its name)
     let mut last: Option<(&std::sync::Arc<str>, Option<usize>)> = None;
-    for (cname, prim) in &model.vector {
+    for (k, (cname, _)) in model.vector.iter().enumerate() {
         let ci = match last {
             Some((n, ci)) if std::sync::Arc::ptr_eq(n, cname) => ci,
             _ => class_of(cname, &classes),
@@ -574,9 +587,9 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         if c.label == AvoidW::Ignore && c.leader == AvoidW::Ignore {
             continue;
         }
-        prims.push((ci, prim.clone()));
+        prims.push((ci, k));
     }
-    for (ci, m) in rasterize_classes(grid, classes.len(), &prims)
+    for (ci, m) in rasterize_classes(grid, classes.len(), model, &prims)
         .into_iter()
         .enumerate()
     {
@@ -644,7 +657,10 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         prim_ix.get_or_init(|| prim_index(model, &prims, index_cell))
     });
     let point_index = StaticIndex::new(
-        points.iter().map(|&k| prims[k as usize].1.bbox()).collect(),
+        points
+            .iter()
+            .map(|&k| model.vector[prims[k as usize].1].1.bbox())
+            .collect(),
         &model.extent,
         index_cell,
     );
@@ -694,9 +710,9 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     }
 }
 
-fn prim_index(model: &Model, prims: &[(usize, Prim)], cell: f64) -> StaticIndex {
-    let boxes = prims.iter().map(|(_, p)| p.bbox()).collect();
-    StaticIndex::new(boxes, &model.extent, cell)
+fn prim_index(model: &Model, prims: &[(usize, usize)], cell: f64) -> StaticIndex {
+    let boxes = prims.iter().map(|&(_, i)| model.vector[i].1.bbox());
+    StaticIndex::new(boxes.collect(), &model.extent, cell)
 }
 
 /// The primitives that are unlabeled points (spec §4.4, own mark nearest): the discs of vector
@@ -707,7 +723,7 @@ fn prim_index(model: &Model, prims: &[(usize, Prim)], cell: f64) -> StaticIndex 
 fn unlabeled_points<'i>(
     model: &Model,
     classes: &[Class],
-    prims: &[(usize, Prim)],
+    prims: &[(usize, usize)],
     index: impl FnOnce() -> &'i StaticIndex,
 ) -> Vec<u32> {
     if !model.placement.own_nearest_points {
@@ -715,10 +731,10 @@ fn unlabeled_points<'i>(
     }
     let mut flag: Vec<bool> = prims
         .iter()
-        .map(|(ci, p)| {
-            let class = &classes[*ci];
+        .map(|&(ci, i)| {
+            let class = &classes[ci];
             class.label != AvoidW::Ignore
-                && match p {
+                && match &model.vector[i].1 {
                     Prim::Disc { .. } => true,
                     Prim::Polygon { .. } | Prim::Rect(_) | Prim::Shape(_) => class.name == "points",
                     Prim::Polyline { .. } => false,
@@ -735,8 +751,9 @@ fn unlabeled_points<'i>(
         let c = it.shape.reference();
         index.query(&Rect::from_center(c, 0.5, 0.5), &mut buf);
         for &k in &buf {
-            if flag[k as usize] && prims[k as usize].1.bbox().center().dist(c) < 0.5 {
-                flag[k as usize] = false;
+            let k = k as usize;
+            if flag[k] && model.vector[prims[k].1].1.bbox().center().dist(c) < 0.5 {
+                flag[k] = false;
             }
         }
     }
@@ -802,7 +819,8 @@ fn free_space(model: &Model, obs: &Obstacles) -> FreeSpace {
 fn rasterize_classes(
     grid: GridSpec,
     n_classes: usize,
-    prims: &[(usize, Prim)],
+    model: &Model,
+    prims: &[(usize, usize)],
 ) -> Vec<Option<MaskRaster>> {
     let chunks = match prims.len() / 2048 {
         0 | 1 => 1,
@@ -811,8 +829,9 @@ fn rasterize_classes(
     let len = prims.len().div_ceil(chunks).max(1);
     let parts = crate::par::map(chunks, 2, |k| {
         let mut masks: Vec<Option<MaskRaster>> = (0..n_classes).map(|_| None).collect();
-        for (ci, p) in &prims[(k * len).min(prims.len())..((k + 1) * len).min(prims.len())] {
-            rasterize_prim(masks[*ci].get_or_insert_with(|| MaskRaster::new(grid)), p);
+        for &(ci, i) in &prims[(k * len).min(prims.len())..((k + 1) * len).min(prims.len())] {
+            let mask = masks[ci].get_or_insert_with(|| MaskRaster::new(grid));
+            rasterize_prim(mask, &model.vector[i].1);
         }
         masks
     });

@@ -1962,7 +1962,7 @@ fn raster_opts(src: &Value, ptr: &str) -> Result<RasterOpts, BuildError> {
 fn geom_to_prim(g: Geom) -> Prim {
     match g {
         Geom::Polygon { rings, even_odd } => {
-            let bbox = crate::geom::bbox_of(&rings.iter().flatten().copied().collect::<Vec<_>>());
+            let bbox = crate::geom::bbox_of(rings.iter().flatten());
             Prim::Polygon {
                 rings,
                 even_odd,

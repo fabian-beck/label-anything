@@ -367,7 +367,7 @@ impl<'a> Evaluator<'a> {
             } else {
                 0.0
             };
-            if let Some(pc) = obs.point_nearer(item, &r, d_own, clear) {
+            if let Some(pc) = obs.point_nearer(model, item, &r, d_own, clear) {
                 acc.violate(Block::Class(pc as u16));
                 if acc.unusable(quick) {
                     return finish(c, acc);
@@ -470,8 +470,8 @@ impl<'a> Evaluator<'a> {
                         hit = c.boxes().iter().any(|b| sat.any(&obs.grid, b));
                     } else if cl.has_prims && may_meet(&obs.grid, sat, &r) {
                         let hits = |p: u32| {
-                            let (pc, prim) = &obs.prims[p as usize];
-                            *pc == ci && c.boxes().iter().any(|b| prim.overlaps_rect(b))
+                            let (pc, prim) = obs.prim(model, p);
+                            pc == ci && c.boxes().iter().any(|b| prim.overlaps_rect(b))
                         };
                         hit = obs.prim_index(model).find(&r, hits).is_some();
                     }
@@ -791,8 +791,8 @@ impl<'a> Evaluator<'a> {
                         hit = l.segments().any(|(a, b)| obs.covered_len(sat, a, b) > 0.0);
                     } else if cl.has_prims && may_meet(&obs.grid, sat, &near) {
                         let hits = |p: u32| {
-                            let (pc, prim) = &obs.prims[p as usize];
-                            *pc == ci
+                            let (pc, prim) = obs.prim(model, p);
+                            pc == ci
                                 && l.segments().any(|(a, b)| {
                                     prim.dist_segment(a, b) < hw - EPS
                                         || (hw <= EPS && prim.dist_segment(a, b) <= EPS)
