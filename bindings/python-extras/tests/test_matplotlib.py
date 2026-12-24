@@ -379,6 +379,11 @@ def test_non_finite_points_are_skipped() -> None:
     out = label_points(ax, x, y, ["a", "b", "c", "d"], ids=["A", "B", "C", "D"], attrs=[{"k": i} for i in range(4)])
     assert [p.id for p in out.result.placements] == ["A", "D"]
     assert [it["attrs"] for it in out.result.problem["items"]] == [{"k": 0}, {"k": 3}]
+def test_missing_labels_are_not_drawn() -> None:
+    fig, ax, x, y = scatter(4)
+    out = label_points(ax, x, y, ["a", None, float("nan"), " "])
+    assert [it["label"]["text"].strip() for it in out.result.problem["items"]] == ["a", "", "", ""]
+    assert [t.get_text() for t in out.texts if t.get_text().strip()] == ["a"]
 
 
 def test_dates_and_categories_use_the_axis_units() -> None:

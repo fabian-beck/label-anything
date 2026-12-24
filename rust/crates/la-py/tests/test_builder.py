@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import math
 from typing import Any, Dict
 
 import pytest
@@ -351,6 +352,14 @@ def test_label_helpers() -> None:
         {"type": "text", "text": "t", "font": {"size": 9}},
         {"type": "text", "text": "42"},
     ]
+
+
+def test_a_missing_label_is_an_empty_text() -> None:
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    missing = [None, math.nan, np.float32("nan"), np.datetime64("NaT", "s"), pd.NA, pd.NaT, la.Text(None), {"text": math.nan}]
+    items = la.Problem().items([(0, 0)] * len(missing), missing).build()["items"]
+    assert [it["label"] for it in items] == [{"type": "text", "text": ""}] * len(missing)
 
 
 def test_priority_algebra() -> None:

@@ -40,6 +40,15 @@ def _points(pts: Iterable[Any]) -> List[List[float]]:
         raise TypeError(f"expected a list of (x, y) points or a geometry (got {type(pts).__name__})") from None
 
 
+def is_missing(v: Any) -> bool:
+    """``None``, or a missing value of pandas or NumPy (NaN, ``NA``, ``NaT``)."""
+    if v is None or type(v).__name__ in ("NAType", "NaTType"):
+        return True
+    if isinstance(v, float):
+        return math.isnan(v)
+    return getattr(v, "shape", None) == () and bool(v != v)
+
+
 def _geometry(v: Any) -> Optional[Mapping[str, Any]]:
     """``v`` as a GeoJSON geometry or feature, if it is one (a dict, or shapely's and
     GeoPandas' objects through ``__geo_interface__``)."""
@@ -200,7 +209,7 @@ class Text:
         return _compact(
             {
                 "type": "text",
-                "text": self.text,
+                "text": "" if is_missing(self.text) else self.text,
                 "alternatives": list(self.alternatives) if self.alternatives is not None else None,
                 "wrap": wrap_dict(self.wrap) if self.wrap is not None else None,
                 "font": font_dict(self.font) if self.font is not None else None,
@@ -288,9 +297,12 @@ class Composite:
 
 
 def label_dict(label: Any) -> JSONDict:
-    """Normalize a label: a string, a helper object, or a label dict."""
+    """Normalize a label: a string, a number, a helper object, or a label dict. A missing
+    value (``None``, NaN, pandas' ``NA``) is an empty text, which means no label."""
     if isinstance(label, str):
         return {"type": "text", "text": label}
+    if is_missing(label):
+        return {"type": "text", "text": ""}
     if isinstance(label, (Text, _Sized, Composite)):
         return label.to_dict()
     if isinstance(label, Mapping):
@@ -304,9 +316,9 @@ def label_dict(label: Any) -> JSONDict:
                 raise ValueError(
                     "a label dict needs a 'type' (text, icon, box or composite) or a 'text'"
                 )
+        if "text" in d and is_missing(d["text"]):
+            d["text"] = ""
         return d
-    if label is None:
-        raise TypeError("a label cannot be None (use an empty string)")
     if isinstance(label, (int, float)) or hasattr(label, "__index__") or hasattr(label, "item"):
         return {"type": "text", "text": str(label)}
     raise TypeError(

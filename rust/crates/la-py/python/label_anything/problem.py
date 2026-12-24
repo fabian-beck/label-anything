@@ -21,7 +21,7 @@ from . import _background
 from ._errors import ValidationError
 from ._json import plain, pointer_token
 from ._types import JSONDict
-from .labels import anchor_dict, font_dict, label_dict, leaders_dict, wrap_dict
+from .labels import anchor_dict, font_dict, is_missing, label_dict, leaders_dict, wrap_dict
 from .priority import Priority
 
 if TYPE_CHECKING:
@@ -364,11 +364,7 @@ def clean_attrs(attrs: Mapping[str, Any], pointer: str = "/attrs") -> JSONDict:
     are dropped."""
     out: JSONDict = {}
     for k, v in attrs.items():
-        if isinstance(v, float) and math.isnan(v):
-            continue
-        if type(v).__name__ in ("NAType", "NaTType"):
-            continue
-        if hasattr(v, "dtype") and getattr(v, "shape", None) == () and v != v:  # NumPy NaN, NaT
+        if v is not None and is_missing(v):
             continue
         try:
             out[str(k)] = plain(v)

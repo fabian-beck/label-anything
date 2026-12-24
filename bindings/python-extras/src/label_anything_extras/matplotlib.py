@@ -627,6 +627,8 @@ def label_points(
 ) -> MatplotlibLabels:
     """Place and draw labels for the points ``(x, y)`` (data coordinates) of ``ax``.
 
+    * ``labels``: one per point: texts, numbers or any label of :func:`label_anything.place`;
+      a missing or blank one (``None``, NaN, ``""``) means no label.
     * ``region``: ``"axes"`` (labels stay inside the axes) or ``"figure"`` (labels may
       use the figure margins). Legends and other axes (insets, colorbars, other panels)
       are hard obstacles of the classes ``legend`` and ``axes``.
