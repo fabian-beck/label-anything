@@ -111,7 +111,7 @@ describe("worker engine", () => {
     const solved: number[] = [];
     const counting: Engine = {
       place(p, o) {
-        solved.push((p as { solver?: { seed?: number } }).solver?.seed ?? 0);
+        solved.push((p as { canvas: { width: number } }).canvas.width);
         return fake.place(p, o);
       },
     };
@@ -122,13 +122,13 @@ describe("worker engine", () => {
       addEventListener: (type: string, f: (e: never) => void) => type === "message" && listeners.push(f as never),
       terminate() {},
     } as never);
-    const ask = (seed: number) => engine.place({ ...problem, solver: { seed } });
-    const first = [ask(1), ask(2)];
+    const ask = (width: number) => engine.place({ ...problem, canvas: { width, height: 100 } });
+    const first = [ask(101), ask(102)];
     await new Promise((r) => setTimeout(r, 5)); // `await init()` in the worker
     serveEngine(counting, { measure: null }, scope);
-    await Promise.all([...first, ask(3)]);
-    expect((await ask(4)).placements.length).toBe(1);
-    expect(solved.sort()).toEqual([1, 2, 3, 4]);
+    await Promise.all([...first, ask(103)]);
+    expect((await ask(104)).placements.length).toBe(1);
+    expect(solved.sort()).toEqual([101, 102, 103, 104]);
   });
 
   it("copies raster pixels: the caller solves with them again", async () => {

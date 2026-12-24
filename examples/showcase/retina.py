@@ -99,7 +99,6 @@ def problem(parts: list[dict]) -> dict:
         "placement": {"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack",
                                                            "margin": 16, "gap": 10}},
         "leaders": {"style": "elbow"},
-        "solver": {"seed": 1},
     }
 
 

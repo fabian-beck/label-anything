@@ -51,7 +51,6 @@ import {
   positionOrder,
   stepParse,
 } from "./opts.js";
-import { parseRustU64 } from "../json.js";
 
 export * from "./opts.js";
 
@@ -693,7 +692,7 @@ export class Model {
   degrade!: DegradeOpts;
   output!: OutputOpts;
   omission: Omission = Omission.Strict;
-  ties: Ties = { kind: "input_order" };
+  ties: Ties = "input_order";
   band = 0;
   maxLabels: number | null = null;
   maxInkFraction: number | null = null;
@@ -1388,12 +1387,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const omission = o.string("priority.omission") === "prefix" ? Omission.Prefix : Omission.Strict;
   const tiesS = o.string("priority.ties");
   const solver = SolverOpts.from(o);
-  let ties: Ties;
-  if (tiesS === "id") ties = { kind: "id" };
-  else if (tiesS === "anchor_x") ties = { kind: "anchor_x" };
-  else if (tiesS === "random") ties = { kind: "random", seed: BigInt(solver.seed) };
-  else if (tiesS.startsWith("random(")) ties = { kind: "random", seed: parseRustU64(tiesS.slice(7, tiesS.length - 1)) ?? BigInt(0) };
-  else ties = { kind: "input_order" };
+  const ties: Ties = tiesS === "id" || tiesS === "anchor_x" ? tiesS : "input_order";
   const fv = lookup(problem, "priority.focus");
   const fp = fv === undefined ? null : pointsOfSingle(fv);
   const focus = fp !== null ? toPx.apply(fp) : null;

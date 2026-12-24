@@ -62,7 +62,7 @@ def test_excerpt_example_problem() -> None:
 
 def test_builder_fluent_api() -> None:
     p = (
-        la.Problem(preset="map", seed=3)
+        la.Problem(preset="map")
         .canvas(400, 300, padding=2, region=(10, 10, 380, 280))
         .item((10, 20), "A", id="a", attrs={"pop": 3}, mark=la.Mark.rect(8, 4), priority=2.5, tier=1, required=True)
         .item(la.Area([(50, 50), (150, 50), (150, 120)]), la.Text("Lake", font=la.Font(weight="bold")), id="lake", group="water", keep_with=["a"])
@@ -109,7 +109,7 @@ def test_builder_fluent_api() -> None:
             "budget": {"max_labels": 10},
             "coverage": {"by": "attrs.region", "min_per_group": 2},
         },
-        "solver": {"seed": 3, "strategy": "greedy", "time_budget_ms": 50},
+        "solver": {"strategy": "greedy", "time_budget_ms": 50},
         "degrade": ["wrap", "omit"],
         "output": {"cost_breakdown": True},
     }
@@ -167,8 +167,8 @@ def test_keywords_cover_the_schema(problem_schema: Dict[str, Any]) -> None:
 
 
 def test_specific_keywords_win_over_sections() -> None:
-    built = la.Problem(solver={"seed": 1, "strategy": "greedy"}, seed=2).build()
-    assert built["solver"] == {"seed": 2, "strategy": "greedy"}
+    built = la.Problem(solver={"time_budget_ms": 10, "strategy": "greedy"}, time_budget_ms=20).build()
+    assert built["solver"] == {"time_budget_ms": 20, "strategy": "greedy"}
     built = la.Problem(defaults={"font": {"size": 9, "family": "x"}}, font_size=14, font=la.Font(weight=700)).build()
     assert built["defaults"]["font"] == {"size": 14, "family": "x", "weight": 700}
 
@@ -323,11 +323,11 @@ def test_anchor_forms() -> None:
 def test_numpy_inputs() -> None:
     np = pytest.importorskip("numpy")
     pts = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float32)
-    res = la.place(pts, np.array(["a", "b"]), canvas=(50, 50), attrs={"v": np.array([1, 2], dtype=np.int64)}, priority=np.array([0.1, 0.9]), seed=np.int64(5))
+    res = la.place(pts, np.array(["a", "b"]), canvas=(50, 50), attrs={"v": np.array([1, 2], dtype=np.int64)}, priority=np.array([0.1, 0.9]), distant_rings=np.int64(5))
     items = res.problem["items"]
     assert items[0]["anchor"] == {"type": "point", "x": 1.0, "y": 2.0}
     assert items[1]["priority"] == pytest.approx(0.9)
-    assert res.problem["solver"]["seed"] == 5
+    assert res.problem["placement"]["distant_rings"] == 5
 
 
 def test_label_helpers() -> None:
@@ -417,7 +417,7 @@ def test_pinned_labels_keep_their_boxes() -> None:
 
 def test_builder_copy_is_independent() -> None:
     p = la.Problem(canvas=(10, 10)).item((1, 1), "a")
-    q = p.copy().item((2, 2), "b").set(seed=4)
+    q = p.copy().item((2, 2), "b").set(strategy="greedy")
     assert len(p) == 1 and len(q) == 2
     assert "solver" not in p.build()
     assert repr(p) == "<Problem items=1 canvas=10×10>"

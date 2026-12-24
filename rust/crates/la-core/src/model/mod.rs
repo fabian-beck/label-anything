@@ -1696,8 +1696,6 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
     let ties = match ties_s.as_str() {
         "id" => Ties::Id,
         "anchor_x" => Ties::AnchorX,
-        "random" => Ties::Random(solver.seed),
-        s if s.starts_with("random(") => Ties::Random(s[7..s.len() - 1].parse().unwrap_or(0)),
         _ => Ties::InputOrder,
     };
     let focus = lookup(problem, "priority.focus")

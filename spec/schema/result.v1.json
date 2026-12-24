@@ -178,7 +178,7 @@
     "stats": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["placed", "total", "hard_violations", "leader_crossings", "runtime_ms", "seed", "omission_order", "priority_inversions"],
+      "required": ["placed", "total", "hard_violations", "leader_crossings", "runtime_ms", "omission_order", "priority_inversions"],
       "properties": {
         "placed": { "type": "integer", "minimum": 0 },
         "total": { "type": "integer", "minimum": 0 },
@@ -189,7 +189,6 @@
         "runtime_ms": { "type": "number", "minimum": 0 },
         "phases_ms": { "type": "object", "additionalProperties": { "type": "number" } },
         "strategy_used": { "enum": ["greedy", "local"] },
-        "seed": { "type": "integer", "minimum": 0 },
         "iterations": { "type": "integer", "minimum": 0 },
         "time_guard_hit": { "type": "boolean", "description": "The wall-clock guard stopped a phase early (result may then depend on machine speed)." },
         "cancelled": { "type": "boolean", "description": "The host cancelled the solve (cancellation token / AbortSignal); the result is the best valid state found so far, and items not yet processed are reported as budget_exhausted." },

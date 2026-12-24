@@ -185,7 +185,6 @@ export interface Stats {
     [k: string]: number | undefined;
   };
   strategy_used?: "greedy" | "local";
-  seed: number;
   iterations?: number;
   /**
    * The wall-clock guard stopped a phase early (result may then depend on machine speed).

@@ -65,7 +65,7 @@ The result, with numbers rounded and `b` shortened:
     "placed": 3, "total": 4, "placed_weighted": 0.83,
     "hard_violations": 0, "leader_crossings": 0, "priority_inversions": 0,
     "omission_order": ["d"],
-    "runtime_ms": 1.5, "strategy_used": "local", "seed": 0, "iterations": 1600,
+    "runtime_ms": 1.5, "strategy_used": "local", "iterations": 1600,
     "candidates": 51, "grid": { "cell": 3, "cols": 100, "rows": 40, "classes": ["legend"] },
     "implementation": "rust/0.1.0"
   }
@@ -157,7 +157,7 @@ text usually looks better.
 | `priority_inversions` | omitted items that would fit next to the more important labels; 0 in `strict` and `prefix` mode |
 | `omission_order` | the omitted ids, lowest priority first |
 | `runtime_ms`, `phases_ms` | wall-clock time, in all and per phase (`prepare`, `candidates`, `greedy`, `local`, `verify`) |
-| `strategy_used`, `iterations`, `seed` | what the [solver](placement.md#the-solver) did; `iterations` counts the steps of the local search |
+| `strategy_used`, `iterations` | what the [solver](placement.md#the-solver) did; `iterations` counts the steps of the local search |
 | `time_guard_hit` | the wall-clock guard stopped a phase |
 | `cancelled` | the host cancelled the solve |
 | `candidates` | the number of candidates generated |

@@ -298,7 +298,6 @@ def place(
     strategy: Optional[str] = None,
     time_budget_ms: Optional[float] = None,
     max_iterations: Optional[int] = None,
-    seed: Optional[int] = None,
     grid_cell: Union[float, str, None] = None,
     solver: Optional[Mapping[str, Any]] = None,
     # --- degradation ladder, weights, warm start ---

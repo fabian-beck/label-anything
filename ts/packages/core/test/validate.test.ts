@@ -83,8 +83,8 @@ describe("validate (TypeScript specifics)", () => {
   it("reports messages, sorted and deduplicated like Rust", () => {
     const r = validate({
       items: [{ anchor: point("1", 2), label: { type: "text", text: "A", padding: true } }],
-      placement: { offset: "3 px", models: ["adjacent", "adjacent"] },
-      solver: { seed: 1.5, time_budget_ms: 0 },
+      placement: { offset: "3 px", models: ["adjacent", "adjacent"], distant_rings: 1.5 },
+      solver: { time_budget_ms: 0 },
       leaders: { style: "zigzag" },
       version: "2",
     });
@@ -96,13 +96,13 @@ describe("validate (TypeScript specifics)", () => {
         code: "enum",
         message: 'must be one of "straight", "angles", "orthogonal", "elbow", "curved"',
       },
+      { pointer: "/placement/distant_rings", code: "type", message: "expected integer, got number" },
       { pointer: "/placement/models/1", code: "unique", message: "duplicate entry" },
       {
         pointer: "/placement/offset",
         code: "unit",
         message: 'invalid length "3 px": use a number (px) or <number>px|pt|em',
       },
-      { pointer: "/solver/seed", code: "type", message: "expected integer, got number" },
       { pointer: "/solver/time_budget_ms", code: "range", message: "must be > 0" },
       { pointer: "/version", code: "const", message: 'must be "1"' },
     ]);
@@ -110,16 +110,18 @@ describe("validate (TypeScript specifics)", () => {
 
   it("counts string lengths in code points and cuts long values like Rust", () => {
     const r = validate({
-      items: [{ id: "", anchor: point(0, 0), label: text("A") }],
-      priority: { ties: "😀".repeat(70), tiers: [{ where: "1", tier: 1 }] },
+      items: [
+        { id: "", anchor: point(0, 0), label: text("A") },
+        { anchor: point(0, 0), label: { type: "icon", width: 1, height: 1, shape: "😀".repeat(70) } },
+      ],
       canvas: { width: 1, height: 1, background: "😀".repeat(40) },
     });
     const at = (p: string) => r.errors.find((e) => e.pointer === p);
     // more than 60 bytes: the first 57 code points of the JSON text, then "…"
-    expect(at("/priority/ties")).toEqual({
-      pointer: "/priority/ties",
+    expect(at("/items/1/label/shape")).toEqual({
+      pointer: "/items/1/label/shape",
       code: "pattern",
-      message: `"${"😀".repeat(56)}… does not match ^(input_order|id|anchor_x|random|random\\([0-9]+\\))$`,
+      message: `"${"😀".repeat(56)}… does not match ^(rect|circle|polygon|rounded:([0-9]+\\.?[0-9]*|\\.[0-9]+))$`,
     });
     // more than 60 bytes but fewer than 58 code points: all of it, then "…" (as in Rust)
     expect(at("/canvas/background")).toEqual({
@@ -133,10 +135,10 @@ describe("validate (TypeScript specifics)", () => {
   });
 
   it("treats 1.0 like 1 and checks integers by their value", () => {
-    expect(validate({ items: [], solver: { seed: 1.0 } }).valid).toBe(true);
-    expect(validateStr('{"items": [], "solver": {"seed": 1.0, "max_iterations": 2e3}}').valid).toBe(true);
-    expect(codes(validate({ items: [], solver: { seed: 4294967296 } }))).toEqual([["/solver/seed", "range"]]);
-    expect(validate({ items: [], solver: { seed: -0 } }).valid).toBe(true);
+    expect(validate({ items: [], placement: { distant_rings: 1.0 } }).valid).toBe(true);
+    expect(validateStr('{"items": [], "placement": {"distant_rings": 1.0, "distant_directions": 2e1}}').valid).toBe(true);
+    expect(codes(validate({ items: [], placement: { distant_rings: 101 } }))).toEqual([["/placement/distant_rings", "range"]]);
+    expect(validate({ items: [], placement: { distant_refine: -0 } }).valid).toBe(true);
   });
 
   it("escapes pointer tokens", () => {
@@ -198,7 +200,7 @@ describe("validate (TypeScript specifics)", () => {
       ["/canvas/width", "type", "expected number, got Infinity"],
       ["/items/0/anchor/x", "type", "expected number, got NaN"],
     ]);
-    expect(validate({ items: [], solver: { seed: -Infinity } }).errors[0]!.message).toBe("expected integer, got -Infinity");
+    expect(validate({ items: [], placement: { distant_rings: -Infinity } }).errors[0]!.message).toBe("expected integer, got -Infinity");
   });
 });
 

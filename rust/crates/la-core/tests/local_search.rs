@@ -68,11 +68,9 @@ fn the_search_never_loses_a_more_important_label() {
 }
 
 #[test]
-fn the_search_is_deterministic_and_ignores_the_seed() {
-    let mut p = cluster(36);
-    let first = solve(&p, "auto");
-    p["solver"] = json!({"seed": 7});
-    let other = place(&p, &BasicEnv).unwrap();
+fn the_search_is_deterministic() {
+    let p = cluster(36);
+    let (first, other) = (solve(&p, "auto"), solve(&p, "auto"));
     assert_eq!(first["placements"], other["placements"]);
 }
 

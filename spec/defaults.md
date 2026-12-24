@@ -104,7 +104,6 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `solver.strategy` | `"auto"` | auto \| greedy | auto = greedy + local search; greedy skips the local search. |
 | `solver.time_budget_ms` | `{"rust":100,"ts":250}` | > 0 | Per implementation. Converted to a deterministic iteration budget. |
 | `solver.max_iterations` | `1000000000` | int ≥ 0 | Cap on local-search steps (places looked at), the same in every implementation; the default leaves the limit to `time_budget_ms`. |
-| `solver.seed` | `0` | 0 – 2³²−1 | Seed of the PCG32 generator (`random` ties). |
 | `solver.grid_cell` | `"auto"` | auto or > 0 | auto = clamp(min font size / 4, 1, 4) px. |
 | `degrade` | `["alternatives","wrap","distant","distant:2","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant` and `distant:2`. No `shrink` step at any level: smaller type is the host's choice. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
 | `degrade_options.min_scale` | `0.7` | (0,1] | Smallest font scale of `shrink:f` steps (f, f², … ≥ min_scale), relative to the size before a smaller font class (spec §9.4). |

@@ -279,7 +279,6 @@ pub enum Ties {
     InputOrder,
     Id,
     AnchorX,
-    Random(u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -378,7 +377,6 @@ pub struct SolverOpts {
     pub strategy: Strategy,
     pub time_budget_ms: f64,
     pub max_iterations: u64,
-    pub seed: u64,
 }
 
 impl SolverOpts {
@@ -395,7 +393,6 @@ impl SolverOpts {
             },
             time_budget_ms: o.f64("solver.time_budget_ms"),
             max_iterations: uint(&o.get("solver.max_iterations")).unwrap_or(1_000_000_000),
-            seed: uint(&o.get("solver.seed")).unwrap_or(0),
         }
     }
 }

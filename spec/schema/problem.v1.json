@@ -1696,8 +1696,11 @@
           ]
         },
         "ties": {
-          "type": "string",
-          "pattern": "^(input_order|id|anchor_x|random|random\\([0-9]+\\))$"
+          "enum": [
+            "input_order",
+            "id",
+            "anchor_x"
+          ]
         },
         "band": {
           "type": "number",
@@ -1804,11 +1807,6 @@
         "max_iterations": {
           "type": "integer",
           "minimum": 0
-        },
-        "seed": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 4294967295
         },
         "grid_cell": {
           "oneOf": [

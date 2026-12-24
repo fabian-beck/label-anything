@@ -5,7 +5,7 @@
  * `validate` and `render` (rust/crates/la-cli).
  *
  * ```text
- * label-anything-ts place problem.json -o result.json [--debug-svg out.svg] [--time 200] [--seed 1]
+ * label-anything-ts place problem.json -o result.json [--debug-svg out.svg] [--time 200]
  *                   [--engine core|wasm] [--warmup 3]
  * label-anything-ts render problem.json result.json -o overlay.svg
  * label-anything-ts validate problem.json [--json]
@@ -34,7 +34,7 @@ const USAGE = `label-anything-ts ${VERSION} — label placement (TypeScript engi
 
 Usage:
   label-anything-ts place <problem.json|-> [-o <result.json|->] [--debug-svg <file>]
-        [--time <ms>] [--seed <n>] [--strategy <name>] [--degrade <step,...>] [--pretty]
+        [--time <ms>] [--strategy <name>] [--degrade <step,...>] [--pretty]
         [--preset <name>] [--aggressiveness low|medium|high] [--omission <mode>]
         [--max-labels <n>] [--font-size <px>] [--canvas <WxH>] [--background <file>]
         [--engine core|wasm] [--warmup <n>]
@@ -88,7 +88,6 @@ const VALUED = new Set([
   "--output",
   "--debug-svg",
   "--time",
-  "--seed",
   "--strategy",
   "--degrade",
   "--preset",
@@ -287,8 +286,6 @@ function cmdPlace(p: Parsed, io: Io): number {
   const problem = parseProblem(readInput(path, io));
   const time = numberFlag(flags, "--time");
   if (time !== undefined) setOption(problem, ["solver", "time_budget_ms"], time);
-  const seed = numberFlag(flags, "--seed");
-  if (seed !== undefined) setOption(problem, ["solver", "seed"], seed);
   const strategy = flags.get("--strategy");
   if (typeof strategy === "string") setOption(problem, ["solver", "strategy"], strategy);
   const degrade = flags.get("--degrade");

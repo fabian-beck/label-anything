@@ -337,7 +337,7 @@ problems["many-points"] = {
     "canvas": {"width": 800, "height": 600},
     "items": [pt(f"m{i}", x, y, f"L{i}") for i, (x, y) in enumerate(scatter_points(200, 61))],
     "obstacles": {"vector": [{"class": "points", "points": scatter_points(2000, 63), "r": 1.5}]},
-    "solver": {"strategy": "greedy", "seed": 7},
+    "solver": {"strategy": "greedy"},
 }
 
 # regions (spec §4.8): the paths of an SVG map, a lake cut out of them as open space, an

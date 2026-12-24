@@ -66,8 +66,8 @@ describe("local search", () => {
     expect(gained).toBeGreaterThan(1);
   });
 
-  it("is deterministic and ignores the seed", () => {
-    expect(solve(36, { seed: 7 }).placements).toEqual(solve(36, {}).placements);
+  it("is deterministic", () => {
+    expect(solve(36, {}).placements).toEqual(solve(36, {}).placements);
   });
 
   it("stays within its step cap", () => {

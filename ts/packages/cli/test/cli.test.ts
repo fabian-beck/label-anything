@@ -80,9 +80,9 @@ describe("label-anything-ts", () => {
   it("reads stdin, applies overrides and writes the debug SVG", () => {
     const svg = join(tmp, "debug.svg");
     const t = io(readFileSync(join(PROBLEMS, "minimal.json"), "utf8"));
-    expect(run(["place", "-", "--seed", "3", "--time", "50", "--debug-svg", svg, "--pretty"], t)).toBe(0);
+    expect(run(["place", "-", "--time", "50", "--debug-svg", svg, "--pretty"], t)).toBe(0);
     const r = JSON.parse(t.out) as Result;
-    expect(r.stats.seed).toBe(3);
+    expect(r.stats.iterations).toBeLessThanOrEqual(50 * 4000);
     expect(r.debug_svg).toBeNull();
     expect(readFileSync(svg, "utf8")).toMatch(/^<svg /);
   });

@@ -41,7 +41,7 @@ so the [default](defaults.md) applies.
 | `leaders`: a style name or `la.Leaders(style="angles", angles=range(0, 360, 45))` | `leaders` |
 | `avoid` (labels, or a dict with `label`, `leader`), `avoid_leader` | `avoid` |
 | `priority`, `tiers`, `omission`, `coverage`, `ties`, `band`, `focus`, `font_classes`; `max_labels`, `max_ink_fraction` | `priority`; `priority.budget` |
-| `strategy`, `time_budget_ms`, `max_iterations`, `seed`, `grid_cell` | `solver` |
+| `strategy`, `time_budget_ms`, `max_iterations`, `grid_cell` | `solver` |
 | `min_scale`, `min_font_size`, `wrap_max_lines` | `degrade_options` |
 | `debug_svg`, `cost_breakdown`, `candidates`, `item_shape` | `output` |
 | `background` and its options ([below](#backgrounds)), `vector=[{"class": …, "points": …}]`, `obstacles` | `obstacles` |

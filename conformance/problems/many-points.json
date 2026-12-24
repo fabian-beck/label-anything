@@ -10416,7 +10416,6 @@
     ]
   },
   "solver": {
-    "strategy": "greedy",
-    "seed": 7
+    "strategy": "greedy"
   }
 }

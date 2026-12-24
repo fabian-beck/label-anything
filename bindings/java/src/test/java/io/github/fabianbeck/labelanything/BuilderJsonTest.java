@@ -252,7 +252,7 @@ class BuilderJsonTest {
         .omission(Omission.PREFIX)
         .coverage("attrs.region", 2)
         .ties(Ties.ANCHOR_X).band(0.05).maxLabels(10).maxInkFraction(0.4).focus(100, 50)
-        .timeBudgetMs(200).seed(7).strategy(Strategy.GREEDY).maxIterations(1000).gridCell(2)
+        .timeBudgetMs(200).strategy(Strategy.GREEDY).maxIterations(1000).gridCell(2)
         .degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.9), Degrade.OMIT)
         .minScale(0.8).minFontSize(7).wrapMaxLines(2)
         .weights(Weights.defaults().position(1).leaderLength(0.5))
@@ -281,7 +281,7 @@ class BuilderJsonTest {
             "budget": {"max_labels": 10, "max_ink_fraction": 0.4},
             "focus": [100, 50]
           },
-          "solver": {"time_budget_ms": 200, "seed": 7, "strategy": "greedy",
+          "solver": {"time_budget_ms": 200, "strategy": "greedy",
                      "max_iterations": 1000, "grid_cell": 2},
           "degrade": ["alternatives", "shrink:0.9", "omit"],
           "degrade_options": {"min_scale": 0.8, "min_font_size": 7, "wrap_max_lines": 2},
@@ -386,7 +386,7 @@ class BuilderJsonTest {
            "anchor": [1, 2], "rotation": -30, "model": "adjacent"},
           {"id": "b", "placed": false, "reason": "omitted_by_priority"}],
          "stats": {"placed": 1, "total": 2, "hard_violations": 0, "leader_crossings": 0,
-                   "runtime_ms": 1, "seed": 0, "omission_order": ["b"],
+                   "runtime_ms": 1, "omission_order": ["b"],
                    "priority_inversions": 0}}""");
     var problem = LabelProblem.builder().item("a", 1, 2, Label.text("A"))
         .warmStart(prev).build();

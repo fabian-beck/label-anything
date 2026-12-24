@@ -1,6 +1,7 @@
 /**
- * PCG32 (PCG-XSH-RR 64/32), the engine's only random number generator; identical to
- * `la_expr::det_math::Pcg32` in Rust (spec §10.4, vectors in conformance/math/pcg32.json).
+ * PCG32 (PCG-XSH-RR 64/32), the random number generator of the tests and benchmarks (the
+ * engine draws no random numbers); identical to `la_expr::det_math::Pcg32` in Rust (vectors
+ * in conformance/math/pcg32.json).
  *
  * The 64-bit state is kept as two unsigned 32-bit halves; the LCG step multiplies with
  * 16-bit limbs and `Math.imul`, so no `BigInt` is involved after construction.

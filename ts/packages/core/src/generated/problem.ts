@@ -913,7 +913,7 @@ export interface Priority {
     by: Expr;
     min_per_group?: number;
   } | null;
-  ties?: string;
+  ties?: "input_order" | "id" | "anchor_x";
   /**
    * Scores within this distance form one equal-key band.
    */
@@ -966,7 +966,6 @@ export interface Solver {
   strategy?: "auto" | "greedy";
   time_budget_ms?: number;
   max_iterations?: number;
-  seed?: number;
   grid_cell?: "auto" | number;
 }
 export interface DegradeOptions {

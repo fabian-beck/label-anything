@@ -6,7 +6,7 @@ set -euo pipefail
 # --8<-- [start:place]
 label-anything validate ../problems/shapes.json            # "valid", or the errors and exit code 1
 label-anything place ../problems/shapes.json -o shapes.result.json \
-    --debug-svg shapes.debug.svg --time 200 --seed 1 --pretty
+    --debug-svg shapes.debug.svg --time 200 --pretty
 label-anything render ../problems/shapes.json shapes.result.json -o shapes.png
 # --8<-- [end:place]
 

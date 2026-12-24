@@ -1453,8 +1453,7 @@ cost = Σ_class w_label[class] · covered(label_k, class) / em²
 `key(i) = (required, tier, reserved, band(score))`, compared lexicographically, higher
 wins; the **total order** additionally sorts by `score` and then by the tie rule
 (`input_order`: lower index first; `id`: code-point order; `anchor_x`: smaller x first,
-then index; `random`/`random(n)`: each item draws a `next_u32()` (§10.4) in input order,
-with the seed `solver.seed` or `n`; the smaller number first, then index).
+then index).
 `rank` = position in the total order (0 = highest).
 
 * `tier`: `item.tier`, else the first matching `priority.tiers` rule, else 0.
@@ -1633,7 +1632,7 @@ The local search (ADR solver/search) moves placed labels to cheaper places, and 
 without a label one where the labels in the way can move aside. It follows the greedy pass
 and a first pass of fan labels (§6.8), which find room where it cannot (none with a
 `warm_start`: the search then mends the columns there are), and is left out with `strategy:
-"greedy"` or a single item. It uses no random numbers. Hard feasibility is invariant; no
+"greedy"` or a single item. Hard feasibility is invariant; no
 item loses its label, except one of strictly lower key for a more important one; every
 change without an insertion lowers the cost. The labels of a column stay where they are: fan
 labels, and in the second search (§10.3) boundary labels.
@@ -1743,17 +1742,7 @@ Progress is reported per greedy band and per round of the local search as
 
   NaN results are the canonical quiet NaN (a conformance check accepts any NaN). Measured
   accuracy: `conformance/math/README.md`.
-* Random numbers, used by `random` ties (§9.1) alone: PCG32 (PCG-XSH-RR 64/32), `step()`: `state = state ·
-  6364136223846793005 + 1442695040888963407 (mod 2⁶⁴)`:
-  * seeding with a 64-bit `seed`: `state = 0; step(); state += seed; step()`;
-  * `next_u32()`: `old = state; step(); x = u32(((old >> 18) ^ old) >> 27); rot = old >> 59;`
-    result `x` rotated right by `rot`;
-  * floats: `next_f64() = next_u32() / 2³²` in `[0, 1)`;
-  * bounded integers: `next_below(n) = (next_u32() · n) >> 32` for `n < 2³²`, exact in 64
-    bits (`= floor(u32 · n / 2³²)`); `next_below(0) = 0`; every call consumes one output.
-
-  TypeScript emulates the 64-bit state without `BigInt` (32-bit halves, 16-bit limbs for
-  the products). Vectors: `conformance/math/pcg32.json`.
+* No random numbers: no decision depends on any.
 
 ---
 

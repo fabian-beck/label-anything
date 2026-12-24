@@ -12,7 +12,7 @@
 //! assert_eq!(expr.eval(&Context::new(&attrs)), Value::Bool(true));
 //! ```
 //!
-//! [`det_math`] holds the deterministic math functions and the PCG32 generator shared bit
+//! [`det_math`] holds the deterministic math functions (and the PCG32 generator of the tests) shared bit
 //! for bit with the TypeScript implementation (`ts/packages/core/src/detmath.ts`,
 //! `pcg.ts`, `expr/`).
 

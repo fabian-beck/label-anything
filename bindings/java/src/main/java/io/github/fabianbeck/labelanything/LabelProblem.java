@@ -527,11 +527,6 @@ public final class LabelProblem {
       return put("priority.ties", ties);
     }
 
-    /** Random tie-breaking with its own seed. */
-    public Builder tiesRandom(long seed) {
-      return put("priority.ties", "random(" + seed + ")");
-    }
-
     /** Scores within {@code band} of each other form one equal-key band. */
     public Builder band(double band) {
       return put("priority.band", band);
@@ -564,11 +559,6 @@ public final class LabelProblem {
     /** Solver time budget in ms (converted to a deterministic iteration budget). */
     public Builder timeBudgetMs(double ms) {
       return put("solver.time_budget_ms", ms);
-    }
-
-    /** Seed of the PCG32 generator (0 – 2³²−1). */
-    public Builder seed(long seed) {
-      return put("solver.seed", seed);
     }
 
     /** Solver strategy. */

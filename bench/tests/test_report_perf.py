@@ -249,7 +249,7 @@ class _Stub:
         self.modes.append(mode)
         ids = ["A", "B"] if mode == "ignore" else ["A"]
         res = {"version": "1", "stats": {"placed": len(ids), "total": 2, "hard_violations": 0,
-                                         "leader_crossings": 0, "runtime_ms": 1.0, "seed": 0},
+                                         "leader_crossings": 0, "runtime_ms": 1.0},
                "placements": [{"id": i, "placed": i in ids, "anchor_side": "top-right", "model": "adjacent",
                                "box": {"x": x + 4, "y": 30, "w": 30, "h": 10}} if i in ids else
                               {"id": i, "placed": False, "reason": "no_feasible_candidate"}

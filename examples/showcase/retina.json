@@ -183,8 +183,5 @@
  },
  "leaders": {
   "style": "elbow"
- },
- "solver": {
-  "seed": 1
  }
 }

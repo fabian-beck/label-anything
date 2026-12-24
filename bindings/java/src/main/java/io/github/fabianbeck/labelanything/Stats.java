@@ -14,7 +14,6 @@ import java.util.Map;
  * @param leaderCrossings leader crossings found by the verification
  * @param runtimeMs wall-clock time of the solve
  * @param strategyUsed the passes that ran (greedy, local)
- * @param seed the PCG32 seed
  * @param iterations steps of the local search
  * @param timeGuardHit whether the wall-clock guard stopped a phase early
  * @param candidates number of candidates generated
@@ -34,7 +33,6 @@ public record Stats(
     int leaderCrossings,
     double runtimeMs,
     StrategyUsed strategyUsed,
-    long seed,
     long iterations,
     boolean timeGuardHit,
     int candidates,
@@ -60,7 +58,6 @@ public record Stats(
         Parse.integer(m.get("leader_crossings"), 0),
         Parse.dbl(m.get("runtime_ms"), 0),
         StrategyUsed.fromJson(Parse.str(m.get("strategy_used"))),
-        Parse.lng(m.get("seed"), 0),
         Parse.lng(m.get("iterations"), 0),
         Parse.bool(m.get("time_guard_hit"), false),
         Parse.integer(m.get("candidates"), 0),

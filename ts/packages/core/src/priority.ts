@@ -12,7 +12,6 @@ import { asArray, asF64, asI64, asStr, asU64, get, isObject, items as itemsOf } 
 import { type Variant, labelSizeEm2 } from "./labels.js";
 import { cmpF64, cmpStr, ln, ln1p, maxf, minf } from "./math.js";
 import { type Item, type Model, labelText } from "./model/index.js";
-import { Pcg32 } from "./pcg.js";
 
 /** Resolved priority of one item. */
 export interface Prio {
@@ -375,13 +374,6 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
   model.items.forEach((it, i) => {
     if (it.explicitPriority !== null) scores[i] = it.explicitPriority;
   });
-  // tie keys
-  const tie: number[] = new Array<number>(n).fill(0);
-  const ties = model.ties;
-  if (ties.kind === "random") {
-    const rng = new Pcg32(ties.seed);
-    for (let i = 0; i < n; i++) tie[i] = rng.nextU32();
-  }
   const cmpItems = (a: number, b: number, reserved: readonly boolean[]): number => {
     const ia = model.items[a]!;
     const ib = model.items[b]!;
@@ -393,15 +385,13 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
     if (c !== 0) return c;
     c = cmpF64(scores[b]!, scores[a]!);
     if (c !== 0) return c;
-    switch (ties.kind) {
+    switch (model.ties) {
       case "input_order":
         return a - b;
       case "id":
         return cmpStr(ia.id, ib.id) || a - b;
       case "anchor_x":
         return cmpF64(ia.anchor.x, ib.anchor.x) || a - b;
-      case "random":
-        return cmpNum(tie[a]!, tie[b]!) || a - b;
     }
   };
   // coverage reservation

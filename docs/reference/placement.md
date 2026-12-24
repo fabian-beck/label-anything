@@ -119,7 +119,7 @@ search and the move after it. `stats.strategy_used` reports what ran.
 
 `solver.time_budget_ms` does not stop the search by the clock. It becomes a fixed number
 of local-search steps, places looked at ([how many](defaults.md#notes)). So the same
-problem and `solver.seed` give the same result on every machine and in every run. The
+problem gives the same result on every machine and in every run. The
 default budgets, 100 ms in Rust and 250 ms in TypeScript, allow the same number of
 steps, so every implementation gives the same result too. Lower the budget for
 interactive use, and raise it for publication graphics.

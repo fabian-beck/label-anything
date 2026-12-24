@@ -171,7 +171,6 @@ def problem(cs: list[dict]) -> dict:
         "leaders": {"style": "straight", "max_length": "9em"},
         "priority": {"font_classes": CLASSES},
         "degrade": ["distant", "omit"],
-        "solver": {"seed": 1},
     }
 
 

@@ -48,7 +48,7 @@ documentation build fails while it is out of date.
 
 ## Solver
 
-* [Determinism](solver/determinism.md) — The same problem and seed give the same result on every machine, run and thread count, and the Rust and TypeScript cores make the same decisions.
+* [Determinism](solver/determinism.md) — The same problem gives the same result on every machine, run and thread count, and the Rust and TypeScript cores make the same decisions.
 * [Search](solver/search.md) — After the greedy pass, a deterministic local search moves labels to cheaper places and makes room for items without one; there is no exact search.
 * [Time budget](solver/time-budget.md) — A solve is bounded by a budget of steps, not the clock, so its result never depends on machine speed; wall-clock guards and cancellation only cut a solve short, and still return a valid result.
 

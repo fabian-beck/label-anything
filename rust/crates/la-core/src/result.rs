@@ -368,7 +368,6 @@ pub fn build(
         "runtime_ms": runtime_ms,
         "phases_ms": Value::Object(phases_m),
         "strategy_used": strategy,
-        "seed": model.solver.seed,
         "iterations": s.iterations,
         "time_guard_hit": s.time_guard_hit,
         "cancelled": s.cancelled,

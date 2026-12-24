@@ -2,7 +2,7 @@
 with the one-call ``la.place(...)``.
 
 Keyword options map 1:1 to schema fields (``spec/schema/problem.v1.json``): a keyword is
-the field's name (``seed`` → ``solver.seed``, ``max_labels`` →
+the field's name (``strategy`` → ``solver.strategy``, ``max_labels`` →
 ``priority.budget.max_labels``), prefixed where a name occurs twice (``canvas_padding``
 → ``canvas.padding`` vs. ``padding`` → ``defaults.padding``). Whole sections can be given
 as dicts (``solver={...}``, ``placement={...}``) and are deep-merged; specific keywords
@@ -100,7 +100,6 @@ OPTION_PATHS: Dict[str, str] = {
     "strategy": "solver.strategy",
     "time_budget_ms": "solver.time_budget_ms",
     "max_iterations": "solver.max_iterations",
-    "seed": "solver.seed",
     "grid_cell": "solver.grid_cell",
     # degradation ladder
     "degrade": "degrade",
@@ -194,7 +193,7 @@ def merge(dst: Dict[str, Any], src: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def set_path(doc: Dict[str, Any], path: str, value: Any) -> None:
-    """Set a dotted path (``"solver.seed"``), creating intermediate objects."""
+    """Set a dotted path (``"solver.strategy"``), creating intermediate objects."""
     keys = path.split(".")
     node = doc
     for k in keys[:-1]:

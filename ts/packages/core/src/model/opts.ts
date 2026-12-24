@@ -272,12 +272,8 @@ export function remEuclid(a: number, b: number): number {
 export const Omission = { Strict: 0, Prefix: 1 } as const;
 export type Omission = (typeof Omission)[keyof typeof Omission];
 
-/** Tie rule; `random` carries its PCG32 seed (a 64-bit integer as a bigint). */
-export type Ties =
-  | { kind: "input_order" }
-  | { kind: "id" }
-  | { kind: "anchor_x" }
-  | { kind: "random"; seed: bigint };
+/** Tie rule. */
+export type Ties = "input_order" | "id" | "anchor_x";
 
 export const Strategy = { Auto: 0, Greedy: 1 } as const;
 export type Strategy = (typeof Strategy)[keyof typeof Strategy];
@@ -360,7 +356,6 @@ export class SolverOpts {
     public strategy: Strategy,
     public timeBudgetMs: number,
     public maxIterations: number,
-    public seed: number,
   ) {}
 
   /** What the wall-clock guards take the time budget for (`g` of spec §10.1). */
@@ -373,7 +368,6 @@ export class SolverOpts {
       o.string("solver.strategy") === "greedy" ? Strategy.Greedy : Strategy.Auto,
       o.f64("solver.time_budget_ms"),
       asU64(o.get("solver.max_iterations")) ?? 1000000000,
-      asU64(o.get("solver.seed")) ?? 0,
     );
   }
 }

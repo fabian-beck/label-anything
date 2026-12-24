@@ -109,15 +109,6 @@ export function parseRustF64(s: string): number | null {
   return m[1] === "-" ? -Infinity : Infinity;
 }
 
-const TWO64 = BigInt(2) ** BigInt(64);
-
-/** Rust's `s.parse::<u64>().ok()` as a bigint. */
-export function parseRustU64(s: string): bigint | null {
-  if (!/^\+?[0-9]+$/.test(s)) return null;
-  const v = BigInt(s.startsWith("+") ? s.slice(1) : s);
-  return v < TWO64 ? v : null;
-}
-
 /**
  * Rust's `Display` of an `f64` (`format!("{x}")`): the shortest representation that
  * round-trips, in plain decimal notation (never an exponent), `NaN`, `inf`, `-inf`.

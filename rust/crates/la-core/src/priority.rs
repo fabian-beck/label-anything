@@ -7,7 +7,6 @@ use crate::math::{cmp_f64, ln_1p, maxf, minf};
 use crate::model::opts::Ties;
 use crate::model::{Item, Model, Prim};
 use crate::units::{int, uint};
-use la_expr::det_math::Pcg32;
 use serde_json::Value;
 
 /// Resolved priority of one item.
@@ -450,14 +449,6 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
             scores[i] = p;
         }
     }
-    // tie keys
-    let tie: Vec<u64> = match model.ties {
-        Ties::Random(seed) => {
-            let mut rng = Pcg32::new(seed);
-            (0..n).map(|_| rng.next_u32() as u64).collect()
-        }
-        _ => vec![0; n],
-    };
     let cmp_items = |a: usize, b: usize, reserved: &[bool]| -> std::cmp::Ordering {
         let ia = &model.items[a];
         let ib = &model.items[b];
@@ -470,7 +461,6 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
                 Ties::InputOrder => a.cmp(&b),
                 Ties::Id => ia.id.cmp(&ib.id).then(a.cmp(&b)),
                 Ties::AnchorX => cmp_f64(ia.anchor.x, ib.anchor.x).then(a.cmp(&b)),
-                Ties::Random(_) => tie[a].cmp(&tie[b]).then(a.cmp(&b)),
             })
     };
     // coverage reservation
@@ -659,6 +649,7 @@ pub fn keep_with_sets(model: &Model) -> Vec<Vec<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use la_expr::det_math::Pcg32;
 
     #[test]
     fn kd_tree_finds_the_exact_kth_gap() {

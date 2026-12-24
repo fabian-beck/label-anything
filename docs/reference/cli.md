@@ -18,7 +18,7 @@ Its options apply to a JSON problem and to one built [from a CSV file](#anchors-
 | Option | |
 |---|---|
 | `--debug-svg out.svg` | also writes the [debug overlay](../tutorials/debugging.md), with cost heatmaps |
-| `--time`, `--seed`, `--strategy` | set `solver.time_budget_ms`, `solver.seed` and `solver.strategy` (`greedy` skips the local search) |
+| `--time`, `--strategy` | set `solver.time_budget_ms` and `solver.strategy` (`greedy` skips the local search) |
 | `--degrade` | sets the degradation ladder as comma-separated steps (`wrap,distant,omit`; `omit` alone turns it off) |
 | `--aggressiveness LEVEL` | sets how hard the engine tries to place every label: `low`, `medium` (default) or `high` (`placement.aggressiveness`; [placement](placement.md)) |
 | `--preset`, `--canvas WxH`, `--font-size`, `--omission`, `--max-labels` | set those options; `--canvas` keeps the other canvas options |

@@ -324,7 +324,6 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
     runtime_ms: num(runtimeMs),
     phases_ms: phasesM,
     strategy_used: strategy,
-    seed: model.solver.seed,
     iterations: s.iterations,
     time_guard_hit: s.timeGuardHit,
     cancelled: s.cancelled,
