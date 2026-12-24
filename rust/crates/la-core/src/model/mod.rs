@@ -548,8 +548,8 @@ impl ItemLengthSpec {
             leader_min: self.leader_min.px(em),
             leader_max: self.leader_max.px(em),
             anchor_gap: self.anchor_gap.px(em),
-            // (leaders without any space between them would read as crossing)
-            clearance: crate::math::maxf(2.0 * margin, 0.2 * em),
+            // (not the margin's: with less, leaders crowd; with more, labels are lost)
+            clearance: 0.4 * em,
             boundary_margin: self.boundary_margin.px(em),
             stub_length: self.stub_length.px(em),
             stub_reach: self.stub_reach.px(em),

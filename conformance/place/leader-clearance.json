@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "a leader keeps twice the margin from other marks",
-  "$comment": "The leader down would pass 3.49 px from Beta's dot, less than twice the margin (4.8 px, spec §7): the label goes up instead.",
+  "name": "a leader keeps 0.4 em from other marks",
+  "$comment": "The leader down would pass 3.49 px from Beta's dot, less than 0.4 em (4.8 px, spec §7): the label goes up instead.",
   "problem": {
     "canvas": {
       "width": 240,

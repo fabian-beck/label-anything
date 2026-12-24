@@ -22,7 +22,7 @@ Switching each feature off in turn shows which ones still earn that cost.
   takes its place. Removed for this: `priority.band`, `ties:
   random` with `solver.seed`, `omission: weighted`, the terms `isolation` and `crowding`,
   the `transform` of terms, `budget.max_ink_fraction`, `placement.internal_circle_ratio`,
-  `leaders.min_angle_between`, `leaders.width`, `attach: tip`, `solver.strategy: local`,
+  `leaders.clearance`, `leaders.min_angle_between`, `leaders.width`, `attach: tip`, `solver.strategy: local`,
   `solver.max_iterations`, `degrade_options.wrap_max_lines` and
   `obstacles.svg.default_class`. `avoid.label.own_mark` stayed: `ignore` finds room for
   boundary and distant labels that have none otherwise.

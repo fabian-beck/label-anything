@@ -232,8 +232,8 @@ of a less important `j` (the exact test of `items`) **excludes every label of `j
 two labels conflict like overlapping labels, whatever `avoid.label.labels` says.
 
 **Label margin** (`defaults.margin`; ADR placement/margin). One length sets the space around
-an item's label: its margin `m`, its **label gap** `g = 2m`, its side margin `k = 2.5m`
-(below) and the clearance of its leader, `max(2m, 0.2 em)` (§7).
+an item's label: its margin `m`, its **label gap** `g = 2m` and its side margin `k = 2.5m`
+(below). Its leader keeps the same clearance whatever the margin (§7).
 
 * With `avoid.label.labels` hard, two labels conflict when their boxes come closer than
   the larger label gap of their items, `g`: `dist(box_a, box_b) < g − EPS`. With
@@ -1363,8 +1363,8 @@ The reported cost (§11) has no disorder.
   with full shaping, fonts without glyph bounds and text without any glyph outline. The
   soft cost of `avoid.leader.labels` (§8) measures a leader's length in the box.
 * **Clearance from marks** (with `avoid.leader.items` hard): every segment of a
-  leader stays at least `clearance = max(2m, 0.2 em)` (`m` the item's margin, §4.4) away from the marks of
-  other items. Exempt are the marks of
+  leader stays at least `clearance = 0.4 em` (of the item's font size) away from the marks
+  of other items, whatever its margin (§4.4). Exempt are the marks of
   the item's own group and marks that contain the leader's anchor (the item's reference
   point; for a group label's leader to a member, the member's). The leader of a fan or boundary label (§6.8, §6.6) is also exempt from
   marks that contain its start, and a mark closer than `clearance` to its start it must

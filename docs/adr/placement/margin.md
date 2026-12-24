@@ -19,8 +19,8 @@ Hard rules (spec §4.4):
   than to any other item's mark by the margin, and by more from a mark beside one of its
   sides, where that mark's own label would go (2.5 times the margin). Internal labels and
   labels on distant leaders are exempt.
-- **Leaders** keep twice the margin from other marks and leaders (ADR placement/leaders),
-  at least 0.2 em.
+- **Leaders** keep 0.4 em from other marks and leaders whatever the margin
+  (ADR placement/leaders).
 - Warm-start candidates need half of each (ADR motion/warm-starts).
 
 ## Consequences
@@ -30,8 +30,9 @@ own (2–12 % before), for about 3 % fewer labels where space is short.
 ## Alternatives
 - **An option for each distance** (`defaults.spacing`, `defaults.side_margin`,
   `leaders.clearance`, `placement.boundary.gap`): nobody could tell which to change, while
-  all of them scaled together are an even dial from dense to airy. On 48 pictures a margin
-  of 0 places 6 % more labels than 0.2 em, one of 0.4 em 6 % fewer.
-- **Leaders without a least distance**: with a margin of 0, every tenth leader nearly
-  crossed another.
+  all of them scaled together are an even dial from dense to airy. On 67 pictures a margin
+  of 0 places 4 % more labels than 0.2 em, one of 0.4 em 4 % fewer.
+- **Leaders that keep twice the margin**: on the same pictures, 9 of 100 leaders crowd
+  others or a mark with a margin of 0.1 em, for 1 % more labels, and a margin of 0.5 em
+  costs 4 % of the labels.
 - **Ties allowed**: a label as near to another point as to its own reads as either's.

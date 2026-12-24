@@ -9,7 +9,7 @@
       "omit"
     ],
     "defaults": {
-      "margin": "0.1em"
+      "margin": "0.5em"
     },
     "placement": {
       "models": [
@@ -41,7 +41,7 @@
         "anchor": {
           "type": "point",
           "x": 64,
-          "y": 64
+          "y": 62
         },
         "label": {
           "type": "text",
@@ -125,13 +125,13 @@
         "placed": true,
         "box": {
           "x": 58.3,
-          "y": 48.831999999999994,
+          "y": 46.831999999999994,
           "w": 11.400000000000006,
           "h": 12.168000000000006
         },
         "anchor": [
           64.0,
-          64.0
+          62.0
         ],
         "anchor_side": "top",
         "model": "adjacent",

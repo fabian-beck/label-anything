@@ -1488,21 +1488,21 @@ def passing(y, **extra):
 
 
 CASES["leader-clearance"] = case(
-    "a leader keeps twice the margin from other marks",
+    "a leader keeps 0.4 em from other marks",
     passing(64),
     {"placed": 2, "box": {"a": {"x": 87.58, "y": 24.692, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "The leader down would pass 3.49 px from Beta's dot, less than twice the margin (4.8 px, "
-    "spec §7): the label goes up instead.")
-CASES["leader-clearance-margin"] = case(
-    "with a smaller margin, leaders come closer to other marks",
-    passing(64, defaults={"margin": "0.1em"}),
-    {"placed": 2, "box": {"a": {"x": 87.58, "y": 79.708, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "With a margin of 0.1 em, 3.49 px are enough (2.4 px).")
-CASES["leader-clearance-least"] = case(
-    "without a margin, leaders still keep 0.2 em from other marks",
-    passing(65.5, defaults={"margin": 0}),
+    "The leader down would pass 3.49 px from Beta's dot, less than 0.4 em (4.8 px, spec §7): "
+    "the label goes up instead.")
+CASES["leader-clearance-small-margin"] = case(
+    "without a margin, leaders still keep 0.4 em from other marks",
+    passing(64, defaults={"margin": 0}),
     {"placed": 2, "box": {"a": {"x": 87.58, "y": 24.692, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "The leader down would pass 2.11 px from Beta's dot, less than 0.2 em (2.4 px, spec §7).")
+    "The clearance is no share of the margin (spec §7).")
+CASES["leader-clearance-large-margin"] = case(
+    "with a larger margin, leaders need no more space",
+    passing(62, defaults={"margin": "0.5em"}),
+    {"placed": 2, "box": {"a": {"x": 87.58, "y": 79.708, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The leader down passes 5.34 px from Beta's dot: enough (4.8 px), whatever the margin (6 px).")
 
 # Small marks of every shape in a crowd (the concave L is pushed in, spec §4.5): the parity
 # fixture of this case holds every stub of the Rust core, which TypeScript must reproduce.

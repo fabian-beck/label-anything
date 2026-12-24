@@ -497,10 +497,9 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                     cross_points.append(geom.crossing_point(a, b, c, d))
                     cross_labels.append((k, k2))
     leader_crossings = len(crossing_pairs)
-    margin_opt = (opts.get("defaults") or {}).get("margin", "0.2em")
 
     def clearance(it):
-        return max(2 * spec.length(margin_opt, it.label.em), 0.2 * it.label.em)
+        return 0.4 * it.label.em
 
     if spec.is_hard(a_leader, "leaders"):
         hard["leader_leader"] = leader_crossings

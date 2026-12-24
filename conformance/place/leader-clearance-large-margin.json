@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "without a margin, leaders still keep 0.2 em from other marks",
-  "$comment": "The leader down would pass 2.11 px from Beta's dot, less than 0.2 em (2.4 px, spec §7).",
+  "name": "with a larger margin, leaders need no more space",
+  "$comment": "The leader down passes 5.34 px from Beta's dot: enough (4.8 px), whatever the margin (6 px).",
   "problem": {
     "canvas": {
       "width": 240,
@@ -11,7 +11,7 @@
       "omit"
     ],
     "defaults": {
-      "margin": 0
+      "margin": "0.5em"
     },
     "placement": {
       "models": [
@@ -43,7 +43,7 @@
         "anchor": {
           "type": "point",
           "x": 64,
-          "y": 65.5
+          "y": 62
         },
         "label": {
           "type": "text",
@@ -66,7 +66,7 @@
     "box": {
       "a": {
         "x": 87.58,
-        "y": 24.692,
+        "y": 79.708,
         "w": 35.892,
         "h": 15.6,
         "tol": 0.01

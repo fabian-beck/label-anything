@@ -211,7 +211,7 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 | `font.family` | `"default"` is the bundled Noto Sans, weights 400 and 700; italic falls back to upright |
 | `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)) |
 | `padding` | added to the text block on every side; part of the label box |
-| `margin` | the space around a label: this from other items' marks, twice this from other labels and between leaders (at least 0.2 em there). In px or em; `0` packs labels as tightly as it goes |
+| `margin` | the space around a label: this from other items' marks, twice this from other labels. Leaders keep 0.4 em whatever the margin. In px or em; `0` packs labels as tightly as it goes |
 | `mark` | the mark of an item that sets none |
 | `wrap`, `align` | as for [text labels](#text) |
 | `text.shaping` | `simple`: kerning only, identical in every implementation; `full`: HarfBuzz-compatible shaping in the Rust core, for complex scripts; `auto`: full for scripts that need it, where available |

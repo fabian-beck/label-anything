@@ -376,7 +376,7 @@
         },
         "margin": {
           "$ref": "#/$defs/nonNegLength",
-          "description": "The space around a label (spec §4.4): the margin from other items' marks while avoid.label.items is hard, twice the margin from other labels while avoid.label.labels is hard, and twice the margin, at least 0.2 em, between its leader and other marks and leaders. Half for warm-start candidates."
+          "description": "The space around a label (spec §4.4): the margin from other items' marks while avoid.label.items is hard, and twice the margin from other labels while avoid.label.labels is hard. Leaders keep 0.4 em whatever the margin. Half for warm-start candidates."
         },
         "mark": {
           "$ref": "#/$defs/mark",

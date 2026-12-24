@@ -454,8 +454,8 @@ export function resolveLengths(l: ItemLengthSpec, em: number): ItemLengths {
     leaderMin: l.leaderMin.px(em),
     leaderMax: l.leaderMax.px(em),
     anchorGap: l.anchorGap.px(em),
-    // (leaders without any space between them would read as crossing)
-    clearance: maxf(2 * margin, 0.2 * em),
+    // (not the margin's: with less, leaders crowd; with more, labels are lost)
+    clearance: 0.4 * em,
     boundaryMargin: l.boundaryMargin.px(em),
     stubLength: l.stubLength.px(em),
     stubReach: l.stubReach.px(em),

@@ -141,6 +141,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `placement.internal_circle_ratio` | `"placement": {"internal": "allow"}` or `"never"` on the item |
   | `leaders.attach: "tip"` | `"center"`; `"auto"` attaches to the tip of icons |
   | `leaders.min_angle_between` | nothing: always 10°, the former default |
+  | `leaders.clearance` | nothing: always 0.4 em, the former default, whatever the margin |
   | `leaders.width` | nothing: a leader counts as 1 px wide, the former default. One drawn wider can touch what `avoid.leader` keeps it off, by half of the rest |
   | `solver.strategy: "local"` | `"auto"`: the same results |
   | `solver.max_iterations` | `solver.time_budget_ms`: 1 ms is 10,000 steps, 4,000 in the TypeScript engine |
@@ -151,8 +152,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 
   | Merged | Into |
   |---|---|
-  | `defaults.spacing`, `placement.boundary.gap` | `defaults.margin`: labels keep twice the margin from each other. For 10 px between labels in a column: `"margin": 5` |
-  | `defaults.side_margin`, `leaders.clearance` | `defaults.margin`: 2.5 times and twice the margin (leaders at least 0.2 em). They now follow a margin that is set, and `placement.aggressiveness`: `high` lets leaders come within 0.2 em, `low` keeps them 0.6 em apart |
+  | `defaults.spacing`, `placement.boundary.gap` | `defaults.margin`: labels keep twice the margin from each other. For 10 px between labels in a column: `"margin": 5`. This also keeps them further from marks, so a full column can lose a name: try the default first |
+  | `defaults.side_margin` | `defaults.margin`: 2.5 times the margin. It now follows a margin that is set |
   | `solver.strategy` | `solver.effort`: `"low"` for `"greedy"` (no local search); `"medium"`, the default, for `"auto"`; `"high"` also tries twice as many leader directions |
   | `placement.slider_per_quadrant`, `placement.distant_rings`, `placement.distant_directions`, `placement.distant_refine` | `solver.effort`. The counts are constants (4, 4, 16), the finer search belongs to `placement.aggressiveness` `high` |
   | `placement.max_foreign`, `weights.straddle`, `weights.foreign`, `weights.leader_borders` | `placement.regions`: `"soft"` for `max_foreign: 1`, `"off"` for the three weights at 0, `"strict"` is the default |

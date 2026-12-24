@@ -192,8 +192,8 @@
         "id": "p4",
         "placed": true,
         "box": {
-          "x": 236.49999999999602,
-          "y": 72.32225445974615,
+          "x": 236.499999999998,
+          "y": 73.95312722987306,
           "w": 54.384000000000015,
           "h": 10.03200000000001
         },
@@ -226,7 +226,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.3484833333331678,
+        "cost": 0.30348333333325067,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -236,28 +236,49 @@
       },
       {
         "id": "p5",
-        "placed": false,
-        "reason": "omitted_by_priority",
-        "blocking": [
-          "canvas_edge",
-          "items",
-          "labels"
+        "placed": true,
+        "box": {
+          "x": 12.675818310380777,
+          "y": 96.09999999999587,
+          "w": 48.036,
+          "h": 10.03200000000001
+        },
+        "anchor": [
+          20.4,
+          92.1
         ],
-        "blocked_by": [
-          "p27"
-        ],
+        "anchor_side": "bottom-right",
+        "model": "slider",
+        "text": {
+          "lines": [
+            "xxxxxxx"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            8.232
+          ],
+          "line_widths": [
+            44.436
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.770153028159531,
+        "degrade_steps": [],
         "priority": {
           "tier": 0,
           "score": 3.0,
           "rank": 48
-        },
-        "degrade_steps": [
-          "alternatives",
-          "wrap",
-          "distant",
-          "distant:2",
-          "omit"
-        ]
+        }
       },
       {
         "id": "p6",
@@ -399,31 +420,49 @@
       },
       {
         "id": "p9",
-        "placed": false,
-        "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "canvas_edge"
+        "placed": true,
+        "box": {
+          "x": 118.79999999999406,
+          "y": 90.59138168961921,
+          "w": 60.73200000000001,
+          "h": 10.03200000000001
+        },
+        "anchor": [
+          114.8,
+          100.5
         ],
-        "blocked_by": [
-          "p28",
-          "p74",
-          "p44",
-          "p49"
-        ],
+        "anchor_side": "top-right",
+        "model": "slider",
+        "text": {
+          "lines": [
+            "xxxxxxxxx"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            8.232
+          ],
+          "line_widths": [
+            57.132
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.2787499999998515,
+        "degrade_steps": [],
         "priority": {
           "tier": 0,
           "score": 4.0,
           "rank": 41
-        },
-        "degrade_steps": [
-          "alternatives",
-          "wrap",
-          "distant",
-          "distant:2",
-          "omit"
-        ]
+        }
       },
       {
         "id": "p10",
@@ -730,49 +769,30 @@
       },
       {
         "id": "p17",
-        "placed": true,
-        "box": {
-          "x": 202.6132727701269,
-          "y": 93.66800000000137,
-          "w": 48.036,
-          "h": 10.03200000000001
-        },
-        "anchor": [
-          221.2,
-          107.7
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items",
+          "labels",
+          "canvas_edge"
         ],
-        "anchor_side": "top",
-        "model": "slider",
-        "text": {
-          "lines": [
-            "xxxxxxx"
-          ],
-          "used": "original",
-          "truncated": false,
-          "baseline_offsets": [
-            8.232
-          ],
-          "line_widths": [
-            44.436
-          ],
-          "x_offset": 1.7999999999999998,
-          "x_offsets": [
-            1.7999999999999998
-          ],
-          "align": "center",
-          "font_size": 12.0,
-          "font_family": "default",
-          "font_weight": 400,
-          "scale": 1.0
-        },
-        "leader": null,
-        "cost": 0.4943106024892746,
-        "degrade_steps": [],
+        "blocked_by": [
+          "p73",
+          "p49",
+          "p77"
+        ],
         "priority": {
           "tier": 0,
           "score": 0.0,
           "rank": 71
-        }
+        },
+        "degrade_steps": [
+          "alternatives",
+          "wrap",
+          "distant",
+          "distant:2",
+          "omit"
+        ]
       },
       {
         "id": "p18",
@@ -824,16 +844,16 @@
         "id": "p19",
         "placed": true,
         "box": {
-          "x": 226.54529085606623,
-          "y": 60.97350001792454,
-          "w": 48.036,
+          "x": 243.41945445974616,
+          "y": 63.49999999999725,
+          "w": 48.03600000000003,
           "h": 10.032000000000004
         },
         "anchor": [
           278.3,
           59.5
         ],
-        "anchor_side": "bottom-left",
+        "anchor_side": "bottom",
         "model": "slider",
         "text": {
           "lines": [
@@ -858,7 +878,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 1.1282371121212358,
+        "cost": 0.49300757432903447,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -989,9 +1009,9 @@
         "id": "p23",
         "placed": true,
         "box": {
-          "x": 235.99999999999406,
-          "y": 50.87661831038077,
-          "w": 35.34,
+          "x": 235.71870914393372,
+          "y": 52.473500017924536,
+          "w": 35.339999999999975,
           "h": 10.031999999999996
         },
         "anchor": [
@@ -1023,7 +1043,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.8840318074676257,
+        "cost": 0.8109583318396205,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -1081,8 +1101,8 @@
         "id": "p25",
         "placed": true,
         "box": {
-          "x": 85.81870914393372,
-          "y": 88.79449998207544,
+          "x": 61.80400000000395,
+          "y": 98.54574554025385,
           "w": 16.295999999999992,
           "h": 10.03200000000001
         },
@@ -1090,7 +1110,7 @@
           82.1,
           100.3
         ],
-        "anchor_side": "top-right",
+        "anchor_side": "left",
         "model": "slider",
         "text": {
           "lines": [
@@ -1115,7 +1135,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.6259583318396194,
+        "cost": 0.6516045383117519,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -1171,67 +1191,25 @@
       },
       {
         "id": "p27",
-        "placed": true,
-        "box": {
-          "x": 33.627693795849424,
-          "y": 99.96340994899266,
-          "w": 35.34,
-          "h": 10.03200000000001
-        },
-        "anchor": [
-          25.4,
-          80.1
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "blocking": [
+          "items",
+          "canvas_edge"
         ],
-        "anchor_side": "distant",
-        "model": "distant",
-        "text": {
-          "lines": [
-            "xxxxx"
-          ],
-          "used": "original",
-          "truncated": false,
-          "baseline_offsets": [
-            8.232
-          ],
-          "line_widths": [
-            31.74
-          ],
-          "x_offset": 1.7999999999999998,
-          "x_offsets": [
-            1.7999999999999998
-          ],
-          "align": "center",
-          "font_size": 12.0,
-          "font_family": "default",
-          "font_weight": 400,
-          "scale": 1.0
-        },
-        "leader": {
-          "points": [
-            [
-              26.73939201327781,
-              83.3335783637895
-            ],
-            [
-              33.627693795849424,
-              99.96340994899266
-            ]
-          ],
-          "style": "straight",
-          "port": [
-            33.627693795849424,
-            99.96340994899266
-          ]
-        },
-        "cost": 2.196073480580779,
-        "degrade_steps": [
-          "distant"
-        ],
+        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 8.0,
           "rank": 11
-        }
+        },
+        "degrade_steps": [
+          "alternatives",
+          "wrap",
+          "distant",
+          "distant:2",
+          "omit"
+        ]
       },
       {
         "id": "p28",
@@ -1283,8 +1261,8 @@
         "id": "p29",
         "placed": true,
         "box": {
-          "x": 67.22842712474619,
-          "y": 78.53957287525381,
+          "x": 68.39999999999803,
+          "y": 84.75312722987307,
           "w": 35.34,
           "h": 10.03200000000001
         },
@@ -1292,8 +1270,8 @@
           64.4,
           91.4
         ],
-        "anchor_side": "top-right",
-        "model": "adjacent",
+        "anchor_side": "right",
+        "model": "slider",
         "text": {
           "lines": [
             "xxxxx"
@@ -1317,7 +1295,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.6473689270621819,
+        "cost": 0.5837499999996222,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -1327,28 +1305,49 @@
       },
       {
         "id": "p30",
-        "placed": false,
-        "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels"
+        "placed": true,
+        "box": {
+          "x": 108.212000000002,
+          "y": 67.01487277012693,
+          "w": 41.68799999999999,
+          "h": 10.03200000000001
+        },
+        "anchor": [
+          153.9,
+          70.4
         ],
-        "blocked_by": [
-          "p76",
-          "p75"
-        ],
+        "anchor_side": "left",
+        "model": "slider",
+        "text": {
+          "lines": [
+            "xxxxxx"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            8.232
+          ],
+          "line_widths": [
+            38.088
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.43584393582254044,
+        "degrade_steps": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
           "rank": 73
-        },
-        "degrade_steps": [
-          "alternatives",
-          "wrap",
-          "distant",
-          "distant:2",
-          "omit"
-        ]
+        }
       },
       {
         "id": "p31",
@@ -1521,18 +1520,19 @@
         "blocking": [
           "items",
           "labels",
-          "leaders"
+          "leaders",
+          "canvas_edge"
         ],
         "blocked_by": [
-          "p27",
           "p29",
-          "p25",
           "p47",
           "p65",
-          "p76",
           "p59",
           "p37",
-          "p62"
+          "p44",
+          "p48",
+          "p62",
+          "p30"
         ],
         "priority": {
           "tier": 0,
@@ -1936,7 +1936,7 @@
         "placed": true,
         "box": {
           "x": 112.99999999999605,
-          "y": 85.64574554025386,
+          "y": 79.12225445974615,
           "w": 16.295999999999992,
           "h": 10.03200000000001
         },
@@ -1969,7 +1969,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.6952287950207275,
+        "cost": 0.23374999999990123,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -2027,8 +2027,8 @@
         "id": "p46",
         "placed": true,
         "box": {
-          "x": 249.89999999999603,
-          "y": 39.32225445974616,
+          "x": 249.89999999999802,
+          "y": 40.95312722987308,
           "w": 16.29600000000002,
           "h": 10.031999999999996
         },
@@ -2061,7 +2061,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.2337499999999005,
+        "cost": 0.18874999999995026,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -2073,8 +2073,8 @@
         "id": "p47",
         "placed": true,
         "box": {
-          "x": 45.228427124746176,
-          "y": 110.1395728752538,
+          "x": 36.86214554025385,
+          "y": 108.9680000000031,
           "w": 22.644000000000005,
           "h": 10.03200000000001
         },
@@ -2082,8 +2082,8 @@
           42.4,
           123.0
         ],
-        "anchor_side": "top-right",
-        "model": "adjacent",
+        "anchor_side": "top",
+        "model": "slider",
         "text": {
           "lines": [
             "xxx"
@@ -2107,7 +2107,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.34999999999999964,
+        "cost": 0.1887499999999222,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -2117,37 +2117,56 @@
       },
       {
         "id": "p48",
-        "placed": false,
-        "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "leaders"
+        "placed": true,
+        "box": {
+          "x": 59.476691080507706,
+          "y": 74.06800000000571,
+          "w": 35.34,
+          "h": 10.03200000000001
+        },
+        "anchor": [
+          60.5,
+          88.1
         ],
-        "blocked_by": [
-          "p29",
-          "p76",
-          "p45"
-        ],
+        "anchor_side": "top-right",
+        "model": "slider",
+        "text": {
+          "lines": [
+            "xxxxx"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            8.232
+          ],
+          "line_widths": [
+            31.74
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.5337499999998558,
+        "degrade_steps": [],
         "priority": {
           "tier": 0,
           "score": 4.0,
           "rank": 44
-        },
-        "degrade_steps": [
-          "alternatives",
-          "wrap",
-          "distant",
-          "distant:2",
-          "omit"
-        ]
+        }
       },
       {
         "id": "p49",
         "placed": true,
         "box": {
-          "x": 164.28929085606626,
-          "y": 90.29449998207546,
+          "x": 200.999999999998,
+          "y": 95.15312722987306,
           "w": 28.99200000000002,
           "h": 10.03200000000001
         },
@@ -2155,7 +2174,7 @@
           197.0,
           101.8
         ],
-        "anchor_side": "top-left",
+        "anchor_side": "right",
         "model": "slider",
         "text": {
           "lines": [
@@ -2180,7 +2199,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 1.0658750014937097,
+        "cost": 0.8125106024892071,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -2537,7 +2556,6 @@
           "leaders"
         ],
         "blocked_by": [
-          "p27",
           "p47",
           "p59",
           "p37"
@@ -2930,22 +2948,17 @@
         "blocking": [
           "items",
           "canvas_edge",
-          "labels",
-          "leaders"
+          "leaders",
+          "labels"
         ],
         "blocked_by": [
           "p46",
           "p73",
-          "p22",
           "p4",
-          "p36",
           "p23",
-          "p52",
           "p77",
-          "p2",
           "p38",
           "p43",
-          "p17",
           "p19"
         ],
         "priority": {
@@ -3222,8 +3235,8 @@
         "id": "p73",
         "placed": true,
         "box": {
-          "x": 202.599999999998,
-          "y": 83.31487277012693,
+          "x": 202.59999999999604,
+          "y": 84.94574554025384,
           "w": 41.68799999999999,
           "h": 10.03200000000001
         },
@@ -3256,7 +3269,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.8108439358225402,
+        "cost": 0.734937871645085,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -3358,67 +3371,31 @@
       },
       {
         "id": "p76",
-        "placed": true,
-        "box": {
-          "x": 106.0,
-          "y": 74.984,
-          "w": 48.036,
-          "h": 10.03200000000001
-        },
-        "anchor": [
-          30.5,
-          80.0
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items",
+          "canvas_edge",
+          "labels",
+          "leaders"
         ],
-        "anchor_side": "distant",
-        "model": "distant",
-        "text": {
-          "lines": [
-            "xxxxxxx"
-          ],
-          "used": "original",
-          "truncated": false,
-          "baseline_offsets": [
-            8.232
-          ],
-          "line_widths": [
-            44.436
-          ],
-          "x_offset": 1.7999999999999998,
-          "x_offsets": [
-            1.7999999999999998
-          ],
-          "align": "center",
-          "font_size": 12.0,
-          "font_family": "default",
-          "font_weight": 400,
-          "scale": 1.0
-        },
-        "leader": {
-          "points": [
-            [
-              34.0,
-              80.0
-            ],
-            [
-              106.0,
-              80.0
-            ]
-          ],
-          "style": "straight",
-          "port": [
-            106.0,
-            80.0
-          ]
-        },
-        "cost": 3.475312793519357,
-        "degrade_steps": [
-          "distant:2"
+        "blocked_by": [
+          "p47",
+          "p37",
+          "p5"
         ],
         "priority": {
           "tier": 0,
           "score": 7.0,
           "rank": 24
-        }
+        },
+        "degrade_steps": [
+          "alternatives",
+          "wrap",
+          "distant",
+          "distant:2",
+          "omit"
+        ]
       },
       {
         "id": "p77",
@@ -3560,35 +3537,32 @@
       }
     ],
     "stats": {
-      "placed": 69,
+      "placed": 70,
       "total": 80,
-      "placed_weighted": 0.8958799413189608,
+      "placed_weighted": 0.8991551969038692,
       "required_placed": true,
       "hard_violations": 0,
       "leader_crossings": 0,
       "strategy_used": "local",
-      "iterations": 117395,
+      "iterations": 100001,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 2873,
+      "candidates": 2914,
       "omission_order": [
         "p57",
         "p32",
-        "p30",
+        "p17",
         "p66",
         "p67",
         "p35",
         "p21",
         "p13",
-        "p5",
-        "p48",
-        "p9"
+        "p76",
+        "p27"
       ],
       "priority_inversions": 0,
-      "total_cost": 48.48904546474481,
-      "degraded": {
-        "distant": 2
-      },
+      "total_cost": 42.55357055992383,
+      "degraded": {},
       "grid": {
         "cell": 3.0,
         "cols": 100,
