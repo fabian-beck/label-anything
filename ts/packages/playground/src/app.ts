@@ -120,7 +120,7 @@ export class App {
   /** What is left to zoom of the wheel's steps (in octaves), about the point (x, y). */
   #wheel: { x: number; y: number; left: number } | null = null;
   #lastStart = -1e9;
-  #lastMoveAt = 0;
+  #lastMoveAt = -1e9;
   #redraw = true;
   #dragging = false;
   #dividerDrag = false;
@@ -418,7 +418,9 @@ export class App {
     const rest = this.#resting(now);
     if (this.#coldPending) {
       this.#coldPending = this.#positionsDirty = false;
-      if (rest) this.#due = this.#warmPending = false;
+      if (rest) this.#warmPending = false;
+      // (started while things move, it is not the last one, whatever comes next)
+      this.#due = !rest;
       this.#solve("cold", rest);
       return;
     }
