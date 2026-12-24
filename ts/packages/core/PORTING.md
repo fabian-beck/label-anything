@@ -64,8 +64,9 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
 * **Tables of sample masks.** Rust's generic `Sat::of_cells` is `Sat.fromCoverage` and
   `Sat.fromSamples`. `MaskRaster.span` sets its samples cell by cell: the same bits.
 * **Reused objects.** `State.spacing` fills one object, valid until its next call. The
-  local search lists the labels in the way of a place in one array (`Search.way`) and
-  marks the items of its chain by their number modulo 32, not 64.
+  local search lists the labels in the way of a place in one array (`Search.way`), marks
+  items by their number modulo 32, not 64, and keeps the areas of the changes as plain
+  numbers.
 * `Cand.bbox()` and `Leader.bbox()` are cached; the measurer caches fonts;
   `FontBook.resolve` is memoized.
 * The validator finds the keywords of a schema (`Kw`) by the schema object
