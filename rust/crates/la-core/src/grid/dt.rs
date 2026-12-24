@@ -5,6 +5,9 @@ use crate::geom::P;
 
 const INF: f64 = 1e20;
 
+/// The rows of a grid of this many cells are transformed in parallel (feature `parallel`).
+const PARALLEL_CELLS: usize = 1 << 15;
+
 /// 1-D squared distance transform of `f` (lower envelope of parabolas).
 fn dt1d(f: &[f64], d: &mut [f64], v: &mut [usize], z: &mut [f64]) {
     let n = f.len();
@@ -81,11 +84,12 @@ pub fn distance_transform(g: &GridSpec, occupied: impl Fn(usize) -> bool) -> Vec
             }
         }
     }
-    // rows (independent of each other: in parallel with the `parallel` feature)
+    // rows (independent of each other)
     let cell = g.cell;
     crate::par::chunks_mut(
         &mut grid,
         cols,
+        PARALLEL_CELLS,
         || {
             (
                 vec![0.0; cols],

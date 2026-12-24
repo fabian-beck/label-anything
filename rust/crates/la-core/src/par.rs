@@ -26,27 +26,28 @@ pub fn threads() -> usize {
     }
 }
 
-/// `f(k, chunk, scratch)` for the consecutive chunks of `len` elements of `data` (in
-/// parallel with the `parallel` feature), each worker with scratch from `init`.
+/// `f(k, chunk, scratch)` for the consecutive chunks of `len` elements of `data`, each
+/// worker with scratch from `init`; in parallel with the `parallel` feature, as in [`map`]
+/// from `least` elements of `data` on.
 pub fn chunks_mut<T: Send, S>(
     data: &mut [T],
     len: usize,
+    least: usize,
     init: impl Fn() -> S + Sync + Send,
     f: impl Fn(usize, &mut [T], &mut S) + Sync + Send,
 ) {
     let len = len.max(1);
     #[cfg(feature = "parallel")]
-    {
+    if data.len() >= least {
         use rayon::prelude::*;
         data.par_chunks_mut(len)
             .enumerate()
             .for_each_init(init, |s, (k, c)| f(k, c, s));
+        return;
     }
-    #[cfg(not(feature = "parallel"))]
-    {
-        let mut s = init();
-        for (k, c) in data.chunks_mut(len).enumerate() {
-            f(k, c, &mut s);
-        }
+    let _ = least;
+    let mut s = init();
+    for (k, c) in data.chunks_mut(len).enumerate() {
+        f(k, c, &mut s);
     }
 }

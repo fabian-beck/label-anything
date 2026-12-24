@@ -804,7 +804,10 @@ fn rasterize_classes(
     n_classes: usize,
     prims: &[(usize, Prim)],
 ) -> Vec<Option<MaskRaster>> {
-    let chunks = crate::par::threads().min(prims.len() / 2048).max(1);
+    let chunks = match prims.len() / 2048 {
+        0 | 1 => 1,
+        n => crate::par::threads().min(n),
+    };
     let len = prims.len().div_ceil(chunks).max(1);
     let parts = crate::par::map(chunks, 2, |k| {
         let mut masks: Vec<Option<MaskRaster>> = (0..n_classes).map(|_| None).collect();
