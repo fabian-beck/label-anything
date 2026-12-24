@@ -632,7 +632,7 @@ export class Hero {
         distant_rings: 3,
         distant_directions: 12,
       },
-      leaders: { style: this.leaderStyle, max_length: "8em", width: 1.5 },
+      leaders: { style: this.leaderStyle, max_length: "8em" },
       degrade: ["alternatives", "wrap", "distant", "omit"],
       solver: { time_budget_ms: rest ? BUDGET_REST : BUDGET_MOVING, grid_cell: 6 },
       warm_start: { placements },
