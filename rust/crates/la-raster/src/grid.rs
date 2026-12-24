@@ -17,6 +17,8 @@
 //! in ascending pixel order (adding a zero term never changes a sum, so implementations
 //! may skip zero values). It is quantized with [`quantize`].
 
+use std::ops::Range;
+
 /// The coverage grid geometry in canvas pixels: `cols × rows` square cells of size `cell`
 /// whose top-left corner is `(origin_x, origin_y)`. Coverage arrays are row-major.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -171,6 +173,40 @@ impl Axis {
     fn range(&self, i: usize) -> (usize, usize) {
         (self.offs[i], self.offs[i + 1])
     }
+
+    /// The weights by cell, for `n_cells` cells.
+    pub(crate) fn by_cell(&self, n_cells: usize) -> ByCell {
+        let mut cells = vec![(0, 0, 0); n_cells];
+        for &j in &self.cells {
+            cells[j as usize].2 += 1;
+        }
+        let mut total = 0;
+        for (_, start, end) in &mut cells {
+            *start = total;
+            total += *end;
+            *end = *start;
+        }
+        let mut weights = vec![0.0; total];
+        for i in self.lo..self.hi {
+            let (a, b) = self.range(i);
+            for (&j, &w) in self.cells[a..b].iter().zip(&self.weights[a..b]) {
+                let (first, start, end) = &mut cells[j as usize];
+                if start == end {
+                    *first = i - self.lo;
+                }
+                weights[*end] = w;
+                *end += 1;
+            }
+        }
+        ByCell { cells, weights }
+    }
+}
+
+/// The overlap weights of an [`Axis`] by grid cell: the pixels of a cell follow each other.
+pub(crate) struct ByCell {
+    /// Per cell: its first pixel (counted from `lo`) and the range of its `weights`.
+    cells: Vec<(usize, usize, usize)>,
+    weights: Vec<f64>,
 }
 
 /// Quantizes a coverage fraction: `q = floor(cov·255 + 1/2)` clamped to 255; a positive
@@ -190,14 +226,15 @@ pub(crate) fn quantize(cov: f64) -> u8 {
     }
 }
 
-/// Streams raster rows (ascending) into `k` coverage grids with exactly the summation order
-/// of the module documentation. Only the grid rows touched by the current raster row are
-/// kept as `f64` accumulators (a ring of `rows.span` rows); finished rows are quantized.
+/// Streams raster rows (ascending) into the rows `grid_rows` of `k` coverage grids with
+/// exactly the summation order of the module documentation. Only the grid rows touched by
+/// the current raster row are kept as `f64` accumulators (a ring of `rows.span` rows);
+/// finished rows are quantized.
 pub(crate) struct Resampler<'a> {
     cols: &'a Axis,
     rows: &'a Axis,
     gcols: usize,
-    grows: usize,
+    grid_rows: Range<usize>,
     k: usize,
     cap: usize,
     /// `cap × k × gcols` accumulators; slot `gy % cap` holds grid row `gy`.
@@ -214,7 +251,7 @@ impl<'a> Resampler<'a> {
         cols: &'a Axis,
         rows: &'a Axis,
         gcols: usize,
-        grows: usize,
+        grid_rows: Range<usize>,
         k: usize,
     ) -> Self {
         let cap = rows.span.max(1);
@@ -222,24 +259,31 @@ impl<'a> Resampler<'a> {
             cols,
             rows,
             gcols,
-            grows,
             k,
             cap,
             acc: vec![0.0; cap * k * gcols],
             h: vec![0.0; k * gcols],
-            out: vec![vec![0; gcols * grows]; k],
-            next_final: 0,
+            out: vec![Vec::with_capacity(gcols * grid_rows.len()); k],
+            next_final: grid_rows.start,
+            grid_rows,
         }
+    }
+
+    /// The index range of raster row `py`'s pairs with one of the grid rows.
+    fn pairs(&self, py: usize) -> Range<usize> {
+        let (a, b) = self.rows.range(py);
+        let above = |end: usize| self.rows.cells[a..b].partition_point(|&gy| (gy as usize) < end);
+        a + above(self.grid_rows.start)..a + above(self.grid_rows.end)
     }
 
     /// Starts raster row `py`; returns `false` (skip the row) if it touches no grid row.
     pub(crate) fn begin_row(&mut self, py: usize) -> bool {
-        let (a, b) = self.rows.range(py);
-        if a == b {
+        let pairs = self.pairs(py);
+        if pairs.is_empty() {
             return false;
         }
         // Rows are monotone: grid rows above this row's first one receive nothing more.
-        let first = self.rows.cells[a] as usize;
+        let first = self.rows.cells[pairs.start] as usize;
         while self.next_final < first {
             self.finalize(self.next_final);
             self.next_final += 1;
@@ -257,11 +301,24 @@ impl<'a> Resampler<'a> {
         }
     }
 
+    /// Adds the `values` of all pixels `cols.lo..cols.hi` of a row (one class), given the
+    /// weights by cell.
+    pub(crate) fn set_row(&mut self, by: &ByCell, values: &[f64]) {
+        for (h, &(first, start, end)) in self.h.iter_mut().zip(&by.cells) {
+            let mut sum = 0.0;
+            for (&v, &w) in values[first..].iter().zip(&by.weights[start..end]) {
+                sum += v * w;
+            }
+            *h = sum;
+        }
+    }
+
     /// Ends raster row `py`: `cov[gy][gx] += wy · h[gx]` for its grid rows, then clears `h`.
     pub(crate) fn end_row(&mut self, py: usize) {
-        let (a, b) = self.rows.range(py);
+        let pairs = self.pairs(py);
         let len = self.h.len();
-        for (&gy, &wy) in self.rows.cells[a..b].iter().zip(&self.rows.weights[a..b]) {
+        let weights = &self.rows.weights[pairs.clone()];
+        for (&gy, &wy) in self.rows.cells[pairs].iter().zip(weights) {
             let base = gy as usize % self.cap * len;
             for (c, &v) in self.acc[base..base + len].iter_mut().zip(&self.h) {
                 *c += wy * v;
@@ -273,20 +330,17 @@ impl<'a> Resampler<'a> {
     /// Quantizes grid row `gy` and frees its slot.
     fn finalize(&mut self, gy: usize) {
         let slot = gy % self.cap;
-        for class in 0..self.k {
+        for (class, out) in self.out.iter_mut().enumerate() {
             let base = (slot * self.k + class) * self.gcols;
             let acc = &mut self.acc[base..base + self.gcols];
-            let out = &mut self.out[class][gy * self.gcols..(gy + 1) * self.gcols];
-            for (o, c) in out.iter_mut().zip(acc.iter_mut()) {
-                *o = quantize(*c);
-                *c = 0.0;
-            }
+            out.extend(acc.iter().map(|&c| quantize(c)));
+            acc.fill(0.0);
         }
     }
 
     /// Finalizes all remaining rows and returns the `k` quantized grids.
     pub(crate) fn finish(mut self) -> Vec<Vec<u8>> {
-        while self.next_final < self.grows {
+        while self.next_final < self.grid_rows.end {
             self.finalize(self.next_final);
             self.next_final += 1;
         }

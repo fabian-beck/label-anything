@@ -77,9 +77,17 @@ fn decode_format(bytes: &[u8], format: ImageFormat) -> Result<Rgba, RasterError>
         ImageFormat::WebP => image::ImageFormat::WebP,
     };
     let img = image::load_from_memory_with_format(bytes, image_format).map_err(map_image_error)?;
-    let rgba = img.into_rgba8();
-    let (width, height) = rgba.dimensions();
-    Rgba::new(width, height, rgba.into_raw())
+    let (width, height) = (img.width(), img.height());
+    let data = match img {
+        // (what most files hold: an opaque alpha per pixel, without the generic conversion)
+        image::DynamicImage::ImageRgb8(rgb) => {
+            let (pixels, _) = rgb.as_raw().as_chunks::<3>();
+            let opaque = pixels.iter().map(|&[r, g, b]| [r, g, b, 255]);
+            opaque.collect::<Vec<_>>().into_flattened()
+        }
+        img => img.into_rgba8().into_raw(),
+    };
+    Rgba::new(width, height, data)
 }
 
 #[cfg(not(feature = "decode"))]
