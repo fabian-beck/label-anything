@@ -124,8 +124,9 @@ drawn in the same `<svg>` is an obstacle.
 --8<-- "examples/tutorials/js/browser/d3.mjs:d3"
 ```
 
-Call it again after each redraw. The new labels replace the old ones, above everything else
-in the `<svg>`; to draw them elsewhere, pass a group of your own as `container`.
+Call it again after each redraw, also when no element is left. The new labels replace the old
+ones, above everything else in the `<svg>`; to draw them elsewhere, pass a group of your own
+as `container`.
 
 With `along: true`, selected elements that draw a line, such as the `<line>`s of a graph's
 links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).

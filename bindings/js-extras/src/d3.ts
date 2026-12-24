@@ -65,7 +65,11 @@ export interface LabelSelectionOptions<D> extends LabelOptions<D>, Omit<RenderOp
   inlineStyles?: boolean;
 }
 
-/** Label the elements of `selection`; returns the result (a promise for async engines). */
+/**
+ * Label the elements of `selection`; returns the result (a promise for async engines). An
+ * empty selection removes the labels drawn before from the `<svg>` of `container` or of the
+ * element that was searched (`svg.selectAll(...)`).
+ */
 export function labelSelection<D>(
   selection: SelectionLike<D>,
   text: LabelOptions<D>["text"],
@@ -84,8 +88,14 @@ export function labelSelection<D>(
   const opts: LabelSelectionOptions<D> = { ...options, text: text ?? options.text };
   const nodes = Array.from(selection.nodes()) as (Element | null)[];
   const data = selection.data();
-  const svg = ownerSvg(nodes);
-  if (!svg) throw new Error("labelSelection: the selection is empty or not inside an <svg>");
+  const engine: AnyEngine = resolveEngine(opts.engine);
+  // an empty selection (a filter that leaves no row) still names its parents, in d3's `_parents`
+  const parents = (selection as { _parents?: (Element | null)[] })._parents ?? [];
+  const svg = ownerSvg(nodes.length ? nodes : [opts.container, ...parents]);
+  if (!svg) {
+    if (nodes.length) throw new Error("labelSelection: the selection is not inside an <svg>");
+    return engine.place({ canvas: { width: 1, height: 1 }, items: [] });
+  }
   const container = opts.container ?? labelGroup(svg, opts.key ?? "default", opts.draw !== false);
   const inLabels = (e: Element) => e === container || e.hasAttribute("data-la-labels");
 
@@ -133,7 +143,6 @@ export function labelSelection<D>(
     opts,
     font,
   );
-  const engine: AnyEngine = resolveEngine(opts.engine);
   const result = engine.place(problem, placeOptionsOf(opts));
   return andThen(result, (r) => {
     if (opts.draw !== false) {
@@ -146,7 +155,7 @@ export function labelSelection<D>(
   });
 }
 
-function ownerSvg(nodes: readonly (Element | null)[]): SVGSVGElement | null {
+function ownerSvg(nodes: readonly (Element | null | undefined)[]): SVGSVGElement | null {
   for (const n of nodes) {
     if (!n) continue;
     let e: Element | null = n;
