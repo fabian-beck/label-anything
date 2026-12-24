@@ -22,11 +22,8 @@ bench/.venv/bin/python -m bench.compare page    # page.json again, from results.
 (repeatable; `--only rust --only ts` compares just the two implementations),
 `--require-tools` (fail when a toolchain is missing instead of leaving the tool out),
 `--out DIR` (default `bench-report/compare`), `--cache DIR` and `--fresh` (below). The methods
-are `rust` and `ts` (Label Anything), `rust-low` and `rust-high` (the Rust engine at the other
-aggressiveness levels), `ggrepel`, `adjusttext`, `textalloc`, `vega-label`, `echarts`, `d3fc`,
-`qgis` and `maplibre`, and `ggrepel-ignore`, `adjusttext-ignore`, `textalloc-ignore`,
-`vega-label-ignore`, `qgis-ignore` and `maplibre-ignore` (the tools that can avoid obstacles,
-not told them: [The methods](#the-methods)); `--only TOOL` selects both methods of a tool.
+are `rust` and `ts` (Label Anything), `ggrepel`, `adjusttext`, `textalloc`, `vega-label`,
+`echarts`, `d3fc`, `qgis` and `maplibre`.
 
 ## Only what changed is solved again
 
@@ -59,10 +56,10 @@ how crowded the labeled points are, and end with the charts whose labels go with
 | Group | Problem | Data |
 |---|---|---|
 | charts | `gapminder-2005` | vega-datasets |
-| charts | `income-beeswarm` | vega-datasets |
 | charts | `metrics-30`, `metrics-100` | React Native 0.63.5 |
 | charts | `volcano-50` | test data of Galaxy's volcano plot tool |
 | charts | `movies-umap-50` | vega-datasets |
+| charts | `income-beeswarm` | vega-datasets |
 | charts | `life-expectancy-62` | vega-datasets |
 | charts | `phillips-curve` | U.S. Bureau of Labor Statistics |
 | maps | `airports-world-100`, `airports-europe-100` | OpenFlights, Natural Earth |
@@ -74,20 +71,14 @@ The sources and licenses are listed with those of the regression suite
 ## The methods
 
 [`bench/baselines/README.md`](../baselines/README.md) describes the adapter of each tool.
-`rust-low` and `rust-high` run the CLI with `--aggressiveness LEVEL --degrade` and that level's
-ladder without the steps that change the text (`problems.ladder`).
-
-A tool that can avoid obstacles knows them only as forbidden areas, so it is two methods
-(`OBSTACLE_TOOLS` in [`run.py`](run.py)), each solved, timed, scored and shown on its own:
-`<tool>` is told the unlabeled points and edges as obstacles (`soft`: `hard`) and
-`<tool>-ignore` is not told them (`ignore`). Neither is chosen for the tool. ECharts and d3fc
-compare labels only with each other and run once.
+Label Anything runs at its defaults. No method is told the unlabeled points and edges, which
+are only drawn: the other tools know obstacles only as forbidden areas, where Label Anything
+pays a cost, so avoiding them cannot be compared fairly and is not measured.
 
 ## The measures and the time
 
 `measures()` in [`run.py`](run.py) picks the page's measures from what the suite's evaluator
-computes: the evaluator's `outcome` and, for obstacles covered,
-`coverage.<class>.{area,covered_area}` ([`bench/README.md`](../README.md#evaluator-metrics)).
+computes: the evaluator's `outcome` ([`bench/README.md`](../README.md#evaluator-metrics)).
 
 Every method runs on one thread (`THREADS` in `run.py`). A method's time on a problem is the
 median of `--runs` timed solves, with one untimed warm-up in each process: Rust and TypeScript
@@ -110,11 +101,10 @@ A drawing marks what the measures count, each label as its outcome counts it (`r
 in red the labels lost to a conflict, with the overlaps, crossings and marks they are lost
 for (the more important of two colliding labels stays readable and is not outlined); in
 orange the ambiguous labels (a label that lies over a mark as well counts, and is marked, as
-in conflict); the × of a point without a label; and the rings of covered obstacles. Each of
-these is a group that the drawing's address can leave out: `<problem>.svg#hide-ac` is the
-drawing without the ambiguous labels and the conflicts marked (`ISSUES` in
-[`render.py`](../render.py), the letters in alphabetical order). The page's switches set this
-address.
+in conflict); and the × of a point without a label. Each of these is a group that the
+drawing's address can leave out: `<problem>.svg#hide-ac` is the drawing without the ambiguous
+labels and the conflicts marked (`ISSUES` in [`render.py`](../render.py), the letters in
+alphabetical order). The page's switches set this address.
 
 The documentation site built with a run directory (`bench-report/`, or `LA_BENCH_REPORT`)
 shows `compare/page.json` on its Comparison page. Each problem shows Label Anything's drawing

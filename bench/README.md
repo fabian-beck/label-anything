@@ -153,7 +153,7 @@ or function named defines it exactly.
 | usable labels | `usable.{count,rate,weighted,prefix,in_conflict}` | the labels a host keeps by dropping conflicts in priority order (`metrics._usable`); compares tools that never omit a label with tools that do |
 | | `outcome.{readable,ambiguous,conflict,omitted}` | every item's label in exactly one class: readable, ambiguous (nearer to another labeled point than to its own; an unlabeled point makes no label ambiguous), lost to a conflict, or omitted (`metrics.evaluate`); the comparison's measures |
 | spread | `spread.{regions,labeled,region_coverage}` | the share of populated cells of 8 em that hold a label (`metrics._region_coverage`) |
-| soft coverage | `coverage.<class>.{mean,max,touching}`, `.{area,covered_area}` | covered px² / label px² per placed label (`classes.py`); with `obstacle_cover=True`, how much of a class lies under the labels (`metrics._obstacle_cover`) |
+| soft coverage | `coverage.<class>.{mean,max,touching}` | covered px² / label px² per placed label (`classes.py`) |
 | leaders | `crossings`, `label_intersections`, `length_mean_em`, `length_max_em`, `bends_mean`, `rate`, `stubs`, `stub_rate` | crossing pairs, leaders through another label's text, length / font size, bends, stubs |
 | visual | `leader_length.*`, `near_crossings.*`, `leader_order.*`, `leader_marks.*`, `labels_over.*`, `contrast.*` | clutter a reader sees although no hard constraint is violated (`visual.py`) |
 | ambiguity | `ambiguity.rate` | labels whose nearest item shape is not their own |

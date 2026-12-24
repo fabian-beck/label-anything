@@ -75,7 +75,6 @@
 .md-typeset .la-bench .case table .obar { width: 5.5rem; }
 .md-typeset .la-bench figure.card .split { padding: 0.4rem 0.5rem 0; line-height: 0; }
 .md-typeset .la-bench figure.card .split .obar { display: flex; width: 100%; height: 0.4rem; }
-.la-bench small.var { display: block; color: var(--lb-muted); font-size: 0.85em; font-weight: 400; }
 .la-bench td.best { font-weight: 700; }
 .la-bench table.matrix th.la { color: var(--lb-accent-ink); font-weight: 700; }
 .md-typeset .la-bench table.matrix tr.grp th, .md-typeset .la-bench table.matrix tr.grp td { background: var(--lb-surface);
@@ -188,7 +187,7 @@ html:not(.la-js) .la-bench .tools { display: none; }
 .la-bench details.others > .cards { padding: 0.2rem 0.7rem 0.7rem; }
 /* the measures below a drawing: the columns of the tables, their values and colours, in one row of cells */
 .md-typeset .la-bench figure.card { container-type: inline-size; }
-.md-typeset .la-bench dl.mm { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; margin: 0;
+.md-typeset .la-bench dl.mm { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin: 0;
   padding: 0.35rem 0.5rem 0.45rem; font-variant-numeric: tabular-nums; }
 @container (max-width: 27rem) { .md-typeset .la-bench dl.mm { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .la-bench .mm > div { display: grid; align-content: start; min-width: 0; padding: 0.1rem 0.25rem 0.12rem; border-radius: 2px;

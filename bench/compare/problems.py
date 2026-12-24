@@ -7,15 +7,15 @@ point, labels that keep off each other and off the marks**. A problem holds noth
   strip to its right),
 * the labeled points in one type size, each with its mark radius and an explicit importance
   (``item.priority``; every tool gets the points in that order),
-* the unlabeled data points (class ``points``) and the edges of the graphs, the lines of the line chart and the
-  path of the connected scatterplot (class ``lines``): what labels should rather not cover,
 * two settings that keep the task the same for every tool: ``placement.internal: "never"`` (no label inside
-  its own mark) and the default ladder without ``alternatives`` and ``wrap`` (the label box is fixed; the
-  comparison runs the levels ``low`` and ``high`` with their ladders likewise; no level changes the type size).
+  its own mark) and the default ladder without ``alternatives`` and ``wrap`` (the label box is fixed).
 
 No preset, no type sizes by importance, no tiers, no per-problem tuning: Label Anything runs these problems
-with its defaults, as the other tools run them with theirs. Axes, grid lines, thresholds and country outlines
-are drawn behind the result and told to no tool.
+with its defaults, as the other tools run them with theirs. The unlabeled data points, the edges of the graphs, the
+lines of the line chart, the path of the connected scatterplot, axes, grid lines, thresholds and country outlines are
+drawn behind the result and told to no method, Label Anything included: the other tools know obstacles only as
+forbidden areas, where Label Anything pays a cost for covering them, so avoiding them cannot be compared fairly. The
+manifest counts the unlabeled points and the lines (``points``, ``lines``) for the page.
 
 The data is that of the regression suite's scenarios (``bench/scenarios``: fetch it with
 ``python -m bench.scenarios fetch``); the problems are written to ``bench/out/compare/<group>/``.
@@ -38,21 +38,20 @@ TEXT_STEPS = ("alternatives", "wrap", "truncate")
 """The ladder steps that change the text of a label, which the problems leave out."""
 
 
-def ladder(level: str = "medium") -> list[str]:
-    """The ladder of an aggressiveness level (``spec/defaults.md``) without the steps that change the text: the
-    distant searches and ``omit``."""
+def ladder() -> list[str]:
+    """The default ladder (``spec/defaults.md``) without the steps that change the text: the distant searches and
+    ``omit``."""
     from ..common.spec import aggressiveness_table
 
-    return [s for s in aggressiveness_table()[level]["degrade"] if s.split(":")[0] not in TEXT_STEPS]
+    return [s for s in aggressiveness_table()["medium"]["degrade"] if s.split(":")[0] not in TEXT_STEPS]
 
 
 FIXED = {"placement": {"internal": "never"}, "degrade": ladder()}
-"""The two settings every problem carries (see the module text): the default level's ladder without the steps that
-change the text."""
+"""The two settings every problem carries (see the module text)."""
 GREY = "#8d98a3"
 
 
-def problem(width: float, height: float, font_size: float, items: list[dict], layers: list[dict],
+def problem(width: float, height: float, font_size: float, items: list[dict],
             region: tuple[float, float, float, float] | None = None) -> dict:
     canvas = {"width": width, "height": height}
     if region is not None:
@@ -60,8 +59,6 @@ def problem(width: float, height: float, font_size: float, items: list[dict], la
         canvas["region"] = [x0, y0, x1 - x0, y1 - y0]
     p = {"version": "1", "canvas": canvas, "defaults": {"font": {"size": font_size}}, "items": items,
          "placement": dict(FIXED["placement"]), "degrade": list(FIXED["degrade"])}
-    if layers:
-        p["obstacles"] = {"vector": layers}
     return p
 
 
@@ -72,10 +69,6 @@ def point_item(iid: str, x: float, y: float, r: float, text: str, priority: floa
     if color:
         it["attrs"] = {"color": color}  # drawn by the renderer, read by no tool
     return it
-
-
-def points_layer(pts, r: float) -> dict:
-    return {"class": "points", "r": r, "points": [[round(x, 3), round(y, 3)] for x, y in pts]}
 
 
 def backdrop(sc: Scene, pts=(), r: float = 0.0, fill: str = GREY, opacity: float = 0.7) -> dict:
@@ -91,7 +84,6 @@ def backdrop(sc: Scene, pts=(), r: float = 0.0, fill: str = GREY, opacity: float
 METRICS_N = (30, 100)
 VOLCANO_N = (50,)
 GAPMINDER_N = 20
-BEESWARM_N = 40
 
 
 def metrics(wr: Writer) -> None:
@@ -107,8 +99,8 @@ def metrics(wr: Writer) -> None:
         rest = [pts[k] for k in range(len(ms)) if k not in set(sel)]
         items = [point_item(ms[k].name, *pts[k], 3.0, ms[k].name.rsplit(".", 1)[-1], outl[k]) for k in sel]
         sc = B.decorated_scene(ax, xt, yt, "Coupling between objects (CBO)", "Response for a class (RFC)")
-        wr.config(f"metrics-{n}", problem(B.W, B.H, 10.0, items, [points_layer(rest, 2.5)], B.PLOT),
-                  **backdrop(sc, rest, 2.5), kind="scatterplot",
+        wr.config(f"metrics-{n}", problem(B.W, B.H, 10.0, items, B.PLOT),
+                  **backdrop(sc, rest, 2.5), points=len(rest), kind="scatterplot",
                   title=f"Software metrics: {n} outlier classes",
                   description=f"Coupling against response for the {len(ms):,} Java classes of React Native; the "
                               f"{n} classes farthest from their neighbours are named.")
@@ -135,8 +127,8 @@ def volcano(wr: Writer) -> None:
             items.append(point_item(iid, *pos(r), 3.0, r["gene"], -math.log10(r["p"]), B.gene_color(r)))
         sc = Scene(B.W, B.H, background="#ffffff")
         ax.decorate(sc, xlabel="log2 fold change", ylabel="-log10 p value", size=10.0)
-        wr.config(f"volcano-{n}", problem(B.W, B.H, 10.0, items, [points_layer(rest, 1.8)], B.PLOT),
-                  **backdrop(sc, rest, 1.8), kind="scatterplot", title=f"Volcano plot: the top {n} genes",
+        wr.config(f"volcano-{n}", problem(B.W, B.H, 10.0, items, B.PLOT),
+                  **backdrop(sc, rest, 1.8), points=len(rest), kind="scatterplot", title=f"Volcano plot: the top {n} genes",
                   description=f"A differential expression table of {len(rows):,} genes; the {n} most significant "
                               "are named.")
 
@@ -148,7 +140,7 @@ def gapminder(wr: Writer) -> None:
     labeled = {r["country"] for r in rows[:GAPMINDER_N]}
     ax = Axes(*B.PLOT, (0.8, 8.4), (30.0, 86.0))
     pmax = rows[0]["pop"]
-    items, layers = [], []
+    items = []
     sc = Scene(B.W, B.H, background="#ffffff")
     ax.decorate(sc, xlabel="Fertility (babies per woman)", ylabel="Life expectancy (years)", size=10.0)
     for r in rows:  # largest first
@@ -158,11 +150,10 @@ def gapminder(wr: Writer) -> None:
             items.append(point_item(r["country"], x, y, rad, r["country"], math.log1p(r["pop"]),
                                     B.COLORS[r["cluster"]]))
         else:
-            layers.append({"class": "points", "r": rad, "points": [[round(x, 3), round(y, 3)]]})
             sc.circle(x, y, rad, "bubble", "points", fill=B.COLORS[r["cluster"]], opacity=0.55, stroke="#ffffff",
                       stroke_width=0.5)
-    wr.config("gapminder-2005", problem(B.W, B.H, 11.0, items, layers, B.PLOT), **backdrop(sc),
-              kind="bubble chart", title=f"Gapminder 2005: {GAPMINDER_N} countries",
+    wr.config("gapminder-2005", problem(B.W, B.H, 11.0, items, B.PLOT), **backdrop(sc),
+              points=len(rows) - len(items), kind="bubble chart", title=f"Gapminder 2005: {GAPMINDER_N} countries",
               description=f"Life expectancy against fertility for {len(rows)} countries, bubble area by population; "
                           f"the {GAPMINDER_N} most populous countries are named, beside their bubbles.")
 
@@ -176,7 +167,7 @@ def movies(wr: Writer) -> None:
     clusters by genre with narrow gaps between them, and no wide empty space where labels could go. The best-known
     film of each neighbourhood is named: in the order of their votes, a film is named unless one already named lies
     within ``0.5·sqrt(plot area / n)``. Unlike the outliers of the other scatterplots, most named films lie inside a
-    crowd, where every place for a label covers unlabeled points."""
+    crowd of unlabeled ones."""
     import numpy as np
 
     from ..common.umap import umap
@@ -215,8 +206,8 @@ def movies(wr: Writer) -> None:
         sc = Scene(W, H, background="#ffffff")
         sc.polyline([(plot[0], plot[1]), (plot[2], plot[1]), (plot[2], plot[3]), (plot[0], plot[3]),
                      (plot[0], plot[1])], "frame", "axes", stroke="#c8c8c8", width=1.0)
-        wr.config(f"movies-umap-{n}", problem(W, H, 10.0, items, [points_layer(rest, 2.5)], plot),
-                  **backdrop(sc, rest, 2.5), kind="embedding", title=f"A map of films: {n} named",
+        wr.config(f"movies-umap-{n}", problem(W, H, 10.0, items, plot),
+                  **backdrop(sc, rest, 2.5), points=len(rest), kind="embedding", title=f"A map of films: {n} named",
                   description=f"The UMAP layout of {len(rows):,} films by their ratings, year, budget, votes and "
                               f"genre; the best-known film of each of {n} neighbourhoods is named, inside the crowd of "
                               "the others.")
@@ -245,7 +236,7 @@ def swarm(xs: list[float], d: float) -> list[float]:
 
 def beeswarm(wr: Writer) -> None:
     """The countries of the world by income as a beeswarm (vega-datasets ``gapminder-health-income.csv``): one dot
-    per country, packed along a log axis, colored by region; the most populous countries are named."""
+    per country, packed along a log axis, colored by region; every country is named, the most populous first."""
     B = load_module("03", "build")
     tgz = fetch.ensure("vega-datasets-3.2.1", verbose=False)
     raw = fetch.read_tar_member(tgz, "package/data/gapminder-health-income.csv").decode("utf-8")
@@ -271,24 +262,18 @@ def beeswarm(wr: Writer) -> None:
         sc.circle(x + r, 18, r, "swatch", "legend", fill=B.COLORS[c])
         sc.text(x + 2 * r + 5, 21.5, B.REGIONS[c], "legendtext", "text", size=10.0, fill="#333333")
         x += 2 * r + 5 + f.width(B.REGIONS[c], 10.0) + 18
-    items, rest = [], []
-    for k, q in enumerate(rows):
-        color = B.COLORS[REGION_CLUSTER[q["region"]]]
-        if k < BEESWARM_N:
-            items.append(point_item(q["country"], *pos[k], r, q["country"], math.log1p(int(q["population"])), color))
-        else:
-            rest.append(pos[k])
-            sc.circle(*pos[k], r, "dot", "points", fill=color, opacity=0.55, stroke="#ffffff", stroke_width=0.5)
-    wr.config("income-beeswarm", problem(W, H, 10.0, items, [points_layer(rest, r)], plot), **backdrop(sc),
-              kind="beeswarm", title=f"Income per person: {BEESWARM_N} of {len(rows)} countries",
+    items = [point_item(q["country"], *p, r, q["country"], math.log1p(int(q["population"])),
+                        B.COLORS[REGION_CLUSTER[q["region"]]]) for q, p in zip(rows, pos)]
+    wr.config("income-beeswarm", problem(W, H, 10.0, items, plot), **backdrop(sc), kind="beeswarm",
+              title=f"Income per person: {len(rows)} countries",
               description=f"GDP per person of {len(rows)} countries, one dot each, packed along a log axis and colored "
-                          f"by region; the {BEESWARM_N} most populous countries are named.")
+                          "by region; every country is named.")
 
 
 def life_lines(wr: Writer) -> None:
     """A line chart named at the ends of its lines (the data and chart of scenario 09's ``life-62-boundary``): life
     expectancy of 62 countries, 1955–2005. The ends crowd at the right edge of the plot, where a strip is left for
-    the labels; the lines are what labels should rather not cover."""
+    the labels."""
     B = load_module("09", "build")
     G03 = load_module("03", "build")
     rows = json.loads(B.member("gapminder.json"))
@@ -309,13 +294,11 @@ def life_lines(wr: Writer) -> None:
         x += 14 + font(400).width(G03.REGIONS[c], 10.0) + 18
     items = [point_item(name, *ax.px(*pts[-1]), 2.5, name, math.log1p(pop[name]), colors[name])
              for name, pts in sorted(series.items())]
-    lines = {"class": "lines", "width": 1.5,
-             "polylines": [[[round(v, 3) for v in ax.px(*q)] for q in pts] for _, pts in sorted(series.items())]}
     region = (plot[0], plot[1], W - 10.0, plot[3])  # the plot and a strip to its right for the labels
-    wr.config(f"life-expectancy-{len(items)}", problem(W, H, 10.0, items, [lines], region), **backdrop(sc),
-              kind="line chart", title=f"Life expectancy: {len(items)} countries, {first}–{last}",
+    wr.config(f"life-expectancy-{len(items)}", problem(W, H, 10.0, items, region), **backdrop(sc),
+              lines=len(series), kind="line chart", title=f"Life expectancy: {len(items)} countries, {first}–{last}",
               description=f"One line per country from {first} to {last}, colored by region, each named at its end in "
-                          "a strip to the right of the plot; the lines are obstacles.")
+                          "a strip to the right of the plot.")
 
 
 PHILLIPS_YEARS = (1948, 2024)
@@ -345,7 +328,7 @@ def phillips_table() -> list[dict]:
 def phillips(wr: Writer) -> None:
     """A connected scatterplot: the US Phillips curve, unemployment against inflation, one point per year joined in
     the order of the years, every year named. The labeled points are a sequence on a path that runs through each
-    of them and crosses itself; the path is what labels should rather not cover, and the neighbours of a year in
+    of them and crosses itself; the neighbours of a year in
     the picture are often other years than those before and after it, so a label beside the wrong point names the
     wrong year. The priority is a year's distance from its neighbours, as for the software metrics: the extremes
     (1974–1975, 1980–1982, 2009, 2020, 2022) first. Data: BLS (``bls-employment-us``, ``bls-cpi-us``)."""
@@ -359,18 +342,17 @@ def phillips(wr: Writer) -> None:
     items = [point_item(str(r["year"]), *q, 3.0, str(r["year"]), v, DECADES[r["year"] // 10 - 194])
              for r, q, v in zip(rows, pos, iso)]
     items.sort(key=lambda it: (-it["priority"], it["id"]))
-    path = {"class": "lines", "width": 1.5, "polylines": [[[round(x, 3), round(y, 3)] for x, y in pos]]}
     sc = Scene(W, H, background="#ffffff")
     ax.decorate(sc, xlabel="Unemployment rate (%)", ylabel="Inflation, consumer prices (%)", size=10.0)
     sc.polyline([(plot[0], ax.px(2.5, 0.0)[1]), (plot[2], ax.px(2.5, 0.0)[1])], "zero", "axes", stroke="#9aa3ad",
                 width=1.0)
-    sc.polyline(pos, "path", "lines", stroke="#9aa3ad", width=path["width"])
+    sc.polyline(pos, "path", "lines", stroke="#9aa3ad", width=1.5)
     first, last = PHILLIPS_YEARS
-    wr.config("phillips-curve", problem(W, H, 10.0, items, [path], plot), **backdrop(sc), kind="connected scatterplot",
-              title=f"US Phillips curve: {len(items)} years, {first}–{last}",
+    wr.config("phillips-curve", problem(W, H, 10.0, items, plot), **backdrop(sc), lines=1,
+              kind="connected scatterplot", title=f"US Phillips curve: {len(items)} years, {first}–{last}",
               description=f"Unemployment against inflation in the United States, one point per year from {first} to "
-                          f"{last}, joined in the order of the years and colored by decade; every year is named, and "
-                          "the path through the points, which crosses itself, is an obstacle.")
+                          f"{last}, joined in the order of the years and colored by decade; every year is named. "
+                          "The path through the points crosses itself.")
 
 
 # ---------------------------------------------------------------------------
@@ -389,8 +371,8 @@ def airports(wr: Writer) -> None:
         rest = [proj(a.lon, a.lat) for a in vis[n:]]
         items = [point_item(ids[a.id], *proj(a.lon, a.lat), B.hub_radius(a.routes), label_fn(a),
                             math.log1p(a.routes)) for a in vis[:n]]
-        wr.config(name, problem(proj.width, proj.height, font, items, [points_layer(rest, 1.2)]),
-                  **backdrop(sc, rest, 1.2, fill="#8a8a8a", opacity=1.0), kind="map", title=title,
+        wr.config(name, problem(proj.width, proj.height, font, items),
+                  **backdrop(sc, rest, 1.2, fill="#8a8a8a", opacity=1.0), points=len(rest), kind="map", title=title,
                   description=description)
 
     world = Equirect(-180.0, 180.0, 84.0, -58.0, 2160.0, 852.0)
@@ -413,8 +395,7 @@ def airports(wr: Writer) -> None:
 # graph
 # ---------------------------------------------------------------------------
 def lesmis(wr: Writer) -> None:
-    """The characters of Les Misérables as a node-link diagram (the data of scenario 07); the edges are what
-    labels should rather not cover."""
+    """The characters of Les Misérables as a node-link diagram (the data of scenario 07)."""
     B = load_module("07", "build")
     G, pos = B.lesmis()
     W, H = 1000.0, 760.0
@@ -428,16 +409,15 @@ def lesmis(wr: Writer) -> None:
     sc = Scene(W, H, background="#ffffff")
     for line in edges["polylines"]:
         sc.polyline([tuple(q) for q in line], "edge", "lines", stroke="#b9c0c7", width=edges["width"])
-    wr.config("lesmis", problem(W, H, 10.0, items, [edges]), **backdrop(sc), kind="node-link diagram",
+    wr.config("lesmis", problem(W, H, 10.0, items), **backdrop(sc), lines=len(edges["polylines"]), kind="node-link diagram",
               title="Les Misérables: 77 characters",
               description="The co-occurrence network of the novel's characters in a force layout, node size by "
-                          "the number of neighbours; every character is named, the 254 edges are obstacles.")
+                          "the number of neighbours; every character is named.")
 
 
 def flare(wr: Writer) -> None:
     """The import network of the Flare toolkit (the data of scenario 07): larger and denser than Les Misérables,
-    with long names; the most connected classes are named, the other classes and the edges are what labels should
-    rather not cover."""
+    with long names; the most connected classes are named."""
     B = load_module("07", "build")
     F = B.flare()
     pos = B.flare_force(F)
@@ -448,29 +428,26 @@ def flare(wr: Writer) -> None:
     sc = Scene(W, H, background="#ffffff")
     for line in edges["polylines"]:
         sc.polyline([tuple(q) for q in line], "edge", "lines", stroke="#b4bcc4", width=edges["width"], opacity=0.7)
-    items, rest = [], {}
+    items = []
     for n in sorted(F.nodes()):
         name, r, c = F.nodes[n]["name"], B.flare_radius(F, n), color[F.nodes[n]["package"]]
         if n in labeled:
             items.append(point_item(name, *pos[n], r, name, float(F.degree(n)), c))
         else:
-            rest.setdefault(r, []).append(pos[n])
             sc.circle(*pos[n], r, "node", "points", fill=c, opacity=0.75, stroke="#ffffff", stroke_width=0.6)
-    layers = [edges] + [points_layer(rest[r], r) for r in sorted(rest)]
-    n_rest = sum(len(v) for v in rest.values())
-    wr.config("flare-imports", problem(W, H, 9.0, items, layers), **backdrop(sc), kind="node-link diagram",
+    wr.config("flare-imports", problem(W, H, 9.0, items), **backdrop(sc), points=F.number_of_nodes() - len(items),
+              lines=len(edges["polylines"]), kind="node-link diagram",
               title=f"Flare: {len(items)} of {F.number_of_nodes()} classes",
               description=f"The classes of the Flare visualization toolkit and their {F.number_of_edges()} imports in "
                           "a force layout, node size by the number of neighbours, color by package; the "
-                          f"{len(items)} most connected classes are named, the other {n_rest} classes and the edges "
-                          "are obstacles.")
+                          f"{len(items)} most connected classes are named.")
 
 
 GROUPS = (
     # each group from the few labels among few points to the many in a crowd: the charts start with the scatterplots by
-    # how crowded the labeled points are (a bubble chart, a beeswarm, outliers of a scatterplot, then genes and films
-    # inside a dense cloud), then the charts whose labels go with lines (the ends of lines, the points of a path)
-    ("charts", "Charts", (gapminder, beeswarm, metrics, volcano, movies, life_lines, phillips),
+    # how crowded the labeled points are (a bubble chart, outliers of a scatterplot, genes and films inside a
+    # dense cloud, a beeswarm with every dot named), then the charts whose labels go with lines (the ends of lines, the points of a path)
+    ("charts", "Charts", (gapminder, metrics, volcano, movies, beeswarm, life_lines, phillips),
      ["react-native-0.63.5", "galaxy-volcano-input", "vega-datasets-3.2.1", "bls-employment-us", "bls-cpi-us"]),
     ("maps", "Maps", (airports,),
      ["openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed"]),

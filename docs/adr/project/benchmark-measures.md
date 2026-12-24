@@ -15,9 +15,9 @@ not a labeler's own settings:
 - **Clarity**: how much nearer a label's own mark is than any other data point, labeled or
   not; below 0 the label is misattributed, below the engine's margin unclear.
 - **Ambiguous in the comparison**: a label that another *labeled* point is nearer to than
-  its own reads as that point's. An unlabeled point has no label to be mistaken for: a
-  label over it covers an obstacle, which the comparison measures as such. The suite's
-  clarity keeps every data point, as the engine's rule does (ADR placement/unlabeled-points).
+  its own reads as that point's. An unlabeled point has no label to be mistaken for. The
+  suite's clarity keeps every data point, as the engine's rule does (ADR
+  placement/unlabeled-points).
 - **Points covered** by labels other than their own, whatever the avoidance settings, and
   labels nearer than the engine's spacing.
 - **Clutter**: the edge density that labels and leaders add, which predicts how complex a
