@@ -102,10 +102,10 @@ Every tool runs at its defaults, Label Anything included: no preset, no tuning p
       more readable labels with it than with their own.
     * **Iterations instead of time limits**, so that results do not depend on the machine:
       ggrepel runs to its own limit of 10,000 iterations, adjustText 100 iterations.
-    * **Obstacles ignored.** The other tools are not told the unlabeled points, edges and
-      lines. They know obstacles only as forbidden areas, where Label Anything pays a cost
-      for covering them, so a comparison of how obstacles are avoided would not be fair.
-      Label Anything keeps its defaults, which cover few of them.
+    * **Obstacles ignored.** No tool is told the unlabeled points, edges and lines, Label
+      Anything included. The other tools know obstacles only as forbidden areas, where
+      Label Anything pays a cost for covering them, so a comparison of how obstacles are
+      avoided would not be fair.
 
     Each tool's exact configuration is under [The tools](#the-tools) and
     [on GitHub](gh:bench/baselines/README.md).

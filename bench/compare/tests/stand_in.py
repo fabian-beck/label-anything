@@ -1,6 +1,8 @@
 """A stand-in for another labeling tool in the tests of the comparison's cache: the built-in greedy solver, with
-every solve counted in ``SOLVES`` (how it was to meet the obstacles)."""
+every solve counted in ``SOLVES`` (the problem's name)."""
 from __future__ import annotations
+
+from pathlib import Path
 
 SOLVES: list[str | None] = []
 MISSING: str | None = None
@@ -18,5 +20,5 @@ def version() -> str:
 def solve(problem: dict, problem_path=None, options: dict | None = None) -> dict:
     from bench.solvers import greedy
 
-    SOLVES.append((options or {}).get("soft"))
+    SOLVES.append(Path(problem_path).stem)
     return greedy.solve(problem)

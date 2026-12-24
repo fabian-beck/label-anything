@@ -38,13 +38,13 @@ def test_problems_are_the_task_every_tool_supports(built):
     assert validate_problems.main(["--root", str(built), "--quiet"]) == 0  # valid against problem.v1
     found = run.discover(built)
     # by group, and in each from a few labels among few points to many in a crowd
-    assert [p["name"] for p in found] == ["gapminder-2005", "income-beeswarm", "metrics-30", "metrics-100",
-                                          "volcano-50", "movies-umap-50", "life-expectancy-62", "phillips-curve",
+    assert [p["name"] for p in found] == ["gapminder-2005", "metrics-30", "metrics-100", "volcano-50",
+                                          "movies-umap-50", "income-beeswarm", "life-expectancy-62", "phillips-curve",
                                           "airports-world-100", "airports-europe-100", "lesmis", "flare-imports"]
     for p in found:
         pr = read_json(p["problem"])
         # nothing but data and the two settings that fix the task: no preset, no tuning
-        assert set(pr) <= {"version", "canvas", "defaults", "items", "obstacles", "placement", "degrade"}, p["name"]
+        assert set(pr) <= {"version", "canvas", "defaults", "items", "placement", "degrade"}, p["name"]
         assert pr["placement"] == {"internal": "never"}
         assert pr["degrade"] == ["distant", "distant:2", "omit"]  # every label keeps its size
         assert set(pr["defaults"]) == {"font"} and set(pr["defaults"]["font"]) == {"size"}
@@ -56,15 +56,20 @@ def test_problems_are_the_task_every_tool_supports(built):
             assert "\n" not in it["label"]["text"] and "priority" in it
             prios.append(it["priority"])
         assert len(set(prios)) > 1
-        layers = (pr.get("obstacles") or {}).get("vector", [])
-        assert {layer["class"] for layer in layers} <= {"points", "lines"}
-        assert set(pr.get("obstacles") or {}) <= {"vector"}  # no image is told to any tool
         assert p["truth"].exists() and p["background_svg"].exists()
 
 
-def test_phillips_curve_names_every_year_on_its_path(built):
-    # BLS's annual unemployment rate against the change of the annual mean CPI-U, 1948-2024, every year named; the
-    # path joins the points in the order of the years and is the one obstacle
+def test_the_manifest_counts_what_is_only_drawn(built):
+    found = {p["name"]: p for p in run.discover(built)}
+    assert found["lesmis"]["lines"] == 254 and found["lesmis"]["points"] == 0
+    assert found["flare-imports"]["points"] > 0 and found["life-expectancy-62"]["lines"] == 62
+    assert found["volcano-50"]["points"] > 10000
+    swarm = found["income-beeswarm"]  # every country is named
+    assert swarm["points"] == swarm["lines"] == 0 and swarm["n_items"] > 150
+
+
+def test_phillips_curve_names_every_year(built):
+    # BLS's annual unemployment rate against the change of the annual mean CPI-U, 1948-2024, every year named
     rows = problems.phillips_table()
     assert [r["year"] for r in rows] == list(range(1948, 2025))
     by = {r["year"]: r for r in rows}
@@ -72,10 +77,6 @@ def test_phillips_curve_names_every_year_on_its_path(built):
     assert round(by[1980]["inflation"], 1) == 13.5 and round(by[2009]["inflation"], 1) == -0.4
     pr = read_json(built / "charts" / "phillips-curve.json")
     assert sorted(it["label"]["text"] for it in pr["items"]) == [str(y) for y in range(1948, 2025)]
-    (path,) = pr["obstacles"]["vector"]
-    (line,) = path["polylines"]
-    at = {it["id"]: [it["anchor"]["x"], it["anchor"]["y"]] for it in pr["items"]}
-    assert path["class"] == "lines" and line == [at[str(y)] for y in range(1948, 2025)]
     prios = [it["priority"] for it in pr["items"]]
     assert prios == sorted(prios, reverse=True) and pr["items"][0]["id"] == "1980"  # the most isolated year first
 
@@ -184,12 +185,11 @@ def test_umap_keeps_groups_apart_and_repeats_itself():
 # ---------------------------------------------------------------------------
 def _tiny(root: Path) -> Path:
     d = root / "charts"
-    pr = problem([item("A", 50, 50, priority=3), item("B", 120, 50, priority=2), item("C", 160, 70, priority=1)],
-                 obstacles={"vector": [{"class": "points", "r": 2, "points": [[80, 20], [30, 80]]}]})
+    pr = problem([item("A", 50, 50, priority=3), item("B", 120, 50, priority=2), item("C", 160, 70, priority=1)])
     write_json(d / "tiny.json", pr)
     write_json(d / "scenario.json", {"scenario": "charts", "title": "Charts", "configs": [
         {"name": "tiny", "quick": True, "n_items": 3, "kind": "scatterplot", "title": "Tiny & small",
-         "description": "Three points.", "files": {"problem": "tiny.json"}}]})
+         "description": "Three points.", "points": 2, "files": {"problem": "tiny.json"}}]})
     return root
 
 
@@ -296,10 +296,9 @@ def test_incomplete_script_timings_rejected(tmp_path):
     class Solver:
         kind = "baseline"
         name = "ggrepel"
-        soft = run.SOFT
 
         def solve(self, problem, path, res_path, timeout, options):
-            assert options == {"soft": "ignore", "repeat": 5}
+            assert options == {"repeat": 5}
             return {"stats": {"runtime_ms": 5000, "runtime_runs": [5000]}}, 0
 
     solver = Solver()
@@ -308,7 +307,7 @@ def test_incomplete_script_timings_rejected(tmp_path):
         run.solve_timed(solver, {}, tmp_path, tmp_path, 5, 60)
 
 
-def test_label_anything_at_its_defaults_and_the_other_tools_not_told_the_obstacles(tmp_path, monkeypatch):
+def test_every_method_at_its_defaults(tmp_path, monkeypatch):
     from bench.baselines import BASELINES
 
     assert run.METHODS == ("rust", "ts", *run.TOOLS) and set(run.TOOLS) == set(BASELINES)
@@ -318,7 +317,6 @@ def test_label_anything_at_its_defaults_and_the_other_tools_not_told_the_obstacl
     solvers, missing = run.build_solvers(str(engine), None, False, log=lambda _m: None, cached=set(run.TOOLS))
     assert list(missing) == ["ts"] and [s.name for s in solvers] == ["rust", *run.TOOLS]
     assert "--aggressiveness" not in solvers[0].cmd and "--degrade" not in solvers[0].cmd
-    assert {s.soft for s in solvers[1:]} == {"ignore"}
     assert problems.ladder() == problems.FIXED["degrade"] == ["distant", "distant:2", "omit"]
     # the page says so, and measures nothing about obstacles
     rep = _report({"rust": {"a": 0.9}, "ggrepel": {"a": 0.8}})

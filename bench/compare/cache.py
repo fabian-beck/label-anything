@@ -17,7 +17,6 @@ pair changed. The key hashes everything the pair's result and time depend on:
   environment every adapter runs in), its adapter (the files of ``bench/`` the adapter module imports, directly or
   not; the packages' ``__init__.py`` are left out: they document, register and re-export) and the script it runs
   (``Baseline.scripts``);
-* **the obstacles**: how the tools meet the unlabeled points and edges (``run.SOFT``);
 * **the protocol**: the number of timed solves and the code that solves and times (``protocol``).
 
 The scores are not in the key: every run scores and draws every result again with the evaluator of its commit. An
@@ -165,9 +164,7 @@ def protocol_digest() -> str:
 
 def key(method: str, problem_path: Path, runs: int) -> str:
     """The key of ``method`` (another tool) on the problem in ``problem_path`` with ``runs`` timed solves."""
-    from .run import SOFT
-
-    return _sha(json.dumps({"format": FORMAT, "tool": method, "soft": SOFT,
+    return _sha(json.dumps({"format": FORMAT, "tool": method,
                             "inputs": tool_inputs(method), "runs": runs, "protocol": protocol_digest(),
                             "problem": _sha(Path(problem_path).read_bytes())}, sort_keys=True))
 

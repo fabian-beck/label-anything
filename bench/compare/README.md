@@ -56,10 +56,10 @@ how crowded the labeled points are, and end with the charts whose labels go with
 | Group | Problem | Data |
 |---|---|---|
 | charts | `gapminder-2005` | vega-datasets |
-| charts | `income-beeswarm` | vega-datasets |
 | charts | `metrics-30`, `metrics-100` | React Native 0.63.5 |
 | charts | `volcano-50` | test data of Galaxy's volcano plot tool |
 | charts | `movies-umap-50` | vega-datasets |
+| charts | `income-beeswarm` | vega-datasets |
 | charts | `life-expectancy-62` | vega-datasets |
 | charts | `phillips-curve` | U.S. Bureau of Labor Statistics |
 | maps | `airports-world-100`, `airports-europe-100` | OpenFlights, Natural Earth |
@@ -71,9 +71,9 @@ The sources and licenses are listed with those of the regression suite
 ## The methods
 
 [`bench/baselines/README.md`](../baselines/README.md) describes the adapter of each tool.
-Label Anything runs at its defaults. The other tools are not told the unlabeled points and
-edges (`SOFT` in [`run.py`](run.py)): they know obstacles only as forbidden areas, where Label
-Anything pays a cost, so avoiding them cannot be compared fairly and is not measured.
+Label Anything runs at its defaults. No method is told the unlabeled points and edges, which
+are only drawn: the other tools know obstacles only as forbidden areas, where Label Anything
+pays a cost, so avoiding them cannot be compared fairly and is not measured.
 
 ## The measures and the time
 

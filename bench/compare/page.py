@@ -641,14 +641,15 @@ def limits_html(run: Run) -> str:
                    "so a label over another point's mark is a conflict they cannot avoid. They draw no leaders, "
                    "as vega-label draws none.</li>")
     if run.others and any(p.get("points") or p.get("lines") for p in run.problems):
-        o.append("<li>Obstacles are not compared. The other tools are not told the unlabeled points and edges, so "
-                 "their labels may cover them freely. Label Anything keeps its defaults: it is told them and gives up "
-                 "some places to cover fewer. No measure rewards it for that.</li>")
+        o.append("<li>Obstacles are not compared. No method is told the unlabeled points and edges, Label Anything "
+                 "included, so "
+                 "their labels may cover them freely, and no measure counts it. Keeping labels off them is a feature "
+                 "of Label Anything that this page does not show.</li>")
     emul: dict[str, set] = {}
     for r in run.report["results"]:
         for e in (r.get("tool") or {}).get("emulations", []):
             key = e.split(":", 1)[0]
-            if not key.startswith(("soft-classes", "ggrepel-box", "ggrepel-version", "d3fc-margin")):
+            if not key.startswith(("ggrepel-box", "ggrepel-version", "d3fc-margin")):
                 emul.setdefault(r["method"], set()).add(e.split(": ", 1)[-1])
     for m, es in emul.items():
         o.append(f"<li>{esc(name(m))}: " + "; ".join(esc(e) for e in sorted(es)) + ".</li>")

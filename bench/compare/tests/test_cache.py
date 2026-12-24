@@ -56,8 +56,8 @@ def test_a_tool_is_solved_once_then_reused(tool, tmp_path, capsys):
     _tiny(tmp_path / "problems")
     assert _plan(tmp_path, capsys) == "stand-in"
     code, first = _run(tmp_path)
-    # warmed up and timed twice, the tool not told the obstacles
-    assert code == 0 and tool == ["ignore"] * 3
+    # warmed up and timed twice
+    assert code == 0 and tool == ["tiny"] * 3
     (row,) = _rows(first, "stand-in")
     assert "measured" not in row and row["tool"]["name"] == "stand-in"
     entry = read_json(tmp_path / "cache" / "stand-in" / "charts__tiny.json")
@@ -97,11 +97,11 @@ def test_what_is_solved_again(tool, tmp_path, capsys):
     e.unlink()
     assert _plan(tmp_path, capsys) == "stand-in" and "not solved before: 1" in capsys.last_err
     tool.clear()
-    assert _run(tmp_path)[0] == 0 and tool == ["ignore"] * 3
+    assert _run(tmp_path)[0] == 0 and tool == ["tiny"] * 3
     entry = json.loads(e.read_text(encoding="utf-8"))
     e.write_text(json.dumps({**entry, "format": 1}), encoding="utf-8")
     tool.clear()
-    assert _run(tmp_path)[0] == 0 and tool == ["ignore"] * 3 and read_json(e)["format"] == cache.FORMAT
+    assert _run(tmp_path)[0] == 0 and tool == ["tiny"] * 3 and read_json(e)["format"] == cache.FORMAT
 
 
 def test_a_tool_needs_no_toolchain_while_nothing_changed(tool, tmp_path, monkeypatch):
@@ -152,7 +152,7 @@ def test_entries_of_tools_and_problems_no_longer_compared_are_removed(tool, tmp_
     assert not old.exists() and (tmp_path / "cache" / "stand-in" / "charts__tiny.json").is_file()
 
 
-def test_the_key_of_a_tool(monkeypatch):
+def test_the_key_of_a_tool():
     adjust = dict(cache.tool_inputs("adjusttext"))
     assert "bench/baselines/adjusttext_baseline.py" in adjust and "bench/baselines/scene.py" in adjust
     assert "bench/eval/classes.py" in adjust and "bench/eval/priority.py" in adjust  # the adapter uses them
@@ -172,9 +172,5 @@ def test_the_key_of_a_tool(monkeypatch):
     # every tool has a key, without its toolchain installed
     for name in BASELINES:
         assert cache.tool_inputs(name)
-    # every tool has a key of its own, and told the obstacles it would have another
     f = paths.REPO / "bench" / "compare" / "tests" / "stand_in.py"
-    kept = cache.key("textalloc", f, 5)
-    assert kept != cache.key("adjusttext", f, 5)
-    monkeypatch.setattr(run, "SOFT", "hard")
-    assert kept != cache.key("textalloc", f, 5)
+    assert cache.key("textalloc", f, 5) != cache.key("adjusttext", f, 5)

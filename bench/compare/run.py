@@ -7,10 +7,8 @@
 textalloc, Vega's label transform, ECharts, d3fc, QGIS and MapLibre GL JS. Each method runs with its defaults
 (``bench/baselines/README.md`` lists the few settings that differ and why).
 
-**The same input.** Every method gets the problem's label boxes, the points in priority order and the label area. The
-unlabeled points and the edges are told to no other tool (``SOFT``): those tools know only forbidden areas, where
-Label Anything pays a cost for covering an obstacle, so neither avoiding obstacles nor how much of them labels cover
-can be compared fairly. Label Anything keeps its defaults, that cost included.
+**The same input.** Every method gets the problem's label boxes, the points in priority order and the label area.
+The unlabeled points and the edges are told to none (``bench/compare/problems.py``).
 
 **The same clock.** The time of a method is that of its own solve call, without starting a process, reading the
 problem or translating it: the median of ``--runs`` solves after one warm-up solve in the same process, on one
@@ -53,8 +51,6 @@ TOOLS = ("ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", 
 """The other tools, in the order of the page."""
 METHODS = ("rust", "ts", *TOOLS)
 """Label Anything (Rust and TypeScript), then the other tools in the order of the page."""
-SOFT = "ignore"
-"""How the other tools meet the unlabeled points and edges (``bench/baselines/scene.py``): they are not told them."""
 SCRIPTED = ("vega-label", "ggrepel", "d3fc", "echarts", "qgis", "maplibre")
 """Tools that run as a script (Node, R, PyQGIS): the script warms up and repeats the solve itself."""
 THREADS = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
@@ -84,17 +80,9 @@ def discover(root: Path, only: list[str] | None = None) -> list[dict]:
                 continue
             files = {k: man_path.parent / v for k, v in c["files"].items()}
             out.append({"group": group, "group_title": group_title, "name": c["name"], "title": c["title"],
-                        "kind": c["kind"], "description": c["description"], "n_items": c["n_items"], **files})
+                        "kind": c["kind"], "description": c["description"], "n_items": c["n_items"],
+                        "points": c.get("points", 0), "lines": c.get("lines", 0), **files})
     return out
-
-
-def obstacles(problem: dict) -> dict[str, int]:
-    """How many unlabeled points and edges (the lines of a line chart) a problem has."""
-    n = {"points": 0, "lines": 0}
-    for layer in (problem.get("obstacles") or {}).get("vector", []):
-        n["points"] += len(layer.get("points", []))
-        n["lines"] += len(layer.get("polylines", []))
-    return n
 
 
 # ---------------------------------------------------------------------------
@@ -170,21 +158,20 @@ def _reported(res: dict) -> float | None:
 def solve_timed(solver, problem: dict, path: Path, res_path: Path, runs: int, timeout: float) -> tuple[dict, dict]:
     """One method on one problem by the protocol of the module text: the result and its timing ``{"median", "runs",
     "warmup"}`` (ms)."""
-    def call(options):
+    def call(options=None):
         res, _wall = solver.solve(problem, path, res_path, timeout, options)
         return res
 
-    options = {"soft": solver.soft} if solver.kind == "baseline" else None
     scripted = solver.kind == "baseline" and solver.baseline.name in SCRIPTED
     if scripted:  # the script warms up and repeats in its own process
-        res = call({**options, "repeat": runs})
+        res = call({"repeat": runs})
         times = (res.get("stats") or {}).get("runtime_runs") or []
     else:
         if solver.kind != "external":  # external CLIs warm up internally
-            call(options)
+            call()
         times = []
         for _ in range(runs):
-            res = call(options)
+            res = call()
             times.append(_reported(res))
     if len(times) != runs or any(t is None for t in times):
         raise ValueError(f"expected {runs} solve times, got {times!r}")
@@ -265,7 +252,7 @@ def build_solvers(engine: str | None, only: list[str] | None, require: bool, log
             if why is not None:
                 missing[name] = why
                 continue
-        solvers.append(Solver(name, SOFT))
+        solvers.append(Solver(name))
     if missing and require:
         raise SystemExit("; ".join(f"{k}: {v}" for k, v in missing.items()))
     for k, v in missing.items():
@@ -391,8 +378,8 @@ def main(argv=None) -> int:
     report = {**measured, "runs": a.runs, "methods": [s.name for s in solvers], "missing": missing,
               "versions": versions,
               "problems": [{**{k: p[k] for k in ("group", "group_title", "name", "title", "kind", "description",
-                                                  "n_items")},
-                            "canvas": read_json(p["problem"])["canvas"], **obstacles(read_json(p["problem"]))}
+                                                  "n_items", "points", "lines")},
+                            "canvas": read_json(p["problem"])["canvas"]}
                            for p in problems],
               "results": []}
     for p in problems:
