@@ -56,16 +56,6 @@ pub const EXPLAIN_CANDIDATES: usize = 5;
 /// `parallel`).
 const PARALLEL_ITEMS: usize = 64;
 
-/// The variants, models, passes of the refined search and `distant:f` steps of an item, of
-/// which each only grows during a solve.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Sources {
-    variants: usize,
-    models: Models,
-    refined: u8,
-    far: usize,
-}
-
 /// Which distant candidates a generation makes (spec §6.4).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reach {
@@ -154,10 +144,8 @@ pub struct Solve<'a> {
     pub supports: Vec<Supports>,
     /// Free-space seeds near each item (`leaders::item_seeds`), once needed.
     pub seeds: Vec<Option<Vec<crate::leaders::NearSeed>>>,
-    /// Statically feasible candidates of unplaced items that the placed-label filter had
-    /// dropped (see [`Solve::feasible_unfiltered`]), for explanations, with what they were
-    /// generated from.
-    pub blocked_feasible: Vec<(Vec<Cand>, Option<Sources>)>,
+    /// The items whose lists hold all their places (see [`Solve::complete`]).
+    pub completed: Vec<bool>,
     pub iterations: u64,
     pub time_guard_hit: bool,
     /// The host cancelled the solve (sticky once seen; see [`Solve::poll_cancel`]).
@@ -234,7 +222,7 @@ impl<'a> Solve<'a> {
                 .collect(),
             supports: (0..n).map(|_| Supports::new()).collect(),
             seeds: vec![None; n],
-            blocked_feasible: vec![(Vec::new(), None); n],
+            completed: vec![false; n],
             iterations: 0,
             time_guard_hit: false,
             cancelled: false,
@@ -282,23 +270,10 @@ impl<'a> Solve<'a> {
         }
     }
 
-    /// What [`Solve::feasible_unfiltered`] generates the candidates of item `i` from.
-    pub fn sources(&self, i: usize) -> Sources {
-        let done = &self.model.ladder[..self.level_done[i] as usize];
-        Sources {
-            variants: self.variants[i].len(),
-            models: self.models[i],
-            refined: self.refined[i],
-            far: done.iter().filter(|s| matches!(s, Step::Far(_))).count(),
-        }
-    }
-
     /// The first `k` statically feasible candidates of item `i`, generated again without the
     /// pruning and the placed-label filter of [`Solve::generate_mode`], in generation order:
     /// those of its variants, then those of the fallback search that ran for it. For
-    /// [`Solve::complete`], and for the explanation of an omitted item (spec §9.3) whose
-    /// kept candidates all violate a static hard constraint: it was blocked by placed
-    /// labels when one of these exists.
+    /// [`Solve::complete`] and [`Solve::blocked_feasible`].
     pub fn feasible_unfiltered(&mut self, i: usize, k: usize) -> Vec<Cand> {
         let item = &self.model.items[i];
         let models = self.models[i];
@@ -396,13 +371,8 @@ impl<'a> Solve<'a> {
             }
         }
         self.distant_pending[i] = false;
-        // the explanation of an omitted item found them all when they are few
-        let all = match &self.blocked_feasible[i] {
-            (few, Some(of)) if few.len() < EXPLAIN_CANDIDATES && *of == self.sources(i) => {
-                few.clone()
-            }
-            _ => self.feasible_unfiltered(i, usize::MAX),
-        };
+        self.completed[i] = true;
+        let all = self.feasible_unfiltered(i, usize::MAX);
         let cands = &self.cands;
         // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
         self.by_item[i].retain(|&c| {
@@ -413,6 +383,16 @@ impl<'a> Solve<'a> {
             self.by_item[i].push(self.cands.len() as u32);
             self.cands.push(c);
         }
+    }
+
+    /// The statically feasible candidates of omitted item `i` that placed labels blocked while
+    /// they were generated, when all it kept violate a static hard constraint (spec §9.3):
+    /// the first [`EXPLAIN_CANDIDATES`]. (The list of a completed item lacks none.)
+    pub fn blocked_feasible(&mut self, i: usize) -> Vec<Cand> {
+        if self.completed[i] {
+            return Vec::new();
+        }
+        self.feasible_unfiltered(i, EXPLAIN_CANDIDATES)
     }
 
     /// Statically evaluate candidate `cid` if it is not evaluated yet.

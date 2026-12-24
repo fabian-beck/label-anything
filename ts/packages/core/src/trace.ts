@@ -22,7 +22,7 @@ import { type Cand, kindName, sideName } from "./candidates.js";
 import { type Breakdown } from "./cost.js";
 import { type Models, Models as M, labelText } from "./model/index.js";
 import { blockName, leaderJson, shapeJson, textJson } from "./result.js";
-import { type Solve, reasonName } from "./solver/index.js";
+import { Reason, type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 
 /** The phases of a solve, in order; `fan` to `repair` can come again. */
@@ -307,7 +307,10 @@ export class Tracer {
   }
 
   omitted(i: number): void {
-    const r = this.s!.reasons[i];
+    const s = this.s!;
+    let r = s.reasons[i];
+    // (what the result decides only in the end)
+    if (r === Reason.NoFeasibleCandidate && s.blockedFeasible(i).length > 0) r = Reason.OmittedByPriority;
     this.emit({ type: "omit", item: i, reason: r === null || r === undefined ? "" : reasonName(r) });
   }
 

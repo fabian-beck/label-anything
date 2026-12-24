@@ -1,7 +1,7 @@
 //! Greedy placement with the degradation ladder (spec §10.1, ADR priority/key).
 
 use super::state::pair_conflict;
-use super::{Reason, Solve, EXPLAIN_CANDIDATES};
+use super::{Reason, Solve};
 use crate::model::opts::{Omission, Step};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -615,31 +615,17 @@ fn best_free(s: &mut Solve, ids: &[u32]) -> Option<u32> {
     best.map(|b| b.1)
 }
 
-/// Why item `i` could not be placed. Without a statically feasible candidate among its
-/// kept ones, the candidates that the placed labels blocked while they were generated
-/// decide (they were dropped then, spec §6.7): `omitted_by_priority` when one of them is
-/// statically feasible (kept in `s.blocked_feasible[i]` for `blocked_by`).
+/// Why item `i` could not be placed: `omitted_by_priority` with a statically feasible
+/// candidate among its kept ones, else `no_feasible_candidate`, until the result looks at
+/// those that placed labels blocked while they were generated ([`Solve::blocked_feasible`]).
 pub fn explain(s: &mut Solve, i: usize) -> Reason {
-    // ladder candidates are evaluated lazily: one never evaluated is not known to be feasible
-    let mut any_static = false;
     for k in 0..s.by_item[i].len() {
-        let cid = s.by_item[i][k];
-        s.ensure_eval(cid);
-        let c = &s.cands[cid as usize];
-        if c.feasible {
-            any_static = true;
-            break;
+        // ladder candidates are evaluated lazily: one never evaluated is not known to be feasible
+        let c = s.by_item[i][k];
+        s.ensure_eval(c);
+        if s.cands[c as usize].feasible {
+            return Reason::OmittedByPriority;
         }
     }
-    if any_static {
-        return Reason::OmittedByPriority;
-    }
-    let found = s.feasible_unfiltered(i, EXPLAIN_CANDIDATES);
-    let reason = if found.is_empty() {
-        Reason::NoFeasibleCandidate
-    } else {
-        Reason::OmittedByPriority
-    };
-    s.blocked_feasible[i] = (found, Some(s.sources(i)));
-    reason
+    Reason::NoFeasibleCandidate
 }

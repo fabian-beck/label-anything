@@ -10,7 +10,7 @@ import { cmpF64, minf } from "../math.js";
 import { Omission, stepName } from "../model/index.js";
 import { keepWithSets } from "../priority.js";
 import { IdList } from "../spatial.js";
-import { EXPLAIN_CANDIDATES, Reason, type Solve } from "./index.js";
+import { Reason, type Solve } from "./index.js";
 import { pairConflict } from "./state.js";
 
 /** Number of lookahead-evaluated cheapest candidates. */
@@ -624,20 +624,15 @@ function bestFree(s: Solve, ids: readonly number[]): number | null {
 }
 
 /**
- * Why item `i` could not be placed. Without a statically feasible candidate among its
- * kept ones, the candidates that the placed labels blocked while they were generated
- * decide (they were dropped then, spec §6.7): `omitted_by_priority` when one of them is
- * statically feasible (kept in `s.blockedFeasible[i]` for `blocked_by`).
+ * Why item `i` could not be placed: `omitted_by_priority` with a statically feasible
+ * candidate among its kept ones, else `no_feasible_candidate`, until the result looks at
+ * those that placed labels blocked while they were generated (`Solve.blockedFeasible`).
  */
 export function explain(s: Solve, i: number): Reason {
   // ladder candidates are evaluated lazily: one never evaluated is not known to be feasible
-  const anyStatic = s.byItem[i]!.some((c) => {
+  const kept = s.byItem[i]!.some((c) => {
     s.ensureEval(c);
-    const cd = s.cands[c]!;
-    return cd.feasible;
+    return s.cands[c]!.feasible;
   });
-  if (anyStatic) return Reason.OmittedByPriority;
-  const found = s.feasibleUnfiltered(i, EXPLAIN_CANDIDATES);
-  s.blockedFeasible[i] = { cands: found, of: s.sources(i) };
-  return found.length > 0 ? Reason.OmittedByPriority : Reason.NoFeasibleCandidate;
+  return kept ? Reason.OmittedByPriority : Reason.NoFeasibleCandidate;
 }

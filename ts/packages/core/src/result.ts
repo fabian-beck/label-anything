@@ -243,8 +243,6 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       } else if (model.warm.size > 0) fAdded += 1;
     } else {
       m.placed = false;
-      const reason = s.reasons[i] ?? Reason.OmittedByPriority;
-      m.reason = reasonName(reason);
       // blocking classes, most frequent first
       const counts = new Map<string, number>();
       const add = (k: string, by: number): void => {
@@ -267,17 +265,17 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       const fidx: number[] = [];
       for (let k = 0; k < feasId.length; k++) fidx.push(k);
       fidx.sort((a, b) => cmpF64(feasCost[a]!, feasCost[b]!) || feasId[a]! - feasId[b]!);
-      const probes: Cand[] = [];
-      if (fidx.length === 0) {
-        // no kept feasible candidate: the feasible ones the placed labels had blocked while
-        // they were generated (ties in generation order)
-        const u = s.blockedFeasible[i]!.cands;
-        const order = u.map((_, k) => k);
-        order.sort((a, b) => cmpF64(u[a]!.cost, u[b]!.cost) || a - b);
-        for (const k of order) probes.push(u[k]!);
-      } else {
-        for (let t = 0; t < fidx.length && t < EXPLAIN_CANDIDATES; t++) probes.push(s.cands[feasId[fidx[t]!]!]!);
+      let probes = fidx.slice(0, EXPLAIN_CANDIDATES).map((k) => s.cands[feasId[k]!]!);
+      let reason = s.reasons[i] ?? Reason.OmittedByPriority;
+      if (reason === Reason.NoFeasibleCandidate) {
+        if (probes.length === 0) {
+          // the feasible ones that the placed labels blocked while they were generated decide
+          // (stable: ties in generation order)
+          probes = s.blockedFeasible(i).sort((a, b) => cmpF64(a.cost, b.cost));
+        }
+        if (probes.length > 0) reason = s.reasons[i] = Reason.OmittedByPriority;
       }
+      m.reason = reasonName(reason);
       for (const c of probes) {
         s.state.conflicts(c, s.cands, s.obs.dynamic, i, buf);
         for (const j of buf) {

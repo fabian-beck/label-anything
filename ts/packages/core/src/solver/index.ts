@@ -130,12 +130,8 @@ export class Solve {
   farDirs: [number, P][];
   /** Stubs (spec §6.9), when `placement.stubs` is `auto`. */
   readonly stubs: Stubs | null;
-  /**
-   * Statically feasible candidates of unplaced items that the placed-label filter had
-   * dropped (see {@link feasibleUnfiltered}), for explanations, with what they were
-   * generated from ({@link sources}).
-   */
-  blockedFeasible: { cands: Cand[]; of: string }[];
+  /** The items whose lists hold all their places (see {@link complete}). */
+  completed: boolean[];
   iterations = 0;
   timeGuardHit = false;
   /** The host cancelled the solve (sticky once seen; see {@link pollCancel}). */
@@ -202,8 +198,7 @@ export class Solve {
     this.farDirs = this.distantDirs.slice();
     for (let pass = 1; pass <= model.placement.distantRefine; pass++) for (const d of refinedDirs(model, pass)) this.farDirs.push(d);
     this.stubs = Stubs.of(model, obs);
-    this.blockedFeasible = [];
-    for (let i = 0; i < n; i++) this.blockedFeasible.push({ cands: [], of: "" });
+    this.completed = new Array<boolean>(n).fill(false);
     this.evaluator = new Evaluator(model, obs, env);
   }
 
@@ -245,22 +240,11 @@ export class Solve {
   }
 
   /**
-   * What {@link feasibleUnfiltered} generates the candidates of item `i` from: the numbers
-   * of its variants, models, passes of the refined search and `distant:f` steps, of which
-   * each only grows during a solve.
-   */
-  sources(i: number): string {
-    const far = this.model.ladder.filter((step, si) => step.kind === "far" && this.levelDone[i]! > si).length;
-    return `${this.variants[i]!.length} ${this.models[i]!} ${this.refined[i]!} ${far}`;
-  }
-
-  /**
    * The first `k` statically feasible candidates of item `i`, generated again without the
    * pruning and the placed-label filter of {@link generateMode}, in generation order: those
    * of its variants, then those of the fallback search that ran for it (the passes of the
-   * refined search, then the ladder's `distant:f` steps). For {@link complete}, and for the
-   * explanation of an omitted item (spec §9.3) whose kept candidates all violate a static
-   * hard constraint: it was blocked by placed labels when one of these exists.
+   * refined search, then the ladder's `distant:f` steps). For {@link complete} and
+   * {@link blockedFeasible}.
    */
   feasibleUnfiltered(i: number, k: number): Cand[] {
     const model = this.model;
@@ -376,10 +360,8 @@ export class Solve {
     const placed = this.state.placed[i]!;
     if (placed < 0) for (let si = this.levelDone[i]!; si < this.model.ladder.length; si++) this.ladderCandidates(i, si);
     this.distantPending[i] = false;
-    // the explanation of an omitted item found them all when they are few
-    const few = this.blockedFeasible[i]!;
-    const known = few.cands.length < EXPLAIN_CANDIDATES && few.of === this.sources(i);
-    const all = known ? few.cands : this.feasibleUnfiltered(i, Infinity);
+    this.completed[i] = true;
+    const all = this.feasibleUnfiltered(i, Infinity);
     // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
     const ids = this.byItem[i]!.filter((c) => {
       const k = this.cands[c]!;
@@ -390,6 +372,15 @@ export class Solve {
       this.cands.push(c);
     }
     this.byItem[i] = ids;
+  }
+
+  /**
+   * The statically feasible candidates of omitted item `i` that placed labels blocked while
+   * they were generated, when all it kept violate a static hard constraint (spec §9.3): the
+   * first {@link EXPLAIN_CANDIDATES}. (The list of a completed item lacks none.)
+   */
+  blockedFeasible(i: number): Cand[] {
+    return this.completed[i] ? [] : this.feasibleUnfiltered(i, EXPLAIN_CANDIDATES);
   }
 
   /** Statically evaluate candidate `cid` if it is not evaluated yet. */

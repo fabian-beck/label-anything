@@ -4,7 +4,7 @@ use crate::candidates::{Block, Cand, Leader};
 use crate::cost::{Breakdown, Evaluator};
 use crate::labels::{TextLayout, Variant};
 use crate::solver::verify::Verification;
-use crate::solver::Solve;
+use crate::solver::{Reason, Solve, EXPLAIN_CANDIDATES};
 use serde_json::{json, Map, Value};
 
 fn pt(p: crate::geom::P) -> Value {
@@ -271,8 +271,7 @@ pub fn build(
             }
             None => {
                 m.insert("placed".into(), json!(false));
-                let reason = s.reasons[i].unwrap_or(crate::solver::Reason::OmittedByPriority);
-                m.insert("reason".into(), json!(reason.name()));
+                let mut reason = s.reasons[i].unwrap_or(Reason::OmittedByPriority);
                 // blocking classes, most frequent first
                 let mut counts: std::collections::BTreeMap<String, usize> =
                     std::collections::BTreeMap::new();
@@ -297,18 +296,25 @@ pub fn build(
                 crate::sort::sort_by(&mut feas, |a, b| {
                     crate::math::cmp_f64(a.0, b.0).then(a.1.cmp(&b.1))
                 });
-                let probes: Vec<Cand> = if feas.is_empty() {
-                    // no kept feasible candidate: the feasible ones the placed labels had
-                    // blocked while they were generated (stable: ties in generation order)
-                    let mut u = s.blocked_feasible[i].0.clone();
-                    crate::sort::sort_by(&mut u, |a, b| crate::math::cmp_f64(a.cost, b.cost));
-                    u
-                } else {
-                    feas.iter()
-                        .take(crate::solver::EXPLAIN_CANDIDATES)
-                        .map(|&(_, cid)| s.cands[cid as usize].clone())
-                        .collect()
-                };
+                let mut probes: Vec<Cand> = feas
+                    .iter()
+                    .take(EXPLAIN_CANDIDATES)
+                    .map(|&(_, cid)| s.cands[cid as usize].clone())
+                    .collect();
+                if reason == Reason::NoFeasibleCandidate {
+                    if probes.is_empty() {
+                        // the feasible ones that the placed labels blocked while they were
+                        // generated decide (stable: ties in generation order)
+                        probes = s.blocked_feasible(i);
+                        crate::sort::sort_by(&mut probes, |a, b| {
+                            crate::math::cmp_f64(a.cost, b.cost)
+                        });
+                    }
+                    if !probes.is_empty() {
+                        reason = Reason::OmittedByPriority;
+                    }
+                }
+                m.insert("reason".into(), json!(reason.name()));
                 for c in probes {
                     s.state.conflicts(&c, &s.cands, &s.obs.dynamic, i, &mut buf);
                     for &j in &buf {
