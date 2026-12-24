@@ -113,7 +113,9 @@ The helpers of `@label-anything/extras` turn what a library knows (marks, scales
 projections, layouts) into a problem, solve it, and draw or apply the result. They solve
 with `@label-anything/core`, or with the `engine` you pass: the WebAssembly module, a
 [worker](#web-workers). They measure labels with the browser's canvas, in the CSS font the
-labels are drawn in. None of the libraries is a dependency.
+labels are drawn in. Where a helper draws the labels itself, style sheets can change their
+colours (classes `la-label` and `la-leader`), but not the font and spacing they were measured
+in. None of the libraries is a dependency.
 
 ### d3
 

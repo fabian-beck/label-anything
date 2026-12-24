@@ -1,6 +1,6 @@
 /** Draws a result as SVG: one `<path>` per leader and one `<text>` per label. */
 import type { LabelResult } from "@label-anything/core";
-import type { CssFont } from "./measure.js";
+import { cssFont, type CssFont } from "./measure.js";
 import { SVG_NS } from "./svg.js";
 
 export type Placement = LabelResult["placements"][number];
@@ -64,12 +64,21 @@ export function lineStart(t: TextInfo, i: number): number {
   return t.x_offsets?.[i] ?? t.x_offset ?? 0;
 }
 
+/** What, besides the font, moves the letters of a text: as the labels were measured and laid out. */
+const TEXT_STYLE =
+  "letter-spacing:0;word-spacing:0;text-transform:none;text-anchor:start;dominant-baseline:alphabetic;writing-mode:horizontal-tb";
+
 function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls: string): SVGTextElement {
   const x = box.x + lineStart(t, 0);
   const attrs: Record<string, string | number> = { class: `${cls}-label`, x: r2(x), y: r2(box.y + (t.baseline_offsets[0] ?? 0)) };
-  if (t.font_size !== o.font.size) attrs["font-size"] = r2(t.font_size);
-  if (t.font_weight !== undefined && t.font_weight !== o.font.weight) attrs["font-weight"] = t.font_weight;
+  const font = { ...o.font, family: t.font_family ?? o.font.family, size: r2(t.font_size), weight: t.font_weight ?? o.font.weight };
+  if (font.family !== o.font.family) attrs["font-family"] = font.family;
+  if (font.size !== o.font.size) attrs["font-size"] = font.size;
+  if (font.weight !== o.font.weight) attrs["font-weight"] = font.weight;
   const text = el(doc, "text", attrs);
+  // A rule of the page (`.chart text { … }`) wins over the attributes, but not over the style.
+  // Set by the attribute `style`, a content security policy could forbid it.
+  if (text.style) text.style.cssText = `font:${cssFont(font)};${TEXT_STYLE}`;
   if (t.lines.length === 1) {
     text.textContent = t.lines[0] ?? "";
   } else {
@@ -96,8 +105,8 @@ export function renderLabels(group: SVGGElement | Element, result: LabelResult, 
     "stroke-width": options.leaderWidth ?? 1,
   });
   const f = options.font;
-  // Boxes are laid out from the text's start and alphabetic baseline: pin both, since
-  // hosts set them on ancestors (Observable Plot's <svg> has text-anchor="middle").
+  // What each text has in its style is here for documents without CSS: the boxes are laid out
+  // from the text's start and its alphabetic baseline.
   const textAttrs: Record<string, string | number> = {
     class: `${cls}-texts`,
     "font-family": f.family,

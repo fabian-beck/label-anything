@@ -1,0 +1,50 @@
+// The chart helpers of `@label-anything/extras` on a real page: what depends on its styles,
+// layout and text, which the unit tests (jsdom) do not have.
+import { expect, test } from "@playwright/test";
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+
+const ORIGIN = "http://charts.test/";
+const PAGE = `
+  import { select } from "d3-selection";
+  import { labelSelection } from "@label-anything/extras/d3";
+  /** A scatterplot of the names, labeled: the <svg> and the result. */
+  const scatterplot = (names, options) => {
+    const svg = select(document.body).append("svg").attr("class", "chart").attr("width", 500).attr("height", 300);
+    const dots = svg.selectAll("circle").data(names).join("circle").attr("cx", (_, i) => 60 + 130 * (i % 4)).attr("cy", (_, i) => 40 + 60 * Math.floor(i / 4)).attr("r", 4);
+    return { svg: svg.node(), result: labelSelection(dots, (d) => d, { font: { family: "Arial", size: 12 }, ...options }) };
+  };
+  /** The labels whose text leaves the box it was given. */
+  const strayed = ({ svg, result }) => [...svg.querySelectorAll(".la-label")].filter((t) => {
+    const { box } = result.placements.find((p) => p.id === t.dataset.id);
+    const drawn = t.getBoundingClientRect();
+    const left = svg.getBoundingClientRect().left + box.x;
+    return drawn.left < left - 0.5 || drawn.right > left + box.w + 0.5;
+  }).map((t) => t.textContent);
+  globalThis.t = { scatterplot, strayed };`;
+let script;
+
+test.beforeAll(async () => {
+  const resolveDir = fileURLToPath(new URL(".", import.meta.url));
+  const r = await build({ stdin: { contents: PAGE, resolveDir }, bundle: true, format: "esm", target: "es2022", write: false });
+  script = r.outputFiles[0].text;
+});
+
+/** Opens a page with this style sheet. */
+async function open(page, css = "") {
+  const body = `<!doctype html><meta charset="utf-8"><style>${css}</style><script type="module" src="page.js"></script>`;
+  await page.route(`${ORIGIN}**`, (route) =>
+    route.request().url() === ORIGIN ? route.fulfill({ contentType: "text/html", body }) : route.fulfill({ contentType: "text/javascript", body: script }),
+  );
+  await page.goto(ORIGIN);
+  await page.waitForFunction(() => globalThis.t);
+}
+
+test("labels keep to their boxes whatever the page's style sheets say", async ({ page }) => {
+  await open(page, `body { font-variant-numeric: tabular-nums; letter-spacing: 1px; text-transform: uppercase } .chart text { font-size: 15px; text-anchor: middle }`);
+  const r = await page.evaluate(() => {
+    const chart = globalThis.t.scatterplot(["United Kingdom", "1,111.1 to 1,711.1", "Straße", "Ireland"]);
+    return { placed: chart.result.stats.placed, strayed: globalThis.t.strayed(chart) };
+  });
+  expect(r).toEqual({ placed: 4, strayed: [] });
+});
