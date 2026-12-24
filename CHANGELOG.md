@@ -112,15 +112,31 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   whose boxes are estimates.
 - `degrade_options.min_font_size` (px) is the smallest size of the ladder's `shrink` steps:
   small names no longer shrink with the large ones.
-- Options that did nothing, or not what they say, now work: `leaders.attach: center` (and
-  `tip` on marks that are no icons) no longer rules out every leader;
-  `priority.budget.max_ink_fraction` is a cap that the search keeps to, and its room goes
-  to the more important labels first; `solver.time_budget_ms` above the default gives the
-  search more steps (`solver.max_iterations`, now 10⁹ by default, capped them);
-  a `placement.max_distance` below `placement.min_distance` holds; and the Rust engine and
-  its bindings accept whole numbers written as floats (`max_labels: 3.0`), which they
-  ignored. `leaders: false` of the JavaScript helpers (the default in Vega) draws no leaders:
-  the ladder's `distant` steps and fans still did.
+- Options that did nothing, or not what they say, now work: `leaders.attach: center` no
+  longer rules out every leader; `solver.time_budget_ms` above the default gives the search
+  more steps; a `placement.max_distance` below `placement.min_distance` holds; and the Rust
+  engine and its bindings accept whole numbers written as floats (`max_labels: 3.0`), which
+  they ignored. `leaders: false` of the JavaScript helpers (the default in Vega) draws no
+  leaders: the ladder's `distant` steps and fans still did.
+- Fewer options: those that no one needs to set, or that another one covers, are gone, in
+  every binding too. A problem that sets one is rejected; results with the default options
+  are the same. What to write instead:
+
+  | Removed | Instead |
+  |---|---|
+  | `priority.omission: "weighted"` | `"strict"`: the same results |
+  | `priority.terms[].transform` | an expression: `{"expr": "log1p(attrs.pop)"}` |
+  | terms `isolation`, `crowding` | `outlierness` with `"k": 1`, for `crowding` with a negative weight |
+  | `priority.band` | a rounded priority, or `priority.tiers` |
+  | `priority.ties: "random"`, `solver.seed` (with `stats.seed` and `--seed`) | shuffled items, or a random number as their priority |
+  | `priority.budget.max_ink_fraction` | `priority.budget.max_labels` |
+  | `placement.internal_circle_ratio` | `"placement": {"internal": "allow"}` or `"never"` on the item |
+  | `leaders.attach: "tip"` | `"center"`; `"auto"` attaches to the tip of icons |
+  | `leaders.min_angle_between`, `leaders.width` | nothing: always 10° and 1 px, the former defaults |
+  | `solver.strategy: "local"` | `"auto"`: the same results |
+  | `solver.max_iterations` | `solver.time_budget_ms`: 1 ms is 10,000 steps, 4,000 in the TypeScript engine |
+  | `degrade_options.wrap_max_lines` | `"wrap": {"max_lines": 2, "balance": false}` on the label or in `defaults` |
+  | `obstacles.svg.default_class` | a last rule with the selector `*` |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages

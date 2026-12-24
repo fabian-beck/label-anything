@@ -17,6 +17,15 @@ Switching each feature off in turn shows which ones still earn that cost.
   ring (`defaults.buffer`, `avoid.buffer`), `canvas.device_pixel_ratio`, the `evict_lower`
   ladder step (items are placed in priority order, and the priority repair does the rest)
   and `placement.k_distant` (pruning by cost already drops the distant places it cut).
+- **Options are judged like features.** One goes when another option already says the same, or
+  when nobody could tell which value to choose and the default serves; then a constant
+  takes its place. Removed for this: `priority.band`, `ties:
+  random` with `solver.seed`, `omission: weighted`, the terms `isolation` and `crowding`,
+  the `transform` of terms, `budget.max_ink_fraction`, `placement.internal_circle_ratio`,
+  `leaders.min_angle_between`, `leaders.width`, `attach: tip`, `solver.strategy: local`,
+  `solver.max_iterations`, `degrade_options.wrap_max_lines` and
+  `obstacles.svg.default_class`. `avoid.label.own_mark` stayed: `ignore` finds room for
+  boundary and distant labels that have none otherwise.
 - **Averages hide pictures**: a feature is also judged by the picture it loses most on, and
   by which items lose their labels. Removing a label for a more important one (ADR
   solver/search) moves the number of labels by less than the noise, but without it more

@@ -68,6 +68,10 @@ and weighted, and an item's score is the sum.
 | `degree` | `attrs.degree`, else the number of `obstacles.vector` polyline ends on the mark |
 | `input_order` | earlier items first |
 
+By default (`normalize: "rank"`), only the order of a term's values counts. With `"minmax"`
+their sizes count too; an expression then keeps one huge value from outweighing all others:
+`{"expr": "log1p(attrs.pop)", "normalize": "minmax"}`.
+
 ## Tiers and required items
 
 A **tier** outranks every score: all items of tier 1 come before all items of tier 0.
