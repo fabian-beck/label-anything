@@ -7,7 +7,7 @@
  */
 
 import type { Cand } from "../candidates.js";
-import { clampf, maxf } from "../math.js";
+import { clampf, cmpF64, maxf } from "../math.js";
 import type { Solve } from "./index.js";
 
 /**
@@ -22,50 +22,77 @@ export interface Laid {
   cands: [number, Cand][];
   /** The first placed label in the way that may join the column (-1: none). */
   joins: number;
-  /** The members that fail, while no label may join. */
-  fails: number[];
+  /**
+   * Without one, the member that fails (-1: none): the first that has a label, else the one of
+   * the lowest priority.
+   */
+  fails: number;
 }
 
 /** Whether a column fits. */
 export function fits(l: Laid): boolean {
-  return l.joins < 0 && l.fails.length === 0;
+  return l.joins < 0 && l.fails < 0;
 }
 
 /**
- * Evaluate the labels `fresh` of a column one after the other and test them against
- * everything else placed, the members' own labels lifted meanwhile. Ends at a placed label
- * in the way that may join the column (`joins`): the column is laid out again with it.
+ * Test the labels `fresh` of a column one after the other against everything else placed, the
+ * members' own labels lifted meanwhile. Ends at a placed label in the way that may join the
+ * column (`joins`): the column is laid out again with it. Evaluates all labels of a column
+ * that fits, but only those that the answer depends on when it does not, as most columns do.
  */
 export function fit(s: Solve, fresh: [number, Cand][], joins: (k: number) => boolean): Laid {
+  const state = s.state;
   const saved: [number, number][] = [];
   for (const [j] of fresh) {
-    const c = s.state.placed[j]!;
+    const c = state.placed[j]!;
     if (c >= 0) saved.push([j, c]);
   }
-  for (const [j] of saved) s.state.unplace(j, s.cands);
+  const ink = state.labelAreaSum;
+  for (const [j] of saved) state.unplace(j, s.cands);
   const base = s.cands.length;
-  const fails: number[] = [];
   let joining = -1;
-  const placedNow: number[] = [];
-  for (const [j, c] of fresh) {
-    if (c.feasible) s.evaluator.evalUsable(c, s.variants[j]![c.variant]!);
-    if (!c.feasible) {
-      fails.push(j);
-      continue;
+  // the labels with nothing in their way, placed without knowing whether they are usable
+  const placedNow: [number, Cand][] = [];
+  for (let at = 0; at < fresh.length && joining < 0; at++) {
+    const [j, c] = fresh[at]!;
+    while (c.feasible) {
+      const k = state.firstConflict(c, s.cands, s.obs, j, Infinity);
+      if (k < 0) {
+        state.place(j, s.cands.push(c) - 1, s.cands);
+        placedNow.push(fresh[at]!);
+        break;
+      }
+      const p = placedNow.findIndex((x) => x[0] === k);
+      if (p >= 0) {
+        // a label of the column is in the way if it is usable
+        if (!usable(s, k, placedNow[p]![1])) {
+          state.unplace(k, s.cands);
+          placedNow.splice(p, 1);
+          continue;
+        }
+      } else if (joins(k) && usable(s, j, c)) {
+        joining = k;
+        break;
+      }
+      c.feasible = false;
     }
-    const k = s.state.firstConflict(c, s.cands, s.obs, j, Infinity);
-    if (k < 0) {
-      s.state.place(j, s.cands.push(c) - 1, s.cands);
-      placedNow.push(j);
-    } else if (joins(k)) {
-      joining = k;
-      break;
-    } else fails.push(j);
   }
-  for (const j of placedNow) s.state.unplace(j, s.cands);
+  for (const [j] of placedNow) state.unplace(j, s.cands);
   s.cands.length = base;
-  for (const [j, c] of saved) s.state.place(j, c, s.cands);
-  return { cands: fresh, joins: joining, fails };
+  for (const [j, c] of saved) state.place(j, c, s.cands);
+  state.labelAreaSum = ink;
+  if (joining >= 0) return { cands: fresh, joins: joining, fails: -1 };
+  // the member that would leave the column first is tested first
+  const rank = (j: number): number => (state.placed[j]! >= 0 ? Infinity : s.pri.prio[j]!.rank);
+  const order = fresh.slice().sort(([a], [b]) => cmpF64(rank(b), rank(a)));
+  const failing = order.find(([j, c]) => !usable(s, j, c));
+  return { cands: fresh, joins: -1, fails: failing === undefined ? -1 : failing[0] };
+}
+
+/** Whether the label `c` of item `j` is usable: evaluated, if nothing told it before. */
+function usable(s: Solve, j: number, c: Cand): boolean {
+  if (c.feasible && !c.evaluated) s.evaluator.evalUsable(c, s.variants[j]![c.variant]!);
+  return c.feasible;
 }
 
 /**

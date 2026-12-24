@@ -14,13 +14,16 @@ pub(super) const WORK_PER_ITEM: usize = 20;
 pub(super) enum Misfit {
     /// The first placed label in the way that may join the column.
     Joins(usize),
-    /// The members that fail, none for a label that may join.
-    Fails(Vec<usize>),
+    /// Without one, the member that fails: the first that has a label, else the one of the
+    /// lowest priority.
+    Fails(usize),
 }
 
-/// Evaluate the labels `fresh` of a column one after the other and test them against
-/// everything else placed, the members' own labels lifted meanwhile. Ends at a placed label
-/// in the way that may join the column (`joins`): the column is laid out again with it.
+/// Test the labels `fresh` of a column one after the other against everything else placed,
+/// the members' own labels lifted meanwhile. Ends at a placed label in the way that may join
+/// the column (`joins`): the column is laid out again with it. Evaluates all labels of a
+/// column that fits, but only those that the answer depends on when it does not, as most
+/// columns do.
 pub(super) fn fit(
     s: &mut Solve,
     mut fresh: Vec<(usize, Cand)>,
@@ -30,48 +33,63 @@ pub(super) fn fit(
         .iter()
         .filter_map(|&(j, _)| s.state.placed[j].map(|c| (j, c)))
         .collect();
+    let ink = s.state.label_area_sum;
     for &(j, _) in &saved {
         s.state.unplace(j, &s.cands);
     }
     let base = s.cands.len();
     let mut ev = Evaluator::new(s.model, s.obs, s.env);
-    let mut failed: Vec<usize> = Vec::new();
+    let mut usable = |s: &Solve, (j, c): &mut (usize, Cand)| {
+        if c.feasible && !c.evaluated {
+            ev.eval_usable(c, &s.variants[*j][c.variant as usize]);
+        }
+        c.feasible
+    };
     let mut joining: Option<usize> = None;
+    // the labels with nothing in their way, placed without knowing whether they are usable
     let mut placed_now: Vec<usize> = Vec::new();
-    for (j, c) in &mut fresh {
-        let j = *j;
-        if c.feasible {
-            ev.eval_usable(c, &s.variants[j][c.variant as usize]);
-        }
-        if !c.feasible {
-            failed.push(j);
-            continue;
-        }
-        match s.state.first_conflict(c, &s.cands, s.obs, j, |_| true) {
-            Some(k) if joins(s, k) => {
-                joining = Some(k);
-                break;
-            }
-            Some(_) => failed.push(j),
-            None => {
-                let id = s.cands.len() as u32;
+    'column: for at in 0..fresh.len() {
+        while fresh[at].1.feasible {
+            let (j, c) = &fresh[at];
+            let hit = (s.state).first_conflict(c, &s.cands, s.obs, *j, |_| true);
+            let Some(k) = hit else {
                 s.cands.push(c.clone());
-                s.state.place(j, id, &s.cands);
-                placed_now.push(j);
+                s.state.place(*j, s.cands.len() as u32 - 1, &s.cands);
+                placed_now.push(at);
+                break;
+            };
+            if let Some(p) = placed_now.iter().position(|&p| fresh[p].0 == k) {
+                // a label of the column is in the way if it is usable
+                if !usable(s, &mut fresh[placed_now[p]]) {
+                    s.state.unplace(k, &s.cands);
+                    placed_now.remove(p);
+                    continue;
+                }
+            } else if joins(s, k) && usable(s, &mut fresh[at]) {
+                joining = Some(k);
+                break 'column;
             }
+            fresh[at].1.feasible = false;
         }
     }
-    for &j in &placed_now {
-        s.state.unplace(j, &s.cands);
+    for &p in &placed_now {
+        s.state.unplace(fresh[p].0, &s.cands);
     }
     s.cands.truncate(base);
     for &(j, c) in &saved {
         s.state.place(j, c, &s.cands);
     }
-    match joining {
-        Some(k) => Err(Misfit::Joins(k)),
-        None if failed.is_empty() => Ok(fresh),
-        None => Err(Misfit::Fails(failed)),
+    s.state.label_area_sum = ink;
+    if let Some(k) = joining {
+        return Err(Misfit::Joins(k));
+    }
+    // the member that would leave the column first is tested first
+    let rank = |j: usize| (s.state.placed[j].is_none()).then(|| usize::MAX - s.pri.prio[j].rank);
+    let mut order: Vec<usize> = (0..fresh.len()).collect();
+    order.sort_by_key(|&p| rank(fresh[p].0));
+    match order.into_iter().find(|&p| !usable(s, &mut fresh[p])) {
+        Some(p) => Err(Misfit::Fails(fresh[p].0)),
+        None => Ok(fresh),
     }
 }
 

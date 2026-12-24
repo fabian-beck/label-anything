@@ -285,17 +285,9 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       members.push(r.joins);
       continue;
     }
-    // a placed member that cannot move into the column keeps its label
-    const kept = r.fails.find((j) => s.state.placed[j]! >= 0);
-    if (kept !== undefined) {
-      members.splice(members.indexOf(kept), 1);
-      fixed.push(kept);
-      continue;
-    }
-    // the lowest-priority member without a label among those that fail leaves
-    let k = -1;
-    for (const j of r.fails) if (k < 0 || s.pri.prio[j]!.rank >= s.pri.prio[k]!.rank) k = j;
-    members.splice(members.indexOf(k), 1);
+    // a member that fails leaves it; if it has a label, it keeps that
+    members.splice(members.indexOf(r.fails), 1);
+    if (s.state.placed[r.fails]! >= 0) fixed.push(r.fails);
   }
 }
 

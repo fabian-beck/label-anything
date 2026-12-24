@@ -310,16 +310,12 @@ fn column(
         match laid {
             // a placed label in the way joins the column
             Err(Misfit::Joins(k)) => members.push(k),
-            Err(Misfit::Fails(fails)) => {
-                // a placed member that cannot move into the column keeps its label
-                if let Some(&k) = fails.iter().find(|&&j| s.state.placed[j].is_some()) {
-                    members.retain(|&j| j != k);
-                    fixed.push(k);
-                    continue;
-                }
-                // the lowest-priority member without a label among those that fail leaves
-                let k = fails.into_iter().max_by_key(|&j| s.pri.prio[j].rank)?;
+            // a member that fails leaves it; if it has a label, it keeps that
+            Err(Misfit::Fails(k)) => {
                 members.retain(|&j| j != k);
+                if s.state.placed[k].is_some() {
+                    fixed.push(k);
+                }
             }
             Ok(cands) => {
                 if !within_ink(s, &cands) {
