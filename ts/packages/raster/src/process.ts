@@ -315,78 +315,127 @@ function classmap(
 }
 
 /**
- * Saliency on exact integer luma numerators (see the Rust implementation). Rows are
- * processed with precomputed clamped neighbour indices; every sum is an exact integer, so
- * the loop structure does not affect the result.
+ * The sums of the saliency mode for one raster row after the other, on the integer luma
+ * numerators, the pixels at the edge repeated beyond it. Every sum is an exact integer
+ * (below 2³¹, the squares below 2⁵³), so the loop structure does not affect the result.
+ */
+class SaliencyRows {
+  private readonly d: Uint8ClampedArray | Uint8Array;
+  private readonly w: number;
+  private readonly h: number;
+  /**
+   * The numerators of the current row and of the two above and below, row `y` at `y % 5`
+   * (0 outside the raster), and the next row to load (-1: none is loaded).
+   */
+  private readonly lines: readonly Int32Array[];
+  private next = -1;
+  /** Per column, with two more (0) at each end: the sum of the 5 `lines`. */
+  private readonly five: Int32Array;
+  /** Per column, with one more at each end: the smoothed value, the rows below − above. */
+  private readonly smooth: Int32Array;
+  private readonly diff: Int32Array;
+  /** Per pixel: the square of its Sobel gradient `G`. */
+  readonly g2: Float64Array;
+  /**
+   * Per pixel: its local contrast `C`, the distance from the mean of its window, as the
+   * numerator `|k·n − Σ|` over the number `k` of pixels in the window.
+   */
+  readonly c: Int32Array;
+  readonly k: Int32Array;
+
+  constructor(img: Rgba, w: number, h: number) {
+    this.d = img.data;
+    this.w = w;
+    this.h = h;
+    this.lines = Array.from({ length: 5 }, () => new Int32Array(w));
+    this.five = new Int32Array(w + 4);
+    this.smooth = new Int32Array(w + 2);
+    this.diff = new Int32Array(w + 2);
+    this.g2 = new Float64Array(w);
+    this.c = new Int32Array(w);
+    this.k = new Int32Array(w);
+  }
+
+  /** Fills `g2`, `c` and `k` for row `y`, which lies after the last one. */
+  compute(y: number): void {
+    const { d, w, h, lines, five, smooth, diff, g2, c, k } = this;
+    for (let yy = this.next >= 0 ? this.next : Math.max(y - 2, 0); yy < y + 3; yy++) {
+      // a row takes the place of the fifth last one
+      const line = lines[yy % 5]!;
+      const inside = yy < h;
+      for (let x = 0, o = yy * w * 4; x < w; x++, o += 4) {
+        const n = inside ? lumaNumerator(d, o) : 0;
+        five[x + 2] += n - line[x]!;
+        line[x] = n;
+      }
+    }
+    this.next = y + 3;
+    const up = lines[(y > 0 ? y - 1 : 0) % 5]!;
+    const mid = lines[y % 5]!;
+    const down = lines[(y + 1 < h ? y + 1 : h - 1) % 5]!;
+    for (let x = 0; x < w; x++) {
+      smooth[x + 1] = up[x]! + 2 * mid[x]! + down[x]!;
+      diff[x + 1] = down[x]! - up[x]!;
+    }
+    smooth[0] = smooth[1]!;
+    smooth[w + 1] = smooth[w]!;
+    diff[0] = diff[1]!;
+    diff[w + 1] = diff[w]!;
+    for (let x = 0; x < w; x++) {
+      const gx = smooth[x + 2]! - smooth[x]!;
+      const gy = diff[x]! + 2 * diff[x + 1]! + diff[x + 2]!;
+      g2[x] = gx * gx + gy * gy;
+    }
+    const ky = around(y, h);
+    if (k[0] !== around(0, w) * ky) for (let x = 0; x < w; x++) k[x] = around(x, w) * ky;
+    for (let x = 0; x < w; x++) {
+      const sum = five[x]! + five[x + 1]! + five[x + 2]! + five[x + 3]! + five[x + 4]!;
+      c[x] = Math.abs(k[x]! * mid[x]! - sum);
+    }
+  }
+}
+
+/** The number of positions of `0..n` at most 2 away from `x`. */
+function around(x: number, n: number): number {
+  return Math.min(x + 2, n - 1) - Math.max(x - 2, 0) + 1;
+}
+
+/**
+ * Saliency (spec §4.6) on the integer luma numerators: all sums are exact integers, so only
+ * the final `sqrt`, divisions and the averaging are rounded.
  */
 function saliency(s: Setup, img: Rgba): Uint8Array {
   const { w, h } = s;
-  const d = img.data;
-  const n = new Int32Array(w * h);
-  for (let i = 0; i < w * h; i++) n[i] = lumaNumerator(d, i * 4);
-  // Clamped neighbours and 5-wide window bounds per column.
-  const xm = new Int32Array(w);
-  const xp = new Int32Array(w);
-  const kx = new Int32Array(w);
-  for (let x = 0; x < w; x++) {
-    xm[x] = x > 0 ? x - 1 : 0;
-    xp[x] = x + 1 < w ? x + 1 : w - 1;
-    kx[x] = Math.min(x + 2, w - 1) - Math.max(x - 2, 0) + 1;
-  }
-  // Horizontal 5-sums, clamped to the image.
-  const hs = new Int32Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const r = y * w;
-    for (let x = 0; x < w; x++) {
-      let sum = 0;
-      const x1 = Math.min(x + 2, w - 1);
-      for (let xx = Math.max(x - 2, 0); xx <= x1; xx++) sum += n[r + xx]!;
-      hs[r + x] = sum;
-    }
-  }
-  const gRow = new Float64Array(w);
-  const cRow = new Float64Array(w);
-  const box = new Int32Array(w);
-  /** G and C of every pixel of row `y` into gRow / cRow. */
-  const row = (y: number): void => {
-    const ym = (y > 0 ? y - 1 : 0) * w;
-    const yc = y * w;
-    const yp = (y + 1 < h ? y + 1 : h - 1) * w;
-    const y0 = y > 2 ? y - 2 : 0;
-    const y1 = y + 2 < h ? y + 2 : h - 1;
-    const ky = y1 - y0 + 1;
-    box.set(hs.subarray(y0 * w, y0 * w + w));
-    for (let yy = y0 + 1; yy <= y1; yy++) {
-      const o = yy * w;
-      for (let x = 0; x < w; x++) box[x] += hs[o + x]!;
-    }
-    for (let x = 0; x < w; x++) {
-      const a = xm[x]!;
-      const b = xp[x]!;
-      const gx = n[ym + b]! + 2 * n[yc + b]! + n[yp + b]! - (n[ym + a]! + 2 * n[yc + a]! + n[yp + a]!);
-      const gy = n[yp + a]! + 2 * n[yp + x]! + n[yp + b]! - (n[ym + a]! + 2 * n[ym + x]! + n[ym + b]!);
-      gRow[x] = Math.sqrt(gx * gx + gy * gy);
-      const k = kx[x]! * ky;
-      cRow[x] = Math.abs(k * n[yc + x]! - box[x]!) / k;
-    }
-  };
+  // the maxima, without a root per pixel, and with a quotient only where it can be the
+  // largest: both keep the order
   let maxG = 0;
   let maxC = 0;
+  const all = new SaliencyRows(img, w, h);
   for (let y = 0; y < h; y++) {
-    row(y);
+    all.compute(y);
+    const { g2, c, k } = all;
+    let most = 0;
+    let of = 1;
     for (let x = 0; x < w; x++) {
-      if (gRow[x]! > maxG) maxG = gRow[x]!;
-      if (cRow[x]! > maxC) maxC = cRow[x]!;
+      if (g2[x]! > maxG) maxG = g2[x]!;
+      if (c[x]! > most || k[x] !== of) {
+        most = c[x]!;
+        of = k[x]!;
+        if (most / of > maxC) maxC = most / of;
+      }
     }
   }
+  // (a maximum of 0: all of them are)
+  maxG = maxG > 0 ? Math.sqrt(maxG) : 1;
+  if (!(maxC > 0)) maxC = 1;
+  const rows = new SaliencyRows(img, w, h);
+  const { g2, c, k } = rows;
   const res = new Resampler(s.cols, s.rows, s.gcols, s.grows, 1);
   for (let py = s.rows.lo; py < s.rows.hi; py++) {
     if (!res.beginRow(py)) continue;
-    row(py);
+    rows.compute(py);
     for (let px = s.cols.lo; px < s.cols.hi; px++) {
-      const tg = maxG > 0 ? gRow[px]! / maxG : 0;
-      const tc = maxC > 0 ? cRow[px]! / maxC : 0;
-      const v = (tg + tc) / 2;
+      const v = (Math.sqrt(g2[px]!) / maxG + c[px]! / k[px]! / maxC) / 2;
       if (v !== 0) res.add(0, px, v);
     }
     res.endRow(py);
