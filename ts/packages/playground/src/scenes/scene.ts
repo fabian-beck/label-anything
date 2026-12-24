@@ -7,6 +7,7 @@ import type { LabelProblem, LabelResult, RgbaPixels } from "@label-anything/core
 import type { Pin } from "@label-anything/extras";
 import type { Control } from "../controls.js";
 import type { View } from "../view.js";
+import type { PanZoom } from "./panzoom.js";
 
 export type Item = LabelProblem["items"][number];
 export type Anchors = Map<string, [number, number]>;
@@ -71,14 +72,8 @@ export interface Scene {
   raster?(): RgbaPixels | undefined;
   /** Current anchor positions by item id (labels follow them between solves). */
   anchors(): Anchors;
-  /**
-   * `anchors()` gives the anchors the engine reported (`onResult`), at their places of
-   * now: the app moves the previous labels with them for the warm start. Otherwise the
-   * engine moves them, by each item's reference point of the moment, which for an area
-   * is its pole: a point that a small change of the outline can move far, and the label
-   * with it.
-   */
-  readonly anchorsFromResults?: boolean;
+  /** The view of a map that is labeled at zoom levels while it is zoomed (`ZoomLevels`). */
+  readonly map?: PanZoom | undefined;
   /** State taken when a problem is built, handed back with its result (e.g. the map's view). */
   snapshot?(): unknown;
   /**
@@ -90,12 +85,18 @@ export interface Scene {
    */
   pinSince?(snapshot: unknown): Pin | undefined;
   /**
-   * The point of the drawing a placed label goes with, in the result's coordinates
-   * (default: its item's anchor, as the result has it); `anchors()` says where these
-   * points are at any time. A map gives a name inside its country the name's own middle:
-   * it then keeps its place on the map when the map is zoomed.
+   * The point of the drawing a label placed at `snapshot` goes with, where it was then
+   * (default: its item's anchor, as the result has it); `anchors()` says where the points of
+   * the latest result are at any time. A map gives a name inside its country the name's own
+   * middle: it then keeps its place on the map when the map is zoomed.
    */
-  anchorOf?(p: LabelResult["placements"][number]): readonly number[] | undefined;
+  anchorOf?(p: LabelResult["placements"][number], snapshot: unknown): readonly number[] | undefined;
+  /**
+   * Where that point is now: the app moves the label with it for the warm start. Otherwise the
+   * engine does, by each item's reference point of the moment, which for an area is its pole:
+   * a point that a small change of the outline can move far, and the label with it.
+   */
+  anchorNow?(p: LabelResult["placements"][number], snapshot: unknown): readonly [number, number] | undefined;
   /** A result arrived for the problem built at `snapshot`. */
   onResult?(result: LabelResult, snapshot: unknown): void;
 

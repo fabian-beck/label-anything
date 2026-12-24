@@ -24,6 +24,7 @@ import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { errorHandler, LatestRunner, resolveEngine, type Solve } from "./engine.js";
 import { cssFont, numericWeight } from "./measure.js";
 import { LabelMotion } from "./motion.js";
+import { Rest } from "./rest.js";
 import {
   buildProblem,
   inView,
@@ -113,7 +114,10 @@ export interface SigmaLabelOptions extends Omit<LabelOptions<SigmaNode>, "id" | 
   edgeLabels?: boolean;
   /** Label text of an edge (default: the edge's display label). */
   edgeText?: (key: string, attrs: Attrs) => string | null | undefined;
-  /** Re-solve delay after camera moves and graph changes in ms (default 120). */
+  /**
+   * Re-solve delay after camera moves and graph changes in ms (default 120). When nothing has
+   * moved for so long, the labels change in one transition.
+   */
   debounce?: number;
   /** Transition time in ms (default 300): labels glide into new places and fade in and out; 0: none. */
   transition?: number;
@@ -180,6 +184,12 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     };
     frame = raf(step);
   };
+  const redraw = () => {
+    snapshot();
+    renderer.refresh?.();
+    animate();
+  };
+  const rest = new Rest(motion, runner, redraw);
 
   const viewport = (key: string): (DisplayData & P) | undefined => {
     const d = renderer.getNodeDisplayData(key);
@@ -261,7 +271,10 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   let graphChanged = false;
   const prepare = (): Solve | undefined => {
     const { width, height } = renderer.getDimensions();
-    if (!(width > 0 && height > 0)) return undefined;
+    if (!(width > 0 && height > 0)) {
+      rest.failed();
+      return undefined;
+    }
     const items: LabelProblem["items"] = [];
     const anchors = new Map<string, readonly [number, number]>();
     const pos = new Map<string, DisplayData & P>();
@@ -337,22 +350,29 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
         edgeOffsets = offsets;
         solvedKey = key;
         motion.target(r, anchors);
-        snapshot();
-        renderer.refresh?.();
-        animate();
+        rest.settle();
+        redraw();
         options.onResult?.(r);
       },
     };
   };
-  const solve = () => runner.run(prepare, errorHandler(options.onError));
+  const report = errorHandler(options.onError);
+  const solve = () =>
+    runner.run(prepare, (e) => {
+      rest.failed();
+      report(e);
+    });
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const debounce = options.debounce ?? 120;
   const schedule = () => {
     if (timer !== undefined) clearTimeout(timer);
+    rest.end();
     timer = setTimeout(() => {
       timer = undefined;
+      rest.begin(debounce);
       solve();
-    }, options.debounce ?? 120);
+    }, debounce);
   };
   const camera = renderer.getCamera();
   const graphEvents = ["nodeAdded", "nodeDropped", "edgeAdded", "edgeDropped", "nodeAttributesUpdated", "cleared"];
@@ -374,6 +394,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       if (timer !== undefined) clearTimeout(timer);
       if (frame !== undefined) globalThis.cancelAnimationFrame?.(frame);
       frame = undefined;
+      rest.end();
       motion.clear();
       runner.cancel();
       off(camera, "updated", schedule);

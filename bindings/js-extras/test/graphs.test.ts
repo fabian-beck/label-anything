@@ -146,7 +146,7 @@ describe("sigma labels", () => {
     expect(r.settings.nodeReducer).toBeNull();
   });
 
-  it("moves labels smoothly into the places of a new solve once they have held", async () => {
+  it("moves labels smoothly into the places of a new solve once the camera rests", async () => {
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance", "setTimeout", "clearTimeout"] });
     try {
       const r = fakeSigma();
@@ -171,14 +171,15 @@ describe("sigma labels", () => {
       second = true;
       r.fire();
       vi.advanceTimersByTime(5); // the debounced solve
+      // with a short delay, the camera may still move: nothing changes yet
+      vi.advanceTimersByTime(40);
+      expect(yAt()).toBeCloseTo(y0, 6);
       const refreshes = r.refreshes();
-      vi.advanceTimersByTime(150);
+      vi.advanceTimersByTime(120);
       expect(r.refreshes()).toBeGreaterThan(refreshes + 3); // redrawn on animation frames
-      expect(yAt()).toBeCloseTo(y0, 6); // the move delay (500 ms)
-      vi.advanceTimersByTime(500);
       expect(yAt()).toBeGreaterThan(y0 + 1);
       expect(yAt()).toBeLessThan(y0 + 20);
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(500);
       expect(yAt()).toBeCloseTo(y0 + 20, 6);
       labels.remove();
     } finally {

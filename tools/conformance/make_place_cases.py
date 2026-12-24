@@ -1839,6 +1839,15 @@ CASES["pin-regions"] = case(
     "in the east, more than max_foreign of it; the regions class, which the cells of the region map "
     "decide, does not take the place of a pinned label. Without the pin the name is left out.")
 
+CASES["pin-own-nearest"] = case(
+    "pin: a label keeps its box although the mark of another item is nearer to it now",
+    {"canvas": {"width": 300, "height": 120}, "placement": {"offset": 4},
+     "items": [pt("a", 150, 60, "Alpha"), pt("b", 196, 60, "Beta")],
+     "warm_start": pinned(("a", {"x": 106, "y": 52.2, "w": 35.892, "h": 15.6}, [100, 60]))},
+    {"placed": 2, "box": {"a": {"x": 156, "y": 52.2, "w": 35.892, "h": 15.6, "tol": 0.001}}},
+    PIN_ABOUT + " A view zoomed in: b, whose mark lay under a's label, comes out of it at the end, nearer "
+    "to the label than a's mark. placement.own_nearest does not take the place of a pinned label.")
+
 CASES["window-raster"] = case(
     "window: a raster background keeps its place on the canvas, and its borders count as without overscan",
     {"canvas": {"width": 300, "height": 120, "overscan": 30}, "obstacles": {"raster": BLACK_STRIP},

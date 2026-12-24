@@ -34,4 +34,9 @@ export function viewChanged(overlay) {
   overlay.follow();
   overlay.update();
 }
+
+// when the movement ends (d3-zoom: "end"): what is left to change, in one transition
+export function viewAtRest(overlay) {
+  overlay.settle();
+}
 // --8<-- [end:view]
