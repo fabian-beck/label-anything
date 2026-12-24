@@ -64,7 +64,9 @@
         "id": "hub",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [],
+        "blocking": [
+          "items"
+        ],
         "blocked_by": [],
         "priority": {
           "tier": 0,

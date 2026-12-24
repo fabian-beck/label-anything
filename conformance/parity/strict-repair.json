@@ -608,6 +608,7 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
+          "canvas_edge",
           "labels"
         ],
         "blocked_by": [
@@ -772,7 +773,8 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "labels"
+          "labels",
+          "canvas_edge"
         ],
         "blocked_by": [
           "p73",
@@ -1192,7 +1194,8 @@
         "placed": false,
         "reason": "no_feasible_candidate",
         "blocking": [
-          "items"
+          "items",
+          "canvas_edge"
         ],
         "blocked_by": [],
         "priority": {
@@ -1398,6 +1401,7 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
+          "canvas_edge",
           "labels"
         ],
         "blocked_by": [
@@ -1516,7 +1520,8 @@
         "blocking": [
           "items",
           "labels",
-          "leaders"
+          "leaders",
+          "canvas_edge"
         ],
         "blocked_by": [
           "p29",
@@ -2546,6 +2551,7 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
+          "canvas_edge",
           "labels",
           "leaders"
         ],
@@ -2941,6 +2947,7 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
+          "canvas_edge",
           "leaders",
           "labels"
         ],
@@ -2973,6 +2980,7 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
+          "canvas_edge",
           "labels"
         ],
         "blocked_by": [
@@ -3367,6 +3375,7 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
+          "canvas_edge",
           "labels",
           "leaders"
         ],

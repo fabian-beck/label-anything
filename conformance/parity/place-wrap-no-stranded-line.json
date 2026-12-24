@@ -53,6 +53,7 @@
         "placed": false,
         "reason": "no_feasible_candidate",
         "blocking": [
+          "canvas_edge",
           "items"
         ],
         "blocked_by": [],

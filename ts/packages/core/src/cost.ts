@@ -346,6 +346,15 @@ export class Evaluator {
     // 3. static classes (an internal label of a mark covers only the mark, which hides what
     // lies under it: no soft coverage costs)
     const onMark = c.kind === Kind.Internal && !item.extended();
+    // (a label on its line covers the line: what the class has under its stroke is free)
+    let online: [P, P][] | null = null;
+    let onWidth = 0;
+    if (item.line !== null && c.kind === Kind.Internal && c.side === SIDE_INTERNAL) {
+      const b = c.upright();
+      const [sin, cos] = c.turn === null ? [0, 1] : sinCosDeg(c.turn.angle);
+      online = item.line.inside(b.center(), 0.5 * b.w(), 0.5 * b.h(), cos, sin);
+      onWidth = minf(item.line.width, b.h());
+    }
     let hardPrimsChecked = false;
     const classes = obs.classes;
     const grid = obs.grid;
@@ -378,7 +387,12 @@ export class Evaluator {
         }
       } else if (lk === AvoidKind.Soft) {
         if (!onMark && (turned ? anyBox(c, (b) => sat.any(grid, b)) : sat.any(grid, r))) {
-          const cov = turned ? covered(c, (b) => sat.coveredArea(grid, b)) : sat.coveredArea(grid, r);
+          let cov = turned ? covered(c, (b) => sat.coveredArea(grid, b)) : sat.coveredArea(grid, r);
+          if (online !== null) {
+            let len = 0;
+            for (const [a, b] of online) len += obs.touchedLen(sat, a, b);
+            cov = maxf(cov - onWidth * len, 0);
+          }
           acc.add(cl.name, (cl.label.w * cov) / em2);
         }
       }

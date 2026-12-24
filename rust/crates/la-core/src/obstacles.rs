@@ -980,6 +980,22 @@ impl Obstacles {
     pub fn covered_len(&self, sat: &Sat, a: P, b: P) -> f64 {
         covered_len(&self.grid, sat, a, b)
     }
+
+    /// How much of the segment `ab` lies over cells the class covers at all, sampled once
+    /// per cell length.
+    pub fn touched_len(&self, sat: &Sat, a: P, b: P) -> f64 {
+        let grid = &self.grid;
+        let (cols, rows) = (grid.cols as f64, grid.rows as f64);
+        let len = a.dist(b);
+        let n = ((len / grid.cell).ceil() as usize).max(1);
+        let hits = (0..n)
+            .filter(|&k| {
+                let (u, v) = grid.to_cell(a.lerp(b, (k as f64 + 0.5) / n as f64));
+                u >= 0.0 && v >= 0.0 && u < cols && v < rows && sat.cell(u as usize, v as usize) > 0
+            })
+            .count();
+        len * hits as f64 / n as f64
+    }
 }
 
 /// [`Obstacles::covered_len`] for the table `sat` of a class on `grid`.

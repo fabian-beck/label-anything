@@ -354,7 +354,11 @@ impl<'a> Solve<'a> {
         self.distant_pending[i] = false;
         let all = self.feasible_unfiltered(i, usize::MAX);
         let cands = &self.cands;
-        self.by_item[i].retain(|&c| Some(c) == placed || cands[c as usize].warm);
+        // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
+        self.by_item[i].retain(|&c| {
+            let k = &cands[c as usize];
+            Some(c) == placed || k.warm || (k.evaluated && !k.feasible)
+        });
         for c in all {
             self.by_item[i].push(self.cands.len() as u32);
             self.cands.push(c);

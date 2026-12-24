@@ -284,7 +284,8 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
-          "labels"
+          "labels",
+          "items"
         ],
         "blocked_by": [
           "beta",
@@ -370,7 +371,8 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
-          "labels"
+          "labels",
+          "items"
         ],
         "blocked_by": [
           "gamma",

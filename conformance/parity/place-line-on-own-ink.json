@@ -1,0 +1,237 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "items": [
+      {
+        "id": "street",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              50,
+              100
+            ],
+            [
+              350,
+              40
+            ]
+          ],
+          "width": 18
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      },
+      {
+        "id": "contour",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              50,
+              250
+            ],
+            [
+              200,
+              215
+            ],
+            [
+              350,
+              250
+            ]
+          ],
+          "width": 2
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        },
+        "placement": {
+          "internal": "prefer"
+        }
+      }
+    ],
+    "avoid": {
+      "label": {
+        "roads": 1
+      }
+    },
+    "obstacles": {
+      "vector": [
+        {
+          "class": "roads",
+          "polylines": [
+            [
+              [
+                50,
+                100
+              ],
+              [
+                350,
+                40
+              ]
+            ]
+          ],
+          "width": 18
+        },
+        {
+          "class": "roads",
+          "polylines": [
+            [
+              [
+                50,
+                250
+              ],
+              [
+                200,
+                215
+              ],
+              [
+                350,
+                250
+              ]
+            ]
+          ],
+          "width": 2
+        }
+      ]
+    }
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "street",
+        "placed": true,
+        "box": {
+          "x": 170.0,
+          "y": 63.0,
+          "w": 60.0,
+          "h": 14.0
+        },
+        "rotation": -11.309932474020224,
+        "anchor": [
+          200.0,
+          70.0
+        ],
+        "anchor_side": "internal",
+        "model": "internal",
+        "text": {
+          "lines": [
+            "Line"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            11.200000000000001
+          ],
+          "line_widths": [
+            60.0
+          ],
+          "x_offset": 0.0,
+          "x_offsets": [
+            0.0
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": -0.04358352090549938,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "contour",
+        "placed": true,
+        "box": {
+          "x": 200.1961909269366,
+          "y": 215.04577788295188,
+          "w": 60.0,
+          "h": 14.0
+        },
+        "rotation": 13.134022306396304,
+        "anchor": [
+          200.0,
+          215.0
+        ],
+        "anchor_side": "internal",
+        "model": "internal",
+        "text": {
+          "lines": [
+            "Line"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            11.200000000000001
+          ],
+          "line_widths": [
+            60.0
+          ],
+          "x_offset": 0.0,
+          "x_offsets": [
+            0.0
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.02187577714941842,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 2,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "seed": 0,
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 53,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": -0.021707743756080956,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 100,
+        "classes": [
+          "roads"
+        ]
+      }
+    },
+    "debug_svg": null
+  }
+}

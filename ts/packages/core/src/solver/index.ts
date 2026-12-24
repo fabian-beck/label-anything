@@ -342,7 +342,11 @@ export class Solve {
     if (placed < 0) for (let si = this.levelDone[i]!; si < this.model.ladder.length; si++) this.ladderCandidates(i, si);
     this.distantPending[i] = false;
     const all = this.feasibleUnfiltered(i, Infinity);
-    const ids = this.byItem[i]!.filter((c) => c === placed || this.cands[c]!.warm);
+    // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
+    const ids = this.byItem[i]!.filter((c) => {
+      const k = this.cands[c]!;
+      return c === placed || k.warm || (k.evaluated && !k.feasible);
+    });
     for (const c of all) {
       ids.push(this.cands.length);
       this.cands.push(c);

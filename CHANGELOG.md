@@ -41,7 +41,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   it can; clusters with room between them, as in a map of films, keep the rule.
 - Priority and omission: explicit priorities, attribute expressions, outlierness, tiers
   and per-category coverage decide which labels are left out; the result gives the reason
-  for every omitted label. Font classes set important labels larger or bold.
+  for every omitted label, and the classes that blocked it (`blocking` was often empty for a
+  label with no feasible place, such as that of a point outside the canvas). Font classes
+  set important labels larger or bold.
 - Labels of areas go where they have room inside the polygon, at places spread over the
   part they fit in, and are turned along a slanted area where an upright label has less
   room (`placement.area_rotation`, 45° at most by default; the placement then has a
@@ -57,7 +59,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   label that has no place along its line instead of putting it beside a point of it. A
   label along its line keeps off the lines of the other line items that run along it —
   it does not stand between two rivers, as near to the neighbour as to its own — and
-  prefers a place they do not cross. The
+  prefers a place they do not cross. A line may be listed under `obstacles` to keep other
+  labels off it: its own label does not pay for covering it, so a street still carries its
+  name and a contour line (`placement.internal: prefer`) its value. The
   anchor type `line` was reserved and rejected before (`unsupported`); the Python
   (`la.Line`) and Java (`Item.line`) builders have it too.
 - The helpers label lines: `labelCytoscape` places the labels of edges along them
@@ -108,7 +112,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Text measurement with a bundled Noto Sans subset, with the host's fonts, or through a
   callback; line breaking, wrapping and truncation. A text with a `wrap.max_width` and no
   `wrap.max_lines` gets as many lines as it needs (it had one before, so the width did
-  nothing). The result warns of characters the font has no glyph for (`missing_glyphs`),
+  nothing). A short first word may stand on a line of its own (`La / Paz`), which the
+  `wrap` ladder step rejected; it still breaks off no letters (`Up / Set`, `France / 3`).
+  The result warns of characters the font has no glyph for (`missing_glyphs`),
   whose boxes are estimates.
 - `degrade_options.min_font_size` (px) is the smallest size of the ladder's `shrink` steps:
   small names no longer shrink with the large ones.
