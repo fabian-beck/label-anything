@@ -102,6 +102,21 @@ describe("pinned labels (warm_start.pin)", () => {
     expect(warm.moved + warm.lost).toBeGreaterThan(40);
   });
 
+  // a label budget may take a label its box, so with one all candidates are there
+  it("a label sure to be pinned needs no other candidates", () => {
+    const all = places(1400);
+    let prev = solve(view(all, 700, 500));
+    for (let step = 1; step <= 5; step++) {
+      const p = view(all, 700 + 30 * step, 500 - 20 * step, { pin: true, placements: prev.placements });
+      const r = solve(p);
+      // (more than there are labels: it takes none of them away)
+      const every = solve({ ...p, priority: { budget: { max_labels: 10000 } } });
+      expect(r.placements).toEqual(every.placements);
+      expect(2 * (r.stats.candidates as number)).toBeLessThan(every.stats.candidates as number);
+      prev = r;
+    }
+  });
+
   it("the points beyond the overscan are marks only", () => {
     const all = places(1400);
     const r = solve(view(all, 700, 500));

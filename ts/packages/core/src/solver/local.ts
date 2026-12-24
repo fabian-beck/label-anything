@@ -17,8 +17,8 @@ import { cmpF64 } from "../math.js";
 import { Omission } from "../model/index.js";
 import { AvoidKind, AvoidW, type Dynamic } from "../obstacles.js";
 import { keepWithSets } from "../priority.js";
-import { pairConflict } from "./greedy.js";
 import { NO_ITEMS, Reason, type Solve } from "./index.js";
+import { pairConflict } from "./state.js";
 
 /**
  * Steps (places looked at) per millisecond of `time_budget_ms` in TypeScript. Rust uses

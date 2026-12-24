@@ -1612,6 +1612,12 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   count.
   An item whose warm-start placement says `pin: false` takes no part in this: it is placed
   in the bands like an item of a solve without the pin, with its warm-start candidates.
+* With `pin: true` and no label budget, an item is sure to be pinned when its level-0
+  warm-start candidate conflicts with that of no other item that may be pinned, and lies
+  apart from the warm-start boxes of ladder variants among them (the square that holds
+  such a box however it is turned, with its leader and mark). It gets no other candidates:
+  nothing would use them, and `stats.candidates` does not count them. Not `keep_with`
+  members, nor, with the `auto` preset, an item whose candidate has a leader.
 * With `pin: "yield"` the labels give way to more important ones among them. The bands run
   in two rounds: first those of the items the warm start has a label for, then those of
   the other items; a band is the items of one key in a round. The items of a band take

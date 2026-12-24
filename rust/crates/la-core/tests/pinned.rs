@@ -131,6 +131,31 @@ fn a_pan_moves_no_label_and_loses_none() {
     );
 }
 
+/// A label sure to be pinned gets no other candidates, and all labels are the same as with
+/// them: a label budget may take a label its box, so with one they are all there.
+#[test]
+fn a_label_sure_to_be_pinned_needs_no_other_candidates() {
+    let all = places(1400);
+    let mut prev = place(&view(&all, 700.0, 500.0, None), &BasicEnv).unwrap();
+    for step in 1..=5 {
+        let (cx, cy) = (
+            700.0 + 30.0 * f64::from(step),
+            500.0 - 20.0 * f64::from(step),
+        );
+        let warm = json!({"pin": true, "placements": prev["placements"]});
+        let mut p = view(&all, cx, cy, Some(warm));
+        let r = place(&p, &BasicEnv).unwrap();
+        // (more than there are labels: it takes none of them away)
+        p["priority"] = json!({"budget": {"max_labels": 10000}});
+        let every = place(&p, &BasicEnv).unwrap();
+        assert_eq!(r["placements"], every["placements"]);
+        let count = |r: &Value| r["stats"]["candidates"].as_u64().unwrap();
+        let (few, many) = (count(&r), count(&every));
+        assert!(2 * few < many, "{few} candidates of {many}");
+        prev = r;
+    }
+}
+
 /// A point beyond the working extent has no label; one in the overscan has.
 #[test]
 fn the_points_beyond_the_overscan_are_marks_only() {

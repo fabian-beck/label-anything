@@ -521,6 +521,7 @@ export function fontClasses(model: Model, pri: Priorities): (number | null)[] {
 
 /** All-or-none sets (each with ≥ 2 members), members in input order. */
 export function keepWithSets(model: Model): number[][] {
+  if (model.items.every((it) => it.keepWith === null)) return [];
   const n = model.items.length;
   const parent: number[] = [];
   for (let i = 0; i < n; i++) parent.push(i);

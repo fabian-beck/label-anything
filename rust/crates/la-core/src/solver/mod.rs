@@ -21,8 +21,7 @@ use crate::model::opts::{Models, Step};
 use crate::model::Model;
 use crate::obstacles::Obstacles;
 use crate::priority::Priorities;
-use state::LowerMarks;
-use state::State;
+use state::{pair_conflict, LowerMarks, State};
 
 /// Why an item ended up unplaced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,7 +126,7 @@ pub struct Solve<'a> {
     /// Candidates of each item dropped during generation because their box covers an item
     /// mark (reported as `items` among the blocking classes).
     pub static_dropped: Vec<u32>,
-    /// The warm-start candidate of each item (see `Solve::generate_warm`).
+    /// The warm-start candidate of each item (see [`warm_candidate`]).
     pub warm_cand: Vec<Option<u32>>,
     /// Items whose label is pinned to its warm-start box (`warm_start.pin`, spec §10.1):
     /// nothing moves or removes it.
@@ -513,30 +512,35 @@ impl<'a> Solve<'a> {
     pub fn generate_level0(&mut self) {
         let n = self.model.items.len();
         // no label is placed yet, so the candidates of every item depend on the item
-        // alone: generated per item (in parallel with the `parallel` feature, unless the
-        // host evaluates costs itself) and numbered in item order
-        let (model, obs, variants, dirs, supports) = (
-            self.model,
-            self.obs,
-            &self.variants,
-            &self.distant_dirs,
-            &self.supports,
-        );
+        // alone: generated per item and numbered in item order
+        let (model, obs) = (self.model, self.obs);
+        let variants = &self.variants;
+        let mut warm: Vec<Option<Cand>> = vec![None; n];
+        if !model.warm.is_empty() {
+            for (i, item) in model.items.iter().enumerate() {
+                self.warm_box[i] = warm_variant(model, item, &variants[i]);
+            }
+            let boxes = &self.warm_box;
+            warm = self.each_item(|env, i| {
+                warm_candidate(model, obs, env, &model.items[i], &variants[i], boxes[i]?)
+            });
+        }
+        let sure = self.sure_pins(&warm);
+        let (dirs, supports) = (&self.distant_dirs, &self.supports);
         let models: Vec<Models> = self
             .models
             .iter()
             .map(|m| Models(m.0 & !Models::DISTANT))
             .collect();
-        let per_item = |env: &dyn Env, i: usize| -> (Vec<Cand>, u32, Option<Cand>) {
-            if model.is_group_member(i) || model.is_beyond(i) {
-                return (Vec::new(), 0, None);
+        let generated: Vec<(Vec<Cand>, u32)> = self.each_item(|env, i| {
+            if model.is_group_member(i) || model.is_beyond(i) || sure[i] {
+                return (Vec::new(), 0);
             }
-            let item = &model.items[i];
             let vis: Vec<usize> = (0..variants[i].len()).collect();
             let (fresh, dropped) = raw_candidates(
                 model,
                 obs,
-                item,
+                &model.items[i],
                 &supports[i],
                 &variants[i],
                 &vis,
@@ -548,21 +552,9 @@ impl<'a> Solve<'a> {
                 None,
             );
             let kept = evaluate_and_prune(model, obs, env, &variants[i], fresh);
-            (
-                kept,
-                dropped,
-                warm_candidate(model, obs, env, item, &variants[i]),
-            )
-        };
-        let generated: Vec<(Vec<Cand>, u32, Option<Cand>)> = if self.env.has_cost_callback() {
-            let env = self.env;
-            (0..n).map(|i| per_item(env, i)).collect()
-        } else {
-            // without host callbacks the evaluation does not use the environment
-            crate::par::map(n, PARALLEL_ITEMS, |i| per_item(&crate::env::BasicEnv, i))
-        };
-        for (i, (kept, dropped, warm)) in generated.into_iter().enumerate() {
-            self.warm_box[i] = warm_variant(self.model, &self.model.items[i], &self.variants[i]);
+            (kept, dropped)
+        });
+        for (i, ((kept, dropped), warm)) in generated.into_iter().zip(warm).enumerate() {
             self.distant_pending[i] = self.models[i].has(Models::DISTANT);
             self.static_dropped[i] += dropped;
             self.by_item[i].reserve_exact(kept.len() + usize::from(warm.is_some()));
@@ -591,7 +583,7 @@ impl<'a> Solve<'a> {
                 })
                 .count();
             if n > 0 && lacking as f64 > frac * n_labeled as f64 {
-                for i in 0..n {
+                for (i, &sure) in sure.iter().enumerate() {
                     let add = Models(crowded_models.0 & !self.models[i].0);
                     if add.0 != 0 {
                         self.models[i] = Models(self.models[i].0 | add.0);
@@ -599,7 +591,7 @@ impl<'a> Solve<'a> {
                             self.distant_pending[i] = true;
                         }
                         let rest = Models(add.0 & !Models::DISTANT);
-                        if rest.0 != 0 {
+                        if rest.0 != 0 && !sure {
                             let vis: Vec<usize> = (0..self.variants[i].len()).collect();
                             self.generate(i, &vis, rest, 0);
                         }
@@ -613,6 +605,86 @@ impl<'a> Solve<'a> {
             &self.model.extent,
             self.obs.index_cell,
         );
+    }
+
+    /// `f(env, i)` for every item: in parallel with the `parallel` feature, unless the host
+    /// evaluates costs itself (without its callbacks no evaluation uses the environment).
+    fn each_item<T: Send>(&self, f: impl Fn(&dyn Env, usize) -> T + Sync + Send) -> Vec<T> {
+        let n = self.model.items.len();
+        if self.env.has_cost_callback() {
+            return (0..n).map(|i| f(self.env, i)).collect();
+        }
+        crate::par::map(n, PARALLEL_ITEMS, |i| f(&crate::env::BasicEnv, i))
+    }
+
+    /// The items sure to be pinned to their warm-start candidates (`warm`, spec §10.1): they
+    /// need no other ones. With `pin: true` and no label budget, those whose candidate is
+    /// clear of every place another label may be pinned to.
+    fn sure_pins(&self, warm: &[Option<Cand>]) -> Vec<bool> {
+        let (m, n) = (self.model, warm.len());
+        let mut sure = vec![false; n];
+        let budget = m.max_labels.is_some() || m.max_ink_fraction.is_some();
+        if !m.warm_pin || m.warm_yield || budget {
+            return sure;
+        }
+        let mut places: Vec<Rect> = (0..n).map(|i| self.pin_place(i, &warm[i])).collect();
+        for i in crate::priority::keep_with_sets(m).into_iter().flatten() {
+            places[i] = Rect::EMPTY;
+        }
+        let dy = &self.obs.dynamic;
+        let reach = 1e-6 + self.state.leader_reach(dy) + self.state.margin_max();
+        let ix = StaticIndex::new(
+            places.iter().map(|r| r.inflate(reach)).collect(),
+            &m.extent,
+            self.obs.index_cell,
+        );
+        for (i, c) in warm.iter().enumerate() {
+            let Some(c) = c.as_ref().filter(|_| !places[i].is_empty()) else {
+                continue;
+            };
+            // (the `auto` preset counts the items without a place beside their marks)
+            if m.auto_crowded.is_some() && c.kind == Kind::Distant {
+                continue;
+            }
+            let clash = |j: u32| {
+                let j = j as usize;
+                j != i
+                    && warm[j].as_ref().is_none_or(|o| {
+                        pair_conflict(c, o, dy, self.state.spacing(i, j))
+                            || self.state.pair_lower(c, o)
+                    })
+            };
+            sure[i] = ix.find(&places[i], clash).is_none();
+        }
+        sure
+    }
+
+    /// The bounding box of the label that item `i` may be pinned to, its leader and the
+    /// item's mark: of the warm-start candidate `c`, or without one of the warm-start box of
+    /// a ladder variant (see [`Solve::warm_ladder_candidate`]). Empty without either.
+    fn pin_place(&self, i: usize, c: &Option<Cand>) -> Rect {
+        let (m, item) = (self.model, &self.model.items[i]);
+        if !m.pins(i) || m.is_group_member(i) || m.is_beyond(i) {
+            return Rect::EMPTY;
+        }
+        let mark = item.shape.bbox();
+        if let Some(c) = c {
+            return mark.union(&c.bbox());
+        }
+        let Some(Some(b)) = m.warm.get(&item.id) else {
+            return Rect::EMPTY;
+        };
+        if self.warm_box[i].is_some() {
+            return Rect::EMPTY; // a full label, not feasible there
+        }
+        // however it is turned, with a leader that starts at the gap from the mark
+        let r = 0.5 * crate::math::len2d(b.w(), b.h()) + 0.5;
+        let place = Rect::from_center(b.center(), r, r).union(&mark.inflate(item.len.anchor_gap));
+        let leader = m.warm_leaders.get(&item.id);
+        leader
+            .into_iter()
+            .flatten()
+            .fold(place, |r, &p| r.add_point(p))
     }
 
     /// Generate the pending level-0 distant candidates of item `i` (once).
@@ -1133,23 +1205,18 @@ fn warm_variant(
     Some((vi, *b))
 }
 
-/// The warm-start box of an item as an extra level-0 candidate (when statically
-/// feasible), for the variant of the same size.
+/// The warm-start box `rect` of an item as an extra level-0 candidate of its variant `vi`
+/// (when statically feasible).
 fn warm_candidate(
     model: &Model,
     obs: &Obstacles,
     env: &dyn Env,
     item: &crate::model::Item,
     variants: &[Variant],
+    (vi, rect): (usize, Rect),
 ) -> Option<Cand> {
-    let Some(Some(b)) = model.warm.get(&item.id) else {
-        return None;
-    };
-    let vi = variants
-        .iter()
-        .position(|v| (v.w - b.w()).abs() <= 0.5 && (v.h - b.h()).abs() <= 0.5)?;
     let v = &variants[vi];
-    let mut c = generate::warm(model, item, vi, v, *b)?;
+    let mut c = generate::warm(model, item, vi, v, rect)?;
     c.warm = true;
     c.pin = model.pins(item.index) && !model.warm_yield;
     c.level = 0;

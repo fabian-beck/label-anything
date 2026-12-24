@@ -20,6 +20,9 @@ Spec §10.1:
 - **`pin: "yield"`**, after a zoom: the items that had a label take their boxes first, band
   by band, so a label whose box no longer holds is placed anew before a less important one
   keeps its box; newcomers take what is left.
+- **No other candidates for a label sure to be pinned**, one whose box no other pinned label
+  can be in the way of. With `pin: true` nothing would use them, and most labels of a panned
+  map are sure: half the time of such a solve went into their candidates.
 - **The map helpers** pin after a pan and yield after a zoom by default.
 
 ## Consequences

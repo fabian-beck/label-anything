@@ -5,7 +5,7 @@
 //! important item for a more important one; every other change lowers the cost. No random
 //! numbers: the result depends on the problem and the step budget alone.
 
-use super::greedy::pair_conflict;
+use super::state::pair_conflict;
 use super::{Reason, Solve};
 use crate::candidates::Kind;
 use crate::geom::Rect;

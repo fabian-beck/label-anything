@@ -14,13 +14,13 @@ import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
 import { Stubs, distant, distantDirs, refinedDirs } from "../leaders.js";
 import { cosDeg } from "../detmath.js";
-import { maxf, minf } from "../math.js";
+import { len2d, maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
 import type { Obstacles } from "../obstacles.js";
-import type { Priorities } from "../priority.js";
+import { type Priorities, keepWithSets } from "../priority.js";
 import { StaticIndex } from "../spatial.js";
 import { newWindow } from "../grid/occupancy.js";
-import { LowerMarks, State } from "./state.js";
+import { LowerMarks, State, pairConflict } from "./state.js";
 import type { Tracer } from "../trace.js";
 
 /** Why an item ended up unplaced. */
@@ -94,7 +94,7 @@ export class Solve {
    * mark (reported as `items` among the blocking classes).
    */
   staticDropped: number[];
-  /** The warm-start candidate of each item (see `generateWarm`). */
+  /** The warm-start candidate of each item (see `warmCandidate`). */
   warmCand: (number | null)[];
   /**
    * Items whose label is pinned to its warm-start box (`warm_start.pin`, spec §10.1):
@@ -520,12 +520,17 @@ export class Solve {
    */
   generateLevel0(): void {
     const n = this.model.items.length;
+    const warm = this.variants.map((_, i) => this.warmCandidate(i));
+    const sure = this.surePins(warm);
     for (let i = 0; i < n; i++) {
-      const vis = range(this.variants[i]!.length);
       const m = this.models[i]!;
       this.distantPending[i] = Models.has(m, Models.DISTANT);
-      this.generate(i, vis, m & ~Models.DISTANT, 0);
-      this.generateWarm(i);
+      if (!sure[i]) this.generate(i, range(this.variants[i]!.length), m & ~Models.DISTANT, 0);
+      const c = warm[i]!;
+      if (c === null) continue;
+      this.warmCand[i] = this.cands.length;
+      this.byItem[i]!.push(this.cands.length);
+      this.cands.push(c);
     }
     // auto preset: enable distant labels when crowded
     const ac = this.model.autoCrowded;
@@ -557,7 +562,7 @@ export class Solve {
             this.models[i] = this.models[i]! | add;
             if (Models.has(add, Models.DISTANT)) this.distantPending[i] = true;
             const rest = add & ~Models.DISTANT;
-            if (rest !== 0) this.generate(i, range(this.variants[i]!.length), rest, 0);
+            if (rest !== 0 && !sure[i]) this.generate(i, range(this.variants[i]!.length), rest, 0);
           }
         }
       }
@@ -571,32 +576,80 @@ export class Solve {
   }
 
   /**
-   * The warm-start box of item `i` as an extra level-0 candidate (kept when statically
-   * feasible), for the variant of the same size.
+   * The warm-start box of item `i` as an extra level-0 candidate of the variant of its size
+   * (`null` when not statically feasible).
    */
-  private generateWarm(i: number): void {
-    const item = this.model.items[i]!;
-    const b = this.model.warm.get(item.id);
-    if (b === undefined || b === null) return;
-    if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
+  private warmCandidate(i: number): Cand | null {
+    const { model } = this;
+    const item = model.items[i]!;
+    const b = model.warm.get(item.id);
+    if (b === undefined || b === null || model.isGroupMember(i) || model.isBeyond(i)) return null;
     const vs = this.variants[i]!;
-    const v0 = vs.findIndex((v) => v.level === 0 && Math.abs(v.w - b.w()) <= 0.5 && Math.abs(v.h - b.h()) <= 0.5);
-    if (v0 >= 0) this.warmBox[i] = [v0, b];
-    const vi = vs.findIndex((v) => Math.abs(v.w - b.w()) <= 0.5 && Math.abs(v.h - b.h()) <= 0.5);
-    if (vi < 0) return;
+    const vi = vs.findIndex((v) => v.level === 0 && Math.abs(v.w - b.w()) <= 0.5 && Math.abs(v.h - b.h()) <= 0.5);
+    if (vi < 0) return null;
+    this.warmBox[i] = [vi, b];
     const v = vs[vi]!;
-    const c = warm(this.model, item, vi, v, b);
-    if (c === null) return;
+    const c = warm(model, item, vi, v, b);
+    if (c === null) return null;
     c.warm = true;
-    c.pin = this.model.pins(i) && !this.model.warmYield;
+    c.pin = model.pins(i) && !model.warmYield;
     c.level = 0;
     c.setVariantShape(v);
     this.evaluator.eval(c, v, null);
-    if (c.feasible) {
-      this.warmCand[i] = this.cands.length;
-      this.byItem[i]!.push(this.cands.length);
-      this.cands.push(c);
-    }
+    return c.feasible ? c : null;
+  }
+
+  /**
+   * The items sure to be pinned to their warm-start candidates (`warm`, spec §10.1): they
+   * need no other ones. With `pin: true` and no label budget, those whose candidate is clear
+   * of every place another label may be pinned to.
+   */
+  private surePins(warm: readonly (Cand | null)[]): boolean[] {
+    const m = this.model;
+    const { state } = this;
+    const sure = new Array<boolean>(warm.length).fill(false);
+    if (!m.warmPin || m.warmYield || m.maxLabels !== null || m.maxInkFraction !== null) return sure;
+    const places = warm.map((c, i) => this.pinPlace(i, c));
+    for (const set of keepWithSets(m)) for (const i of set) places[i] = Rect.EMPTY;
+    const dy = this.obs.dynamic;
+    const reach = 1e-6 + state.leaderReach(dy) + state.marginMax();
+    const ix = new StaticIndex(
+      places.map((r) => r.inflate(reach)),
+      m.extent,
+      this.obs.indexCell,
+    );
+    warm.forEach((c, i) => {
+      const place = places[i]!;
+      // (the `auto` preset counts the items without a place beside their marks)
+      if (c === null || place.isEmpty() || (m.autoCrowded !== null && c.kind === Kind.Distant)) return;
+      const clash = (j: number): boolean => {
+        const o = warm[j]!;
+        return j !== i && (o === null || pairConflict(c, o, dy, state.spacing(i, j)) || state.pairLower(c, o));
+      };
+      sure[i] = ix.find(place, clash) < 0;
+    });
+    return sure;
+  }
+
+  /**
+   * The bounding box of the label that item `i` may be pinned to, its leader and the item's
+   * mark: of the warm-start candidate `c`, or without one of the warm-start box of a ladder
+   * variant (see {@link warmLadderCandidate}). Empty without either.
+   */
+  private pinPlace(i: number, c: Cand | null): Rect {
+    const m = this.model;
+    const item = m.items[i]!;
+    if (!m.pins(i) || m.isGroupMember(i) || m.isBeyond(i)) return Rect.EMPTY;
+    const mark = item.shape.bbox();
+    if (c !== null) return mark.union(c.bbox());
+    const b = m.warm.get(item.id);
+    // (with a `warmBox`: a full label, not feasible there)
+    if (b === undefined || b === null || this.warmBox[i] !== null) return Rect.EMPTY;
+    // however it is turned, with a leader that starts at the gap from the mark
+    const r = 0.5 * len2d(b.w(), b.h()) + 0.5;
+    let place = Rect.fromCenter(b.center(), r, r).union(mark.inflate(item.len.anchorGap));
+    for (const p of m.warmLeaders.get(item.id) ?? []) place = place.addPoint(p);
+    return place;
   }
 
   /** Generate the pending level-0 distant candidates of item `i` (once). */
@@ -735,7 +788,7 @@ export class Solve {
    * The warm box of item `i` as a candidate of the ladder variant of its size, when no
    * level-0 variant has that size (the previous solve degraded the label): the ladder
    * steps run in order, as the ladder would run them, until one creates a variant of that
-   * size. Like the level-0 warm candidate (`generateWarm`), it is slider-kind or distant
+   * size. Like the level-0 warm candidate (`warmCandidate`), it is slider-kind or distant
    * with a straight leader, and only statically feasible ones count. Computed once per
    * item.
    */

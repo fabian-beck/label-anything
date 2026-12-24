@@ -1,33 +1,10 @@
 //! Greedy placement with the degradation ladder (spec §10.1, ADR priority/key).
 
+use super::state::pair_conflict;
 use super::{Reason, Solve, EXPLAIN_CANDIDATES};
-use crate::candidates::Cand;
-use crate::leaders::{cand_leaders_conflict, Spacing};
 use crate::model::opts::{Omission, Step};
-use crate::obstacles::Dynamic;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
-
-/// Exact hard conflict between two candidates of different items; `sp`: the spacing
-/// rules between their leaders.
-pub fn pair_conflict(a: &Cand, b: &Cand, dy: &Dynamic, sp: Spacing) -> bool {
-    if dy.label_labels.is_hard() && a.label_overlaps_gap(b, sp.gap) {
-        return true;
-    }
-    if dy.leader_labels.is_hard() {
-        for l in &a.leaders {
-            if b.leader_hits(l, sp.gap) {
-                return true;
-            }
-        }
-        for l in &b.leaders {
-            if a.leader_hits(l, sp.gap) {
-                return true;
-            }
-        }
-    }
-    dy.leader_leaders.is_hard() && cand_leaders_conflict(a, b, sp)
-}
 
 /// Number of lookahead-evaluated cheapest candidates.
 const LOOKAHEAD_TOP: usize = 8;

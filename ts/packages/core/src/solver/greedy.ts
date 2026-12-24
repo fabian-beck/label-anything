@@ -5,29 +5,13 @@
  * @module
  */
 
-import type { Cand } from "../candidates.js";
 import { envProgress } from "../env.js";
-import { type Spacing, candLeadersConflict } from "../leaders.js";
 import { cmpF64, minf } from "../math.js";
 import { Omission, stepName } from "../model/index.js";
-import { AvoidKind, type Dynamic } from "../obstacles.js";
 import { keepWithSets } from "../priority.js";
 import { IdList } from "../spatial.js";
 import { EXPLAIN_CANDIDATES, Reason, type Solve } from "./index.js";
-import { leadersHitLabel } from "./state.js";
-
-/**
- * Exact hard conflict between two candidates of different items; `sp`: the spacing rules
- * between their leaders.
- */
-export function pairConflict(a: Cand, b: Cand, dy: Dynamic, sp: Spacing): boolean {
-  if (dy.labelLabels.kind === AvoidKind.Hard && a.labelOverlapsGap(b, sp.gap)) return true;
-  if (dy.leaderLabels.kind === AvoidKind.Hard) {
-    if (leadersHitLabel(a, b, sp.gap)) return true;
-    if (leadersHitLabel(b, a, sp.gap)) return true;
-  }
-  return dy.leaderLeaders.kind === AvoidKind.Hard && candLeadersConflict(a, b, sp);
-}
+import { pairConflict } from "./state.js";
 
 /** Number of lookahead-evaluated cheapest candidates. */
 const LOOKAHEAD_TOP = 8;
@@ -657,4 +641,3 @@ export function explain(s: Solve, i: number): Reason {
   s.blockedFeasible[i] = { cands: found, of: s.sources(i) };
   return found.length > 0 ? Reason.OmittedByPriority : Reason.NoFeasibleCandidate;
 }
-
