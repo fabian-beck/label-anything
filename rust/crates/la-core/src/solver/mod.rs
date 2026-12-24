@@ -51,7 +51,7 @@ impl Reason {
 }
 
 /// Statically feasible candidates an explanation looks at (the cheapest of the kept
-/// ones, or the first ones found by [`Solve::feasible_unfiltered`]).
+/// ones, or the first ones found by `Solve::feasible_unfiltered`).
 pub const EXPLAIN_CANDIDATES: usize = 5;
 
 /// The level-0 candidates of this many items are generated in parallel (feature
