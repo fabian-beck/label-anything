@@ -610,10 +610,16 @@ pub fn font_classes(model: &Model, pri: &Priorities) -> Vec<Option<usize>> {
 
 /// All-or-none sets (each with ≥ 2 members), members in input order.
 pub fn keep_with_sets(model: &Model) -> Vec<Vec<usize>> {
-    use crate::model::KeepWith;
     if model.items.iter().all(|it| it.keep_with.is_none()) {
         return Vec::new();
     }
+    joined_items(model)
+}
+
+/// The sets of a problem that has some (much code: only a browser that needs it compiles it).
+#[inline(never)]
+fn joined_items(model: &Model) -> Vec<Vec<usize>> {
+    use crate::model::KeepWith;
     let n = model.items.len();
     let mut parent: Vec<usize> = (0..n).collect();
     fn find(p: &mut [usize], x: usize) -> usize {

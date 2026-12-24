@@ -169,6 +169,28 @@ function inTheWay(s: Solve, i: number, best: readonly Cand[]): [string[], string
   return [classes.map((x) => x[0]), blockers.map((j) => items[j]!.id)];
 }
 
+/** Every candidate with its cost (`output.candidates`). */
+function candidatesJson(s: Solve): Json[] {
+  // (the solve needs no cost of those that placed labels block)
+  for (let id = 0; id < s.cands.length; id++) s.ensureEval(id);
+  return s.cands.map((c) => {
+    const b = c.upright();
+    const j: Json = {
+      id: s.model.items[c.item]!.id,
+      box: boxJson(b.x0, b.y0, b.w(), b.h()),
+      model: kindName(c.kind),
+      anchor_side: sideName(c.side),
+      variant: c.variant,
+      level: c.level,
+      cost: num(c.cost),
+      feasible: c.feasible,
+      leader: c.leaders.length > 0 ? leaderJson(c.leaders[0]!, s) : null,
+    };
+    if (c.turn !== null) j.rotation = num(c.turn.angle);
+    return j;
+  });
+}
+
 /** Build the result JSON. */
 export function build(s: Solve, ver: Verification, phases: readonly [string, number][], runtimeMs: number, strategy: string): Json {
   const model = s.model;
@@ -347,26 +369,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
   if (model.warnings.length > 0) {
     out.warnings = model.warnings.map((w) => ({ pointer: w.pointer, code: w.code, message: w.message }));
   }
-  if (model.output.candidates) {
-    // (the solve needs no cost of those that placed labels block)
-    for (let id = 0; id < s.cands.length; id++) s.ensureEval(id);
-    out.candidates = s.cands.map((c) => {
-      const b = c.upright();
-      const j: Json = {
-        id: model.items[c.item]!.id,
-        box: boxJson(b.x0, b.y0, b.w(), b.h()),
-        model: kindName(c.kind),
-        anchor_side: sideName(c.side),
-        variant: c.variant,
-        level: c.level,
-        cost: num(c.cost),
-        feasible: c.feasible,
-        leader: c.leaders.length > 0 ? leaderJson(c.leaders[0]!, s) : null,
-      };
-      if (c.turn !== null) j.rotation = num(c.turn.angle);
-      return j;
-    });
-  }
+  if (model.output.candidates) out.candidates = candidatesJson(s);
   return out;
 }
 
