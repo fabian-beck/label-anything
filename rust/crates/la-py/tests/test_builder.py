@@ -123,7 +123,7 @@ def test_builder_fluent_api() -> None:
 def test_every_option_reaches_its_schema_path() -> None:
     samples: Dict[str, Any] = {
         "models": ["adjacent"], "position_order": "cartographic", "boundary": ["left"], "region": (0, 0, 10, 10),
-        "focus": (1, 2), "transform": (1, 0, 0, 1, 0, 0), "coverage": "attrs.g", "degrade": ["omit"],
+        "transform": (1, 0, 0, 1, 0, 0), "coverage": "attrs.g", "degrade": ["omit"],
         "mark": {"shape": "circle", "r": 3}, "font_file": "font.ttf", "avoid_leader": {"ink": 0.1},
         "font_classes": [{"first": "5%", "scale": 1.3, "weight": "bold"}],
     }
@@ -368,6 +368,7 @@ def test_priority_algebra() -> None:
         {"builtin": "centrality", "normalize": "none"},
         {"builtin": "degree", "normalize": "none"},
     ]
+    assert P.centrality((3, 4)).to_terms() == [{"builtin": "centrality", "focus": [3, 4]}]
     assert P.mark_size() + P.centrality() + P.input_order() == P.mark_size() + P.centrality() + P.input_order()
     with pytest.raises(ValueError):
         P.attr("x", normalize="log")

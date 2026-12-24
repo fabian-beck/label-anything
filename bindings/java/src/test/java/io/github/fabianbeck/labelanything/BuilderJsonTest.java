@@ -232,12 +232,12 @@ class BuilderJsonTest {
         .priority(Priority.attr("cbo").weight(0.5)
             .minus(Priority.labelSize().times(0.2))
             .plus(Priority.expr("attrs.loc * 2").normalize(Priority.Normalize.MINMAX))
-            .plus(Priority.centrality()))
+            .plus(Priority.centrality(100, 50)))
         .tier("attrs.category == 'core'", 1)
         .tier("attrs.category == 'test'", -1)
         .omission(Omission.PREFIX)
         .coverage("attrs.region", 2)
-        .ties(Ties.ANCHOR_X).maxLabels(10).focus(100, 50)
+        .ties(Ties.ANCHOR_X).maxLabels(10)
         .timeBudgetMs(200).effort(Effort.LOW).gridCell(2)
         .degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.9), Degrade.OMIT)
         .minScale(0.8).minFontSize(7)
@@ -258,14 +258,13 @@ class BuilderJsonTest {
             "terms": [{"attr": "cbo", "weight": 0.5},
                       {"builtin": "label_size", "weight": -0.2},
                       {"expr": "attrs.loc * 2", "normalize": "minmax"},
-                      {"builtin": "centrality"}],
+                      {"builtin": "centrality", "focus": [100, 50]}],
             "tiers": [{"where": "attrs.category == 'core'", "tier": 1},
                       {"where": "attrs.category == 'test'", "tier": -1}],
             "omission": "prefix",
             "coverage": {"by": "attrs.region", "min_per_group": 2},
             "ties": "anchor_x",
-            "budget": {"max_labels": 10},
-            "focus": [100, 50]
+            "budget": {"max_labels": 10}
           },
           "solver": {"time_budget_ms": 200, "effort": "low",
                      "grid_cell": 2},

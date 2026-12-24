@@ -19,7 +19,7 @@ a number (px) or a string with a unit (`"0.5em"`, `"3px"`, `"2pt"`). The
 | `avoid(Avoid.label().hard(..).weight(..), Avoid.leader()...)` | `avoid` (merged key by key) |
 | `leaders(Leaders.straight()/angles(..)/orthogonal()/elbow(..)/curved().port(..).anchorGap(..))` | `leaders` |
 | `placement(Placement.models(Model...).maxDistance("10em").boundarySides(..))`, `Placement.defaults().aggressiveness(Placement.Aggressiveness.LOW)` | `placement` |
-| `priority(Priority)`, `tier(where, tier)`, `omission(Omission)`, `coverage(by, n)`, `ties`, `maxLabels`, `focus`, `fontClasses(FontClass...)` | `priority` |
+| `priority(Priority)`, `tier(where, tier)`, `omission(Omission)`, `coverage(by, n)`, `ties`, `maxLabels`, `fontClasses(FontClass...)` | `priority` |
 | `timeBudgetMs`, `effort(Effort)`, `gridCell` | `solver` |
 | `degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.85), ...)`, `minScale`, `minFontSize` | `degrade`, `degrade_options` |
 | `weights(Weights.defaults().position(1))`, `warmStart(previousResult)`, `warmStart(previousResult, true)` (pinned; after a zoom `option("warm_start.pin", "yield")`) | `weights`, `warm_start`, `warm_start.pin` |
@@ -51,7 +51,7 @@ pixels as well, for use elsewhere, e.g. with `label-anything place`.
 ([priority](../tutorials/priority.md)):
 
 * the terms: `attr(name)`, `expr("attrs.cbo * 2")`, `outlierness(k)`, `labelSize()`,
-  `markSize()`, `centrality()`, `degree()` and `inputOrder()`;
+  `markSize()`, `centrality()` or `centrality(x, y)`, `degree()` and `inputOrder()`;
 * per term: `normalize(..)`, `weight(w)` and `k(n)`;
 * terms combine with `plus`, `minus` and `times`.
 

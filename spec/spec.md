@@ -49,8 +49,8 @@ place (`units` module). Invalid unit strings are validation errors (`code: "unit
 ### 2.2 Coordinates
 
 Canvas pixels, origin top-left, y down. Input coordinates (anchors, absolute item
-polygons and paths, area polygons, the points of line anchors, vector obstacles,
-`priority.focus`) are mapped by
+polygons and paths, area polygons, the points of line anchors, vector obstacles, the
+`focus` of a priority term) are mapped by
 
 1. `transform` `[a,b,c,d,e,f]` if present: `x' = a·x + c·y + e`, `y' = b·x + d·y + f`;
 2. then, if `y_axis = "up"`, `y'' = canvas.height − y'` (requires `canvas`).
@@ -102,7 +102,7 @@ leaders it draws at the edges. Then:
   reach beyond the overscan. The `auto` preset's crowding rule (§6.6) counts the other
   items only.
 
-Everything else that refers to the canvas keeps to it: the default `priority.focus`, the
+Everything else that refers to the canvas keeps to it: the default focus of `centrality`, the
 sides of the boundary model (§6.6), the position of raster backgrounds.
 
 `canvas.background` is the colour of the canvas where no raster lies. It only enters the
@@ -1468,7 +1468,7 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   | `input_order` | `n − i` (earlier items larger) |
   | `label_size` | area of the item's first label variant in em² |
   | `mark_size` | area of the item's mark shape in px² |
-  | `centrality` | −distance from the anchor to `priority.focus` (default: the canvas center, else the extent center) |
+  | `centrality` | −distance from the anchor to the term's `focus` (default: the canvas center, else the extent center) |
   | `degree` | numeric `attrs.degree` if present, else the number of `obstacles.vector` polyline endpoints within 0.5 px of the mark (incident edges) |
   | `outlierness` | gap to the `k`-th nearest neighbour: `max(0, d − r_j − r_i)` over the other item marks and the discs of the `points` class, with `d` the center distance and `r` the circle radius or the area-equivalent radius `sqrt(area/π)`; with fewer than `k` neighbours the largest gap found (or the extent size) |
 

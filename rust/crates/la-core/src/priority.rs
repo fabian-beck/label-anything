@@ -5,7 +5,7 @@ use crate::geom::P;
 use crate::labels::Variant;
 use crate::math::{cmp_f64, maxf, minf};
 use crate::model::opts::Ties;
-use crate::model::{Item, Model, Prim};
+use crate::model::{points_of_single, Item, Model, Prim};
 use crate::units::{int, uint};
 use serde_json::Value;
 
@@ -52,10 +52,10 @@ fn eval(expr: &la_expr::Expr, item: &Item, attrs: &la_expr::Value) -> la_expr::V
     expr.eval(&ctx)
 }
 
-/// Raw values of a built-in term.
+/// Raw values of the built-in term `name`, with its settings from `term`.
 fn builtin_values(
     name: &str,
-    k: usize,
+    term: &Value,
     model: &Model,
     variants: &[Vec<Variant>],
 ) -> Vec<Option<f64>> {
@@ -67,8 +67,10 @@ fn builtin_values(
             .collect(),
         "mark_size" => model.items.iter().map(|it| Some(it.shape.area())).collect(),
         "centrality" => {
-            let f = model
-                .focus
+            let f = term
+                .get("focus")
+                .and_then(points_of_single)
+                .map(|p| model.to_px.apply(p))
                 .unwrap_or_else(|| model.canvas.unwrap_or(model.extent).center());
             model
                 .items
@@ -96,7 +98,10 @@ fn builtin_values(
                 Some(deg as f64)
             })
             .collect(),
-        "outlierness" => knn_gaps(model, k.max(1)).into_iter().map(Some).collect(),
+        "outlierness" => {
+            let k = term.get("k").and_then(uint).unwrap_or(5) as usize;
+            knn_gaps(model, k.max(1)).into_iter().map(Some).collect()
+        }
         _ => vec![None; n],
     }
 }
@@ -391,8 +396,7 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
                 .unwrap_or("rank");
             let (name, raw): (String, Vec<Option<f64>>) =
                 if let Some(b) = term.get("builtin").and_then(|b| b.as_str()) {
-                    let k = term.get("k").and_then(uint).unwrap_or(5) as usize;
-                    (b.to_string(), builtin_values(b, k, model, variants))
+                    (b.to_string(), builtin_values(b, term, model, variants))
                 } else if let Some(a) = term.get("attr").and_then(|a| a.as_str()) {
                     (
                         a.to_string(),

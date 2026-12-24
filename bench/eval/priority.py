@@ -21,7 +21,7 @@ BUILTIN_APPROX = {
     "outlierness": "mean distance to the k nearest other anchors (px)",
     "label_size": "label box area (px²) of the normal variant",
     "mark_size": "mark area (px²)",
-    "centrality": "negative distance to priority.focus (default: canvas center)",
+    "centrality": "negative distance to the term's focus (default: canvas center)",
     "degree": "attrs.degree when present",
     "input_order": "negative input index",
 }
@@ -77,7 +77,7 @@ def _builtin_values(name: str, prob: Problem, term: dict) -> list[float | None]:
         # (a line anchor's mark is its dot, as in the engine: the stroke is not a mark)
         return [(it.dot if it.line is not None else it.own_shape).area() for it in items]
     if name == "centrality":
-        focus = prob.raw.get("priority", {}).get("focus")
+        focus = term.get("focus")
         if focus:
             f = prob.tx(*focus)
         elif prob.width is not None:

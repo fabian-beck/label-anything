@@ -799,7 +799,8 @@ pub struct Model {
     /// Priority key level of every item (spec §9.1; 0 = the most important), set with the
     /// font classes; empty before priorities are computed.
     pub key_level: Vec<usize>,
-    pub focus: Option<P>,
+    /// Input coordinates to canvas px (spec §2.2).
+    pub to_px: Affine,
     pub priority_value: Value,
     /// `auto` preset: (crowded fraction, models when crowded) unless the user set models.
     pub auto_crowded: Option<(f64, Models)>,
@@ -1689,9 +1690,6 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         "anchor_x" => Ties::AnchorX,
         _ => Ties::InputOrder,
     };
-    let focus = lookup(problem, "priority.focus")
-        .and_then(points_of_single)
-        .map(|p| to_px.apply(p));
 
     // --- ladder ---
     let ladder: Vec<Step> = o
@@ -1846,7 +1844,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
             .unwrap_or_default(),
         font_class: Vec::new(),
         key_level: Vec::new(),
-        focus,
+        to_px,
         priority_value: o.get("priority"),
         auto_crowded,
         grid_cell,
@@ -1865,7 +1863,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
     })
 }
 
-fn points_of_single(v: &Value) -> Option<P> {
+pub(crate) fn points_of_single(v: &Value) -> Option<P> {
     Some(P::new(v.get(0)?.as_f64()?, v.get(1)?.as_f64()?))
 }
 

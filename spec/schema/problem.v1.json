@@ -1516,6 +1516,17 @@
           "minimum": 1,
           "description": "Neighbour count for outlierness."
         },
+        "focus": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/point"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For centrality: the point the distance is measured to, in the coordinates of the anchors. null: the canvas center."
+        },
         "weight": {
           "type": "number"
         },
@@ -1622,16 +1633,6 @@
               "minimum": 0
             }
           }
-        },
-        "focus": {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/point"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "font_classes": {
           "type": "array",

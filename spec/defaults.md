@@ -79,9 +79,9 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `priority.coverage.min_per_group` | `1` | int ≥ 1 | Used when `priority.coverage` is given. |
 | `priority.ties` | `"input_order"` | enum | Deterministic tie-breaker. |
 | `priority.budget.max_labels` | `null` | int or null | Cap on placed labels, by priority order. |
-| `priority.focus` | `null` | point or null | Focus point of the `centrality` term (default: canvas center). |
 | `priority.font_classes` | `[]` | list | Font sizes by priority: classes `{first, scale, weight}` over the total order (spec §9.4). |
 | `priority.term.k` | `5` | int ≥ 1 | Neighbour count of `outlierness`. |
+| `priority.term.focus` | `null` | point or null | The point `centrality` measures the distance to, in the coordinates of the anchors. `null`: the canvas center. |
 | `priority.term.weight` | `1` | number | Term weight. |
 | `priority.term.normalize` | `"rank"` | rank \| minmax \| none | Normalization of a term across items. |
 | `solver.effort` | `"medium"` | low \| medium \| high | How long the engine searches for good places. `low`: each label takes the best place that is free when its turn comes, and no label moves aside afterwards (no local search; the fastest); `medium`: with the local search; `high`: also twice as many leader directions (32; spec §6.4), for pictures that are made once. |

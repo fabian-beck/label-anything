@@ -157,6 +157,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `placement.area_rotation`, `placement.line_rotation` | `placement.rotation`; not set, it is 45 for areas and 90 for lines as before. It can also be set per item, where a problem has areas and lines and should treat them differently |
   | `placement.area_fallback`, `placement.line_fallback` | `placement.fallback`, for all items or per item |
   | `defaults.truncate`, a label's `truncate` | `truncate` in `defaults.wrap` and in a label's `wrap`: it has only ever had an effect together with a `max_width`. A label's own `wrap` replaces the default one as a whole, so it must repeat `truncate` |
+  | `priority.focus` | `focus` of the `centrality` term: `{"builtin": "centrality", "focus": [x, y]}`, so that two such terms can have two points |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages

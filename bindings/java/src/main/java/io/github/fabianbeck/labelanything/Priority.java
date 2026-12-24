@@ -32,7 +32,7 @@ public final class Priority {
     OUTLIERNESS,
     LABEL_SIZE,
     MARK_SIZE,
-    /** Closeness to {@code priority.focus} (default: canvas center). */
+    /** Closeness to a point (default: the canvas center); see {@link Priority#centrality(double, double)}. */
     CENTRALITY,
     /** Graph degree. */
     DEGREE,
@@ -101,9 +101,14 @@ public final class Priority {
     return builtin(Builtin.MARK_SIZE);
   }
 
-  /** Closeness to the focus point. */
+  /** Closeness to the canvas center. */
   public static Priority centrality() {
     return builtin(Builtin.CENTRALITY);
+  }
+
+  /** Closeness to the point {@code (x, y)}, in the coordinates of the anchors. */
+  public static Priority centrality(double x, double y) {
+    return centrality().single("focus", "focus", new double[] {x, y});
   }
 
   /** Graph degree. */

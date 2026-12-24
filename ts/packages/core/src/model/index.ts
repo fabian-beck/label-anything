@@ -700,7 +700,8 @@ export class Model {
   fontClass: (number | null)[] = [];
   /** Priority key level of every item (spec §9.1; 0 = the most important), set with the font classes. */
   keyLevel: number[] = [];
-  focus: P | null = null;
+  /** Input coordinates to canvas px (spec §2.2). */
+  toPx: Affine = Affine.IDENTITY;
   priorityValue: unknown = null;
   /** `auto` preset: (crowded fraction, models when crowded) unless the user set models. */
   autoCrowded: [number, Models] | null = null;
@@ -830,7 +831,7 @@ export function pointsOf(v: unknown): P[] {
   return out;
 }
 
-function pointsOfSingle(v: unknown): P | null {
+export function pointsOfSingle(v: unknown): P | null {
   const x = asF64(at(v, 0));
   const y = asF64(at(v, 1));
   return x !== null && y !== null ? new P(x, y) : null;
@@ -1377,9 +1378,6 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const tiesS = o.string("priority.ties");
   const solver = SolverOpts.from(o);
   const ties: Ties = tiesS === "id" || tiesS === "anchor_x" ? tiesS : "input_order";
-  const fv = lookup(problem, "priority.focus");
-  const fp = fv === undefined ? null : pointsOfSingle(fv);
-  const focus = fp !== null ? toPx.apply(fp) : null;
 
   // --- ladder ---
   const ladder: Step[] = [];
@@ -1489,7 +1487,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     const fc = fontClassFrom(c);
     if (fc !== null) m.fontClasses.push(fc);
   }
-  m.focus = focus;
+  m.toPx = toPx;
   m.priorityValue = o.get("priority");
   m.autoCrowded = autoCrowded;
   m.gridCell = asF64(o.get("solver.grid_cell"));

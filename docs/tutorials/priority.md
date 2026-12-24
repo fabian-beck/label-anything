@@ -64,7 +64,7 @@ and weighted, and an item's score is the sum.
 | `outlierness` | gap to the `k`-th nearest neighbour (default 5; 1: the nearest) among the items' marks and the `points` class |
 | `label_size` | area of the label in em² (negative weight: prefer short labels) |
 | `mark_size` | area of the mark in px² |
-| `centrality` | −distance to `priority.focus` (default: the canvas center) |
+| `centrality` | −distance to the term's `focus`, a point in the coordinates of the anchors (default: the canvas center) |
 | `degree` | `attrs.degree`, else the number of `obstacles.vector` polyline ends on the mark |
 | `input_order` | earlier items first |
 

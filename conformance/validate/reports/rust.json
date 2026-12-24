@@ -543,6 +543,22 @@
       ],
       "warnings": []
     },
+    "validate/term-focus-point.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/priority/focus",
+          "code": "unknown_property",
+          "message": "unknown property 'focus'"
+        },
+        {
+          "pointer": "/priority/terms/0/focus",
+          "code": "length",
+          "message": "must have at least 2 items"
+        }
+      ],
+      "warnings": []
+    },
     "validate/text-label-no-text.json": {
       "valid": false,
       "errors": [

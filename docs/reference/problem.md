@@ -46,7 +46,7 @@ mapped in two steps:
 2. with `y_axis: "up"`, `y'' = canvas.height − y'`.
 
 The mapping applies to anchors, absolute polygons and paths, area polygons, the points of
-lines, vector obstacles and `priority.focus`. Radii, widths, sizes and offsets are pixel
+lines, vector obstacles and the `focus` of a priority term. Radii, widths, sizes and offsets are pixel
 lengths and are never transformed. SVG and raster backgrounds are in canvas pixels
 already.
 

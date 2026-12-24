@@ -883,7 +883,6 @@ export interface Priority {
   budget?: {
     max_labels?: number | null;
   };
-  focus?: Point | null;
   /**
    * Font sizes by priority: classes take consecutive stretches of the total priority order and scale the labels' text (spec §9.4).
    */
@@ -897,6 +896,10 @@ export interface PriorityTerm {
    * Neighbour count for outlierness.
    */
   k?: number;
+  /**
+   * For centrality: the point the distance is measured to, in the coordinates of the anchors. null: the canvas center.
+   */
+  focus?: Point | null;
   weight?: number;
   normalize?: "rank" | "minmax" | "none";
 }

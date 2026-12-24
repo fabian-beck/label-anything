@@ -1,0 +1,35 @@
+{
+  "kind": "validate",
+  "name": "term-focus-point",
+  "problem": {
+    "items": [],
+    "priority": {
+      "focus": [
+        1,
+        2
+      ],
+      "terms": [
+        {
+          "builtin": "centrality",
+          "focus": [
+            1
+          ]
+        }
+      ]
+    }
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/priority/focus",
+        "code": "unknown_property"
+      },
+      {
+        "pointer": "/priority/terms/0/focus",
+        "code": "length"
+      }
+    ],
+    "warnings": []
+  }
+}

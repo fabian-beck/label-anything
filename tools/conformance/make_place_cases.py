@@ -1073,6 +1073,32 @@ CASES["fan-full-size"] = case(
     "shrunk to 0.7225 (8.67 px), and no other. The crowd's column takes all six, the two "
     "shrunk labels at their full size, 12 px, like the others (spec §6.8).")
 
+_CORNERS = [("nw", 100, 200), ("ne", 300, 200), ("sw", 100, 100), ("se", 300, 100), ("mid", 210, 150)]
+CASES["centrality-focus"] = case(
+    "centrality prefers items near the term's focus, given in the coordinates of the anchors",
+    {"canvas": {"width": 400, "height": 300}, "y_axis": "up",
+     "priority": {"terms": [{"builtin": "centrality", "focus": [310, 90]}], "budget": {"max_labels": 1}},
+     "items": [pt(i, x, y, i) for i, x, y in _CORNERS]},
+    {"placed_ids": ["se"]},
+    "y points up: the focus (310, 90) is near `se`, the point at the lower right.")
+
+CASES["centrality-center"] = case(
+    "without a focus, centrality is the closeness to the canvas center",
+    {"canvas": {"width": 400, "height": 300}, "y_axis": "up",
+     "priority": {"terms": [{"builtin": "centrality"}], "budget": {"max_labels": 1}},
+     "items": [pt(i, x, y, i) for i, x, y in _CORNERS]},
+    {"placed_ids": ["mid"]})
+
+CASES["centrality-two-foci"] = case(
+    "every centrality term has a focus of its own",
+    {"canvas": {"width": 400, "height": 300}, "y_axis": "up",
+     "priority": {"terms": [{"builtin": "centrality", "focus": [100, 200], "normalize": "minmax"},
+                            {"builtin": "centrality", "focus": [300, 200], "normalize": "minmax", "weight": 0.9}],
+                  "budget": {"max_labels": 2}},
+     "items": [pt(i, x, y, i) for i, x, y in _CORNERS]},
+    {"placed_ids": ["ne", "nw"]},
+    "Each of the two is at one of the points.")
+
 CASES["font-classes"] = case(
     "font classes scale labels by priority",
     {"canvas": {"width": 480, "height": 200}, "defaults": {"font": {"size": 10}},

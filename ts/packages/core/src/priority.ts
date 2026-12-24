@@ -11,7 +11,7 @@ import { P, bboxOf } from "./geom/index.js";
 import { asArray, asF64, asI64, asStr, asU64, get, isObject, items as itemsOf } from "./json.js";
 import { type Variant, labelSizeEm2 } from "./labels.js";
 import { cmpF64, cmpStr, ln, maxf, minf } from "./math.js";
-import { type Item, type Model, labelText } from "./model/index.js";
+import { type Item, type Model, labelText, pointsOfSingle } from "./model/index.js";
 
 /** Resolved priority of one item. */
 export interface Prio {
@@ -62,8 +62,8 @@ function tryParse(src: string): Expr | null {
   }
 }
 
-/** Raw values of a built-in term. */
-function builtinValues(name: string, k: number, model: Model, variants: readonly Variant[][]): (number | null)[] {
+/** Raw values of the built-in term `name`, with its settings from `term`. */
+function builtinValues(name: string, term: unknown, model: Model, variants: readonly Variant[][]): (number | null)[] {
   const n = model.items.length;
   const out: (number | null)[] = [];
   switch (name) {
@@ -77,7 +77,8 @@ function builtinValues(name: string, k: number, model: Model, variants: readonly
       for (const it of model.items) out.push(it.shape.area());
       return out;
     case "centrality": {
-      const f = model.focus ?? (model.canvas ?? model.extent).center();
+      const at = pointsOfSingle(get(term, "focus"));
+      const f = at !== null ? model.toPx.apply(at) : (model.canvas ?? model.extent).center();
       for (const it of model.items) out.push(-it.anchor.dist(f));
       return out;
     }
@@ -98,8 +99,10 @@ function builtinValues(name: string, k: number, model: Model, variants: readonly
         out.push(deg);
       }
       return out;
-    case "outlierness":
+    case "outlierness": {
+      const k = asU64(get(term, "k")) ?? 5;
       return knnGaps(model, k > 1 ? k : 1);
+    }
     default:
       for (let i = 0; i < n; i++) out.push(null);
       return out;
@@ -327,9 +330,8 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
       const a = asStr(get(term, "attr"));
       const src = asStr(get(term, "expr"));
       if (b !== null) {
-        const k = asU64(get(term, "k")) ?? 5;
         name = b;
-        raw = builtinValues(b, k, model, variants);
+        raw = builtinValues(b, term, model, variants);
       } else if (a !== null) {
         name = a;
         raw = model.items.map((it) => attrNumber(get(it.attrs, a)));

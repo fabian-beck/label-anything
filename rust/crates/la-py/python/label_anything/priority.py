@@ -13,7 +13,7 @@ can scale them: ``la.Priority.expr("log1p(attrs.pop)", normalize="minmax")``.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ._types import JSONDict
 
@@ -28,12 +28,16 @@ def _term(
     *,
     normalize: Optional[str] = None,
     k: Optional[int] = None,
+    focus: Optional[Sequence[float]] = None,
 ) -> JSONDict:
     if normalize is not None and normalize not in _NORMALIZE:
         raise ValueError(f"normalize must be one of {', '.join(_NORMALIZE)} (got {normalize!r})")
     d: Dict[str, Any] = {kind: value}
     if k is not None:
         d["k"] = int(k)
+    if focus is not None:
+        x, y = focus
+        d["focus"] = [float(x), float(y)]
     if normalize is not None:
         d["normalize"] = normalize
     return d
@@ -54,10 +58,12 @@ class Priority:
         name: str,
         *,
         k: Optional[int] = None,
+        focus: Optional[Sequence[float]] = None,
         normalize: Optional[str] = None,
     ) -> Priority:
-        """A built-in term by name (``outlierness``, ``label_size``, ``degree``, ...)."""
-        return cls(((_term("builtin", name, normalize=normalize, k=k), 1.0),))
+        """A built-in term by name (``outlierness``, ``label_size``, ``degree``, ...);
+        ``k`` is for ``outlierness``, ``focus`` for ``centrality``."""
+        return cls(((_term("builtin", name, normalize=normalize, k=k, focus=focus), 1.0),))
 
     @classmethod
     def outlierness(
@@ -82,9 +88,12 @@ class Priority:
         return cls.builtin("mark_size", normalize=normalize)
 
     @classmethod
-    def centrality(cls, *, normalize: Optional[str] = None) -> Priority:
-        """Closeness to ``priority.focus`` (default: the canvas center)."""
-        return cls.builtin("centrality", normalize=normalize)
+    def centrality(
+        cls, focus: Optional[Sequence[float]] = None, *, normalize: Optional[str] = None
+    ) -> Priority:
+        """Closeness to the point ``focus``, in the coordinates of the anchors (default:
+        the canvas center)."""
+        return cls.builtin("centrality", focus=focus, normalize=normalize)
 
     @classmethod
     def degree(cls, *, normalize: Optional[str] = None) -> Priority:

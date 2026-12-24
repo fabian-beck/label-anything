@@ -82,7 +82,6 @@ OPTION_PATHS: Dict[str, str] = {
     "coverage": "priority.coverage",
     "ties": "priority.ties",
     "max_labels": "priority.budget.max_labels",
-    "focus": "priority.focus",
     "font_classes": "priority.font_classes",
     # solver
     "effort": "solver.effort",
@@ -216,8 +215,6 @@ def _normalize(key: str, value: Any) -> Any:
         return {"sides": _strings(value)}
     if key == "region":
         return _numbers(value, 4, "region")
-    if key == "focus":
-        return _numbers(value, 2, "focus")
     if key == "transform":
         return _numbers(value, 6, "transform")
     if key == "coverage":

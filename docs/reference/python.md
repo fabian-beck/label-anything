@@ -40,7 +40,7 @@ so the [default](defaults.md) applies.
 | every field of `placement` (`aggressiveness`, `models`, `position_order`, `offset`, `max_distance`, `internal`, `boundary`, `fan`, …) | `placement` |
 | `leaders`: a style name or `la.Leaders(style="angles", angles=range(0, 360, 45))` | `leaders` |
 | `avoid` (labels, or a dict with `label`, `leader`), `avoid_leader` | `avoid` |
-| `priority`, `tiers`, `omission`, `coverage`, `ties`, `focus`, `font_classes`; `max_labels` | `priority`; `priority.budget` |
+| `priority`, `tiers`, `omission`, `coverage`, `ties`, `font_classes`; `max_labels` | `priority`; `priority.budget` |
 | `effort`, `time_budget_ms`, `grid_cell` | `solver` |
 | `min_scale`, `min_font_size` | `degrade_options` |
 | `debug_svg`, `cost_breakdown`, `candidates`, `item_shape` | `output` |
