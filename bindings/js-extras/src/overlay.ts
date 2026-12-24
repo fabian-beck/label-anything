@@ -25,6 +25,7 @@ import {
 } from "./options.js";
 import { LabelMotion } from "./motion.js";
 import { renderLabels, type RenderOptions } from "./render.js";
+import { Rest } from "./rest.js";
 import { LabelMemory, type Anchors } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
@@ -145,6 +146,7 @@ export class Overlay<D> {
   readonly runner: LatestRunner;
   #config: OverlayConfig<D>;
   #frame: number | undefined;
+  #rest: Rest;
   /** The `viewKey` of the view the remembered result was solved for. */
   #solvedKey: unknown;
 
@@ -152,6 +154,7 @@ export class Overlay<D> {
     this.#config = config;
     this.motion = new LabelMotion({ duration: config.transition ?? 300 });
     this.runner = new LatestRunner(resolveEngine(config.options.engine));
+    this.#rest = new Rest(this.motion, this.runner, () => this.#redraw());
     const doc = config.container.ownerDocument;
     this.svg = doc.createElementNS(SVG_NS, "svg") as SVGSVGElement;
     this.svg.setAttribute("class", `${config.render?.className ?? "la"}-overlay`);
@@ -170,10 +173,29 @@ export class Overlay<D> {
     return new Map(items.map((it) => [it.id, [it.x, it.y] as const]));
   }
 
-  /** Solves for the current view (when an asynchronous solve is running: after it). */
+  /**
+   * Solves for the current view (when an asynchronous solve is running: after it). For a view
+   * that moves or data that keeps changing: labels change after the delays of `LabelMotion`.
+   */
   update(): void {
     const c = this.#config;
-    this.runner.run(() => this.#solve(), errorHandler(c.onError?.bind(c)));
+    const report = errorHandler(c.onError?.bind(c));
+    this.runner.run(
+      () => this.#solve(),
+      (e) => {
+        this.#rest.failed();
+        report(e);
+      },
+    );
+  }
+
+  /**
+   * Solves for a view that has come to rest: until the result is in, no label starts to change,
+   * and then all of them do in one transition. `follow` ends the rest.
+   */
+  settle(): void {
+    this.#rest.begin();
+    this.update();
   }
 
   /** The solve of the current view, with the labels shown as its warm start. */
@@ -182,7 +204,10 @@ export class Overlay<D> {
     const [w, h] = c.size();
     this.svg.setAttribute("width", String(w));
     this.svg.setAttribute("height", String(h));
-    if (!(w > 0 && h > 0)) return undefined;
+    if (!(w > 0 && h > 0)) {
+      this.#rest.failed();
+      return undefined;
+    }
     const items = c.collect();
     const anchors = this.#anchors(items);
     const key = c.viewKey?.();
@@ -219,7 +244,8 @@ export class Overlay<D> {
         this.memory.remember(result, anchors);
         this.#solvedKey = key;
         this.motion.target(result, anchors);
-        this.follow();
+        this.#rest.settle();
+        this.#redraw();
         c.onResult?.(result);
       },
     };
@@ -230,6 +256,11 @@ export class Overlay<D> {
    * drawing while labels fade (labels that meet while the view moves make way).
    */
   follow(anchors?: Anchors): void {
+    this.#rest.end();
+    this.#redraw(anchors);
+  }
+
+  #redraw(anchors?: Anchors): void {
     this.#draw(anchors);
     this.#animate();
   }
@@ -270,6 +301,7 @@ export class Overlay<D> {
   destroy(): void {
     if (this.#frame !== undefined) globalThis.cancelAnimationFrame?.(this.#frame);
     this.#frame = undefined;
+    this.#rest.end();
     this.runner.cancel();
     this.svg.remove();
     this.memory.clear();

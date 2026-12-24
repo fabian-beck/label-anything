@@ -41,8 +41,10 @@ changes trickle in after everything else has stopped. When that last solve takes
 declarations ([`motion.ts`](gh:bindings/js-extras/src/motion.ts)) document every option of
 `LabelMotion`.
 
-The Leaflet, MapLibre and sigma.js helpers do this themselves. Their option `transition`
-is the duration in ms; 0 draws each result unchanged.
+The Leaflet, MapLibre and sigma.js helpers do this themselves: after a move of the map or
+the camera, all labels change in one transition, and after `setData`, for points that keep
+moving, with the delays. Their option `transition` is the duration in ms; 0 draws each result
+unchanged.
 
 Solve about ten times per second, not on every frame, and let `LabelMotion` draw the
 frames in between ([keeping it fast](interactive-maps.md#keeping-it-fast)).

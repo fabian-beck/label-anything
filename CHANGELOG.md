@@ -133,8 +133,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   Leaflet, MapLibre, Cytoscape, sigma and Web Workers. The Leaflet, MapLibre and sigma
   helpers treat the view as a window (option `overscan`, 8 times the font size by
   default; `false` keeps every label inside the view) and pin the labels (option `pin`):
-  while the view is panned none moves, after a zoom those beside their points stay.
-  `Overlay` does the same for a view of your own.
+  while the view is panned none moves, after a zoom those beside their points stay, and the
+  others change in one transition. `Overlay` does the same for a view of your own.
 - Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
   before.
 - C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go.
