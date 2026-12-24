@@ -357,7 +357,9 @@ export class App {
       const stability = lookup(this.effectiveOptions(), "weights.stability");
       p.weights = { ...(p.weights as Obj | undefined), stability: round2((typeof stability === "number" ? stability : 1) * 0.3) };
     }
-    if (this.view.showCandidates && !moving) p.output = { ...(p.output as Obj | undefined), candidates: true };
+    // (the inspector says what is in the way of an omitted label)
+    const candidates = this.view.showCandidates && !moving;
+    p.output = { ...(p.output as Obj | undefined), explanations: true, ...(candidates ? { candidates } : {}) };
     const problem = merge(p, json) as unknown as LabelProblem;
     return { problem, raster: s.raster?.() };
   }
