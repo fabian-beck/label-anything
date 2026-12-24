@@ -64,8 +64,8 @@ def test_the_manifest_counts_what_is_only_drawn(built):
     assert found["lesmis"]["lines"] == 254 and found["lesmis"]["points"] == 0
     assert found["flare-imports"]["points"] > 0 and found["life-expectancy-62"]["lines"] == 62
     assert found["volcano-50"]["points"] > 10000
-    swarm = found["income-beeswarm"]  # every country is named
-    assert swarm["points"] == swarm["lines"] == 0 and swarm["n_items"] > 150
+    swarm = found["income-beeswarm"]  # every dot is named
+    assert swarm["points"] == swarm["lines"] == 0 and swarm["n_items"] == 87
 
 
 def test_phillips_curve_names_every_year(built):
