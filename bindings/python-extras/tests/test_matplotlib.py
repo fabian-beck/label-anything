@@ -669,3 +669,41 @@ def test_label_lines_takes_arrays_widths_and_place_options() -> None:
     # nothing to label: no artists
     empty = label_lines(ax, [])
     assert empty.result.placements == [] and empty.texts == []
+
+
+def test_label_lines_labels_what_a_legend_lists() -> None:
+    fig, ax = plt.subplots()
+    x = np.arange(10)
+    bars = ax.errorbar(x, np.sin(x / 3), yerr=0.1, label="arm A", capsize=3)
+    ax.errorbar(x, np.sin(x / 3) + 1, yerr=0.1, fmt="none", label="no line")
+    ax.plot(x, x / 5, label="hidden")[0].set_visible(False)
+    ax.fill_between(x, 3, 4, label="band")
+    out = label_lines(ax)
+    assert [t.get_text() for t in out.texts] == ["arm A"]
+    assert out.texts[0].get_color() == bars[0].get_color()
+    assert [t.get_text() for t in label_lines(ax, [bars]).texts] == ["arm A"]
+
+
+def test_step_curves_are_labeled_along_their_steps() -> None:
+    fig, ax = plt.subplots()
+    ax.step([0, 1, 2], [0, 1, 0], where="post", label="steps")
+    points = label_lines(ax, draw=False).result.problem["items"][0]["anchor"]["points"]
+    assert len(points) == 5  # both ends of every step
+    assert all(a[0] == pytest.approx(b[0]) or a[1] == pytest.approx(b[1]) for a, b in zip(points, points[1:]))
+
+
+def test_labels_keep_off_the_other_lines() -> None:
+    """A line without a label is an obstacle, a confidence band around it is not."""
+    fig, ax = plt.subplots(figsize=(6, 4), dpi=100)
+    x = np.linspace(0, 10, 100)
+    ax.plot(x, 0 * x, label="flat")
+    ax.fill_between(x, -1, 1, alpha=0.2)
+    for k in (-3, -2, -1, 1, 2, 3):  # lines through all places at "flat" but those at its left end
+        ax.plot(x[30:], 0 * x[30:] + 0.05 * k, color="0.7")
+    ax.plot([5, 6], [0.5, np.nan], "o")  # markers only
+    out = label_lines(ax)
+    layers = [v for v in out.result.problem["obstacles"]["vector"] if v["class"] == "lines"]
+    assert len(layers) == 7
+    fig.canvas.draw()
+    (bb,) = extents(out.texts, fig)
+    assert out.leaders == [] and bb.x1 <= ax.transData.transform((x[30], 0))[0]

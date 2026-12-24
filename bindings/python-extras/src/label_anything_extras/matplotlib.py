@@ -36,6 +36,7 @@ from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.backends.backend_agg import FigureCanvasAgg, RendererAgg
 from matplotlib.colors import to_hex, to_rgba
+from matplotlib.container import Container
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties, weight_dict
 from matplotlib.legend import Legend
@@ -747,8 +748,8 @@ def label_lines(
     and nothing else is in the way; the labels avoid each other, the other lines and
     everything else drawn, as the labels of :func:`label_points` do.
 
-    * ``lines``: the lines to label: ``Line2D`` artists (default: the lines of ``ax``
-      with a label, as a legend would list them), or ``(N, 2)`` arrays of data
+    * ``lines``: the lines to label: ``Line2D`` artists, ``errorbar`` containers
+      (default: those a legend of ``ax`` would list), or ``(N, 2)`` arrays of data
       coordinates.
     * ``labels``: one label per line (default: the artists' labels).
     * ``linewidth``: the stroke width in points, a scalar or one per line (default: the
@@ -773,13 +774,15 @@ def label_lines(
     fontsize, fontfamily = font["fontsize"], font["fontfamily"]
     fontweight, fontstyle = font["fontweight"], font["fontstyle"]
     if lines is None:
-        lines = [ln for ln in ax.get_lines() if ln.get_visible() and not str(ln.get_label()).startswith("_")]
-    line_list = list(lines)
+        listed = ax.get_legend_handles_labels()[0]
+        lines = [h for h in listed if isinstance(_data_line(h), Line2D) and _data_line(h).get_visible()]
+    handles = list(lines)
+    line_list = [_data_line(h) for h in handles]
     n = len(line_list)
     if labels is None:
-        label_list: List[Any] = [ln.get_label() if isinstance(ln, Line2D) else None for ln in line_list]
-        if any(v is None for v in label_list):
+        if not all(isinstance(h, (Line2D, Container)) for h in handles):
             raise ValueError("labels is required for lines given as arrays")
+        label_list: List[Any] = [h.get_label() for h in handles]
     else:
         label_list = list(labels)
     if len(label_list) != n:
@@ -798,7 +801,7 @@ def label_lines(
     ids = item_ids(opts, n)
     for i, ln in enumerate(line_list):
         if isinstance(ln, Line2D):
-            disp = ln.get_transform().transform(np.asarray(ln.get_xydata(), dtype=float))
+            disp = ln.get_transform().transform(ln.get_path().vertices)  # of a step curve: its steps
             lw = float(ln.get_linewidth())
             colors[ids[i]] = ln.get_color()
         else:
@@ -814,12 +817,19 @@ def label_lines(
         anchors.append(la.Line([(float(a), float(b)) for a, b in pts], width=lw * dpi / 72.0))
     per_item = take_per_item(opts, idx, n, ("attrs", "required", "groups", "keep_with", "item_placement"))
     per_item["ids"] = [ids[i] for i in idx]
+    if kind != "svg":  # which has the lines
+        opts["vector"] = [*(opts.get("vector") or []), *_line_layers(ax, frame, dpi)]
     opts["avoid"] = layered_avoid(LINE_LABELS, opts.get("avoid"))
     place_opts = _place_options(
         fig, snap, opts, explicit_bg, fontsize, fontfamily, fontweight, fontstyle, measure, avoid_texts, preset, text_kw
     )
     kept = [label_list[i] for i in idx]
     return _solve(ax, snap, anchors, kept, per_item, place_opts, fontstyle, text_kw, leader_kw, draw, colors)
+
+
+def _data_line(handle: Any) -> Any:
+    """The line of a legend handle: of an ``errorbar``, a container, the one through its data."""
+    return handle[0] if isinstance(handle, Container) and len(handle) else handle
 
 
 def _longest_run(pts: Any) -> Any:
@@ -835,6 +845,22 @@ def _longest_run(pts: Any) -> Any:
                 best = (start, k)
             start = None
     return pts[best[0] : best[1]]
+
+
+def _line_layers(ax: Axes, frame: Frame, dpi: float) -> List[Dict[str, Any]]:
+    """The lines drawn in ``ax`` as obstacles of class ``lines``: in a raster they are ink
+    like the bands around them."""
+    layers: List[Dict[str, Any]] = []
+    fig_width = _root_figure(ax).bbox.width
+    for ln in ax.get_lines():
+        if ln.get_visible() and ln.get_linestyle() != "None":
+            to_display = ln.get_transform()
+            path = to_display.transform_path_non_affine(ln.get_path())
+            # cut at gaps and at the edges of the figure, without points that change nothing
+            runs: Any = path.to_polygons(to_display.get_affine(), fig_width, frame.fig_height, closed_only=False)
+            polylines = [frame.to_canvas(run).tolist() for run in runs if len(run) > 1]
+            layers.append({"class": "lines", "polylines": polylines, "width": float(ln.get_linewidth()) * dpi / 72.0})
+    return layers
 
 
 def _axis_units(axis: Any, v: Any) -> Any:
