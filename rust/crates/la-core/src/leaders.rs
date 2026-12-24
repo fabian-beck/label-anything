@@ -64,7 +64,7 @@ impl<'a> Stubs<'a> {
     /// label squarely and the candidate is statically feasible (spec §6.9); `None`
     /// otherwise.
     pub fn stubbed(&self, item: &Item, v: &Variant, mut c: Cand) -> Option<Cand> {
-        c.leaders.push(stub_leader(item, &c.rect)?);
+        c.leaders = vec![stub_leader(item, &c.rect)?];
         c.set_variant_shape(v);
         self.ev.borrow_mut().eval_usable(&mut c, v);
         // evaluated again with the item's other candidates
@@ -279,7 +279,7 @@ pub fn distant(
                 c.leaders.push(fl);
             }
         } else {
-            c.leaders.push(l);
+            c.leaders = vec![l];
         }
         out.push(c);
     };

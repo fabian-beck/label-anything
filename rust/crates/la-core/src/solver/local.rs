@@ -485,7 +485,7 @@ impl Search {
         if self.items[j].listed == s.by_item[j].len() {
             return;
         }
-        let mut places = Vec::new();
+        let mut places = Vec::with_capacity(s.by_item[j].len());
         let mut area = Rect::EMPTY;
         // a label over the item's mark is in the way of all its places
         let mark = s.state.mark_bbox(j).unwrap_or(Rect::EMPTY);

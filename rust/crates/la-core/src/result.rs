@@ -11,6 +11,25 @@ fn pt(p: crate::geom::P) -> Value {
     json!([p.x, p.y])
 }
 
+/// An object with these members (as `json!`, in one allocation of the right size).
+fn object<const N: usize>(members: [(&str, Value); N]) -> Value {
+    Value::Object(
+        members
+            .map(|(k, v)| (k.to_string(), v))
+            .into_iter()
+            .collect(),
+    )
+}
+
+fn box_json(r: &crate::geom::Rect) -> Value {
+    object([
+        ("x", json!(r.x0)),
+        ("y", json!(r.y0)),
+        ("w", json!(r.w())),
+        ("h", json!(r.h())),
+    ])
+}
+
 fn leader_json(l: &Leader, s: &Solve) -> Value {
     let mut m = Map::new();
     m.insert(
@@ -38,20 +57,20 @@ fn leader_json(l: &Leader, s: &Solve) -> Value {
 }
 
 fn text_json(t: &TextLayout, family: &str, weight: u16) -> Value {
-    json!({
-        "lines": t.lines,
-        "used": t.used,
-        "truncated": t.truncated,
-        "baseline_offsets": t.baselines,
-        "line_widths": t.widths,
-        "x_offset": t.x_offset,
-        "x_offsets": t.x_offsets,
-        "align": t.align.name(),
-        "font_size": t.font_size,
-        "font_family": family,
-        "font_weight": weight,
-        "scale": t.scale,
-    })
+    object([
+        ("lines", json!(t.lines)),
+        ("used", json!(t.used)),
+        ("truncated", json!(t.truncated)),
+        ("baseline_offsets", json!(t.baselines)),
+        ("line_widths", json!(t.widths)),
+        ("x_offset", json!(t.x_offset)),
+        ("x_offsets", json!(t.x_offsets)),
+        ("align", json!(t.align.name())),
+        ("font_size", json!(t.font_size)),
+        ("font_family", json!(family)),
+        ("font_weight", json!(weight)),
+        ("scale", json!(t.scale)),
+    ])
 }
 
 fn parts_json(v: &Variant, c: &Cand, family: &str, weight: u16) -> Value {
@@ -62,10 +81,7 @@ fn parts_json(v: &Variant, c: &Cand, family: &str, weight: u16) -> Value {
                 let r = p.rect.translate(crate::geom::P::new(c.rect.x0, c.rect.y0));
                 let mut m = Map::new();
                 m.insert("type".into(), json!(p.kind.name()));
-                m.insert(
-                    "box".into(),
-                    json!({"x": r.x0, "y": r.y0, "w": r.w(), "h": r.h()}),
-                );
+                m.insert("box".into(), box_json(&r));
                 if let Some(t) = &p.text {
                     let mut tj = text_json(t, family, weight);
                     // part baselines are relative to the label box; report them relative to the part
@@ -137,18 +153,15 @@ pub fn build(
     let mut buf = Vec::new();
     for i in 0..n {
         let item = &model.items[i];
-        let mut m = Map::new();
+        let mut m = Map::with_capacity(12);
         m.insert("id".into(), json!(item.id));
         match s.state.placed[i] {
             Some(cid) => {
-                let c = s.cands[cid as usize].clone();
-                let v = s.variants[i][c.variant as usize].clone();
+                let dynamic = s.dynamic_cost(i, cid);
+                let c = &s.cands[cid as usize];
+                let v = &s.variants[i][c.variant as usize];
                 m.insert("placed".into(), json!(true));
-                let b = c.upright();
-                m.insert(
-                    "box".into(),
-                    json!({"x": b.x0, "y": b.y0, "w": b.w(), "h": b.h()}),
-                );
+                m.insert("box".into(), box_json(&c.upright()));
                 if let Some(t) = &c.turn {
                     m.insert("rotation".into(), json!(t.angle));
                 }
@@ -156,12 +169,12 @@ pub fn build(
                 m.insert("anchor".into(), json!([a.x, a.y]));
                 m.insert("anchor_side".into(), json!(c.side.name()));
                 m.insert("model".into(), json!(c.kind.name()));
-                let fam = item.font.family.clone();
+                let fam = &item.font.family;
                 if let Some(t) = &v.text {
-                    m.insert("text".into(), text_json(t, &fam, item.font.weight));
+                    m.insert("text".into(), text_json(t, fam, item.font.weight));
                 }
                 if !v.parts.is_empty() {
-                    m.insert("parts".into(), parts_json(&v, &c, &fam, item.font.weight));
+                    m.insert("parts".into(), parts_json(v, c, fam, item.font.weight));
                 }
                 match c.leaders.len() {
                     0 => {
@@ -178,14 +191,13 @@ pub fn build(
                         );
                     }
                 }
-                let dynamic = s.dynamic_cost(i, cid);
                 let cost = c.cost + dynamic;
                 total_cost += cost;
                 m.insert("cost".into(), json!(cost));
                 if model.output.cost_breakdown {
                     let mut bd: Breakdown = Vec::new();
                     let mut cc = c.clone();
-                    Evaluator::new(model, s.obs, s.env).eval(&mut cc, &v, Some(&mut bd));
+                    Evaluator::new(model, s.obs, s.env).eval(&mut cc, v, Some(&mut bd));
                     let mut bm = Map::new();
                     for (k, val) in bd {
                         bm.insert(k, json!(val));

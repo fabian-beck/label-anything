@@ -660,8 +660,6 @@ pub struct Item {
     pub keep_with: Option<KeepWith>,
     /// `region`: the name of the item's home region (spec §4.8), else found on the map.
     pub region: Option<String>,
-    /// The original item JSON (for callbacks).
-    pub raw: Value,
     /// Pole of inaccessibility of a polygon mark (computed on first use).
     pub pole: std::sync::OnceLock<P>,
 }
@@ -2351,14 +2349,14 @@ fn build_item(
                 anchor_v["x"].as_f64().unwrap_or(0.0),
                 anchor_v["y"].as_f64().unwrap_or(0.0),
             ));
-            let mark = anchor_v
-                .get("mark")
-                .cloned()
-                .unwrap_or_else(|| defs.mark.clone());
-            let mark = if auto_marks && svg_id.is_some() && anchor_v.get("mark").is_none() {
-                serde_json::json!({"shape": "from_svg", "svg_id": svg_id.clone().unwrap()})
-            } else {
-                mark
+            let from_svg;
+            let mark = match (anchor_v.get("mark"), &svg_id) {
+                (Some(mark), _) => mark,
+                (None, Some(id)) if auto_marks => {
+                    from_svg = serde_json::json!({"shape": "from_svg", "svg_id": id});
+                    &from_svg
+                }
+                _ => &defs.mark,
             };
             if mark.get("shape").and_then(|s| s.as_str()) == Some("from_svg") {
                 if let Some(sid) = mark.get("svg_id").and_then(|v| v.as_str()) {
@@ -2366,7 +2364,7 @@ fn build_item(
                 }
             }
             let (s, tip) = mark_shape(
-                &mark,
+                mark,
                 at,
                 to_px,
                 svgs,
@@ -2567,7 +2565,6 @@ fn build_item(
             .get("region")
             .and_then(|v| v.as_str())
             .map(str::to_string),
-        raw: it.clone(),
         pole: std::sync::OnceLock::new(),
     })
 }

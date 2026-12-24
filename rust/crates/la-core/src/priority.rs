@@ -352,7 +352,13 @@ pub fn normalize(vals: &[Option<f64>], how: &str) -> Vec<f64> {
     out
 }
 
-pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Priorities {
+/// The priorities of the items of `model`, built from `problem`.
+pub fn compute(
+    model: &Model,
+    problem: &Value,
+    variants: &[Vec<Variant>],
+    env: &dyn Env,
+) -> Priorities {
     let n = model.items.len();
     let pv = &model.priority_value;
     let attrs: Vec<la_expr::Value> = model.items.iter().map(expr_ctx_value).collect();
@@ -389,7 +395,7 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
     let callback = env.has_priority_callback();
     if callback {
         for (i, it) in model.items.iter().enumerate() {
-            if let Some((t, s)) = env.priority(&it.raw, i) {
+            if let Some((t, s)) = env.priority(&problem["items"][i], i) {
                 scores[i] = s;
                 if let (Some(t), None) = (t, it.explicit_tier) {
                     tiers[i] = t;

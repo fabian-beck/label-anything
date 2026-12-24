@@ -305,7 +305,8 @@ export function normalize(vals: readonly (number | null)[], how: string): number
 const cmpBool = (a: boolean, b: boolean): number => (a === b ? 0 : a ? 1 : -1);
 const cmpNum = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0);
 
-export function compute(model: Model, variants: readonly Variant[][], env: Env): Priorities {
+/** The priorities of the items of `model`, built from `problem`. */
+export function compute(model: Model, problem: unknown, variants: readonly Variant[][], env: Env): Priorities {
   const n = model.items.length;
   const pv = model.priorityValue;
   const attrs: Value[] = model.items.map(exprCtxValue);
@@ -331,8 +332,9 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
   const callback = env.hasPriorityCallback ? env.hasPriorityCallback() : false;
   const terms = asArray(get(pv, "terms"));
   if (callback) {
+    const items = itemsOf(get(problem, "items"));
     model.items.forEach((it, i) => {
-      const r = env.priority ? env.priority(it.raw, i) : null;
+      const r = env.priority ? env.priority(items[i], i) : null;
       if (r !== null && r !== undefined) {
         const [t, s] = r;
         scores[i] = s;

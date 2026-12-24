@@ -568,8 +568,6 @@ export class Item {
     public keepWith: KeepWith | null,
     /** `region`: the name of the item's home region (spec §4.8), else found on the map. */
     public region: string | null,
-    /** The original item JSON (for callbacks). */
-    public raw: unknown,
   ) {}
 
   /** Cache of {@link pole}. */
@@ -2048,7 +2046,6 @@ function buildItem(
     asStr(get(it, "group")),
     keepWith,
     asStr(get(it, "region")),
-    it,
   );
 }
 

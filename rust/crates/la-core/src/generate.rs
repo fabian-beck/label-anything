@@ -177,7 +177,7 @@ pub fn warm(
         8.0,
         rect,
     );
-    c.leaders.push(l);
+    c.leaders = vec![l];
     Some(c)
 }
 
@@ -247,7 +247,7 @@ fn warm_leader(
         8.0,
         rect,
     );
-    c.leaders.push(l);
+    c.leaders = vec![l];
     Some(c)
 }
 

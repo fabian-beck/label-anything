@@ -27,7 +27,7 @@ import type { Backends } from "./backends.js";
 import { type Env, envHasMeasureCallback, envReadFile } from "./env.js";
 import { P, Rect } from "./geom/index.js";
 import { convexHull } from "./geom/polygon.js";
-import { errorMessage, fmtFixed } from "./json.js";
+import { errorMessage, fmtFixed, get, items as itemsOf } from "./json.js";
 import { maxf, minf } from "./math.js";
 import {
   FixedKind,
@@ -61,9 +61,9 @@ export class FontError extends Error {
  * Load the font files referenced by the items into a font book (bundled fonts first).
  * Returns null when no item references a font file. Font families named `default` that
  * carry a file are renamed so they never shadow the bundled font for other labels.
- * Throws {@link FontError}.
+ * `problem`: the problem of the model, for the pointers of errors. Throws {@link FontError}.
  */
-export function userFonts(model: Model, env: Env, backends: Backends): FontBook | null {
+export function userFonts(model: Model, problem: unknown, env: Env, backends: Backends): FontBook | null {
   let book: FontBook | null = null;
   const loaded: [file: string, family: string][] = [];
   for (let i = 0; i < model.items.length; i++) {
@@ -85,7 +85,7 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
         f.family = known[1];
         continue;
       }
-      const ptr = fontFilePtr(item.raw, i, part, file);
+      const ptr = fontFilePtr(itemsOf(get(problem, "items"))[i], i, part, file);
       let bytes: Uint8Array;
       if (file.startsWith("data:")) {
         const b = dataUrlBytes(file);
@@ -113,14 +113,14 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
 }
 
 /**
- * Where the font file of item `i` (of its composite part `part`) is set: the part's or the
- * label's `font.file` when it names `file`, else `defaults.font.file`.
+ * Where the font file of `item`, number `i`, (of its composite part `part`) is set: the
+ * part's or the label's `font.file` when it names `file`, else `defaults.font.file`.
  */
-function fontFilePtr(raw: unknown, i: number, part: number | null, file: string): string {
+function fontFilePtr(item: unknown, i: number, part: number | null, file: string): string {
   const field = (v: unknown, k: string): unknown =>
     typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>)[k] : undefined;
   const names = (v: unknown): boolean => field(field(v, "font"), "file") === file;
-  const label = field(raw, "label");
+  const label = field(item, "label");
   if (part !== null) {
     const parts = field(label, "parts");
     if (Array.isArray(parts) && names(parts[part])) return `/items/${i}/label/parts/${part}/font/file`;

@@ -696,9 +696,8 @@ impl<'a> Evaluator<'a> {
                 }
             }
         }
-        let segs: Vec<(P, P)> = l.segments().collect();
         let n_main = l.pts.len().saturating_sub(1);
-        for (k, &(a, b)) in segs.iter().enumerate() {
+        for (k, (a, b)) in l.segments().enumerate() {
             // not through the own shape (skip a tiny start piece for tips/boundary starts)
             let a2 = if k == 0 {
                 a.lerp(b, minf(0.5 / maxf(a.dist(b), 1e-9), 0.5))
@@ -744,7 +743,7 @@ impl<'a> Evaluator<'a> {
                 continue;
             }
             let mut dmin = f64::INFINITY;
-            for &(a, b) in &segs {
+            for (a, b) in l.segments() {
                 dmin = minf(dmin, sj.dist_segment(a, b));
             }
             let pol = if dy.leader_lower != dy.leader_items && model.is_lower(i, j) {
@@ -789,12 +788,12 @@ impl<'a> Evaluator<'a> {
                 AvoidW::Hard => {
                     let mut hit = false;
                     if cl.has_raster {
-                        hit = segs.iter().any(|&(a, b)| obs.covered_len(sat, a, b) > 0.0);
+                        hit = l.segments().any(|(a, b)| obs.covered_len(sat, a, b) > 0.0);
                     } else if cl.has_prims && may_meet(&obs.grid, sat, &near) {
                         let hits = |p: u32| {
                             let (pc, prim) = &obs.prims[p as usize];
                             *pc == ci
-                                && segs.iter().any(|&(a, b)| {
+                                && l.segments().any(|(a, b)| {
                                     prim.dist_segment(a, b) < hw - EPS
                                         || (hw <= EPS && prim.dist_segment(a, b) <= EPS)
                                 })
@@ -809,7 +808,7 @@ impl<'a> Evaluator<'a> {
                     }
                 }
                 AvoidW::Soft(wt) => {
-                    let cov: f64 = segs.iter().map(|&(a, b)| obs.covered_len(sat, a, b)).sum();
+                    let cov: f64 = l.segments().map(|(a, b)| obs.covered_len(sat, a, b)).sum();
                     acc.add_named("leader:", &cl.name, wt * cov / em);
                 }
                 AvoidW::Ignore => {}

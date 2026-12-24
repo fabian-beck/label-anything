@@ -518,6 +518,7 @@ impl<'a> Solve<'a> {
             self.warm_box[i] = warm_variant(self.model, &self.model.items[i], &self.variants[i]);
             self.distant_pending[i] = self.models[i].has(Models::DISTANT);
             self.static_dropped[i] += dropped;
+            self.by_item[i].reserve_exact(kept.len() + usize::from(warm.is_some()));
             for c in kept {
                 self.by_item[i].push(self.cands.len() as u32);
                 self.cands.push(c);

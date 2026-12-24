@@ -448,7 +448,7 @@ fn layout(
         let l = boundary_leader(model, &items[j], if right { 1 } else { 0 }, P::new(x, y));
         let too_long = l.len > items[j].len.leader_max + 1e-9;
         if l.len > 0.0 {
-            c.leaders.push(l);
+            c.leaders = vec![l];
         }
         c.set_variant_shape(v);
         // fan leaders keep to leaders.max_length like distant ones

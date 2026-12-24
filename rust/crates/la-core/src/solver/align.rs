@@ -232,8 +232,7 @@ fn better_place<'a>(
                 8.0,
                 rect,
             );
-            c.leaders
-                .push(Leader::new(vec![start, port], model.leaders.style));
+            c.leaders = vec![Leader::new(vec![start, port], model.leaders.style)];
             c.set_variant_shape(v);
             if !s.state.is_free(&c, &s.cands, s.obs, i) {
                 continue;
