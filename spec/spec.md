@@ -791,7 +791,9 @@ to texts without line feeds.
 `L_min`, or 1 if `truncate` is `end` or `middle`. If `L_min ≤ L`, the
 variants are `balanced(n, M)` for `n = L_min … min(L_min + 2, L)` without duplicates
 (`wrap.balance: false`: only `greedy(M)`), without those of more than `L_min` lines that
-have a line narrower than 1.5 em of the label's font at its scale. If `L_min > L`, the
+strand a few letters: that have a line narrower than 1.5 em of the label's font at its
+scale, other than a first line that white space ends (`La / Paz`, but neither `Up / Set`
+nor `France / 3`). If `L_min > L`, the
 text is truncated per `truncate`: `end` keeps the first `L − 1` lines of `greedy(M)` and adds
 `truncate_end(rest, M)` for the text from the start of line `L` on; `middle` uses
 `truncate_middle(text, M, L)`; `none` keeps the whole text as `balanced(L)` without `M`
@@ -802,8 +804,8 @@ instead. Without wrap settings the normal variant is the single line; the `wrap`
 step adds
 `balanced(n)` (no `M`) for `n = 2` and `3`, without duplicates,
 without single-line results, without results with an emergency break (a line ending
-neither at a break opportunity nor at the end of the text) and without results with a
-line narrower than 1.5 em, as above; with wrap settings, it adds the `balanced(n, M)` for
+neither at a break opportunity nor at the end of the text) and without results that
+strand a few letters, as above; with wrap settings, it adds the `balanced(n, M)` for
 the `n ≤ L` beyond the normal variants (without `max_lines` and with `truncate: none`: the
 `n ≤ 3`).
 
@@ -1050,6 +1052,14 @@ With `placement.own_nearest`, a candidate with `run_j ≥ w/2` for some `j` is i
 (blocked by items). With `gap = min_j gap_j`, a candidate with `gap < q + em` (`em` the
 item's font size) costs `0.5 · w_ambiguity · (1 − max(gap − q, 0) / em)`. Lines listed as
 obstacles only have no part in this rule.
+
+**Its own line.** A label on its line covers the line, so what a soft class has under the
+line's stroke is free: the class's covered area (§8) is reduced, to no less than 0, by
+`min(width, h) · Σ len · hits / n` over the parts of the line's segments inside the
+label's box, turned as the label is (Liang–Barsky clipping). A part of length `len` is
+sampled at the middles of `n = max(1, ⌈len / c⌉)` equal pieces, `hits` of them in cells
+with a coverage above 0. Listed as an obstacle to keep other labels off it, a street still
+carries its own name.
 
 **Cost.** The `w_distance` term of a line label is `w_distance · lack` with
 
@@ -1406,7 +1416,8 @@ cost = Σ_class w_label[class] · covered(label_k, class) / em²
   / em² for labels, covered length / em for leaders (ADR placement/costs). The same holds
   for `canvas_edge` (the label area outside the canvas) and soft `items` (and soft
   `lower_items` for the marks of less important items, §4.4). Internal labels of point
-  items have no soft class costs (hard classes still apply).
+  items have no soft class costs (hard classes still apply); a label on its line has none
+  for what lies under the line's stroke (§6.5a).
 * `dist_to_label_area_edge` = the least distance of the label box's sides from the sides
   of the label area (§2.3), at least 0; the term is 0 where there is no label area (no
   canvas, `allow_outside`, a window without a region).
@@ -1586,8 +1597,8 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   a ladder variant (above). An item takes it when it is statically feasible, free of the
   labels pinned before it and within the label budget; its label is then **pinned**.
   With `prefix` omission the pinned labels are no part of the prefix. The `regions` class
-  (§4.8) does not reject these two candidates of a pinned solve; their region costs
-  count.
+  (§4.8) and `placement.own_nearest` (§4.4) do not reject these two candidates of a pinned
+  solve; their costs count.
   An item whose warm-start placement says `pin: false` takes no part in this: it is placed
   in the bands like an item of a solve without the pin, with its warm-start candidates.
 * With `pin: "yield"` the labels give way to more important ones among them. The bands run
@@ -1596,8 +1607,8 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   their warm-start candidates when its turn comes (with `prefix` omission there are no
   rounds: each item takes its own in its turn, in total order). The priority repair may
   remove a pinned label like any label of lower priority (it is then no longer pinned),
-  and the `regions` class rejects its box like any other. The warm-start box of a line
-  item (§6.5a) that no longer lies along the line as a warm start must is **re-seated**:
+  and the `regions` class and `placement.own_nearest` reject its box like any other. The
+  warm-start box of a line item (§6.5a) that no longer lies along the line as a warm start must is **re-seated**:
   its candidate is the label of §6.5a at the point of the line nearest to the box's centre
   (clamped to keep the label on the line), on the line, above or below it, whichever of
   the places there has its centre nearest across the line to the box's centre (the first

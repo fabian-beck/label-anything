@@ -254,6 +254,7 @@ fn check_place(name: &str, problem: &Value, exp: &Value) -> Vec<String> {
     }
     for (key, field) in [
         ("reasons", "reason"),
+        ("blocking", "blocking"),
         ("anchor_side", "anchor_side"),
         ("model", "model"),
     ] {

@@ -1,0 +1,142 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 34,
+      "height": 200
+    },
+    "degrade": [
+      "wrap",
+      "omit"
+    ],
+    "items": [
+      {
+        "id": "lp",
+        "anchor": {
+          "type": "point",
+          "x": 17,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "La Paz"
+        }
+      },
+      {
+        "id": "us",
+        "anchor": {
+          "type": "point",
+          "x": 17,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "UpSet"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "lp",
+        "placed": true,
+        "box": {
+          "x": 5.384,
+          "y": 20.31200000000001,
+          "w": 23.232,
+          "h": 26.68799999999999
+        },
+        "anchor": [
+          17.0,
+          50.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "La",
+            "Paz"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.367999999999999,
+            24.767999999999997
+          ],
+          "line_widths": [
+            13.02,
+            19.632
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            5.106000000000001,
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.3269333333333333,
+        "degrade_steps": [
+          "wrap"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "us",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "blocking": [
+          "canvas_edge"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        },
+        "degrade_steps": [
+          "wrap",
+          "omit"
+        ]
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 2,
+      "placed_weighted": 0.6131471927654585,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 1000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 312,
+      "omission_order": [
+        "us"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 0.3269333333333333,
+      "degraded": {
+        "wrapped": 1
+      },
+      "grid": {
+        "cell": 3.0,
+        "cols": 12,
+        "rows": 67,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

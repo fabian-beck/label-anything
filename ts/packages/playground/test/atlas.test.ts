@@ -33,7 +33,14 @@ describe("atlas of papers", () => {
     expect(validate(problem())).toMatchObject({ valid: true, errors: [], warnings: [] });
   });
 
-  it("names more papers the further it is zoomed in, and the same ones wherever it is panned", () => {
+  it("names more papers from each zoom level on, the most important first, and the same ones wherever it is panned", () => {
+    expect(papers()).toHaveLength(60);
+    scene.zoom(500, 400, 1.4);
+    expect(papers()).toHaveLength(60);
+    scene.zoom(500, 400, 1.5 / 1.4);
+    expect(papers()).toHaveLength(120);
+    scene.zoom(500, 400, 1 / 1.5);
+    scene.setParam("named", 200);
     expect(papers()).toHaveLength(200);
     const at = (x: number) => ({ x, y: 400, touch: false, shift: false });
     scene.zoom(500, 400, 2);

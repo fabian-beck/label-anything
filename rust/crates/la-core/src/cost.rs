@@ -212,8 +212,10 @@ impl<'a> Evaluator<'a> {
             item.len.margin
         };
         // a label without a distant leader comes no closer to another item's mark than to
-        // its own, and without a stub it is nearer to its own by its margin (spec §4.4)
+        // its own, and without a stub it is nearer to its own by its margin (spec §4.4). Not so
+        // the box of a pinned solve: zoomed in, a mark that lay under it or beyond it passes by
         let near_rule = model.placement.own_nearest
+            && !c.pin
             && c.kind != Kind::Internal
             && (c.leaders.is_empty() || c.has_stub());
         let d_own = if near_rule {
@@ -450,6 +452,22 @@ impl<'a> Evaluator<'a> {
         // 3. static classes (an internal label of a mark covers only the mark, which hides
         // what lies under it: no soft coverage costs)
         let on_mark = c.kind == Kind::Internal && !item.extended();
+        // (a label on its line covers the line: what the class has under its stroke is free)
+        let on_line = match &item.line {
+            Some(line) if c.kind == Kind::Internal && c.side == Side::Internal => {
+                let b = c.upright();
+                let (hw, hh) = (0.5 * b.w(), 0.5 * b.h());
+                let (sin, cos) = match &c.turn {
+                    Some(t) => crate::math::sin_cos_deg(t.angle),
+                    None => (0.0, 1.0),
+                };
+                Some((
+                    line.inside(b.center(), hw, hh, cos, sin),
+                    minf(line.width, b.h()),
+                ))
+            }
+            _ => None,
+        };
         let mut hard_prims_checked = false;
         for (ci, cl) in obs.classes.iter().enumerate() {
             let Some(sat) = &cl.sat else { continue };
@@ -478,7 +496,12 @@ impl<'a> Evaluator<'a> {
                 }
                 AvoidW::Soft(wt) => {
                     if !on_mark && c.boxes().iter().any(|b| sat.any(&obs.grid, b)) {
-                        let cov = covered(c, |b| sat.covered_area(&obs.grid, b));
+                        let mut cov = covered(c, |b| sat.covered_area(&obs.grid, b));
+                        if let Some((parts, width)) = &on_line {
+                            let len: f64 =
+                                parts.iter().map(|&(a, b)| obs.touched_len(sat, a, b)).sum();
+                            cov = maxf(cov - width * len, 0.0);
+                        }
                         acc.add(&cl.name, wt * cov / em2);
                     }
                 }

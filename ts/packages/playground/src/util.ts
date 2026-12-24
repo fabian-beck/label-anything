@@ -102,6 +102,16 @@ export function fmt(v: number, digits = 1): string {
   return v.toFixed(digits).replace(/\.0+$/, "");
 }
 
+/**
+ * How far a wheel event zooms in, in octaves (1: twofold). A pinch on a touchpad comes as wheel
+ * events with `ctrlKey` and far smaller steps than two fingers that scroll. The notches of a
+ * mouse's wheel come as one large step each: at most 0.3 octaves an event.
+ */
+export function wheelOctaves(e: { deltaY: number; deltaMode: number; ctrlKey: boolean }): number {
+  const px = e.deltaY * (e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1);
+  return clamp(-px * (e.ctrlKey ? 0.02 : 0.004), -0.3, 0.3);
+}
+
 type Ring = readonly (readonly [number, number])[];
 
 /** Signed area of a ring (shoelace formula). */

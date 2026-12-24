@@ -213,7 +213,7 @@ export class Cand {
   warm = false;
   /**
    * The previous box itself in a pinned solve (`warm_start.pin`, spec §10.1): the
-   * `regions` rule does not reject it.
+   * `regions` rule and `placement.own_nearest` do not reject it.
    */
   pin = false;
   /**

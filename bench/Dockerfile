@@ -12,7 +12,7 @@
 #
 #   docker build -f bench/Dockerfile -t label-anything-bench .
 #
-# Run: fetched data and built problems live in volumes (the first run fetches ≈ 85 MB and builds
+# Run: fetched data and built problems live in volumes (the first run fetches ≈ 95 MB and builds
 # the problems, a few minutes); the runs are written to the mounted bench-report directory.
 #
 #   docker run --rm -v la-bench-data:/la/bench/data -v la-bench-out:/la/bench/out \

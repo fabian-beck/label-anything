@@ -62,6 +62,14 @@ SOURCES: dict[str, Source] = {
         "6f72fda460a9863fae5fcb32f85bcd49e1761fdea6dc6cf9f4962472881cc5a3",
         "BSD-3-Clause (package); datasets: see scenario LICENSE.md",
         "vega-datasets 3.2.1 (https://github.com/vega/vega-datasets)."),
+    # 13 gallery, the star chart: d3-celestial (BSD-3-Clause; stars of the XHIP catalogue, names of the IAU).
+    "d3-celestial-0.7.35": Source(
+        "d3-celestial", "d3-celestial-0.7.35.tgz",
+        "https://registry.npmjs.org/d3-celestial/-/d3-celestial-0.7.35.tgz",
+        "490796718c201e15f38c324bda5458fc4de22519313093bf261b628185eaae81",
+        "BSD-3-Clause",
+        "d3-celestial 0.7.35, Copyright (c) 2015 Olaf Frohn (https://github.com/ofrohn/d3-celestial); stars from XHIP, "
+        "Anderson and Francis 2012."),
     # 05/10/11/12 airports: OpenFlights (ODbL 1.0) + Natural Earth (public domain).
     "openflights-airports": Source(
         "openflights", "airports.dat",

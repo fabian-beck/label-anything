@@ -633,6 +633,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels",
           "leaders"
         ],
@@ -665,6 +666,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels",
           "leaders"
         ],
@@ -783,6 +785,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels",
           "leaders"
         ],
@@ -809,7 +812,9 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels",
+          "canvas_edge",
           "leaders"
         ],
         "blocked_by": [
@@ -1167,6 +1172,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels",
           "leaders"
         ],
@@ -1233,6 +1239,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels"
         ],
         "blocked_by": [
@@ -1259,6 +1266,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels",
           "leaders"
         ],
@@ -1285,6 +1293,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels",
           "leaders"
         ],
@@ -1357,6 +1366,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels"
         ],
         "blocked_by": [
@@ -1429,6 +1439,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels"
         ],
         "blocked_by": [
@@ -1454,6 +1465,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels"
         ],
         "blocked_by": [
@@ -1571,6 +1583,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels"
         ],
         "blocked_by": [
@@ -1749,6 +1762,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels"
         ],
         "blocked_by": [
@@ -1930,6 +1944,7 @@
         "placed": false,
         "reason": "omitted_by_priority",
         "blocking": [
+          "items",
           "labels"
         ],
         "blocked_by": [

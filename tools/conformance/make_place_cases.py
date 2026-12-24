@@ -89,6 +89,12 @@ CASES["blocked-everywhere"] = case(
      "items": [pt("a", 100, 70, "Alpha")]},
     {"placed": 0, "reasons": {"a": "no_feasible_candidate"}})
 
+CASES["blocked-with-others"] = case(
+    "the blocking classes of an omitted item are reported whatever the search tries for others",
+    {"canvas": {"width": 200, "height": 140},
+     "items": [pt("off", -60, -20, "Outside"), pt("in", 100, 70, "Inside")]},
+    {"placed_ids": ["in"], "reasons": {"off": "no_feasible_candidate"}, "blocking": {"off": ["canvas_edge"]}})
+
 # --- priority and omission ------------------------------------------------------------
 # one allowed position per item: co-located items compete for the same box
 ONE_SLOT = {"models": ["adjacent"], "position_order": ["right"]}
@@ -416,6 +422,11 @@ CASES["wrap-no-short-lines"] = case(
     {"canvas": {"width": 50, "height": 200}, "degrade": ["wrap", "omit"],
      "items": [pt("sa", 25, 50, "Saudi Arabia"), pt("fr", 25, 150, "France 3")]},
     {"placed": 1, "text_lines": {"sa": ["Saudi", "Arabia"]}, "reasons": {"fr": "no_feasible_candidate"}})
+CASES["wrap-short-first-word"] = case(
+    "a short first word may stand on a line of its own (La / Paz), a fragment not (Up / Set)",
+    {"canvas": {"width": 34, "height": 200}, "degrade": ["wrap", "omit"],
+     "items": [pt("lp", 17, 50, "La Paz"), pt("us", 17, 150, "UpSet")]},
+    {"placed": 1, "text_lines": {"lp": ["La", "Paz"]}, "reasons": {"us": "no_feasible_candidate"}})
 
 # --- shapes ------------------------------------------------------------------------------
 _RING = [[30, 130], [180, 130], [180, 300], [30, 300]]
@@ -729,6 +740,18 @@ CASES["line-on-type-size"] = case(
     {"placed": 2, "anchor_side": {"wide": "internal", "narrow": "top"}},
     "The font size is 12 px, the label box 14 px high: a stroke of 12 px carries the text "
     "(spec §6.5a), one of 11.5 px does not.")
+
+CASES["line-on-own-ink"] = case(
+    "a label on its line does not pay for covering it",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_sized("street", [[50, 100], [350, 40]], width=18),
+               {**_sized("contour", [[50, 250], [200, 215], [350, 250]], width=2), "placement": {"internal": "prefer"}}],
+     "avoid": {"label": {"roads": 1}},
+     "obstacles": {"vector": [{"class": "roads", "polylines": [[[50, 100], [350, 40]]], "width": 18},
+                              {"class": "roads", "polylines": [[[50, 250], [200, 215], [350, 250]]], "width": 2}]}},
+    {"placed": 2, "anchor_side": {"street": "internal", "contour": "internal"}},
+    "Both lines are listed as obstacles, to keep other labels off them. What a class has under "
+    "the stroke of the label's own line is free (spec §6.5a), so the labels go on their lines.")
 
 CASES["line-steep-reads-up"] = case(
     "the label of a steep line reads upwards, whichever way the line leans",
@@ -1848,6 +1871,15 @@ CASES["pin-regions"] = case(
     PIN_ABOUT + " The strip of case regions-area-omitted, moved by 20 px with the view. Its name lay "
     "in the east, more than max_foreign of it; the regions class, which the cells of the region map "
     "decide, does not take the place of a pinned label. Without the pin the name is left out.")
+
+CASES["pin-own-nearest"] = case(
+    "pin: a label keeps its box although the mark of another item is nearer to it now",
+    {"canvas": {"width": 300, "height": 120}, "placement": {"offset": 4},
+     "items": [pt("a", 150, 60, "Alpha"), pt("b", 196, 60, "Beta")],
+     "warm_start": pinned(("a", {"x": 106, "y": 52.2, "w": 35.892, "h": 15.6}, [100, 60]))},
+    {"placed": 2, "box": {"a": {"x": 156, "y": 52.2, "w": 35.892, "h": 15.6, "tol": 0.001}}},
+    PIN_ABOUT + " A view zoomed in: b, whose mark lay under a's label, comes out of it at the end, nearer "
+    "to the label than a's mark. placement.own_nearest does not take the place of a pinned label.")
 
 CASES["window-raster"] = case(
     "window: a raster background keeps its place on the canvas, and its borders count as without overscan",

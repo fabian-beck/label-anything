@@ -11,8 +11,9 @@
  * ```
  *
  * It accepts the options of `Plot.text` (channels, `fill`, `fontSize`, ...) plus the
- * helper options. Marks drawn before it (dots, lines, axes, grids) are obstacles; put it
- * last. Labels with an asynchronous engine are filled in when the result arrives.
+ * helper options. Marks drawn before it (dots, lines, axes) are obstacles; put it last.
+ * Plot's grid lines are not: they are faint, and labels may cover them. Labels with an
+ * asynchronous engine are filled in when the result arrives.
  */
 import { text as plotText, type RenderableMark, type TextOptions } from "@observablehq/plot";
 import type { LabelProblem, LabelResult } from "@label-anything/core";
@@ -30,7 +31,7 @@ export interface LabelMarkOptions<D>
   fontFamily?: string;
   fontWeight?: number | "normal" | "bold";
   fontStyle?: "normal" | "italic";
-  /** Use the marks drawn before this one as obstacles (default `true`). */
+  /** Use the marks drawn before this one, grid lines aside, as obstacles (default `true`). */
   background?: boolean;
   /** Called with each result. */
   onResult?: (result: LabelResult) => void;
@@ -41,6 +42,9 @@ type Values = { x?: ArrayLike<number>; y?: ArrayLike<number>; text?: ArrayLike<u
 type Dimensions = { width: number; height: number };
 type Scales = { x?: { bandwidth?(): number }; y?: { bandwidth?(): number } };
 type Context = { document?: Document; ownerSVGElement?: SVGSVGElement };
+
+/** Whether `e` holds the lines of a Plot grid (`x-grid`, `fy-grid`, …). */
+const isGrid = (e: Element): boolean => /^f?[xy]-grid$/.test(e.getAttribute("aria-label") ?? "");
 
 /** A `Plot.text` mark whose labels avoid each other and the rest of the plot. */
 export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: LabelMarkOptions<D> = {}): RenderableMark {
@@ -102,7 +106,7 @@ export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: Labe
     const faceted = (index as { fi?: number }).fi !== undefined;
     const svg = context.ownerSVGElement;
     const obstacles: LabelProblem["obstacles"] | undefined =
-      background && svg && !faceted ? { svg: { source: snapshotSvg(svg).source } } : undefined;
+      background && svg && !faceted ? { svg: { source: snapshotSvg(svg, { exclude: isGrid }).source } } : undefined;
     const p = buildProblem(
       { canvas: { width: dimensions.width, height: dimensions.height }, items, ...(obstacles ? { obstacles } : {}) },
       helper,

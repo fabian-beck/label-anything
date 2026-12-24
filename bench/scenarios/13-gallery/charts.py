@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
+from bench.common import fetch  # noqa: E402
 from bench.common.scenario import (Axes, Writer, data_url, merge_avoid, png_bytes, svg_source)  # noqa: E402
 from bench.scenarios import load_module  # noqa: E402
 
@@ -252,6 +253,181 @@ def atlas(wr: Writer) -> None:
                                    "points": 0.4, "lower_items": 2}, {"background": "ignore"})
 
 
+def vega(name: str):
+    """A dataset of vega-datasets."""
+    return json.loads(fetch.read_tar_member(fetch.ensure("vega-datasets-3.2.1", verbose=False), f"package/data/{name}"))
+
+
+def tint(color: str, share: float) -> str:
+    """``share`` of ``color`` on white."""
+    return "#{:02x}{:02x}{:02x}".format(*(round(255 + (int(color[i:i + 2], 16) - 255) * share) for i in (1, 3, 5)))
+
+
+def co2_curves(step: float = 2.0) -> dict[str, list[tuple[float, float]]]:
+    """The phase boundaries of carbon dioxide as (K, bar), by the auxiliary equations of Span and Wagner (1996,
+    doi:10.1063/1.555991): sublimation, vaporization and melting pressure."""
+    Tt, pt, Tc, pc = CO2
+
+    def sublimation(T):
+        d = 1 - T / Tt
+        return pt * math.exp(Tt / T * (-14.740846 * d + 2.4327015 * d ** 1.9 - 5.3061778 * d ** 2.9))
+
+    def vaporization(T):
+        d = 1 - T / Tc
+        return pc * math.exp(Tc / T * (-7.0602087 * d + 1.9391218 * d ** 1.5 - 1.6463597 * d ** 2 - 3.2995634 * d ** 4))
+
+    def melting(T):
+        d = T / Tt - 1
+        return pt * (1 + 1955.539 * d + 2055.4593 * d * d)
+
+    def curve(p, a, b):
+        n = math.ceil((b - a) / step)
+        # closer together near ``a``, where the melting pressure rises steeply on the logarithmic axis
+        return [(T, p(T)) for T in (a + (b - a) * (k / n) ** 2 for k in range(n + 1))]
+
+    return {"Sublimation": curve(sublimation, 160.0, Tt), "Vaporization": curve(vaporization, Tt, Tc),
+            "Melting": curve(melting, Tt, 400.0)}
+
+
+CO2 = (216.592, 5.1795, 304.1282, 73.773)  # triple and critical point (K, bar)
+
+
+def phases(wr: Writer) -> None:
+    """Areas, curves and points named together: each kind of label finds its place among the others."""
+    W, H = S.HALF
+    top = 1e4
+    ax = Axes(48, 40, W - 18, H - 54, (160.0, 400.0), (-1.0, 4.0))
+    pos = lambda T, p: ax.px(T, math.log10(p))  # noqa: E731
+    Tt, pt, Tc, pc = CO2
+    curves = {n: [pos(*q) for q in c if 0.1 <= q[1] <= top] for n, c in co2_curves().items()}
+    sub, vap, melt = (curves[n] for n in ("Sublimation", "Vaporization", "Melting"))
+    left, right, low, high = ax.x0, ax.x1, ax.y1, ax.y0
+    # above the critical temperature, the melting curve bounds the supercritical fluid
+    x, y = vap[-1]
+    below, above = [q for q in melt if q[0] < x], [q for q in melt if q[0] >= x]
+    (x0, y0), (x1, y1) = below[-1], above[0]
+    cross = (x, y0 + (x - x0) / (x1 - x0) * (y1 - y0))
+    areas = {
+        "Solid": ([*sub, *melt, (left, high), (left, low), (sub[0][0], low)], S.BLUE),
+        "Liquid": ([*vap, cross, *reversed(below)], S.GREEN),
+        "Gas": ([*sub, *vap, (right, y), (right, low), (sub[0][0], low)], S.YELLOW),
+        "Supercritical fluid": ([(x, y), (right, y), (right, high), *reversed(above), cross], S.VIOLET),
+    }
+    sc = S.scene(S.HALF)
+    items = []
+    for name, (ring, color) in areas.items():
+        fill = tint(color, 0.12)
+        sc.polygon([ring], "phase", "background", fill=fill, stroke=fill, stroke_width=1)
+        items.append({"id": name, "anchor": {"type": "area", "polygon": [[round(a, 2), round(b, 2)] for a, b in ring]},
+                      "label": {"type": "text", "text": name, "font": {"size": 16, "weight": 700}, "align": "center",
+                                "wrap": {"max_width": "7em", "max_lines": 2}},
+                      "attrs": {"halo": fill}, "tier": 1})
+    S.frame(sc, ax, "Temperature (K)", "Pressure (bar)", range(160, 401, 40), range(-1, 5),
+            fmt=lambda v: f"{10 ** v:,.0f}" if v >= 0 else f"{10 ** v:g}", xfmt=lambda v: f"{v:g}")
+    for q in (cross, (right, y)):
+        sc.polyline([(x, y), q], "limit", "lines", stroke=S.POINT, width=1.0, dash="4 4")
+    for name, c in curves.items():
+        sc.polyline(c, "curve", "lines", stroke=S.TEXT, width=2.0)
+        items.append({"id": name, "anchor": {"type": "line", "points": [[round(a, 2), round(b, 2)] for a, b in c],
+                                             "width": 2}, "label": {"type": "text", "text": name}})
+    for name, T, p in (("Triple point", Tt, pt), ("Critical point", Tc, pc), ("Dry ice in air", 194.686, 1.01325)):
+        items.append(S.point(name, *pos(T, p), 4.0, f"{name}\n{T:.1f} K, {p:.1f} bar", color=S.TEXT))
+    p = S.problem(S.HALF, "scatter", items)
+    svg_config(wr, "phases", p, sc, "Phase diagram of carbon dioxide: four phases, three boundaries and three points "
+                                    "named.", {"lines": 3.0}, {"lines": 0.5})
+
+
+def driving(wr: Writer) -> None:
+    """A line that turns back on itself: every year beside its point, none on the line."""
+    rows = sorted(vega("driving.json"), key=lambda r: r["year"])
+    W, H = S.HALF
+    ax = Axes(46, 40, W - 18, H - 54, (3500.0, 10500.0), (1.3, 3.4))
+    sc = S.scene(S.HALF)
+    S.frame(sc, ax, "Miles driven per person and year", "Price of a gallon of gasoline (inflation-adjusted $)",
+            range(4000, 10001, 1000), [1.5, 2.0, 2.5, 3.0], fmt=lambda v: f"{v:.2f}", xfmt=lambda v: f"{v:,}")
+    pts = [ax.px(r["miles"], r["gas"]) for r in rows]
+    sc.polyline(pts, "path", "lines", stroke=S.CONTEXT, width=1.8)
+    items = []
+    for r, q in zip(rows, pts):
+        decade = r["year"] % 10 == 0
+        items.append(S.point(str(r["year"]), *q, 4.4 if decade else 2.8, str(r["year"]), color=S.BLUE,
+                             decade=int(decade)))
+    p = S.problem(S.HALF, "scatter", items, font=11,
+                  priority={"terms": [{"attr": "decade", "normalize": "none"}],
+                            "font_classes": [{"first": 6, "scale": 1.15, "weight": "bold"}, {"scale": 1.0}]})
+    svg_config(wr, "driving", p, sc, "Driving and the price of gasoline in the United States, 1956 to 2010: all 55 "
+                                     "years beside their points.", {"lines": 3.0}, {"lines": 0.5})
+
+
+def squarify(values: list[float], x: float, y: float, w: float, h: float) -> list[tuple[float, float, float, float]]:
+    """Rectangles with areas in the ratio of ``values`` (falling), as square as rows allow (Bruls et al. 2000)."""
+    out, k = [], 0
+    while k < len(values):
+        scale = w * h / sum(values[k:])
+        side = min(w, h)
+
+        def worst(row):
+            t = sum(row) * scale / side
+            return max(max(v * scale / t / t, t * t / (v * scale)) for v in row)
+
+        n = 1
+        while k + n < len(values) and worst(values[k:k + n + 1]) <= worst(values[k:k + n]):
+            n += 1
+        row = values[k:k + n]
+        t, at = sum(row) * scale / side, 0.0
+        for v in row:
+            d = v * scale / t
+            out.append((x, y + at, t, d) if w >= h else (x + at, y, d, t))
+            at += d
+        x, y, w, h = (x + t, y, w - t, h) if w >= h else (x, y + t, w, h - t)
+        k += n
+    return out
+
+
+def treemap(wr: Writer) -> None:
+    """Cells of every size: name and size where both fit, the name alone in smaller cells, nothing in the smallest."""
+    nodes = {n["id"]: n for n in vega("flare.json")}
+
+    def package(n):
+        while nodes[n["parent"]].get("parent") is not None:
+            n = nodes[n["parent"]]
+        return n["name"]
+
+    groups: dict[str, list[dict]] = {}
+    for n in nodes.values():
+        if n.get("size"):
+            groups.setdefault(package(n), []).append(n)
+    W, H = S.WIDE
+    head, foot = 21.0, 26.0
+    order = sorted(groups, key=lambda g: -sum(n["size"] for n in groups[g]))
+    boxes = squarify([sum(n["size"] for n in groups[g]) for g in order], 10, 8, W - 20, H - 8 - foot)
+    colors = [S.BLUE, S.YELLOW, S.GREEN, S.RED, S.VIOLET]  # they tell neighbours apart, no more
+    sc = S.scene(S.WIDE)
+    items = []
+
+    def cell(iid, x, y, w, h, label, **more):
+        ring = [[round(a, 2), round(b, 2)] for a, b in ((x, y), (x + w, y), (x + w, y + h), (x, y + h))]
+        items.append({"id": iid, "anchor": {"type": "area", "polygon": ring}, "label": {"type": "text", **label}, **more})
+
+    for k, (g, (x, y, w, h)) in enumerate(zip(order, boxes)):
+        c = colors[k % len(colors)]
+        cell(f"package {g}", x + 1, y, w - 2, head, {"text": g, "font": {"size": 12.5, "weight": 700}}, tier=1)
+        fill = tint(c, 0.28)
+        ns = sorted(groups[g], key=lambda n: (-n["size"], n["id"]))
+        for n, (a, b, u, v) in zip(ns, squarify([n["size"] for n in ns], x + 1, y + head, w - 2, h - head - 3)):
+            sc.rect(a + 0.75, b + 0.75, max(u - 1.5, 0.5), max(v - 1.5, 0.5), "cell", "background", fill=fill)
+            cell(f"{n['name']} {n['id']}", a + 1.5, b + 1.5, max(u - 3, 0.5), max(v - 3, 0.5),
+                 {"text": f"{n['name']} {n['size'] / 1000:.1f}\u00a0kB", "alternatives": [n["name"]], "align": "center"},
+                 attrs={"size": n["size"], "halo": fill})
+    sc.text(12, H - 9, "The 220 classes of the software library Flare by package. Area: size of the source code.", "note",
+            "text", size=11, fill=S.MUTED)
+    p = S.problem(S.WIDE, "scatter", items, font=11, priority={"terms": [{"attr": "size"}]},
+                  placement={"area_fallback": "none", "area_rotation": 0, "inner_padding": 1},
+                  degrade=["wrap", "alternatives", "shrink:0.85", "omit"],
+                  degrade_options={"min_font_size": 9})
+    svg_config(wr, "treemap", p, sc, "A treemap of Flare's 220 classes: names and sizes inside the cells that hold them.")
+
+
 def build(wr: Writer) -> None:
-    for make in (bubbles, volcano, line_ends, slopes, raster, atlas):
+    for make in (bubbles, volcano, line_ends, slopes, raster, atlas, phases, driving, treemap):
         make(wr)

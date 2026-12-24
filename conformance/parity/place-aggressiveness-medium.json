@@ -253,6 +253,8 @@
         "placed": false,
         "reason": "no_feasible_candidate",
         "blocking": [
+          "walls",
+          "canvas_edge",
           "items"
         ],
         "blocked_by": [],

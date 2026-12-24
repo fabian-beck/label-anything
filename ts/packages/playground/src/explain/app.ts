@@ -7,7 +7,7 @@
 import type { LabelProblem, LabelResult, SolveTrace, TraceEvent } from "@label-anything/core";
 import { Engines, samePlacements } from "../engines.js";
 import { copyText, h } from "../ui/dom.js";
-import { merge } from "../util.js";
+import { merge, wheelOctaves } from "../util.js";
 import { BAND_COLORS, bandColor, buildOverlay, drawStage, fitView, hitTest, type Hover, type Overlay, type View } from "./draw.js";
 import { Explained, type GroupId, candText } from "./model.js";
 import { esc, fmtCost, narrate, where } from "./narrate.js";
@@ -553,7 +553,7 @@ export class ExplainApp {
       (e) => {
         e.preventDefault();
         const r = c.getBoundingClientRect();
-        this.#zoomBy(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
+        this.#zoomBy(2 ** wheelOctaves(e), e.clientX - r.left, e.clientY - r.top);
       },
       { passive: false },
     );

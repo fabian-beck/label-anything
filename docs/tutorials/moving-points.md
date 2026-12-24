@@ -34,12 +34,17 @@ Give it every result, and draw what it returns on every frame:
 ```
 
 When the simulation ends, `settle` solves once more with a lower `weights.stability`, so
-the few labels with a clearly better place move there. The type declarations
-([`motion.ts`](gh:bindings/js-extras/src/motion.ts)) document every option of
+the few labels with a clearly better place move there. `motion.settle()` shows what is left
+to change in one transition: without it, the delays that keep moving labels calm let the
+changes trickle in after everything else has stopped. When that last solve takes long,
+`motion.hold(true)` keeps labels from starting to change until it is there. The type
+declarations ([`motion.ts`](gh:bindings/js-extras/src/motion.ts)) document every option of
 `LabelMotion`.
 
-The Leaflet, MapLibre and sigma.js helpers do this themselves. Their option `transition`
-is the duration in ms; 0 draws each result unchanged.
+The Leaflet, MapLibre and sigma.js helpers do this themselves: after a move of the map or
+the camera, all labels change in one transition, and after `setData`, for points that keep
+moving, with the delays. Their option `transition` is the duration in ms; 0 draws each result
+unchanged.
 
 Solve about ten times per second, not on every frame, and let `LabelMotion` draw the
 frames in between ([keeping it fast](interactive-maps.md#keeping-it-fast)).

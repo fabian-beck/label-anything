@@ -462,6 +462,25 @@ impl Line {
         (best, crate::math::maxf(run, 0.0))
     }
 
+    /// The parts of the line inside the label box of half size (`hw`, `hh`) around `c`,
+    /// turned by (`cos`, `sin`).
+    pub fn inside(&self, c: P, hw: f64, hh: f64, cos: f64, sin: f64) -> Vec<(P, P)> {
+        let mut out = Vec::new();
+        let Some(&first) = self.pts.first() else {
+            return out;
+        };
+        let mut a = (first - c).unrotate(cos, sin);
+        for (k, &q) in self.pts[1..].iter().enumerate() {
+            let b = (q - c).unrotate(cos, sin);
+            if let Some((t0, t1)) = clip_seg(a, b, hw, hh) {
+                let p = self.pts[k];
+                out.push((p.lerp(q, t0), p.lerp(q, t1)));
+            }
+            a = b;
+        }
+        out
+    }
+
     pub fn bbox(&self) -> Rect {
         crate::geom::bbox_of(&self.pts)
     }

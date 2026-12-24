@@ -24,7 +24,9 @@ The geometry, positions and costs are in spec §6.5a.
   names neither and is infeasible. A line that only crosses it does not forbid it: in a
   dense graph every place of an edge label is crossed.
 - **The line is not an obstacle**, as an area is not; hosts list it under `obstacles` where
-  other labels should keep off it.
+  other labels should keep off it. A label on its own line is not charged for what lies
+  under the stroke: it covers the line on purpose, and the charge pushed names off the very
+  streets that carry them.
 - **Fallback** (`placement.line_fallback`): by default a label without a place along its
   line stands beside the dot or on a leader; with `none`, which the map helpers set, it is
   omitted, since a street's name beside a point of the street reads as a stray label.
