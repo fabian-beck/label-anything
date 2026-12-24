@@ -278,6 +278,34 @@ fn font_errors_point_at_the_font_file() {
 }
 
 #[test]
+fn render_draws_the_labels_in_their_font() {
+    if !cfg!(feature = "png") {
+        return;
+    }
+    let d = dir("render-font");
+    let font = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/NotoSans-Bold.ttf");
+    let p = json!({
+        "canvas": {"width": 200, "height": 100},
+        "defaults": {"font": {"file": font, "size": 20}},
+        "items": [point("a", 100.0, 50.0, "Agfa")]
+    });
+    write(&d, "p.json", &p);
+    assert_eq!(run(&d, &["place", "p.json", "-o", "r.json"], "").0, 0);
+    let mut r: Value =
+        serde_json::from_str(&std::fs::read_to_string(d.join("r.json")).unwrap()).unwrap();
+    let text = &mut r["placements"][0]["text"];
+    assert_eq!(text["font_family"], "user-font-0");
+    text["font_family"] = json!("default");
+    write(&d, "bundled.json", &r);
+    let png = |result: &str| {
+        let out = format!("{result}.png");
+        assert_eq!(run(&d, &["render", "p.json", result, "-o", &out], "").0, 0);
+        std::fs::read(d.join(out)).unwrap()
+    };
+    assert!(png("r.json") != png("bundled.json"));
+}
+
+#[test]
 fn serve_answers_cors_preflight() {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -412,6 +440,52 @@ fn serve_answers_while_a_request_is_in_progress() {
         bad_validate.contains("\"code\":\"parse\""),
         "{bad_validate}"
     );
+}
+
+/// On a kept-alive connection a body sent after its header waits 40 ms for the client's
+/// acknowledgement of the header: the server sends both at once.
+#[test]
+fn serve_sends_header_and_body_together() {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut server = Command::new(BIN)
+        .args(["serve", "--port", &port.to_string()])
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stream = None;
+    for _ in 0..100 {
+        stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok();
+        if stream.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let body = json!({"items": [point("a", 50.0, 50.0, "A")]}).to_string();
+    let request = post("/place", &body).replace("Connection: close\r\n", "");
+    let mut answers = Vec::new();
+    if let Some(s) = &mut stream {
+        let timeout = std::time::Duration::from_secs(60);
+        let _ = s.set_read_timeout(Some(timeout));
+        for _ in 0..5 {
+            let mut buf = vec![0; 1 << 16];
+            let n = s
+                .write_all(request.as_bytes())
+                .and_then(|_| s.read(&mut buf));
+            answers.push(String::from_utf8_lossy(&buf[..n.unwrap_or(0)]).into_owned());
+        }
+    }
+    let _ = server.kill();
+    let _ = server.wait();
+    assert_eq!(answers.len(), 5, "the server answers");
+    for a in answers {
+        let (_, body) = a.split_once("\r\n\r\n").expect("a header");
+        let r: Value = serde_json::from_str(body).expect("one read gives the whole answer");
+        assert_eq!(r["stats"]["placed"], 1);
+    }
 }
 
 #[test]

@@ -27,7 +27,8 @@ Its options apply to a JSON problem and to one built [from a CSV file](#anchors-
 ## render
 
 `render problem.json result.json -o overlay.svg` draws the overlay of an existing result.
-It writes a PNG if the output name ends in `.png`. The problem must be valid, and the
+It writes a PNG if the output name ends in `.png`, with the labels in the problem's own fonts
+(`font.file`). The problem must be valid, and the
 result must belong to it: one placement per item, in order.
 
 ## validate
