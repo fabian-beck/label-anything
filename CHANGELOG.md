@@ -104,7 +104,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   that shifts with the view, nor `placement.own_nearest` unpins a label. For a view that
   was zoomed, `pin: "yield"` keeps the labels likewise but lets one give way to a more
   important label, a line's label stays at its place along the line, and `pin: false` on a
-  warm-start placement leaves that label free.
+  warm-start placement leaves that label free to take a better place, as from a leader to
+  a place beside its item.
 - A deterministic solver (greedy pass, local search) with a time budget that does not
   depend on the machine's speed. The local search moves labels aside for items without one,
   up to three deep, before it leaves an item out.

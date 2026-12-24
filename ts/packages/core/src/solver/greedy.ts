@@ -285,12 +285,13 @@ export function run(s: Solve): void {
 /**
  * Warm start: labels placed in the previous solve keep their position when it is still free
  * (stability first; within one band, so priority is unaffected); then a box that a small
- * change blocked takes the nearest free spot along the slider path.
+ * change blocked takes the nearest free spot along the slider path. Not the labels that a pinned
+ * solve frees (spec §10.1): no local search would find them a better place afterwards.
  */
 function keepWarm(s: Solve, g: Greedy, band: readonly number[]): void {
   for (const nudge of [false, true]) {
     for (const i of band) {
-      if (g.done[i] || g.sets[i]! >= 0) continue;
+      if (g.done[i] || g.sets[i]! >= 0 || s.model.frees(i)) continue;
       let c: number | null;
       if (nudge) c = bestNudge(s, i);
       else {

@@ -31,6 +31,7 @@ bench/
   picture.py       problem + result -> the Gallery's pictures
   motion.py        a sequence of problems and results -> an animation of the Gallery (motion.mjs: its labels)
   report.py        what a run says: changes since another run, parity of the implementations
+  excerpt.py       a problem -> the code under its picture in the Gallery
   gallery.py       the pictures of the documentation's Gallery page
   page.py, page_assets/   what the Gallery and the Comparison page share
   Dockerfile       one image with every toolchain

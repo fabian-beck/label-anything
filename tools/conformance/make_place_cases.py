@@ -1943,6 +1943,22 @@ CASES["pin-not-this-label"] = case(
     "a's placement says pin: false: a is warm-started but not pinned, b takes the place and a moves to "
     "the right. c, pinned, keeps its box left of its point, moved by 20 px with it.")
 
+CASES["pin-freed-label"] = case(
+    "pin: a label freed from its leader takes the better place there is now, one at a good place stays",
+    {"canvas": {"width": 400, "height": 160},
+     "items": [pt("a", 100, 100, "Alpha"), pt("b", 200, 100, "Beta"), pt("c", 300, 100, "Gamma")],
+     "warm_start": {"pin": True, "placements": [
+         {"id": "a", "placed": True, "box": {"x": 60, "y": 30, "w": 35.892, "h": 15.6}, "anchor": [100, 100], "pin": False},
+         {"id": "b", "placed": True, "box": {"x": 167.768, "y": 93.856, "w": 29.232, "h": 12.288}, "anchor": [200, 100], "pin": False},
+         {"id": "c", "placed": True, "box": {"x": 248.76, "y": 93.796, "w": 48.24, "h": 12.408}, "anchor": [300, 100]}]}},
+    {"placed": 3, "model": {"a": "adjacent"}, "anchor_side": {"a": "top", "b": "left", "c": "left"},
+     "box": {"b": {"x": 167.768, "y": 93.856, "w": 29.232, "h": 12.288, "tol": 0.001},
+             "c": {"x": 248.76, "y": 93.796, "w": 48.24, "h": 12.408, "tol": 0.001}}},
+    PIN_ABOUT + " a and b say pin: false, so each takes its cheapest place (spec §10.1). a's label was on a "
+    "leader, 60 px above its point: above the point it is cheaper by more than the move costs. b's was left "
+    "of its point: moving it to the first position, above, costs more than that position gains. c is pinned, "
+    "so the solve has no local search, and a would keep its leader if it took its old place first.")
+
 CASES["pin-blocked-box"] = case(
     "pin: a label whose box a hard obstacle covers now is placed like any other",
     {"canvas": {"width": 300, "height": 120}, "items": [pt("a", 100, 60, "Alpha")],

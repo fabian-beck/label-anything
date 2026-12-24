@@ -1,0 +1,129 @@
+{
+  "kind": "place",
+  "name": "pin: a label freed from its leader takes the better place there is now, one at a good place stays",
+  "$comment": "With warm_start.pin every label keeps its warm-start box, moved with its anchor, where the hard rules still allow it, whatever its priority; the solve only adds labels around the pinned ones. a and b say pin: false, so each takes its cheapest place (spec §10.1). a's label was on a leader, 60 px above its point: above the point it is cheaper by more than the move costs. b's was left of its point: moving it to the first position, above, costs more than that position gains. c is pinned, so the solve has no local search, and a would keep its leader if it took its old place first.",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 160
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Beta"
+        }
+      },
+      {
+        "id": "c",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Gamma"
+        }
+      }
+    ],
+    "warm_start": {
+      "pin": true,
+      "placements": [
+        {
+          "id": "a",
+          "placed": true,
+          "box": {
+            "x": 60,
+            "y": 30,
+            "w": 35.892,
+            "h": 15.6
+          },
+          "anchor": [
+            100,
+            100
+          ],
+          "pin": false
+        },
+        {
+          "id": "b",
+          "placed": true,
+          "box": {
+            "x": 167.768,
+            "y": 93.856,
+            "w": 29.232,
+            "h": 12.288
+          },
+          "anchor": [
+            200,
+            100
+          ],
+          "pin": false
+        },
+        {
+          "id": "c",
+          "placed": true,
+          "box": {
+            "x": 248.76,
+            "y": 93.796,
+            "w": 48.24,
+            "h": 12.408
+          },
+          "anchor": [
+            300,
+            100
+          ]
+        }
+      ]
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 3,
+    "model": {
+      "a": "adjacent"
+    },
+    "anchor_side": {
+      "a": "top",
+      "b": "left",
+      "c": "left"
+    },
+    "box": {
+      "b": {
+        "x": 167.768,
+        "y": 93.856,
+        "w": 29.232,
+        "h": 12.288,
+        "tol": 0.001
+      },
+      "c": {
+        "x": 248.76,
+        "y": 93.796,
+        "w": 48.24,
+        "h": 12.408,
+        "tol": 0.001
+      }
+    }
+  }
+}

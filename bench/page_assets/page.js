@@ -20,7 +20,9 @@
   window.addEventListener("hashchange", reveal);
   if (window.location.hash) reveal();
 
-  // --- one measure of a table at a time
+  // --- one tab at a time: a measure of a table, or the language of the code. Tab bars with data-remember make the same
+  // choice everywhere on the page, and at the next visit
+  const choices = [];
   document.querySelectorAll(".la-bench .tabs").forEach((bar) => {
     const tabs = Array.from(bar.querySelectorAll(".tab"));
     const panes = tabs.map((t) => document.getElementById(t.getAttribute("aria-controls")));
@@ -31,18 +33,33 @@
         if (panes[k]) panes[k].hidden = k !== i;
       });
     }
+    const key = bar.dataset.remember;
+    const choose = (i) => {
+      select(i);
+      if (!key) return;
+      const top = bar.getBoundingClientRect().top;
+      store.set(key, tabs[i].dataset.choice);
+      choices.forEach((c) => c(key, tabs[i].dataset.choice));
+      window.scrollBy(0, bar.getBoundingClientRect().top - top); // open code above changes its height
+    };
+    const take = (k, choice) => {
+      const i = k === key ? tabs.findIndex((t) => t.dataset.choice === choice) : -1;
+      if (i >= 0) select(i);
+    };
+    if (key) choices.push(take);
     tabs.forEach((t, i) => {
-      t.addEventListener("click", () => select(i));
+      t.addEventListener("click", () => choose(i));
       t.addEventListener("keydown", (e) => {
         const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
         if (!d) return;
         e.preventDefault();
         const k = (i + d + tabs.length) % tabs.length;
-        select(k);
+        choose(k);
         tabs[k].focus();
       });
     });
     select(0);
+    if (key) take(key, store.get(key));
   });
 
   // --- a comparison's images whole or their densest part
