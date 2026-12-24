@@ -65,11 +65,11 @@ def projection(lon: float, lat: float, zoom: float) -> Equirect:
     return Equirect(lon - hw, lon + hw, lat + hh, lat - hh, W, H)
 
 
-def write_manifest(wr: Writer, name: str, frames: list[dict]) -> None:
-    """``<name>/sequence.json``: the frames of a sequence in order."""
+def write_manifest(wr: Writer, name: str, frames: list[dict], **more) -> None:
+    """``<name>/sequence.json``: the frames of a sequence in order; ``more``: further members."""
     man = {"name": name, "frames": frames, "warm_start": True,
            "warm_start_mapping": "previous result, each box shifted by its anchor's displacement",
-           "metrics": "python -m bench.eval sequence <sequence.json> --results <dir>"}
+           "metrics": "python -m bench.eval sequence <sequence.json> --results <dir>", **more}
     write_json(wr.dir / name / "sequence.json", man, indent=1)
 
 

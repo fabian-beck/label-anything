@@ -262,6 +262,25 @@ for (const scene of ["map", "atlas"]) {
   });
 }
 
+test("the first labels show however fast the page loads", async ({ page }) => {
+  // the clock stands at 10 ms until the map's problem goes to an engine, then it runs
+  await page.addInitScript(() => {
+    const real = performance.now.bind(performance);
+    let start = Infinity;
+    performance.now = () => 10 + Math.max(0, real() - start);
+    const raf = globalThis.requestAnimationFrame.bind(globalThis);
+    globalThis.requestAnimationFrame = (f) => raf(() => f(performance.now()));
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...rest) {
+      // (the engines warm up with an empty problem)
+      if (JSON.stringify(message)?.length > 5000) start = Math.min(start, real() - 100);
+      return post.call(this, message, ...rest);
+    };
+  });
+  await open(page, "map");
+  expect((await stats(page)).placed).toBeGreaterThan(20);
+});
+
 for (const [scene, animate] of [["map", "zoom"], ["atlas", "zoom"], ["network", "layout"], ["swarm", "pause"]]) {
   test(`${scene}: once it is at rest, the labels change in one transition`, async ({ page }) => {
     const errors = await open(page, scene, scene === "swarm" ? 8 : 1);
