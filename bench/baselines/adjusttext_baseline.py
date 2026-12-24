@@ -27,7 +27,7 @@ Translation (see bench/baselines/README.md):
 adjustText never omits labels: every label is reported placed. Each iteration
 compares every x-overlapping interval pair with every y-overlapping pair (a dense
 ``|X| × |Y| × 2`` broadcast, about 3 bytes per pair of pairs at peak); problems
-whose first iteration needs more than ``PAIR_LIMIT`` comparisons (about 1.6 seconds
+whose first iteration needs more than ``PAIR_LIMIT`` comparisons (about one second
 per iteration here) even at the coarsest emulation are reported "n/a"
 (``Unsupported``) with the estimate. With ``ITER_LIM`` = 100 a solve takes at most
 a couple of minutes here (adjustText stops earlier once no overlap is left); a
@@ -52,7 +52,7 @@ ITER_LIM = 100
 MIN_ARROW_LEN = 5.0
 STEPS = (2.0, 4.0, 8.0, 16.0, 32.0)   # line sampling steps tried, finest first
 EXPAND = (1.05, 1.2)                  # adjustText's default text expansion when texts repel each other
-PAIR_LIMIT = 2e8                      # comparisons in the first iteration (≈ 1.6 s here, 320 MB of temporaries)
+PAIR_LIMIT = 1.25e8                   # comparisons in the first iteration (≈ 1 s here, 200 MB of temporaries)
 SEQ_BUDGET = 75 * 1e9                 # comparisons of a whole sequence: frames × iterations × first iteration
 SEQ_MIN_ITER = 5                      # fewer iterations per frame than this: the sequence is n/a
 
