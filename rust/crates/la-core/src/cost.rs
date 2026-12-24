@@ -342,7 +342,7 @@ impl<'a> Evaluator<'a> {
                 if !near_rule
                     || !obs.lower_rule.get(i).copied().unwrap_or(false)
                     || !model.is_lower(i, j)
-                    || (r.contains_rect(&sj.bbox()) && c.label_overlaps_shape(sj))
+                    || (v.hides(&r, &sj.bbox()) && c.label_overlaps_shape(sj))
                 {
                     continue;
                 }
@@ -378,7 +378,7 @@ impl<'a> Evaluator<'a> {
             } else {
                 0.0
             };
-            if let Some(pc) = obs.point_nearer(item, &r, d_own, clear) {
+            if let Some(pc) = obs.point_nearer(item, v, &r, d_own, clear) {
                 acc.violate(Block::Class(pc as u16));
                 if acc.unusable(quick) {
                     return finish(c, acc);

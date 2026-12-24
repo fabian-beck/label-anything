@@ -330,6 +330,24 @@ export class Variant {
   lines(): number {
     return this.text !== null ? this.text.lines.length : 1;
   }
+
+  /**
+   * Whether the label with the box `r` hides what lies in `b` (spec §4.4): `b` is in the box,
+   * and under each line of a text whose row it touches. Beside a shorter line it stays in
+   * view.
+   */
+  hides(r: Rect, b: Rect): boolean {
+    if (!r.containsRect(b)) return false;
+    const t = this.text;
+    if (t === null || t.lines.length < 2) return true;
+    // where the row of line `k` ends: between its descenders and the next line's capitals
+    const end = (k: number): number => r.y0 + (0.7 * t.baselines[k]! + 0.3 * t.baselines[k + 1]!);
+    return t.lines.every((_, k) => {
+      const x0 = r.x0 + (t.xOffsets[k]! - t.xOffset);
+      const under = new Rect(x0, r.y0, x0 + (t.widths[k]! + 2 * t.xOffset), r.y1);
+      return (k > 0 && b.y1 <= end(k - 1)) || (k + 1 < t.lines.length && b.y0 >= end(k)) || under.containsRect(b);
+    });
+  }
 }
 
 /**

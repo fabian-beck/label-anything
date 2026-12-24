@@ -371,12 +371,12 @@ export class Obstacles {
   }
 
   /**
-   * The class of the first unlabeled point that the label box `r` of `item` does not hide
-   * and that comes nearer to it than its own mark (`dOwn`) plus `clear`, at most the
-   * distance between the point's centre and the own mark's reference point (spec §4.4);
-   * `null` if there is none (Rust `Obstacles::point_nearer`).
+   * The class of the first unlabeled point that the label `v` of `item` with the box `r`
+   * does not hide and that comes nearer to it than its own mark (`dOwn`) plus `clear`, at
+   * most the distance between the point's centre and the own mark's reference point (spec
+   * §4.4); `null` if there is none (Rust `Obstacles::point_nearer`).
    */
-  pointNearer(item: Item, r: Rect, dOwn: number, clear: number): number | null {
+  pointNearer(item: Item, v: Variant, r: Rect, dOwn: number, clear: number): number | null {
     const points = this.points();
     const prims = this.prims();
     const ownRef = item.shape.reference();
@@ -384,7 +384,7 @@ export class Obstacles {
       const p = prims[points[k]!]![1];
       const b = primBbox(p);
       // a point entirely under the label is hidden, not a competitor
-      if (r.containsRect(b)) return false;
+      if (v.hides(r, b)) return false;
       const sep = clear > 0 ? minf(clear, b.center().dist(ownRef)) : 0;
       return primDistRect(p, r) < dOwn + sep - EPS;
     });
@@ -422,7 +422,7 @@ export class Obstacles {
       for (let k = 0; k < 8; k++) {
         const b = Rect.fromCenter(touchCenter(it.shape, it.len.offset, dirOf(45 * k), hw, hh), hw, hh);
         const d = it.shape.distRect(b);
-        if (this.pointNearer(it, b, d, margin) === null) return PointsRule.Clear;
+        if (this.pointNearer(it, v, b, d, margin) === null) return PointsRule.Clear;
         fixed.push(b);
         dOwn.push(d);
       }
@@ -442,7 +442,7 @@ export class Obstacles {
         if (m * em * em > POINTS_CROWD * area) return PointsRule.Off;
       }
       // the item's slider positions: made only here
-      const clear = sliders(it, v).some((b) => this.pointNearer(it, b, it.shape.distRect(b), margin) === null);
+      const clear = sliders(it, v).some((b) => this.pointNearer(it, v, b, it.shape.distRect(b), margin) === null);
       // beside the mark where a place is nearer to it than to every point, else on a leader:
       // never beside a neighbour's point as if it were its label
       return clear ? PointsRule.Clear : PointsRule.Nearer;
@@ -450,19 +450,19 @@ export class Obstacles {
   }
 
   /**
-   * Whether the mark of a less important item (not of the item's group) that the label box
-   * `r` of `item` does not hide comes nearer to it than its own mark (`dOwn`) plus `clear`,
-   * at most the distance between the two marks' reference points (spec §4.4; Rust
+   * Whether the mark of a less important item (not of the item's group) that the label `v` of
+   * `item` with the box `r` does not hide comes nearer to it than its own mark (`dOwn`) plus
+   * `clear`, at most the distance between the two marks' reference points (spec §4.4; Rust
    * `Obstacles::lower_nearer`).
    */
-  lowerNearer(model: Model, item: Item, r: Rect, dOwn: number, clear: number): boolean {
+  lowerNearer(model: Model, item: Item, v: Variant, r: Rect, dOwn: number, clear: number): boolean {
     const i = item.index;
     const ownRef = item.shape.reference();
     const hit = this.itemIndex.find(r.inflate(dOwn + clear), (j) => {
       if (j === i || !model.isLower(i, j) || model.groupRep(j) === i) return false;
       const sj = model.items[j]!.shape;
       // a mark entirely under the label is hidden, not a competitor
-      if (r.containsRect(sj.bbox()) && sj.overlapsRect(r)) return false;
+      if (v.hides(r, sj.bbox()) && sj.overlapsRect(r)) return false;
       const sep = clear > 0 ? minf(clear, sj.reference().dist(ownRef)) : 0;
       return sj.distRect(r) < dOwn + sep - EPS;
     });
@@ -487,7 +487,7 @@ export class Obstacles {
       for (let k = 0; k < 8; k++) {
         const c = touchCenter(it.shape, it.len.offset, dirOf(45 * k), hw, hh);
         const b = Rect.fromCenter(c, hw, hh);
-        if (!this.lowerNearer(model, it, b, it.shape.distRect(b), it.len.margin)) return true;
+        if (!this.lowerNearer(model, it, v, b, it.shape.distRect(b), it.len.margin)) return true;
       }
       return false;
     });

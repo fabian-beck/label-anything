@@ -1343,6 +1343,13 @@ CASES["own-nearest-points-hidden"] = case(
     {"placed_ids": ["a"], "anchor_side": {"a": "top"}},
     "The point lies inside the label box above Alpha's mark: the label hides it (at the cost of "
     "its class) rather than stand nearer to it than to its own mark.")
+CASES["own-nearest-points-beside-a-line"] = case(
+    "an unlabeled point in the label box beside a shorter line is not hidden",
+    {**POINTS, "obstacles": {"vector": [{"class": "points", "r": 1, "points": [[82, 48]]}]},
+     "items": [pt("a", 100, 60, "Alpha Beta\nC", placement={"position_order": ["top", "right"]})]},
+    {"placed_ids": ["a"], "anchor_side": {"a": "right"}},
+    "Above Alpha's mark the point would lie in the label box, left of the short second line: it "
+    "stays in view, and a reader would take the label for its label (spec §4.4).")
 
 # The marks of less important items that a label may cover (lower_items soft) compete with its
 # own mark unless it hides them entirely. The hub's label right of its mark spans x 63–90.288

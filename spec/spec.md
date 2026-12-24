@@ -262,23 +262,25 @@ distant leaders are exempt.
 
 The rule holds against the **marks of less important items that the label may cover** as
 well (`avoid.label.lower_items` given and not hard; ADR priority/lower-items), by the same
-test without the side margin (`k = m`), unless the label hides the mark: a mark is hidden
-when its bounding box lies inside the label box and the label overlaps it, which excludes
-every label of its item (above). The rule holds against these marks only for an item of
-which one of the 8 fixed positions (§6.1) of its first variant hides or keeps clear of
-each of them by this test with its margin; otherwise the item's labels follow the rule for
-the marks they may not cover only. Marks that are soft or ignored through `items` alone
-stay outside the rule.
+test without the side margin (`k = m`), unless the label hides the mark. A label **hides** a
+mark when the mark's bounding box lies inside the label box and, with a text of several
+lines, within the width of each line (and its padding) whose row it touches: beside a
+shorter line it stays in view. The row of a line ends at `0.7 b + 0.3 b'`, `b` and `b'` the
+baselines of this line and the next. An item's mark is hidden only if the label overlaps it
+as well, which excludes every label of its item (above). The rule holds against these marks
+only for an item of which one of the 8 fixed positions (§6.1) of its first variant hides or
+keeps clear of each of them by this test with its margin; otherwise the item's labels follow
+the rule for the marks they may not cover only. Marks that are soft or ignored through
+`items` alone stay outside the rule.
 
 The rule holds against the **unlabeled points** as well (ADR placement/unlabeled-points),
 unless `placement.own_nearest` is `"items"`: the discs of vector layers (`points`,
 `circles`) and the closed shapes of class `points`, of classes labels do not `ignore`, whose
 centre (of the bounding box) lies at least 0.5 px from every item's reference point. The
 label is infeasible when `dist(point, box) < dist(mark_i, box) + s − EPS`, `s` as above
-with the point's centre for `p_j` but without the side margin (`k = m`). A point entirely
-inside the label box is hidden and exempt (its class's cost applies, §8). How far the rule
-holds against the unlabeled points is decided per item, by the positions of its first
-variant:
+with the point's centre for `p_j` but without the side margin (`k = m`). A point that the
+label hides is exempt (its class's cost applies, §8). How far the rule holds against the
+unlabeled points is decided per item, by the positions of its first variant:
 
 * When one of the 8 fixed positions (§6.1) keeps clear of the points by this test with its
   margin, the rule holds as stated.

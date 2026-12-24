@@ -33,7 +33,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   layer's `region`). A label stays in its own region or in open space, and its leader
   crosses few borders (`placement.regions`).
 - A label beside its mark stands clearly nearer to it than to any other mark or unlabeled
-  point, and farther still from one beside its side (`placement.own_nearest`).
+  point, and farther still from one beside its side (`placement.own_nearest`). It may hide a
+  point, but a point beside the shorter line of a wrapped label is in view and counts.
   Where no place beside the mark is nearer to it, as among the
   touching dots of a beeswarm, the label takes a leader. Only where the points are dense
   everywhere a leader could reach (more than one per em²) does a label stand among them as

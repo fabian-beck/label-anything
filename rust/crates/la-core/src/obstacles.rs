@@ -216,10 +216,18 @@ pub struct FreeSpace {
 }
 
 impl Obstacles {
-    /// The class of the first unlabeled point that the label box `r` of `item` does not hide
-    /// and that comes nearer to it than its own mark (`d_own`) plus `clear`, at most the
-    /// distance between the point's centre and the own mark's reference point (spec §4.4).
-    pub fn point_nearer(&self, item: &Item, r: &Rect, d_own: f64, clear: f64) -> Option<usize> {
+    /// The class of the first unlabeled point that the label `v` of `item` with the box `r`
+    /// does not hide and that comes nearer to it than its own mark (`d_own`) plus `clear`, at
+    /// most the distance between the point's centre and the own mark's reference point (spec
+    /// §4.4).
+    pub fn point_nearer(
+        &self,
+        item: &Item,
+        v: &Variant,
+        r: &Rect,
+        d_own: f64,
+        clear: f64,
+    ) -> Option<usize> {
         let own_ref = item.shape.reference();
         let prim = |k: u32| &self.prims[self.points[k as usize] as usize];
         self.point_index
@@ -227,7 +235,7 @@ impl Obstacles {
                 let prim = &prim(k).1;
                 let b = prim.bbox();
                 // a point entirely under the label is hidden, not a competitor
-                if r.contains_rect(&b) {
+                if v.hides(r, &b) {
                     return false;
                 }
                 let sep = if clear > 0.0 {
@@ -276,7 +284,7 @@ impl Obstacles {
                     let c = crate::geom::shape::touch_center(&it.shape, it.len.offset, d, hw, hh);
                     let b = Rect::from_center(c, hw, hh);
                     let d_own = it.shape.dist_rect(&b);
-                    if self.point_nearer(it, &b, d_own, margin).is_none() {
+                    if self.point_nearer(it, v, &b, d_own, margin).is_none() {
                         return PointsRule::Clear;
                     }
                     *f = (b, d_own);
@@ -308,7 +316,7 @@ impl Obstacles {
                 }
                 // the item's slider positions: made only here
                 let clear = sliders(it, v).iter().any(|b| {
-                    self.point_nearer(it, b, it.shape.dist_rect(b), margin)
+                    self.point_nearer(it, v, b, it.shape.dist_rect(b), margin)
                         .is_none()
                 });
                 if clear {
@@ -324,12 +332,14 @@ impl Obstacles {
     }
 
     /// Whether the mark of a less important item (not of the item's group) that the label
-    /// box `r` of `item` does not hide comes nearer to it than its own mark (`d_own`) plus
-    /// `clear`, at most the distance between the two marks' reference points (spec §4.4).
+    /// `v` of `item` with the box `r` does not hide comes nearer to it than its own mark
+    /// (`d_own`) plus `clear`, at most the distance between the two marks' reference points
+    /// (spec §4.4).
     pub fn lower_nearer(
         &self,
         model: &Model,
         item: &Item,
+        v: &Variant,
         r: &Rect,
         d_own: f64,
         clear: f64,
@@ -344,7 +354,7 @@ impl Obstacles {
                 }
                 let sj = &model.items[j].shape;
                 // a mark entirely under the label is hidden, not a competitor
-                if r.contains_rect(&sj.bbox()) && sj.overlaps_rect(r) {
+                if v.hides(r, &sj.bbox()) && sj.overlaps_rect(r) {
                     return false;
                 }
                 let sep = if clear > 0.0 {
@@ -380,7 +390,7 @@ impl Obstacles {
                     let c = crate::geom::shape::touch_center(&it.shape, it.len.offset, d, hw, hh);
                     let b = Rect::from_center(c, hw, hh);
                     let d_own = it.shape.dist_rect(&b);
-                    !self.lower_nearer(model, it, &b, d_own, it.len.margin)
+                    !self.lower_nearer(model, it, v, &b, d_own, it.len.margin)
                 })
             })
             .collect();
