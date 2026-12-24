@@ -10,11 +10,15 @@ marker size (``s=`` of ``scatterplot``, about 36 pt²) is used for the marks unl
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Set, Tuple
 
+import numpy as np
 from matplotlib.axes import Axes
+from matplotlib.colors import to_rgba
+from matplotlib.lines import Line2D
 
-from .matplotlib import MatplotlibLabels
+from ._defaults import warn
+from .matplotlib import MatplotlibLabels, _data_line
 from .matplotlib import label_lines as _mpl_label_lines
 from .matplotlib import label_points as _mpl_label_points
 
@@ -25,10 +29,10 @@ def label_lines(ax: Optional[Axes] = None, **opts: Any) -> MatplotlibLabels:
     """Label the lines of an axes-level seaborn plot (``lineplot``) along them, instead of
     its legend.
 
-    The lines are those seaborn drew for the levels of ``hue`` (``style``, ``size``), and
-    their labels the level names: the entries of the axes' legend, which is removed. With
-    ``lines=`` and ``labels=`` you choose them yourself, and the legend stays. ``ax``
-    defaults to the current axes; other keywords go to
+    The lines are those seaborn drew for the levels of ``hue``, ``style`` or ``size``, and
+    their labels the level names: the entries of the axes' legend, which is removed when all
+    of its names are on lines. With ``lines=`` and ``labels=`` you choose them yourself, and
+    the legend stays. ``ax`` defaults to the current axes; other keywords go to
     :func:`label_anything_extras.matplotlib.label_lines`.
     """
     if ax is None:
@@ -36,23 +40,64 @@ def label_lines(ax: Optional[Axes] = None, **opts: Any) -> MatplotlibLabels:
 
         ax = plt.gca()
     if "lines" not in opts:
-        # seaborn's plotted lines carry no labels: the legend's handles name the levels,
-        # in the order and colours of the lines drawn (those with data, without the bands)
-        handles, names = ax.get_legend_handles_labels()
-        drawn = [ln for ln in ax.get_lines() if len(ln.get_xdata()) > 1]
-        by_color = {str(ln.get_color()): ln for ln in reversed(drawn)}
-        lines, labels = [], []
-        for h, name in zip(handles, names):
-            ln = by_color.get(str(getattr(h, "get_color", lambda: None)()))
-            if ln is not None and all(ln is not other for other in lines):
-                lines.append(ln)
-                labels.append(str(name))
-        opts["lines"] = lines
-        opts.setdefault("labels", labels)
+        named, others = _named_lines(ax)
+        if not named:
+            warn(
+                "label_lines: the legend names no line of the axes "
+                "(plot with a legend, or choose the lines with lines= and labels=)"
+            )
+        opts["lines"] = [ln for ln, _ in named]
+        opts.setdefault("labels", [name for _, name in named])
         legend = ax.get_legend()
-        if legend is not None and lines:
+        if legend is not None and named and not others:
             legend.remove()
     return _mpl_label_lines(ax, **opts)
+
+
+def _look(ln: Line2D) -> Tuple[Any, ...]:
+    """What tells the lines of a plot apart: colour, dash pattern, width and marker."""
+    # matplotlib has no getter for the pattern (its name differs before 3.6)
+    dashes = getattr(ln, "_unscaled_dash_pattern", getattr(ln, "_us_dashSeq", ln.get_linestyle()))
+    marker = str(ln.get_marker()).strip()
+    return to_rgba(ln.get_color()), str(dashes), ln.get_linewidth(), "" if marker.lower() == "none" else marker
+
+
+def _has_stroke(ln: Any) -> bool:
+    return isinstance(ln, Line2D) and ln.get_visible() and ln.get_linestyle() != "None" and ln.get_linewidth() > 0
+
+
+def _named_lines(ax: Axes) -> Tuple[List[Tuple[Line2D, str]], Set[str]]:
+    """The lines drawn that the entries of the legend stand for, with their names, and the
+    names of the other entries. Seaborn's lines carry no labels: an entry has the look of its
+    line, but not in what the plot has in common (its width, or in old versions its colour)."""
+    entries, others = [], set()
+    for h, name in zip(*ax.get_legend_handles_labels()):
+        h = _data_line(h)
+        if _has_stroke(h):
+            entries.append((h, str(name)))
+        elif not isinstance(h, Line2D) or h.get_visible() and _look(h)[3]:  # not the title of a group
+            others.add(str(name))
+    drawn = [ln for ln in ax.get_lines() if _has_stroke(ln) and np.size(ln.get_xdata()) > 1]
+    looks, seen = [_look(h) for h, _ in entries], [_look(ln) for ln in drawn]
+    shared = [k for k in range(4) if {lk[k] for lk in looks} & {lk[k] for lk in seen}]
+    named: List[Tuple[Line2D, str]] = []
+    for i, (h, name) in enumerate(entries):
+        alike = [j for j, lk in enumerate(looks) if all(lk[k] == looks[i][k] for k in shared)]
+        lines = [j for j, lk in enumerate(seen) if all(lk[k] == looks[i][k] for k in shared)]
+        found: Optional[Line2D] = None
+        if any(h is ln for ln in drawn):
+            found = h
+        elif lines and len(lines) == len(alike):  # a palette that repeats: in the order drawn
+            found = drawn[lines[alike.index(i)]]
+        elif len(alike) == 1 and len({seen[j] for j in lines}) == 1:  # the units of a level
+            found = drawn[lines[0]]
+        elif sum(lk[0] == looks[i][0] for lk in looks) == 1:  # a level of hue, whatever its size
+            found = next((ln for ln, lk in zip(drawn, seen) if lk[0] == looks[i][0]), None)
+        if found is not None and all(found is not ln for ln, _ in named):
+            named.append((found, name))
+        else:
+            others.add(name)
+    return named, others - {name for _, name in named}
 
 
 def _column(data: Any, v: Any, name: str) -> List[Any]:

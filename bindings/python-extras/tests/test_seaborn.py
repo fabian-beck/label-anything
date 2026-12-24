@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any, Dict
+
 import pytest
 
 np = pytest.importorskip("numpy")
@@ -101,3 +103,53 @@ def test_label_lines_replaces_the_legend_of_a_lineplot() -> None:
     first = [ln for ln in ax2.get_lines() if len(ln.get_xdata()) > 1][0]
     assert [x.get_text() for x in label_lines(ax2, lines=[first], labels=["only this"]).texts] == ["only this"]
     assert ax2.get_legend() is not None
+
+
+def cases(**kw: Any) -> Any:
+    """A line plot of the cases of three countries by year, and its lines."""
+    import matplotlib.pyplot as plt
+
+    df = pd.DataFrame({"year": np.tile(np.arange(10), 6), "country": np.repeat(["China", "India", "Japan"] * 2, 10)})
+    df["kind"] = np.repeat(["new", "all"], 30)
+    df["cases"] = np.repeat([0, 10, 20, 3, 13, 23], 10) + df.year * np.repeat([1, 2, 3, 1, 2, 3], 10)
+    _, ax = plt.subplots(figsize=(6, 4), dpi=100)
+    sns.lineplot(df if kw.get("style") == "kind" else df[df.kind == "new"], x="year", y="cases", ax=ax, **kw)
+    return ax, [ln for ln in ax.get_lines() if len(ln.get_xdata()) > 1]
+
+
+@pytest.mark.parametrize(
+    "how",
+    [
+        {"style": "country"},
+        {"size": "country"},
+        {"hue": "country", "palette": ["C0", "C1", "C0"]},
+        {"hue": "country", "linewidth": 3, "marker": "o"},
+    ],
+)
+def test_label_lines_tells_lines_apart_by_their_look(how: Dict[str, Any]) -> None:
+    ax, lines = cases(**how)
+    result = label_lines(ax).result
+    items = result.problem["items"]
+    assert [it["label"]["text"] for it in items] == ["China", "India", "Japan"]
+    ends = [ax.transData.transform((9, ln.get_ydata()[-1]))[1] for ln in lines]  # in the order of the levels
+    top = ax.get_window_extent().y1
+    assert [it["anchor"]["points"][-1][1] for it in items] == pytest.approx([top - y for y in ends], abs=1)
+    assert ax.get_legend() is None
+
+
+def test_label_lines_keeps_a_legend_that_says_more() -> None:
+    ax, _ = cases(hue="country", style="kind")
+    assert [t.get_text() for t in label_lines(ax).texts] == ["China", "India", "Japan"]
+    assert ax.get_legend() is not None
+    ax, _ = cases(hue="country")
+    ax.scatter([3], [30], color="k", label="lockdown")
+    ax.legend()
+    assert len(label_lines(ax).texts) == 3
+    assert ax.get_legend() is not None
+
+
+def test_label_lines_says_when_no_line_has_a_name() -> None:
+    ax, _ = cases(hue="country", legend=False)
+    with pytest.warns(UserWarning, match="the legend names no line") as seen:
+        assert label_lines(ax).texts == []
+    assert [w.filename for w in seen] == [__file__]

@@ -682,6 +682,10 @@ def test_label_lines_labels_what_a_legend_lists() -> None:
     assert [t.get_text() for t in out.texts] == ["arm A"]
     assert out.texts[0].get_color() == bars[0].get_color()
     assert [t.get_text() for t in label_lines(ax, [bars]).texts] == ["arm A"]
+    ax.clear()
+    ax.plot(x, x)
+    with pytest.warns(UserWarning, match="no line of the axes has a label"):
+        assert label_lines(ax).texts == []
 
 
 def test_step_curves_are_labeled_along_their_steps() -> None:

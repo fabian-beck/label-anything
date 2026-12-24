@@ -776,6 +776,8 @@ def label_lines(
     if lines is None:
         listed = ax.get_legend_handles_labels()[0]
         lines = [h for h in listed if isinstance(_data_line(h), Line2D) and _data_line(h).get_visible()]
+        if not lines:
+            warn("label_lines: no line of the axes has a label (plot with label=, or give lines= and labels=)")
     handles = list(lines)
     line_list = [_data_line(h) for h in handles]
     n = len(line_list)
