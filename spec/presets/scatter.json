@@ -10,7 +10,7 @@
     "leaders": { "style": "straight" }
   },
   "svg_classes": [
-    { "selector": ":background", "class": "ignore" },
+    { "selector": ":background:filled", "class": "ignore" },
     { "selector": "[id^='patch_'] > path[style='fill: #ffffff']", "class": "ignore" },
     { "selector": "text, [id^='text_'] *, [id^='legend_'] *", "class": "text" },
     { "selector": "[id^='xtick_'] *, [id^='ytick_'] *", "class": "ink" },

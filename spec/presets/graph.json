@@ -10,7 +10,7 @@
     "leaders": { "style": "angles", "angles": [0, 45, 90, 135, 180, 225, 270, 315] }
   },
   "svg_classes": [
-    { "selector": ":background", "class": "ignore" },
+    { "selector": ":background:filled", "class": "ignore" },
     { "selector": "text", "class": "text" },
     { "selector": "line, polyline, path", "class": "lines" },
     { "selector": "*", "class": "ink" }

@@ -143,7 +143,7 @@ labeled feature. The anchor point `(x, y)` is the shape's **reference point**:
 | polygon | `points` (+ `holes`); absolute input coords, or px offsets if `relative` | the anchor as given |
 | path | SVG path data, flattened to polygons (tolerance 0.25 px) | the anchor as given |
 | icon | `w × h` box placed so that its `tip` (default `[w/2, h]`) is on the anchor; optional `silhouette` | the tip |
-| from_svg | geometry of the SVG element(s) with `svg_id` / matching `selector` | the anchor as given |
+| from_svg | outline of the SVG element(s) with `svg_id` / matching `selector` (§4.5) | the anchor as given |
 
 Every mark is an obstacle of the reserved class `items` (§4.4). The `holes` of a polygon
 mark and of an area anchor are cut out whichever way they wind: a hole wound like the
@@ -156,7 +156,11 @@ Every implementation provides the same operations on shapes, with identical algo
 * `bbox()`; `contains(p)`; signed `distance(p)` (negative inside);
 * `support(d)`: the point of the shape that is extreme in direction `d` (for an edge or
   flat side: the point of that edge closest to the reference point's projection);
-* `boundary_point(dir)`: first boundary hit of the ray from the reference point;
+* `boundary_point(dir)`: where the ray from the reference point leaves the shape. Polygons and
+  rectangles find it by 48 halvings of the ray for containment, so that in a concave shape
+  it need not be the first such point. From a reference point outside the shape (the middle
+  of a ring, an anchor beside its mark): where the ray crosses the outline for the last time
+  or, if it misses the shape, the point of the outline nearest to the reference point;
 * `offset(o)`: Minkowski inflation by a disc of radius `o` (support point
   `support(d) + o·d/|d|`, exact for all shapes);
 * `intersects_rect(r)`, `intersects_segment(s)`, `rasterize(grid)`.
@@ -399,7 +403,10 @@ matching elements on the region map (§4.8), whatever their class.
 `auto_mark_items: true`: items with `svg_id` take their mark geometry from that SVG
 element (as `from_svg`), and that element is removed from its class. A `from_svg` mark is
 the element's outline: per drawn shape its fill polygon, else its text boxes, else its
-stroke capsules.
+stroke capsules (round ends and joins within the larger of 0.25 px and 1 % of the half
+width). A mark of several shapes is their union. When no element has the `svg_id`, or what
+is found draws nothing, the mark is a disc of radius 2 px and an `ignored` warning says
+which.
 
 ### 4.6 Raster backgrounds
 
@@ -439,7 +446,9 @@ data beyond the image is ignored. An image whose expanded size (`w·h` times the
 per pixel after the expansion above, 2 per 16-bit sample) exceeds 512 MiB is rejected
 (`limit_exceeded`) before its data is read.
 JPEG and WebP are decoded where a decoder is available (Rust: `image`; TypeScript:
-`createImageBitmap`); their pixels may differ between decoders.
+`createImageBitmap`); their pixels may differ between decoders. A JPEG is turned upright by
+its EXIF orientation, as every viewer shows it; its size is that of the turned image. The
+metadata of PNG and WebP files is ignored.
 
 Errors are structured, never crashes: `invalid_base64`, `invalid_data_url`,
 `unsupported_format` (unknown signature), `corrupt_image`, `invalid_dimensions`,
@@ -1125,9 +1134,14 @@ bottom) and one, two and three label heights (widths) above and below it. After 
   line); with the other styles they keep their order. Labels the search placed keep their
   rank and level; others get rank 9.
 * **Re-stacking.** The labels the search placed on a side (at least two) are laid out as
-  one column at full size; it replaces them when every label stays feasible and free and
-  their total cost drops. When it does not and a member's label is shrunk, the column is
-  laid out again with the placed variants and replaces them on the same terms.
+  one column at full size; it replaces them when every label stays feasible and free and,
+  with `stack`, their total cost drops. When it does not and a member's label is shrunk, the
+  column is laid out again with the placed variants and replaces them on the same terms.
+* **Straightening.** When no column replaces them, the labels move onto the column's line
+  one by one, by index, in their placed variants (`depth` is that of these). A label moves to
+  the first of the positions `p, p − h/4, p + h/4, p − h/2, …, p + h` along the side (`p` its
+  center, `h` its height; on the top and bottom sides its width) where it is feasible and
+  free on the line and costs no more than before; without one it stays where it is.
 * **Filling.** Then, side by side in the order of `sides`, items without a label that may
   take a boundary label (with `boundary` among their models, from the model or the ladder
   step; not `keep_with` members and grouped items; reason `omitted_by_priority`,
@@ -1281,9 +1295,9 @@ joined to it by a **stub**: a short straight leader at a right angle to the labe
   the box, from the mark's boundary point in direction `±x` (`anchor_gap` outside it, or
   the tip of an icon mark) to `(x0, p.y)` or `(x1, p.y)` on the box; vertical when
   `|p.x − c.x| ≤ w / 4` and `p` lies above or below the box, to `(p.x, y0)` or `(p.x, y1)`,
-  likewise. Any other box has no stub. `leaders.style`,
-  `port`, `attach`, `min_length` and `max_length` do not apply; the result reports a stub
-  as the label's `leader` with `stub: true`.
+  likewise. Any other box has no stub, nor has one whose direction misses the mark.
+  `leaders.style`, `port`, `attach`, `min_length` and `max_length` do not apply; the result
+  reports a stub as the label's `leader` with `stub: true`.
 * **Replacement.** The twin with its stub replaces the ambiguous candidate when it has a
   stub and is statically feasible (§6.7, with the rules below); otherwise the candidate
   stays as it is. The candidate filter of §6.7 then applies to the one kept.
@@ -1338,9 +1352,9 @@ The reported cost (§11) has no disorder.
 
 ## 7. Leaders
 
-* Start: on the item's true boundary toward the port, `anchor_gap` outside (or at the
-  icon tip; `attach: center` uses the reference point). A leader never passes
-  through its own mark, but for the first segment of one that starts at the reference
+* Start: on the item's true boundary toward the port (`boundary_point`, §3.3), `anchor_gap`
+  outside (or at the icon tip; `attach: center` uses the reference point). A leader never
+  passes through its own mark, but for the first segment of one that starts at the reference
   point.
 * `straight`: one segment start → port.
 * `angles`: as straight, but distant candidates are generated along the allowed rays,
@@ -1700,10 +1714,11 @@ stops `10 g` ms after it began (`g` as in §10.1; `stats.time_guard_hit`).
 ### 10.3 Columns, priority repair, alignment and verification
 
 After the search come the columns: fan labels (§6.8); the boundary labels of each side are
-re-stacked jointly (§6.6) when that keeps them feasible and lowers their cost; and the
-sides' columns take in items without a label (§6.6, filling). With `prefix` omission, a
-re-stacking that would leave a mark before the end of the prefix uncovered that a moved
-label covered (§9.2) is not made. The columns are not built again on the labels they left.
+re-stacked jointly (§6.6) when that keeps them feasible and lowers their cost, or else
+straightened; and the sides' columns take in items without a label (§6.6, filling). With
+`prefix` omission, a re-stacking or a move onto the line that would leave a mark before the
+end of the prefix uncovered that a moved label covered (§9.2) is not made. The columns are
+not built again on the labels they left.
 Then the **priority repair**. When the columns or the repair changed a label, which can give
 the search new openings, search, columns and repair run once more; the second search goes on
 with the first one's budget and settled items.

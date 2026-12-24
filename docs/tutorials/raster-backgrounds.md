@@ -98,6 +98,9 @@ or base64 PNG, JPEG or WebP; raw pixels go in `rgba`. An image that does not mat
 canvas pixel for pixel, such as a HiDPI screenshot, needs a `scale` (raster pixels per
 canvas pixel) and perhaps an `offset` (where its top-left corner lies on the canvas).
 
+Phones store a portrait photo on its side, with a note how to turn it (the EXIF
+orientation). A JPEG file is read upright, as viewers show it.
+
 ## In Python
 
 A path with mode options, as in the JSON problems above:
@@ -112,6 +115,9 @@ detour through JSON:
 ```python
 --8<-- "examples/tutorials/python/raster_backgrounds.py:numpy"
 ```
+
+Pillow leaves a phone photo on its side, and such an image is taken as it is. Turn it with
+`ImageOps.exif_transpose(img)` first, for the engine and for drawing.
 
 Other languages pass pixels the same way: `PlaceOptions.raster` in
 [JavaScript](../reference/javascript.md), `backgroundPixels(...)` in

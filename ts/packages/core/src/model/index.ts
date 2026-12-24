@@ -23,7 +23,7 @@ import {
 } from "../env.js";
 import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect } from "../geom/index.js";
 import { PathError, flatten } from "../geom/path.js";
-import { convexHull, mainAxis, orientHoles, polylabel } from "../geom/polygon.js";
+import { convexHull, mainAxis, orientHoles, orientRings, polylabel, strokeRings } from "../geom/polygon.js";
 import { Shape } from "../geom/shape.js";
 import type { RegionFill } from "../grid/regions.js";
 import { asArray, asBool, asF64, asI64, asStr, asU64, at, errorMessage, get, isObject, items as itemsOf, parseRustF64 } from "../json.js";
@@ -1638,26 +1638,26 @@ function geomToPrim(g: Geom): Prim {
   }
 }
 
-/** Polygon rings of SVG geometry (fills; strokes become thin outlines; rects as rings). */
-function geomsToRings(geoms: readonly Geom[]): P[][] {
-  const rings: P[][] = [];
+/** The union of the shapes of an SVG outline, as rings for the non-zero rule. */
+function outlineRings(geoms: readonly Geom[]): P[][] {
+  const out: P[][] = [];
   for (const g of geoms) {
     switch (g.kind) {
       case "polygon":
-        for (const r of g.rings) rings.push(r.slice());
-        break;
-      case "rect":
-        rings.push(g.rect.corners());
+        orientRings(g.rings, g.evenOdd);
+        for (const r of g.rings) out.push(r);
         break;
       case "polyline":
-        if (g.points.length >= 3) rings.push(g.points.slice());
+        out.push(...strokeRings(g.points, g.width * 0.5, g.closed));
+        break;
+      case "rect":
+        out.push(g.rect.corners());
         break;
     }
   }
-  return rings;
+  return out;
 }
 
-/** Build a mark shape from a mark JSON object placed at `at` (canvas px): `[shape, tip]`. */
 /** What a region rule or a region layer makes of its geometry (spec §4.8; Rust `RegionKind`). */
 type RegionKind = { kind: "each" } | { kind: "open" } | { kind: "none" } | { kind: "named"; name: string };
 
@@ -1726,6 +1726,7 @@ class Regions {
   }
 }
 
+/** Build a mark shape from a mark JSON object placed at `at` (canvas px): `[shape, tip]`. */
 export function markShape(
   m: unknown,
   atp: P,
@@ -1784,26 +1785,30 @@ export function markShape(
       return [Shape.polygon([ring], false, atp), true];
     }
     case "from_svg": {
+      const id = asStr(get(m, "svg_id"));
+      const sel = asStr(get(m, "selector")) ?? "";
+      let known = false;
       const geoms: Geom[] = [];
       for (const [doc] of svgs) {
-        const id = asStr(get(m, "svg_id"));
         if (id !== null) {
           const g = doc.geometryById(id);
-          if (g !== null) geoms.push(...g);
+          if (g !== null) {
+            known = true;
+            geoms.push(...g);
+          }
         } else {
-          const sel = asStr(get(m, "selector"));
-          if (sel !== null) {
-            try {
-              geoms.push(...doc.geometryBySelector(sel));
-            } catch (e) {
-              throw err(`${ptr}/selector`, "pattern", errorMessage(e));
-            }
+          try {
+            geoms.push(...doc.geometryBySelector(sel));
+          } catch (e) {
+            throw err(`${ptr}/selector`, "pattern", errorMessage(e));
           }
         }
       }
-      const rings = geomsToRings(geoms);
+      const rings = outlineRings(geoms);
       if (rings.length === 0) {
-        warnings.push(new Issue(ptr, "ignored", "from_svg mark not found in the SVG background; using a point"));
+        let why = `nothing drawn in the SVG matches '${sel}'`;
+        if (id !== null) why = known ? `the SVG element '${id}' draws nothing` : `no SVG element has the id '${id}'`;
+        warnings.push(new Issue(ptr, "ignored", `${why}; using a point`));
         return [Shape.circle(atp, 2), false];
       }
       return [Shape.polygon(rings, false, atp), false];

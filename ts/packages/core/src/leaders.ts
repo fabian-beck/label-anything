@@ -112,7 +112,8 @@ export class Stubs {
  * (`anchor_gap` outside its boundary, or the tip of an icon mark) to the box side facing it,
  * which it meets at a right angle: a left or right side in its middle (the box centered on
  * the mark's reference point vertically), a top or bottom side within its middle half. Null
- * when the box is not beside, above or below the mark's reference point in that way.
+ * when the box is not beside, above or below the mark's reference point in that way, or the
+ * mark not in its direction.
  */
 export function stubLeader(item: Item, r: Rect): Leader | null {
   const refp = item.shape.reference();
@@ -137,6 +138,7 @@ export function stubLeader(item: Item, r: Rect): Leader | null {
     return null;
   }
   const start = item.tip ? refp : item.shape.boundaryPoint(d).add(d.mul(item.len.anchorGap));
+  if (Math.abs(start.sub(refp).cross(d)) > EPS) return null;
   const l = new Leader([start, port], LeaderStyle.Straight);
   l.stub = true;
   return l;

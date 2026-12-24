@@ -1,8 +1,8 @@
 //! Occupancy grids for quick, exact rejection of label boxes (placed labels, item marks).
 
-use crate::geom::shape::Shape;
-use crate::geom::{Rect, EPS};
-use crate::math::maxf;
+use crate::geom::shape::{PolyShape, Shape};
+use crate::geom::{dist_point_seg, polygon, Rect, EPS, P};
+use crate::math::{maxf, minf};
 
 /// Margin of the quick rejection test (2 × `EPS`, so that a hit implies an overlap in
 /// the sense of `Rect::overlaps`).
@@ -219,18 +219,72 @@ impl Occupancy {
         let bb = s.bbox();
         let (c0, c1) = self.span(self.ox, self.cols, bb.x0, bb.x1);
         let (r0, r1) = self.span(self.oy, self.rows, bb.y0, bb.y1);
-        let cell = self.cell;
+        if let Shape::Polygon(p) = s {
+            return self.mark_polygon(p, &Window { c0, c1, r0, r1 });
+        }
         for row in r0..r1 {
-            let y = self.oy + (row as f64 + 0.5) * cell;
             for c in c0..c1 {
-                let x = self.ox + (c as f64 + 0.5) * cell;
-                if s.signed_distance(crate::geom::P::new(x, y)) < -OCC_MARGIN {
-                    let v = &mut self.count[row * self.cols + c];
-                    *v = v.saturating_add(1);
-                    self.bits[row * self.words + c / 64] |= 1u64 << (c % 64);
+                if s.signed_distance(self.center(c, row)) < -OCC_MARGIN {
+                    self.mark_cell(c, row);
                 }
             }
         }
+    }
+
+    /// `mark_shape` of a polygon with the cells `w` in its bounding box, edge by edge: the
+    /// winding number of a cell center is the sum of the crossings left of it in its row.
+    fn mark_polygon(&mut self, p: &PolyShape, w: &Window) {
+        let cols = w.c1 - w.c0;
+        let mut turns = vec![0i32; cols * (w.r1 - w.r0)];
+        // the centers on the outline, or closer to it than the margin
+        let mut edge = vec![false; turns.len()];
+        for (a, b) in polygon::edges(&p.rings) {
+            let near = 3.0 * OCC_MARGIN;
+            let (x0, x1) = (minf(a.x, b.x) - near, maxf(a.x, b.x) + near);
+            let (y0, y1) = (minf(a.y, b.y) - near, maxf(a.y, b.y) + near);
+            let (c0, c1) = self.span(self.ox, self.cols, x0, x1);
+            let (r0, r1) = self.span(self.oy, self.rows, y0, y1);
+            for row in r0.max(w.r0)..r1.min(w.r1) {
+                let start = (row - w.r0) * cols;
+                for c in c0.max(w.c0)..c1.min(w.c1) {
+                    if dist_point_seg(self.center(c, row), a, b) <= OCC_MARGIN {
+                        edge[start + c - w.c0] = true;
+                    }
+                }
+                let y = self.center(0, row).y;
+                if (a.y > y) != (b.y > y) {
+                    let x = a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x);
+                    let (c, end) = self.span(self.ox, self.cols, x, f64::INFINITY);
+                    let c = c.max(w.c0);
+                    if c < end.min(w.c1) {
+                        turns[start + c - w.c0] += if b.y > a.y { 1 } else { -1 };
+                    }
+                }
+            }
+        }
+        for row in w.r0..w.r1 {
+            let mut sum = 0;
+            for c in w.c0..w.c1 {
+                let k = (row - w.r0) * cols + c - w.c0;
+                sum += turns[k];
+                if !edge[k] && polygon::fills(sum, p.even_odd) {
+                    self.mark_cell(c, row);
+                }
+            }
+        }
+    }
+
+    fn center(&self, c: usize, row: usize) -> P {
+        P::new(
+            self.ox + (c as f64 + 0.5) * self.cell,
+            self.oy + (row as f64 + 0.5) * self.cell,
+        )
+    }
+
+    fn mark_cell(&mut self, c: usize, row: usize) {
+        let v = &mut self.count[row * self.cols + c];
+        *v = v.saturating_add(1);
+        self.bits[row * self.words + c / 64] |= 1u64 << (c % 64);
     }
 
     /// Whether nothing is marked.
@@ -273,6 +327,44 @@ mod tests {
             occ.mark(&r, false);
         }
         assert!(occ.is_empty() && occ.count.iter().all(|&v| v == 0));
+    }
+
+    /// Marking a polygon edge by edge gives the cells whose centers lie inside it by more than
+    /// the margin: with both rules, over the grid's edges, for any vertices and for ones that
+    /// lie on cell centers.
+    #[test]
+    fn a_polygon_marks_the_cells_inside_it() {
+        let mut rng = Pcg32::new(13);
+        for t in 0..400 {
+            let mut occ = Occupancy::new(&Rect::new(0.0, 0.0, 160.0, 60.0));
+            let mut v = |to: f64| {
+                let x = rng.next_f64() * (to + 40.0) - 20.0;
+                if t % 2 == 0 {
+                    x
+                } else {
+                    2.0 * (0.5 * x).floor() + 1.0
+                }
+            };
+            let rings = (0..2)
+                .map(|_| (0..6).map(|_| P::new(v(160.0), v(60.0))).collect())
+                .collect();
+            let s = Shape::polygon(rings, t % 4 < 2, P::new(0.0, 0.0));
+            occ.mark_shape(&s);
+            for row in 0..occ.rows {
+                for c in 0..occ.cols {
+                    let inside = s.signed_distance(occ.center(c, row)) < -OCC_MARGIN;
+                    let (n, bit) = (
+                        occ.count[row * occ.cols + c],
+                        occ.bits[row * occ.words + c / 64] >> (c % 64) & 1,
+                    );
+                    assert_eq!(
+                        (n, bit == 1),
+                        (u16::from(inside), inside),
+                        "{s:?} {c} {row}"
+                    );
+                }
+            }
+        }
     }
 
     /// A frozen grid answers as the bitset does: with marks all over it, and with a few

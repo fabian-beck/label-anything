@@ -97,7 +97,8 @@ more lightly. `@label-anything/extras` gives its path the class `la-stub`.
 Technical illustrations and some charts put the labels in the margins. The `boundary`
 model stacks them in a column along each chosen side, as close to their points' heights
 as possible (`align: "stack"`) or evenly spread (`"spread"`). Their order keeps the leaders
-shortest.
+shortest. In a crowded picture a leader may find no way to its place in the column. The
+labels then stay near their points' heights, and still line up where they can.
 
 ```json
 --8<-- "examples/tutorials/problems/leaders-boundary.json:1:5"
