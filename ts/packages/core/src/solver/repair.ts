@@ -272,9 +272,9 @@ export function priorityRepair(s: Solve): void {
     const rh = s.reasons[h];
     if (rh !== null && rh !== Reason.OmittedByPriority && rh !== Reason.NoFeasibleCandidate) continue;
     let best = repairChoice(s, h);
-    if (best === null && pinned) {
+    if (best === null && pinned && !s.state.markCovered(h, s.cands)) {
       // (no local search gave the item all its places)
-      s.complete(h);
+      s.completeFree(h);
       best = repairChoice(s, h);
     }
     if (best !== null) {

@@ -362,9 +362,9 @@ pub fn priority_repair(s: &mut Solve) {
             continue;
         }
         let mut best = repair_choice(s, h);
-        if best.is_none() && pinned {
+        if best.is_none() && pinned && !s.state.mark_covered(h, &s.cands) {
             // (no local search gave the item all its places)
-            s.complete(h);
+            s.complete_free(h);
             best = repair_choice(s, h);
         }
         match best {

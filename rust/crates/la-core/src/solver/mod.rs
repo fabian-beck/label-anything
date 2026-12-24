@@ -273,24 +273,23 @@ impl<'a> Solve<'a> {
 
     /// The first `k` statically feasible candidates of item `i`, generated again without the
     /// pruning and the placed-label filter of [`Solve::generate_mode`], in generation order:
-    /// those of its variants, then those of the fallback search that ran for it. For
-    /// [`Solve::complete`] and [`Solve::blocked_feasible`].
-    fn feasible_unfiltered(&mut self, i: usize, k: usize) -> Vec<Cand> {
+    /// those of its variants, then those of the fallback search that ran for it; with `free`,
+    /// after them also those that pass the filter. For [`Solve::add_places`] and
+    /// [`Solve::blocked_feasible`].
+    fn feasible_unfiltered(&mut self, i: usize, k: usize, free: bool) -> Vec<Cand> {
         let (model, obs) = (self.model, self.obs);
         let item = &model.items[i];
         let models = self.models[i];
         self.ensure_seeds(i, models);
         let mut ev = Evaluator::new(model, obs, self.env);
-        // most places in a crowd cover a mark: these are skipped before their leaders are
-        // built (unless a grid holds the marks, which skips them)
+        let prio = &self.pri.prio;
+        let key = prio[i].key;
+        let ahead = |j: usize| prio[j].key <= key;
+        // most places in a crowd cover a mark or, once `k` are found, a placed label: these
+        // are skipped before their leaders are built (the marks unless a grid holds them)
         let dy = &obs.dynamic;
         let hard = dy.label_items.is_hard() || dy.label_lower.is_hard();
-        let covers = |r: &Rect| obs.covers_mark(model, i, r);
-        let skip = if hard && obs.item_occ.is_none() {
-            Skip::If(&covers)
-        } else {
-            Skip::None
-        };
+        let marks = hard && obs.item_occ.is_none();
         let mut out = Vec::new();
         let mut at = 0;
         // then the fallback search that ran for the item: the passes of the refined search,
@@ -323,6 +322,12 @@ impl<'a> Solve<'a> {
                     &self.far_dirs,
                     reach,
                 );
+                let labels = out.len() >= k && dy.label_labels.is_hard();
+                let (state, cands) = (&self.state, &self.cands);
+                let skip = |r: &Rect| {
+                    (marks && obs.covers_mark(model, i, r))
+                        || (labels && state.label_in_way(r, i, key, cands))
+                };
                 let (fresh, _) = raw_candidates(
                     model,
                     obs,
@@ -335,16 +340,26 @@ impl<'a> Solve<'a> {
                     seeds,
                     dirs,
                     far,
-                    skip,
+                    if marks || labels {
+                        Skip::If(&skip)
+                    } else {
+                        Skip::None
+                    },
                 );
                 for mut c in fresh {
+                    if out.len() >= k {
+                        let hit = self.state.first_conflict(&c, &self.cands, obs, i, ahead);
+                        if hit.is_some() {
+                            continue;
+                        }
+                    }
                     match self.twin(i, &c, &mut at) {
                         Some(t) => (c.cost, c.feasible, c.evaluated) = (t.cost, t.feasible, true),
                         None => ev.eval_usable(&mut c, v),
                     }
                     if c.feasible {
                         out.push(c);
-                        if out.len() == k {
+                        if out.len() == k && !free {
                             return out;
                         }
                     }
@@ -373,6 +388,19 @@ impl<'a> Solve<'a> {
     /// those that the pruning and the placed-label filter of §6.7 dropped included; for an
     /// item without a label, over the whole ladder.
     pub fn complete(&mut self, i: usize) {
+        self.add_places(i, usize::MAX, false);
+    }
+
+    /// Give item `i` of a pinned solve, which has no label, the places it may take there
+    /// (spec §10.1): as [`Solve::complete`], but of those behind the first
+    /// [`EXPLAIN_CANDIDATES`], which explain its omission, only the ones that no label or
+    /// leader of higher or equal priority blocks. None of those moves any more.
+    pub fn complete_free(&mut self, i: usize) {
+        self.add_places(i, EXPLAIN_CANDIDATES, true);
+    }
+
+    /// Exchange the candidates of item `i` for [`Solve::feasible_unfiltered`].
+    fn add_places(&mut self, i: usize, k: usize, free: bool) {
         if self.model.is_group_member(i) || self.model.is_beyond(i) {
             return;
         }
@@ -384,7 +412,7 @@ impl<'a> Solve<'a> {
         }
         self.distant_pending[i] = false;
         self.completed[i] = true;
-        let all = self.feasible_unfiltered(i, usize::MAX);
+        let all = self.feasible_unfiltered(i, k, free);
         let cands = &self.cands;
         // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
         self.by_item[i].retain(|&c| {
@@ -404,7 +432,7 @@ impl<'a> Solve<'a> {
         if self.completed[i] {
             return Vec::new();
         }
-        self.feasible_unfiltered(i, EXPLAIN_CANDIDATES)
+        self.feasible_unfiltered(i, EXPLAIN_CANDIDATES, false)
     }
 
     /// Statically evaluate candidate `cid` if it is not evaluated yet.

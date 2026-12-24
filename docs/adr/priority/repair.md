@@ -13,7 +13,9 @@ With `strict` and `weighted` omission, the repair visits the omitted items in pr
 after the search (spec §10.3). An item takes a place that is free or that only less important
 labels hold; those are removed and visited in their turn. Making room by moving more important
 labels is the search's task (ADR solver/search). A pinned solve has no search: there an item
-that finds no place first gets every feasible candidate, also those the pruning dropped.
+that finds no place first gets the free places that the pruning dropped, and only a few of
+those that a more important label blocks, enough to explain why it has no label. In a crowded
+view nearly all its places are of the second kind.
 
 ## Consequences
 Strict and weighted results have no inversion by construction, unless a pinned label stands

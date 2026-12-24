@@ -8,7 +8,7 @@ import { solveWith } from "../src/place.js";
 /** No clock: the solve is deterministic. */
 const NO_CLOCK: Env = {};
 
-type Placement = { id: string; placed: boolean; box?: { x: number; y: number }; anchor?: [number, number]; reason?: string };
+type Placement = { id: string; placed: boolean; box?: { x: number; y: number }; anchor?: [number, number]; reason?: string; blocked_by?: string[] };
 type Res = { stats: Record<string, unknown>; placements: Placement[] };
 type Obj = Record<string, unknown>;
 type Place = [id: string, x: number, y: number, pop: number];
@@ -115,6 +115,28 @@ describe("pinned labels (warm_start.pin)", () => {
       expect(2 * (r.stats.candidates as number)).toBeLessThan(every.stats.candidates as number);
       prev = r;
     }
+  });
+
+  // and it has no free place: solved again with all labels pinned, the view gets no further one
+  it("an omitted label names the labels in its way", () => {
+    const all = places(4000);
+    let prev = solve(view(all, 700, 500));
+    let omitted = 0;
+    for (let step = 1; step <= 5; step++) {
+      const again = (of: Res): Res =>
+        solve(view(all, 700 + 30 * step, 500 - 20 * step, { pin: true, placements: of.placements }));
+      const r = again(prev);
+      const placed = new Set(r.placements.filter((p) => p.placed).map((p) => p.id));
+      for (const p of r.placements) {
+        if (p.reason !== "omitted_by_priority") continue;
+        expect(p.blocked_by!.length, p.id).toBeGreaterThan(0);
+        expect(p.blocked_by!.every((id) => placed.has(id)), p.id).toBe(true);
+        omitted++;
+      }
+      expect(again(r).stats.placed).toBe(r.stats.placed);
+      prev = r;
+    }
+    expect(omitted).toBeGreaterThan(300);
   });
 
   it("the points beyond the overscan are marks only", () => {

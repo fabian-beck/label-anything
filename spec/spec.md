@@ -1635,9 +1635,11 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
 * When a label is pinned, the solve ends after the greedy pass with the priority repair
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item
   left without a label takes a place that is free or that only unpinned labels of lower
-  priority hold. When it has none, it first gets every feasible candidate, as in the local
-  search (§10.2). No local search, no fans, no boundary columns, no align pass; the verification
-  still runs. `stats.strategy_used` is
+  priority hold. When it has none, and no label of higher key covers its mark (§4.4), it
+  first gets more of the feasible candidates it can have, as in the local search (§10.2):
+  in generation order the first five, which explain its omission (§9.3), then those that no
+  placed label or leader of higher or equal priority blocks. No local search, no fans, no
+  boundary columns, no align pass; the verification still runs. `stats.strategy_used` is
   `greedy`, `stats.pinned` the number of pinned labels.
 
 `stats.priority_inversions` counts the items more important than a pinned label in their

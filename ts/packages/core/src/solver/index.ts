@@ -243,26 +243,31 @@ export class Solve {
    * The first `k` statically feasible candidates of item `i`, generated again without the
    * pruning and the placed-label filter of {@link generateMode}, in generation order: those
    * of its variants, then those of the fallback search that ran for it (the passes of the
-   * refined search, then the ladder's `distant:f` steps). For {@link complete} and
-   * {@link blockedFeasible}.
+   * refined search, then the ladder's `distant:f` steps); with `free`, after them also those
+   * that pass the filter. For {@link addPlaces} and {@link blockedFeasible}.
    */
-  private feasibleUnfiltered(i: number, k: number): Cand[] {
+  private feasibleUnfiltered(i: number, k: number, free: boolean): Cand[] {
     const model = this.model;
     const obs = this.obs;
     const item = model.items[i]!;
     const models = this.models[i]!;
     const variants = this.variants[i]!;
+    const key = this.pri.prio[i]!.key;
     const itemOcc = obs.itemOcc;
     const box = KEEP_BOX;
-    // most places in a crowd cover a mark: these are skipped before their leaders are built
+    // most places in a crowd cover a mark or, once `k` are found, a placed label: these are
+    // skipped before their leaders are built (the marks unless a grid holds them)
     const dy = obs.dynamic;
-    const marks = dy.labelItems.isHard() || dy.labelLower.isHard();
+    const marks = (dy.labelItems.isHard() || dy.labelLower.isHard()) && itemOcc === null;
+    let labels = false;
     const keep: KeepFn = (vi) => {
-      if (!marks || !isRectShape(variants[vi]!.shape)) return true;
-      if (itemOcc !== null) return !itemOcc.blockedBox(box);
-      return !obs.coversMark(model, i, new Rect(box[0]!, box[1]!, box[2]!, box[3]!));
+      if (!isRectShape(variants[vi]!.shape)) return true;
+      if (itemOcc !== null && itemOcc.blockedBox(box)) return false;
+      if (!marks && !labels) return true;
+      const r = new Rect(box[0]!, box[1]!, box[2]!, box[3]!);
+      return !(marks && obs.coversMark(model, i, r)) && !(labels && this.state.labelInWay(r, i, key, this.cands));
     };
-    const adjKeep = marks ? keep : null;
+    const adjKeep = itemOcc !== null || marks || free ? keep : null;
     const sliderPerGap = model.placement.sliderPerGap;
     const circleRatio = model.placement.internalCircleRatio;
     const out: Cand[] = [];
@@ -283,6 +288,7 @@ export class Solve {
         const [dirs, far] = this.rays(reach);
         if (m0 === 0) continue;
         const m = ownModels(item, m0);
+        labels = out.length >= k && dy.labelLabels.isHard();
         const fresh: Cand[] = [];
         if (item.extended()) {
           this.areaCandidates(item, vi, v, m, fresh, adjKeep);
@@ -296,6 +302,7 @@ export class Solve {
         for (const c of fresh) {
           c.level = v.level;
           c.setVariantShape(v);
+          if (out.length >= k && this.state.firstConflict(c, this.cands, obs, i, key) >= 0) continue;
           const twin = this.twin(i, c, at);
           if (twin >= 0) {
             const t = this.cands[this.byItem[i]![twin]!]!;
@@ -306,7 +313,7 @@ export class Solve {
           } else this.evaluator.evalUsable(c, v);
           if (c.feasible) {
             out.push(c);
-            if (out.length === k) return out;
+            if (out.length === k && !free) return out;
           }
         }
       }
@@ -361,12 +368,27 @@ export class Solve {
    * without a label, over the whole ladder.
    */
   complete(i: number): void {
+    this.addPlaces(i, Infinity, false);
+  }
+
+  /**
+   * Give item `i` of a pinned solve, which has no label, the places it may take there (spec
+   * §10.1): as {@link complete}, but of those behind the first {@link EXPLAIN_CANDIDATES},
+   * which explain its omission, only the ones that no label or leader of higher or equal
+   * priority blocks. None of those moves any more.
+   */
+  completeFree(i: number): void {
+    this.addPlaces(i, EXPLAIN_CANDIDATES, true);
+  }
+
+  /** Exchange the candidates of item `i` for {@link feasibleUnfiltered}. */
+  private addPlaces(i: number, k: number, free: boolean): void {
     if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
     const placed = this.state.placed[i]!;
     if (placed < 0) for (let si = this.levelDone[i]!; si < this.model.ladder.length; si++) this.ladderCandidates(i, si);
     this.distantPending[i] = false;
     this.completed[i] = true;
-    const all = this.feasibleUnfiltered(i, Infinity);
+    const all = this.feasibleUnfiltered(i, k, free);
     // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
     const ids = this.byItem[i]!.filter((c) => {
       const k = this.cands[c]!;
@@ -385,7 +407,7 @@ export class Solve {
    * first {@link EXPLAIN_CANDIDATES}. (The list of a completed item lacks none.)
    */
   blockedFeasible(i: number): Cand[] {
-    return this.completed[i] ? [] : this.feasibleUnfiltered(i, EXPLAIN_CANDIDATES);
+    return this.completed[i] ? [] : this.feasibleUnfiltered(i, EXPLAIN_CANDIDATES, false);
   }
 
   /** Statically evaluate candidate `cid` if it is not evaluated yet. */
