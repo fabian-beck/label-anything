@@ -1,6 +1,6 @@
 //! Joint boundary slot assignment (spec §6.6) and the priority repair (spec §10.3).
 
-use super::column::{fit, hungarian, sized, stack, within_ink, WORK_MIN, WORK_PER_ITEM};
+use super::column::{fit, hungarian, sized, stack, within_ink, Misfit, WORK_MIN, WORK_PER_ITEM};
 use super::greedy::explain;
 use super::{Reason, Solve};
 use crate::boundary::{column_candidate, column_port, slot_area};
@@ -25,8 +25,8 @@ fn total_cost(s: &mut Solve, items: &[usize]) -> f64 {
 /// anchors along the side, stacked (`stack`, or evenly spread), matched to the slots by
 /// total leader length (straight and `angles` leaders; else in order) and aligned on the
 /// column's line facing the picture; each keeps its placed variant (with `full` at full
-/// size when the ladder shrank it; else its first), its rank and its level, and is
-/// evaluated. In the members' order along the side.
+/// size when the ladder shrank it; else its first), its rank and its level. In the members'
+/// order along the side, not evaluated yet.
 fn column_cands(
     s: &Solve,
     area: &Rect,
@@ -123,7 +123,6 @@ fn column_cands(
     } else {
         (0..order.len()).collect()
     };
-    let mut ev = Evaluator::new(model, s.obs, s.env);
     let mut fresh: Vec<(usize, Cand)> = Vec::with_capacity(order.len());
     for (k, &j) in order.iter().enumerate() {
         let v = &s.variants[j][vis[k]];
@@ -146,8 +145,6 @@ fn column_cands(
             None => step_level,
         };
         c.set_variant_shape(v);
-        // (the callers drop a column with an infeasible label)
-        ev.eval_usable(&mut c, v);
         fresh.push((j, c));
     }
     fresh
@@ -193,9 +190,13 @@ fn restack(
     full: bool,
     guard: Option<usize>,
 ) -> bool {
-    let fresh = column_cands(s, area, side, members, full);
-    if fresh.iter().any(|(_, c)| !c.feasible) {
-        return false;
+    let mut fresh = column_cands(s, area, side, members, full);
+    let mut ev = Evaluator::new(s.model, s.obs, s.env);
+    for (i, c) in &mut fresh {
+        ev.eval_usable(c, &s.variants[*i][c.variant as usize]);
+        if !c.feasible {
+            return false;
+        }
     }
     let order: Vec<usize> = fresh.iter().map(|&(i, _)| i).collect();
     let old: Vec<(usize, u32)> = order
@@ -311,7 +312,9 @@ pub fn boundary_fill(s: &mut Solve) {
                 }
                 let laid = sized(s, &mut work, &trial, |s, full| {
                     let cands = column_cands(s, &area, side, &trial, full);
-                    fit(s, cands)
+                    fit(s, cands, |s, k| {
+                        capable[k] && !trial.contains(&k) && movable(s, k)
+                    })
                 });
                 match laid {
                     Ok(cands) => {
@@ -326,17 +329,9 @@ pub fn boundary_fill(s: &mut Solve) {
                         }
                         break;
                     }
-                    Err(fails) => {
-                        // a placed label in the way joins the column
-                        let joins = fails
-                            .iter()
-                            .filter_map(|&(_, b)| b)
-                            .find(|&k| capable[k] && !trial.contains(&k) && movable(s, k));
-                        match joins {
-                            Some(k) => trial.push(k),
-                            None => break,
-                        }
-                    }
+                    // a placed label in the way joins the column
+                    Err(Misfit::Joins(k)) => trial.push(k),
+                    Err(Misfit::Fails(_)) => break,
                 }
             }
         }

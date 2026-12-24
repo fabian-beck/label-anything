@@ -3,19 +3,29 @@
 
 use super::Solve;
 use crate::candidates::Cand;
+use crate::cost::Evaluator;
 
 /// Label evaluations of a column pass (the boundary fill, the fan pass): at least this
 /// many, or this many per item.
 pub(super) const WORK_MIN: usize = 20_000;
 pub(super) const WORK_PER_ITEM: usize = 20;
 
-/// The members of a column that fail, each with the placed item in its way (none: a reason
-/// of its own).
-pub(super) type Fails = Vec<(usize, Option<usize>)>;
+/// Why a column does not fit.
+pub(super) enum Misfit {
+    /// The first placed label in the way that may join the column.
+    Joins(usize),
+    /// The members that fail, none for a label that may join.
+    Fails(Vec<usize>),
+}
 
-/// Test the labels `fresh` of a column against everything else placed, the members' own
-/// labels lifted meanwhile.
-pub(super) fn fit(s: &mut Solve, fresh: Vec<(usize, Cand)>) -> Result<Vec<(usize, Cand)>, Fails> {
+/// Evaluate the labels `fresh` of a column one after the other and test them against
+/// everything else placed, the members' own labels lifted meanwhile. Ends at a placed label
+/// in the way that may join the column (`joins`): the column is laid out again with it.
+pub(super) fn fit(
+    s: &mut Solve,
+    mut fresh: Vec<(usize, Cand)>,
+    joins: impl Fn(&Solve, usize) -> bool,
+) -> Result<Vec<(usize, Cand)>, Misfit> {
     let saved: Vec<(usize, u32)> = fresh
         .iter()
         .filter_map(|&(j, _)| s.state.placed[j].map(|c| (j, c)))
@@ -24,20 +34,30 @@ pub(super) fn fit(s: &mut Solve, fresh: Vec<(usize, Cand)>) -> Result<Vec<(usize
         s.state.unplace(j, &s.cands);
     }
     let base = s.cands.len();
-    let mut failed: Fails = Vec::new();
+    let mut ev = Evaluator::new(s.model, s.obs, s.env);
+    let mut failed: Vec<usize> = Vec::new();
+    let mut joining: Option<usize> = None;
     let mut placed_now: Vec<usize> = Vec::new();
-    for (j, c) in &fresh {
+    for (j, c) in &mut fresh {
+        let j = *j;
+        if c.feasible {
+            ev.eval_usable(c, &s.variants[j][c.variant as usize]);
+        }
         if !c.feasible {
-            failed.push((*j, None));
+            failed.push(j);
             continue;
         }
-        match s.state.first_conflict(c, &s.cands, s.obs, *j, |_| true) {
-            Some(k) => failed.push((*j, Some(k))),
+        match s.state.first_conflict(c, &s.cands, s.obs, j, |_| true) {
+            Some(k) if joins(s, k) => {
+                joining = Some(k);
+                break;
+            }
+            Some(_) => failed.push(j),
             None => {
                 let id = s.cands.len() as u32;
                 s.cands.push(c.clone());
-                s.state.place(*j, id, &s.cands);
-                placed_now.push(*j);
+                s.state.place(j, id, &s.cands);
+                placed_now.push(j);
             }
         }
     }
@@ -48,10 +68,10 @@ pub(super) fn fit(s: &mut Solve, fresh: Vec<(usize, Cand)>) -> Result<Vec<(usize
     for &(j, c) in &saved {
         s.state.place(j, c, &s.cands);
     }
-    if failed.is_empty() {
-        Ok(fresh)
-    } else {
-        Err(failed)
+    match joining {
+        Some(k) => Err(Misfit::Joins(k)),
+        None if failed.is_empty() => Ok(fresh),
+        None => Err(Misfit::Fails(failed)),
     }
 }
 
@@ -61,8 +81,8 @@ pub(super) fn sized(
     s: &mut Solve,
     work: &mut usize,
     members: &[usize],
-    lay: impl Fn(&mut Solve, bool) -> Result<Vec<(usize, Cand)>, Fails>,
-) -> Result<Vec<(usize, Cand)>, Fails> {
+    lay: impl Fn(&mut Solve, bool) -> Result<Vec<(usize, Cand)>, Misfit>,
+) -> Result<Vec<(usize, Cand)>, Misfit> {
     *work = work.saturating_sub(members.len());
     let laid = lay(s, true);
     if laid.is_ok() || !s.any_shrunk(members) {
@@ -144,38 +164,43 @@ pub fn hungarian(cost: &[Vec<f64>]) -> Vec<usize> {
     let (mut u, mut v) = (vec![0.0; n], vec![0.0; n]);
     let mut row_of = vec![NONE; n];
     let mut before = vec![NONE; n];
+    // the least reduced cost of each column, and the potentials of the columns not reached
+    // yet; −∞ keeps a reached one out
+    let (mut slack, mut open) = (vec![inf; n], vec![0.0; n]);
+    let mut reached: Vec<usize> = Vec::with_capacity(n);
     for i in 0..n {
-        let mut slack = vec![inf; n];
-        // the potentials of the columns not reached yet; −∞ keeps a reached one out
-        let mut open = v.clone();
-        let mut reached: Vec<usize> = Vec::new();
-        let mut j = NONE;
+        slack.fill(inf);
+        open.copy_from_slice(&v);
+        reached.clear();
+        let (mut j, mut delta) = (NONE, 0.0);
         loop {
             let row = if j == NONE { i } else { row_of[j] };
             if row == NONE {
                 break;
             }
             let ui = u[row];
+            let (mut least, mut at) = (inf, 0);
             let columns = slack.iter_mut().zip(&mut before);
-            for (((s, b), &c), &vj) in columns.zip(&cost[row]).zip(&open) {
+            for (k, (((s, b), &c), &vj)) in columns.zip(&cost[row]).zip(&open).enumerate() {
+                // (lowered by the step before)
+                let was = *s - delta;
                 let cur = c - ui - vj;
-                let less = cur < *s;
-                *s = if less { cur } else { *s };
+                let less = cur < was;
+                *s = if less { cur } else { was };
                 *b = if less { j } else { *b };
+                if *s < least {
+                    (least, at) = (*s, k);
+                }
             }
-            let delta = slack.iter().fold(inf, |m, &s| if s < m { s } else { m });
-            if delta == inf {
+            if least == inf {
                 // no free column at a finite cost: the search would never end
                 return (0..n).collect();
             }
-            j = slack.iter().position(|&s| s == delta).unwrap_or(0);
+            (j, delta) = (at, least);
             u[i] += delta;
             for &r in &reached {
                 u[row_of[r]] += delta;
                 v[r] -= delta;
-            }
-            for s in &mut slack {
-                *s -= delta;
             }
             reached.push(j);
             slack[j] = inf;
