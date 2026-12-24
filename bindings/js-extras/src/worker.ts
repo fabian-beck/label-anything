@@ -60,7 +60,7 @@ interface WorkerLike {
 }
 
 export interface WorkerEngine extends AsyncEngine {
-  /** Stops the worker; pending solves reject. */
+  /** Stops the worker for good: pending and later solves reject. */
   terminate(): void;
 }
 
@@ -75,14 +75,15 @@ interface Pending {
 /**
  * An asynchronous engine backed by a worker that runs {@link serveEngine}. Pass a factory, or
  * a worker (which cannot be started again after it failed or, without `SharedArrayBuffer`, to
- * abort a solve).
+ * abort a solve). The browser does not report a worker that closes itself (`self.close()`):
+ * its solves never settle, until `terminate()` rejects them.
  */
 export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): WorkerEngine {
   const factory = typeof worker === "function" ? worker : undefined;
   let w: WorkerLike | undefined = typeof worker === "function" ? undefined : worker;
   let next = 1;
   const pending = new Map<number, Pending>();
-  /** Why the worker is gone, when it cannot be replaced. */
+  /** Why there is no worker any more: the given one failed, or `terminate()`. */
   let gone: Error | undefined;
 
   const failAll = (error: unknown) => {
@@ -94,10 +95,8 @@ export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): Wor
     }
   };
   const connect = (): WorkerLike => {
-    if (w) return w;
-    if (!factory) throw gone ?? new Error("createWorkerEngine: the worker was terminated");
-    w = attach(factory());
-    return w;
+    if (gone) throw gone;
+    return (w ??= attach(factory!()));
   };
   /** The worker failed: nothing it was asked will be answered, and it is not asked again. */
   const failed = (target: WorkerLike, error: Error) => {
@@ -131,7 +130,11 @@ export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): Wor
       if ("result" in msg) p.resolve(msg.result);
       else p.reject(msg.error.errors ? new PlaceError(msg.error.errors) : new Error(msg.error.message));
     });
-    target.addEventListener("error", (e: ErrorEvent) => failed(target, new Error(`label worker failed: ${e.message}`)));
+    target.addEventListener("error", (e: ErrorEvent) => {
+      // a script that does not load or parse gives no message, and only the factory names it
+      const why = e.message || `its script did not load, or is not valid${factory ? `: ${factory}` : ""}`;
+      failed(target, new Error(`label worker failed: ${why}`));
+    });
     target.addEventListener("messageerror", () => failed(target, new Error("label worker failed: a message could not be read")));
     return target;
   }
@@ -196,8 +199,8 @@ export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): Wor
     terminate() {
       w?.terminate();
       w = undefined;
-      gone = undefined;
-      failAll(new Error("label worker terminated"));
+      gone = new Error("label worker terminated");
+      failAll(gone);
     },
   };
 }

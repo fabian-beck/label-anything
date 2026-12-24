@@ -17,7 +17,7 @@ function fakeWorker(engine: Engine) {
     addEventListener: (type: string, f: (e: never) => void) => listeners[type]!.push(f as never),
     terminate: vi.fn(),
     /** As the browser does when the worker's script fails. */
-    fail: (message: string) => listeners.error!.forEach((f) => f({ message })),
+    fail: (message?: string) => listeners.error!.forEach((f) => f({ message })),
   };
 }
 
@@ -201,9 +201,23 @@ describe("worker engine", () => {
     expect(workers.length).toBe(2);
   });
 
-  it("rejects, not throws, after terminate", async () => {
-    const engine = createWorkerEngine(fakeWorker(fakeEngine()) as never);
-    engine.terminate();
-    await expect(engine.place(problem)).rejects.toThrow("terminated");
+  it("names the script that does not load (the browser gives no message)", async () => {
+    const worker = fakeWorker(fakeEngine());
+    const start = (_url: string) => worker as never;
+    const engine = createWorkerEngine(() => start("./label-worker.js"));
+    const pending = engine.place(problem);
+    worker.fail();
+    await expect(pending).rejects.toThrow(/script did not load.*label-worker\.js/);
+  });
+
+  it("rejects, not throws, after terminate, and starts no other worker", async () => {
+    const start = vi.fn(() => fakeWorker(fakeEngine()) as never);
+    for (const engine of [createWorkerEngine(start), createWorkerEngine(start())]) {
+      const pending = engine.place(problem);
+      engine.terminate();
+      await expect(pending).rejects.toThrow("terminated");
+      await expect(engine.place(problem)).rejects.toThrow("terminated");
+    }
+    expect(start).toHaveBeenCalledTimes(2);
   });
 });
