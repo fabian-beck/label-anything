@@ -65,7 +65,6 @@ export class State {
   private freeSegs: number[] = [];
   private itemSegs: number[][];
   nPlaced = 0;
-  labelAreaSum = 0;
   private buf = new IdList();
   private occ: Occupancy;
   /**
@@ -346,7 +345,6 @@ export class State {
       }
     }
     this.nPlaced += 1;
-    this.labelAreaSum += c.rect.area();
   }
 
   unplace(item: number, cands: readonly Cand[]): void {
@@ -387,7 +385,6 @@ export class State {
         this.maxKey = m;
       }
     }
-    this.labelAreaSum -= c.rect.area();
     this.placed[item] = -1;
     this.labelIx.remove(item);
     const segs = this.itemSegs[item]!;

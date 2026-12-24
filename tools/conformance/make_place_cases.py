@@ -568,27 +568,6 @@ CASES["leader-attach-center"] = case(
     "The label stands 18 px (min_distance) and 1.5 px (leaders.anchor_gap) from the mark, as "
     "with a leader from the boundary.")
 
-# The label area budget (spec §9.2, §10.2): a hard cap, and the more important labels' first.
-CASES["ink-budget-cap"] = case(
-    "a label that moves aside does not grow past the label area budget",
-    {"canvas": {"width": 240, "height": 160}, "priority": {"budget": {"max_ink_fraction": 0.141}},
-     "items": [pt("a", 119, 55, "Lima", priority=8), pt("b", 114, 52, "Oslo", priority=7),
-               pt("c", 131, 63, "Finance", priority=6), pt("d", 101, 69, "Rio", priority=5),
-               pt("e", 142, 53, "Other", priority=4),
-               pt("f", 99, 72, "Government and administration", priority=3),
-               pt("g", 125, 101, "Finance", priority=2), pt("h", 120, 100, "Finance", priority=1)]},
-    {"placed": 7, "unplaced_ids": ["h"], "text_lines": {"f": ["Government and", "administration"]}},
-    "The labels may cover 5,414 px². With f on two lines the seven labels cover 5,378 px²; on "
-    "three lines, where f could make more room for the others, it would take 855 px² more.")
-CASES["ink-budget-priority"] = case(
-    "the label area budget goes to the most important label first",
-    {"canvas": {"width": 240, "height": 160}, "priority": {"budget": {"max_ink_fraction": 0.06}},
-     "items": [pt("a", 111, 107, "Wholesale and Retail Trade", priority=5),
-               pt("b", 103, 64, "Agriculture, forestry", priority=4), pt("c", 115, 54, "Lima", priority=3),
-               pt("d", 95, 106, "Ulaanbaatar", priority=2), pt("e", 93, 87, "Ulaanbaatar", priority=1)]},
-    {"placed_ids": ["a"], "unplaced_ids": ["b"]},
-    "The labels may cover 2,304 px²: a's (1,999 px²) or b's (1,825 px²), not both.")
-
 CASES["whole-floats"] = case(
     "whole numbers written as floats count as the integers they are",
     {"canvas": {"width": 300, "height": 200},

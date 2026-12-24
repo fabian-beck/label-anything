@@ -694,7 +694,6 @@ export class Model {
   omission: Omission = Omission.Strict;
   ties: Ties = "input_order";
   maxLabels: number | null = null;
-  maxInkFraction: number | null = null;
   /** `priority.font_classes`. */
   fontClasses: FontClass[] = [];
   /** The font class of each item (set once the priorities are known). */
@@ -730,14 +729,6 @@ export class Model {
   groups: [number, number[]][] = [];
   /** For each item: the representative of its group (itself for representatives). */
   groupOf: (number | null)[] = [];
-
-  /**
-   * The area `priority.budget.max_ink_fraction` is a fraction of: the canvas, in a window
-   * the working extent (spec §2.3); `null` without a canvas.
-   */
-  inkArea(): number | null {
-    return this.canvas !== null ? this.extent.area() : null;
-  }
 
   /**
    * Whether item `i` lies beyond the working extent of a window: it gets no label (reason
@@ -1494,7 +1485,6 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   m.omission = omission;
   m.ties = ties;
   m.maxLabels = asU64(o.get("priority.budget.max_labels"));
-  m.maxInkFraction = asF64(o.get("priority.budget.max_ink_fraction"));
   m.fontClasses = [];
   for (const c of itemsOf(o.get("priority.font_classes"))) {
     const fc = fontClassFrom(c);

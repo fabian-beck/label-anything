@@ -289,7 +289,6 @@ def place(
     coverage: Any = None,
     ties: Optional[str] = None,
     max_labels: Optional[int] = None,
-    max_ink_fraction: Optional[float] = None,
     focus: Optional[Sequence[float]] = None,
     font_classes: Optional[Sequence[Mapping[str, Any]]] = None,
     # --- solver ---

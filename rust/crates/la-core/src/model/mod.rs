@@ -789,7 +789,6 @@ pub struct Model {
     pub omission: Omission,
     pub ties: Ties,
     pub max_labels: Option<usize>,
-    pub max_ink_fraction: Option<f64>,
     /// `priority.font_classes`.
     pub font_classes: Vec<FontClass>,
     /// The font class of each item (set once the priorities are known).
@@ -826,12 +825,6 @@ pub struct Model {
 }
 
 impl Model {
-    /// The area `priority.budget.max_ink_fraction` is a fraction of: the canvas, in a
-    /// window the working extent (spec §2.3); `None` without a canvas.
-    pub fn ink_area(&self) -> Option<f64> {
-        self.canvas.map(|_| self.extent.area())
-    }
-
     /// Whether item `i` lies beyond the working extent of a window: it gets no label
     /// (reason `outside`), its mark counts (spec §2.3).
     #[inline]
@@ -1847,7 +1840,6 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         omission,
         ties,
         max_labels: uint(&o.get("priority.budget.max_labels")).map(|v| v as usize),
-        max_ink_fraction: o.get("priority.budget.max_ink_fraction").as_f64(),
         font_classes: o
             .get("priority.font_classes")
             .as_array()

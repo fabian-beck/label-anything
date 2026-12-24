@@ -49,7 +49,6 @@ pub struct State {
     free_segs: Vec<u32>,
     item_segs: Vec<Vec<u32>>,
     pub n_placed: usize,
-    pub label_area_sum: f64,
     buf: Vec<u32>,
     occ: Occupancy,
     /// Label boxes placed (`true`) or removed (`false`) since `occ` was last brought up to
@@ -119,7 +118,6 @@ impl State {
             free_segs: Vec::new(),
             item_segs: vec![Vec::new(); n_items],
             n_placed: 0,
-            label_area_sum: 0.0,
             buf: Vec::new(),
             occ: Occupancy::new(extent),
             pend: Vec::new(),
@@ -360,7 +358,6 @@ impl State {
             }
         }
         self.n_placed += 1;
-        self.label_area_sum += c.rect.area();
     }
 
     pub fn unplace(&mut self, item: usize, cands: &[Cand]) {
@@ -388,7 +385,6 @@ impl State {
                 self.max_key = (0..k).rev().find(|&j| self.key_count[j] > 0);
             }
         }
-        self.label_area_sum -= cands[cid as usize].rect.area();
         self.placed[item] = None;
         self.label_ix.remove(item as u32);
         for id in std::mem::take(&mut self.item_segs[item]) {

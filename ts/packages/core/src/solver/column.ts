@@ -7,7 +7,7 @@
  */
 
 import type { Cand } from "../candidates.js";
-import { clampf, maxf } from "../math.js";
+import { clampf } from "../math.js";
 import type { Solve } from "./index.js";
 
 /**
@@ -75,23 +75,6 @@ export function sized(
   if (laid.fails === null || !s.anyShrunk(members)) return laid;
   pass.work = Math.max(0, pass.work - members.length);
   return lay(false);
-}
-
-/**
- * Whether the labels `cands` (replacing the members' own) keep the label area within
- * `priority.budget.max_ink_fraction`.
- */
-export function withinInk(s: Solve, cands: readonly [number, Cand][]): boolean {
-  const f = s.model.maxInkFraction;
-  const whole = s.model.inkArea();
-  if (f === null || whole === null) return true;
-  let ink = s.state.labelAreaSum;
-  for (const [j, c] of cands) {
-    const p = s.state.placed[j]!;
-    if (p >= 0) ink -= s.cands[p]!.rect.area();
-    ink += c.rect.area();
-  }
-  return ink / maxf(whole, 1e-9) <= f;
 }
 
 /**

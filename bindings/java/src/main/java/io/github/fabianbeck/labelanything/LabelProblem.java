@@ -541,11 +541,6 @@ public final class LabelProblem {
       return put("priority.font_classes", List.of(classes));
     }
 
-    /** Cap on the canvas fraction covered by labels (0–1). */
-    public Builder maxInkFraction(double fraction) {
-      return put("priority.budget.max_ink_fraction", fraction);
-    }
-
     /** Focus point of the {@code centrality} term (default: canvas center). */
     public Builder focus(double x, double y) {
       return put("priority.focus", new double[] {x, y});

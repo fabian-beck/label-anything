@@ -159,10 +159,9 @@ pub fn inverted(
         }
         s.state.conflicts(cand, &s.cands, &s.obs.dynamic, h, buf);
         // placeable once the (strictly) lower-key labels in its way are removed
-        let cand = &s.cands[c as usize];
         if buf.iter().all(|&j| keys[j as usize] > key_h)
-            && (!buf.is_empty() || !s.budget_allows(cand, &[]))
-            && s.budget_allows(cand, below)
+            && (!buf.is_empty() || !s.budget_allows(0))
+            && s.budget_allows(below.len())
         {
             return true;
         }

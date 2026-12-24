@@ -766,7 +766,7 @@ const KITCHEN_SINK = {
     omission: "prefix",
     coverage: { by: "attrs.c.d", min_per_group: 1 },
     ties: "anchor_x",
-    budget: { max_labels: 5, max_ink_fraction: 0.4 },
+    budget: { max_labels: 5 },
     focus: [100, 100],
   },
   solver: { strategy: "greedy", time_budget_ms: 50, max_iterations: 1000, grid_cell: 4 },
@@ -783,7 +783,7 @@ const ILLUSTRATION = {
   items: [{ anchor: { type: "point", x: 1, y: 2, mark: { shape: "circle", r: 3 } }, label: { type: "text", text: "x" } }],
   obstacles: { svg: { source: "<svg/>" }, raster: { source: "a.png", mode: "ink" } },
   avoid: { label: { text: "hard", ink: 2, "*": 1 }, leader: { ink: 0.1 } },
-  priority: { coverage: null, budget: { max_labels: null, max_ink_fraction: null }, focus: null },
+  priority: { coverage: null, budget: { max_labels: null }, focus: null },
   canvas: { width: 10, height: 10, region: null },
   warm_start: null,
 };

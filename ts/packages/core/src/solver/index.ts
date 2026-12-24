@@ -14,7 +14,7 @@ import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
 import { MIN_ANGLE, Stubs, distant, distantDirs, refinedDirs } from "../leaders.js";
 import { cosDeg } from "../detmath.js";
-import { maxf, minf } from "../math.js";
+import { minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
 import type { Obstacles } from "../obstacles.js";
 import type { Priorities } from "../priority.js";
@@ -601,22 +601,10 @@ export class Solve {
     return m !== null && this.state.nPlaced >= m;
   }
 
-  /**
-   * Whether the budget (`priority.budget`: `max_labels` and `max_ink_fraction`) allows one
-   * more label with the box of `c`, once the labels of the placed items `removed` are
-   * removed.
-   */
-  budgetAllows(c: Cand, removed: readonly number[] = NO_ITEMS): boolean {
+  /** Whether `priority.budget.max_labels` allows one more label once `removed` placed ones are removed. */
+  budgetAllows(removed = 0): boolean {
     const m = this.model.maxLabels;
-    if (m !== null && this.state.nPlaced + 1 > m + removed.length) return false;
-    const f = this.model.maxInkFraction;
-    const whole = this.model.inkArea();
-    if (f !== null && whole !== null) {
-      let area = this.state.labelAreaSum;
-      for (const j of removed) area -= this.cands[this.state.placed[j]!]!.rect.area();
-      if ((area + c.rect.area()) / maxf(whole, 1e-9) > f) return false;
-    }
-    return true;
+    return m === null || this.state.nPlaced < m + removed;
   }
 
   /**
@@ -624,7 +612,7 @@ export class Solve {
    * {@link budgetBelow}).
    */
   budgetHolders(): readonly number[] {
-    if (this.model.maxLabels === null && this.model.maxInkFraction === null) return NO_ITEMS;
+    if (this.model.maxLabels === null) return NO_ITEMS;
     return this.pri.order.filter((j) => this.state.placed[j]! >= 0).reverse();
   }
 

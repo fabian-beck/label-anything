@@ -140,8 +140,7 @@ prefix   placed  2  inversions 0  placed_weighted 0.147
 
 === "Limits"
 
-    `max_labels` caps the number of labels, in priority order, and `max_ink_fraction`
-    the share of the canvas the labels cover.
+    `max_labels` caps the number of labels, in priority order.
 
 Every priority field, with its default, is in the [defaults](../reference/defaults.md).
 

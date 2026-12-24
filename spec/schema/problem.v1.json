@@ -1686,14 +1686,6 @@
                 "null"
               ],
               "minimum": 0
-            },
-            "max_ink_fraction": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "minimum": 0,
-              "maximum": 1
             }
           }
         },

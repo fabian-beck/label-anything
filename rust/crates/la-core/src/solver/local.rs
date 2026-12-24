@@ -8,7 +8,7 @@
 use super::greedy::pair_conflict;
 use super::{Reason, Solve};
 use crate::candidates::Kind;
-use crate::geom::{Rect, EPS};
+use crate::geom::Rect;
 use crate::model::opts::Omission;
 use crate::obstacles::{AvoidW, Dynamic};
 
@@ -296,9 +296,7 @@ impl Search {
     /// With a label budget (`priority.budget`), the least important label that may be removed
     /// for the more important item `i`, which takes its share of the budget.
     fn last_label(&self, s: &Solve, i: usize) -> Option<usize> {
-        if s.model.max_labels.is_none() && s.model.max_ink_fraction.is_none() {
-            return None;
-        }
+        s.model.max_labels?;
         let lower = |&&b: &&usize| s.pri.prio[b].key > s.pri.prio[i].key;
         let free = |&b: &usize| {
             let it = &self.items[b];
@@ -365,16 +363,8 @@ impl Search {
             || s.pri.prio[j].key >= s.pri.prio[self.root].key;
         self.list(s, j, leaders);
         let old = from.map_or(0.0, |c| item_cost(s, j, c));
-        // (the visited item's label removed for the budget, see `attempt`)
-        let out: Vec<u32> = match from {
-            Some(_) => Vec::new(),
-            None => self.chain[1..].iter().map(|m| m.item as u32).collect(),
-        };
-        // with a budget of label area, a label that moves gets no larger
-        let most = match (from, s.model.max_ink_fraction) {
-            (Some(c), Some(_)) => s.cands[c as usize].rect.area() + EPS,
-            _ => f64::INFINITY,
-        };
+        // (the rest of the chain so far: the label removed for the budget, see `attempt`)
+        let room = from.is_some() || s.budget_allows(self.chain.len() - 1);
         // the items of the chain, by their number modulo 64
         let mask = self.chain.iter().fold(0, |m, c| m | 1u64 << (c.item % 64));
         let mut places = std::mem::take(&mut self.items[j].places);
@@ -387,10 +377,7 @@ impl Search {
                 continue;
             }
             self.left -= 1;
-            if !leaders && p.leader
-                || s.cands[p.cand as usize].rect.area() > most
-                || from.is_none() && !s.budget_allows(&s.cands[p.cand as usize], &out)
-            {
+            if !leaders && p.leader || !room {
                 continue;
             }
             // with soft rules also as it is, beside labels it conflicts with at a cost

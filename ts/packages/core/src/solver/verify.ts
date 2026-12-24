@@ -117,8 +117,8 @@ export function inverted(s: Solve, h: number, holders: readonly number[], buf: n
     // placeable once the (strictly) lower-key labels in its way are removed
     if (
       buf.every((j) => s.pri.prio[j]!.key > keyH) &&
-      (buf.length > 0 || !s.budgetAllows(cand)) &&
-      s.budgetAllows(cand, below)
+      (buf.length > 0 || !s.budgetAllows()) &&
+      s.budgetAllows(below.length)
     )
       return true;
   }

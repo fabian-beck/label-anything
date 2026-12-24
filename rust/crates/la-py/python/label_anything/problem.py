@@ -91,7 +91,6 @@ OPTION_PATHS: Dict[str, str] = {
     "coverage": "priority.coverage",
     "ties": "priority.ties",
     "max_labels": "priority.budget.max_labels",
-    "max_ink_fraction": "priority.budget.max_ink_fraction",
     "focus": "priority.focus",
     "font_classes": "priority.font_classes",
     # solver

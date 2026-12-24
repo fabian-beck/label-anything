@@ -1,6 +1,6 @@
 //! Joint boundary slot assignment (spec §6.6) and the priority repair (spec §10.3).
 
-use super::column::{fit, hungarian, sized, stack, within_ink, WORK_MIN, WORK_PER_ITEM};
+use super::column::{fit, hungarian, sized, stack, WORK_MIN, WORK_PER_ITEM};
 use super::greedy::explain;
 use super::{Reason, Solve};
 use crate::boundary::{column_candidate, column_port, slot_area};
@@ -315,9 +315,6 @@ pub fn boundary_fill(s: &mut Solve) {
                 });
                 match laid {
                     Ok(cands) => {
-                        if !within_ink(s, &cands) {
-                            break;
-                        }
                         let added: Vec<usize> = vec![u];
                         let cost = cands.iter().map(|(_, c)| c.cost).sum();
                         let plan = super::fan::Plan { cands, added, cost };
@@ -429,14 +426,14 @@ fn repair_choice(s: &mut Solve, h: usize, holders: &[u32]) -> Option<(u32, Vec<u
             continue;
         }
         for &j in &below {
-            if s.budget_allows(cand, &confl) {
+            if s.budget_allows(confl.len()) {
                 break;
             }
             if !confl.contains(&j) {
                 confl.push(j);
             }
         }
-        if !s.budget_allows(cand, &confl) {
+        if !s.budget_allows(confl.len()) {
             continue;
         }
         let gain: f64 = confl.iter().map(|&j| s.pri.prio[j as usize].gain).sum();

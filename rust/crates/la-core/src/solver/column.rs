@@ -72,22 +72,6 @@ pub(super) fn sized(
     lay(s, false)
 }
 
-/// Whether the labels `cands` (replacing the members' own) keep the label area within
-/// `priority.budget.max_ink_fraction`.
-pub(super) fn within_ink(s: &Solve, cands: &[(usize, Cand)]) -> bool {
-    let (Some(f), Some(whole)) = (s.model.max_ink_fraction, s.model.ink_area()) else {
-        return true;
-    };
-    let mut ink = s.state.label_area_sum;
-    for (j, c) in cands {
-        if let Some(p) = s.state.placed[*j] {
-            ink -= s.cands[p as usize].rect.area();
-        }
-        ink += c.rect.area();
-    }
-    ink / whole.max(1e-9) <= f
-}
-
 /// Bounded isotonic stacking: positions `y_i` (sorted order) minimizing Σ (y_i − d_i)²
 /// subject to `y_{i+1} − y_i ≥ g_i` and `lo ≤ y_0`, `y_{n−1} ≤ hi` (pool adjacent violators).
 pub fn stack(desired: &[f64], gaps: &[f64], lo: f64, hi: f64) -> Vec<f64> {

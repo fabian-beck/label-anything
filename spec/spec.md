@@ -103,9 +103,7 @@ leaders it draws at the edges. Then:
   items only.
 
 Everything else that refers to the canvas keeps to it: the default `priority.focus`, the
-sides of the boundary model (§6.6), the position of raster backgrounds. Only
-`priority.budget.max_ink_fraction` counts the labels of the whole working extent, as a
-fraction of its area.
+sides of the boundary model (§6.6), the position of raster backgrounds.
 
 `canvas.background` is the colour of the canvas where no raster lies. It only enters the
 backdrop luma of the `contrast` cost term (§4.6, §8).
@@ -1128,8 +1126,7 @@ bottom) and one, two and three label heights (widths) above and below it. After 
   side, ≥ for the right, y likewise for top and bottom), brings its item into the column,
   which is laid out again; when no such label is left, the item stays without a label. A
   column without failures replaces its members' labels, unless it inverts priorities (the
-  priority rule of §6.8) or takes the label area past `priority.budget.max_ink_fraction`
-  (the item stays without a label); the fill stops when the labels reach `max_labels`. Not
+  priority rule of §6.8; the item stays without a label then); the fill stops when the labels reach `max_labels`. Not
   with `prefix` omission, after a cancellation or after the time guard; at most
   `max(20000, 20 × n_items)` label evaluations (one per label of each laid-out column).
 * **Leaders** run from the anchor to the port (§7) and keep no `leaders.max_length`.
@@ -1236,10 +1233,9 @@ font size.
   when no member is without a label (`always`: and fewer than two members remain), when
   more than 40 members remain, or when the budget is spent; a column without failures
   replaces its members' labels.
-* **Label budgets.** A column keeps to `priority.budget`: while its members without a
-  label would take the number of labels past `max_labels`, or its labels (replacing the
-  members' own) the label area past `max_ink_fraction`, the lowest-priority member without
-  a label leaves (the ink is checked once the column is laid out without failures).
+* **Label budget.** A column keeps to `priority.budget`: while its members without a
+  label would take the number of labels past `max_labels`, the lowest-priority member
+  without a label leaves.
 * **Priority.** A column is not applied when it would make an omitted item placeable once
   labels of strictly lower key were removed (the removal test of §9.2) where it was not
   before: the items checked are those with a candidate meeting (within the leader spacing
@@ -1483,8 +1479,8 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   `avoid.label.lower_items`, a placed label of higher key covering the mark of `h`
   leaves `h` no candidate, §4.4). `stats.priority_inversions`
   counts violations of this (verified after solving by the same removal test) and MUST
-  be 0. The label budgets (`max_labels`, `max_ink_fraction`) count: `h` has no feasible
-  candidate either where those placed items leave it no room in them.
+  be 0. The label budget (`max_labels`) counts: `h` has no feasible candidate
+  either where those placed items use it up.
 * `prefix`: the placed set is a prefix of the total order, apart from items unlabeled
   for a reason of their own, which do not end it: members of a group label (`item.group`, reason
   `grouped`) and, with a soft or ignored `avoid.label.lower_items`, items whose mark a
@@ -1554,8 +1550,7 @@ evaluated for the 8 cheapest by `static + dynamic` cost, in that order, until on
 costs more by itself than the best total so far (ties by candidate id). After a band's
 level-0 pass, every unplaced item of the band runs the degradation ladder in total order:
 for each step, candidates of that level are generated and the cheapest live one is taken.
-A band that may hit a label budget (more items than `max_labels` leaves room for, or any
-`max_ink_fraction`) goes through its items in total order instead, each with level 0 and
+A band that may hit the label budget (more items than `max_labels` leaves room for) goes through its items in total order instead, each with level 0 and
 then the ladder. After a `distant` step without a live candidate, the passes of the
 refined search (§6.4) run until one makes a live candidate, which is taken (the cheapest
 of that pass). `distant:f` (f > 1) takes the outer rings of §6.4. `omit` gives up.
@@ -1588,7 +1583,7 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
 * Before the first band, the items (except `keep_with` members) take their warm-start
   candidate in total order, whatever their keys: the level-0 one (§6.7), else the one of
   a ladder variant (above). An item takes it when it is statically feasible, free of the
-  labels pinned before it and within the label budgets; its label is then **pinned**.
+  labels pinned before it and within the label budget; its label is then **pinned**.
   With `prefix` omission the pinned labels are no part of the prefix. The `regions` class
   (§4.8) does not reject these two candidates of a pinned solve; their region costs
   count.
@@ -1654,8 +1649,7 @@ visited item while its label has no leader and costs no more than the least a le
 * A place in conflict with a label moved earlier in the chain is none. Neither is one with a
   leader when the item's label has none and its key is strictly higher than the visited
   item's: a label beside its mark takes a leader for no less important item. An item
-  without a label also needs room in the label budgets, and with `max_ink_fraction` a
-  label that moves takes no larger box than it has.
+  without a label also needs room in the label budget.
 * A place without conflicts costs the static plus dynamic cost of the candidate less the
   present cost of `j`.
 * A place in conflict with one or two labels, none of a column, with `d > 0`: each of them
@@ -1696,7 +1690,7 @@ items in total order (except `keep_with` members and items cut by the time guard
 with a usable candidate (statically feasible) that conflicts with no placed label, or only
 with labels of strictly lower key (not required), takes the candidate with the fewest such
 labels (then the smallest sum of their gains, then the lowest cost, then the lowest
-candidate id) within the label budgets, and those labels are removed and visited in their
+candidate id) within the label budget, and those labels are removed and visited in their
 turn. Where a budget has no room for the candidate, the labels of strictly lower key (not
 required) give theirs, the least important first, and count among those removed. After the repair the removal test of §9.2 finds no inversion. Then the align pass
 (§6.10) brings neighbouring leaders in line, and all hard constraints are re-verified

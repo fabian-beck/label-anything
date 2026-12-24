@@ -13,7 +13,7 @@
 //! stands in the crowd's strip joins the column; a placed member that cannot move into it
 //! keeps its label; a member without a label that fails leaves it (lowest priority first).
 //! The column is applied when it places more labels (`always`: at least as many, in a
-//! column of two or more), within the label budgets (`priority.budget`), and unless it
+//! column of two or more), within the label budget (`priority.budget`), and unless it
 //! inverts priorities: an omitted item that would become placeable once less important
 //! labels were removed.
 //!
@@ -23,7 +23,7 @@
 //! Items that may not get leaders (neither their models nor the ladder have `distant` or
 //! `boundary`), items kept with another, area anchors and grouped items stay out.
 
-use super::column::{fit, sized, stack, within_ink, Fails, WORK_MIN, WORK_PER_ITEM};
+use super::column::{fit, sized, stack, Fails, WORK_MIN, WORK_PER_ITEM};
 use super::{verify, Reason, Solve};
 use crate::boundary::{boundary_leader, slot_area};
 use crate::candidates::{Cand, Kind, Side};
@@ -330,12 +330,6 @@ fn column(
                 members.retain(|&j| j != k);
             }
             Ok(cands) => {
-                if !within_ink(s, &cands) {
-                    if !drop_lowest_unlabeled(s, &mut members) {
-                        return None;
-                    }
-                    continue;
-                }
                 let added: Vec<usize> = members
                     .iter()
                     .copied()

@@ -10,7 +10,7 @@ import { type Cand, Kind } from "../candidates.js";
 import type { Rect } from "../geom/index.js";
 import { cmpF64, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
-import { WORK_MIN, WORK_PER_ITEM, fit, hungarian, sized, stack, withinInk } from "./column.js";
+import { WORK_MIN, WORK_PER_ITEM, fit, hungarian, sized, stack } from "./column.js";
 import { applyUnlessInverting, omitted } from "./fan.js";
 import { explain } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
@@ -231,7 +231,6 @@ export function boundaryFill(s: Solve): void {
         if (pass.work === 0 || s.pollCancel()) return;
         const res = sized(s, pass, trial, (full) => fit(s, columnCands(s, area, side, trial, full)));
         if (res.fails === null) {
-          if (!withinInk(s, res.cands)) break;
           let cost = 0;
           for (const [, c] of res.cands) cost += c.cost;
           if (applyUnlessInverting(s, { cands: res.cands, added: [u], cost }, omitted(s))) {
@@ -320,10 +319,10 @@ function repairChoice(s: Solve, h: number, holders: readonly number[]): [number,
     s.state.conflicts(cand, s.cands, s.obs.dynamic, h, confl);
     if (!confl.every((j) => prio[j]!.key > keyH && !items[j]!.required && !s.holds(j))) continue;
     for (const j of below) {
-      if (s.budgetAllows(cand, confl)) break;
+      if (s.budgetAllows(confl.length)) break;
       if (!confl.includes(j)) confl.push(j);
     }
-    if (!s.budgetAllows(cand, confl)) continue;
+    if (!s.budgetAllows(confl.length)) continue;
     const cost = cand.cost;
     let gain = -0;
     for (const j of confl) gain += prio[j]!.gain;

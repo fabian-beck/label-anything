@@ -14,7 +14,7 @@
  * stands in the crowd's strip joins the column; a placed member that cannot move into it
  * keeps its label; a member without a label that fails leaves it (lowest priority first).
  * The column is applied when it places more labels (`always`: at least as many, in a
- * column of two or more), within the label budgets (`priority.budget`), and unless it
+ * column of two or more), within the label budget (`priority.budget`), and unless it
  * inverts priorities: an omitted item that would become placeable once less important
  * labels were removed.
  *
@@ -32,7 +32,7 @@ import { Cand, Kind, SIDE_FAN } from "../candidates.js";
 import { EPS, P, Rect } from "../geom/index.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { FanMode, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
-import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, sized, stack, withinInk } from "./column.js";
+import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, sized, stack } from "./column.js";
 import { Reason, type Solve } from "./index.js";
 import { inverted } from "./verify.js";
 
@@ -267,10 +267,6 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
     const r = sized(s, pass, members, (full) => layout(s, area, members, right, full));
     const fails = r.fails;
     if (fails === null) {
-      if (!withinInk(s, r.cands)) {
-        if (!dropLowestUnlabeled(s, members)) return null;
-        continue;
-      }
       const added = members.filter((j) => s.state.placed[j]! < 0);
       let cost = 0;
       for (const [, c] of r.cands) cost += c.cost;

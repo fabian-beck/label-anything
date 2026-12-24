@@ -612,33 +612,18 @@ impl<'a> Solve<'a> {
             .is_some_and(|m| self.state.n_placed >= m)
     }
 
-    /// Whether the budget (`priority.budget`: `max_labels` and `max_ink_fraction`) allows
-    /// one more label with the box of `c`, once the labels of the placed items `removed`
+    /// Whether `priority.budget.max_labels` allows one more label once `removed` placed ones
     /// are removed.
-    pub fn budget_allows(&self, c: &Cand, removed: &[u32]) -> bool {
-        if let Some(m) = self.model.max_labels {
-            if self.state.n_placed + 1 > m + removed.len() {
-                return false;
-            }
-        }
-        if let (Some(f), Some(whole)) = (self.model.max_ink_fraction, self.model.ink_area()) {
-            let mut area = self.state.label_area_sum;
-            for &j in removed {
-                area -= self.cands[self.state.placed[j as usize].unwrap() as usize]
-                    .rect
-                    .area();
-            }
-            if (area + c.rect.area()) / whole.max(1e-9) > f {
-                return false;
-            }
-        }
-        true
+    pub fn budget_allows(&self, removed: usize) -> bool {
+        self.model
+            .max_labels
+            .is_none_or(|m| self.state.n_placed < m + removed)
     }
 
     /// With a budget (`priority.budget`), the placed items, the least important first (for
     /// [`Solve::budget_below`]).
     pub fn budget_holders(&self) -> Vec<u32> {
-        if self.model.max_labels.is_none() && self.model.max_ink_fraction.is_none() {
+        if self.model.max_labels.is_none() {
             return Vec::new();
         }
         let placed = |&&j: &&usize| self.state.placed[j].is_some();

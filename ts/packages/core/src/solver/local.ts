@@ -249,7 +249,7 @@ export class Search {
    * for the more important item `i`, which takes its share of the budget; else -1.
    */
   private lastLabel(s: Solve, i: number): number {
-    if (s.model.maxLabels === null && s.model.maxInkFraction === null) return -1;
+    if (s.model.maxLabels === null) return -1;
     for (let k = s.pri.order.length - 1; k >= 0; k--) {
       const b = s.pri.order[k]!;
       if (s.pri.prio[b]!.key <= s.pri.prio[i]!.key) break;
@@ -305,10 +305,8 @@ export class Search {
       from < 0 || s.cands[from]!.leaders.length > 0 || s.pri.prio[j]!.key >= s.pri.prio[this.root]!.key;
     this.list(s, j, leaders);
     const old = from >= 0 ? itemCost(s, j, from) : 0;
-    // (the label removed for the budget of the visited item, see `attempt`)
-    const out = from >= 0 ? [] : this.chain.slice(1).map((c) => c[0]);
-    // with a budget of label area, a label that moves gets no larger
-    const most = from >= 0 && s.model.maxInkFraction !== null ? s.cands[from]!.rect.area() + EPS : Infinity;
+    // (the rest of the chain so far: the label removed for the budget, see `attempt`)
+    const room = from >= 0 || s.budgetAllows(this.chain.length - 1);
     let best: [number, Chain] | null = null;
     // (an item is in a chain once: nothing lists its places again meanwhile)
     for (const p of this.items[j]!.places) {
@@ -316,8 +314,7 @@ export class Search {
       if (p.cand === from) continue;
       this.left -= 1;
       const cand = s.cands[p.cand]!;
-      if ((!leaders && cand.leaders.length > 0) || cand.rect.area() > most) continue;
-      if (from < 0 && !s.budgetAllows(cand, out)) continue;
+      if (!room || (!leaders && cand.leaders.length > 0)) continue;
       // with soft rules also as it is, beside labels it conflicts with at a cost
       if (at === 0 && this.soft && s.state.isFree(cand, s.cands, s.obs, j)) {
         const change = itemCost(s, j, p.cand) - old;

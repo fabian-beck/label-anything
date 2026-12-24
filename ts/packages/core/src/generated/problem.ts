@@ -907,7 +907,6 @@ export interface Priority {
   ties?: "input_order" | "id" | "anchor_x";
   budget?: {
     max_labels?: number | null;
-    max_ink_fraction?: number | null;
   };
   focus?: Point | null;
   /**
