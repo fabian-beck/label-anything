@@ -67,6 +67,8 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
   marks the items of its chain by their number modulo 32, not 64.
 * `Cand.bbox()` and `Leader.bbox()` are cached; the measurer caches fonts;
   `FontBook.resolve` is memoized.
+* The validator finds the keywords of a schema (`Kw`) by the schema object
+  (`Interp.read`); Rust's `Schema` holds them.
 * **Solve traces** (`trace.ts`, [ADR project/solve-traces](../../../docs/adr/project/solve-traces.md))
   exist only here. The calls to the `Tracer` (in `solver/`, `solve.ts`) are guarded by a
   null check and only read the state; a port of a solver change keeps them at the

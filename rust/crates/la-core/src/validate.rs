@@ -8,7 +8,7 @@
 use crate::generated::spec_data::{PRESETS, PROBLEM_SCHEMA_JSON};
 use serde::Serialize;
 use serde_json::{Map, Value};
-use std::cell::RefCell;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
@@ -42,10 +42,14 @@ pub struct Report {
 pub const RESERVED_CLASSES: [&str; 6] =
     ["items", "labels", "leaders", "canvas_edge", "ink", "text"];
 
-fn schema() -> &'static Value {
-    static S: OnceLock<Value> = OnceLock::new();
-    S.get_or_init(|| {
-        serde_json::from_str(PROBLEM_SCHEMA_JSON).expect("embedded schema is valid JSON")
+/// The interpreter of the embedded schema.
+fn interp() -> &'static Interp<'static> {
+    static SCHEMA: OnceLock<Value> = OnceLock::new();
+    static INTERP: OnceLock<Interp<'static>> = OnceLock::new();
+    INTERP.get_or_init(|| {
+        Interp::new(SCHEMA.get_or_init(|| {
+            serde_json::from_str(PROBLEM_SCHEMA_JSON).expect("embedded schema is valid JSON")
+        }))
     })
 }
 
@@ -77,13 +81,10 @@ pub fn validate_str(text: &str) -> Report {
 
 /// Validate a problem value.
 pub fn validate(problem: &Value) -> Report {
-    let interp = Interp {
-        root: schema(),
-        regexes: RefCell::new(BTreeMap::new()),
-    };
     let mut errors = Vec::new();
+    let interp = interp();
     interp.check(
-        schema(),
+        &interp.root,
         problem,
         &Path::Root(""),
         false,
@@ -108,8 +109,34 @@ pub fn validate(problem: &Value) -> Report {
 // ---------------------------------------------------------------------------------------
 
 struct Interp<'s> {
-    root: &'s Value,
-    regexes: RefCell<BTreeMap<String, regex_lite::Regex>>,
+    root: Schema<'s>,
+    /// The schemas in `$defs`, which every `$ref` leads to.
+    defs: Vec<(&'s str, Schema<'s>)>,
+}
+
+/// A schema. Its keywords are read once, on first use: all items of a problem are checked
+/// against the same few schemas.
+struct Schema<'s> {
+    src: &'s Value,
+    kw: OnceLock<Box<Kw<'s>>>,
+}
+
+impl<'s> Schema<'s> {
+    fn new(src: &'s Value) -> Schema<'s> {
+        let kw = OnceLock::new();
+        Schema { src, kw }
+    }
+
+    /// The schemas of a list.
+    fn list(v: &'s Value) -> Vec<Schema<'s>> {
+        v.as_array().into_iter().flatten().map(Self::new).collect()
+    }
+
+    /// The schemas of an object, by name.
+    fn by_name(v: &'s Value) -> Vec<(&'s str, Schema<'s>)> {
+        let of = v.as_object().into_iter().flatten();
+        of.map(|(k, v)| (k.as_str(), Self::new(v))).collect()
+    }
 }
 
 /// A lazily materialized JSON pointer (built only when an error is reported).
@@ -265,114 +292,134 @@ impl Sink<'_> {
     }
 }
 
-/// The keywords of a schema object, found in one pass over its entries (instead of a
-/// hash lookup per keyword the interpreter knows).
+/// The keywords of a schema object (an empty list: none is given).
 #[derive(Default)]
 struct Kw<'s> {
-    r#ref: Option<&'s Value>,
+    /// The position in [`Interp::defs`], and whether it is one of the lengths.
+    r#ref: Option<(usize, bool)>,
     r#type: Option<&'s Value>,
     r#const: Option<&'s Value>,
-    r#enum: Option<&'s Value>,
-    minimum: Option<&'s Value>,
-    maximum: Option<&'s Value>,
-    exclusive_minimum: Option<&'s Value>,
-    exclusive_maximum: Option<&'s Value>,
-    min_length: Option<&'s Value>,
-    pattern: Option<&'s Value>,
-    min_items: Option<&'s Value>,
-    max_items: Option<&'s Value>,
-    prefix_items: Option<&'s Value>,
-    items: Option<&'s Value>,
-    unique_items: Option<&'s Value>,
-    required: Option<&'s Value>,
-    properties: Option<&'s Value>,
-    additional_properties: Option<&'s Value>,
-    property_names: Option<&'s Value>,
-    dependent_required: Option<&'s Value>,
-    all_of: Option<&'s Value>,
-    any_of: Option<&'s Value>,
-    one_of: Option<&'s Value>,
-    r#if: Option<&'s Value>,
-    then: Option<&'s Value>,
-    r#else: Option<&'s Value>,
-    unevaluated_properties: Option<&'s Value>,
+    r#enum: Option<&'s [Value]>,
+    minimum: Option<f64>,
+    maximum: Option<f64>,
+    exclusive_minimum: Option<f64>,
+    exclusive_maximum: Option<f64>,
+    min_length: Option<u64>,
+    pattern: Option<&'s str>,
+    /// `pattern` once a string was matched (`None`: it is no pattern).
+    regex: OnceLock<Option<regex_lite::Regex>>,
+    min_items: Option<u64>,
+    max_items: Option<u64>,
+    prefix_items: Vec<Schema<'s>>,
+    items: Option<Schema<'s>>,
+    /// `items` is `#/$defs/point`.
+    points: bool,
+    unique_items: bool,
+    required: Vec<&'s str>,
+    properties: Vec<(&'s str, Schema<'s>)>,
+    additional_properties: Option<Schema<'s>>,
+    property_names: Option<Schema<'s>>,
+    dependent_required: Vec<(&'s str, Vec<&'s str>)>,
+    all_of: Vec<Schema<'s>>,
+    any_of: Vec<Schema<'s>>,
+    one_of: Vec<Schema<'s>>,
+    r#if: Option<Schema<'s>>,
+    then: Option<Schema<'s>>,
+    r#else: Option<Schema<'s>>,
+    unevaluated_properties: Option<Schema<'s>>,
 }
 
 impl<'s> Kw<'s> {
-    fn of(o: &'s serde_json::Map<String, Value>) -> Kw<'s> {
-        let mut k = Kw::default();
-        for (key, v) in o {
-            let slot = match key.as_str() {
-                "$ref" => &mut k.r#ref,
-                "type" => &mut k.r#type,
-                "const" => &mut k.r#const,
-                "enum" => &mut k.r#enum,
-                "minimum" => &mut k.minimum,
-                "maximum" => &mut k.maximum,
-                "exclusiveMinimum" => &mut k.exclusive_minimum,
-                "exclusiveMaximum" => &mut k.exclusive_maximum,
-                "minLength" => &mut k.min_length,
-                "pattern" => &mut k.pattern,
-                "minItems" => &mut k.min_items,
-                "maxItems" => &mut k.max_items,
-                "prefixItems" => &mut k.prefix_items,
-                "items" => &mut k.items,
-                "uniqueItems" => &mut k.unique_items,
-                "required" => &mut k.required,
-                "properties" => &mut k.properties,
-                "additionalProperties" => &mut k.additional_properties,
-                "propertyNames" => &mut k.property_names,
-                "dependentRequired" => &mut k.dependent_required,
-                "allOf" => &mut k.all_of,
-                "anyOf" => &mut k.any_of,
-                "oneOf" => &mut k.one_of,
-                "if" => &mut k.r#if,
-                "then" => &mut k.then,
-                "else" => &mut k.r#else,
-                "unevaluatedProperties" => &mut k.unevaluated_properties,
-                _ => continue,
-            };
-            *slot = Some(v);
-        }
-        k
+    /// The schema of property `k`.
+    fn property(&self, k: &str) -> Option<&Schema<'s>> {
+        let mut of = self.properties.iter();
+        of.find(|(name, _)| *name == k).map(|(_, s)| s)
+    }
+
+    /// Whether `s` matches `pattern`.
+    fn matches(&self, pattern: &str, s: &str) -> bool {
+        self.regex
+            .get_or_init(|| regex_lite::Regex::new(pattern).ok())
+            .as_ref()
+            .is_none_or(|r| r.is_match(s))
     }
 }
 
+/// The strings of a list.
+fn strings(v: &Value) -> Vec<&str> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str())
+        .collect()
+}
+
 impl<'s> Interp<'s> {
-    fn resolve(&self, r: &str) -> Option<&'s Value> {
-        let mut cur = self.root;
-        for tok in r.strip_prefix("#/")?.split('/') {
-            cur = if tok.contains('~') {
-                cur.get(tok.replace("~1", "/").replace("~0", "~"))?
-            } else {
-                cur.get(tok)?
-            };
+    fn new(root: &'s Value) -> Interp<'s> {
+        Interp {
+            root: Schema::new(root),
+            defs: Schema::by_name(&root["$defs"]),
         }
-        Some(cur)
     }
 
-    fn regex_match(&self, pattern: &str, s: &str) -> bool {
-        let mut cache = self.regexes.borrow_mut();
-        if !cache.contains_key(pattern) {
-            match regex_lite::Regex::new(pattern) {
-                Ok(r) => {
-                    cache.insert(pattern.to_string(), r);
+    /// The keywords of the schema `s`.
+    fn read(&self, s: &'s Value) -> Kw<'s> {
+        let mut k = Kw::default();
+        for (key, v) in s.as_object().into_iter().flatten() {
+            match key.as_str() {
+                "$ref" => {
+                    let name = v.as_str().and_then(|r| r.strip_prefix("#/$defs/"));
+                    let at = self.defs.iter().position(|d| Some(d.0) == name);
+                    let length = name == Some("length") || name == Some("nonNegLength");
+                    k.r#ref = at.map(|i| (i, length));
                 }
-                Err(_) => return true,
+                "type" => k.r#type = Some(v),
+                "const" => k.r#const = Some(v),
+                "enum" => k.r#enum = v.as_array().map(Vec::as_slice),
+                "minimum" => k.minimum = v.as_f64(),
+                "maximum" => k.maximum = v.as_f64(),
+                "exclusiveMinimum" => k.exclusive_minimum = v.as_f64(),
+                "exclusiveMaximum" => k.exclusive_maximum = v.as_f64(),
+                "minLength" => k.min_length = v.as_u64(),
+                "pattern" => k.pattern = v.as_str(),
+                "minItems" => k.min_items = v.as_u64(),
+                "maxItems" => k.max_items = v.as_u64(),
+                "prefixItems" => k.prefix_items = Schema::list(v),
+                "items" => {
+                    k.items = Some(Schema::new(v));
+                    k.points = v["$ref"] == "#/$defs/point";
+                }
+                "uniqueItems" => k.unique_items = v == &Value::Bool(true),
+                "required" => k.required = strings(v),
+                "properties" => k.properties = Schema::by_name(v),
+                "additionalProperties" => k.additional_properties = Some(Schema::new(v)),
+                "propertyNames" => k.property_names = Some(Schema::new(v)),
+                "dependentRequired" => {
+                    let of = v.as_object().into_iter().flatten();
+                    k.dependent_required = of.map(|(k, v)| (k.as_str(), strings(v))).collect();
+                }
+                "allOf" => k.all_of = Schema::list(v),
+                "anyOf" => k.any_of = Schema::list(v),
+                "oneOf" => k.one_of = Schema::list(v),
+                "if" => k.r#if = Some(Schema::new(v)),
+                "then" => k.then = Some(Schema::new(v)),
+                "else" => k.r#else = Some(Schema::new(v)),
+                "unevaluatedProperties" => k.unevaluated_properties = Some(Schema::new(v)),
+                _ => {}
             }
         }
-        cache[pattern].is_match(s)
+        k
     }
 
     /// Fail-fast validity of `v` against `s` (no error objects).
-    fn valid(&self, s: &'s Value, v: &Value, unit: bool) -> bool {
+    fn valid(&self, s: &Schema<'s>, v: &Value, unit: bool) -> bool {
         let mut q = Sink::Quick(false);
         self.check(s, v, &Path::Root(""), unit, false, &mut q);
         !q.failed()
     }
 
     /// Property names evaluated by `s` at `v` (for `unevaluatedProperties`); `v` is valid.
-    fn evaluated_of<'v>(&self, s: &'s Value, v: &'v Value, unit: bool) -> Vec<&'v str> {
+    fn evaluated_of<'v>(&self, s: &Schema<'s>, v: &'v Value, unit: bool) -> Vec<&'v str> {
         let mut sink_vec = Vec::new();
         self.check(
             s,
@@ -389,7 +436,7 @@ impl<'s> Interp<'s> {
     /// as soon as anything fails.
     fn check<'v>(
         &self,
-        s: &'s Value,
+        s: &Schema<'s>,
         v: &'v Value,
         ptr: &Path,
         unit: bool,
@@ -397,27 +444,19 @@ impl<'s> Interp<'s> {
         sink: &mut Sink,
     ) -> Vec<&'v str> {
         let mut evaluated: Vec<&'v str> = Vec::new();
-        let o = match s {
-            Value::Bool(true) => return evaluated,
-            Value::Bool(false) => {
-                sink.err(ptr, "invalid_value", || "value not allowed here".into());
+        if s.src == &Value::Bool(false) {
+            sink.err(ptr, "invalid_value", || "value not allowed here".into());
+            return evaluated;
+        }
+        let k = s.kw.get_or_init(|| Box::new(self.read(s.src)));
+        let need = collect || k.unevaluated_properties.is_some();
+        if let Some((i, length)) = k.r#ref {
+            let ev = self.check(&self.defs[i].1, v, ptr, unit || length, need, sink);
+            if sink.failed() {
                 return evaluated;
             }
-            Value::Object(o) => o,
-            _ => return evaluated,
-        };
-        let k = Kw::of(o);
-        let need = collect || k.unevaluated_properties.is_some();
-        if let Some(Value::String(r)) = k.r#ref {
-            if let Some(target) = self.resolve(r) {
-                let unit2 = unit || r == "#/$defs/length" || r == "#/$defs/nonNegLength";
-                let ev = self.check(target, v, ptr, unit2, need, sink);
-                if sink.failed() {
-                    return evaluated;
-                }
-                if need {
-                    evaluated.extend(ev);
-                }
+            if need {
+                evaluated.extend(ev);
             }
         }
         if let Some(t) = k.r#type {
@@ -450,7 +489,7 @@ impl<'s> Interp<'s> {
                 }
             }
         }
-        if let Some(Value::Array(e)) = k.r#enum {
+        if let Some(e) = k.r#enum {
             if !e.iter().any(|x| json_eq(x, v)) {
                 sink.err(ptr, "enum", || {
                     let list: Vec<String> = e.iter().map(short).collect();
@@ -472,35 +511,26 @@ impl<'s> Interp<'s> {
         match v {
             Value::Number(n) => {
                 let x = n.as_f64().unwrap_or(0.0);
-                for (kw, msg, bound) in [
-                    ("minimum", ">=", k.minimum),
-                    ("maximum", "<=", k.maximum),
-                    ("exclusiveMinimum", ">", k.exclusive_minimum),
-                    ("exclusiveMaximum", "<", k.exclusive_maximum),
-                ] {
-                    if let Some(m) = bound.and_then(|m| m.as_f64()) {
-                        let bad = match kw {
-                            "minimum" => x < m,
-                            "maximum" => x > m,
-                            "exclusiveMinimum" => x <= m,
-                            _ => x >= m,
-                        };
-                        if bad {
-                            sink.err(ptr, "range", || format!("must be {msg} {m}"));
-                        }
+                let mut bound = |bad: fn(&f64, &f64) -> bool, msg: &str, m: Option<f64>| {
+                    if let Some(m) = m.filter(|m| bad(&x, m)) {
+                        sink.err(ptr, "range", || format!("must be {msg} {m}"));
                     }
-                }
+                };
+                bound(f64::lt, ">=", k.minimum);
+                bound(f64::gt, "<=", k.maximum);
+                bound(f64::le, ">", k.exclusive_minimum);
+                bound(f64::ge, "<", k.exclusive_maximum);
             }
             Value::String(st) => {
-                if let Some(m) = k.min_length.and_then(|m| m.as_u64()) {
+                if let Some(m) = k.min_length {
                     if (st.chars().count() as u64) < m {
                         sink.err(ptr, "length", || {
                             format!("must have at least {m} characters")
                         });
                     }
                 }
-                if let Some(Value::String(p)) = k.pattern {
-                    if !self.regex_match(p, st) {
+                if let Some(p) = k.pattern {
+                    if !k.matches(p, st) {
                         let code = if unit { "unit" } else { "pattern" };
                         sink.err(ptr, code, || {
                             if unit {
@@ -516,12 +546,12 @@ impl<'s> Interp<'s> {
                 }
             }
             Value::Array(a) => {
-                if let Some(m) = k.min_items.and_then(|m| m.as_u64()) {
+                if let Some(m) = k.min_items {
                     if (a.len() as u64) < m {
                         sink.err(ptr, "length", || format!("must have at least {m} items"));
                     }
                 }
-                if let Some(m) = k.max_items.and_then(|m| m.as_u64()) {
+                if let Some(m) = k.max_items {
                     if (a.len() as u64) > m {
                         sink.err(ptr, "length", || format!("must have at most {m} items"));
                     }
@@ -529,23 +559,16 @@ impl<'s> Interp<'s> {
                 if sink.failed() {
                     return evaluated;
                 }
-                let mut start = 0;
-                if let Some(Value::Array(pre)) = k.prefix_items {
-                    for (i, ps) in pre.iter().enumerate() {
-                        if let Some(item) = a.get(i) {
-                            self.check(ps, item, &Path::Idx(ptr, i), unit, false, sink);
-                            if sink.failed() {
-                                return evaluated;
-                            }
-                        }
+                for (i, (ps, item)) in k.prefix_items.iter().zip(a).enumerate() {
+                    self.check(ps, item, &Path::Idx(ptr, i), unit, false, sink);
+                    if sink.failed() {
+                        return evaluated;
                     }
-                    start = pre.len();
                 }
-                if let Some(is) = k.items {
-                    // fast path for the common `[x, y]` point arrays
-                    let is_point = is.get("$ref").and_then(|r| r.as_str()) == Some("#/$defs/point");
-                    for (i, item) in a.iter().enumerate().skip(start) {
-                        if is_point {
+                if let Some(is) = &k.items {
+                    for (i, item) in a.iter().enumerate().skip(k.prefix_items.len()) {
+                        // fast path for the common `[x, y]` point arrays
+                        if k.points {
                             if let Value::Array(xy) = item {
                                 if xy.len() == 2 && xy[0].is_number() && xy[1].is_number() {
                                     continue;
@@ -558,7 +581,7 @@ impl<'s> Interp<'s> {
                         }
                     }
                 }
-                if k.unique_items == Some(&Value::Bool(true)) {
+                if k.unique_items {
                     'outer: for i in 0..a.len() {
                         for j in 0..i {
                             if json_eq(&a[i], &a[j]) {
@@ -570,60 +593,57 @@ impl<'s> Interp<'s> {
                 }
             }
             Value::Object(m) => {
-                if let Some(Value::Array(req)) = k.required {
-                    for r in req.iter().filter_map(|r| r.as_str()) {
-                        if !m.contains_key(r) {
-                            sink.err(&Path::Key(ptr, r), "required", || {
-                                format!("missing required property '{r}'")
-                            });
-                        }
+                for r in &k.required {
+                    if !m.contains_key(*r) {
+                        sink.err(&Path::Key(ptr, r), "required", || {
+                            format!("missing required property '{r}'")
+                        });
                     }
                 }
                 if sink.failed() {
                     return evaluated;
                 }
-                let props = k.properties.and_then(|p| p.as_object());
-                if let Some(props) = props {
-                    for (k, val) in m {
-                        if let Some(ps) = props.get(k) {
-                            self.check(ps, val, &Path::Key(ptr, k), false, false, sink);
-                            if sink.failed() {
-                                return evaluated;
-                            }
-                            if need {
-                                evaluated.push(k.as_str());
-                            }
+                // the properties the schema names, then the others
+                let mut others = Vec::new();
+                for (key, val) in m {
+                    let Some(ps) = k.property(key) else {
+                        if k.additional_properties.is_some() {
+                            others.push((key, val));
                         }
+                        continue;
+                    };
+                    self.check(ps, val, &Path::Key(ptr, key), false, false, sink);
+                    if sink.failed() {
+                        return evaluated;
+                    }
+                    if need {
+                        evaluated.push(key.as_str());
                     }
                 }
-                if let Some(ap) = k.additional_properties {
-                    for (k, val) in m {
-                        if props.map(|p| p.contains_key(k)).unwrap_or(false) {
-                            continue;
-                        }
-                        if ap == &Value::Bool(false) {
-                            sink.err(&Path::Key(ptr, k), "unknown_property", || {
-                                let known =
-                                    props.into_iter().flat_map(|p| p.keys().map(String::as_str));
-                                match suggest(k, known) {
+                if let Some(ap) = &k.additional_properties {
+                    for (key, val) in others {
+                        if ap.src == &Value::Bool(false) {
+                            sink.err(&Path::Key(ptr, key), "unknown_property", || {
+                                let known = k.properties.iter().map(|(name, _)| *name);
+                                match suggest(key, known) {
                                     Some(s) => {
-                                        format!("unknown property '{k}' (did you mean '{s}'?)")
+                                        format!("unknown property '{key}' (did you mean '{s}'?)")
                                     }
-                                    None => format!("unknown property '{k}'"),
+                                    None => format!("unknown property '{key}'"),
                                 }
                             });
                         } else {
-                            self.check(ap, val, &Path::Key(ptr, k), false, false, sink);
+                            self.check(ap, val, &Path::Key(ptr, key), false, false, sink);
                         }
                         if sink.failed() {
                             return evaluated;
                         }
                         if need {
-                            evaluated.push(k.as_str());
+                            evaluated.push(key.as_str());
                         }
                     }
                 }
-                if let Some(pn) = k.property_names {
+                if let Some(pn) = &k.property_names {
                     for k in m.keys() {
                         self.check(
                             pn,
@@ -638,20 +658,13 @@ impl<'s> Interp<'s> {
                         }
                     }
                 }
-                if let Some(Value::Object(dr)) = k.dependent_required {
-                    for (k, deps) in dr {
-                        if m.contains_key(k) {
-                            for d in deps
-                                .as_array()
-                                .into_iter()
-                                .flatten()
-                                .filter_map(|d| d.as_str())
-                            {
-                                if !m.contains_key(d) {
-                                    sink.err(&Path::Key(ptr, d), "required", || {
-                                        format!("'{d}' is required when '{k}' is given")
-                                    });
-                                }
+                for (k, deps) in &k.dependent_required {
+                    if m.contains_key(*k) {
+                        for d in deps {
+                            if !m.contains_key(*d) {
+                                sink.err(&Path::Key(ptr, d), "required", || {
+                                    format!("'{d}' is required when '{k}' is given")
+                                });
                             }
                         }
                     }
@@ -662,82 +675,62 @@ impl<'s> Interp<'s> {
         if sink.failed() {
             return evaluated;
         }
-        if let Some(Value::Array(all)) = k.all_of {
-            for sub in all {
-                let ev = self.check(sub, v, ptr, unit, need, sink);
-                if sink.failed() {
-                    return evaluated;
-                }
-                if need {
-                    evaluated.extend(ev);
-                }
+        for sub in &k.all_of {
+            let ev = self.check(sub, v, ptr, unit, need, sink);
+            if sink.failed() {
+                return evaluated;
+            }
+            if need {
+                evaluated.extend(ev);
             }
         }
-        if let Some(Value::Array(any)) = k.any_of {
-            let valid: Vec<usize> = (0..any.len())
-                .filter(|&k| self.valid(&any[k], v, unit))
-                .collect();
-            if valid.is_empty() {
-                if let Sink::Collect(_) = sink {
-                    let p = ptr.render();
-                    if required_only(any) {
-                        let first = any[0]["required"][0].as_str().unwrap_or("");
-                        let names = required_names(any);
-                        sink.push(Issue::new(
-                            ptr_join(&p, first),
-                            "required",
-                            format!("one of {names} is required"),
-                        ));
-                    } else {
-                        let results = any
-                            .iter()
-                            .map(|sub| self.errors_of(sub, v, ptr, unit))
-                            .collect();
-                        for e in best_alternative(results, &p) {
-                            sink.push(e);
-                        }
-                    }
-                } else {
-                    sink.push(Issue::new(String::new(), "", String::new()));
+        let any = &k.any_of;
+        if !any.is_empty() {
+            let mut valid = any.iter().filter(|s| self.valid(s, v, unit)).peekable();
+            if valid.peek().is_none() {
+                if let Sink::Quick(failed) = sink {
+                    *failed = true;
                     return evaluated;
+                }
+                if required_only(any) {
+                    let first = any[0].src["required"][0].as_str().unwrap_or("");
+                    let names = required_names(any);
+                    sink.push(Issue::new(
+                        ptr_join(&ptr.render(), first),
+                        "required",
+                        format!("one of {names} is required"),
+                    ));
+                } else {
+                    self.push_best(any, v, ptr, unit, sink);
                 }
             } else if need {
-                for k in valid {
-                    evaluated.extend(self.evaluated_of(&any[k], v, unit));
+                for s in valid {
+                    evaluated.extend(self.evaluated_of(s, v, unit));
                 }
             }
         }
-        if let Some(Value::Array(one)) = k.one_of {
-            let valid: Vec<usize> = (0..one.len())
-                .filter(|&k| self.valid(&one[k], v, unit))
-                .collect();
-            match valid.len() {
-                1 => {
+        let one = &k.one_of;
+        if !one.is_empty() {
+            let mut valid = one.iter().filter(|s| self.valid(s, v, unit));
+            match (valid.next(), valid.next()) {
+                (Some(s), None) => {
                     if need {
-                        evaluated.extend(self.evaluated_of(&one[valid[0]], v, unit));
+                        evaluated.extend(self.evaluated_of(s, v, unit));
                     }
                 }
-                0 => {
-                    if let Sink::Collect(_) = sink {
-                        let p = ptr.render();
-                        if required_only(one) {
-                            sink.push(Issue::new(
-                                p,
-                                "exclusive",
-                                format!("exactly one of {} is required", required_names(one)),
-                            ));
-                        } else {
-                            let results = one
-                                .iter()
-                                .map(|sub| self.errors_of(sub, v, ptr, unit))
-                                .collect();
-                            for e in best_alternative(results, &p) {
-                                sink.push(e);
-                            }
-                        }
-                    } else {
-                        sink.push(Issue::new(String::new(), "", String::new()));
+                (None, _) => {
+                    if let Sink::Quick(failed) = sink {
+                        *failed = true;
                         return evaluated;
+                    }
+                    if required_only(one) {
+                        sink.push(Issue::new(
+                            ptr.render(),
+                            "exclusive",
+                            format!("exactly one of {} is required", required_names(one)),
+                        ));
+                    } else {
+                        self.push_best(one, v, ptr, unit, sink);
                     }
                 }
                 _ => {
@@ -754,12 +747,12 @@ impl<'s> Interp<'s> {
                 }
             }
         }
-        if let Some(cond) = k.r#if {
+        if let Some(cond) = &k.r#if {
             if self.valid(cond, v, unit) {
                 if need {
                     evaluated.extend(self.evaluated_of(cond, v, unit));
                 }
-                if let Some(t) = k.then {
+                if let Some(t) = &k.then {
                     let ev = self.check(t, v, ptr, unit, need, sink);
                     if sink.failed() {
                         return evaluated;
@@ -768,7 +761,7 @@ impl<'s> Interp<'s> {
                         evaluated.extend(ev);
                     }
                 }
-            } else if let Some(e) = k.r#else {
+            } else if let Some(e) = &k.r#else {
                 let ev = self.check(e, v, ptr, unit, need, sink);
                 if sink.failed() {
                     return evaluated;
@@ -778,12 +771,12 @@ impl<'s> Interp<'s> {
                 }
             }
         }
-        if let (Some(up), Value::Object(m)) = (k.unevaluated_properties, v) {
+        if let (Some(up), Value::Object(m)) = (&k.unevaluated_properties, v) {
             for (k, val) in m {
                 if evaluated.contains(&k.as_str()) {
                     continue;
                 }
-                if up == &Value::Bool(false) {
+                if up.src == &Value::Bool(false) {
                     sink.err(&Path::Key(ptr, k), "unknown_property", || {
                         format!("unknown property '{k}'")
                     });
@@ -799,36 +792,31 @@ impl<'s> Interp<'s> {
         evaluated
     }
 
-    /// All errors of `v` against `s` (reporting path only).
-    fn errors_of(&self, s: &'s Value, v: &Value, ptr: &Path, unit: bool) -> Vec<Issue> {
-        let mut errs = Vec::new();
-        self.check(s, v, ptr, unit, false, &mut Sink::Collect(&mut errs));
-        errs
+    /// Reports the errors of the most plausible of the alternatives `alts`, all of which
+    /// failed.
+    fn push_best(&self, alts: &[Schema<'s>], v: &Value, ptr: &Path, unit: bool, sink: &mut Sink) {
+        let errors_of = |s| {
+            let mut errs = Vec::new();
+            self.check(s, v, ptr, unit, false, &mut Sink::Collect(&mut errs));
+            errs
+        };
+        for e in best_alternative(alts.iter().map(errors_of).collect(), &ptr.render()) {
+            sink.push(e);
+        }
     }
 }
 
-fn required_only(alts: &[Value]) -> bool {
+fn required_only(alts: &[Schema]) -> bool {
     alts.iter().all(|a| {
-        a.as_object()
-            .map(|o| o.len() == 1 && o.contains_key("required"))
-            .unwrap_or(false)
+        a.src
+            .as_object()
+            .is_some_and(|o| o.len() == 1 && o.contains_key("required"))
     })
 }
 
-fn required_names(alts: &[Value]) -> String {
-    let names: Vec<String> = alts
-        .iter()
-        .map(|a| {
-            let r: Vec<&str> = a["required"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|x| x.as_str())
-                .collect();
-            r.join("+")
-        })
-        .collect();
-    names.join(" | ")
+fn required_names(alts: &[Schema]) -> String {
+    let names = |a: &Schema| strings(&a.src["required"]).join("+");
+    alts.iter().map(names).collect::<Vec<_>>().join(" | ")
 }
 
 /// Choose the most plausible failed alternative: no type error at the location, no
@@ -893,20 +881,35 @@ fn with_article(t: &str) -> String {
 // Semantic checks
 // ---------------------------------------------------------------------------------------
 
+/// The value at `/k1/k2`.
+fn get_path<'v>(v: &'v Value, k1: &str, k2: &str) -> Option<&'v Value> {
+    v.get(k1)?.get(k2)
+}
+
+/// A label or part with shape `polygon` needs polygon points; `base` is its pointer.
+fn check_poly(l: &Value, base: impl FnOnce() -> String, errors: &mut Vec<Issue>) {
+    let polygon = l.get("shape").and_then(|s| s.as_str()) == Some("polygon");
+    if polygon && l.get("polygon").is_none() {
+        errors.push(Issue::new(
+            format!("{}/polygon", base()),
+            "required",
+            "shape 'polygon' needs 'polygon' points",
+        ));
+    }
+}
+
 fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
     let Some(root) = p.as_object() else { return };
     let items = root.get("items").and_then(|v| v.as_array());
     // ids
-    let mut ids: BTreeMap<String, usize> = BTreeMap::new();
+    let mut ids: BTreeMap<Cow<str>, usize> = BTreeMap::new();
     if let Some(items) = items {
         for (i, it) in items.iter().enumerate() {
-            let (id, ptr) = match it.get("id").and_then(|v| v.as_str()) {
-                Some(s) => (s.to_string(), format!("/items/{i}/id")),
-                None => (i.to_string(), format!("/items/{i}")),
-            };
+            let given = it.get("id").and_then(|v| v.as_str());
+            let id = given.map_or_else(|| Cow::Owned(i.to_string()), Cow::Borrowed);
             if let Some(&first) = ids.get(&id) {
                 errors.push(Issue::new(
-                    ptr,
+                    format!("/items/{i}{}", given.map_or("", |_| "/id")),
                     "duplicate_id",
                     format!("id '{id}' is already used by item {first}"),
                 ));
@@ -929,29 +932,18 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                 }
             }
             // icon/box with shape polygon need polygon points
-            let label = it.get("label");
-            let check_poly = |lab: Option<&Value>, base: String, errors: &mut Vec<Issue>| {
-                if let Some(l) = lab {
-                    if l.get("shape").and_then(|s| s.as_str()) == Some("polygon")
-                        && l.get("polygon").is_none()
-                    {
-                        errors.push(Issue::new(
-                            format!("{base}/polygon"),
-                            "required",
-                            "shape 'polygon' needs 'polygon' points",
-                        ));
+            if let Some(label) = it.get("label") {
+                check_poly(label, || format!("/items/{i}/label"), errors);
+                if let Some(Value::Array(parts)) = label.get("parts") {
+                    for (j, part) in parts.iter().enumerate() {
+                        check_poly(part, || format!("/items/{i}/label/parts/{j}"), errors);
                     }
                 }
-            };
-            check_poly(label, format!("/items/{i}/label"), errors);
-            if let Some(Value::Array(parts)) = label.and_then(|l| l.get("parts")) {
-                for (j, part) in parts.iter().enumerate() {
-                    check_poly(Some(part), format!("/items/{i}/label/parts/{j}"), errors);
-                }
             }
+            let anchor = get_path(it, "anchor", "type").and_then(|t| t.as_str());
             // area anchors must have a non-degenerate polygon
-            if it.pointer("/anchor/type").and_then(|t| t.as_str()) == Some("area") {
-                if let Some(Value::Array(poly)) = it.pointer("/anchor/polygon") {
+            if anchor == Some("area") {
+                if let Some(Value::Array(poly)) = get_path(it, "anchor", "polygon") {
                     let pts: Vec<(f64, f64)> = poly
                         .iter()
                         .filter_map(|q| Some((q.get(0)?.as_f64()?, q.get(1)?.as_f64()?)))
@@ -972,8 +964,8 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                 }
             }
             // line anchors must have a length
-            if it.pointer("/anchor/type").and_then(|t| t.as_str()) == Some("line") {
-                if let Some(Value::Array(line)) = it.pointer("/anchor/points") {
+            if anchor == Some("line") {
+                if let Some(Value::Array(line)) = get_path(it, "anchor", "points") {
                     let pts: Vec<(f64, f64)> = line
                         .iter()
                         .filter_map(|q| Some((q.get(0)?.as_f64()?, q.get(1)?.as_f64()?)))

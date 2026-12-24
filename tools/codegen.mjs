@@ -102,6 +102,12 @@ function readSchema(file) {
   return JSON.parse(readFileSync(join(root, "spec/schema", file), "utf8"));
 }
 
+// The problem schema without its descriptions, which the validators do not read.
+function validatedSchema() {
+  const bare = (k, v) => (k === "description" && typeof v === "string" ? undefined : v);
+  return JSON.stringify(readSchema("problem.v1.json"), bare);
+}
+
 function rustSpecData(defaults, levels, presets) {
   const presetNames = Object.keys(presets);
   const lines = [];
@@ -123,8 +129,8 @@ function rustSpecData(defaults, levels, presets) {
   for (const n of presetNames) lines.push(`    ("${n}", r##"${json(presets[n])}"##),`);
   lines.push("];");
   lines.push("");
-  lines.push("/// spec/schema/problem.v1.json (minified), interpreted by the validator.");
-  lines.push(`pub const PROBLEM_SCHEMA_JSON: &str = r##"${json(readSchema("problem.v1.json"))}"##;`);
+  lines.push("/// spec/schema/problem.v1.json without descriptions, interpreted by the validator.");
+  lines.push(`pub const PROBLEM_SCHEMA_JSON: &str = r##"${validatedSchema()}"##;`);
   lines.push("");
   return lines.join("\n");
 }
@@ -147,8 +153,8 @@ function tsSpecData(defaults, levels, presets) {
   lines.push("/** Presets (spec/presets/*.json). */");
   lines.push(`export const PRESETS: Readonly<Record<string, PresetData>> = ${JSON.stringify(presets, null, 2)};`);
   lines.push("");
-  lines.push("/** spec/schema/problem.v1.json, interpreted by the validator. */");
-  lines.push(`export const PROBLEM_SCHEMA: Readonly<Record<string, unknown>> = ${JSON.stringify(readSchema("problem.v1.json"))};`);
+  lines.push("/** spec/schema/problem.v1.json without descriptions, interpreted by the validator. */");
+  lines.push(`export const PROBLEM_SCHEMA: Readonly<Record<string, unknown>> = ${validatedSchema()};`);
   lines.push("");
   lines.push("export interface PresetData {");
   lines.push("  description: string;");
