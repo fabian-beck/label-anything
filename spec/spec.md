@@ -1610,8 +1610,10 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   With `prefix` omission the pinned labels are no part of the prefix. The `regions` class
   (§4.8) and `placement.own_nearest` (§4.4) do not reject these two candidates of a pinned
   solve; their costs count.
-  An item whose warm-start placement says `pin: false` takes no part in this: it is placed
-  in the bands like an item of a solve without the pin, with its warm-start candidates.
+  An item whose warm-start placement says `pin: false` takes no part in this, and does not
+  take its warm-start candidate or a nudge of it before its band's level-0 pass (above)
+  either: that pass gives it the cheapest of its candidates, the warm-start one among them,
+  which alone costs no stability.
 * With `pin: "yield"` the labels give way to more important ones among them. The bands run
   in two rounds: first those of the items the warm start has a label for, then those of
   the other items; a band is the items of one key in a round. The items of a band take

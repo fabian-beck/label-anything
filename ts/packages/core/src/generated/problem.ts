@@ -1024,7 +1024,7 @@ export interface WarmStart {
      */
     rotation?: number;
     /**
-     * false: this label is not pinned by `warm_start.pin`; its item is placed as without the pin, warm-started (spec §10.1). For a label that should find a new place in this solve, as one on a leader after a zoom. Default true.
+     * false: this label is not pinned by `warm_start.pin`; its item takes the cheapest place there is, its box among them (spec §10.1). For a label that should find a new place in this solve, as one on a leader after a zoom. Default true.
      */
     pin?: boolean;
     box?: {

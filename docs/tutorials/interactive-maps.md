@@ -60,7 +60,8 @@ larger drawing:
 * `pin: "yield"`, after a zoom: every label whose place is still good stays. It gives way
   only to a more important label that needs the place.
 * A label on a leader was put aside for lack of room, which a zoom changes. Mark it
-  `pin: false` in the warm start, and it is free to take a better place.
+  `pin: false` in the warm start: it takes the best place there is now, and stays where a
+  move would gain too little.
 
 A camera over the 40 cities of the [priority tutorial](priority.md) pans, zooms in twice,
 pans and zooms in again:

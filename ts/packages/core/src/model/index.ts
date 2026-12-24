@@ -781,6 +781,14 @@ export class Model {
   }
 
   /**
+   * Whether item `i` is free to take a better place than its warm-start box in a pinned solve
+   * (spec §10.1): its placement says `pin: false`.
+   */
+  frees(i: number): boolean {
+    return this.warmPin && this.warmFree.has(this.items[i]!.id);
+  }
+
+  /**
    * In a window, the working extent: where the labels of areas are looked for (spec §6.5).
    * `null`: everywhere in the area.
    */

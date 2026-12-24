@@ -870,6 +870,13 @@ impl Model {
         self.warm_pin && !self.warm_free.contains(&self.items[i].id)
     }
 
+    /// Whether item `i` is free to take a better place than its warm-start box in a pinned
+    /// solve (spec §10.1): its placement says `pin: false`.
+    #[inline]
+    pub fn frees(&self, i: usize) -> bool {
+        self.warm_pin && self.warm_free.contains(&self.items[i].id)
+    }
+
     /// In a window, the working extent: where the labels of areas are looked for (spec
     /// §6.5). `None`: everywhere in the area.
     pub fn area_view(&self) -> Option<Rect> {
