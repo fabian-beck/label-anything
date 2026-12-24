@@ -63,11 +63,12 @@ def take(v: Any, keep: Any) -> Any:
 def take_per_item(opts: MutableMapping[str, Any], keep: Any, n: int, keys: Iterable[str]) -> Dict[str, Any]:
     """Reduce the per-point options to the points ``keep`` of the ``n`` given ones.
 
-    The options named in ``keys`` are taken out of ``opts`` and returned; ``priority`` and
-    ``tiers`` stay in ``opts`` and are reduced when they hold one number per point (not an
-    expression, a :class:`label_anything.Priority`, a callable or a list of tier rules).
+    The options named in ``keys`` are taken out of ``opts`` and returned (not ``regions``
+    as the one mode for all); ``priority`` and ``tiers`` stay in ``opts`` and are reduced
+    when they hold one number per point (not an expression, a
+    :class:`label_anything.Priority`, a callable or a list of tier rules).
     """
-    per_item = {k: take(opts.pop(k), keep) for k in keys if k in opts}
+    per_item = {k: take(opts.pop(k), keep) for k in keys if k in opts and not isinstance(opts[k], str)}
     for k in ("priority", "tiers"):
         v = opts.get(k)
         if v is not None and not isinstance(v, (str, Mapping, la.Priority)) and not callable(v):

@@ -65,7 +65,7 @@ def test_builder_fluent_api() -> None:
     p = (
         la.Problem(preset="map")
         .canvas(400, 300, padding=2, region=(10, 10, 380, 280))
-        .item((10, 20), "A", id="a", attrs={"pop": 3}, mark=la.Mark.rect(8, 4), priority=2.5, tier=1, required=True)
+        .item((10, 20), "A", id="a", attrs={"pop": 3}, mark=la.Mark.rect(8, 4), priority=2.5, tier=1, required=True, region="FR")
         .item(la.Area([(50, 50), (150, 50), (150, 120)]), la.Text("Lake", font=la.Font(weight="bold")), id="lake", group="water", keep_with=["a"])
         .items([(200, 200), (210, 205)], ["x", "y"], ids=["x", "y"], groups=["g", None], svg_ids=["node-x", None])
         .vector("roads", polylines=[[[0, 0], [400, 300]]], width=3)
@@ -90,6 +90,7 @@ def test_builder_fluent_api() -> None:
                 "priority": 2.5,
                 "tier": 1,
                 "required": True,
+                "region": "FR",
             },
             {
                 "id": "lake",
@@ -203,6 +204,7 @@ def test_per_item_options() -> None:
         marks=[3, None, la.Mark.ellipse(4, 2)],
         required={"b"},
         keep_with=[None, None, "set1"],
+        regions=["FR", None, "DE"],
         item_placement=[{"models": ["adjacent"]}, None, None],
     )
     items = res.problem["items"]
@@ -212,6 +214,9 @@ def test_per_item_options() -> None:
     assert items[2]["anchor"]["mark"] == {"shape": "ellipse", "rx": 4, "ry": 2}
     assert [it.get("required") for it in items] == [None, True, None]
     assert items[2]["keep_with"] == "set1"
+    assert [it.get("region") for it in items] == ["FR", None, "DE"]
+    assert "regions" not in res.problem.get("placement", {})  # one mode for all is an option of the problem
+    assert la.place([(1, 1)], ["a"], regions="soft").problem["placement"] == {"regions": "soft"}
     assert items[0]["placement"] == {"models": ["adjacent"]}
     bools = la.place([(10, 10), (40, 40)], ["a", "b"], canvas=(100, 100), required=[True, False]).problem["items"]
     assert [it.get("required") for it in bools] == [True, False]

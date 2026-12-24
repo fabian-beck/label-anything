@@ -324,6 +324,7 @@ def make_item(
     group: Optional[str] = None,
     keep_with: Any = None,
     svg_id: Optional[str] = None,
+    region: Optional[str] = None,
     placement: Optional[Mapping[str, Any]] = None,
 ) -> JSONDict:
     """One item dict, in schema key order."""
@@ -353,6 +354,8 @@ def make_item(
         item["keep_with"] = keep_with if isinstance(keep_with, str) else [str(k) for k in keep_with]
     if svg_id is not None:
         item["svg_id"] = str(svg_id)
+    if region is not None:
+        item["region"] = str(region)
     if placement is not None:
         item["placement"] = dict(placement)
     return item
@@ -570,9 +573,11 @@ class Problem:
         group: Optional[str] = None,
         keep_with: Any = None,
         svg_id: Optional[str] = None,
+        region: Optional[str] = None,
         placement: Optional[Mapping[str, Any]] = None,
     ) -> Problem:
-        """Add one item: an anchor ``(x, y)`` / :class:`Area` / :class:`Line` / dict and a label."""
+        """Add one item: an anchor ``(x, y)`` / :class:`Area` / :class:`Line` / dict and a label.
+        ``region`` names its home on the region map (default: the region at the anchor)."""
         self._items.append(
             make_item(
                 len(self._items),
@@ -587,6 +592,7 @@ class Problem:
                 group=group,
                 keep_with=keep_with,
                 svg_id=svg_id,
+                region=region,
                 placement=placement,
             )
         )
@@ -606,6 +612,7 @@ class Problem:
         groups: Optional[Iterable[Optional[str]]] = None,
         keep_with: Optional[Iterable[Any]] = None,
         svg_ids: Optional[Iterable[Optional[str]]] = None,
+        regions: Optional[Iterable[Optional[str]]] = None,
         placement: Optional[Iterable[Optional[Mapping[str, Any]]]] = None,
     ) -> Problem:
         """Add many items. ``anchors``: ``(x, y)`` pairs, an ``(N, 2)`` array or a two-column
@@ -638,6 +645,7 @@ class Problem:
         group_list = per_item("groups", groups, n)
         keep_list = per_item("keep_with", keep_with, n)
         svg_list = per_item("svg_ids", svg_ids, n)
+        region_list = per_item("regions", regions, n)
         place_list = per_item("item placement", placement, n)
         req_list: Optional[List[Any]] = None
         if required is not None:
@@ -668,6 +676,7 @@ class Problem:
                     group=group_list[i] if group_list else None,
                     keep_with=keep_list[i] if keep_list else None,
                     svg_id=svg_list[i] if svg_list else None,
+                    region=region_list[i] if region_list else None,
                     placement=place_list[i] if place_list else None,
                 )
             )

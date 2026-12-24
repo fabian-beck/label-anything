@@ -703,7 +703,9 @@ def label_points(
         )
 
     ids = item_ids(opts, n)
-    per_item = take_per_item(opts, idx, n, ("attrs", "required", "groups", "keep_with", "svg_ids", "item_placement"))
+    per_item = take_per_item(
+        opts, idx, n, ("attrs", "required", "groups", "keep_with", "svg_ids", "regions", "item_placement")
+    )
 
     user_marks = opts.pop("marks", None)
     if user_marks is not None:
@@ -819,7 +821,7 @@ def label_lines(
             continue
         idx.append(i)
         anchors.append(la.Line([(float(a), float(b)) for a, b in pts], width=lw * dpi / 72.0))
-    per_item = take_per_item(opts, idx, n, ("attrs", "required", "groups", "keep_with", "item_placement"))
+    per_item = take_per_item(opts, idx, n, ("attrs", "required", "groups", "keep_with", "regions", "item_placement"))
     per_item["ids"] = [ids[i] for i in idx]
     if kind != "svg":  # which has the lines
         opts["vector"] = [*(opts.get("vector") or []), *_line_layers(ax, frame, dpi)]

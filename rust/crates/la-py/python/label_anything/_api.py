@@ -261,7 +261,7 @@ def place(
     inner_padding: Optional[Length] = None,
     rotation: Optional[float] = None,
     fallback: Optional[str] = None,
-    regions: Optional[str] = None,
+    regions: Union[str, Iterable[Optional[str]], None] = None,
     prune_factor: Optional[float] = None,
     boundary: Any = None,
     fan: Optional[str] = None,
@@ -320,6 +320,7 @@ def place(
     * ``priority``: a :class:`Priority` (terms), an attribute name, a list of numbers
       (one per item) or a callable ``f(item) -> score | (tier, score)``.
     * ``tiers``: tier rules ``[{"where": expr, "tier": n}]`` or one int per item.
+    * ``regions``: a mode of ``placement.regions``, or the name of its home region per item.
     * ``measure``, ``cost``, ``progress``, ``cancelled``: host callbacks.
     """
     params = dict(locals())
@@ -348,6 +349,9 @@ def place(
         )
     }
     prio, per_prio, tier_rules_, per_tier = _split_per_item(priority, tiers)
+    homes = None if isinstance(regions, str) else regions
+    if homes is not None:
+        del options["regions"]
     p = Problem(**options)
     p.items(
         anchors,
@@ -361,6 +365,7 @@ def place(
         groups=groups,
         keep_with=keep_with,
         svg_ids=svg_ids,
+        regions=homes,
         placement=item_placement,
     )
     p.set(priority=prio, tiers=tier_rules_)

@@ -376,9 +376,16 @@ def test_non_finite_points_are_skipped() -> None:
     x = np.array([0.0, np.nan, 1.0, 2.0])
     y = np.array([0.0, 1.0, np.inf, 2.0])
     ax.scatter(x, y)
-    out = label_points(ax, x, y, ["a", "b", "c", "d"], ids=["A", "B", "C", "D"], attrs=[{"k": i} for i in range(4)])
+    out = label_points(
+        ax, x, y, ["a", "b", "c", "d"], ids=["A", "B", "C", "D"], attrs=[{"k": i} for i in range(4)],
+        regions=["R", "S", "T", "U"], vector=[{"region": r, "rects": [[0, 0, 9, 9]]} for r in "RU"],
+    )
     assert [p.id for p in out.result.placements] == ["A", "D"]
-    assert [it["attrs"] for it in out.result.problem["items"]] == [{"k": 0}, {"k": 3}]
+    assert [(it["attrs"], it["region"]) for it in out.result.problem["items"]] == [({"k": 0}, "R"), ({"k": 3}, "U")]
+    soft = label_points(ax, x, y, ["a", "b", "c", "d"], regions="soft", draw=False)
+    assert soft.result.problem["placement"]["regions"] == "soft"
+
+
 def test_missing_labels_are_not_drawn() -> None:
     fig, ax, x, y = scatter(4)
     out = label_points(ax, x, y, ["a", None, float("nan"), " "])
