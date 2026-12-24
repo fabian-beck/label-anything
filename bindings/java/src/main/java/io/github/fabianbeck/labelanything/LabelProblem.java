@@ -527,11 +527,6 @@ public final class LabelProblem {
       return put("priority.ties", ties);
     }
 
-    /** Scores within {@code band} of each other form one equal-key band. */
-    public Builder band(double band) {
-      return put("priority.band", band);
-    }
-
     /** Place at most this many labels, by priority order. */
     public Builder maxLabels(int maxLabels) {
       return put("priority.budget.max_labels", maxLabels);

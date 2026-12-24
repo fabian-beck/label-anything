@@ -289,7 +289,6 @@ def place(
     omission: Optional[str] = None,
     coverage: Any = None,
     ties: Optional[str] = None,
-    band: Optional[float] = None,
     max_labels: Optional[int] = None,
     max_ink_fraction: Optional[float] = None,
     focus: Optional[Sequence[float]] = None,

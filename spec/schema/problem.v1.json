@@ -1691,11 +1691,6 @@
             "anchor_x"
           ]
         },
-        "band": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Scores within this distance form one equal-key band."
-        },
         "budget": {
           "type": "object",
           "additionalProperties": false,

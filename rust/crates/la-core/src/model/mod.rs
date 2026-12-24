@@ -788,7 +788,6 @@ pub struct Model {
     pub output: OutputOpts,
     pub omission: Omission,
     pub ties: Ties,
-    pub band: f64,
     pub max_labels: Option<usize>,
     pub max_ink_fraction: Option<f64>,
     /// `priority.font_classes`.
@@ -1847,7 +1846,6 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         output: OutputOpts::from(&o),
         omission,
         ties,
-        band: o.f64("priority.band"),
         max_labels: uint(&o.get("priority.budget.max_labels")).map(|v| v as usize),
         max_ink_fraction: o.get("priority.budget.max_ink_fraction").as_f64(),
         font_classes: o

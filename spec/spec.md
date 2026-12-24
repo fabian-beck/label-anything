@@ -1450,10 +1450,9 @@ cost = Σ_class w_label[class] · covered(label_k, class) / em²
 
 ### 9.1 Key
 
-`key(i) = (required, tier, reserved, band(score))`, compared lexicographically, higher
-wins; the **total order** additionally sorts by `score` and then by the tie rule
-(`input_order`: lower index first; `id`: code-point order; `anchor_x`: smaller x first,
-then index).
+`key(i) = (required, tier, reserved, score)`, compared lexicographically, higher
+wins; the **total order** breaks the ties of equal keys by the tie rule (`input_order`:
+lower index first; `id`: code-point order; `anchor_x`: smaller x first, then index).
 `rank` = position in the total order (0 = highest).
 
 * `tier`: `item.tier`, else the first matching `priority.tiers` rule, else 0.
@@ -1473,9 +1472,6 @@ then index).
   scaled to [0,1]; 1 = largest), `minmax` ((v − min)/(max − min), 0 when max = min), `none`. Missing values → 0 after
   normalization (and are excluded from min/max/rank). An `attr` term whose attribute no
   item has in its `attrs` produces a validation **warning** `unknown_attr`.
-* `band(score)`: with `priority.band = b > 0`, sorted scores are cut into bands whenever
-  a score is more than `b` below the first score of the current band; with `b = 0`
-  bands are exact score ties.
 * Coverage: with `priority.coverage = {by, min_per_group: n}`, the top-n items (in total
   order) of every group get `reserved = true`.
 * `keep_with` sets are handled as one unit with the maximum key of their members.
@@ -1551,7 +1547,7 @@ most important labels first.
 
 ### 10.1 Greedy with ladder
 
-Items are processed band by band in key order. Within a band, the next item is the one
+The items of one key form a **band**. Bands are processed in key order. Within a band, the next item is the one
 with the fewest live (feasible, unconflicted) level-0 candidates, ties by total order. It
 takes its live candidate of minimal `static + dynamic + lookahead` cost, the lookahead
 evaluated for the 8 cheapest by `static + dynamic` cost, in that order, until one of them

@@ -1,4 +1,4 @@
-//! The priority function (spec §9): tiers, scores, coverage, ties, bands and keys.
+//! The priority function (spec §9): tiers, scores, coverage, ties and keys.
 
 use crate::env::Env;
 use crate::geom::P;
@@ -480,7 +480,7 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
     // total order
     let mut order: Vec<usize> = (0..n).collect();
     crate::sort::sort_by(&mut order, |&a, &b| cmp_items(a, b, &reserved));
-    // key levels with bands
+    // key levels
     let mut prio: Vec<Prio> = (0..n)
         .map(|i| Prio {
             required: model.items[i].required,
@@ -494,24 +494,16 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
         })
         .collect();
     let mut level = 0usize;
-    let mut band_start = f64::NAN;
     for (r, &i) in order.iter().enumerate() {
         if r > 0 {
             let p = order[r - 1];
-            let same_class = prio[p].required == prio[i].required
+            let same_key = prio[p].required == prio[i].required
                 && prio[p].tier == prio[i].tier
-                && prio[p].reserved == prio[i].reserved;
-            let same_band = if model.band > 0.0 {
-                scores[i] >= band_start - model.band
-            } else {
-                scores[i] == scores[p]
-            };
-            if !(same_class && same_band) {
+                && prio[p].reserved == prio[i].reserved
+                && scores[p] == scores[i];
+            if !same_key {
                 level += 1;
-                band_start = scores[i];
             }
-        } else {
-            band_start = scores[i];
         }
         prio[i].rank = r;
         prio[i].key = level;

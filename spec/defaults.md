@@ -92,7 +92,6 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `priority.coverage` | `null` | object or null | Keep ≥ `min_per_group` labels per group of `by`. |
 | `priority.coverage.min_per_group` | `1` | int ≥ 1 | Used when `priority.coverage` is given. |
 | `priority.ties` | `"input_order"` | enum | Deterministic tie-breaker. |
-| `priority.band` | `0` | ≥ 0 | Scores within `band` form one equal-key band (0 = exact ties only). |
 | `priority.budget.max_labels` | `null` | int or null | Cap on placed labels, by priority order. |
 | `priority.budget.max_ink_fraction` | `null` | 0–1 or null | Cap on the canvas fraction covered by labels (in a window, `canvas.overscan`: the fraction of the working extent, spec §2.3). |
 | `priority.focus` | `null` | point or null | Focus point of the `centrality` term (default: canvas center). |

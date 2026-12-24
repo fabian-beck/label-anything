@@ -1,5 +1,5 @@
 /**
- * The priority function (spec §9): tiers, scores, coverage, ties, bands and keys; port of
+ * The priority function (spec §9): tiers, scores, coverage, ties and keys; port of
  * `rust/crates/la-core/src/priority.rs`.
  *
  * @module
@@ -401,7 +401,7 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
   const order: number[] = [];
   for (let i = 0; i < n; i++) order.push(i);
   order.sort((a, b) => cmpItems(a, b, reserved));
-  // key levels with bands
+  // key levels
   const prio: Prio[] = [];
   for (let i = 0; i < n; i++) {
     prio.push({
@@ -416,18 +416,15 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
     });
   }
   let level = 0;
-  let bandStart = NaN;
   order.forEach((i, r) => {
     if (r > 0) {
       const p = order[r - 1]!;
-      const sameClass = prio[p]!.required === prio[i]!.required && prio[p]!.tier === prio[i]!.tier && prio[p]!.reserved === prio[i]!.reserved;
-      const sameBand = model.band > 0 ? scores[i]! >= bandStart - model.band : scores[i] === scores[p];
-      if (!(sameClass && sameBand)) {
-        level += 1;
-        bandStart = scores[i]!;
-      }
-    } else {
-      bandStart = scores[i]!;
+      const sameKey =
+        prio[p]!.required === prio[i]!.required &&
+        prio[p]!.tier === prio[i]!.tier &&
+        prio[p]!.reserved === prio[i]!.reserved &&
+        scores[p] === scores[i];
+      if (!sameKey) level += 1;
     }
     prio[i]!.rank = r;
     prio[i]!.key = level;

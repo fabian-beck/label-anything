@@ -1,7 +1,7 @@
 # Priority key
 
-Priority is a key `(required, tier, reserved, band(score))`; the greedy pass places one
-band after another, each with its own ladder, so strict priority holds by construction.
+Priority is a key `(required, tier, reserved, score)`; the greedy pass places the items of one
+key after those of the higher keys, each with its own ladder, so strict priority holds by construction.
 
 ## Context
 Strict omission promises that no item is without a label that could have one if only more
@@ -9,12 +9,12 @@ important labels existed (spec §9.2). If the ladder ran only after every item h
 try, it would find the room taken by less important labels.
 
 ## Decision
-- **The key** is compared in the order `required`, `tier`, `reserved`, `band(score)` (spec
+- **The key** is compared in the order `required`, `tier`, `reserved`, `score` (spec
   §9.1). Without priorities every item has the same key, and the solver is free to
   maximize the number of labels.
 - **Coverage** (`priority.coverage`) sets `reserved`, so that no category is left
   unlabeled while space exists.
-- **The greedy pass runs band by band** (spec §10.1), each band with its ladder before the
+- **The greedy pass runs band by band** (spec §10.1), a band being the items of one key, each with its ladder before the
   next: no less important label exists yet, so strictness holds without eviction.
 
 ## Consequences

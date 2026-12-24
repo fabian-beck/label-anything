@@ -767,7 +767,6 @@ const KITCHEN_SINK = {
     omission: "prefix",
     coverage: { by: "attrs.c.d", min_per_group: 1 },
     ties: "anchor_x",
-    band: 0.5,
     budget: { max_labels: 5, max_ink_fraction: 0.4 },
     focus: [100, 100],
   },

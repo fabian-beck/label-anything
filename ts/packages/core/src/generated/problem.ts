@@ -914,10 +914,6 @@ export interface Priority {
     min_per_group?: number;
   } | null;
   ties?: "input_order" | "id" | "anchor_x";
-  /**
-   * Scores within this distance form one equal-key band.
-   */
-  band?: number;
   budget?: {
     max_labels?: number | null;
     max_ink_fraction?: number | null;

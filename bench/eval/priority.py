@@ -199,20 +199,9 @@ def reference(prob: Problem) -> dict[str, PriorityInfo]:
     return out
 
 
-def keys(infos: dict[str, PriorityInfo], band: float) -> dict[str, tuple]:
-    """key(i) = (required, tier, reserved, band(score)) — larger is higher (spec §9.1)."""
-    scores = sorted({v.score for v in infos.values()}, reverse=True)
-    band_of: dict[float, int] = {}
-    bid = 0
-    start = None
-    for s in scores:
-        if start is None:
-            start = s
-        elif (band > 0 and s < start - band) or (band <= 0 and s != start):
-            bid += 1
-            start = s
-        band_of[s] = bid
-    return {k: (int(v.required), v.tier, int(v.reserved), -band_of[v.score]) for k, v in infos.items()}
+def keys(infos: dict[str, PriorityInfo]) -> dict[str, tuple]:
+    """key(i) = (required, tier, reserved, score) — larger is higher (spec §9.1)."""
+    return {k: (int(v.required), v.tier, int(v.reserved), v.score) for k, v in infos.items()}
 
 
 def ndcg_at_k(placed_ranks: list[int], all_ranks: list[int]) -> float:

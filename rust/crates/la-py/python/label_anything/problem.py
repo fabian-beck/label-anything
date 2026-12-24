@@ -91,7 +91,6 @@ OPTION_PATHS: Dict[str, str] = {
     "omission": "priority.omission",
     "coverage": "priority.coverage",
     "ties": "priority.ties",
-    "band": "priority.band",
     "max_labels": "priority.budget.max_labels",
     "max_ink_fraction": "priority.budget.max_ink_fraction",
     "focus": "priority.focus",

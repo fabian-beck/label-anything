@@ -251,7 +251,7 @@ class BuilderJsonTest {
         .tier("attrs.category == 'test'", -1)
         .omission(Omission.PREFIX)
         .coverage("attrs.region", 2)
-        .ties(Ties.ANCHOR_X).band(0.05).maxLabels(10).maxInkFraction(0.4).focus(100, 50)
+        .ties(Ties.ANCHOR_X).maxLabels(10).maxInkFraction(0.4).focus(100, 50)
         .timeBudgetMs(200).strategy(Strategy.GREEDY).maxIterations(1000).gridCell(2)
         .degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.9), Degrade.OMIT)
         .minScale(0.8).minFontSize(7).wrapMaxLines(2)
@@ -277,7 +277,7 @@ class BuilderJsonTest {
                       {"where": "attrs.category == 'test'", "tier": -1}],
             "omission": "prefix",
             "coverage": {"by": "attrs.region", "min_per_group": 2},
-            "ties": "anchor_x", "band": 0.05,
+            "ties": "anchor_x",
             "budget": {"max_labels": 10, "max_ink_fraction": 0.4},
             "focus": [100, 50]
           },

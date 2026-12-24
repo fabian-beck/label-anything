@@ -43,7 +43,7 @@ documentation build fails while it is out of date.
 ## Priority
 
 * [Lower items](priority/lower-items.md) — A label may hide the marks of less important items, which then go unlabeled; where a place beside its mark allows it, it stands neither beside such a mark nor partly on it.
-* [Priority key](priority/key.md) — Priority is a key `(required, tier, reserved, band(score))`; the greedy pass places one band after another, each with its own ladder, so strict priority holds by construction.
+* [Priority key](priority/key.md) — Priority is a key `(required, tier, reserved, score)`; the greedy pass places the items of one key after those of the higher keys, each with its own ladder, so strict priority holds by construction.
 * [Priority repair](priority/repair.md) — After the search, every item without a label takes a place that only less important labels hold, so that no priority inversion is left.
 
 ## Solver

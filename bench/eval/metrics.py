@@ -426,7 +426,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     items_hard = spec.is_hard(a_label, "items")
     lower_hard = lower_policy(a_label) == "hard"
     covers_lower = lower_cover(a_label)
-    item_keys = pr.keys(infos, float(opts.get("priority", {}).get("band", 0) or 0))
+    item_keys = pr.keys(infos)
     edge_hard = spec.is_hard(a_label, "canvas_edge")
     own_policy = a_label.get("own_mark", "hard")
     hard_classes = sorted(c for c in classes if c not in RESERVED and spec.is_hard(a_label, c))
@@ -1091,8 +1091,7 @@ def _removal_test(prob: Problem, placed: list[Placed], infos: dict, classes: dic
         m = margin(it)
         return max(m, 2 * m if spacing_opt is None else spec.length(spacing_opt, it.label.em))
 
-    band = float(opts.get("priority", {}).get("band", 0) or 0)
-    keys = pr.keys(infos, band)
+    keys = pr.keys(infos)
     a_label = opts.get("avoid", {}).get("label", {})
     a_leader = opts.get("avoid", {}).get("leader", {})
     labels_hard = spec.is_hard(a_label, "labels")

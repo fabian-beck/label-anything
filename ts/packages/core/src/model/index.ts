@@ -693,7 +693,6 @@ export class Model {
   output!: OutputOpts;
   omission: Omission = Omission.Strict;
   ties: Ties = "input_order";
-  band = 0;
   maxLabels: number | null = null;
   maxInkFraction: number | null = null;
   /** `priority.font_classes`. */
@@ -1494,7 +1493,6 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   m.output = OutputOpts.from(o);
   m.omission = omission;
   m.ties = ties;
-  m.band = o.f64("priority.band");
   m.maxLabels = asU64(o.get("priority.budget.max_labels"));
   m.maxInkFraction = asF64(o.get("priority.budget.max_ink_fraction"));
   m.fontClasses = [];
