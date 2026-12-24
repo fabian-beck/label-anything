@@ -89,9 +89,10 @@ In Python the anchor is `la.Line(points, width=...)`.
 
 ## Covering one's own mark
 
-By default, a label never covers its own mark (`avoid.label.own_mark: "hard"`). For tiny
-marks under long labels, `"partial:0.3"` lets external labels cover up to 30 % of it, and
-`"ignore"` any part.
+By default, a label never covers its own mark (`avoid.label.own_mark: "hard"`).
+`"partial:0.3"` lets a boundary or distant label cover up to 30 % of it, and `"ignore"` any
+part, which helps where the mark lies at the edge or among many others. A label beside its
+mark keeps its distance either way.
 
 ## In Python
 
