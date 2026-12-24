@@ -41,10 +41,33 @@ def _points(pts: Iterable[Any]) -> List[List[float]]:
 
 
 def _geometry(v: Any) -> Optional[Mapping[str, Any]]:
-    """``v`` as a GeoJSON geometry, if it is one (a dict, or shapely's and GeoPandas'
-    objects through ``__geo_interface__``)."""
+    """``v`` as a GeoJSON geometry or feature, if it is one (a dict, or shapely's and
+    GeoPandas' objects through ``__geo_interface__``)."""
     g = getattr(v, "__geo_interface__", v)
-    return g if isinstance(g, Mapping) and "coordinates" in g else None
+    return g if isinstance(g, Mapping) and {"coordinates", "geometries", "geometry"} & g.keys() else None
+
+
+def _parts(geometry: Mapping[str, Any], kind: str, needs: str) -> List[Any]:
+    """The coordinates of all polygons or lines (``kind``) of a geometry: one, or those of a
+    Multi-geometry, a collection or a feature."""
+    type_ = geometry.get("type")
+    if type_ == "Feature":
+        return _parts(geometry["geometry"], kind, needs) if geometry["geometry"] else []
+    if type_ == "GeometryCollection":
+        kinds = (kind, f"Multi{kind}", type_)
+        parts = geometry["geometries"]
+        if parts and not any(p.get("type") in kinds for p in parts):
+            raise TypeError(f"{needs} (got a {type_} without one)")
+        return [c for p in parts if p.get("type") in kinds for c in _parts(p, kind, needs)]
+    if type_ not in (kind, f"Multi{kind}"):
+        raise TypeError(f"{needs} (got a {type_})")
+    return [geometry["coordinates"]] if type_ == kind else list(geometry["coordinates"])
+
+
+def _open(ring: Sequence[Any]) -> List[Any]:
+    """The points of a ring, without the last one if it repeats the first."""
+    points = list(ring)
+    return points[:-1] if len(points) > 1 and tuple(points[0][:2]) == tuple(points[-1][:2]) else points
 
 
 def _ring_area(ring: Sequence[Any]) -> float:
@@ -52,23 +75,17 @@ def _ring_area(ring: Sequence[Any]) -> float:
 
 
 def _rings(geometry: Mapping[str, Any]) -> Tuple[List[Any], List[List[Any]]]:
-    """Outline and holes of a (Multi)Polygon's (largest) polygon, without closing points."""
-    parts = {"Polygon": lambda c: [c], "MultiPolygon": list}.get(geometry.get("type", ""))
-    if parts is None:
-        raise TypeError(f"an area needs a Polygon or MultiPolygon (got a {geometry.get('type')})")
-    polygons = [p for p in parts(geometry["coordinates"]) if p and p[0]]
+    """Outline and holes of the (largest) polygon of a geometry, without closing points."""
+    polygons = [p for p in _parts(geometry, "Polygon", "an area needs a Polygon or MultiPolygon") if p and p[0]]
     if not polygons:
         raise TypeError("the geometry is empty")
     outline, *holes = max(polygons, key=lambda p: _ring_area(p[0]))
-    return list(outline)[:-1], [list(h)[:-1] for h in holes]
+    return _open(outline), [_open(h) for h in holes]
 
 
 def _polyline(geometry: Mapping[str, Any]) -> List[Any]:
-    """The points of a (Multi)LineString's (longest) line."""
-    parts = {"LineString": lambda c: [c], "MultiLineString": list}.get(geometry.get("type", ""))
-    if parts is None:
-        raise TypeError(f"a line needs a LineString or MultiLineString (got a {geometry.get('type')})")
-    lines = [ln for ln in parts(geometry["coordinates"]) if ln]
+    """The points of the (longest) line of a geometry."""
+    lines = [ln for ln in _parts(geometry, "LineString", "a line needs a LineString or MultiLineString") if ln]
     if not lines:
         raise TypeError("the geometry is empty")
     return list(max(lines, key=lambda ln: sum(math.dist(a[:2], b[:2]) for a, b in zip(ln, ln[1:]))))
@@ -349,8 +366,8 @@ def leaders_dict(leaders: LeadersLike) -> JSONDict:
 class Area:
     """An area anchor: the label goes inside the polygon (spec §6.5)."""
 
-    #: Points, or a (Multi)Polygon of shapely, GeoPandas or GeoJSON: the largest polygon
-    #: with its holes.
+    #: Points, or a (Multi)Polygon of shapely, GeoPandas or GeoJSON, alone, in a collection
+    #: or as a feature: the largest polygon with its holes.
     polygon: Any
     #: Default: the holes of the geometry.
     holes: Optional[Sequence[Sequence[Point]]] = None
@@ -380,7 +397,8 @@ class Line:
     """A line anchor: the label goes along the polyline, on it or beside it (spec §6.5a):
     an edge of a node-link diagram, a street, a river."""
 
-    #: Points, or a (Multi)LineString of shapely, GeoPandas or GeoJSON: the longest line.
+    #: Points, or a (Multi)LineString of shapely, GeoPandas or GeoJSON, alone, in a
+    #: collection or as a feature: the longest line.
     points: Any
     #: Stroke width of the line in px (default 1).
     width: Optional[float] = None

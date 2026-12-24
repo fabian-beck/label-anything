@@ -444,6 +444,14 @@ def test_areas_and_lines_take_geometries() -> None:
     line = la.Line(Geometry("MultiLineString", [((0, 0), (1, 0)), ((0, 0), (0, 5), (0, 9))]), width=2)
     assert line.to_dict()["points"] == [[0, 0], [0, 5], [0, 9]]
     assert la.Line(Geometry("LineString", ((0, 0), (1, 0)))).to_dict()["points"] == [[0, 0], [1, 0]]
+    # a ring that does not repeat its first point keeps its last one
+    assert la.Area(Geometry("Polygon", [ring[:-1], hole[:-1]])).to_dict() == area
+    # features and collections, as make_valid() and intersection() return them
+    parts = [Geometry(*g).__geo_interface__ for g in (("LineString", ring[:2]), ("Polygon", [small]), ("Polygon", [ring, hole]))]
+    collection = {"type": "GeometryCollection", "geometries": [{"type": "GeometryCollection", "geometries": parts}]}
+    assert la.Area(collection).to_dict() == area
+    assert la.Line(collection).to_dict()["points"] == [[0, 0], [9, 0]]
+    assert la.Area({"type": "Feature", "properties": {}, "geometry": collection}).to_dict() == area
 
 
 @pytest.mark.parametrize(
@@ -451,6 +459,11 @@ def test_areas_and_lines_take_geometries() -> None:
     [
         (la.Area(Geometry("Point", (1, 2))), "an area needs a Polygon or MultiPolygon (got a Point)"),
         (la.Area(Geometry("Polygon", ())), "the geometry is empty"),
+        (la.Area({"type": "Feature", "geometry": None}), "the geometry is empty"),
+        (
+            la.Area({"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": (1, 2)}]}),
+            "an area needs a Polygon or MultiPolygon (got a GeometryCollection without one)",
+        ),
         (la.Line(Geometry("Polygon", ())), "a line needs a LineString or MultiLineString (got a Polygon)"),
         (la.Area(object()), "expected a list of (x, y) points or a geometry (got object)"),
         (la.Line([1, 2]), "expected a list of (x, y) points or a geometry (got list)"),
