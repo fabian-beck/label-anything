@@ -79,22 +79,34 @@ Errors name the row and column.
 
 | Request | Response |
 |---|---|
-| `POST /place` | the result, or HTTP 422 with `{"errors": [...]}` (also for malformed JSON) |
+| `POST /place` | the result, or HTTP 422 with the errors of the problem (also for malformed JSON) |
 | `POST /validate` | the report (malformed JSON is a `parse` error in it) |
-| `GET /health` | `{"name": "label-anything", "version": …}` |
+| `GET /health` | `{"name": "label-anything", "version": …}`, also while every worker is busy |
 
-* It listens on 127.0.0.1:7077 (`--host`, `--port`). It allows any origin (CORS), so a web
-  page can use it.
+* It listens on 127.0.0.1:7077 (`--host`, `--port`; port 0 takes a free one). Its first
+  line on stderr names the address. It allows any origin (CORS), so a web page can use it.
 * Problems may read files (backgrounds, fonts) only while it listens on a loopback
   address, or with `--allow-files`. On another `--host`, anyone who can reach the server
-  could otherwise read files of the machine.
+  could otherwise read files of the machine. Relative paths resolve against the server's
+  working directory.
 * A request from a web page (one with an `Origin` header) never reads files: any page in
   your browser can reach the server.
-* Relative paths resolve against the server's working directory.
-* A request body may have 64 MiB (`--max-body`). A larger one is answered with HTTP 413.
-* An error inside the engine is HTTP 500 with `{"errors": [...]}`.
-* Requests are solved side by side, one per worker (`--workers`, default: the number of
-  CPUs).
+* `--workers` problems are solved at the same time (default: the number of CPUs). Further
+  requests wait for their turn. One whose client has given up is not solved.
+* A client has three minutes to send a request, and three to take the answer and send the
+  next request. Then the server closes the connection.
+
+Every error has the form `{"errors": [{"pointer", "code", "message"}]}`:
+
+| HTTP | `code` | |
+|---|---|---|
+| 400 | `parse` | the request body is not UTF-8 text |
+| 404 | `not_found` | no such path |
+| 405 | `not_allowed` | a method the path does not take; the header `Allow` names those it does |
+| 408 | `timeout` | the request body did not arrive in time |
+| 413 | `limit` | the request body is larger than 64 MiB (`--max-body`) |
+| 422 | [those of `/place`](errors.md) | an invalid problem, or a file that cannot be read |
+| 500 | `internal` | an error in the engine: please [report it](https://github.com/fabian-beck/label-anything/issues) |
 
 ## The TypeScript CLI
 
