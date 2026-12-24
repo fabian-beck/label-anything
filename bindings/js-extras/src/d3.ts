@@ -52,7 +52,10 @@ export interface LabelSelectionOptions<D> extends LabelOptions<D>, Omit<RenderOp
    * The lines stay part of the background: other labels avoid them as the preset says.
    */
   along?: boolean | ((d: D, i: number) => boolean);
-  /** Group to draw into (default: a `<g data-la-labels>` appended to the owner `<svg>`). */
+  /**
+   * Group to draw into; it stays where it is. Default: a `<g data-la-labels>` of the owner
+   * `<svg>`, moved to its end at each call, so that marks drawn again do not cover the labels.
+   */
   container?: SVGGElement | Element;
   /** Name of the default container, to label several selections of one `<svg>` independently. */
   key?: string;
@@ -157,12 +160,15 @@ function ownerSvg(nodes: readonly (Element | null)[]): SVGSVGElement | null {
   return null;
 }
 
-function labelGroup(svg: SVGSVGElement, key: string, create: boolean): Element {
-  for (const c of Array.from(svg.children)) if (c.getAttribute("data-la-labels") === key) return c;
-  const g = svg.ownerDocument.createElementNS(SVG_NS, "g");
-  g.setAttribute("data-la-labels", key);
-  g.setAttribute("class", "la-labels");
-  if (create) svg.appendChild(g);
+/** The helper's own layer of `svg`, last in it when it is drawn into: above marks added since the last call. */
+function labelGroup(svg: SVGSVGElement, key: string, draw: boolean): Element {
+  let g = Array.from(svg.children).find((c) => c.getAttribute("data-la-labels") === key);
+  if (!g) {
+    g = svg.ownerDocument.createElementNS(SVG_NS, "g");
+    g.setAttribute("data-la-labels", key);
+    g.setAttribute("class", "la-labels");
+  }
+  if (draw && svg.lastElementChild !== g) svg.appendChild(g);
   return g;
 }
 

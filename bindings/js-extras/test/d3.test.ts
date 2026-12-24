@@ -69,6 +69,18 @@ describe("labelSelection", () => {
     expect(source).not.toContain("data-la-labels");
   });
 
+  it("draws above marks added since the last call, but leaves a given container in its place", () => {
+    const { svg, dots } = chart();
+    const engine = fakeEngine();
+    labelSelection(dots, "name", { engine });
+    svg.append("g").attr("class", "redrawn");
+    labelSelection(dots, "name", { engine });
+    expect(svg.node()!.lastElementChild!.hasAttribute("data-la-labels")).toBe(true);
+    const container = svg.insert("g", ":first-child").node()!;
+    labelSelection(dots, "name", { engine, container });
+    expect(svg.node()!.firstElementChild).toBe(container);
+  });
+
   it("maps a viewBox to viewport pixels and draws labels back in user units", () => {
     const { svg, dots } = chart({ width: "600", height: "400", viewBox: "0 0 300 200" });
     const engine = fakeEngine();
