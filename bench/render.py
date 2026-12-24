@@ -100,9 +100,9 @@ VIOLATIONS = [
                      "clearance of another leader or a mark, or through a mark (dashed), a cost of a readable label"),
 ]
 """The violation marks: key, color and meaning (for the legend of the Gallery page)."""
-ISSUES = (("a", "ambiguous"), ("c", "conflict"), ("n", "unplaced"), ("o", "covered"))
+ISSUES = (("a", "ambiguous"), ("c", "conflict"), ("n", "unplaced"))
 """The marks of issues that an image of ``standalone_svg(toggles=True)`` can hide, by letter: ambiguous labels,
-conflicts, the × of the items without a label, the rings of covered points. A drawing groups each in a ``<g>`` of
+conflicts, the × of the items without a label. A drawing groups each in a ``<g>`` of
 class ``i-<letter>``; its fragment ``#hide-<letters>`` (the letters in alphabetical order) hides those groups."""
 
 
@@ -315,7 +315,6 @@ def _marks_svg(marks: dict | None, by_id: dict, toggles: bool = False) -> list[s
     for lid in marks.get("tight_leaders", []):
         for pts in _leader_lines(by_id.get(lid)):
             o.append(f'<polyline points="{_pts(pts)}" stroke="{CLOSE}" stroke-dasharray="3 2"/>')
-    group("o")
     for c in marks.get("covered", []):
         x, y = c["point"]
         o.append(f'<circle cx="{_fmt(x)}" cy="{_fmt(y)}" r="{_fmt(max(c["r"] + 1.5, 3))}" stroke="{COVERED}" '

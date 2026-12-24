@@ -1,9 +1,9 @@
 name: Site run
 
 # The run the documentation site shows, as one directory (artifact bench-report-site):
-# * the comparison (bench/compare): Label Anything (at the three aggressiveness levels) and eight
-#   other labeling tools (ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS,
-#   MapLibre GL JS) on the problems all of them solve, in bench-report/compare;
+# * the comparison (bench/compare): Label Anything and eight other labeling tools
+#   (ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS, MapLibre GL JS) on the
+#   problems all of them solve, in bench-report/compare;
 # * the pictures of the Gallery page (bench/gallery.py), in bench-report/gallery.
 #
 # Only what changed is run again. Label Anything is solved in every run. Another tool is solved

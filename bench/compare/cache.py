@@ -6,9 +6,8 @@
 Label Anything is solved in every run (seconds, and its results are what a change of the repository changes). The
 other tools take minutes, and their result on a problem changes only when the problem, the tool or the way it is
 solved and timed changes. With ``--cache DIR`` a run keeps each method's result on each problem in DIR
-(``<method>/<group>__<problem>.json``; a tool that can avoid obstacles is two methods, ``bench/compare/run.py``) and
-solves a method on a problem again only when the key of the pair changed. The key hashes everything the pair's result
-and time depend on:
+(``<method>/<group>__<problem>.json``) and solves a method on a problem again only when the key of the
+pair changed. The key hashes everything the pair's result and time depend on:
 
 * **the problem**: the file the tool is handed (the build writes the same bytes for the same problem; no image is
   handed to a tool);
@@ -18,7 +17,6 @@ and time depend on:
   environment every adapter runs in), its adapter (the files of ``bench/`` the adapter module imports, directly or
   not; the packages' ``__init__.py`` are left out: they document, register and re-export) and the script it runs
   (``Baseline.scripts``);
-* **the obstacles**: whether the method avoids the unlabeled points and edges or ignores them (``run.soft``);
 * **the protocol**: the number of timed solves and the code that solves and times (``protocol``).
 
 The scores are not in the key: every run scores and draws every result again with the evaluator of its commit. An
@@ -165,12 +163,9 @@ def protocol_digest() -> str:
 
 
 def key(method: str, problem_path: Path, runs: int) -> str:
-    """The key of ``method`` (a tool, avoiding the obstacles or ignoring them) on the problem in ``problem_path``
-    with ``runs`` timed solves."""
-    from .run import soft, tool
-
-    return _sha(json.dumps({"format": FORMAT, "tool": tool(method), "soft": soft(method),
-                            "inputs": tool_inputs(tool(method)), "runs": runs, "protocol": protocol_digest(),
+    """The key of ``method`` (another tool) on the problem in ``problem_path`` with ``runs`` timed solves."""
+    return _sha(json.dumps({"format": FORMAT, "tool": method,
+                            "inputs": tool_inputs(method), "runs": runs, "protocol": protocol_digest(),
                             "problem": _sha(Path(problem_path).read_bytes())}, sort_keys=True))
 
 

@@ -3,17 +3,12 @@
     python -m bench.compare run --engine rust/target/release/label-anything [--runs 5] [--out bench-report/compare]
                                 [--cache DIR [--fresh]]
 
-**Methods** (``METHODS``): Label Anything (Rust and TypeScript at their defaults, the Rust engine also at the
-aggressiveness levels ``low`` and ``high``: ``LEVELS``) and eight well-known tools: ggrepel, adjustText, textalloc,
-Vega's label transform, ECharts, d3fc, QGIS and MapLibre GL JS. Each tool runs with its defaults
+**Methods** (``METHODS``): Label Anything (Rust and TypeScript) and eight well-known tools: ggrepel, adjustText,
+textalloc, Vega's label transform, ECharts, d3fc, QGIS and MapLibre GL JS. Each method runs with its defaults
 (``bench/baselines/README.md`` lists the few settings that differ and why).
 
 **The same input.** Every method gets the problem's label boxes, the points in priority order and the label area.
-The unlabeled points and the edges are told to the tools that can avoid obstacles in their own way (as points,
-circles or lines). Such a tool knows only forbidden areas where Label Anything pays a cost for covering them: told
-the obstacles, it may lose labels to them; not told them, it covers them freely. So each of those tools
-(``OBSTACLE_TOOLS``) is two methods, both solved, timed, scored and shown: ``<tool>`` avoids the unlabeled points and
-edges (``soft``: ``hard``) and ``<tool>-ignore`` is not told them (``soft``: ``ignore``).
+The unlabeled points and the edges are told to none (``bench/compare/problems.py``).
 
 **The same clock.** The time of a method is that of its own solve call, without starting a process, reading the
 problem or translating it: the median of ``--runs`` solves after one warm-up solve in the same process, on one
@@ -54,18 +49,8 @@ from .cache import Cache
 
 TOOLS = ("ggrepel", "adjusttext", "textalloc", "vega-label", "echarts", "d3fc", "qgis", "maplibre")
 """The other tools, in the order of the page."""
-OBSTACLE_TOOLS = ("ggrepel", "adjusttext", "textalloc", "vega-label", "qgis", "maplibre")
-"""The tools that can avoid obstacles (``Baseline.uses_obstacles``), each two methods: ``<tool>`` avoids the
-unlabeled points and edges, ``<tool>-ignore`` (``IGNORE``) is not told them. ECharts and d3fc compare labels only with
-each other: one method each."""
-IGNORE = "-ignore"
-METHODS = ("rust", "ts", "rust-low", "rust-high",
-           *(m for t in TOOLS for m in ((t, t + IGNORE) if t in OBSTACLE_TOOLS else (t,))))
-"""Label Anything (Rust and TypeScript, then the Rust engine at the other levels), then the tools in the order of the
-page, each that can avoid obstacles avoiding them and then ignoring them."""
-LEVELS = {"rust-low": "low", "rust-high": "high"}
-"""The Rust engine at another aggressiveness level than the default (``medium``), with that level's ladder
-(``bench/compare/problems.py``, ``ladder``)."""
+METHODS = ("rust", "ts", *TOOLS)
+"""Label Anything (Rust and TypeScript), then the other tools in the order of the page."""
 SCRIPTED = ("vega-label", "ggrepel", "d3fc", "echarts", "qgis", "maplibre")
 """Tools that run as a script (Node, R, PyQGIS): the script warms up and repeats the solve itself."""
 THREADS = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
@@ -76,23 +61,6 @@ THREADS = ("RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_
 def single_thread() -> None:
     for k in THREADS:
         os.environ[k] = "1"
-
-
-def tool(method: str) -> str:
-    """The tool a method runs: ``textalloc`` for ``textalloc-ignore``; any other method is its own."""
-    base = method[: -len(IGNORE)]
-    return base if method.endswith(IGNORE) and base in OBSTACLE_TOOLS else method
-
-
-def soft(method: str) -> str:
-    """How a method's tool meets the unlabeled points and edges (``bench/baselines/scene.py``): ``ignore``, not told
-    them, or ``hard``, told them as forbidden (a tool that avoids no obstacles is told none either way)."""
-    return "ignore" if tool(method) != method else "hard"
-
-
-def chosen(method: str, only: list[str] | None) -> bool:
-    """Whether ``--only`` selects the method: by its name, or by its tool's (both methods of a tool)."""
-    return not only or method in only or tool(method) in only
 
 
 # ---------------------------------------------------------------------------
@@ -112,26 +80,18 @@ def discover(root: Path, only: list[str] | None = None) -> list[dict]:
                 continue
             files = {k: man_path.parent / v for k, v in c["files"].items()}
             out.append({"group": group, "group_title": group_title, "name": c["name"], "title": c["title"],
-                        "kind": c["kind"], "description": c["description"], "n_items": c["n_items"], **files})
+                        "kind": c["kind"], "description": c["description"], "n_items": c["n_items"],
+                        "points": c.get("points", 0), "lines": c.get("lines", 0), **files})
     return out
-
-
-def obstacles(problem: dict) -> dict[str, int]:
-    """How many unlabeled points and edges (the lines of a line chart) a problem has."""
-    n = {"points": 0, "lines": 0}
-    for layer in (problem.get("obstacles") or {}).get("vector", []):
-        n["points"] += len(layer.get("points", []))
-        n["lines"] += len(layer.get("polylines", []))
-    return n
 
 
 # ---------------------------------------------------------------------------
 # measures
 # ---------------------------------------------------------------------------
 def measures(m: dict) -> dict:
-    """The comparison's measures of one evaluated result (``bench/eval``, with ``obstacle_cover``): what the result is
-    worth to a reader, not how a method got there (where it puts labels, whether it draws leaders), and all
-    defined without reference to any tool's settings.
+    """The comparison's measures of one evaluated result (``bench/eval``): what the result is worth to a
+    reader, not how a method got there (where it puts labels, whether it draws leaders), and all defined without
+    reference to any tool's settings.
 
     Four shares say what becomes of each point's label (the evaluator's ``outcome``); every point is in exactly
     one of them, so they add up to 1:
@@ -139,30 +99,19 @@ def measures(m: dict) -> dict:
     * ``readable_rate``: a label a reader can read and assign to its point: drawn, nearer to its own point than
       to any other labeled point, and not lost to a conflict,
     * ``ambiguous``: a label that stands nearer to another labeled point than to its own, so that it reads as
-      that point's (a leader attributes its label; an unlabeled point has no label to be mistaken for, and what a
-      label costs it is ``covered``),
+      that point's (a leader attributes its label; an unlabeled point has no label to be mistaken for),
     * ``in_conflict``: a label lost to a conflict: over a labeled point's mark or off the label area, or the less
       important of two labels that overlap, whose leaders cross or one of which has a leader through the other's
       text (a leader through a point or across the empty corner of a label's box is none),
     * ``unlabeled``: no label.
 
-    One says what the labels cost the rest of the picture:
-
-    * ``covered``: the share of the obstacles' area that lies under labels. The obstacles are what a label may
-      cover but should not (the classes that are not hard: here the unlabeled points, the edges of the graphs, the
-      lines of the line chart and the path of the connected scatterplot); a point counts with the area of its mark,
-      an edge with its length × its width, whatever the kind of obstacle.
-
     ``total``, ``placed`` and ``counts`` hold the numbers of points behind the shares."""
     o, n = m["outcome"], m["summary"]["total"]
-    soft = [v for v in m["coverage"].values() if v.get("area") and not v.get("hard")]
-    area = sum(v["area"] for v in soft)
     return {"total": n, "placed": m["summary"]["placed"],
             "counts": {"readable": o["readable"], "ambiguous": o["ambiguous"], "in_conflict": o["conflict"],
                        "unlabeled": o["omitted"]},
             "readable_rate": o["readable"] / n if n else None, "ambiguous": o["ambiguous"] / n if n else None,
-            "in_conflict": o["conflict"] / n if n else None, "unlabeled": o["omitted"] / n if n else None,
-            "covered": sum(v["covered_area"] for v in soft) / area if area else None}
+            "in_conflict": o["conflict"] / n if n else None, "unlabeled": o["omitted"] / n if n else None}
 
 
 def shown(marks: dict | None) -> dict | None:
@@ -175,10 +124,10 @@ def shown(marks: dict | None) -> dict | None:
       important of two colliding labels stays readable and is not outlined.
     * Ambiguous: the labels counted ambiguous, with the labeled point each reads as. A label that is in a conflict
       of its own as well (over a mark, off the label area) counts, and is marked, as in conflict.
-    * Covered: the unlabeled points under the text of a label, the obstacles that ``covered`` counts.
 
-    Not what only the regression suite measures by thresholds of Label Anything: labels a little nearer to their
-    own point or to an unlabeled one, labels or leaders close to each other."""
+    Not the unlabeled points under labels, which no measure counts, nor what only the regression suite measures by
+    thresholds of Label Anything: labels a little nearer to their own point or to an unlabeled one, labels or leaders
+    close to each other."""
     if marks is None:
         return None
     outcome = marks["outcome"]
@@ -187,7 +136,6 @@ def shown(marks: dict | None) -> dict | None:
     def of_lost(places: list, pairs: list) -> list:  # the marks of the pairs of labels a lost label is part of
         return [q for q, pair in zip(places, pairs, strict=True) if lost.intersection(pair)]
 
-    covered = marks.get("covered", [])
     return {**marks,
             "labels": outcome["conflict"],
             "leaders": [i for i in marks.get("leaders", []) if i in lost],
@@ -195,9 +143,8 @@ def shown(marks: dict | None) -> dict | None:
             "crossings": of_lost(marks.get("crossings", []), marks.get("crossing_labels", [])),
             "ambiguous": [{**a, "point": a["item"]} for a in marks.get("ambiguous", [])
                           if "item" in a and a["label"] in ambiguous],
-            "covered": [c for c in covered if not c.get("labeled")],
-            "over_marks": [c for c in covered if c.get("labeled")],
-            "close": [], "tight_leaders": []}
+            "over_marks": [c for c in marks.get("covered", []) if c.get("labeled")],
+            "covered": [], "close": [], "tight_leaders": []}
 
 
 # ---------------------------------------------------------------------------
@@ -210,22 +157,21 @@ def _reported(res: dict) -> float | None:
 
 def solve_timed(solver, problem: dict, path: Path, res_path: Path, runs: int, timeout: float) -> tuple[dict, dict]:
     """One method on one problem by the protocol of the module text: the result and its timing ``{"median", "runs",
-    "warmup"}`` (ms). A tool's method meets the obstacles as ``solver.soft`` says (``soft``)."""
-    def call(options):
+    "warmup"}`` (ms)."""
+    def call(options=None):
         res, _wall = solver.solve(problem, path, res_path, timeout, options)
         return res
 
-    options = {"soft": solver.soft} if solver.kind == "baseline" else None
     scripted = solver.kind == "baseline" and solver.baseline.name in SCRIPTED
     if scripted:  # the script warms up and repeats in its own process
-        res = call({**options, "repeat": runs})
+        res = call({"repeat": runs})
         times = (res.get("stats") or {}).get("runtime_runs") or []
     else:
         if solver.kind != "external":  # external CLIs warm up internally
-            call(options)
+            call()
         times = []
         for _ in range(runs):
-            res = call(options)
+            res = call()
             times.append(_reported(res))
     if len(times) != runs or any(t is None for t in times):
         raise ValueError(f"expected {runs} solve times, got {times!r}")
@@ -259,7 +205,7 @@ def run_one(solver, p: dict, out: Path, runs: int, timeout: float, cache: Cache 
         if cached is not None:
             cached.store(solver.name, p, solver.baseline.version(), result=res, time_ms=timing)
     write_json(res_path, res, nd=3)
-    m = evaluate(problem, res, truth, marks=True, removal_test=False, obstacle_cover=True)
+    m = evaluate(problem, res, truth, marks=True, removal_test=False)
     marks = shown(m.pop("marks", None))
     write_json(out / "metrics" / solver.name / rel, m, nd=6, indent=1)
     svg = render.standalone_svg(problem, res, p.get("background_svg"), p.get("background_png"),
@@ -269,9 +215,8 @@ def run_one(solver, p: dict, out: Path, runs: int, timeout: float, cache: Cache 
                  result=str(res_path.relative_to(out)), implementation=(res.get("stats") or {}).get("implementation"))
     if solver.kind == "baseline":
         info = baseline_info(res)
-        entry["tool"] = {"name": solver.baseline.name,
-                         "soft": solver.soft if solver.baseline.name in OBSTACLE_TOOLS else None,
-                         "emulations": info["emulations"], "unsupported": info["unsupported"]}
+        entry["tool"] = {"name": solver.baseline.name, "emulations": info["emulations"],
+                         "unsupported": info["unsupported"]}
     return entry
 
 
@@ -286,7 +231,7 @@ def build_solvers(engine: str | None, only: list[str] | None, require: bool, log
 
     solvers, missing = [], {}
     for name in METHODS:
-        if not chosen(name, only):
+        if only and name not in only:
             continue
         if name == "ts":
             cli = paths.REPO / "ts/packages/cli/dist/main.js"
@@ -295,28 +240,19 @@ def build_solvers(engine: str | None, only: list[str] | None, require: bool, log
                 continue
             solvers.append(Solver(f"ts=node {shlex.quote(str(cli))} place {{problem}} -o {{result}} --warmup 1"))
             continue
-        if name == "rust" or name in LEVELS:
+        if name == "rust":
             if not engine:
                 missing[name] = "no engine given (--engine PATH)"
                 continue
             eng = shlex.quote(str(Path(engine).resolve()))
-            level = ""
-            if name in LEVELS:  # the level and its ladder, as the problems carry that of the default
-                from .problems import ladder
-
-                lv = LEVELS[name]
-                level = f" --aggressiveness {lv} --degrade {','.join(ladder(lv))}"
-            solvers.append(Solver(f"{name}={eng} place {{problem}} -o {{result}} --warmup 1{level}"))
+            solvers.append(Solver(f"rust={eng} place {{problem}} -o {{result}} --warmup 1"))
             continue
-        t = tool(name)
-        if t in BASELINES and name not in cached:
-            why = BASELINES[t].check()
+        if name in BASELINES and name not in cached:
+            why = BASELINES[name].check()
             if why is not None:
                 missing[name] = why
                 continue
-        s = Solver(t, soft(name))
-        s.name = name  # the method: the tool, and how it meets the obstacles
-        solvers.append(s)
+        solvers.append(Solver(name))
     if missing and require:
         raise SystemExit("; ".join(f"{k}: {v}" for k, v in missing.items()))
     for k, v in missing.items():
@@ -325,12 +261,12 @@ def build_solvers(engine: str | None, only: list[str] | None, require: bool, log
 
 
 def plan(problems: list[dict], only: list[str] | None, cache: Cache | None) -> dict[str, dict]:
-    """For each method of another tool in the run: ``solve``, the problems it is solved on, with the reason, and
-    ``reused``, the entries reused for the others (by problem name). Without a cache every method is solved on every
+    """For each other tool in the run: ``solve``, the problems it is solved on, with the reason, and
+    ``reused``, the entries reused for the others (by problem name). Without a cache every tool is solved on every
     problem."""
     out = {}
     for name in METHODS:
-        if tool(name) not in BASELINES or not chosen(name, only):
+        if name not in BASELINES or (only and name not in only):
             continue
         todo, reused = [], {}
         for p in problems:
@@ -360,7 +296,7 @@ def _parser(prog: str, text: str) -> argparse.ArgumentParser:
     ap.add_argument("--engine", help="Label Anything's Rust CLI (rust/target/release/label-anything)")
     ap.add_argument("--runs", type=int, default=5, help="timed solves per method and problem (default 5)")
     ap.add_argument("--only", action="append",
-                    help="run only this method, or both methods of this tool (repeatable): " + ", ".join(METHODS))
+                    help="run only this method (repeatable): " + ", ".join(METHODS))
     ap.add_argument("--problem", action="append", help="run only this problem (repeatable)")
     ap.add_argument("--require-tools", action="store_true",
                     help="fail when the engine or a tool that has something to solve is missing instead of leaving "
@@ -403,7 +339,7 @@ def _setup(argv, prog: str, text: str):
 
 def plan_main(argv=None) -> int:
     """``python -m bench.compare plan``: the other tools that a run with the same arguments has something to solve
-    for, on one line (for CI: which toolchains to install); what each method reuses and solves on stderr."""
+    for, on one line (for CI: which toolchains to install); what each reuses and solves on stderr."""
     a, _measured, cache = _setup(argv, "python -m bench.compare plan", plan_main.__doc__)
     problems = discover(Path(a.problems), a.problem)
     if not problems:
@@ -411,7 +347,7 @@ def plan_main(argv=None) -> int:
         return 1
     todo = plan(problems, a.only, cache)
     _log_plan(todo, lambda m: print(m, file=sys.stderr))
-    print(" ".join(dict.fromkeys(tool(n) for n, t in todo.items() if t["solve"])))
+    print(" ".join(n for n, t in todo.items() if t["solve"]))
     return 0
 
 
@@ -442,8 +378,8 @@ def main(argv=None) -> int:
     report = {**measured, "runs": a.runs, "methods": [s.name for s in solvers], "missing": missing,
               "versions": versions,
               "problems": [{**{k: p[k] for k in ("group", "group_title", "name", "title", "kind", "description",
-                                                  "n_items")},
-                            "canvas": read_json(p["problem"])["canvas"], **obstacles(read_json(p["problem"]))}
+                                                  "n_items", "points", "lines")},
+                            "canvas": read_json(p["problem"])["canvas"]}
                            for p in problems],
               "results": []}
     for p in problems:

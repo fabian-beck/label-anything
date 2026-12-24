@@ -75,7 +75,6 @@
 .md-typeset .la-bench .case table .obar { width: 5.5rem; }
 .md-typeset .la-bench figure.card .split { padding: 0.4rem 0.5rem 0; line-height: 0; }
 .md-typeset .la-bench figure.card .split .obar { display: flex; width: 100%; height: 0.4rem; }
-.la-bench small.var { display: block; color: var(--lb-muted); font-size: 0.85em; font-weight: 400; }
 .la-bench td.best { font-weight: 700; }
 .la-bench table.matrix th.la { color: var(--lb-accent-ink); font-weight: 700; }
 .md-typeset .la-bench table.matrix tr.grp th, .md-typeset .la-bench table.matrix tr.grp td { background: var(--lb-surface);
@@ -139,9 +138,17 @@
 .md-typeset .la-bench .whole a.shot.crop { aspect-ratio: auto !important; }
 .md-typeset .la-bench .whole a.shot.crop img { position: static; width: 100% !important; }
 .la-bench .whole a.shot .badge { display: none; }
-.la-bench .frames { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--lb-line);
-  border-bottom: 1px solid var(--lb-line); }
-.md-typeset .la-bench .frames a.shot { border-bottom: 0; }
+/* an animation, with the button that pauses it and plays it on */
+.la-bench .motion { position: relative; min-width: 0; }
+.md-typeset .la-bench .motion svg.film { display: block; width: 100%; height: auto; max-width: none; }
+.la-bench .motion .play { position: absolute; right: 0.4rem; bottom: 0.4rem; width: 1.8rem; height: 1.8rem; padding: 0;
+  display: grid; place-items: center; border: 1px solid #d5d9de; border-radius: 50%; background: rgba(255, 255, 255, 0.92);
+  color: #3a3a38; cursor: pointer; }
+.la-bench .motion .play[hidden] { display: none; }
+.la-bench .motion .play:hover { border-color: #3a3a38; }
+.la-bench .motion .play:focus-visible { outline: 3px solid var(--lb-accent); outline-offset: 2px; }
+.md-typeset .la-bench .motion .play svg { width: 0.95rem; height: 0.95rem; }
+.la-bench .motion .play:not(.paused) svg + svg, .la-bench .motion .play.paused svg:first-child { display: none; }
 .md-typeset .la-bench ul.chips { list-style: none; margin: 0.1rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .md-typeset .la-bench ul.chips li { margin: 0; font-family: var(--lb-mono); font-size: 0.56rem; line-height: 1.5; font-variant-numeric: tabular-nums;
   padding: 0 0.3rem; border: 1px solid var(--lb-line); background: var(--lb-surface); color: var(--lb-ink); border-radius: 2px; }
@@ -164,7 +171,6 @@ html:not(.la-js) .la-bench .tools { display: none; }
 .md-typeset .la-bench figure.card.la figcaption.ch { color: var(--lb-accent-ink); font-weight: 700; }
 .md-typeset .la-bench figure.card ul.chips { padding: 0.35rem 0.5rem 0.45rem; margin: 0; }
 .md-typeset .la-bench p.naw { padding: 0.6rem 0.5rem; color: var(--lb-ink2); font-size: 0.66rem; }
-.md-typeset .la-bench figure.card .frames { border-bottom: 0; }
 
 /* a problem of the comparison (bench/compare): what it is beside Label Anything's drawing; below, every method's
    measures and, folded, the other methods' drawings */
@@ -181,7 +187,7 @@ html:not(.la-js) .la-bench .tools { display: none; }
 .la-bench details.others > .cards { padding: 0.2rem 0.7rem 0.7rem; }
 /* the measures below a drawing: the columns of the tables, their values and colours, in one row of cells */
 .md-typeset .la-bench figure.card { container-type: inline-size; }
-.md-typeset .la-bench dl.mm { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; margin: 0;
+.md-typeset .la-bench dl.mm { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin: 0;
   padding: 0.35rem 0.5rem 0.45rem; font-variant-numeric: tabular-nums; }
 @container (max-width: 27rem) { .md-typeset .la-bench dl.mm { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .la-bench .mm > div { display: grid; align-content: start; min-width: 0; padding: 0.1rem 0.25rem 0.12rem; border-radius: 2px;
