@@ -448,6 +448,26 @@ export class State {
     }
   }
 
+  /**
+   * Whether an upright label of item `i` with the box `r` comes too close to a placed one:
+   * then no candidate has to be built to find that it is not free ({@link isFree}). (Labels
+   * that keep no gap may overlap with their boxes, so that this tells nothing about them.)
+   */
+  boxTaken(i: number, r: Rect, cands: readonly Cand[], dy: Dynamic): boolean {
+    if (dy.labelLabels.kind !== AvoidKind.Hard) return false;
+    const lix = this.labelIx;
+    lix.scanStart(r, this.marginMaxV);
+    for (let j = lix.scanNext(); j >= 0; j = lix.scanNext()) {
+      const pid = this.placed[j]!;
+      if (j === i || pid < 0) continue;
+      const p = cands[pid]!;
+      if (p.turn !== null) continue;
+      const gap = maxf(this.margin[i]!, this.margin[j]!);
+      if (gap > EPS && r.distRect(p.rect) < gap - EPS) return true;
+    }
+    return false;
+  }
+
   /** Whether candidate `c` conflicts with nothing placed (except `skip`). */
   isFree(c: Cand, cands: readonly Cand[], obs: Obstacles, skip: number): boolean {
     return this.firstConflict(c, cands, obs, skip, Infinity) < 0;

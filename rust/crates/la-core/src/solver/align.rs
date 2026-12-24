@@ -220,6 +220,9 @@ fn better_place<'a>(
             if lead + extra >= limit {
                 continue;
             }
+            if s.state.box_taken(i, &rect, &s.cands, &s.obs.dynamic) {
+                continue;
+            }
             let mut c = Cand::new(
                 i as u32,
                 variant,

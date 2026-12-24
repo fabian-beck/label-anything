@@ -177,7 +177,6 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
   let best: Cand | null = null;
   const p = item.shape.reference();
   const style = model.leaders.style;
-  const box = BOX;
   for (const u of dirs) {
     if (!keepsToPositions(item, u.x, u.y)) continue;
     const start = leaderStart(model, item, p.add(u));
@@ -197,17 +196,19 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
       const length = len2d(start.x - px, start.y - py);
       const lead = w.leader + (w.leaderLength * length) / em;
       if (lead >= limit) continue;
-      attachLabel(px, py, u, hw, hh, model.leaders.port, box);
-      const x0 = box[0]!;
-      const y0 = box[1]!;
-      const x1 = box[2]!;
-      const y1 = box[3]!;
+      attachLabel(px, py, u, hw, hh, model.leaders.port, BOX);
+      const x0 = BOX[0]!;
+      const y0 = BOX[1]!;
+      const x1 = BOX[2]!;
+      const y1 = BOX[3]!;
       // (area.containsRect)
       if (!(x0 >= area.x0 - EPS && x1 <= area.x1 + EPS && y0 >= area.y0 - EPS && y1 <= area.y1 + EPS)) continue;
       setRay(ray, start, px, py, length, x0, x1);
       const extra = disorder(ray, near, em);
       if (lead + extra >= limit) continue;
-      const c = new Cand(i, was.variant, was.level, Kind.Distant, SIDE_DISTANT, 8, new Rect(x0, y0, x1, y1));
+      const box = new Rect(x0, y0, x1, y1);
+      if (s.state.boxTaken(i, box, s.cands, s.obs.dynamic)) continue;
+      const c = new Cand(i, was.variant, was.level, Kind.Distant, SIDE_DISTANT, 8, box);
       c.leaders.push(new Leader([start, new P(px, py)], style));
       c.setVariantShape(v);
       if (!s.state.isFree(c, s.cands, s.obs, i)) continue;

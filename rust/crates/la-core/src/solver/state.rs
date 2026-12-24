@@ -470,6 +470,27 @@ impl State {
             && cand_leaders_conflict(c, p, self.spacing(c.item as usize, j))
     }
 
+    /// Whether an upright label of item `i` with the box `r` comes too close to a placed one:
+    /// then no candidate has to be built to find that it is not free ([`State::is_free`]).
+    /// (Labels that keep no gap may overlap with their boxes, so that this tells nothing
+    /// about them.)
+    pub fn box_taken(&mut self, i: usize, r: &Rect, cands: &[Cand], dy: &Dynamic) -> bool {
+        if !dy.label_labels.is_hard() {
+            return false;
+        }
+        self.label_ix
+            .query(&r.inflate(self.margin_max), &mut self.buf);
+        self.buf.iter().any(|&j| {
+            let j = j as usize;
+            let Some(pid) = self.placed[j].filter(|_| j != i) else {
+                return false;
+            };
+            let p = &cands[pid as usize];
+            let gap = maxf(self.margin[i], self.margin[j]);
+            p.turn.is_none() && gap > EPS && r.dist_rect(&p.rect) < gap - EPS
+        })
+    }
+
     /// Whether candidate `c` conflicts with nothing placed (except `skip`); stops at the
     /// first conflict.
     pub fn is_free(&mut self, c: &Cand, cands: &[Cand], obs: &Obstacles, skip: usize) -> bool {
