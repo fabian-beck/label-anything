@@ -130,7 +130,8 @@ class MatplotlibLabels(NamedTuple):
     """What :func:`label_points` returns: the result and the created artists."""
 
     result: la.Result
-    #: One text artist per label line, in placement order.
+    #: One text artist per label line, in placement order (one for all lines of a label
+    #: with a ``bbox`` or a formula).
     texts: List[Text]
     #: Leader lines (and baseline underlines).
     leaders: List[Line2D]
@@ -397,7 +398,8 @@ def text_measure(fig: Figure, renderer: Optional[RendererAgg] = None) -> Callabl
         width = 0.0
         if text:
             ismath: Any = bool(cbook.is_math_text(text))
-            width = float(r.get_text_width_height_descent(text, p, ismath=ismath)[0])
+            drawn = text if ismath else text.replace(r"\$", "$")
+            width = float(r.get_text_width_height_descent(drawn, p, ismath=ismath)[0])
         return la.TextMetrics(width, ascent, descent)
 
     return measure
@@ -482,15 +484,20 @@ def _place_options(
     measure: Union[bool, Callable[[str, la.FontSpec], Any]],
     avoid_texts: bool,
     preset: Optional[str],
+    text_kw: Mapping[str, Any],
 ) -> Dict[str, Any]:
     """The keyword options of :func:`label_anything.place` for a rendered figure: canvas,
     background, the figure's texts, legends and other axes as obstacles, the label font and
-    its measurement, then the caller's ``opts``."""
+    its measurement, room for a ``bbox`` around the text, then the caller's ``opts``."""
     dpi = float(fig.dpi)
     font_px = _font_px(fontsize, dpi)
+    artist: Any = Text(0, 0, "", fontsize=fontsize, **text_kw)
     measure_fn: Any = None
     if measure is True:
-        measure_fn = text_measure(fig, snap.renderer)
+        measured = text_measure(fig, snap.renderer)
+        measure_fn = measured
+        if not artist.get_parse_math():  # a dollar sign is a dollar sign
+            measure_fn = lambda text, font: measured(text.replace("$", r"\$"), font)
     elif callable(measure):
         measure_fn = measure
 
@@ -526,8 +533,53 @@ def _place_options(
         avoid=avoid or None,
         measure=measure_fn,
     )
+    box = artist.get_bbox_patch()
+    if box is not None and hasattr(box.get_boxstyle(), "pad") and "padding" not in (opts.get("defaults") or {}):
+        # the box around the text, with half its stroke
+        place_opts["padding"] = f"{box.get_boxstyle().pad + box.get_linewidth() / 2.0 / artist.get_fontsize()}em"
     place_opts.update(opts)
     return place_opts
+
+
+def _font_kw(size: float, family: Optional[str], weight: Any, style: Optional[str], dpi: float) -> Dict[str, Any]:
+    """The keywords of a text artist for a label font (size in px)."""
+    kw: Dict[str, Any] = {"fontsize": size * 72.0 / dpi, "fontweight": weight or "normal"}
+    if family not in (None, "", "default"):
+        kw["fontfamily"] = family
+    if style:
+        kw["fontstyle"] = style
+    return kw
+
+
+def _measure_formulas(
+    labels: List[Any],
+    place_opts: Mapping[str, Any],
+    fig: Figure,
+    renderer: Any,
+    fontstyle: Optional[str],
+    text_kw: Mapping[str, Any],
+) -> Tuple[List[Any], Set[int]]:
+    """The labels, those that matplotlib draws as mathtext (or with TeX) with the size of
+    their drawing, and the indices of these: the engine would give every line the height of
+    plain text and break a formula in two."""
+    fonts = {k: v for k, v in place_opts.items() if k == "defaults" or k.startswith("font")}
+    out, formulas = list(labels), set()
+    for i, given in enumerate(labels):
+        if isinstance(given, str) and "$" not in given and not rcParams["text.usetex"]:
+            continue
+        problem = la.Problem(**fonts).item((0, 0), given)
+        label = problem.build()["items"][0]["label"]  # as a dict
+        if label["type"] != "text" or "width" in label:
+            continue
+        font = problem.set(font=label.get("font")).build()["defaults"]["font"]
+        kw = _font_kw(font["size"], font.get("family"), font.get("weight"), fontstyle, float(fig.dpi))
+        artist = Text(0, 0, label["text"], figure=fig, **text_kw, **kw)
+        lines = artist.get_text().split("\n")
+        if artist.get_usetex() or artist.get_parse_math() and any(cbook.is_math_text(ln) for ln in lines):
+            box = artist.get_window_extent(renderer)
+            out[i] = {**label, "width": float(box.width), "height": float(box.height), "lines": lines}
+            formulas.add(i)
+    return out, formulas
 
 
 def _fix_limits(ax: Axes, name: str) -> None:
@@ -590,7 +642,8 @@ def label_points(
     * ``avoid_texts``: the figure's visible texts are hard ``text`` obstacles.
     * ``draw``: add the text and leader artists (otherwise only solve).
     * ``text_kw`` / ``leader_kw``: extra properties of the text and ``Line2D`` artists
-      (``color``, ``zorder``, ``bbox``, ...). Font keys (``fontsize``/``size``,
+      (``color``, ``zorder``, ``bbox``, ...). The pad of a ``bbox`` is part of the label:
+      it sets ``padding``. Font keys (``fontsize``/``size``,
       ``fontfamily``/``family``, ``fontweight``/``weight``, ``fontstyle``/``style``) act
       like the arguments above; keys that change the text without being measured
       (``rotation``, ``fontproperties``, ``fontstretch``, ``usetex``, alignment, ...)
@@ -605,8 +658,12 @@ def label_points(
     ``label_points`` when the figure is final (size, layout, scales, colorbars and
     legends), as later changes move the data under the labels. Of axes that share their
     limits, plot into all before you label the first. Points with non-finite coordinates
-    are skipped. The warnings of the result (``result.warnings``) are also given as Python
-    warnings, as is one when no point lies inside the canvas.
+    are skipped.
+
+    A label with a formula (``"$R_0 = 2.5$"``) is drawn as matplotlib sets it, never
+    wrapped or replaced by its ``alternatives``. The warnings of the result
+    (``result.warnings``) are also given as Python warnings, as is one when no point lies
+    inside the canvas.
     """
     for k in ("canvas", "anchors", "labels"):
         if k in opts:
@@ -653,27 +710,14 @@ def label_points(
             marker_size = float(rcParams["lines.markersize"]) ** 2
         sizes = np.broadcast_to(np.asarray(marker_size, dtype=float), (n,))
         marks = [la.Mark.circle(math.sqrt(max(float(sizes[i]), 0.0)) / 2.0 * dpi / 72.0) for i in idx]
+    per_item.update(ids=[ids[i] for i in idx], marks=marks)
 
     place_opts = _place_options(
-        fig, snap, opts, explicit_bg, fontsize, fontfamily, fontweight, fontstyle, measure, avoid_texts, preset
+        fig, snap, opts, explicit_bg, fontsize, fontfamily, fontweight, fontstyle, measure, avoid_texts, preset, text_kw
     )
-    res = la.place(
-        [tuple(canvas_xy[i]) for i in idx],
-        [label_list[i] for i in idx],
-        ids=[ids[i] for i in idx],
-        marks=marks,
-        **per_item,
-        **place_opts,
-    )
-    for w in res.warnings:
-        warn(w["message"])
-    texts: List[Text] = []
-    leaders: List[Line2D] = []
-    by_id: Dict[str, List[Artist]] = {}
-    if draw:
-        texts, leaders, by_id = _draw(ax, res, frame, dpi, fontfamily, fontweight, fontstyle, text_kw, leader_kw)
-    _refresh(fig)
-    return MatplotlibLabels(res, texts, leaders, by_id)
+    anchors = [tuple(canvas_xy[i]) for i in idx]
+    kept = [label_list[i] for i in idx]
+    return _solve(ax, snap, anchors, kept, per_item, place_opts, fontstyle, text_kw, leader_kw, draw)
 
 
 def label_lines(
@@ -769,28 +813,13 @@ def label_lines(
         idx.append(i)
         anchors.append(la.Line([(float(a), float(b)) for a, b in pts], width=lw * dpi / 72.0))
     per_item = take_per_item(opts, idx, n, ("attrs", "required", "groups", "keep_with", "item_placement"))
+    per_item["ids"] = [ids[i] for i in idx]
     opts["avoid"] = layered_avoid(LINE_LABELS, opts.get("avoid"))
     place_opts = _place_options(
-        fig, snap, opts, explicit_bg, fontsize, fontfamily, fontweight, fontstyle, measure, avoid_texts, preset
+        fig, snap, opts, explicit_bg, fontsize, fontfamily, fontweight, fontstyle, measure, avoid_texts, preset, text_kw
     )
-    res = la.place(
-        anchors,
-        [label_list[i] for i in idx],
-        ids=[ids[i] for i in idx],
-        **per_item,
-        **place_opts,
-    )
-    for w in res.warnings:
-        warn(w["message"])
-    texts: List[Text] = []
-    leaders: List[Line2D] = []
-    by_id: Dict[str, List[Artist]] = {}
-    if draw:
-        texts, leaders, by_id = _draw(
-            ax, res, frame, dpi, fontfamily, fontweight, fontstyle, text_kw, leader_kw, colors
-        )
-    _refresh(fig)
-    return MatplotlibLabels(res, texts, leaders, by_id)
+    kept = [label_list[i] for i in idx]
+    return _solve(ax, snap, anchors, kept, per_item, place_opts, fontstyle, text_kw, leader_kw, draw, colors)
 
 
 def _longest_run(pts: Any) -> Any:
@@ -814,71 +843,85 @@ def _axis_units(axis: Any, v: Any) -> Any:
     return axis.convert_units(list(v) if isinstance(v, Iterator) else v)
 
 
+def _solve(
+    ax: Axes,
+    snap: FigureBackground,
+    anchors: List[Any],
+    labels: List[Any],
+    per_item: Mapping[str, Any],
+    place_opts: Mapping[str, Any],
+    fontstyle: Optional[str],
+    text_kw: Mapping[str, Any],
+    leader_kw: Optional[Mapping[str, Any]],
+    draw: bool,
+    colors: Optional[Mapping[str, Any]] = None,
+) -> MatplotlibLabels:
+    """Place the labels, pass the engine's warnings on and draw the result."""
+    fig = _root_figure(ax)
+    labels, formulas = _measure_formulas(labels, place_opts, fig, snap.renderer, fontstyle, text_kw)
+    res = la.place(anchors, labels, **per_item, **place_opts)
+    for w in res.warnings:
+        warn(w["message"])
+    out = MatplotlibLabels(res, [], [], {})
+    if draw:
+        whole = {per_item["ids"][i] for i in formulas}
+        _draw(ax, out, snap.frame, float(fig.dpi), fontstyle, text_kw, leader_kw, colors or {}, whole)
+    _refresh(fig)
+    return out
+
+
 def _draw(
     ax: Axes,
-    res: la.Result,
+    out: MatplotlibLabels,
     frame: Frame,
     dpi: float,
-    fontfamily: Optional[str],
-    fontweight: Union[int, str, None],
     fontstyle: Optional[str],
-    text_kw: Optional[Mapping[str, Any]],
+    text_kw: Mapping[str, Any],
     leader_kw: Optional[Mapping[str, Any]],
-    colors: Optional[Mapping[str, Any]] = None,
-) -> Tuple[List[Text], List[Line2D], Dict[str, List[Artist]]]:
-    """Draw the placed labels and leaders. ``colors``: a text colour per item id, for
-    labels whose ``text_kw`` sets none."""
-    inv = ax.transData.inverted()
-    texts: List[Text] = []
-    leaders: List[Line2D] = []
-    by_id: Dict[str, List[Artist]] = {}
-    # a layout engine would make the axes smaller for the labels, at every draw
+    colors: Mapping[str, Any],
+    whole: Set[str],
+) -> None:
+    """Draw the placed labels and leaders and add them to ``out``. ``colors``: a text colour
+    per item id, for labels whose ``text_kw`` sets none; ``whole``: the ids of the labels
+    that are one text artist whatever their lines."""
     fig = _root_figure(ax)
+    inv = ax.transData.inverted()
+    texts, leaders = out.texts, out.leaders
+    # a layout engine would make the axes smaller for the labels, at every draw
     engine = fig.get_constrained_layout() or fig.get_tight_layout()
     both: Dict[str, Any] = {"clip_on": False, "in_layout": not engine}
-    tkw = {**both, "zorder": 3, **(text_kw or {})}
+    tkw = {**both, "zorder": 3, **text_kw}
     lkw = {**both, "color": "0.35", "linewidth": 0.6, "zorder": 2.5, **(leader_kw or {})}
+    framed = Text(0, 0, "", **text_kw).get_bbox_patch() is not None
 
     def to_data(pts: Any) -> Any:
         return inv.transform(frame.to_display(pts))
 
-    def add_text(box: la.BBox, info: Mapping[str, Any], whole: la.BBox, rotation: float, color: Any) -> None:
+    def add_text(box: la.BBox, info: Mapping[str, Any], label: la.BBox, rotation: float, color: Any, one: bool) -> None:
         lines = list(info.get("lines", []))
-        offsets = list(info.get("baseline_offsets", []))
-        x_off = float(info.get("x_offset", 0.0))
-        align = info.get("align")
-        size_pt = float(info.get("font_size", 12.0)) * 72.0 / dpi
-        family = info.get("font_family") or fontfamily
-        if family in ("default", ""):
-            family = fontfamily
-        weight = info.get("font_weight") or fontweight
-        for line, off in zip(lines, offsets):
-            if align == "center":
-                cx, ha = box.x + box.w / 2.0, "center"
-            elif align == "end":
-                cx, ha = box.x + box.w - x_off, "right"
-            else:
-                cx, ha = box.x + x_off, "left"
-            ax_, ay_ = cx, box.y + float(off)
-            kw = dict(tkw)
+        align: Any = {"center": "center", "end": "right"}.get(info.get("align", ""), "left")
+        if one or (framed and len(lines) > 1):  # one frame around all lines
+            spots = [(box.x + box.w / 2.0, box.y + box.h / 2.0, "\n".join(lines))]
+            ha, va = "center", "center"
+        else:
+            x_off = float(info.get("x_offset", 0.0))
+            x = {"left": box.x + x_off, "center": box.x + box.w / 2.0, "right": box.x + box.w - x_off}[align]
+            spots = [(x, box.y + float(off), line) for line, off in zip(lines, info.get("baseline_offsets", []))]
+            ha, va = align, "baseline"
+        kw = {**tkw, **_font_kw(info["font_size"], info.get("font_family"), info.get("font_weight"), fontstyle, dpi)}
+        if color is not None:
+            kw.setdefault("color", color)
+        for x, y, text in spots:
             if rotation:
-                # a turned label (along an area or a line): every line's anchor turns about
+                # a turned label (along an area or a line): every text's anchor turns about
                 # the center of the label's box, clockwise on screen, and the text with it
-                ox, oy = whole.x + whole.w / 2.0, whole.y + whole.h / 2.0
+                ox, oy = label.x + label.w / 2.0, label.y + label.h / 2.0
                 c, s = math.cos(math.radians(rotation)), math.sin(math.radians(rotation))
-                ax_, ay_ = ox + (cx - ox) * c - (ay_ - oy) * s, oy + (cx - ox) * s + (ay_ - oy) * c
+                x, y = ox + (x - ox) * c - (y - oy) * s, oy + (x - ox) * s + (y - oy) * c
                 kw.update(rotation=-rotation, rotation_mode="anchor")
-            if color is not None:
-                kw.setdefault("color", color)
-            (dx, dy), = to_data([[ax_, ay_]])
-            kw.setdefault("fontsize", size_pt)
-            if family:
-                kw.setdefault("fontfamily", family)
-            if weight is not None:
-                kw.setdefault("fontweight", weight)
-            if fontstyle:
-                kw.setdefault("fontstyle", fontstyle)
-            t = ax.text(dx, dy, line, ha=ha, va="baseline", **kw)
+            (dx, dy), = to_data([[x, y]])
+            t = ax.text(dx, dy, text, ha=ha, va=va, **kw)
+            t.set_multialignment(align)
             texts.append(t)
 
     def add_line(pts: Sequence[Tuple[float, float]]) -> None:
@@ -889,21 +932,20 @@ def _draw(
         ax.add_artist(ln)
         leaders.append(ln)
 
-    for p in res.placed:
+    for p in out.result.placed:
         if p.box is None:
             continue
         first_text, first_leader = len(texts), len(leaders)
         rotation = float(getattr(p, "rotation", 0.0) or 0.0)
-        color = (colors or {}).get(p.id)
+        color = colors.get(p.id)
         if p.text:
-            add_text(p.box, p.text, p.box, rotation, color)
+            add_text(p.box, p.text, p.box, rotation, color, p.id in whole)
         for part in p.parts:
             b, info = part.get("box"), part.get("text")
             if b and info:
-                add_text(la.BBox(b["x"], b["y"], b["w"], b["h"]), info, p.box, rotation, color)
+                add_text(la.BBox(b["x"], b["y"], b["w"], b["h"]), info, p.box, rotation, color, False)
         for ld in p.all_leaders:
             add_line(ld.points)
             if ld.underline:
                 add_line(ld.underline)
-        by_id[p.id] = [*texts[first_text:], *leaders[first_leader:]]
-    return texts, leaders, by_id
+        out.by_id[p.id] = [*texts[first_text:], *leaders[first_leader:]]

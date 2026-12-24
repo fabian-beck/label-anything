@@ -512,6 +512,50 @@ def test_text_measure_matches_matplotlib() -> None:
     assert measure("", la.FontSpec("default", 400, False, 20.0)).width == 0.0
 
 
+@pytest.mark.parametrize(
+    "label", [r"$\frac{a}{b}$", "$R_0 = 2.5$", r"the slope $\alpha_1 + b$ of the fit", "a sum\n$\\sum_{i=1}^n x_i$\nof x"]
+)
+def test_formulas_stay_whole_in_boxes_of_their_height(label: str) -> None:
+    fig, ax = plt.subplots(figsize=(3, 3), dpi=100)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    out = label_points(ax, [0.5, 0.5], [0.5, 0.45], [label, label], ids=["a", "b"], wrap=40)
+    assert [t.get_text() for t in out.texts] == [label] * len(out.result.placed) != []
+    fig.canvas.draw()
+    top = fig.bbox.height - math.floor(fig.bbox.height - ax.get_window_extent().y1)
+    boxes = extents(out.texts, fig)
+    for p, bb in zip(out.result.placed, boxes):
+        assert p.box is not None
+        assert bb.height <= p.box.h and bb.y1 <= top - p.box.y + 0.5 and bb.y0 >= top - p.box.y1 - 0.5
+    assert not any(overlaps(a, b) for i, a in enumerate(boxes) for b in boxes[i + 1 :])
+
+
+def test_dollar_signs_are_measured_as_drawn() -> None:
+    fig, ax = plt.subplots(dpi=100)
+    ax.scatter([1, 2], [1, 2])
+    for label, text_kw in ((r"\$5 to \$6 each", {}), ("$5 to $6 each", {"parse_math": False})):
+        out = label_points(ax, [1], [1], [label], text_kw=text_kw)
+        (bb,) = extents(out.texts, fig)
+        assert out.result.placed[0].text["line_widths"][0] == pytest.approx(bb.width, abs=1.5)
+
+
+@pytest.mark.parametrize("box", [{}, {"pad": 8}, {"boxstyle": "round"}, {"boxstyle": "square,pad=1"}])
+def test_a_box_around_the_text_belongs_to_the_label(box: Any) -> None:
+    fig, ax, x, y = scatter(25)
+    out = label_points(ax, x, y, [f"site {i}\nn = {i}" for i in range(25)], marker_size=16, text_kw={"bbox": box})
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    assert len(out.texts) == len(out.result.placed)  # one box around both lines
+    boxes = [t.get_bbox_patch().get_window_extent(renderer) for t in out.texts]
+    assert not any(overlaps(a, b, tol=1.0) for i, a in enumerate(boxes) for b in boxes[i + 1 :])
+    for p, bb in zip(out.result.placed, boxes):
+        px, py = ax.transData.transform((x[int(p.id)], y[int(p.id)]))
+        gap = math.hypot(max(bb.x0 - px, 0.0, px - bb.x1), max(bb.y0 - py, 0.0, py - bb.y1))
+        assert gap >= 2.0 * 100 / 72 - 0.5  # the dot's radius
+    own = label_points(ax, x, y, ["a"] * 25, padding=3, text_kw={"bbox": box}, draw=False).result
+    assert own.problem["defaults"]["padding"] == 3
+
+
 @pytest.mark.parametrize("layout", ["constrained", "tight", "compressed"])
 def test_labels_stay_at_their_points_with_a_layout_engine(layout: str) -> None:
     """Reading the figure without its texts must not let the layout engine move the axes."""
