@@ -52,7 +52,10 @@ export interface LabelSelectionOptions<D> extends LabelOptions<D>, Omit<RenderOp
    * The lines stay part of the background: other labels avoid them as the preset says.
    */
   along?: boolean | ((d: D, i: number) => boolean);
-  /** Group to draw into (default: a `<g data-la-labels>` appended to the owner `<svg>`). */
+  /**
+   * Group to draw into; it stays where it is. Default: a `<g data-la-labels>` of the owner
+   * `<svg>`, moved to its end at each call, so that marks drawn again do not cover the labels.
+   */
   container?: SVGGElement | Element;
   /** Name of the default container, to label several selections of one `<svg>` independently. */
   key?: string;
@@ -62,7 +65,11 @@ export interface LabelSelectionOptions<D> extends LabelOptions<D>, Omit<RenderOp
   inlineStyles?: boolean;
 }
 
-/** Label the elements of `selection`; returns the result (a promise for async engines). */
+/**
+ * Label the elements of `selection`; returns the result (a promise for async engines). An
+ * empty selection removes the labels drawn before from the `<svg>` of `container` or of the
+ * element that was searched (`svg.selectAll(...)`).
+ */
 export function labelSelection<D>(
   selection: SelectionLike<D>,
   text: LabelOptions<D>["text"],
@@ -81,8 +88,14 @@ export function labelSelection<D>(
   const opts: LabelSelectionOptions<D> = { ...options, text: text ?? options.text };
   const nodes = Array.from(selection.nodes()) as (Element | null)[];
   const data = selection.data();
-  const svg = ownerSvg(nodes);
-  if (!svg) throw new Error("labelSelection: the selection is empty or not inside an <svg>");
+  const engine: AnyEngine = resolveEngine(opts.engine);
+  // an empty selection (a filter that leaves no row) still names its parents, in d3's `_parents`
+  const parents = (selection as { _parents?: (Element | null)[] })._parents ?? [];
+  const svg = ownerSvg(nodes.length ? nodes : [opts.container, ...parents]);
+  if (!svg) {
+    if (nodes.length) throw new Error("labelSelection: the selection is not inside an <svg>");
+    return engine.place({ canvas: { width: 1, height: 1 }, items: [] });
+  }
   const container = opts.container ?? labelGroup(svg, opts.key ?? "default", opts.draw !== false);
   const inLabels = (e: Element) => e === container || e.hasAttribute("data-la-labels");
 
@@ -130,7 +143,6 @@ export function labelSelection<D>(
     opts,
     font,
   );
-  const engine: AnyEngine = resolveEngine(opts.engine);
   const result = engine.place(problem, placeOptionsOf(opts));
   return andThen(result, (r) => {
     if (opts.draw !== false) {
@@ -143,7 +155,7 @@ export function labelSelection<D>(
   });
 }
 
-function ownerSvg(nodes: readonly (Element | null)[]): SVGSVGElement | null {
+function ownerSvg(nodes: readonly (Element | null | undefined)[]): SVGSVGElement | null {
   for (const n of nodes) {
     if (!n) continue;
     let e: Element | null = n;
@@ -157,12 +169,15 @@ function ownerSvg(nodes: readonly (Element | null)[]): SVGSVGElement | null {
   return null;
 }
 
-function labelGroup(svg: SVGSVGElement, key: string, create: boolean): Element {
-  for (const c of Array.from(svg.children)) if (c.getAttribute("data-la-labels") === key) return c;
-  const g = svg.ownerDocument.createElementNS(SVG_NS, "g");
-  g.setAttribute("data-la-labels", key);
-  g.setAttribute("class", "la-labels");
-  if (create) svg.appendChild(g);
+/** The helper's own layer of `svg`, last in it when it is drawn into: above marks added since the last call. */
+function labelGroup(svg: SVGSVGElement, key: string, draw: boolean): Element {
+  let g = Array.from(svg.children).find((c) => c.getAttribute("data-la-labels") === key);
+  if (!g) {
+    g = svg.ownerDocument.createElementNS(SVG_NS, "g");
+    g.setAttribute("data-la-labels", key);
+    g.setAttribute("class", "la-labels");
+  }
+  if (draw && svg.lastElementChild !== g) svg.appendChild(g);
   return g;
 }
 
