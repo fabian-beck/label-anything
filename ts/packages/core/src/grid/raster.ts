@@ -400,68 +400,67 @@ export class MaskRaster {
   capsuleXY(ax: number, ay: number, bx: number, by: number, hw: number): void {
     this.touchSegmentXY(ax, ay, bx, by);
     if (hw <= 0) return;
-    const y0 = minf(ay, by) - hw;
-    const y1 = maxf(ay, by) + hw;
-    this.sampleRowRange(y0, y1);
+    this.sampleRowRange(minf(ay, by) - hw, maxf(ay, by) + hw);
     const j0 = this.j0;
     const j1 = this.j1;
     const dx = bx - ax;
     const dy = by - ay;
     const l = len2d(dx, dy);
     const h2 = hw * hw;
+    // its direction, unless it is a disc
+    const ux = l > 0 ? dx / l : 0;
+    const uy = l > 0 ? dy / l : 0;
     for (let j = j0; j <= j1; j++) {
       const y = this.sampleY(j);
       let lo = Infinity;
       let hi = -Infinity;
       // end discs
-      const dya = y - ay;
-      const qa = h2 - dya * dya;
+      const ry = y - ay;
+      const qa = h2 - ry * ry;
       if (qa >= 0) {
         const s = Math.sqrt(qa);
-        lo = minf(lo, ax - s);
-        hi = maxf(hi, ax + s);
+        lo = ax - s;
+        hi = ax + s;
       }
-      const dyb = y - by;
-      const qb = h2 - dyb * dyb;
+      const rb = y - by;
+      const qb = h2 - rb * rb;
       if (qb >= 0) {
         const s = Math.sqrt(qb);
-        lo = minf(lo, bx - s);
-        hi = maxf(hi, bx + s);
+        if (bx - s < lo) lo = bx - s;
+        if (bx + s > hi) hi = bx + s;
       }
       // the band |cross(p - a, u)| <= hw, 0 <= dot(p - a, u) <= l
       if (l > 0) {
-        const ux = dx / l;
-        const uy = dy / l;
         // p = (x, y): cross = (x-ax)*uy - (y-ay)*ux ; dot = (x-ax)*ux + (y-ay)*uy
-        const ry = y - ay;
         let xlo = -Infinity;
         let xhi = Infinity;
         // |t*uy - ry*ux| <= hw with t = x - ax
+        const across = ry * ux;
         if (uy !== 0) {
-          const t1 = (-hw + ry * ux) / uy;
-          const t2 = (hw + ry * ux) / uy;
-          xlo = maxf(xlo, minf(t1, t2));
-          xhi = minf(xhi, maxf(t1, t2));
-        } else if (Math.abs(ry * ux) > hw) {
+          const t1 = (-hw + across) / uy;
+          const t2 = (hw + across) / uy;
+          xlo = t1 < t2 ? t1 : t2;
+          xhi = t1 < t2 ? t2 : t1;
+        } else if (Math.abs(across) > hw) {
           xlo = 1;
           xhi = 0;
         }
         // 0 <= t*ux + ry*uy <= l
+        const along = ry * uy;
         if (ux !== 0) {
-          const t1 = (0 - ry * uy) / ux;
-          const t2 = (l - ry * uy) / ux;
-          xlo = maxf(xlo, minf(t1, t2));
-          xhi = minf(xhi, maxf(t1, t2));
-        } else {
-          const s = ry * uy;
-          if (s < 0 || s > l) {
-            xlo = 1;
-            xhi = 0;
-          }
+          const t1 = (0 - along) / ux;
+          const t2 = (l - along) / ux;
+          const t0 = t1 < t2 ? t1 : t2;
+          const t3 = t1 < t2 ? t2 : t1;
+          if (t0 > xlo) xlo = t0;
+          if (t3 < xhi) xhi = t3;
+        } else if (along < 0 || along > l) {
+          xlo = 1;
+          xhi = 0;
         }
         if (xhi >= xlo) {
-          lo = minf(lo, xlo + ax);
-          hi = maxf(hi, xhi + ax);
+          if (xlo + ax < lo) lo = xlo + ax;
+          if (xhi + ax > hi) hi = xhi + ax;
         }
       }
       if (hi > lo) this.span(j, lo, hi);

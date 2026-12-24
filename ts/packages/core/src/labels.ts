@@ -222,10 +222,17 @@ export class Measurer {
       const base = baselines[i]!;
       const x = xOffsets[i]!;
       for (const [x0, x1, up, down] of cells) {
-        corners.push(new P(x + x0, base - up));
-        corners.push(new P(x + x1, base - up));
-        corners.push(new P(x + x1, base + down));
-        corners.push(new P(x + x0, base + down));
+        const top = base - up;
+        const bottom = base + down;
+        const k = corners.length;
+        if (k > 0 && corners[k - 2]!.x === x + x0) {
+          // where two cells meet, only the outer corners count
+          if (top < corners[k - 2]!.y) corners[k - 2] = new P(x + x0, top);
+          if (bottom > corners[k - 1]!.y) corners[k - 1] = new P(x + x0, bottom);
+        } else {
+          corners.push(new P(x + x0, top), new P(x + x0, bottom));
+        }
+        corners.push(new P(x + x1, top), new P(x + x1, bottom));
       }
     }
     const hull = convexHull(corners);

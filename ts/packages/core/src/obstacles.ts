@@ -914,8 +914,14 @@ function freeSpace(
  * primitive covers or touches less than half a cell away.
  */
 export function mayMeet(grid: GridSpec, sat: Sat, r: Rect): boolean {
-  const around = r.inflate(grid.cell);
-  return !grid.extent().containsRect(around) || sat.any(grid, around);
+  // (`r.inflate(grid.cell)`)
+  const x0 = r.x0 - grid.cell;
+  const y0 = r.y0 - grid.cell;
+  const x1 = r.x1 + grid.cell;
+  const y1 = r.y1 + grid.cell;
+  const e = grid.extent();
+  const within = x0 >= e.x0 - EPS && x1 <= e.x1 + EPS && y0 >= e.y0 - EPS && y1 <= e.y1 + EPS;
+  return !within || sat.anyXY(grid, x0, y0, x1, y1);
 }
 
 /** Set the samples of `p` in the mask of its class. */

@@ -440,12 +440,18 @@ export class State {
       }
     }
     this.lowerConflicts(c, cands, skip, Infinity, false, out);
-    if (out.length > 1) {
-      out.sort((a, b) => a - b);
-      let w = 1;
-      for (let k = 1; k < out.length; k++) if (out[k] !== out[w - 1]) out[w++] = out[k]!;
-      out.length = w;
+    // ascending, each once (by insertion: they are few, and `Array.sort` allocates)
+    let w = 0;
+    for (let k = 0; k < out.length; k++) {
+      const j = out[k]!;
+      let at = w;
+      while (at > 0 && out[at - 1]! > j) at--;
+      if (at > 0 && out[at - 1] === j) continue;
+      for (let m = w; m > at; m--) out[m] = out[m - 1]!;
+      out[at] = j;
+      w++;
     }
+    out.length = w;
   }
 
   /**

@@ -323,13 +323,13 @@ export function adjacent(
   const positions = item.positions;
   const it = item.index;
   const kb = KEEP_BOX;
-  // `keep` on the box of `c`; `c` itself when kept
-  const kept = (c: Cand): boolean => {
+  // `keep` on the box `r`
+  const kept = (r: Rect): boolean => {
     if (keep === null) return true;
-    kb[0] = c.rect.x0;
-    kb[1] = c.rect.y0;
-    kb[2] = c.rect.x1;
-    kb[3] = c.rect.y1;
+    kb[0] = r.x0;
+    kb[1] = r.y0;
+    kb[2] = r.x1;
+    kb[3] = r.y1;
     return keep(vi);
   };
   if (Models.has(models, Models.ADJACENT)) {
@@ -361,9 +361,9 @@ export function adjacent(
         out.push(new Cand(it, vi, v.level, Kind.Adjacent, p, r, new Rect(x0, y0, x1, y1)));
         continue;
       }
-      const plain = new Cand(it, vi, v.level, Kind.Adjacent, p, r, Rect.fromCenter(new P(cx, cy), hw, hh));
-      let c = plain;
-      if (stubs.ambiguous(item, plain.rect)) {
+      const box = new Rect(cx - hw, cy - hh, cx + hw, cy + hh);
+      let stubbed: Cand | null = null;
+      if (stubs.ambiguous(item, box)) {
         TC_ARGS[0] = os;
         touchCenterAt(shape, POS_DIRS[posAngularIndex(p)]!);
         let fx = TC[0]!;
@@ -374,10 +374,12 @@ export function adjacent(
           fx = f.x;
           fy = f.y;
         }
-        const twin = new Cand(it, vi, v.level, Kind.Adjacent, p, r, Rect.fromCenter(new P(fx, fy), hw, hh));
-        c = stubs.stubbed(item, v, twin) ?? plain;
+        const twin = new Rect(fx - hw, fy - hh, fx + hw, fy + hh);
+        stubbed = stubs.stubbed(item, v, new Cand(it, vi, v.level, Kind.Adjacent, p, r, twin));
       }
-      if (kept(c)) out.push(c);
+      if (kept(stubbed?.rect ?? box)) {
+        out.push(stubbed ?? new Cand(it, vi, v.level, Kind.Adjacent, p, r, box));
+      }
     }
   }
   if (!Models.has(models, Models.SLIDER) || sliderPerGap === 0) return;
@@ -392,11 +394,10 @@ export function adjacent(
     TC_ARGS[2] = hh;
     const n = cspacePathInto(shape, k);
     const m = samplePathInto(n, sliderPerGap, shape);
-    const cand = (j: number, cx: number, cy: number): Cand => {
+    const cand = (j: number, box: Rect): Cand => {
       const t = (j + 1) / (sliderPerGap + 1);
       const rank = ra + (rb - ra) * t + 0.25;
-      const side = t < 0.5 ? a : b;
-      return new Cand(it, vi, v.level, Kind.Slider, side, rank, new Rect(cx - hw, cy - hh, cx + hw, cy + hh));
+      return new Cand(it, vi, v.level, Kind.Slider, t < 0.5 ? a : b, rank, box);
     };
     if (stubs === null) {
       for (let j = 0; j < m; j++) {
@@ -418,45 +419,43 @@ export function adjacent(
           kb[3] = y1;
           if (!keep(vi)) continue;
         }
-        out.push(cand(j, cx, cy));
+        out.push(cand(j, new Rect(x0, y0, x1, y1)));
       }
       continue;
     }
-    const xs = SP_X.slice(0, m);
-    const ys = SP_Y.slice(0, m);
-    if (push) {
-      for (let j = 0; j < m; j++) {
-        const c = pushIn(shape, o, new P(xs[j]!, ys[j]!), hw, hh);
-        xs[j] = c.x;
-        ys[j] = c.y;
-      }
-    }
-    // the boxes another mark comes near, and the samples of the path of labels with a stub
-    // (made only when needed)
-    const near: boolean[] = [];
-    for (let j = 0; j < m; j++) near.push(stubs.ambiguous(item, Rect.fromCenter(new P(xs[j]!, ys[j]!), hw, hh)));
-    let fm = 0;
-    let fx: Float64Array | null = null;
-    let fy: Float64Array | null = null;
+    // the boxes, whether another mark comes near them, and those of labels with a stub (made
+    // only when needed)
+    const boxes = pathBoxes(shape, m, push ? o : null, hw, hh);
+    const near = boxes.map((b) => stubs.ambiguous(item, b));
+    let far: Rect[] = [];
     if (near.includes(true)) {
       TC_ARGS[0] = os;
-      fm = samplePathInto(cspacePathInto(shape, k), sliderPerGap, shape);
-      fx = SP_X.slice(0, fm);
-      fy = SP_Y.slice(0, fm);
-      if (push) {
-        for (let j = 0; j < fm; j++) {
-          const c = pushIn(shape, os, new P(fx[j]!, fy[j]!), hw, hh);
-          fx[j] = c.x;
-          fy[j] = c.y;
-        }
-      }
+      far = pathBoxes(shape, samplePathInto(cspacePathInto(shape, k), sliderPerGap, shape), push ? os : null, hw, hh);
     }
     for (let j = 0; j < m; j++) {
-      const stubbed = near[j]! && j < fm ? stubs.stubbed(item, v, cand(j, fx![j]!, fy![j]!)) : null;
-      const c = stubbed ?? cand(j, xs[j]!, ys[j]!);
-      if (kept(c)) out.push(c);
+      const stubbed = near[j]! && j < far.length ? stubs.stubbed(item, v, cand(j, far[j]!)) : null;
+      if (kept(stubbed?.rect ?? boxes[j]!)) out.push(stubbed ?? cand(j, boxes[j]!));
     }
   }
+}
+
+/**
+ * The boxes of the half extent `hw × hh` centered on the first `m` samples of a path (`SP_X`,
+ * `SP_Y`), pushed in to the offset `o` unless that is null.
+ */
+function pathBoxes(shape: Shape, m: number, o: number | null, hw: number, hh: number): Rect[] {
+  const out: Rect[] = [];
+  for (let j = 0; j < m; j++) {
+    let cx = SP_X[j]!;
+    let cy = SP_Y[j]!;
+    if (o !== null) {
+      const c = pushIn(shape, o, new P(cx, cy), hw, hh);
+      cx = c.x;
+      cy = c.y;
+    }
+    out.push(new Rect(cx - hw, cy - hh, cx + hw, cy + hh));
+  }
+  return out;
 }
 
 /**
