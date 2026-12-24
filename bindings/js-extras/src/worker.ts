@@ -14,8 +14,9 @@
  * labelMapLibre(map, data, { engine, ... });             // every helper accepts it
  * ```
  *
- * The worker may prepare before it serves: `await init()` of `@label-anything/wasm`, fonts to
- * load. Solves asked for meanwhile wait, and reject when the preparation throws.
+ * An engine that has to be prepared (`init()` of `@label-anything/wasm`, fonts to load) is
+ * served as a promise: `serveEngine(wasm.init().then(() => wasm))`. Solves asked for meanwhile
+ * wait, and reject with its error when the preparation fails.
  *
  * Problems, results and raster pixels are copied: the caller keeps its pixels and can
  * solve with them again. Text is measured in the worker (with `OffscreenCanvas` where
@@ -210,8 +211,17 @@ export interface ServeOptions {
   measure?: MeasureFn | null;
 }
 
-/** Answers {@link createWorkerEngine} requests in a worker. */
-export function serveEngine(engine: Engine, options: ServeOptions = {}, scope: { onmessage: unknown; postMessage(m: unknown): void } = globalThis as never): void {
+/** Answers {@link createWorkerEngine} requests in a worker, with an engine or the promise of one. */
+export function serveEngine(
+  engine: Engine | PromiseLike<Engine>,
+  options: ServeOptions = {},
+  scope: { onmessage: unknown; postMessage(m: unknown): void } = globalThis as never,
+): void {
+  if ("then" in engine) {
+    const serve = (ready: Engine) => serveEngine(ready, options, scope);
+    engine.then(serve, (error) => serve({ place: () => { throw error; } }));
+    return;
+  }
   const measure = options.measure === undefined ? canvasMeasure() : (options.measure ?? undefined);
   const answer = ({ id, problem, raster, abort, progress }: Request) => {
     const signal = abort ? ({ get aborted() { return Atomics.load(abort, 0) === 1; } } as unknown as AbortSignal) : undefined;

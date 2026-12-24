@@ -5,7 +5,7 @@ import { createWorkerEngine, serveEngine } from "../src/worker.js";
 import { fakeEngine } from "./engines.js";
 
 /** An in-process stand-in for a Worker running `serveEngine(engine)`. */
-function fakeWorker(engine: Engine) {
+function fakeWorker(engine: Engine | Promise<Engine>) {
   const listeners: Record<string, ((e: { data?: unknown; message?: string }) => void)[]> = { message: [], error: [], messageerror: [] };
   const scope = {
     onmessage: null as null | ((e: { data: unknown }) => void),
@@ -13,7 +13,7 @@ function fakeWorker(engine: Engine) {
   };
   serveEngine(engine, { measure: null }, scope);
   return {
-    postMessage: (m: unknown) => setTimeout(() => scope.onmessage!({ data: m })),
+    postMessage: (m: unknown) => setTimeout(() => scope.onmessage?.({ data: m })),
     addEventListener: (type: string, f: (e: never) => void) => listeners[type]!.push(f as never),
     terminate: vi.fn(),
     /** As the browser does when the worker's script fails. */
@@ -129,6 +129,13 @@ describe("worker engine", () => {
     await Promise.all([...first, ask(103)]);
     expect((await ask(104)).placements.length).toBe(1);
     expect(solved.sort()).toEqual([101, 102, 103, 104]);
+  });
+
+  it("waits for a promised engine, and rejects with its error when it cannot be had", async () => {
+    const late = new Promise<Engine>((r) => setTimeout(() => r(fakeEngine()), 5));
+    expect((await createWorkerEngine(fakeWorker(late) as never).place(problem)).placements.length).toBe(1);
+    const engine = createWorkerEngine(fakeWorker(Promise.reject(new Error("no wasm"))) as never);
+    await expect(engine.place(problem)).rejects.toThrow("no wasm");
   });
 
   it("copies raster pixels: the caller solves with them again", async () => {

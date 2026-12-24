@@ -206,9 +206,10 @@ result at once.
 
 `priority` and `cost` callbacks cannot cross into the worker.
 
-The worker may prepare before it serves; solves asked for meanwhile wait. Two things need it:
+When the engine has to be prepared, serve the promise of it. Solves asked for meanwhile wait,
+and reject when the preparation fails. Two things need it:
 
-* **WebAssembly**: `await init()` first.
+* **WebAssembly**: `init()` first.
 * **Web fonts.** Text is measured in the worker, with `OffscreenCanvas` where available. A
   worker does not see the page's `@font-face` rules and would measure a fallback font:
   labels get the wrong size, without a warning. Load the font there too.
@@ -219,8 +220,7 @@ import { serveEngine } from "@label-anything/extras/worker";
 
 const inter = new FontFace("Inter", "url(/fonts/inter.woff2)");
 self.fonts.add(inter);
-await Promise.all([wasm.init(), inter.load()]);
-serveEngine(wasm);
+serveEngine(Promise.all([wasm.init(), inter.load()]).then(() => wasm));
 ```
 
 On the page, too, wait for the font before the first solve (`document.fonts.load("12px
