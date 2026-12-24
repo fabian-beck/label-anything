@@ -98,8 +98,8 @@ test("dragging a mark and changing an option solve again", async ({ page }) => {
   await expect(page.locator("#phase .on")).toHaveText("Greedy");
   // greedy only: no search
   await page.locator("summary", { hasText: "Algorithm options" }).click();
-  await page.locator("#opts-algo .seg button", { hasText: "greedy" }).click();
+  await page.locator("#opts-algo .seg button", { hasText: "low" }).click();
   await page.waitForFunction(() => globalThis.explainer.explained.group("search")?.title === "Columns and repairs", null, { timeout: 20_000 });
-  await expect(page.locator("#problem-json")).toContainText('"strategy": "greedy"');
+  await expect(page.locator("#problem-json")).toContainText('"effort": "low"');
   expect(errors).toEqual([]);
 });

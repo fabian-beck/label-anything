@@ -87,15 +87,15 @@ describe("label-anything-ts", () => {
     expect(readFileSync(svg, "utf8")).toMatch(/^<svg /);
   });
 
-  it("--strategy sets solver.strategy", () => {
-    const out = join(tmp, "greedy.json");
-    expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "-o", out, "--strategy", "greedy"], io())).toBe(0);
+  it("--effort sets solver.effort", () => {
+    const out = join(tmp, "low.json");
+    expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "-o", out, "--effort", "low"], io())).toBe(0);
     expect((JSON.parse(readFileSync(out, "utf8")) as Result).stats.strategy_used).toBe("greedy");
     expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "-o", out], io())).toBe(0);
     expect((JSON.parse(readFileSync(out, "utf8")) as Result).stats.strategy_used).toBe("local");
     const bad = io();
-    expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "--strategy", "nope"], bad)).toBe(1);
-    expect(bad.err).toContain("/solver/strategy");
+    expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "--effort", "nope"], bad)).toBe(1);
+    expect(bad.err).toContain("/solver/effort");
   });
 
   it("--degrade sets the degradation ladder", () => {

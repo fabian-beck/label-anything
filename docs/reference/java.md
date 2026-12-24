@@ -20,11 +20,11 @@ a number (px) or a string with a unit (`"0.5em"`, `"3px"`, `"2pt"`). The
 | `leaders(Leaders.straight()/angles(..)/orthogonal()/elbow(..)/curved().port(..).anchorGap(..))` | `leaders` |
 | `placement(Placement.models(Model...).maxDistance("10em").boundarySides(..))`, `Placement.defaults().aggressiveness(Placement.Aggressiveness.LOW)` | `placement` |
 | `priority(Priority)`, `tier(where, tier)`, `omission(Omission)`, `coverage(by, n)`, `ties`, `maxLabels`, `focus`, `fontClasses(FontClass...)` | `priority` |
-| `timeBudgetMs`, `strategy(Strategy)`, `gridCell` | `solver` |
+| `timeBudgetMs`, `effort(Effort)`, `gridCell` | `solver` |
 | `degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.85), ...)`, `minScale`, `minFontSize` | `degrade`, `degrade_options` |
 | `weights(Weights.defaults().position(1))`, `warmStart(previousResult)`, `warmStart(previousResult, true)` (pinned; after a zoom `option("warm_start.pin", "yield")`) | `weights`, `warm_start`, `warm_start.pin` |
 | `debugSvg`, `costBreakdown`, `reportCandidates`, `itemShape` | `output` |
-| `option("placement.distant_rings", 3)` | any field, by its dotted path |
+| `option("placement.offset", 3)` | any field, by its dotted path |
 
 **Items** are `Item.point(id, x, y)`, `Item.area(id, polygon)` or `Item.line(id, points)`
 (with `width`). Each takes:

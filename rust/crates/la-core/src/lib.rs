@@ -174,9 +174,7 @@ pub fn place_validated(
         });
     }
     let mut obs = obstacles::prepare(&m, min_font);
-    obs.set_points_rule(&m, &variants, |it, v| {
-        generate::slider_boxes(it, v, m.placement.slider_per_gap)
-    });
+    obs.set_points_rule(&m, &variants, generate::slider_boxes);
     obs.set_lower_rule(&m, &variants);
     let t1 = env.now_ms();
     let mut s = solver::Solve::new(&m, &obs, env, &pri, measurer, variants);
@@ -185,12 +183,12 @@ pub fn place_validated(
     env.progress("greedy", 0.0);
     solver::greedy::run(&mut s);
     let t3 = env.now_ms();
-    use model::opts::Strategy;
+    use model::opts::Effort;
     // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
     // and the priority repair; what lies between would move labels
     let pinned = s.pinned.iter().any(|&p| p);
     let steps = (m.solver.time_budget_ms * solver::local::STEPS_PER_MS) as u64;
-    let search = !pinned && m.solver.strategy != Strategy::Greedy && m.items.len() > 1 && steps > 0;
+    let search = !pinned && m.solver.effort != Effort::Low && m.items.len() > 1 && steps > 0;
     let deadline = if t0 > 0.0 || env.now_ms() > 0.0 {
         env.now_ms() + 3.0 * m.solver.guard_ms()
     } else {

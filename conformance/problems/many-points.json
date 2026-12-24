@@ -10416,6 +10416,6 @@
     ]
   },
   "solver": {
-    "strategy": "greedy"
+    "effort": "low"
   }
 }

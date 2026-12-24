@@ -23,8 +23,9 @@ three moves that make room.
 - **Twice**: columns and the priority repair follow the search (ADR
   placement/columns, priority/repair). When they change a label, the search runs once more. It
   moves no label out of a built column.
-- **`solver.strategy`**: `auto` (the default) runs the greedy pass and the local search;
-  `greedy` the greedy pass and the priority repair.
+- **`solver.effort`** is the one option for quality against time: `low` leaves out the local
+  search, `medium` is the default, `high` tries twice as many leader directions. The counts
+  of slider positions, rings and directions are constants.
 
 ## Consequences
 On 510 problems made for this decision — generated ones, and altered variants of real
@@ -35,6 +36,10 @@ as long. With a warm start, labels move a little further from frame to frame, as
 them share the room. No optimum is proven.
 
 ## Alternatives
+- **An option for each count** (slider positions, rings, directions, refining passes): each
+  changes labels and time by a percent or two, and none has a value a host could know.
+- **Coarser candidates at `low`**: with half as many the greedy pass is no faster, and
+  labels 3 % fewer items.
 - **Searching once**: it loses a label or two on one picture in eighty (one in twenty at
   `low`), one of eleven on a line chart with room beside the line's end.
 - **Simulated annealing**: needs a cooling schedule, a seed and a restore of the best state,
@@ -42,6 +47,6 @@ them share the room. No optimum is proven.
 - **Three labels in the way**: fewer labels within the budget.
 - **A MILP solver such as HiGHS**: C++ that does not build for `wasm32-unknown-unknown`,
   adds megabytes to the TypeScript package, and whose runtime, and result under a time
-  limit, depend on the machine. A host could still supply one as a strategy.
+  limit, depend on the machine. A host could still place labels with one and pass them as a `warm_start`.
 - **(1,2)-swaps**, one label removed for two placed: with strict priorities none can
   improve.

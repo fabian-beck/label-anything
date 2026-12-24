@@ -34,7 +34,7 @@ const USAGE = `label-anything-ts ${VERSION} — label placement (TypeScript engi
 
 Usage:
   label-anything-ts place <problem.json|-> [-o <result.json|->] [--debug-svg <file>]
-        [--time <ms>] [--strategy <name>] [--degrade <step,...>] [--pretty]
+        [--time <ms>] [--effort low|medium|high] [--degrade <step,...>] [--pretty]
         [--preset <name>] [--aggressiveness low|medium|high] [--omission <mode>]
         [--max-labels <n>] [--font-size <px>] [--canvas <WxH>] [--background <file>]
         [--engine core|wasm] [--warmup <n>]
@@ -88,7 +88,7 @@ const VALUED = new Set([
   "--output",
   "--debug-svg",
   "--time",
-  "--strategy",
+  "--effort",
   "--degrade",
   "--preset",
   "--aggressiveness",
@@ -286,8 +286,8 @@ function cmdPlace(p: Parsed, io: Io): number {
   const problem = parseProblem(readInput(path, io));
   const time = numberFlag(flags, "--time");
   if (time !== undefined) setOption(problem, ["solver", "time_budget_ms"], time);
-  const strategy = flags.get("--strategy");
-  if (typeof strategy === "string") setOption(problem, ["solver", "strategy"], strategy);
+  const effort = flags.get("--effort");
+  if (typeof effort === "string") setOption(problem, ["solver", "effort"], effort);
   const degrade = flags.get("--degrade");
   if (typeof degrade === "string") setOption(problem, ["degrade"], degrade.split(","));
   const omission = flags.get("--omission");

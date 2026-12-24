@@ -43,16 +43,12 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `defaults.truncate` | `"none"` | none \| end \| middle | Truncation when wrapped text exceeds `max_lines`. |
 | `defaults.align` | `"center"` | start \| center \| end | How the lines of a text label align in its box (spec §5.1): centered, flush left (`start`) or flush right (`end`); `label.align` sets it per label. |
 | `text.shaping` | `"auto"` | auto \| simple \| full | `simple` is identical in every implementation. |
-| `placement.aggressiveness` | `"medium"` | low \| medium \| high | How hard the engine tries to place every label (spec §2.4): sets the defaults of `degrade`, `placement.max_distance`, `placement.fan`, `placement.distant_refine` and `defaults.margin` ([below](#aggressiveness)); never the type size. `high`: less room around every label and a finer search for leaders; `medium`: distant labels stay within 4 em unless none is free there; `low`: no leaders but short ones of the models, more room around every label. |
+| `placement.aggressiveness` | `"medium"` | low \| medium \| high | How hard the engine tries to place every label (spec §2.4): sets the defaults of `degrade`, `placement.max_distance`, `placement.fan` and `defaults.margin` ([below](#aggressiveness)); never the type size. `high`: less room around every label and a finer search for leaders; `medium`: distant labels stay within 4 em unless none is free there; `low`: no leaders but short ones of the models, more room around every label. |
 | `placement.models` | `["adjacent","slider","distant"]` | list | Candidate models. Preset `auto` adds `distant` only when crowded. |
 | `placement.position_order` | `"perceptual"` | enum or list | perceptual = top, right, bottom, left, top-right, bottom-right, top-left, bottom-left. A list also keeps distant labels on its sides (spec §6.4). |
 | `placement.offset` | `1` | length ≥ 0 | Gap between the (inflated) mark and an adjacent label. |
 | `placement.max_distance` | `"4em"` | length ≥ 0 | Largest anchor–label distance of distant labels, except those of the ladder's `distant:f` steps, which go up to f times as far. 2.5 em with `placement.aggressiveness` `low`. |
 | `placement.min_distance` | `"1.5em"` | length ≥ 0 | Innermost ring of distant candidates (at most `max_distance`). |
-| `placement.slider_per_quadrant` | `4` | int 0…1000 | Slider samples between two fixed positions. |
-| `placement.distant_rings` | `4` | int 1…100 | Rings between `min_distance` and `max_distance`. |
-| `placement.distant_directions` | `16` | int 4…3600 | Directions per ring for `straight` leaders. |
-| `placement.distant_refine` | `0` | int 0…4 | Passes of a finer search for an item that the ladder's `distant` step leaves without a place: each tries the directions between those tried so far, for the item's full label (`straight` and `curved` leaders; spec §6.4). The ladder's `distant:f` steps take these directions too. 1 with `placement.aggressiveness` `high`. |
 | `placement.free_space_seeds` | `"auto"` | auto \| true \| false | Free-space seeds (spec §4.7): distant candidates at the local maxima of the distance transform, the places farthest from what labels may not cover. `auto`: only on a region map (spec §4.8), where they lie in open space; `true`: always; `false`: never. |
 | `placement.internal` | `"auto"` | auto \| prefer \| allow \| never | auto = prefer for rect/ellipse/polygon/path marks and areas, allow for circles; on a line: a text label goes on a line at least as wide as its font size. |
 | `placement.inner_padding` | `"0.2em"` | length ≥ 0 | Clearance of internal labels from the shape boundary. |
@@ -91,7 +87,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `priority.term.k` | `5` | int ≥ 1 | Neighbour count of `outlierness`. |
 | `priority.term.weight` | `1` | number | Term weight. |
 | `priority.term.normalize` | `"rank"` | rank \| minmax \| none | Normalization of a term across items. |
-| `solver.strategy` | `"auto"` | auto \| greedy | auto = greedy + local search; greedy skips the local search. |
+| `solver.effort` | `"medium"` | low \| medium \| high | How long the engine searches for good places. `low`: each label takes the best place that is free when its turn comes, and no label moves aside afterwards (no local search; the fastest); `medium`: with the local search; `high`: also twice as many leader directions (32; spec §6.4), for pictures that are made once. |
 | `solver.time_budget_ms` | `{"rust":100,"ts":250}` | > 0 | Per implementation. Converted to a fixed number of search steps, so results do not depend on the machine (see the notes). |
 | `solver.grid_cell` | `"auto"` | auto or > 0 | auto = clamp(min font size / 4, 1, 4) px. |
 | `degrade` | `["alternatives","wrap","distant","distant:2","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant` and `distant:2`. No `shrink` step at any level: smaller type is the host's choice. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
@@ -146,7 +142,8 @@ ladder and fan columns to keep a label clear of what it may not cover and nearer
 own mark than to any other. Both keep distant labels within 4 em, and go up to 8 em for a
 label that finds no place nearer (the ladder's `distant:2`).
 `high` also leaves less room around every label (a margin of 0.1 em, so 0.2 em between
-labels and beside leaders) and searches finer directions for leaders (`placement.distant_refine`). `low`
+labels and beside leaders) and tries the leader directions between those of `medium` for a
+label that finds no place (spec §6.4). `low`
 places a label next to its mark, or on a short leader where the models ask for distant
 labels, with more room around it. No level changes the type size: `shrink` steps are the
 host's to add.
@@ -157,7 +154,6 @@ host's to add.
 | `degrade` | `["alternatives","wrap","omit"]` | `["alternatives","wrap","distant","distant:2","omit"]` | `["alternatives","wrap","distant","distant:2","omit"]` |
 | `placement.max_distance` | `"2.5em"` | `"4em"` | `"4em"` |
 | `placement.fan` | `"off"` | `"auto"` | `"auto"` |
-| `placement.distant_refine` | `0` | `0` | `1` |
 | `defaults.margin` | `"0.3em"` | `"0.2em"` | `"0.1em"` |
 <!-- aggressiveness:end -->
 

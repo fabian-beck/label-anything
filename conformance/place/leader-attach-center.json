@@ -15,9 +15,7 @@
       "models": [
         "distant"
       ],
-      "internal": "never",
-      "distant_directions": 4,
-      "distant_rings": 1
+      "internal": "never"
     },
     "leaders": {
       "attach": "center"

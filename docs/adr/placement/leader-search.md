@@ -1,7 +1,7 @@
 # Leader search
 
 An item that finds no free place for a label on a leader searches farther (the ladder's
-`distant:f` step) and, at `high`, finer (`placement.distant_refine`). Only the items that
+`distant:f` step) and, at `high`, finer (the refined search). Only the items that
 need it pay for it.
 
 ## Context
@@ -15,8 +15,8 @@ chart, and lengthens leaders that a nearer place would have served.
   `distant` step leaves without a free candidate, and only for its full label.
 - **`distant:f`**, a ladder step, tries rings beyond `max_distance`, up to f times it;
   `medium` and `high` have `distant:2`.
-- **`placement.distant_refine`** halves the directions between those tried, per pass; one
-  pass at `high` (ADR placement/aggressiveness).
+- **The refined search** tries the directions halfway between those tried, at
+  `aggressiveness` `high` (ADR placement/aggressiveness).
 - **Fan columns** may replace such a long leader where they place more labels (spec §6.8).
 
 ## Consequences
@@ -29,4 +29,6 @@ time that items later in the order miss.
   items fail, and 8 em for every item adds twice the clutter.
 - **Refined directions instead of `distant:2` at `medium`**: they find few of the places
   beyond 4 em.
-- **More directions by default**: a few labels more for 8 to 17 % more time.
+- **More directions by default**: a few labels more for 8 to 17 % more time; `solver.effort`
+  `high` has them (ADR solver/search).
+- **More passes of the refined search**: a second one finds hardly any place.

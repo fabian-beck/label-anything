@@ -1,7 +1,6 @@
 //! Typed, resolved options (everything except per-item lengths).
 
 use crate::options::Opts;
-use crate::units::uint;
 use serde_json::Value;
 
 /// The 8 fixed label positions.
@@ -278,9 +277,12 @@ pub enum Ties {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Strategy {
-    Auto,
-    Greedy,
+pub enum Effort {
+    /// The greedy pass and the priority repair: no local search.
+    Low,
+    Medium,
+    /// Twice as many leader directions as `Medium`.
+    High,
 }
 
 /// One degradation-ladder step.
@@ -370,7 +372,7 @@ impl Weights {
 
 #[derive(Clone, Debug)]
 pub struct SolverOpts {
-    pub strategy: Strategy,
+    pub effort: Effort,
     pub time_budget_ms: f64,
 }
 
@@ -382,9 +384,10 @@ impl SolverOpts {
 
     pub fn from(o: &Opts) -> SolverOpts {
         SolverOpts {
-            strategy: match o.string("solver.strategy").as_str() {
-                "greedy" => Strategy::Greedy,
-                _ => Strategy::Auto,
+            effort: match o.string("solver.effort").as_str() {
+                "low" => Effort::Low,
+                "high" => Effort::High,
+                _ => Effort::Medium,
             },
             time_budget_ms: o.f64("solver.time_budget_ms"),
         }
@@ -454,12 +457,9 @@ pub struct BoundaryOpts {
 /// Placement options that do not depend on the label's font size.
 #[derive(Clone, Debug)]
 pub struct PlacementOpts {
-    pub slider_per_gap: usize,
-    pub distant_rings: usize,
-    pub distant_directions: usize,
-    /// `placement.distant_refine`: passes of finer directions for an item that the
+    /// `placement.aggressiveness` `high`: the refined directions for an item that the
     /// ladder's `distant` step leaves without a place (spec §6.4).
-    pub distant_refine: usize,
+    pub refine: bool,
     pub free_space_seeds: SeedMode,
     pub prune_factor: f64,
     pub boundary: BoundaryOpts,
@@ -479,12 +479,7 @@ pub struct PlacementOpts {
 impl PlacementOpts {
     pub fn from(o: &Opts) -> PlacementOpts {
         PlacementOpts {
-            slider_per_gap: uint(&o.get("placement.slider_per_quadrant")).unwrap_or(4) as usize,
-            distant_rings: uint(&o.get("placement.distant_rings")).unwrap_or(4).max(1) as usize,
-            distant_directions: uint(&o.get("placement.distant_directions"))
-                .unwrap_or(16)
-                .max(4) as usize,
-            distant_refine: uint(&o.get("placement.distant_refine")).unwrap_or(0) as usize,
+            refine: o.string("placement.aggressiveness") == "high",
             free_space_seeds: match o.get("placement.free_space_seeds") {
                 Value::Bool(true) => SeedMode::On,
                 Value::Bool(false) => SeedMode::Off,

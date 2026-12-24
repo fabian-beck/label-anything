@@ -15,7 +15,6 @@
       "models": [
         "distant"
       ],
-      "distant_directions": 4,
       "max_distance": "0.75em"
     },
     "items": [
@@ -47,8 +46,8 @@
     },
     "box": {
       "a": {
-        "x": 162.5,
-        "y": 92.2,
+        "x": 161.548,
+        "y": 79.616,
         "w": 35.892,
         "h": 15.6,
         "tol": 0.01

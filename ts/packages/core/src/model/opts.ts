@@ -11,7 +11,7 @@
 import { cmpF64, maxf } from "../math.js";
 import { P } from "../geom/index.js";
 import type { Opts } from "../options.js";
-import { asU64, fmtF64, parseRustF64 } from "../json.js";
+import { fmtF64, parseRustF64 } from "../json.js";
 
 /** The 8 fixed label positions (Rust `enum Pos`, in declaration order). */
 export const Pos = {
@@ -271,8 +271,13 @@ export type Omission = (typeof Omission)[keyof typeof Omission];
 /** Tie rule. */
 export type Ties = "input_order" | "id" | "anchor_x";
 
-export const Strategy = { Auto: 0, Greedy: 1 } as const;
-export type Strategy = (typeof Strategy)[keyof typeof Strategy];
+/** `Low`: the greedy pass and the priority repair, no local search; `High`: twice as many leader directions as `Medium`. */
+export const Effort = { Low: 0, Medium: 1, High: 2 } as const;
+export type Effort = (typeof Effort)[keyof typeof Effort];
+
+function effort(s: string): Effort {
+  return s === "low" ? Effort.Low : s === "high" ? Effort.High : Effort.Medium;
+}
 
 /** One degradation-ladder step. */
 export type Step =
@@ -349,7 +354,7 @@ export class Weights {
 /** Solver options. */
 export class SolverOpts {
   constructor(
-    public strategy: Strategy,
+    public effort: Effort,
     public timeBudgetMs: number,
   ) {}
 
@@ -360,7 +365,7 @@ export class SolverOpts {
 
   static from(o: Opts): SolverOpts {
     return new SolverOpts(
-      o.string("solver.strategy") === "greedy" ? Strategy.Greedy : Strategy.Auto,
+      effort(o.string("solver.effort")),
       o.f64("solver.time_budget_ms"),
     );
   }
@@ -427,14 +432,11 @@ export type SeedMode = (typeof SeedMode)[keyof typeof SeedMode];
 /** Placement options that do not depend on the label's font size. */
 export class PlacementOpts {
   constructor(
-    public sliderPerGap: number,
-    public distantRings: number,
-    public distantDirections: number,
     /**
-     * `placement.distant_refine`: passes of finer directions for an item that the ladder's
-     * `distant` step leaves without a place (spec §6.4).
+     * `placement.aggressiveness` `high`: the refined directions for an item that the
+     * ladder's `distant` step leaves without a place (spec §6.4).
      */
-    public distantRefine: number,
+    public refine: boolean,
     public freeSpaceSeeds: SeedMode,
     public pruneFactor: number,
     public boundary: BoundaryOpts,
@@ -453,15 +455,10 @@ export class PlacementOpts {
   ) {}
 
   static from(o: Opts): PlacementOpts {
-    const rings = asU64(o.get("placement.distant_rings")) ?? 4;
-    const dirs = asU64(o.get("placement.distant_directions")) ?? 16;
     const prune = o.f64("placement.prune_factor");
     const seeds = o.get("placement.free_space_seeds");
     return new PlacementOpts(
-      asU64(o.get("placement.slider_per_quadrant")) ?? 4,
-      rings > 1 ? rings : 1,
-      dirs > 4 ? dirs : 4,
-      asU64(o.get("placement.distant_refine")) ?? 0,
+      o.string("placement.aggressiveness") === "high",
       seeds === true ? SeedMode.On : seeds === false ? SeedMode.Off : SeedMode.Auto,
       maxf(prune, 1),
       { sides: o.strings("placement.boundary.sides"), spread: o.string("placement.boundary.align") === "spread" },

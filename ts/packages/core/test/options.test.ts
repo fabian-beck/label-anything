@@ -30,8 +30,6 @@ describe("options", () => {
     const o = new Opts(high);
     expect(o.get("placement.max_distance")).toBe("4em");
     expect(o.get("defaults.margin")).toBe("0.1em");
-    expect(o.get("placement.distant_refine")).toBe(1);
-    expect(new Opts({}).get("placement.distant_refine")).toBe(0);
     for (const level of ["low", "medium", "high"]) {
       expect(ladder({ placement: { aggressiveness: level } }).some((s) => s.startsWith("shrink"))).toBe(false);
     }

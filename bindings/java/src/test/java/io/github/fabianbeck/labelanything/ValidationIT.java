@@ -34,7 +34,7 @@ class ValidationIT {
         .item("a", 1, 2, Label.text("A").padding("3qq"))
         .item("a", 3, 4, Label.text("dup"))
         .item(Item.point("k", 5, 6).label(Label.text("K")).keepWithItems("nobody"))
-        .placement(Placement.defaults().distantRings(-2))
+        .placement(Placement.defaults().offset(-2))
         .build();
     LabelAnythingException e =
         assertThrows(LabelAnythingException.class, () -> LabelAnything.place(problem));
@@ -43,7 +43,7 @@ class ValidationIT {
     assertTrue(has(issues, "/items/0/label/padding", "unit"), issues.toString());
     assertTrue(has(issues, "/items/1/id", "duplicate_id"), issues.toString());
     assertTrue(has(issues, "/items/2/keep_with/0", "unknown_ref"), issues.toString());
-    assertTrue(has(issues, "/placement/distant_rings", "range"), issues.toString());
+    assertTrue(has(issues, "/placement/offset", "range"), issues.toString());
 
     ValidationReport report = LabelAnything.validate(problem);
     assertFalse(report.valid());

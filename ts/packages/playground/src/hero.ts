@@ -623,14 +623,10 @@ export class Hero {
       obstacles: this.#obstacles.length ? { vector: [{ class: "text", rects: this.#obstacles }] } : undefined,
       // more important labels may cover less important things (which then lose theirs)
       avoid: { label: { lower_items: 10 }, leader: { text: 2, lower_items: 2.5 } },
-      // fewer candidates than the defaults (a third of the solve time, about the same layout)
       placement: {
         models: ["adjacent", "slider", "internal", "distant"],
         min_distance: "1em",
         max_distance: "6em",
-        slider_per_quadrant: 2,
-        distant_rings: 3,
-        distant_directions: 12,
       },
       leaders: { style: this.leaderStyle, max_length: "8em" },
       degrade: ["alternatives", "wrap", "distant", "omit"],

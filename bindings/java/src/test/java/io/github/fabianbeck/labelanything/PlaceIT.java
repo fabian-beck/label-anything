@@ -76,7 +76,7 @@ class PlaceIT {
   void typedResultFields() {
     var problem = LabelProblem.builder()
         .canvas(500, 400)
-        .strategy(Strategy.GREEDY)
+        .effort(Effort.LOW)
         .debugSvg(true)
         .item(Item.point("hub", 250, 200).mark(Mark.circle(30)).label(Label.text("Hub")))
         .item("long", 100, 300, Label.text("A rather long label for wrapping")
@@ -162,7 +162,7 @@ class PlaceIT {
         .canvas(300, 100)
         .placement(Placement.models(Model.ADJACENT).positions(Placement.Position.TOP))
         .degrade(Degrade.OMIT)
-        .strategy(Strategy.GREEDY);
+        .effort(Effort.LOW);
     for (String id : new String[] {"low", "high", "mid"}) {
       b.item(Item.point(id, 150, 50).mark(Mark.circle(1))
           .label(Label.text("Wide label")).attr("rank", switch (id) {

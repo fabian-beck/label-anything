@@ -208,13 +208,13 @@ def random_problem(seed):
               ["adjacent", "slider", "distant", "boundary"]][below(4)]
     style = ["straight", "angles", "orthogonal", "elbow", "curved"][below(5)]
     omission = ["strict", "strict", "prefix", "strict"][below(4)]
-    strategy = ["greedy", "auto", "auto"][below(3)]
+    effort = ["low", "medium", "medium"][below(3)]
     stubs = ["off", "auto"][int(below(3) == 0)]
     return {"canvas": {"width": w, "height": h, "padding": 2}, "items": items, "obstacles": {"vector": vector},
             "avoid": {"label": {"walls": "hard", "points": 0.3, "lines": 1.0}},
             "placement": {"models": models, "stubs": stubs}, "leaders": {"style": style},
             "priority": {"omission": omission},
-            "solver": {"strategy": strategy, "time_budget_ms": 0.75}}
+            "solver": {"effort": effort, "time_budget_ms": 0.75}}
 
 
 # random problem 537 of the property test: an insertion of the local search moved a more
@@ -511,55 +511,61 @@ CASES["area-internal"] = case(
                 "label": {"type": "text", "text": "Lake"}}]},
     {"placed": 1, "model": {"lake": "internal"}})
 
-# Alpha's label goes on a leader, tried in 4 directions on one ring: right, above, left and
-# below its point, 18 px from the mark. A hard obstacle lies in each of these four boxes. The
-# box of the first pass of the refined search, up and to the right (45°), spans x 165.2–201.1
-# and y 69.2–84.8.
-REFINE_WALLS = [[180, 99.5, 15, 1], [105, 99.5, 15, 1], [149.5, 70, 1, 8], [149.5, 122, 1, 8]]
+# Alpha's label goes on a leader, 72 px long: with min_distance = max_distance the four rings
+# lie at the same distance. A dot of a hard obstacle stands 3 px beyond the end of the leader
+# in each of the directions `k · 22.5° + turn`, inside the label's box there and clear of the
+# boxes in the directions between them.
+RING = 72 + 2 + 1.5  # max_distance, the mark's radius, leaders.anchor_gap
 
 
-def refine(passes, walls):
-    return {"canvas": {"width": 300, "height": 200}, "degrade": ["distant", "omit"],
-            "placement": {"models": ["distant"], "distant_directions": 4, "distant_rings": 1,
-                          "distant_refine": passes},
+def dots(turn=0.0, ring=RING):
+    out = []
+    for k in range(16):
+        t = math.radians(22.5 * k + turn)
+        out.append([round(200 + (ring + 3) * math.cos(t) - 0.5, 3), round(200 - (ring + 3) * math.sin(t) - 0.5, 3), 1, 1])
+    return out
+
+
+def ringed(walls, aggressiveness="medium", **extra):
+    return {"canvas": {"width": 400, "height": 400}, "degrade": ["distant", "omit"],
+            "placement": {"models": ["distant"], "min_distance": "6em", "max_distance": "6em",
+                          "aggressiveness": aggressiveness},
             "obstacles": {"vector": [{"class": "wall", "rects": walls}]},
             "avoid": {"label": {"wall": "hard"}},
-            "items": [pt("a", 150, 100, "Alpha")]}
+            "items": [pt("a", 200, 200, "Alpha")], **extra}
 
 
 CASES["distant-refine-off"] = case(
     "without the refined search, an item whose leader directions are all blocked gets no label",
-    refine(0, REFINE_WALLS),
-    {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}})
+    ringed(dots()),
+    {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}},
+    "The 16 directions of a straight leader (spec §6.4), a dot in each label's box.")
 CASES["distant-refine"] = case(
     "the refined search tries the directions between those of the distant step",
-    refine(1, REFINE_WALLS),
+    ringed(dots(), "high"),
     {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
-     "box": {"a": {"x": 165.203, "y": 69.197, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "The first pass takes the 4 directions halfway between the 4 of the distant step (spec "
-    "§6.4): the label stands up and to the right of its point, the first of them that is free.")
-# A further obstacle in each of the four boxes of the first pass, clear of the boxes of the
-# second: at 22.5° the box spans x 169.9–205.8 and y 76.2–91.8.
-REFINE_WALLS_2 = [*REFINE_WALLS, [196, 71, 3, 3], [101, 71, 3, 3], [196, 126, 3, 3], [101, 126, 3, 3]]
-CASES["distant-refine-one-pass"] = case(
-    "a pass of the refined search that finds no place is the last one unless another is asked for",
-    refine(1, REFINE_WALLS_2),
-    {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}})
-CASES["distant-refine-second-pass"] = case(
-    "the second pass of the refined search halves the directions again",
-    refine(2, REFINE_WALLS_2),
+     "box": {"a": {"x": 262.776, "y": 142.454, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "At aggressiveness high, an item without a place gets the directions halfway between the "
+    "16 (11.25°, 33.75°, …; spec §6.4).")
+CASES["distant-refine-once"] = case(
+    "the refined search runs once",
+    ringed(dots() + dots(11.25), "high"),
+    {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}},
+    "The 16 directions and those halfway between them are blocked.")
+CASES["effort-high"] = case(
+    "the effort high tries twice as many leader directions",
+    ringed(dots(), solver={"effort": "high"}),
     {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
-     "box": {"a": {"x": 169.863, "y": 76.172, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "The second pass takes the 8 directions halfway between 8 evenly spaced ones (22.5°, "
-    "67.5°, …; spec §6.4), none of them a direction of the distant step or of the first pass.")
+     "box": {"a": {"x": 262.776, "y": 142.454, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "With 32 directions (spec §6.4) the label stands in one between the 16 of the effort medium.")
 
 CASES["distant-max-below-min"] = case(
     "a max_distance below the default min_distance holds for distant labels",
     {"canvas": {"width": 300, "height": 200}, "degrade": ["distant", "omit"],
-     "placement": {"models": ["distant"], "distant_directions": 4, "max_distance": "0.75em"},
+     "placement": {"models": ["distant"], "max_distance": "0.75em"},
      "items": [pt("a", 150, 100, "Alpha")]},
     {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
-     "box": {"a": {"x": 162.5, "y": 92.2, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+     "box": {"a": {"x": 161.548, "y": 79.616, "w": 35.892, "h": 15.6, "tol": 0.01}}},
     "Every ring lies at 9 px, 1.5 px (leaders.anchor_gap) outside the mark of radius 2: the "
     "default min_distance, 18 px, counts as max_distance (spec §6.4).")
 
@@ -568,8 +574,7 @@ CASES["distant-max-below-min"] = case(
 CASES["leader-attach-center"] = case(
     "a leader attached to the center of a large mark leaves the mark",
     {"canvas": {"width": 300, "height": 200}, "degrade": ["distant", "omit"],
-     "placement": {"models": ["distant"], "internal": "never", "distant_directions": 4,
-                   "distant_rings": 1},
+     "placement": {"models": ["distant"], "internal": "never"},
      "leaders": {"attach": "center"},
      "items": [{**pt("a", 150, 100, "Alpha"),
                 "anchor": {"type": "point", "x": 150, "y": 100, "mark": {"shape": "circle", "r": 30}}}]},
@@ -588,36 +593,32 @@ CASES["whole-floats"] = case(
     {"placed": 2, "placed_ids": ["rule", "tier"], "unplaced_ids": ["plain"]},
     "Python hosts write 2.0 where a number was computed; the schema's integer includes it.")
 
-# The ladder's `distant:2` step (spec §6.4): with one ring the distant step tries Alpha's
-# label 18 px from its mark only, where REFINE_WALLS block it; the outer ring lies at twice
-# `max_distance` (96 px). Up and down, its boxes leave the canvas.
-def far(refine_passes, walls):
-    p = refine(refine_passes, walls)
+# The ladder's `distant:2` step (spec §6.4): two rings beyond max_distance (72 px), at 108 and
+# 144 px.
+def far(walls, aggressiveness="medium"):
+    p = ringed(walls, aggressiveness)
     p["degrade"] = ["distant", "distant:2", "omit"]
     return p
 
 
 CASES["distant-far"] = case(
     "the distant:f step tries the rings beyond max_distance for an item without a place nearer",
-    far(0, REFINE_WALLS),
+    far(dots()),
     {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
-     "box": {"a": {"x": 249.5, "y": 92.2, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "With one ring the step takes half as many rings (rounded up), the outermost at f × "
-    "max_distance (spec §6.4): the label stands 96 px to the right of its point.")
-# Further obstacles in the outer ring's boxes to the right and to the left of the point.
-FAR_WALLS = [*REFINE_WALLS_2, [266, 99, 3, 2], [31, 99, 3, 2]]
+     "box": {"a": {"x": 278.842, "y": 105.558, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The first of the two rings lies at 1.5 × max_distance (spec §6.4).")
+FAR_DOTS = dots(ring=RING + 36) + dots(ring=RING + 72)
 CASES["distant-far-blocked"] = case(
-    "an item whose places on the outer ring are all blocked gets no label",
-    far(0, FAR_WALLS),
+    "an item whose places on the outer rings are all blocked gets no label",
+    far(dots() + FAR_DOTS),
     {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}})
 CASES["distant-far-refined"] = case(
     "the distant:f step takes the directions of the refined search as well",
-    far(1, FAR_WALLS),
+    far(dots() + dots(11.25) + FAR_DOTS, "high"),
     {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
-     "box": {"a": {"x": 220.357, "y": 14.043, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "With placement.distant_refine the outer ring takes the directions of the first search "
-    "and of the refined passes (spec §6.4): the label stands 96 px up and to the right of "
-    "its point (45°), the first of the refined directions.")
+     "box": {"a": {"x": 102.162, "y": 91.691, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "At aggressiveness high the outer rings take the directions of the first search and the "
+    "refined ones (spec §6.4).")
 
 # --- area labels (spec §6.5) --------------------------------------------------------------
 def _slab(cx, cy, w, h, deg):

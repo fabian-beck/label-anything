@@ -194,7 +194,7 @@ public final class LabelProblem {
 
     /**
      * Set any option by its dotted path in the problem JSON, e.g. {@code
-     * option("placement.distant_rings", 3)} or {@code option("output.item_shape", true)}. The
+     * option("placement.offset", 3)} or {@code option("output.item_shape", true)}. The
      * value may be a number, string, boolean, list, map, enum or option object; {@code null}
      * removes the option.
      */
@@ -525,9 +525,9 @@ public final class LabelProblem {
       return put("solver.time_budget_ms", ms);
     }
 
-    /** Solver strategy. */
-    public Builder strategy(Strategy strategy) {
-      return put("solver.strategy", strategy);
+    /** How long the engine searches for good places (default medium). */
+    public Builder effort(Effort effort) {
+      return put("solver.effort", effort);
     }
 
     /** Coverage grid cell size in px (default auto). */

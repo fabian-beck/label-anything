@@ -26,6 +26,10 @@ Switching each feature off in turn shows which ones still earn that cost.
   `solver.max_iterations`, `degrade_options.wrap_max_lines` and
   `obstacles.svg.default_class`. `avoid.label.own_mark` stayed: `ignore` finds room for
   boundary and distant labels that have none otherwise.
+- **Options with one intention are one option.** Several numbers that a host would only
+  change together are derived from one: the distances around a label from
+  `defaults.margin`, the search detail from `solver.effort`. The merged option keeps the
+  results of the defaults.
 - **Averages hide pictures**: a feature is also judged by the picture it loses most on, and
   by which items lose their labels. Removing a label for a more important one (ADR
   solver/search) moves the number of labels by less than the noise, but without it more

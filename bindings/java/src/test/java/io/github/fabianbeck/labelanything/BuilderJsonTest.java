@@ -240,14 +240,14 @@ class BuilderJsonTest {
         .omission(Omission.PREFIX)
         .coverage("attrs.region", 2)
         .ties(Ties.ANCHOR_X).maxLabels(10).focus(100, 50)
-        .timeBudgetMs(200).strategy(Strategy.GREEDY).gridCell(2)
+        .timeBudgetMs(200).effort(Effort.LOW).gridCell(2)
         .degrade(Degrade.ALTERNATIVES, Degrade.shrink(0.9), Degrade.OMIT)
         .minScale(0.8).minFontSize(7)
         .weights(Weights.defaults().position(1).leaderLength(0.5))
         .avoid(Avoid.leader().weight("items", 2),
             Avoid.label().ownMarkPartial(0.25).weight("*", 2))
         .debugSvg(true).costBreakdown(true).reportCandidates(false).itemShape(true)
-        .option("placement.distant_rings", 3)
+        .option("placement.offset", 3)
         .build();
     assertSameJson("""
         {
@@ -255,7 +255,7 @@ class BuilderJsonTest {
                      "label": {"type": "text", "text": "A"}}],
           "avoid": {"leader": {"items": 2},
                     "label": {"own_mark": "partial:0.25", "*": 2}},
-          "placement": {"distant_rings": 3},
+          "placement": {"offset": 3},
           "priority": {
             "terms": [{"attr": "cbo", "weight": 0.5},
                       {"builtin": "label_size", "weight": -0.2},
@@ -269,7 +269,7 @@ class BuilderJsonTest {
             "budget": {"max_labels": 10},
             "focus": [100, 50]
           },
-          "solver": {"time_budget_ms": 200, "strategy": "greedy",
+          "solver": {"time_budget_ms": 200, "effort": "low",
                      "grid_cell": 2},
           "degrade": ["alternatives", "shrink:0.9", "omit"],
           "degrade_options": {"min_scale": 0.8, "min_font_size": 7},

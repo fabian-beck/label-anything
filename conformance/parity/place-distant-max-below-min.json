@@ -13,7 +13,6 @@
       "models": [
         "distant"
       ],
-      "distant_directions": 4,
       "max_distance": "0.75em"
     },
     "items": [
@@ -38,8 +37,8 @@
         "id": "a",
         "placed": true,
         "box": {
-          "x": 162.5,
-          "y": 92.2,
+          "x": 161.5484941563911,
+          "y": 79.6164570954364,
           "w": 35.891999999999996,
           "h": 15.599999999999994
         },
@@ -74,21 +73,21 @@
         "leader": {
           "points": [
             [
-              153.5,
-              100.0
+              153.23357836378952,
+              98.66060798672218
             ],
             [
-              162.5,
-              100.0
+              161.5484941563911,
+              95.2164570954364
             ]
           ],
           "style": "straight",
           "port": [
-            162.5,
-            100.0
+            161.5484941563911,
+            95.2164570954364
           ]
         },
-        "cost": 1.7875,
+        "cost": 1.7874999999999996,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -108,10 +107,10 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 16,
+      "candidates": 64,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 1.7875,
+      "total_cost": 1.7874999999999996,
       "degraded": {},
       "grid": {
         "cell": 3.0,

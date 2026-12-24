@@ -2,7 +2,7 @@
 with the one-call ``la.place(...)``.
 
 Keyword options map 1:1 to schema fields (``spec/schema/problem.v1.json``): a keyword is
-the field's name (``strategy`` → ``solver.strategy``, ``max_labels`` →
+the field's name (``effort`` → ``solver.effort``, ``max_labels`` →
 ``priority.budget.max_labels``), prefixed where a name occurs twice (``canvas_padding``
 → ``canvas.padding`` vs. ``padding`` → ``defaults.padding``). Whole sections can be given
 as dicts (``solver={...}``, ``placement={...}``) and are deep-merged; specific keywords
@@ -63,10 +63,6 @@ OPTION_PATHS: Dict[str, str] = {
     "offset": "placement.offset",
     "max_distance": "placement.max_distance",
     "min_distance": "placement.min_distance",
-    "slider_per_quadrant": "placement.slider_per_quadrant",
-    "distant_rings": "placement.distant_rings",
-    "distant_directions": "placement.distant_directions",
-    "distant_refine": "placement.distant_refine",
     "free_space_seeds": "placement.free_space_seeds",
     "internal": "placement.internal",
     "inner_padding": "placement.inner_padding",
@@ -92,7 +88,7 @@ OPTION_PATHS: Dict[str, str] = {
     "focus": "priority.focus",
     "font_classes": "priority.font_classes",
     # solver
-    "strategy": "solver.strategy",
+    "effort": "solver.effort",
     "time_budget_ms": "solver.time_budget_ms",
     "grid_cell": "solver.grid_cell",
     # degradation ladder
@@ -185,7 +181,7 @@ def merge(dst: Dict[str, Any], src: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def set_path(doc: Dict[str, Any], path: str, value: Any) -> None:
-    """Set a dotted path (``"solver.strategy"``), creating intermediate objects."""
+    """Set a dotted path (``"solver.effort"``), creating intermediate objects."""
     keys = path.split(".")
     node = doc
     for k in keys[:-1]:

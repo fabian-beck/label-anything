@@ -53,10 +53,10 @@ export const EXPLAIN_CANDIDATES = 5;
 
 /** Which distant candidates a generation makes (spec §6.4): Rust `Reach`. */
 export type Reach =
-  /** The first search: `distant_directions` directions on the rings up to `max_distance`, and the free-space seeds. */
+  /** The first search: the directions of the leader style on the rings up to `max_distance`, and the free-space seeds. */
   | { kind: "first" }
-  /** Pass `pass` (1, 2, …) of the refined search: the directions between those tried. */
-  | { kind: "refine"; pass: number }
+  /** The refined search: the directions between those tried. */
+  | { kind: "refine" }
   /** The ladder's `distant:f` step: the rings beyond `max_distance`, up to `f` times it. */
   | { kind: "far"; f: number };
 
@@ -116,16 +116,15 @@ export class Solve {
   /** Directions of distant candidates (see `distantDirs`). */
   distantDirs: [number, P][];
   /**
-   * Directions of each pass of the refined search for distant candidates (see
-   * `refinedDirs`): `placement.distant_refine` passes, none for the leader styles without
-   * them.
+   * Directions of the refined search for distant candidates (see `refinedDirs`): empty
+   * where there is none.
    */
-  refinedDirs: [number, P][][];
-  /** Passes of the refined search run per item (see {@link refineDistant}). */
-  refined: number[];
+  refinedDirs: [number, P][];
+  /** The items the refined search ran for (see {@link refineDistant}). */
+  refined: boolean[];
   /**
    * Directions of the ladder's `distant:f` step: those of the first search, then those of
-   * the passes of the refined search.
+   * the refined search.
    */
   farDirs: [number, P][];
   /** Stubs (spec §6.9), when `placement.stubs` is `auto`. */
@@ -192,14 +191,9 @@ export class Solve {
     this.warmNudge = new Array<[number, number][] | null>(n).fill(null);
     this.staticDropped = new Array<number>(n).fill(0);
     this.distantDirs = distantDirs(model);
-    this.refinedDirs = [];
-    for (let pass = 1; pass <= model.placement.distantRefine; pass++) {
-      const dirs = refinedDirs(model, pass);
-      if (dirs.length > 0) this.refinedDirs.push(dirs);
-    }
-    this.refined = new Array<number>(n).fill(0);
-    this.farDirs = this.distantDirs.slice();
-    for (let pass = 1; pass <= model.placement.distantRefine; pass++) for (const d of refinedDirs(model, pass)) this.farDirs.push(d);
+    this.refinedDirs = refinedDirs(model);
+    this.refined = new Array<boolean>(n).fill(false);
+    this.farDirs = this.distantDirs.concat(this.refinedDirs);
     this.stubs = Stubs.of(model, obs);
     this.blockedFeasible = [];
     for (let i = 0; i < n; i++) this.blockedFeasible.push([]);
@@ -237,7 +231,7 @@ export class Solve {
       case "first":
         return [this.distantDirs, null];
       case "refine":
-        return [this.refinedDirs[reach.pass - 1]!, null];
+        return [this.refinedDirs, null];
       case "far":
         return [this.farDirs, reach.f];
     }
@@ -246,8 +240,8 @@ export class Solve {
   /**
    * The first `k` statically feasible candidates of item `i`, generated again without the
    * pruning and the placed-label filter of {@link generateMode}, in generation order: those
-   * of its variants, then those of the fallback search that ran for it (the passes of the
-   * refined search, then the ladder's `distant:f` steps). For {@link complete}, and for the
+   * of its variants, then those of the fallback search that ran for it (the refined
+   * search, then the ladder's `distant:f` steps). For {@link complete}, and for the
    * explanation of an omitted item (spec §9.3) whose kept candidates all violate a static
    * hard constraint: it was blocked by placed labels when one of these exists.
    */
@@ -263,12 +257,11 @@ export class Solve {
     const keep: KeepFn = (vi) =>
       itemOcc === null || !isRectShape(variants[vi]!.shape) || !itemOcc.blockedBox(box);
     const adjKeep = itemOcc !== null ? keep : null;
-    const sliderPerGap = model.placement.sliderPerGap;
     const out: Cand[] = [];
-    // then the fallback search that ran for the item: the passes of the refined search,
-    // then the ladder's `distant:f` steps (spec §6.4)
+    // then the fallback search that ran for the item: the refined search, then the
+    // ladder's `distant:f` steps (spec §6.4)
     const reaches: Reach[] = [FIRST];
-    for (let pass = 1; pass <= this.refined[i]!; pass++) reaches.push({ kind: "refine", pass });
+    if (this.refined[i]!) reaches.push({ kind: "refine" });
     model.ladder.forEach((step, si) => {
       if (step.kind === "far" && this.levelDone[i]! > si) reaches.push({ kind: "far", f: step.f });
     });
@@ -285,7 +278,7 @@ export class Solve {
         if (item.extended()) {
           this.areaCandidates(item, vi, v, m, fresh, adjKeep);
         } else {
-          adjacent(item, vi, v, sliderPerGap, m, this.stubs, fresh, adjKeep);
+          adjacent(item, vi, v, m, this.stubs, fresh, adjKeep);
           const rank = internalRank(item, v, m);
           if (rank !== null) internal(item, vi, v, rank, fresh);
         }
@@ -324,7 +317,7 @@ export class Solve {
     if (inside.length === 0 && item.ownOnly()) {
       // no place in the area or along the line: no label
     } else if (inside.length === 0) {
-      adjacent(item, vi, v, this.model.placement.sliderPerGap, models, this.stubs, fresh, adjKeep);
+      adjacent(item, vi, v, models, this.stubs, fresh, adjKeep);
     } else if (Models.has(models, Models.ADJACENT) || Models.has(models, Models.SLIDER) || Models.has(models, Models.INTERNAL)) {
       for (const c of inside) fresh.push(c);
     }
@@ -366,7 +359,7 @@ export class Solve {
 
   /**
    * `lazy`: skip static evaluation and pruning (ladder candidates; see `ensureEval`).
-   * `reach`: the distant candidates; those of the fallback search (a pass of the refined
+   * `reach`: the distant candidates; those of the fallback search (the refined
    * search, see {@link refineDistant}, or the ladder's `distant:f` step) have no free-space
    * seeds.
    */
@@ -414,14 +407,13 @@ export class Solve {
     // them (internal candidates are exempt either way).
     const adjKeep = quick || itemOcc !== null ? keep : null;
     const fresh: Cand[] = [];
-    const sliderPerGap = model.placement.sliderPerGap;
     const gm = ownModels(item, models);
     for (const vi of vis) {
       const v = variants[vi]!;
       if (item.extended()) {
         this.areaCandidates(item, vi, v, gm, fresh, adjKeep);
       } else {
-        adjacent(item, vi, v, sliderPerGap, gm, this.stubs, fresh, adjKeep);
+        adjacent(item, vi, v, gm, this.stubs, fresh, adjKeep);
         const rank = internalRank(item, v, gm);
         if (rank !== null) internal(item, vi, v, rank, fresh);
       }
@@ -571,16 +563,14 @@ export class Solve {
   }
 
   /**
-   * The next pass of the refined search for item `i` (spec §6.4): distant candidates of
-   * ladder level `level` for its full labels, in the directions between those tried so
-   * far, generated like a ladder step's. `null` once `placement.distant_refine` passes
-   * have run for the item.
+   * The refined search for item `i` (spec §6.4): distant candidates of ladder level
+   * `level` for its full labels, in the directions between those tried, generated like a
+   * ladder step's. None without a refined search, or once it has run for the item.
    */
-  refineDistant(i: number, level: number): number[] | null {
-    const pass = this.refined[i]! + 1;
-    if (pass > this.refinedDirs.length) return null;
-    this.refined[i] = pass;
-    return this.generateMode(i, this.fullLabels(i), Models.DISTANT, level, true, { kind: "refine", pass });
+  refineDistant(i: number, level: number): number[] {
+    if (this.refinedDirs.length === 0 || this.refined[i]!) return [];
+    this.refined[i] = true;
+    return this.generateMode(i, this.fullLabels(i), Models.DISTANT, level, true, { kind: "refine" });
   }
 
   /** The full labels of item `i` (its level-0 variants), which the fallback search tries (spec §6.4). */

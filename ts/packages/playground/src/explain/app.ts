@@ -50,7 +50,7 @@ const LADDER = ["alternatives", "wrap", "distant", "distant:2", "shrink:0.85"] a
 const MODELS = ["adjacent", "slider", "distant"] as const;
 
 interface Algo {
-  strategy: "auto" | "greedy";
+  effort: "low" | "medium" | "high";
   models: Record<(typeof MODELS)[number], boolean> | null;
   lookahead: boolean;
   steps: number;
@@ -65,7 +65,7 @@ const STEPS_PER_MS = 10000;
 
 function defaultAlgo(): Algo {
   return {
-    strategy: "auto",
+    effort: "medium",
     models: null,
     lookahead: true,
     steps: MAX_STEPS,
@@ -224,8 +224,8 @@ export class ExplainApp {
     const a = this.#algo;
     const p: Record<string, unknown> = {};
     const solver: Record<string, unknown> = {};
-    if (a.strategy !== "auto" || a.steps === 0) solver.strategy = "greedy";
-    else if (a.steps !== MAX_STEPS) solver.time_budget_ms = a.steps / STEPS_PER_MS;
+    if (a.effort !== "medium" || a.steps === 0) solver.effort = a.steps === 0 ? "low" : a.effort;
+    if (solver.effort !== "low" && a.steps !== MAX_STEPS) solver.time_budget_ms = a.steps / STEPS_PER_MS;
     if (Object.keys(solver).length) p.solver = solver;
     if (a.models) p.placement = { models: MODELS.filter((m) => a.models![m]) };
     if (!a.lookahead) p.weights = { lookahead: 0, starve: 0 };
@@ -1079,14 +1079,15 @@ export class ExplainApp {
     };
     body.replaceChildren(
       seg(
-        "Strategy",
-        "solver.strategy",
+        "Effort",
+        "solver.effort",
         [
-          ["greedy", "greedy", "The greedy pass and the ladder only"],
-          ["auto", "local", "Greedy, then local search (the default)"],
+          ["low", "low", "The greedy pass and the ladder only"],
+          ["medium", "medium", "Greedy, then local search (the default)"],
+          ["high", "high", "As medium, with twice as many leader directions"],
         ],
-        () => a.strategy,
-        (v) => (a.strategy = v as Algo["strategy"]),
+        () => a.effort,
+        (v) => (a.effort = v as Algo["effort"]),
       ),
       range("Local-search steps", "solver.time_budget_ms", 0, MAX_STEPS, 500, () => a.steps, (v) => (a.steps = v), (v) => (v === MAX_STEPS ? "until done" : v.toLocaleString("en-US"))),
       h("div", { class: "ctl" }, h("div", { class: "head" }, h("span", { class: "name" }, "Candidate models"), h("span", { class: "key" }, "placement.models")), models),

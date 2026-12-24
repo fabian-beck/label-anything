@@ -1326,7 +1326,7 @@
             "medium",
             "high"
           ],
-          "description": "How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan, placement.distant_refine and defaults.margin (spec/defaults.md); never the type size. high: less room around every label and a finer search for leaders; medium: distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label."
+          "description": "How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md); never the type size. high: less room around every label and a finer search for leaders; medium: distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label."
         },
         "models": {
           "$ref": "#/$defs/models"
@@ -1345,27 +1345,6 @@
         "min_distance": {
           "$ref": "#/$defs/nonNegLength",
           "description": "Smallest ring radius for distant labels."
-        },
-        "slider_per_quadrant": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1000
-        },
-        "distant_rings": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100
-        },
-        "distant_directions": {
-          "type": "integer",
-          "minimum": 4,
-          "maximum": 3600
-        },
-        "distant_refine": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 4,
-          "description": "Passes of a finer search for an item that the ladder's distant step leaves without a place: each tries the leader directions between those tried so far (straight and curved leaders; spec §6.4). 0: none."
         },
         "free_space_seeds": {
           "enum": [
@@ -1724,11 +1703,13 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "strategy": {
+        "effort": {
           "enum": [
-            "auto",
-            "greedy"
-          ]
+            "low",
+            "medium",
+            "high"
+          ],
+          "description": "How long the engine searches for good places. low: each label takes the best place free at its turn, and none moves aside afterwards (no local search); medium: with the local search; high: also twice as many leader directions."
         },
         "time_budget_ms": {
           "type": "number",

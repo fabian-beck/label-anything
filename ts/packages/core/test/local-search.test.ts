@@ -32,7 +32,7 @@ describe("local search", () => {
   it("never loses a more important label", () => {
     let gained = 0;
     for (const n of [12, 20, 28, 36, 44]) {
-      const greedy = solve(n, { strategy: "greedy" });
+      const greedy = solve(n, { effort: "low" });
       const local = solve(n, {});
       expect(local.stats.hard_violations).toBe(0);
       expect(local.stats.priority_inversions).toBe(0);
@@ -52,11 +52,11 @@ describe("local search", () => {
     let gained = 0;
     for (const n of [20, 28, 36, 44]) {
       const most = solve(n, {}).stats.placed - 4;
-      const [a, b] = ["greedy", "auto"].map((strategy) => {
-        const p = { ...cluster(n, { strategy }), priority: { budget: { max_labels: most } } };
+      const [a, b] = ["low", "medium"].map((effort) => {
+        const p = { ...cluster(n, { effort }), priority: { budget: { max_labels: most } } };
         const r = solveWith(p, NO_CLOCK) as unknown as Res;
         expect(r.stats.priority_inversions).toBe(0);
-        if (strategy === "auto") expect(r.stats.placed).toBe(most);
+        if (effort === "medium") expect(r.stats.placed).toBe(most);
         return r.placements.map((q) => q.placed);
       }) as [boolean[], boolean[]];
       const k = a.findIndex((v, i) => v !== b[i]);

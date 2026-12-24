@@ -27,7 +27,7 @@ beforeAll(async () => {
 
 const VARIANTS: [string, Record<string, unknown>][] = [
   ["defaults", {}],
-  ["greedy only", { solver: { strategy: "greedy" } }],
+  ["greedy only", { solver: { effort: "low" } }],
   ["no lookahead, short ladder", { weights: { lookahead: 0, starve: 0 }, degrade: ["wrap", "omit"] }],
   ["few steps", { solver: { time_budget_ms: 0.05 } }],
 ];

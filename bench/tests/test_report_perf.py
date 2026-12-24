@@ -28,7 +28,7 @@ def test_splitmix64_reference_values():
 def test_perf_problems_are_deterministic_and_as_specified():
     p = scatter_problem(200, 10_000, 800, 600, seed=1)
     assert p == scatter_problem(200, 10_000, 800, 600, seed=1)
-    assert p["solver"] == {"strategy": "greedy"} and p["preset"] == "scatter"
+    assert p["solver"] == {"effort": "low"} and p["preset"] == "scatter"
     assert len(p["items"]) == 200 and p["items"][7]["id"] == "i7" and p["items"][7]["label"]["text"] == "Label 7"
     (layer,) = p["obstacles"]["vector"]
     assert layer["class"] == "points" and layer["r"] == 1.5 and len(layer["points"]) == 10_000

@@ -449,9 +449,8 @@ function placeItem(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
     let ids: readonly number[] = s.ladderCandidates(i, si);
     let choice = bestFree(s, ids);
     // no place in the directions of the first search: those between them
-    while (choice === null && step.kind === "distant") {
+    if (choice === null && step.kind === "distant") {
       const more = s.refineDistant(i, si + 1);
-      if (more === null) break;
       choice = bestFree(s, more);
       ids = ids.concat(more);
     }

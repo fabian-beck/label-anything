@@ -15,7 +15,7 @@ import type { Rect } from "./geom/index.js";
 import { sliderBoxes } from "./generate.js";
 import { FontError, Measurer, baseVariants, missingGlyphs, userFonts } from "./labels.js";
 import { minf, toIndex } from "./math.js";
-import { BuildError, type Model, Strategy, build } from "./model/index.js";
+import { BuildError, Effort, type Model, build } from "./model/index.js";
 import { MAX_GRID_CELLS, gridCell, gridCells, prepare } from "./obstacles.js";
 import { errorMessage, fmtF64 } from "./json.js";
 import { compute, fontClasses } from "./priority.js";
@@ -122,7 +122,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
     ]);
   }
   const obs = prepare(m, minFont);
-  obs.setPointsRule(m, variants, (it, v) => sliderBoxes(it, v, m.placement.sliderPerGap));
+  obs.setPointsRule(m, variants, sliderBoxes);
   obs.setLowerRule(m, variants);
   const t1 = envNow(env);
   const s = new Solve(m, obs, env, pri, measurer, variants);
@@ -142,7 +142,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   const pinned = s.pinned.includes(true);
   const rate = profile === "rust" ? local.STEPS_PER_MS_RUST : local.STEPS_PER_MS;
   const steps = toIndex(m.solver.timeBudgetMs * rate);
-  const search = !pinned && m.solver.strategy !== Strategy.Greedy && m.items.length > 1 && steps > 0;
+  const search = !pinned && m.solver.effort !== Effort.Low && m.items.length > 1 && steps > 0;
   const deadline = t0 > 0 || envNow(env) > 0 ? envNow(env) + 3 * m.solver.guardMs() : 0;
   const phase = (name: TracePhase): void => {
     if (trace !== null) trace.phase(name);

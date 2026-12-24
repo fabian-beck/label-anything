@@ -112,8 +112,18 @@ and aside for items without one. Labels with straight or angled leaders then mov
 more, so that neighbouring leaders have similar directions and lengths and their labels
 line up where there is room. A final check covers every hard constraint. [How it
 works](https://fabian-beck.github.io/label-anything/playground/explain.html) steps
-through these phases on a real solve. `solver.strategy: "greedy"` leaves out the local
-search and the move after it. `stats.strategy_used` reports what ran.
+through these phases on a real solve. `stats.strategy_used` reports what ran.
+
+`solver.effort` sets how long the engine searches:
+
+| `effort` | What it does | For |
+|---|---|---|
+| `"low"` | the greedy pass alone: no label moves aside for another | many labels at once, or previews |
+| `"medium"` (default) | with the local search | most pictures |
+| `"high"` | also twice as many leader directions | crowded pictures that are made once |
+
+On the benchmark's pictures, `low` takes about a third less time than `medium` and labels
+4 % fewer items; `high` takes 10 to 20 % more time and labels 1 % more.
 
 ### The time budget is a budget of steps
 

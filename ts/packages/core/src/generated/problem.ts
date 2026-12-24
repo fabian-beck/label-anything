@@ -790,7 +790,7 @@ export interface AvoidMap {
 }
 export interface Placement {
   /**
-   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan, placement.distant_refine and defaults.margin (spec/defaults.md); never the type size. high: less room around every label and a finer search for leaders; medium: distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label.
+   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md); never the type size. high: less room around every label and a finer search for leaders; medium: distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label.
    */
   aggressiveness?: "low" | "medium" | "high";
   models?: Models;
@@ -807,13 +807,6 @@ export interface Placement {
    * A non-negative length: number of pixels, or a string with unit px | pt | em.
    */
   min_distance?: number | string;
-  slider_per_quadrant?: number;
-  distant_rings?: number;
-  distant_directions?: number;
-  /**
-   * Passes of a finer search for an item that the ladder's distant step leaves without a place: each tries the leader directions between those tried so far (straight and curved leaders; spec §6.4). 0: none.
-   */
-  distant_refine?: number;
   /**
    * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels may not cover. auto: only on a region map (spec §4.8), where they lie in open space; true: always; false: never.
    */
@@ -929,7 +922,10 @@ export interface FontClass {
   weight?: number | ("normal" | "bold");
 }
 export interface Solver {
-  strategy?: "auto" | "greedy";
+  /**
+   * How long the engine searches for good places. low: each label takes the best place free at its turn, and none moves aside afterwards (no local search); medium: with the local search; high: also twice as many leader directions.
+   */
+  effort?: "low" | "medium" | "high";
   time_budget_ms?: number;
   grid_cell?: "auto" | number;
 }

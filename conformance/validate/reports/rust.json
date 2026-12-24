@@ -227,22 +227,12 @@
       "valid": false,
       "errors": [
         {
-          "pointer": "/items/0/label/wrap/max_lines",
+          "pointer": "/defaults/font/weight",
           "code": "range",
           "message": "must be <= 1000"
         },
         {
-          "pointer": "/placement/distant_directions",
-          "code": "range",
-          "message": "must be <= 3600"
-        },
-        {
-          "pointer": "/placement/distant_rings",
-          "code": "range",
-          "message": "must be <= 100"
-        },
-        {
-          "pointer": "/placement/slider_per_quadrant",
+          "pointer": "/items/0/label/wrap/max_lines",
           "code": "range",
           "message": "must be <= 1000"
         }

@@ -4,7 +4,7 @@ use crate::candidates::{Cand, Kind, Leader, Side};
 use crate::geom::{dir_of, Rect, P};
 use crate::labels::Variant;
 use crate::math::minf;
-use crate::model::opts::{Attach, LeaderStyle, Port};
+use crate::model::opts::{Attach, Effort, LeaderStyle, Port};
 use crate::model::{Item, Model};
 use crate::obstacles::FreeSpace;
 
@@ -169,19 +169,26 @@ pub fn distant_dirs(model: &Model) -> Vec<(f64, P)> {
         .collect()
 }
 
-/// The directions of pass `pass` (1, 2, …) of the refined search (spec §6.4,
-/// `placement.distant_refine`): halfway between `distant_directions · 2^(pass − 1)` evenly
-/// spaced ones, so that no pass repeats a direction of the first search or of another
-/// pass. None for the leader styles whose directions are given (`angles`, `elbow`,
-/// `orthogonal`).
-pub fn refined_dirs(model: &Model, pass: usize) -> Vec<(f64, P)> {
-    if !matches!(
-        model.leaders.style,
-        LeaderStyle::Straight | LeaderStyle::Curved
-    ) {
+/// The rings of distant candidates from `min_distance` to `max_distance` (spec §6.4).
+const RINGS: usize = 4;
+
+/// Evenly spaced directions of `straight` and `curved` leaders (spec §6.4).
+fn direction_count(model: &Model) -> usize {
+    match model.solver.effort {
+        Effort::High => 32,
+        _ => 16,
+    }
+}
+
+/// The directions of the refined search (spec §6.4): halfway between those of the first
+/// one. None at an aggressiveness below `high`, and for the leader styles whose directions
+/// are given (`angles`, `elbow`, `orthogonal`).
+pub fn refined_dirs(model: &Model) -> Vec<(f64, P)> {
+    let style = model.leaders.style;
+    if !model.placement.refine || !matches!(style, LeaderStyle::Straight | LeaderStyle::Curved) {
         return Vec::new();
     }
-    let n = model.placement.distant_directions.max(4) << (pass - 1);
+    let n = direction_count(model);
     (0..n)
         .map(|k| {
             let t = 360.0 * (k as f64 + 0.5) / n as f64;
@@ -201,7 +208,7 @@ fn directions(model: &Model) -> Vec<f64> {
         }
         LeaderStyle::Orthogonal => (0..8).map(|k| 45.0 * k as f64).collect(),
         _ => {
-            let n = model.placement.distant_directions.max(4);
+            let n = direction_count(model);
             (0..n).map(|k| 360.0 * k as f64 / n as f64).collect()
         }
     }
@@ -209,7 +216,7 @@ fn directions(model: &Model) -> Vec<f64> {
 
 /// Distant candidates of one variant. Label boxes for which `keep(vi, box)` is false are
 /// skipped before their leaders are built. With `far` (the ladder's `distant:f` step), half
-/// as many rings (rounded up) lie beyond `max_distance`, up to `f` times it.
+/// as many rings lie beyond `max_distance`, up to `f` times it.
 #[allow(clippy::too_many_arguments)]
 pub fn distant(
     model: &Model,
@@ -226,13 +233,8 @@ pub fn distant(
     let hh = v.h * 0.5;
     let em = item.em();
     let len = &item.len;
-    let rings = model.placement.distant_rings.max(1);
-    // `distant:f`: half as many rings (rounded up) beyond `max_distance`
-    let n = if far.is_some() {
-        rings.div_ceil(2)
-    } else {
-        rings
-    };
+    // `distant:f`: half as many rings beyond `max_distance`
+    let n = if far.is_some() { RINGS / 2 } else { RINGS };
     let style = model.leaders.style;
     let port = model.leaders.port;
     let it = item.index as u32;
@@ -295,17 +297,16 @@ pub fn distant(
                 Some(f) => {
                     len.max_distance + (f - 1.0) * len.max_distance * (j + 1) as f64 / n as f64
                 }
-                None if rings == 1 => len.min_distance,
                 None => {
                     len.min_distance
-                        + (len.max_distance - len.min_distance) * j as f64 / (rings - 1) as f64
+                        + (len.max_distance - len.min_distance) * j as f64 / (RINGS - 1) as f64
                 }
             };
             if r <= 0.0 {
                 continue;
             }
             // the outer rings rank after the inner ones
-            let k = if far.is_some() { rings + j } else { j };
+            let k = if far.is_some() { RINGS + j } else { j };
             match style {
                 LeaderStyle::Elbow => {
                     let e = from + d * r;
@@ -410,7 +411,7 @@ pub fn distant(
         if matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {
             continue; // angle-restricted styles only use their rays
         }
-        push(rect, pts, rings, baseline.is_some(), out);
+        push(rect, pts, RINGS, baseline.is_some(), out);
     }
 }
 

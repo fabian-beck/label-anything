@@ -11,7 +11,7 @@ import { BasicEnv } from "./env.js";
 import { EPS, P, Rect, dirOf, distPointSeg, segIntersects, segSegDistXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, cmpF64, len2d, maxf, minf, signEps } from "./math.js";
-import { Attach, type Item, LeaderStyle, type Model, Port, posDir } from "./model/index.js";
+import { Attach, Effort, type Item, LeaderStyle, type Model, Port, posDir } from "./model/index.js";
 import type { Obstacles } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
@@ -222,17 +222,23 @@ export function distantDirs(model: Model): [number, P][] {
   return directions(model).map((t) => [t, dirOf(t)]);
 }
 
+/** The rings of distant candidates from `min_distance` to `max_distance` (spec §6.4). */
+const RINGS = 4;
+
+/** Evenly spaced directions of `straight` and `curved` leaders (spec §6.4). */
+function directionCount(model: Model): number {
+  return model.solver.effort === Effort.High ? 32 : 16;
+}
+
 /**
- * The directions of pass `pass` (1, 2, …) of the refined search (spec §6.4,
- * `placement.distant_refine`): halfway between `distant_directions · 2^(pass − 1)` evenly
- * spaced ones, so that no pass repeats a direction of the first search or of another pass.
- * None for the leader styles whose directions are given (`angles`, `elbow`, `orthogonal`).
+ * The directions of the refined search (spec §6.4): halfway between those of the first
+ * one. None at an aggressiveness below `high`, and for the leader styles whose directions
+ * are given (`angles`, `elbow`, `orthogonal`).
  */
-export function refinedDirs(model: Model, pass: number): [number, P][] {
+export function refinedDirs(model: Model): [number, P][] {
   const style = model.leaders.style;
-  if (style !== LeaderStyle.Straight && style !== LeaderStyle.Curved) return [];
-  const nd = model.placement.distantDirections;
-  const n = (nd > 4 ? nd : 4) * 2 ** (pass - 1);
+  if (!model.placement.refine || (style !== LeaderStyle.Straight && style !== LeaderStyle.Curved)) return [];
+  const n = directionCount(model);
   const out: [number, P][] = [];
   for (let k = 0; k < n; k++) {
     const t = (360 * (k + 0.5)) / n;
@@ -253,8 +259,7 @@ function directions(model: Model): number[] {
       for (let k = 0; k < 8; k++) out.push(45 * k);
       return out;
     default: {
-      const nd = model.placement.distantDirections;
-      const n = nd > 4 ? nd : 4;
+      const n = directionCount(model);
       for (let k = 0; k < n; k++) out.push((360 * k) / n);
       return out;
     }
@@ -265,7 +270,7 @@ function directions(model: Model): number[] {
  * Distant candidates of one variant. Label boxes for which `keep(vi, box)` is false are
  * skipped before their leaders are built. `seeds`: whether the free-space seeds are further
  * positions, where the solve uses them (not in the fallback search). With `far` (the
- * ladder's `distant:f` step), half as many rings (rounded up) lie beyond `max_distance`, up
+ * ladder's `distant:f` step), half as many rings lie beyond `max_distance`, up
  * to `f` times it.
  */
 export function distant(
@@ -284,9 +289,8 @@ export function distant(
   const hh = v.h * 0.5;
   const em = item.em();
   const len = item.len;
-  const rings = model.placement.distantRings > 1 ? model.placement.distantRings : 1;
-  // `distant:f`: half as many rings (rounded up) beyond `max_distance`
-  const n = far !== null ? (rings + 1) >> 1 : rings;
+  // `distant:f`: half as many rings beyond `max_distance`
+  const n = far !== null ? RINGS / 2 : RINGS;
   const style = model.leaders.style;
   const port = model.leaders.port;
   const it = item.index;
@@ -342,12 +346,10 @@ export function distant(
         far !== null
           ? // `distant:f`: the rings evenly spaced beyond `max_distance` to f times it
             len.maxDistance + ((far - 1) * len.maxDistance * (j + 1)) / n
-          : rings === 1
-            ? len.minDistance
-            : len.minDistance + ((len.maxDistance - len.minDistance) * j) / (rings - 1);
+          : len.minDistance + ((len.maxDistance - len.minDistance) * j) / (RINGS - 1);
       if (r <= 0) continue;
       // the outer rings rank after the inner ones
-      const k = far !== null ? rings + j : j;
+      const k = far !== null ? RINGS + j : j;
       // t = ring_start(d) + d * r
       const tx = fx + dx * r;
       const ty = fy + dy * r;
@@ -497,7 +499,7 @@ export function distant(
         pts =
           Math.abs(bend.x - portPt.x) < 1e-9 || Math.abs(bend.y - start.y) < 1e-9 ? [start, portPt] : [start, bend, portPt];
       } else pts = [start, portPt];
-      push(rect, pts, rings, baseline);
+      push(rect, pts, RINGS, baseline);
     }
   }
 }

@@ -5,7 +5,7 @@
 * ``raster-2048``  — 2048×2048 synthetic raster background (ink mode, raw RGBA)
   with 200 labels; its target is the engine's ``phases_ms.prepare``.
 
-Scatter problems: preset ``scatter``, ``solver.strategy = "greedy"``; items
+Scatter problems: preset ``scatter``, ``solver.effort = "low"``; items
 ``{"id": "i<k>", "anchor": {"type": "point", "x", "y"}, "label": {"type": "text",
 "text": "Label <k>"}}`` with anchors uniform in [10, w − 10] × [10, h − 10]; one
 vector layer ``{"class": "points", "points": [...], "r": 1.5}`` with points
@@ -69,7 +69,7 @@ def scatter_problem(n_labels: int, n_points: int, width: int, height: int, seed:
     anchors = _coords(rng, n_labels, width, height)
     points = _coords(rng, n_points, width, height)
     return {"version": "1", "canvas": {"width": width, "height": height}, "preset": "scatter",
-            "solver": {"strategy": "greedy"}, "items": _items(anchors),
+            "solver": {"effort": "low"}, "items": _items(anchors),
             "obstacles": {"vector": [{"class": "points", "points": points, "r": 1.5}]}}
 
 
@@ -100,7 +100,7 @@ def raster_problem(size: int, n_labels: int, seed: int) -> dict:
     anchors = _coords(rng, n_labels, size, size)
     rgba = synthetic_rgba(size)
     return {"version": "1", "canvas": {"width": size, "height": size}, "preset": "scatter",
-            "solver": {"strategy": "greedy"}, "items": _items(anchors),
+            "solver": {"effort": "low"}, "items": _items(anchors),
             "obstacles": {"raster": {"rgba": {"width": size, "height": size,
                                               "data": base64.b64encode(rgba.tobytes()).decode("ascii")},
                                      "mode": "ink", "class": "ink"}}}

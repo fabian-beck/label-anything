@@ -28,7 +28,7 @@ class RasterPixelsIT {
         .canvas(W, H)
         .item(Item.point("p", 60, 40).mark(Mark.circle(2)).label(Label.text("Label")))
         .avoid(Avoid.label().hard("ink"))
-        .strategy(Strategy.GREEDY);
+        .effort(Effort.LOW);
     return (raster == null ? b : b.background(raster)).build();
   }
 
@@ -119,7 +119,7 @@ class RasterPixelsIT {
         .canvas(W, H)
         .item(Item.point("p", 60, 40).mark(Mark.circle(2)).label(Label.text("Label")))
         .avoid(Avoid.label().hard("ink"))
-        .strategy(Strategy.GREEDY)
+        .effort(Effort.LOW)
         .background(Raster.pixels(W, H, TestSupport.imageWithBlock(W, H, 0, 0, 0, 0)))
         .background(second)
         .build();

@@ -844,7 +844,7 @@ top, bottom; or an explicit list (unlisted positions are not generated).
 
 The touching positions of the label around `S ⊕ o` form a closed curve (the boundary of
 the configuration obstacle `(S ⊕ o) ⊕ (−B)`). Between two angularly consecutive fixed
-positions, `slider_per_quadrant` candidates are sampled at equal arc length along this
+positions, 4 candidates are sampled at equal arc length along this
 curve (excluding the endpoints). Their rank is the mean of the two neighbours' ranks
 + 0.5.
 
@@ -859,10 +859,10 @@ accepted iff the label box grown by `inner_padding` lies inside the shape (area 
 
 ### 6.4 Distant (with leader)
 
-Positions on `distant_rings` rings with radii evenly spaced in `[min_distance,
+Positions on 4 rings with radii evenly spaced in `[min_distance,
 max_distance]` (measured from the shape boundary; a `min_distance` beyond `max_distance`
 counts as `max_distance`), in the directions of the leader style
-(`straight`: `distant_directions` evenly spaced; `angles`/`elbow`: the listed angles;
+(`straight`, `curved`: 16 evenly spaced, 32 with `solver.effort` `high`; `angles`/`elbow`: the listed angles;
 `orthogonal`: 8 octilinear directions). For each target the label is attached by its port
 side facing the anchor and the leader is built per style (§7). Where the solve makes
 free-space seeds (§4.7), they are further positions, but for the `angles` and `elbow`
@@ -881,20 +881,16 @@ its full labels (its level-0 variants) and without free-space seeds; the candida
 generated like a ladder step's (§6.7), and fan columns treat the items labeled by them
 like items without a label (§6.8; ADR placement/leader-search).
 
-* **Refined directions** (`placement.distant_refine` = n > 0; `straight` and `curved`
+* **Refined directions** (`placement.aggressiveness` `high`; `straight` and `curved`
   leaders only). When the ladder's `distant` step leaves an item without a live candidate
-  (§10.1), the item gets further distant candidates, in up to n passes: pass p = 1 … n
-  takes the `m = distant_directions · 2^(p−1)` directions at the angles
-  `360° · (k + ½) / m`, k = 0 … m − 1, on the same rings. They are candidates of the
-  `distant` step's level. A pass runs only when the one before left the item without a
-  live candidate, and each pass at most once per item.
+  (§10.1), the item gets further distant candidates, once: in the `m` directions (16 or 32)
+  halfway between those tried, at the angles `360° · (k + ½) / m`, k = 0 … m − 1, on the
+  same rings. They are candidates of the `distant` step's level.
 * **Outer rings** (the ladder step `distant:f`, f > 1). The item gets distant candidates
-  on `m = ⌈distant_rings / 2⌉` rings beyond `max_distance`, ring j = 1 … m at
-  `max_distance + (f − 1) · max_distance · j / m`, in
-  the directions of the leader style followed by those of the passes of the refined
-  search (n passes with `placement.distant_refine` = n), ring by ring within a direction.
-  They rank after the rings up to `max_distance` (rank `8 + 0.5 · (distant_rings + j − 1)`)
-  and are candidates of that step's level.
+  on 2 rings beyond `max_distance`, ring j = 1, 2 at
+  `max_distance + (f − 1) · max_distance · j / 2`, in the directions of the leader style
+  followed by the refined ones (where the refined search is on), ring by ring within a
+  direction. They rank after the rings up to `max_distance` (rank `8 + 0.5 · (3 + j)`) and are candidates of that step's level.
 
 ### 6.5 Area anchors
 
@@ -1631,8 +1627,8 @@ of the size of a variant.
 The local search (ADR solver/search) moves placed labels to cheaper places, and gives items
 without a label one where the labels in the way can move aside. It follows the greedy pass
 and a first pass of fan labels (§6.8), which find room where it cannot (none with a
-`warm_start`: the search then mends the columns there are), and is left out with `strategy:
-"greedy"` or a single item. Hard feasibility is invariant; no
+`warm_start`: the search then mends the columns there are), and is left out with `solver.effort`
+`low` or a single item. Hard feasibility is invariant; no
 item loses its label, except one of strictly lower key for a more important one; every
 change without an insertion lowers the cost. The labels of a column stay where they are: fan
 labels, and in the second search (§10.3) boundary labels.

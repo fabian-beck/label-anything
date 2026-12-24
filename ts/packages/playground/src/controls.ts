@@ -239,8 +239,8 @@ export const SECTIONS: Section[] = [
     title: "Solver",
     controls: [
       {
-        key: "solver.strategy", label: "Strategy", kind: "segmented",
-        options: ["auto", "greedy"].map((v) => ({ value: v, label: v })),
+        key: "solver.effort", label: "Effort", kind: "segmented",
+        options: ["low", "medium", "high"].map((v) => ({ value: v, label: v })),
       },
       { key: "view.budgetRest", label: "Budget at rest", kind: "range", min: 5, max: 1000, step: 1, log: true, format: ms, hint: "solver.time_budget_ms of static views" },
       { key: "view.budgetMoving", label: "Budget while moving", kind: "range", min: 2, max: 200, step: 1, log: true, format: ms, hint: "solver.time_budget_ms of the frames of an animation" },

@@ -7,7 +7,7 @@
 // Problems: preset "scatter", items `{"id": "i<k>", "anchor": {"type": "point", ...},
 // "label": {"type": "text", "text": "Label <k>"}}` with anchors uniform in
 // [10, w−10]×[10, h−10] and one vector layer `{"class": "points", "points": [...],
-// "r": 1.5}`, `"solver": {"strategy": "greedy"}`; coordinates from PCG32 with fixed seeds,
+// "r": 1.5}`, `"solver": {"effort": "low"}`; coordinates from PCG32 with fixed seeds,
 // so every run (and the Rust CLI on the written files) solves the same problems.
 //
 // Run from the repository root after `npm run build`:
@@ -40,7 +40,7 @@ export function perfProblem(n, points, w, h, seed) {
     canvas: { width: w, height: h },
     items,
     obstacles: { vector: [{ class: "points", points: pts, r: 1.5 }] },
-    solver: { strategy: "greedy" },
+    solver: { effort: "low" },
   };
 }
 

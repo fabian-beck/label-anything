@@ -83,12 +83,14 @@ describe("validate (TypeScript specifics)", () => {
   it("reports messages, sorted and deduplicated like Rust", () => {
     const r = validate({
       items: [{ anchor: point("1", 2), label: { type: "text", text: "A", padding: true } }],
-      placement: { offset: "3 px", models: ["adjacent", "adjacent"], distant_rings: 1.5 },
+      placement: { offset: "3 px", models: ["adjacent", "adjacent"] },
+      defaults: { wrap: { max_lines: 1.5 } },
       solver: { time_budget_ms: 0 },
       leaders: { style: "zigzag" },
       version: "2",
     });
     expect(r.errors).toEqual([
+      { pointer: "/defaults/wrap/max_lines", code: "type", message: "expected integer, got number" },
       { pointer: "/items/0/anchor/x", code: "type", message: "expected number, got string" },
       { pointer: "/items/0/label/padding", code: "type", message: "expected number, got boolean" },
       {
@@ -96,7 +98,6 @@ describe("validate (TypeScript specifics)", () => {
         code: "enum",
         message: 'must be one of "straight", "angles", "orthogonal", "elbow", "curved"',
       },
-      { pointer: "/placement/distant_rings", code: "type", message: "expected integer, got number" },
       { pointer: "/placement/models/1", code: "unique", message: "duplicate entry" },
       {
         pointer: "/placement/offset",
@@ -135,10 +136,10 @@ describe("validate (TypeScript specifics)", () => {
   });
 
   it("treats 1.0 like 1 and checks integers by their value", () => {
-    expect(validate({ items: [], placement: { distant_rings: 1.0 } }).valid).toBe(true);
-    expect(validateStr('{"items": [], "placement": {"distant_rings": 1.0, "distant_directions": 2e1}}').valid).toBe(true);
-    expect(codes(validate({ items: [], placement: { distant_rings: 101 } }))).toEqual([["/placement/distant_rings", "range"]]);
-    expect(validate({ items: [], placement: { distant_refine: -0 } }).valid).toBe(true);
+    expect(validate({ items: [], defaults: { wrap: { max_lines: 1.0 } } }).valid).toBe(true);
+    expect(validateStr('{"items": [], "defaults": {"wrap": {"max_lines": 2e1}}}').valid).toBe(true);
+    expect(codes(validate({ items: [], defaults: { wrap: { max_lines: 1001 } } }))).toEqual([["/defaults/wrap/max_lines", "range"]]);
+    expect(validate({ items: [], priority: { budget: { max_labels: -0 } } }).valid).toBe(true);
   });
 
   it("escapes pointer tokens", () => {
@@ -200,7 +201,7 @@ describe("validate (TypeScript specifics)", () => {
       ["/canvas/width", "type", "expected number, got Infinity"],
       ["/items/0/anchor/x", "type", "expected number, got NaN"],
     ]);
-    expect(validate({ items: [], placement: { distant_rings: -Infinity } }).errors[0]!.message).toBe("expected integer, got -Infinity");
+    expect(validate({ items: [], defaults: { wrap: { max_lines: -Infinity } } }).errors[0]!.message).toBe("expected integer, got -Infinity");
   });
 });
 

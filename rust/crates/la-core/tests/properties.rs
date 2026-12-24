@@ -48,7 +48,7 @@ const WORDS: [&str; 8] = [
 ];
 
 /// Point items with explicit, distinct priorities in a crowded canvas.
-fn crowded(seed: u64, omission: &str, strategy: &str) -> Value {
+fn crowded(seed: u64, omission: &str, effort: &str) -> Value {
     let mut r = Rng(seed);
     let (w, h) = (r.range(160.0, 320.0), r.range(120.0, 240.0));
     let n = 10 + r.below(40) as usize;
@@ -75,7 +75,7 @@ fn crowded(seed: u64, omission: &str, strategy: &str) -> Value {
         "avoid": {"label": {"points": 0.3}},
         "placement": {"models": models},
         "priority": {"omission": omission},
-        "solver": {"strategy": strategy, "time_budget_ms": 0.2}
+        "solver": {"effort": effort, "time_budget_ms": 0.2}
     })
 }
 
@@ -90,7 +90,7 @@ fn rank(p: &Value) -> u64 {
 #[test]
 fn prefix_mode_places_a_prefix_of_the_priority_order() {
     for seed in 0..cases(60) {
-        let p = crowded(seed, "prefix", ["greedy", "auto"][seed as usize % 2]);
+        let p = crowded(seed, "prefix", ["low", "medium"][seed as usize % 2]);
         let r = place(&p, &BasicEnv).unwrap();
         let mut placed: Vec<u64> = placements(&r)
             .iter()
@@ -112,8 +112,8 @@ fn prefix_mode_places_a_prefix_of_the_priority_order() {
 fn raising_a_placed_items_priority_keeps_it_placed() {
     for seed in 0..cases(60) {
         let omission = ["strict", "prefix"][seed as usize % 2];
-        let strategy = ["greedy", "auto"][(seed / 2) as usize % 2];
-        let mut p = crowded(seed, omission, strategy);
+        let effort = ["low", "medium"][(seed / 2) as usize % 2];
+        let mut p = crowded(seed, omission, effort);
         let r = place(&p, &BasicEnv).unwrap();
         let placed: Vec<&Value> = placements(&r)
             .iter()
@@ -139,7 +139,7 @@ fn raising_a_placed_items_priority_keeps_it_placed() {
             .unwrap();
         assert_eq!(
             q["placed"], true,
-            "seed {seed} ({omission}, {strategy}): {id} was omitted after raising its priority"
+            "seed {seed} ({omission}, {effort}): {id} was omitted after raising its priority"
         );
         assert_eq!(rank(q), 0, "seed {seed}");
     }

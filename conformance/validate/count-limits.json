@@ -6,10 +6,10 @@
       "width": 400,
       "height": 300
     },
-    "placement": {
-      "slider_per_quadrant": 1000000000,
-      "distant_rings": 101,
-      "distant_directions": 3601
+    "defaults": {
+      "font": {
+        "weight": 1001
+      }
     },
     "items": [
       {
@@ -33,15 +33,7 @@
     "valid": false,
     "errors": [
       {
-        "pointer": "/placement/slider_per_quadrant",
-        "code": "range"
-      },
-      {
-        "pointer": "/placement/distant_rings",
-        "code": "range"
-      },
-      {
-        "pointer": "/placement/distant_directions",
+        "pointer": "/defaults/font/weight",
         "code": "range"
       },
       {

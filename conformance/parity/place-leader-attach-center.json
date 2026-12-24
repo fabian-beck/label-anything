@@ -13,9 +13,7 @@
       "models": [
         "distant"
       ],
-      "internal": "never",
-      "distant_directions": 4,
-      "distant_rings": 1
+      "internal": "never"
     },
     "leaders": {
       "attach": "center"
@@ -116,7 +114,7 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 4,
+      "candidates": 64,
       "omission_order": [],
       "priority_inversions": 0,
       "total_cost": 2.63125,

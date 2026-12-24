@@ -10,9 +10,9 @@ fn item(id: &str, x: f64, y: f64, priority: f64) -> Value {
            "label": {"type": "text", "text": id, "width": 38, "height": 10, "padding": 0}})
 }
 
-fn solve(p: &Value, strategy: &str) -> Value {
+fn solve(p: &Value, effort: &str) -> Value {
     let mut p = p.clone();
-    p["solver"] = json!({"strategy": strategy});
+    p["solver"] = json!({"effort": effort});
     place(&p, &BasicEnv).unwrap()
 }
 
@@ -49,7 +49,7 @@ fn the_search_never_loses_a_more_important_label() {
     let mut gained = 0;
     for n in [12, 20, 28, 36, 44] {
         let p = cluster(n);
-        let (greedy, local) = (solve(&p, "greedy"), solve(&p, "auto"));
+        let (greedy, local) = (solve(&p, "low"), solve(&p, "medium"));
         assert_eq!(local["stats"]["hard_violations"], 0);
         assert_eq!(local["stats"]["priority_inversions"], 0);
         // the items are in the order of their importance: the first difference is a gain
@@ -70,7 +70,7 @@ fn the_search_never_loses_a_more_important_label() {
 #[test]
 fn the_search_is_deterministic() {
     let p = cluster(36);
-    let (first, other) = (solve(&p, "auto"), solve(&p, "auto"));
+    let (first, other) = (solve(&p, "medium"), solve(&p, "medium"));
     assert_eq!(first["placements"], other["placements"]);
 }
 
@@ -91,9 +91,9 @@ fn with_a_label_limit_more_important_items_come_first() {
     let mut gained = 0;
     for n in [20, 28, 36, 44] {
         let mut p = cluster(n);
-        let most = placed(&solve(&p, "auto")).iter().filter(|&&x| x).count();
+        let most = placed(&solve(&p, "medium")).iter().filter(|&&x| x).count();
         p["priority"] = json!({"budget": {"max_labels": most - 4}});
-        let (greedy, local) = (solve(&p, "greedy"), solve(&p, "auto"));
+        let (greedy, local) = (solve(&p, "low"), solve(&p, "medium"));
         assert_eq!(local["stats"]["placed"], most - 4);
         assert_eq!(local["stats"]["priority_inversions"], 0);
         let (a, b) = (placed(&greedy), placed(&local));

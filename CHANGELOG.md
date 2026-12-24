@@ -82,8 +82,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Leaders search farther only where they must: a label that finds no free place on a
   leader within `placement.max_distance` (4 em) tries two rings beyond it, up to twice as
   far, with the ladder's `distant:2` step (in the default ladders of `medium` and `high`;
-  `distant:f` in general). `placement.distant_refine` adds passes of finer directions for
-  these labels (off by default). Only the labels that need them pay for the searches.
+  `distant:f` in general). `high` also tries finer directions for
+  these labels. Only the labels that need them pay for the searches.
 - Presets `auto`, `scatter`, `map`, `graph`, `illustration` and `none`. `auto` and
   `scatter` charge a label for the unlabeled points it hides as for lines (weight 1.0 per
   em², 0.3 before): labels hide fewer points, and as many are placed. `scatter` charges ink
@@ -151,6 +151,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   |---|---|
   | `defaults.spacing`, `placement.boundary.gap` | `defaults.margin`: labels keep twice the margin from each other. For 10 px between labels in a column: `"margin": 5` |
   | `defaults.side_margin`, `leaders.clearance` | `defaults.margin`: 2.5 times and twice the margin (leaders at least 0.2 em). They now follow a margin that is set, and `placement.aggressiveness`: `high` lets leaders come within 0.2 em, `low` keeps them 0.6 em apart |
+  | `solver.strategy` | `solver.effort`: `"low"` for `"greedy"` (no local search); `"medium"`, the default, for `"auto"`; `"high"` also tries twice as many leader directions |
+  | `placement.slider_per_quadrant`, `placement.distant_rings`, `placement.distant_directions`, `placement.distant_refine` | `solver.effort`. The counts are constants (4, 4, 16), the finer search belongs to `placement.aggressiveness` `high` |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages

@@ -17,5 +17,5 @@ that finds no place first gets every feasible candidate, also those the pruning 
 
 ## Consequences
 Strict results have no inversion by construction, unless a pinned label stands
-in the way (ADR motion/pinned-labels). With `strategy: "greedy"` no label moves aside, and a
+in the way (ADR motion/pinned-labels). With `solver.effort` `low` no label moves aside, and a
 few labels fewer find room than with the search.

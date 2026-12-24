@@ -1438,7 +1438,7 @@
       "omission": "strict"
     },
     "solver": {
-      "strategy": "auto",
+      "effort": "medium",
       "time_budget_ms": 0.75
     },
     "degrade": [

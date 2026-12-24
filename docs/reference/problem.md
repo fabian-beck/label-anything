@@ -18,7 +18,7 @@ the same object from Python keywords, the Java builder or plain JavaScript objec
 | [`placement`](placement.md#candidate-models) | candidate models and their options |
 | [`leaders`](../tutorials/leaders.md) | leader style and geometry |
 | [`priority`](../tutorials/priority.md) | priority terms, tiers, coverage, omission mode, budget |
-| [`solver`](placement.md#the-solver) | strategy, time budget, grid cell |
+| [`solver`](placement.md#the-solver) | effort, time budget, grid cell |
 | [`degrade`, `degrade_options`](placement.md#the-degradation-ladder) | the degradation ladder |
 | [`weights`](placement.md#costs) | weights of the cost terms |
 | [`warm_start`](../tutorials/interactive-maps.md) | a previous result to stay close to; `pin: true` keeps its boxes exactly, `pin: "yield"` unless a more important label needs the place |

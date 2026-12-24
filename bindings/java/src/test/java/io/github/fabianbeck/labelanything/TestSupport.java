@@ -67,13 +67,13 @@ final class TestSupport {
     }
   }
 
-  /** The problem with {@code solver.strategy = "greedy"} (other options kept). */
+  /** The problem with {@code solver.effort = "low"} (other options kept). */
   @SuppressWarnings("unchecked")
   static String greedy(String problemJson) {
     Map<String, Object> p = Json.parseObject(problemJson);
     Object s = p.get("solver");
     Map<String, Object> solver = s instanceof Map ? (Map<String, Object>) s : new LinkedHashMap<>();
-    solver.put("strategy", "greedy");
+    solver.put("effort", "low");
     p.put("solver", solver);
     return Json.write(p);
   }
