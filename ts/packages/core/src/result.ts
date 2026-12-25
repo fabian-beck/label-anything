@@ -24,9 +24,9 @@ import { type Breakdown } from "./cost.js";
 import { atan2Deg } from "./detmath.js";
 import type { P } from "./geom/index.js";
 import type { Shape } from "./geom/shape.js";
-import { type TextLayout, type Variant, partKindName } from "./labels.js";
+import { type TextLayout, type Variant, partKindName, texts } from "./labels.js";
 import { cmpF64, cmpStr, maxf } from "./math.js";
-import { labelGap, leaderStyleName, stepName } from "./model/index.js";
+import { type FontSel, type LabelSpec, labelGap, leaderStyleName, stepName } from "./model/index.js";
 import { EXPLAIN_CANDIDATES, Reason, type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 import { VERSION } from "./version.js";
@@ -54,7 +54,7 @@ export function leaderJson(l: Leader, s: Solve): Json {
   return m;
 }
 
-export function textJson(t: TextLayout, family: string, weight: number): Json {
+export function textJson(t: TextLayout, font: FontSel): Json {
   return {
     lines: t.lines.slice(),
     used: t.used,
@@ -65,8 +65,8 @@ export function textJson(t: TextLayout, family: string, weight: number): Json {
     x_offsets: t.xOffsets.map(num),
     align: t.align,
     font_size: num(t.fontSize),
-    font_family: family,
-    font_weight: weight,
+    font_family: font.family,
+    font_weight: font.weight,
     scale: num(t.scale),
   };
 }
@@ -75,14 +75,15 @@ function boxJson(x0: number, y0: number, w: number, h: number): Json {
   return { x: num(x0), y: num(y0), w: num(w), h: num(h) };
 }
 
-function partsJson(v: Variant, c: Cand, family: string, weight: number): Json[] {
+function partsJson(v: Variant, c: Cand, label: LabelSpec): Json[] {
+  const specs = texts(label).values();
   return v.parts.map((p) => {
     const r = p.rect.translate({ x: c.rect.x0, y: c.rect.y0 } as P);
     const m: Json = {};
     m.type = partKindName(p.kind);
     m.box = boxJson(r.x0, r.y0, r.w(), r.h());
     if (p.text !== null) {
-      const tj = textJson(p.text, family, weight);
+      const tj = textJson(p.text, specs.next().value!.font);
       // the offsets are relative to the label box; report them relative to the part
       tj.baseline_offsets = p.text.baselines.map((b) => num(b - p.rect.y0));
       tj.x_offset = 0;
@@ -177,9 +178,8 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       m.anchor = [a.x, a.y];
       m.anchor_side = sideName(c.side);
       m.model = kindName(c.kind);
-      const fam = item.font.family;
-      if (v.text !== null) m.text = textJson(v.text, fam, item.font.weight);
-      if (v.parts.length > 0) m.parts = partsJson(v, c, fam, item.font.weight);
+      if (v.text !== null) m.text = textJson(v.text, item.font);
+      if (v.parts.length > 0) m.parts = partsJson(v, c, item.label);
       if (c.leaders.length === 0) m.leader = null;
       else if (c.leaders.length === 1) m.leader = leaderJson(c.leaders[0]!, s);
       else {

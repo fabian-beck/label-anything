@@ -832,7 +832,7 @@ export function ladderVariants(
 }
 
 /** The texts of a label. */
-function texts(label: LabelSpec): TextSpec[] {
+export function texts(label: LabelSpec): TextSpec[] {
   switch (label.kind) {
     case "text":
       return [label.spec];

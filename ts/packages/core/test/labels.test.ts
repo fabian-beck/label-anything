@@ -56,6 +56,20 @@ describe("labels", () => {
     near(part.text!.x_offsets, [0, 0]);
   });
 
+  it("a_part_reports_its_own_font", () => {
+    const { parts } = composite([
+      { type: "text", text: "Coesfeld" },
+      { type: "icon", width: 5, height: 5 },
+      { type: "text", text: "4.9 %", font: { family: "Noto Sans", weight: 700, size: 14 } },
+    ]);
+    const font = (part: number): unknown[] => {
+      const t = parts![part]!.text!;
+      return [t.font_family, t.font_weight, t.font_size];
+    };
+    expect(font(0)).toEqual(["default", 400, 10]);
+    expect(font(2)).toEqual(["Noto Sans", 700, 14]);
+  });
+
   it("a_line_feed_breaks_the_line_of_a_part", () => {
     const part = composite([{ type: "text", text: "Paris\r\nii", align: "end" }]).parts![0]!;
     expect(part.text!.lines).toEqual(["Paris", "ii"]);

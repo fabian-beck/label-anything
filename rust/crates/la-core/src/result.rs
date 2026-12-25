@@ -2,7 +2,8 @@
 
 use crate::candidates::{Block, Cand, Leader};
 use crate::cost::{Breakdown, Evaluator};
-use crate::labels::{TextLayout, Variant};
+use crate::labels::{texts, TextLayout, Variant};
+use crate::model::{FontSel, LabelSpec};
 use crate::solver::verify::Verification;
 use crate::solver::Solve;
 use serde_json::{json, Map, Value};
@@ -37,7 +38,7 @@ fn leader_json(l: &Leader, s: &Solve) -> Value {
     Value::Object(m)
 }
 
-fn text_json(t: &TextLayout, family: &str, weight: u16) -> Value {
+fn text_json(t: &TextLayout, font: &FontSel) -> Value {
     json!({
         "lines": t.lines,
         "used": t.used,
@@ -48,13 +49,14 @@ fn text_json(t: &TextLayout, family: &str, weight: u16) -> Value {
         "x_offsets": t.x_offsets,
         "align": t.align.name(),
         "font_size": t.font_size,
-        "font_family": family,
-        "font_weight": weight,
+        "font_family": font.family,
+        "font_weight": font.weight,
         "scale": t.scale,
     })
 }
 
-fn parts_json(v: &Variant, c: &Cand, family: &str, weight: u16) -> Value {
+fn parts_json(v: &Variant, c: &Cand, label: &LabelSpec) -> Value {
+    let mut specs = texts(label).into_iter();
     Value::Array(
         v.parts
             .iter()
@@ -67,7 +69,8 @@ fn parts_json(v: &Variant, c: &Cand, family: &str, weight: u16) -> Value {
                     json!({"x": r.x0, "y": r.y0, "w": r.w(), "h": r.h()}),
                 );
                 if let Some(t) = &p.text {
-                    let mut tj = text_json(t, family, weight);
+                    let spec = specs.next().expect("a text part of the label");
+                    let mut tj = text_json(t, &spec.font);
                     // the offsets are relative to the label box; report them relative to the part
                     let rel =
                         |v: &[f64], o: f64| json!(v.iter().map(|x| x - o).collect::<Vec<_>>());
@@ -167,12 +170,11 @@ pub fn build(
                 m.insert("anchor".into(), json!([a.x, a.y]));
                 m.insert("anchor_side".into(), json!(c.side.name()));
                 m.insert("model".into(), json!(c.kind.name()));
-                let fam = item.font.family.clone();
                 if let Some(t) = &v.text {
-                    m.insert("text".into(), text_json(t, &fam, item.font.weight));
+                    m.insert("text".into(), text_json(t, &item.font));
                 }
                 if !v.parts.is_empty() {
-                    m.insert("parts".into(), parts_json(&v, &c, &fam, item.font.weight));
+                    m.insert("parts".into(), parts_json(&v, &c, &item.label));
                 }
                 match c.leaders.len() {
                     0 => {

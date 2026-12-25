@@ -939,7 +939,7 @@ pub fn ladder_variants(
 }
 
 /// The texts of a label.
-fn texts(label: &LabelSpec) -> Vec<&TextSpec> {
+pub fn texts(label: &LabelSpec) -> Vec<&TextSpec> {
     match label {
         LabelSpec::Text(t) => vec![t],
         LabelSpec::Composite { parts, .. } => parts
@@ -1139,6 +1139,21 @@ mod tests {
         assert_eq!(part["text"]["lines"], json!(["Order", "Service"]));
         assert_near(&part["text"]["baseline_offsets"], &[14.4, 32.4]);
         assert_near(&part["text"]["x_offsets"], &[0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_part_reports_its_own_font() {
+        let p = composite(json!([
+            {"type": "text", "text": "Coesfeld"},
+            {"type": "icon", "width": 5, "height": 5},
+            {"type": "text", "text": "4.9 %", "font": {"family": "Noto Sans", "weight": 700, "size": 14}}
+        ]));
+        let font = |part: usize| {
+            let t = &p["parts"][part]["text"];
+            json!([t["font_family"], t["font_weight"], t["font_size"]])
+        };
+        assert_eq!(font(0), json!(["default", 400, 10.0]));
+        assert_eq!(font(2), json!(["Noto Sans", 700, 14.0]));
     }
 
     #[test]
