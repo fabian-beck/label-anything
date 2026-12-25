@@ -441,6 +441,13 @@ pub fn adjacent(
     }
     let it = item.index as u32;
     let st = support_table(item, supports);
+    // (room for all of them at once)
+    let sliders = if models.has(Models::SLIDER) {
+        8 * SLIDER_POSITIONS
+    } else {
+        0
+    };
+    out.reserve(item.positions.len() + sliders);
     if models.has(Models::ADJACENT) {
         for (r, &p) in item.positions.iter().enumerate() {
             let a = p.angular_index();

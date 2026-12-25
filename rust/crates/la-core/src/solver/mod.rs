@@ -662,6 +662,10 @@ impl<'a> Solve<'a> {
             let all = kept.len() == made;
             (kept, dropped, all)
         });
+        // room for the candidates of all items at once, and for half as many again: the
+        // leaders, the ladder and the search add theirs later
+        let total: usize = generated.iter().map(|g| g.0.len()).sum();
+        self.cands.reserve(total + total / 2 + n);
         for (i, ((kept, dropped, all), warm)) in generated.into_iter().zip(warm).enumerate() {
             self.beside_kept[i] = all;
             self.distant_pending[i] = self.models[i].has(Models::DISTANT);
