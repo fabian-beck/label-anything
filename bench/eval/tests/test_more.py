@@ -210,6 +210,26 @@ def test_area_anchor_internal_label():
     assert m["priority"]["inversions"] == 1
 
 
+def test_an_area_has_a_dot_only_where_it_does_not_show():
+    from bench.common.model import load_problem
+
+    def area(iid, x, size, **anchor):
+        ring = [[x, 40], [x + size, 40], [x + size, 40 + size], [x, 40 + size]]
+        return {"id": iid, "anchor": {"type": "area", "polygon": ring, **anchor},
+                "label": {"type": "text", "text": iid, "width": 60, "height": 10, "padding": 0}}
+
+    prob = problem([area("seen", 20, 20), area("tiny", 100, 3), area("given", 150, 20, dot={"shape": "circle", "r": 3})],
+                   width=300, height=100)
+    seen, tiny, given = load_problem(prob).items
+    assert seen.mark is None and tiny.mark.r == 2 and given.mark.r == 3
+    # over the edge of its area a label covers no mark of its own and has no gap to one
+    m = evaluate(prob, result([placed("seen", 10, 45, w=60), omitted("tiny"), omitted("given")]))
+    assert m["hard"]["total"] == 0 and m["shape"]["adjacent_n"] == 0
+    # it has no place around a dot that is not drawn: beside it only the pole is tested
+    m = evaluate(prob, result([omitted("seen"), omitted("tiny"), omitted("given")]))
+    assert m["priority"]["inversion_examples"] == ["tiny", "given"]
+
+
 def test_allow_outside_and_padding():
     prob = problem([item("A", 190, 50)])
     res = result([placed("A", 192, 40)])
