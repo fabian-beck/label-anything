@@ -190,6 +190,29 @@ describe("Leaflet labelLayer", () => {
     expect(c.x + c.w).toBeLessThanOrEqual(400);
   });
 
+  it("keeps the labels beside their points in a flight or a pinch, and hides them while Leaflet animates a zoom", () => {
+    const map = leafletMap();
+    labelLayer(L, towns, { engine: fakeEngine(), latLng: (d) => [d.lat, d.lng], text: (d) => d.name, id: (d) => d.id, measure: false }).addTo(map);
+    const svg = map.getPane("labelAnything")!.querySelector("svg")!;
+    const beside = () => {
+      const [text, point] = [textStart(svg.querySelector('g[data-id="n"] text')), map.latLngToContainerPoint([49.45, 11.08])];
+      return [text.x - point.x, text.y - point.y].map((v) => Math.round(v * 100) / 100);
+    };
+    const before = beside();
+    map.fire("zoomstart");
+    for (const zoom of [8.2, 8.6, 9.1]) {
+      // what Leaflet runs in every frame of `flyTo` and of a pinch
+      (map as unknown as { _move(center: L.LatLngExpression, zoom: number): void })._move([49.5, 11.2], zoom);
+      expect(svg.style.display).toBe("");
+      expect(beside()).toEqual(before);
+    }
+    // (a CSS transition of the map's own layers)
+    map.fire("zoomanim");
+    expect(svg.style.display).toBe("none");
+    map.fire("moveend");
+    expect(svg.style.display).toBe("");
+  });
+
   it("draws the fading label of a point far outside where the point is, not over the new view", () => {
     const map = leafletMap();
     labelLayer(L, towns, { engine: fakeEngine(), latLng: (d) => [d.lat, d.lng], text: (d) => d.name, id: (d) => d.id, measure: false }).addTo(map);

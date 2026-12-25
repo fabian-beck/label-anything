@@ -139,6 +139,8 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
     overlay.follow(); // the labels at the new view until the solve is in
     overlay.settle();
   };
+  // Leaflet animates the step of a wheel or a double click by a CSS transition, and says no more
+  // where the points are in between. (A flight and a pinch tell it by a `zoom` in every frame.)
   const hide = () => overlay?.setVisible(false);
 
   const Layer = L.Layer.extend({
@@ -177,7 +179,7 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
       return this;
     },
     getEvents(this: object) {
-      return { zoomstart: hide, moveend: place, resize: place, viewreset: place };
+      return { zoom: () => overlay?.follow(), zoomanim: hide, moveend: place, resize: place, viewreset: place };
     },
     setData(this: object, next: readonly D[]) {
       setRows(source, next, overlay?.motion);

@@ -21,6 +21,9 @@ are drawn: one without a text gets no label, and the labels of the others avoid 
 `overscan` and `pin` work as described [below](#the-view-is-a-window); the type declarations
 ([`leaflet.ts`](gh:bindings/js-extras/src/leaflet.ts)) document every option.
 
+The labels stay beside their points through a `flyTo` and a pinch. While Leaflet animates the
+step of a mouse wheel or a double click, a quarter of a second, they are hidden.
+
 ## MapLibre GL and Mapbox GL
 
 `labelMapLibre` draws labels in an SVG overlay that follows the map, with the same
