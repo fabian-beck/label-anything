@@ -24,6 +24,12 @@ function leafletMap() {
   return map;
 }
 
+/** Where the text of a label starts: it is moved by the group around it. */
+function textStart(text: Element | null) {
+  const [, dx, dy] = /translate\((\S+) (\S+)\)/.exec(text!.closest("g[data-id]")!.getAttribute("transform") ?? "") ?? [, 0, 0];
+  return { x: Number(text!.getAttribute("x")) + Number(dx), y: Number(text!.getAttribute("y")) + Number(dy) };
+}
+
 describe("Leaflet labelLayer", () => {
   it("labels the visible points in container pixels and re-solves warm after moves", () => {
     const map = leafletMap();
@@ -191,8 +197,8 @@ describe("Leaflet labelLayer", () => {
     const text = map.getPane("labelAnything")!.querySelector('g[data-id="ba"] text')!;
     const point = map.latLngToContainerPoint([49.89, 10.89]);
     expect(point.y).toBeLessThan(-300);
-    expect(Number(text.getAttribute("x")) - point.x).toBeCloseTo(6, 1);
-    expect(Math.abs(Number(text.getAttribute("y")) - point.y)).toBeLessThan(10);
+    expect(textStart(text).x - point.x).toBeCloseTo(6, 1);
+    expect(Math.abs(textStart(text).y - point.y)).toBeLessThan(10);
   });
 
   it("keeps labels on their anchors when they are drawn while the map is dragged", async () => {
@@ -212,7 +218,7 @@ describe("Leaflet labelLayer", () => {
     // where Bamberg's label is on the screen, relative to its anchor
     const offset = () => {
       const text = svg.querySelector('g[data-id="ba"] text')!;
-      const x = L.DomUtil.getPosition(mapPane).x + L.DomUtil.getPosition(svg as never).x + Number(text.getAttribute("x"));
+      const x = L.DomUtil.getPosition(mapPane).x + L.DomUtil.getPosition(svg as never).x + textStart(text).x;
       return x - map.latLngToContainerPoint([49.89, 10.89]).x;
     };
     // a drag moves the map pane, and the overlay with it; the result arrives meanwhile
@@ -255,7 +261,7 @@ describe("label transitions", () => {
       };
       const labels = labelMapLibre(map, towns, { engine, lngLat: (d) => [d.lng, d.lat], text: "name", id: (d) => d.id, measure: false });
       const svg = map.getCanvasContainer().querySelector("svg")!;
-      const y = () => Number(svg.querySelector('g[data-id="ba"] text')!.getAttribute("y"));
+      const y = () => textStart(svg.querySelector('g[data-id="ba"] text')).y;
       const y0 = y(); // the first solve is drawn at once
       second = true;
       labels.update();
@@ -306,7 +312,7 @@ describe("label transitions", () => {
     let y0 = 0;
     const now = () => {
       const n = svg.querySelector('g[data-id="n"]');
-      return { moved: Number(svg.querySelector('g[data-id="ba"] text')!.getAttribute("y")) - y0, opacity: n ? Number(n.getAttribute("opacity") ?? 1) : 0 };
+      return { moved: textStart(svg.querySelector('g[data-id="ba"] text')).y - y0, opacity: n ? Number(n.getAttribute("opacity") ?? 1) : 0 };
     };
     const start = async () => {
       await vi.advanceTimersByTimeAsync(lag + 20);
@@ -534,15 +540,15 @@ describe("MapLibre labels", () => {
     expect(roads.map((v) => [v.class, v.width])).toEqual([["roads", 2]]);
     expect(roads[0]!.polylines![0]!.flat().map((v) => Math.round(v * 1e6) / 1e6)).toEqual([150, 30, 350, 30]);
     const svg = map.getCanvasContainer().querySelector("svg")!;
-    const x0 = Number(svg.querySelector("text")!.getAttribute("x"));
+    const x0 = textStart(svg.querySelector("text")).x;
     map.state.dx = 15;
     map.fire("move");
     expect(engine.calls.length).toBe(1); // following does not solve
-    expect(Number(svg.querySelector("text")!.getAttribute("x"))).toBeCloseTo(x0 + 15, 6);
+    expect(textStart(svg.querySelector("text")).x).toBeCloseTo(x0 + 15, 6);
     // a label follows its anchor out of the view instead of going back to where it was solved
     map.state.dx = -400;
     map.fire("move");
-    expect(Number(svg.querySelector("text")!.getAttribute("x"))).toBeCloseTo(x0 - 400, 6);
+    expect(textStart(svg.querySelector("text")).x).toBeCloseTo(x0 - 400, 6);
     map.state.dx = 15;
     map.fire("moveend");
     expect(engine.calls.length).toBe(2);
@@ -696,10 +702,7 @@ describe("the world on MapLibre maps", () => {
     const boxes = labelPlaces(map, [{ name: "Accra", at: [0, 5] }, { name: "Suva", at: [178, -18] }, { name: "Equator", line: Array.from({ length: 36 }, (_, i) => [i * 10 - 180, -45]) }]);
     expect(Object.keys(boxes())).toEqual(["Accra", "Equator"]);
     expect(boxes()["Equator"]!.y).toBeGreaterThan(200);
-    const accra = () => {
-      const g = map.getCanvasContainer().querySelector('[data-id="Accra"]')!;
-      return Number((g.querySelector("text") ?? g).getAttribute("x"));
-    };
+    const accra = () => textStart(map.getCanvasContainer().querySelector('[data-id="Accra"] text')).x;
     const x = accra();
     view.center = 120;
     map.fire("move");
@@ -832,10 +835,10 @@ describe("lines on maps", () => {
     // while the map moves, the label follows the middle of its line
     const svg = map.getCanvasContainer().querySelector("svg")!;
     const text = () => svg.querySelector('text[data-id="lane"]')!;
-    const x0 = Number(text().getAttribute("x"));
+    const x0 = textStart(text()).x;
     map.state.dx = 15;
     map.fire("move");
-    expect(Number(text().getAttribute("x"))).toBeCloseTo(x0 + 15, 6);
+    expect(textStart(text()).x).toBeCloseTo(x0 + 15, 6);
     labels.remove();
   });
 });

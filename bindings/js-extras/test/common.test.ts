@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { place, type LabelResult } from "@label-anything/core";
 import { LatestRunner, resolveEngine, setDefaultEngine, type AsyncEngine } from "../src/engine.js";
 import { buildProblem, keepHostText, labelOf, resolveFont, type LabelOptions } from "../src/options.js";
-import { followAnchors, leaderPath, renderLabels } from "../src/render.js";
+import { followAnchors, leaderPath, renderLabels, type Placement, type RenderOptions } from "../src/render.js";
 import { LabelMemory } from "../src/stable.js";
 import { fakeEngine } from "./engines.js";
 
@@ -210,6 +210,36 @@ describe("renderLabels", () => {
     expect(g.querySelector('g[data-id="a"]')!.getAttribute("opacity")).toBe("0.5");
     expect(g.querySelector('path[data-id="a"]')!.getAttribute("opacity")).toBe("0.25");
     expect(g.querySelector('g[data-id="b"]')!.hasAttribute("opacity")).toBe(false);
+  });
+
+  it("keeps the element of a label that only moves, with what decorate added", () => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const decorate = vi.fn();
+    const [a, b] = result.placements as [Placement, Placement];
+    let first: Element[] = [];
+    /** Draws these labels: which of the first elements they have. */
+    const draw = (placements: Placement[], more: Partial<RenderOptions> = {}) => {
+      renderLabels(g, { ...result, placements }, { font, decorate, ...more });
+      const items = Array.from(g.querySelectorAll(".la-item"));
+      if (!first.length) first = items;
+      return items.map((e) => first.indexOf(e));
+    };
+    draw([a, b]);
+    expect(decorate.mock.calls.map((c) => c[1].id)).toEqual(["a", "b"]);
+    // (a new label stands where it is in the result, the others do not move for it)
+    const moved = { ...a, box: { ...a.box!, x: 15, y: 17.5 }, rotation: 30 };
+    expect(draw([moved, { ...b, id: "new" }, b], { opacity: new Map([["a", 0.5]]) })).toEqual([0, -1, 1]);
+    expect(first[0]!.getAttribute("transform")).toBe("translate(5 -2.5) rotate(30 25 26)");
+    expect(first[0]!.getAttribute("opacity")).toBe("0.5");
+    expect(draw([a, b])).toEqual([0, 1]);
+    expect(first[0]!.getAttributeNames()).toEqual(["class", "data-id"]);
+    expect(decorate).toHaveBeenCalledTimes(3);
+    // another text and another side of the item make another element, another function makes all anew
+    expect(draw([{ ...a, text: { ...a.text!, lines: ["Omega"] } }, { ...b, anchor_side: "internal" }])).toEqual([-1, -1]);
+    expect(decorate).toHaveBeenCalledTimes(5);
+    first = [];
+    draw([a, b]);
+    expect(draw([a, b], { decorate: () => {} })).toEqual([-1, -1]);
   });
 
   it("writes leader paths, curves and underlines", () => {

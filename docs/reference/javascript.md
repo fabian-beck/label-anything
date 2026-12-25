@@ -117,6 +117,13 @@ labels are drawn in. Where a helper draws the labels itself, style sheets can ch
 colours (classes `la-label` and `la-leader`), but not the font and spacing they were measured
 in. None of the libraries is a dependency.
 
+`decorate(text, placement)` is called for each `<text>` element that a helper draws, to add a
+title or an event handler. A map draws its labels again in every frame: there, a label keeps
+its element while its text, font and size stay the same and it sits on the same side of its
+item, and `decorate` is called for new elements only. To style a label later, find its element
+by `data-id`. The labels let the mouse through to the map: a label that is to be clicked needs
+`text.style.pointerEvents = "auto"`.
+
 ### d3
 
 `labelSelection(selection, text, options)` labels the selected elements. Everything else
@@ -193,7 +200,7 @@ Its parts can be used alone, for a canvas or WebGL renderer for instance:
 | `LatestRunner` | runs one solve at a time, always for the newest view |
 | `LabelMemory` | turns the last result into the next `warm_start`, moved along with the items |
 | `LabelMotion` | [smooth transitions](../tutorials/moving-points.md#smooth-transitions) between results |
-| `renderLabels`, `leaderPath` | draw a result into an SVG group |
+| `renderLabels`, `leaderPath` | draw a result into an SVG group; a label that only moves keeps its element, unless you pass another `decorate` |
 | `canvasMeasure`, `cssFont` | text measurement for `measure`, and the CSS font it measures |
 | `buildProblem`, `resolveFont` | the options shared by the helpers, as a problem |
 | `snapshotSvg` | a drawn `<svg>` as markup for `obstacles.svg` |
