@@ -324,7 +324,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
         const lines = sizeOf(n, "main")?.lines ?? px(n.style("font-size"), 16);
         track(n, () => ({ x: n.position().x, y: top() - lines / 2 }), "top");
         const edge = lineAnchor([[pos.x - w / 2, top()], [pos.x + w / 2, top()]], border);
-        items.push({ id: n.id(), anchor: edge, label: drawn(label, n, "mainRot"), ...itemExtras(options, n, i) });
+        items.push({ id: n.id(), anchor: edge, label: drawn(label, n, "mainRot"), ...itemExtras(options, n, i, n.id()) });
         return;
       }
       const mark = markOf(cy, n, w, h);
@@ -333,7 +333,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
         return;
       }
       track(n, () => n.position(), "center");
-      items.push({ id: n.id(), anchor: { type: "point", x: pos.x, y: pos.y, mark }, label: drawn(label, n, "mainRot"), ...itemExtras(options, n, i) });
+      items.push({ id: n.id(), anchor: { type: "point", x: pos.x, y: pos.y, mark }, label: drawn(label, n, "mainRot"), ...itemExtras(options, n, i, n.id()) });
     });
     if (first && !options.font) font = resolveFont(fontOf(first), font);
     const polylines: [number, number][][] = [];

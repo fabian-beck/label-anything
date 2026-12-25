@@ -124,7 +124,8 @@ export function mapItems<D, C>(source: MapRows<D, C>, [w, h]: readonly [number, 
     // (a point without a text stays: the labels of others keep off its mark)
     const label = labelOf(options, d, i) ?? (isLine(at) ? null : { type: "text" as const, text: "" });
     if (!label) continue;
-    const item = { id: idOf(options, d, i), label, extras: itemExtras(options, d, i) };
+    const id = idOf(options, d, i);
+    const item = { id, label, extras: itemExtras(options, d, i, id) };
     if (isLine(at)) {
       const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
       out.push({ ...item, line: at, ...(width !== undefined ? { width } : {}) });

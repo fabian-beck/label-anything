@@ -59,6 +59,17 @@ describe("labelSelection", () => {
     expect(texts[0]!.textContent).toBe("Bamberg");
   });
 
+  it("takes priorities as a CSV file holds them, and names the item without a number", () => {
+    const { dots } = chart();
+    const engine = fakeEngine();
+    const pops = ["77", "", null, 127];
+    const prioritized = (priority: (d: (typeof cities)[number], i: number) => string | number | null | undefined) =>
+      labelSelection(dots, (d) => d.name, { engine, id: (d) => d.name, priority });
+    prioritized((_, i) => pops[i]);
+    expect(engine.last.problem.items.map((i) => i.priority)).toEqual([77, undefined, undefined, 127]);
+    expect(() => prioritized((d) => (d.name === "Erlangen" ? "n/a" : 1))).toThrow('the priority of item "Erlangen" is not a finite number: n/a');
+  });
+
   it("re-labeling replaces the label group and leaves it out of the background", () => {
     const { svg, dots } = chart();
     const engine = fakeEngine();

@@ -96,7 +96,7 @@ export interface SigmaLabelOptions extends Omit<LabelOptions<SigmaNode>, "id" | 
   /** Label text (default: the node's display label). */
   text?: (key: string, attrs: Attrs) => string | null | undefined;
   /** Priority per node (higher = kept first). */
-  priority?: ((key: string, attrs: Attrs) => number | null | undefined) | LabelProblem["priority"];
+  priority?: ((key: string, attrs: Attrs) => number | string | null | undefined) | LabelProblem["priority"];
   /** Text colour (default: sigma's `labelColor` and `edgeLabelColor`). */
   fill?: string;
   /**
@@ -383,7 +383,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       if (!label) return;
       const r = renderer.scaleSize ? renderer.scaleSize(d.size) : d.size;
       anchors.set(key, [d.x, d.y]);
-      items.push({ id: key, anchor: { type: "point", x: d.x, y: d.y, mark: { shape: "circle", r } }, label, ...itemExtras(helper, { key, attributes: attrs }, 0) });
+      items.push({ id: key, anchor: { type: "point", x: d.x, y: d.y, mark: { shape: "circle", r } }, label, ...itemExtras(helper, { key, attributes: attrs }, 0, key) });
     });
     const polylines: [number, number][][] = [];
     const labeled: typeof edges = new Map();

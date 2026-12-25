@@ -185,7 +185,7 @@ export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: Labe
       const label: LabelProblem["items"][number]["label"] = { type: "text", text };
       if (FS && Number.isFinite(FS[i])) label.font = { size: FS[i] };
       const id = String(i);
-      items.push({ id, anchor: { type: "point", x, y, mark: { shape: "circle", r } }, label, ...itemExtras(helper, rows[i] as D, i) });
+      items.push({ id, anchor: { type: "point", x, y, mark: { shape: "circle", r } }, label, ...itemExtras(helper, rows[i] as D, i, id) });
       textOf.set(id, texts[k]!);
     });
     const svg = context.ownerSVGElement;

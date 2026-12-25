@@ -108,7 +108,8 @@ export function labelSelection<D>(
     if (!label || !node) return;
     marks.push(node);
     const along = typeof opts.along === "function" ? opts.along(d, i) : opts.along === true;
-    meta.push({ id: idOf(opts, d, i), label, extras: itemExtras(opts, d, i), along });
+    const id = idOf(opts, d, i);
+    meta.push({ id, label, extras: itemExtras(opts, d, i, id), along });
   });
 
   const snapshot = snapshotSvg(svg, { marks, exclude: inLabels, inlineStyles: opts.inlineStyles });

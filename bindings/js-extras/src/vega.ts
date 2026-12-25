@@ -23,7 +23,7 @@
  */
 import type { FontSpec, LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
 import { isPromiseLike, resolveEngine, type AnyEngine, type Engine } from "./engine.js";
-import { avoidByClass, buildProblem, classesOf, keepHostText, placeOptionsOf, resolveFont, type LabelOptions, type PointAnchor } from "./options.js";
+import { avoidByClass, buildProblem, classesOf, keepHostText, placeOptionsOf, priorityOf, resolveFont, type LabelOptions, type PointAnchor } from "./options.js";
 import { leaderPath, leadersOf, lineStart } from "./render.js";
 
 /** The parts of the `vega` module used here. */
@@ -149,18 +149,10 @@ function layout(
   }
 
   // Priority: a field accessor, else the sort comparator's order (first = most important).
-  const prio = new Map<SceneItem, number>();
   const field = params.priority as ((d: unknown) => unknown) | undefined;
   const sort = params.sort as ((a: unknown, b: unknown) => number) | undefined;
-  if (typeof field === "function") {
-    for (const t of texts) {
-      const v = Number(field(t));
-      if (Number.isFinite(v)) prio.set(t, v);
-    }
-  } else if (typeof sort === "function") {
-    const order = texts.slice().sort((a, b) => sort(a.datum ?? a, b.datum ?? b));
-    order.forEach((t, k) => prio.set(t, order.length - k));
-  }
+  const order = typeof sort === "function" ? texts.slice().sort((a, b) => sort(a.datum ?? a, b.datum ?? b)) : [];
+  const rank = new Map(order.map((t, k) => [t, order.length - k]));
 
   const first = texts[0]!;
   const font = resolveFont({ family: first.font ?? "sans-serif", size: first.fontSize ?? 11 });
@@ -183,7 +175,7 @@ function layout(
       };
     }
     const item: LabelProblem["items"][number] = { id: String(i), anchor: mark ? { ...anchor, mark } : { ...anchor }, label };
-    const p = prio.get(t);
+    const p = typeof field === "function" ? priorityOf(field(t), `text "${text}"`) : rank.get(t);
     if (p !== undefined) item.priority = p;
     items.push(item);
   });

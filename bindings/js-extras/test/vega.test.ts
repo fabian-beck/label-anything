@@ -1,5 +1,5 @@
 import * as vega from "vega";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { registerVegaTransform } from "../src/vega.js";
 import { cliEngine, fakeEngine } from "./engines.js";
 
@@ -84,6 +84,17 @@ describe("Vega labelAnything transform", () => {
       expect(engine.last.problem.obstacles?.vector?.map((v) => v.class)).toEqual([id]);
       expect(engine.last.problem.avoid).toMatchObject({ label: { [id]: "hard", ink: 0 }, leader: { [id]: 2 } });
     }
+  });
+
+  it("takes numbers in strings as priorities, and names the text without a number", async () => {
+    const engine = fakeEngine();
+    registerVegaTransform(vega as never, { engine });
+    await run({ priority: { expr: "datum.datum.datum.pop == 1 ? null : '' + datum.datum.datum.pop" } });
+    expect(engine.last.problem.items.map((i) => i.priority)).toEqual([5, 50, 20, undefined]);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await run({ priority: "datum.datum.name" });
+    expect(String(logged.mock.calls[0])).toContain('the priority of text "Alpha" is not a finite number: Alpha');
+    logged.mockRestore();
   });
 
   it("orders by the sort comparator when there is no priority field", async () => {
