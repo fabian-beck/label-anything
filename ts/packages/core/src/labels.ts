@@ -28,7 +28,7 @@ import type { Backends } from "./backends.js";
 import { type Env, envHasMeasureCallback, envReadFile } from "./env.js";
 import { P, Rect } from "./geom/index.js";
 import { closestPoint, convexHull, lastCrossing } from "./geom/polygon.js";
-import { errorMessage, fmtFixed } from "./json.js";
+import { errorMessage, fmtFixed, get, items as itemsOf } from "./json.js";
 import { clampf, maxf, minf, signEps } from "./math.js";
 import {
   FixedKind,
@@ -63,10 +63,11 @@ export class FontError extends Error {
  * Load the font files referenced by the items into a font book (bundled fonts first).
  * Returns null when no item references a font file. Font families named `default` that
  * carry a file are renamed so they never shadow the bundled font for other labels.
- * Throws {@link FontError}.
+ * `problem`: the problem of the model, for the pointers of errors. Throws {@link FontError}.
  */
-export function userFonts(model: Model, env: Env, backends: Backends): FontBook | null {
+export function userFonts(model: Model, problem: unknown, env: Env, backends: Backends): FontBook | null {
   let book: FontBook | null = null;
+  const items = itemsOf(get(problem, "items"));
   const loaded: [file: string, family: string][] = [];
   for (const item of model.items) {
     for (const f of [item.font, ...texts(item.label).map((t) => t.font)]) {
@@ -78,7 +79,7 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
         f.family = known[1];
         continue;
       }
-      const ptr = fontPtr(item.raw, item.input, "file", file);
+      const ptr = fontPtr(items[item.input], item.input, "file", file);
       let bytes: Uint8Array;
       if (file.startsWith("data:")) {
         const b = dataUrlBytes(file);
@@ -106,14 +107,14 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
 }
 
 /**
- * Where item `i` gets a font from whose field `key` is `value`: the `font` of its label or
- * of a composite part, else `defaults.font`.
+ * Where `item`, number `i`, gets a font from whose field `key` is `value`: the `font` of its
+ * label or of a composite part, else `defaults.font`.
  */
-function fontPtr(raw: unknown, i: number, key: string, value: string): string {
+function fontPtr(item: unknown, i: number, key: string, value: string): string {
   const field = (v: unknown, k: string): unknown =>
     typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>)[k] : undefined;
   const names = (v: unknown): boolean => field(field(v, "font"), key) === value;
-  const label = field(raw, "label");
+  const label = field(item, "label");
   if (names(label)) return `/items/${i}/label/font/${key}`;
   const parts = field(label, "parts");
   const part = Array.isArray(parts) ? parts.findIndex(names) : -1;
@@ -199,6 +200,7 @@ export class Measurer {
   ): P[] | null {
     const size = font.size * scale;
     const f = this.fontOf(font);
+    const gap = INK_GAP * size;
     const corners: P[] = [];
     const n = Math.min(lines.length, baselines.length, xOffsets.length);
     for (let i = 0; i < n; i++) {
@@ -209,8 +211,16 @@ export class Measurer {
       const base = baselines[i]!;
       const x = xOffsets[i]!;
       for (const [x0, x1, up, down] of cells) {
-        const cell = new Rect(x + x0, base - up, x + x1, base + down);
-        corners.push(...cell.inflate(INK_GAP * size).corners());
+        const c = new Rect(x + x0, base - up, x + x1, base + down).inflate(gap);
+        const k = corners.length;
+        if (k > 0 && corners[k - 2]!.x === x + x0 + gap) {
+          // where two cells meet, only the corners of the taller one count
+          if (c.y0 < corners[k - 2]!.y) corners[k - 2] = new P(c.x0, c.y0);
+          if (c.y1 > corners[k - 1]!.y) corners[k - 1] = new P(c.x0, c.y1);
+        } else {
+          corners.push(new P(c.x0, c.y0), new P(c.x0, c.y1));
+        }
+        corners.push(new P(c.x1, c.y0), new P(c.x1, c.y1));
       }
     }
     const hull = convexHull(corners);
@@ -899,9 +909,10 @@ function missingFrom(font: Font, text: string): number[] {
  * The warnings for font families the engine does not have, one for each, where the first
  * label in it gets it from (spec §5.2): the texts are measured with the bundled font, while
  * whatever draws them may have the family. None for texts whose size the host gives, nor
- * for a family when the host measures the first text in it.
+ * for a family when the host measures the first text in it. `problem`: the problem of the
+ * items, for the pointers.
  */
-export function unknownFonts(m: Measurer, items: readonly Item[]): Issue[] {
+export function unknownFonts(m: Measurer, problem: unknown, items: readonly Item[]): Issue[] {
   if (m.fonts.isEmpty()) return []; // the lean entry: the host measures every text
   const seen = new Set<string>();
   const out: Issue[] = [];
@@ -913,7 +924,7 @@ export function unknownFonts(m: Measurer, items: readonly Item[]): Issue[] {
       if ((m.env.measure?.(t.text, t.font.spec(1)) ?? null) !== null) continue;
       out.push(
         new Issue(
-          fontPtr(item.raw, item.input, "family", family),
+          fontPtr(itemsOf(get(problem, "items"))[item.input], item.input, "family", family),
           "unknown_font",
           `the engine has no font '${family}': its texts are measured with the bundled Noto Sans, and the label boxes may be too narrow or too wide; set font.file, pass a measure callback, or give the texts a width and height`,
         ),

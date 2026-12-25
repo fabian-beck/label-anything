@@ -153,9 +153,11 @@ impl Length {
 }
 
 pub(crate) fn parse_unit(s: &str) -> Option<Unit> {
+    if s.is_empty() {
+        return Some(Unit::None);
+    }
     let u = s.to_ascii_lowercase();
     Some(match u.as_str() {
-        "" => Unit::None,
         "px" => Unit::Px,
         "pt" => Unit::Pt,
         "pc" => Unit::Pc,

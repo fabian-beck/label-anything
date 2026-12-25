@@ -596,6 +596,7 @@ name = "label-anything-render"
 version = "0.1.0"
 dependencies = [
  "label-anything-core",
+ "label-anything-raster",
  "serde_json",
 ]
 

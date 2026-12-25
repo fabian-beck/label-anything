@@ -345,11 +345,6 @@
         "id": "epsilon",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "items",
-          "canvas_edge"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,

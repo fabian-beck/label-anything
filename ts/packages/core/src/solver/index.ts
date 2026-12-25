@@ -14,18 +14,19 @@ import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
 import { MIN_ANGLE, Stubs, distant, distantDirs, refinedDirs, roots } from "../leaders.js";
 import { cosDeg } from "../detmath.js";
-import { maxf, minf } from "../math.js";
+import { cmpF64, len2d, maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
 import type { Obstacles } from "../obstacles.js";
-import { type Priorities, unit } from "../priority.js";
+import type { Priorities } from "../priority.js";
 import { StaticIndex } from "../spatial.js";
 import { newWindow } from "../grid/occupancy.js";
-import { LowerMarks, State } from "./state.js";
+import { LowerMarks, State, pairConflict } from "./state.js";
 import type { Tracer } from "../trace.js";
 
 /** Why an item ended up unplaced. */
 export const Reason = {
   OmittedByPriority: 0,
+  /** During the solve: no free candidate found (`Solve.omission` tells why). */
   NoFeasibleCandidate: 1,
   BudgetExhausted: 2,
   KeepWith: 3,
@@ -35,7 +36,7 @@ export const Reason = {
 } as const;
 export type Reason = (typeof Reason)[keyof typeof Reason];
 
-/** No removed items (`Solve.budgetAllows`). */
+/** No removed items ({@link Solve.budgetAllows}). */
 const NO_ITEMS: readonly number[] = [];
 
 const REASON_NAMES = ["omitted_by_priority", "no_feasible_candidate", "budget_exhausted", "keep_with", "grouped", "outside"] as const;
@@ -107,6 +108,8 @@ export class Solve {
   levelDone: number[];
   /** Level-0 distant candidates not generated yet (they are created on demand). */
   distantPending: boolean[];
+  /** Items that list all their feasible level-0 places beside (or in) their marks. */
+  private readonly besideKept: boolean[];
   /**
    * Whether {@link complete} has run for an item without a label: all places it can have
    * are among its candidates.
@@ -121,7 +124,9 @@ export class Solve {
    * mark (reported as `items` among the blocking classes).
    */
   staticDropped: number[];
-  /** The warm-start candidate of each item (see `generateWarm`). */
+  /** Items that lack candidates which placed labels blocked while they were generated. */
+  labelDropped: boolean[];
+  /** The warm-start candidate of each item (see `warmCandidate`). */
   warmCand: (number | null)[];
   /**
    * Items whose label is pinned to its warm-start box (`warm_start.pin`, spec §10.1):
@@ -156,11 +161,6 @@ export class Solve {
   farDirs: [number, P][];
   /** Stubs (spec §6.9), when `placement.stubs` is `auto`. */
   readonly stubs: Stubs | null;
-  /**
-   * Statically feasible candidates of unplaced items that the placed-label filter had
-   * dropped (see {@link feasibleUnfiltered}); explanations only.
-   */
-  blockedFeasible: Cand[][];
   /** A search for the places of a `keep_with` set stopped at its limit (spec §10.3). */
   gaveUp = false;
   iterations = 0;
@@ -214,6 +214,7 @@ export class Solve {
     for (let i = 0; i < n; i++) this.stepsTried.push([]);
     this.levelDone = new Array<number>(n).fill(0);
     this.distantPending = new Array<boolean>(n).fill(false);
+    this.besideKept = new Array<boolean>(n).fill(false);
     this.exhausted = new Array<boolean>(n).fill(false);
     this.pruned = new Array<boolean>(n).fill(false);
     this.first = new Int32Array(n).fill(-1);
@@ -223,13 +224,12 @@ export class Solve {
     this.warmBox = new Array<[number, Rect] | null>(n).fill(null);
     this.warmNudge = new Array<[number, number][] | null>(n).fill(null);
     this.staticDropped = new Array<number>(n).fill(0);
+    this.labelDropped = new Array<boolean>(n).fill(false);
     this.distantDirs = distantDirs(model);
     this.refinedDirs = refinedDirs(model);
     this.refined = new Array<boolean>(n).fill(false);
     this.farDirs = this.distantDirs.concat(this.refinedDirs);
     this.stubs = Stubs.of(model, obs);
-    this.blockedFeasible = [];
-    for (let i = 0; i < n; i++) this.blockedFeasible.push([]);
     this.evaluator = new Evaluator(model, obs, env);
   }
 
@@ -273,24 +273,38 @@ export class Solve {
   /**
    * The first `k` statically feasible candidates of item `i`, generated again without the
    * pruning and the placed-label filter of {@link generateMode}, in generation order: those
-   * of its variants, then those of the fallback search that ran for it (the refined
-   * search, then the ladder's `distant:f` steps). For {@link complete}, and for the
-   * explanation of an omitted item (spec §9.3) whose kept candidates all violate a static
-   * hard constraint: it was blocked by placed labels when one of these exists.
+   * of its variants, then those of the fallback search that ran for it (the refined search,
+   * then the ladder's `distant:f` steps); with `free`, after them also those that pass the
+   * filter; and whether the filter dropped any. For {@link addPlaces} and {@link omission}.
    */
-  feasibleUnfiltered(i: number, k: number): Cand[] {
+  private feasibleUnfiltered(i: number, k: number, free: boolean): [Cand[], boolean] {
     const model = this.model;
     const obs = this.obs;
     const item = model.items[i]!;
     const models = this.models[i]!;
     const variants = this.variants[i]!;
+    const key = this.pri.prio[i]!.key;
     const itemOcc = obs.itemOcc;
     const box = KEEP_BOX;
-    // the item-mark test of generateMode, without the placed labels
-    const keep: KeepFn = (vi) =>
-      itemOcc === null || !isRectShape(variants[vi]!.shape) || !itemOcc.blockedBox(box);
-    const adjKeep = itemOcc !== null ? keep : null;
+    // most places in a crowd cover a mark or, once `k` are found, a placed label: these are
+    // skipped before their leaders are built (the marks unless a grid holds them)
+    const dy = obs.dynamic;
+    const marks = (dy.labelItems.isHard() || dy.labelLower.isHard()) && itemOcc === null;
+    let labels = false;
+    let blocked = false;
+    const keep: KeepFn = (vi) => {
+      if (!isRectShape(variants[vi]!.shape)) return true;
+      if (itemOcc !== null && itemOcc.blockedBox(box)) return false;
+      if (!marks && !labels) return true;
+      const r = new Rect(box[0]!, box[1]!, box[2]!, box[3]!);
+      if (marks && obs.coversMark(model, i, r)) return false;
+      const inWay = labels && this.state.labelInWay(r, i, key, this.cands);
+      blocked ||= inWay;
+      return !inWay;
+    };
+    const adjKeep = itemOcc !== null || marks || free ? keep : null;
     const out: Cand[] = [];
+    let at = 0;
     // then the fallback search that ran for the item: the refined search, then the
     // ladder's `distant:f` steps (spec §6.4)
     const reaches: Reach[] = [FIRST];
@@ -307,8 +321,14 @@ export class Solve {
         const [dirs, far] = this.rays(reach);
         if (m0 === 0) continue;
         const m = ownModels(item, m0);
+        labels = out.length >= k && dy.labelLabels.isHard();
         const fresh: Cand[] = [];
-        if (item.extended()) {
+        if (reach.kind === "first" && v.level === 0 && this.besideKept[i]!) {
+          for (const id of this.byItem[i]!) {
+            const c = this.cands[id]!;
+            if (id < this.nLevel0 && c.variant === vi && c.kind <= Kind.Internal && c.feasible && !c.warm) fresh.push(c);
+          }
+        } else if (item.extended()) {
           this.areaCandidates(item, vi, v, m, fresh, adjKeep);
         } else {
           adjacent(item, vi, v, m, this.stubs, fresh, adjKeep);
@@ -317,18 +337,51 @@ export class Solve {
         }
         if (Models.has(m, Models.DISTANT)) distant(model, obs, item, vi, v, dirs, reach.kind === "first", far, keep, fresh);
         if (Models.has(m, Models.BOUNDARY)) boundaryCandidates(model, obs, item, variants, [vi], keep, fresh);
+        // (whether distant ones were made before)
+        const made = v.level > 0 || !this.distantPending[i]!;
         for (const c of fresh) {
-          c.level = v.level;
-          c.setVariantShape(v);
-          this.evaluator.evalUsable(c, v);
+          if (!c.evaluated) {
+            c.level = v.level;
+            c.setVariantShape(v);
+          }
+          if (out.length >= k && this.state.firstConflict(c, this.cands, obs, i, key) >= 0) {
+            blocked = true;
+            continue;
+          }
+          if (!c.evaluated) {
+            const twin = made || c.kind !== Kind.Distant ? this.twin(i, c, at) : -1;
+            if (twin >= 0) {
+              const t = this.cands[this.byItem[i]![twin]!]!;
+              c.cost = t.cost;
+              c.feasible = t.feasible;
+              c.evaluated = true;
+              at = twin + 1;
+            } else this.evaluator.evalUsable(c, v);
+          }
           if (c.feasible) {
             out.push(c);
-            if (out.length === k) return out;
+            if (out.length === k && !free) return [out, false];
           }
         }
       }
     }
-    return out;
+    return [out, blocked];
+  }
+
+  /**
+   * The position in the list of item `i` of an evaluated candidate that is the same as the
+   * raw candidate `c`, −1 for none: most were evaluated when they were generated the first
+   * time, in about the same order, so the search starts at `at`, behind the last one found.
+   */
+  private twin(i: number, c: Cand, at: number): number {
+    const ids = this.byItem[i]!;
+    const n = ids.length;
+    for (let k = 0; k < n; k++) {
+      const p = at + k < n ? at + k : at + k - n;
+      const t = this.cands[ids[p]!]!;
+      if (t.evaluated && !t.warm && t.samePlace(c)) return p;
+    }
+    return -1;
   }
 
   /**
@@ -362,6 +415,21 @@ export class Solve {
    * without a label, over the whole ladder.
    */
   complete(i: number): void {
+    this.addPlaces(i, Infinity, false);
+  }
+
+  /**
+   * Give item `i` of a pinned solve, which has no label, the places it may take there (spec
+   * §10.1): as {@link complete}, but only the ones that no label or leader of higher or
+   * equal priority blocks, as none of those moves any more. The first
+   * {@link EXPLAIN_CANDIDATES} whether blocked or not, when they are to explain its omission.
+   */
+  completeFree(i: number): void {
+    this.addPlaces(i, this.model.output.explanations ? EXPLAIN_CANDIDATES : 0, true);
+  }
+
+  /** Exchange the candidates of item `i` for {@link feasibleUnfiltered}. */
+  private addPlaces(i: number, k: number, free: boolean): void {
     if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
     const placed = this.state.placed[i]!;
     if (placed < 0) {
@@ -371,9 +439,12 @@ export class Solve {
       });
       this.exhausted[i] = true;
     }
-    this.distantPending[i] = false;
-    const all = this.feasibleUnfiltered(i, Infinity);
     // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
+    if (this.model.output.explanations) for (const c of this.byItem[i]!) this.ensureEval(c);
+    const [all, blocked] = this.feasibleUnfiltered(i, k, free);
+    this.distantPending[i] = false;
+    this.besideKept[i] = false;
+    this.labelDropped[i] = blocked;
     const ids = this.byItem[i]!.filter((c) => {
       const k = this.cands[c]!;
       return c === placed || k.warm || (k.evaluated && !k.feasible);
@@ -439,6 +510,37 @@ export class Solve {
     return new Rect(b.x0 - dx, b.y0 - dy, b.x1 + dx, b.y1 + dy);
   }
 
+  /**
+   * Why item `i` has no label and, with the explanations of `output.include`, its best feasible candidates,
+   * which placed labels block (spec §9.3): the {@link EXPLAIN_CANDIDATES} cheapest kept
+   * ones, else the first ones of those dropped while they were generated. Without the
+   * option, a candidate blocked before it was evaluated counts as feasible.
+   */
+  omission(i: number): [Reason, Cand[]] {
+    const reason = this.reasons[i] ?? Reason.OmittedByPriority;
+    const open = reason === Reason.NoFeasibleCandidate;
+    const kept = this.byItem[i]!;
+    let best: Cand[] = [];
+    let blocked: boolean;
+    if (this.model.output.explanations) {
+      for (const c of kept) this.ensureEval(c);
+      const byCost = (a: Cand, b: Cand): number => cmpF64(a.cost, b.cost);
+      // (sorted stably: ties in the order of the ids, which is that of the list)
+      best = kept
+        .map((c) => this.cands[c]!)
+        .filter((c) => c.feasible)
+        .sort(byCost)
+        .slice(0, EXPLAIN_CANDIDATES);
+      if (open && best.length === 0 && !this.exhausted[i]) {
+        best = this.feasibleUnfiltered(i, EXPLAIN_CANDIDATES, false)[0].sort(byCost);
+      }
+      blocked = best.length > 0;
+    } else {
+      blocked = this.labelDropped[i]! || kept.some((c) => this.cands[c]!.feasible || !this.cands[c]!.evaluated);
+    }
+    return [open && blocked ? Reason.OmittedByPriority : reason, best];
+  }
+
   /** Statically evaluate candidate `cid` if it is not evaluated yet. */
   ensureEval(cid: number): void {
     const c = this.cands[cid]!;
@@ -457,6 +559,12 @@ export class Solve {
    * seeds.
    */
   generateMode(i: number, vis: readonly number[], models: Models, level: number, lazy: boolean, reach: Reach): number[] {
+    const state = this.state;
+    // (the label over its mark is in the way of all places of an item)
+    if (this.trace === null && state.markCovered(i, this.cands)) {
+      this.labelDropped[i] = true;
+      return [];
+    }
     const model = this.model;
     const [dirs, far] = this.rays(reach);
     const obs = this.obs;
@@ -464,26 +572,26 @@ export class Solve {
     // While labels are placed (ladder steps, on-demand distant candidates), candidates
     // blocked (hard) by a placed label or leader of higher or equal priority are dropped
     // (spec §6.7): they cannot be used while that label stays. The local search, which can
-    // move it, generates them again (`complete`). The occupancy grid rejects most of them
-    // before their leaders are built; the exact test below decides the rest.
+    // move it, generates them again (`complete`). The occupancy grid, or while it holds less
+    // important labels too (pinned ones) a test of the box, rejects most of them before their
+    // leaders are built; the exact test below decides the rest.
     const keyI = this.pri.prio[i]!.key;
-    const filter = this.state.nPlaced > 0;
-    const mk = this.state.maxPlacedKey();
-    const quick = filter && obs.dynamic.labelLabels.isHard() && mk !== null && mk <= keyI;
-    const state = this.state;
+    const filter = state.nPlaced > 0;
+    const labels = filter && obs.dynamic.labelLabels.isHard();
+    const mk = state.maxPlacedKey();
+    const occ = labels && mk !== null && mk <= keyI ? state.occupancy() : null;
     const variants = this.variants[i]!;
     const itemOcc = obs.itemOcc;
-    const occ = state.occupancy();
     // both grids cover the model extent with the same cells: one window serves both
-    const shared = itemOcc === null || itemOcc.sameCells(occ);
+    const shared = itemOcc !== null && occ !== null && itemOcc.sameCells(occ);
     const win = this.window;
     let dropped = 0;
     let early = 0;
     // `keep` serves non-internal candidates only (internal labels sit on their mark)
     const box = KEEP_BOX;
     const keep: KeepFn = (vi) => {
-      if (!(quick || itemOcc !== null) || !isRectShape(variants[vi]!.shape)) return true;
-      const w = occ.windowBox(box, win);
+      if (!(labels || itemOcc !== null) || !isRectShape(variants[vi]!.shape)) return true;
+      const w = occ !== null && occ.windowBox(box, win);
       if (itemOcc !== null) {
         const hit = shared ? w && itemOcc.blockedIn(win) : itemOcc.blockedBox(box);
         if (hit) {
@@ -491,14 +599,16 @@ export class Solve {
           return false;
         }
       }
-      const blocked = quick && state.nPlaced > 0 && w && occ.blockedIn(win);
+      let blocked = false;
+      if (occ !== null) blocked = w && occ.blockedIn(win);
+      else if (labels) blocked = state.labelInWay(new Rect(box[0]!, box[1]!, box[2]!, box[3]!), i, keyI, this.cands);
       if (blocked) early += 1;
       return !blocked;
     };
     // Rust creates the adjacent and slider candidates and then drops those `keep` rejects;
     // `adjacent` applies the same test to the same boxes in the same order before creating
     // them (internal candidates are exempt either way).
-    const adjKeep = quick || itemOcc !== null ? keep : null;
+    const adjKeep = labels || itemOcc !== null ? keep : null;
     const fresh: Cand[] = [];
     const gm = ownModels(item, models);
     for (const vi of vis) {
@@ -524,6 +634,7 @@ export class Solve {
       kept = [];
       for (const c of fresh) if (state.firstConflict(c, this.cands, obs, i, keyI) < 0) kept.push(c);
     }
+    if (early > 0 || kept.length < fresh.length) this.labelDropped[i] = true;
     if (lazy) {
       const ids: number[] = [];
       for (const c of kept) {
@@ -568,13 +679,21 @@ export class Solve {
    */
   generateLevel0(): void {
     const n = this.model.items.length;
+    const warm = this.variants.map((_, i) => (this.pollCancel() ? null : this.warmCandidate(i)));
+    const sure = this.surePins(warm);
     for (let i = 0; i < n; i++) {
       if (this.pollCancel()) break;
-      const vis = range(this.variants[i]!.length);
       const m = this.models[i]!;
       this.distantPending[i] = Models.has(m, Models.DISTANT);
-      this.generate(i, vis, m & ~Models.DISTANT, 0);
-      this.generateWarm(i);
+      if (!sure[i]) {
+        this.generate(i, range(this.variants[i]!.length), m & ~Models.DISTANT, 0);
+        this.besideKept[i] = !this.pruned[i]!;
+      }
+      const c = warm[i]!;
+      if (c === null || this.outOfSight(i, c)) continue;
+      this.warmCand[i] = this.cands.length;
+      this.byItem[i]!.push(this.cands.length);
+      this.cands.push(c);
     }
     // auto preset: enable distant labels when crowded
     const ac = this.model.autoCrowded;
@@ -607,7 +726,10 @@ export class Solve {
             this.models[i] = this.models[i]! | add;
             if (Models.has(add, Models.DISTANT)) this.distantPending[i] = true;
             const rest = add & ~Models.DISTANT;
-            if (rest !== 0) this.generate(i, range(this.variants[i]!.length), rest, 0);
+            if (rest !== 0 && !sure[i]) {
+              this.generate(i, range(this.variants[i]!.length), rest, 0);
+              this.besideKept[i] = false; // (not in the order of `feasibleUnfiltered`)
+            }
           }
         }
       }
@@ -621,30 +743,85 @@ export class Solve {
   }
 
   /**
-   * The warm-start box of item `i` as an extra level-0 candidate (kept when statically
-   * feasible), for the variant of the same size.
+   * The warm-start box of item `i` as an extra level-0 candidate of the variant of its size
+   * (`null` when not statically feasible).
    */
-  private generateWarm(i: number): void {
-    const item = this.model.items[i]!;
-    const b = this.model.warm.get(item.id);
-    if (b === undefined || b === null) return;
-    if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
+  private warmCandidate(i: number): Cand | null {
+    const { model } = this;
+    const item = model.items[i]!;
+    const b = model.warm.get(item.id);
+    if (b === undefined || b === null || model.isGroupMember(i) || model.isBeyond(i)) return null;
     const vi = sizedLike(this.variants[i]!, 0, b);
-    if (vi < 0) return;
+    if (vi < 0) return null;
     this.warmBox[i] = [vi, b];
     const v = this.variants[i]![vi]!;
-    const c = warm(this.model, item, vi, v, b);
-    if (c === null) return;
+    const c = warm(model, item, vi, v, b);
+    if (c === null) return null;
     c.warm = true;
-    c.pin = this.model.pins(i) && !this.model.warmYield;
+    c.pin = model.pins(i) && !model.warmYield;
     c.level = 0;
     c.setVariantShape(v);
     this.evaluator.eval(c, v, null);
-    if (c.feasible && !this.outOfSight(i, c)) {
-      this.warmCand[i] = this.cands.length;
-      this.byItem[i]!.push(this.cands.length);
-      this.cands.push(c);
-    }
+    return c.feasible ? c : null;
+  }
+
+  /**
+   * The items sure to be pinned to their warm-start candidates (`warm`, spec §10.1): they
+   * need no other ones. With `pin: true` and no label budget, those whose candidate is clear
+   * of every place another label may be pinned to.
+   */
+  private surePins(warm: readonly (Cand | null)[]): boolean[] {
+    const m = this.model;
+    const { state } = this;
+    const sure = new Array<boolean>(warm.length).fill(false);
+    if (!m.warmPin || m.warmYield || m.maxLabels !== null) return sure;
+    const places = warm.map((c, i) => this.pinPlace(i, c));
+    const dy = this.obs.dynamic;
+    const reach = 1e-6 + state.leaderReach(dy) + state.marginMax();
+    const ix = new StaticIndex(
+      places.map((r) => r.inflate(reach)),
+      m.extent,
+      this.obs.indexCell,
+    );
+    warm.forEach((c, i) => {
+      const place = places[i]!;
+      if (c === null || place.isEmpty()) return;
+      // (a `keep_with` set may lose its pins; the `auto` preset counts the items without a
+      // place beside their marks; a box out of view may give way to another place)
+      const view = m.items[i]!.view;
+      const outOfView = view !== null && !view.touches(c.rect);
+      if (this.pri.setOf[i]! >= 0 || (m.autoCrowded !== null && c.kind === Kind.Distant) || outOfView) return;
+      const clash = (j: number): boolean => {
+        const o = warm[j]!;
+        return j !== i && (o === null || pairConflict(c, o, dy, state.spacing(i, j)) || state.pairLower(c, o));
+      };
+      sure[i] = ix.find(place, clash) < 0;
+    });
+    return sure;
+  }
+
+  /**
+   * The bounding box of the label that item `i` may be pinned to, its leader and the item's
+   * mark: of the warm-start candidate `c`, or without one of the warm-start box of a ladder
+   * variant (see {@link warmLadderCandidate}). Empty without either.
+   */
+  private pinPlace(i: number, c: Cand | null): Rect {
+    const m = this.model;
+    const item = m.items[i]!;
+    if (!m.pins(i) || m.isGroupMember(i) || m.isBeyond(i)) return Rect.EMPTY;
+    const mark = item.shape.bbox();
+    if (c !== null) return mark.union(c.bbox());
+    const b = m.warm.get(item.id);
+    // (with a `warmBox`: a full label, not feasible there)
+    if (b === undefined || b === null || this.warmBox[i] !== null) return Rect.EMPTY;
+    // however it is turned, with leaders that start at the gap from the marks
+    const r = 0.5 * len2d(b.w(), b.h()) + 0.5;
+    const gap = item.len.anchorGap;
+    let place = Rect.fromCenter(b.center(), r, r).union(mark.inflate(gap));
+    for (const k of m.groupMembers(i)) place = place.union(m.leaderMark(i, k)[1].bbox().inflate(gap));
+    const l = m.warmLeaders.get(item.id);
+    if (l?.kind === "line") for (const p of l.pts.concat(l.curve ?? [])) place = place.addPoint(p);
+    return place;
   }
 
   /**
@@ -736,7 +913,7 @@ export class Solve {
    */
   addPartners(out: number[]): void {
     for (let k = 0, n = out.length; k < n; k++) {
-      for (const m of unit(this.pri, out[k]!)) if (this.state.placed[m]! >= 0 && !out.includes(m)) out.push(m);
+      for (const m of this.pri.unit(out[k]!)) if (this.state.placed[m]! >= 0 && !out.includes(m)) out.push(m);
     }
   }
 
@@ -812,7 +989,7 @@ export class Solve {
    * The warm box of item `i` as a candidate of the ladder variant of its size, when no
    * level-0 variant has that size (the previous solve degraded the label): the ladder
    * steps run in order, as the ladder would run them, until one creates a variant of that
-   * size. Like the level-0 warm candidate (`generateWarm`), it is slider-kind or distant
+   * size. Like the level-0 warm candidate (`warmCandidate`), it is slider-kind or distant
    * with a straight leader, and only statically feasible ones count. Computed once per
    * item.
    */

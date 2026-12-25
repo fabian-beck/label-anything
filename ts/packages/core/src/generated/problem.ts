@@ -995,7 +995,7 @@ export interface WarmStart {
 export interface Output {
   debug_svg?: boolean;
   /**
-   * Extras of the result. cost_breakdown: the cost per term of every placed label. candidates: every generated candidate (large). item_shape: the resolved geometry of every item in canvas px.
+   * Extras of the result. cost_breakdown: the cost per term of every placed label. candidates: every generated candidate (large). item_shape: the resolved geometry of every item in canvas px. explanations: what is in the way of every omitted label (debug_svg implies it).
    */
-  include?: ("cost_breakdown" | "candidates" | "item_shape")[];
+  include?: ("cost_breakdown" | "candidates" | "item_shape" | "explanations")[];
 }

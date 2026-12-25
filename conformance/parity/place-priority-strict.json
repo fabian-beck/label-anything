@@ -65,12 +65,6 @@
         "id": "low",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels"
-        ],
-        "blocked_by": [
-          "high"
-        ],
         "priority": {
           "tier": 0,
           "score": 1.0,
@@ -130,12 +124,6 @@
         "id": "mid",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels"
-        ],
-        "blocked_by": [
-          "high"
-        ],
         "priority": {
           "tier": 0,
           "score": 2.0,

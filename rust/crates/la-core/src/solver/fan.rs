@@ -24,11 +24,10 @@
 //! Items that may not get leaders (neither their models nor the ladder have `distant` or
 //! `boundary`), items kept with another, area anchors and grouped items stay out.
 
-use super::column::{fit, sized, stack, Fails, WORK_MIN, WORK_PER_ITEM};
+use super::column::{fit, sized, stack, Misfit, WORK_MIN, WORK_PER_ITEM};
 use super::{verify, Reason, Solve};
 use crate::boundary::{boundary_leader, slot_area};
 use crate::candidates::{Cand, Kind, Side};
-use crate::cost::Evaluator;
 use crate::geom::{Rect, P};
 use crate::math::{maxf, minf};
 use crate::model::opts::{FanMode, LeaderStyle, Models, Omission, Pos, Step};
@@ -265,9 +264,8 @@ fn column(
             continue;
         }
         pass.work = pass.work.saturating_sub(1);
-        match layout(s, area, &[j], right, true) {
-            Ok(_) => members.push(j),
-            Err(fails) if fails.first().is_some_and(|f| f.1.is_some()) => members.push(j),
+        match layout(s, area, &[j], right, true, |_, _| true) {
+            Ok(_) | Err(Misfit::Joins(_)) => members.push(j),
             Err(_) => {}
         }
     }
@@ -300,40 +298,32 @@ fn column(
             }
             continue;
         }
+        let joins = |s: &Solve, k: usize| {
+            !pass.excluded[k]
+                && !fixed.contains(&k)
+                && !members.contains(&k)
+                && s.state.placed[k].is_some()
+                && allows(&items[k], right)
+                && on_side(s, k)
+                && {
+                    let b = items[k].shape.bbox();
+                    b.x1 >= sx0 - em && b.x0 <= sx1 + em
+                }
+        };
         let laid = sized(s, &mut pass.work, &members, |s, full| {
-            layout(s, area, &members, right, full)
+            layout(s, area, &members, right, full, joins)
         });
         match laid {
             // too tall: the lowest-priority member without a label leaves
-            Err(fails) if fails.is_empty() => {
+            Err(Misfit::TooTall) => {
                 if !drop_lowest_unlabeled(s, &mut members) {
                     return None;
                 }
             }
-            Err(fails) => {
-                // a placed label in the way joins the column
-                let joins = fails.iter().filter_map(|&(_, b)| b).find(|&k| {
-                    !pass.excluded[k]
-                        && !fixed.contains(&k)
-                        && !members.contains(&k)
-                        && s.state.placed[k].is_some()
-                        && allows(&items[k], right)
-                        && on_side(s, k)
-                        && {
-                            let b = items[k].shape.bbox();
-                            b.x1 >= sx0 - em && b.x0 <= sx1 + em
-                        }
-                });
-                if let Some(k) = joins {
-                    members.push(k);
-                    continue;
-                }
-                // one leaves: a member without a label that fails for a reason of its own,
-                // else a placed one, which keeps its label; of these the lowest priority
-                let &(k, _) = fails.iter().max_by_key(|&&(j, by)| {
-                    let placed = s.state.placed[j].is_some();
-                    (!placed && by.is_none(), placed, s.pri.prio[j].rank)
-                })?;
+            // a placed label in the way joins the column
+            Err(Misfit::Joins(k)) => members.push(k),
+            // a member that fails leaves it; if it has a label, it keeps that
+            Err(Misfit::Fails(k)) => {
                 members.retain(|&j| j != k);
                 if s.state.placed[k].is_some() {
                     fixed.push(k);
@@ -370,14 +360,15 @@ fn drop_lowest_unlabeled(s: &Solve, members: &mut Vec<usize>) -> bool {
 }
 
 /// Stack `members` in one column (`full`: shrunk labels at full size) and test it against
-/// everything else placed. No member fails when the column is too tall for its leaders.
+/// everything else placed (see [`fit`]).
 fn layout(
     s: &mut Solve,
     area: &Rect,
     members: &[usize],
     right: bool,
     full: bool,
-) -> Result<Vec<(usize, Cand)>, Fails> {
+    joins: impl Fn(&Solve, usize) -> bool,
+) -> Result<Vec<(usize, Cand)>, Misfit> {
     let model = s.model;
     let items = &model.items;
     let mut order: Vec<usize> = members.to_vec();
@@ -434,7 +425,7 @@ fn layout(
     }
     let least = MIN_RUN_EM * items[order[0]].em();
     if reach < least {
-        return Err(Vec::new());
+        return Err(Misfit::TooTall);
     }
     let room = if right {
         area.x1 - edge - wmax
@@ -444,7 +435,6 @@ fn layout(
     let run = maxf(minf(minf(RUN_PER_RISE * rise, room), reach), least);
     let x = if right { edge + run } else { edge - run };
     let mut fresh: Vec<(usize, Cand)> = Vec::with_capacity(order.len());
-    let mut ev = Evaluator::new(model, s.obs, s.env);
     for (k, &j) in order.iter().enumerate() {
         let v = &s.variants[j][vis[k]];
         let y = ys[k];
@@ -465,24 +455,20 @@ fn layout(
         let l = boundary_leader(model, &items[j], v, &rect, u8::from(right), P::new(x, y));
         let too_long = l.len > items[j].len.leader_max + 1e-9;
         if l.len > 0.0 {
-            c.leaders.push(l);
+            c.leaders = vec![l];
         }
         c.set_variant_shape(v);
-        // (a column with an infeasible label is not laid out: `Err` below); fan leaders keep
-        // to leaders.max_length like distant ones
+        // fan leaders keep to leaders.max_length like distant ones
         c.feasible = !too_long;
-        if c.feasible {
-            ev.eval_usable(&mut c, v);
-        }
         fresh.push((j, c));
     }
-    fit(s, fresh)
+    fit(s, fresh, joins)
 }
 
-/// The omitted items with the box around their candidates.
+/// The omitted items (but those in `keep_with` sets) with the box around their candidates.
 pub(super) fn omitted(s: &Solve) -> Vec<(usize, Rect)> {
     (0..s.model.items.len())
-        .filter(|&h| s.state.placed[h].is_none())
+        .filter(|&h| s.state.placed[h].is_none() && s.pri.set_of[h].is_none())
         .filter_map(|h| {
             let boxes = s.by_item[h].iter().map(|&c| s.cands[c as usize].bbox());
             Some((h, boxes.reduce(|a, b| a.union(&b))?))
@@ -504,7 +490,7 @@ pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usiz
             changed.push(s.cands[p as usize].bbox().inflate(reach));
         }
     }
-    let mut watch: Vec<usize> = (omitted.iter())
+    let watch: Vec<usize> = (omitted.iter())
         .filter(|&&(h, around)| {
             changed.iter().any(|r| r.touches(&around))
                 && !plan.cands.iter().any(|&(j, _)| j == h)
@@ -513,10 +499,8 @@ pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usiz
                     changed.iter().any(|r| r.touches(&b))
                 })
         })
-        .map(|&(h, _)| s.pri.unit(h)[0]) // (a `keep_with` set once)
+        .map(|&(h, _)| h)
         .collect();
-    watch.sort_unstable();
-    watch.dedup();
     let holders = s.budget_holders();
     let mut buf = Vec::new();
     let before: Vec<bool> = watch

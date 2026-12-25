@@ -93,10 +93,6 @@
         "id": "label",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "wall"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -110,10 +106,6 @@
         "id": "leader",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "wall"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,

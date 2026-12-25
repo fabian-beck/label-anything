@@ -15,7 +15,7 @@ describe("snapshotSvg", () => {
 
   it("leaves out what HTML allows and XML does not", () => {
     const svg = page(`<svg width="100" height="50" @click="a" inkscape:version="1">
-      <!-- axis -- labels --><g inkscape:label="Layer 1" :class="b" (click)="c" data-n="1"><circle cx="20" cy="30" r="4"/></g>
+      <!-- axis -- labels --><g inkscape:label="Layer 1" :class="b" (click)="c" data-n="1"><circle cx="20" cy="30" r="4"><title @click="t">Milan</title></circle></g>
       <sodipodi:namedview id="base"></sodipodi:namedview><text>Milan\u000bCity</text></svg>`);
     svg.querySelector("text")!.append(" Party \ud83c");
     const snapshot = snapshotSvg(svg, { marks: [svg.querySelector("circle")!] });

@@ -1,7 +1,7 @@
 // Document preparation (elements, style sheets, cascade) and rendering into primitives.
 // Mirrors render.rs.
 
-import { type CssRule, type Decl, parseDeclarations, parseStylesheet } from "./css.js";
+import { type CssRule, parseStylesheet } from "./css.js";
 import { SvgFailure, fail } from "./error.js";
 import * as flatten from "./flatten.js";
 import type { Subpath } from "./flatten.js";
@@ -9,7 +9,7 @@ import { type Affine, type BBox, IDENTITY, apply, bboxExtend, bboxOfPoints, bbox
 import { type Length, parseLength, parseNumberList, resolveLength } from "./num.js";
 import { parsePath } from "./path.js";
 import { type MatchContext, complexMatches } from "./selector.js";
-import { type CascadeContext, type Computed, EMPTY_SPECIFIED, type Specified, cascade, compute, initialStyle, isFilled, isStroked, resolveVars } from "./style.js";
+import { Cascade, type CascadeContext, type Computed, EMPTY_SPECIFIED, type Specified, compute, initialStyle, isFilled, isStroked } from "./style.js";
 import { layoutText } from "./text.js";
 import { type AspectRatio, DEFAULT_ASPECT_RATIO, parseAspectRatio, parseOrigin, parseTransform, parseViewBox, viewBoxTransform } from "./transform.js";
 import {
@@ -75,15 +75,20 @@ function docLength(doc: Doc, i: number, name: string): Length | null {
   return v === undefined ? null : parseLength(v);
 }
 
+/** Length attribute `name` in user units (see {@link resolveLength}); null if missing or invalid. */
+function docUnits(doc: Doc, i: number, name: string, fontSize: number, reference: number): number | null {
+  const l = docLength(doc, i, name);
+  return l === null ? null : resolveLength(l, fontSize, reference);
+}
+
 /** The transform of element `i` in a viewport of size `vw` × `vh`. */
 function docTransform(doc: Doc, i: number, { vw, vh }: { vw: number; vh: number }): Affine {
-  const refs = { fs: doc.styles[i]!.font_size, vw, vh };
   const css = docCss(doc, i, "transform");
   const attr = docAttr(doc, i, "transform");
-  let m = IDENTITY;
-  if (css !== undefined) m = parseTransform(css, refs) ?? IDENTITY;
-  else if (attr !== undefined) m = parseTransform(attr, null) ?? IDENTITY;
   const origin = docCss(doc, i, "transform-origin") ?? docAttr(doc, i, "transform-origin");
+  if (css === undefined && attr === undefined) return IDENTITY;
+  const refs = { fs: doc.styles[i]!.font_size, vw, vh };
+  const m = (css !== undefined ? parseTransform(css, refs) : parseTransform(attr!, null)) ?? IDENTITY;
   const o = origin === undefined ? null : parseOrigin(origin, refs);
   return o === null ? m : mul(mul(translate(o[0], o[1]), m), translate(-o[0], -o[1]));
 }
@@ -125,6 +130,14 @@ export interface Ctx {
 }
 
 const RENDERABLE = new Set(["g", "a", "switch", "svg", "use", "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text"]);
+
+const CLASS_WS = /[ \t\n\r\f]/;
+
+/** The names of a `class` attribute. */
+function classNames(s: string): string[] {
+  if (!CLASS_WS.test(s)) return s.length > 0 ? [s] : [];
+  return s.split(/[ \t\n\r\f]+/).filter((c) => c.length > 0);
+}
 
 /** Scene → internal id map (hidden from JSON). */
 export const SCENE_IDS = new WeakMap<Scene, Map<string, number>>();
@@ -172,7 +185,7 @@ export function parseScene(svg: string, options: ParseOptions): Scene {
       tag: localName(x),
       namespace: svgNs ? null : uri,
       id,
-      classes: cls === null ? [] : cls.split(/[ \t\n\r\f]+/).filter((c) => c.length > 0),
+      classes: cls === null ? [] : classNames(cls),
       attributes,
       parent: x.parent,
       subtree_end: 0,
@@ -213,13 +226,12 @@ export function parseScene(svg: string, options: ParseOptions): Scene {
 
   // Cascade and computed styles (document tree).
   const ctx0: MatchContext = { canvasWidth: 0, canvasHeight: 0 };
-  const cctx: CascadeContext = { urlExists: (id: string): boolean => ids.has(id), paints: new Map() };
+  const cascade = new Cascade((id) => ids.has(id), rules);
   const specified: Specified[] = new Array<Specified>(n);
   const styles: Computed[] = new Array<Computed>(n);
   const xmlSpace: (boolean | null)[] = new Array<boolean | null>(n);
   const initial = initialStyle();
-  const noDecls: Decl[] = [];
-  const noCss: Decl[][] = [];
+  const noRules: number[] = [];
   for (let i = 0; i < n; i++) {
     const x = xml.elements[i]!;
     let space: boolean | null = null;
@@ -233,37 +245,36 @@ export function parseScene(svg: string, options: ParseOptions): Scene {
       }
     }
     xmlSpace[i] = space;
-    let spec: Specified = EMPTY_SPECIFIED;
-    if (isSvg[i]) {
-      const style = plainAttr(x, "style") ?? null;
-      let css = noCss;
-      if (rules.length > 0) {
-        const matched: [[number, number, number], number][] = [];
-        for (let k = 0; k < rules.length; k++) {
-          let best: [number, number, number] | null = null;
-          for (const c of rules[k]!.selectors) {
-            if (!complexMatches(c, elements, i, ctx0)) continue;
-            if (best === null || cmpSpec(c.specificity, best) > 0) best = c.specificity;
-          }
-          if (best !== null) matched.push([best, k]);
-        }
-        if (matched.length > 0) {
-          matched.sort((a, b) => cmpSpec(a[0], b[0]) || a[1] - b[1]);
-          css = matched.map(([, k]) => rules[k]!.decls);
-        }
-      }
-      const inline = style === null ? noDecls : parseDeclarations(style);
-      spec = cascade(x.attrs, css, inline, cctx);
-      // (x.attrs holds unprefixed and prefixed names; cascade only uses unprefixed ones)
-    }
     const parentStyle = x.parent === null ? initial : styles[x.parent]!;
-    styles[i] = compute(spec, parentStyle, space, cctx);
-    if (spec.vars !== undefined) spec.geometry = resolveVars(spec, parentStyle.vars, cctx)[0].geometry;
-    if (i === 0) {
-      // a percentage of the page says nothing about the picture
-      for (const [k, v] of spec.geometry ?? []) if (v.endsWith("%")) spec.geometry!.delete(k);
+    if (!isSvg[i]) {
+      specified[i] = EMPTY_SPECIFIED;
+      styles[i] = compute(EMPTY_SPECIFIED, parentStyle, space, cascade.ctx);
+      continue;
     }
-    specified[i] = spec;
+    let css = noRules;
+    if (rules.length > 0) {
+      const matched: [[number, number, number], number][] = [];
+      for (let k = 0; k < rules.length; k++) {
+        let best: [number, number, number] | null = null;
+        for (const c of rules[k]!.selectors) {
+          if (!complexMatches(c, elements, i, ctx0)) continue;
+          if (best === null || cmpSpec(c.specificity, best) > 0) best = c.specificity;
+        }
+        if (best !== null) matched.push([best, k]);
+      }
+      if (matched.length > 0) {
+        matched.sort((a, b) => cmpSpec(a[0], b[0]) || a[1] - b[1]);
+        css = matched.map(([, k]) => k);
+      }
+    }
+    cascade.element(x.attrs, css, parentStyle, space);
+    specified[i] = cascade.specified;
+    styles[i] = cascade.computed;
+  }
+  // a percentage of the page says nothing about the picture
+  const page = specified[0]!.geometry;
+  if (page !== undefined) {
+    specified[0] = { ...specified[0]!, geometry: new Map([...page].filter(([, v]) => !v.endsWith("%"))) };
   }
   for (let i = 0; i < n; i++) {
     const el = elements[i]!;
@@ -272,7 +283,7 @@ export function parseScene(svg: string, options: ParseOptions): Scene {
     el.stroked = isStroked(styles[i]!);
   }
 
-  const doc: Doc = { xml, isSvg, specified, styles, xmlSpace, ids, cascade: cctx };
+  const doc: Doc = { xml, isSvg, specified, styles, xmlSpace, ids, cascade: cascade.ctx };
 
   // Viewport and canvas.
   const viewBox = docViewBox(doc, 0);
@@ -588,27 +599,20 @@ export class Renderer {
     const doc = this.doc;
     const ctm = mul(ctx.ctm, docTransform(doc, i, ctx));
     const fs = style.font_size;
-    const diag = Math.sqrt((ctx.vw * ctx.vw + ctx.vh * ctx.vh) / 2);
-    const lx = (name: string): number | null => {
-      const l = docLength(doc, i, name);
-      return l === null ? null : resolveLength(l, fs, ctx.vw);
-    };
-    const ly = (name: string): number | null => {
-      const l = docLength(doc, i, name);
-      return l === null ? null : resolveLength(l, fs, ctx.vh);
-    };
+    const { vw, vh } = ctx;
+    const diag = Math.sqrt((vw * vw + vh * vh) / 2);
     const tol = this.tol;
     const tag = docTag(doc, i);
     let geometry: Subpath[] | null;
     switch (tag) {
       case "rect": {
-        const x = lx("x") ?? 0;
-        const y = ly("y") ?? 0;
-        const w = lx("width");
-        const h = ly("height");
+        const x = docUnits(doc, i, "x", fs, vw) ?? 0;
+        const y = docUnits(doc, i, "y", fs, vh) ?? 0;
+        const w = docUnits(doc, i, "width", fs, vw);
+        const h = docUnits(doc, i, "height", fs, vh);
         if (w === null || h === null || !(w > 0 && h > 0)) return null;
-        const rxl = lx("rx");
-        const ryl = ly("ry");
+        const rxl = docUnits(doc, i, "rx", fs, vw);
+        const ryl = docUnits(doc, i, "ry", fs, vh);
         const rx0 = rxl !== null && rxl >= 0 ? rxl : null;
         const ry0 = ryl !== null && ryl >= 0 ? ryl : null;
         let rx = 0;
@@ -629,19 +633,18 @@ export class Renderer {
         break;
       }
       case "circle": {
-        const cx = lx("cx") ?? 0;
-        const cy = ly("cy") ?? 0;
-        const rl = docLength(doc, i, "r");
-        const r = rl === null ? null : resolveLength(rl, fs, diag);
+        const cx = docUnits(doc, i, "cx", fs, vw) ?? 0;
+        const cy = docUnits(doc, i, "cy", fs, vh) ?? 0;
+        const r = docUnits(doc, i, "r", fs, diag);
         if (r === null || !(r > 0)) return null;
         geometry = flatten.ellipse(ctm, tol, cx, cy, r, r);
         break;
       }
       case "ellipse": {
-        const cx = lx("cx") ?? 0;
-        const cy = ly("cy") ?? 0;
-        const a = lx("rx");
-        const b = ly("ry");
+        const cx = docUnits(doc, i, "cx", fs, vw) ?? 0;
+        const cy = docUnits(doc, i, "cy", fs, vh) ?? 0;
+        const a = docUnits(doc, i, "rx", fs, vw);
+        const b = docUnits(doc, i, "ry", fs, vh);
         if (a === null && b === null) return null;
         const rx = a ?? b!;
         const ry = b ?? a!;
@@ -649,9 +652,14 @@ export class Renderer {
         geometry = flatten.ellipse(ctm, tol, cx, cy, rx, ry);
         break;
       }
-      case "line":
-        geometry = flatten.poly(ctm, tol, [lx("x1") ?? 0, ly("y1") ?? 0, lx("x2") ?? 0, ly("y2") ?? 0], false);
+      case "line": {
+        const x1 = docUnits(doc, i, "x1", fs, vw) ?? 0;
+        const y1 = docUnits(doc, i, "y1", fs, vh) ?? 0;
+        const x2 = docUnits(doc, i, "x2", fs, vw) ?? 0;
+        const y2 = docUnits(doc, i, "y2", fs, vh) ?? 0;
+        geometry = flatten.poly(ctm, tol, [x1, y1, x2, y2], false);
         break;
+      }
       case "polyline":
       case "polygon": {
         const pts = docAttr(doc, i, "points");

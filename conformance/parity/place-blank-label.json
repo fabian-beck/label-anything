@@ -103,9 +103,7 @@
       {
         "id": "a",
         "placed": false,
-        "reason": "no_label",
-        "blocking": [],
-        "blocked_by": []
+        "reason": "no_label"
       },
       {
         "id": "b",
@@ -156,9 +154,7 @@
       {
         "id": "c",
         "placed": false,
-        "reason": "no_label",
-        "blocking": [],
-        "blocked_by": []
+        "reason": "no_label"
       },
       {
         "id": "g1",
@@ -214,8 +210,6 @@
         "id": "g2",
         "placed": false,
         "reason": "grouped",
-        "blocking": [],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -225,16 +219,12 @@
       {
         "id": "h1",
         "placed": false,
-        "reason": "no_label",
-        "blocking": [],
-        "blocked_by": []
+        "reason": "no_label"
       },
       {
         "id": "h2",
         "placed": false,
-        "reason": "no_label",
-        "blocking": [],
-        "blocked_by": []
+        "reason": "no_label"
       }
     ],
     "stats": {

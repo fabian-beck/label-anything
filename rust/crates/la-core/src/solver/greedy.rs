@@ -1,7 +1,7 @@
 //! Greedy placement with the degradation ladder (spec §10.1, ADR priority/key).
 
 use super::state::pair_conflict;
-use super::{Reason, Solve, EXPLAIN_CANDIDATES};
+use super::{Reason, Solve};
 use crate::model::opts::{Omission, Step};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -23,6 +23,8 @@ struct Greedy {
     /// Scratch of [`lookahead`]: the candidates each item would lose, and those items.
     killed: Vec<u32>,
     touched: Vec<usize>,
+    /// Scratch of [`lookahead`] and [`commit`]: the candidates near a label.
+    ids: Vec<u32>,
     /// A label did not fit the label budget: with `prefix` omission no later one is placed.
     cap_reached: bool,
 }
@@ -37,6 +39,7 @@ pub fn run(s: &mut Solve) {
         band_key: None,
         killed: vec![0; n],
         touched: Vec::new(),
+        ids: Vec::new(),
         cap_reached: false,
     };
     for k in 0..s.n_level0 {
@@ -409,7 +412,7 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
         }
     }
     g.done[i] = true;
-    s.reasons[i] = Some(explain(s, i));
+    s.reasons[i] = Some(Reason::NoFeasibleCandidate);
     false
 }
 
@@ -431,14 +434,14 @@ fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
     s.reasons[i] = None;
     // kill conflicting level-0 candidates of other undecided items
     let bb = s.cands[c as usize].bbox();
-    let mut ids = Vec::new();
+    let mut ids = std::mem::take(&mut g.ids);
     s.cand_ix.query(
         &bb.inflate(1e-6 + s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max()),
         &mut ids,
     );
     lower_affected(s, i, c, &mut ids);
     let dy = s.obs.dynamic;
-    for k in ids {
+    for &k in &ids {
         let k = k as usize;
         if !g.alive[k] {
             continue;
@@ -459,6 +462,7 @@ fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
             }
         }
     }
+    g.ids = ids;
 }
 
 /// With the `lower_items` rule, the label `c` of item `i` also excludes the labels of the
@@ -485,33 +489,24 @@ fn lower_affected(s: &mut Solve, i: usize, c: u32, ids: &mut Vec<u32>) {
 
 /// Best live level-0 candidate with lookahead.
 fn best_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
-    let mut scored: Vec<(f64, u32)> = Vec::new();
-    let ids: Vec<u32> = s.by_item[i]
-        .iter()
-        .copied()
-        .filter(|&c| (c as usize) < s.n_level0 && g.alive[c as usize])
-        .collect();
-    for c in ids {
-        let d = s.dynamic_cost(i, c);
-        scored.push((s.cands[c as usize].cost + d, c));
+    let mut scored: Vec<(f64, u32)> = Vec::with_capacity(s.by_item[i].len());
+    for k in 0..s.by_item[i].len() {
+        let c = s.by_item[i][k];
+        if (c as usize) < s.n_level0 && g.alive[c as usize] {
+            let d = s.dynamic_cost(i, c);
+            scored.push((s.cands[c as usize].cost + d, c));
+        }
     }
     // on-demand distant candidates: only when they could beat the best adjacent one
     let best_adj = scored.iter().map(|x| x.0).fold(f64::INFINITY, f64::min);
     if s.distant_pending[i] && best_adj > s.leader_cost_bound(i) {
         s.ensure_distant(i);
     }
-    let late: Vec<u32> = s.by_item[i]
-        .iter()
-        .copied()
-        .filter(|&c| {
-            (c as usize) >= s.n_level0
-                && s.cands[c as usize].level == 0
-                && s.cands[c as usize].feasible
-        })
-        .collect();
-    for c in late {
+    for k in 0..s.by_item[i].len() {
+        let c = s.by_item[i][k];
         let cand = &s.cands[c as usize];
-        if !s.state.is_free(cand, &s.cands, s.obs, i) {
+        let late = (c as usize) >= s.n_level0 && cand.level == 0 && cand.feasible;
+        if !late || !s.state.is_free(cand, &s.cands, s.obs, i) {
             continue;
         }
         let d = s.dynamic_cost(i, c);
@@ -542,7 +537,7 @@ fn best_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
 
 fn lookahead(s: &Solve, g: &mut Greedy, i: usize, c: u32) -> f64 {
     let cand = &s.cands[c as usize];
-    let mut ids = Vec::new();
+    let mut ids = std::mem::take(&mut g.ids);
     s.cand_ix.query(
         &cand
             .bbox()
@@ -550,7 +545,7 @@ fn lookahead(s: &Solve, g: &mut Greedy, i: usize, c: u32) -> f64 {
         &mut ids,
     );
     let dy = s.obs.dynamic;
-    for k in ids {
+    for &k in &ids {
         let k = k as usize;
         if !g.alive[k] {
             continue;
@@ -568,6 +563,7 @@ fn lookahead(s: &Solve, g: &mut Greedy, i: usize, c: u32) -> f64 {
             g.killed[j] += 1;
         }
     }
+    g.ids = ids;
     let w = &s.model.weights;
     let mut la = 0.0;
     let mut starve = 0.0;
@@ -617,33 +613,4 @@ fn best_free(s: &mut Solve, ids: &[u32]) -> Option<u32> {
         }
     }
     best.map(|b| b.1)
-}
-
-/// Why item `i` could not be placed. Without a statically feasible candidate among its
-/// kept ones, the candidates that the placed labels blocked while they were generated
-/// decide (they were dropped then, spec §6.7): `omitted_by_priority` when one of them is
-/// statically feasible (kept in `s.blocked_feasible[i]` for `blocked_by`).
-pub fn explain(s: &mut Solve, i: usize) -> Reason {
-    // ladder candidates are evaluated lazily: one never evaluated is not known to be feasible
-    let mut any_static = false;
-    for k in 0..s.by_item[i].len() {
-        let cid = s.by_item[i][k];
-        s.ensure_eval(cid);
-        let c = &s.cands[cid as usize];
-        if c.feasible {
-            any_static = true;
-            break;
-        }
-    }
-    if any_static {
-        return Reason::OmittedByPriority;
-    }
-    let found = s.feasible_unfiltered(i, EXPLAIN_CANDIDATES);
-    let reason = if found.is_empty() {
-        Reason::NoFeasibleCandidate
-    } else {
-        Reason::OmittedByPriority
-    };
-    s.blocked_feasible[i] = found;
-    reason
 }

@@ -11,7 +11,6 @@ win over sections. ``None`` always means "not set" (the spec default applies).
 
 from __future__ import annotations
 
-import copy
 import difflib
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -19,7 +18,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
 from . import _background
 from ._errors import ValidationError
-from ._json import plain, pointer_token
+from ._json import copied, plain, pointer_token
 from ._types import JSONDict
 from .labels import anchor_dict, font_dict, is_missing, label_dict, leaders_dict, wrap_dict
 from .priority import Priority
@@ -169,7 +168,7 @@ def merge(dst: Dict[str, Any], src: Mapping[str, Any]) -> Dict[str, Any]:
         elif isinstance(v, Mapping):
             dst[k] = merge({}, v)
         else:
-            dst[k] = copy.deepcopy(v)
+            dst[k] = copied(v)
     return dst
 
 
@@ -257,7 +256,7 @@ def warm_start_dict(prev: Any) -> JSONDict:
     if isinstance(raw, Mapping):
         prev = raw
     if isinstance(prev, Mapping):
-        return {"placements": copy.deepcopy(list(prev.get("placements", [])))}
+        return {"placements": copied(list(prev.get("placements", [])))}
     return {"placements": [dict(p) for p in prev]}
 
 
@@ -530,7 +529,7 @@ class Problem:
 
     def option(self, path: str, value: Any) -> Problem:
         """Set any schema field by dotted path, e.g. ``option("leaders.port", "baseline")``."""
-        set_path(self._doc, path, copy.deepcopy(value))
+        set_path(self._doc, path, copied(value))
         return self
 
     def canvas(self, width: Any, height: Optional[float] = None, **canvas_options: Any) -> Problem:
@@ -795,8 +794,8 @@ class Problem:
 
     # --- output -------------------------------------------------------------------
     def _compile(self, *, embed_background: bool = False) -> Tuple[JSONDict, Optional[_background.RawRaster]]:
-        doc = copy.deepcopy(self._doc)
-        items = copy.deepcopy(self._items)
+        doc = copied(self._doc)
+        items = copied(self._items)
         for key, vals in self._pending.items():
             _set_per_item(items, key, vals, " (given before the items)")
         if self._priority_fn is not None:
@@ -811,7 +810,7 @@ class Problem:
             srcs = _background.sources(entries, embed=embed_background)
             _background.merge_sources(obstacles, srcs)
             if self._vector:
-                obstacles["vector"] = list(obstacles.get("vector", [])) + copy.deepcopy(self._vector)
+                obstacles["vector"] = list(obstacles.get("vector", [])) + copied(self._vector)
             raw = srcs.override
         else:
             raw = None
@@ -858,13 +857,13 @@ class Problem:
     def copy(self) -> Problem:
         """An independent copy of this builder."""
         p = Problem()
-        p._doc = copy.deepcopy(self._doc)
-        p._items = copy.deepcopy(self._items)
+        p._doc = copied(self._doc)
+        p._items = copied(self._items)
         p._backgrounds = list(self._backgrounds)
         p._bg_defaults = dict(self._bg_defaults)
-        p._vector = copy.deepcopy(self._vector)
+        p._vector = copied(self._vector)
         p._priority_fn = self._priority_fn
-        p._pending = copy.deepcopy(self._pending)
+        p._pending = copied(self._pending)
         return p
 
     def __len__(self) -> int:

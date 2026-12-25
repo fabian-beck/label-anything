@@ -356,8 +356,37 @@ pub(crate) fn rect(
     f.finish_all()
 }
 
+/// The cosines and sines of the points of a full turn in `n` steps, by `n`: the marks of a
+/// chart are circles of a few sizes.
+#[derive(Default)]
+pub(crate) struct Turns(Vec<Vec<[f64; 2]>>);
+
+/// The largest `n` kept in [`Turns`].
+const MAX_TURN: usize = 128;
+
+impl Turns {
+    /// `[cos t, sin t]` for `t = 360°·k/n`, `k < n`.
+    fn of(&mut self, n: usize) -> &[[f64; 2]] {
+        // (larger ones share the first place)
+        let k = if n <= MAX_TURN { n } else { 0 };
+        if self.0.len() <= k {
+            self.0.resize_with(k + 1, Vec::new);
+        }
+        let turn = &mut self.0[k];
+        if turn.len() != n {
+            turn.clear();
+            turn.extend((0..n).map(|k| {
+                let (sin, cos) = sin_cos_deg(360.0 * (k as f64) / (n as f64));
+                [cos, sin]
+            }));
+        }
+        turn
+    }
+}
+
 /// Full ellipse (circle when `rx == ry`) starting at angle 0, clockwise on screen.
 pub(crate) fn ellipse(
+    turns: &mut Turns,
     ctm: Affine,
     tol: f64,
     cx: f64,
@@ -368,10 +397,10 @@ pub(crate) fn ellipse(
     let r = ctm.max_scale(rx, 0.0, 0.0, ry);
     let n = arc_segments(r, 360.0, tol);
     let mut f = Flattener::new(ctm, tol);
+    f.cur.reserve_exact(n);
     f.move_to(cx + rx, cy);
-    for k in 1..n {
-        let (s, c) = sin_cos_deg(360.0 * (k as f64) / (n as f64));
-        let p = ctm.apply(cx + rx * c, cy + ry * s);
+    for [cos, sin] in &turns.of(n)[1..] {
+        let p = ctm.apply(cx + rx * cos, cy + ry * sin);
         f.push(p);
     }
     f.close();

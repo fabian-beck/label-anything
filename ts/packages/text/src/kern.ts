@@ -215,12 +215,11 @@ export class LookupBuilder {
       const cells = class1Count * class2Count;
       st.checkArray(16, cells, recordSize);
       let deltas = new Int32Array(0);
-      if (first.xAt >= 0 || second.xAt >= 0) {
-        deltas = new Int32Array(cells);
-        for (let cell = 0; cell < cells; cell++) {
-          const at = 16 + cell * recordSize;
-          deltas[cell] = first.xAdvance(st, at) + second.xAdvance(st, at);
-        }
+      for (const { xAt } of [first, second]) {
+        if (xAt < 0) continue;
+        const values = st.i16s(16 + xAt, cells, recordSize);
+        if (deltas.length === 0) deltas = new Int32Array(values);
+        else for (let cell = 0; cell < cells; cell++) deltas[cell] += values[cell];
       }
       const class2 = this.classTable(class2Table);
       const slots: [number, number][] = [];
@@ -244,18 +243,21 @@ export class LookupBuilder {
   }
 
   finish(ignoreMarks: boolean): PairLookup | null {
-    if (this.slots.length === 0) return null;
-    this.slots.sort((a, b) => a[0] - b[0]); // stable: keeps subtable order per glyph
+    const count = this.slots.length;
+    if (count === 0) return null;
     const offsets = new Uint32Array(this.numGlyphs + 1);
     for (const [glyph] of this.slots) offsets[glyph + 1]++;
     for (let g = 0; g < this.numGlyphs; g++) offsets[g + 1] += offsets[g];
-    return new PairLookup(
-      ignoreMarks,
-      offsets,
-      Uint16Array.from(this.slots, (slot) => slot[1]),
-      Uint16Array.from(this.slots, (slot) => slot[2]),
-      this.subtables,
-    );
+    // by glyph; the slots of a glyph stay in the order of the subtables
+    const next = offsets.slice();
+    const slotSubtables = new Uint16Array(count);
+    const slotKeys = new Uint16Array(count);
+    for (const [glyph, subtable, key] of this.slots) {
+      const slot = next[glyph]++;
+      slotSubtables[slot] = subtable;
+      slotKeys[slot] = key;
+    }
+    return new PairLookup(ignoreMarks, offsets, slotSubtables, slotKeys, this.subtables);
   }
 }
 
@@ -283,18 +285,20 @@ function popcount(v: number): number {
 
 /**
  * Ranges `[start, end, value]` with "stably sorted by start, first wins" semantics:
- * calls `assign(glyph, value, start)` for each glyph `< numGlyphs`.
+ * calls `assign(first, stop, value, start)` for the glyphs `first ..< stop <= numGlyphs` that
+ * each range covers.
  */
 function sweepRanges(
   ranges: [number, number, number][],
   numGlyphs: number,
-  assign: (glyph: number, value: number, start: number) => void,
+  assign: (first: number, stop: number, value: number, start: number) => void,
 ): void {
   ranges.sort((a, b) => a[0] - b[0]);
   let nextFree = 0;
   for (const [start, end, value] of ranges) {
-    const last = Math.min(end, numGlyphs - 1);
-    for (let glyph = Math.max(start, nextFree); glyph <= last; glyph++) assign(glyph, value, start);
+    const first = Math.max(start, nextFree);
+    const stop = Math.min(end + 1, numGlyphs);
+    if (first < stop) assign(first, stop, value, start);
     nextFree = Math.max(nextFree, end + 1);
   }
 }
@@ -324,8 +328,8 @@ function coverage(table: Reader, numGlyphs: number): [number, number][] {
     return out.filter((entry, k) => k === 0 || entry[0] !== out[k - 1][0]);
   }
   if (format === 2) {
-    sweepRanges(readRanges(table, count), numGlyphs, (glyph, firstIndex, start) => {
-      out.push([glyph, firstIndex + (glyph - start)]);
+    sweepRanges(readRanges(table, count), numGlyphs, (first, stop, firstIndex, start) => {
+      for (let glyph = first; glyph < stop; glyph++) out.push([glyph, firstIndex + (glyph - start)]);
     });
   }
   return out;
@@ -339,13 +343,9 @@ function classDef(table: Reader, numGlyphs: number): Uint16Array {
     const start = table.u16(2);
     const count = table.u16(4);
     table.checkArray(6, count, 2);
-    for (let k = 0; k < count; k++) {
-      if (start + k < numGlyphs) classes[start + k] = table.u16(6 + 2 * k);
-    }
+    if (start < numGlyphs) classes.set(table.u16s(6, Math.min(count, numGlyphs - start)), start);
   } else if (format === 2) {
-    sweepRanges(readRanges(table, table.u16(2)), numGlyphs, (glyph, value) => {
-      classes[glyph] = value;
-    });
+    sweepRanges(readRanges(table, table.u16(2)), numGlyphs, (first, stop, value) => classes.fill(value, first, stop));
   }
   return classes;
 }

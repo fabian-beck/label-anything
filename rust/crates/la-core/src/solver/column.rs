@@ -3,19 +3,36 @@
 
 use super::Solve;
 use crate::candidates::Cand;
+use crate::cost::Evaluator;
+use std::cmp::Reverse;
 
 /// Label evaluations of a column pass (the boundary fill, the fan pass): at least this
 /// many, or this many per item.
 pub(super) const WORK_MIN: usize = 20_000;
 pub(super) const WORK_PER_ITEM: usize = 20;
 
-/// The members of a column that fail, each with the placed item in its way (none: a reason
-/// of its own).
-pub(super) type Fails = Vec<(usize, Option<usize>)>;
+/// Why a column does not fit.
+pub(super) enum Misfit {
+    /// The first placed label in the way that may join the column.
+    Joins(usize),
+    /// Without one, the member that fails: one without a label that fails for a reason of its
+    /// own, else one with a label, else one with another label in its way; of these the one of
+    /// the lowest priority.
+    Fails(usize),
+    /// The column is too tall for its leaders.
+    TooTall,
+}
 
-/// Test the labels `fresh` of a column against everything else placed, the members' own
-/// labels lifted meanwhile.
-pub(super) fn fit(s: &mut Solve, fresh: Vec<(usize, Cand)>) -> Result<Vec<(usize, Cand)>, Fails> {
+/// Test the labels `fresh` of a column one after the other against everything else placed,
+/// the members' own labels lifted meanwhile. Ends at a placed label in the way that may join
+/// the column (`joins`): the column is laid out again with it. Evaluates all labels of a
+/// column that fits, but only those that the answer depends on when it does not, as most
+/// columns do.
+pub(super) fn fit(
+    s: &mut Solve,
+    mut fresh: Vec<(usize, Cand)>,
+    joins: impl Fn(&Solve, usize) -> bool,
+) -> Result<Vec<(usize, Cand)>, Misfit> {
     let saved: Vec<(usize, u32)> = fresh
         .iter()
         .filter_map(|&(j, _)| s.state.placed[j].map(|c| (j, c)))
@@ -24,34 +41,67 @@ pub(super) fn fit(s: &mut Solve, fresh: Vec<(usize, Cand)>) -> Result<Vec<(usize
         s.state.unplace(j, &s.cands);
     }
     let base = s.cands.len();
-    let mut failed: Fails = Vec::new();
-    let mut placed_now: Vec<usize> = Vec::new();
-    for (j, c) in &fresh {
-        if !c.feasible {
-            failed.push((*j, None));
-            continue;
+    let mut ev = Evaluator::new(s.model, s.obs, s.env);
+    let mut usable = |s: &Solve, (j, c): &mut (usize, Cand)| {
+        if c.feasible && !c.evaluated {
+            ev.eval_usable(c, &s.variants[*j][c.variant as usize]);
         }
-        match s.state.first_conflict(c, &s.cands, s.obs, *j, |_| true) {
-            Some(k) => failed.push((*j, Some(k))),
-            None => {
-                let id = s.cands.len() as u32;
+        c.feasible
+    };
+    let mut joining: Option<usize> = None;
+    // the labels with nothing in their way, placed without knowing whether they are usable,
+    // and those with something in their way
+    let mut placed_now: Vec<usize> = Vec::new();
+    let mut blocked = vec![false; fresh.len()];
+    'column: for at in 0..fresh.len() {
+        while fresh[at].1.feasible {
+            let (j, c) = &fresh[at];
+            let hit = (s.state).first_conflict(c, &s.cands, s.obs, *j, |_| true);
+            let Some(k) = hit else {
                 s.cands.push(c.clone());
-                s.state.place(*j, id, &s.cands);
-                placed_now.push(*j);
+                s.state.place(*j, s.cands.len() as u32 - 1, &s.cands);
+                placed_now.push(at);
+                break;
+            };
+            if let Some(p) = placed_now.iter().position(|&p| fresh[p].0 == k) {
+                // a label of the column is in the way if it is usable
+                if !usable(s, &mut fresh[placed_now[p]]) {
+                    s.state.unplace(k, &s.cands);
+                    placed_now.remove(p);
+                    continue;
+                }
+            } else if joins(s, k) && usable(s, &mut fresh[at]) {
+                joining = Some(k);
+                break 'column;
             }
+            blocked[at] = true;
+            break;
         }
     }
-    for &j in &placed_now {
-        s.state.unplace(j, &s.cands);
+    for &p in &placed_now {
+        s.state.unplace(fresh[p].0, &s.cands);
     }
     s.cands.truncate(base);
     for &(j, c) in &saved {
         s.state.place(j, c, &s.cands);
     }
-    if failed.is_empty() {
-        Ok(fresh)
-    } else {
-        Err(failed)
+    if let Some(k) = joining {
+        return Err(Misfit::Joins(k));
+    }
+    // the member that would leave the column first is tested first
+    let mut order: Vec<usize> = (0..fresh.len()).collect();
+    crate::sort::sort_by_key(&mut order, |&p| Reverse(s.pri.prio[fresh[p].0].rank));
+    let (labeled, bare): (Vec<usize>, Vec<usize>) =
+        (order.into_iter()).partition(|&p| s.state.placed[fresh[p].0].is_some());
+    let fails = (bare.iter().find(|&&p| !usable(s, &mut fresh[p])))
+        .or_else(|| {
+            let mut of = labeled.iter();
+            of.find(|&&p| blocked[p] || !usable(s, &mut fresh[p]))
+        })
+        .or_else(|| bare.iter().find(|&&p| blocked[p]));
+    match fails {
+        Some(&p) => Err(Misfit::Fails(fresh[p].0)),
+        None => Ok(fresh),
     }
 }
 
@@ -61,8 +111,8 @@ pub(super) fn sized(
     s: &mut Solve,
     work: &mut usize,
     members: &[usize],
-    lay: impl Fn(&mut Solve, bool) -> Result<Vec<(usize, Cand)>, Fails>,
-) -> Result<Vec<(usize, Cand)>, Fails> {
+    lay: impl Fn(&mut Solve, bool) -> Result<Vec<(usize, Cand)>, Misfit>,
+) -> Result<Vec<(usize, Cand)>, Misfit> {
     *work = work.saturating_sub(members.len());
     let laid = lay(s, true);
     if laid.is_ok() || !s.any_shrunk(members) {
@@ -128,38 +178,43 @@ pub fn hungarian(cost: &[Vec<f64>]) -> Vec<usize> {
     let (mut u, mut v) = (vec![0.0; n], vec![0.0; n]);
     let mut row_of = vec![NONE; n];
     let mut before = vec![NONE; n];
+    // the least reduced cost of each column, and the potentials of the columns not reached
+    // yet; −∞ keeps a reached one out
+    let (mut slack, mut open) = (vec![inf; n], vec![0.0; n]);
+    let mut reached: Vec<usize> = Vec::with_capacity(n);
     for i in 0..n {
-        let mut slack = vec![inf; n];
-        // the potentials of the columns not reached yet; −∞ keeps a reached one out
-        let mut open = v.clone();
-        let mut reached: Vec<usize> = Vec::new();
-        let mut j = NONE;
+        slack.fill(inf);
+        open.copy_from_slice(&v);
+        reached.clear();
+        let (mut j, mut delta) = (NONE, 0.0);
         loop {
             let row = if j == NONE { i } else { row_of[j] };
             if row == NONE {
                 break;
             }
             let ui = u[row];
+            let (mut least, mut at) = (inf, 0);
             let columns = slack.iter_mut().zip(&mut before);
-            for (((s, b), &c), &vj) in columns.zip(&cost[row]).zip(&open) {
+            for (k, (((s, b), &c), &vj)) in columns.zip(&cost[row]).zip(&open).enumerate() {
+                // (lowered by the step before)
+                let was = *s - delta;
                 let cur = c - ui - vj;
-                let less = cur < *s;
-                *s = if less { cur } else { *s };
+                let less = cur < was;
+                *s = if less { cur } else { was };
                 *b = if less { j } else { *b };
+                if *s < least {
+                    (least, at) = (*s, k);
+                }
             }
-            let delta = slack.iter().fold(inf, |m, &s| if s < m { s } else { m });
-            if delta == inf {
+            if least == inf {
                 // no free column at a finite cost: the search would never end
                 return (0..n).collect();
             }
-            j = slack.iter().position(|&s| s == delta).unwrap_or(0);
+            (j, delta) = (at, least);
             u[i] += delta;
             for &r in &reached {
                 u[row_of[r]] += delta;
                 v[r] -= delta;
-            }
-            for s in &mut slack {
-                *s -= delta;
             }
             reached.push(j);
             slack[j] = inf;

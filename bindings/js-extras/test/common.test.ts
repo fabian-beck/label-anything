@@ -262,6 +262,25 @@ describe("renderLabels", () => {
     expect(draw([a, b], { decorate: () => {} })).toEqual([-1, -1]);
   });
 
+  it("changes the leaders that are there, for the frames of a moving view", () => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const [a, b] = result.placements as [Placement, Placement];
+    const led = { ...b, leader: { points: [[55, 10], [60, 10]], style: "straight" as const, port: [60, 10] } } as Placement;
+    /** Draws these labels: their leaders, which are as in a new drawing. */
+    const draw = (placements: Placement[], more: Partial<RenderOptions> = {}) => {
+      const fresh = g.cloneNode() as SVGGElement;
+      for (const into of [fresh, g]) renderLabels(into, { ...result, placements }, { font, ...more });
+      expect(g.querySelector(".la-leaders")!.isEqualNode(fresh.querySelector(".la-leaders"))).toBe(true);
+      expect(Array.from(g.querySelectorAll("text"), (t) => t.textContent)).toEqual(Array.from(fresh.querySelectorAll("text"), (t) => t.textContent));
+      return [...g.querySelectorAll("path")];
+    };
+    const [first, second] = draw([a, led]);
+    const moved = { ...a, leader: { ...a.leader!, points: [[0, 0], [9, 9]] } } as Placement;
+    expect(draw([led, moved], { opacity: new Map([["a", 0.5]]) })).toEqual([second, first]);
+    expect(draw([{ ...a, leader: null }, led])).toEqual([second]);
+    expect(draw([a, { ...led, text: a.text }])[1]).toBe(second);
+  });
+
   it("writes leader paths, curves and underlines", () => {
     expect(leaderPath({ points: [[0, 0], [1.234, 2]], style: "straight", port: [1.234, 2] })).toBe("M0,0L1.23,2");
     expect(

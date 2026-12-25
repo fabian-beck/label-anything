@@ -11,22 +11,31 @@ afterEach(() => vi.unstubAllGlobals());
 
 type P = [number, number];
 
-/** A canvas that keeps the area of every ring of each path it fills. */
+/** Keeps the rings of a path (Node has no `Path2D`). */
+class Rings {
+  readonly rings: P[][] = [];
+  moveTo(x: number, y: number): void {
+    this.rings.push([[x, y]]);
+  }
+  lineTo(x: number, y: number): void {
+    this.rings.at(-1)!.push([x, y]);
+  }
+  closePath(): void {}
+}
+
+/** A canvas that keeps the area of every ring of each path it fills (the view is at zoom 1). */
 function recorder() {
   const fills: number[][] = [];
-  let rings: P[][] = [];
   const ctx = {
     fillStyle: "",
     strokeStyle: "",
     lineWidth: 1,
     save() {},
     restore() {},
+    translate() {},
+    scale() {},
     stroke() {},
-    beginPath: () => void (rings = []),
-    moveTo: (x: number, y: number) => void rings.push([[x, y]]),
-    lineTo: (x: number, y: number) => void rings.at(-1)!.push([x, y]),
-    closePath() {},
-    fill: () => void fills.push(rings.map((r) => Math.abs(ringArea(r)))),
+    fill: (path: Rings) => void fills.push(path.rings.map((r) => Math.abs(ringArea(r)))),
   };
   return { ctx: ctx as unknown as CanvasRenderingContext2D, fills };
 }
@@ -34,6 +43,7 @@ function recorder() {
 describe("world map", () => {
   it("draws every country at its own size, none over the whole globe", async () => {
     vi.stubGlobal("fetch", async () => new Response(WORLD));
+    vi.stubGlobal("Path2D", Rings);
     const scene = new MapScene();
     await scene.load({ asset: (p) => p, invalidate: () => undefined, moved: () => undefined, toast: () => undefined });
     const [w, h] = [1000, 600];

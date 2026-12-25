@@ -1,6 +1,7 @@
 //! A registry of fonts keyed by family, weight and style.
 
-use std::sync::Arc;
+#[cfg(feature = "bundled-font")]
+use std::sync::LazyLock;
 
 use crate::{Font, TextError};
 
@@ -30,8 +31,15 @@ struct Entry {
 /// available; then the nearest weight (smallest |Δ|, ties → the lighter weight, identical
 /// entries → the most recently registered).
 pub struct FontBook {
-    fonts: Vec<Arc<Font>>,
+    fonts: Vec<Slot>,
     entries: Vec<Entry>,
+}
+
+enum Slot {
+    /// A bundled font: parsed when first used, once per process.
+    #[cfg(feature = "bundled-font")]
+    Bundled(&'static LazyLock<Font>),
+    Registered(Box<Font>),
 }
 
 /// The family itself, then the names of the list it may be (`Söhne, "Inter", sans-serif`).
@@ -45,14 +53,16 @@ static REGULAR: &[u8] = include_bytes!("../assets/NotoSans-Regular.metrics.ttf")
 #[cfg(feature = "bundled-font")]
 static BOLD: &[u8] = include_bytes!("../assets/NotoSans-Bold.metrics.ttf");
 
-/// The bundled Noto Sans Regular and Bold, parsed once per process.
+/// The bundled Noto Sans Regular and Bold.
 #[cfg(feature = "bundled-font")]
-fn bundled() -> &'static [Arc<Font>; 2] {
-    static FONTS: std::sync::OnceLock<[Arc<Font>; 2]> = std::sync::OnceLock::new();
-    FONTS.get_or_init(|| {
-        let load = |data| Arc::new(Font::from_static(data).expect("the bundled font is valid"));
-        [load(REGULAR), load(BOLD)]
-    })
+static BUNDLED: [LazyLock<Font>; 2] = [
+    LazyLock::new(|| load_bundled(REGULAR)),
+    LazyLock::new(|| load_bundled(BOLD)),
+];
+
+#[cfg(feature = "bundled-font")]
+fn load_bundled(data: &'static [u8]) -> Font {
+    Font::from_static(data).expect("the bundled font is valid")
 }
 
 impl FontBook {
@@ -68,9 +78,8 @@ impl FontBook {
     /// `"default"` and `"Noto Sans"`, weights 400 and 700, upright.
     #[cfg(feature = "bundled-font")]
     pub fn with_bundled() -> FontBook {
-        let [regular, bold] = bundled().clone();
         let mut book = FontBook {
-            fonts: vec![regular, bold],
+            fonts: BUNDLED.iter().map(Slot::Bundled).collect(),
             entries: Vec::new(),
         };
         for family in ["default", "Noto Sans"] {
@@ -96,7 +105,7 @@ impl FontBook {
     ) -> Result<FontId, TextError> {
         let font = Font::from_bytes(data)?;
         let id = FontId(self.fonts.len());
-        self.fonts.push(Arc::new(font));
+        self.fonts.push(Slot::Registered(Box::new(font)));
         self.entries.push(Entry {
             family: family.to_owned(),
             weight,
@@ -161,7 +170,11 @@ impl FontBook {
     /// # Panics
     /// If `id` does not belong to this book.
     pub fn font(&self, id: FontId) -> &Font {
-        &self.fonts[id.0]
+        match &self.fonts[id.0] {
+            #[cfg(feature = "bundled-font")]
+            Slot::Bundled(font) => font,
+            Slot::Registered(font) => font,
+        }
     }
 }
 

@@ -81,10 +81,8 @@ export interface SigmaLike {
   on(e: string, f: (event: { node: string }) => void): unknown;
   removeListener?(e: string, f: (event: { node: string }) => void): unknown;
   off?(e: string, f: (event: { node: string }) => void): unknown;
-  /** Reads the graph again and draws. */
-  refresh?(): unknown;
-  /** Draws in the next frame (sigma 3). */
-  scheduleRender?(): unknown;
+  /** Reads the graph again and draws (sigma 3: only the nodes and edges of `partialGraph`, and in the next frame with `schedule`). */
+  refresh?(options?: { partialGraph?: { nodes?: string[]; edges?: string[] }; skipIndexation?: boolean; schedule?: boolean }): unknown;
 }
 
 export interface SigmaNode {
@@ -186,6 +184,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     priority: typeof options.priority === "function" ? (n) => (options.priority as (k: string, a: Attrs) => number)(n.key, n.attributes) : options.priority,
   };
   const motion = new LabelMotion({ duration: options.transition });
+  const edgeLabels = options.edgeLabels ?? renderer.getSetting("renderEdgeLabels") === true;
 
   const viewport = (key: string): (DisplayData & P) | undefined => {
     const d = renderer.getNodeDisplayData(key);
@@ -211,8 +210,9 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     }
     return out;
   };
-  // a label has come since sigma last read the graph: our reducer has to tell it
-  let unread = false;
+  // the labels that have come or gone since sigma last read their nodes and edges: our
+  // reducers have to tell it
+  const unread = new Set<string>();
   const snapshot = () => {
     const f = motion.frame(positions());
     const before = shown;
@@ -222,16 +222,27 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
         return [p.id, { p, opacity, leaderOpacity: f.leaderOpacity.get(p.id) ?? opacity }];
       }),
     );
-    for (const id of shown.keys()) unread ||= !before.has(id);
+    for (const id of [...before.keys(), ...shown.keys()]) if (!before.has(id) || !shown.has(id)) unread.add(id);
   };
-  /** Has sigma draw. Reading the graph again takes long for a large one: only when it must. */
+  /**
+   * Has sigma draw, and read only the nodes and edges in `unread` again: the whole graph takes
+   * long. (Sigma 2 knows no such options, and reads it all.) Labels that only move are drawn
+   * with sigma's next frame.
+   */
   const render = () => {
-    if (!unread && renderer.scheduleRender) {
-      renderer.scheduleRender();
-      return;
+    const nodes: string[] = [];
+    const lines: string[] = [];
+    for (const id of unread) {
+      if (edgeLabels && id.startsWith(edgeId(""))) lines.push(id.slice(edgeId("").length));
+      else nodes.push(id);
     }
-    unread = false;
-    renderer.refresh?.();
+    unread.clear();
+    try {
+      renderer.refresh?.({ partialGraph: { nodes, edges: lines }, skipIndexation: true, schedule: !nodes.length && !lines.length });
+    } catch {
+      // one of them has left the graph, or sigma has yet to process it
+      renderer.refresh?.();
+    }
   };
   let frame: number | undefined;
   const animate = () => {
@@ -339,7 +350,6 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     };
     take(setting, ours);
   };
-  const edgeLabels = options.edgeLabels ?? renderer.getSetting("renderEdgeLabels") === true;
   const reducers: [setting: string, idOf: (key: string) => string][] = [["nodeReducer", (key) => key]];
   if (edgeLabels) reducers.push(["edgeReducer", edgeId]);
   /** The app may have set a reducer of its own, as some do at every hover. */
@@ -507,6 +517,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     memory.clear();
     motion.clear();
     shown = new Map();
+    unread.clear();
     edges = new Map();
     hovered = undefined;
     changed();

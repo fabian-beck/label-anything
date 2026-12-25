@@ -284,12 +284,6 @@
         "id": "L",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels"
-        ],
-        "blocked_by": [
-          "K"
-        ],
         "priority": {
           "tier": 0,
           "score": 2.0,

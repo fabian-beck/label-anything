@@ -17,6 +17,7 @@ allows only adjacent positions, and the ladder only tries alternatives.
   "avoid": { "label": { "legend": "hard" } },
   "placement": { "models": ["adjacent", "distant"] },
   "degrade": ["alternatives", "omit"],
+  "output": { "include": ["explanations"] },
   "items": [
     { "id": "a", "anchor": { "type": "point", "x": 60, "y": 60 }, "label": { "type": "text", "text": "Alpha" }, "priority": 3 },
     { "id": "b", "anchor": { "type": "point", "x": 64, "y": 63 }, "label": { "type": "text", "text": "Beta" }, "priority": 2 },
@@ -90,8 +91,8 @@ The result, with numbers rounded and `b` shortened:
 | `degrade_steps` | the ladder steps tried for it ([the degradation ladder](placement.md#the-degradation-ladder)) |
 | `priority` | `tier`, `score`, `rank` (0 = first in the priority order), `required`, `reserved` (lifted by coverage), `terms`, `font_class` (the item's font class, [priority](../tutorials/priority.md)) |
 | `reason` | for an omitted item: why ([below](#reasons)) |
-| `blocking` | for an omitted item: the hard classes that rejected its candidates. `regions` means too much of the label lay in [other regions](avoidance.md#what-regions-change). Empty with `no_feasible_candidate`: the label fits nowhere inside its area or along its line. |
-| `blocked_by` | for an omitted item: the placed labels in its way ([priority](../tutorials/priority.md)) |
+| `blocking` | for an omitted item, with `explanations` in `output.include`: the hard classes that rejected its candidates. `regions` means too much of the label lay in [other regions](avoidance.md#what-regions-change). Empty with `no_feasible_candidate`: the label fits nowhere inside its area or along its line. |
+| `blocked_by` | for an omitted item, with `explanations` in `output.include`: the placed labels in its way ([priority](../tutorials/priority.md#reading-the-explanations)) |
 | `displacement` | with `warm_start`: the distance moved from the previous box |
 | `item_shape` | with `item_shape` in `output.include`: the resolved mark geometry |
 
@@ -108,6 +109,10 @@ The `reason` of an omitted item:
 | `grouped` | it shares a group label with other items (`item.group`) |
 | `outside` | in a window (`canvas.overscan`), the point lies beyond the overscan: its mark counts, but it gets no label ([pan and zoom maps](../tutorials/interactive-maps.md#the-view-is-a-window)) |
 | `no_label` | its text is blank: it is an unlabeled point, and the statistics leave it out ([text](problem.md#text)) |
+
+A place that a placed label blocks may break a hard constraint as well. A solve looks no
+further there, so `omitted_by_priority` can also stand for a label that had no place anyway;
+with `explanations` in `output.include` the two are told apart.
 
 ### Text
 

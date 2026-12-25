@@ -153,9 +153,7 @@ export class Font {
     if (longMetrics === 0) throw invalid("numberOfHMetrics is 0");
     const count = Math.min(longMetrics, numGlyphs);
     const advances = new Uint16Array(numGlyphs);
-    readTable("hmtx", () => {
-      for (let g = 0; g < count; g++) advances[g] = hmtx.u16(4 * g);
-    });
+    advances.set(readTable("hmtx", () => hmtx.u16s(0, count, 4)));
     advances.fill(advances[count - 1], count);
     return advances;
   }
@@ -190,15 +188,7 @@ export class Font {
    * else is ignored.
    */
   private static parseVbounds(t: Reader, numGlyphs: number): Int16Array | null {
-    return orNull(() => {
-      if (t.u16(0) !== 1 || t.u16(2) !== numGlyphs) return null;
-      const out = new Int16Array(2 * numGlyphs);
-      for (let g = 0; g < numGlyphs; g++) {
-        out[2 * g] = t.i16(4 + 4 * g);
-        out[2 * g + 1] = t.i16(6 + 4 * g);
-      }
-      return out;
-    });
+    return orNull(() => (t.u16(0) === 1 && t.u16(2) === numGlyphs ? t.i16s(4, 2 * numGlyphs) : null));
   }
 
   /**

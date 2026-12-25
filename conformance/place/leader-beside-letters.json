@@ -13,6 +13,11 @@
       ],
       "aggressiveness": "high"
     },
+    "output": {
+      "include": [
+        "explanations"
+      ]
+    },
     "items": [
       {
         "id": "b",

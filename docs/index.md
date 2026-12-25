@@ -15,8 +15,8 @@ hide:
 
     ---
 
-    The items to label — points, shapes, lines, areas — with their labels, and what must
-    stay visible.
+    The points, shapes, lines and areas to label, their labels, and what must stay
+    visible.
 
 -   :material-numeric-2-circle:{ .lg .middle } **It places**
 
@@ -40,8 +40,8 @@ hide:
 
 <figure markdown data-la-example="economies" data-la-slide="Chart">
 [![The world's economies as a labeled bubble chart](assets/figures/economies.svg)](assets/figures/economies.svg)
-<figcaption>The world's economies: each country a bubble sized by its GDP (Natural Earth,
-2019).</figcaption>
+<figcaption>The world's economies: GDP per person across, population up, each bubble
+sized by GDP (Natural Earth, 2019).</figcaption>
 </figure>
 
 <figure markdown data-la-example="europe" data-la-slide="Map">
@@ -51,14 +51,14 @@ hide:
 
 <figure markdown data-la-example="retina" data-la-slide="Photograph">
 [![A fundus photograph with its parts labeled in the margins](assets/figures/retina.svg)](assets/figures/retina.svg)
-<figcaption>The back of an eye, its parts named in the margins (fundus photograph by
-M. Häggström, CC0).</figcaption>
+<figcaption>The back of an eye, its parts named on both sides (photograph by M. Häggström,
+CC0).</figcaption>
 </figure>
 
 <figure markdown data-la-example="modules" data-la-slide="Diagram">
 [![The module graph of the library's TypeScript packages, labeled](assets/figures/modules.svg)](assets/figures/modules.svg)
-<figcaption>The imports between this library's TypeScript modules; the most imported in
-bold.</figcaption>
+<figcaption>The imports between the TypeScript modules of this library, the most imported
+in bold.</figcaption>
 </figure>
 
 </div>
@@ -78,15 +78,14 @@ bold.</figcaption>
 
     ---
 
-    When not everything fits, your priorities decide which labels stay. The result explains
-    every omission. [Priority](tutorials/priority.md)
+    When not everything fits, your priorities decide which labels stay. The result gives a
+    reason for every omission. [Priority](tutorials/priority.md)
 
 -   :material-code-braces:{ .lg .middle } **Every language, one result**
 
     ---
 
-    One problem format for Python, JavaScript, Java, Rust, C, Go and the command line, with
-    the same placements in every language. [Get started](getting-started/index.md)
+    One problem format and the same placements in every language and on the command line. [Get started](getting-started/index.md)
 
 -   :material-scale-balance:{ .lg .middle } **Measured against other tools**
 
@@ -97,10 +96,10 @@ bold.</figcaption>
 
 </div>
 
-## Five lines
+## A few lines of code
 
-The outliers of a scatter plot, labeled from six languages. The chart is an image, and a
-CSV file lists the points to label ([the tutorial](tutorials/outliers.md)).
+The outliers of a scatter plot, labeled. The chart is an image, and a CSV file lists the
+points to label ([the tutorial](tutorials/outliers.md)).
 
 === "Python"
 
@@ -141,8 +140,7 @@ CSV file lists the points to label ([the tutorial](tutorials/outliers.md)).
 ## Where next
 
 * [Gallery](gallery.md): more charts, photographs, networks, maps and animations.
-* [Get started](getting-started/index.md) in Python, JavaScript, Java, Rust, C, Go or on
-  the command line.
+* [Get started](getting-started/index.md): install it and place the first labels.
 * [Tutorials](tutorials/index.md): one task each, with its code.
 * [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html):
   step through a real solve, decision by decision.

@@ -269,11 +269,11 @@ pub(crate) fn compute(
         display_none: non_inh(&s.display_none, &p.display_none, false),
         visible: inh(&s.visible, &p.visible, true),
         font_size,
-        font_family: inh(
-            &s.font_family,
-            &p.font_family,
-            Rc::from(DEFAULT_FONT_FAMILY),
-        ),
+        font_family: match &s.font_family {
+            None | Some(Spec::Inherit) => p.font_family.clone(),
+            Some(Spec::Initial) => Rc::from(DEFAULT_FONT_FAMILY),
+            Some(Spec::Val(v)) => v.clone(),
+        },
         font_weight,
         anchor: inh(&s.anchor, &p.anchor, Anchor::Start),
         baseline: inh(&s.baseline, &p.baseline, Baseline::Alphabetic),
@@ -454,21 +454,16 @@ fn set<T>(
     inherited: bool,
     parse: impl FnOnce(&str) -> Option<T>,
 ) {
-    match v.to_ascii_lowercase().as_str() {
-        "inherit" => *slot = Some(Spec::Inherit),
-        "initial" => *slot = Some(Spec::Initial),
-        "unset" => {
-            *slot = Some(if inherited {
-                Spec::Inherit
-            } else {
-                Spec::Initial
-            })
-        }
-        _ => {
-            if let Some(x) = parse(v) {
-                *slot = Some(Spec::Val(x));
-            }
-        }
+    let unset = v.eq_ignore_ascii_case("unset");
+    let spec = if v.eq_ignore_ascii_case("inherit") || (unset && inherited) {
+        Some(Spec::Inherit)
+    } else if v.eq_ignore_ascii_case("initial") || unset {
+        Some(Spec::Initial)
+    } else {
+        parse(v).map(Spec::Val)
+    };
+    if spec.is_some() {
+        *slot = spec;
     }
 }
 

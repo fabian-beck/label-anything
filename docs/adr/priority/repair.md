@@ -14,13 +14,16 @@ best and those that an important label blocks at the time.
 With `strict` omission, the repair visits the omitted items in priority order after the
 search (spec §10.3). An item takes a place that is free or that only less important labels
 hold; those are removed and visited in their turn. A `keep_with` set takes places for all
-its members or none, and when one of its labels has to leave, the others leave with it.
-Making room by moving more important labels is the search's task (ADR solver/search).
+its members or none, and when one of its labels has to leave, the others leave with it: half
+a set says something else than the set. Making room by moving more important labels is the
+search's task (ADR solver/search).
 
-The last repair, after the align pass, also gives an item that finds no place every feasible
-candidate and tries once more; so does every repair with the sets, which the search passes
-over. An item that cannot lack a free place is passed over: nothing of it was dropped for
-its cost, and no label within its reach has moved.
+The last repair, after the align pass, also gives an item that finds no place the free places
+that the search did not look at, and tries once more; every repair does so for the sets, which
+the search passes over. Places that a more important label blocks, nearly all in a crowded
+view, are left out: they could only explain why the item has no label (ADR
+priority/explanations). An item that cannot lack a free place is passed over: nothing of it
+was dropped for its cost, and no label within its reach has moved.
 
 ## Consequences
 Strict results have no inversion by construction, unless a pinned label stands

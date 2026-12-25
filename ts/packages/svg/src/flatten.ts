@@ -55,21 +55,30 @@ export class Flattener {
     private readonly tol: number,
   ) {}
 
-  push(p: Point): void {
-    if (!(Number.isFinite(p[0]) && Number.isFinite(p[1]))) {
+  /** Adds the point (`x`, `y`) of the canvas. */
+  push(x: number, y: number): void {
+    if (!(Number.isFinite(x) && Number.isFinite(y))) {
       this.finite = false;
       return;
     }
     const n = this.cur.length;
     if (n > 0) {
       const last = this.cur[n - 1]!;
-      if (last[0] === p[0] && last[1] === p[1]) return;
+      if (last[0] === x && last[1] === y) return;
     }
-    this.cur.push(p);
+    this.cur.push([x, y]);
+  }
+
+  /** Adds the image of the point (`x`, `y`). */
+  point(x: number, y: number): void {
+    const m = this.ctm;
+    // (apply)
+    this.push(m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f);
   }
 
   private finish(closed: boolean): void {
     const pts = this.cur;
+    if (pts.length === 0) return;
     this.cur = [];
     if (closed && pts.length > 1) {
       const f = pts[0]!;
@@ -80,7 +89,7 @@ export class Flattener {
   }
 
   private ensureStarted(): void {
-    if (this.cur.length === 0) this.push(apply(this.ctm, this.px, this.py));
+    if (this.cur.length === 0) this.point(this.px, this.py);
   }
 
   moveTo(x: number, y: number): void {
@@ -89,12 +98,12 @@ export class Flattener {
     this.sy = y;
     this.px = x;
     this.py = y;
-    this.push(apply(this.ctm, x, y));
+    this.point(x, y);
   }
 
   lineTo(x: number, y: number): void {
     this.ensureStarted();
-    this.push(apply(this.ctm, x, y));
+    this.point(x, y);
     this.px = x;
     this.py = y;
   }
@@ -112,9 +121,9 @@ export class Flattener {
       const a = mt * mt;
       const b = 2 * mt * t;
       const c = t * t;
-      this.push([a * p0[0] + b * p1[0] + c * p2[0], a * p0[1] + b * p1[1] + c * p2[1]]);
+      this.push(a * p0[0] + b * p1[0] + c * p2[0], a * p0[1] + b * p1[1] + c * p2[1]);
     }
-    this.push(p2);
+    this.push(p2[0], p2[1]);
     this.px = x;
     this.py = y;
   }
@@ -136,12 +145,9 @@ export class Flattener {
       const b = 3 * mt * mt * t;
       const c = 3 * mt * t * t;
       const d = t * t * t;
-      this.push([
-        a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
-        a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1],
-      ]);
+      this.push(a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]);
     }
-    this.push(p3);
+    this.push(p3[0], p3[1]);
     this.px = x;
     this.py = y;
   }
@@ -198,9 +204,9 @@ export class Flattener {
       const [st, ct] = sinCosDeg(t);
       const px = cx + rx * ct * cosPhi - ry * st * sinPhi;
       const py = cy + rx * ct * sinPhi + ry * st * cosPhi;
-      this.push(apply(this.ctm, px, py));
+      this.point(px, py);
     }
-    this.push(apply(this.ctm, x, y));
+    this.point(x, y);
     this.px = x;
     this.py = y;
   }
@@ -242,9 +248,9 @@ export class Flattener {
     const n = arcSegments(r, 90, this.tol);
     for (let k = 1; k < n; k++) {
       const [s, c] = sinCosDeg(t0 + (90 * k) / n);
-      this.push(apply(this.ctm, cx + rx * c, cy + ry * s));
+      this.point(cx + rx * c, cy + ry * s);
     }
-    this.push(apply(this.ctm, ex, ey));
+    this.point(ex, ey);
     this.px = ex;
     this.py = ey;
   }
@@ -287,16 +293,37 @@ export function rect(
   return f.finishAll();
 }
 
+/**
+ * The cosines and sines of the points of a full turn in `n` steps, by `n`: the marks of a
+ * chart are circles of a few sizes.
+ */
+const TURNS: (Float64Array | undefined)[] = [];
+/** The largest `n` in {@link TURNS}. */
+const MAX_TURN = 128;
+
+/** `[cos t, sin t]` for `t = 360°·k/n`, `k < n`, one after the other. */
+function turn(n: number): Float64Array {
+  let t = TURNS[n];
+  if (t === undefined) {
+    t = new Float64Array(2 * n);
+    for (let k = 0; k < n; k++) {
+      const [sin, cos] = sinCosDeg((360 * k) / n);
+      t[2 * k] = cos;
+      t[2 * k + 1] = sin;
+    }
+    if (n <= MAX_TURN) TURNS[n] = t;
+  }
+  return t;
+}
+
 /** Full ellipse starting at angle 0, clockwise on screen. */
 export function ellipse(ctm: Affine, tol: number, cx: number, cy: number, rx: number, ry: number): Subpath[] | null {
   const r = maxScale(ctm, rx, 0, 0, ry);
   const n = arcSegments(r, 360, tol);
+  const cs = turn(n);
   const f = new Flattener(ctm, tol);
   f.moveTo(cx + rx, cy);
-  for (let k = 1; k < n; k++) {
-    const [s, c] = sinCosDeg((360 * k) / n);
-    f.push(apply(ctm, cx + rx * c, cy + ry * s));
-  }
+  for (let k = 1; k < n; k++) f.point(cx + rx * cs[2 * k]!, cy + ry * cs[2 * k + 1]!);
   f.close();
   return f.finishAll();
 }

@@ -23,7 +23,7 @@ import {
 } from "../env.js";
 import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect } from "../geom/index.js";
 import { type CurvePoints, MAX_CURVE_POINTS, PathError, flatten } from "../geom/path.js";
-import { clipRing, convexHull, mainAxis, orientHoles, orientRings, polylabel, strokeRings } from "../geom/polygon.js";
+import { Rings, clipRing, convexHull, mainAxis, orientHoles, orientRings, polylabel, strokeRings } from "../geom/polygon.js";
 import { Shape } from "../geom/shape.js";
 import type { RegionFill } from "../grid/regions.js";
 import { asArray, asBool, asF64, asI64, asStr, asU64, at, errorMessage, get, isObject, items as itemsOf, parseRustF64 } from "../json.js";
@@ -209,10 +209,11 @@ export interface AreaTurn {
 export const AREA_TURN_MIN = 10.0;
 
 /** `Area::new`. */
-export function newArea(rings: P[][], maxRotation: number): Area {
+export function newArea(outline: P[][], maxRotation: number): Area {
+  const rings = new Rings(outline);
   const [pole, poleDist] = polylabel(rings, false, 0.5);
-  const angle = areaAngle(mainAxis(rings, pole), maxRotation);
-  const turn = angle !== null ? newAreaTurn(rings, pole, angle) : null;
+  const angle = areaAngle(mainAxis(outline, pole), maxRotation);
+  const turn = angle !== null ? newAreaTurn(outline, pole, angle) : null;
   const shape = Shape.polygon(rings, false, pole);
   const bb = shape.bbox();
   return { radius: 0.5 * len2d(bb.w(), bb.h()), shape, pole, poleDist, turn, maxRotation, part: null };
@@ -231,7 +232,7 @@ function newAreaTurn(rings: P[][], pole: P, angle: number): AreaTurn {
  */
 function partIn(a: Area, view: Rect): Area | null {
   if (a.shape.kind !== "polygon" || view.containsRect(a.shape.bbox())) return null;
-  const rings = a.shape.poly.rings.map((r) => clipRing(r, view)).filter((r) => r.length >= 3);
+  const rings = a.shape.poly.rings.list.map((r) => clipRing(r, view)).filter((r) => r.length >= 3);
   // the polygon's largest circle is the part's, too, while it lies in view: a label at the
   // pole keeps its place while the view cuts the rest of the polygon
   if (!view.containsRect(Rect.fromCenter(a.pole, a.poleDist, a.poleDist))) return newArea(rings, a.maxRotation);
@@ -587,8 +588,6 @@ export class Item {
     public keepWith: KeepWith | null,
     /** `region`: the name of the item's home region (spec §4.8), else found on the map. */
     public region: string | null,
-    /** The original item JSON (for callbacks). */
-    public raw: unknown,
     /** Its place in the problem's `items`: beyond `index` after items without a label. */
     public readonly input = index,
   ) {}
@@ -672,13 +671,13 @@ export class Item {
   }
 }
 
-/** A vector obstacle primitive in canvas px. */
+/** A vector obstacle primitive in canvas px, of class `cls`. */
 export type Prim =
-  | { kind: "disc"; c: P; r: number }
-  | { kind: "rect"; rect: Rect }
-  | { kind: "polygon"; rings: P[][]; evenOdd: boolean; bbox: Rect }
-  | { kind: "polyline"; points: P[]; hw: number; closed: boolean }
-  | { kind: "shape"; shape: Shape };
+  | { kind: "disc"; cls: string; c: P; r: number }
+  | { kind: "rect"; cls: string; rect: Rect }
+  | { kind: "polygon"; cls: string; rings: Rings; evenOdd: boolean; bbox: Rect }
+  | { kind: "polyline"; cls: string; points: P[]; hw: number; closed: boolean }
+  | { kind: "shape"; cls: string; shape: Shape };
 
 /** `Prim::bbox`. */
 export function primBbox(p: Prim): Rect {
@@ -694,6 +693,22 @@ export function primBbox(p: Prim): Rect {
     case "shape":
       return p.shape.bbox();
   }
+}
+
+/** The sides `[x0, y0, x1, y1]` of {@link primBbox} into `out`, from position `o` on. */
+export function primBboxInto(p: Prim, out: Float64Array, o: number): void {
+  if (p.kind === "disc") {
+    out[o] = p.c.x - p.r;
+    out[o + 1] = p.c.y - p.r;
+    out[o + 2] = p.c.x + p.r;
+    out[o + 3] = p.c.y + p.r;
+    return;
+  }
+  const b = primBbox(p);
+  out[o] = b.x0;
+  out[o + 1] = b.y0;
+  out[o + 2] = b.x1;
+  out[o + 3] = b.y1;
 }
 
 /** A decoded raster source with its options. */
@@ -759,8 +774,8 @@ export class Model {
   items: Item[] = [];
   /** The items without a label (spec §5.1): not labeled, and no obstacles as items. */
   unlabeled: Item[] = [];
-  /** Vector obstacles by class (problem vector layers and SVG geometry). */
-  vector: [string, Prim][] = [];
+  /** Vector obstacles (problem vector layers and SVG geometry). */
+  vector: Prim[] = [];
   rasters: RasterSrc[] = [];
   /** The fills of the region map in paint order (spec §4.8). */
   regionFills: RegionFill[] = [];
@@ -1067,10 +1082,11 @@ function groupsOf(items: readonly Item[]): [number, number[]][] {
 
 /**
  * The items to label, renumbered, and those without a label (spec §5.1): with a blank label,
- * and in a group when every member's is blank.
+ * and in a group when every member's is blank. `items` were built from `problem`.
  */
-function splitUnlabeled(items: Item[]): [labeled: Item[], unlabeled: Item[]] {
-  const blank = items.map((it) => isBlankLabel(get(it.raw, "label")));
+function splitUnlabeled(problem: unknown, items: Item[]): [labeled: Item[], unlabeled: Item[]] {
+  const raw = itemsOf(get(problem, "items"));
+  const blank = items.map((it) => isBlankLabel(get(raw[it.input], "label")));
   if (!blank.includes(true)) return [items, []];
   for (const [, members] of groupsOf(items)) {
     const all = members.every((k) => blank[k]);
@@ -1297,10 +1313,10 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       buildItem(i, itemsJson[i], `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, curvePoints, warnings),
     );
   }
-  const [items, unlabeled] = splitUnlabeled(allItems);
+  const [items, unlabeled] = splitUnlabeled(problem, allItems);
 
   // --- vector obstacles ---
-  const vector: [string, Prim][] = [];
+  const vector: Prim[] = [];
   for (const layer of itemsOf(lookup(problem, "obstacles.vector"))) {
     // a region layer without a class only paints the region map
     const cls = asStr(get(layer, "class"));
@@ -1314,23 +1330,23 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       for (const q of pv) {
         const x = asF64(at(q, 0));
         const y = asF64(at(q, 1));
-        if (x !== null && y !== null) vector.push([cls, { kind: "disc", c: toPx.applyXY(x, y), r }]);
+        if (x !== null && y !== null) vector.push({ kind: "disc", cls, c: toPx.applyXY(x, y), r });
       }
     }
     for (const c of itemsOf(get(layer, "circles"))) {
       const x = asF64(at(c, 0)) ?? 0;
       const y = asF64(at(c, 1)) ?? 0;
       const cr = asF64(at(c, 2)) ?? 0;
-      vector.push([cls, { kind: "disc", c: toPx.apply(new P(x, y)), r: cr }]);
+      vector.push({ kind: "disc", cls, c: toPx.applyXY(x, y), r: cr });
     }
     for (const pl of itemsOf(get(layer, "polylines"))) {
       const pts = pointsOf(pl).map((p) => toPx.apply(p));
-      vector.push([cls, { kind: "polyline", points: pts, hw: width * 0.5, closed: false }]);
+      vector.push({ kind: "polyline", cls, points: pts, hw: width * 0.5, closed: false });
     }
     for (const pg of itemsOf(get(layer, "polygons"))) {
       const ring = pointsOf(pg).map((p) => toPx.apply(p));
       const bbox = bboxOf(ring);
-      vector.push([cls, { kind: "polygon", rings: [ring], evenOdd, bbox }]);
+      vector.push({ kind: "polygon", cls, rings: new Rings([ring]), evenOdd, bbox });
     }
     for (const rc of itemsOf(get(layer, "rects"))) {
       const v = itemsOf(rc).map((x) => asF64(x) ?? 0);
@@ -1338,7 +1354,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
         const a = toPx.apply(new P(v[0]!, v[1]!));
         const b = toPx.apply(new P(v[0]! + v[2]!, v[1]! + v[3]!));
         if (toPx.m[1] === 0 && toPx.m[2] === 0) {
-          vector.push([cls, { kind: "rect", rect: new Rect(minf(a.x, b.x), minf(a.y, b.y), maxf(a.x, b.x), maxf(a.y, b.y)) }]);
+          vector.push({ kind: "rect", cls, rect: new Rect(minf(a.x, b.x), minf(a.y, b.y), maxf(a.x, b.x), maxf(a.y, b.y)) });
         } else {
           const ring = [
             new P(v[0]!, v[1]!),
@@ -1347,14 +1363,14 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
             new P(v[0]!, v[1]! + v[3]!),
           ].map((p) => toPx.apply(p));
           const bbox = bboxOf(ring);
-          vector.push([cls, { kind: "polygon", rings: [ring], evenOdd: false, bbox }]);
+          vector.push({ kind: "polygon", cls, rings: new Rings([ring]), evenOdd: false, bbox });
         }
       }
     }
     for (const sh of itemsOf(get(layer, "shapes"))) {
       const atp = toPx.apply(new P(asF64(get(sh, "x")) ?? 0, asF64(get(sh, "y")) ?? 0));
       const [shape] = markShape(sh, atp, toPx, [], curvePoints, warnings, "/obstacles/vector");
-      vector.push([cls, { kind: "shape", shape }]);
+      vector.push({ kind: "shape", cls, shape });
     }
   }
   // SVG geometry
@@ -1365,7 +1381,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     if (sel !== null && c !== null) presetRules.push([sel, c]);
   }
   // the marks of the items without a label (spec §5.1)
-  for (const it of unlabeled) if (!it.extended()) vector.push(["points", { kind: "shape", shape: it.shape }]);
+  for (const it of unlabeled) if (!it.extended()) vector.push({ kind: "shape", cls: "points", shape: it.shape });
   for (const [doc, src, ptr] of svgs) {
     const classes = asArray(get(src, "classes"));
     let rules: [string, string][];
@@ -1384,7 +1400,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       if (e instanceof SvgRuleError) throw err(`${ptr}/classes/${e.rule}/selector`, "pattern", e.message);
       throw e;
     }
-    for (const [cls, g] of geoms) vector.push([cls, geomToPrim(g)]);
+    for (const [cls, g] of geoms) vector.push(geomToPrim(cls, g));
   }
 
   // --- regions (spec §4.8): the SVG sources, then the vector layers, in paint order ---
@@ -1484,7 +1500,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       if (it.area !== null) bb = bb.union(it.area.shape.bbox());
       if (it.line !== null) bb = bb.union(it.line.bbox());
     }
-    for (const [, p] of vector) bb = bb.union(primBbox(p));
+    for (const p of vector) bb = bb.union(primBbox(p));
     if (bb.isEmpty()) bb = new Rect(0, 0, 1, 1);
     const grow = maxf(maxDistGlobal, 20 * defaultEm);
     extent = bb.inflate(grow);
@@ -1709,17 +1725,17 @@ function rasterOpts(src: unknown, ptr: string): RasterOpts {
   };
 }
 
-function geomToPrim(g: Geom): Prim {
+function geomToPrim(cls: string, g: Geom): Prim {
   switch (g.kind) {
     case "polygon": {
-      const all: P[] = [];
-      for (const r of g.rings) for (const p of r) all.push(p);
-      return { kind: "polygon", rings: g.rings, evenOdd: g.evenOdd, bbox: bboxOf(all) };
+      let bbox = Rect.EMPTY;
+      for (const r of g.rings) bbox = bbox === Rect.EMPTY ? bboxOf(r) : bbox.union(bboxOf(r));
+      return { kind: "polygon", cls, rings: new Rings(g.rings), evenOdd: g.evenOdd, bbox };
     }
     case "polyline":
-      return { kind: "polyline", points: g.points, hw: g.width * 0.5, closed: g.closed };
+      return { kind: "polyline", cls, points: g.points, hw: g.width * 0.5, closed: g.closed };
     case "rect":
-      return { kind: "rect", rect: g.rect };
+      return { kind: "rect", cls, rect: g.rect };
   }
 }
 
@@ -2144,7 +2160,6 @@ function buildItem(
     asStr(get(it, "group")),
     keepWith,
     asStr(get(it, "region")),
-    it,
   );
 }
 

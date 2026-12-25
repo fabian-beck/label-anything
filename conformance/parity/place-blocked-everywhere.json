@@ -52,6 +52,11 @@
     "degrade": [
       "omit"
     ],
+    "output": {
+      "include": [
+        "explanations"
+      ]
+    },
     "items": [
       {
         "id": "a",

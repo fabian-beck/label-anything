@@ -16,6 +16,11 @@
         "lower_items": 10
       }
     },
+    "output": {
+      "include": [
+        "explanations"
+      ]
+    },
     "items": [
       {
         "id": "m0",
@@ -1594,6 +1599,7 @@
           "labels"
         ],
         "blocked_by": [
+          "m5",
           "m13",
           "m34"
         ],
@@ -2000,7 +2006,7 @@
       "iterations": 49544,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 2394,
+      "candidates": 2355,
       "omission_order": [
         "m35",
         "m31",

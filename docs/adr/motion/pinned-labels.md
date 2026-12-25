@@ -25,6 +25,9 @@ Spec §10.1:
 - **`pin: false`** on a label, as one on a leader after a zoom: it takes its cheapest place,
   its old one among them, instead of its old one first. A pinned solve has no local search
   that would find it a better place later.
+- **No other candidates for a label sure to be pinned**, one whose box no other pinned label
+  can be in the way of. With `pin: true` nothing would use them, and most labels of a panned
+  map are sure: half the time of such a solve went into their candidates.
 - **The map helpers** pin after a pan and yield after a zoom by default. They also yield
   when the text or the priority of an item changes: on a resting map no zoom would come to
   label the item that a user has picked. Rows that come do not make them yield: an app that

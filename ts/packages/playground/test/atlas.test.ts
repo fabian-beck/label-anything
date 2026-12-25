@@ -1,7 +1,7 @@
 // The atlas of papers builds valid problems: a pan changes none of the papers that may get
 // a label, a zoom only adds some, and a selected paper comes first, then its citations.
 import { readFileSync } from "node:fs";
-import { validate } from "@label-anything/core";
+import { place, validate } from "@label-anything/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AtlasScene } from "../src/scenes/atlas.js";
 
@@ -52,6 +52,15 @@ describe("atlas of papers", () => {
     scene.pointerMove(at(400));
     scene.pointerUp();
     expect(near(papers(), 100, 800)).toEqual(before);
+  });
+
+  it("names the topics also where their areas are smaller than the names: on a phone, all of them", () => {
+    scene.resize(393, 490);
+    const o = scene.options();
+    const r = place({ ...o, canvas: { width: 393, height: 490, ...o.canvas }, items: scene.items(), obstacles: scene.obstacles() });
+    const topics = r.placements.filter((p) => p.id.startsWith("t"));
+    expect(topics).toHaveLength(16);
+    expect(topics.filter((p) => !p.placed)).toEqual([]);
   });
 
   it("puts a selected paper first, then those it cites and those that cite it", () => {

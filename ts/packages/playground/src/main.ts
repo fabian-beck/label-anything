@@ -11,11 +11,11 @@ import { ScatterScene } from "./scenes/scatter.js";
 import { SwarmScene } from "./scenes/swarm.js";
 
 async function main(): Promise<void> {
-  await loadLabelFont();
+  const font = loadLabelFont();
   const scenes: Scene[] = [new MapScene(), new AtlasScene(), new NetworkScene(), new ScatterScene(), new LinesScene(), new SwarmScene(), new PictureScene()];
   const app = new App(scenes, new URL(".", import.meta.url));
   (globalThis as unknown as { playground: App }).playground = app;
-  await app.start();
+  await app.start(font);
 }
 
 void main();

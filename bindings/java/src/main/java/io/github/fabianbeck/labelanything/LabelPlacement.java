@@ -22,8 +22,9 @@ import java.util.Map;
  * @param reason why the item is not labeled (null when placed)
  * @param members group members sharing this label (else empty)
  * @param degradeSteps ladder steps used for this label
- * @param blocking for unplaced items: hard classes that rejected candidates, most frequent first
- * @param blockedBy for unplaced items: placed items occupying its space
+ * @param blocking for unplaced items, with {@link Include#EXPLANATIONS}: hard classes that rejected
+ *     candidates, most frequent first (else empty)
+ * @param blockedBy likewise: placed items occupying its space
  * @param priority the resolved priority key
  * @param raw the complete placement JSON object (cost, item shape, ...)
  */

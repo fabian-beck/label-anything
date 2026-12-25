@@ -2,7 +2,8 @@
 //! between regions, and what a label box or a leader has of them.
 
 use super::{GridSpec, Sat};
-use crate::geom::{bbox_of, polygon, sample_range_in_rect, Rect, P};
+use crate::geom::polygon::{self, Rings};
+use crate::geom::{bbox_of, sample_range_in_rect, Rect, P};
 use crate::index::StaticIndex;
 use crate::math::{ceil_fast, floor_fast, maxf, minf};
 
@@ -58,10 +59,14 @@ pub fn regions_at(fills: &[RegionFill], points: &[P], extent: &Rect) -> Vec<Opti
     let mut near = Vec::new();
     let mut out = vec![None; points.len()];
     for f in fills {
-        let boxes = f.rings.iter().map(|q| bbox_of(q));
+        let boxes = f.rings.iter().map(Vec::as_slice).map(bbox_of);
         index.query(&boxes.fold(Rect::EMPTY, |a, b| a.union(&b)), &mut near);
+        if near.is_empty() {
+            continue;
+        }
+        let rings = Rings::from(f.rings.clone());
         for i in near.iter().map(|&i| i as usize) {
-            if polygon::contains(&f.rings, f.even_odd, points[i]) {
+            if polygon::contains(&rings, f.even_odd, points[i]) {
                 out[i] = Some(f.region);
             }
         }

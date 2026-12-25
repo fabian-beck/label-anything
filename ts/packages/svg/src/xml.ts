@@ -79,6 +79,9 @@ function isAsciiNameChar(b: number): boolean {
   return isAsciiNameStart(b) || (b >= 0x30 && b <= 0x39) || b === 0x2d || b === 0x2e;
 }
 
+/** {@link isAsciiNameChar} by character code. */
+const ASCII_NAME = Uint8Array.from({ length: 128 }, (_, b) => (isAsciiNameChar(b) ? 1 : 0));
+
 function isNameStart(u: number): boolean {
   if (u < 128) return isAsciiNameStart(u);
   return (
@@ -155,10 +158,26 @@ function checkChars(s: string, start: number, end: number): void {
 class Cursor {
   /** Local-part offset of the last qualified name read. */
   qlocal = 0;
+  /** Names read before ({@link name}). */
+  private readonly names: (string | undefined)[] = new Array<string | undefined>(64).fill(undefined);
   constructor(
     readonly s: string,
     public pos: number,
   ) {}
+  /**
+   * The name between `start` and `end`: the same string as when it was read before, mostly (a
+   * document repeats the names of a few elements and attributes).
+   */
+  name(start: number, end: number): string {
+    const s = this.s;
+    const n = end - start;
+    const k = (31 * n + 7 * s.charCodeAt(start) + s.charCodeAt(end - 1)) & 63;
+    const had = this.names[k];
+    if (had !== undefined && had.length === n && s.startsWith(had, start)) return had;
+    const name = s.slice(start, end);
+    this.names[k] = name;
+    return name;
+  }
   atEnd(): boolean {
     return this.pos >= this.s.length;
   }
@@ -212,7 +231,10 @@ class Builder {
   /** Open elements, and `scopes.length` before each one's declarations. */
   stack: number[] = [];
   stackScopes: number[] = [];
-  /** Scratch: raw attribute names and [local, value start, value end, start] per attribute. */
+  /**
+   * Scratch: raw attribute names and [local, value start, value end, start, plain] per
+   * attribute (plain: 1 when the value is the text as it stands).
+   */
   rawQ: string[] = [];
   rawN: number[] = [];
   entities: [string, string][] = [];
@@ -495,22 +517,24 @@ function consumeName(c: Cursor): string {
 function consumeQname(c: Cursor): string {
   const start = c.pos;
   const s = c.s;
+  let pos = start;
   let colon = -1;
-  while (c.pos < s.length) {
-    const b = s.charCodeAt(c.pos);
+  while (pos < s.length) {
+    const b = s.charCodeAt(pos);
     if (b < 128) {
+      if (ASCII_NAME[b] === 0) break;
       if (b === 0x3a) {
         if (colon >= 0) throw c.errFrom(start, "invalid name");
-        colon = c.pos;
-        c.pos++;
-      } else if (isAsciiNameChar(b)) c.pos++;
-      else break;
+        colon = pos;
+      }
+      pos++;
     } else {
-      const u = c.nextChar();
-      if (u !== -1 && isNameChar(u)) c.pos += u > 0xffff ? 2 : 1;
-      else break;
+      const u = s.codePointAt(pos)!;
+      if (!isNameChar(u)) break;
+      pos += u > 0xffff ? 2 : 1;
     }
   }
+  c.pos = pos;
   const local = colon >= 0 ? colon - start + 1 : 0;
   // A non-empty prefix and the local part must start with a NameStartChar.
   if (local > 1 && !isNameStart(s.codePointAt(start)!)) throw c.errFrom(start, "invalid name");
@@ -519,7 +543,7 @@ function consumeQname(c: Cursor): string {
     throw c.errFrom(start, c.atEnd() ? "unexpected end of input" : "invalid name");
   }
   c.qlocal = local;
-  return s.slice(start, c.pos);
+  return c.name(start, pos);
 }
 
 function prefixOf(qname: string, local: number): string | null {
@@ -548,6 +572,8 @@ function parseStartTag(c: Cursor, b: Builder): void {
   const rq = b.rawQ;
   const rn = b.rawN;
   let n = 0;
+  // whether one has a prefix or declares a namespace
+  let prefixed = false;
   let selfClosing: boolean;
   const s = c.s;
   for (;;) {
@@ -577,34 +603,44 @@ function parseStartTag(c: Cursor, b: Builder): void {
     if (q !== 0x22 && q !== 0x27) throw c.err("expected a quote");
     c.pos++;
     const vs = c.pos;
-    for (;;) {
-      if (c.pos >= s.length) throw c.err("unexpected end of input");
-      const y = s.charCodeAt(c.pos);
+    let ve = vs;
+    // the characters to check or to normalize, if any
+    let plain = true;
+    for (;; ve++) {
+      if (ve >= s.length) {
+        c.pos = ve;
+        throw c.err("unexpected end of input");
+      }
+      const y = s.charCodeAt(ve);
       if (y === q) break;
-      if (y === 0x3c) throw c.err("'<' is not allowed in attribute values");
-      c.pos++;
+      if (y === 0x3c) {
+        c.pos = ve;
+        throw c.err("'<' is not allowed in attribute values");
+      }
+      if (y < 0x20 || y === 0x26 || y >= 0xd800) plain = false;
     }
-    const ve = c.pos;
-    checkChars(s, vs, ve);
-    c.pos++;
+    if (!plain) checkChars(s, vs, ve);
+    c.pos = ve + 1;
     for (let k = 0; k < n; k++) if (rq[k] === aq) throw c.errFrom(astart, `duplicated attribute '${aq}'`);
+    if (al > 0 || aq === "xmlns") prefixed = true;
     rq[n] = aq;
-    rn[4 * n] = al;
-    rn[4 * n + 1] = vs;
-    rn[4 * n + 2] = ve;
-    rn[4 * n + 3] = astart;
+    rn[5 * n] = al;
+    rn[5 * n + 1] = vs;
+    rn[5 * n + 2] = ve;
+    rn[5 * n + 3] = astart;
+    rn[5 * n + 4] = plain ? 1 : 0;
     n++;
   }
 
   // Namespace declarations.
   const scopesBefore = b.scopes.length;
-  for (let k = 0; k < n; k++) {
+  for (let k = 0; prefixed && k < n; k++) {
     const aq = rq[k]!;
-    const al = rn[4 * k]!;
+    const al = rn[5 * k]!;
     const isDefault = aq === "xmlns";
     if (!isDefault && !(al === 6 && aq.startsWith("xmlns:"))) continue;
-    const astart = rn[4 * k + 3]!;
-    const value = normalizeAttr(c, b, rn[4 * k + 1]!, rn[4 * k + 2]!);
+    const astart = rn[5 * k + 3]!;
+    const value = attrValue(c, b, k);
     if (isDefault) {
       if (value === NS_XML || value === NS_XMLNS) throw c.errFrom(astart, "invalid default namespace");
       b.scopes.push([null, b.intern(value)]);
@@ -632,12 +668,17 @@ function parseStartTag(c: Cursor, b: Builder): void {
   if (ens === undefined) throw c.errFrom(tagStart, `unknown namespace prefix '${eprefix ?? ""}'`);
 
   // Attributes.
-  const attrs: string[] = [];
+  const attrs: string[] = prefixed ? [] : new Array<string>(2 * n);
   let attrNs: (number | null)[] | null = null;
   for (let k = 0; k < n; k++) {
     const aq = rq[k]!;
-    const al = rn[4 * k]!;
-    const astart = rn[4 * k + 3]!;
+    if (!prefixed) {
+      attrs[2 * k] = aq;
+      attrs[2 * k + 1] = attrValue(c, b, k);
+      continue;
+    }
+    const al = rn[5 * k]!;
+    const astart = rn[5 * k + 3]!;
     let ns: number | null = null;
     if (al > 0) {
       const prefix = prefixOf(aq, al);
@@ -656,8 +697,7 @@ function parseStartTag(c: Cursor, b: Builder): void {
         }
       } else attrNs = new Array<number | null>(attrs.length / 2).fill(null);
     }
-    const value = normalizeAttr(c, b, rn[4 * k + 1]!, rn[4 * k + 2]!);
-    attrs.push(aq, value);
+    attrs.push(aq, attrValue(c, b, k));
     if (attrNs !== null) attrNs.push(ns);
   }
 
@@ -674,6 +714,13 @@ function parseStartTag(c: Cursor, b: Builder): void {
     b.stack.push(idx);
     b.stackScopes.push(scopesBefore);
   }
+}
+
+/** The value of raw attribute `k`. */
+function attrValue(c: Cursor, b: Builder, k: number): string {
+  const vs = b.rawN[5 * k + 1]!;
+  const ve = b.rawN[5 * k + 2]!;
+  return b.rawN[5 * k + 4] === 1 ? c.s.slice(vs, ve) : normalizeAttr(c, b, vs, ve);
 }
 
 function parseEndTag(c: Cursor, b: Builder, base: number): void {
@@ -800,12 +847,15 @@ function parseText(c: Cursor, b: Builder): void {
   let end = s.indexOf("<", start);
   if (end < 0) end = s.length;
   let special = false;
+  // whether only XML characters are certain without a check
+  let plain = true;
   for (let i = start; i < end; i++) {
     const x = s.charCodeAt(i);
     if (x === 0x26 || x === 0x0d) special = true;
     else if (x === 0x5d && s.startsWith("]]>", i)) throw c.errFrom(i, "']]>' is not allowed in character data");
+    else if (x >= 0xd800 || (x < 0x20 && !isWs(x))) plain = false;
   }
-  checkChars(s, start, end);
+  if (!plain) checkChars(s, start, end);
   if (!special) {
     b.appendText(s.slice(start, end));
     c.pos = end;

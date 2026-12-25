@@ -128,11 +128,10 @@ export async function fetchJson<T>(url: URL): Promise<T> {
   return (await r.json()) as T;
 }
 
-/** A labeled `<select>` of a toolbar. */
+/** A choice among the words of a caption: a `<select>` that reads as part of the sentence. */
 export function select<T extends string>(parent: Element, label: string, options: readonly (readonly [T, string])[], value: T, change: (v: T) => void): HTMLSelectElement {
-  const wrap = html("label", "la-example__field", undefined, parent);
-  html("span", undefined, label, wrap);
-  const s = html("select", undefined, undefined, wrap);
+  const s = html("select", "la-example__choice", undefined, parent);
+  s.setAttribute("aria-label", label);
   for (const [v, text] of options) {
     const o = html("option", undefined, text, s);
     o.value = v;
@@ -142,31 +141,7 @@ export function select<T extends string>(parent: Element, label: string, options
   return s;
 }
 
-/** A group of buttons of which one is pressed. */
-export function segmented<T extends string>(parent: Element, label: string, options: readonly (readonly [T, string])[], value: T, change: (v: T) => void): { set(v: T): void } {
-  const wrap = html("span", "la-example__field", undefined, parent);
-  wrap.setAttribute("role", "group");
-  wrap.setAttribute("aria-label", label);
-  html("span", undefined, label, wrap);
-  const group = html("span", "la-example__segments", undefined, wrap);
-  const buttons = new Map<T, HTMLButtonElement>();
-  const show = (v: T) => {
-    for (const [k, b] of buttons) b.setAttribute("aria-pressed", String(k === v));
-  };
-  for (const [v, text] of options) {
-    const b = html("button", undefined, text, group);
-    b.type = "button";
-    b.addEventListener("click", () => {
-      show(v);
-      change(v);
-    });
-    buttons.set(v, b);
-  }
-  show(value);
-  return { set: show };
-}
-
-/** A plain button of a toolbar. */
+/** A plain button. */
 export function button(parent: Element, text: string, click: () => void, cls = "la-example__button"): HTMLButtonElement {
   const b = html("button", cls, text, parent);
   b.type = "button";

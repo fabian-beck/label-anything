@@ -307,7 +307,7 @@ export class Occupancy {
       const y = this.oy + (row + 0.5) * cell;
       for (let c = c0; c < c1; c++) {
         const x = this.ox + (c + 0.5) * cell;
-        if (s.signedDistanceXY(x, y) < -OCC_MARGIN) this.markCell(c, row);
+        if (s.containsByXY(x, y, OCC_MARGIN)) this.markCell(c, row);
       }
     }
   }
@@ -323,7 +323,7 @@ export class Occupancy {
     const turns = new Int32Array(cols * (r1 - r0));
     // the centers on the outline, or closer to it than the margin
     const edge = new Uint8Array(turns.length);
-    for (const ring of p.rings) {
+    for (const ring of p.rings.distinct()) {
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i]!;
         const b = ring[(i + 1) % ring.length]!;
@@ -352,7 +352,7 @@ export class Occupancy {
       for (let c = c0; c < c1; c++) {
         const k = (row - r0) * cols + c - c0;
         sum += turns[k]!;
-        if (edge[k] === 0 && polygon.fills(sum, p.evenOdd)) this.markCell(c, row);
+        if (edge[k] === 0 && polygon.covers(p.rings, p.evenOdd, sum)) this.markCell(c, row);
       }
     }
   }

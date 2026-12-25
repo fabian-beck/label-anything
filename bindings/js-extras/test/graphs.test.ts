@@ -5,6 +5,7 @@ import type { Sigma } from "sigma";
 import { place as corePlace, type LabelProblem, type LabelResult } from "@label-anything/core";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { labelCytoscape } from "../src/cytoscape.js";
+import type { Engine } from "../src/engine.js";
 import { labelSigma, type SigmaLike } from "../src/sigma.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 
@@ -198,9 +199,9 @@ interface Drawn {
 
 /**
  * A stand-in for sigma 3, which needs WebGL. Like sigma, it reads the graph through the reducers
- * at a refresh and when a setting changes, from which on it has the graph's own coordinates until
- * it renders; it draws the labels of nodes this small only with `forceLabel`, and the name of the
- * node under the pointer on a layer of its own.
+ * at a refresh (or only the nodes and edges it is told) and when a setting changes, from which on
+ * it has the graph's own coordinates until it renders; it draws the labels of nodes this small
+ * only with `forceLabel`, and the name of the node under the pointer on a layer of its own.
  */
 function fakeSigma(graph = network()) {
   type Data = { x: number; y: number; size: number; label?: string; hidden?: boolean; forceLabel?: boolean };
@@ -222,16 +223,23 @@ function fakeSigma(graph = network()) {
   let edges = new Map<string, Data>();
   let rendered = false;
   let reads = 0;
+  const parts: [nodes: string[], edges: string[]][] = [];
   let frame = 0;
   let hovered: string | undefined;
   let layers: { labels: Drawn[]; hovers: Drawn[] } = { labels: [], hovers: [] };
   const viewport = (p: { x: number; y: number }) => ({ x: (p.x * 100) / camera.ratio + camera.x, y: (p.y * 100) / camera.ratio });
+  const reduced = (reducer: unknown) => (k: string, a: object) => [k, reducer ? (reducer as Reducer)(k, { ...a }) : { ...a }] as [string, Data];
   const read = () => {
     reads++;
-    const reduced = (reducer: unknown) => (k: string, a: object) => [k, reducer ? (reducer as Reducer)(k, { ...a }) : { ...a }] as [string, Data];
     nodes = new Map(graph.mapNodes(reduced(settings.nodeReducer)));
     edges = new Map(graph.mapEdges(reduced(settings.edgeReducer)));
     rendered = false;
+  };
+  /** Reads some nodes and edges again; graphology throws for those that are gone. */
+  const readPart = (n: string[], e: string[]) => {
+    for (const k of n) nodes.set(...reduced(settings.nodeReducer)(k, graph.getNodeAttributes(k)));
+    for (const k of e) edges.set(...reduced(settings.edgeReducer)(k, graph.getEdgeAttributes(k)));
+    if (n.length || e.length) parts.push([n, e]);
   };
   const layer = (keys: string[], draw: Draw) => {
     const out: Drawn[] = [];
@@ -279,11 +287,12 @@ function fakeSigma(graph = network()) {
       scheduleRender();
     },
     getCamera: () => camera,
-    refresh: () => {
-      read();
-      render();
+    refresh: (o: Parameters<NonNullable<SigmaLike["refresh"]>>[0] = {}) => {
+      if (o.partialGraph) readPart(o.partialGraph.nodes ?? [], o.partialGraph.edges ?? []);
+      else read();
+      if (o.schedule) scheduleRender();
+      else render();
     },
-    scheduleRender,
     setGraph(g: MultiGraph) {
       graph = g;
       renderer.refresh();
@@ -297,7 +306,7 @@ function fakeSigma(graph = network()) {
     /** Ends it: from then on, sigma throws when it is to draw. */
     kill() {
       events.emit("kill");
-      renderer.setSetting = renderer.refresh = renderer.scheduleRender = () => {
+      renderer.setSetting = renderer.refresh = () => {
         throw new Error("killed");
       };
     },
@@ -312,8 +321,9 @@ function fakeSigma(graph = network()) {
     /** The labels on the screen. */
     drawn: () => [...layers.labels, ...layers.hovers],
     names: () => renderer.drawn().map((t) => t.text),
-    /** How often it has read the graph. */
+    /** How often it has read the graph, and which nodes and edges alone. */
     reads: () => reads,
+    parts,
   };
   graph.on("nodeDropped", ({ key }) => {
     nodes.delete(key);
@@ -414,6 +424,34 @@ describe("sigma labels", () => {
       vi.advanceTimersByTime(1000);
       expect(r.names()).toEqual(["Alpha"]);
       expect(r.reads()).toBe(reads);
+    }));
+
+  it("has sigma read only the nodes and edges again whose labels come and go", () =>
+    withClock(() => {
+      const g = network();
+      const r = fakeSigma(g);
+      const base = fakeEngine();
+      let omitted: string[] = [];
+      const engine: Engine = {
+        place(problem, options) {
+          const res = base.place(problem, options) as LabelResult;
+          return { ...res, placements: res.placements.map((p) => (omitted.includes(p.id) ? { ...p, placed: false } : p)) };
+        },
+      };
+      labelSigma(r, { engine, debounce: 1, measure: false, edgeLabels: true, edgeText: () => "links" });
+      expect(r.parts).toEqual([[["a", "b", "c"], ["ab"]]]);
+      omitted = ["b", "edge:ab"];
+      r.move({});
+      const reads = r.reads();
+      vi.advanceTimersByTime(2000);
+      // (once for the solve; both labels fade out before they go)
+      expect(r.reads()).toBe(reads + 1);
+      expect(r.parts.slice(1)).toEqual([[["b"], ["ab"]]]);
+      // the label of a node that is gone: sigma does not know the node, and reads the graph
+      g.dropNode("c");
+      vi.advanceTimersByTime(2000);
+      expect(r.reads()).toBe(reads + 3);
+      expect(r.names()).toEqual(["Alpha"]);
     }));
 
   it("works with a reducer that the app sets later, and gives it back", () =>

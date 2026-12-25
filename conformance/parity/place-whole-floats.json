@@ -70,10 +70,6 @@
         "id": "plain",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,

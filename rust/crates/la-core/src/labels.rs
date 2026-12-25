@@ -16,19 +16,21 @@ use std::sync::Arc;
 /// Load the font files referenced by the items into a font book (bundled fonts first).
 /// Returns `None` when no item references a font file. Font families named `default` that
 /// carry a file are renamed so they never shadow the bundled font for other labels.
+/// `problem`: the problem of the model, for the pointers of errors.
 pub fn user_fonts(
     model: &mut crate::model::Model,
+    problem: &serde_json::Value,
     env: &dyn Env,
 ) -> Result<Option<FontBook>, (String, String)> {
     use crate::model::{LabelSpec, PartSpec};
     let mut book: Option<FontBook> = None;
+    let items = &problem["items"];
     let mut loaded: Vec<(Arc<str>, String)> = Vec::new(); // (file, family)
     for item in &mut model.items {
         let crate::model::Item {
             input: i,
             font,
             label,
-            raw,
             ..
         } = item;
         let mut fonts: Vec<&mut FontSel> = vec![font];
@@ -53,7 +55,7 @@ pub fn user_fonts(
                 f.family = fam.clone();
                 continue;
             }
-            let ptr = font_ptr(raw, *i, "file", &file);
+            let ptr = font_ptr(&items[*i], *i, "file", &file);
             let bytes = font_bytes(&file, env).map_err(|e| (ptr.clone(), e))?;
             let family = if unnamed {
                 format!("user-font-{}", loaded.len())
@@ -79,15 +81,15 @@ pub fn font_bytes(file: &str, env: &dyn Env) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Where item `i` gets a font from whose field `key` is `value`: the `font` of its label or
-/// of a composite part, else `defaults.font`.
-fn font_ptr(raw: &serde_json::Value, i: usize, key: &str, value: &str) -> String {
+/// Where `item`, number `i`, gets a font from whose field `key` is `value`: the `font` of
+/// its label or of a composite part, else `defaults.font`.
+fn font_ptr(item: &serde_json::Value, i: usize, key: &str, value: &str) -> String {
     let field = format!("/font/{key}");
     let names = |v: &serde_json::Value| v.pointer(&field).and_then(|f| f.as_str()) == Some(value);
-    if raw.get("label").is_some_and(names) {
+    if item.get("label").is_some_and(names) {
         return format!("/items/{i}/label{field}");
     }
-    let parts = raw.pointer("/label/parts").and_then(|p| p.as_array());
+    let parts = item.pointer("/label/parts").and_then(|p| p.as_array());
     match parts.and_then(|p| p.iter().position(names)) {
         Some(k) => format!("/items/{i}/label/parts/{k}{field}"),
         None => format!("/defaults{field}"),
@@ -197,14 +199,27 @@ impl<'a> Measurer<'a> {
         let f = self
             .fonts
             .font(self.fonts.resolve(&font.family, font.weight, font.italic));
-        let mut corners = Vec::new();
+        let gap = INK_GAP * size;
+        let mut corners: Vec<P> = Vec::new();
         for ((line, &base), &x) in lines.iter().zip(baselines).zip(x_offsets) {
             if self.full_shaping(line) {
                 return None;
             }
             for (x0, x1, up, down) in f.ink_cells(line, size)? {
-                let cell = Rect::new(x + x0, base - up, x + x1, base + down);
-                corners.extend(cell.inflate(INK_GAP * size).corners());
+                let c = Rect::new(x + x0, base - up, x + x1, base + down).inflate(gap);
+                match corners.last_chunk_mut::<2>() {
+                    // where two cells meet, only the corners of the taller one count
+                    Some([a, b]) if a.x == x + x0 + gap => {
+                        if c.y0 < a.y {
+                            *a = P::new(c.x0, c.y0);
+                        }
+                        if c.y1 > b.y {
+                            *b = P::new(c.x0, c.y1);
+                        }
+                    }
+                    _ => corners.extend([P::new(c.x0, c.y0), P::new(c.x0, c.y1)]),
+                }
+                corners.extend([P::new(c.x1, c.y0), P::new(c.x1, c.y1)]);
             }
         }
         let hull = convex_hull(&corners);
@@ -1015,8 +1030,9 @@ fn smallest_font(label: &LabelSpec) -> Option<f64> {
 /// The warnings for font families the engine does not have, one for each, where the first
 /// label in it gets it from (spec §5.2): the texts are measured with the bundled font, while
 /// whatever draws them may have the family. None for texts whose size the host gives, nor
-/// for a family when the host measures the first text in it.
-pub fn unknown_fonts(m: &Measurer, items: &[Item]) -> Vec<Issue> {
+/// for a family when the host measures the first text in it. `problem`: the problem of the
+/// items, for the pointers.
+pub fn unknown_fonts(m: &Measurer, problem: &serde_json::Value, items: &[Item]) -> Vec<Issue> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for item in items {
@@ -1030,7 +1046,12 @@ pub fn unknown_fonts(m: &Measurer, items: &[Item]) -> Vec<Issue> {
                 continue;
             }
             out.push(Issue::new(
-                font_ptr(&item.raw, item.input, "family", family),
+                font_ptr(
+                    &problem["items"][item.input],
+                    item.input,
+                    "family",
+                    family,
+                ),
                 "unknown_font",
                 format!("the engine has no font '{family}': its texts are measured with the bundled Noto Sans, and the label boxes may be too narrow or too wide; set font.file, pass a measure callback, or give the texts a width and height"),
             ));

@@ -21,56 +21,79 @@ function isDigit(b: number): boolean {
   return b >= 0x30 && b <= 0x39;
 }
 
+/** Where the number that {@link scanNumber} found ends. */
+export const SCAN = { end: 0 };
+
+/** The powers of ten that a double holds exactly. */
+const POW10 = [1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
+
 /**
  * Scans a number at `i`: `[+-]? (digits ('.' digits?)? | '.' digits) ([eE][+-]?digits)?`.
- * Returns [value, end] or null. Non-finite values are rejected.
+ * Returns its value, with its end in {@link SCAN}, or NaN. Non-finite values are rejected.
  */
-export function scanNumber(s: string, i: number): [number, number] | null {
+export function scanNumber(s: string, i: number): number {
   const n = s.length;
   const start = i;
-  let c = s.charCodeAt(i);
-  if (i < n && (c === 0x2b || c === 0x2d)) i++;
+  const sign = i < n ? s.charCodeAt(i) : 0;
+  if (sign === 0x2b || sign === 0x2d) i++;
+  // the digits read as an integer, `frac` of them behind the point
+  let m = 0;
+  let frac = 0;
   const intStart = i;
-  while (i < n && isDigit(s.charCodeAt(i))) i++;
+  while (i < n) {
+    const c = s.charCodeAt(i);
+    if (!isDigit(c)) break;
+    m = m * 10 + (c - 0x30);
+    i++;
+  }
   let digits = i > intStart;
   if (i < n && s.charCodeAt(i) === 0x2e) {
     const f = i + 1;
     let j = f;
-    while (j < n && isDigit(s.charCodeAt(j))) j++;
+    while (j < n) {
+      const c = s.charCodeAt(j);
+      if (!isDigit(c)) break;
+      m = m * 10 + (c - 0x30);
+      j++;
+    }
     if (j > f) {
       digits = true;
+      frac = j - f;
       i = j;
     } else if (digits) i = f;
   }
-  if (!digits) return null;
-  c = s.charCodeAt(i);
-  if (i < n && (c === 0x65 || c === 0x45)) {
+  if (!digits) return NaN;
+  const mantissa = i;
+  if (i < n && (s.charCodeAt(i) === 0x65 || s.charCodeAt(i) === 0x45)) {
     let j = i + 1;
-    const d = s.charCodeAt(j);
-    if (j < n && (d === 0x2b || d === 0x2d)) j++;
+    if (j < n && (s.charCodeAt(j) === 0x2b || s.charCodeAt(j) === 0x2d)) j++;
     const ds = j;
     while (j < n && isDigit(s.charCodeAt(j))) j++;
     if (j > ds) i = j;
   }
+  SCAN.end = i;
+  // two exact numbers: their quotient, rounded once, is the double nearest to the decimal
+  if (i === mantissa && m <= Number.MAX_SAFE_INTEGER && frac < POW10.length) {
+    const v = m / POW10[frac]!;
+    return sign === 0x2d ? -v : v;
+  }
   const v = Number(s.slice(start, i));
-  return Number.isFinite(v) ? [v, i] : null;
+  return Number.isFinite(v) ? v : NaN;
 }
 
 /** Parses a complete number (surrounding whitespace allowed). */
 export function parseNumber(s: string): number | null {
-  const i = skipWsp(s, 0);
-  const r = scanNumber(s, i);
-  if (r === null) return null;
-  return skipWsp(s, r[1]) === s.length ? r[0] : null;
+  const v = scanNumber(s, skipWsp(s, 0));
+  return !Number.isNaN(v) && skipWsp(s, SCAN.end) === s.length ? v : null;
 }
 
 /** Numbers separated by comma-wsp, up to the first error. */
 export function parseNumberList(s: string): number[] {
   const out: number[] = [];
   let i = skipWsp(s, 0);
-  for (let r = scanNumber(s, i); r !== null; r = scanNumber(s, i)) {
-    out.push(r[0]);
-    i = skipCommaWsp(s, r[1]);
+  for (let v = scanNumber(s, i); !Number.isNaN(v); v = scanNumber(s, i)) {
+    out.push(v);
+    i = skipCommaWsp(s, SCAN.end);
   }
   return out;
 }
@@ -143,11 +166,10 @@ function trimEndWsp(s: string): string {
 
 /** Parses a single length (`10`, `10px`, `2.5em`, `50%`). */
 export function parseLength(s: string): Length | null {
-  const i = skipWsp(s, 0);
-  const r = scanNumber(s, i);
-  if (r === null) return null;
-  const unit = parseUnit(trimEndWsp(s.slice(r[1])));
-  return unit === null ? null : { v: r[0], unit };
+  const v = scanNumber(s, skipWsp(s, 0));
+  if (Number.isNaN(v)) return null;
+  const unit = SCAN.end === s.length ? "" : parseUnit(trimEndWsp(s.slice(SCAN.end)));
+  return unit === null ? null : { v, unit };
 }
 
 /** The first length of a whitespace/comma separated list (`x="10 20 30"`). */

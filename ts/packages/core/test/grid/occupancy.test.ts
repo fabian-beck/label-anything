@@ -166,6 +166,32 @@ describe("occupancy", () => {
     }
   });
 
+  it("a_shape_marks_the_centers_inside", () => {
+    // also where its edges run through centers or along them
+    const rng = new Pcg32(5);
+    let marked = 0;
+    for (let t = 0; t < 200; t++) {
+      const at = (size: number): number => (t % 2 === 0 ? rng.nextF64() * size : Math.floor(rng.nextF64() * size));
+      const c = new P(at(120), at(90));
+      const ring = (): P[] => Array.from({ length: 3 + (t % 11) }, () => new P(at(130) - 5, at(100) - 5));
+      const shape =
+        t % 3 === 0
+          ? Shape.ellipse(c, 1 + at(40), 1 + at(20), at(180))
+          : Shape.polygon(Array.from({ length: 1 + (t % 2) }, ring), t % 4 === 1, c);
+      const occ = new Occupancy(new Rect(0, 0, 120, 90));
+      occ.markShape(shape);
+      for (let y = 1; y < 90; y += 2) {
+        for (let x = 1; x < 120; x += 2) {
+          const inside = shape.signedDistanceXY(x, y) < -OCC_MARGIN;
+          const got = occ.blocked(new Rect(x - 0.5, y - 0.5, x + 0.5, y + 0.5));
+          if (got !== inside) expect.fail(`${t}: ${x} ${y}`);
+          if (inside) marked++;
+        }
+      }
+    }
+    expect(marked).toBeGreaterThan(40_000);
+  });
+
   it("marks_are_counted", () => {
     const occ = new Occupancy(new Rect(0, 0, 100, 100));
     const r = new Rect(10, 10, 30, 20);

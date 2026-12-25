@@ -7,8 +7,8 @@
  */
 
 import { ceilFast, cmpF64, floorFast, maxf, minf, toIndex } from "../math.js";
-import { bboxOf, P, Rect, sampleRangeInRect } from "../geom/index.js";
-import { contains } from "../geom/polygon.js";
+import { bboxOf, P, Rect, SAMPLES, sampleRangeInRect } from "../geom/index.js";
+import { Rings, contains } from "../geom/polygon.js";
 import { IdList, StaticIndex } from "../spatial.js";
 import { GridSpec, Sat } from "./index.js";
 
@@ -54,9 +54,11 @@ export function regionsAt(fills: readonly RegionFill[], points: readonly P[], ex
     let bb = Rect.EMPTY;
     for (const q of f.rings) bb = bb.union(bboxOf(q));
     index.query(bb, near);
+    if (near.len === 0) continue;
+    const rings = new Rings(f.rings);
     for (let k = 0; k < near.len; k++) {
       const i = near.ids[k]!;
-      if (contains(f.rings, f.evenOdd, points[i]!)) out[i] = f.region;
+      if (contains(rings, f.evenOdd, points[i]!)) out[i] = f.region;
     }
   }
   return out;
@@ -224,7 +226,9 @@ export class RegionMap {
       const steps = maxf(ceilFast(a.dist(b) / g.cell), 1);
       const kMax = Number.isFinite(steps) ? toU32(steps) : 1;
       // beyond the map all is open space: a long leader is only walked on the map
-      const [k0, k1] = sampleRangeInRect(a, b, kMax, map);
+      sampleRangeInRect(a, b, kMax, map, 0);
+      const k0 = SAMPLES[0]!;
+      const k1 = SAMPLES[1]!;
       if (k0 > 1) enter(0);
       for (let k = k0 > 1 ? k0 : 1; k <= k1; k++) enter(this.at(a.lerp(b, k / kMax)));
       if (k1 < kMax) enter(0);

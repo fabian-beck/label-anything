@@ -3,6 +3,7 @@
 //! `leaders.rs` / `boundary.rs`).
 
 use crate::candidates::{is_rect_shape, label_shape, Cand, Kind, Leader, Side, Turn};
+use crate::geom::polygon;
 use crate::geom::shape::{sign_dir, touch_center, Shape};
 use crate::geom::{dir_of, dist_point_seg, Rect, P};
 use crate::labels::Variant;
@@ -194,7 +195,7 @@ pub fn warm(
     );
     c.leaders = members;
     if c.leaders.is_empty() {
-        c.leaders.push(l);
+        c.leaders = vec![l];
     }
     Some(c)
 }
@@ -295,7 +296,7 @@ fn warm_leader(
     } else {
         make(Kind::Distant, Side::Distant, 8.0)
     };
-    c.leaders.push(l);
+    c.leaders = vec![l];
     Some(c)
 }
 
@@ -860,7 +861,7 @@ impl AreaFrame<'_> {
         };
         let r = Rect::from_center(c, self.hw, self.hh);
         // (room beyond 1 em lacks nothing: no need to measure it)
-        let room = crate::geom::polygon::room_rect_within(&p.rings, &r, self.em);
+        let room = polygon::room_rect_within(&p.rings, &r, self.em);
         maxf(0.0, 1.0 - room / self.em)
     }
     /// The distance of `c` from `from` relative to the polygon's size.
@@ -1174,7 +1175,7 @@ fn area_warm(
         p.rings
             .iter()
             .map(|r| r.iter().map(|&q| back(q)).collect())
-            .collect(),
+            .collect::<Vec<_>>(),
         false,
         back(area.pole),
     );

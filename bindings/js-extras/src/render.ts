@@ -125,11 +125,21 @@ function labelElement(doc: Document, p: Placement, o: RenderOptions, cls: string
   return g;
 }
 
-/** What `labelElement` draws, apart from its place: a label is drawn anew when this changes. */
-function contentOf(p: Placement): string {
-  const b = p.box!;
-  const parts = p.parts?.map(({ box: q, ...part }) => [part, r2(q.x - b.x), r2(q.y - b.y), r2(q.w), r2(q.h)]);
-  return JSON.stringify([p.anchor_side, leadersOf(p).length, r2(b.w), r2(b.h), p.text, parts]);
+/**
+ * Whether two placements of a label look the same apart from their place. (While labels only
+ * move, `LabelMotion` hands on the same `text`.)
+ */
+function alike(p: Placement, q: Placement): boolean {
+  const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+  const size = (a: Box, b: Box) => r2(a.w) === r2(b.w) && r2(a.h) === r2(b.h);
+  const [a, b] = [p.box!, q.box!];
+  if (p.anchor_side !== q.anchor_side || leadersOf(p).length !== leadersOf(q).length || !size(a, b) || !same(p.text, q.text)) return false;
+  if (p.parts?.length !== q.parts?.length) return false;
+  return (p.parts ?? []).every(({ box, text, ...rest }, i) => {
+    const { box: other, text: words, ...others } = q.parts![i]!;
+    const inside = r2(box.x - a.x) === r2(other.x - b.x) && r2(box.y - a.y) === r2(other.y - b.y);
+    return inside && size(box, other) && same(text, words) && same(rest, others);
+  });
 }
 
 /** What `renderLabels` has drawn into a group. */
@@ -139,19 +149,48 @@ interface Drawing {
   /** The attributes of both. */
   look: string;
   options: RenderOptions;
-  /** The labels by id, each with the corner of the box it was drawn for. */
-  labels: Map<string, { g: SVGGElement; content: string; x: number; y: number }>;
+  /** The labels by id, each as it was first drawn. */
+  labels: Map<string, { p: Placement; g: SVGGElement; leaders: SVGPathElement[] }>;
 }
 
 const drawings = new WeakMap<Element, Drawing>();
 
-const setOrRemove = (e: Element, name: string, value: string): void => (value ? e.setAttribute(name, value) : e.removeAttribute(name));
+/** Sets the attributes of `e` that are others so far; an empty one goes. */
+function set(e: Element, attrs: Record<string, string>): void {
+  for (const k in attrs) {
+    const v = attrs[k]!;
+    if (v === (e.getAttribute(k) ?? "")) continue;
+    if (v) e.setAttribute(k, v);
+    else e.removeAttribute(k);
+  }
+}
+
+/** Makes `es` the children of `parent`, and moves none that is where it belongs. */
+function fill(parent: Element, es: readonly Element[]): void {
+  const kept = new Set<Node>(es);
+  let at = parent.firstChild;
+  for (const e of es) {
+    while (at && !kept.has(at)) {
+      const next: ChildNode | null = at.nextSibling;
+      at.remove();
+      at = next;
+    }
+    if (at === e) at = at.nextSibling;
+    else parent.insertBefore(e, at);
+  }
+  while (at) {
+    const next: ChildNode | null = at.nextSibling;
+    at.remove();
+    at = next;
+  }
+}
 
 /**
  * Replaces the content of `group` with the placed labels and leaders of `result` (canvas
  * px). Labels get `data-id` attributes; leaders are drawn below the texts. A label of the last
- * call that only moves keeps its element, for replaced between the press and the release of a
- * button it is not clicked. Another `decorate` or `renderPart` draws all labels anew.
+ * call that only moves keeps its element: the browser has less to do in the frames of a view
+ * that moves, and a label replaced between the press and the release of a button is not
+ * clicked. Another `decorate` or `renderPart` draws all labels anew.
  */
 export function renderLabels(group: SVGGElement | Element, result: LabelResult, options: RenderOptions): void {
   const doc = group.ownerDocument;
@@ -186,50 +225,44 @@ export function renderLabels(group: SVGGElement | Element, result: LabelResult, 
   }
   const look = JSON.stringify([leaderAttrs, textAttrs]);
   let d = drawings.get(group);
-  const kept = d?.look === look && d.options.decorate === options.decorate && d.options.renderPart === options.renderPart;
-  if (!d || !kept || group.firstChild !== d.leaders || group.lastChild !== d.texts) {
+  const own = d && group.childNodes.length === 2 && group.firstChild === d.leaders && group.lastChild === d.texts;
+  if (!d || !own || d.look !== look || d.options.decorate !== options.decorate || d.options.renderPart !== options.renderPart) {
     d = { leaders: el(doc, "g", leaderAttrs), texts: el(doc, "g", textAttrs), look, options, labels: new Map() };
     drawings.set(group, d);
     group.replaceChildren(d.leaders, d.texts);
   }
-  const placed = result.placements.filter((p) => p.placed && p.box);
+  const labels: Drawing["labels"] = new Map();
+  const leaders: Element[] = [];
+  const texts: Element[] = [];
   const opacityOf = (v: number | undefined): string => (v !== undefined && v < 1 ? String(r3(v)) : "");
-
-  d.leaders.replaceChildren();
-  for (const p of placed) {
-    for (const leader of leadersOf(p)) {
-      // a stub (placement.stubs) also gets the class `la-stub`, to be drawn more lightly
-      const kind = leader.stub ? `${cls}-leader ${cls}-stub` : `${cls}-leader`;
-      const path = el(doc, "path", { class: kind, d: leaderPath(leader), "data-id": leader.member ?? p.id });
-      setOrRemove(path, "opacity", opacityOf(options.leaderOpacity?.get(p.id) ?? options.opacity?.get(p.id)));
-      d.leaders.appendChild(path);
-    }
-  }
-
-  const contents = new Map(placed.map((p) => [p.id, contentOf(p)]));
-  for (const [id, l] of d.labels) {
-    if (contents.get(id) === l.content) continue;
-    l.g.remove();
-    d.labels.delete(id);
-  }
-  let last: Element | null = null;
-  for (const p of placed) {
-    const box = p.box!;
-    let l = d.labels.get(p.id);
-    if (!l) {
-      l = { g: labelElement(doc, p, options, cls), content: contents.get(p.id)!, x: box.x, y: box.y };
-      if (!l.g.childNodes.length) continue;
-      d.texts.insertBefore(l.g, last ? last.nextSibling : d.texts.firstChild);
-      d.labels.set(p.id, l);
-    }
-    last = l.g;
-    const [dx, dy] = [r2(box.x - l.x), r2(box.y - l.y)];
+  for (const p of result.placements) {
+    if (!p.placed || !p.box) continue;
+    const was = d.labels.get(p.id);
+    const l = was && alike(was.p, p) ? was : { p, g: labelElement(doc, p, options, cls), leaders: was?.leaders ?? [] };
+    labels.set(p.id, l);
+    leadersOf(p).forEach((leader, i) => {
+      const path = (l.leaders[i] ??= el(doc, "path", {}));
+      set(path, {
+        // a stub (placement.stubs) also gets the class `la-stub`, to be drawn more lightly
+        class: leader.stub ? `${cls}-leader ${cls}-stub` : `${cls}-leader`,
+        d: leaderPath(leader),
+        "data-id": leader.member ?? p.id,
+        opacity: opacityOf(options.leaderOpacity?.get(p.id) ?? options.opacity?.get(p.id)),
+      });
+      leaders.push(path);
+    });
+    if (!l.g.childNodes.length) continue;
+    const { x, y } = l.p.box!;
+    const [dx, dy] = [r2(p.box.x - x), r2(p.box.y - y)];
     // a turned label (the label of an area along it): drawn upright in its box, then turned
     // about the box's center
-    const turn = p.rotation ? `rotate(${r3(p.rotation)} ${r2(l.x + box.w / 2)} ${r2(l.y + box.h / 2)})` : "";
-    setOrRemove(l.g, "transform", `${dx || dy ? `translate(${dx} ${dy}) ` : ""}${turn}`.trim());
-    setOrRemove(l.g, "opacity", opacityOf(options.opacity?.get(p.id)));
+    const turn = p.rotation ? `rotate(${r3(p.rotation)} ${r2(x + p.box.w / 2)} ${r2(y + p.box.h / 2)})` : "";
+    set(l.g, { transform: `${dx || dy ? `translate(${dx} ${dy}) ` : ""}${turn}`.trim(), opacity: opacityOf(options.opacity?.get(p.id)) });
+    texts.push(l.g);
   }
+  d.labels = labels;
+  fill(d.leaders, leaders);
+  fill(d.texts, texts);
 }
 
 /**

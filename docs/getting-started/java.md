@@ -76,7 +76,7 @@ java --enable-native-access=ALL-UNNAMED -cp bindings/java/target/label-anything-
 
 `LabelAnything.place` returns a `LabelResult` with one `LabelPlacement` per item, in input
 order. A placed label has a `box` and, at a distance from its anchor, a `leader`. An omitted
-label has a `reason` and the labels in its way, `blockedBy`.
+label has a `reason`.
 
 `renderSvg` draws the [debug overlay](../tutorials/debugging.md): what the solve saw and
 chose.

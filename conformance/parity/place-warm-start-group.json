@@ -150,8 +150,6 @@
         "id": "b",
         "placed": false,
         "reason": "grouped",
-        "blocking": [],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -213,8 +211,6 @@
         "id": "d",
         "placed": false,
         "reason": "grouped",
-        "blocking": [],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,

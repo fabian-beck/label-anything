@@ -32,7 +32,7 @@ function assertSameResults(name: string, problem: unknown): void {
  */
 function assertSameVariants(name: string, problem: unknown): number {
   const m = build(problem, new BasicEnv(), "ts", BUILTIN);
-  const fonts = userFonts(m, new BasicEnv(), BUILTIN) ?? BUILTIN.fontBook();
+  const fonts = userFonts(m, problem, new BasicEnv(), BUILTIN) ?? BUILTIN.fontBook();
   const fast = new Measurer(fonts, new BasicEnv(), m.shaping);
   const closure = new Measurer(fonts, closurePath, m.shaping);
   let lines = 0;

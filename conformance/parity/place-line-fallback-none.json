@@ -1287,8 +1287,6 @@
         "id": "zigzag",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,

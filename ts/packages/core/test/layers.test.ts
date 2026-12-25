@@ -71,6 +71,6 @@ describe("layers", () => {
   });
 
   it("in_types_only_the_solve_and_its_tracer", () => {
-    expect(cycles(graph(false))).toEqual([["result", "solver/index", "solver/verify", "trace"]]);
+    expect(cycles(graph(false))).toEqual([["result", "solver/index", "solver/unit", "solver/verify", "trace"]]);
   });
 });

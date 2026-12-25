@@ -183,6 +183,40 @@ def _agg_canvas(fig: Figure) -> Iterator[Any]:
         fig.set_canvas(canvas)
 
 
+def _lay_out(fig: Figure, canvas: Any) -> None:
+    """Bring the layout of the figure up to date, as drawing it does."""
+    if canvas.get_default_filetype() == "png":
+        fig.draw_without_rendering()
+    else:  # (it would lay the figure out for the renderer of that file type)
+        canvas.draw()
+
+
+def _visible_texts(fig: Figure) -> List[Any]:
+    return [t for t in fig.findobj(match=Text) if t.get_visible()]
+
+
+def _settled_without_text(fig: Figure) -> bool:
+    """Whether a drawing without texts puts everything where a full drawing does: no layout
+    engine moves the axes with every drawing, and no text keeps a state from its drawing (as
+    its frame does, and an annotation for its arrow)."""
+    engine = getattr(fig, "get_layout_engine", None)  # matplotlib >= 3.6
+    if engine is None or engine() is not None:
+        return False
+    return all(
+        type(t) in (Text, Annotation) and t.get_bbox_patch() is None and getattr(t, "arrow_patch", None) is None
+        for t in _visible_texts(fig)
+    )
+
+
+def _draw_without_text(fig: Figure, canvas: Any) -> Tuple[Set[Text], bool]:
+    """Draw the figure without its texts. Returns the texts it came to, and whether it added
+    none (tick labels), which it may have drawn."""
+    known = {id(t) for t in fig.findobj(match=Text)}
+    with _without_text(fig) as skipped:
+        canvas.draw()
+    return skipped, all(id(t) in known for t in _visible_texts(fig))
+
+
 @contextlib.contextmanager
 def _without_text(fig: Figure) -> Iterator[Set[Text]]:
     """Draw no text artist, only the arrow of an annotation. Yields the set that collects the
@@ -304,7 +338,13 @@ def _snapshot(target: Union[Axes, Figure], kind: Optional[str], region: str) -> 
     if ax is None:
         region = "figure"
     with _agg_canvas(fig) as canvas:
-        canvas.draw()
+        # one drawing for the positions and the pixels where possible, else two
+        skipped: Set[Text] = set()
+        drawn = False
+        if kind != "svg" and _settled_without_text(fig):
+            skipped, drawn = _draw_without_text(fig, canvas)
+        if not drawn:
+            _lay_out(fig, canvas)
         renderer: Any = canvas.get_renderer()
         # the Agg buffer has integer size; SVG keeps the exact figure size
         if kind == "svg":
@@ -321,18 +361,15 @@ def _snapshot(target: Union[Axes, Figure], kind: Optional[str], region: str) -> 
                 frame = Frame(fig_h, float(c0), float(r0), float(c1 - c0), float(r1 - r0))
         else:
             frame = Frame(fig_h, 0.0, 0.0, fig_w, fig_h)
-        # boxes of the texts, legends and other axes, measured before the figure is drawn
-        # without texts (as SVG with another dpi)
-        text_boxes = [
-            (t, _text_box(t, renderer)) for t in fig.findobj(match=Text) if t.get_visible() and t.get_text().strip()
-        ]
+        # boxes of the texts, legends and other axes, measured before the figure is drawn as SVG
+        # (with another dpi)
+        text_boxes = [(t, _text_box(t, renderer)) for t in _visible_texts(fig) if t.get_text().strip()]
         legend_rects = [frame.rect(*lg.get_window_extent(renderer).extents) for lg in _shown(fig, Legend)]
         axes_rects = [frame.rect(*bb.extents) for bb in _other_axes(ax, fig, renderer)] if ax is not None else []
         options: Dict[str, Any] = {"canvas": (frame.width, frame.height)}
         background: Any = None
-        if kind != "svg":
-            with _without_text(fig) as skipped:
-                canvas.draw()
+        if kind != "svg" and not drawn:
+            skipped, _ = _draw_without_text(fig, canvas)
         if kind == "raster":
             rgba = np.asarray(canvas.buffer_rgba())
             c0, r0 = int(frame.left), int(frame.top)

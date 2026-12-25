@@ -1624,14 +1624,6 @@
         "id": "i2",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "i15"
-        ],
         "priority": {
           "tier": 0,
           "score": 2.0,
@@ -1732,16 +1724,6 @@
         "id": "i4",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "leaders",
-          "labels"
-        ],
-        "blocked_by": [
-          "i23",
-          "i33",
-          "i1"
-        ],
         "priority": {
           "tier": 0,
           "score": 1.0,
@@ -1760,14 +1742,6 @@
         "id": "i5",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "leaders"
-        ],
-        "blocked_by": [
-          "i42",
-          "i8"
-        ],
         "priority": {
           "tier": 0,
           "score": 3.0,
@@ -2079,16 +2053,6 @@
         "id": "i10",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "leaders"
-        ],
-        "blocked_by": [
-          "i15",
-          "i42",
-          "i3",
-          "i8"
-        ],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -2185,18 +2149,6 @@
         "id": "i12",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "leaders",
-          "labels"
-        ],
-        "blocked_by": [
-          "i23",
-          "i7",
-          "i27",
-          "i38",
-          "i1"
-        ],
         "priority": {
           "tier": 0,
           "score": 1.0,
@@ -2215,18 +2167,6 @@
         "id": "i13",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "leaders",
-          "labels"
-        ],
-        "blocked_by": [
-          "i15",
-          "i42",
-          "i8",
-          "i33",
-          "i1"
-        ],
         "priority": {
           "tier": 0,
           "score": 2.0,
@@ -2467,18 +2407,6 @@
         "id": "i17",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "leaders",
-          "labels",
-          "points"
-        ],
-        "blocked_by": [
-          "i23",
-          "i33",
-          "i38",
-          "i1"
-        ],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -2542,11 +2470,7 @@
       {
         "id": "i19",
         "placed": false,
-        "reason": "no_feasible_candidate",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
+        "reason": "omitted_by_priority",
         "priority": {
           "tier": 0,
           "score": 3.0,
@@ -2565,21 +2489,6 @@
         "id": "i20",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "leaders",
-          "walls"
-        ],
-        "blocked_by": [
-          "i9",
-          "i23",
-          "i7",
-          "i27",
-          "i33",
-          "i38",
-          "i1"
-        ],
         "priority": {
           "tier": 0,
           "score": 1.0,
@@ -2598,13 +2507,6 @@
         "id": "i21",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "leaders"
-        ],
-        "blocked_by": [
-          "i15"
-        ],
         "priority": {
           "tier": 0,
           "score": 2.0,
@@ -2623,16 +2525,6 @@
         "id": "i22",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "leaders",
-          "labels"
-        ],
-        "blocked_by": [
-          "i26",
-          "i37",
-          "i28"
-        ],
         "priority": {
           "tier": 0,
           "score": 3.0,
@@ -2713,17 +2605,6 @@
         "id": "i24",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "i23",
-          "i7",
-          "i38",
-          "i1"
-        ],
         "priority": {
           "tier": 0,
           "score": 1.0,
@@ -2969,19 +2850,6 @@
         "id": "i29",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "leaders",
-          "labels"
-        ],
-        "blocked_by": [
-          "i23",
-          "i25",
-          "i33",
-          "i18",
-          "i38",
-          "i1"
-        ],
         "priority": {
           "tier": 0,
           "score": 2.0,
@@ -3000,17 +2868,6 @@
         "id": "i30",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "i15",
-          "i8",
-          "i25",
-          "i18"
-        ],
         "priority": {
           "tier": 0,
           "score": 3.0,
@@ -3029,17 +2886,6 @@
         "id": "i31",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "points",
-          "leaders"
-        ],
-        "blocked_by": [
-          "i41",
-          "i37",
-          "i28"
-        ],
         "priority": {
           "tier": 0,
           "score": 3.0,
@@ -3058,18 +2904,6 @@
         "id": "i32",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "i15",
-          "i39",
-          "i11",
-          "i27",
-          "i16"
-        ],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -3217,17 +3051,6 @@
         "id": "i35",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "i41",
-          "i3",
-          "i37",
-          "i28"
-        ],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -3246,18 +3069,6 @@
         "id": "i36",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "walls",
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "i23",
-          "i33",
-          "i38",
-          "i1"
-        ],
         "priority": {
           "tier": 0,
           "score": 2.0,
@@ -3512,18 +3323,6 @@
         "id": "i40",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "i41",
-          "i26",
-          "i37",
-          "i14",
-          "i28"
-        ],
         "priority": {
           "tier": 1,
           "score": 0.0,
@@ -3711,16 +3510,6 @@
         "id": "i43",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "walls"
-        ],
-        "blocked_by": [
-          "i39",
-          "i11",
-          "i16"
-        ],
         "priority": {
           "tier": 0,
           "score": 3.0,
@@ -3747,7 +3536,7 @@
       "iterations": 7500,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 3142,
+      "candidates": 1544,
       "omission_order": [
         "i35",
         "i32",

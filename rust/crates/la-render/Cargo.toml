@@ -14,3 +14,6 @@ categories.workspace = true
 [dependencies]
 la-core = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+la-raster = { workspace = true, features = ["decode"] }

@@ -105,8 +105,6 @@
         "id": "g2",
         "placed": false,
         "reason": "grouped",
-        "blocking": [],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -117,8 +115,6 @@
         "id": "g3",
         "placed": false,
         "reason": "grouped",
-        "blocking": [],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,

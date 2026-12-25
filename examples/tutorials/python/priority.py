@@ -24,6 +24,7 @@ pop = {n: a["pop"] for n, a in zip(names, attrs)}
 assert res.stats["placed"] < len(cities) and res.stats["priority_inversions"] == 0, res
 
 # --8<-- [start:explain]
+res = la.place(anchors, names, priority=[a["pop"] for a in attrs], include="explanations", **common)
 for p in res.unplaced:
     print(p.id, p.reason, p.blocking, p.blocked_by, p.priority)
 # Linsted omitted_by_priority ('items', 'labels') ('Kelsted', 'Dorsted', 'Berau', 'Roslin') {'tier': 0, 'score': 9409.0, 'rank': 35}

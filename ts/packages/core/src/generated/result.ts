@@ -71,11 +71,11 @@ export interface Placement {
     | "outside"
     | "no_label";
   /**
-   * Hard classes that rejected candidates, most frequent first.
+   * Hard classes that rejected candidates, most frequent first (only with explanations in output.include).
    */
   blocking?: string[];
   /**
-   * Placed items whose label or leader conflicts with this item's best feasible candidates (spec §9).
+   * Placed items whose label or leader conflicts with this item's best feasible candidates (spec §9.3; only with explanations in output.include).
    */
   blocked_by?: string[];
   /**

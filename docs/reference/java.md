@@ -73,9 +73,9 @@ finds the label of one item, and `byId()` gives a map of them all.
 
 A `LabelPlacement` has these fields of the [result format](result.md): `id`, `placed`,
 `box`, `anchor`, `anchorSide`, `model`, `leader` (with its polyline `points()`), `lines`,
-`priority`, `degradeSteps`; for omitted items `reason`, `blocking`, `blockedBy`; for group
-labels `members` and `fanLeaders`. `rotation()` gives the turn of a label along an area or
-a line, and `raw()` the whole JSON object.
+`priority`, `degradeSteps`; for omitted items `reason` and, with `include(Include.EXPLANATIONS)`,
+`blocking` and `blockedBy`; for group labels `members` and `fanLeaders`. `rotation()` gives
+the turn of a label along an area or a line, and `raw()` the whole JSON object.
 
 To [draw](../getting-started/java.md#draw-the-labels) a text label, `textLayout()` has its lines
 with their offsets in the box (`xOffsets`, `baselineOffsets`), their alignment and the font

@@ -8,6 +8,7 @@ export class Malformed extends Error {
 /** A bounds-checked big-endian view of font data. Offsets are relative to `start`. */
 export class Reader {
   private constructor(
+    private readonly bytes: Uint8Array,
     private readonly view: DataView,
     /** Absolute position of the first byte (also identifies tables shared by subtables). */
     readonly start: number,
@@ -15,7 +16,7 @@ export class Reader {
   ) {}
 
   static of(data: Uint8Array): Reader {
-    return new Reader(new DataView(data.buffer, data.byteOffset, data.byteLength), 0, data.byteLength);
+    return new Reader(data, new DataView(data.buffer, data.byteOffset, data.byteLength), 0, data.byteLength);
   }
 
   get length(): number {
@@ -40,15 +41,33 @@ export class Reader {
     return this.view.getUint32(this.position(at, 4));
   }
 
+  /**
+   * `count` 16-bit values from `at` on, `step` bytes apart: a loop without calls for the
+   * tables with thousands of values, which are read before the engine has compiled anything.
+   */
+  u16s(at: number, count: number, step = 2): Uint16Array {
+    const out = new Uint16Array(count);
+    if (count === 0) return out;
+    const bytes = this.bytes;
+    let p = this.position(at, step * (count - 1) + 2);
+    for (let i = 0; i < count; i++, p += step) out[i] = (bytes[p] << 8) | bytes[p + 1];
+    return out;
+  }
+
+  /** {@link Reader.u16s} of signed values. */
+  i16s(at: number, count: number, step = 2): Int16Array {
+    return new Int16Array(this.u16s(at, count, step).buffer);
+  }
+
   /** The data from `at` to the end. */
   tail(at: number): Reader {
-    return new Reader(this.view, this.position(at, 0), this.end);
+    return new Reader(this.bytes, this.view, this.position(at, 0), this.end);
   }
 
   /** `length` bytes starting at `at`. */
   slice(at: number, length: number): Reader {
     const p = this.position(at, length);
-    return new Reader(this.view, p, p + length);
+    return new Reader(this.bytes, this.view, p, p + length);
   }
 
   /** Follows the 16-bit offset stored at `at`; `null` for a null offset. */

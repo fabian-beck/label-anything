@@ -175,8 +175,6 @@
         "id": "b",
         "placed": false,
         "reason": "grouped",
-        "blocking": [],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -233,8 +231,6 @@
         "id": "d",
         "placed": false,
         "reason": "keep_with",
-        "blocking": [],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -245,8 +241,6 @@
         "id": "e",
         "placed": false,
         "reason": "grouped",
-        "blocking": [],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -257,11 +251,6 @@
         "id": "f",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "canvas_edge",
-          "wall"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,

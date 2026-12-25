@@ -542,8 +542,9 @@ Newton steps `y = y − ((y·y)·y − u) / ((3·y)·y)` and return `y·2^(−k)
   occurrence, followed by `ink` for unmatched pixels if `ink` is not a palette class.
 * `saliency`, on the integers `n` of `cost`: Sobel `gx`, `gy` with replicate-clamped
   neighbours (exact), `G = sqrt(gx·gx + gy·gy)`; the 5×5 window clipped to the image has
-  `k` pixels with sum `S`, `C = |k·n − S| / k`; `v = (G / max G + C / max C) / 2` with the
-  maxima over the whole image (a term is 0 when its maximum is 0).
+  `k` pixels with sum `S`, `C = |k·n − S| / k`. Both are averaged on their own (below), into
+  `covG` and `covC`, and `cov = (covG / max G + covC / max C) / 2` with the maxima over the
+  whole image (a term is 0 when its maximum is 0).
 
 **Area averaging and quantization.** Per axis, a pixel interval `[p0, p1)` and a cell
 interval `[g0, g1)` (computed as in *Placement*) have the weight
@@ -1252,9 +1253,10 @@ Filtering while generating (ADR placement/ladder), always exact:
 * Candidates generated while labels are placed (ladder steps, on-demand distant
   candidates) are not kept when a placed label or leader of higher or equal priority
   blocks them under a hard policy. The local search (§10.2) and the last priority repair
-  (§10.3) generate them again: that label may have moved. With hard label–label overlaps and every placed
-  label of key ≤ the item's, rectangular candidates are first tested against the same
-  kind of occupancy grid of placed rectangular labels.
+  (§10.3) generate them again: that label may have moved. With hard label–label overlaps and
+  every placed label of key ≥ the item's, rectangular candidates are first tested against the same
+  kind of occupancy grid of placed rectangular labels, else their boxes against those labels
+  of key ≥ the item's. An item whose mark a label of higher key covers (§4.4) gets none.
 * The warm-start box of an item is an extra level-0 candidate of the level-0 variant
   nearest to its size (width and height within 0.5 px; ADR motion/warm-starts), with the
   leader it came with (below); without one, slider-kind on the allowed
@@ -1361,7 +1363,8 @@ font size.
 * **Priority.** A column is not applied when it would make an omitted item placeable once
   labels of strictly lower key were removed (the removal test of §9.2) where it was not
   before: the items checked are those with a candidate meeting (within the leader spacing
-  reach) a label the column places or lifts.
+  reach) a label the column places or lifts, but no `keep_with` members: the repair (§10.3)
+  sees to the sets.
 * **Work.** At most `max(20000, 20 × n_items)` label evaluations in all (one per label
   of each laid-out column).
 
@@ -1648,23 +1651,26 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
 ### 9.3 Explanations
 
 Unplaced items report `reason`: `no_feasible_candidate` (every candidate violates a
-static hard constraint), `omitted_by_priority` (blocked only by placed labels/leaders of
-higher or equal key, or cut by `prefix`/`max_labels`), `budget_exhausted` (not reached
+static hard constraint), `omitted_by_priority` (placed labels/leaders of higher or equal
+key block candidates, or `prefix`/`max_labels` cut it), `budget_exhausted` (not reached
 before a cancellation, or past the time guard without a free level-0 candidate: its ladder
 did not run, §10.1), `keep_with` (a member of its set failed), `grouped` (merged into a
 group label), `outside` (a point beyond the working extent of a window, §2.3), `no_label`
-(its label has nothing to draw, §5.1). `blocking` lists the hard classes that rejected candidates (most frequent
-first); `blocked_by` lists the placed items whose label or leader conflicts with the
-item's best feasible candidates (the 5 cheapest statically feasible ones). Candidates
-dropped while they were generated because placed labels blocked them (§6.7) count: when
-no kept candidate of an omitted item is statically feasible, its dropped candidates are
-generated again without the placed labels — the distant candidates and the models added
-by ladder steps of its level-0 variants, then all candidates of its ladder variants, in
-generation order, then those of the fallback search that ran for it (§6.4): the passes of
-the refined search, pass by pass, then the `distant:f` steps — and evaluated until 5 statically feasible ones are found; with one,
-the reason is `omitted_by_priority` and those candidates stand for the best feasible
-ones. `stats.omission_order` lists omitted ids from the lowest
-total-order position upward.
+(its label has nothing to draw, §5.1). A candidate that placed labels blocked before it was
+evaluated, or dropped while it was generated (§6.7), counts as blocked by them alone.
+`stats.omission_order` lists omitted ids from the lowest total-order position upward.
+
+With `explanations` in `output.include` (`output.debug_svg` implies it) they also report what
+is in the way: `blocking` lists the hard classes that rejected candidates (most frequent first),
+`blocked_by` the placed items whose label or leader conflicts with the item's best feasible
+candidates (the 5 cheapest statically feasible ones). The candidates never evaluated are
+evaluated for it. When no kept candidate of an omitted item is statically feasible, those
+dropped because of placed labels are generated again without them — the distant candidates
+and the models added by ladder steps of its level-0 variants, then all candidates of its
+ladder variants, in generation order, then those of the fallback search that ran for it
+(§6.4): the passes of the refined search, pass by pass, then the `distant:f` steps — until 5
+statically feasible ones are found, which stand for the best feasible ones. Without any, the
+reason is `no_feasible_candidate`.
 
 ### 9.4 Font classes
 
@@ -1706,8 +1712,11 @@ evaluated for the 8 cheapest by `static + dynamic` cost, in that order, until on
 costs more by itself than the best total so far (ties by candidate id). After a band's
 level-0 pass, every unplaced item of the band runs the degradation ladder in total order:
 for each step, candidates of that level are generated and the cheapest live one is taken.
-A band that may hit the label budget (more items than `max_labels` leaves room for) goes through its items in total order instead, each with level 0 and
-then the ladder. After a `distant` step without a live candidate, the passes of the
+A band that may hit the label budget (more items than `max_labels` leaves room for) goes
+through its items in total order instead, each with level 0 and then the ladder. When a
+member of a `keep_with` set has its turn, the members take their places one after the other,
+in total order, each with level 0 and then the ladder; when one finds none, the others give
+theirs back (reason `keep_with`). After a `distant` step without a live candidate, the passes of the
 refined search (§6.4) run until one makes a live candidate, which is taken (the cheapest
 of that pass). `distant:f` (f > 1) takes the outer rings of §6.4. `omit` gives up.
 Required items are a band of their own above everything.
@@ -1749,6 +1758,13 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   take its warm-start candidate or a nudge of it before its band's level-0 pass (above)
   either: that pass gives it the cheapest of its candidates, the warm-start one among them,
   which alone costs no stability.
+* With `pin: true` and no label budget, an item is sure to be pinned when its level-0
+  warm-start candidate conflicts with that of no other item that may be pinned, and lies
+  apart from the warm-start boxes of ladder variants among them (the square that holds
+  such a box however it is turned, with its leader and mark). It gets no other candidates:
+  nothing would use them, and `stats.candidates` does not count them. Not `keep_with`
+  members, nor an area or a line whose warm-start box lies out of its view (§6.7), nor, with
+  the `auto` preset, an item whose candidate has a leader.
 * With `pin: "yield"` the labels give way to more important ones among them. The bands run
   in two rounds: first those of the items the warm start has a label for, then those of
   the other items; a band is the items of one key in a round. The items of a band take
@@ -1855,7 +1871,8 @@ the smallest sum of their gains, then the lowest cost, then the lowest candidate
 within the label budget, and those labels are removed and visited in their turn. The
 labels of a `keep_with` set leave together, and all count among those removed. Where a
 budget has no room for the candidate, the labels of strictly lower key give theirs, the
-least important first, and count among those removed.
+least important first (lowest key, then last in the total order), and count among those
+removed.
 
 The members of a set take such candidates together or not at all: each in its turn (total
 order) the one with the fewest labels in its way (then the lowest cost, then the lowest
@@ -1867,15 +1884,18 @@ rejections. Then the members get every feasible candidate, as in the local searc
 and the search runs once more. When a search failed by the number of rejections and the
 repair changed a label, the repair runs again.
 
-In the last repair an item without such a candidate gets every feasible candidate as well,
-and is tried once more, when it can lack one that is free now (§6.7): the pruning dropped
-some of its candidates, it lost its label before the ladder came to its end, or a label
-within its reach has left its place since the greedy pass. Its **reach** is the bounding box
-of its mark, grown by the largest width and height of its variants, by `offset +
-stub_length` (with the `distant` model, `anchor_gap + max_length` when that is more), by the
-leader reach, the largest label margin and 1 px; that of an area, a line, a group and an
-item with the `boundary` model is everything. `10 g` ms after the greedy pass (`g` as in
-§10.1; `stats.time_guard_hit`) no further item gets candidates.
+In the last repair an item without such a candidate gets further ones, and is tried once
+more, when it can lack one that is free now (§6.7): the pruning dropped some of its
+candidates, it lost its label before the ladder came to its end, or a label within its reach
+has left its place since the greedy pass. Its **reach** is the bounding box of its mark, grown
+by the largest width and height of its variants, by `offset + stub_length` (with the
+`distant` model, `anchor_gap + max_length` when that is more), by the leader reach, the
+largest label margin and 1 px; that of an area, a line, a group and an item with the
+`boundary` model is everything. `10 g` ms after the greedy pass (`g` as in §10.1;
+`stats.time_guard_hit`) no further item gets candidates. It gets the feasible candidates of
+the whole ladder that no label or leader of higher or equal priority blocks, for none of
+those leaves its place any more; with the explanations of §9.3 also the first five in
+generation order, which explain its omission. So do the members of a set there.
 
 After the last repair the removal test of §9.2 finds no inversion, and every omitted item is
 without a free place. Then all hard constraints are re-verified exactly. A

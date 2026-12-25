@@ -591,17 +591,23 @@ export class LabelMotion {
     const leaderOpacity = new Map<string, number>();
     const fading: Placement[] = [];
     const live: Placement[] = [];
+    const labels = [...this.#labels.values()];
+    const at = new Map(labels.map((l) => [l, anchors?.get(l.id)]));
+    const anchor = (l: Label): Anchor => at.get(l) ?? l.a;
     if (this.#collisions && this.#heldSince === Infinity) {
       const points = new BoxGrid();
-      const add = (id: string, a: Anchor) => points.add({ id, x: a[0], y: a[1], w: 0, h: 0, c: 1, s: 0 });
-      if (anchors) for (const [id, a] of anchors) add(id, a);
-      else for (const l of this.#labels.values()) add(l.id, l.a);
-      this.#collide((l) => anchors?.get(l.id) ?? l.a, points, now);
+      const add = (id: string, [x, y]: Anchor) => points.add({ id, x, y, w: 0, h: 0, c: 1, s: 0 });
+      // (which only labels at an older place and lingering ones must keep off)
+      if (labels.some((l) => l.pend || !l.live)) {
+        if (anchors) for (const [id, a] of anchors) add(id, a);
+        else for (const l of labels) add(l.id, l.a);
+      }
+      this.#collide(anchor, points, now);
       this.#check = false;
     }
-    for (const l of this.#labels.values()) {
+    for (const l of labels) {
       if (l.opacity <= 0) continue;
-      const a = anchors?.get(l.id) ?? l.a;
+      const a = anchor(l);
       const pb = l.p.box!;
       const s: Pt = [l.size[0] / (pb.w || 1), l.size[1] / (pb.h || 1)];
       const spot = spotOf(l, l.off, l.size, a);

@@ -2,6 +2,7 @@
 import { select, selectAll } from "d3-selection";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { labelSelection, type SelectionLike } from "../src/d3.js";
+import { snapshotSvg } from "../src/svg.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 
 const cities = [
@@ -68,6 +69,15 @@ describe("labelSelection", () => {
     prioritized((_, i) => pops[i]);
     expect(engine.last.problem.items.map((i) => i.priority)).toEqual([77, undefined, undefined, 127]);
     expect(() => prioritized((d) => (d.name === "Erlangen" ? "n/a" : 1))).toThrow('the priority of item "Erlangen" is not a finite number: n/a');
+  });
+
+  it("inlines the rules of a stylesheet, for what is drawn only", () => {
+    const { svg, dots } = chart();
+    select(document.body).append("style").text("svg text, title { font-size: 7px } circle { opacity: 0.5; font-size: 7px }");
+    dots.append("title").text((d) => d.name);
+    const { source } = snapshotSvg(svg.node()!);
+    expect(source).toMatch(/<text [^>]*style="[^"]*font-size: ?7px;[^"]*">Franconia/);
+    expect(source).toMatch(/<circle [^>]*style="[^"]*opacity: ?0.5;"><title>Bamberg/);
   });
 
   it("re-labeling replaces the label group and leaves it out of the background", () => {

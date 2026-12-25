@@ -130,7 +130,8 @@ export class App {
   #wasmFailed = false;
   #toastTimer = 0;
   #pointers = new Map<number, { x: number; y: number }>();
-  #pinch: { d: number } | null = null;
+  /** Two fingers on a drawing that zooms: their distance and the point between them. */
+  #pinch: { d: number; x: number; y: number } | null = null;
   #down: { x: number; y: number; id: number } | null = null;
 
   #canvas: HTMLCanvasElement;
@@ -160,16 +161,21 @@ export class App {
 
   // --- start ----------------------------------------------------------------------
 
-  async start(): Promise<void> {
+  /** Loads the engines and the first scene, and draws when the label `font` is there too. */
+  async start(font: Promise<unknown>): Promise<void> {
     this.#bindChrome();
     this.#bindPointer();
     new ResizeObserver(() => this.#resize()).observe(document.getElementById("stage-wrap")!);
     this.#measure();
     const fromHash = this.#readHash();
-    // load the WebAssembly engine in the background; fall back to TypeScript if it fails
-    this.#engines.warmUp("wasm").catch((e) => this.#wasmUnavailable(e));
-    this.#engines.warmUp("ts").catch(() => undefined);
-    await this.selectScene(fromHash?.scene ?? this.scenes[0]!.id, fromHash ?? undefined);
+    // load the WebAssembly engine in the background, then the TypeScript one: it takes over
+    // if the first fails
+    void this.#engines
+      .warmUp("wasm")
+      .catch((e) => this.#wasmUnavailable(e))
+      .then(() => this.#engines.warmUp("ts"))
+      .catch(() => undefined);
+    await Promise.all([this.selectScene(fromHash?.scene ?? this.scenes[0]!.id, fromHash ?? undefined), font]);
     requestAnimationFrame((t) => this.#loop(t));
   }
 
@@ -371,7 +377,9 @@ export class App {
       const stability = lookup(this.effectiveOptions(), "weights.stability");
       p.weights = { ...(p.weights as Obj | undefined), stability: round2((typeof stability === "number" ? stability : 1) * 0.3) };
     }
-    if (this.view.showCandidates && !moving) p.output = { ...(p.output as Obj | undefined), include: ["candidates"] };
+    // (the inspector says what is in the way of an omitted label)
+    const include = this.view.showCandidates && !moving ? ["explanations", "candidates"] : ["explanations"];
+    p.output = { ...(p.output as Obj | undefined), include };
     const problem = merge(p, json) as unknown as LabelProblem;
     return { problem, raster: s.raster?.() };
   }
@@ -505,7 +513,8 @@ export class App {
   /** Solves for the current view, at rest for the last time (`last`); `level`: for the map's view at this zoom level. */
   #solve(kind: SolveKind, last: boolean, level: number | null = null): void {
     const map = this.scene.map;
-    if (level !== null && map && map.k !== scaleOf(level)) {
+    // (the first level is the whole map in its place, also while fingers hold it elsewhere)
+    if (level !== null && map && (map.k !== scaleOf(level) || (level === 0 && (map.x !== 0 || map.y !== 0)))) {
       map.at(map.atLevel(level), () => this.#solve(kind, last, level));
       return;
     }
@@ -721,9 +730,9 @@ export class App {
       this.#fadeTitle();
       this.#pointers.set(e.pointerId, { x: p.x, y: p.y });
       c.setPointerCapture(e.pointerId);
-      if (this.#pointers.size === 2 && this.scene.zoom) {
-        const [a, b] = [...this.#pointers.values()];
-        this.#pinch = { d: Math.hypot(a!.x - b!.x, a!.y - b!.y) };
+      if (this.#pointers.size >= 2 && this.scene.zoom) {
+        this.#pinch = this.#fingers();
+        this.#down = null;
         return;
       }
       this.#down = { x: p.x, y: p.y, id: e.pointerId };
@@ -739,10 +748,10 @@ export class App {
     c.addEventListener("pointermove", (e) => {
       const p = info(e);
       if (this.#pointers.has(e.pointerId)) this.#pointers.set(e.pointerId, { x: p.x, y: p.y });
-      if (this.#pinch && this.#pointers.size === 2) {
-        const [a, b] = [...this.#pointers.values()];
-        const d = Math.hypot(a!.x - b!.x, a!.y - b!.y);
-        if (d > 0 && this.scene.zoom?.((a!.x + b!.x) / 2, (a!.y + b!.y) / 2, d / this.#pinch.d)) this.#pinch.d = d;
+      if (this.#pinch) {
+        const [from, to] = [this.#pinch, this.#fingers()];
+        this.scene.zoom?.(to.x, to.y, to.d / from.d, [from.x, from.y]);
+        this.#pinch = to;
         return;
       }
       if (this.#dividerDrag) {
@@ -760,7 +769,10 @@ export class App {
       const p = info(e);
       this.#pointers.delete(e.pointerId);
       if (this.#pinch) {
-        if (this.#pointers.size < 2) this.#pinch = null;
+        // (the fingers left go on from where they are now)
+        this.#pinch = this.#pointers.size >= 2 ? this.#fingers() : null;
+        const [left] = this.#pointers.values();
+        if (!this.#pinch && this.#dragging && left) this.scene.pointerDown?.({ ...left, touch: p.touch });
         return;
       }
       const click = this.#down && this.#down.id === e.pointerId && Math.hypot(p.x - this.#down.x, p.y - this.#down.y) < 5;
@@ -797,6 +809,12 @@ export class App {
       }
       if (e.key === "Escape") this.select(null);
     });
+  }
+
+  /** The distance of the first two fingers and the point between them. */
+  #fingers(): { d: number; x: number; y: number } {
+    const [a, b] = [...this.#pointers.values()];
+    return { d: Math.max(1, Math.hypot(a!.x - b!.x, a!.y - b!.y)), x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 };
   }
 
   #hitAt(x: number, y: number): string | null {

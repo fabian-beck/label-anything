@@ -288,15 +288,17 @@ export class State {
     return dy.leaderLeaders.kind === AvoidKind.Hard ? this.reach : 0;
   }
 
-  /** Spacing rules between the leaders of items `i` and `j`. */
+  private readonly sp: Spacing = { clr: 0, near: 0, cosMin: 1, gap: 0, roots: [] };
+
+  /** Spacing rules between the leaders of items `i` and `j`, valid until the next call. */
   spacing(i: number, j: number): Spacing {
-    return {
-      clr: maxf(this.clr[i]!, this.clr[j]!),
-      near: maxf(this.em[i]!, this.em[j]!),
-      cosMin: this.cosMin,
-      gap: maxf(this.margin[i]!, this.margin[j]!),
-      roots: this.roots,
-    };
+    const sp = this.sp;
+    sp.clr = maxf(this.clr[i]!, this.clr[j]!);
+    sp.near = maxf(this.em[i]!, this.em[j]!);
+    sp.cosMin = this.cosMin;
+    sp.gap = maxf(this.margin[i]!, this.margin[j]!);
+    sp.roots = this.roots;
+    return sp;
   }
 
   /** The largest key level among placed labels (null when nothing is placed). */
@@ -458,12 +460,38 @@ export class State {
       }
     }
     this.lowerConflicts(c, cands, skip, Infinity, false, out);
-    if (out.length > 1) {
-      out.sort((a, b) => a - b);
-      let w = 1;
-      for (let k = 1; k < out.length; k++) if (out[k] !== out[w - 1]) out[w++] = out[k]!;
-      out.length = w;
+    // ascending, each once (by insertion: they are few, and `Array.sort` allocates)
+    let w = 0;
+    for (let k = 0; k < out.length; k++) {
+      const j = out[k]!;
+      let at = w;
+      while (at > 0 && out[at - 1]! > j) at--;
+      if (at > 0 && out[at - 1] === j) continue;
+      for (let m = w; m > at; m--) out[m] = out[m - 1]!;
+      out[at] = j;
+      w++;
     }
+    out.length = w;
+  }
+
+  /**
+   * Whether an upright label of item `i` with the box `r` comes too close to a placed one:
+   * then no candidate has to be built to find that it is not free ({@link isFree}). (Labels
+   * that keep no gap may overlap with their boxes, so that this tells nothing about them.)
+   */
+  boxTaken(i: number, r: Rect, cands: readonly Cand[], dy: Dynamic): boolean {
+    if (dy.labelLabels.kind !== AvoidKind.Hard) return false;
+    const lix = this.labelIx;
+    lix.scanStart(r, this.marginMaxV);
+    for (let j = lix.scanNext(); j >= 0; j = lix.scanNext()) {
+      const pid = this.placed[j]!;
+      if (j === i || pid < 0) continue;
+      const p = cands[pid]!;
+      if (p.turn !== null) continue;
+      const gap = maxf(this.margin[i]!, this.margin[j]!);
+      if (gap > EPS && r.distRect(p.rect) < gap - EPS) return true;
+    }
+    return false;
   }
 
   /** Whether candidate `c` conflicts with nothing placed (except `skip`). */
@@ -513,6 +541,25 @@ export class State {
       if (hit.length > 0) return hit[0]!;
     }
     return -1;
+  }
+
+  /**
+   * Whether a rectangular label of item `i` in the box `r` conflicts with a placed one of
+   * key ≤ `key`, when labels may not overlap: a quick part of {@link firstConflict} for a
+   * box without a candidate yet.
+   */
+  labelInWay(r: Rect, i: number, key: number, cands: readonly Cand[]): boolean {
+    const lix = this.labelIx;
+    lix.scanStart(r, this.marginMaxV);
+    for (let j = lix.scanNext(); j >= 0; j = lix.scanNext()) {
+      const pid = this.placed[j]!;
+      if (pid < 0 || j === i || this.keys[j]! > key) continue;
+      const p = cands[pid]!;
+      if (p.lshape !== null) continue;
+      const gap = maxf(this.margin[i]!, this.margin[j]!);
+      if (gap > EPS ? r.distRect(p.rect) < gap - EPS : r.overlaps(p.rect)) return true;
+    }
+    return false;
   }
 
   /**

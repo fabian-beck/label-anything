@@ -127,7 +127,7 @@ export class Economies implements Example {
   readonly width = W;
   readonly height = H;
   readonly title = "The world's economies as a bubble chart, every country a bubble, labeled live by Label Anything";
-  readonly hint = "Hover or tap a bubble or a label for the country's values.";
+  readonly hint = "Hover or tap a bubble or a label for its values.";
   readonly render = {
     font: { family: LABEL_FAMILY, size: FONT_SIZE, weight: 400, italic: false },
     fill: TEXT,
@@ -311,10 +311,15 @@ export class Economies implements Example {
     }
     this.#drawFrame();
     this.#drawBubbles();
-    const options = (keys: VarKey[]) => keys.map((k) => [k, VARS[k].name] as const);
-    this.#selects.x = select(stage.controls, "Across", options(AXIS_VARS), this.state.x, (v) => this.set({ x: v }));
-    this.#selects.y = select(stage.controls, "Up", options(AXIS_VARS), this.state.y, (v) => this.set({ y: v }));
-    this.#selects.size = select(stage.controls, "Bubble area", options(SIZE_VARS), this.state.size, (v) => this.set({ size: v }));
+    const options = (keys: VarKey[]) => keys.map((k) => [k, k.startsWith("gdp") ? VARS[k].name : VARS[k].name.toLowerCase()] as const);
+    const text = stage.caption;
+    text.append("The world's economies: ");
+    this.#selects.x = select(text, "Across", options(AXIS_VARS), this.state.x, (v) => this.set({ x: v }));
+    text.append(" across, ");
+    this.#selects.y = select(text, "Up", options(AXIS_VARS), this.state.y, (v) => this.set({ y: v }));
+    text.append(" up, each bubble sized by ");
+    this.#selects.size = select(text, "Bubble area", options(SIZE_VARS), this.state.size, (v) => this.set({ size: v }));
+    text.append(" (Natural Earth, 2019).");
   }
 
   /** Changes what the chart shows: the bubbles travel to their new places, the labels with them. */

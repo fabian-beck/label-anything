@@ -3,7 +3,7 @@
 // !important rules < inline !important. Invalid values are dropped at cascade time.
 
 import { type PaintSpec, parseAlpha, parsePaint, trimAscii } from "./color.js";
-import { type Decl, type Vars, substitute } from "./css.js";
+import { type Decl, type Vars, parseDeclarations, substitute } from "./css.js";
 import { CM, IN, type Length, MM, PC, PT, asciiLower, parseLength, parseNumber, px, resolveLength } from "./num.js";
 import { parseOrigin, parseTransform } from "./transform.js";
 
@@ -79,7 +79,7 @@ export function initialStyle(): Computed {
     even_odd: false,
     stroke: null,
     stroke_opacity: 1,
-    stroke_width: px(1),
+    stroke_width: INITIAL_STROKE_WIDTH,
     opacity: 1,
     display_none: false,
     visible: true,
@@ -132,6 +132,8 @@ function nonInh<T>(s: Spec<T> | undefined, parent: T, initial: T): T {
   if (s.s === "inherit") return parent;
   return s.v;
 }
+
+const INITIAL_STROKE_WIDTH = px(1);
 
 /** Shared result of a cascade that applied nothing. */
 export const EMPTY_SPECIFIED: Specified = Object.freeze({});
@@ -187,7 +189,7 @@ export function compute(s: Specified, p: Computed, xmlSpace: boolean | null, ctx
     even_odd: inh(s.even_odd, p.even_odd, false),
     stroke: inh(s.stroke, p.stroke, null),
     stroke_opacity: inh(s.stroke_opacity, p.stroke_opacity, 1),
-    stroke_width: inh(s.stroke_width, p.stroke_width, px(1)),
+    stroke_width: inh(s.stroke_width, p.stroke_width, INITIAL_STROKE_WIDTH),
     opacity: nonInh(s.opacity, p.opacity, 1),
     display_none: nonInh(s.display_none, p.display_none, false),
     visible: inh(s.visible, p.visible, true),
@@ -586,7 +588,73 @@ export function applyDecl(s: Specified, name: string, value: string, ctx: Cascad
   }
 }
 
-/** The cascade for one element. */
+/** What {@link cascade} gives for one element and what follows from it. */
+interface Cascaded {
+  cascaded: Specified;
+  /** What followed from it last, and below what. */
+  specified: Specified;
+  style: Computed;
+  parent: Computed;
+  space: boolean | null;
+}
+
+/** The most different styles kept. */
+const MAX_CASCADED = 1024;
+
+/** The styles of a document's elements. Elements that specify the same share one object. */
+export class Cascade {
+  readonly ctx: CascadeContext;
+  /** By presentation attributes, matching rules and inline style, as text. */
+  private readonly known = new Map<string, Cascaded>();
+  specified: Specified = EMPTY_SPECIFIED;
+  computed: Computed = initialStyle();
+
+  constructor(
+    urlExists: (id: string) => boolean,
+    private readonly rules: readonly { decls: readonly Decl[] }[],
+  ) {
+    this.ctx = { urlExists, paints: new Map() };
+  }
+
+  /**
+   * The style of an element below `parent` with the attributes `attrs`
+   * (`[qname0, value0, …]`; presentation attributes are the unprefixed ones: prefixed names
+   * contain ':' and never match), which the rules `matched` match, in the order of the
+   * cascade: into {@link specified} and {@link computed}.
+   */
+  element(attrs: readonly string[], matched: readonly number[], parent: Computed, space: boolean | null): void {
+    // (no attribute value holds U+0000)
+    let key = "";
+    let inline: string | null = null;
+    for (let k = 0; k < attrs.length; k += 2) {
+      const q = attrs[k]!;
+      if (PRESENTATION.has(q)) key += `${q}\0${attrs[k + 1]!}\0`;
+      else if (q === "style") inline = attrs[k + 1]!;
+    }
+    if (matched.length > 0) key += `\0${matched.join()}`;
+    if (inline !== null) key += `\0\0${inline}`;
+    let e = key === "" ? undefined : this.known.get(key);
+    if (e === undefined) {
+      const css = matched.map((k) => this.rules[k]!.decls);
+      const cascaded = key === "" ? EMPTY_SPECIFIED : cascade(attrs, css, inline === null ? [] : parseDeclarations(inline), this.ctx);
+      e = { cascaded, specified: this.placed(cascaded, parent), style: compute(cascaded, parent, space, this.ctx), parent, space };
+      if (key !== "" && this.known.size < MAX_CASCADED) this.known.set(key, e);
+    } else if (e.parent !== parent || e.space !== space) {
+      e.specified = this.placed(e.cascaded, parent);
+      e.style = compute(e.cascaded, parent, space, this.ctx);
+      e.parent = parent;
+      e.space = space;
+    }
+    this.specified = e.specified;
+    this.computed = e.style;
+  }
+
+  /** `s` with the custom properties that say where the element is, which it may inherit. */
+  private placed(s: Specified, parent: Computed): Specified {
+    return s.vars === undefined ? s : { ...s, geometry: resolveVars(s, parent.vars, this.ctx)[0].geometry };
+  }
+}
+
 /**
  * The cascade for one element. `attrs` = `[qname0, value0, …]`; presentation attributes are
  * the unprefixed ones (prefixed names contain ':' and never match).

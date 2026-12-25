@@ -224,7 +224,7 @@ impl Occupancy {
         }
         for row in r0..r1 {
             for c in c0..c1 {
-                if s.signed_distance(self.center(c, row)) < -OCC_MARGIN {
+                if s.contains_by(self.center(c, row), OCC_MARGIN) {
                     self.mark_cell(c, row);
                 }
             }
@@ -238,7 +238,7 @@ impl Occupancy {
         let mut turns = vec![0i32; cols * (w.r1 - w.r0)];
         // the centers on the outline, or closer to it than the margin
         let mut edge = vec![false; turns.len()];
-        for (a, b) in polygon::edges(&p.rings) {
+        for (a, b) in polygon::edges(p.rings.distinct()) {
             let near = 3.0 * OCC_MARGIN;
             let (x0, x1) = (minf(a.x, b.x) - near, maxf(a.x, b.x) + near);
             let (y0, y1) = (minf(a.y, b.y) - near, maxf(a.y, b.y) + near);
@@ -267,7 +267,7 @@ impl Occupancy {
             for c in w.c0..w.c1 {
                 let k = (row - w.r0) * cols + c - w.c0;
                 sum += turns[k];
-                if !edge[k] && polygon::fills(sum, p.even_odd) {
+                if !edge[k] && p.rings.covers(p.even_odd, sum) {
                     self.mark_cell(c, row);
                 }
             }
@@ -329,42 +329,44 @@ mod tests {
         assert!(occ.is_empty() && occ.count.iter().all(|&v| v == 0));
     }
 
-    /// Marking a polygon edge by edge gives the cells whose centers lie inside it by more than
-    /// the margin: with both rules, over the grid's edges, for any vertices and for ones that
-    /// lie on cell centers.
+    /// A shape marks the cells whose centers lie in it, also where its edges run through
+    /// centers or along them.
     #[test]
-    fn a_polygon_marks_the_cells_inside_it() {
-        let mut rng = Pcg32::new(13);
-        for t in 0..400 {
-            let mut occ = Occupancy::new(&Rect::new(0.0, 0.0, 160.0, 60.0));
-            let mut v = |to: f64| {
-                let x = rng.next_f64() * (to + 40.0) - 20.0;
+    fn a_shape_marks_the_centers_inside() {
+        let mut rng = Pcg32::new(5);
+        let mut marked = 0;
+        for t in 0..200 {
+            let mut at = |size: f64| {
+                let v = rng.next_f64() * size;
                 if t % 2 == 0 {
-                    x
+                    v
                 } else {
-                    2.0 * (0.5 * x).floor() + 1.0
+                    v.floor()
                 }
             };
-            let rings = (0..2)
-                .map(|_| (0..6).map(|_| P::new(v(160.0), v(60.0))).collect())
-                .collect();
-            let s = Shape::polygon(rings, t % 4 < 2, P::new(0.0, 0.0));
-            occ.mark_shape(&s);
-            for row in 0..occ.rows {
-                for c in 0..occ.cols {
-                    let inside = s.signed_distance(occ.center(c, row)) < -OCC_MARGIN;
-                    let (n, bit) = (
-                        occ.count[row * occ.cols + c],
-                        occ.bits[row * occ.words + c / 64] >> (c % 64) & 1,
-                    );
-                    assert_eq!(
-                        (n, bit == 1),
-                        (u16::from(inside), inside),
-                        "{s:?} {c} {row}"
-                    );
-                }
+            let c = P::new(at(120.0), at(90.0));
+            let shape = if t % 3 == 0 {
+                Shape::ellipse(c, 1.0 + at(40.0), 1.0 + at(20.0), at(180.0))
+            } else {
+                let mut ring = |_| -> Vec<P> {
+                    let mut v = |_| P::new(at(130.0) - 5.0, at(100.0) - 5.0);
+                    (0..3 + t % 11).map(&mut v).collect()
+                };
+                let rings: Vec<_> = (0..1 + t % 2).map(&mut ring).collect();
+                let rings = vec![rings; 1 + t % 5 / 4]; // (each fifth has all of them twice)
+                Shape::polygon(rings.concat(), t % 4 == 1, c)
+            };
+            let mut occ = Occupancy::new(&Rect::new(0.0, 0.0, 120.0, 90.0));
+            occ.mark_shape(&shape);
+            for k in 0..occ.rows * occ.cols {
+                let center = |k: usize| (k as f64 + 0.5) * occ.cell;
+                let p = P::new(center(k % occ.cols), center(k / occ.cols));
+                let inside = shape.signed_distance(p) < -OCC_MARGIN;
+                assert_eq!(occ.count[k], u16::from(inside), "{t}: {p:?}");
+                marked += usize::from(inside);
             }
         }
+        assert!(marked > 40_000, "{marked}");
     }
 
     /// A frozen grid answers as the bitset does: with marks all over it, and with a few

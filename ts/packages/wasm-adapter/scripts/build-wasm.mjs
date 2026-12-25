@@ -5,7 +5,7 @@
  * the licenses of the crates it contains (THIRD-PARTY-LICENSES.txt).
  *
  *   node scripts/build-wasm.mjs [--no-default-features] [--features a,b]
- *                               [--opt-level z] [--core-opt-level 3] [--keep-names]
+ *                               [--opt-level z] [--core-opt-level 2] [--keep-names]
  *
  * The default build has full shaping, SVG backgrounds and PNG/JPEG/WebP decoding
  * (cargo feature `decode`); `--no-default-features` leaves out the image decoders.
@@ -17,13 +17,16 @@
  * The build uses its own Cargo profile (`wasm-release`: fat LTO, one codegen unit),
  * passed with `--config`, so it never invalidates the native release artifacts. Code is
  * optimized for size (opt-level "z") except the crates that run hot: the solver crate
- * label-anything-core and the raster pipeline label-anything-raster at opt-level 3, and
- * JSON parsing, the SVG backend, text layout and the image decoders at "s" (`HOT`). That
- * is as fast as "s" for all of them (within noise) and 17 KB (gzip) smaller; "z" for the
- * decoders made WebP decoding 1.5x slower, "z" for the JSON, SVG and text crates the
- * SVG-background and large-JSON problems 8-12 % slower. "s" everywhere is 9-16 % slower
- * (and raster backgrounds 2.3x slower with the raster crate at "s"). wasm-opt is not used:
- * it does not reduce the gzip size of this module.
+ * label-anything-core, the raster pipeline label-anything-raster and the PNG decoder at
+ * opt-level 2 (level 3 is no faster and 7 % more code, which a browser compiles before the
+ * first labels), and JSON parsing, the SVG backend, text layout and the other image decoders
+ * at "s" (`HOT`). That is as fast as "s" for all of them (within noise) and 17 KB (gzip)
+ * smaller; "z" for the decoders made WebP decoding 1.5x slower, "z" for the JSON, SVG and
+ * text crates the SVG-background and large-JSON problems 8-12 % slower. "s" everywhere is
+ * 9-16 % slower (and raster backgrounds 2.3x slower with the raster crate at "s"). The PNG
+ * decoder at "s" calls a function with a `memory.copy` for every pixel of a palette, which
+ * doubled the time of such a background, and is no smaller. wasm-opt is not used: it does
+ * not reduce the gzip size of this module.
  *
  * Panic messages hold the source paths of the dependencies, which lie under CARGO_HOME:
  * remapped to the crates' own directories, the module is the same on every machine (CI's
@@ -43,7 +46,7 @@ function option(name, fallback) {
 const features = option("--features", "");
 const noDefault = args.includes("--no-default-features");
 const optLevel = option("--opt-level", "z");
-const coreOptLevel = option("--core-opt-level", "3");
+const coreOptLevel = option("--core-opt-level", "2");
 const keepNames = args.includes("--keep-names");
 
 const pkgDir = fileURLToPath(new URL("../", import.meta.url));
@@ -73,10 +76,12 @@ if (!locked || cli !== locked) {
 }
 
 const tomlLevel = (level) => (/^\d$/.test(level) ? level : JSON.stringify(level));
+// the solver and the hot loops of raster backgrounds (base64, pixels, PNG)
+const FAST = ["label-anything-core", "label-anything-raster", "png"];
 // crates that run hot in common problems (JSON, SVG backgrounds, text, image decoding):
 // never below "s"
 const HOT = ["serde_json", "label-anything-svg", "label-anything-render", "label-anything-text"];
-HOT.push("png", "fdeflate", "miniz_oxide", "image-webp", "zune-jpeg");
+HOT.push("fdeflate", "miniz_oxide", "image-webp", "zune-jpeg");
 const hotLevel = optLevel === "z" ? "s" : optLevel;
 const profile = "wasm-release";
 const cargoHome = process.env.CARGO_HOME ?? `${homedir()}/.cargo`;
@@ -101,12 +106,7 @@ const cargoArgs = [
   `profile.${profile}.codegen-units=1`,
   "--config",
   `profile.${profile}.opt-level=${tomlLevel(optLevel)}`,
-  "--config",
-  `profile.${profile}.package.label-anything-core.opt-level=${tomlLevel(coreOptLevel)}`,
-  // the raster pipeline (base64, pixel classification) is the hot loop of raster
-  // backgrounds: as fast as the solver
-  "--config",
-  `profile.${profile}.package.label-anything-raster.opt-level=${tomlLevel(coreOptLevel)}`,
+  ...FAST.flatMap((c) => ["--config", `profile.${profile}.package.${c}.opt-level=${tomlLevel(coreOptLevel)}`]),
   ...HOT.flatMap((c) => ["--config", `profile.${profile}.package.${c}.opt-level=${tomlLevel(hotLevel)}`]),
   "--config",
   `build.rustflags=${JSON.stringify(remaps)}`,

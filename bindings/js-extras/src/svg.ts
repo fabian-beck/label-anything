@@ -9,22 +9,12 @@ import { elementById, elementGeometry, parseSvg, type Scene } from "@label-anyth
 export const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Inherited properties: inlined only where they differ from the parent's computed value. */
-const INHERITED = [
-  "fill",
-  "fill-opacity",
-  "fill-rule",
-  "stroke",
-  "stroke-width",
-  "stroke-opacity",
-  "visibility",
-  "font-family",
-  "font-size",
-  "font-weight",
-  "text-anchor",
-  "dominant-baseline",
-];
-/** Non-inherited properties: inlined only when not at their initial value. */
-const OWN: Record<string, string> = { display: "inline", opacity: "1", "vector-effect": "none" };
+const PAINT = ["fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "visibility"];
+const INHERITED = [...PAINT, "font-family", "font-size", "font-weight", "text-anchor", "dominant-baseline"];
+/** Elements that draw no text and no children (a `<title>`): only their paint shows. */
+const SHAPES = new Set(["circle", "ellipse", "line", "path", "polygon", "polyline", "rect"]);
+/** Non-inherited properties and their initial value: inlined only when not at it. */
+const OWN = [["display", "inline"], ["opacity", "1"], ["vector-effect", "none"]] as const;
 
 /** Names XML allows (the ASCII ones). HTML also has `@click`, or `inkscape:label` with no declared prefix. */
 const XML_NAME = /^[A-Za-z_][\w.-]*$/;
@@ -65,8 +55,8 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
   const taken = new Set<string>();
   const clone = root.cloneNode(true) as Element;
 
-  const walk = (a: Element, b: Element, parentStyle: Map<string, string> | undefined): void => {
-    const style = computed ? inlineStyle(a, b, computed(a), parentStyle) : undefined;
+  const walk = (a: Element, b: Element, parentStyle: readonly string[] | undefined, shows = true): void => {
+    const style = computed && shows ? inlineStyle(a, b, computed(a), parentStyle) : undefined;
     for (const n of b.getAttributeNames()) if (!XML_NAME.test(n) && !b.getAttributeNode(n)?.namespaceURI) b.removeAttribute(n);
     const k = wanted.get(a);
     let id = b.getAttribute("id");
@@ -80,13 +70,14 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
       for (const n of ["width", "height", "r"]) if (Number.parseFloat(b.getAttribute(n) ?? "") === 0) b.setAttribute(n, "0.01");
     }
     if (id) taken.add(id);
+    const within = shows && !SHAPES.has(a.localName);
     let ca = a.firstElementChild;
     let cb = b.firstElementChild;
     while (ca && cb) {
       const na = ca.nextElementSibling;
       const nb = cb.nextElementSibling;
       if (options.exclude?.(ca) || !XML_NAME.test(ca.localName)) b.removeChild(cb);
-      else walk(ca, cb, style);
+      else walk(ca, cb, style, within);
       ca = na;
       cb = nb;
     }
@@ -111,21 +102,15 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
   return { source: source.replace(NOT_XML, ""), ids };
 }
 
-function inlineStyle(
-  a: Element,
-  b: Element,
-  cs: CSSStyleDeclaration,
-  parent: Map<string, string> | undefined,
-): Map<string, string> {
-  const mine = new Map<string, string>();
+/** Inlines the computed styles `cs` of `a` in its copy `b`; gives the inherited ones, in the order of `INHERITED`. */
+function inlineStyle(a: Element, b: Element, cs: CSSStyleDeclaration, parent: readonly string[] | undefined): string[] {
   let css = "";
-  for (const p of INHERITED) {
+  const mine = (SHAPES.has(a.localName) ? PAINT : INHERITED).map((p, i) => {
     const v = cs.getPropertyValue(p);
-    if (!v) continue;
-    mine.set(p, v);
-    if (parent?.get(p) !== v) css += `${p}:${v};`;
-  }
-  for (const [p, initial] of Object.entries(OWN)) {
+    if (v && v !== parent?.[i]) css += `${p}:${v};`;
+    return v;
+  });
+  for (const [p, initial] of OWN) {
     const v = cs.getPropertyValue(p);
     if (v && v !== initial) css += `${p}:${v};`;
   }
@@ -135,7 +120,7 @@ function inlineStyle(
   if (r) b.setAttribute("r", r);
   // What CSS moves is where the browser says, relative to its parent.
   const given = (p: string) => !["", "none"].includes(cs.getPropertyValue(p));
-  if (["translate", "rotate", "scale"].some(given) || (given("transform") && !a.hasAttribute("transform"))) {
+  if (["translate", "rotate", "scale"].some(given) || (!a.hasAttribute("transform") && given("transform"))) {
     const t = transformFrom(a.parentElement, a);
     if (t) {
       b.setAttribute("transform", t);

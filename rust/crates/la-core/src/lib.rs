@@ -105,7 +105,7 @@ pub fn place_validated(
     let t0 = env.now_ms();
     let mut m = model::build(problem, env)?;
     m.warnings.extend(warnings);
-    let owned_fonts = labels::user_fonts(&mut m, env).map_err(|(p, msg)| PlaceError {
+    let owned_fonts = labels::user_fonts(&mut m, problem, env).map_err(|(p, msg)| PlaceError {
         errors: vec![Issue::new(p, "invalid_value", msg)],
     })?;
     let fonts: &la_text::FontBook = match &owned_fonts {
@@ -117,14 +117,14 @@ pub fn place_validated(
         env,
         shaping: &m.shaping,
     };
-    let mut font_warnings = labels::unknown_fonts(&measurer, &m.items);
+    let mut font_warnings = labels::unknown_fonts(&measurer, problem, &m.items);
     font_warnings.extend(labels::missing_glyphs(&measurer, &m.items));
     let mut variants: Vec<Vec<labels::Variant>> = m
         .items
         .iter()
         .map(|it| labels::base_variants(&measurer, it))
         .collect();
-    let pri = priority::compute(&m, &variants, env);
+    let pri = priority::compute(&m, problem, &variants, env);
     // font classes (spec §9.4): the priorities stay those of the nominal sizes
     m.font_class = priority::font_classes(&m, &pri);
     m.warnings.extend(font_warnings);

@@ -39,14 +39,14 @@ export interface Example {
   readonly height: number;
   /** The drawing's accessible name. */
   readonly title: string;
-  /** What one can do with it, in a line below the drawing. */
+  /** What one can do with it, in the last line of the caption. */
   readonly hint: string;
   /** How the labels and leaders are drawn. */
   readonly render: Omit<RenderOptions, "opacity" | "leaderOpacity">;
   readonly motion?: MotionOptions;
   /** On a narrow screen: how much larger the type gets at most, and the width at which labels then wrap. */
   readonly narrow?: { type: number; width: number };
-  /** Draws the picture and adds the controls. */
+  /** Draws the picture and writes the caption: what the drawing shows, its choices among the words. */
   mount(stage: Stage): void;
   /** The problem of the current state; `rest`: nothing moves, so the solve may take its time. */
   solve(rest: boolean): Solve;
@@ -90,8 +90,10 @@ function enlarge(problem: LabelProblem, k: number, width?: number): LabelProblem
 
 export class Stage {
   readonly root: HTMLDivElement;
-  readonly bar: HTMLDivElement;
-  readonly controls: HTMLSpanElement;
+  /** The caption: a sentence on what the drawing shows now, with the choices in it. */
+  readonly caption: HTMLParagraphElement;
+  /** The line below it: the result's numbers, and the buttons that restore the first state. */
+  readonly facts: HTMLParagraphElement;
   readonly frameEl: HTMLDivElement;
   readonly svg: SVGSVGElement;
   /** Layers, bottom to top: the picture, the labels and leaders, marks above them, the hover. */
@@ -135,11 +137,6 @@ export class Stage {
 
     this.root = html("div", `la-example la-example--${ex.name}`);
     this.root.hidden = true;
-    this.bar = html("div", "la-example__bar", undefined, this.root);
-    html("span", "la-example__live", "Live", this.bar);
-    this.controls = html("span", "la-example__controls", undefined, this.bar);
-    this.#status = html("span", "la-example__status", undefined, this.bar);
-    this.#status.setAttribute("aria-live", "polite");
     this.frameEl = html("div", "la-example__stage", undefined, this.root);
     this.svg = svg("svg", { class: "la-example__svg", viewBox: `0 0 ${ex.width} ${ex.height}`, role: "img", "aria-label": ex.title }, this.frameEl);
     this.picture = svg("g", { class: "la-ex-picture" }, this.svg);
@@ -149,7 +146,13 @@ export class Stage {
     this.#tip = html("div", "la-example__tip", undefined, this.frameEl);
     this.#tip.hidden = true;
     this.#tip.style.pointerEvents = "none"; // never between the pointer and the drawing
-    html("p", "la-example__hint", ex.hint, this.root);
+    const text = html("div", "la-example__text", undefined, this.root);
+    this.caption = html("p", "la-example__caption", undefined, text);
+    this.facts = html("p", "la-example__facts", undefined, text);
+    html("span", "la-example__live", "Live", this.facts);
+    this.#status = html("span", "la-example__status", undefined, this.facts);
+    this.#status.setAttribute("aria-live", "polite");
+    html("p", "la-example__hint", ex.hint, text);
     this.#static = ([...figure.children] as HTMLElement[]).find((c) => c.matches("img") || c.querySelector("img")) ?? null;
     figure.insertBefore(this.root, this.#static ?? figure.firstElementChild);
 
@@ -344,7 +347,7 @@ export class Stage {
       }
     }
     const ms = r.stats.runtime_ms;
-    this.#status.textContent = `${placed} of ${total} labels · ${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
+    this.#status.textContent = `${placed} of ${total} labels in ${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
   }
 
   #frame(now: number): void {
@@ -361,11 +364,12 @@ export class Stage {
     if (animating || this.#motion.moving) this.kick();
   }
 
-  /** The drawing takes the place of the static figure. */
+  /** The drawing takes the place of the static figure, its caption that of the figure's. */
   #goLive(): void {
     this.live = true;
     this.root.hidden = false;
     if (this.#static) this.#static.hidden = true;
+    this.#figure.querySelector("figcaption")?.replaceChildren(this.root.querySelector(".la-example__text")!);
     this.#figure.classList.add("is-live");
   }
 }

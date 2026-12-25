@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use crate::env::{Env, FontSpec, Geom, RasterMode, RasterOpts, RgbaImage, SvgDoc};
 use crate::geom::path;
+use crate::geom::polygon::Rings;
 use crate::geom::shape::Shape;
 use crate::geom::{polygon, Affine, Rect, P};
 use crate::grid::regions::RegionFill;
@@ -240,6 +241,7 @@ pub const AREA_TURN_MIN: f64 = 10.0;
 
 impl Area {
     pub fn new(rings: Vec<Vec<P>>, max_rotation: f64) -> Area {
+        let rings = Rings::from(rings);
         let (pole, pole_dist) = polygon::polylabel(&rings, false, 0.5);
         let angle = area_angle(polygon::main_axis(&rings, pole), max_rotation);
         let turn = angle.map(|angle| AreaTurn::new(&rings, pole, angle));
@@ -293,7 +295,7 @@ impl Area {
 impl AreaTurn {
     fn new(rings: &[Vec<P>], pole: P, angle: f64) -> AreaTurn {
         let (sin, cos) = crate::math::sin_cos_deg(angle);
-        let turned = rings
+        let turned: Vec<Vec<P>> = rings
             .iter()
             .map(|r| {
                 r.iter()
@@ -712,8 +714,6 @@ pub struct Item {
     pub keep_with: Option<KeepWith>,
     /// `region`: the name of the item's home region (spec §4.8), else found on the map.
     pub region: Option<String>,
-    /// The original item JSON (for callbacks).
-    pub raw: Value,
     /// Pole of inaccessibility of a polygon mark (computed on first use).
     pub pole: std::sync::OnceLock<P>,
 }
@@ -791,7 +791,7 @@ pub enum Prim {
     },
     Rect(Rect),
     Polygon {
-        rings: Vec<Vec<P>>,
+        rings: Rings,
         even_odd: bool,
         bbox: Rect,
     },
@@ -1185,11 +1185,11 @@ fn groups_of(items: &[Item]) -> Vec<(usize, Vec<usize>)> {
 }
 
 /// The items to label, renumbered, and those without a label (spec §5.1): with a blank
-/// label, and in a group when every member's is blank.
-fn split_unlabeled(items: Vec<Item>) -> (Vec<Item>, Vec<Item>) {
+/// label, and in a group when every member's is blank. `items` were built from `problem`.
+fn split_unlabeled(problem: &Value, items: Vec<Item>) -> (Vec<Item>, Vec<Item>) {
     let mut blank: Vec<bool> = items
         .iter()
-        .map(|it| is_blank_label(&it.raw["label"]))
+        .map(|it| is_blank_label(&problem["items"][it.input]["label"]))
         .collect();
     if !blank.contains(&true) {
         return (items, Vec::new());
@@ -1483,7 +1483,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         )?;
         items.push(item);
     }
-    let (mut items, unlabeled) = split_unlabeled(items);
+    let (mut items, unlabeled) = split_unlabeled(problem, items);
 
     // --- vector obstacles ---
     let mut vector: Vec<(Arc<str>, Prim)> = Vec::new();
@@ -1570,7 +1570,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
             vector.push((
                 class.clone(),
                 Prim::Polygon {
-                    rings: vec![ring],
+                    rings: vec![ring].into(),
                     even_odd,
                     bbox,
                 },
@@ -1615,7 +1615,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
                     vector.push((
                         class.clone(),
                         Prim::Polygon {
-                            rings: vec![ring],
+                            rings: vec![ring].into(),
                             even_odd: false,
                             bbox,
                         },
@@ -2176,9 +2176,9 @@ fn raster_opts(src: &Value, ptr: &str) -> Result<RasterOpts, BuildError> {
 fn geom_to_prim(g: Geom) -> Prim {
     match g {
         Geom::Polygon { rings, even_odd } => {
-            let bbox = crate::geom::bbox_of(&rings.iter().flatten().copied().collect::<Vec<_>>());
+            let bbox = crate::geom::bbox_of(rings.iter().flatten());
             Prim::Polygon {
-                rings,
+                rings: rings.into(),
                 even_odd,
                 bbox,
             }
@@ -2599,14 +2599,14 @@ fn build_item(
                 anchor_v["x"].as_f64().unwrap_or(0.0),
                 anchor_v["y"].as_f64().unwrap_or(0.0),
             ));
-            let mark = anchor_v
-                .get("mark")
-                .cloned()
-                .unwrap_or_else(|| defs.mark.clone());
-            let mark = if auto_marks && svg_id.is_some() && anchor_v.get("mark").is_none() {
-                serde_json::json!({"shape": "from_svg", "svg_id": svg_id.clone().unwrap()})
-            } else {
-                mark
+            let from_svg;
+            let mark = match (anchor_v.get("mark"), &svg_id) {
+                (Some(mark), _) => mark,
+                (None, Some(id)) if auto_marks => {
+                    from_svg = serde_json::json!({"shape": "from_svg", "svg_id": id});
+                    &from_svg
+                }
+                _ => &defs.mark,
             };
             if mark.get("shape").and_then(|s| s.as_str()) == Some("from_svg") {
                 if let Some(sid) = mark.get("svg_id").and_then(|v| v.as_str()) {
@@ -2614,7 +2614,7 @@ fn build_item(
                 }
             }
             let (s, tip) = mark_shape(
-                &mark,
+                mark,
                 at,
                 to_px,
                 svgs,
@@ -2809,7 +2809,6 @@ fn build_item(
             .get("region")
             .and_then(|v| v.as_str())
             .map(str::to_string),
-        raw: it.clone(),
         pole: std::sync::OnceLock::new(),
     })
 }

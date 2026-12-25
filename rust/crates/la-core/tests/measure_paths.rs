@@ -30,7 +30,7 @@ fn assert_same_results(name: &str, problem: &Value) {
 /// (which tells every f64 bit pattern apart). Returns the number of text lines compared.
 fn assert_same_variants(name: &str, problem: &Value) -> usize {
     let mut m = model::build(problem, &BasicEnv).unwrap_or_else(|e| panic!("{name}: {e:?}"));
-    let owned = labels::user_fonts(&mut m, &BasicEnv).unwrap();
+    let owned = labels::user_fonts(&mut m, problem, &BasicEnv).unwrap();
     let fonts = owned.as_ref().unwrap_or_else(|| bundled_fonts());
     let measurer = |env| Measurer {
         fonts,

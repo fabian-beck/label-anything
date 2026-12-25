@@ -21,6 +21,11 @@
     "degrade": [
       "omit"
     ],
+    "output": {
+      "include": [
+        "explanations"
+      ]
+    },
     "placement": {
       "models": [
         "adjacent"

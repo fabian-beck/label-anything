@@ -188,10 +188,15 @@ function attachCenter(tx: number, ty: number, dx: number, dy: number, v: Variant
   AC[1] = ty + AC[1]!;
 }
 
-/** The box of {@link attachCenter} for a leader that ends at `t` in direction `d`. */
-export function attachLabel(t: P, d: P, v: Variant, port: Port): Rect {
-  attachCenter(t.x, t.y, d.x, d.y, v, port);
-  return Rect.fromCenter(new P(AC[0]!, AC[1]!), v.w * 0.5, v.h * 0.5);
+/** The box `[x0, y0, x1, y1]` of {@link attachCenter} for a leader that ends at `(tx, ty)` in direction `d`. */
+export function attachLabel(tx: number, ty: number, d: P, v: Variant, port: Port, out: Float64Array): void {
+  attachCenter(tx, ty, d.x, d.y, v, port);
+  const hw = v.w * 0.5;
+  const hh = v.h * 0.5;
+  out[0] = AC[0]! - hw;
+  out[1] = AC[1]! - hh;
+  out[2] = AC[0]! + hw;
+  out[3] = AC[1]! + hh;
 }
 
 /**
@@ -704,7 +709,11 @@ function crossing(a: Leader, b: Leader, ra: Root, rb: Root): boolean {
  * `near` apart (leaders of neighbouring marks start close together).
  */
 export function leadersConflict(a: Leader, b: Leader, ra: Root, rb: Root, clr: number, near: number): boolean {
-  if (!a.bbox().inflate(maxf(clr, maxf(ra.gap, rb.gap))).touches(b.bbox())) return false;
+  // a's box grown by the largest distance that counts touches b's
+  const g = maxf(clr, maxf(ra.gap, rb.gap));
+  const ab = a.bbox();
+  const bb = b.bbox();
+  if (!(ab.x0 - g <= bb.x1 && bb.x0 <= ab.x1 + g && ab.y0 - g <= bb.y1 && bb.y0 <= ab.y1 + g)) return false;
   return crossing(a, b, ra, rb) || (clr > 0 && (vertexNear(a, b, clr, near) || vertexNear(b, a, clr, near)));
 }
 

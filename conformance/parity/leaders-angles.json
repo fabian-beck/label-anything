@@ -70,10 +70,6 @@
         "id": "d1",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -447,10 +443,6 @@
         "id": "d8",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,

@@ -17,7 +17,7 @@ const problem = {
 const result = place(problem);           // also accepts the problem as JSON text
 for (const p of result.placements) {
   if (p.placed) console.log(p.id, p.box, p.anchor_side, p.leader?.points);
-  else console.log(p.id, "omitted:", p.reason, p.blocked_by);
+  else console.log(p.id, "omitted:", p.reason);
 }
 // --8<-- [end:place]
 assert.equal(result.stats.placed, 3);

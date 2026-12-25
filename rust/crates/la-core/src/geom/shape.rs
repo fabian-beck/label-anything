@@ -6,7 +6,7 @@
 //! sharp rectangles, a circumscribed approximation for curved shapes) used for rasterization and
 //! distances.
 
-use super::polygon;
+use super::polygon::{self, Rings};
 use super::{bbox_of, dist_point_seg, Rect, EPS, P};
 use crate::math::{clampf, len2d, maxf, minf, sin_cos_deg};
 
@@ -40,7 +40,7 @@ pub enum Shape {
 
 #[derive(Clone, Debug)]
 pub struct PolyShape {
-    pub rings: Vec<Vec<P>>,
+    pub rings: Rings,
     pub even_odd: bool,
     /// Convex hull, counter-clockwise in math orientation.
     pub hull: Vec<P>,
@@ -49,8 +49,8 @@ pub struct PolyShape {
 }
 
 impl PolyShape {
-    pub fn new(rings: Vec<Vec<P>>, even_odd: bool, reference: P) -> PolyShape {
-        let all: Vec<P> = rings.iter().flatten().copied().collect();
+    pub fn new(rings: Rings, even_odd: bool, reference: P) -> PolyShape {
+        let all: Vec<P> = rings.distinct().iter().flatten().copied().collect();
         let hull = polygon::convex_hull(&all);
         let bbox = bbox_of(&all);
         PolyShape {
@@ -120,8 +120,8 @@ impl Shape {
         }
     }
 
-    pub fn polygon(rings: Vec<Vec<P>>, even_odd: bool, reference: P) -> Shape {
-        Shape::Polygon(Box::new(PolyShape::new(rings, even_odd, reference)))
+    pub fn polygon(rings: impl Into<Rings>, even_odd: bool, reference: P) -> Shape {
+        Shape::Polygon(Box::new(PolyShape::new(rings.into(), even_odd, reference)))
     }
 
     /// The reference point (anchor).
@@ -234,7 +234,40 @@ impl Shape {
 
     /// Point containment (closed shape).
     pub fn contains(&self, p: P) -> bool {
-        self.signed_distance(p) <= 0.0
+        match self {
+            // (the sign of the distance, without the distance)
+            Shape::Polygon(ps) => {
+                polygon::contains(&ps.rings, ps.even_odd, p)
+                    || polygon::near_boundary(&ps.rings, p, 0.0)
+            }
+            _ => self.signed_distance(p) <= 0.0,
+        }
+    }
+
+    /// `p` lies inside the shape, farther than `d` from its boundary.
+    pub fn contains_by(&self, p: P, d: f64) -> bool {
+        match self {
+            Shape::Polygon(ps) => {
+                !polygon::near_boundary(&ps.rings, p, d)
+                    && polygon::contains(&ps.rings, ps.even_odd, p)
+            }
+            Shape::Ellipse {
+                c,
+                rx,
+                ry,
+                cos,
+                sin,
+            } => {
+                // the ellipse of the same proportions through `p` is nowhere nearer
+                let l = (p - *c).unrotate(*cos, *sin);
+                let gap = (len2d(l.x / rx, l.y / ry) - 1.0) * minf(*rx, *ry);
+                if gap.abs() > d + EPS {
+                    return gap < 0.0;
+                }
+                self.signed_distance(p) < -d
+            }
+            _ => self.signed_distance(p) < -d,
+        }
     }
 
     /// Signed distance from `p` to the boundary (negative inside).
@@ -343,7 +376,13 @@ impl Shape {
                 let inner = rotated_rect_corners(*c, hw - rad, hh - rad, *cos, *sin);
                 maxf(turned_rect_distance(&inner, r) - rad, 0.0)
             }
-            Shape::Ellipse { .. } => {
+            Shape::Ellipse {
+                c,
+                rx,
+                ry,
+                cos,
+                sin,
+            } => {
                 if self.overlaps_rect(r) {
                     return 0.0;
                 }
@@ -354,9 +393,6 @@ impl Shape {
                 // that edge's normal direction (a closed form for an ellipse). That point is
                 // compared with the far edge: by rounding, it may lie just inside the
                 // rectangle that touches it.
-                for p in k {
-                    m = minf(m, self.signed_distance(p));
-                }
                 let top = self.support(P::new(0.0, -1.0));
                 if top.y >= r.y0 && top.x >= r.x0 && top.x <= r.x1 {
                     m = minf(m, top.y - r.y1);
@@ -373,6 +409,15 @@ impl Shape {
                 if right.x <= r.x1 && right.y >= r.y0 && right.y <= r.y1 {
                     m = minf(m, r.x0 - right.x);
                 }
+                for p in k {
+                    // the corner is at least as far as the line across to it that touches the
+                    // ellipse; most corners are farther than what is nearest
+                    let v = (p - *c).unrotate(*cos, *sin);
+                    let u = v.norm();
+                    if v.dot(u) - len2d(rx * u.x, ry * u.y) <= m + EPS {
+                        m = minf(m, self.signed_distance(p));
+                    }
+                }
                 maxf(m, 0.0)
             }
         }
@@ -383,17 +428,16 @@ impl Shape {
     pub fn dist_segment(&self, a: P, b: P) -> f64 {
         match self {
             Shape::Circle { c, r } => maxf(dist_point_seg(*c, a, b) - r, 0.0),
+            Shape::Polygon(p) => polygon::dist_segment(&p.rings, p.even_odd, a, b),
             _ => {
                 if self.contains(a) || self.contains(b) {
                     return 0.0;
                 }
-                let outline = self.outline_rings();
+                let ring = self.outline();
+                let n = ring.len();
                 let mut m = f64::INFINITY;
-                for ring in &outline {
-                    let n = ring.len();
-                    for i in 0..n {
-                        m = minf(m, super::seg_seg_dist(a, b, ring[i], ring[(i + 1) % n]));
-                    }
+                for i in 0..n {
+                    m = minf(m, super::seg_seg_dist(a, b, ring[i], ring[(i + 1) % n]));
                 }
                 m
             }
@@ -447,8 +491,8 @@ impl Shape {
                 // bisection on containment along the ray
                 let bb = self.bbox();
                 let far = len2d(bb.w(), bb.h()) + o.dist(bb.center()) + 1.0;
-                if let Shape::Polygon(p) = self {
-                    return o + d * polygon::exit_ray(&p.rings, p.even_odd, o, d, far);
+                if let Shape::Polygon(ps) = self {
+                    return o + d * polygon::reach(&ps.rings, ps.even_odd, o, d, far);
                 }
                 let mut lo = 0.0;
                 let mut hi = far;
@@ -469,7 +513,7 @@ impl Shape {
     /// approximated by a circumscribed polygon (so the outline contains the shape).
     pub fn outline_rings(&self) -> Vec<Vec<P>> {
         match self {
-            Shape::Polygon(p) => p.rings.clone(),
+            Shape::Polygon(p) => p.rings.to_vec(),
             _ => vec![self.outline()],
         }
     }
@@ -577,7 +621,7 @@ impl Shape {
                 p.rings
                     .iter()
                     .map(|r| r.iter().map(|q| *q + d).collect())
-                    .collect(),
+                    .collect::<Vec<_>>(),
                 p.even_odd,
                 p.reference + d,
             ),
@@ -623,11 +667,11 @@ pub fn shapes_overlap(a: &Shape, b: &Shape) -> bool {
             }
             // no crossing edges: one may contain the other
             let inside = |s: &Shape, rings: &[Vec<P>]| {
-                rings.iter().flatten().any(|p| s.signed_distance(*p) < -EPS)
+                rings.iter().flatten().any(|p| s.contains_by(*p, EPS))
             };
             inside(a, &rb)
                 || inside(b, &ra)
-                || (a.signed_distance(b.reference()) < -EPS && b.contains(b.reference()))
+                || (a.contains_by(b.reference(), EPS) && b.contains(b.reference()))
         }
     }
 }

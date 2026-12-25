@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::css::{parse_declarations, parse_stylesheet, CssRule, Decl};
 use crate::error::{SvgError, SvgErrorCode};
-use crate::flatten::{self, Subpath};
+use crate::flatten::{self, Subpath, Turns};
 use crate::geom::{Affine, BBox};
 use crate::num::{parse_length, parse_number_list, Length};
 use crate::path::parse_path;
@@ -18,7 +18,9 @@ use crate::transform::{
     AspectRatio, Refs,
 };
 use crate::xml::{parse_xml, XmlDoc, XmlNode, NS_SVG, NS_XLINK};
-use crate::{Element, Geometry, ParseOptions, Point, Primitive, Rect, Scene, DEFAULT_ADVANCE};
+use crate::{
+    Attributes, Element, Geometry, ParseOptions, Point, Primitive, Rect, Scene, DEFAULT_ADVANCE,
+};
 
 /// Maximum depth of the render tree (elements plus `<use>` instance levels); deeper
 /// content is skipped with a `limit` warning. Real files have up to about 20 levels, and
@@ -32,12 +34,11 @@ pub(crate) const MAX_POINTS: usize = 8_000_000;
 /// Viewport size when neither `width`/`height`, `viewBox` nor a canvas is given.
 const DEFAULT_VIEWPORT: (f64, f64) = (300.0, 150.0);
 
-/// The parsed document with resolved styles (independent of rendering). The elements
-/// own the attribute strings (moved out of the XML tree); rendering only reads them.
-pub(crate) struct Doc {
+/// The parsed document with resolved styles (independent of rendering).
+pub(crate) struct Doc<'a> {
     pub elements: Vec<Element>,
     /// Child nodes (elements and text) of every element.
-    pub children: Vec<Vec<XmlNode>>,
+    pub children: Vec<Vec<XmlNode<'a>>>,
     pub is_svg: Vec<bool>,
     pub specified: Vec<Specified>,
     /// Computed styles along the document tree.
@@ -48,7 +49,7 @@ pub(crate) struct Doc {
     pub ids: BTreeMap<String, usize>,
 }
 
-impl Doc {
+impl Doc<'_> {
     pub(crate) fn tag(&self, i: usize) -> &str {
         &self.elements[i].tag
     }
@@ -59,7 +60,8 @@ impl Doc {
     }
 
     fn href(&self, i: usize) -> Option<&str> {
-        self.href[i].map(|k| self.elements[i].attributes[k as usize].1.as_str())
+        let k = self.href[i]? as usize;
+        self.elements[i].attributes.iter().nth(k).map(|(_, v)| v)
     }
 
     /// The CSS declaration of a geometry property.
@@ -111,16 +113,16 @@ impl Doc {
 }
 
 /// Elements plus side tables, built from the XML tree.
-struct Built {
+struct Built<'a> {
     elements: Vec<Element>,
-    children: Vec<Vec<XmlNode>>,
+    children: Vec<Vec<XmlNode<'a>>>,
     is_svg: Vec<bool>,
     xml_space: Vec<Option<bool>>,
     href: Vec<Option<u32>>,
 }
 
-/// Converts the XML tree into elements (moving its strings) plus side tables.
-fn build(xml: XmlDoc) -> Built {
+/// Converts the XML tree into elements plus side tables.
+fn build(xml: XmlDoc<'_>) -> Built<'_> {
     let n = xml.elements.len();
     let mut elements: Vec<Element> = Vec::with_capacity(n);
     let mut children = Vec::with_capacity(n);
@@ -139,9 +141,9 @@ fn build(xml: XmlDoc) -> Built {
         let mut classes = Vec::new();
         for (k, a) in x.attrs.iter().enumerate() {
             match a.ns {
-                None => match a.qname.as_str() {
+                None => match a.qname {
                     "href" => plain_href = Some(k as u32),
-                    "id" => id = Some(a.value.clone()),
+                    "id" => id = Some(a.value.to_string()),
                     "class" => {
                         classes = a
                             .value
@@ -152,7 +154,7 @@ fn build(xml: XmlDoc) -> Built {
                     _ => {}
                 },
                 Some(0) if a.local_name() == "space" => {
-                    space = match a.value.as_str() {
+                    space = match &*a.value {
                         "preserve" => Some(true),
                         "default" => Some(false),
                         _ => None,
@@ -170,10 +172,8 @@ fn build(xml: XmlDoc) -> Built {
         }
         xml_space.push(space);
         href.push(plain_href.or(xlink_href));
-        let mut tag = x.qname;
-        tag.drain(..x.local);
         elements.push(Element {
-            tag,
+            tag: x.qname[x.local..].to_string(),
             namespace: if svg_ns {
                 None
             } else {
@@ -181,7 +181,7 @@ fn build(xml: XmlDoc) -> Built {
             },
             id,
             classes,
-            attributes: x.attrs.into_iter().map(|a| (a.qname, a.value)).collect(),
+            attributes: Attributes::new(x.attrs.iter().map(|a| (a.qname, &*a.value))),
             parent: x.parent,
             subtree_end: 0,
             drawn: false,
@@ -237,7 +237,7 @@ pub fn parse(svg: &str, options: &ParseOptions) -> Result<Scene, SvgError> {
         ));
     }
     let xml = parse_xml(svg)?;
-    let root_qname = xml.elements[0].qname.clone();
+    let root_qname = xml.elements[0].qname;
     let Built {
         mut elements,
         children,
@@ -295,9 +295,9 @@ pub fn parse(svg: &str, options: &ParseOptions) -> Result<Scene, SvgError> {
         let mut spec = if is_svg[i] {
             pres.clear();
             let mut inline: Vec<Decl> = Vec::new();
-            for (name, value) in &el.attributes {
+            for (name, value) in el.attributes.iter() {
                 if is_presentation_attribute(name) {
-                    pres.push((name.as_str(), value.as_str()));
+                    pres.push((name, value));
                 } else if name == "style" {
                     inline = parse_declarations(value);
                 }
@@ -400,6 +400,7 @@ pub fn parse(svg: &str, options: &ParseOptions) -> Result<Scene, SvgError> {
         points: 0,
         use_stack: Vec::new(),
         depth_warned: false,
+        turns: Turns::default(),
     };
 
     let root_style = &doc.styles[0];
@@ -478,7 +479,7 @@ pub(crate) struct Ctx {
 }
 
 pub(crate) struct Renderer<'d, 'm> {
-    pub doc: &'d Doc,
+    pub doc: &'d Doc<'d>,
     /// (drawn, bbox) of every element, from direct rendering.
     flags: Vec<(bool, Option<Rect>)>,
     pub prims: Vec<Primitive>,
@@ -494,6 +495,7 @@ pub(crate) struct Renderer<'d, 'm> {
     pub points: usize,
     use_stack: Vec<usize>,
     depth_warned: bool,
+    turns: Turns,
 }
 
 const RENDERABLE: [&str; 13] = [
@@ -545,7 +547,7 @@ impl<'d> Renderer<'d, '_> {
     }
 
     fn render(&mut self, i: usize, ctx: &Ctx, parent: &Computed) -> Result<Option<BBox>, SvgError> {
-        let doc: &'d Doc = self.doc;
+        let doc: &'d Doc<'d> = self.doc;
         if !doc.is_svg[i] {
             return Ok(None);
         }
@@ -624,7 +626,7 @@ impl<'d> Renderer<'d, '_> {
         ctx: &Ctx,
         style: &Computed,
     ) -> Result<Option<BBox>, SvgError> {
-        let doc: &'d Doc = self.doc;
+        let doc: &'d Doc<'d> = self.doc;
         let mut bbox = None;
         for c in &doc.children[i] {
             if let XmlNode::Element(k) = c {
@@ -674,7 +676,7 @@ impl<'d> Renderer<'d, '_> {
         opacity: f64,
         size: Option<(Option<Length>, Option<Length>)>,
     ) -> Result<Option<BBox>, SvgError> {
-        let doc: &'d Doc = self.doc;
+        let doc: &'d Doc<'d> = self.doc;
         let fs = style.font_size;
         let x = doc.length(i, "x").map_or(0.0, |l| l.resolve(fs, ctx.vw));
         let y = doc.length(i, "y").map_or(0.0, |l| l.resolve(fs, ctx.vh));
@@ -713,7 +715,7 @@ impl<'d> Renderer<'d, '_> {
         style: &Computed,
         opacity: f64,
     ) -> Result<Option<BBox>, SvgError> {
-        let doc: &'d Doc = self.doc;
+        let doc: &'d Doc<'d> = self.doc;
         let Some(href) = doc.href(i) else {
             return Ok(None);
         };
@@ -807,7 +809,7 @@ impl<'d> Renderer<'d, '_> {
         style: &Computed,
         drawn: bool,
     ) -> Result<Option<BBox>, SvgError> {
-        let doc: &'d Doc = self.doc;
+        let doc: &'d Doc<'d> = self.doc;
         let ctm = ctx.ctm.mul(&doc.transform(i, ctx.vw, ctx.vh));
         let fs = style.font_size;
         let diag = ((ctx.vw * ctx.vw + ctx.vh * ctx.vh) / 2.0).sqrt();
@@ -840,7 +842,7 @@ impl<'d> Renderer<'d, '_> {
                 let cx = lx("cx").unwrap_or(0.0);
                 let cy = ly("cy").unwrap_or(0.0);
                 match doc.length(i, "r").map(|l| l.resolve(fs, diag)) {
-                    Some(r) if r > 0.0 => flatten::ellipse(ctm, tol, cx, cy, r, r),
+                    Some(r) if r > 0.0 => flatten::ellipse(&mut self.turns, ctm, tol, cx, cy, r, r),
                     _ => return Ok(None),
                 }
             }
@@ -856,7 +858,7 @@ impl<'d> Renderer<'d, '_> {
                 if !(rx > 0.0 && ry > 0.0) {
                     return Ok(None);
                 }
-                flatten::ellipse(ctm, tol, cx, cy, rx, ry)
+                flatten::ellipse(&mut self.turns, ctm, tol, cx, cy, rx, ry)
             }
             "line" => {
                 let c = [
@@ -1001,7 +1003,7 @@ impl<'d> Renderer<'d, '_> {
         style: &Computed,
         drawn: bool,
     ) -> Result<Option<BBox>, SvgError> {
-        let doc: &'d Doc = self.doc;
+        let doc: &'d Doc<'d> = self.doc;
         let fs = style.font_size;
         let x = doc.length(i, "x").map_or(0.0, |l| l.resolve(fs, ctx.vw));
         let y = doc.length(i, "y").map_or(0.0, |l| l.resolve(fs, ctx.vh));

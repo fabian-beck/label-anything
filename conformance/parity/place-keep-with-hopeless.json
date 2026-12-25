@@ -239,12 +239,6 @@
         "id": "K",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels"
-        ],
-        "blocked_by": [
-          "L"
-        ],
         "priority": {
           "tier": 0,
           "score": 3.0,
@@ -304,10 +298,6 @@
         "id": "M",
         "placed": false,
         "reason": "keep_with",
-        "blocking": [
-          "canvas_edge"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 1.0,

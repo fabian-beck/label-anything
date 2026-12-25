@@ -1184,19 +1184,6 @@
         "id": "line 16",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "line 5",
-          "line 6",
-          "line 7",
-          "line 8",
-          "line 9",
-          "line 10",
-          "line 15"
-        ],
         "priority": {
           "tier": 0,
           "score": 3.0,
@@ -1214,19 +1201,6 @@
         "id": "line 17",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "line 5",
-          "line 6",
-          "line 7",
-          "line 8",
-          "line 9",
-          "line 10",
-          "line 15"
-        ],
         "priority": {
           "tier": 0,
           "score": 2.0,
@@ -1244,19 +1218,6 @@
         "id": "line 18",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "labels",
-          "leaders"
-        ],
-        "blocked_by": [
-          "line 5",
-          "line 6",
-          "line 7",
-          "line 8",
-          "line 9",
-          "line 10",
-          "line 15"
-        ],
         "priority": {
           "tier": 0,
           "score": 1.0,

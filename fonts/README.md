@@ -3,7 +3,7 @@
 | File | Purpose |
 |---|---|
 | `NotoSans-Regular.ttf`, `NotoSans-Bold.ttf` | Latin/Greek/Cyrillic subset **with outlines**, used for rendering (PNG output of `label-anything render`, examples). |
-| `NotoSans-Regular.metrics.ttf`, `NotoSans-Bold.metrics.ttf` | The same subset with glyph outlines removed, but with each glyph's vertical extent (private table `LAvb`, `tools/fonts/bounds.py`). Embedded by `la-text` (Rust/WASM) and `@label-anything/text` (TypeScript) for measurement only. |
+| `NotoSans-Regular.metrics.ttf`, `NotoSans-Bold.metrics.ttf` | The same subset with glyph outlines removed, but with each glyph's vertical extent (private table `LAvb`, `tools/fonts/bounds.py`). Embedded by `la-text` (Rust/WASM) and, with only the tables that simple shaping reads (`tools/codegen.mjs`), by `@label-anything/text` (TypeScript) for measurement only. |
 
 All four files are derived from **Noto Sans 2.015** (Copyright 2022 The Noto Project
 Authors) and are licensed under the **SIL Open Font License 1.1** (see `OFL.txt`).

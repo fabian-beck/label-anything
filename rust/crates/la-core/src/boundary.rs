@@ -123,7 +123,7 @@ pub fn column_candidate(
     c.bside = side;
     let l = boundary_leader(model, item, v, &rect, side, port);
     if l.len > 0.0 {
-        c.leaders.push(l);
+        c.leaders = vec![l];
     }
     c
 }
@@ -201,7 +201,7 @@ pub fn boundary_candidates(
                 c.bside = side_code(side);
                 let l = boundary_leader(model, item, v, &rect, c.bside, port);
                 if l.len > 0.0 {
-                    c.leaders.push(l);
+                    c.leaders = vec![l];
                 }
                 out.push(c);
             }

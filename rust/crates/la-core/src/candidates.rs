@@ -320,6 +320,14 @@ pub fn label_shape(rect: &Rect, shape: &crate::model::LabelShape) -> Option<Box<
 }
 
 impl Cand {
+    /// Whether two candidates of an item are the same place for the same label.
+    pub fn same_place(&self, o: &Cand) -> bool {
+        self.variant == o.variant
+            && self.rect == o.rect
+            && (self.kind, self.side, self.rank) == (o.kind, o.side, o.rank)
+            && self.turn == o.turn
+            && self.leaders == o.leaders
+    }
     /// Interiors of the two labels overlap (exact for non-rectangular labels).
     pub fn label_overlaps(&self, other: &Cand) -> bool {
         if !self.rect.overlaps(&other.rect) {

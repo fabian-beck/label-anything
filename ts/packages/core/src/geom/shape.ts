@@ -27,12 +27,13 @@ import {
   distSegRectXY,
   orientXY,
   rectDistPointXY,
+  SAMPLES,
   sampleRangeInRect,
   segCrossProperXY,
   segSegDistXY,
 } from "./index.js";
 import * as polygon from "./polygon.js";
-import type { Ring } from "./polygon.js";
+import { Rings, type Ring } from "./polygon.js";
 
 /** Number of outline vertices for curved shapes (per full turn). */
 const CURVE_SEGMENTS = 64;
@@ -46,7 +47,7 @@ const BP = new Float64Array(2);
 /** Polygon (possibly concave, with holes) with an explicit reference point. */
 export class PolyShape {
   /** Rings (outer boundary first, then holes). */
-  readonly rings: P[][];
+  readonly rings: Rings;
   /** Even-odd fill rule (else non-zero). */
   readonly evenOdd: boolean;
   /** Convex hull, counter-clockwise in math orientation. */
@@ -56,9 +57,9 @@ export class PolyShape {
   /** Reference point (anchor). */
   readonly reference: P;
 
-  constructor(rings: P[][], evenOdd: boolean, reference: P) {
+  constructor(rings: Rings, evenOdd: boolean, reference: P) {
     const all: P[] = [];
-    for (const r of rings) for (const p of r) all.push(p);
+    for (const r of rings.distinct()) for (const p of r) all.push(p);
     this.rings = rings;
     this.evenOdd = evenOdd;
     this.hull = polygon.convexHull(all);
@@ -149,8 +150,8 @@ export const Shape = {
   },
 
   /** Polygon (rings, fill rule) with an explicit reference point. */
-  polygon(rings: P[][], evenOdd: boolean, reference: P): Shape {
-    return new PolygonShape(new PolyShape(rings, evenOdd, reference));
+  polygon(rings: Rings | P[][], evenOdd: boolean, reference: P): Shape {
+    return new PolygonShape(new PolyShape(rings instanceof Rings ? rings : new Rings(rings), evenOdd, reference));
   },
 };
 
@@ -179,7 +180,7 @@ export abstract class ShapeBase {
       case "roundRect":
         return 4 * s.hw * s.hh - (4 - Math.PI) * s.r * s.r;
       case "polygon":
-        return polygon.area(s.poly.rings, s.poly.evenOdd);
+        return polygon.area(s.poly.rings.list, s.poly.evenOdd);
     }
   }
 
@@ -240,12 +241,19 @@ export abstract class ShapeBase {
 
   /** Point containment (closed shape). */
   contains(this: Shape, p: P): boolean {
-    return this.signedDistanceXY(p.x, p.y) <= 0;
+    return this.containsXY(p.x, p.y);
   }
 
   /** {@link contains} on scalars. */
   containsXY(this: Shape, px: number, py: number): boolean {
-    return this.signedDistanceXY(px, py) <= 0;
+    // (the sign of the distance, without the distance)
+    return this.kind === "polygon" ? polygonContains(this.poly, px, py) : this.signedDistanceXY(px, py) <= 0;
+  }
+
+  /** The point lies inside the shape, farther than `d` from its boundary. */
+  containsByXY(this: Shape, px: number, py: number, d: number): boolean {
+    if (this.kind === "polygon") return polygonContainsBy(this.poly, px, py, d);
+    return this.kind === "ellipse" ? ellipseContainsBy(this, px, py, d) : this.signedDistanceXY(px, py) < -d;
   }
 
   /** Signed distance from `p` to the boundary (negative inside). */
@@ -302,10 +310,6 @@ export abstract class ShapeBase {
         // inside an edge, straight across from the shape's extreme point in that edge's
         // normal direction (a closed form for an ellipse). That point is compared with the
         // far edge: by rounding, it may lie just inside the rectangle that touches it.
-        m = minf(m, this.signedDistanceXY(x0, y0));
-        m = minf(m, this.signedDistanceXY(x1, y0));
-        m = minf(m, this.signedDistanceXY(x1, y1));
-        m = minf(m, this.signedDistanceXY(x0, y1));
         const top = this.support(new P(0, -1));
         if (top.y >= y0 && top.x >= x0 && top.x <= x1) m = minf(m, top.y - y1);
         const bottom = this.support(new P(0, 1));
@@ -314,6 +318,10 @@ export abstract class ShapeBase {
         if (left.x >= x0 && left.y >= y0 && left.y <= y1) m = minf(m, left.x - x1);
         const right = this.support(new P(1, 0));
         if (right.x <= x1 && right.y >= y0 && right.y <= y1) m = minf(m, x0 - right.x);
+        m = nearerCorner(s, x0, y0, m);
+        m = nearerCorner(s, x1, y0, m);
+        m = nearerCorner(s, x1, y1, m);
+        m = nearerCorner(s, x0, y1, m);
         return maxf(m, 0);
       }
     }
@@ -331,17 +339,15 @@ export abstract class ShapeBase {
   distSegmentXY(this: Shape, ax: number, ay: number, bx: number, by: number): number {
     const s = this;
     if (s.kind === "circle") return maxf(distPointSegXY(s.c.x, s.c.y, ax, ay, bx, by) - s.r, 0);
+    if (s.kind === "polygon") return polygon.distSegmentXY(s.poly.rings, s.poly.evenOdd, ax, ay, bx, by);
     if (this.containsXY(ax, ay) || this.containsXY(bx, by)) return 0;
-    const outline = outlineRingsOf(s);
+    const ring = outlineOf(s);
+    const n = ring.length;
     let m = Infinity;
-    for (let k = 0; k < outline.length; k++) {
-      const ring = outline[k]!;
-      const n = ring.length;
-      for (let i = 0; i < n; i++) {
-        const p = ring[i]!;
-        const q = ring[(i + 1) % n]!;
-        m = minf(m, segSegDistXY(ax, ay, bx, by, p.x, p.y, q.x, q.y));
-      }
+    for (let i = 0; i < n; i++) {
+      const p = ring[i]!;
+      const q = ring[(i + 1) % n]!;
+      m = minf(m, segSegDistXY(ax, ay, bx, by, p.x, p.y, q.x, q.y));
     }
     return m;
   }
@@ -356,7 +362,9 @@ export abstract class ShapeBase {
     const n = toIndex(maxf(Math.ceil(len / maxf(step, 0.25)), 1));
     let inside = 0;
     // only the samples that can fall inside the shape (the margin absorbs rounding)
-    const [k0, k1] = sampleRangeInRect(a, b, n, this.bbox().inflate(1));
+    sampleRangeInRect(a, b, n, this.bbox(), 1);
+    const k0 = SAMPLES[0]!;
+    const k1 = SAMPLES[1]!;
     for (let k = k0; k < k1; k++) {
       const t = (k + 0.5) / n;
       if (this.containsXY(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) inside += 1;
@@ -411,7 +419,7 @@ export abstract class ShapeBase {
       }
       default: {
         if (s.kind === "polygon" && !this.containsXY(o.x, o.y)) {
-          const p = polygon.lastCrossing(s.poly.rings, o, new P(dx, dy));
+          const p = polygon.lastCrossing(s.poly.rings.list, o, new P(dx, dy));
           out[0] = p.x;
           out[1] = p.y;
           return;
@@ -419,20 +427,18 @@ export abstract class ShapeBase {
         // bisection on containment along the ray
         const bb = this.bbox();
         const far = len2d(bb.w(), bb.h()) + len2d(o.x - (bb.x0 + bb.x1) * 0.5, o.y - (bb.y0 + bb.y1) * 0.5) + 1;
-        if (s.kind === "polygon") {
-          const t = polygon.exitRay(s.poly.rings, s.poly.evenOdd, o, dx, dy, far);
-          out[0] = o.x + dx * t;
-          out[1] = o.y + dy * t;
-          return;
-        }
         let lo = 0;
-        let hi = far;
-        for (let i = 0; i < 48; i++) {
-          const mid = (lo + hi) * 0.5;
-          if (this.containsXY(o.x + dx * mid, o.y + dy * mid)) {
-            lo = mid;
-          } else {
-            hi = mid;
+        if (s.kind === "polygon") {
+          lo = polygon.reachXY(s.poly.rings, s.poly.evenOdd, o.x, o.y, dx, dy, far);
+        } else {
+          let hi = far;
+          for (let i = 0; i < 48; i++) {
+            const mid = (lo + hi) * 0.5;
+            if (this.containsXY(o.x + dx * mid, o.y + dy * mid)) {
+              lo = mid;
+            } else {
+              hi = mid;
+            }
           }
         }
         out[0] = o.x + dx * lo;
@@ -448,7 +454,7 @@ export abstract class ShapeBase {
    */
   outlineRings(this: Shape): P[][] {
     const s = this;
-    if (s.kind === "polygon") return s.poly.rings.map((r) => r.slice());
+    if (s.kind === "polygon") return s.poly.rings.list.map((r) => r.slice());
     return [this.outline()];
   }
 
@@ -477,7 +483,7 @@ export abstract class ShapeBase {
         return new RoundRectShape(s.c.add(d), s.hw, s.hh, s.r, s.cos, s.sin);
       case "polygon":
         return Shape.polygon(
-          s.poly.rings.map((r) => r.map((q) => q.add(d))),
+          s.poly.rings.list.map((r) => r.map((q) => q.add(d))),
           s.poly.evenOdd,
           s.poly.reference.add(d),
         );
@@ -617,6 +623,32 @@ function ellipseSd(s: EllipseShape, px: number, py: number): number {
   return ellipseSignedDistance(dx * cos + dy * sin, -dx * sin + dy * cos, s.rx, s.ry);
 }
 
+function ellipseContainsBy(s: EllipseShape, px: number, py: number, d: number): boolean {
+  const { c, rx, ry, cos, sin } = s;
+  if (minf(rx, ry) > 0) {
+    // the ellipse of the same proportions through the point is nowhere nearer
+    const dx = px - c.x;
+    const dy = py - c.y;
+    const gap = (len2d((dx * cos + dy * sin) / rx, (-dx * sin + dy * cos) / ry) - 1) * minf(rx, ry);
+    if (Math.abs(gap) > d + EPS) return gap < 0;
+  }
+  return ellipseSd(s, px, py) < -d;
+}
+
+/** The distance of an ellipse from a corner of a rectangle, if it is less than `m`, else `m`. */
+function nearerCorner(s: EllipseShape, px: number, py: number, m: number): number {
+  // the corner is at least as far as the line across to it that touches the ellipse; most
+  // corners are farther than what is nearest
+  const dx = px - s.c.x;
+  const dy = py - s.c.y;
+  const vx = dx * s.cos + dy * s.sin;
+  const vy = -dx * s.sin + dy * s.cos;
+  const l = len2d(vx, vy);
+  const ux = l > 0 ? vx / l : 0;
+  const uy = l > 0 ? vy / l : 0;
+  return vx * ux + vy * uy - len2d(s.rx * ux, s.ry * uy) <= m + EPS ? minf(m, ellipseSd(s, px, py)) : m;
+}
+
 function roundRectSd(s: RoundRectShape, px: number, py: number): number {
   const { c, hw, hh, r, cos, sin } = s;
   const dx = px - c.x;
@@ -627,6 +659,14 @@ function roundRectSd(s: RoundRectShape, px: number, py: number): number {
   const qy = Math.abs(ly) - (hh - r);
   const outside = len2d(maxf(qx, 0), maxf(qy, 0));
   return outside + minf(maxf(qx, qy), 0) - r;
+}
+
+function polygonContains(ps: PolyShape, px: number, py: number): boolean {
+  return polygon.containsXY(ps.rings, ps.evenOdd, px, py) || polygon.nearBoundaryXY(ps.rings, px, py, 0);
+}
+
+function polygonContainsBy(ps: PolyShape, px: number, py: number, d: number): boolean {
+  return !polygon.nearBoundaryXY(ps.rings, px, py, d) && polygon.containsXY(ps.rings, ps.evenOdd, px, py);
 }
 
 function polygonSd(ps: PolyShape, px: number, py: number): number {
@@ -693,7 +733,7 @@ export function shapesOverlap(a: Shape, b: Shape): boolean {
   }
   // no crossing edges: one may contain the other
   const br = b.reference();
-  return inside(a, rb) || inside(b, ra) || (a.signedDistance(br) < -EPS && b.contains(br));
+  return inside(a, rb) || inside(b, ra) || (a.containsByXY(br.x, br.y, EPS) && b.contains(br));
 }
 
 function inside(s: Shape, rings: readonly Ring[]): boolean {
@@ -701,7 +741,7 @@ function inside(s: Shape, rings: readonly Ring[]): boolean {
     const r = rings[k]!;
     for (let i = 0; i < r.length; i++) {
       const p = r[i]!;
-      if (s.signedDistanceXY(p.x, p.y) < -EPS) return true;
+      if (s.containsByXY(p.x, p.y, EPS)) return true;
     }
   }
   return false;
@@ -709,7 +749,7 @@ function inside(s: Shape, rings: readonly Ring[]): boolean {
 
 /** The outline rings of a shape without copying (internal; callers must not mutate). */
 function outlineRingsOf(s: Shape): readonly Ring[] {
-  if (s.kind === "polygon") return s.poly.rings;
+  if (s.kind === "polygon") return s.poly.rings.list;
   if (s.ol === null) s.ol = [computeOutline(s)];
   return s.ol;
 }

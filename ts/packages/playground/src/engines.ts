@@ -10,6 +10,16 @@ export type EngineId = "wasm" | "ts";
 
 export const ENGINE_NAMES: Record<EngineId, string> = { wasm: "WebAssembly", ts: "TypeScript" };
 
+/** A problem without items, to load an engine ahead of its first solve. */
+const NOTHING: LabelProblem = { canvas: { width: 10, height: 10 }, items: [] };
+
+/** The TypeScript engine in a worker of its own beside this script; it starts to load at once. */
+export function loadEngine(name: string): WorkerEngine {
+  const engine = createWorkerEngine(() => new Worker(new URL("engine-ts.js", import.meta.url), { type: "module", name }));
+  engine.place(NOTHING).catch(() => undefined); // (the first solve will say so too)
+  return engine;
+}
+
 export interface Solved {
   result: LabelResult;
   /** Time from sending the problem to receiving the result (ms), messaging included. */
@@ -42,9 +52,9 @@ export class Engines {
     return { result, roundTrip: performance.now() - t0 };
   }
 
-  /** Load an engine ahead of its first solve (a tiny problem). */
+  /** Load an engine ahead of its first solve. */
   async warmUp(id: EngineId): Promise<void> {
-    await this.place(id, { canvas: { width: 10, height: 10 }, items: [] });
+    await this.place(id, NOTHING);
   }
 }
 

@@ -2,13 +2,158 @@
 //!
 //! A polygon is a list of rings (`Vec<Vec<P>>`); rings are implicitly closed. With the
 //! non-zero rule the first ring is usually the outer boundary and the rest are holes
-//! (their orientation does not matter for even-odd).
+//! (their orientation does not matter for even-odd). Queries take [`Rings`].
 
 use super::{
-    closest_on_seg, dist_point_seg, dist_seg_sides, orient, seg_cross_proper, seg_misses, Rect,
-    EPS, P,
+    bbox_of, closest_on_seg, dist2_point_seg, dist2_seg_rect, dist2_seg_seg, dist2_seg_sides,
+    dist_point_seg, orient, seg_cross_proper, seg_misses, Rect, EPS, P,
 };
 use crate::math::{maxf, minf};
+
+/// Most edges of a [`Run`].
+const RUN: usize = 8;
+
+/// The rings of a polygon with the bounding boxes of runs of neighboring edges, so that a
+/// query passes over the parts of a long outline that are far away.
+#[derive(Clone, Debug)]
+pub struct Rings {
+    rings: Vec<Vec<P>>,
+    /// How often the rings of `runs` occur: 2 when the second half of `rings` repeats the
+    /// first, as the stroke of an SVG element repeats its fill.
+    times: usize,
+    runs: Vec<Run>,
+}
+
+/// The edges of a ring that start at its vertices `start..end`.
+#[derive(Clone, Copy, Debug)]
+struct Run {
+    /// Their bounding box, grown by `EPS`: what lies outside is apart from the edges in
+    /// spite of rounding.
+    bbox: Rect,
+    ring: u32,
+    start: u32,
+    end: u32,
+}
+
+/// Vertex `i` of a closed ring, `i` at most its length.
+#[inline]
+fn next(ring: &[P], i: usize) -> P {
+    ring[if i < ring.len() { i } else { 0 }]
+}
+
+impl From<Vec<Vec<P>>> for Rings {
+    fn from(rings: Vec<Vec<P>>) -> Rings {
+        let (half, rest) = rings.split_at(rings.len() / 2);
+        let times = 1 + usize::from(!half.is_empty() && half == rest);
+        let mut all = Rings {
+            rings,
+            times,
+            runs: Vec::new(),
+        };
+        let count = all.distinct().iter().map(|r| r.len().div_ceil(RUN));
+        let mut runs = Vec::with_capacity(count.sum());
+        for (k, r) in all.distinct().iter().enumerate() {
+            for start in (0..r.len()).step_by(RUN) {
+                let end = (start + RUN).min(r.len());
+                let bbox = bbox_of(&r[start..end]).add_point(next(r, end));
+                runs.push(Run {
+                    bbox: bbox.inflate(EPS),
+                    ring: k as u32,
+                    start: start as u32,
+                    end: end as u32,
+                });
+            }
+        }
+        all.runs = runs;
+        all
+    }
+}
+
+impl std::ops::Deref for Rings {
+    type Target = [Vec<P>];
+    fn deref(&self) -> &[Vec<P>] {
+        &self.rings
+    }
+}
+
+impl Rings {
+    /// The rings without those that repeat others.
+    pub fn distinct(&self) -> &[Vec<P>] {
+        &self.rings[..self.rings.len() / self.times]
+    }
+    /// The edges of a run.
+    #[inline]
+    fn edges(&self, run: &Run) -> impl Iterator<Item = (P, P)> + '_ {
+        let ring = &self.rings[run.ring as usize];
+        let mut a = ring[run.start as usize];
+        (run.start as usize + 1..run.end as usize + 1).map(move |i| {
+            let b = next(ring, i);
+            (std::mem::replace(&mut a, b), b)
+        })
+    }
+    /// The first and the last vertex of a run.
+    #[inline]
+    fn ends(&self, run: &Run) -> (P, P) {
+        let ring = &self.rings[run.ring as usize];
+        (ring[run.start as usize], next(ring, run.end as usize))
+    }
+    /// How often the edges of a run pass `p` on its right upwards, less how often downwards.
+    #[inline]
+    fn turns(&self, run: &Run, even_odd: bool, p: P) -> i32 {
+        let bb = &run.bbox;
+        if p.y < bb.y0 || p.y > bb.y1 || p.x > bb.x1 {
+            return 0;
+        }
+        if p.x < bb.x0 {
+            // all of the run is on the right: its edges pass `p` like one from end to end
+            let (a, b) = self.ends(run);
+            return rises(a, b, p);
+        }
+        self.edges(run).map(|(a, b)| turn(a, b, even_odd, p)).sum()
+    }
+    /// A point with the winding number `w` of the distinct rings lies in the polygon.
+    #[inline]
+    pub fn covers(&self, even_odd: bool, w: i32) -> bool {
+        if even_odd {
+            w % 2 != 0 && self.times == 1
+        } else {
+            w != 0
+        }
+    }
+    /// The edges of a run come as near to `p` as `d`.
+    #[inline]
+    fn comes_near(&self, run: &Run, p: P, d: f64) -> bool {
+        let at = Rect::from_center(p, d + EPS, d + EPS);
+        let near = |(a, b): (P, P)| !seg_misses(a, b, &at) && dist_point_seg(p, a, b) <= d;
+        run.bbox.touches(&at) && self.edges(run).any(near)
+    }
+    /// The smallest square of a distance that `edge` finds between an edge and something with
+    /// the bounding box `r`, but `m2` at most; `edge` gets the smallest so far. It starts
+    /// with the run nearest to `r`, so that most others can be passed over.
+    #[inline]
+    fn nearest(&self, r: &Rect, m2: f64, edge: impl Fn(P, P, f64) -> f64) -> f64 {
+        let of = |run: &Run, m2: f64| {
+            let edges = self.edges(run);
+            edges.fold(m2, |m2, (a, b)| minf(m2, edge(a, b, m2)))
+        };
+        let (mut first, mut d2) = (0, f64::INFINITY);
+        if self.runs.len() > 1 {
+            for (k, run) in self.runs.iter().enumerate() {
+                let g = run.bbox.dist2_rect(r);
+                if g < d2 {
+                    (first, d2) = (k, g);
+                }
+            }
+        }
+        let mut m2 = self.runs.get(first).map_or(m2, |run| of(run, m2));
+        for (k, run) in self.runs.iter().enumerate() {
+            if k != first && run.bbox.dist2_rect(r) <= m2 {
+                m2 = of(run, m2);
+            }
+        }
+        m2
+    }
+}
 
 /// Signed area (shoelace), positive for counter-clockwise rings in math orientation
 /// (clockwise on screen with y down).
@@ -140,78 +285,107 @@ fn arc(c: P, a: P, b: P, tol: f64, out: &mut Vec<P>) {
 /// Winding number of `p` with respect to one ring.
 pub fn winding(ring: &[P], p: P) -> i32 {
     let n = ring.len();
-    let mut w = 0;
-    for i in 0..n {
-        w += turn(ring[i], ring[(i + 1) % n], false, p);
-    }
-    w
+    (0..n).map(|i| passes(ring[i], ring[(i + 1) % n], p)).sum()
 }
 
-/// What the edge `ab` adds to the winding number of `p`: ±1 when it passes the row of `p` on
-/// one side of it (with the even-odd rule, which only counts edges, always 1).
+/// How the edge `ab` passes `p` on its right: upwards 1, downwards −1, not at all 0.
+#[inline]
+fn passes(a: P, b: P, p: P) -> i32 {
+    let up = rises(a, b, p);
+    if (up > 0 && orient(a, b, p) > 0.0) || (up < 0 && orient(a, b, p) < 0.0) {
+        up
+    } else {
+        0
+    }
+}
+
+/// [`passes`] with the arithmetic of the even-odd rule or of the non-zero rule.
 #[inline]
 fn turn(a: P, b: P, even_odd: bool, p: P) -> i32 {
-    if even_odd {
-        let passes = (a.y > p.y) != (b.y > p.y);
-        i32::from(passes && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x))
-    } else if a.y <= p.y {
-        i32::from(b.y > p.y && orient(a, b, p) > 0.0)
+    if !even_odd {
+        return passes(a, b, p);
+    }
+    let up = rises(a, b, p);
+    if up != 0 && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) {
+        up
     } else {
-        -i32::from(b.y <= p.y && orient(a, b, p) < 0.0)
+        0
     }
 }
 
-/// Whether a point with the winding number `w` (even-odd: the number of edges) is inside.
+/// How a way from `a` to `b` passes the height of `p`: upwards 1, downwards −1, else 0.
 #[inline]
-pub fn fills(w: i32, even_odd: bool) -> bool {
-    if even_odd {
-        w % 2 != 0
-    } else {
-        w != 0
+fn rises(a: P, b: P, p: P) -> i32 {
+    i32::from(b.y > p.y) - i32::from(a.y > p.y)
+}
+
+/// How often edges from `a` to `b` in the box `bb` (grown by `EPS`) pass a point of `r` on
+/// its right, if they are apart from `r` and all its points are alike.
+#[inline]
+fn turns_all(a: P, b: P, bb: &Rect, r: &Rect) -> Option<i32> {
+    if r.y1 < bb.y0 || r.y0 > bb.y1 || r.x0 > bb.x1 {
+        return Some(0);
     }
+    let alike = |a: P| (a.y > r.y0) == (a.y > r.y1);
+    (r.x1 < bb.x0 && alike(a) && alike(b)).then(|| rises(a, b, P::new(r.x0, r.y0)))
 }
 
 /// Point-in-polygon for multi-ring polygons with the non-zero or even-odd rule.
-pub fn contains(rings: &[Vec<P>], even_odd: bool, p: P) -> bool {
-    let w = edges(rings).map(|(a, b)| turn(a, b, even_odd, p)).sum();
-    fills(w, even_odd)
+pub fn contains(rings: &Rings, even_odd: bool, p: P) -> bool {
+    let w = rings.runs.iter().map(|run| rings.turns(run, even_odd, p));
+    rings.covers(even_odd, w.sum())
 }
 
-/// How far the ray from `o`, a point of the polygon, runs along the unit vector `d` until it
-/// leaves it: 48 halvings of `0..far` for a point that is inside or on an edge.
-pub fn exit_ray(rings: &[Vec<P>], even_odd: bool, o: P, d: P, far: f64) -> f64 {
+/// The polygon's boundary comes as near to `p` as `d` ([`dist_boundary`] is at most `d`).
+pub fn near_boundary(rings: &Rings, p: P, d: f64) -> bool {
+    rings.runs.iter().any(|run| rings.comes_near(run, p, d))
+}
+
+/// How far the polygon (closed) goes from `o`, a point in it, in direction `d`: a bisection
+/// between 0 and `far` for a place where it ends.
+pub fn reach(rings: &Rings, even_odd: bool, o: P, d: P, far: f64) -> f64 {
     let (mut lo, mut hi) = (0.0, far);
-    // The edges that can still tell points of `lo..hi` apart, and what the others add to the
-    // winding number of all of them.
-    let mut open: Vec<(P, P)> = edges(rings).collect();
-    let mut rest = 0;
+    // the runs, and once they are few their edges, that are not alike to all points between
+    // `lo` and `hi`, and the winding number that the others give each of these points
+    let (mut runs, mut edges, mut w) = (rings.runs.clone(), Vec::new(), 0);
     for _ in 0..48 {
+        if !runs.is_empty() || edges.len() > 1 {
+            let way = bbox_of(&[o + d * lo, o + d * hi]);
+            let mut differs = |a: P, b: P, bb: &Rect| {
+                let turns = turns_all(a, b, bb, &way);
+                w += turns.unwrap_or(0);
+                turns.is_none()
+            };
+            runs.retain(|run| {
+                let (a, b) = rings.ends(run);
+                differs(a, b, &run.bbox)
+            });
+            if runs.len() < 3 {
+                edges.extend(runs.iter().flat_map(|run| rings.edges(run)));
+                runs.clear();
+            }
+            edges.retain(|&(a, b)| differs(a, b, &bbox_of(&[a, b]).inflate(EPS)));
+        }
         let mid = (lo + hi) * 0.5;
         let p = o + d * mid;
-        let w = open
-            .iter()
-            .map(|&(a, b)| turn(a, b, even_odd, p))
-            .sum::<i32>()
-            + rest;
-        if fills(w, even_odd) || open.iter().any(|&(a, b)| dist_point_seg(p, a, b) == 0.0) {
+        let by_run = runs.iter().map(|run| rings.turns(run, even_odd, p));
+        let by_edge = edges.iter().map(|&(a, b)| turn(a, b, even_odd, p));
+        if rings.covers(even_odd, w + by_run.chain(by_edge).sum::<i32>())
+            || runs.iter().any(|run| rings.comes_near(run, p, 0.0))
+            || edges.iter().any(|&(a, b)| dist2_point_seg(p, a, b) <= 0.0)
+        {
             lo = mid;
         } else {
             hi = mid;
         }
-        let (p, q) = (o + d * lo, o + d * hi);
-        open.retain(|&(a, b)| {
-            // no point of `lo..hi` is on the edge's line, nor in the row of one of its ends
-            let (u, v, tol) = (orient(a, b, p), orient(a, b, q), EPS * a.dist(b));
-            let settled = (minf(u, v) > tol || maxf(u, v) < -tol)
-                && (a.y > p.y) == (a.y > q.y)
-                && (b.y > p.y) == (b.y > q.y);
-            if settled {
-                rest += turn(a, b, even_odd, p);
-            }
-            !settled
-        });
     }
     lo
+}
+
+/// The edges of `rings`.
+pub fn edges(rings: &[Vec<P>]) -> impl Iterator<Item = (P, P)> + '_ {
+    let ring = |r| (0..Vec::len(r)).map(move |i| (r[i], next(r, i + 1)));
+    rings.iter().flat_map(ring)
 }
 
 /// Where the ray from `o` along the unit vector `d` crosses the boundary for the last time
@@ -245,15 +419,10 @@ pub fn closest_point(rings: &[Vec<P>], p: P) -> P {
 }
 
 /// Distance from `p` to the polygon boundary (unsigned).
-pub fn dist_boundary(rings: &[Vec<P>], p: P) -> f64 {
-    let mut m = f64::INFINITY;
-    for r in rings {
-        let n = r.len();
-        for i in 0..n {
-            m = minf(m, dist_point_seg(p, r[i], r[(i + 1) % n]));
-        }
-    }
-    m
+pub fn dist_boundary(rings: &Rings, p: P) -> f64 {
+    let at = Rect::new(p.x, p.y, p.x, p.y);
+    let edge = |a, b, _| dist2_point_seg(p, a, b);
+    rings.nearest(&at, f64::INFINITY, edge).sqrt()
 }
 
 /// Convex hull (Andrew's monotone chain). Returns vertices counter-clockwise in math
@@ -287,16 +456,8 @@ pub fn convex_hull(points: &[P]) -> Vec<P> {
     lower
 }
 
-/// All edges of a multi-ring polygon as segment pairs.
-pub fn edges(rings: &[Vec<P>]) -> impl Iterator<Item = (P, P)> + '_ {
-    rings.iter().flat_map(|r| {
-        let n = r.len();
-        (0..n).map(move |i| (r[i], r[(i + 1) % n]))
-    })
-}
-
 /// The open rectangle `r` intersects the polygon's interior (overlap > `EPS`).
-pub fn overlaps_rect(rings: &[Vec<P>], even_odd: bool, bbox: &Rect, r: &Rect) -> bool {
+pub fn overlaps_rect(rings: &Rings, even_odd: bool, bbox: &Rect, r: &Rect) -> bool {
     if !bbox.overlaps(r) {
         return false;
     }
@@ -305,38 +466,33 @@ pub fn overlaps_rect(rings: &[Vec<P>], even_odd: bool, bbox: &Rect, r: &Rect) ->
         return false;
     }
     // 1. A polygon edge passes through the rectangle interior.
-    for (a, b) in edges(rings) {
-        if !seg_misses(a, b, &inner) && super::seg_overlaps_rect(a, b, &inner) {
-            return true;
+    let mut corner = false;
+    for run in &rings.runs {
+        if !run.bbox.touches(&inner) {
+            continue;
         }
-    }
-    // 2. No edge enters the rectangle: either the rectangle is inside the polygon or
-    //    disjoint (or the polygon is inside the rectangle).
-    if contains(rings, even_odd, inner.center()) {
-        return true;
-    }
-    // 3. Polygon inside rectangle: any vertex strictly inside.
-    for ring in rings {
-        if let Some(&v) = ring.first() {
-            if inner.contains_point(v) {
+        for (a, b) in rings.edges(run) {
+            if !seg_misses(a, b, &inner) && super::seg_overlaps_rect(a, b, &inner) {
                 return true;
             }
         }
+        corner |= run.start == 0 && inner.contains_point(rings[run.ring as usize][0]);
     }
-    false
+    // 2. No edge enters the rectangle: either the polygon is inside the rectangle (then a
+    //    vertex of a ring is), or the rectangle is inside the polygon or disjoint.
+    corner || contains(rings, even_odd, inner.center())
 }
 
 /// Rectangle `r` lies completely inside the polygon (with clearance `pad` from the
 /// boundary).
-pub fn contains_rect(rings: &[Vec<P>], even_odd: bool, r: &Rect, pad: f64) -> bool {
+pub fn contains_rect(rings: &Rings, even_odd: bool, r: &Rect, pad: f64) -> bool {
     let rr = r.inflate(pad);
-    for c in rr.corners() {
-        if !contains(rings, even_odd, c) {
-            return false;
-        }
-    }
     let rc = rr.corners();
-    for (a, b) in edges(rings) {
+    if !rc.iter().all(|&c| contains(rings, even_odd, c)) {
+        return false;
+    }
+    let near = rings.runs.iter().filter(|run| run.bbox.touches(&rr));
+    for (a, b) in near.flat_map(|run| rings.edges(run)) {
         if seg_misses(a, b, &rr) {
             continue;
         }
@@ -354,18 +510,41 @@ pub fn contains_rect(rings: &[Vec<P>], even_odd: bool, r: &Rect, pad: f64) -> bo
 }
 
 /// Distance between the polygon (as an area) and a rectangle; 0 if they overlap or touch.
-pub fn dist_rect(rings: &[Vec<P>], even_odd: bool, bbox: &Rect, r: &Rect) -> f64 {
+pub fn dist_rect(rings: &Rings, even_odd: bool, bbox: &Rect, r: &Rect) -> f64 {
     if overlaps_rect(rings, even_odd, bbox, r) {
         return 0.0;
     }
-    let mut m = f64::INFINITY;
-    for (a, b) in edges(rings) {
-        // (an edge farther than the nearest so far, beyond rounding, cannot be nearer)
-        if !seg_misses(a, b, &r.inflate(m * (1.0 + 1e-9))) {
-            m = minf(m, dist_seg_sides(a, b, r));
+    let edge = |a, b, m2| {
+        if apart(a, b, r, m2) {
+            m2
+        } else {
+            dist2_seg_sides(a, b, r)
         }
+    };
+    rings.nearest(r, f64::INFINITY, edge).sqrt()
+}
+
+/// Distance between the polygon (as an area) and the segment `ab`; 0 if they touch.
+pub fn dist_segment(rings: &Rings, even_odd: bool, a: P, b: P) -> f64 {
+    if contains(rings, even_odd, a) || contains(rings, even_odd, b) {
+        return 0.0;
     }
-    m
+    let bb = bbox_of(&[a, b]);
+    let edge = |p, q, m2| {
+        if apart(p, q, &bb, m2) {
+            m2
+        } else {
+            dist2_seg_seg(a, b, p, q)
+        }
+    };
+    rings.nearest(&bb, f64::INFINITY, edge).sqrt()
+}
+
+/// The bounding box of the edge `ab` is farther from `r` than the square root of `m2`,
+/// beyond rounding.
+#[inline]
+fn apart(a: P, b: P, r: &Rect, m2: f64) -> bool {
+    bbox_of(&[a, b]).inflate(EPS).dist2_rect(r) > m2
 }
 
 /// Starting cells of [`polylabel`] at most (beyond, the cells grow; normal shapes have
@@ -381,8 +560,8 @@ pub const POLYLABEL_EDGE_WORK: usize = 50_000_000;
 /// boundary), with the given precision. Returns the point and its distance.
 ///
 /// Deterministic: the queue is ordered by (potential, insertion index).
-pub fn polylabel(rings: &[Vec<P>], even_odd: bool, precision: f64) -> (P, f64) {
-    let bb = super::bbox_of(rings.first().map(|r| r.as_slice()).unwrap_or(&[]));
+pub fn polylabel(rings: &Rings, even_odd: bool, precision: f64) -> (P, f64) {
+    let bb = bbox_of(rings.first().map(|r| r.as_slice()).unwrap_or(&[]));
     if bb.is_empty() {
         return (P::new(0.0, 0.0), 0.0);
     }
@@ -400,14 +579,6 @@ pub fn polylabel(rings: &[Vec<P>], even_odd: bool, precision: f64) -> (P, f64) {
             maxf(w, h) / POLYLABEL_START_CELLS,
         );
     }
-    let sdist = |p: P| -> f64 {
-        let d = dist_boundary(rings, p);
-        if contains(rings, even_odd, p) {
-            d
-        } else {
-            -d
-        }
-    };
     #[derive(Clone, Copy)]
     struct Cell {
         c: P,
@@ -434,14 +605,43 @@ pub fn polylabel(rings: &[Vec<P>], even_odd: bool, precision: f64) -> (P, f64) {
         }
     }
     let sqrt2 = std::f64::consts::SQRT_2;
-    let mk = |c: P, h: f64, seq: u64| -> Cell {
-        let d = sdist(c);
-        Cell {
-            c,
-            h,
-            d,
-            max: d + h * sqrt2,
-            seq,
+    let mk = |c: P, h: f64, d: f64, seq: u64| Cell {
+        c,
+        h,
+        d,
+        max: d + h * sqrt2,
+        seq,
+    };
+    // Initial best: centroid, then bbox center.
+    let place = |c: P| {
+        let d = dist_boundary(rings, c);
+        let inside = contains(rings, even_odd, c);
+        mk(c, 0.0, if inside { d } else { -d }, u64::MAX)
+    };
+    let mut best = place(ring_centroid(&rings[0]));
+    let bc = place(bb.center());
+    if bc.d > best.d {
+        best = bc;
+    }
+    // no point in a ring is farther from it than the middle of a box is from its sides
+    let m = bb.center();
+    let most = minf(
+        minf(m.x - bb.x0, bb.x1 - m.x),
+        minf(m.y - bb.y0, bb.y1 - m.y),
+    );
+    if rings.distinct().len() == 1 && best.d >= most {
+        return (best.c, best.d);
+    }
+    // Cells that can neither win nor be refined are not queued: `best` only gets better.
+    // (one that is useless inside the polygon is as useless outside)
+    let useful = |c: P, h: f64, seq: u64, best: &Cell| {
+        let useful = |c: &Cell| !(c.d <= best.d && c.max - best.d <= precision);
+        let d = dist_boundary(rings, c);
+        let cell = Some(mk(c, h, d, seq)).filter(useful)?;
+        if contains(rings, even_odd, c) {
+            Some(cell)
+        } else {
+            Some(mk(c, h, -d, seq)).filter(useful)
         }
     };
     let mut seq = 0u64;
@@ -451,18 +651,11 @@ pub fn polylabel(rings: &[Vec<P>], even_odd: bool, precision: f64) -> (P, f64) {
     while y < bb.y1 {
         let mut x = bb.x0;
         while x < bb.x1 {
-            queue.push(mk(P::new(x + half, y + half), half, seq));
+            queue.extend(useful(P::new(x + half, y + half), half, seq, &best));
             seq += 1;
             x += cell;
         }
         y += cell;
-    }
-    // Initial best: centroid, then bbox center.
-    let centroid = ring_centroid(&rings[0]);
-    let mut best = mk(centroid, 0.0, u64::MAX);
-    let bc = mk(bb.center(), 0.0, u64::MAX);
-    if bc.d > best.d {
-        best = bc;
     }
     // bounded work: each iteration evaluates 4 cells, each O(edges)
     let edges: usize = rings.iter().map(|r| r.len()).sum();
@@ -481,7 +674,8 @@ pub fn polylabel(rings: &[Vec<P>], even_odd: bool, precision: f64) -> (P, f64) {
         }
         let h2 = c.h * 0.5;
         for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-            queue.push(mk(P::new(c.c.x + dx * h2, c.c.y + dy * h2), h2, seq));
+            let q = P::new(c.c.x + dx * h2, c.c.y + dy * h2);
+            queue.extend(useful(q, h2, seq, &best));
             seq += 1;
         }
     }
@@ -602,21 +796,19 @@ pub fn clip_ring(ring: &[P], r: &Rect) -> Vec<P> {
 }
 
 /// The room of rectangle `r` inside the polygon: its distance from the polygon's boundary
-/// (0 when an edge touches or crosses it), but `cap` at most: the edges farther away than
-/// the room that counts are skipped by their bounding boxes. For a rectangle inside the
+/// (0 when an edge touches or crosses it), but `cap` at most. For a rectangle inside the
 /// polygon.
-pub fn room_rect_within(rings: &[Vec<P>], r: &Rect, cap: f64) -> f64 {
-    let mut m = cap;
-    for (a, b) in edges(rings) {
-        // an edge whose bounding box is no nearer than the nearest edge so far is skipped
-        let dx = maxf(maxf(r.x0 - maxf(a.x, b.x), minf(a.x, b.x) - r.x1), 0.0);
-        let dy = maxf(maxf(r.y0 - maxf(a.y, b.y), minf(a.y, b.y) - r.y1), 0.0);
-        if dx * dx + dy * dy >= m * m {
-            continue;
+pub fn room_rect_within(rings: &Rings, r: &Rect, cap: f64) -> f64 {
+    let edge = |a, b, m2| {
+        if apart(a, b, r, m2) {
+            m2
+        } else {
+            dist2_seg_rect(a, b, r)
         }
-        m = minf(m, super::dist_seg_rect(a, b, r));
-    }
-    m
+    };
+    // (a little more than `cap`, which is exact for a room that is not smaller)
+    let far = cap + EPS;
+    minf(cap, rings.nearest(r, far * far, edge).sqrt())
 }
 
 /// Total absolute area of a multi-ring polygon under its fill rule, approximated by the
@@ -644,6 +836,7 @@ pub fn area(rings: &[Vec<P>], even_odd: bool) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geom::seg_seg_dist;
 
     fn square(x: f64, y: f64, s: f64) -> Vec<P> {
         vec![
@@ -675,6 +868,7 @@ mod tests {
         let mut rings = vec![star.collect(), square(180.0, 120.0, 60.0)];
         orient_holes(&mut rings);
         let cut: Vec<Vec<P>> = rings.iter().map(|r| clip_ring(r, &view)).collect();
+        let (rings, cut) = (Rings::from(rings), Rings::from(cut));
         let mut seen = [0, 0];
         for k in 0..36 * 29 {
             let (x, y) = ((k % 36) as f64 * 10.0, (k / 36) as f64 * 10.0);
@@ -705,7 +899,7 @@ mod tests {
         .collect();
         for r in [0.5, 6.0, 40.0] {
             for closed in [false, true] {
-                let rings = stroke_rings(&line, r, closed);
+                let rings = Rings::from(stroke_rings(&line, r, closed));
                 assert_eq!(rings.len(), if closed { 2 } else { 1 });
                 for k in 0..90 * 80 {
                     let p = P::new((k % 90) as f64 * 2.0 + 0.7, (k / 90) as f64 * 2.0 + 0.3);
@@ -722,7 +916,7 @@ mod tests {
             }
         }
         // a dot, and nothing
-        let dot = stroke_rings(&[P::new(5.0, 5.0); 2], 3.0, true);
+        let dot = Rings::from(stroke_rings(&[P::new(5.0, 5.0); 2], 3.0, true));
         assert!(contains(&dot, false, P::new(7.0, 6.0)));
         assert!(!contains(&dot, false, P::new(7.5, 7.5)));
         assert!(stroke_rings(&[], 3.0, false).is_empty());
@@ -730,7 +924,7 @@ mod tests {
         let bow: Vec<P> = (0..=20)
             .map(|k| P::new(10.0 * k as f64, 0.05 * (k * k) as f64))
             .collect();
-        let band = stroke_rings(&bow, 12.0, false);
+        let band = Rings::from(stroke_rings(&bow, 12.0, false));
         assert_eq!(band[0].len(), 2 * 19 + 2 * 9);
         assert!(contains_rect(
             &band,
@@ -756,7 +950,7 @@ mod tests {
         // non-zero: a frame wound the other way
         let mut frame = vec![back(square(60.0, 0.0, 40.0)), square(70.0, 10.0, 20.0)];
         orient_rings(&mut frame, false);
-        let both = [target, frame].concat();
+        let both = Rings::from([target, frame].concat());
         let inside = |x: f64, y: f64| contains(&both, false, P::new(x, y));
         assert!(inside(5.0, 20.0)); // the target's ring
         assert!(!inside(20.0, 20.0)); // its hole
@@ -798,7 +992,7 @@ mod tests {
 
     #[test]
     fn room_rect_is_the_distance_from_the_boundary() {
-        let sq = [square(0.0, 0.0, 100.0)];
+        let sq = Rings::from(vec![square(0.0, 0.0, 100.0)]);
         assert_eq!(
             room_rect_within(&sq, &Rect::new(40.0, 45.0, 60.0, 55.0), f64::INFINITY),
             40.0
@@ -812,7 +1006,7 @@ mod tests {
             0.0
         );
         // a hole counts
-        let holed = [square(0.0, 0.0, 100.0), square(70.0, 40.0, 10.0)];
+        let holed = Rings::from(vec![square(0.0, 0.0, 100.0), square(70.0, 40.0, 10.0)]);
         assert_eq!(
             room_rect_within(&holed, &Rect::new(40.0, 45.0, 60.0, 55.0), f64::INFINITY),
             10.0
@@ -823,14 +1017,14 @@ mod tests {
     fn containment_rules() {
         let outer = square(0.0, 0.0, 10.0);
         let hole = square(3.0, 3.0, 4.0);
-        let rings = vec![outer.clone(), hole.clone()];
+        let rings = Rings::from(vec![outer.clone(), hole.clone()]);
         assert!(contains(&rings, true, P::new(1.0, 1.0)));
         assert!(!contains(&rings, true, P::new(5.0, 5.0)));
         // non-zero with same orientation: hole is filled
         assert!(contains(&rings, false, P::new(5.0, 5.0)));
         let mut rev = hole;
         rev.reverse();
-        assert!(!contains(&[outer, rev], false, P::new(5.0, 5.0)));
+        assert!(!contains(&vec![outer, rev].into(), false, P::new(5.0, 5.0)));
     }
 
     #[test]
@@ -844,7 +1038,7 @@ mod tests {
 
     #[test]
     fn rect_tests() {
-        let poly = vec![square(0.0, 0.0, 10.0)];
+        let poly = Rings::from(vec![square(0.0, 0.0, 10.0)]);
         let bb = Rect::xywh(0.0, 0.0, 10.0, 10.0);
         assert!(overlaps_rect(
             &poly,
@@ -881,95 +1075,142 @@ mod tests {
         );
     }
 
-    /// Skipping far edges and sides leaves the distances as they are, bit for bit: against
-    /// every edge and side, for any coordinates and for ones that line up and touch.
-    #[test]
-    fn dist_rect_is_the_nearest_of_every_edge_and_side() {
-        let mut rng = la_expr::det_math::Pcg32::new(3);
-        let mut apart = 0;
-        for t in 0..20_000 {
-            let mut v = || {
-                let x = rng.next_f64() * 12.0;
-                if t % 2 == 0 {
-                    x
-                } else {
-                    x.floor()
-                }
-            };
-            let ring: Vec<P> = (0..5).map(|_| P::new(v(), v())).collect();
-            let (x, y) = (v(), v());
-            let r = Rect::new(x, y, x + 0.5 * v(), y + 0.5 * v());
-            let c = r.corners();
-            let plain = |a: P, b: P| {
-                let side = |i: usize| crate::geom::seg_seg_dist(a, b, c[i], c[(i + 1) % 4]);
-                (0..4).map(side).fold(f64::INFINITY, minf)
-            };
-            let rings = [ring];
-            for (a, b) in edges(&rings) {
-                assert_eq!(dist_seg_sides(a, b, &r).to_bits(), plain(a, b).to_bits());
-            }
-            let bbox = crate::geom::bbox_of(&rings[0]);
-            let want = if overlaps_rect(&rings, false, &bbox, &r) {
-                0.0
-            } else {
-                edges(&rings).fold(f64::INFINITY, |m, (a, b)| minf(m, plain(a, b)))
-            };
-            let got = dist_rect(&rings, false, &bbox, &r);
-            assert_eq!(got.to_bits(), want.to_bits(), "{rings:?} {r:?}");
-            apart += usize::from(want > 0.0);
-        }
-        assert!(apart > 2000, "{apart}");
+    /// All edges of a multi-ring polygon as segment pairs.
+    fn edges(rings: &[Vec<P>]) -> Vec<(P, P)> {
+        let of = |r: &Vec<P>| {
+            (0..r.len())
+                .map(|i| (r[i], next(r, i + 1)))
+                .collect::<Vec<_>>()
+        };
+        rings.iter().flat_map(of).collect()
     }
 
-    /// Edges that no longer count change nothing: against halvings that look at every edge,
-    /// bit for bit, with both rules, for any coordinates and for ones that line up.
+    /// Passing over far runs, edges and sides leaves the answers as they are, bit for bit:
+    /// against every edge and side, for any coordinates and for ones that line up and touch.
     #[test]
-    fn exit_ray_is_the_bisection_on_containment() {
-        let mut rng = la_expr::det_math::Pcg32::new(5);
-        let mut inside = 0;
-        for t in 0..6000 {
-            let even_odd = t % 4 < 2;
-            let mut v = || {
-                let x = rng.next_f64() * 12.0;
+    fn queries_answer_like_every_edge() {
+        let mut rng = la_expr::det_math::Pcg32::new(3);
+        let (mut within, mut apart) = (0, 0);
+        for t in 0..20_000 {
+            // one ring of 5 vertices up to three of 30 (many runs), each around a place
+            let (n, size) = ([5, 9, 30][t / 2 % 3], [12.0, 40.0][t / 6 % 2]);
+            let mut v = |size: f64| {
+                let x = rng.next_f64() * size;
                 if t % 2 == 0 {
                     x
                 } else {
                     x.floor()
                 }
             };
-            let rings: Vec<Vec<P>> = (0..2)
-                .map(|_| (0..7).map(|_| P::new(v(), v())).collect())
-                .collect();
-            let (o, to) = (P::new(v(), v()), P::new(v(), v()));
-            // a third of the rays along the axes
-            let d = match t % 6 {
-                0 | 1 => P::new(to.x - o.x, 0.0).norm(),
-                2 => P::new(0.0, to.y - o.y).norm(),
-                _ => (to - o).norm(),
+            let mut ring = |_| {
+                let c = P::new(v(size), v(size));
+                (0..n).map(|_| c + P::new(v(12.0), v(12.0))).collect()
             };
-            let holds = |p: P| contains(&rings, even_odd, p) || dist_boundary(&rings, p) == 0.0;
-            if !holds(o) {
-                continue;
+            let mut rings: Vec<Vec<P>> = (0..1 + t % 3).map(&mut ring).collect();
+            if t % 4 == 1 {
+                rings.extend(rings.clone()); // a stroke that repeats the fill
             }
-            inside += 1;
-            let (mut lo, mut hi) = (0.0, 18.0);
-            for _ in 0..48 {
-                let mid = (lo + hi) * 0.5;
-                if holds(o + d * mid) {
-                    lo = mid;
-                } else {
-                    hi = mid;
+            let rings = Rings::from(rings);
+            let edges = edges(&rings);
+            let nearest = |d: &dyn Fn(P, P) -> f64| {
+                edges
+                    .iter()
+                    .fold(f64::INFINITY, |m, &(a, b)| minf(m, d(a, b)))
+            };
+            let same = |got: f64, want: f64, what: &str| {
+                assert_eq!(
+                    got.to_bits(),
+                    want.to_bits(),
+                    "{what} {t}: {got} for {want}"
+                );
+            };
+            let (x, y) = (v(size), v(size));
+            let r = Rect::new(x, y, x + 0.5 * v(12.0), y + 0.5 * v(12.0));
+            let (p, q, k) = (P::new(x, y), P::new(v(size), v(size)), r.corners());
+            for even_odd in [false, true] {
+                let inside = |p: P| {
+                    if even_odd {
+                        let right =
+                            |a: P, b: P| p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x);
+                        let passes = |&&(a, b): &&(P, P)| (a.y > p.y) != (b.y > p.y) && right(a, b);
+                        edges.iter().filter(passes).count() % 2 == 1
+                    } else {
+                        rings.iter().map(|r| winding(r, p)).sum::<i32>() != 0
+                    }
+                };
+                assert_eq!(contains(&rings, even_odd, p), inside(p), "{t}: {p:?}");
+                if t % 5 == 0 {
+                    let d = (q - p).norm();
+                    let on = |p: P| edges.iter().any(|&(a, b)| dist_point_seg(p, a, b) <= 0.0);
+                    let (mut lo, mut hi) = (0.0, 40.0);
+                    for _ in 0..48 {
+                        let mid = (lo + hi) * 0.5;
+                        let c = p + d * mid;
+                        (lo, hi) = if inside(c) || on(c) {
+                            (mid, hi)
+                        } else {
+                            (lo, mid)
+                        };
+                    }
+                    same(reach(&rings, even_odd, p, d, 40.0), lo, "reach");
                 }
+                let bbox = bbox_of(rings.iter().flatten());
+                let inner = r.inflate(-EPS);
+                let enters = |&(a, b): &(P, P)| crate::geom::seg_overlaps_rect(a, b, &inner);
+                let over = bbox.overlaps(&r)
+                    && !inner.is_empty()
+                    && (edges.iter().any(enters)
+                        || inside(inner.center())
+                        || rings.iter().any(|r| inner.contains_point(r[0])));
+                assert_eq!(
+                    overlaps_rect(&rings, even_odd, &bbox, &r),
+                    over,
+                    "{t}: {r:?}"
+                );
+                let gap = nearest(&|a, b| {
+                    let side = |i: usize| seg_seg_dist(a, b, k[i], k[(i + 1) % 4]);
+                    let d = (0..4).map(side).fold(f64::INFINITY, minf);
+                    same(dist2_seg_sides(a, b, &r).sqrt(), d, "sides");
+                    d
+                });
+                let gap = if over { 0.0 } else { gap };
+                same(dist_rect(&rings, even_odd, &bbox, &r), gap, "rectangle");
+                let leader = if inside(p) || inside(q) {
+                    0.0
+                } else {
+                    nearest(&|a, b| seg_seg_dist(p, q, a, b))
+                };
+                same(dist_segment(&rings, even_odd, p, q), leader, "segment");
+                let small = Rect::from_center(p, 0.25, 0.25);
+                let pad = small.inflate(0.25);
+                let crosses = |&(a, b): &(P, P)| {
+                    let c = pad.corners();
+                    crate::geom::seg_overlaps_rect(a, b, &pad)
+                        || (0..4).any(|i| seg_cross_proper(a, b, c[i], c[(i + 1) % 4]))
+                };
+                let fits = pad.corners().into_iter().all(inside) && !edges.iter().any(crosses);
+                assert_eq!(
+                    contains_rect(&rings, even_odd, &small, 0.25),
+                    fits,
+                    "{t}: {p:?}"
+                );
+                within += usize::from(fits);
+                apart += usize::from(gap > 0.0);
             }
-            let got = exit_ray(&rings, even_odd, o, d, 18.0);
-            assert_eq!(got.to_bits(), f64::to_bits(lo), "{rings:?} {o:?} {d:?}");
+            let d = nearest(&|a, b| dist_point_seg(p, a, b));
+            same(dist_boundary(&rings, p), d, "point");
+            for near in [0.0, 0.5] {
+                assert_eq!(near_boundary(&rings, p, near), d <= near, "{t}: {p:?}");
+            }
+            let room = nearest(&|a, b| crate::geom::dist_seg_rect(a, b, &r));
+            same(room_rect_within(&rings, &r, 3.0), minf(room, 3.0), "room");
         }
-        assert!(inside > 1500, "{inside}");
+        assert!(within > 200 && apart > 5000, "{within} {apart}");
     }
 
     #[test]
     fn polylabel_square_center() {
-        let (p, d) = polylabel(&[square(0.0, 0.0, 10.0)], false, 0.1);
+        let (p, d) = polylabel(&vec![square(0.0, 0.0, 10.0)].into(), false, 0.1);
         assert!((p.x - 5.0).abs() < 0.2 && (p.y - 5.0).abs() < 0.2);
         assert!((d - 5.0).abs() < 0.2);
     }
@@ -984,8 +1225,9 @@ mod tests {
             P::new(20.0, 100.0),
             P::new(0.0, 100.0),
         ];
-        let (p, d) = polylabel(std::slice::from_ref(&l), false, 0.5);
-        assert!(contains(&[l], false, p));
+        let l = Rings::from(vec![l]);
+        let (p, d) = polylabel(&l, false, 0.5);
+        assert!(contains(&l, false, p));
         assert!(d >= 9.0);
     }
 }

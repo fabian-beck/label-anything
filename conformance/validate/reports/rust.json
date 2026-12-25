@@ -468,7 +468,7 @@
         {
           "pointer": "/output/include/1",
           "code": "enum",
-          "message": "must be one of \"cost_breakdown\", \"candidates\", \"item_shape\""
+          "message": "must be one of \"cost_breakdown\", \"candidates\", \"item_shape\", \"explanations\""
         },
         {
           "pointer": "/output/item_shape",

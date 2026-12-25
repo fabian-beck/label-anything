@@ -8,9 +8,8 @@
 import { envProgress } from "../env.js";
 import { cmpF64, minf } from "../math.js";
 import { Omission, stepName } from "../model/index.js";
-import { unit } from "../priority.js";
 import { IdList } from "../spatial.js";
-import { EXPLAIN_CANDIDATES, Reason, type Solve } from "./index.js";
+import { Reason, type Solve } from "./index.js";
 import { pairConflict } from "./state.js";
 
 /** Number of lookahead-evaluated cheapest candidates. */
@@ -196,7 +195,7 @@ export function run(s: Solve): void {
       // fails every step cuts the prefix, unless the label of a more important item covers
       // its mark (spec §9.2) — every member's, for a `keep_with` set
       if (s.trace !== null) s.trace.pick(i, g.live[i]!, "ordered");
-      if (!processUnit(s, g, i, true) && !unit(s.pri, i).every((m) => s.inPrefix(m))) cut = true;
+      if (!processUnit(s, g, i, true) && !s.pri.unit(i).every((m) => s.inPrefix(m))) cut = true;
     }
     return;
   }
@@ -303,7 +302,7 @@ function bandOrder(s: Solve): [number[], number] {
  */
 function pin(s: Solve, g: Greedy, items: readonly number[]): void {
   for (const i of items) {
-    const members = unit(s.pri, i);
+    const members = s.pri.unit(i);
     if (members[0] !== i || members.some((m) => g.done[m] || !s.model.pins(m))) continue;
     const before = members.length > 1 ? { alive: g.alive.slice(), live: g.live.slice() } : null;
     let held = 0;
@@ -412,7 +411,7 @@ function capMayHit(s: Solve, band: readonly number[]): boolean {
  */
 function processUnit(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
   if (s.pri.setOf[i]! < 0) return placeItem(s, g, i, ladder);
-  const members = unit(s.pri, i);
+  const members = s.pri.unit(i);
   const alive = g.alive.slice();
   const live = g.live.slice();
   for (let k = 0; k < members.length; k++) {
@@ -456,7 +455,7 @@ function placeItem(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
     if (choice !== null) return commitWithinBudget(s, g, i, choice);
   }
   g.done[i] = 1;
-  s.reasons[i] = explain(s, i);
+  s.reasons[i] = Reason.NoFeasibleCandidate;
   if (s.trace !== null) s.trace.omitted(i);
   return false;
 }
@@ -635,23 +634,3 @@ function bestFree(s: Solve, ids: readonly number[]): number | null {
   }
   return bestC < 0 ? null : bestC;
 }
-
-/**
- * Why item `i` could not be placed. Without a statically feasible candidate among its
- * kept ones, the candidates that the placed labels blocked while they were generated
- * decide (they were dropped then, spec §6.7): `omitted_by_priority` when one of them is
- * statically feasible (kept in `s.blockedFeasible[i]` for `blocked_by`).
- */
-export function explain(s: Solve, i: number): Reason {
-  // ladder candidates are evaluated lazily: one never evaluated is not known to be feasible
-  const anyStatic = s.byItem[i]!.some((c) => {
-    s.ensureEval(c);
-    const cd = s.cands[c]!;
-    return cd.feasible;
-  });
-  if (anyStatic) return Reason.OmittedByPriority;
-  const found = s.feasibleUnfiltered(i, EXPLAIN_CANDIDATES);
-  s.blockedFeasible[i] = found;
-  return found.length > 0 ? Reason.OmittedByPriority : Reason.NoFeasibleCandidate;
-}
-

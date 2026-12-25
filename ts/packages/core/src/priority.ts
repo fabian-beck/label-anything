@@ -30,22 +30,24 @@ export interface Prio {
 }
 
 /** Priorities of all items, plus the total order (item indices, highest first). */
-export interface Priorities {
-  prio: Prio[];
-  order: number[];
-  nKeys: number;
-  /** The `keep_with` sets, each in total order, and the set of each item (-1: none). */
-  sets: number[][];
-  setOf: number[];
-}
+export class Priorities {
+  constructor(
+    readonly prio: Prio[],
+    readonly order: number[],
+    readonly nKeys: number,
+    /** The `keep_with` sets, each in total order, and the set of each item (-1: none). */
+    readonly sets: readonly (readonly number[])[],
+    readonly setOf: Int32Array,
+  ) {}
 
-/**
- * The items that get their labels together or not at all with item `i`: its `keep_with`
- * set, or `i` alone.
- */
-export function unit(pri: Priorities, i: number): readonly number[] {
-  const si = pri.setOf[i]!;
-  return si < 0 ? [i] : pri.sets[si]!;
+  /**
+   * The items that get their labels together or not at all with item `i`: its `keep_with`
+   * set, or `i` alone.
+   */
+  unit(i: number): readonly number[] {
+    const k = this.setOf[i]!;
+    return k < 0 ? [i] : this.sets[k]!;
+  }
 }
 
 function exprCtxValue(item: Item): Value {
@@ -102,7 +104,7 @@ function builtinValues(name: string, term: unknown, model: Model, variants: read
           continue;
         }
         let deg = 0;
-        for (const [, p] of model.vector) {
+        for (const p of model.vector) {
           if (p.kind !== "polyline" || p.points.length === 0) continue;
           for (const e of [p.points[0]!, p.points[p.points.length - 1]!]) {
             if (it.shape.signedDistance(e) <= 0.5) deg += 1;
@@ -133,8 +135,8 @@ function eqRadius(it: Item): number {
  */
 function knnGaps(model: Model, k: number): number[] {
   const pts: Disc[] = model.items.map((it, i) => [it.anchor, eqRadius(it), i]);
-  for (const [c, p] of model.vector) {
-    if (c === "points" && p.kind === "disc") pts.push([p.c, p.r, null]);
+  for (const p of model.vector) {
+    if (p.cls === "points" && p.kind === "disc") pts.push([p.c, p.r, null]);
   }
   const bbox = bboxOf(pts.map((p) => p[0]));
   const tree = new KdTree(pts);
@@ -298,7 +300,8 @@ export function normalize(vals: readonly (number | null)[], how: string): number
 const cmpBool = (a: boolean, b: boolean): number => (a === b ? 0 : a ? 1 : -1);
 const cmpNum = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0);
 
-export function compute(model: Model, variants: readonly Variant[][], env: Env): Priorities {
+/** The priorities of the items of `model`, built from `problem`. */
+export function compute(model: Model, problem: unknown, variants: readonly Variant[][], env: Env): Priorities {
   const n = model.items.length;
   const pv = model.priorityValue;
   const attrs: Value[] = model.items.map(exprCtxValue);
@@ -321,7 +324,8 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
   // scores
   const scores = new Array<number>(n).fill(0);
   const contribs: [string, number][][] = model.items.map(() => []);
-  const hosted = model.items.map((it, i) => env.priority?.(it.raw, i) ?? null);
+  const items = itemsOf(get(problem, "items"));
+  const hosted = model.items.map((it, i) => env.priority?.(items[it.input], i) ?? null);
   const terms = asArray(get(pv, "terms"));
   if (hosted.some((r) => r !== null)) {
     model.items.forEach((it, i) => {
@@ -450,7 +454,7 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
   const first = (members: readonly number[]): number => members.reduce((r, i) => Math.min(r, place[i]!), n);
   for (const [rep, members] of model.groups) place[rep] = first(members);
   const sets = keepWithSets(model);
-  const setOf = new Array<number>(n).fill(-1);
+  const setOf = new Int32Array(n).fill(-1);
   sets.forEach((set, si) => {
     const r = first(set);
     for (const i of set) {
@@ -465,7 +469,7 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
     prio[i]!.gain = Math.LN2 / ln(r + 2);
   });
   for (const set of sets) set.sort((a, b) => prio[a]!.rank - prio[b]!.rank);
-  return { prio, order, nKeys: level + 1, sets, setOf };
+  return new Priorities(prio, order, level + 1, sets, setOf);
 }
 
 /**
@@ -503,6 +507,7 @@ export function fontClasses(model: Model, pri: Priorities): (number | null)[] {
  * group stands for its members.
  */
 function keepWithSets(model: Model): number[][] {
+  if (model.items.every((it) => it.keepWith === null)) return [];
   const n = model.items.length;
   const parent: number[] = [];
   for (let i = 0; i < n; i++) parent.push(i);

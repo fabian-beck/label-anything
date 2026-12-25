@@ -12,7 +12,8 @@ from it as one beside it.
 
 ## Decision
 - **Font**: Noto Sans Regular and Bold, subset to Latin, Greek and Cyrillic, embedded as
-  metrics only (about 90 KB per weight).
+  metrics only (about 90 KB per weight; the TypeScript package leaves out the tables that
+  only full shaping reads, 55 KB per weight remain).
 - **Simple shaping** (spec §5.2): advances and pair kerning summed as integers in font
   units, so widths are bit-identical. Full shaping for complex scripts exists in Rust only
   (`text.shaping`); TypeScript uses simple shaping unless the host measures the text.

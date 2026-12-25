@@ -3,7 +3,7 @@
 // static picture with the labels of that picture (the problems are those of
 // examples/showcase), a hover makes an item stand out and names it, the chart's variables
 // can be changed, the map panned and zoomed, the graph's nodes dragged, the photograph's
-// margins and leaders chosen.
+// margins chosen.
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -128,7 +128,9 @@ test("each example takes the place of its static picture, with every placed labe
     expect(s.placed.length).toBeGreaterThan(0);
     expect(new Set(s.drawn)).toEqual(new Set(s.placed.map((p) => p.id)));
     expectDisjoint(s.placed);
-    await expect(fig.locator(".la-example__status")).toHaveText(new RegExp(`^${s.placed.length} of ${s.total} labels`));
+    await expect(fig.locator(".la-example__status")).toHaveText(new RegExp(`^${s.placed.length} of ${s.total} labels in `));
+    // the live caption takes the place of the static one
+    await expect(fig.locator("figcaption .la-example__caption")).not.toBeEmpty();
     expect(errors).toEqual([]);
   }
 });
@@ -234,6 +236,7 @@ test("the map zooms and pans: more cities come, and the whole map has its first 
   expect(first.placed.some((p) => p.id.startsWith("city-"))).toBe(false);
   await fig.getByRole("button", { name: "Zoom in" }).click();
   await rest(page, "europe");
+  await expect(fig.locator(".la-example__caption")).toHaveText(/ capitals, \d+ other cit(y|ies) and \d+ rivers? named/);
   const view = () => page.evaluate(() => ({ ...globalThis.labelAnythingShowcase.examples.europe.view }));
   const zoomed = await view();
   expect(zoomed.k).toBeGreaterThan(1.5);
@@ -414,24 +417,16 @@ test("a node of the graph can be dragged: its edges follow, the labels make room
   expect(errors).toEqual([]);
 });
 
-test("the photograph's names go to the chosen margins, on the chosen leaders", async ({ page }) => {
+test("the photograph's names go to the chosen margins", async ({ page }) => {
   const { fig, errors } = await open(page, "retina");
   const first = await state(page, "retina");
   expect(first.placed.length).toBe(first.total);
   expect(first.placed.some((p) => p.box.x > 480)).toBe(true); // a name on the right
-  await fig.getByRole("button", { name: "left", exact: true }).click();
+  await fig.getByLabel("Names").selectOption("left");
   await rest(page, "retina");
-  let s = await state(page, "retina");
+  const s = await state(page, "retina");
   expect(s.placed.length).toBe(s.total);
   for (const p of s.placed) expect(p.box.x + p.box.w, p.id).toBeLessThan(480);
-  await fig.getByRole("button", { name: "straight", exact: true }).click();
-  await rest(page, "retina");
-  s = await state(page, "retina");
-  expect(s.placed.every((p) => p.leader.length === 2)).toBe(true);
-  await fig.getByRole("button", { name: "right angles" }).click();
-  await rest(page, "retina");
-  s = await state(page, "retina");
-  expect(s.placed.some((p) => p.leader.length === 3)).toBe(true);
   expectDisjoint(s.placed);
   // hovering a part shows its outline and what it is
   await page.mouse.move(...(await client(page, "retina", ...(await anchor(page, "retina", "macula")))));

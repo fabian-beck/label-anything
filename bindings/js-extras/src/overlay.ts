@@ -27,7 +27,7 @@ import { LabelMotion } from "./motion.js";
 import { renderLabels, type RenderOptions } from "./render.js";
 import { Rest } from "./rest.js";
 import { anchorAt, seatOf, type Seat } from "./seat.js";
-import { LabelMemory, type Anchors } from "./stable.js";
+import { LabelMemory, type Anchor, type Anchors } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
 /**
@@ -50,8 +50,13 @@ export type OverlayItem = {
 
 type Point = [number, number];
 
-/** Where items are, in overlay px: their points, or for those with a `line` the points of the line. */
-export type Places = ReadonlyMap<string, Readonly<Point> | readonly Readonly<Point>[]>;
+/** Where an item is, in overlay px: its point, or the points of its `line`. */
+type Place = Readonly<Point> | readonly Readonly<Point>[];
+
+/** The places of items by id: a `Map`, or what gives them when it is asked. */
+export interface Places extends Iterable<readonly [string, Place]> {
+  get(id: string): Place | undefined;
+}
 
 const isLine = <L extends readonly Readonly<Point>[]>(at: Readonly<Point> | L): at is L => typeof at[0] !== "number";
 
@@ -66,6 +71,8 @@ export interface MapRows<D, C> {
   rows: readonly D[];
   /** Rows of earlier data with their numbers, by id: those whose labels were drawn when they were replaced (`setRows`). */
   before?: ReadonlyMap<string, [number, D]>;
+  /** Both by id, made when a position is first asked for after a solve. */
+  index?: ReadonlyMap<string, [number, D]>;
   options: MapItemOptions<D>;
   pointOf: ((d: D, i: number) => C | null | undefined) | undefined;
   lineOf: ((d: D, i: number) => readonly C[] | null | undefined) | undefined;
@@ -77,53 +84,52 @@ export interface MapRows<D, C> {
 }
 
 /**
- * The rows that have a place, each with its point or its line in container px. A row without
- * usable coordinates is left out; when every row is one, the error of the map tells why. A
- * row that the map does not show is far out of view, where its label goes with it.
+ * The point or the line of a row in container px; nothing for one without usable coordinates,
+ * whose errors go to `errors`. A row that the map does not show is far out of view, where its
+ * label goes with it.
  */
-function* placesOf<D, C>({ pointOf, lineOf, project }: MapRows<D, C>, rows: Iterable<[number, D]>): Generator<[D, number, Point | Point[]]> {
-  const errors: unknown[] = [];
-  let usable = 0;
+function placeOf<D, C>({ pointOf, lineOf, project }: MapRows<D, C>, [i, d]: [number, D], errors: unknown[] = []): Point | Point[] | undefined {
   const at = (c: C, line: readonly C[]): Point | null => {
     try {
-      const p = project(c, line);
-      usable++;
-      return p;
+      return project(c, line);
     } catch (e) {
       errors.push(e);
       return [Number.NaN, Number.NaN];
     }
   };
-  for (const [i, d] of rows) {
-    // (each hidden row in a place of its own: labels that meet make way for each other)
-    const away: Point = [-1e5 * (i + 1), 0];
-    const coords = lineOf?.(d, i);
-    if (coords) {
-      const shown = coords.map((c) => at(c, coords)).filter((p) => p !== null);
-      const line = usableLine(shown);
-      if (line) yield [d, i, line];
-      else if (shown.length < coords.length) yield [d, i, away];
-      continue;
-    }
-    const coord = pointOf?.(d, i);
-    if (!coord) continue;
-    const p = at(coord, [coord]) ?? away;
-    if (Number.isFinite(p[0]) && Number.isFinite(p[1])) yield [d, i, p];
+  // (each hidden row in a place of its own: labels that meet make way for each other)
+  const away: Point = [-1e5 * (i + 1), 0];
+  const coords = lineOf?.(d, i);
+  if (coords) {
+    const shown = coords.map((c) => at(c, coords)).filter((p) => p !== null);
+    return usableLine(shown) ?? (shown.length < coords.length ? away : undefined);
   }
-  if (errors.length && !usable) throw errors[0];
+  const coord = pointOf?.(d, i);
+  if (!coord) return undefined;
+  const p = at(coord, [coord]) ?? away;
+  return Number.isFinite(p[0]) && Number.isFinite(p[1]) ? p : undefined;
 }
 
-/** The labeled rows of a map layer within `margin` px of a view of `size`. */
+/**
+ * The labeled rows of a map layer within `margin` px of a view of `size`. A row without usable
+ * coordinates is left out; when every row is one, the error of the map tells why.
+ */
 export function mapItems<D, C>(source: MapRows<D, C>, [w, h]: readonly [number, number], margin: number | null): OverlayItem[] {
   const { options, pointOf, lineOf } = source;
   if (!pointOf && !lineOf) throw new Error("no place for the labels: set `latLng` (Leaflet), `lngLat` (MapLibre) or `line`");
+  source.index = undefined;
+  const errors: unknown[] = [];
+  let usable = false;
   const out: OverlayItem[] = [];
-  for (const [d, i, at] of placesOf(source, source.rows.entries())) {
+  source.rows.forEach((d, i) => {
+    const at = placeOf(source, [i, d], errors);
+    if (!at) return;
+    usable = true;
     // (the other accessors are called for the rows in view only)
-    if (!(isLine(at) ? lineInView(at, w, h, margin) : inView(at[0], at[1], w, h, margin))) continue;
+    if (!(isLine(at) ? lineInView(at, w, h, margin) : inView(at[0], at[1], w, h, margin))) return;
     // (a point without a text stays: the labels of others keep off its mark)
     const label = labelOf(options, d, i) ?? (isLine(at) ? null : { type: "text" as const, text: "" });
-    if (!label) continue;
+    if (!label) return;
     const id = idOf(options, d, i);
     const item = { id, label, extras: itemExtras(options, d, i, id) };
     if (isLine(at)) {
@@ -133,35 +139,58 @@ export function mapItems<D, C>(source: MapRows<D, C>, [w, h]: readonly [number, 
       const mark = typeof options.mark === "function" ? options.mark(d, i) : (options.mark ?? { shape: "circle", r: 4 });
       out.push({ ...item, x: at[0], y: at[1], mark });
     }
-  }
+  });
+  if (errors.length && !usable) throw errors[0];
   return out;
+}
+
+/** The rows of a map layer by id, those that have left the data included. */
+function rowsOf<D, C>(source: MapRows<D, C>): ReadonlyMap<string, [number, D]> {
+  if (source.index) return source.index;
+  const index = new Map(source.before);
+  source.rows.forEach((d, i) => {
+    try {
+      index.set(idOf(source.options, d, i), [i, d]);
+    } catch {
+      // a row that cannot be read has no label
+    }
+  });
+  return (source.index = index);
 }
 
 /**
  * Where all rows of a map layer are, also those out of view and those that have left the data:
- * a label follows its item there, or fades there.
+ * a label follows its item there, or fades there. A frame asks for the rows of the labels shown,
+ * however many there are, so each is projected when it is asked for.
  */
 export function mapPositions<D, C>(source: MapRows<D, C>): Places {
-  const rows = [...(source.before?.values() ?? []), ...source.rows.entries()];
-  return new Map(Array.from(placesOf(source, rows), ([d, i, at]) => [idOf(source.options, d, i), at]));
+  const rows = rowsOf(source);
+  const at = (row: [number, D] | undefined) => {
+    try {
+      return row && placeOf(source, row);
+    } catch {
+      return undefined; // (the next solve reports the error)
+    }
+  };
+  return {
+    get: (id) => at(rows.get(id)),
+    *[Symbol.iterator]() {
+      for (const [id, row] of rows) {
+        const place = at(row);
+        if (place) yield [id, place];
+      }
+    },
+  };
 }
 
 /** Replaces the rows of a map layer whose labels `motion` draws. */
 export function setRows<D, C>(source: MapRows<D, C>, rows: readonly D[], motion: LabelMotion | undefined): void {
-  const before = new Map<string, [number, D]>();
-  for (const [i, d] of [...(source.before?.values() ?? []), ...source.rows.entries()]) {
-    try {
-      const id = idOf(source.options, d, i);
-      if (motion?.has(id)) before.set(id, [i, d]);
-    } catch {
-      // a row that cannot be read has no label
-    }
-  }
-  source.before = before;
+  source.before = new Map([...rowsOf(source)].filter(([id]) => motion?.has(id)));
   source.rows = rows;
+  source.index = undefined;
 }
 
-const placesIn = (items: OverlayItem[]): Places => new Map(items.map((it) => [it.id, it.line ?? [it.x, it.y]]));
+const placesIn = (items: OverlayItem[]): ReadonlyMap<string, Place> => new Map(items.map((it) => [it.id, it.line ?? [it.x, it.y]]));
 
 /** What the choice of labels depends on besides the places of the items. */
 function contentOf({ label, extras }: OverlayItem): string {
@@ -235,7 +264,7 @@ export class Overlay<D> {
   #solvedContent: ReadonlyMap<string, string> = new Map();
   #free: ((box: Box) => boolean) | undefined;
   /** Where the labels along lines are on them, by the last result. */
-  #seats = new Map<string, Seat>();
+  #seats: ReadonlyMap<string, Seat> = new Map();
 
   constructor(config: OverlayConfig<D>) {
     this.#config = config;
@@ -260,28 +289,38 @@ export class Overlay<D> {
 
   /** The points that the labels go with: a label along a line goes with its seat there. */
   #anchors(places: Places): Anchors {
-    return new Map(
-      Array.from(places, ([id, at]) => {
-        if (!isLine(at)) return [id, at];
-        const seat = this.#seats.get(id);
-        return [id, seat && at.length > 1 ? anchorAt(at, seat) : lineMiddle(at)];
-      }),
-    );
+    const seats = this.#seats;
+    const anchor = (id: string, at: Place): Anchor => {
+      if (!isLine(at)) return at;
+      const seat = seats.get(id);
+      return seat && at.length > 1 ? anchorAt(at, seat) : lineMiddle(at);
+    };
+    return {
+      get(id) {
+        const at = places.get(id);
+        return at && anchor(id, at);
+      },
+      *[Symbol.iterator]() {
+        for (const [id, at] of places) yield [id, anchor(id, at)];
+      },
+    };
   }
 
   /** The seats of a new result, solved for items at `places`. The labels drawn stay where they are. */
-  #seat(result: LabelResult, places: Places): void {
+  #seat(result: LabelResult, places: ReadonlyMap<string, Place>): void {
     if (![...places.values()].some(isLine)) return;
     const now = this.positions();
     const before = now && this.#anchors(now);
+    const seats = new Map(this.#seats);
     for (const p of result.placements) {
       const at = places.get(p.id);
       if (!p.placed || !at || !isLine(at)) continue;
       // (a label beside the point of a short line goes with that)
-      if (p.model === "internal") this.#seats.set(p.id, seatOf(at, p));
-      else this.#seats.delete(p.id);
+      if (p.model === "internal") seats.set(p.id, seatOf(at, p));
+      else seats.delete(p.id);
     }
-    for (const id of this.#seats.keys()) if (!this.motion.has(id) && !places.has(id)) this.#seats.delete(id);
+    for (const id of seats.keys()) if (!this.motion.has(id) && !places.has(id)) seats.delete(id);
+    this.#seats = seats;
     if (before) this.motion.rebase(before, this.#anchors(now));
   }
 
@@ -443,7 +482,7 @@ export class Overlay<D> {
     this.svg.remove();
     this.memory.clear();
     this.#solvedKey = undefined;
-    this.#seats.clear();
+    this.#seats = new Map();
     this.motion.clear();
   }
 }

@@ -85,13 +85,13 @@ CASES["blocked-everywhere"] = case(
      "obstacles": {"vector": [{"class": "wall", "rects": [[0, 0, 200, 64], [0, 76, 200, 64],
                                                           [0, 64, 94, 12], [106, 64, 94, 12]]}]},
      "avoid": {"label": {"wall": "hard"}},
-     "degrade": ["omit"],
+     "degrade": ["omit"], "output": {"include": ["explanations"]},
      "items": [pt("a", 100, 70, "Alpha")]},
-    {"placed": 0, "reasons": {"a": "no_feasible_candidate"}})
+    {"placed": 0, "reasons": {"a": "no_feasible_candidate"}, "blocking": {"a": ["wall"]}})
 
 CASES["blocked-with-others"] = case(
     "the blocking classes of an omitted item are reported whatever the search tries for others",
-    {"canvas": {"width": 200, "height": 140},
+    {"canvas": {"width": 200, "height": 140}, "output": {"include": ["explanations"]},
      "items": [pt("off", -60, -20, "Outside"), pt("in", 100, 70, "Inside")]},
     {"placed_ids": ["in"], "reasons": {"off": "no_feasible_candidate"}, "blocking": {"off": ["canvas_edge"]}})
 
@@ -127,7 +127,7 @@ CASES["prefix-ladder"] = case(
 # strips beside high's label, 8.3 px wide, are too narrow even for low's shrunk label)
 CASES["explain-blocked-by-labels"] = case(
     "an item whose statically feasible candidates placed labels block is omitted_by_priority",
-    {"canvas": {"width": 396, "height": 296},
+    {"canvas": {"width": 396, "height": 296}, "output": {"include": ["explanations"]},
      "items": [{"id": "high", "anchor": {"type": "point", "x": 10, "y": 10},
                 "label": {"type": "box", "width": 368, "height": 268}, "priority": 2.0},
                pt("low", 388, 288, "Low", priority=1.0, placement={"models": ["distant"]})]},
@@ -287,6 +287,22 @@ CASES["max-labels-make-room"] = case(
     "B on its right blocks the only place of H, so the greedy pass labels B and L. The local search "
     "moves B to its left and removes L, as only two labels are allowed (spec §10.2).")
 
+CASES["max-labels-group-label"] = case(
+    "a group label, as important as its best member, keeps its share of the budget before less important labels",
+    {"canvas": {"width": 240, "height": 100}, "preset": "none", "degrade": ["omit"],
+     "priority": {"budget": {"max_labels": 2}}, "weights": {"lookahead": 0, "starve": 0},
+     "items": [{"id": id_, "anchor": {"type": "point", "x": x, "y": 50}, "priority": priority,
+                "label": {"type": "text", "text": id_, "width": w, "height": 10, "padding": 0},
+                "placement": {"models": ["adjacent"], "position_order": order}, **group}
+               for id_, x, w, priority, order, group in [("H", 100, 30, 1.0, ["top"], {"group": "g"}),
+                                                         ("M", 102, 30, 4.0, ["top"], {"group": "g"}),
+                                                         ("B", 50, 40, 3.0, ["right", "left"], {}),
+                                                         ("L", 200, 30, 2.0, ["top"], {})]]},
+    {"placed": 2, "placed_ids": ["B", "H"], "unplaced_ids": ["L"], "reasons": {"M": "grouped"},
+     "anchor_side": {"B": "left", "H": "top"}, "priority_inversions": 0},
+    "The group label H has the key of its member M, but its turn is the last. B on its right blocks "
+    "its only place: B moves to its left, and L gives its share of the budget (spec §9.1, §10.2).")
+
 CASES["required-first"] = case(
     "a required item outranks higher scores",
     {"canvas": {"width": 200, "height": 60}, "placement": ONE_SLOT, "degrade": ["omit"],
@@ -366,6 +382,12 @@ CASES["keep-with-group"] = case(
     {"placed_ids": ["a", "c"], "unplaced_ids": ["b", "d", "e", "f"],
      "reasons": {"b": "grouped", "d": "keep_with", "e": "grouped", "f": "no_feasible_candidate"}},
     "b and e have no label of their own (spec §9.1).")
+
+CASES["keep-with-ids"] = case(
+    "a keep_with set named by ids on one member only: there is room for either label, not for both",
+    {"canvas": {"width": 120, "height": 48}, "placement": {"models": ["adjacent"]}, "degrade": ["omit"],
+     "items": [pt("a", 40, 36, "Bamberg", keep_with=["b"]), pt("b", 80, 36, "Coburg")]},
+    {"placed": 0, "reasons": {"a": "keep_with", "b": "omitted_by_priority"}})
 
 CASES["group-fan"] = case(
     "near-duplicate anchors in a group share one label with fan leaders",
@@ -619,6 +641,7 @@ CASES["leader-past-empty-corner"] = case(
 CASES["leader-beside-letters"] = case(
     "a leader does not touch the letters of another label",
     {"canvas": {"width": 260, "height": 160}, "placement": {"position_order": ["right"], "aggressiveness": "high"},
+     "output": {"include": ["explanations"]},
      "items": [pt("b", 60, 60, "Alexandria\nEg", priority=2),
                pt("a", 75, 85, "Zed", priority=1,
                   placement={"models": ["distant"], "position_order": ["top-right"]})]},
@@ -778,7 +801,7 @@ CASES["leader-attach-center"] = case(
 CASES["path-under-transform"] = case(
     "a path in the units of the data is as round as one in px",
     {"canvas": {"width": 400, "height": 200}, "transform": [100, 0, 0, 100, 0, 0],
-     "avoid": {"label": {"lake": "hard"}}, "degrade": ["omit"],
+     "avoid": {"label": {"lake": "hard"}}, "degrade": ["omit"], "output": {"include": ["explanations"]},
      "placement": {"models": ["adjacent"], "position_order": ["top-right"], "internal": "never"},
      "items": [{"id": "round", "anchor": {"type": "point", "x": 1, "y": 1, "mark": {
                     "shape": "path", "d": "M0.6 1a0.4 0.4 0 1 1 0.8 0a0.4 0.4 0 1 1 -0.8 0Z"}},
@@ -1787,7 +1810,7 @@ CASES["own-nearest-lower-crowd"] = case(
     "in a crowd, labels hide or keep clear of the marks of less important items where a place beside their mark can",
     {"canvas": {"width": 320, "height": 240},
      "placement": {"models": ["adjacent", "slider"]},
-     "avoid": {"label": {"lower_items": 10}},
+     "avoid": {"label": {"lower_items": 10}}, "output": {"include": ["explanations"]},
      "items": [pt(f"m{k}", round(160 + 9.5 * math.sqrt(k) * math.sin(2.4 * k), 2),
                   round(120 + 9.5 * math.sqrt(k) * math.cos(2.4 * k), 2),
                   ["Ash", "Birch", "Cedar", "Elm", "Fir", "Hazel", "Oak", "Pine", "Yew"][k % 9],
@@ -2336,7 +2359,7 @@ CASES["pin-keeps-box"] = case(
 
 CASES["pin-outranks-priority"] = case(
     "pin: a more important newcomer waits for a pinned label in its way",
-    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"], "output": {"include": ["explanations"]},
      "items": [pt("a", 100, 60, "Alpha", priority=1),
                pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]})],
      "warm_start": pinned(("a", ALPHA_BOX, [100, 60]))},
@@ -2417,6 +2440,70 @@ CASES["pin-yield"] = case(
     PIN_ABOUT + " The items of pin-outranks-priority, and a third. With pin: yield, as after a zoom, the "
     "pinned label of the less important a leaves the only place b has to b; a is placed again, "
     "to the right. c, in nobody's way, keeps its box. With pin: true b would wait (pin-outranks-priority).")
+
+CASES["pin-yield-required"] = case(
+    "pin yield: a required label gives way to a more important required item",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
+     "items": [pt("a", 100, 60, "Alpha", priority=1, required=True),
+               pt("b", 100, 30, "Beta", priority=2, required=True, placement={"position_order": ["bottom"]})],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "a", "placed": True, "box": ALPHA_BOX, "anchor": [100, 60]}]}},
+    {"placed": 2, "anchor_side": {"a": "right", "b": "bottom"}},
+    PIN_ABOUT + " As pin-yield, both items required: that ranks them above the others, not above each other.")
+
+PAIR_ABOUT = (" As in pin-yield, b comes new and can only stand where a's label is. But a and c are a keep_with "
+              "set: a's label takes that of c along, and the two are tried again together. ")
+CASES["pin-yield-set"] = case(
+    "pin yield: a keep_with set that loses a place is placed again as a whole",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
+     "items": [pt("a", 100, 60, "Alpha", priority=1, keep_with="pair"),
+               pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]}),
+               pt("c", 220, 60, "Gamma", priority=1, keep_with="pair"),
+               pt("d", 220, 100, "Delta", priority=1)],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "a", "placed": True, "box": ALPHA_BOX, "anchor": [100, 60]},
+         {"id": "c", "placed": True, "box": {"x": 195.88, "y": 41.4, "w": 48.24, "h": 15.6}, "anchor": [220, 60]},
+         {"id": "d", "placed": True, "box": {"x": 223, "y": 93.58, "w": 33.288, "h": 12.84}, "anchor": [220, 100]}]}},
+    {"placed": 4, "anchor_side": {"a": "right", "b": "bottom", "c": "top"}},
+    PIN_ABOUT + PAIR_ABOUT + "a finds a place to the right of its point.")
+
+CASES["pin-yield-set-omitted"] = case(
+    "pin yield: a keep_with set of which one member loses its only place loses all its labels",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
+     "items": [pt("a", 100, 60, "Alpha", priority=1, keep_with="pair", placement={"position_order": ["top"]}),
+               pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]}),
+               pt("c", 220, 60, "Gamma", priority=1, keep_with="pair")],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "a", "placed": True, "box": ALPHA_BOX, "anchor": [100, 60]},
+         {"id": "c", "placed": True, "box": {"x": 195.88, "y": 41.4, "w": 48.24, "h": 15.6}, "anchor": [220, 60]}]}},
+    {"placed_ids": ["b"], "unplaced_ids": ["a", "c"], "reasons": {"a": "omitted_by_priority", "c": "keep_with"}},
+    PIN_ABOUT + PAIR_ABOUT + "a may only stand above its point, so neither gets a label, though c's place is free.")
+
+
+def _box(id_, x, y, width, priority, **extra):
+    """A point with a label of `width` × 14 px."""
+    return {"id": id_, "anchor": {"type": "point", "x": x, "y": y},
+            "label": {"type": "box", "width": width, "height": 14, "padding": 0}, "priority": priority, **extra}
+
+
+CASES["pin-yield-set-jointly"] = case(
+    "pin yield: a keep_with set finds its places together where the cheapest of one leaves none to the other",
+    {"canvas": {"width": 160, "height": 80},
+     "items": [_box("a", 60, 60, 40, 4),
+               _box("b", 50, 14, 15, 3, keep_with="pair"),
+               _box("c", 35, 40, 40, 2, keep_with="pair"),
+               _box("d", 15, 64, 50, 2),
+               _box("e", 50, 10, 40, 1),
+               _box("f", 120, 40, 40, 0)],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "a", "placed": True, "box": {"x": 46.5, "y": 45, "w": 40, "h": 14}, "anchor": [64, 62]},
+         {"id": "b", "placed": True, "box": {"x": 17.5, "y": 6, "w": 15, "h": 14}, "anchor": [54, 13]},
+         {"id": "e", "placed": True, "box": {"x": 75.9, "y": 17.2, "w": 40, "h": 14}, "anchor": [56, 9]}]}},
+    {"placed_ids": ["a", "b", "c", "f"], "unplaced_ids": ["d", "e"]},
+    PIN_ABOUT + " b and c are a keep_with set. The place that costs b least leaves none to c, so the greedy "
+    "pass labels neither. The priority repair looks for their places together (spec §10.3): b keeps the one "
+    "it had, and c takes one for which e's label has to go. d, as important as c, gets none: the set has "
+    "the priority of b.")
 
 CASES["pin-yield-line"] = case(
     "pin yield: a line's label that the zoom took off the line stays at its place along it",

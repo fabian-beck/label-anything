@@ -5,6 +5,8 @@
 //! with an explicit stack, so deeply nested input can never overflow the call stack
 //! (roxmltree recurses once per nesting level; see ADR obstacles/svg).
 
+use std::borrow::Cow;
+
 use crate::error::{SvgError, SvgErrorCode};
 
 pub(crate) const NS_SVG: &str = "http://www.w3.org/2000/svg";
@@ -23,59 +25,60 @@ const MAX_ENTITY_REFS: u32 = 255;
 
 /// An attribute (namespace declarations are not attributes).
 #[derive(Debug, Clone)]
-pub(crate) struct XmlAttr {
+pub(crate) struct XmlAttr<'a> {
     /// Qualified name as written (`xlink:href`).
-    pub qname: String,
+    pub qname: &'a str,
     /// Byte offset of the local part in `qname`.
     pub local: usize,
     /// Namespace (index into [`XmlDoc::namespaces`]); `None` for unprefixed attributes.
     pub ns: Option<u32>,
     /// Normalized value (references expanded, whitespace characters mapped to spaces).
-    pub value: String,
+    pub value: Cow<'a, str>,
 }
 
-impl XmlAttr {
+impl XmlAttr<'_> {
     pub(crate) fn local_name(&self) -> &str {
         &self.qname[self.local..]
     }
 }
 
 #[derive(Debug, Clone)]
-pub(crate) enum XmlNode {
+pub(crate) enum XmlNode<'a> {
     Element(usize),
     /// Character data (adjacent text and CDATA merged; comments and PIs split it).
-    Text(String),
+    Text(Cow<'a, str>),
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct XmlElement {
+pub(crate) struct XmlElement<'a> {
     /// Qualified name as written.
-    pub qname: String,
+    pub qname: &'a str,
     /// Byte offset of the local part in `qname`.
     pub local: usize,
     /// Namespace (index into [`XmlDoc::namespaces`]).
     pub ns: Option<u32>,
-    pub attrs: Vec<XmlAttr>,
+    pub attrs: Vec<XmlAttr<'a>>,
     pub parent: Option<usize>,
-    pub children: Vec<XmlNode>,
+    pub children: Vec<XmlNode<'a>>,
 }
 
-impl XmlElement {
+impl XmlElement<'_> {
     #[cfg(test)]
     pub(crate) fn local_name(&self) -> &str {
         &self.qname[self.local..]
     }
 }
 
-/// Elements in document order (pre-order), the root element first.
+/// Elements in document order (pre-order), the root element first. Names and values borrow
+/// from the document where they need no change.
 #[derive(Debug, Default)]
-pub(crate) struct XmlDoc {
-    pub elements: Vec<XmlElement>,
+pub(crate) struct XmlDoc<'a> {
+    pub elements: Vec<XmlElement<'a>>,
     /// Interned namespace URIs. Index 0 is always the XML namespace.
     pub namespaces: Vec<String>,
 }
 
-impl XmlDoc {
+impl XmlDoc<'_> {
     #[cfg(test)]
     pub(crate) fn ns_uri(&self, ns: Option<u32>) -> Option<&str> {
         ns.map(|i| self.namespaces[i as usize].as_str())
@@ -83,7 +86,7 @@ impl XmlDoc {
 }
 
 /// Parses `input` into an [`XmlDoc`].
-pub(crate) fn parse_xml(input: &str) -> Result<XmlDoc, SvgError> {
+pub(crate) fn parse_xml(input: &str) -> Result<XmlDoc<'_>, SvgError> {
     let mut c = Cursor { s: input, pos: 0 };
     if input.starts_with('\u{FEFF}') {
         c.pos = 3;
@@ -285,22 +288,39 @@ impl Cursor<'_> {
     }
 }
 
-struct Builder {
-    elements: Vec<XmlElement>,
+/// An attribute as written, namespace declarations included.
+#[derive(Clone, Copy)]
+struct RawAttr<'a> {
+    qname: &'a str,
+    /// Byte offset of the local part in `qname`.
+    local: usize,
+    /// Positions of the attribute, its value and the end of the value.
+    start: usize,
+    vs: usize,
+    ve: usize,
+    /// The value has only ASCII characters from the space on and no reference: it is its
+    /// own normalized value.
+    plain: bool,
+}
+
+struct Builder<'a> {
+    elements: Vec<XmlElement<'a>>,
     namespaces: Vec<String>,
     /// Namespace bindings in scope: (prefix, namespace); prefix `None` = default namespace.
-    scopes: Vec<(Option<String>, u32)>,
+    scopes: Vec<(Option<&'a str>, u32)>,
     /// Open elements: (element index, `scopes.len()` before its declarations).
     stack: Vec<(usize, usize)>,
     /// Entity declarations (first declaration wins).
-    entities: Vec<(String, String)>,
+    entities: Vec<(&'a str, &'a str)>,
+    /// The attributes of the start tag being parsed.
+    raw: Vec<RawAttr<'a>>,
     /// Whether the last child of the current element is text that new text may extend.
     text_open: bool,
     ref_depth: u32,
     ref_count: u32,
 }
 
-impl Builder {
+impl<'a> Builder<'a> {
     fn new() -> Self {
         Builder {
             elements: Vec::new(),
@@ -308,6 +328,7 @@ impl Builder {
             scopes: Vec::new(),
             stack: Vec::new(),
             entities: Vec::new(),
+            raw: Vec::new(),
             text_open: false,
             ref_depth: 0,
             ref_count: 0,
@@ -328,7 +349,7 @@ impl Builder {
             return Some(Some(0));
         }
         for (p, ns) in self.scopes.iter().rev() {
-            if p.as_deref() == prefix {
+            if *p == prefix {
                 return Some(Some(*ns));
             }
         }
@@ -339,11 +360,11 @@ impl Builder {
         }
     }
 
-    fn entity(&self, name: &str) -> Option<String> {
+    fn entity(&self, name: &str) -> Option<&'a str> {
         self.entities
             .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, v)| v.clone())
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| *v)
     }
 
     fn enter_entity(&mut self, c: &Cursor, pos: usize) -> Result<(), SvgError> {
@@ -370,7 +391,7 @@ impl Builder {
         }
     }
 
-    fn append_text(&mut self, text: &str) {
+    fn append_text(&mut self, text: Cow<'a, str>) {
         if text.is_empty() {
             return;
         }
@@ -380,11 +401,11 @@ impl Builder {
         let children = &mut self.elements[top].children;
         if self.text_open {
             if let Some(XmlNode::Text(t)) = children.last_mut() {
-                t.push_str(text);
+                t.to_mut().push_str(&text);
                 return;
             }
         }
-        children.push(XmlNode::Text(text.to_string()));
+        children.push(XmlNode::Text(text));
         self.text_open = true;
     }
 }
@@ -495,7 +516,7 @@ fn parse_pi(c: &mut Cursor) -> Result<(), SvgError> {
     Ok(())
 }
 
-fn parse_doctype(c: &mut Cursor, b: &mut Builder) -> Result<(), SvgError> {
+fn parse_doctype<'a>(c: &mut Cursor<'a>, b: &mut Builder<'a>) -> Result<(), SvgError> {
     c.pos += 9;
     c.consume_ws()?;
     consume_name(c)?;
@@ -578,7 +599,7 @@ fn skip_literal(c: &mut Cursor) -> Result<(usize, usize), SvgError> {
     }
 }
 
-fn parse_entity_decl(c: &mut Cursor, b: &mut Builder) -> Result<(), SvgError> {
+fn parse_entity_decl<'a>(c: &mut Cursor<'a>, b: &mut Builder<'a>) -> Result<(), SvgError> {
     c.pos += 8;
     c.consume_ws()?;
     let general = if c.peek() == Some(b'%') {
@@ -588,14 +609,13 @@ fn parse_entity_decl(c: &mut Cursor, b: &mut Builder) -> Result<(), SvgError> {
     } else {
         true
     };
-    let name = consume_name(c)?.to_string();
+    let name = consume_name(c)?;
     c.consume_ws()?;
     match c.peek() {
         Some(b'"' | b'\'') => {
             let (vs, ve) = skip_literal(c)?;
-            let value = c.s[vs..ve].to_string();
             if !b.entities.iter().any(|(n, _)| *n == name) {
-                b.entities.push((name, value));
+                b.entities.push((name, &c.s[vs..ve]));
             }
         }
         Some(b'S' | b'P') => {
@@ -639,7 +659,7 @@ fn consume_name<'a>(c: &mut Cursor<'a>) -> Result<&'a str, SvgError> {
 }
 
 /// A qualified name; returns it with the byte offset of its local part.
-fn consume_qname(c: &mut Cursor) -> Result<(String, usize), SvgError> {
+fn consume_qname<'a>(c: &mut Cursor<'a>) -> Result<(&'a str, usize), SvgError> {
     let start = c.pos;
     let mut colon: Option<usize> = None;
     while let Some(b) = c.peek() {
@@ -678,7 +698,7 @@ fn consume_qname(c: &mut Cursor) -> Result<(String, usize), SvgError> {
             },
         ));
     }
-    Ok((q.to_string(), local))
+    Ok((q, local))
 }
 
 fn prefix_of(qname: &str, local: usize) -> Option<&str> {
@@ -696,12 +716,25 @@ fn prefix_of(qname: &str, local: usize) -> Option<&str> {
 // ---------------------------------------------------------------------------------------
 // Elements and content
 
-fn parse_start_tag(c: &mut Cursor, b: &mut Builder) -> Result<(), SvgError> {
+/// The length of the attribute value at the start of `s`, up to the quote `q`, a `<` or the
+/// end, and whether it is plain ([`RawAttr::plain`]).
+fn scan_value(s: &[u8], q: u8) -> (usize, bool) {
+    let mut plain = true;
+    for (i, &x) in s.iter().enumerate() {
+        if x == q || x == b'<' {
+            return (i, plain);
+        }
+        plain &= (0x20..0x80).contains(&x) && x != b'&';
+    }
+    (s.len(), plain)
+}
+
+fn parse_start_tag<'a>(c: &mut Cursor<'a>, b: &mut Builder<'a>) -> Result<(), SvgError> {
     let tag_start = c.pos;
     c.pos += 1;
     let (qname, local) = consume_qname(c)?;
-    // (qname, local offset, value start, value end, attribute start)
-    let mut raw: Vec<(String, usize, usize, usize, usize)> = Vec::new();
+    let mut raw = std::mem::take(&mut b.raw);
+    raw.clear();
     let self_closing;
     loop {
         let had_ws = c.skip_ws();
@@ -722,8 +755,8 @@ fn parse_start_tag(c: &mut Cursor, b: &mut Builder) -> Result<(), SvgError> {
                 if !had_ws {
                     return Err(c.err("expected whitespace"));
                 }
-                let astart = c.pos;
-                let (aq, al) = consume_qname(c)?;
+                let start = c.pos;
+                let (qname, local) = consume_qname(c)?;
                 c.skip_ws();
                 c.expect(b'=', "'='")?;
                 c.skip_ws();
@@ -734,73 +767,83 @@ fn parse_start_tag(c: &mut Cursor, b: &mut Builder) -> Result<(), SvgError> {
                 };
                 c.pos += 1;
                 let vs = c.pos;
-                loop {
-                    match c.peek() {
-                        None => return Err(c.err("unexpected end of input")),
-                        Some(x) if x == q => break,
-                        Some(b'<') => return Err(c.err("'<' is not allowed in attribute values")),
-                        Some(_) => c.pos += 1,
+                let (len, plain) = scan_value(&c.s.as_bytes()[vs..], q);
+                let ve = vs + len;
+                c.pos = ve;
+                match c.peek() {
+                    None => return Err(c.err("unexpected end of input")),
+                    Some(x) if x != q => {
+                        return Err(c.err("'<' is not allowed in attribute values"))
                     }
+                    _ => {}
                 }
-                let ve = c.pos;
-                check_chars(c.s, vs, ve)?;
+                if !plain {
+                    check_chars(c.s, vs, ve)?;
+                }
                 c.pos += 1;
-                if raw.iter().any(|r| r.0 == aq) {
-                    return Err(c.err_from(astart, &format!("duplicated attribute '{aq}'")));
+                if raw.iter().any(|r| r.qname == qname) {
+                    return Err(c.err_from(start, &format!("duplicated attribute '{qname}'")));
                 }
-                raw.push((aq, al, vs, ve, astart));
+                raw.push(RawAttr {
+                    qname,
+                    local,
+                    start,
+                    vs,
+                    ve,
+                    plain,
+                });
             }
         }
     }
 
     // Namespace declarations.
     let scopes_before = b.scopes.len();
-    for (aq, al, vs, ve, astart) in &raw {
-        let is_default = aq == "xmlns";
-        let prefix = prefix_of(aq, *al);
+    for r in &raw {
+        let is_default = r.qname == "xmlns";
+        let prefix = prefix_of(r.qname, r.local);
         if !is_default && prefix != Some("xmlns") {
             continue;
         }
-        let value = normalize_attr(c, b, *vs, *ve)?;
+        let value = normalize_attr(c, b, r)?;
         if is_default {
             if value == NS_XML || value == NS_XMLNS {
-                return Err(c.err_from(*astart, "invalid default namespace"));
+                return Err(c.err_from(r.start, "invalid default namespace"));
             }
             let ns = b.intern(&value);
             b.scopes.push((None, ns));
             continue;
         }
-        let name = &aq[*al..];
+        let name = &r.qname[r.local..];
         if name == "xml" {
             if value != NS_XML {
                 return Err(c.err_from(
-                    *astart,
+                    r.start,
                     "the 'xml' prefix must be bound to the XML namespace",
                 ));
             }
             continue;
         }
         if name == "xmlns" {
-            return Err(c.err_from(*astart, "the 'xmlns' prefix must not be declared"));
+            return Err(c.err_from(r.start, "the 'xmlns' prefix must not be declared"));
         }
         if value == NS_XML || value == NS_XMLNS {
-            return Err(c.err_from(*astart, "a reserved namespace is bound to another prefix"));
+            return Err(c.err_from(r.start, "a reserved namespace is bound to another prefix"));
         }
         if b.scopes[scopes_before..]
             .iter()
-            .any(|(p, _)| p.as_deref() == Some(name))
+            .any(|(p, _)| *p == Some(name))
         {
             return Err(c.err_from(
-                *astart,
+                r.start,
                 &format!("namespace prefix '{name}' is declared twice"),
             ));
         }
         let ns = b.intern(&value);
-        b.scopes.push((Some(name.to_string()), ns));
+        b.scopes.push((Some(name), ns));
     }
 
     // The element's namespace.
-    let eprefix = prefix_of(&qname, local);
+    let eprefix = prefix_of(qname, local);
     if eprefix == Some("xmlns") {
         return Err(c.err_from(tag_start, "'xmlns' cannot be used as an element prefix"));
     }
@@ -813,33 +856,34 @@ fn parse_start_tag(c: &mut Cursor, b: &mut Builder) -> Result<(), SvgError> {
 
     // Attributes.
     let mut attrs: Vec<XmlAttr> = Vec::with_capacity(raw.len());
-    for (aq, al, vs, ve, astart) in raw {
-        let prefix = prefix_of(&aq, al);
-        if aq == "xmlns" || prefix == Some("xmlns") {
+    for r in &raw {
+        let prefix = prefix_of(r.qname, r.local);
+        if r.qname == "xmlns" || prefix == Some("xmlns") {
             continue;
         }
         let ns = match prefix {
             None => None,
             Some(p) => match b.resolve(Some(p)) {
                 Some(ns) => ns,
-                None => return Err(c.err_from(astart, &format!("unknown namespace prefix '{p}'"))),
+                None => return Err(c.err_from(r.start, &format!("unknown namespace prefix '{p}'"))),
             },
         };
         if ns.is_some()
             && attrs
                 .iter()
-                .any(|a| a.ns == ns && a.local_name() == &aq[al..])
+                .any(|a| a.ns == ns && a.local_name() == &r.qname[r.local..])
         {
-            return Err(c.err_from(astart, &format!("duplicated attribute '{aq}'")));
+            return Err(c.err_from(r.start, &format!("duplicated attribute '{}'", r.qname)));
         }
-        let value = normalize_attr(c, b, vs, ve)?;
+        let value = normalize_attr(c, b, r)?;
         attrs.push(XmlAttr {
-            qname: aq,
-            local: al,
+            qname: r.qname,
+            local: r.local,
             ns,
             value,
         });
     }
+    b.raw = raw;
 
     let idx = b.elements.len();
     if idx >= MAX_ELEMENTS {
@@ -895,9 +939,9 @@ fn parse_end_tag(c: &mut Cursor, b: &mut Builder, base: usize) -> Result<(), Svg
     Ok(())
 }
 
-fn parse_content(
-    c: &mut Cursor,
-    b: &mut Builder,
+fn parse_content<'a>(
+    c: &mut Cursor<'a>,
+    b: &mut Builder<'a>,
     base: usize,
     in_entity: bool,
 ) -> Result<(), SvgError> {
@@ -922,7 +966,7 @@ fn parse_content(
                     b.text_open = false;
                 } else if c.starts_with("<![CDATA[") {
                     let text = parse_cdata(c)?;
-                    b.append_text(&text);
+                    b.append_text(text);
                 } else {
                     return Err(c.err("unknown markup"));
                 }
@@ -943,7 +987,7 @@ fn parse_content(
     }
 }
 
-fn parse_cdata(c: &mut Cursor) -> Result<String, SvgError> {
+fn parse_cdata<'a>(c: &mut Cursor<'a>) -> Result<Cow<'a, str>, SvgError> {
     c.pos += 9;
     let Some(k) = c.s[c.pos..].find("]]>") else {
         c.pos = c.s.len();
@@ -955,9 +999,9 @@ fn parse_cdata(c: &mut Cursor) -> Result<String, SvgError> {
     Ok(normalize_newlines(&c.s[ts..te]))
 }
 
-fn normalize_newlines(s: &str) -> String {
+fn normalize_newlines(s: &str) -> Cow<'_, str> {
     if !s.contains('\r') {
-        return s.to_string();
+        return Cow::Borrowed(s);
     }
     let mut out = String::with_capacity(s.len());
     let mut it = s.chars().peekable();
@@ -971,7 +1015,7 @@ fn normalize_newlines(s: &str) -> String {
             out.push(ch);
         }
     }
-    out
+    Cow::Owned(out)
 }
 
 enum Ref<'a> {
@@ -1033,7 +1077,7 @@ fn parse_reference(s: &str, i: usize) -> Option<(Ref<'_>, usize)> {
     Some((r, j + 1))
 }
 
-fn parse_text(c: &mut Cursor, b: &mut Builder) -> Result<(), SvgError> {
+fn parse_text<'a>(c: &mut Cursor<'a>, b: &mut Builder<'a>) -> Result<(), SvgError> {
     let start = c.pos;
     let end = c.s.as_bytes()[start..]
         .iter()
@@ -1045,7 +1089,7 @@ fn parse_text(c: &mut Cursor, b: &mut Builder) -> Result<(), SvgError> {
     }
     check_chars(c.s, start, end)?;
     if !raw.bytes().any(|x| x == b'&' || x == b'\r') {
-        b.append_text(raw);
+        b.append_text(Cow::Borrowed(raw));
         c.pos = end;
         return Ok(());
     }
@@ -1070,10 +1114,9 @@ fn parse_text(c: &mut Cursor, b: &mut Builder) -> Result<(), SvgError> {
                     let Some(value) = b.entity(name) else {
                         return Err(c.err_from(i, &format!("unknown entity reference '&{name};'")));
                     };
-                    b.append_text(&buf);
-                    buf.clear();
+                    b.append_text(Cow::Owned(std::mem::take(&mut buf)));
                     b.enter_entity(c, i)?;
-                    let mut ec = Cursor { s: &value, pos: 0 };
+                    let mut ec = Cursor { s: value, pos: 0 };
                     let base = b.stack.len();
                     parse_content(&mut ec, b, base, true).map_err(|e| SvgError {
                         code: e.code,
@@ -1098,23 +1141,28 @@ fn parse_text(c: &mut Cursor, b: &mut Builder) -> Result<(), SvgError> {
             i = k;
         }
     }
-    b.append_text(&buf);
+    b.append_text(Cow::Owned(buf));
     c.pos = end;
     Ok(())
 }
 
-/// Attribute-value normalization of `c.s[vs..ve]` (XML 1.0 §3.3.3, as roxmltree).
-fn normalize_attr(c: &Cursor, b: &mut Builder, vs: usize, ve: usize) -> Result<String, SvgError> {
-    let raw = &c.s[vs..ve];
-    if !raw
-        .bytes()
-        .any(|x| matches!(x, b'&' | b'\t' | b'\n' | b'\r'))
+/// The normalized value of attribute `r` (XML 1.0 §3.3.3, as roxmltree).
+fn normalize_attr<'a>(
+    c: &Cursor<'a>,
+    b: &mut Builder,
+    r: &RawAttr,
+) -> Result<Cow<'a, str>, SvgError> {
+    let raw = &c.s[r.vs..r.ve];
+    if r.plain
+        || !raw
+            .bytes()
+            .any(|x| matches!(x, b'&' | b'\t' | b'\n' | b'\r'))
     {
-        return Ok(raw.to_string());
+        return Ok(Cow::Borrowed(raw));
     }
     let mut out = String::with_capacity(raw.len());
-    normalize_into(c, raw, vs, &mut out, b)?;
-    Ok(out)
+    normalize_into(c, raw, r.vs, &mut out, b)?;
+    Ok(Cow::Owned(out))
 }
 
 fn normalize_into(
@@ -1163,7 +1211,7 @@ fn normalize_into(
                         };
                         let p = pos_of(i);
                         b.enter_entity(c, p)?;
-                        normalize_into(c, &value, p, out, b)?;
+                        normalize_into(c, value, p, out, b)?;
                         b.leave_entity();
                     }
                 }

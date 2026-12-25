@@ -25,9 +25,9 @@ import { atan2Deg } from "./detmath.js";
 import type { P } from "./geom/index.js";
 import type { Shape } from "./geom/shape.js";
 import { type TextLayout, type Variant, partKindName, texts } from "./labels.js";
-import { cmpF64, cmpStr, maxf } from "./math.js";
+import { cmpStr, maxf } from "./math.js";
 import { type FontSel, type LabelSpec, labelGap, leaderStyleName, stepName } from "./model/index.js";
-import { EXPLAIN_CANDIDATES, Reason, type Solve, reasonName } from "./solver/index.js";
+import { type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 import { VERSION } from "./version.js";
 
@@ -137,6 +137,61 @@ function setKey(o: Json, k: string, v: unknown): void {
   else o[k] = v;
 }
 
+/**
+ * What is in the way of omitted item `i` (spec §9.3), given its `best` feasible candidates:
+ * the hard classes that rejected candidates, most frequent first (`blocking`), and the placed
+ * items that block those (`blocked_by`).
+ */
+function inTheWay(s: Solve, i: number, best: readonly Cand[]): [string[], string[]] {
+  const { items } = s.model;
+  const counts = new Map<string, number>();
+  const add = (k: string, by: number): void => {
+    counts.set(k, (counts.get(k) ?? 0) + by);
+  };
+  for (const id of s.byItem[i]!) {
+    const b = s.cands[id]!.blocked;
+    if (b !== null) add(blockName(s, b), 1);
+  }
+  if (s.staticDropped[i]! > 0) add("items", s.staticDropped[i]!);
+  const blockers: number[] = [];
+  const buf: number[] = [];
+  for (const c of best) {
+    s.state.conflicts(c, s.cands, s.obs.dynamic, i, buf);
+    for (const j of buf) {
+      const jc = s.cands[s.state.placed[j]!]!;
+      // the label itself, or one closer than the label gap (spec §4.4)
+      const gap = maxf(labelGap(items[i]!.len), labelGap(items[j]!.len));
+      add(c.labelOverlapsGap(jc, gap) ? "labels" : "leaders", 1);
+      if (!blockers.includes(j)) blockers.push(j);
+    }
+  }
+  const classes = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || cmpStr(a[0], b[0]));
+  blockers.sort((a, b) => s.pri.prio[a]!.rank - s.pri.prio[b]!.rank);
+  return [classes.map((x) => x[0]), blockers.map((j) => items[j]!.id)];
+}
+
+/** Every candidate with its cost (`output.candidates`). */
+function candidatesJson(s: Solve): Json[] {
+  // (the solve needs no cost of those that placed labels block)
+  for (let id = 0; id < s.cands.length; id++) s.ensureEval(id);
+  return s.cands.map((c) => {
+    const b = c.upright();
+    const j: Json = {
+      id: s.model.items[c.item]!.id,
+      box: boxJson(b.x0, b.y0, b.w(), b.h()),
+      model: kindName(c.kind),
+      anchor_side: sideName(c.side),
+      variant: c.variant,
+      level: c.level,
+      cost: num(c.cost),
+      feasible: c.feasible,
+      leader: c.leaders.length > 0 ? leaderJson(c.leaders[0]!, s) : null,
+    };
+    if (c.turn !== null) j.rotation = num(c.turn.angle);
+    return j;
+  });
+}
+
 /** Build the result JSON. */
 export function build(s: Solve, ver: Verification, phases: readonly [string, number][], runtimeMs: number, strategy: string): Json {
   const model = s.model;
@@ -153,12 +208,13 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
   let fRemoved = 0;
   let fSum = 0;
   let fCount = 0;
-  const buf: number[] = [];
   // the items without a label (spec §5.1), at their places in the input order
   let u = 0;
   const pushUnlabeled = (before: number): void => {
     for (; u < model.unlabeled.length && model.unlabeled[u]!.input < before; u++) {
-      placements.push({ id: model.unlabeled[u]!.id, placed: false, reason: "no_label", blocking: [], blocked_by: [] });
+      const m: Json = { id: model.unlabeled[u]!.id, placed: false, reason: "no_label" };
+      if (model.output.explanations) [m.blocking, m.blocked_by] = [[], []];
+      placements.push(m);
     }
   };
   for (let i = 0; i < n; i++) {
@@ -251,55 +307,11 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       } else if (model.warm.size > 0) fAdded += 1;
     } else {
       m.placed = false;
-      const reason = s.reasons[i] ?? Reason.OmittedByPriority;
+      const [reason, best] = s.omission(i);
+      // (the trace reports it as well)
+      s.reasons[i] = reason;
       m.reason = reasonName(reason);
-      // blocking classes, most frequent first
-      const counts = new Map<string, number>();
-      const add = (k: string, by: number): void => {
-        counts.set(k, (counts.get(k) ?? 0) + by);
-      };
-      const blockers: number[] = [];
-      const feasCost: number[] = [];
-      const feasId: number[] = [];
-      // ladder candidates are evaluated lazily: evaluate the item's never evaluated ones
-      for (const cid2 of s.byItem[i]!) s.ensureEval(cid2);
-      for (const cid2 of s.byItem[i]!) {
-        const c = s.cands[cid2]!;
-        if (c.blocked !== null) add(blockName(s, c.blocked), 1);
-        else {
-          feasCost.push(c.cost);
-          feasId.push(cid2);
-        }
-      }
-      if (s.staticDropped[i]! > 0) add("items", s.staticDropped[i]!);
-      const fidx: number[] = [];
-      for (let k = 0; k < feasId.length; k++) fidx.push(k);
-      fidx.sort((a, b) => cmpF64(feasCost[a]!, feasCost[b]!) || feasId[a]! - feasId[b]!);
-      const probes: Cand[] = [];
-      if (fidx.length === 0) {
-        // no kept feasible candidate: the feasible ones the placed labels had blocked while
-        // they were generated (ties in generation order)
-        const u = s.blockedFeasible[i]!;
-        const order = u.map((_, k) => k);
-        order.sort((a, b) => cmpF64(u[a]!.cost, u[b]!.cost) || a - b);
-        for (const k of order) probes.push(u[k]!);
-      } else {
-        for (let t = 0; t < fidx.length && t < EXPLAIN_CANDIDATES; t++) probes.push(s.cands[feasId[fidx[t]!]!]!);
-      }
-      for (const c of probes) {
-        s.state.conflicts(c, s.cands, s.obs.dynamic, i, buf);
-        for (const j of buf) {
-          const jc = s.cands[s.state.placed[j]!]!;
-          // the label itself, or one closer than the label gap (spec §4.4)
-          const gap = maxf(labelGap(item.len), labelGap(model.items[j]!.len));
-          add(c.labelOverlapsGap(jc, gap) ? "labels" : "leaders", 1);
-          if (!blockers.includes(j)) blockers.push(j);
-        }
-      }
-      const cv = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || cmpStr(a[0], b[0]));
-      m.blocking = cv.map((x) => x[0]);
-      blockers.sort((a, b) => s.pri.prio[a]!.rank - s.pri.prio[b]!.rank);
-      m.blocked_by = blockers.map((j) => model.items[j]!.id);
+      if (model.output.explanations) [m.blocking, m.blocked_by] = inTheWay(s, i, best);
       m.priority = priorityJson(s, i);
       if (s.stepsTried[i]!.length > 0) m.degrade_steps = s.stepsTried[i]!.slice();
       const prev = model.warm.get(item.id);
@@ -367,24 +379,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
   if (model.warnings.length > 0) {
     out.warnings = model.warnings.map((w) => ({ pointer: w.pointer, code: w.code, message: w.message }));
   }
-  if (model.output.candidates) {
-    out.candidates = s.cands.map((c) => {
-      const b = c.upright();
-      const j: Json = {
-        id: model.items[c.item]!.id,
-        box: boxJson(b.x0, b.y0, b.w(), b.h()),
-        model: kindName(c.kind),
-        anchor_side: sideName(c.side),
-        variant: c.variant,
-        level: c.level,
-        cost: num(c.cost),
-        feasible: c.feasible,
-        leader: c.leaders.length > 0 ? leaderJson(c.leaders[0]!, s) : null,
-      };
-      if (c.turn !== null) j.rotation = num(c.turn.angle);
-      return j;
-    });
-  }
+  if (model.output.candidates) out.candidates = candidatesJson(s);
   return out;
 }
 
@@ -410,7 +405,7 @@ export function shapeJson(s: Shape): Json {
         shape: "polygon",
         x: num(s.poly.reference.x),
         y: num(s.poly.reference.y),
-        rings: s.poly.rings.map((r) => r.map(pt)),
+        rings: s.poly.rings.list.map((r) => r.map(pt)),
       };
   }
 }

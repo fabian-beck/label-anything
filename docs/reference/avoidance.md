@@ -139,11 +139,10 @@ space. A leader costs more for each border it crosses.
 One rule is hard. A label on a leader, or an area's label outside the area, names a
 region by where it lies. So at most a quarter of it may lie in other regions. A country's
 name lies at home or in open space; without such a place, it goes on a leader into the sea
-or is omitted, and its `blocking` lists `regions`. A point's label without a leader pays
-only the costs: a capital near a border has its name next to its dot. `placement.regions`
-sets how much of this holds: `"strict"` (default) all of it, `"soft"` only the costs, so
-that a name without a better place may lie in a neighbour, `"off"` nothing. When no name may
-cross a border, add the borders as lines ([maps of
-countries](../tutorials/shapes.md#maps-of-countries)).
+or is omitted. A point's label without a leader pays only the costs: a capital near a border
+has its name next to its dot. `placement.regions` sets how much of this holds: `"strict"`
+(default) all of it, `"soft"` only the costs, so that a name without a better place may lie
+in a neighbour, `"off"` nothing. When no name may cross a border, add the borders as lines
+([maps of countries](../tutorials/shapes.md#maps-of-countries)).
 
 The exact rules are in [spec §4.8](gh:spec/spec.md#48-regions).

@@ -10,7 +10,7 @@ people who use Label Anything. Notes for those who work on the engine are not on
 
 | Section | Directory | What a page holds |
 |---|---|---|
-| Home | `index.md` | what it is, the live examples, five lines of code |
+| Home | `index.md` | what it is, the live examples, a few lines of code |
 | Gallery | `gallery.md` | pictures and their titles only, from the test suite's run |
 | Get started | `getting-started/` | per language: install, one call, what comes back |
 | Tutorials | `tutorials/` | one task each: the tested code, its result, what to change; and debugging |
@@ -78,5 +78,6 @@ python3 examples/showcase/make_showcase.py --cli rust/target/release/label-anyth
 
 The site is deployed to GitHub Pages after the CI run of a release tag (`v*`) and after
 the weekly CI run of `main`. To publish a commit of `main` whose CI passed, dispatch the
-Pages workflow (`.github/workflows/pages.yml`). Its run of the comparison and the test
-suite runs again only what changed (`.github/workflows/site-run.yml`).
+Pages workflow (`.github/workflows/pages.yml`). The playground is the one that the commit's
+CI run built and tested. The comparison and the gallery are made again; another tool is
+solved again only where something changed (`.github/workflows/site-run.yml`).

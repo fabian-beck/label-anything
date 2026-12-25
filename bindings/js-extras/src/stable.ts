@@ -12,7 +12,10 @@ type WarmStart = NonNullable<LabelProblem["warm_start"]>;
  * there, the label turns with it.
  */
 export type Anchor = readonly [x: number, y: number, direction?: number];
-export type Anchors = ReadonlyMap<string, Anchor>;
+/** Anchors by id: a `Map`, or what gives them when it is asked. */
+export interface Anchors extends Iterable<readonly [string, Anchor]> {
+  get(id: string): Anchor | undefined;
+}
 
 /** Where a label is: its box, turned about its middle by `rotation` (degrees). */
 interface Spot {
@@ -85,13 +88,13 @@ export function moveLabel(p: Placed, dx: number, dy: number): WarmStart["placeme
 
 export class LabelMemory {
   #result: LabelResult | undefined;
-  #anchors: Anchors = new Map();
+  #anchors: ReadonlyMap<string, Anchor> = new Map();
 
   /** The last result and the anchor positions it was computed for. */
   get result(): LabelResult | undefined {
     return this.#result;
   }
-  get anchors(): Anchors {
+  get anchors(): ReadonlyMap<string, Anchor> {
     return this.#anchors;
   }
 

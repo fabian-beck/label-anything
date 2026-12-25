@@ -16,8 +16,8 @@ name: Pages
 # * on demand with `report_run_id`: the site of the dispatched ref with the run of that CI run.
 #
 # The playground (ts/packages/playground) is published at <site>/playground/: the build that the
-# CI run of the published commit made and tested (artifact `playground` of the `wasm` job, kept
-# for 90 days). Never another one: CI builds the playground of every pull request, too.
+# CI run of the site's commit made and tested (artifact `playground` of the `wasm` job). Only a
+# ref without such a run gets the one of `report_run_id`.
 #
 # One-time setup: repository Settings → Pages → Build and deployment → Source:
 # "GitHub Actions".
@@ -67,13 +67,13 @@ jobs:
           RUN_ID: >-
             ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.id ||
                 inputs.report_run_id }}
-          # the CI run that built the playground
-          CI_RUN_ID: ${{ github.event.workflow_run.id || inputs.report_run_id }}
+          CI_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
-          if [ -z "$CI_RUN_ID" ]; then
-            # only a commit whose CI passed is published
-            CI_RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success" \
-              --jq '[.workflow_runs[] | select(.event != "pull_request")][0].id // empty')
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # only a commit whose CI passed is published, unless a run is given
+            CI_RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success&per_page=1" \
+              --jq '.workflow_runs[0].id // empty')
+            CI_RUN_ID=${CI_RUN_ID:-$RUN_ID}
             if [ -z "$CI_RUN_ID" ]; then
               echo "::error::no successful CI run of $SHA (yet): publish it when its CI has passed"
               exit 1

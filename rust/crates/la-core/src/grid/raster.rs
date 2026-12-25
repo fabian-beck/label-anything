@@ -41,12 +41,43 @@ fn clip_slab(c0: &mut f64, o0: &mut f64, c1: &mut f64, o1: &mut f64, lo: f64, hi
     true
 }
 
+/// [`minf`] and [`maxf`] of numbers (no NaN).
+#[inline(always)]
+fn min(a: f64, b: f64) -> f64 {
+    if b < a {
+        b
+    } else {
+        a
+    }
+}
+#[inline(always)]
+fn max(a: f64, b: f64) -> f64 {
+    if b > a {
+        b
+    } else {
+        a
+    }
+}
+
 /// Accumulates the union of primitives of one class.
 pub struct MaskRaster {
     pub spec: GridSpec,
     mask: Vec<u32>,
     /// Sample spacing in px.
     step: f64,
+    /// The edges of a polygon, those that meet a row of samples, and where they do.
+    edges: Vec<Edge>,
+    active: Vec<usize>,
+    xs: Vec<(f64, i32)>,
+}
+
+/// A polygon edge (see [`MaskRaster::polygon`]).
+struct Edge {
+    ymin: f64,
+    ymax: f64,
+    x_at_ymin: f64,
+    slope: f64,
+    dir: i32,
 }
 
 impl MaskRaster {
@@ -55,6 +86,9 @@ impl MaskRaster {
             spec,
             mask: vec![0; spec.cells()],
             step: spec.cell / 4.0,
+            edges: Vec::new(),
+            active: Vec::new(),
+            xs: Vec::new(),
         }
     }
 
@@ -163,6 +197,15 @@ impl MaskRaster {
         let mut cy = crate::math::floor_fast(v0) as i64;
         let ex = crate::math::floor_fast(u1) as i64;
         let ey = crate::math::floor_fast(v1) as i64;
+        let mut touch = |cx: i64, cy: i64| {
+            if cx >= 0 && cy >= 0 && cx < cols && cy < rows {
+                self.mask[cy as usize * self.spec.cols + cx as usize] |= TOUCH;
+            }
+        };
+        // (most edges of small marks stay in one cell)
+        if cx == ex && cy == ey {
+            return touch(cx, cy);
+        }
         let dx = u1 - u0;
         let dy = v1 - v0;
         let stepx: i64 = if dx > 0.0 {
@@ -205,10 +248,7 @@ impl MaskRaster {
         };
         let max_steps = (ex - cx).abs() + (ey - cy).abs() + 2;
         for _ in 0..=max_steps {
-            if cx >= 0 && cy >= 0 && cx < cols && cy < rows {
-                let i = cy as usize * self.spec.cols + cx as usize;
-                self.mask[i] |= TOUCH;
-            }
+            touch(cx, cy);
             if cx == ex && cy == ey {
                 break;
             }
@@ -272,6 +312,8 @@ impl MaskRaster {
         let d = b - a;
         let l = d.len();
         let h2 = hw * hw;
+        // its direction, unless it is a disc
+        let u = (l > 0.0).then(|| P::new(d.x / l, d.y / l));
         let mut j = j0;
         while j <= j1 {
             let y = self.sample_y(j);
@@ -283,44 +325,38 @@ impl MaskRaster {
                 let q = h2 - dy * dy;
                 if q >= 0.0 {
                     let s = q.sqrt();
-                    lo = minf(lo, e.x - s);
-                    hi = maxf(hi, e.x + s);
+                    lo = min(lo, e.x - s);
+                    hi = max(hi, e.x + s);
                 }
             }
             // the band |cross(p - a, u)| <= hw, 0 <= dot(p - a, u) <= l
-            if l > 0.0 {
-                let ux = d.x / l;
-                let uy = d.y / l;
+            if let Some(u) = u {
                 // p = (x, y): cross = (x-ax)*uy - (y-ay)*ux ; dot = (x-ax)*ux + (y-ay)*uy
                 let ry = y - a.y;
                 let mut xlo = f64::NEG_INFINITY;
                 let mut xhi = f64::INFINITY;
                 // |t*uy - ry*ux| <= hw with t = x - ax
-                if uy != 0.0 {
-                    let t1 = (-hw + ry * ux) / uy;
-                    let t2 = (hw + ry * ux) / uy;
-                    xlo = maxf(xlo, minf(t1, t2));
-                    xhi = minf(xhi, maxf(t1, t2));
-                } else if (ry * ux).abs() > hw {
+                let across = ry * u.x;
+                if u.y != 0.0 {
+                    let (t1, t2) = ((-hw + across) / u.y, (hw + across) / u.y);
+                    (xlo, xhi) = (min(t1, t2), max(t1, t2));
+                } else if across.abs() > hw {
                     xlo = 1.0;
                     xhi = 0.0;
                 }
                 // 0 <= t*ux + ry*uy <= l
-                if ux != 0.0 {
-                    let t1 = (0.0 - ry * uy) / ux;
-                    let t2 = (l - ry * uy) / ux;
-                    xlo = maxf(xlo, minf(t1, t2));
-                    xhi = minf(xhi, maxf(t1, t2));
-                } else {
-                    let s = ry * uy;
-                    if s < 0.0 || s > l {
-                        xlo = 1.0;
-                        xhi = 0.0;
-                    }
+                let along = ry * u.y;
+                if u.x != 0.0 {
+                    let (t1, t2) = ((0.0 - along) / u.x, (l - along) / u.x);
+                    xlo = max(xlo, min(t1, t2));
+                    xhi = min(xhi, max(t1, t2));
+                } else if along < 0.0 || along > l {
+                    xlo = 1.0;
+                    xhi = 0.0;
                 }
                 if xhi >= xlo {
-                    lo = minf(lo, xlo + a.x);
-                    hi = maxf(hi, xhi + a.x);
+                    lo = min(lo, xlo + a.x);
+                    hi = max(hi, xhi + a.x);
                 }
             }
             if hi > lo {
@@ -332,14 +368,12 @@ impl MaskRaster {
 
     /// Polygon fill (multi-ring, non-zero or even-odd) with an active edge list.
     pub fn polygon(&mut self, rings: &[Vec<P>], even_odd: bool) {
-        struct Edge {
-            ymin: f64,
-            ymax: f64,
-            x_at_ymin: f64,
-            slope: f64,
-            dir: i32,
-        }
-        let mut edges: Vec<Edge> = Vec::new();
+        // (their buffers serve one polygon after the other)
+        let mut edges = std::mem::take(&mut self.edges);
+        let mut active = std::mem::take(&mut self.active);
+        let mut xs = std::mem::take(&mut self.xs);
+        edges.clear();
+        active.clear();
         let mut ylo = f64::INFINITY;
         let mut yhi = f64::NEG_INFINITY;
         for ring in rings {
@@ -369,14 +403,9 @@ impl MaskRaster {
                 });
             }
         }
-        if edges.is_empty() {
-            return;
-        }
         crate::sort::sort_by(&mut edges, |p, q| crate::math::cmp_f64(p.ymin, q.ymin));
         let (j0, j1) = self.sample_row_range(ylo, yhi);
         let mut next = 0usize;
-        let mut active: Vec<usize> = Vec::new();
-        let mut xs: Vec<(f64, i32)> = Vec::new();
         let mut j = j0;
         while j <= j1 {
             let y = self.sample_y(j);
@@ -416,6 +445,7 @@ impl MaskRaster {
             }
             j += 1;
         }
+        (self.edges, self.active, self.xs) = (edges, active, xs);
     }
 
     /// Rasterize a mark shape (its true geometry; curved shapes via their outline).

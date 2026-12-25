@@ -606,11 +606,16 @@ describe("MapLibre labels", () => {
     expect(roads.map((v) => [v.class, v.width])).toEqual([["roads", 2]]);
     expect(roads[0]!.polylines![0]!.flat().map((v) => Math.round(v * 1e6) / 1e6)).toEqual([150, 30, 350, 30]);
     const svg = map.getCanvasContainer().querySelector("svg")!;
-    const x0 = textStart(svg.querySelector("text")).x;
+    const text = svg.querySelector("text")!;
+    const x0 = textStart(text).x;
+    const project = vi.spyOn(map, "project");
     map.state.dx = 15;
     map.fire("move");
     expect(engine.calls.length).toBe(1); // following does not solve
     expect(textStart(svg.querySelector("text")).x).toBeCloseTo(x0 + 15, 6);
+    // it moves the elements that are there, and projects their towns only
+    expect(svg.querySelector("text")).toBe(text);
+    expect(project).toHaveBeenCalledTimes(3);
     // a label follows its anchor out of the view instead of going back to where it was solved
     map.state.dx = -400;
     map.fire("move");
@@ -618,6 +623,7 @@ describe("MapLibre labels", () => {
     map.state.dx = 15;
     map.fire("moveend");
     expect(engine.calls.length).toBe(2);
+    expect(svg.querySelector("text")).toBe(text); // also at a new solve
     expect(engine.last.problem.warm_start?.placements.length).toBe(3);
     // the map only moved: its labels are pinned; after a zoom they give way to more
     // important ones

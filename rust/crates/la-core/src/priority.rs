@@ -144,7 +144,7 @@ fn knn_gaps(model: &Model, k: usize) -> Vec<f64> {
             }
         }
     }
-    let bbox = crate::geom::bbox_of(&pts.iter().map(|p| p.0).collect::<Vec<_>>());
+    let bbox = crate::geom::bbox_of(pts.iter().map(|p| &p.0));
     let tree = KdTree::new(&pts);
     // `k` is the problem's: no room for more neighbours than there are points
     let mut best = Vec::with_capacity(k.min(pts.len()) + 1);
@@ -357,7 +357,13 @@ pub fn normalize(vals: &[Option<f64>], how: &str) -> Vec<f64> {
     out
 }
 
-pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Priorities {
+/// The priorities of the items of `model`, built from `problem`.
+pub fn compute(
+    model: &Model,
+    problem: &Value,
+    variants: &[Vec<Variant>],
+    env: &dyn Env,
+) -> Priorities {
     let n = model.items.len();
     let pv = &model.priority_value;
     let attrs: Vec<la_expr::Value> = model.items.iter().map(expr_ctx_value).collect();
@@ -391,8 +397,10 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
     // scores
     let mut scores = vec![0.0; n];
     let mut contribs: Vec<Vec<(String, f64)>> = vec![Vec::new(); n];
-    let items = model.items.iter().enumerate();
-    let hosted: Vec<_> = items.map(|(i, it)| env.priority(&it.raw, i)).collect();
+    let items = &problem["items"];
+    let hosted: Vec<_> = (model.items.iter())
+        .map(|it| env.priority(&items[it.input], it.index))
+        .collect();
     if hosted.iter().any(Option::is_some) {
         for (i, (it, hosted)) in model.items.iter().zip(hosted).enumerate() {
             let Some((t, s)) = hosted else { continue };
@@ -595,6 +603,15 @@ pub fn font_classes(model: &Model, pri: &Priorities) -> Vec<Option<usize>> {
 /// All-or-none sets (each with ≥ 2 members), members in input order; the representative of a
 /// group stands for its members.
 fn keep_with_sets(model: &Model) -> Vec<Vec<usize>> {
+    if model.items.iter().all(|it| it.keep_with.is_none()) {
+        return Vec::new();
+    }
+    joined_items(model)
+}
+
+/// The sets of a problem that has some (much code: only a browser that needs it compiles it).
+#[inline(never)]
+fn joined_items(model: &Model) -> Vec<Vec<usize>> {
     use crate::model::KeepWith;
     let n = model.items.len();
     let mut parent: Vec<usize> = (0..n).collect();
