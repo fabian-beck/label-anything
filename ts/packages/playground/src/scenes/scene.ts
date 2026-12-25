@@ -120,8 +120,11 @@ export interface Scene {
   pointerDown?(p: PointerInfo): boolean;
   pointerMove?(p: PointerInfo): void;
   pointerUp?(p: PointerInfo): void;
-  /** Wheel or pinch zoom by `factor` around (x, y); true when handled. */
-  zoom?(x: number, y: number, factor: number): boolean;
+  /**
+   * Wheel or pinch zoom by `factor` around (x, y); true when handled. `from`: where that point
+   * of the drawing was before (fingers that pinch also move it).
+   */
+  zoom?(x: number, y: number, factor: number, from?: [number, number]): boolean;
   /** Cursor over empty space (CSS class of the canvas). */
   readonly cursor?: "grab" | "crosshair";
   /** The text colour of an item's label (default: black), e.g. that of its line. */

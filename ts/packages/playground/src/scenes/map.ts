@@ -224,8 +224,8 @@ export class MapScene implements Scene {
 
   // --- view ----------------------------------------------------------------------------
 
-  zoom(x: number, y: number, factor: number): boolean {
-    return this.#v.zoom(x, y, factor);
+  zoom(x: number, y: number, factor: number, from?: P): boolean {
+    return this.#v.zoom(x, y, factor, from);
   }
 
   viewButtons() {

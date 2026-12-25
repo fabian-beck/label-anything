@@ -1,7 +1,7 @@
 /**
  * An atlas of 2,384 papers on visualization (OpenAlex; tools/make_atlas.py): papers on
  * similar subjects lie close together, and the map has topics as another has countries. The
- * names of the topics go inside their areas, then the titles of the most cited papers,
+ * names of the topics go inside their areas, or over them where these are small, then the titles of the most cited papers,
  * shorter where a title does not fit: the title before its colon, or author and year. The
  * more the map is zoomed in, the more papers may be named; the others are marks that labels
  * avoid. A selected paper shows what it cites and what cites it, and these papers are named
@@ -50,6 +50,12 @@ interface Topic {
 /** They tell neighbouring topics apart, no more: the names say which topic is which. */
 const COLORS = ["#2a78d6", "#eda100", "#4a3aa7", "#e34948"];
 
+/**
+ * Width and height, in px, of the place each topic's name has at the middle of its area: the
+ * areas of a small map are narrower than their names, which then reach beyond them.
+ */
+const NAME_ROOM = [120, 64] as const;
+
 /** What the most important papers are: a score per paper. */
 const IMPORTANCE: Record<string, (p: Paper) => number> = {
   citations: (p) => p.citations,
@@ -63,7 +69,7 @@ export class AtlasScene implements Scene {
   readonly title = "Atlas of papers";
   readonly hint = "Drag to pan, scroll or pinch to zoom. Click a paper to see what it cites and what cites it.";
   readonly about =
-    "2,384 papers on visualization; those on similar subjects lie close together. Topics are area items: their names go inside or nowhere (placement.fallback). A paper's title falls back to the title before its colon, then to author and year. The most cited papers come first; each of the others may be named from a certain zoom level on, and is an obstacle until then that labels avoid softly. Clicking a paper lifts it and its citations to higher tiers.";
+    "2,384 papers on visualization; those on similar subjects lie close together. Topics are area items: their names go inside or nowhere (placement.fallback); where an area is too small on the screen for its name, the item's polygon is larger than the area drawn. A paper's title falls back to the title before its colon, then to author and year. The most cited papers come first; each of the others may be named from a certain zoom level on, and is an obstacle until then that labels avoid softly. Clicking a paper lifts it and its citations to higher tiers.";
   readonly credits =
     'Papers: <a href="https://openalex.org/">OpenAlex</a> (CC0), IEEE Transactions on Visualization and Computer Graphics, December 2026. Size: citations.';
   readonly classes: readonly string[] = ["points", "lines"];
@@ -126,8 +132,8 @@ export class AtlasScene implements Scene {
     const { w: w0, h: h0 } = this.#v;
     const [x, y] = this.#v.center();
     this.#v.resize(w, h, [(x * w) / w0, (y * h) / h0]);
-    // (the title of the scene lies on the top of the canvas)
-    const [mx, top, bottom] = [40, 96, 24];
+    // (the title of the scene lies on the top of the canvas; a narrow one has none, but buttons along the bottom)
+    const [mx, top, bottom] = w < 600 ? [40, 56, 64] : [40, 96, 24];
     const place = (p: P): P => [mx + p[0] * (w - 2 * mx), top + p[1] * (h - top - bottom)];
     for (const p of this.#papers) p.base = place(p.at);
     for (const t of this.#topics) {
@@ -156,8 +162,8 @@ export class AtlasScene implements Scene {
     return true;
   }
 
-  zoom(x: number, y: number, factor: number): boolean {
-    return this.#v.zoom(x, y, factor);
+  zoom(x: number, y: number, factor: number, from?: P): boolean {
+    return this.#v.zoom(x, y, factor, from);
   }
 
   viewButtons() {
@@ -222,8 +228,8 @@ export class AtlasScene implements Scene {
         if (!this.#v.shows(t.bounds, OVERSCAN)) continue;
         out.push({
           id: t.id,
-          anchor: { type: "area", polygon: t.base.map((p) => this.#v.toScreen(p)) },
-          label: { type: "text", text: t.name, font: { size: 13, weight: 700 }, wrap: { max_width: "8em", max_lines: 3, truncate: "end" }, padding: 0, align: "center" },
+          anchor: { type: "area", polygon: this.#room(t) },
+          label: { type: "text", text: t.name, font: { size: this.#v.w < 600 ? 12 : 13, weight: 700 }, wrap: { max_width: "8em", max_lines: 3, truncate: "end" }, padding: 0, align: "center" },
           tier: 2,
           placement: { models: ["internal"] },
         });
@@ -248,6 +254,13 @@ export class AtlasScene implements Scene {
       });
     }
     return out;
+  }
+
+  /** Where the name of a topic may lie: in its area and, however small that is on the screen, about its middle. */
+  #room(t: Topic): P[] {
+    const [x, y] = this.#v.toScreen(middle(t.base));
+    const [w, h] = [NAME_ROOM[0] / 2, NAME_ROOM[1] / 2];
+    return convexHull([...t.base.map((p) => this.#v.toScreen(p)), [x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h]]);
   }
 
   #links(): [P, P][] {
@@ -394,6 +407,35 @@ export class AtlasScene implements Scene {
     }
     return best?.id ?? null;
   }
+}
+
+/** The centroid of a polygon. */
+function middle(ring: readonly P[]): P {
+  let [a, x, y] = [0, 0, 0];
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length]!;
+    const c = p[0] * q[1] - q[0] * p[1];
+    [a, x, y] = [a + c, x + (p[0] + q[0]) * c, y + (p[1] + q[1]) * c];
+  });
+  return [x / (3 * a), y / (3 * a)];
+}
+
+/** The convex hull of some points (Andrew's monotone chain). */
+function convexHull(points: readonly P[]): P[] {
+  const half = (sorted: readonly P[]): P[] => {
+    const out: P[] = [];
+    for (const p of sorted) {
+      while (out.length > 1) {
+        const [a, b] = [out[out.length - 2]!, out[out.length - 1]!];
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
+        out.pop();
+      }
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return [...half(sorted), ...half(sorted.reverse())];
 }
 
 /** `color` (#rrggbb) at `share` on white. */
