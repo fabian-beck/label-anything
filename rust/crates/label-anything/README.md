@@ -1,10 +1,11 @@
 # label-anything
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation.
 
-Rust facade of **Label Anything**, a label placement engine for charts, maps and
-diagrams. One JSON problem in (`spec/schema/problem.v1.json`), one JSON result out.
+[Label Anything](https://fabian-beck.github.io/label-anything/) places labels on charts,
+maps and diagrams so that they stay readable and cover nothing important. A call takes one
+problem and returns one result, both as JSON values:
 
 ```rust
 let problem = serde_json::json!({
@@ -22,11 +23,10 @@ label-anything = "0.1"
 serde_json = "1"
 ```
 
-How to use it — `place`, `place_json`, `validate`, `render_svg`, `place_with` and your own
-`Env`: [Get started: Rust](https://fabian-beck.github.io/label-anything/getting-started/rust/).
-The optional feature `woff2` reads WOFF2 fonts in `font.file` (TrueType and OpenType
-always work). The problem and result formats, the options and their defaults,
-tutorials and a playground: <https://fabian-beck.github.io/label-anything/>.
+How to use it: [Get started with Rust](https://fabian-beck.github.io/label-anything/getting-started/rust/).
+The problem format with all its options is in the
+[reference](https://fabian-beck.github.io/label-anything/reference/). The feature `woff2`
+reads WOFF2 fonts in `font.file`; TrueType and OpenType always work.
 
-MIT License. The crate embeds the metrics of a Noto Sans subset (SIL Open Font License
+MIT License. The crate embeds the metrics of a subset of Noto Sans (SIL Open Font License
 1.1) through `label-anything-text`.

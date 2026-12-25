@@ -1,13 +1,8 @@
 {
   "obstacles": {
-    "raster": {
-      "source": "../data/scatter.png",
-      "mode": "ink",
-      "ink": { "background": "auto", "threshold": 0.12, "dilate": 1 }
-    }
+    "raster": { "source": "../data/scatter.png", "mode": "ink" }
   },
   "avoid": { "label": { "ink": "hard" }, "leader": { "ink": 0.5 } },
-  "placement": { "models": ["adjacent", "slider", "distant"] },
   "items": [
     { "id": "o0", "anchor": { "type": "point", "x": 680.8, "y": 192.1 }, "label": { "type": "text", "text": "CouponView" } },
     { "id": "o1", "anchor": { "type": "point", "x": 134.8, "y": 357.2 }, "label": { "type": "text", "text": "ThemeFactory" } },

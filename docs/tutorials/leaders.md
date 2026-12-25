@@ -1,12 +1,11 @@
 # Leaders
 
-When the space next to a feature is taken, a label can sit at a distance and point back
-with a **leader**. Leaders never cross each other or pass through labels, and keep clear of
-other marks. The engine counts a leader as 1 px wide, however you draw it: one drawn 3 px
-wide can touch an obstacle that `avoid.leader` keeps it off by 1 px.
+When the space next to a feature is taken, its label can stand at a distance, joined to it
+by a **leader**. Leaders never cross each other or pass through labels, and keep clear of
+other marks.
 
 All examples label the same dense cluster of twelve asteroids among 60 unlabeled dots
-(`points`, soft obstacles). Only the `leaders` line differs between the problems:
+(`points`, soft obstacles). The problems differ only in `leaders`:
 
 ```json
 --8<-- "examples/tutorials/problems/leaders-straight.json:1:6"
@@ -31,7 +30,7 @@ leader (`distant`), at most `max_distance` away.
 === "angles"
 
     ```json
-    --8<-- "examples/tutorials/problems/leaders-angles.json:5:5"
+    --8<-- "examples/tutorials/problems/leaders-angles.json:5:6"
     ```
 
     Straight, but only in the listed directions (degrees, 0 = right, 90 = up).
@@ -51,7 +50,7 @@ leader (`distant`), at most `max_distance` away.
 === "elbow"
 
     ```json
-    --8<-- "examples/tutorials/problems/leaders-elbow.json:5:5"
+    --8<-- "examples/tutorials/problems/leaders-elbow.json:5:6"
     ```
 
     A first segment at one of the `angles`, then horizontal into the middle of the
@@ -70,17 +69,16 @@ leader (`distant`), at most `max_distance` away.
 
     ![Curved leaders](../assets/gallery/leaders-curved.svg)
 
-A red cross marks an omitted label: a leader from an inner asteroid would pass too close
-to its neighbours. Straight and curved leaders, free in their direction, lose none.
+Straight and curved leaders, free in their direction, label all twelve asteroids. The other
+styles omit one or two (red crosses), whose leaders would pass too close to a neighbor.
 
-Every leader option, with its default, is in the [defaults](../reference/defaults.md)
-(`leaders.*`). What leaders may cross is set by `avoid.leader`
-([avoidance](../reference/avoidance.md)).
+The [defaults](../reference/defaults.md) list every leader option (`leaders.*`). What
+leaders may cross is set by `avoid.leader` ([avoidance](../reference/avoidance.md)).
 
 ## Stubs for labels in a crowd
 
 In a dense scatterplot, a label right next to its point can still be read as a
-neighbour's label. With `placement.stubs: "auto"`, such a label may stand a little off its
+neighbor's label. With `placement.stubs: "auto"`, such a label may stand a little off its
 point. A **stub** joins them: a short straight leader at a right angle to the label's side.
 
 ```json
@@ -88,19 +86,19 @@ point. A **stub** joins them: a short straight leader at a right angle to the la
 ```
 
 Only labels with another mark close by get a stub, and only where it fits. On the
-[economies chart](../index.md) of the home page, Myanmar, Mozambique and Bhutan have stubs.
-The result reports a stub as the label's `leader` with `"stub": true`, so you can draw it
-more lightly. `@label-anything/extras` gives its path the class `la-stub`.
+[economies chart](../index.md) of the home page, Myanmar, Uganda and Algeria have stubs.
+In the result, a stub is the label's `leader` with `"stub": true`, so you can draw it more
+lightly. `@label-anything/extras` gives its path the class `la-stub`.
 
 ## Boundary labels
 
 Technical illustrations and some charts put the labels in the margins. The `boundary`
 model stacks them in a column along each chosen side, as close to their points' heights
-as possible (`align: "stack"`) or evenly spread (`"spread"`). Their order keeps the leaders
-shortest.
+as possible (`align: "stack"`) or evenly spread (`"spread"`).
 
 ```json
---8<-- "examples/tutorials/problems/leaders-boundary.json:1:5"
+--8<-- "examples/tutorials/problems/leaders-boundary.json:1:9"
+      ...
 ```
 
 ![Boundary labels on both sides](../assets/gallery/leaders-boundary.svg)
@@ -110,13 +108,15 @@ The `illustration` preset combines boundary and distant labels with elbow leader
 
 ## In Python
 
+`anchors` and `names` are the asteroids, `dots` the positions of the unlabeled dots:
+
 ```python
 --8<-- "examples/tutorials/python/leaders.py:styles"
 ```
 
-Each placement's `leader` has the polyline from the feature to the label (`points`), its
-`style` and the `port` on the label. Curved leaders also report the Bézier control points
-(`curve`):
+Each placement's `leader` has the line from the feature to the label (`points`), its
+`style` and the `port`, where it ends at the label. A curved leader also has the Bézier
+control points (`curve`).
 
 ```python
 --8<-- "examples/tutorials/python/leaders.py:read"

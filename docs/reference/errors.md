@@ -1,52 +1,51 @@
 # Errors and warnings
 
-The codes of validation issues. Each issue is `{pointer, code, message}`, and the `code` is
-the same in every implementation. [Debugging](../tutorials/debugging.md) shows how to
-validate a problem and read its issues.
+Validation reports each issue as `{pointer, code, message}`
+([how to validate a problem](../tutorials/debugging.md#validation)). The codes are the same
+in every language.
 
 ## Error codes
 
 | Code | Meaning |
 |---|---|
-| `parse` | not valid JSON (or, for an SVG background, not well-formed XML) |
-| `type` | wrong JSON type; also `NaN` and `Infinity` in a JavaScript object, which JSON cannot represent |
+| `parse` | not valid JSON, or an SVG that is not well-formed XML |
+| `type` | the wrong JSON type; also `NaN` and `Infinity` in JavaScript |
 | `required` | a required property is missing; also `canvas` when `y_axis` is `"up"` |
-| `unknown_property` | a property that is not allowed here; often a typo, and the message names the closest property, e.g. `(did you mean 'width'?)` |
-| `enum`, `const` | a value outside the allowed set; a `version` other than `"1"` |
-| `range` | a number out of range, e.g. a width ≤ 0, a weight < 0, a non-integer count |
-| `length` | an array or string too short or too long, e.g. a polygon with 2 points |
-| `pattern` | a string in the wrong form: class names, `shrink:f`, `partial:f`, SVG selectors outside the supported subset |
-| `unit` | an invalid [length](problem.md#lengths) string |
-| `exclusive` | mutually exclusive alternatives, or none of them (`svg.source` and `svg.path`) |
-| `unique` | duplicate entries where they must be unique |
-| `duplicate_id` | two items with the same id, explicit or implicit |
-| `unknown_ref` | `keep_with` names an unknown item id |
-| `expr_syntax`, `expr_unknown_identifier`, `expr_arity` | an [expression](expressions.md) that does not parse |
-| `unsupported` | a feature this build or environment lacks, such as a decoder for an image format |
-| `invalid_value` | semantically invalid: non-finite numbers, degenerate shapes, and the [errors while preparing](#errors-while-preparing) |
-| `limit` | a size limit: grids over 16 million cells, SVGs nested too deeply or with too many elements |
+| `unknown_property` | a property that does not exist here, often a typo: the message names the closest one |
+| `enum`, `const` | not one of the allowed values |
+| `range` | a number out of range, such as a width ≤ 0, or a fractional count |
+| `length` | too few or too many elements, such as a polygon with 2 points |
+| `pattern` | a string in the wrong form, such as a class name, `shrink:f` or an unsupported SVG selector |
+| `unit` | an invalid [length](problem.md#lengths) |
+| `exclusive` | exactly one of several options is needed, such as `svg.source` or `svg.path` |
+| `unique` | a value twice in a list |
+| `duplicate_id` | two items with the same id; without an `id`, it is the index |
+| `unknown_ref` | `keep_with` names an id that does not exist |
+| `expr_syntax`, `expr_unknown_identifier`, `expr_arity` | an [expression](expressions.md) with a syntax error, an unknown name or the wrong number of arguments |
+| `unsupported` | something this package cannot do, such as decoding an image format |
+| `invalid_value` | a value that makes no sense, such as a shape without extent; also the [errors while preparing](#errors-while-preparing) |
+| `limit` | too large: a grid of more than 16 million cells, or an SVG with too many or too deeply nested elements |
 
 ## Warning codes
 
-Warnings never stop a solve. The result repeats them in `result.warnings`.
+Warnings never stop a solve. The result repeats them in `warnings`.
 
 | Code | Meaning |
 |---|---|
-| `unknown_class` | an `avoid` key that is neither produced by an obstacle source nor a reserved class |
-| `unknown_attr` | a priority term on an attribute that no item has: the term is 0 for every item, so it ranks nothing. In an expression, such an attribute is `null` for every item |
-| `unknown_region` | an item's `region` that no [region](avoidance.md#regions) has: its home is the region under its anchor |
-| `missing_glyphs` | labels with characters their font has no glyph for, such as Japanese in the bundled font: their boxes are estimates. Set [`font.file`](problem.md#label-defaults-and-fonts) or measure the text in the host |
-| `ignored` | an option without effect in its context |
-| `limit` | SVG content too deep to render, skipped |
+| `unknown_class` | `avoid` names a class that no obstacle has |
+| `unknown_attr` | a priority term or expression reads an attribute that no item has |
+| `unknown_region` | an item names a [region](avoidance.md#regions) that does not exist; the one under its anchor counts |
+| `missing_glyphs` | the font lacks characters of a label, so its box is an estimate: set [`font.file`](problem.md#label-defaults-and-fonts) or measure the text yourself |
+| `ignored` | an option without effect here |
+| `limit` | SVG content nested too deeply, left out |
 
 ## Errors while preparing
 
-Some errors show only when the engine reads the backgrounds. They have code
-`invalid_value` at the offending field, and the message names the cause:
+Some errors show only when the engine reads the backgrounds. They have the code
+`invalid_value`, and the message names the cause:
 
 | Source | Causes |
 |---|---|
-| raster images | `invalid_base64`, `invalid_data_url`, `unsupported_format`, `corrupt_image`, `invalid_dimensions`, `limit_exceeded`, `unsupported` (no decoder in this build) |
+| images | `invalid_base64`, `invalid_data_url`, `unsupported_format`, `corrupt_image`, `invalid_dimensions`, `limit_exceeded`, `unsupported` (this package has no decoder for the format) |
 | SVG | `parse`, `limit` |
-| files | the operating system's error, e.g. `No such file or directory` |
-
+| files | the error of the operating system, such as `No such file or directory` |

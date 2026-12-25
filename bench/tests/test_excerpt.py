@@ -89,7 +89,7 @@ def test_the_code_of_every_picture(fig, language):
     code, data = excerpt.excerpt(read_json(path), language, fig.data)
     same(RUN[language](code, data), read_json(path))
     assert set(fig.data) <= set(data)  # every name is used
-    assert len(code) < 6000 and max(map(len, code.splitlines())) < 260
+    assert len(code) < 6000 and max(map(len, code.splitlines())) <= 80
 
 
 def test_the_code_of_an_animation_solves_and_draws():

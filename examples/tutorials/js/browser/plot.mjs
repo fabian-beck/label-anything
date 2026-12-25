@@ -10,7 +10,9 @@ export function chart(cars) {
     height: 320,
     marks: [
       Plot.dot(cars, { x: "power", y: "economy", r: 3 }),
-      labelAnything(cars, { x: "power", y: "economy", text: "name", r: 3, priority: (d) => d.power }),
+      labelAnything(cars, {
+        x: "power", y: "economy", r: 3, text: "name", priority: (d) => d.power,
+      }),
     ],
   });
 }

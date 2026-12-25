@@ -1,4 +1,4 @@
-/* Label your outliers in five lines (docs/tutorials/outliers.md), in C.
+/* Label the outliers of a chart (docs/tutorials/outliers.md), in C.
  *
  *   cc examples/tutorials/c/outliers.c -Irust/crates/la-capi/include \
  *      -Lrust/target/release -llabelanything -o outliers
@@ -24,13 +24,13 @@ static char *read_file(const char *path) {
 }
 
 int main(void) {
-    /* --8<-- [start:five] */
-    char *problem = read_file("outliers.json");            /* problem.v1 JSON text */
+    /* --8<-- [start:place] */
+    char *problem = read_file("outliers.json");  /* chart, points and labels */
     char *result = NULL;
-    int rc = la_place_json(problem, NULL, 0, 0, &result);  /* LA_OK, LA_INVALID or LA_ERROR */
-    puts(result);                                          /* result.v1 JSON, or the errors */
+    int rc = la_place_json(problem, NULL, 0, 0, &result);  /* LA_OK on success */
+    puts(result);                                /* the result, or the errors */
     la_free(result);
-    /* --8<-- [end:five] */
+    /* --8<-- [end:place] */
     free(problem);
     return rc == LA_OK ? 0 : 1;
 }

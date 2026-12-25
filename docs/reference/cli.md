@@ -1,41 +1,59 @@
 # Command line and HTTP
 
-The commands of `label-anything`, its HTTP server, and `label-anything-ts`. To install it
-and run a first command, see [Get started: Command line and HTTP](../getting-started/cli.md).
+The commands of `label-anything` and `label-anything-ts`, and the HTTP server. To install them
+and run a first command, see [Get started](../getting-started/cli.md).
 
-`label-anything` has the commands `place`, `render`, `validate` and `serve`. For
-every command, `-` means stdin or stdout.
+For all commands, `-` stands for stdin or stdout. Errors and warnings go to stderr.
 
 ## place
 
-`place problem.json -o result.json` solves a problem. It prints validation errors and
-warnings to stderr. Relative paths in the problem resolve against the problem file's
-directory. Paths on the command line (`--background`) resolve against the current
-directory.
+`place problem.json -o result.json` solves a problem.
 
-Its options apply to a JSON problem and to one built [from a CSV file](#anchors-from-a-csv-file):
-
-| Option | |
+| Option | Meaning |
 |---|---|
-| `--debug-svg out.svg` | also writes the [debug overlay](../tutorials/debugging.md), with cost heatmaps |
-| `--time`, `--effort` | set `solver.time_budget_ms` and `solver.effort` (`low` skips the local search) |
-| `--degrade` | sets the degradation ladder as comma-separated steps (`wrap,distant,omit`; `omit` alone turns it off) |
-| `--aggressiveness LEVEL` | sets how hard the engine tries to place every label: `low`, `medium` (default) or `high` (`placement.aggressiveness`; [placement](placement.md)) |
-| `--preset`, `--canvas WxH`, `--font-size`, `--omission`, `--max-labels` | set those options; `--canvas` keeps the other canvas options |
+| `-o`, `--output` | the file for the result (default: stdout) |
 | `--pretty` | indents the JSON |
+| `--debug-svg out.svg` | also draws the [debug overlay](../tutorials/debugging.md#the-debug-overlay), with heatmaps |
+| `--warmup N` | solves the problem N times before, for measuring the time |
+
+Some options set fields of the problem:
+
+| Option | Field |
+|---|---|
+| `--background file` | `obstacles.svg` or `obstacles.raster` |
+| `--canvas 800x600` | `canvas.width` and `canvas.height` |
+| `--preset`, `--aggressiveness` | `preset`, `placement.aggressiveness` |
+| `--font-size` | `defaults.font.size` |
+| `--max-labels`, `--omission` | `priority.budget.max_labels`, `priority.omission` |
+| `--degrade wrap,distant,omit` | `degrade` |
+| `--effort`, `--time` | `solver.effort`, `solver.time_budget_ms` |
+
+Relative paths on the command line start at the current directory, those in a problem at the
+directory of its file.
+
+### Anchors from a CSV file
+
+`place --anchors file.csv` makes the problem from a CSV file with the columns `x`, `y` and
+`label`:
+
+```sh
+--8<-- "examples/tutorials/cli/basics.sh:csv"
+```
+
+* `--x-col`, `--y-col` and `--labels-col` name other columns, `--id-col` and `--priority-col`
+  those with ids and priorities.
+* All other columns become [attributes](problem.md#items).
+* Rows with an empty label become obstacles of the class `points`.
 
 ## render
 
-`render problem.json result.json -o overlay.svg` draws the overlay of an existing result.
-It writes a PNG if the output name ends in `.png`, with the labels in the problem's own fonts
-(`font.file`). The problem must be valid, and the
-result must belong to it: one placement per item, in order.
+`render problem.json result.json -o overlay.svg` draws the debug overlay of a result. If the
+name ends in `.png`, it writes a PNG.
 
 ## validate
 
-`validate problem.json` prints errors and warnings. It exits with 1 if the problem is
-invalid. `--json` prints the report instead. Only `place` reads the files a problem names
-(backgrounds, fonts).
+`validate problem.json` prints the errors and warnings of a problem. `--json` prints the
+[report](errors.md) instead.
 
 ```sh
 --8<-- "examples/tutorials/cli/basics.sh:invalid"
@@ -47,65 +65,47 @@ error   /items/0/label [required] missing required property 'label'
 exit code 1
 ```
 
+It does not read the files that a problem names; only `place` does.
+
 ## Exit codes
 
-| Code | |
+| Code | Meaning |
 |---|---|
 | 0 | success |
-| 1 | invalid input: a problem that fails validation or is not JSON, an invalid CSV, the result of another problem |
-| 2 | any other error: unreadable files, backgrounds or fonts that cannot be loaded |
-
-## Anchors from a CSV file
-
-`place --anchors file.csv` builds the problem from a CSV file with `x`, `y` and label
-columns; `-` reads stdin.
-
-* `--x-col`, `--y-col`, `--labels-col`, `--id-col` and `--priority-col` name the columns.
-* Other columns become `attrs`, as numbers where they parse as numbers.
-* Rows with an empty label become obstacles of class `points`.
-* Coordinates and priorities must be finite numbers. An empty priority cell leaves the
-  item without one.
-* `--background` adds an SVG or raster file.
-
-Errors name the row and column.
-
-```sh
---8<-- "examples/tutorials/cli/basics.sh:csv"
-```
+| 1 | an invalid problem, CSV file or result |
+| 2 | another error, such as a file that cannot be read |
 
 ## HTTP server
 
-`label-anything serve` answers HTTP requests with a problem as the request body:
+`serve` answers HTTP requests with a problem as the body:
 
-| Request | Response |
+| Request | Answer |
 |---|---|
-| `POST /place` | the result, or HTTP 422 with `{"errors": [...]}` (also for malformed JSON) |
-| `POST /validate` | the report (malformed JSON is a `parse` error in it) |
+| `POST /place` | the result; for an invalid problem, HTTP 422 with `{"errors": […]}` |
+| `POST /validate` | the report `{valid, errors, warnings}` |
 | `GET /health` | `{"name": "label-anything", "version": …}` |
 
-* It listens on 127.0.0.1:7077 (`--host`, `--port`). It allows any origin (CORS), so a web
-  page can use it.
-* Problems may read files (backgrounds, fonts) only while it listens on a loopback
-  address, or with `--allow-files`. On another `--host`, anyone who can reach the server
-  could otherwise read files of the machine.
-* A request from a web page (one with an `Origin` header) never reads files: any page in
-  your browser can reach the server.
-* Relative paths resolve against the server's working directory.
-* A request body may have 64 MiB (`--max-body`). A larger one is answered with HTTP 413.
-* An error inside the engine is HTTP 500 with `{"errors": [...]}`.
-* Requests are solved side by side, one per worker (`--workers`, default: the number of
-  CPUs).
+| Option | Meaning |
+|---|---|
+| `--host`, `--port` | where it listens (default: `127.0.0.1` and 7077) |
+| `--workers` | requests solved at the same time (default: the number of CPUs) |
+| `--max-body` | the largest body in MiB (default 64); a larger one gets HTTP 413 |
+| `--allow-files` | lets problems read files although others can reach the server |
+
+Problems may read files, such as backgrounds and fonts, only while the server listens on your
+own machine. With `--allow-files` they always may, so anyone who can reach the server can read
+files of the machine. Requests from web pages are allowed (CORS), but can never read files.
+Relative paths start at the working directory of the server.
 
 ## The TypeScript CLI
 
-`label-anything-ts` (npm `@label-anything/cli`) runs `place`, `validate` and `render` on the
-TypeScript engine. It takes the same options as `label-anything` and returns the same exit
-codes. It has no CSV input, PNG output or server.
+`label-anything-ts`, in the npm package `@label-anything/cli`, has the commands `place`,
+`validate` and `render` with the same options and exit codes. It runs in Node, without CSV
+input, PNG output or a server. `--engine wasm` solves with `@label-anything/wasm`.
 
 ```sh
 --8<-- "examples/tutorials/cli/ts-cli.sh:ts"
 ```
 
-Until the npm package is published, pack it with its siblings as for
-[JavaScript](../getting-started/javascript.md#install), adding `-w @label-anything/cli`,
-and `npm install -g` the tarballs.
+Until it is on npm, pack it with the other [packages](../getting-started/javascript.md#install),
+adding `-w @label-anything/cli`, and install the tarballs with `npm install -g`.

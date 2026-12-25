@@ -11,8 +11,8 @@ export function addStationLabels(map, stations) {
     text: (d) => d.name,
     id: (d) => d.id,
     priority: (d) => d.passengers,
-    avoidLayers: ["roads", "rivers"],                    // rendered features become obstacles
-    avoid: { label: { roads: 0.5, rivers: "hard" } },    // classes = layer ids
+    avoidLayers: ["roads", "rivers"],
+    avoid: { label: { roads: 0.5, rivers: "hard" } },
   });
 }
 // --8<-- [end:maplibre]

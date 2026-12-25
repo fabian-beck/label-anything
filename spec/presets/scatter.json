@@ -1,8 +1,11 @@
 {
   "$comment": "Preset 'scatter': point marks over dense unlabeled points, trend lines and axes.",
-  "description": "Scatterplots: covering unlabeled points and lines costs by the area hidden, text is hard; distant labels with straight leaders.",
+  "description": "Scatter plots: labels may cover unlabeled points and lines at a cost, but not axes; leaders are straight.",
   "options": {
-    "placement": { "models": ["adjacent", "slider", "distant"], "position_order": "perceptual" },
+    "placement": {
+      "models": ["adjacent", "slider", "distant"],
+      "position_order": "perceptual"
+    },
     "avoid": {
       "label": { "points": 1.0, "lines": 1.0, "ink": 1.0, "axes": "hard" },
       "leader": { "points": 0.2, "lines": 0.5, "axes": 1.0 }
@@ -11,10 +14,12 @@
   },
   "svg_classes": [
     { "selector": ":background", "class": "ignore" },
-    { "selector": "[id^='patch_'] > path[style='fill: #ffffff']", "class": "ignore" },
+    { "selector": "[id^='patch_'] > path[style='fill: #ffffff']",
+      "class": "ignore" },
     { "selector": "text, [id^='text_'] *, [id^='legend_'] *", "class": "text" },
     { "selector": "[id^='xtick_'] *, [id^='ytick_'] *", "class": "ink" },
-    { "selector": "circle, ellipse, rect:small, use:small, path:small", "class": "points" },
+    { "selector": "circle, ellipse, rect:small, use:small, path:small",
+      "class": "points" },
     { "selector": "path, line, polyline, polygon", "class": "lines" },
     { "selector": "*", "class": "ink" }
   ]

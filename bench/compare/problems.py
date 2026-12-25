@@ -103,7 +103,7 @@ def metrics(wr: Writer) -> None:
                   **backdrop(sc, rest, 2.5), points=len(rest), kind="scatterplot",
                   title=f"Software metrics: {n} outlier classes",
                   description=f"Coupling against response for the {len(ms):,} Java classes of React Native; the "
-                              f"{n} classes farthest from their neighbours are named.")
+                              f"{n} classes farthest from their neighbors are named.")
 
 
 def volcano(wr: Writer) -> None:
@@ -209,8 +209,7 @@ def movies(wr: Writer) -> None:
         wr.config(f"movies-umap-{n}", problem(W, H, 10.0, items, plot),
                   **backdrop(sc, rest, 2.5), points=len(rest), kind="embedding", title=f"A map of films: {n} named",
                   description=f"The UMAP layout of {len(rows):,} films by their ratings, year, budget, votes and "
-                              f"genre; the best-known film of each of {n} neighbourhoods is named, inside the crowd of "
-                              "the others.")
+                              f"genre; the best-known film of each of {n} neighborhoods is named.")
 
 
 REGION_CLUSTER = {"south_asia": 0, "europe_central_asia": 1, "sub_saharan_africa": 2, "america": 3,
@@ -272,7 +271,7 @@ def beeswarm(wr: Writer) -> None:
     wr.config("income-beeswarm", problem(W, H, 10.0, items, plot), **backdrop(sc), kind="beeswarm",
               title=f"Income per person: {len(rows)} countries",
               description=f"GDP per person of the {len(rows)} countries with at least {BEESWARM_POP // 10 ** 6} million "
-                          "people, one dot each, packed along a log axis and colored by region; every one is named.")
+                          "people, one dot each on a log axis, colored by region; every one is named.")
 
 
 def life_lines(wr: Writer) -> None:
@@ -356,8 +355,7 @@ def phillips(wr: Writer) -> None:
     wr.config("phillips-curve", problem(W, H, 10.0, items, plot), **backdrop(sc), lines=1,
               kind="connected scatterplot", title=f"US Phillips curve: {len(items)} years, {first}–{last}",
               description=f"Unemployment against inflation in the United States, one point per year from {first} to "
-                          f"{last}, joined in the order of the years and colored by decade; every year is named. "
-                          "The path through the points crosses itself.")
+                          f"{last}, joined in the order of the years and colored by decade; every year is named.")
 
 
 # ---------------------------------------------------------------------------
@@ -417,7 +415,7 @@ def lesmis(wr: Writer) -> None:
     wr.config("lesmis", problem(W, H, 10.0, items), **backdrop(sc), lines=len(edges["polylines"]), kind="node-link diagram",
               title="Les Misérables: 77 characters",
               description="The co-occurrence network of the novel's characters in a force layout, node size by "
-                          "the number of neighbours; every character is named.")
+                          "the number of neighbors; every character is named.")
 
 
 def flare(wr: Writer) -> None:
@@ -444,7 +442,7 @@ def flare(wr: Writer) -> None:
               lines=len(edges["polylines"]), kind="node-link diagram",
               title=f"Flare: {len(items)} of {F.number_of_nodes()} classes",
               description=f"The classes of the Flare visualization toolkit and their {F.number_of_edges()} imports in "
-                          "a force layout, node size by the number of neighbours, color by package; the "
+                          "a force layout, node size by the number of neighbors, color by package; the "
                           f"{len(items)} most connected classes are named.")
 
 

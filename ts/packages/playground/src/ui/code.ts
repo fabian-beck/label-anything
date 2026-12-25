@@ -55,8 +55,8 @@ export class CodeView {
     const save = h("button", { class: "btn", type: "button", onclick: () => download(this.#lang === "python" ? "label.py" : this.#lang === "js" ? "label.mjs" : this.#lang === "cli" ? "label.sh" : "problem.json", text, "text/plain") }, "Download");
     const note =
       this.#lang === "options"
-        ? "The options of this solve, without items, obstacles and warm start: what to pass besides your own data."
-        : `The problem of the latest solve: ${items} items${full.obstacles ? ", obstacles" : ""}${problem.warm_start ? ", without its warm start" : ""}. Solved anywhere, it gives this layout.`;
+        ? "The options of this solve, to pass along with your own data."
+        : `The problem of the latest solve: ${items} items${full.obstacles ? ", obstacles" : ""}${problem.warm_start ? ", without its warm start" : ""}.`;
     this.#root.replaceChildren(h("div", { class: "code" }, tabs, h("p", { class: "empty", style: { margin: 0 } }, note), h("div", { class: "row" }, copy, save, copied), pre));
   }
 
@@ -108,5 +108,5 @@ function cleanProblem(p: Obj): Obj {
 }
 
 function truncate(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max)}\n… (${(text.length - max).toLocaleString("en-US")} more characters: Copy or Download gives everything)`;
+  return text.length <= max ? text : `${text.slice(0, max)}\n… (${(text.length - max).toLocaleString("en-US")} more characters; Copy and Download give everything)`;
 }

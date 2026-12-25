@@ -1,34 +1,15 @@
 # JSON Schemas
 
-The problem and result formats are JSON Schemas (draft 2020-12), published with this
-site:
+The formats as JSON Schemas (draft 2020-12):
 
-* [`schema/problem.v1.json`](../schema/problem.v1.json) — `$id`
-  `https://label-anything.dev/schema/problem.v1.json`
-* [`schema/result.v1.json`](../schema/result.v1.json) — `$id`
-  `https://label-anything.dev/schema/result.v1.json`
+* [`problem.v1.json`](../schema/problem.v1.json) for [problems](problem.md)
+* [`result.v1.json`](../schema/result.v1.json) for [results](result.md)
 
-Add `"$schema": "<url of problem.v1.json>"` to a problem file for completion and checks in
-editors that support JSON Schema. The engines also check what a schema cannot: duplicate
-ids, unknown `keep_with` references, expression syntax, unknown classes
-([errors and warnings](errors.md)).
+With `"$schema": "https://fabian-beck.github.io/label-anything/schema/problem.v1.json"` in a
+problem file, many editors check the file and complete its keys as you type.
 
-The TypeScript types `LabelProblem` and `LabelResult` of `@label-anything/core` are
-generated from these schemas, so a problem written as a TypeScript object literal is
-checked at compile time.
+The engines check more than a schema can: duplicate ids, unknown references, expressions and
+class names ([errors and warnings](errors.md)).
 
-## problem.v1.json
-
-??? abstract "problem.v1.json"
-
-    ```json
-    --8<-- "spec/schema/problem.v1.json"
-    ```
-
-## result.v1.json
-
-??? abstract "result.v1.json"
-
-    ```json
-    --8<-- "spec/schema/result.v1.json"
-    ```
+In TypeScript, the types `LabelProblem` and `LabelResult` of `@label-anything/core` are made
+from these schemas.

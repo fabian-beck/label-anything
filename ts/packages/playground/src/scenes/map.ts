@@ -61,9 +61,9 @@ const AIRLINES = ["LH", "AF", "BA", "KL", "UA", "DL", "AA", "QF", "SQ", "EK", "N
 export class MapScene implements Scene {
   readonly id = "map";
   readonly title = "World map";
-  readonly hint = "Drag to pan, scroll or pinch to zoom: labels stay put, also at the border, and fill in as space opens.";
+  readonly hint = "Drag to pan, scroll or pinch to zoom. The labels keep their places, and new ones fill the space.";
   readonly about =
-    "Each country is an area item: its label goes inside where it fits, else beside it or on a leader. Names are in full; abbreviations can be offered as shorter alternatives the engine falls back to. Type size follows importance, and so does the zoom level from which a country is named: a small one only once the map is zoomed in, one with room for its name at once. Labels are pinned (warm_start.pin) as the map moves: panning only adds labels, zooming in adds more and moves few but those on leaders, and zooming out goes back to the labels of before. The view is a window on the map (canvas.overscan): a label at its border keeps its place and is cut there.";
+    "The name of a country goes inside it where it fits, else beside it or on a leader. More important countries have larger names, and zooming in names more of them. As the map moves, the labels are pinned (warm_start.pin): panning only adds labels, and zooming moves few. A label at the border keeps its place and is cut there (canvas.overscan).";
   readonly credits = 'Map data: <a href="https://www.naturalearthdata.com/">Made with Natural Earth</a> (public domain).';
   readonly classes: readonly string[] = [];
   readonly cursor = "grab" as const;
@@ -83,19 +83,19 @@ export class MapScene implements Scene {
     {
       key: "named", label: "Countries with a name", kind: "segmented",
       options: [{ value: 20, label: "20" }, { value: 40, label: "40" }, { value: 80, label: "80" }, { value: 240, label: "all" }],
-      hint: "How many countries may get a label on the whole map, the most important ones; twice as many when it is zoomed in twofold. The others get one where their name fits inside them",
+      hint: "On the whole map; twice as many when zoomed in twofold. Others are named where the name fits inside",
     },
-    { key: "abbrev", label: "Abbreviations", kind: "toggle", hint: "Offer Natural Earth's abbreviations (Ger., Zimb.) as shorter alternatives; off: every name in full" },
+    { key: "abbrev", label: "Abbreviations", kind: "toggle", hint: "Such as Ger. and Zimb., where the full name does not fit" },
     {
       key: "window", label: "Labels cut at the border", kind: "toggle",
-      hint: "The view is a window on the map (canvas.overscan): a label at its border keeps its place and is cut there. Off: only the part in view is labeled, every label inside the view, so labels at the border move with it",
+      hint: "Off: every label stays inside the view, so labels at the border move with it",
     },
     {
       key: "flights", label: "Flights", kind: "segmented",
       options: [{ value: 0, label: "none" }, { value: 25, label: "25" }, { value: 60, label: "60" }, { value: 120, label: "120" }],
-      hint: "Moving labeled points over the map",
+      hint: "Labeled points that move over the map",
     },
-    { key: "flightsFirst", label: "Flights before countries", kind: "toggle", hint: "Flight labels outrank country labels", when: (g) => Number(g("param.flights")) > 0 },
+    { key: "flightsFirst", label: "Flights before countries", kind: "toggle", hint: "Flights are labeled first", when: (g) => Number(g("param.flights")) > 0 },
   ];
   readonly params: Obj = { importance: "pop", named: 40, abbrev: false, window: true, flights: 0, flightsFirst: false };
   playing = false;

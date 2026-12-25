@@ -103,7 +103,7 @@
 .section > summary .busy { width: 8px; height: 8px; border-radius: 50%; background: var(--rule-strong); margin-left: auto; transition: background 0.15s; }
 .section > summary .busy.on { background: var(--accent); }
 .xp-opts { display: flex; flex-direction: column; gap: 11px; }
-.ctl-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.ctl-row { display: flex; flex-direction: row-reverse; align-items: flex-start; justify-content: flex-end; gap: 6px; }
 .ctl-row input { margin-top: 3px; }
 .xp-json { margin: 0; padding: 8px; background: var(--panel-2); border: 1px solid var(--rule); border-radius: 6px; overflow: auto; max-height: 40vh; font-size: 11px; line-height: 1.35; }
 .credits p { margin: 0 0 4px; }

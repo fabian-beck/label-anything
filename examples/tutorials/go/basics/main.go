@@ -26,22 +26,24 @@ import (
 
 // --8<-- [start:wrapper]
 
-// Issue is one validation error ({pointer, code, message}).
+// Issue is one validation error.
 type Issue struct {
 	Pointer string `json:"pointer"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 
-// Error is returned for invalid problems (rc = LA_INVALID) and other failures.
+// Error reports an invalid problem (Code 1) or another failure.
 type Error struct {
 	Code   int
 	Issues []Issue
 }
 
-func (e *Error) Error() string { return fmt.Sprintf("label-anything (rc=%d): %v", e.Code, e.Issues) }
+func (e *Error) Error() string {
+	return fmt.Sprintf("label-anything (rc=%d): %v", e.Code, e.Issues)
+}
 
-// Place solves a problem (any JSON-serializable value) and decodes the result into out.
+// Place solves a problem (any JSON-serializable value) and decodes the result.
 func Place(problem any, out any) error {
 	in, err := json.Marshal(problem)
 	if err != nil {
@@ -65,14 +67,13 @@ func Place(problem any, out any) error {
 
 // --8<-- [start:use]
 
-// Result holds the parts of result.v1 this program reads.
+// Result holds the fields of the result that this program reads.
 type Result struct {
 	Placements []struct {
-		ID         string                        `json:"id"`
-		Placed     bool                          `json:"placed"`
-		Box        *struct{ X, Y, W, H float64 } `json:"box"` // nil when omitted
-		AnchorSide string                        `json:"anchor_side"`
-		Reason     string                        `json:"reason"`
+		ID     string                        `json:"id"`
+		Placed bool                          `json:"placed"`
+		Box    *struct{ X, Y, W, H float64 } `json:"box"`
+		Reason string                        `json:"reason"`
 	} `json:"placements"`
 	Stats struct {
 		Placed         int `json:"placed"`
@@ -83,12 +84,18 @@ type Result struct {
 
 func main() {
 	item := func(id string, x, y float64, text string) map[string]any {
-		return map[string]any{"id": id, "anchor": map[string]any{"type": "point", "x": x, "y": y},
-			"label": map[string]any{"type": "text", "text": text}}
+		return map[string]any{
+			"id":     id,
+			"anchor": map[string]any{"type": "point", "x": x, "y": y},
+			"label":  map[string]any{"type": "text", "text": text},
+		}
 	}
 	problem := map[string]any{
 		"canvas": map[string]any{"width": 400, "height": 300},
-		"items":  []any{item("a", 120, 80, "Alpha"), item("b", 126, 84, "Beta"), item("c", 300, 200, "Gamma")},
+		"items": []any{
+			item("a", 120, 80, "Alpha"),
+			item("b", 126, 84, "Beta"),
+		},
 	}
 	var res Result
 	if err := Place(problem, &res); err != nil {
@@ -97,13 +104,13 @@ func main() {
 	}
 	for _, p := range res.Placements {
 		if p.Placed {
-			fmt.Println(p.ID, p.AnchorSide, *p.Box)
+			fmt.Println(p.ID, *p.Box)
 		} else {
-			fmt.Println(p.ID, "omitted:", p.Reason) // no box
+			fmt.Println(p.ID, "omitted:", p.Reason)
 		}
 	}
 	// --8<-- [end:use]
-	if res.Stats.Placed != 3 || res.Stats.HardViolations != 0 {
+	if res.Stats.Placed != 2 || res.Stats.HardViolations != 0 {
 		panic(fmt.Sprintf("unexpected stats %+v", res.Stats))
 	}
 	// Omitted labels have no box: on this canvas at most one label fits.
@@ -121,8 +128,9 @@ func main() {
 	}
 
 	// --8<-- [start:invalid]
-	err := Place(map[string]any{"items": []any{map[string]any{"anchor": map[string]any{"type": "point", "x": 1}}}}, &res)
-	fmt.Println(err) // label-anything (rc=1): [{/items/0/anchor/y required ...} {/items/0/label required ...}]
+	invalid := map[string]any{"items": []any{map[string]any{}}}
+	err := Place(invalid, &res)
+	fmt.Println(err) // label-anything (rc=1): [{/items/0/anchor required ...} ...]
 	// --8<-- [end:invalid]
 	if e, ok := err.(*Error); !ok || e.Code != 1 || len(e.Issues) == 0 {
 		panic(fmt.Sprintf("expected an invalid problem, got %v", err))

@@ -21,11 +21,12 @@
 
 **Label placement for charts, maps and diagrams, from any language.** Give Label Anything
 your points, shapes and lines, their labels, and what must stay visible. It places the
-labels without overlaps, draws leader lines where needed, and says why any label had to go.
+labels without overlaps, adds leader lines where needed, and gives a reason for every label
+it omits.
 
 <img src="docs/assets/figures/economies.svg" width="720" alt="The world's economies as a bubble chart, labeled by Label Anything">
 
-## Five lines
+## Example
 
 ```python
 import label_anything as la

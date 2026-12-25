@@ -4,7 +4,7 @@
 
 ## Checklist
 
-- [ ] Spec and code agree: `spec/` changed with the behaviour, `node tools/codegen.mjs` run.
+- [ ] Spec and code agree: `spec/` changed with the behavior, `node tools/codegen.mjs` run.
 - [ ] Rust and TypeScript both changed, with a conformance case (`conformance/`).
 - [ ] New options are documented, have a default (`spec/defaults.md`) and a validation rule.
 - [ ] Tests pass: `cargo test --workspace`, `npm test`, `npm run conformance`.
