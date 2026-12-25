@@ -419,7 +419,7 @@
         {
           "pointer": "/items/0/anchor/mark/rx",
           "code": "unknown_property",
-          "message": "unknown property 'rx'"
+          "message": "unknown property 'rx' (did you mean 'r'?)"
         }
       ],
       "warnings": []
@@ -428,19 +428,36 @@
       "valid": false,
       "errors": [
         {
-          "pointer": "/items/0/anchor/mark/h",
-          "code": "unknown_property",
-          "message": "unknown property 'h'"
-        },
+          "pointer": "/items/0/anchor/mark/shape",
+          "code": "required",
+          "message": "missing required property 'shape'"
+        }
+      ],
+      "warnings": []
+    },
+    "validate/mark-type-for-shape.json": {
+      "valid": false,
+      "errors": [
         {
           "pointer": "/items/0/anchor/mark/shape",
           "code": "required",
           "message": "missing required property 'shape'"
         },
         {
-          "pointer": "/items/0/anchor/mark/w",
+          "pointer": "/items/0/anchor/mark/type",
           "code": "unknown_property",
-          "message": "unknown property 'w'"
+          "message": "unknown property 'type' (did you mean 'shape'?)"
+        }
+      ],
+      "warnings": []
+    },
+    "validate/mark-unknown-shape.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/0/anchor/mark/shape",
+          "code": "enum",
+          "message": "must be one of \"circle\", \"ellipse\", \"rect\", \"polygon\", \"path\", \"icon\", \"from_svg\""
         }
       ],
       "warnings": []
@@ -527,7 +544,7 @@
         {
           "pointer": "/placement/position_order/1",
           "code": "enum",
-          "message": "must be one of \"top\", \"right\", \"bottom\", \"left\", \"top-right\", \"bottom-right\", \"top-left\", \"bottom-left\""
+          "message": "must be one of \"top\", \"right\", \"bottom\", \"left\", \"top-right\", \"bottom-right\", \"top-left\", \"bottom-left\" (did you mean \"right\"?)"
         }
       ],
       "warnings": []

@@ -452,13 +452,19 @@ invalid = {
     "free-space-seeds-enum": ({"items": [], "placement": {"free_space_seeds": "always"}},
                               [("/placement/free_space_seeds", "enum")], []),
     "margin-range": ({"items": [], "defaults": {"margin": -1}}, [("/defaults/margin", "range")], []),
-    # a missing discriminator is one error, not the requirements of every variant
+    # a missing or wrong discriminator is one error, not the requirements of every variant
     "anchor-missing-type": ({"items": [{"anchor": {"x": 1, "y": 1}, "label": {"type": "text", "text": "A"}}]},
                             [("/items/0/anchor/type", "required")], [], True),
     "mark-missing-shape": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1, "mark": {"w": 4, "h": 4}},
                                        "label": {"type": "text", "text": "A"}}]},
-                           [("/items/0/anchor/mark/shape", "required"), ("/items/0/anchor/mark/w", "unknown_property"),
-                            ("/items/0/anchor/mark/h", "unknown_property")], [], True),
+                           [("/items/0/anchor/mark/shape", "required")], [], True),
+    "mark-unknown-shape": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1, "mark": {"shape": "square", "w": 4}},
+                                       "label": {"type": "text", "text": "A"}}]},
+                           [("/items/0/anchor/mark/shape", "enum")], [], True),
+    "mark-type-for-shape": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1, "mark": {"type": "circle", "r": 4}},
+                                        "label": {"type": "text", "text": "A"}}]},
+                            [("/items/0/anchor/mark/shape", "required"),
+                             ("/items/0/anchor/mark/type", "unknown_property")], [], True),
 }
 
 

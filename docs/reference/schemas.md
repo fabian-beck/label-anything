@@ -15,7 +15,8 @@ ids, unknown `keep_with` references, expression syntax, unknown classes
 
 The TypeScript types `LabelProblem` and `LabelResult` of `@label-anything/core` are
 generated from these schemas, so a problem written as a TypeScript object literal is
-checked at compile time.
+checked at compile time. Generators of other languages read them as well: each kind of
+anchor, mark and label is a definition of its own (`pointAnchor`, `rectMark`, `textLabel`).
 
 ## How the formats grow
 

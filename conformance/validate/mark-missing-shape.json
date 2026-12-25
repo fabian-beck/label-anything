@@ -26,14 +26,6 @@
       {
         "pointer": "/items/0/anchor/mark/shape",
         "code": "required"
-      },
-      {
-        "pointer": "/items/0/anchor/mark/w",
-        "code": "unknown_property"
-      },
-      {
-        "pointer": "/items/0/anchor/mark/h",
-        "code": "unknown_property"
       }
     ],
     "warnings": [],

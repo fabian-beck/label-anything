@@ -24,235 +24,7 @@ export type Affine = [number, number, number, number, number, number];
  */
 export type Point = [number, number];
 export type Ring = Point[];
-export type Anchor =
-  | {
-      type: "point";
-      x: number;
-      y: number;
-      /**
-       * Geometry of a labeled feature (or of an unlabeled obstacle shape). Reference point = the anchor (center for circle/ellipse/rect).
-       */
-      mark?:
-        | {
-            shape: "circle";
-            r?: number;
-          }
-        | {
-            shape: "ellipse";
-            rx: number;
-            ry: number;
-            /**
-             * Degrees, clockwise on screen (SVG convention).
-             */
-            rotation?: number;
-          }
-        | {
-            shape: "rect";
-            w: number;
-            h: number;
-            corner_radius?: number;
-            /**
-             * Degrees, clockwise on screen, around the anchor.
-             */
-            rotation?: number;
-          }
-        | {
-            shape: "polygon";
-            points: Ring;
-            holes?: Ring[];
-            /**
-             * true: points are px offsets from the anchor; false (default): absolute input coordinates.
-             */
-            relative?: boolean;
-          }
-        | {
-            shape: "path";
-            /**
-             * SVG path data. Its curves become polygons, true to 0.25 px of the canvas.
-             */
-            d: string;
-            /**
-             * true: path coordinates are px offsets from the anchor.
-             */
-            relative?: boolean;
-          }
-        | {
-            shape: "icon";
-            w: number;
-            h: number;
-            /**
-             * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
-             */
-            tip?: Point;
-            /**
-             * Optional outline, relative to the icon's top-left corner.
-             */
-            silhouette?: Ring;
-          }
-        | {
-            shape: "from_svg";
-            svg_id: string;
-            selector?: string;
-          }
-        | {
-            shape: "from_svg";
-            svg_id?: string;
-            selector: string;
-          };
-    }
-  | {
-      type: "area";
-      polygon: Ring;
-      holes?: Ring[];
-      /**
-       * Geometry of a labeled feature (or of an unlabeled obstacle shape). Reference point = the anchor (center for circle/ellipse/rect).
-       */
-      dot?:
-        | {
-            shape: "circle";
-            r?: number;
-          }
-        | {
-            shape: "ellipse";
-            rx: number;
-            ry: number;
-            /**
-             * Degrees, clockwise on screen (SVG convention).
-             */
-            rotation?: number;
-          }
-        | {
-            shape: "rect";
-            w: number;
-            h: number;
-            corner_radius?: number;
-            /**
-             * Degrees, clockwise on screen, around the anchor.
-             */
-            rotation?: number;
-          }
-        | {
-            shape: "polygon";
-            points: Ring;
-            holes?: Ring[];
-            /**
-             * true: points are px offsets from the anchor; false (default): absolute input coordinates.
-             */
-            relative?: boolean;
-          }
-        | {
-            shape: "path";
-            /**
-             * SVG path data. Its curves become polygons, true to 0.25 px of the canvas.
-             */
-            d: string;
-            /**
-             * true: path coordinates are px offsets from the anchor.
-             */
-            relative?: boolean;
-          }
-        | {
-            shape: "icon";
-            w: number;
-            h: number;
-            /**
-             * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
-             */
-            tip?: Point;
-            /**
-             * Optional outline, relative to the icon's top-left corner.
-             */
-            silhouette?: Ring;
-          }
-        | {
-            shape: "from_svg";
-            svg_id: string;
-            selector?: string;
-          }
-        | {
-            shape: "from_svg";
-            svg_id?: string;
-            selector: string;
-          };
-    }
-  | {
-      type: "line";
-      points: Polyline;
-      /**
-       * Stroke width of the line (px). Labels beside the line keep clear of the stroke; with placement.internal auto, a text label goes on a line at least as wide as its font size (per line of text). Default: 1.
-       */
-      width?: number;
-      /**
-       * Geometry of a labeled feature (or of an unlabeled obstacle shape). Reference point = the anchor (center for circle/ellipse/rect).
-       */
-      dot?:
-        | {
-            shape: "circle";
-            r?: number;
-          }
-        | {
-            shape: "ellipse";
-            rx: number;
-            ry: number;
-            /**
-             * Degrees, clockwise on screen (SVG convention).
-             */
-            rotation?: number;
-          }
-        | {
-            shape: "rect";
-            w: number;
-            h: number;
-            corner_radius?: number;
-            /**
-             * Degrees, clockwise on screen, around the anchor.
-             */
-            rotation?: number;
-          }
-        | {
-            shape: "polygon";
-            points: Ring;
-            holes?: Ring[];
-            /**
-             * true: points are px offsets from the anchor; false (default): absolute input coordinates.
-             */
-            relative?: boolean;
-          }
-        | {
-            shape: "path";
-            /**
-             * SVG path data. Its curves become polygons, true to 0.25 px of the canvas.
-             */
-            d: string;
-            /**
-             * true: path coordinates are px offsets from the anchor.
-             */
-            relative?: boolean;
-          }
-        | {
-            shape: "icon";
-            w: number;
-            h: number;
-            /**
-             * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
-             */
-            tip?: Point;
-            /**
-             * Optional outline, relative to the icon's top-left corner.
-             */
-            silhouette?: Ring;
-          }
-        | {
-            shape: "from_svg";
-            svg_id: string;
-            selector?: string;
-          }
-        | {
-            shape: "from_svg";
-            svg_id?: string;
-            selector: string;
-          };
-    };
+export type Anchor = PointAnchor | AreaAnchor | LineAnchor;
 /**
  * The line: an edge of a node-link diagram, a street, a river. The label goes along it.
  */
@@ -276,72 +48,7 @@ export type PositionedShape = MarkBase & {
   y: number;
 };
 export type MarkBase =
-  | {
-      shape: "circle";
-      r?: number;
-    }
-  | {
-      shape: "ellipse";
-      rx: number;
-      ry: number;
-      /**
-       * Degrees, clockwise on screen (SVG convention).
-       */
-      rotation?: number;
-    }
-  | {
-      shape: "rect";
-      w: number;
-      h: number;
-      corner_radius?: number;
-      /**
-       * Degrees, clockwise on screen, around the anchor.
-       */
-      rotation?: number;
-    }
-  | {
-      shape: "polygon";
-      points: Ring;
-      holes?: Ring[];
-      /**
-       * true: points are px offsets from the anchor; false (default): absolute input coordinates.
-       */
-      relative?: boolean;
-    }
-  | {
-      shape: "path";
-      /**
-       * SVG path data. Its curves become polygons, true to 0.25 px of the canvas.
-       */
-      d: string;
-      /**
-       * true: path coordinates are px offsets from the anchor.
-       */
-      relative?: boolean;
-    }
-  | {
-      shape: "icon";
-      w: number;
-      h: number;
-      /**
-       * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
-       */
-      tip?: Point;
-      /**
-       * Optional outline, relative to the icon's top-left corner.
-       */
-      silhouette?: Ring;
-    }
-  | {
-      shape: "from_svg";
-      svg_id: string;
-      selector?: string;
-    }
-  | {
-      shape: "from_svg";
-      svg_id?: string;
-      selector: string;
-    };
+  CircleMark | EllipseMark | RectMark | PolygonMark | PathMark | IconMark | SvgMark;
 export type Color = string;
 /**
  * Own-mark policy for external labels: hard (default), ignore, or partial:f (at most fraction f of the mark covered).
@@ -428,73 +135,7 @@ export interface ItemDefaults {
   /**
    * Mark used for point anchors without an explicit mark.
    */
-  mark?:
-    | {
-        shape: "circle";
-        r?: number;
-      }
-    | {
-        shape: "ellipse";
-        rx: number;
-        ry: number;
-        /**
-         * Degrees, clockwise on screen (SVG convention).
-         */
-        rotation?: number;
-      }
-    | {
-        shape: "rect";
-        w: number;
-        h: number;
-        corner_radius?: number;
-        /**
-         * Degrees, clockwise on screen, around the anchor.
-         */
-        rotation?: number;
-      }
-    | {
-        shape: "polygon";
-        points: Ring;
-        holes?: Ring[];
-        /**
-         * true: points are px offsets from the anchor; false (default): absolute input coordinates.
-         */
-        relative?: boolean;
-      }
-    | {
-        shape: "path";
-        /**
-         * SVG path data. Its curves become polygons, true to 0.25 px of the canvas.
-         */
-        d: string;
-        /**
-         * true: path coordinates are px offsets from the anchor.
-         */
-        relative?: boolean;
-      }
-    | {
-        shape: "icon";
-        w: number;
-        h: number;
-        /**
-         * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
-         */
-        tip?: Point;
-        /**
-         * Optional outline, relative to the icon's top-left corner.
-         */
-        silhouette?: Ring;
-      }
-    | {
-        shape: "from_svg";
-        svg_id: string;
-        selector?: string;
-      }
-    | {
-        shape: "from_svg";
-        svg_id?: string;
-        selector: string;
-      };
+  mark?: CircleMark | EllipseMark | RectMark | PolygonMark | PathMark | IconMark | SvgMark;
   wrap?: Wrap | null;
   /**
    * How the lines of a text label align in its box: centered (default), flush left (start) or flush right (end).
@@ -520,6 +161,67 @@ export interface Font {
    * TTF/OTF/WOFF2 font: a data: URL (any binding) or a file path (CLI, Python, Java, Node).
    */
   file?: string | null;
+}
+export interface CircleMark {
+  shape: "circle";
+  r?: number;
+}
+export interface EllipseMark {
+  shape: "ellipse";
+  rx: number;
+  ry: number;
+  /**
+   * Degrees, clockwise on screen (SVG convention).
+   */
+  rotation?: number;
+}
+export interface RectMark {
+  shape: "rect";
+  w: number;
+  h: number;
+  corner_radius?: number;
+  /**
+   * Degrees, clockwise on screen, around the anchor.
+   */
+  rotation?: number;
+}
+export interface PolygonMark {
+  shape: "polygon";
+  points: Ring;
+  holes?: Ring[];
+  /**
+   * true: points are px offsets from the anchor; false (default): absolute input coordinates.
+   */
+  relative?: boolean;
+}
+export interface PathMark {
+  shape: "path";
+  /**
+   * SVG path data. Its curves become polygons, true to 0.25 px of the canvas.
+   */
+  d: string;
+  /**
+   * true: path coordinates are px offsets from the anchor.
+   */
+  relative?: boolean;
+}
+export interface IconMark {
+  shape: "icon";
+  w: number;
+  h: number;
+  /**
+   * Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h].
+   */
+  tip?: Point;
+  /**
+   * Optional outline, relative to the icon's top-left corner.
+   */
+  silhouette?: Ring;
+}
+export interface SvgMark {
+  shape: "from_svg";
+  svg_id?: string;
+  selector?: string;
 }
 export interface Wrap {
   max_width?: NonNegLength | null;
@@ -582,6 +284,36 @@ export interface Item {
    */
   region?: string;
   placement?: ItemPlacement;
+}
+export interface PointAnchor {
+  type: "point";
+  x: number;
+  y: number;
+  /**
+   * Geometry of a labeled feature (or of an unlabeled obstacle shape). Reference point = the anchor (center for circle/ellipse/rect).
+   */
+  mark?: CircleMark | EllipseMark | RectMark | PolygonMark | PathMark | IconMark | SvgMark;
+}
+export interface AreaAnchor {
+  type: "area";
+  polygon: Ring;
+  holes?: Ring[];
+  /**
+   * Geometry of a labeled feature (or of an unlabeled obstacle shape). Reference point = the anchor (center for circle/ellipse/rect).
+   */
+  dot?: CircleMark | EllipseMark | RectMark | PolygonMark | PathMark | IconMark | SvgMark;
+}
+export interface LineAnchor {
+  type: "line";
+  points: Polyline;
+  /**
+   * Stroke width of the line (px). Labels beside the line keep clear of the stroke; with placement.internal auto, a text label goes on a line at least as wide as its font size (per line of text). Default: 1.
+   */
+  width?: number;
+  /**
+   * Geometry of a labeled feature (or of an unlabeled obstacle shape). Reference point = the anchor (center for circle/ellipse/rect).
+   */
+  dot?: CircleMark | EllipseMark | RectMark | PolygonMark | PathMark | IconMark | SvgMark;
 }
 export interface TextLabel {
   type: "text";

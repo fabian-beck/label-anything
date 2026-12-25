@@ -230,9 +230,10 @@ impl Path<'_> {
 }
 
 /// The known property `k` was most likely meant as: equal up to ASCII case, `_` and `-`,
-/// else within an edit distance of a third of its length (at least 1); ties go to the
-/// alphabetically first.
-fn suggest<'a>(k: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+/// else within an edit distance of a third of its length; ties go to the alphabetically
+/// first. Else the only one of which `k` is the first letter, or which is that of `k`
+/// (`w` for `width`).
+fn suggest<'a>(k: &str, known: impl Iterator<Item = &'a str> + Clone) -> Option<&'a str> {
     let norm = |s: &str| -> Vec<char> {
         s.chars()
             .filter(|&c| c != '_' && c != '-')
@@ -240,9 +241,9 @@ fn suggest<'a>(k: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str>
             .collect()
     };
     let a = norm(k);
-    let limit = (a.len() / 3).max(1);
+    let limit = a.len() / 3;
     let mut best: Option<(usize, &str)> = None;
-    for cand in known {
+    for cand in known.clone() {
         let b = norm(cand);
         if a.len().abs_diff(b.len()) > limit {
             continue;
@@ -252,7 +253,23 @@ fn suggest<'a>(k: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str>
             best = Some((d, cand));
         }
     }
-    best.map(|(_, s)| s)
+    let letter = |s: &&str| {
+        let b = norm(s);
+        a.len().min(b.len()) == 1 && a[0] == b[0]
+    };
+    best.map(|(_, s)| s).or_else(|| {
+        let mut initials = known.filter(letter);
+        let only = initials.next();
+        only.filter(|_| initials.next().is_none())
+    })
+}
+
+/// The message for a property `k` that is none of the `known` ones.
+fn unknown_property<'a>(k: &str, known: impl Iterator<Item = &'a str> + Clone) -> String {
+    match suggest(k, known) {
+        Some(s) => format!("unknown property '{k}' (did you mean '{s}'?)"),
+        None => format!("unknown property '{k}'"),
+    }
 }
 
 /// Edit distance of two code point sequences: insertions, deletions, substitutions and
@@ -387,9 +404,6 @@ struct Kw<'s> {
     all_of: Vec<Schema<'s>>,
     any_of: Vec<Schema<'s>>,
     one_of: Vec<Schema<'s>>,
-    r#if: Option<Schema<'s>>,
-    then: Option<Schema<'s>>,
-    r#else: Option<Schema<'s>>,
     unevaluated_properties: Option<Schema<'s>>,
 }
 
@@ -465,9 +479,6 @@ impl<'s> Interp<'s> {
                 "allOf" => k.all_of = Schema::list(v),
                 "anyOf" => k.any_of = Schema::list(v),
                 "oneOf" => k.one_of = Schema::list(v),
-                "if" => k.r#if = Some(Schema::new(v)),
-                "then" => k.then = Some(Schema::new(v)),
-                "else" => k.r#else = Some(Schema::new(v)),
                 "unevaluatedProperties" => k.unevaluated_properties = Some(Schema::new(v)),
                 _ => {}
             }
@@ -675,13 +686,7 @@ impl<'s> Interp<'s> {
                     for (key, val) in others {
                         if ap.src == &Value::Bool(false) {
                             sink.err(&Path::Key(ptr, key), "unknown_property", || {
-                                let known = k.properties.iter().map(|(name, _)| *name);
-                                match suggest(key, known) {
-                                    Some(s) => {
-                                        format!("unknown property '{key}' (did you mean '{s}'?)")
-                                    }
-                                    None => format!("unknown property '{key}'"),
-                                }
+                                unknown_property(key, k.properties.iter().map(|(name, _)| *name))
                             });
                         } else {
                             self.check(ap, val, &Path::Key(ptr, key), false, false, sink);
@@ -752,7 +757,7 @@ impl<'s> Interp<'s> {
                         format!("one of {names} is required"),
                     ));
                 } else {
-                    self.push_best(any, v, ptr, unit, sink);
+                    evaluated.extend(self.push_best(any, v, ptr, unit, need, sink));
                 }
             } else if need {
                 for s in valid {
@@ -781,7 +786,7 @@ impl<'s> Interp<'s> {
                             format!("exactly one of {} is required", required_names(one)),
                         ));
                     } else {
-                        self.push_best(one, v, ptr, unit, sink);
+                        evaluated.extend(self.push_best(one, v, ptr, unit, need, sink));
                     }
                 }
                 _ => {
@@ -798,30 +803,6 @@ impl<'s> Interp<'s> {
                 }
             }
         }
-        if let Some(cond) = &k.r#if {
-            if self.valid(cond, v, unit) {
-                if need {
-                    evaluated.extend(self.evaluated_of(cond, v, unit));
-                }
-                if let Some(t) = &k.then {
-                    let ev = self.check(t, v, ptr, unit, need, sink);
-                    if sink.done() {
-                        return evaluated;
-                    }
-                    if need {
-                        evaluated.extend(ev);
-                    }
-                }
-            } else if let Some(e) = &k.r#else {
-                let ev = self.check(e, v, ptr, unit, need, sink);
-                if sink.done() {
-                    return evaluated;
-                }
-                if need {
-                    evaluated.extend(ev);
-                }
-            }
-        }
         if let (Some(up), Value::Object(m)) = (&k.unevaluated_properties, v) {
             for (k, val) in m {
                 if evaluated.contains(&k.as_str()) {
@@ -829,7 +810,7 @@ impl<'s> Interp<'s> {
                 }
                 if up.src == &Value::Bool(false) {
                     sink.err(&Path::Key(ptr, k), "unknown_property", || {
-                        format!("unknown property '{k}'")
+                        unknown_property(k, self.names(s, v).into_iter())
                     });
                 } else {
                     self.check(up, val, &Path::Key(ptr, k), false, false, sink);
@@ -844,16 +825,48 @@ impl<'s> Interp<'s> {
     }
 
     /// Reports the errors of the most plausible of the alternatives `alts`, all of which
-    /// failed.
-    fn push_best(&self, alts: &[Schema<'s>], v: &Value, ptr: &Path, unit: bool, sink: &mut Sink) {
-        let errors_of = |s| {
+    /// failed; returns the property names it evaluates (`need`), or all when none is meant.
+    fn push_best<'v>(
+        &self,
+        alts: &[Schema<'s>],
+        v: &'v Value,
+        ptr: &Path,
+        unit: bool,
+        need: bool,
+        sink: &mut Sink,
+    ) -> Vec<&'v str> {
+        let mut names = Vec::new();
+        let mut errors_of = |s| {
             let mut errs = Issues::default();
-            self.check(s, v, ptr, unit, false, &mut Sink::Collect(&mut errs));
+            names.push(self.check(s, v, ptr, unit, need, &mut Sink::Collect(&mut errs)));
             errs.0
         };
-        for e in best_alternative(alts.iter().map(errors_of).collect(), v, &ptr.render()) {
+        let results = alts.iter().map(&mut errors_of).collect();
+        let (best, errors) = best_alternative(results, v, &ptr.render());
+        for e in errors {
             sink.push(e);
         }
+        match (best, v) {
+            (Some(i), _) => names.swap_remove(i),
+            (None, Value::Object(m)) => m.keys().map(String::as_str).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The properties that `s` knows for the object `v`: of its alternatives, those of the
+    /// one with the `type` or `shape` of `v`.
+    fn names(&self, s: &Schema<'s>, v: &Value) -> Vec<&'s str> {
+        let k = s.kw.get_or_init(|| Box::new(self.read(s.src)));
+        let other = |(name, p): &(&str, Schema)| p.src.get("const").is_some_and(|c| *c != v[*name]);
+        if k.properties.iter().any(other) {
+            return Vec::new();
+        }
+        let mut names: Vec<&str> = k.properties.iter().map(|(name, _)| *name).collect();
+        let to = k.r#ref.map(|(i, _)| &self.defs[i].1);
+        for sub in to.into_iter().chain(&k.all_of).chain(&k.one_of) {
+            names.extend(self.names(sub, v));
+        }
+        names
     }
 }
 
@@ -890,18 +903,37 @@ fn required_names(alts: &[Schema]) -> String {
     alts.iter().map(names).collect::<Vec<_>>().join(" | ")
 }
 
-/// Choose the most plausible failed alternative for the value `v`: no type error at the
-/// location, no discriminator (`type`/`shape`) mismatch, then the fewest errors; ties → first.
-fn best_alternative(results: Vec<Vec<Issue>>, v: &Value, ptr: &str) -> Vec<Issue> {
-    let disc_type = ptr_join(ptr, "type");
-    let disc_shape = ptr_join(ptr, "shape");
-    // the `type`s of all alternatives, when `v` has none of them
-    let wrong_type = |e: &&Issue| e.pointer == disc_type && (e.code == "const" || e.code == "enum");
-    let types: Option<Vec<Vec<Value>>> = results
-        .iter()
-        .map(|errs| errs.iter().find(wrong_type).and_then(wanted))
-        .collect();
-    let mut best: Option<((u8, u8, usize), Vec<Issue>)> = None;
+/// The most plausible of the failed alternatives for the value `v`, and its errors: no type
+/// error at the location, the `type` or `shape` of `v`, then the fewest errors; ties → first.
+/// None is meant when `v` has the `type` or `shape` of none: then that is the error, and what
+/// may stand for it.
+fn best_alternative(results: Vec<Vec<Issue>>, v: &Value, ptr: &str) -> (Option<usize>, Vec<Issue>) {
+    let tags = ["type", "shape"].map(|tag| (tag, ptr_join(ptr, tag)));
+    let is_tag = |e: &&Issue| {
+        tags.iter().any(|(_, at)| *at == e.pointer)
+            && matches!(&*e.code, "const" | "enum" | "required")
+    };
+    for (tag, at) in &tags {
+        let own = |errs: &Vec<Issue>| errs.iter().find(|e| is_tag(e) && e.pointer == *at).cloned();
+        let Some(mut errs) = results.iter().map(own).collect::<Option<Vec<_>>>() else {
+            continue;
+        };
+        if v.get(tag).is_none() {
+            errs.truncate(1);
+            let meant = |k: &&String| {
+                suggest(k, [*tag].into_iter()).is_some() || (*tag, k.as_str()) == ("shape", "type")
+            };
+            if let Some(k) = v.as_object().and_then(|m| m.keys().filter(meant).min()) {
+                let message = format!("unknown property '{k}' (did you mean '{tag}'?)");
+                errs.push(Issue::new(ptr_join(ptr, k), "unknown_property", message));
+            }
+            return (None, errs);
+        }
+        let all: Vec<Value> = errs.iter().filter_map(wanted).flatten().collect();
+        let message = not_in_enum(&all, &v[*tag]);
+        return (None, vec![Issue::new(at.as_str(), "enum", message)]);
+    }
+    let mut best: Option<((bool, bool, usize), usize)> = None;
     // the types of the alternatives that failed on the value's type alone
     let other_types: Vec<String> = results
         .iter()
@@ -916,27 +948,20 @@ fn best_alternative(results: Vec<Vec<Issue>>, v: &Value, ptr: &str) -> Vec<Issue
         .collect();
     // (a list or an object is of another type than every value of an enum)
     let composite = v.is_array() || v.is_object();
-    for errs in results {
+    for (i, errs) in results.iter().enumerate() {
         let root_type = errs.iter().any(|e| {
             e.pointer == ptr
                 && (e.code == "type" || composite && matches!(&*e.code, "enum" | "const"))
-        }) as u8;
-        let disc = errs.iter().any(|e| {
-            (e.pointer == disc_type || e.pointer == disc_shape)
-                && (e.code == "const" || e.code == "enum")
-        }) as u8;
-        let score = (root_type, disc, errs.len());
-        if best.as_ref().map(|b| score < b.0).unwrap_or(true) {
-            best = Some((score, errs));
+        });
+        let score = (root_type, errs.iter().any(|e| is_tag(&e)), errs.len());
+        if best.as_ref().is_none_or(|b| score < b.0) {
+            best = Some((score, i));
         }
     }
-    let Some((_, mut out)) = best else {
-        return vec![];
+    let Some((_, i)) = best else {
+        return (None, vec![]);
     };
-    if let (Some(types), Some(i)) = (types, out.iter().position(|e| wrong_type(&e))) {
-        let message = not_in_enum(&types.concat(), &v["type"]);
-        out[i] = Issue::new(disc_type.as_str(), "enum", message);
-    }
+    let mut out = results.into_iter().nth(i).unwrap_or_default();
     // a value outside an enum, where other alternatives take other types: name them too
     // (`must be one of "hard", "ignore", or a number`)
     if let [e] = out.as_mut_slice() {
@@ -951,7 +976,7 @@ fn best_alternative(results: Vec<Vec<Issue>>, v: &Value, ptr: &str) -> Vec<Issue
             }
         }
     }
-    out
+    (Some(i), out)
 }
 
 /// `a number`, `an integer`, `null`.

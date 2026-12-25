@@ -210,9 +210,11 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   instead of its anchor (`mark_off_anchor`; offsets from the anchor need `relative: true`), and
   content of an SVG background that the engine skips, such as a `<use>` of another file or
   text on a path (`ignored`).
-- An unknown type of a label or of a part is one error that names the types there are, and
-  the likely one; there was one error for each type, about a missing field. A wrong entry of a
-  list such as `position_order` is named itself.
+- An unknown type of an anchor, a label or a part, or an unknown `shape` of a mark, is one
+  error that names those there are, and the likely one; there was one error for each type,
+  about a missing field. A wrong entry of a list such as `position_order` is named itself.
+- Every kind of anchor and mark is a definition of its own in the problem schema, so that
+  types generated from it keep their fields; they lost all but `type` and `shape`.
 - Results have room for what later releases add ([how the formats
   grow](https://fabian-beck.github.io/label-anything/reference/schemas/)): their schema allows
   further fields, and whatever reads a result (the debug overlay, the command line, Java's
