@@ -62,7 +62,9 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
   item are collected once per item, not once per variant. Frozen occupancy grids scan
   their bitset for small windows.
 * **Tables of sample masks.** Rust's generic `Sat::of_cells` is `Sat.fromCoverage` and
-  `Sat.fromSamples`. `MaskRaster.span` sets its samples cell by cell: the same bits.
+  `Sat.fromSamples`. They add a row up in an array of its own and copy it into the table,
+  where Rust writes into the table and takes the empty cells of a row many at a time: the
+  same sums.
 * **Reused objects.** `State.spacing` fills one object, valid until its next call. The
   local search lists the labels in the way of a place in one array (`Search.way`), marks
   items by their number modulo 32, not 64, and keeps the areas of the changes as plain

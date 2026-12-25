@@ -132,10 +132,24 @@ impl Sat {
                 cur.copy_from_slice(prev);
                 continue;
             }
+            // most cells of a row are empty: a run of them adds what the row sums up to so
+            // far to the sums above, many cells at a time
             let mut row_sum = 0u32;
-            for ((o, &p), &v) in cur.iter_mut().zip(prev).zip(src) {
-                row_sum = row_sum.wrapping_add(u32::from(value(v)));
-                *o = p.wrapping_add(row_sum);
+            let mut c = 0;
+            while c < src.len() {
+                let n = zero_run(&src[c..]);
+                for (o, &p) in cur[c..c + n].iter_mut().zip(&prev[c..c + n]) {
+                    *o = p.wrapping_add(row_sum);
+                }
+                c += n;
+                for ((o, &p), &v) in cur[c..].iter_mut().zip(&prev[c..]).zip(&src[c..]) {
+                    if v == T::default() {
+                        break;
+                    }
+                    row_sum = row_sum.wrapping_add(u32::from(value(v)));
+                    *o = p.wrapping_add(row_sum);
+                    c += 1;
+                }
             }
             // (a row sums up to less than 2³²: see `MAX_GRID_CELLS`)
             any |= row_sum;
@@ -227,6 +241,26 @@ impl Sat {
         // because rect edges exactly on cell boundaries round inward via floor/ceil.
         self.block(c0, c1, r0, r1) != 0
     }
+}
+
+/// The number of zero cells at the start of `cells`.
+#[inline]
+fn zero_run<T>(cells: &[T]) -> usize
+where
+    T: Copy + Default + PartialEq + std::ops::BitOr<Output = T>,
+{
+    let zero = T::default();
+    let mut n = 0;
+    for block in cells.as_chunks::<16>().0 {
+        if block.iter().fold(zero, |a, &v| a | v) != zero {
+            break;
+        }
+        n += 16;
+    }
+    n + cells[n..]
+        .iter()
+        .position(|&v| v != zero)
+        .unwrap_or(cells.len() - n)
 }
 
 /// Summed-area table of the squares of a `u8` grid with exact `u64` sums (the backdrop

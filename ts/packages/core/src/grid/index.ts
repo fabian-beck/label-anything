@@ -135,22 +135,23 @@ export class Sat {
     if (cov.length < cols * rows) throw new RangeError("coverage shorter than cols * rows");
     const w = cols + 1;
     const data = new Uint32Array(w * (rows + 1));
+    // the sums of the row above, kept apart: a row is written once, as a whole
+    const sums = new Uint32Array(cols);
     let nonempty = false;
     for (let r = 0; r < rows; r++) {
       const src = r * cols;
-      const prev = r * w;
-      const cur = (r + 1) * w;
       // the empty start of a row repeats the sums of the row above
       let c = 0;
       while (c < cols && cov[src + c] === 0) c++;
-      if (nonempty) data.copyWithin(cur + 1, prev + 1, prev + c + 1);
-      if (c === cols) continue;
-      nonempty = true;
-      let rowSum = 0;
-      for (; c < cols; c++) {
-        rowSum = (rowSum + cov[src + c]!) >>> 0;
-        data[cur + c + 1] = (data[prev + c + 1]! + rowSum) >>> 0;
+      if (c < cols) {
+        nonempty = true;
+        let rowSum = 0;
+        for (; c < cols; c++) {
+          rowSum = (rowSum + cov[src + c]!) >>> 0;
+          sums[c] += rowSum;
+        }
       }
+      if (nonempty) data.set(sums, (r + 1) * w + 1);
     }
     return new Sat(cols, rows, data, nonempty);
   }
@@ -164,31 +165,32 @@ export class Sat {
     if (mask.length < cols * rows) throw new RangeError("masks shorter than cols * rows");
     const w = cols + 1;
     const data = new Uint32Array(w * (rows + 1));
+    // the sums of the row above, kept apart: a row is written once, as a whole
+    const sums = new Uint32Array(cols);
     let nonempty = false;
     for (let r = 0; r < rows; r++) {
       const src = r * cols;
-      const prev = r * w;
-      const cur = (r + 1) * w;
       // the empty start of a row repeats the sums of the row above
       let c = 0;
       while (c < cols && mask[src + c] === 0) c++;
-      if (nonempty) data.copyWithin(cur + 1, prev + 1, prev + c + 1);
-      if (c === cols) continue;
-      nonempty = true;
-      let rowSum = 0;
-      for (; c < cols; c++) {
-        const m = mask[src + c]!;
-        if (m !== 0) {
-          // popcount of the 16 sample bits
-          let v = m & 0xffff;
-          v = v - ((v >>> 1) & 0x5555);
-          v = (v & 0x3333) + ((v >>> 2) & 0x3333);
-          v = (v + (v >>> 4)) & 0x0f0f;
-          const n = (v + (v >>> 8)) & 0x1f;
-          rowSum = (rowSum + (n > 0 ? of[n]! : 1)) >>> 0;
+      if (c < cols) {
+        nonempty = true;
+        let rowSum = 0;
+        for (; c < cols; c++) {
+          const m = mask[src + c]!;
+          if (m !== 0) {
+            // popcount of the 16 sample bits
+            let v = m & 0xffff;
+            v = v - ((v >>> 1) & 0x5555);
+            v = (v & 0x3333) + ((v >>> 2) & 0x3333);
+            v = (v + (v >>> 4)) & 0x0f0f;
+            const n = (v + (v >>> 8)) & 0x1f;
+            rowSum = (rowSum + (n > 0 ? of[n]! : 1)) >>> 0;
+          }
+          sums[c] += rowSum;
         }
-        data[cur + c + 1] = (data[prev + c + 1]! + rowSum) >>> 0;
       }
+      if (nonempty) data.set(sums, (r + 1) * w + 1);
     }
     return new Sat(cols, rows, data, nonempty);
   }
