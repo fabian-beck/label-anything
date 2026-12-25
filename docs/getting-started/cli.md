@@ -38,7 +38,8 @@ input files.
 ## HTTP server
 
 `label-anything serve` answers `POST /place` and `POST /validate` with a problem as the
-request body. It listens on 127.0.0.1:7077; `--port` and `--host` change that.
+request body. It listens on 127.0.0.1:7077; `--port` and `--host` change that. A problem
+that names files (backgrounds, fonts) needs `--allow-files`.
 
 ```sh
 --8<-- "examples/tutorials/cli/serve.sh:serve"

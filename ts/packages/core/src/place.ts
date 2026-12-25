@@ -20,7 +20,7 @@ export function place(problem: LabelProblem | string, options: PlaceOptions = {}
   return placeUsing(BUILTIN, problem, options);
 }
 
-/** Debug SVG overlay of a problem and a result (spec §11). */
+/** Debug SVG overlay of a problem and a result. Throws `PlaceError` as `place` does. */
 export function renderDebugSvg(problem: LabelProblem | string, result: LabelResult, env: Env = new OptionsEnv({})): string {
   return debugSvgUsing(BUILTIN, problem, result, env);
 }

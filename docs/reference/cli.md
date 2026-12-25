@@ -28,13 +28,13 @@ Its options apply to a JSON problem and to one built [from a CSV file](#anchors-
 
 `render problem.json result.json -o overlay.svg` draws the overlay of an existing result.
 It writes a PNG if the output name ends in `.png`, with the labels in the problem's own fonts
-(`font.file`). The problem must be valid, and the
+(`font.file`). The problem must be valid, its SVG backgrounds readable, and the
 result must belong to it: one placement per item, in order.
 
 ## validate
 
 `validate problem.json` prints errors and warnings. It exits with 1 if the problem is
-invalid. `--json` prints the report instead. Only `place` reads the files a problem names
+invalid. `--json` prints the report instead. It does not read the files a problem names
 (backgrounds, fonts).
 
 ```sh
@@ -60,14 +60,18 @@ exit code 1
 `place --anchors file.csv` builds the problem from a CSV file with `x`, `y` and label
 columns; `-` reads stdin.
 
+* The file is UTF-8 text with a header line. Commas separate the fields, or semicolons or
+  tabs if the header line has no comma. A field that contains the separator needs double
+  quotes.
 * `--x-col`, `--y-col`, `--labels-col`, `--id-col` and `--priority-col` name the columns.
 * Other columns become `attrs`, as numbers where they parse as numbers.
 * Rows with an empty label become obstacles of class `points`.
-* Coordinates and priorities must be finite numbers. An empty priority cell leaves the
-  item without one.
+* Coordinates and priorities must be finite numbers, with a decimal point. An empty
+  priority cell leaves the item without one.
 * `--background` adds an SVG or raster file.
 
-Errors name the row and column.
+A row with more or fewer fields than the header, a quote that is not closed, and an id that
+is empty or given twice are errors. Errors name the row and column.
 
 ```sh
 --8<-- "examples/tutorials/cli/basics.sh:csv"
@@ -79,22 +83,33 @@ Errors name the row and column.
 
 | Request | Response |
 |---|---|
-| `POST /place` | the result, or HTTP 422 with `{"errors": [...]}` (also for malformed JSON) |
+| `POST /place` | the result, or HTTP 422 with the errors of the problem (also for malformed JSON) |
 | `POST /validate` | the report (malformed JSON is a `parse` error in it) |
-| `GET /health` | `{"name": "label-anything", "version": …}` |
+| `GET /health` | `{"name": "label-anything", "version": …}`, also while every worker is busy |
 
-* It listens on 127.0.0.1:7077 (`--host`, `--port`). It allows any origin (CORS), so a web
-  page can use it.
-* Problems may read files (backgrounds, fonts) only while it listens on a loopback
-  address, or with `--allow-files`. On another `--host`, anyone who can reach the server
-  could otherwise read files of the machine.
+* It listens on 127.0.0.1:7077 (`--host`, `--port`; port 0 takes a free one). Its first
+  line on stderr names the address. It allows any origin (CORS), so a web page can use it.
+* Problems may read files (backgrounds, fonts) only with `--allow-files`. Anyone who can
+  reach the server can then see the images, drawings and fonts of the machine. Relative
+  paths resolve against the server's working directory.
 * A request from a web page (one with an `Origin` header) never reads files: any page in
   your browser can reach the server.
-* Relative paths resolve against the server's working directory.
-* A request body may have 64 MiB (`--max-body`). A larger one is answered with HTTP 413.
-* An error inside the engine is HTTP 500 with `{"errors": [...]}`.
-* Requests are solved side by side, one per worker (`--workers`, default: the number of
-  CPUs).
+* `--workers` problems are solved at the same time (default: the number of CPUs). Further
+  requests wait for their turn. One whose client has given up is not solved.
+* A client has three minutes to send a request, and three to take the answer and send the
+  next request. Then the server closes the connection.
+
+Every error has the form `{"errors": [{"pointer", "code", "message"}]}`:
+
+| HTTP | `code` | |
+|---|---|---|
+| 400 | `parse` | the request body is not UTF-8 text |
+| 404 | `not_found` | no such path |
+| 405 | `not_allowed` | a method the path does not take; the header `Allow` names those it does |
+| 408 | `timeout` | the request body did not arrive in time |
+| 413 | `limit` | the request body is larger than 64 MiB (`--max-body`) |
+| 422 | [those of `/place`](errors.md) | an invalid problem, or a file that cannot be read |
+| 500 | `internal` | an error in the engine: please [report it](https://github.com/fabian-beck/label-anything/issues) |
 
 ## The TypeScript CLI
 

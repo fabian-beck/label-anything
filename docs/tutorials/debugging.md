@@ -72,7 +72,9 @@ marks blue. A red cross marks an omitted item; in a browser, hover it to see why
 a label to see its cost.
 
 Ask for it during the solve, or draw it afterwards from a problem and its result. Drawn
-afterwards, it has no heatmaps, candidates or raster backgrounds.
+afterwards, it has no heatmaps, candidates or raster backgrounds. It needs no images then,
+except that a problem without a `canvas` takes the size of its first one. An SVG background
+that cannot be read is an error, as in a solve.
 
 | | During the solve | Afterwards |
 |---|---|---|

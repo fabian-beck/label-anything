@@ -196,6 +196,17 @@ describe("label-anything-ts", () => {
     expect(invalid.err).toMatch(/^error /);
   });
 
+  it("render needs the SVG background, but no image", () => {
+    const res = join(tmp, "empty.json");
+    writeFileSync(res, JSON.stringify({ placements: [] }));
+    const problem = (obstacles: object): string => JSON.stringify({ canvas: { width: 80, height: 60 }, items: [], obstacles });
+    const t = io(problem({ svg: { path: "gone.svg" } }));
+    expect(run(["render", "-", res], t)).toBe(2);
+    expect(t.out).toBe("");
+    expect(t.err).toMatch(/^label-anything-ts: \/obstacles\/svg\/path invalid_value: cannot read .*gone\.svg/);
+    expect(run(["render", "-", res], io(problem({ raster: { source: "gone.png" } })))).toBe(0);
+  });
+
   it.skipIf(!existsSync(MAIN))("runs as a Node process", () => {
     const r = spawnSync(process.execPath, [MAIN, "place", "-"], { input: readFileSync(join(PROBLEMS, "minimal.json")) });
     expect(r.status).toBe(0);
