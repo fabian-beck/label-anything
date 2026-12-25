@@ -165,7 +165,7 @@ function straighten(s: Solve, area: Rect, side: number, members: readonly number
       if (
         !c.feasible ||
         !s.state.isFree(c, s.cands, s.obs, i) ||
-        c.cost + s.state.dynamicCost(c, s.cands, s.obs, i) > most
+        c.cost + s.state.dynamicCost(c, s.cands, s.obs, i) + s.state.coverCost(c) > most
       ) {
         continue;
       }
@@ -410,7 +410,7 @@ function repairChoice(
       }
     }
     if (!s.budgetAllows(confl.length)) continue;
-    const cost = s.cands[c]!.cost;
+    const cost = s.loneCost(c);
     let gain = -0;
     for (const j of confl) gain += prio[j]!.gain;
     const n = confl.length;

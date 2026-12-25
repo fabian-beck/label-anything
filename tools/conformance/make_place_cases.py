@@ -257,6 +257,22 @@ CASES["lower-items-cover"] = case(
     "the hub's own mark (spec §4.4), and no label of the minor item may stand (its box would "
     "be 5.7 px from the hub's, clear of it).")
 
+# with leaders, the hub has a place that covers no mark
+LEADER = {**LOWER, "degrade": ["distant", "omit"]}
+CASES["lower-items-last-resort"] = case(
+    "with lower_items soft a label covers the mark of a less important item only where it finds no other place",
+    {**LEADER, "avoid": {"label": {"lower_items": 0.01}}},
+    {"placed": 2, "model": {"hub": "distant", "minor": "adjacent"}, "has_leader": {"hub": True, "minor": False}},
+    "Beside its mark the hub's label would hide the minor item's, and cost less than a leader. "
+    "That is its last resort (spec §4.4, §10.1): the ladder finds it a place on a leader.")
+CASES["lower-items-ignore"] = case(
+    "with lower_items ignored a label covers the marks of less important items as if they were not there",
+    {**LEADER, "avoid": {"label": {"lower_items": "ignore"}}},
+    {"placed": 1, "placed_ids": ["hub"], "anchor_side": {"hub": "right"}, "unplaced_ids": ["minor"],
+     "reasons": {"minor": "omitted_by_priority"}},
+    "The label beside the mark costs nothing for the mark it hides (spec §4.4) and is taken at "
+    "once.")
+
 # the same with prefix omission and a third, least important item in free space: the minor
 # item, whose mark the hub's label covers, has no candidate but does not end the prefix
 # (spec §9.2), so the third item is labeled

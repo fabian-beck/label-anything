@@ -216,7 +216,8 @@ fn straighten(s: &mut Solve, area: &Rect, side: u8, members: &[usize], guard: Op
             Evaluator::new(model, s.obs, s.env).eval_usable(&mut c, &v);
             if !c.feasible
                 || !s.state.is_free(&c, &s.cands, s.obs, i)
-                || c.cost + s.state.dynamic_cost(&c, &s.cands, s.obs, i) > most
+                || c.cost + s.state.dynamic_cost(&c, &s.cands, s.obs, i) + s.state.cover_cost(&c)
+                    > most
             {
                 continue;
             }
@@ -506,7 +507,7 @@ fn repair_choice(s: &mut Solve, unit: &[usize], holders: &[u32]) -> Option<(Vec<
             continue;
         }
         let gain: f64 = confl.iter().map(|&j| s.pri.prio[j as usize].gain).sum();
-        let score = (confl.len(), gain, s.cands[c as usize].cost);
+        let score = (confl.len(), gain, s.lone_cost(c));
         let better = match &best {
             None => true,
             Some((b, bc, _)) => {

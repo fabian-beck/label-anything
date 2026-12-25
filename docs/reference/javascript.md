@@ -132,9 +132,9 @@ and draw the labels. None of the libraries is a dependency. All helpers take the
 | `engine` | `@label-anything/core` (default), `@label-anything/wasm` or a [worker](#web-workers) |
 | `measure`, `placeOptions` | the [options](#options) of `place`; text is measured with a canvas by default |
 
-Any other option is a `TypeError`. With a `priority`, an important label may cover the marks of
-less important items, which then stay unlabeled; `avoid: { label: { lower_items: "hard" } }`
-keeps every mark visible.
+Any other option is a `TypeError`. With a `priority`, a label that finds no other place may cover
+the marks of less important items, which then stay unlabeled;
+`avoid: { label: { lower_items: "hard" } }` keeps every mark visible.
 
 Where a helper draws the labels itself, `fill`, `halo`, `leaderStroke`, `leaderWidth` and
 `className` set their look. `decorate(text, placement)` is called for each new `<text>`, for

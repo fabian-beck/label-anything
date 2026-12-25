@@ -16,7 +16,7 @@ import { MIN_ANGLE, Stubs, distant, distantDirs, refinedDirs, roots } from "../l
 import { cosDeg } from "../detmath.js";
 import { cmpF64, len2d, maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
-import type { Obstacles } from "../obstacles.js";
+import { AvoidKind, type Obstacles } from "../obstacles.js";
 import type { Priorities } from "../priority.js";
 import { StaticIndex } from "../spatial.js";
 import { newWindow } from "../grid/occupancy.js";
@@ -204,6 +204,7 @@ export class Solve {
         ? new LowerMarks(
             model.items.map((it) => it.shape),
             model.items.map((_, k) => model.groupRep(k)),
+            obs.dynamic.labelLower.kind !== AvoidKind.Ignore,
             model.extent,
             obs.indexCell,
           )
@@ -874,11 +875,27 @@ export class Solve {
   }
 
   /**
-   * Soft costs of candidate `c` of item `i` against the placed labels and leaders
-   * (`State.dynamicCost`).
+   * What candidate `c` of item `i` costs the solver besides its static cost: the soft costs
+   * against the placed labels and leaders (`State.dynamicCost`), and the marks of less
+   * important items it covers (`State.coverCost`).
    */
   dynamicCost(i: number, c: number): number {
-    return this.state.dynamicCost(this.cands[c]!, this.cands, this.obs, i);
+    const cand = this.cands[c]!;
+    return this.state.dynamicCost(cand, this.cands, this.obs, i) + this.state.coverCost(cand);
+  }
+
+  /** What candidate `c` costs the solver whatever labels are around it. */
+  loneCost(c: number): number {
+    const cand = this.cands[c]!;
+    return cand.cost + this.state.coverCost(cand);
+  }
+
+  /**
+   * Whether candidate `c` is a last resort: its label covers the mark of a less important
+   * item (spec §10.1).
+   */
+  isLast(c: number): boolean {
+    return this.state.coverCost(this.cands[c]!) > 0;
   }
 
   /** Whether `priority.budget.max_labels` labels are placed. */

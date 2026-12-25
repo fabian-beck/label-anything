@@ -16,9 +16,9 @@ Where so many points move that not all labels fit, as planes on a busy radar, ad
 from one side of their point to the other, but new ones wait until a place comes free. Where
 every label fits, they are calmer without a pin.
 
-With priorities, an important label may [cover minor
-points](priority.md#important-labels-over-minor-marks) on its way. To keep every point in view,
-set `avoid.label.lower_items` to `"hard"`.
+With the `map` preset or the helpers, an important label without another place may [cover minor
+points](priority.md#important-labels-over-minor-marks). To keep every point in view, set
+`avoid.label.lower_items` to `"hard"`.
 
 ## Smooth transitions
 

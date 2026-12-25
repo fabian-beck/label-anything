@@ -282,7 +282,7 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       if (crowd.length < 2 && r.cands.length < 2) return null;
       const added = members.filter((j) => s.state.placed[j]! < 0);
       let cost = 0;
-      for (const [, c] of r.cands) cost += c.cost;
+      for (const [, c] of r.cands) cost += c.cost + s.state.coverCost(c);
       return { cands: r.cands, added, cost };
     }
     // too tall: the lowest-priority member without a label leaves

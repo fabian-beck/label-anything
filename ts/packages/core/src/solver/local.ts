@@ -77,7 +77,7 @@ function itemCost(s: Solve, i: number, c: number): number {
 
 /** A place an item may take, with what rejects it: most places looked at never load their candidate. */
 interface Place {
-  /** Its static cost. */
+  /** Its static cost, and that of the marks of less important items it covers. */
   cost: number;
   cand: number;
   leader: boolean;
@@ -460,7 +460,7 @@ export class Search {
     if (this.all && leaders && !it.complete) {
       // (no missing place is cheaper than a label that costs less than any leader)
       const c = s.state.placed[j]!;
-      const cheap = c >= 0 && s.cands[c]!.leaders.length === 0 && s.cands[c]!.cost <= s.leaderCostBound(j);
+      const cheap = c >= 0 && s.cands[c]!.leaders.length === 0 && s.loneCost(c) <= s.leaderCostBound(j);
       if (j !== this.root || !cheap) {
         it.complete = true;
         s.complete(j);
@@ -480,7 +480,7 @@ export class Search {
       if (!c.feasible) continue;
       const a = c.bbox().union(mark).inflate(this.reach);
       area = area.union(a);
-      places.push({ cost: c.cost, cand, leader: c.leaders.length > 0, area: a, seen: -1, way: [] });
+      places.push({ cost: s.loneCost(cand), cand, leader: c.leaders.length > 0, area: a, seen: -1, way: [] });
     }
     places.sort((a, b) => cmpF64(a.cost, b.cost) || a.cand - b.cand);
     it.places = places;

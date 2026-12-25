@@ -261,8 +261,8 @@ pub fn build(
         put(&mut m, "id", json!(item.id));
         match s.state.placed[i] {
             Some(cid) => {
-                let dynamic = s.dynamic_cost(i, cid);
                 let c = &s.cands[cid as usize];
+                let dynamic = s.state.dynamic_cost(c, &s.cands, s.obs, i);
                 let v = &s.variants[i][c.variant as usize];
                 put(&mut m, "placed", json!(true));
                 put(&mut m, "box", box_json(&c.upright()));

@@ -30,6 +30,10 @@ pub fn pair_conflict(a: &Cand, b: &Cand, dy: &Dynamic, sp: Spacing) -> bool {
     dy.leader_leaders.is_hard() && cand_leaders_conflict(a, b, sp)
 }
 
+/// What the solver adds to the cost of a label that covers the mark of a less important
+/// item, as that item then has none: more than any other place costs (spec §10.1).
+const COVER: f64 = 1e3;
+
 /// The marks a label may cover when they belong to less important items
 /// (`avoid.label.lower_items` given and not hard, spec §4.4): such a label conflicts with
 /// every label of the item whose mark it covers.
@@ -38,12 +42,15 @@ pub struct LowerMarks {
     index: StaticIndex,
     /// The group representative of every item (a group's label may cover its members).
     group_of: Vec<Option<usize>>,
+    /// Labels cover them only where they have no other place: not when they are ignored.
+    last: bool,
 }
 
 impl LowerMarks {
     pub fn new(
         marks: Vec<Shape>,
         group_of: Vec<Option<usize>>,
+        last: bool,
         extent: &Rect,
         cell: f64,
     ) -> LowerMarks {
@@ -52,7 +59,15 @@ impl LowerMarks {
             marks,
             index,
             group_of,
+            last,
         }
+    }
+
+    /// Whether the label of `c` covers the mark of item `j`, which is less important by the
+    /// priority `keys`.
+    fn covers(&self, c: &Cand, j: usize, keys: &[usize]) -> bool {
+        let i = c.item as usize;
+        keys[j] > keys[i] && self.group_of[j] != Some(i) && c.label_overlaps_shape(&self.marks[j])
     }
 }
 
@@ -183,16 +198,7 @@ impl State {
         lw.index.query(&c.rect, &mut buf);
         for &j in &buf {
             let j = j as usize;
-            if j == i
-                || j == skip
-                || self.placed[j].is_none()
-                || self.keys[j] <= self.keys[i]
-                || lw.group_of[j] == Some(i)
-                || !pred(j)
-            {
-                continue;
-            }
-            if c.label_overlaps_shape(&lw.marks[j]) {
+            if j != skip && self.placed[j].is_some() && pred(j) && lw.covers(c, j, &self.keys) {
                 out.push(j as u32);
                 if first {
                     self.lbuf = buf;
@@ -200,20 +206,13 @@ impl State {
                 }
             }
         }
-        let mark = &lw.marks[i];
-        self.label_ix.query(&mark.bbox(), &mut buf);
+        self.label_ix.query(&lw.marks[i].bbox(), &mut buf);
         for &j in &buf {
             let j = j as usize;
-            if j == i
-                || j == skip
-                || self.keys[j] >= self.keys[i]
-                || lw.group_of[i] == Some(j)
-                || !pred(j)
-            {
+            let Some(pid) = self.placed[j].filter(|_| j != skip && pred(j)) else {
                 continue;
-            }
-            let Some(pid) = self.placed[j] else { continue };
-            if cands[pid as usize].label_overlaps_shape(mark) {
+            };
+            if lw.covers(&cands[pid as usize], i, &self.keys) {
                 out.push(j as u32);
                 if first {
                     break;
@@ -228,37 +227,33 @@ impl State {
     pub fn lower_covered(&mut self, c: &Cand, out: &mut Vec<u32>) {
         out.clear();
         let Some(lw) = &self.lower else { return };
-        let i = c.item as usize;
         lw.index.query(&c.rect, out);
-        let keys = &self.keys;
-        out.retain(|&j| {
-            let j = j as usize;
-            j != i
-                && keys[j] > keys[i]
-                && lw.group_of[j] != Some(i)
-                && c.label_overlaps_shape(&lw.marks[j])
-        });
+        out.retain(|&j| lw.covers(c, j as usize, &self.keys));
+    }
+
+    /// What it costs the solver that the label of `c` covers the mark of a less important
+    /// item (spec §10.1): 0 when it covers none, or when labels may do so freely.
+    pub fn cover_cost(&self, c: &Cand) -> f64 {
+        let Some(lw) = self.lower.as_ref().filter(|lw| lw.last) else {
+            return 0.0;
+        };
+        let covered = |j: u32| lw.covers(c, j as usize, &self.keys);
+        match lw.index.find(&c.rect, covered) {
+            Some(_) => COVER,
+            None => 0.0,
+        }
     }
 
     /// Whether a placed label of a more important item covers the mark of item `i` (see
     /// [`LowerMarks`]): `i` then has no candidate.
     pub fn mark_covered(&mut self, i: usize, cands: &[Cand]) -> bool {
         let Some(lw) = &self.lower else { return false };
-        let mark = &lw.marks[i];
         let mut buf = std::mem::take(&mut self.lbuf);
-        self.label_ix.query(&mark.bbox(), &mut buf);
-        let mut hit = false;
-        for &j in &buf {
-            let j = j as usize;
-            if j == i || self.keys[j] >= self.keys[i] || lw.group_of[i] == Some(j) {
-                continue;
-            }
-            let Some(pid) = self.placed[j] else { continue };
-            if cands[pid as usize].label_overlaps_shape(mark) {
-                hit = true;
-                break;
-            }
-        }
+        self.label_ix.query(&lw.marks[i].bbox(), &mut buf);
+        let hit = buf.iter().any(|&j| {
+            self.placed[j as usize]
+                .is_some_and(|pid| lw.covers(&cands[pid as usize], i, &self.keys))
+        });
         self.lbuf = buf;
         hit
     }
@@ -277,13 +272,7 @@ impl State {
     /// `lower_items` rule: one covers the mark of the other's, less important, item.
     pub fn pair_lower(&self, a: &Cand, b: &Cand) -> bool {
         let Some(lw) = &self.lower else { return false };
-        let (i, j) = (a.item as usize, b.item as usize);
-        (self.keys[j] > self.keys[i]
-            && lw.group_of[j] != Some(i)
-            && a.label_overlaps_shape(&lw.marks[j]))
-            || (self.keys[i] > self.keys[j]
-                && lw.group_of[i] != Some(j)
-                && b.label_overlaps_shape(&lw.marks[i]))
+        lw.covers(a, b.item as usize, &self.keys) || lw.covers(b, a.item as usize, &self.keys)
     }
 
     /// The largest label margin: how far label-label conflicts reach beyond a box.

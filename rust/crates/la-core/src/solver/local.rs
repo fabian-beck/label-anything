@@ -59,7 +59,7 @@ fn item_cost(s: &mut Solve, i: usize, c: u32) -> f64 {
 /// A place an item may take, with what rejects it: most places looked at never load their
 /// candidate.
 struct Place {
-    /// Its static cost.
+    /// Its static cost, and that of the marks of less important items it covers.
     cost: f64,
     cand: u32,
     leader: bool,
@@ -504,8 +504,7 @@ impl Search {
         if self.all && leaders && !self.items[j].complete {
             // (no missing place is cheaper than a label that costs less than any leader)
             let cheap = |c: u32| {
-                let c = &s.cands[c as usize];
-                c.leaders.is_empty() && c.cost <= s.leader_cost_bound(j)
+                s.cands[c as usize].leaders.is_empty() && s.lone_cost(c) <= s.leader_cost_bound(j)
             };
             if j != self.root || !s.state.placed[j].is_some_and(cheap) {
                 self.items[j].complete = true;
@@ -529,7 +528,7 @@ impl Search {
                 let a = c.bbox().union(&mark).inflate(self.reach);
                 area = area.union(&a);
                 places.push(Place {
-                    cost: c.cost,
+                    cost: c.cost + s.state.cover_cost(c),
                     cand,
                     leader: !c.leaders.is_empty(),
                     area: a,

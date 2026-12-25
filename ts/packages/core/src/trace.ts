@@ -124,21 +124,26 @@ export type TraceEvent = Base &
         pass: "level0" | "ladder" | "ordered";
       }
     | {
-        /** The free level-0 candidates of `item`, scored: static + dynamic cost (+ lookahead for the cheapest eight). */
+        /**
+         * The free level-0 candidates of `item`, scored: static + dynamic cost (+ lookahead for the cheapest eight).
+         * `last`: all cover the mark of a less important item, so the choice is kept for when no ladder step finds another place.
+         */
         type: "score";
         item: number;
         options: { cand: number; cost: number; dynamic: number; lookahead: number | null }[];
         chosen: number | null;
+        last: boolean;
       }
     | {
-        /** `item` got label `cand`; `killed`: level-0 candidates of waiting items that conflict with it. */
+        /** `item` got label `cand` (`last`: as in `score`); `killed`: level-0 candidates of waiting items that conflict with it. */
         type: "place";
         item: number;
         cand: number;
         killed: number[];
+        last: boolean;
       }
     | { type: "defer"; item: number }
-    | { type: "ladder"; item: number; step: string; cands: number[]; chosen: number | null }
+    | { type: "ladder"; item: number; step: string; cands: number[]; chosen: number | null; last: boolean }
     | { type: "omit"; item: number; reason: string }
     | {
         /** The local search starts a round over the items, with moves nested up to `depth`; `cost`: the total cost of the placement. */
@@ -290,13 +295,15 @@ export class Tracer {
     const options = ids.map((c, k) => {
       const cost = s.cands[c]!.cost;
       const q = laIds === null ? -1 : laIds.indexOf(c);
-      return { cand: this.sid(c), cost, dynamic: totals[k]! - cost, lookahead: q >= 0 ? laVals![q]! : null };
+      const dynamic = totals[k]! - s.loneCost(c);
+      return { cand: this.sid(c), cost, dynamic, lookahead: q >= 0 ? laVals![q]! : null };
     });
-    this.emit({ type: "score", item: i, options, chosen: chosen === null ? null : this.sid(chosen) });
+    const last = chosen !== null && s.isLast(chosen);
+    this.emit({ type: "score", item: i, options, chosen: chosen === null ? null : this.sid(chosen), last });
   }
 
   placed(i: number, c: number, killed: readonly number[]): void {
-    this.emit({ type: "place", item: i, cand: this.sid(c), killed: killed.map((k) => this.sid(k)) });
+    this.emit({ type: "place", item: i, cand: this.sid(c), killed: killed.map((k) => this.sid(k)), last: this.s!.isLast(c) });
   }
 
   deferred(i: number): void {
@@ -304,7 +311,8 @@ export class Tracer {
   }
 
   ladder(i: number, step: string, ids: readonly number[], chosen: number | null): void {
-    this.emit({ type: "ladder", item: i, step, cands: ids.map((c) => this.sid(c)), chosen: chosen === null ? null : this.sid(chosen) });
+    const last = chosen !== null && this.s!.isLast(chosen);
+    this.emit({ type: "ladder", item: i, step, cands: ids.map((c) => this.sid(c)), chosen: chosen === null ? null : this.sid(chosen), last });
   }
 
   omitted(i: number): void {
@@ -329,7 +337,7 @@ export class Tracer {
     const s = this.s!;
     let sum = 0;
     s.state.placed.forEach((c, i) => {
-      if (c >= 0) sum += s.cands[c]!.cost + s.dynamicCost(i, c);
+      if (c >= 0) sum += s.cands[c]!.cost + s.state.dynamicCost(s.cands[c]!, s.cands, s.obs, i);
     });
     return sum;
   }

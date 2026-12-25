@@ -66,7 +66,7 @@ pub fn set_places(
         if own.is_empty() {
             return None;
         }
-        let cost = |c: u32| s.cands[c as usize].cost;
+        let cost = |c: u32| s.lone_cost(c);
         crate::sort::sort_by(&mut own, |(a, wa), (b, wb)| {
             let by_labels = wa.len().cmp(&wb.len());
             by_labels.then(cmp_f64(cost(*a), cost(*b))).then(a.cmp(b))

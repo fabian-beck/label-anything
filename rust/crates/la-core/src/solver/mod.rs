@@ -205,6 +205,7 @@ impl<'a> Solve<'a> {
                     LowerMarks::new(
                         model.items.iter().map(|it| it.shape.clone()).collect(),
                         (0..n).map(|k| model.group_rep(k)).collect(),
+                        obs.dynamic.label_lower != crate::obstacles::AvoidW::Ignore,
                         &model.extent,
                         obs.index_cell,
                     )
@@ -918,12 +919,25 @@ impl<'a> Solve<'a> {
             .collect()
     }
 
-    /// Soft costs of candidate `c` of item `i` against the placed labels and leaders
-    /// (`State::dynamic_cost`).
+    /// What candidate `c` of item `i` costs the solver besides its static cost: the soft
+    /// costs against the placed labels and leaders (`State::dynamic_cost`), and the marks of
+    /// less important items it covers ([`State::cover_cost`]).
     #[inline]
     pub fn dynamic_cost(&mut self, i: usize, c: u32) -> f64 {
-        self.state
-            .dynamic_cost(&self.cands[c as usize], &self.cands, self.obs, i)
+        let cand = &self.cands[c as usize];
+        self.state.dynamic_cost(cand, &self.cands, self.obs, i) + self.state.cover_cost(cand)
+    }
+
+    /// What candidate `c` costs the solver whatever labels are around it.
+    pub fn lone_cost(&self, c: u32) -> f64 {
+        let c = &self.cands[c as usize];
+        c.cost + self.state.cover_cost(c)
+    }
+
+    /// Whether candidate `c` is a last resort: its label covers the mark of a less
+    /// important item (spec §10.1).
+    pub fn is_last(&self, c: u32) -> bool {
+        self.state.cover_cost(&self.cands[c as usize]) > 0.0
     }
 
     /// Whether `priority.budget.max_labels` labels are placed.

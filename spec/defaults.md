@@ -97,8 +97,8 @@ are stale. The documentation's Defaults page shows the tables.
 <!-- --8<-- [start:avoid] -->
 | Key | Default | Values | Description |
 |---|---|---|---|
-| `avoid.label` | `{"labels": "hard", "items": "hard", "text": "hard", "canvas_edge": "hard", "own_mark": "hard", "ink": 0.1, "*": 1.0}` | map | What a label may cover, per class. `*`: the classes not listed. `own_mark`: its own mark. `lower_items`: the marks of less important items, by default as `items`. |
-| `avoid.leader` | `{"leaders": "hard", "labels": "hard", "items": "hard", "ink": 0.05, "*": 0.2}` | map | What a leader may cross, per class. `lower_items` as above. |
+| `avoid.label` | `{"labels": "hard", "items": "hard", "text": "hard", "canvas_edge": "hard", "own_mark": "hard", "ink": 0.1, "*": 1.0}` | map | What a label may cover, per class. `*`: the classes not listed. `own_mark`: its own mark. `lower_items`: the marks of less important items, by default as `items`; with a weight, only where the label finds no other place. |
+| `avoid.leader` | `{"leaders": "hard", "labels": "hard", "items": "hard", "ink": 0.05, "*": 0.2}` | map | What a leader may cross, per class. `lower_items`: the marks of less important items, by default as `items`. |
 <!-- --8<-- [end:avoid] -->
 
 ## Priority

@@ -60,7 +60,7 @@ export function setPlaces(
     }
     if (own.length === 0) return null;
     own.sort(
-      ([a, wa], [b, wb]) => wa.length - wb.length || cmpF64(s.cands[a]!.cost, s.cands[b]!.cost) || a - b,
+      ([a, wa], [b, wb]) => wa.length - wb.length || cmpF64(s.loneCost(a), s.loneCost(b)) || a - b,
     );
     places.push(own);
   }

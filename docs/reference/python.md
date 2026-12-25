@@ -147,9 +147,9 @@ or Ctrl-C on the main thread, stops the solve.
 ## Plotting helpers
 
 The helpers place labels on a finished figure and draw them. They take the options of
-`la.place` besides their own. With a `priority`, an important label may cover the dots of less
-important points, which then stay unlabeled; `avoid={"lower_items": "hard"}` keeps every dot
-visible.
+`la.place` besides their own. With a `priority`, a label that finds no other place may cover the
+dots of less important points, which then stay unlabeled; `avoid={"lower_items": "hard"}` keeps
+every dot visible.
 
 Of thousands of points, pass only those that may get a label. The others are obstacles as part
 of the chart, and the call takes a fraction of the time. The helpers give the

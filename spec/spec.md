@@ -255,7 +255,9 @@ the marks of items `j` of lower priority key than the label's item `i` (§9.1:
 A soft `lower_items` counts its own coverage cost instead of that of `items` (§8). When
 `avoid.label.lower_items` is given and not hard, a label of `i` that overlaps the mark
 of a less important `j` (the exact test of `items`) **excludes every label of `j`**: the
-two labels conflict like overlapping labels, whatever `avoid.label.labels` says.
+two labels conflict like overlapping labels, whatever `avoid.label.labels` says. Unless
+`avoid.label.lower_items` is `"ignore"`, such a label is its item's **last resort**: the
+solver takes it where it finds no other place (§10.1).
 
 **Label margin** (`defaults.margin`; ADR placement/margin). One length sets the space around
 an item's label: its margin `m`, its **label gap** `g = 2m` and its side margin `k = 2.5m`
@@ -986,8 +988,8 @@ generated like a ladder step's (§6.7), and fan columns treat the items labeled 
 like items without a label (§6.8; ADR placement/leader-search).
 
 * **Refined directions** (`placement.aggressiveness` `high`; `straight` and `curved`
-  leaders only). When the ladder's `distant` step leaves an item without a live candidate
-  (§10.1), the item gets further distant candidates, once: in the `m` directions (16 or 32)
+  leaders only). When the ladder's `distant` step finds an item no live candidate but last
+  resorts (§10.1), the item gets further distant candidates, once: in the `m` directions (16 or 32)
   halfway between those tried, at the angles `360° · (k + ½) / m`, k = 0 … m − 1, on the
   same rings. They are candidates of the `distant` step's level.
 * **Outer rings** (the ladder step `distant:f`, f > 1). The item gets distant candidates
@@ -1747,22 +1749,31 @@ evaluated for the 8 cheapest by `static + dynamic` cost, in that order, until on
 costs more by itself than the best total so far (ties by candidate id). After a band's
 level-0 pass, every unplaced item of the band runs the degradation ladder in total order:
 for each step, candidates of that level are generated and the cheapest live one is taken.
+
+A candidate whose label covers the mark of a less important item is a **last resort**
+(§4.4). Wherever the solver compares costs, here and in §6.6, §6.8, §6.10, §10.2 and §10.3,
+its static cost counts 10³ more than §8 says; the pruning of §6.7 and the costs in the
+result (§11) are without it. The level-0 pass of a band and the steps of the ladder pass
+over an item whose cheapest live candidate is a last resort. After the last step it takes
+the one that level 0 found, else that of the first step that found one.
+
 A band that may hit the label budget (more items than `max_labels` leaves room for) goes
 through its items in total order instead, each with level 0 and then the ladder. When a
 member of a `keep_with` set has its turn, the members take their places one after the other,
 in total order, each with level 0 and then the ladder; when one finds none, the others give
-theirs back (reason `keep_with`). After a `distant` step without a live candidate, the passes of the
-refined search (§6.4) run until one makes a live candidate, which is taken (the cheapest
-of that pass). `distant:f` (f > 1) takes the outer rings of §6.4. `omit` gives up.
+theirs back (reason `keep_with`). After a `distant` step without a live candidate but last
+resorts, the refined search (§6.4) runs, and its cheapest live candidate is taken (a last
+resort only when the step had none). `distant:f` (f > 1) takes the outer rings of §6.4.
+`omit` gives up.
 Required items are a band of their own above everything.
 
 Time guard (ADR solver/time-budget): with `g = max(time_budget_ms, 100)` and a clock, the
 pass stops running bands and ladders `10 g` ms after it began (checked before every band
 and every 64 items). The items still undecided then, except `keep_with` members, are
 visited once more in total order and take their best free level-0 candidate as in a band's
-level-0 pass, without the ladder, until another `10 g` ms have passed (checked every 64
-items); with `prefix` omission the first of them without a free level-0 candidate ends the
-prefix (unless it does not end it by §9.2). Every item left undecided is
+level-0 pass, a last resort too, without the ladder, until another `10 g` ms have passed
+(checked every 64 items); with `prefix` omission the first of them without a free level-0
+candidate ends the prefix (unless it does not end it by §9.2). Every item left undecided is
 `budget_exhausted`. Without a clock the guard never passes.
 
 Warm starts (`warm_start`, with `weights.stability` > 0; ADR motion/warm-starts):

@@ -40,6 +40,12 @@ export function pairConflict(a: Cand, b: Cand, dy: Dynamic, sp: Spacing): boolea
 }
 
 /**
+ * What the solver adds to the cost of a label that covers the mark of a less important item,
+ * as that item then has none: more than any other place costs (spec §10.1).
+ */
+const COVER = 1e3;
+
+/**
  * The marks a label may cover when they belong to less important items
  * (`avoid.label.lower_items` given and not hard, spec §4.4): such a label conflicts with
  * every label of the item whose mark it covers.
@@ -47,10 +53,15 @@ export function pairConflict(a: Cand, b: Cand, dy: Dynamic, sp: Spacing): boolea
 export class LowerMarks {
   readonly index: StaticIndex;
 
-  /** `groupOf`: the group representative of every item (a group's label may cover its members). */
+  /**
+   * `groupOf`: the group representative of every item (a group's label may cover its
+   * members); `last`: labels cover the marks only where they have no other place (not when
+   * they are ignored).
+   */
   constructor(
     readonly marks: readonly Shape[],
-    readonly groupOf: readonly (number | null)[],
+    private readonly groupOf: readonly (number | null)[],
+    readonly last: boolean,
     extent: Rect,
     cell: number,
   ) {
@@ -59,6 +70,12 @@ export class LowerMarks {
       extent,
       cell,
     );
+  }
+
+  /** Whether the label of `c` covers the mark of item `j`, which is less important by the priority `keys`. */
+  covers(c: Cand, j: number, keys: readonly number[]): boolean {
+    const i = c.item;
+    return keys[j]! > keys[i]! && (this.groupOf[j] ?? null) !== i && c.labelOverlapsShape(this.marks[j]!);
   }
 }
 
@@ -183,20 +200,16 @@ export class State {
     lw.index.query(c.rect, buf);
     for (let q = 0; q < buf.len; q++) {
       const j = buf.get(q);
-      if (j === i || j === skip || j === other || this.placed[j]! < 0 || keys[j]! <= keys[i]! || (lw.groupOf[j] ?? null) === i || !(keys[j]! <= keyLimit)) continue;
-      if (c.labelOverlapsShape(lw.marks[j]!)) {
+      if (j !== skip && j !== other && this.placed[j]! >= 0 && keys[j]! <= keyLimit && lw.covers(c, j, keys)) {
         out.push(j);
         if (first) return;
       }
     }
-    const mark = lw.marks[i]!;
-    this.labelIx.query(mark.bbox(), buf);
+    this.labelIx.query(lw.marks[i]!.bbox(), buf);
     for (let q = 0; q < buf.len; q++) {
       const j = buf.get(q);
-      if (j === i || j === skip || j === other || keys[j]! >= keys[i]! || (lw.groupOf[i] ?? null) === j || !(keys[j]! <= keyLimit)) continue;
       const pid = this.placed[j]!;
-      if (pid < 0) continue;
-      if (cands[pid]!.labelOverlapsShape(mark)) {
+      if (j !== skip && j !== other && pid >= 0 && keys[j]! <= keyLimit && lw.covers(cands[pid]!, i, keys)) {
         out.push(j);
         if (first) return;
       }
@@ -208,14 +221,19 @@ export class State {
     out.length = 0;
     const lw = this.lower;
     if (lw === null) return;
-    const i = c.item;
-    const keys = this.keys;
     const buf = this.lbuf;
     lw.index.query(c.rect, buf);
-    for (let q = 0; q < buf.len; q++) {
-      const j = buf.get(q);
-      if (j !== i && keys[j]! > keys[i]! && (lw.groupOf[j] ?? null) !== i && c.labelOverlapsShape(lw.marks[j]!)) out.push(j);
-    }
+    for (let q = 0; q < buf.len; q++) if (lw.covers(c, buf.get(q), this.keys)) out.push(buf.get(q));
+  }
+
+  /**
+   * What it costs the solver that the label of `c` covers the mark of a less important item
+   * (spec §10.1): 0 when it covers none, or when labels may do so freely.
+   */
+  coverCost(c: Cand): number {
+    const lw = this.lower;
+    if (lw === null || !lw.last) return 0;
+    return lw.index.find(c.rect, (j) => lw.covers(c, j, this.keys)) >= 0 ? COVER : 0;
   }
 
   /**
@@ -225,16 +243,11 @@ export class State {
   markCovered(i: number, cands: readonly Cand[]): boolean {
     const lw = this.lower;
     if (lw === null) return false;
-    const keys = this.keys;
-    const mark = lw.marks[i]!;
     const buf = this.lbuf;
-    this.labelIx.query(mark.bbox(), buf);
+    this.labelIx.query(lw.marks[i]!.bbox(), buf);
     for (let q = 0; q < buf.len; q++) {
-      const j = buf.get(q);
-      if (j === i || keys[j]! >= keys[i]! || (lw.groupOf[i] ?? null) === j) continue;
-      const pid = this.placed[j]!;
-      if (pid < 0) continue;
-      if (cands[pid]!.labelOverlapsShape(mark)) return true;
+      const pid = this.placed[buf.get(q)]!;
+      if (pid >= 0 && lw.covers(cands[pid]!, i, this.keys)) return true;
     }
     return false;
   }
@@ -255,17 +268,9 @@ export class State {
    */
   pairLower(a: Cand, b: Cand): boolean {
     const lw = this.lower;
-    if (lw === null) return false;
-    const i = a.item;
-    const j = b.item;
-    const keys = this.keys;
-    return (
-      (keys[j]! > keys[i]! && (lw.groupOf[j] ?? null) !== i && a.labelOverlapsShape(lw.marks[j]!)) ||
-      (keys[i]! > keys[j]! && (lw.groupOf[i] ?? null) !== j && b.labelOverlapsShape(lw.marks[i]!))
-    );
+    return lw !== null && (lw.covers(a, b.item, this.keys) || lw.covers(b, a.item, this.keys));
   }
 
-  /** The largest label margin: how far label-label conflicts reach beyond a box. */
   /**
    * With stubs (spec §6.9), which keep the margin from other labels, conflict queries reach
    * that far for them.
@@ -275,6 +280,7 @@ export class State {
     return this;
   }
 
+  /** The largest label margin: how far label-label conflicts reach beyond a box. */
   marginMax(): number {
     return this.marginMaxV;
   }

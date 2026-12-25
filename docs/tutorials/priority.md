@@ -102,8 +102,9 @@ Rules `{where, tier}` assign tiers by expression, and the first match wins. An i
 
 By default, a label keeps clear of the marks of all other items, so in a crowd the dots of
 minor items can leave an important one no place. With `avoid.label.lower_items` set to a
-weight, a label may cover the marks of less important items, which then stay unlabeled.
-`avoid.leader.lower_items` lets leaders pass such marks. The `map` preset sets both.
+weight, a label that finds no other place, not even on a leader, may cover the marks of less
+important items, which then stay unlabeled. `avoid.leader.lower_items` lets leaders pass such
+marks. The `map` preset sets both.
 
 ```json
 {"avoid": {"label": {"lower_items": 10}, "leader": {"lower_items": 2.5}}}

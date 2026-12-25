@@ -243,7 +243,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
         m.leader = leaderJson(c.leaders[0]!, s);
         m.leaders = c.leaders.map((l) => leaderJson(l, s));
       }
-      const dynamic = s.dynamicCost(i, cid);
+      const dynamic = s.state.dynamicCost(c, s.cands, s.obs, i);
       const cost = c.cost + dynamic;
       totalCost += cost;
       m.cost = num(cost);

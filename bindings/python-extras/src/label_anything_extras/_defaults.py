@@ -10,8 +10,8 @@ from typing import Any, Dict, Iterable, List, Mapping, MutableMapping, Optional
 
 import label_anything as la
 
-#: With a priority, important labels may cover the dots of less important points, which
-#: then go unlabeled (``avoid`` ``lower_items``, ADR priority/lower-items).
+#: With a priority, important labels without another place may cover the dots of less important
+#: points, which then go unlabeled (``avoid`` ``lower_items``, ADR priority/lower-items).
 LOWER_ITEMS: Dict[str, Any] = {"label": {"lower_items": 10}, "leader": {"lower_items": 2.5}}
 
 #: The labels of lines belong on the ink around their lines: a confidence band does not

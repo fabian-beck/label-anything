@@ -1151,7 +1151,7 @@ function storyLabel(ex: Explained, e: TraceEvent, i: number, k: number): string 
     case "defer":
       return "deferred";
     case "ladder":
-      return `ladder: ${e.step}${e.chosen !== null ? " ✓" : ""}`;
+      return `ladder: ${e.step}${e.chosen !== null && !e.last ? " ✓" : ""}`;
     case "omit":
       return "no label";
     case "visit": {

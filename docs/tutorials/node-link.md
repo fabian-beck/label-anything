@@ -98,9 +98,9 @@ edges count as straight lines. For square nodes, a subclass without that drawer 
   settings; in both whatever your `text` or `priority` depends on.
 * **Give the selected node the highest `priority`**, so that its label stays. The helpers know
   no `tier`.
-* **Decide whether names may cover nodes.** With a `priority`, as above, a label may
-  [cover less important nodes](priority.md#important-labels-over-minor-marks), which then have
-  none. `avoid: { label: { lower_items: "hard" } }` keeps every node visible.
+* **Decide whether names may cover nodes.** With a `priority`, as above, a label that finds no
+  other place may [cover less important nodes](priority.md#important-labels-over-minor-marks),
+  which then have none. `avoid: { label: { lower_items: "hard" } }` keeps every node visible.
 * **Solve large graphs in a [worker](../reference/javascript.md#web-workers)**, those with
   thousands of nodes with the WebAssembly engine. On the page, a solve of 20,000 nodes blocks
   everything for seconds.

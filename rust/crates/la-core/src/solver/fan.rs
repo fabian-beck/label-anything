@@ -336,7 +336,8 @@ fn column(
                     .copied()
                     .filter(|&j| s.state.placed[j].is_none())
                     .collect();
-                let cost = cands.iter().map(|(_, c)| c.cost).sum();
+                let cost = |(_, c): &(usize, Cand)| c.cost + s.state.cover_cost(c);
+                let cost = cands.iter().map(cost).sum();
                 return Some(Plan { cands, added, cost });
             }
         }

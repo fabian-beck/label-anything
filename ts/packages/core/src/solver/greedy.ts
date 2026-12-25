@@ -436,10 +436,13 @@ function processUnit(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
   return true;
 }
 
-/** Try level 0 and then, with `ladder`, the ladder: a failure then decides the item. */
+/**
+ * Try level 0 and then, with `ladder`, the ladder: a failure then decides the item. A label
+ * covers the mark of a less important item only when no step finds it another place.
+ */
 function placeItem(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
-  const c0 = bestLevel0(s, g, i);
-  if (c0 !== null) return commitWithinBudget(s, g, i, c0);
+  let last = bestLevel0(s, g, i);
+  if (last !== null && !s.isLast(last)) return commitWithinBudget(s, g, i, last);
   if (!ladder) return false;
   // a label the previous solve degraded keeps its box while that is free (ADR motion/warm-starts)
   if (s.model.weights.stability > 0) {
@@ -454,14 +457,17 @@ function placeItem(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
     let ids: readonly number[] = s.ladderCandidates(i, si);
     let choice = bestFree(s, ids);
     // no place in the directions of the first search: those between them
-    if (choice === null && step.kind === "distant") {
+    if (step.kind === "distant" && (choice === null || s.isLast(choice))) {
       const more = s.refineDistant(i, si + 1);
-      choice = bestFree(s, more);
+      const c = bestFree(s, more);
+      if (choice === null || (c !== null && !s.isLast(c))) choice = c;
       ids = ids.concat(more);
     }
     if (s.trace !== null) s.trace.ladder(i, stepName(step), ids, choice);
-    if (choice !== null) return commitWithinBudget(s, g, i, choice);
+    if (choice !== null && !s.isLast(choice)) return commitWithinBudget(s, g, i, choice);
+    last ??= choice;
   }
+  if (last !== null) return commitWithinBudget(s, g, i, last);
   g.done[i] = 1;
   s.reasons[i] = Reason.NoFeasibleCandidate;
   if (s.trace !== null) s.trace.omitted(i);

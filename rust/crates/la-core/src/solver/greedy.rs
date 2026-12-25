@@ -385,9 +385,11 @@ fn process_unit(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
     true
 }
 
-/// Try level 0 and then, with `ladder`, the ladder: a failure then decides the item.
+/// Try level 0 and then, with `ladder`, the ladder: a failure then decides the item. A label
+/// covers the mark of a less important item only when no step finds it another place.
 fn place_item(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
-    if let Some(c) = best_level0(s, g, i) {
+    let mut last = best_level0(s, g, i);
+    if let Some(c) = last.filter(|&c| !s.is_last(c)) {
         return commit_within_budget(s, g, i, c);
     }
     if !ladder {
@@ -410,13 +412,20 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
         let ids = s.ladder_candidates(i, si);
         let mut choice = best_free(s, &ids);
         // no place in the directions of the first search: those between them
-        if choice.is_none() && *step == Step::Distant {
+        if *step == Step::Distant && choice.is_none_or(|c| s.is_last(c)) {
             let ids = s.refine_distant(i, (si + 1) as u8);
-            choice = best_free(s, &ids);
+            let more = best_free(s, &ids);
+            if choice.is_none() || more.is_some_and(|c| !s.is_last(c)) {
+                choice = more;
+            }
         }
-        if let Some(c) = choice {
+        if let Some(c) = choice.filter(|&c| !s.is_last(c)) {
             return commit_within_budget(s, g, i, c);
         }
+        last = last.or(choice);
+    }
+    if let Some(c) = last {
+        return commit_within_budget(s, g, i, c);
     }
     g.done[i] = true;
     s.reasons[i] = Some(Reason::NoFeasibleCandidate);

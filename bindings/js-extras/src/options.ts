@@ -88,8 +88,9 @@ export interface LabelOptions<D = unknown> {
   /**
    * Item priority: a number per datum (higher = more important, kept when space runs out; a
    * number in a string, as in the rows of a CSV file, will do) or the field that holds it, or
-   * the problem's `priority` section (terms, omission, budget, ...). Labels may then cover the
-   * marks of less important items, unless `avoid.label.lower_items` is `"hard"`.
+   * the problem's `priority` section (terms, omission, budget, ...). A label that finds no other
+   * place may then cover the marks of less important items, unless `avoid.label.lower_items` is
+   * `"hard"`.
    */
   priority?: ((d: D, i: number) => number | string | null | undefined) | string | LabelProblem["priority"];
   /** Free data per item for priority terms and expressions (`item.attrs`). */
@@ -262,8 +263,8 @@ export function buildProblem<D>(
   };
   if (options.canvasPadding !== undefined && p.canvas) p.canvas = { ...p.canvas, padding: options.canvasPadding };
   if (options.avoid) p.avoid = options.avoid;
-  // with a priority, important labels may cover the dots of less important items, which
-  // then go unlabeled (ADR priority/lower-items); the caller's own lower_items wins
+  // with a priority, important labels without another place may cover the dots of less important
+  // items, which then go unlabeled (ADR priority/lower-items); the caller's own lower_items wins
   if (options.priority !== undefined || base.items.some((it) => it.priority !== undefined || it.tier !== undefined)) {
     const a = p.avoid ?? {};
     p.avoid = { ...a, label: { lower_items: 10, ...a.label }, leader: { lower_items: 2.5, ...a.leader } };
