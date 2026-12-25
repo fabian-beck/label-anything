@@ -62,7 +62,7 @@ parts `LabelItem` (an entry of `items`), `Anchor`, `Label`, `LabelPlacement` (an
 
 ## Size, and a lean entry {#lean}
 
-`@label-anything/core` adds about 690 kB of minified JavaScript to a page (250 kB gzip), a
+`@label-anything/core` adds about 700 kB of minified JavaScript to a page (255 kB gzip), a
 third of it the bundled fonts. `@label-anything/core/lean` has the same `place`, `validate` and
 `placeWith` without the fonts, SVG and raster backgrounds: about 360 kB (130 kB gzip). It
 suits a page that measures text itself and describes its obstacles as geometry:
@@ -256,7 +256,7 @@ Inter")`), or solve again when it has loaded.
 #### Without the engine on the page {#without-the-engine}
 
 The helpers import `@label-anything/core` for when they are given no `engine`. When every
-solve runs in a worker, leave it out of the page (30 kB instead of 720 kB for an overlay and
+solve runs in a worker, leave it out of the page (30 kB instead of 730 kB for an overlay and
 the worker engine) with the condition `label-anything-external` in your bundler: Vite
 `resolve.conditions` (add it to `defaultClientConditions`), esbuild `conditions`, webpack
 `resolve.conditionNames`.
