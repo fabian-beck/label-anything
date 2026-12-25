@@ -112,7 +112,7 @@ struct PlaceArgs {
     no_clock: bool,
 
     /// Time budget in ms (solver.time_budget_ms).
-    #[arg(long, allow_negative_numbers = true, help_heading = "Problem options")]
+    #[arg(long, allow_negative_numbers = true, value_parser = finite, help_heading = "Problem options")]
     time: Option<f64>,
     /// How long to search for good places (solver.effort); low skips the local search.
     #[arg(long, value_parser = ["low", "medium", "high"], help_heading = "Problem options")]
@@ -138,7 +138,7 @@ struct PlaceArgs {
     #[arg(long, help_heading = "Problem options")]
     background: Option<PathBuf>,
     /// Default font size in px (defaults.font.size).
-    #[arg(long, allow_negative_numbers = true, help_heading = "Problem options")]
+    #[arg(long, allow_negative_numbers = true, value_parser = finite, help_heading = "Problem options")]
     font_size: Option<f64>,
     /// Place at most this many labels, in priority order (priority.budget.max_labels).
     #[arg(long, help_heading = "Problem options")]
@@ -260,10 +260,16 @@ impl From<String> for Failure {
     }
 }
 
+/// A number that JSON has (`parse` alone takes `inf` and `nan`, too).
+fn finite(s: &str) -> Result<f64, String> {
+    let x = s.parse().ok().filter(|x: &f64| x.is_finite());
+    x.ok_or_else(|| "not a finite number".to_string())
+}
+
 /// `--canvas WxH`.
 fn parse_canvas(s: &str) -> Result<(f64, f64), String> {
     s.split_once(['x', 'X'])
-        .and_then(|(w, h)| Some((w.trim().parse().ok()?, h.trim().parse().ok()?)))
+        .and_then(|(w, h)| Some((finite(w.trim()).ok()?, finite(h.trim()).ok()?)))
         .ok_or_else(|| "expected WxH, e.g. 800x600".to_string())
 }
 
@@ -611,8 +617,8 @@ fn render(args: RenderArgs) -> Result<ExitCode, Failure> {
         .map_err(|e| Failure::Invalid(vec![e]))?;
     let report = label_anything::validate(&p);
     if !report.valid {
-        print_issues("warning", &report.warnings);
-        return Err(Failure::Invalid(report.errors));
+        print_report(&report);
+        return Ok(ExitCode::from(1));
     }
     let r: Value = serde_json::from_str(&read_input(&result)?)
         .map_err(|e| Failure::Input(format!("{result}: invalid JSON: {e}")))?;
@@ -805,7 +811,9 @@ mod tests {
     fn canvas_sizes() {
         assert_eq!(parse_canvas("800x600"), Ok((800.0, 600.0)));
         assert_eq!(parse_canvas("800X600.5"), Ok((800.0, 600.5)));
-        assert!(parse_canvas("800x").is_err() && parse_canvas("800,600").is_err());
+        for bad in ["800x", "800,600", "infx600"] {
+            assert!(parse_canvas(bad).is_err());
+        }
     }
 
     #[test]

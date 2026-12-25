@@ -117,7 +117,13 @@ Every error has the form `{"errors": [{"pointer", "code", "message"}]}`:
 
 `label-anything-ts` (npm `@label-anything/cli`) runs `place`, `validate` and `render` on the
 TypeScript engine. It takes the same options as `label-anything` and returns the same exit
-codes. It has no CSV input, PNG output or server.
+codes. What differs:
+
+* It has no CSV input, PNG output or server.
+* `--engine wasm` solves with the Rust engine as WebAssembly (`@label-anything/wasm`, if it
+  is installed). JPEG and WebP images need it; the TypeScript engine reads PNG here.
+* `--time` needs a number 2.5 times as large for the same result
+  ([the time budget](placement.md#the-time-budget-is-a-budget-of-steps)).
 
 ```sh
 --8<-- "examples/tutorials/cli/ts-cli.sh:ts"

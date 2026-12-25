@@ -16,11 +16,11 @@ const tmp = mkdtempSync(join(tmpdir(), "la-cli-"));
 
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-function io(stdin = ""): Io & { out: string; err: string } {
+function io(stdin: string | Uint8Array = ""): Io & { out: string; err: string } {
   const r = {
     out: "",
     err: "",
-    stdin: () => stdin,
+    stdin: () => Buffer.from(stdin),
     stdout: (s: string) => {
       r.out += s;
     },
@@ -63,6 +63,15 @@ describe("engines and warm-up", () => {
     const r = JSON.parse(readFileSync(out, "utf8")) as Result;
     expect(String(r.stats.implementation)).toMatch(/^wasm\//);
     expect(r.placements.some((p) => p.placed)).toBe(true);
+    // files, relative to the problem file as with the other engine
+    const file = join(tmp, "wasm-svg.json");
+    writeFileSync(join(tmp, "wasm.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/>');
+    for (const [path, code] of [["wasm.svg", 0], ["gone.svg", 2]] as const) {
+      writeFileSync(file, JSON.stringify({ items: [], obstacles: { svg: { path } } }));
+      const t = io();
+      expect(run(["place", file, "--engine", "wasm"], t)).toBe(code);
+      if (code !== 0) expect(t.err).toMatch(/^label-anything-ts: cannot read .*gone\.svg: ENOENT.*\n$/);
+    }
   });
 });
 
@@ -101,9 +110,39 @@ describe("label-anything-ts", () => {
     expect((JSON.parse(readFileSync(out, "utf8")) as Result).stats.strategy_used).toBe("greedy");
     expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "-o", out], io())).toBe(0);
     expect((JSON.parse(readFileSync(out, "utf8")) as Result).stats.strategy_used).toBe("local");
-    const bad = io();
-    expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "--effort", "nope"], bad)).toBe(1);
-    expect(bad.err).toContain("/solver/effort");
+  });
+
+  it("refuses the arguments that the Rust CLI refuses", () => {
+    const p = join(PROBLEMS, "minimal.json");
+    const cases: [args: string[], message: string][] = [
+      [["validate", p, "q.json"], "unexpected argument q.json"],
+      [["validate", p, "--pretty"], "unknown option --pretty"],
+      [["render", p], "missing result file"],
+      [["place", p, "--time", "1", "--time=2"], "--time is given twice"],
+      [["place", p, "-o", "--pretty"], "missing value for --output"],
+      [["place", p, "--pretty=yes"], "--pretty takes no value"],
+      [["place", p, "--effort", "big"], "--effort: big is not one of low, medium, high"],
+      [["place", p, "--time", "0x10"], "--time: not a number: 0x10"],
+      [["place", p, "--max-labels=1.5"], "--max-labels: not a whole number: 1.5"],
+      [["place", p, "--canvas", "800"], "--canvas: expected WxH, e.g. 800x600"],
+    ];
+    for (const [args, message] of cases) {
+      const t = io();
+      expect([run(args, t), t.out, t.err]).toEqual([2, "", `label-anything-ts: ${message}\n`]);
+    }
+    // a negative number is a value: the problem is invalid
+    const t = io();
+    expect(run(["place", p, "--time", "-5"], t)).toBe(1);
+    expect(t.err).toMatch(/^error {3}\/solver\/time_budget_ms /);
+  });
+
+  it("ends with 2 for a file that cannot be read", () => {
+    const gone = io();
+    expect(run(["render", join(PROBLEMS, "minimal.json"), join(tmp, "gone.json")], gone)).toBe(2);
+    expect(gone.err).toMatch(/^label-anything-ts: .*gone\.json: ENOENT/);
+    const latin1 = io(Buffer.from('{"items": [], "title": "Zürich"}', "latin1"));
+    expect(run(["validate", "-"], latin1)).toBe(2);
+    expect(latin1.err).toBe("label-anything-ts: stdin: not UTF-8 text\n");
   });
 
   it("--degrade sets the degradation ladder", () => {
