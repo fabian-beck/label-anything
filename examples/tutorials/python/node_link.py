@@ -4,7 +4,6 @@ edges as obstacles, internal labels for large nodes, priority by degree."""
 import math
 from pathlib import Path
 
-# --8<-- [start:graph]
 import label_anything as la
 
 nodes = {"core": (300, 190), "api": (170, 120), "db": (440, 100), "cache": (450, 260), "auth": (160, 275),
@@ -16,10 +15,6 @@ edges = [("core", "api"), ("core", "db"), ("core", "cache"), ("core", "auth"), (
          ("api", "logs"), ("db", "logs")]
 degree = {n: sum(n in e for e in edges) for n in nodes}
 servers = {"db", "cache"}                                   # drawn as rounded rectangles
-
-
-def mark(n):
-    return la.Mark.rect(84, 34, corner_radius=6) if n in servers else la.Mark.circle(5 + 5 * degree[n])
 
 
 def boundary(n, ux, uy):
@@ -38,14 +33,26 @@ def edge_line(a, b):
     return [(round(ax + ux * sa, 1), round(ay + uy * sa, 1)), (round(bx - ux * sb, 1), round(by - uy * sb, 1))]
 
 
+# --8<-- [start:graph]
+def mark(n):
+    if n in servers:
+        return la.Mark.rect(84, 34, corner_radius=6)
+    return la.Mark.circle(5 + 5 * degree[n])
+
+
 res = la.place(
-    anchors=list(nodes.values()), labels=list(nodes), ids=list(nodes), marks=[mark(n) for n in nodes],
-    canvas=(640, 400), preset="graph",                     # internal labels for large nodes, edges = "lines"
-    vector=[{"class": "lines", "width": 1.5, "polylines": [edge_line(a, b) for a, b in edges]}],
-    priority=la.Priority.degree(),                         # incident edges: polyline ends on the mark
+    anchors=list(nodes.values()),
+    labels=list(nodes),
+    ids=list(nodes),
+    marks=[mark(n) for n in nodes],
+    canvas=(640, 400),
+    preset="graph",
+    vector=[{"class": "lines", "width": 1.5,
+             "polylines": [edge_line(a, b) for a, b in edges]}],
+    priority=la.Priority.degree(),
 )
-print({p.id: p.model for p in res.placements})
 # --8<-- [end:graph]
+print({p.id: p.model for p in res.placements})
 same = la.place_problem(Path("../problems/graph.json"))
 assert [(p.id, p.box) for p in same.placements] == [(p.id, p.box) for p in res.placements]
 assert res["core"].model == "internal" and res["web"].model == "adjacent" and res.stats["placed"] == len(nodes)

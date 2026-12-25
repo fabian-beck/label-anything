@@ -1,6 +1,10 @@
 {
   "obstacles": {
-    "raster": { "source": "../data/photo.png", "mode": "saliency", "class": "detail" }
+    "raster": {
+      "source": "../data/photo.png",
+      "mode": "saliency",
+      "class": "detail"
+    }
   },
   "avoid": { "label": { "detail": 3 }, "leader": { "detail": 0.5 } },
   "placement": { "models": ["adjacent", "slider", "distant"] },

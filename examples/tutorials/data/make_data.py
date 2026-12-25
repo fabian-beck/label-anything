@@ -245,11 +245,12 @@ def outliers_csv(pts: list[tuple[float, float]], outliers: list[int], names: lis
 
 
 def outliers_problem(pts: list[tuple[float, float]], outliers: list[int], names: list[str]) -> str:
-    """The problem the five-line programs build: preset, raster background, one item per
-    outlier (one item per line, so that the docs can show the head of the file)."""
+    """The problem the programs of the outliers tutorial build: preset, raster background and
+    one item per outlier (in two lines, so that the docs can show the head of the file)."""
     head = ['{', '  "preset": "scatter",', '  "obstacles": { "raster": { "source": "scatter.png" } },', '  "items": [']
     items = [
-        f'    {{ "anchor": {{ "type": "point", "x": {pts[i][0]}, "y": {pts[i][1]} }}, "label": {{ "type": "text", "text": "{names[i]}" }} }}'
+        f'    {{ "anchor": {{ "type": "point", "x": {pts[i][0]}, "y": {pts[i][1]} }},\n'
+        f'      "label": {{ "type": "text", "text": "{names[i]}" }} }}'
         for i in outliers
     ]
     return "\n".join(head + [",\n".join(items), "  ]", "}", ""])

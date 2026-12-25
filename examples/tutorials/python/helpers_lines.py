@@ -17,9 +17,8 @@ ax.plot(t, [math.sin(v) + 0.3 * v for v in t], label="measured signal")
 ax.plot(t, [4 - 0.35 * v for v in t], label="linear trend")
 ax.plot(t, [0.05 * v * v for v in t], label="quadratic growth")
 ax.set_title("Three series, labeled along their lines")
-out = label_lines(ax, fontsize=9)                         # the lines with a label, as a legend lists them
+out = label_lines(ax, fontsize=9)
 fig.savefig("matplotlib-lines.png", dpi=150)
-print([(p.id, p.anchor_side, round(p.rotation)) for p in out.result.placements])
 # --8<-- [end:lines]
 assert out.result.stats["hard_violations"] == 0 and len(out.result.placed) == 3, out.result
 assert all(p.model == "internal" and p.rotation for p in out.result.placements)

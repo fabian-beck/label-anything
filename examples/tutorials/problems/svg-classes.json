@@ -16,7 +16,8 @@
     }
   },
   "avoid": {
-    "label": { "legend": "hard", "grid": "ignore", "points": 0.3, "lines": 1.5 },
+    "label": { "legend": "hard", "grid": "ignore",
+               "points": 0.3, "lines": 1.5 },
     "leader": { "legend": "hard", "grid": "ignore" }
   },
   "items": [
