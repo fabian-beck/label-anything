@@ -127,7 +127,8 @@ function inlineStyle(
     const v = cs.getPropertyValue(p);
     if (v && v !== initial) css += `${p}:${v};`;
   }
-  if (css) b.setAttribute("style", css);
+  // (a strict content security policy forbids the attribute)
+  if (css && "style" in b) (b as SVGElement).style.cssText = css;
   // What CSS moves is where the browser says, relative to its parent.
   const given = (p: string) => !["", "none"].includes(cs.getPropertyValue(p));
   if (["translate", "rotate", "scale"].some(given) || (given("transform") && !a.hasAttribute("transform"))) {

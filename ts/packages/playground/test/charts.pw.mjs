@@ -30,11 +30,12 @@ test.beforeAll(async () => {
   script = r.outputFiles[0].text;
 });
 
-/** Opens a page with this style sheet. */
-async function open(page, css = "") {
-  const body = `<!doctype html><meta charset="utf-8"><style>${css}</style><script type="module" src="page.js"></script>`;
+/** Opens a page with this style sheet, or with this content security policy. */
+async function open(page, css, policy) {
+  const body = `<!doctype html><meta charset="utf-8">${css ? `<style>${css}</style>` : ""}<script type="module" src="page.js"></script>`;
+  const headers = { "content-type": "text/html", ...(policy && { "content-security-policy": policy }) };
   await page.route(`${ORIGIN}**`, (route) =>
-    route.request().url() === ORIGIN ? route.fulfill({ contentType: "text/html", body }) : route.fulfill({ contentType: "text/javascript", body: script }),
+    route.request().url() === ORIGIN ? route.fulfill({ headers, body }) : route.fulfill({ contentType: "text/javascript", body: script }),
   );
   await page.goto(ORIGIN);
   await page.waitForFunction(() => globalThis.t);
@@ -80,4 +81,12 @@ test("labels are beside dots that the page's CSS moves", async ({ page }) => {
   });
   expect(gaps).toHaveLength(3);
   expect(Math.max(...gaps)).toBeLessThan(6);
+});
+
+test("a chart is labeled without a complaint under a policy that forbids inline styles", async ({ page }) => {
+  const complaints = [];
+  page.on("console", (m) => complaints.push(m.text()));
+  await open(page, undefined, "default-src 'self'");
+  const placed = await page.evaluate(() => globalThis.t.scatterplot(["Rome", "Oslo", "Bern"]).result.stats.placed);
+  expect({ placed, complaints }).toEqual({ placed: 3, complaints: [] });
 });
