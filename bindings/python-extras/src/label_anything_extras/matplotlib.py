@@ -445,9 +445,9 @@ def _split_text_kw(text_kw: Optional[Mapping[str, Any]], font: Dict[str, Any]) -
                 f"the label {name} is given twice: {name}={font[name]!r} and text_kw[{key!r}]={value!r}"
             )
         font[name] = value
-    for name in ("weight", "style"):
-        if font["font" + name] is None and rcParams["font." + name] != "normal":
-            font["font" + name] = rcParams["font." + name]
+    for name, default in (("fontweight", rcParams["font.weight"]), ("fontstyle", rcParams["font.style"])):
+        if font[name] is None and default != "normal":
+            font[name] = default
     bad = [k for k in rest if k in _UNMEASURED_KW]
     if bad:
         raise TypeError(
@@ -967,7 +967,8 @@ def _draw(
         ax.add_artist(ln)
         leaders.append(ln)
 
-    given = {it["id"]: it["label"] for it in out.result.problem["items"]}
+    problem = out.result.problem or {}
+    given = {it["id"]: it["label"] for it in problem.get("items", ())}
     for p in out.result.placed:
         if p.box is None:
             continue
