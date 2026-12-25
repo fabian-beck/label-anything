@@ -12,7 +12,7 @@ export function labelView(container, places, view, engine) {
     container,
     font: resolveFont({ family: "Arial, sans-serif", size: 12 }),
     options: { engine, preset: "map" },              // the options every helper has
-    render: { halo: "white" },
+    render: { halo: "white", fill: "#222" },         // else the text has the page's colour
     size,
     overscan,
     viewKey: () => view.k,                           // the same key: the view only panned

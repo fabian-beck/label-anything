@@ -20,7 +20,7 @@
 import { initializer, text as plotText, type RenderableMark, type TextOptions } from "@observablehq/plot";
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { andThen, resolveEngine } from "./engine.js";
-import { numericWeight, type CssFont } from "./measure.js";
+import { measureIn, numericWeight, type CssFont } from "./measure.js";
 import { buildProblem, itemExtras, placeOptionsOf, type LabelOptions } from "./options.js";
 import { renderLabels, type Placement } from "./render.js";
 import { snapshotSvg, SVG_NS } from "./svg.js";
@@ -199,7 +199,7 @@ export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: Labe
       renderLabels(layer, result, { font, fill: this.fill, decorate });
       onResult?.(result);
     };
-    const result = resolveEngine(engine).place(p, placeOptionsOf(helper));
+    const result = resolveEngine(engine).place(p, placeOptionsOf(helper, measureIn(doc)));
     void andThen(result, draw);
     return g;
   }

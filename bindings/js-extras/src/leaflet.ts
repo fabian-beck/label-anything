@@ -28,7 +28,7 @@
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
-import { marksMargin, resolveFont, resolveOverscan } from "./options.js";
+import { mapLook, marksMargin, resolveFont, resolveOverscan } from "./options.js";
 import { mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
@@ -164,7 +164,7 @@ export function labelLayer<D, T extends LeafletLike = LeafletLike>(L: T, data: r
         container: pane,
         options,
         font,
-        render: { halo: "white", ...options },
+        render: mapLook(options),
         size,
         overscan,
         viewKey: () => m.getZoom?.(),

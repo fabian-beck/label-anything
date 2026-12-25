@@ -21,7 +21,7 @@
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { andThen, resolveEngine, type AnyEngine, type AsyncEngine, type Engine } from "./engine.js";
-import { numericWeight, type CssFont } from "./measure.js";
+import { measureIn, numericWeight, type CssFont } from "./measure.js";
 import { buildProblem, idOf, itemExtras, labelOf, lineAnchor, placeOptionsOf, resolveFont, usableLine, type FontOptions, type Label, type LabelOptions } from "./options.js";
 import { renderLabels, type RenderOptions } from "./render.js";
 import { inverseTransform, markBoxes, markLine, snapshotSvg, SVG_NS, transformFrom, viewBoxMatrix } from "./svg.js";
@@ -71,6 +71,9 @@ export interface LabelSelectionOptions<D> extends LabelOptions<D>, Omit<RenderOp
   /** Inline computed styles into the background snapshot (default `true` in browsers). */
   inlineStyles?: boolean;
 }
+
+/** The last call for each container: with an async engine, the result of an earlier one is not drawn. */
+const latest = new WeakMap<Element, object>();
 
 /**
  * Label the elements of `selection`; returns the result (a promise for async engines). An
@@ -153,9 +156,10 @@ export function labelSelection<D>(
     opts,
     font,
   );
-  const result = engine.place(problem, placeOptionsOf(opts));
+  if (opts.draw !== false) latest.set(container, opts);
+  const result = engine.place(problem, placeOptionsOf(opts, measureIn(svg.ownerDocument)));
   return andThen(result, (r) => {
-    if (opts.draw !== false) {
+    if (opts.draw !== false && latest.get(container) === opts) {
       // the labels are in px of the drawing, wherever the container is
       const parent: Element | null = container.parentElement;
       const t = (parent === svg ? "" : transformFrom(parent, svg)) + inverseTransform(viewBoxMatrix(scene, svg.getAttribute("preserveAspectRatio")));

@@ -29,7 +29,7 @@
  */
 import type { LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
-import { avoidByClass, classesOf, marksMargin, resolveFont, resolveOverscan } from "./options.js";
+import { avoidByClass, classesOf, mapLook, marksMargin, resolveFont, resolveOverscan } from "./options.js";
 import { mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
@@ -163,7 +163,7 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     container: map.getCanvasContainer(),
     options: { ...options, avoid: avoidByClass(options.avoid, classes) },
     font,
-    render: { halo: "white", ...options },
+    render: mapLook(options),
     size,
     overscan,
     // (a map without a zoom to ask is never known to have only panned)

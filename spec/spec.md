@@ -759,7 +759,9 @@ table is ignored.
 U+0900–0DFF, U+0E00–109F, U+1100–11FF, U+1780–18AF or the extension blocks U+1CD0–1CFF,
 U+A8E0–A8FF, U+A960–A97F, U+A9E0–A9FF, U+AA60–AA7F, U+D7B0–D7FF, U+10EC0–10EFF, U+11660–1167F,
 U+11B00–11B5F. TypeScript has no full shaping and measures such texts with simple
-shaping unless the host supplies `width`/`height`.
+shaping, unless `width`/`height` or the host give their size: its result then has one
+**warning** `simple_shaping`, at the first such label, with the number of labels (none with
+`text.shaping = "simple"`).
 
 **Unknown fonts:** a family is unknown when neither it nor a name of its list is registered
 or the generic `sans-serif`. It is measured as `default` (above), while whatever draws the

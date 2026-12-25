@@ -1,7 +1,8 @@
 /** Options shared by all helpers and the problem they turn into. */
 import type { LabelProblem, PlaceOptions, Polyline } from "@label-anything/core";
 import type { AnyEngine } from "./engine.js";
-import { canvasMeasure, numericWeight, type CssFont, type MeasureFn } from "./measure.js";
+import type { RenderOptions } from "./render.js";
+import { measureIn, numericWeight, type CssFont, type MeasureFn } from "./measure.js";
 
 export type Item = LabelProblem["items"][number];
 export type Label = Item["label"];
@@ -154,6 +155,15 @@ export function inView(x: number, y: number, w: number, h: number, margin: numbe
 }
 
 /**
+ * How labels on a map look by default: dark on a white halo, whatever the page's colours (a dark
+ * page has light text). With another halo, or none, the text has the colour of the page.
+ */
+export function mapLook<O extends Pick<RenderOptions, "fill" | "halo" | "leaderStroke">>(options: O): O {
+  const { halo = "white", fill = "#222", leaderStroke = "#222" } = options;
+  return halo === "white" ? { ...options, halo, fill, leaderStroke } : options;
+}
+
+/**
  * How far beyond a view its points are passed to the engine, in px: three times the
  * overscan. The engine labels those within the overscan; the points beyond it are marks
  * only (reason `outside`), known two overscans ahead, so that the labels in the overscan
@@ -276,14 +286,8 @@ export function avoidByClass(avoid: LabelOptions["avoid"], classes: ReadonlyMap<
   return { ...avoid, ...(label && { label: rename(label) }), ...(leader && { leader: rename(leader) }) };
 }
 
-/** Solve options: the measurement (canvas by default) plus `placeOptions`. */
-export function placeOptionsOf<D>(options: LabelOptions<D>, measure?: MeasureFn): PlaceOptions {
-  const m = options.measure === false ? undefined : (options.measure ?? measure ?? defaultMeasure());
+/** Solve options: the measurement (default: `measure`) plus `placeOptions`. */
+export function placeOptionsOf<D>(options: LabelOptions<D>, measure: MeasureFn | undefined = measureIn()): PlaceOptions {
+  const m = options.measure === false ? undefined : (options.measure ?? measure);
   return m ? { ...options.placeOptions, measure: m } : { ...options.placeOptions };
-}
-
-let sharedMeasure: MeasureFn | undefined | null = null;
-function defaultMeasure(): MeasureFn | undefined {
-  if (sharedMeasure === null) sharedMeasure = canvasMeasure();
-  return sharedMeasure;
 }

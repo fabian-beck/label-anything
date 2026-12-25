@@ -16,46 +16,54 @@ export function namedFamily(family: string | undefined): string | undefined {
   return family === undefined || /^(default|user-font-\d+)$/i.test(family) ? undefined : family;
 }
 
+/** Names that CSS takes as they are: words that do not start with a digit. */
+const PLAIN = /^(--|-?[_a-z\u0080-\uFFFF])[\w\u0080-\uFFFF-]*(\s+(--|-?[_a-z\u0080-\uFFFF])[\w\u0080-\uFFFF-]*)*$/i;
+
+/** A list of families as CSS takes it: quotes come around a name that needs them (`Source Sans 3`). */
+export function cssFamilies(list: string): string {
+  const names = list.split(/,(?=(?:[^"']|"[^"]*"|'[^']*')*$)/).map((name) => name.trim());
+  return names.map((name) => (PLAIN.test(name) || /["'()\\]/.test(name) ? name : `"${name}"`)).join(", ");
+}
+
 /**
  * The CSS `font` shorthand of a font. A family that the problem does not name is `sans-serif`
- * here: `default` is no CSS family, and a canvas ignores a `font` it cannot parse.
+ * here: `default` is no CSS family.
  */
 export function cssFont(font: { family: string; size: number; weight?: number; italic?: boolean }): string {
-  const family = namedFamily(font.family) ?? "sans-serif";
+  const family = cssFamilies(namedFamily(font.family) ?? "sans-serif");
   return `${font.italic ? "italic " : ""}${font.weight ?? 400} ${font.size}px ${family}`;
 }
 
 type Ctx2d = Pick<CanvasRenderingContext2D, "font" | "measureText">;
 
-function context2d(): Ctx2d | null {
+/** A canvas with the fonts of `doc`. */
+function context2d(doc: Document | undefined): Ctx2d | null {
   try {
-    if (typeof OffscreenCanvas === "function") return new OffscreenCanvas(1, 1).getContext("2d") as Ctx2d | null;
-    if (typeof document === "object" && document && !/jsdom/i.test(globalThis.navigator?.userAgent ?? "")) {
-      return document.createElement("canvas").getContext("2d");
-    }
+    if (doc === globalThis.document && typeof OffscreenCanvas === "function") return new OffscreenCanvas(1, 1).getContext("2d") as Ctx2d | null;
+    if (doc && !/jsdom/i.test(doc.defaultView?.navigator?.userAgent ?? "")) return doc.createElement("canvas").getContext("2d");
   } catch {
     // no usable canvas
   }
   return null;
 }
 
-let loaded: number | undefined;
+const loaded = new Map<FontFaceSet | undefined, number>();
 /**
- * The number of web fonts that the page or the worker has loaded: when it changes, the widths
+ * The number of web fonts that a page or a worker has loaded: when it changes, the widths
  * measured before may be those of a fallback font. It stays the same while a script runs, so it
  * is counted once in that time, not for every text.
  */
-function loadedFonts(): number {
-  if (loaded === undefined) {
-    const scope = globalThis as unknown as { document?: { fonts?: FontFaceSet }; fonts?: FontFaceSet };
-    let n = 0;
-    (scope.document?.fonts ?? scope.fonts)?.forEach((f) => {
-      if (f.status === "loaded") n++;
+function loadedFonts(fonts: FontFaceSet | undefined): number {
+  let n = loaded.get(fonts);
+  if (n === undefined) {
+    n = 0;
+    fonts?.forEach((f) => {
+      if (f.status === "loaded") n!++;
     });
-    loaded = n;
-    queueMicrotask(() => (loaded = undefined));
+    if (!loaded.size) queueMicrotask(() => loaded.clear());
+    loaded.set(fonts, n);
   }
-  return loaded;
+  return n;
 }
 
 /**
@@ -63,22 +71,33 @@ function loadedFonts(): number {
  * the browser renders the same CSS font (pass it as `PlaceOptions.measure`). Returns
  * `undefined` where no canvas exists (Node, jsdom); the engine then uses its built-in
  * metrics. Works in Web Workers through `OffscreenCanvas`; a worker has web fonts of its own
- * (`self.fonts`), so load there what the page loads.
+ * (`self.fonts`), so load there what the page loads. `doc`: the document whose fonts count,
+ * for labels that are drawn into another one than that of the script (an `<iframe>`).
  */
-export function canvasMeasure(): MeasureFn | undefined {
-  const ctx = context2d();
+export function canvasMeasure(doc: Document | undefined = globalThis.document): MeasureFn | undefined {
+  const ctx = context2d(doc);
   if (!ctx) return undefined;
   const cache = new Map<string, TextMetrics>();
-  let fonts = loadedFonts();
+  const valid = new Set<string>();
+  const fonts = (doc ?? (globalThis as { fonts?: FontFaceSet })).fonts;
+  let count = loadedFonts(fonts);
   return (text, font) => {
-    if (loadedFonts() !== fonts) {
-      fonts = loadedFonts();
+    if (loadedFonts(fonts) !== count) {
+      count = loadedFonts(fonts);
       cache.clear();
     }
     const css = cssFont(font);
     const key = `${css}\u0000${text}`;
     let m = cache.get(key);
     if (m === undefined) {
+      if (!valid.has(css)) {
+        // (a canvas ignores a font that it cannot read, and so does a style)
+        ctx.font = "1px la-none";
+        const before = ctx.font;
+        ctx.font = css;
+        if (ctx.font === before) throw new TypeError(`no font family that CSS can read (a name or a list of names, no var()): ${font.family}`);
+        valid.add(css);
+      }
       ctx.font = css;
       const t = ctx.measureText(text);
       m = {
@@ -91,6 +110,14 @@ export function canvasMeasure(): MeasureFn | undefined {
     }
     return m;
   };
+}
+
+const shared = new WeakMap<object, MeasureFn | undefined>();
+/** The `canvasMeasure` of a document that all its labels share. */
+export function measureIn(doc: Document | undefined = globalThis.document): MeasureFn | undefined {
+  const key = doc ?? globalThis;
+  if (!shared.has(key)) shared.set(key, canvasMeasure(doc));
+  return shared.get(key);
 }
 
 function positive(v: number | undefined): number | undefined {

@@ -1,6 +1,6 @@
 /** Draws a result as SVG: one `<path>` per leader and one `<text>` per label. */
 import type { LabelResult } from "@label-anything/core";
-import { cssFont, namedFamily, type CssFont } from "./measure.js";
+import { cssFamilies, cssFont, namedFamily, type CssFont } from "./measure.js";
 import { moved, type Anchors } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
@@ -44,6 +44,12 @@ function el<K extends keyof SVGElementTagNameMap>(doc: Document, tag: K, attrs: 
   return e;
 }
 
+/** Gives an element a style, which wins over the rules of the page (those with `!important` aside). */
+function styled<E extends SVGElement>(e: E, css: string): E {
+  if (e.style) e.style.cssText = css;
+  return e;
+}
+
 /** The leaders of a placement: `leaders` (a label with several), else its one `leader`, else none. */
 export const leadersOf = (p: Placement): Leader[] => p.leaders ?? (p.leader ? [p.leader] : []);
 
@@ -73,8 +79,22 @@ export function lineStart(t: TextInfo, i: number): number {
 /** What, besides the font, moves the letters of a text: as the labels were measured and laid out. */
 const TEXT_STYLE =
   "letter-spacing:0;word-spacing:0;text-transform:none;text-anchor:start;dominant-baseline:alphabetic;direction:ltr;writing-mode:horizontal-tb";
+/** Declarations of a style that no rule of a page wins over, not even one with `!important`. */
+export const firm = (css: string): string => css.replace(/;|$/g, " !important;");
 /** Every line starts at the left of its box, but its letters decide the reading order (Hebrew, Arabic). */
 const READING_ORDER = { "unicode-bidi": "plaintext" };
+/** A text that reads from right to left: its first letter is of such a script. */
+const FROM_RIGHT = /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+
+/**
+ * The lines of a label, all in the reading order of its first letter, as those of a paragraph: a
+ * line that would have the other one for itself (the years below an Arabic name) starts with a
+ * mark, which has no width.
+ */
+export function readingLines(lines: readonly string[]): string[] {
+  const right = FROM_RIGHT.test(lines.join(" "));
+  return lines.map((line) => (FROM_RIGHT.test(line) === right ? line : (right ? "\u200F" : "\u200E") + line));
+}
 /** Two lines without a space between them: a word broken after its hyphen or slash, Chinese or Japanese. */
 const ONE_WORD = /\S[-/\\_|]\n|[\u2E80-\u9FFF]\n[\u2E80-\u9FFF]/;
 
@@ -87,22 +107,24 @@ function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls
     weight: t.font_weight,
     italic: t.font_style === "italic",
   };
-  if (font.family !== o.font.family) attrs["font-family"] = font.family;
+  if (font.family !== o.font.family) attrs["font-family"] = cssFamilies(font.family);
   if (font.size !== o.font.size) attrs["font-size"] = font.size;
   if (font.weight !== o.font.weight) attrs["font-weight"] = font.weight;
   if (font.italic !== o.font.italic) attrs["font-style"] = font.italic ? "italic" : "normal";
-  const text = el(doc, "text", attrs);
-  // A rule of the page (`.chart text { … }`) wins over the attributes, but not over the style.
-  // Set by the attribute `style`, a content security policy could forbid it.
-  if (text.style) text.style.cssText = `font:${cssFont(font)};${TEXT_STYLE}`;
+  // A rule of the page (`.chart text { … }`, `* { … }`) wins over the attributes and over what a
+  // line inherits, but not over the style. Set by the attribute `style`, a content security policy
+  // could forbid it.
+  const style = firm(`font:${cssFont(font)};${TEXT_STYLE}`);
+  const text = styled(el(doc, "text", attrs), style);
   if (t.lines.length === 1) {
     text.textContent = t.lines[0] ?? "";
   } else {
-    t.lines.forEach((line, i) => {
-      const span = el(doc, "tspan", { x: r2(box.x + lineStart(t, i)), y: r2(box.y + (t.baseline_offsets[i] ?? 0)), ...READING_ORDER });
+    readingLines(t.lines).forEach((line, i) => {
+      const at = { x: r2(box.x + lineStart(t, i)), y: r2(box.y + (t.baseline_offsets[i] ?? 0)) };
+      const span = styled(el(doc, "tspan", { ...at, ...READING_ORDER }), style);
       span.textContent = line;
       // (the space is not drawn: it is for the search in the page and the clipboard)
-      if (i && !ONE_WORD.test(`${t.lines[i - 1]}\n${line}`)) text.append(" ");
+      if (i && !ONE_WORD.test(`${t.lines[i - 1]}\n${t.lines[i]}`)) text.append(" ");
       text.append(span);
     });
   }
@@ -111,7 +133,8 @@ function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls
 
 /** The elements of a label, at the box they are first drawn for. */
 function labelElement(doc: Document, p: Placement, o: RenderOptions, cls: string): SVGGElement {
-  const g = el(doc, "g", { class: `${cls}-item`, "data-id": p.id });
+  // (with a transition for everything, `*`, it would trail behind a map)
+  const g = styled(el(doc, "g", { class: `${cls}-item`, "data-id": p.id }), "transition:none");
   if (p.parts && p.parts.length) {
     for (const part of p.parts) {
       if (part.type === "text" && part.text) g.appendChild(textElement(doc, part.box, part.text, o, cls));
@@ -212,7 +235,7 @@ export function renderLabels(group: SVGGElement | Element, result: LabelResult, 
   // from the text's left and its alphabetic baseline.
   const textAttrs: Record<string, string | number> = {
     class: `${cls}-texts`,
-    "font-family": f.family,
+    "font-family": cssFamilies(f.family),
     "font-size": f.size,
     "font-weight": f.weight,
     "font-style": f.italic ? "italic" : "normal",
@@ -247,7 +270,8 @@ export function renderLabels(group: SVGGElement | Element, result: LabelResult, 
     const l = was && alike(was.p, p) ? was : { p, g: labelElement(doc, p, options, cls), leaders: was?.leaders ?? [] };
     labels.set(p.id, l);
     leadersOf(p).forEach((leader, i) => {
-      const path = (l.leaders[i] ??= el(doc, "path", {}));
+      // (a page may fill every path, for its icons)
+      const path = (l.leaders[i] ??= styled(el(doc, "path", {}), "fill:none;transition:none"));
       set(path, {
         // a stub (placement.stubs) also gets the class `la-stub`, to be drawn more lightly
         class: leader.stub ? `${cls}-leader ${cls}-stub` : `${cls}-leader`,

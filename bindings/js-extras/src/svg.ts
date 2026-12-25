@@ -10,7 +10,7 @@ export const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Inherited properties: inlined only where they differ from the parent's computed value. */
 const PAINT = ["fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "visibility"];
-const INHERITED = [...PAINT, "font-family", "font-size", "font-weight", "text-anchor", "dominant-baseline"];
+const INHERITED = [...PAINT, "font-family", "font-size", "font-weight", "text-anchor", "dominant-baseline", "direction"];
 /** Elements that draw no text and no children (a `<title>`): only their paint shows. */
 const SHAPES = new Set(["circle", "ellipse", "line", "path", "polygon", "polyline", "rect"]);
 /** Non-inherited properties and their initial value: inlined only when not at it. */
@@ -57,6 +57,8 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
 
   const walk = (a: Element, b: Element, parentStyle: readonly string[] | undefined, shows = true): void => {
     const style = computed && shows ? inlineStyle(a, b, computed(a), parentStyle) : undefined;
+    const length = style ? textLength(a) : 0;
+    if (length > 0) b.setAttribute("textLength", String(length));
     for (const n of b.getAttributeNames()) if (!XML_NAME.test(n) && !b.getAttributeNode(n)?.namespaceURI) b.removeAttribute(n);
     const k = wanted.get(a);
     let id = b.getAttribute("id");
@@ -100,6 +102,19 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
     if (!/^<svg[^>]*\sxmlns=/.test(source)) source = source.replace(/^<svg/, `<svg xmlns="${SVG_NS}"`);
   }
   return { source: source.replace(NOT_XML, ""), ids };
+}
+
+/**
+ * How long the browser draws a text or a line of one: in its own font, with the page's spacing
+ * and capitals. 0 where it draws none, where the page says it, and for a text with parts.
+ */
+function textLength(e: Element): number {
+  if (!/^(text|tspan|textPath)$/.test(e.localName) || e.hasAttribute("textLength") || e.querySelector("tspan,textPath,a")) return 0;
+  try {
+    return (e as SVGTextContentElement).getComputedTextLength?.() ?? 0;
+  } catch {
+    return 0; // (Firefox, for a text that is not drawn)
+  }
 }
 
 /** Inlines the computed styles `cs` of `a` in its copy `b`; gives the inherited ones, in the order of `INHERITED`. */

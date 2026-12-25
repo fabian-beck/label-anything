@@ -39,6 +39,7 @@ Warnings never stop a solve. The result repeats them in `result.warnings`.
 | `unknown_region` | an item's `region` that no [region](avoidance.md#regions) has: its home is the region under its anchor |
 | `unknown_font` | a font family the engine does not have, such as `Segoe UI`: its texts are measured with the bundled font, and their boxes are estimates. Set [`font.file`](problem.md#label-defaults-and-fonts), pass a `measure` callback, or give the texts' measured `width` and `height` |
 | `missing_glyphs` | labels with characters their font has no glyph for, such as Japanese in the bundled font: their boxes are estimates. Set [`font.file`](problem.md#label-defaults-and-fonts) or measure the text in the host |
+| `simple_shaping` | labels in scripts whose letters join or combine, such as Arabic, solved with `@label-anything/core` without a `measure` callback: their boxes may be too wide. The other packages measure such texts right |
 | `mark_off_anchor` | a polygon or path mark around the origin instead of its anchor: its points are absolute, and offsets from the anchor need [`relative: true`](../tutorials/shapes.md) |
 | `ignored` | an option without effect in its context, such as `wrap` in a part of a composite, or SVG content that is skipped, such as a `<use>` of another file |
 | `limit` | SVG content too deep to render, skipped; or more warnings than the report lists |

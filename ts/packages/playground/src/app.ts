@@ -74,8 +74,9 @@ const DRAW_ONLY = new Set(["labelStyle", "showBoxes", "showOmitted", "showObstac
 /** View settings of the label transitions. */
 const MOTION = new Set(["transition", "moveDelay", "appearDelay", "holdTime", "collisions", "fadeJumps"]);
 
-function motionOf(v: View): LabelMotion {
+function motionOf(v: View, scene?: Scene): LabelMotion {
   return new LabelMotion({
+    fans: scene?.zoom ? "follow" : "stay",
     duration: v.transition,
     moveDelay: v.moveDelay,
     appearDelay: v.appearDelay,
@@ -201,7 +202,7 @@ export class App {
     if (state?.json !== undefined) this.view.customJson = state.json;
     else this.view.customJson = this.#json.get(scene.id) ?? "";
     this.#parseJson();
-    this.#motion = motionOf(this.view);
+    this.#motion = motionOf(this.view, scene);
     this.#forget();
     this.#wheel = null;
     this.history = [];
@@ -293,7 +294,7 @@ export class App {
     if (key.startsWith("view.")) {
       const k = key.slice(5) as keyof View;
       (this.view as unknown as Obj)[k] = value;
-      if (MOTION.has(k)) this.#motion = motionOf(this.view);
+      if (MOTION.has(k)) this.#motion = motionOf(this.view, this.scene);
       if (k === "customJson") {
         this.#json.set(this.scene.id, String(value));
         this.#parseJson();
@@ -331,7 +332,7 @@ export class App {
     this.#json.delete(this.scene.id);
     this.view = this.#sceneView();
     this.#parseJson();
-    this.#motion = motionOf(this.view);
+    this.#motion = motionOf(this.view, this.scene);
     this.#invalidate();
     this.#panel.update();
     this.#renderTransport();

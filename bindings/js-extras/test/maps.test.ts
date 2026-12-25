@@ -573,6 +573,25 @@ describe("MapLibre labels", () => {
     labels.remove();
   });
 
+  it("is there on a page that shrinks each <svg>, and dark on white whatever the page's colours", () => {
+    document.head.innerHTML = "<style>svg { max-width: 100% !important; height: auto } body { color: white }</style>";
+    const drawn = (options: Partial<MapLibreLabelOptions<(typeof towns)[number]>> = {}) => {
+      const map = fakeMap();
+      const labels = labelMapLibre(map, towns, { engine: fakeEngine(), lngLat: (d) => [d.lng, d.lat], text: "name", measure: false, ...options });
+      const svg = map.getCanvasContainer().querySelector("svg")!;
+      const { maxWidth, height } = getComputedStyle(svg);
+      const look = [".la-texts", ".la-leaders"].map((c) => svg.querySelector(c)!).flatMap((g) => ["fill", "stroke"].map((a) => g.getAttribute(a)));
+      labels.remove();
+      return [maxWidth, height, ...look];
+    };
+    expect(drawn()).toEqual(["none", "300px", "#222", "white", "none", "#222"]);
+    expect(drawn({ halo: "white" })).toEqual(drawn());
+    // with another halo, or none, the text has the colour of the page
+    expect(drawn({ halo: "#0008" }).slice(2)).toEqual(["currentColor", "#0008", "none", "currentColor"]);
+    expect(drawn({ halo: false, fill: "navy" }).slice(2)).toEqual(["navy", null, "none", "currentColor"]);
+    document.head.innerHTML = "";
+  });
+
   it("moves the fading label of a row that has left the data along with the map", () => {
     const map = fakeMap();
     const labels = labelMapLibre(map, towns, { engine: fakeEngine(), lngLat: (d) => [d.lng, d.lat], text: (d) => d.name, id: (d) => d.id, measure: false });

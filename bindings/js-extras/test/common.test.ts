@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { place, type LabelResult } from "@label-anything/core";
 import { LatestRunner, resolveEngine, setDefaultEngine, type AsyncEngine } from "../src/engine.js";
 import { buildProblem, keepHostText, labelOf, resolveFont, type LabelOptions } from "../src/options.js";
-import { followAnchors, leaderPath, renderLabels, type Placement, type RenderOptions } from "../src/render.js";
+import { followAnchors, leaderPath, readingLines, renderLabels, type Placement, type RenderOptions } from "../src/render.js";
 import { LabelMemory } from "../src/stable.js";
 import { fakeEngine, textInfo } from "./engines.js";
 
@@ -217,6 +217,25 @@ describe("renderLabels", () => {
     expect(g.querySelectorAll("text")[1]!.getAttribute("font-family")).toBe("Courier");
   });
 
+  it("holds against rules for every element and for icons, also those with !important", () => {
+    document.body.innerHTML = `<style>* { font-family: Georgia; letter-spacing: 1px; transition: all 1s } text { font-size: 20px !important } path { fill: black; stroke: red }</style><svg><g/></svg>`;
+    const g = document.querySelector("g")!;
+    renderLabels(g, result, { font });
+    const css = (selector: string) => getComputedStyle(g.querySelector(selector)!);
+    for (const lines of ["text", "tspan"]) expect([css(lines).fontFamily, css(lines).letterSpacing]).toEqual(["Arial", "0"]);
+    expect(g.querySelector("text")!.style.getPropertyPriority("letter-spacing")).toBe("important");
+    expect([css(".la-item").transition, css(".la-leader").transition]).toEqual(["none", "none"]);
+    expect([css(".la-leader").getPropertyValue("fill"), css(".la-leader").getPropertyValue("stroke")]).toEqual(["none", "red"]); // (the colour is the page's)
+  });
+
+  it("reads all lines of a label in the direction of its first letter", () => {
+    const [right, left] = ["\u200F", "\u200E"];
+    expect(readingLines(["مصر"])).toEqual(["مصر"]);
+    expect(readingLines(["مصر", "1990–1975", "(مصر) 3", "Apple"])).toEqual(["مصر", `${right}1990–1975`, "(مصر) 3", `${right}Apple`]);
+    expect(readingLines(["12 %", "ירושלים"])).toEqual([`${right}12 %`, "ירושלים"]);
+    expect(readingLines(["Growth in", "مصر 2024", "2025"])).toEqual(["Growth in", `${left}مصر 2024`, "2025"]);
+  });
+
   it("draws the texts of a problem that names no font in the caller's", () => {
     const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
     const items = [{ id: "a", anchor: { type: "point" as const, x: 50, y: 50 }, label: { type: "text" as const, text: "Alpha" } }];
@@ -252,7 +271,7 @@ describe("renderLabels", () => {
     expect(first[0]!.getAttribute("transform")).toBe("translate(5 -2.5) rotate(30 25 26)");
     expect(first[0]!.getAttribute("opacity")).toBe("0.5");
     expect(draw([a, b])).toEqual([0, 1]);
-    expect(first[0]!.getAttributeNames()).toEqual(["class", "data-id"]);
+    expect(first[0]!.getAttributeNames()).toEqual(["class", "data-id", "style"]);
     expect(decorate).toHaveBeenCalledTimes(3);
     // another text and another side of the item make another element, another function makes all anew
     expect(draw([{ ...a, text: { ...a.text!, lines: ["Omega"] } }, { ...b, anchor_side: "internal" }])).toEqual([-1, -1]);

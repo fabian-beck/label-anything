@@ -317,6 +317,17 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   without a text is a mark that labels keep off. The features of `avoidLayers` are as large as
   they are drawn, with their holes, and are read again when their tiles arrive. An item that
   becomes more important gets its label at once. A forgotten `text` or position is an error.
+- The helpers hold against the rules of the page around them, such as `svg { max-width: 100% }`,
+  which emptied Leaflet maps, `* { transition: all }`, `path { fill: … }`, and fonts for every
+  `tspan` or with `!important`. Names on a map are dark on their white halo on a dark page, too.
+  Labels keep off the texts of a chart as the browser draws them: in their own font, in capitals,
+  spaced, from right to left. The lines of an Arabic or Hebrew label read as one paragraph. Font
+  names with a digit work without quotes, and `var()` as a family is an error: both were
+  measured and drawn in another font. Charts drawn into an `<iframe>` are measured in its fonts.
+- The labels of a fan move with a map that is dragged; they stood still until the next solve
+  (`LabelMotion`: `fans: "follow"`). `labelSelection` with a worker draws the result of the last
+  call only. `@label-anything/core` warns of texts that need the shaping of the Rust engine
+  (`simple_shaping`), such as Arabic without a `measure` callback.
 - The helpers work under a strict Content Security Policy and in contrast themes, and draw no
   transitions for users who prefer reduced motion. `renderLabels` draws the labels of a problem
   that names no font in the font it is given; they were drawn in the browser's `sans-serif`.

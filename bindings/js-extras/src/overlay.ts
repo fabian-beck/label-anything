@@ -6,7 +6,7 @@
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { errorHandler, LatestRunner, resolveEngine, type Solve } from "./engine.js";
-import type { CssFont } from "./measure.js";
+import { measureIn, type CssFont } from "./measure.js";
 import {
   buildProblem,
   idOf,
@@ -24,7 +24,7 @@ import {
   type Mark,
 } from "./options.js";
 import { LabelMotion } from "./motion.js";
-import { renderLabels, type RenderOptions } from "./render.js";
+import { firm, renderLabels, type RenderOptions } from "./render.js";
 import { Rest } from "./rest.js";
 import { anchorAt, seatOf, type Seat } from "./seat.js";
 import { LabelMemory, type Anchor, type Anchors } from "./stable.js";
@@ -268,15 +268,16 @@ export class Overlay<D> {
 
   constructor(config: OverlayConfig<D>) {
     this.#config = config;
-    this.motion = new LabelMotion({ duration: config.transition });
+    this.motion = new LabelMotion({ duration: config.transition, fans: "follow" });
     this.runner = new LatestRunner(resolveEngine(config.options.engine));
     this.#rest = new Rest(this.motion, this.runner, () => this.#redraw());
     const doc = config.container.ownerDocument;
     this.svg = doc.createElementNS(SVG_NS, "svg") as SVGSVGElement;
     this.svg.setAttribute("class", `${config.render?.className ?? "la"}-overlay`);
     // Set by the attribute `style`, a content security policy could forbid it. A contrast theme
-    // would force the colour of the text, and leave that of its halo.
-    this.svg.style.cssText = "position:absolute;left:0;top:0;overflow:visible;pointer-events:none;forced-color-adjust:none";
+    // would force the colour of the text, and leave that of its halo. In a pane without a size
+    // (Leaflet), a rule of the page such as `svg { max-width: 100% }` would leave nothing of it.
+    this.svg.style.cssText = `position:absolute;left:0;top:0;overflow:visible;pointer-events:none;forced-color-adjust:none;${firm("max-width:none;max-height:none")}`;
     this.group = doc.createElementNS(SVG_NS, "g") as SVGGElement;
     this.svg.appendChild(this.group);
     config.container.appendChild(this.svg);
@@ -355,8 +356,8 @@ export class Overlay<D> {
   #solve(): Solve | undefined {
     const c = this.#config;
     const [w, h] = c.size();
-    this.svg.setAttribute("width", String(w));
-    this.svg.setAttribute("height", String(h));
+    this.svg.style.width = `${w}px`;
+    this.svg.style.height = `${h}px`;
     if (!(w > 0 && h > 0)) {
       this.#rest.failed();
       return undefined;
@@ -398,7 +399,7 @@ export class Overlay<D> {
     );
     return {
       problem,
-      options: placeOptionsOf(c.options),
+      options: placeOptionsOf(c.options, measureIn(this.svg.ownerDocument)),
       onResult: (result) => {
         this.#seat(result, places);
         const anchors = this.#anchors(places);

@@ -26,6 +26,19 @@ describe("snapshotSvg", () => {
     expect(svg.querySelector("g")!.getAttribute("inkscape:label")).toBe("Layer 1"); // the page is left alone
   });
 
+  it("knows how long the browser draws a text, and which way it runs", () => {
+    const svg = page(`<svg width="300" height="50" style="direction: rtl"><text x="290" y="20">Rich <!-- x --></text><text x="9"><tspan>a</tspan> b</text><text display="none">c</text></svg>`);
+    for (const t of svg.querySelectorAll("text, tspan")) Object.assign(t, { getComputedTextLength: () => (t.hasAttribute("display") ? 0 : 120.5) });
+    const { source } = snapshotSvg(svg);
+    expect(source).toMatch(/<svg [^>]*style="[^"]*direction: ?rtl;/);
+    expect(source).toMatch(/<text x="290" y="20"[^>]* textLength="120.5"/);
+    expect(source).toMatch(/<text x="9"[^>]*><tspan[^>]* textLength="120.5"/);
+    expect(source.match(/textLength/g)!.length).toBe(2);
+    expect(markBoxes(snapshotSvg(svg, { marks: [svg.querySelector("text")!] })).boxes[0]).toMatchObject({ x: 169.5, w: 120.5 }); // from the right
+    // without the page's styles, the text is what the attributes say
+    expect(snapshotSvg(svg, { inlineStyles: false }).source).not.toContain("textLength");
+  });
+
   it("tells marks with the same id apart", () => {
     document.body.innerHTML = `<svg width="100" height="50"><circle id="dot" cx="10" cy="20" r="5"/><circle id="dot" cx="80" cy="20" r="5"/></svg>`;
     const svg = document.querySelector("svg")!;

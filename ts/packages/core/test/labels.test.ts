@@ -97,6 +97,19 @@ describe("labels", () => {
     expect(warnings("Inter", labels, inter)).toEqual(others);
   });
 
+  // (only here: the Rust engine shapes such texts)
+  it("a_script_that_needs_shaping_warns_unless_the_host_measures_it", () => {
+    const warnings = (options?: PlaceOptions, more: object = {}): unknown[] => {
+      const label = (text: string, size = {}): LabelItem => ({ anchor: { type: "point", x: 50, y: 50 }, label: { type: "text", text, ...size } });
+      const items = [label("Ab"), label("مصر", { width: 20, height: 10 }), label("مصر"), label("कि")];
+      const result = place({ canvas: { width: 400, height: 100 }, items, ...more }, options);
+      return (result.warnings ?? []).filter((w) => w.code !== "missing_glyphs").map((w) => [w.pointer, w.code, /\(\d labels\)/.exec(w.message)![0]]);
+    };
+    expect(warnings()).toEqual([["/items/2/label", "simple_shaping", "(2 labels)"]]);
+    expect(warnings(undefined, { text: { shaping: "simple" } })).toEqual([]);
+    expect(warnings({ measure: (text) => ({ width: 5 * text.length, ascent: 8, descent: 2 }) })).toEqual([]);
+  });
+
   it("a_line_feed_breaks_the_line_of_a_part", () => {
     const part = composite([{ type: "text", text: "Paris\r\nii", align: "end" }]).parts![0]!;
     expect(part.text!.lines).toEqual(["Paris", "ii"]);

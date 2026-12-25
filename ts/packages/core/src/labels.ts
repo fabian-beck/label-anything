@@ -969,6 +969,23 @@ export function missingGlyphs(m: Measurer, items: readonly Item[]): Issue | null
   );
 }
 
+/**
+ * The warning for texts of scripts that need full shaping, which only the Rust engine has,
+ * unless the host measures them or gives their size (spec §5.2).
+ */
+export function simplyShaped(m: Measurer, items: readonly Item[]): Issue | null {
+  if (m.fonts.isEmpty() || m.shaping === "simple") return null;
+  const unshaped = (t: TextSpec) =>
+    t.explicit === null && [t.text, ...t.alternatives].some((text) => needsComplexShaping(text) && (m.env.measure?.(text, t.font.spec(1)) ?? null) === null);
+  const labels = items.filter((item) => texts(item.label).some(unshaped));
+  if (labels.length === 0) return null;
+  return new Issue(
+    `/items/${labels[0]!.input}/label`,
+    "simple_shaping",
+    `this engine measures scripts whose letters join or combine, such as Arabic, letter by letter (${labels.length} label${labels.length === 1 ? "" : "s"}): the label boxes may be too wide; measure the text in the host, or solve with the Rust engine (@label-anything/wasm)`,
+  );
+}
+
 const TRIMMED = new Map<number, string>();
 
 /** `format!("{:.4}")` without trailing zeros and point (memoized: few distinct scales). */

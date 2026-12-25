@@ -133,7 +133,7 @@ export class Stage {
     this.#figure = figure;
     this.#ex = ex;
     this.#engine = engine;
-    this.#motion = new LabelMotion(this.reduced ? { duration: 0 } : (ex.motion ?? {}));
+    this.#motion = new LabelMotion({ ...ex.motion, ...(this.reduced && { duration: 0 }) });
 
     this.root = html("div", `la-example la-example--${ex.name}`);
     this.root.hidden = true;

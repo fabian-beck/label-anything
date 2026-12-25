@@ -420,6 +420,16 @@ describe("LabelMotion", () => {
     expect(f.opacity.get("a")).toBeCloseTo(0.5, 9);
   });
 
+  it("moves the labels of a fan along with a map, but not boundary labels", () => {
+    const m = new LabelMotion({ fans: "follow" });
+    const leader = { points: [[10, 10], [80, 10]] as [[number, number], [number, number]], style: "straight" as const, port: [80, 10] as [number, number] };
+    const beside = { anchor_side: "distant" as const, leader };
+    m.target(result(lab("a", [80, 5, 30, 10], [10, 10], { ...beside, model: "fan" }), lab("b", [80, 25, 30, 10], [10, 10], { ...beside, model: "boundary" })), undefined, 0);
+    const f = m.frame(at(["a", 15, 30], ["b", 15, 30]), 10);
+    expect([boxOf(f, "a"), boxOf(f, "b")]).toEqual([{ x: 85, y: 25, w: 30, h: 10 }, { x: 80, y: 25, w: 30, h: 10 }]);
+    expect(f.result.placements.map((p) => p.leader!.points)).toEqual([[[15, 30], [85, 30]], [[15, 30], [80, 10]]]);
+  });
+
   it("scales the text with a box that shrinks", () => {
     const m = new LabelMotion({ duration: 300, moveDelay: 0 });
     const text = textInfo({ lines: ["Alpha"], baseline_offsets: [8], line_widths: [38], font_size: 10, x_offset: 1 });

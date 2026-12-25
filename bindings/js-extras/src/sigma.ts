@@ -183,7 +183,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     text: undefined,
     priority: typeof options.priority === "function" ? (n) => (options.priority as (k: string, a: Attrs) => number)(n.key, n.attributes) : options.priority,
   };
-  const motion = new LabelMotion({ duration: options.transition });
+  const motion = new LabelMotion({ duration: options.transition, fans: "follow" });
   const edgeLabels = options.edgeLabels ?? renderer.getSetting("renderEdgeLabels") === true;
 
   const viewport = (key: string): (DisplayData & P) | undefined => {

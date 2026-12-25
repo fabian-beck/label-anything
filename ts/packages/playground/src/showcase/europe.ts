@@ -282,7 +282,7 @@ export class Europe implements Example {
       else if (!this.#places.has(p.id)) set(text, { fill: COUNTRY_TEXT, stroke: "none" });
     },
   };
-  readonly motion = { duration: 260, appearDelay: 150, holdTime: 250, moveDelay: 200 };
+  readonly motion = { duration: 260, appearDelay: 150, holdTime: 250, moveDelay: 200, fans: "follow" as const };
 
   view: View = { k: 1, x: 0, y: 0 };
   #lands: Land[];

@@ -158,6 +158,19 @@ describe("labelSelection", () => {
     expect(svg.select("g[data-la-labels]").attr("transform")).toBe("matrix(0.5,0,0,0.5,0,0)");
   });
 
+  it("draws only the result of the last call, whichever comes first", async () => {
+    const { svg, dots } = chart();
+    const waiting: (() => void)[] = [];
+    const { place } = fakeEngine();
+    const engine = { place: (...a: Parameters<typeof place>) => new Promise<ReturnType<typeof place>>((done) => waiting.push(() => done(place(...a)))) };
+    const [first, second] = ["Old", "New"].map((name) => labelSelection(dots, () => name, { engine }));
+    waiting[1]!();
+    await second;
+    waiting[0]!();
+    expect((await first!).placements.length).toBe(4); // (the caller gets it all the same)
+    expect(new Set(svg.selectAll("g[data-la-labels] text").nodes().map((t) => (t as Element).textContent))).toEqual(new Set(["New"]));
+  });
+
   it("skips data without text and supports draw: false", () => {
     const { svg, dots } = chart();
     const engine = fakeEngine();

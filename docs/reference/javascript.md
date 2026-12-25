@@ -140,10 +140,7 @@ Vite, webpack 5 and most other tools need no settings. These do:
 The helpers of `@label-anything/extras` turn what a library knows (marks, scales,
 projections, layouts) into a problem, solve it, and draw or apply the result. They solve
 with `@label-anything/core`, or with the `engine` you pass: the WebAssembly module, a
-[worker](#web-workers). They measure labels with the browser's canvas, in the CSS font the
-labels are drawn in. Where a helper draws the labels itself, style sheets can change their
-colours (classes `la-label` and `la-leader`), but not the font and spacing they were measured
-in. None of the libraries is a dependency.
+[worker](#web-workers). None of the libraries is a dependency.
 
 With a `priority`, an important label may
 [cover the marks](../tutorials/priority.md#important-labels-over-minor-marks) of less
@@ -156,6 +153,32 @@ its element while its text, font and size stay the same and it sits on the same 
 item, and `decorate` is called for new elements only. To style a label later, find its element
 by `data-id`. Except in Plot, the labels let the mouse through to the marks or the map below: a
 label with a title or a click handler needs `text.style.pointerEvents = "auto"`.
+
+### Fonts, colours and scripts {#helper-fonts}
+
+The helpers measure labels with the browser's canvas, in the CSS font the labels are drawn in.
+Where a helper draws them itself, style sheets can change their colours (classes `la-label` and
+`la-leader`), but not the font and spacing they were measured in.
+
+* `font.family` is a name or a list of names, as in CSS, without `var()`. Wait for a web font
+  before the first solve, or solve again when it has loaded:
+  `await document.fonts.load("12px Inter", "Łódź")`. The second argument is a text of the
+  labels: a web font comes in parts, each for some scripts.
+* On a map, labels are dark on a white `halo`, whatever the colours of the page. With another
+  halo, set `fill` and `leaderStroke` too: they are the page's text colour by default.
+* Arabic and Hebrew labels read from right to left on every page. The parts of a composite `row`
+  always run from left to right.
+* In an `<svg>` that is shown smaller than its `viewBox`, labels shrink like the other texts of
+  the chart: draw it in the size it is shown in, or give it a larger `font.size`.
+* Without a browser, as in Node with jsdom, there is no canvas. Give the engine the font's file:
+
+    ```js
+    labelSelection(dots, (d) => d.name, {
+      font: { family: "Inter", size: 12 },
+      problem: { defaults: { font: { size: 12, file: "fonts/Inter.ttf" } } },
+      placeOptions: { readFile: (path) => readFileSync(path) },
+    });
+    ```
 
 ### d3
 
@@ -254,7 +277,8 @@ The worker is a file of its own, which serves the engine:
 --8<-- "examples/tutorials/js/browser/label-worker.js:worker"
 ```
 
-The page starts it with the first solve:
+The page starts it with the first solve. One worker engine serves all charts and maps of a
+page; more of them take longer.
 
 ```js
 --8<-- "examples/tutorials/js/browser/worker.mjs:page"
@@ -284,8 +308,7 @@ self.fonts.add(inter);
 serveEngine(inter.load().then(() => core));
 ```
 
-On the page, too, wait for the font before the first solve (`document.fonts.load("12px
-Inter")`), or solve again when it has loaded.
+On the page, too, [wait for the font](#helper-fonts).
 
 #### Without the engine on the page {#without-the-engine}
 

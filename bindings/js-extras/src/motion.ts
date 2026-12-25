@@ -33,11 +33,11 @@
  *
  * Positions are kept relative to each label's anchor (`placement.anchor`, which results
  * report, or the point the host gives), so the labels move with their points between solves,
- * and turn with a line whose direction the host gives; labels in a column (fan
- * and boundary labels) stay where the column is, their leaders follow the points. Moves
- * follow a critically damped spring (no overshoot; a move that is retargeted mid-way bends
- * smoothly into the new one); fades are linear. The engine's results stay as they are
- * (every one free of overlaps); only what is drawn, and when, changes.
+ * and turn with a line whose direction the host gives. Boundary labels, and those of a fan
+ * unless `fans` says otherwise, stay where their column is, and their leaders follow the
+ * points. Moves follow a critically damped spring (no overshoot; a move that is retargeted
+ * mid-way bends smoothly into the new one); fades are linear. The engine's results stay as
+ * they are (every one free of overlaps); only what is drawn, and when, changes.
  */
 import type { LabelResult } from "@label-anything/core";
 import { leadersOf } from "./render.js";
@@ -83,6 +83,12 @@ export interface MotionOptions {
    * (default 2; `Infinity`: always glide).
    */
   jump?: number;
+  /**
+   * The labels of a fan while their points move: `"stay"` (default) leaves the column where it
+   * is, and only the leaders follow, as points that move by themselves need it; `"follow"` moves
+   * each label with its point, like all others, as a view needs it that is moved and zoomed.
+   */
+  fans?: "stay" | "follow";
 }
 
 /** The labels as they are drawn at one moment. */
@@ -168,10 +174,10 @@ function anchorOf(p: Placement, anchors: Anchors | undefined): Anchor {
   return p.anchor ? [p.anchor[0], p.anchor[1]] : [0, 0];
 }
 
-function targetOf(p: Placement, anchors: Anchors | undefined): Target {
+/** `columns`: the models whose labels stay where they are while the points move; the leaders follow them. */
+function targetOf(p: Placement, anchors: Anchors | undefined, columns: ReadonlySet<unknown>): Target {
   const a = anchorOf(p, anchors);
-  // a column stays where it is while the points move; the leaders follow them
-  const fixed = p.model === "fan" || p.model === "boundary";
+  const fixed = columns.has(p.model);
   const { box, rotation } = moved({ box: p.box!, rotation: p.rotation }, fixed ? ORIGIN : a, ORIGIN);
   return { p: rotation === p.rotation ? p : { ...p, rotation }, a, fixed, tOff: [box.x, box.y], tSize: [box.w, box.h] };
 }
@@ -331,6 +337,7 @@ export class LabelMotion {
   #moveDelay: number;
   #collisions: boolean;
   #jump: number;
+  #columns: ReadonlySet<unknown>;
   #labels = new Map<string, Label>();
   #first = true;
   /** The time of the motion (ms): the host's, or `#ahead` of it once that has jumped back. */
@@ -353,6 +360,7 @@ export class LabelMotion {
     this.#moveDelay = on ? Math.max(0, options.moveDelay ?? 500) : 0;
     this.#collisions = on && (options.collisions ?? true);
     this.#jump = options.jump ?? 2;
+    this.#columns = new Set(options.fans === "follow" ? ["boundary"] : ["boundary", "fan"]);
   }
 
   /** The latest result passed to `target`. */
@@ -398,7 +406,7 @@ export class LabelMotion {
     for (const p of result.placements) {
       if (!p.placed || !p.box) continue;
       seen.add(p.id);
-      const t = targetOf(p, anchors);
+      const t = targetOf(p, anchors, this.#columns);
       const l = this.#labels.get(p.id);
       if (!l) {
         this.#labels.set(p.id, {
