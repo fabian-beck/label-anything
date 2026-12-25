@@ -59,7 +59,7 @@ const SIZES = [
   { share: 0.2, scale: 1.25, weight: 400 },
 ];
 
-/** The radius of the dot at a country too small to see (px): one the dot would cover. */
+/** The radius of the dot at a country too small to see (px). */
 const DOT = 2;
 
 const AIRLINES = ["LH", "AF", "BA", "KL", "UA", "DL", "AA", "QF", "SQ", "EK", "NH", "TK", "QR", "LX", "IB", "AZ", "CX", "AC", "ET", "LA"];
@@ -326,17 +326,18 @@ export class MapScene implements Scene {
       };
       const ring = part(outer!);
       let anchor: Record<string, unknown>;
-      if (ring.length >= 3 && Math.abs(ringArea(ring)) >= 12) {
+      if (!isPixel(c, this.#v.k)) {
+        if (ring.length < 3) continue;
         // (a name beside a small country can show while the country is out of reach)
         if (!this.#v.shows(c.bounds, margin) && !this.#labelShows(c.id)) continue;
         anchor = { type: "area", polygon: ring };
         const holes = inner.map(part).filter((h) => h.length >= 3);
         if (holes.length) anchor.holes = holes;
       } else {
-        // a country of a few pixels: a point at its label point
+        // a point at its label point
         const s = this.#v.toScreen(c.labelXY);
         if (!this.#v.inView(s, marks)) continue;
-        anchor = { type: "point", x: at(s[0]), y: at(s[1]), mark: { shape: "circle", r: 2 } };
+        anchor = { type: "point", x: at(s[0]), y: at(s[1]), mark: { shape: "circle", r: DOT } };
       }
       const label: Record<string, unknown> = { type: "text", text: c.name };
       if (this.params.abbrev && c.abbrev) label.alternatives = [c.abbrev];
@@ -432,6 +433,19 @@ export class MapScene implements Scene {
     return p.placed && p.box && p.model === "internal" ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
   }
 
+  /** Whether a name outside its country has room around the country's middle by now. */
+  outgrown(p: Placement, at: unknown): boolean {
+    if (!p.placed || !p.box || !p.anchor || p.dot || p.model === "internal" || p.id.startsWith("f")) return false;
+    const c = this.#countries.find((q) => q.id === p.id);
+    const v = at as Snapshot;
+    if (!c?.main.length || isPixel(c, v.k)) return false;
+    // (the box on the map, at the scale of now, with a little room around)
+    const [w, h] = [(p.box.w / 2 + 2) / this.#v.k, (p.box.h / 2 + 2) / this.#v.k];
+    const [x, y] = [(p.anchor[0]! - v.x) / v.k, (p.anchor[1]! - v.y) / v.k];
+    const land = c.main.map((r) => Math.abs(ringArea(clipRing(r, [x - w, y - h, x + w, y + h]))));
+    return 2 * land[0]! - land.reduce((a, b) => a + b, 0) > 0.999 * 4 * w * h;
+  }
+
   /** (The label moves with the map, not with its country's pole of the moment.) */
   anchorNow(p: Placement, at: unknown): P | undefined {
     const f = p.id.startsWith("f") ? this.#flights.find((q) => q.id === p.id) : undefined;
@@ -448,7 +462,7 @@ export class MapScene implements Scene {
   /**
    * Remember where each country's label has its own anchor, and where the label is from it
    * (`anchorOf`), so labels follow that while the map moves. And which countries are too small
-   * to see: a dot stands for them.
+   * to see: a dot stands for them (the engine says for which areas).
    */
   onResult(result: LabelResult, at: unknown): void {
     const v = at as Snapshot;
@@ -458,8 +472,8 @@ export class MapScene implements Scene {
     for (const p of result.placements) {
       if (p.id.startsWith("f")) continue;
       if (p.placed && p.anchor && p.model !== "internal") {
-        const pole = onMap(p.anchor);
-        if (inset(pole, byId.get(p.id)?.main[0] ?? []) * v.k < DOT) this.#dots.set(p.id, pole);
+        const c = byId.get(p.id);
+        if (p.dot || (c && isPixel(c, v.k))) this.#dots.set(p.id, onMap(p.anchor));
       }
       const a = this.anchorOf(p);
       if (a) this.#spots.set(p.id, onMap(a));
@@ -613,17 +627,9 @@ function boundsOf(pts: P[]): Box {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
-/** How far a point inside a ring is from it. */
-function inset([x, y]: readonly number[], ring: P[]): number {
-  let d = Infinity;
-  ring.forEach(([ax, ay], i) => {
-    const [bx, by] = ring[(i + 1) % ring.length]!;
-    const [dx, dy] = [bx - ax, by - ay];
-    const l2 = dx * dx + dy * dy;
-    const t = l2 > 0 ? Math.min(1, Math.max(0, ((x! - ax) * dx + (y! - ay) * dy) / l2)) : 0;
-    d = Math.min(d, Math.hypot(ax + t * dx - x!, ay + t * dy - y!));
-  });
-  return d;
+/** Whether a country is only a few pixels large at the scale `k`: the engine gets a point for it. */
+function isPixel(c: Country, k: number): boolean {
+  return Math.abs(ringArea(c.main[0] ?? [])) * k * k < 12;
 }
 
 /** Douglas–Peucker: vertices closer than `tol` to the outline add nothing at this zoom. */

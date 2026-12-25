@@ -64,7 +64,7 @@ describe("world map", () => {
     const scene = new MapScene();
     await scene.load({ asset: (p) => p, invalidate: () => undefined, moved: () => undefined, toast: () => undefined });
     scene.resize(1000, 600);
-    // (Barbados is a pixel wide, Germany 25: both named beside their middle)
+    // (Barbados is a pixel wide, Germany 25: both named beside it)
     scene.setParam("named", 240);
     const at = (id: string) => {
       const a = scene.items().find((i) => i.id === id)!.anchor as { x?: number; y?: number; polygon?: P[] };
@@ -72,12 +72,31 @@ describe("world map", () => {
       const [xs, ys] = [a.polygon.map((p) => p[0]), a.polygon.map((p) => p[1])];
       return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] as P;
     };
-    const placements = ["DEU", "BRB"].map((id) => ({ id, placed: true, model: "adjacent", anchor: at(id), box: { x: at(id)[0] + 4, y: at(id)[1] - 8, w: 50, h: 15 } }));
+    // (Barbados is a point; of the areas the engine says which ones need a dot: `dot`)
+    const placements = ["DEU", "LUX", "BRB"].map((id) => ({ id, placed: true, model: "adjacent", ...(id === "LUX" ? { dot: true } : {}), anchor: at(id), box: { x: at(id)[0] + 4, y: at(id)[1] - 8, w: 50, h: 15 } }));
     scene.onResult({ placements } as never, scene.snapshot());
     const dots: number[][] = [];
     const ctx = new Proxy({}, { get: (_, key) => (...a: number[]) => void (key === "arc" && dots.push(a.slice(0, 2))), set: () => true });
-    scene.draw(ctx as CanvasRenderingContext2D, "marks", { hover: null, selected: null, placed: new Set(["DEU", "BRB"]) });
-    expect(dots).toEqual([[expect.closeTo(at("BRB")[0], 6), expect.closeTo(at("BRB")[1], 6)]]);
+    scene.draw(ctx as CanvasRenderingContext2D, "marks", { hover: null, selected: null, placed: new Set(["DEU", "LUX", "BRB"]) });
+    expect(dots).toEqual(["LUX", "BRB"].map((id) => [expect.closeTo(at(id)[0], 6), expect.closeTo(at(id)[1], 6)]));
+  });
+
+  it("lets a name beside its country go inside once the country has room for it", async () => {
+    vi.stubGlobal("fetch", async () => new Response(WORLD));
+    const scene = new MapScene();
+    await scene.load({ asset: (p) => p, invalidate: () => undefined, moved: () => undefined, toast: () => undefined });
+    scene.resize(1000, 600);
+    const at = scene.snapshot();
+    const ring = (scene.items().find((i) => i.id === "DEU")!.anchor as unknown as { polygon: P[] }).polygon;
+    const mid = [0, 1].map((k) => ring.reduce((a, p) => a + p[k]!, 0) / ring.length);
+    const p = { id: "DEU", placed: true, model: "adjacent", anchor: mid, box: { x: mid[0]! - 80, y: mid[1]! - 8, w: 60, h: 15 } };
+    // (Germany is less than 25 px wide)
+    expect(scene.outgrown(p as never, at)).toBe(false);
+    scene.zoom(mid[0]!, mid[1]!, 10);
+    expect(scene.outgrown(p as never, at)).toBe(true);
+    // a name inside keeps its place, and one beside a dot goes with the dot
+    expect(scene.outgrown({ ...p, model: "internal" } as never, at)).toBe(false);
+    expect(scene.outgrown({ ...p, dot: true } as never, at)).toBe(false);
   });
 
   it("passes every country in view as a region, and every item the name of its own", async () => {

@@ -395,12 +395,15 @@ export class App {
       labels = from.labels;
       pin = from.yields ? "yield" : true;
     } else if (pin && this.#map) labels = this.#levels.within(levelOf(this.#map.k), labels);
-    // (a label on a leader is free to take a better place as the room has changed)
-    const free = ({ p, at: v }: Kept): boolean =>
-      Boolean(p.placed && p.leader) && (level !== null ? v.k < scaleOf(level) * 0.999 : pin === "yield");
+    // (as the room has changed, a label on a leader is free to take a better place, and one
+    // outside an area that it fits into now starts anew)
+    const zoomedIn = ({ at: v }: Kept): boolean => level !== null ? v.k < scaleOf(level) * 0.999 : pin === "yield";
+    const free = (l: Kept): boolean => Boolean(l.p.placed && l.p.leader) && zoomedIn(l);
     return {
       ...(pin ? { pin } : {}),
-      placements: labels.map((l) => ({ ...warmPlacement(l.p, s.anchorNow?.(l.p, l.at), s.anchorOf?.(l.p, l.at)), ...(free(l) ? { pin: false } : {}) })),
+      placements: labels
+        .filter((l) => !(zoomedIn(l) && s.outgrown?.(l.p, l.at)))
+        .map((l) => ({ ...warmPlacement(l.p, s.anchorNow?.(l.p, l.at), s.anchorOf?.(l.p, l.at)), ...(free(l) ? { pin: false } : {}) })),
     };
   }
 
