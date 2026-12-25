@@ -20,7 +20,7 @@ import java.util.Objects;
 public final class Raster extends Spec {
   final Pixels pixels;
 
-  private Raster(Map<String, Object> json, Pixels pixels) {
+  Raster(Map<String, Object> json, Pixels pixels) {
     super(json);
     this.pixels = pixels;
   }

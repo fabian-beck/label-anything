@@ -4,10 +4,12 @@ import static io.github.fabianbeck.labelanything.TestSupport.assertSameResult;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.ByteBuffer;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
@@ -127,5 +129,14 @@ class RasterPixelsIT {
     LabelResult r = LabelAnything.place(p);
     assertFalse(box(r).intersects(new Box(BX, BY, BW, BH)), box(r).toString());
     assertSameResult(LabelAnything.placeJson(p.toPortableJson()), r.json(), "two rasters");
+  }
+
+  @Test
+  void aRasterThatTheMemoryCannotHoldIsAnError() {
+    Pixels huge = new Pixels(Integer.MAX_VALUE, 1 << 29, ByteBuffer.allocateDirect(4), null, 0);
+    LabelProblem p = problem(new Raster(Map.of(), huge));
+    var e = assertThrows(LabelAnythingException.class, () -> LabelAnything.place(p));
+    assertEquals(LabelAnythingException.ERROR, e.code());
+    assertEquals("limit", e.issues().get(0).code(), e.getMessage());
   }
 }

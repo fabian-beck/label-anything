@@ -20,7 +20,8 @@ final class Pixels {
 
   final int offset;
 
-  private Pixels(int width, int height, ByteBuffer direct, byte[] array, int offset) {
+  /** Checks nothing, unlike {@link #of(int, int, ByteBuffer)}. */
+  Pixels(int width, int height, ByteBuffer direct, byte[] array, int offset) {
     this.width = width;
     this.height = height;
     this.direct = direct;

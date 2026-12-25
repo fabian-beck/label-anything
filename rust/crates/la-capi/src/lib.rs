@@ -66,24 +66,23 @@ unsafe fn read_str(ptr: *const c_char) -> Result<String, String> {
         .map_err(|e| format!("invalid UTF-8: {e}"))
 }
 
-/// A copy of the caller's pixels. `None` for a size that cannot be right, which would end
-/// the caller's process: a side above `i32::MAX`, which is a negative number (the height of
-/// a top-down Windows bitmap), or more bytes than there is memory for.
-///
-/// # Safety
-/// `rgba` must point to `width * height * 4` readable bytes.
-unsafe fn copy_pixels(rgba: *const u8, width: u32, height: u32) -> Option<RgbaImage> {
-    i32::try_from(width.max(height)).ok()?;
-    let len = (width as usize)
-        .checked_mul(height as usize)?
-        .checked_mul(4)?;
-    let mut data = Vec::new();
-    data.try_reserve_exact(len).ok()?;
-    data.extend_from_slice(std::slice::from_raw_parts(rgba, len));
-    Some(RgbaImage {
-        width,
-        height,
-        data,
+/// Memory for a copy of the caller's pixels, and their number of bytes. The error (JSON) is
+/// for a size that cannot be right, which would end the caller's process: a side above
+/// `i32::MAX`, which is a negative number (the height of a top-down Windows bitmap), or more
+/// bytes than there is memory for.
+fn pixel_memory(width: u32, height: u32) -> Result<(Vec<u8>, usize), String> {
+    let reserve = || {
+        i32::try_from(width.max(height)).ok()?;
+        let len = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
+        let mut data = Vec::new();
+        data.try_reserve_exact(len).ok()?;
+        Some((data, len))
+    };
+    reserve().ok_or_else(|| {
+        let message = format!("raster of {width}x{height} pixels is too large");
+        error_json("limit", &message)
     })
 }
 
@@ -175,12 +174,19 @@ pub unsafe extern "C" fn la_place_json(
     let img = if rgba.is_null() || width == 0 || height == 0 {
         None
     } else {
-        let Some(img) = copy_pixels(rgba, width, height) else {
-            let message = format!("raster of {width}x{height} pixels is too large");
-            out_string(result, error_json("limit", &message));
-            return LA_ERROR;
+        let (mut data, len) = match pixel_memory(width, height) {
+            Ok(memory) => memory,
+            Err(e) => {
+                out_string(result, e);
+                return LA_ERROR;
+            }
         };
-        Some(img)
+        data.extend_from_slice(std::slice::from_raw_parts(rgba, len));
+        Some(RgbaImage {
+            width,
+            height,
+            data,
+        })
     };
     let (code, out) = place_text(&text, img);
     out_string(result, out);
