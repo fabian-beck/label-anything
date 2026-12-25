@@ -1,5 +1,5 @@
 //! What a host's environment has to implement, and what it may answer.
-use label_anything_core::env::{Env, FontSpec, TextMetrics};
+use label_anything_core::env::{Env, FontSpec, RgbaImage, TextMetrics};
 use label_anything_core::geom::Rect;
 use label_anything_core::place;
 use serde_json::{json, Value};
@@ -95,4 +95,25 @@ fn a_cost_that_is_no_number_is_named() {
 #[test]
 fn costs_are_asked_for_only_on_request() {
     assert_eq!(placed(&NONE), ["a"]);
+}
+
+#[test]
+fn the_pixels_of_a_host_have_the_class_of_an_image() {
+    struct Host;
+    impl Env for Host {
+        fn raster_override(&self) -> Option<RgbaImage> {
+            Some(RgbaImage {
+                width: 60,
+                height: 38,
+                data: vec![255; 60 * 38 * 4],
+            })
+        }
+    }
+    let warnings = |class: &str| {
+        let mut problem = problem();
+        problem["avoid"] = json!({"label": {class: "hard"}});
+        let r = place(&problem, &Host).unwrap();
+        r["warnings"].as_array().map_or(0, Vec::len)
+    };
+    assert_eq!((warnings("ink"), warnings("points")), (0, 1));
 }

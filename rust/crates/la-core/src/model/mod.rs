@@ -1288,7 +1288,9 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     let empty_src = Value::Object(Default::default());
     let mut raster_list = as_list(lookup(problem, "obstacles.raster"));
     let mut override_img = env.raster_override();
-    if override_img.is_some() && raster_list.is_empty() {
+    // (an image of the host's that the problem does not mention: with the default options)
+    let bare = override_img.is_some() && raster_list.is_empty();
+    if bare {
         raster_list.push(&empty_src);
     }
     if overlay {
@@ -1676,7 +1678,10 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     }
     // `points`, `ink` and `text`: not every background has them (an image has no points)
     let root = problem.as_object();
-    let given = root.map(source_classes).unwrap_or_default();
+    let mut given = root.map(source_classes).unwrap_or_default();
+    if bare {
+        given.insert("ink".into());
+    }
     let background = !rasters.is_empty() || !svgs.is_empty();
     for section in ["label", "leader"] {
         for class in ["points", "ink", "text"] {

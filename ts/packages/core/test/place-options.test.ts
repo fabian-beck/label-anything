@@ -45,6 +45,13 @@ describe("place options", () => {
     expect(asked).toEqual(paths);
   });
 
+  it("the pixels of a host have the class of an image", () => {
+    const raster = { width: 200, height: 100, data: new Uint8Array(200 * 100 * 4).fill(255) };
+    const warnings = (cls: string) => place({ ...problem, avoid: { label: { [cls]: "hard" } } }, { raster }).warnings?.map((w) => w.message);
+    expect(warnings("ink")).toBeUndefined();
+    expect(warnings("points")).toEqual(["class 'points' is not produced by any obstacle source (there are: ink)"]);
+  });
+
   it("null counts as not set", () => {
     const options = { measure: null, cost: null, priority: null, signal: null, raster: null, readFile: null };
     expect(place(problem, options as unknown as PlaceOptions).stats.placed).toBe(2);

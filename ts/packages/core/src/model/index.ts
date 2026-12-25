@@ -1178,7 +1178,9 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const rasters: RasterSrc[] = [];
   let rasterList = asList(lookup(problem, "obstacles.raster"));
   let overrideImg = envRasterOverride(env);
-  if (overrideImg !== null && rasterList.length === 0) rasterList = [{}];
+  // (an image of the host's that the problem does not mention: with the default options)
+  const bare = overrideImg !== null && rasterList.length === 0;
+  if (bare) rasterList = [{}];
   if (overlay) rasterList = rasterList.slice(0, get(problem, "canvas") === undefined ? 1 : 0);
   const rasterIsArray = Array.isArray(lookup(problem, "obstacles.raster"));
   const { raster } = backends;
@@ -1389,6 +1391,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   for (const it of unlabeled) if (!it.extended()) vector.push({ kind: "shape", cls: "points", shape: it.shape });
   // `points`, `ink` and `text`: not every background has them (an image has no points)
   const given = isObject(problem) ? sourceClasses(problem) : new Set<string>();
+  if (bare) given.add("ink");
   const background = rasters.length > 0 || svgs.length > 0;
   for (const section of ["label", "leader"]) {
     for (const cls of ["points", "ink", "text"]) {
