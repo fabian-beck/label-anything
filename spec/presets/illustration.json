@@ -1,13 +1,21 @@
 {
   "$comment": "Preset 'illustration': technical/anatomical illustrations with callouts in the margins.",
-  "description": "Illustrations: labels in the left/right margins (boundary model) or distant, elbow leaders into the label's side, ink is costly.",
+  "description": "Illustrations: labels in columns at the left and right edges or on leaders near their marks; elbow leaders end at the label's side, ink costs much.",
   "options": {
-    "placement": { "models": ["boundary", "distant"], "internal": "never", "boundary": { "sides": ["right", "left"], "align": "stack" } },
+    "placement": {
+      "models": ["boundary", "distant"],
+      "internal": "never",
+      "boundary": { "sides": ["right", "left"], "align": "stack" }
+    },
     "avoid": {
       "label": { "ink": 1.0 },
       "leader": { "ink": 0.025 }
     },
-    "leaders": { "style": "elbow", "port": "side-center", "angles": [45, 135, 225, 315] }
+    "leaders": {
+      "style": "elbow",
+      "port": "side-center",
+      "angles": [45, 135, 225, 315]
+    }
   },
   "svg_classes": [
     { "selector": ":background", "class": "ignore" },

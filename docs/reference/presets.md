@@ -1,67 +1,121 @@
 # Presets
 
-A preset is a named set of option values for one kind of graphic. The options that apply
-are the [defaults](defaults.md), then the preset's, then the problem's own:
+A preset sets options for one kind of graphic:
 
-> effective options = defaults ← preset ← problem
-
-Objects merge recursively, while arrays and scalars replace; the class maps of `avoid`
-merge key by key. So `{"preset": "map", "avoid": {"label": {"roads": "hard"}}}` keeps
-everything the `map` preset sets and adds one class.
-
-| Preset | For |
+| `preset` | For |
 |---|---|
-| [`auto`](#auto) (default) | anything, without configuration |
-| [`scatter`](#scatter) | scatter plots: point marks over dense unlabeled points, trend lines, axes |
-| [`map`](#map) | point features over map backgrounds |
+| [`auto`](#auto) (default) | any picture, without configuration |
+| [`scatter`](#scatter) | scatter plots with many unlabeled points, trend lines, axes |
+| [`map`](#map) | cities and other points on a map |
 | [`graph`](#graph) | node-link diagrams |
-| [`illustration`](#illustration) | technical and anatomical illustrations, labeled in the margins |
-| [`none`](#none) | full control: the defaults alone |
+| [`illustration`](#illustration) | technical and anatomical drawings, labeled at the edges |
+| `none` | the [defaults](defaults.md) alone |
 
-Each preset is a JSON file. Its `description` says what it sets, and its `options` merge as
-above. Its `svg_classes` are the class rules for SVG sources without `classes` of their own. `auto` also holds the rule of its adaptive model choice. The files are published with
-this site under `presets/`.
+The options that apply are the defaults, then those of the preset, then your own. Objects
+are merged, lists and single values replaced. So `{"preset": "map", "avoid": {"label":
+{"roads": "hard"}}}` keeps everything the preset sets and adds one class.
 
 ## auto
 
+Labels go next to their marks, and only those without a place there go on leaders. In a
+crowded picture, where more than 30% of the items have no such place even without other
+labels, every label may go on a leader.
+
 ```json
---8<-- "spec/presets/auto.json"
+{
+  --8<-- "spec/presets/auto.json:5:9"
+}
 ```
 
 ## scatter
 
-Ink costs a label as much as points and lines: a picture of the chart does not tell which of
-its ink is points. Where pale fills or shaded regions send labels away that could stand on
-them, lower it: `{"avoid": {"label": {"ink": 0.1}}}`.
+Points, lines and ink cost a label the same, because an image of a chart does not tell which
+of its ink is points. If pale areas keep labels away, lower the weight of ink:
+`{"avoid": {"label": {"ink": 0.1}}}`.
 
 ```json
---8<-- "spec/presets/scatter.json"
+{
+  --8<-- "spec/presets/scatter.json:5:13"
+}
 ```
 
 ## map
 
-With priorities, the label of an important place may cover the dots of less important ones,
-which then go unlabeled (`lower_items`, [avoidance](avoidance.md)). To keep every dot
-visible, set `{"avoid": {"label": {"lower_items": "hard"}}}`.
+Labels go next to their dots, top right first. The label of an important place may cover the
+dots of less important ones, which then stay unlabeled (`lower_items`,
+[avoidance](avoidance.md#choosing-values)). To keep every dot visible, set
+`{"avoid": {"label": {"lower_items": "hard"}}}`.
 
 ```json
---8<-- "spec/presets/map.json"
+{
+  --8<-- "spec/presets/map.json:5:14"
+}
 ```
 
 ## graph
 
+Labels go inside large nodes, else beside them. Edges are soft obstacles (`lines`).
+
 ```json
---8<-- "spec/presets/graph.json"
+{
+  --8<-- "spec/presets/graph.json:5:17"
+}
 ```
 
 ## illustration
 
-```json
---8<-- "spec/presets/illustration.json"
-```
-
-## none
+Labels stand in columns at the left and right edges, or on leaders near their marks.
 
 ```json
---8<-- "spec/presets/none.json"
+{
+  --8<-- "spec/presets/illustration.json:5:18"
+}
 ```
+
+## Classes of an SVG
+
+An SVG without `classes` of its own is sorted by the rules of the preset. The first that
+matches decides ([class rules](../tutorials/svg-background.md#class-rules)).
+
+=== "auto, scatter"
+
+    ```json
+    [
+      --8<-- "spec/presets/auto.json:12:20"
+    ]
+    ```
+
+    Besides plain SVG, these rules know the output of matplotlib, which draws text as shapes
+    in groups named `text_1`, `text_2` and so on.
+
+=== "map"
+
+    ```json
+    [
+      --8<-- "spec/presets/map.json:17:22"
+    ]
+    ```
+
+=== "graph"
+
+    ```json
+    [
+      --8<-- "spec/presets/graph.json:20:23"
+    ]
+    ```
+
+=== "illustration"
+
+    ```json
+    [
+      --8<-- "spec/presets/illustration.json:21:23"
+    ]
+    ```
+
+=== "none"
+
+    ```json
+    [
+      --8<-- "spec/presets/none.json:6:7"
+    ]
+    ```
