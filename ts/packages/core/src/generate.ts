@@ -697,7 +697,12 @@ class AreaFrame {
   ) {}
 
   fits(c: P): boolean {
-    const r = Rect.fromCenter(c, this.hw, this.hh);
+    return this.fitsLess(c, 0.0);
+  }
+
+  /** Whether a label smaller by `d` on every side fits at `c`. */
+  fitsLess(c: P, d: number): boolean {
+    const r = Rect.fromCenter(c, maxf(this.hw - d, 0.0), maxf(this.hh - d, 0.0));
     // (a box inside the polygon lies in its bounding box: the cheap test first)
     return this.shape.bbox().containsRect(r.inflate(this.pad)) && this.shape.containsRect(r, this.pad);
   }
@@ -748,6 +753,33 @@ class AreaFrame {
   }
 
   /**
+   * The places of a label that fits at no point of the grid with spacing `step` (spec §6.5,
+   * "Narrow places"): each square between the points is split in four, and again, where the
+   * label may still fit, until it fits at the middle of some.
+   */
+  between(step: number): P[] {
+    let s = 0.5 * step;
+    let squares: P[] = [];
+    this.grid(step, (c) => squares.push(c.add(new P(s, s))));
+    while (s >= 0.5 && squares.length > 0 && squares.length <= AREA_SAMPLES) {
+      // the label at a place in the square covers the smaller one at the middle
+      const half = s;
+      squares = squares.filter((m) => this.fitsLess(m, half));
+      const places = squares.filter((m) => this.fits(m));
+      if (places.length > 0) return places;
+      s *= 0.5;
+      const d = s;
+      squares = squares.flatMap((m) => [
+        new P(m.x - d, m.y - d),
+        new P(m.x + d, m.y - d),
+        new P(m.x - d, m.y + d),
+        new P(m.x + d, m.y + d),
+      ]);
+    }
+    return [];
+  }
+
+  /**
    * The places of the area's labels in this frame with what they lack (spec §6.5): the
    * best sample, improved, then one sample of each of the 3 × 3 cells of the samples'
    * bounding box (the one that lacks least as seen from the cell's middle), in ascending
@@ -774,6 +806,8 @@ class AreaFrame {
     this.grid(step, (c) => {
       if (this.fits(c)) pts.push(sample(c));
     });
+    const between = pts.length === 0;
+    if (between) for (const c of this.between(step)) pts.push(sample(c));
     if (pts.length === 0) return [];
     // where the label fits only narrowly, the grid's samples lie in fewer than three rows
     // (columns), and the cells below would have no places above and below (beside) each
@@ -781,8 +815,8 @@ class AreaFrame {
     // the grid's points are sampled too
     let gb = Rect.EMPTY;
     for (let k = first; k < pts.length; k++) gb = gb.addPoint(pts[k]![0]);
-    const rows = gb.h() < 1.5 * step;
-    const cols = gb.w() < 1.5 * step;
+    const rows = !between && gb.h() < 1.5 * step;
+    const cols = !between && gb.w() < 1.5 * step;
     if (rows || cols) {
       const s = step * 0.5;
       const x1 = bb.x1 - hw + 1e-9;

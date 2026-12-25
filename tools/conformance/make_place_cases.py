@@ -805,6 +805,16 @@ CASES["area-fallback-none"] = case(
     "beside a point in it, where the warm start has it, nor on a leader (the distant model); "
     "the item that sets fallback point for itself is labeled beside its area.")
 
+CASES["area-narrow-place"] = case(
+    "a label that fits its area only just is found between the points of the sampling grid",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
+     "items": [{**_area("boot", [[100, 40], [130, 40], [130, 150], [230, 150], [230, 170], [100, 170]], "Boot"),
+                "label": {"type": "text", "text": "Boot", "width": 70, "height": 14, "padding": 0}}]},
+    {"placed": 1, "model": {"boot": "internal"}, "rotation": {"boot": 0},
+     "box": {"boot": {"x": 103.5, "y": 153, "w": 70, "h": 14, "tol": 0.7}}},
+    "The label and the inner padding of 2.4 px around it fit into the lower part, 20 px high, with "
+    "1.2 px to spare: the rows of the sampling grid, 14 px apart, miss it (spec §6.5, narrow places).")
+
 CASES["area-upright-preferred"] = case(
     "a label with room inside its slanted area stays upright",
     {"canvas": {"width": 400, "height": 300},

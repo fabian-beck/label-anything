@@ -935,14 +935,24 @@ it in that frame.
 
 **Places.** Per direction, the samples are the pole of inaccessibility and the points of
 a grid (spacing = label height, at least 4 px, and at least √(w · h / 65536) and
-max(w, h) / 65536 for a polygon whose bounding box is w × h; from the bounding box's top-left corner plus half the label
-size) where the
-label box grown by `inner_padding` lies inside the polygon. When some sample fits but the
-grid's samples lie in fewer than three rows (their centers less than 1.5 spacings apart
-vertically) or columns (horizontally), the grid is refined: after the grid, for each of its
-points in order, the points half a spacing below it (fewer than three rows), to its right
-(fewer than three columns) and below to its right (both) are sampled, in this order, within
-the grid's bounds. Each has a **lack**:
+max(w, h) / 65536 for a polygon whose bounding box is w × h; from the bounding box's
+top-left corner plus half the label size) where the label box grown by `inner_padding` lies
+inside the polygon.
+
+* When no sample fits, the **narrow places** between the grid's points are searched. With
+  `s` half the spacing, each point of the grid is the top-left corner of a square of side
+  `2s`. A square is kept when the label, smaller by `s` on every side (no side below 0),
+  fits at its middle: else the label fits nowhere in the square. The samples are the middles
+  of the kept squares where the label itself fits; without any, `s` halves, each kept square
+  is split into its quarters (top left, top right, bottom left, bottom right), and so on
+  while `s` ≥ 0.5 px and 1 to 65536 squares are left.
+* When a sample fits but the grid's samples lie in fewer than three rows (their centers less
+  than 1.5 spacings apart vertically) or columns (horizontally), the grid is refined: after
+  the grid, for each of its points in order, the points half a spacing below it (fewer than
+  three rows), to its right (fewer than three columns) and below to its right (both) are
+  sampled, in this order, within the grid's bounds.
+
+Each has a **lack**:
 
 ```
 lack = max(0, 1 − room / em) + |center − pole| / R

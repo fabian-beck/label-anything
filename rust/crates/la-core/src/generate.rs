@@ -794,7 +794,11 @@ struct AreaFrame<'a> {
 
 impl AreaFrame<'_> {
     fn fits(&self, c: P) -> bool {
-        let r = Rect::from_center(c, self.hw, self.hh);
+        self.fits_less(c, 0.0)
+    }
+    /// Whether a label smaller by `d` on every side fits at `c`.
+    fn fits_less(&self, c: P, d: f64) -> bool {
+        let r = Rect::from_center(c, maxf(self.hw - d, 0.0), maxf(self.hh - d, 0.0));
         // (a box inside the polygon lies in its bounding box: the cheap test first)
         self.shape.bbox().contains_rect(&r.inflate(self.pad))
             && self.shape.contains_rect(&r, self.pad)
@@ -847,6 +851,31 @@ impl AreaFrame<'_> {
         }
     }
 
+    /// The places of a label that fits at no point of the grid with spacing `step` (spec
+    /// §6.5, "Narrow places"): each square between the points is split in four, and again,
+    /// where the label may still fit, until it fits at the middle of some.
+    fn between(&self, step: f64) -> Vec<P> {
+        let mut s = 0.5 * step;
+        let mut squares: Vec<P> = Vec::new();
+        self.grid(step, |c| squares.push(c + P::new(s, s)));
+        while s >= 0.5 && !squares.is_empty() && squares.len() as f64 <= AREA_SAMPLES {
+            // the label at a place in the square covers the smaller one at the middle
+            squares.retain(|&m| self.fits_less(m, s));
+            let places: Vec<P> = squares.iter().copied().filter(|&m| self.fits(m)).collect();
+            if !places.is_empty() {
+                return places;
+            }
+            s *= 0.5;
+            squares = squares
+                .iter()
+                .flat_map(|&m| {
+                    [(-s, -s), (s, -s), (-s, s), (s, s)].map(|(dx, dy)| m + P::new(dx, dy))
+                })
+                .collect();
+        }
+        Vec::new()
+    }
+
     /// The places of the area's labels in this frame with what they lack (spec §6.5):
     /// the best sample, improved, then one sample of each of the 3 × 3 cells of the
     /// samples' bounding box (the one that lacks least as seen from the cell's middle),
@@ -878,6 +907,10 @@ impl AreaFrame<'_> {
                 pts.push(sample(c));
             }
         });
+        let between = pts.is_empty();
+        if between {
+            pts = self.between(step).into_iter().map(sample).collect();
+        }
         if pts.is_empty() {
             return Vec::new();
         }
@@ -889,8 +922,8 @@ impl AreaFrame<'_> {
         for &(c, _, _) in &pts[first..] {
             gb = gb.add_point(c);
         }
-        let rows = gb.h() < 1.5 * step;
-        let cols = gb.w() < 1.5 * step;
+        let rows = !between && gb.h() < 1.5 * step;
+        let cols = !between && gb.w() < 1.5 * step;
         if rows || cols {
             let s = step * 0.5;
             let (x1, y1) = (bb.x1 - hw + 1e-9, bb.y1 - hh + 1e-9);
