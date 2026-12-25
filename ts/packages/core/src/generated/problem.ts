@@ -592,6 +592,8 @@ export interface Leaders {
   style?: "straight" | "angles" | "orthogonal" | "elbow" | "curved";
   /**
    * Allowed directions in degrees, 0 = right, 90 = up (counter-clockwise on screen).
+   *
+   * @maxItems 360
    */
   angles?: number[];
   port?: "nearest" | "side-center" | "baseline";
@@ -601,6 +603,9 @@ export interface Leaders {
   anchor_gap?: NonNegLength;
 }
 export interface Priority {
+  /**
+   * @maxItems 100
+   */
   terms?: PriorityTerm[];
   tiers?: {
     where: Expr;

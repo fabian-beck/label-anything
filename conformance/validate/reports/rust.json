@@ -224,6 +224,11 @@
           "pointer": "/items/0/label/wrap/max_lines",
           "code": "range",
           "message": "must be <= 1000"
+        },
+        {
+          "pointer": "/leaders/angles",
+          "code": "length",
+          "message": "must have at most 360 items"
         }
       ],
       "warnings": []

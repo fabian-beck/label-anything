@@ -16,7 +16,8 @@ candidates of a solve.
 - **A summed-area table** per grid gives the covered area of any rectangle in constant
   time, weighting partly covered cells by their overlap.
 - **Cell size**: a quarter of the smallest font size, 1 to 4 px, unless `solver.grid_cell`
-  sets it.
+  sets it. Larger where the canvas is so large, or the classes so many, that the grids would
+  not fit into a few hundred megabytes.
 
 ## Consequences
 Costs change continuously as a label moves, which the local search needs, and cost the same

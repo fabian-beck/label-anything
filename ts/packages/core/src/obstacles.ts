@@ -25,12 +25,11 @@ import { Backdrop, GridSpec, Sat } from "./grid/index.js";
 import { Occupancy } from "./grid/occupancy.js";
 import { RegionMap, regionsAt } from "./grid/regions.js";
 import { MaskRaster } from "./grid/raster.js";
-import { get } from "./json.js";
+import { fmtF64, get, parseRustF64 } from "./json.js";
 import { clampf, cmpStr, len2d, maxf, minf, toIndex } from "./math.js";
 import { type Shape, touchCenter } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { type Item, type Model, type Prim, RegionMode, SeedMode, labelText, primBboxInto } from "./model/index.js";
-import { parseRustF64 } from "./json.js";
+import { BuildError, type Item, type Model, type Prim, type RasterSrc, RegionMode, SeedMode, labelText, primBboxInto } from "./model/index.js";
 import { IdList, StaticIndex } from "./spatial.js";
 
 /**
@@ -695,7 +694,13 @@ export function coveredLen(g: GridSpec, sat: Sat, a: P, b: P): number {
  * Most grid cells (spec §4.1): enough for any practical canvas, and SAT sums of `u8`
  * coverage stay exact (below 2³² / 255 ≈ 16.8 M cells).
  */
-export const MAX_GRID_CELLS = 16_000_000;
+const MAX_GRID_CELLS = 16_000_000;
+
+/** Most cells of the grids of all classes together: tables of 256 MB. */
+const MAX_CLASS_CELLS = 64_000_000;
+
+/** Names that are no class with a grid of its own. */
+const NO_CLASS: readonly string[] = ["ignore", "items", "labels", "leaders", "canvas_edge"];
 
 /**
  * {@link Obstacles.coveredLen} tests all samples at once for cells without coverage, half as
@@ -703,45 +708,66 @@ export const MAX_GRID_CELLS = 16_000_000;
  */
 const COVER_RUN = 8;
 
-/** Number of cells of the grid covering the model extent with cell size `c`. */
-export function gridCells(model: Model, c: number): number {
-  return maxf(Math.ceil(model.extent.w() / c), 1) * maxf(Math.ceil(model.extent.h() / c), 1);
+/**
+ * The grid over the working extent (spec §4.1): cells of `solver.grid_cell`, else of
+ * `clamp(min_font / 4, 1, 4)` grown (by factors of 1.25) until the grids of `n` classes
+ * have few enough cells. Throws where they cannot.
+ */
+function gridOf(model: Model, minFont: number, n: number): GridSpec {
+  const w = model.extent.w();
+  const h = model.extent.h();
+  if (!(Number.isFinite(w) && Number.isFinite(h))) {
+    throw new BuildError("", "limit", `the working extent (${fmtF64(w)} × ${fmtF64(h)} px) is not finite`);
+  }
+  const most = minf(MAX_GRID_CELLS, MAX_CLASS_CELLS / maxf(n, 1));
+  const cells = (c: number) => maxf(Math.ceil(w / c), 1) * maxf(Math.ceil(h / c), 1);
+  let c = model.gridCell;
+  if (c !== null && cells(c) > most) {
+    const of = most < MAX_GRID_CELLS ? ` for each of ${n} obstacle classes` : "";
+    const message = `the grid would have ${fmtF64(cells(c))} cells (at most ${fmtF64(Math.floor(most))}${of}): use a larger solver.grid_cell`;
+    throw new BuildError("/solver/grid_cell", "limit", message);
+  }
+  if (c === null) {
+    c = clampf(minFont / 4, 1, 4);
+    if (cells(c) > most) {
+      c = maxf(c, Math.sqrt((w * h) / most));
+      while (cells(c) > most) c *= 1.25;
+    }
+  }
+  return GridSpec.covering(model.extent, c);
+}
+
+/** The classes that a raster can give (`ignore` is none). */
+function rasterClasses({ opts: { mode, class: cls } }: RasterSrc): readonly string[] {
+  if (mode.kind !== "classmap") return [cls];
+  const named = mode.palette.map(([, c]) => c);
+  return mode.unmatchedInk ? [...named, "ink"] : named;
 }
 
 /**
- * Choose the grid cell size (spec §4.1): `solver.grid_cell`, else `clamp(min_font / 4,
- * 1, 4)` grown (by factors of 1.25) until the grid has at most {@link MAX_GRID_CELLS}
- * cells. The extent must be finite; an explicit cell size may exceed the cell limit
- * (checked by the caller).
+ * The obstacles of a model whose smallest font has `minFont` px. Throws a
+ * {@link BuildError} where the grid would be too large.
  */
-export function gridCell(model: Model, minFont: number): number {
-  const explicit = model.gridCell;
-  if (explicit !== null && explicit > 0) return explicit;
-  let c = clampf(minFont / 4, 1, 4);
-  if (gridCells(model, c) > MAX_GRID_CELLS) {
-    c = maxf(c, Math.sqrt((model.extent.w() * model.extent.h()) / MAX_GRID_CELLS));
-    while (gridCells(model, c) > MAX_GRID_CELLS) c *= 1.25;
-  }
-  return c;
-}
-
 export function prepare(model: Model, minFont: number): Obstacles {
   const INDEX_CELLS = 262_144;
-  const cell = gridCell(model, minFont);
-  const grid = GridSpec.covering(model.extent, cell);
   // class names
   const nameSet = new Set<string>();
   const vector = model.vector;
   for (let k = 0; k < vector.length; k++) nameSet.add(vector[k]!.cls);
-  const rasterCov: [string, Uint8Array][] = [];
+  const possible = new Set([...nameSet, ...model.rasters.flatMap(rasterClasses)]);
+  for (const k of NO_CLASS) possible.delete(k);
+  const grid = gridOf(model, minFont, possible.size);
+  // (of several rasters in a class, the largest coverage)
+  const rasterCov = new Map<string, Uint8Array>();
   const rgrid = { originX: grid.ox, originY: grid.oy, cell: grid.cell, cols: grid.cols, rows: grid.rows };
   for (const r of model.rasters) {
     const place = { scale: r.opts.scale, offset: [r.opts.offset.x, r.opts.offset.y] as const };
     for (const cc of model.backends.raster!.process(r.img, r.opts.mode, r.opts.class, place, rgrid)) {
-      if (cc.class !== "ignore" && cc.coverage.length === grid.cells()) {
-        nameSet.add(cc.class);
-        rasterCov.push([cc.class, cc.coverage]);
-      }
+      if (cc.coverage.length !== grid.cells()) continue;
+      nameSet.add(cc.class);
+      const all = rasterCov.get(cc.class);
+      if (all === undefined) rasterCov.set(cc.class, cc.coverage);
+      else cc.coverage.forEach((b, i) => all[i]! < b && (all[i] = b));
     }
   }
   let backdrop: Backdrop | null = null;
@@ -764,7 +790,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
       home[i] = r !== undefined ? r : regions.home(under[i]!, at[i]!, it.shape.bbox());
     });
   }
-  for (const k of ["ignore", "items", "labels", "leaders", "canvas_edge"]) nameSet.delete(k);
+  for (const k of NO_CLASS) nameSet.delete(k);
   const names = Array.from(nameSet).sort(cmpStr);
   const pol = (map: Record<string, unknown>, k: string): AvoidW =>
     AvoidW.parse(get(map, k)) ?? AvoidW.parse(get(map, "*")) ?? AvoidW.soft(1);

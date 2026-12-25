@@ -1435,6 +1435,7 @@
             "type": "number"
           },
           "minItems": 1,
+          "maxItems": 360,
           "description": "Allowed directions in degrees, 0 = right, 90 = up (counter-clockwise on screen)."
         },
         "port": {
@@ -1536,7 +1537,8 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/priorityTerm"
-          }
+          },
+          "maxItems": 100
         },
         "tiers": {
           "type": "array",

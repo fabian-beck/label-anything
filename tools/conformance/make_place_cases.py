@@ -2089,6 +2089,16 @@ CASES["hard-class-raster-and-vector"] = case(
     "The wall above the canvas is a vector, where the grid with the raster's share of the class ends. "
     "The one label would stand on it, the other's leader would cross it.")
 
+CASES["grid-many-classes"] = case(
+    "the grids of many classes have fewer cells each",
+    {"canvas": {"width": 4000, "height": 3000}, "avoid": {"label": {"c0": "hard"}},
+     "obstacles": {"raster": {**BLACK_STRIP, "mode": "classmap", "scale": 0.004, "unmatched": "ignore",
+                              "classmap": {f"#{i:06x}": f"c{i}" for i in range(80)}}},
+     "items": [pt("a", 2510, 2000, "Alpha")]},
+    {"placed": 1, "box": {"a": {"x": 2512, "y": 1992, "w": 35, "h": 16, "tol": 9}}},
+    "With 80 classes a grid has at most 800 000 cells, whether or not a pixel has the class. The black "
+    "strip ends at x = 2500; the cells are larger than with a single class.")
+
 CASES["shrink-needs-a-text"] = case(
     "the shrink steps leave a label without a text as it is",
     {"canvas": {"width": 60, "height": 60}, "degrade": ["shrink:0.7", "omit"],

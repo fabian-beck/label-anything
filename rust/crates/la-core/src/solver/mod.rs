@@ -1482,7 +1482,7 @@ mod tests {
             .map(|it| labels::base_variants(&measurer, it))
             .collect();
         let pri = crate::priority::compute(&m, &p, &variants, &BasicEnv);
-        let obs = crate::obstacles::prepare(&m, 12.0);
+        let obs = crate::obstacles::prepare(&m, 12.0).unwrap();
         assert!(obs.item_occ.is_none());
         let mut s = Solve::new(&m, &obs, &BasicEnv, &pri, measurer, variants);
         s.generate_level0();

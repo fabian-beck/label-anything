@@ -258,6 +258,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - A text has at most 10,000 characters (`limit`). Wrapping long texts is fast in Arabic and
   other scripts whose letters join, too, where 1,500 words took more than a minute, and asks
   a `measure` callback a few times instead of thousands.
+- A hundred obstacle classes on a large canvas no longer take gigabytes of memory: the more
+  classes, the larger the cells of their grids. `leaders.angles` has at most 360 entries,
+  `priority.terms` at most 100.
 
 ### Packages
 

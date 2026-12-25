@@ -315,7 +315,7 @@ function draft07Tuples(node) {
 
 // Two constraints that TypeScript would express in a way that rejects or hides more than it
 // checks; the validators check them.
-//  - `minItems` without `maxItems` becomes a tuple with a rest (`[Point, Point, ...Point[]]`),
+//  - `minItems` of a list of any length becomes a tuple with a rest (`[Point, Point, ...Point[]]`),
 //    to which an array computed at run time is not assignable.
 //  - alternatives that only name required properties (`anyOf: [{required}, ...]`) become an
 //    intersection with an object of any properties, which lets misspelled ones pass.
@@ -324,7 +324,7 @@ function loosened(node) {
   if (node === null || typeof node !== "object") return node;
   const out = {};
   for (const [k, v] of Object.entries(node)) out[k] = loosened(v);
-  if (out.type === "array" && out.maxItems === undefined && !Array.isArray(out.items)) delete out.minItems;
+  if (out.type === "array" && out.maxItems !== out.minItems && !Array.isArray(out.items)) delete out.minItems;
   const names = (b) => Object.entries(b).every(([k, v]) => k === "required" || (k === "not" && names(v)));
   for (const k of ["allOf", "anyOf", "oneOf"]) {
     if (out.properties && Array.isArray(out[k]) && out[k].every(names)) delete out[k];

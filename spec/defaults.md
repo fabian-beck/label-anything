@@ -64,7 +64,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `placement.stub_reach` | `"0.75em"` | length ≥ 0 | A label is ambiguous where another item's mark comes closer than this to its adjacent box. |
 | `placement.regions` | `"strict"` | strict \| soft \| off | How far labels keep to their region on a region map (spec §4.8). `strict`: a label costs more across a border or in another region, a leader for each border it crosses, and a label that names a region by where it lies — an area item's (internal ones aside), or one on a leader — has at most a quarter of its box in other regions: a name stays mostly in its own country or in open space, smaller, on a leader into the sea, or left out rather than misplaced. `soft`: the costs alone. `off`: the map changes nothing. |
 | `leaders.style` | `"straight"` | enum | straight \| angles \| orthogonal \| elbow \| curved. |
-| `leaders.angles` | `[0,45,90,135,180,225,270,315]` | list of degrees | 0 = right, 90 = up. Used by `angles` and the first segment of `elbow`. |
+| `leaders.angles` | `[0,45,90,135,180,225,270,315]` | at most 360 degrees | 0 = right, 90 = up. Used by `angles` and the first segment of `elbow`. |
 | `leaders.port` | `"nearest"` | nearest \| side-center \| baseline | Where the leader meets the label. |
 | `leaders.attach` | `"auto"` | auto \| boundary \| center | auto = boundary, tip for icon marks. `center`: the mark's reference point (the tip of an icon); the leader then crosses its own mark. |
 | `leaders.min_length` | `6` | length ≥ 0 | Shortest leader of a distant label: a place that would need a shorter one is not used. |
@@ -72,7 +72,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `leaders.anchor_gap` | `1.5` | length ≥ 0 | Leaders stop this far from the mark boundary. |
 | `avoid.label` | `{"labels":"hard","items":"hard","text":"hard","canvas_edge":"hard","own_mark":"hard","ink":0.1,"*":1.0}` | map | Label box vs. classes. Key `own_mark`: the own-mark policy; key `lower_items`: the policy for the marks of items of lower priority key (default: that of `items`; when given and not hard, a label covering such a mark excludes that item's label, and with `placement.own_nearest` a label beside its mark hides such a mark entirely or keeps clear of it, where some fixed position beside the mark can; spec §4.4). |
 | `avoid.leader` | `{"leaders":"hard","labels":"hard","items":"hard","ink":0.05,"*":0.2}` | map | Leader vs. classes (`leaders` = crossings and approaches closer than 0.4 em (spec §7), `items` = other marks within it; key `lower_items`: the policy for the marks of items of lower priority key, default that of `items`). |
-| `priority.terms` | `[]` | list | No terms: score = explicit `item.priority`, else 0 (ties by `priority.ties`). |
+| `priority.terms` | `[]` | at most 100 terms | No terms: score = explicit `item.priority`, else 0 (ties by `priority.ties`). |
 | `priority.tiers` | `[]` | list | Tier rules `{where, tier}`, first match wins. |
 | `priority.omission` | `"strict"` | strict \| prefix | Omission semantics (spec §4.4). |
 | `priority.coverage` | `null` | object or null | Keep ≥ `min_per_group` labels per group of `by`. |

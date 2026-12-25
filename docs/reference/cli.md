@@ -133,7 +133,9 @@ Every error has the form `{"errors": [{"pointer", "code", "message"}]}`:
   such as when the port is in use.
 * It writes only to stderr: the first line, and errors.
 * Reading a problem takes up to 100 times its size in memory. Allow the service
-  `--workers` × `--max-body` × 100: 3.2 GB in the unit below.
+  `--workers` × `--max-body` × 100: 3.2 GB in the unit below. The pixels of an image can take
+  far more, up to 2.5 GB for a PNG of 90 kB: check the images of strangers before you pass
+  them on.
 * It keeps the memory of the largest problems for later ones. With `MIMALLOC_PURGE_DELAY=10`
   in its environment, it returns memory to the system 10 ms after use.
 

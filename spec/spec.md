@@ -195,8 +195,10 @@ working extent, `W × H` px (the canvas; in a window the canvas grown by the ove
 without a canvas the unbounded extent, §2.3), with `cols = ceil(W / c)`, `rows = ceil(H / c)` cells,
 origin at the extent's top-left (the canvas origin, without overscan).
 
-The grid has at most 16 000 000 cells. When the `auto` cell size would exceed that,
-`c` becomes `max(c, sqrt(W·H / 16·10⁶))` and is then multiplied by 1.25 until
+The grid has at most `N = min(16·10⁶, 64·10⁶ / n)` cells, with `n` the number of classes
+that the obstacles may have: those of the vector layers and of what the SVG backgrounds
+draw, and every one that the options of a raster name. When the `auto` cell size would
+exceed that, `c` becomes `max(c, sqrt(W·H / N))` and is then multiplied by 1.25 until
 `cols · rows` fits. An explicit `solver.grid_cell` that exceeds the limit, and a working
 extent that is not finite, are errors (code `limit`).
 

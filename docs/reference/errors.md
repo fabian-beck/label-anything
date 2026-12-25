@@ -25,7 +25,7 @@ validate a problem and read its issues. A report lists the first 1,000 errors an
 | `expr_syntax`, `expr_unknown_identifier`, `expr_arity` | an [expression](expressions.md) that does not parse |
 | `unsupported` | a feature this build or environment lacks, such as a decoder for an image format |
 | `invalid_value` | semantically invalid: non-finite numbers, degenerate shapes, and the [errors while preparing](#errors-while-preparing) |
-| `limit` | a size limit: texts over 10,000 characters, grids over 16 million cells, paths whose curves need over 2 million points, SVGs nested too deeply or with too many elements, raster pixels too large for the memory |
+| `limit` | a size limit: texts over 10,000 characters, grids over 16 million cells (with more than 4 obstacle classes, over 64 million together), paths whose curves need over 2 million points, SVGs nested too deeply or with too many elements, raster pixels too large for the memory |
 | `internal` | a bug in the engine, not an error in the problem: please [report it](https://github.com/fabian-beck/label-anything/issues). From C, Java and the HTTP server; the other packages throw an exception |
 
 ## Warning codes
