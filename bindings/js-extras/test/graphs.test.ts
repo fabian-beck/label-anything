@@ -63,6 +63,46 @@ describe("Cytoscape labels", () => {
     expect(engine.last.problem.items.map((i) => i.id)).toContain("d");
   });
 
+  it("starts from its last result, so that a name keeps its place beside its node", () => {
+    const cy = graph();
+    const engine = fakeEngine();
+    const labels = labelCytoscape(cy, { engine, measure: false });
+    const { x, y, w, h } = labels.result!.placements[1]!.box!;
+    cy.getElementById("b").position({ x: 150, y: 10 });
+    labels.update();
+    expect(engine.last.problem.warm_start!.placements[1]).toEqual({ id: "b", placed: true, box: { x: x + 30, y: y + 10, w, h } });
+  });
+
+  it("gives every element the styles back that the app has set", () => {
+    const cy = graph();
+    const [a, b] = [cy.getElementById("a"), cy.getElementById("b")];
+    a.style({ "text-valign": "bottom", "text-margin-y": 6 });
+    const engine = fakeEngine();
+    labelCytoscape(cy, { engine, measure: false });
+    const labels = labelCytoscape(cy, { engine, measure: false }); // in place of the first
+    expect(a.style("text-valign")).toBe("center");
+    b.style("display", "none");
+    labels.update();
+    labels.remove();
+    b.style("display", "element");
+    labels.update();
+    expect([a, b].map((n) => n.style("text-valign"))).toEqual(["bottom", "top"]);
+    expect([a, b].map((n) => Number.parseFloat(n.style("text-margin-y")))).toEqual([6, 0]);
+    expect(Number.parseFloat(b.style("text-margin-x"))).toBe(0);
+  });
+
+  it("ends with the graph", async () => {
+    const cy = graph();
+    const engine = fakeEngine();
+    const labels = labelCytoscape(cy, { engine, debounce: 1, measure: false });
+    cy.add({ data: { id: "d", label: "Delta" } });
+    cy.destroy();
+    await new Promise((r) => setTimeout(r, 20));
+    labels.update();
+    labels.remove();
+    expect(engine.calls.length).toBe(1);
+  });
+
   it("names a group on its top edge, and the nodes in it where they are", () => {
     const cy = cytoscape({
       headless: true,
