@@ -36,6 +36,31 @@ describe("geom::shape", () => {
     expect(r.contains(new P(9, 0))).toBe(false);
   });
 
+  it("shapes_without_a_width_or_a_height_are_lines_and_points", () => {
+    // (x from -5 to 5, a point, and the line turned by 90°)
+    const line = Shape.ellipse(new P(0, 0), 5, 0, 0);
+    const point = Shape.rect(new P(0, 0), 0, 0, 0, 30);
+    const down = Shape.ellipse(new P(0, 0), 5, 0, 90);
+    for (const [s, p, d] of [
+      [line, new P(8, 4), 5],
+      [line, new P(2, 3), 3],
+      [point, new P(3, 4), 5],
+      [down, new P(3, 9), 5],
+    ] as const) {
+      expect(s.signedDistance(p)).toBeCloseTo(d, 11);
+      // a flat rectangle, and one with an area that has its corner at the point
+      expect(s.distRect(new Rect(p.x, p.y, p.x, p.y))).toBeCloseTo(d, 11);
+      const r = new Rect(p.x, p.y, p.x + 9, p.y + 9);
+      expect(s.distRect(r)).toBeCloseTo(d, 11);
+      expect(s.overlapsRect(r)).toBe(false);
+      // and one around the shape's middle
+      const around = new Rect(-1, -1, 1, 1);
+      expect([s.overlapsRect(around), s.distRect(around)]).toEqual([true, 0]);
+    }
+    const touching = new Rect(-9, 0, 9, 9);
+    expect([line.overlapsRect(touching), line.distRect(touching)]).toEqual([false, 0]);
+  });
+
   it("ellipse_touched_by_a_rect", () => {
     // the extreme point of the ellipse on a side of the rect, which rounding puts on either side of it
     const g = new Rng(7);

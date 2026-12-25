@@ -176,7 +176,8 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
       const l = new Leader([start, port], model.leaders.style);
       const extra = disorderOf(rayOf(l, rect));
       // (the least the leader costs, whatever is around)
-      if (w.leader + (w.leaderLength * l.len) / em + extra >= limit || !area.containsRect(rect)) continue;
+      if (l.len > len.leaderMax + 1e-9 || w.leader + (w.leaderLength * l.len) / em + extra >= limit) continue;
+      if (!area.containsRect(rect)) continue;
       const c = new Cand(i, was.variant, was.level, Kind.Distant, SIDE_DISTANT, 8, rect);
       c.leaders.push(l);
       c.setVariantShape(v);

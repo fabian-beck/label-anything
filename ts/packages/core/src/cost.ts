@@ -388,9 +388,9 @@ export class Evaluator {
       if (sat === null) continue;
       const lk = cl.label.kind;
       if (lk === AvoidKind.Hard) {
-        let hit = false;
-        if (cl.hasRaster) hit = turned ? anyBox(c, (b) => sat.any(grid, b)) : sat.any(grid, r);
-        else if (cl.hasPrims) {
+        // (both sources of a class: the grid ends at the canvas, vectors do not)
+        let hit = cl.hasRaster && (turned ? anyBox(c, (b) => sat.any(grid, b)) : sat.any(grid, r));
+        if (!hit && cl.hasPrims) {
           const buf2 = this.buf2;
           if (!hardPrimsChecked) {
             obs.primIndex().query(r, buf2);
@@ -627,7 +627,8 @@ export class Evaluator {
         let hit = false;
         if (cl.hasRaster) {
           for (let k = 0; k < nseg && !hit; k++) hit = obs.coveredLen(sat, l.segA(k), l.segB(k)) > 0;
-        } else if (cl.hasPrims) {
+        }
+        if (!hit && cl.hasPrims) {
           const buf2 = this.buf2;
           if (!primIdsLoaded) {
             obs.primIndex().query(l.bbox().inflate(hw + 1), buf2);

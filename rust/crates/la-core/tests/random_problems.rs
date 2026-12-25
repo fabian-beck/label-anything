@@ -44,6 +44,9 @@ const WORDS: [&str; 12] = [
     "A much longer label",
 ];
 
+/// `leaders.max_length` (px) of the problems that set it.
+const MAX_LENGTH: f64 = 40.0;
+
 /// The random problem of `seed` and the items of its `keep_with` sets.
 fn problem(seed: u64) -> (Value, Vec<Vec<usize>>) {
     let mut r = Rng(seed);
@@ -134,17 +137,34 @@ fn problem(seed: u64) -> (Value, Vec<Vec<usize>>) {
     if r.below(4) == 0 {
         priority["budget"] = json!({"max_labels": 3 + r.below(n as u64)});
     }
+    let mut leaders = json!({"style": style});
+    if r.below(4) == 0 {
+        // the limit holds from the mark's center, too
+        leaders["attach"] = json!("center");
+        leaders["max_length"] = json!(MAX_LENGTH);
+    }
     let p = json!({
         "canvas": {"width": w, "height": h, "padding": 2},
         "items": items,
         "obstacles": obstacles,
         "avoid": {"label": avoid},
         "placement": {"models": models, "stubs": stubs},
-        "leaders": {"style": style},
+        "leaders": leaders,
         "priority": priority,
         "solver": {"effort": effort, "time_budget_ms": 0.3}
     });
     (p, sets)
+}
+
+/// Whether the leader of placement `p` is longer than a problem that limits it allows (it
+/// does not limit those of a column and of a group).
+fn too_long(p: &Value) -> bool {
+    let points: Vec<[f64; 2]> =
+        serde_json::from_value(p["leader"]["points"].clone()).unwrap_or_default();
+    let length = |s: &[[f64; 2]]| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1]);
+    p["model"] != "boundary"
+        && p["members"].is_null()
+        && points.windows(2).map(length).sum::<f64>() > MAX_LENGTH + 1e-6
 }
 
 /// Whether the label of placement `b` stands where that of `a` does, with the same leader.
@@ -179,6 +199,13 @@ fn random_problems_keep_the_guarantees() {
         for k in ["hard_violations", "priority_inversions", "leader_crossings"] {
             if st[k] != 0 {
                 failures.push(format!("seed {seed}: {k} = {}", st[k]));
+            }
+        }
+        if p["leaders"]["max_length"].is_number() {
+            for l in r["placements"].as_array().unwrap() {
+                if too_long(l) {
+                    failures.push(format!("seed {seed}: a leader is too long: {l}"));
+                }
             }
         }
         for set in sets {
