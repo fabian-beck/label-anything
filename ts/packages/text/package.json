@@ -2,7 +2,7 @@
   "name": "@label-anything/text",
   "version": "0.1.0",
   "description": "Label Anything label placement: font metrics, simple shaping, line breaking and wrapping (pure TypeScript).",
-  "license": "MIT",
+  "license": "MIT AND OFL-1.1",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

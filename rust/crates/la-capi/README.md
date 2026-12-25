@@ -28,4 +28,5 @@ How to use it: [Get started with C and Go](https://fabian-beck.github.io/label-a
 All functions: [reference](https://fabian-beck.github.io/label-anything/reference/c-go/).
 The feature `jni` adds the entry points of the Java package.
 
-MIT License.
+MIT License. The library embeds the metrics of a subset of Noto Sans (SIL Open Font License
+1.1) through `label-anything-text`.

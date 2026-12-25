@@ -6,12 +6,13 @@
 //                                            # print the licenses of the crates compiled into a
 //                                            # crate of the workspace, for its binaries
 //
+// Our own packages must name the license of the font if they carry it (OFL.txt).
 // Rust crates and npm runtime dependencies must be MIT/Apache-2.0/BSD/ISC/Zlib-like.
 // npm development dependencies (never shipped) may also use a few other permissive
 // licenses (Python-2.0, BlueOak, CC-BY for data). SPDX expressions are evaluated: `OR`
 // needs one allowed alternative, `AND` needs all, `WITH` exceptions are accepted.
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -108,6 +109,19 @@ for (const [path, p] of Object.entries(lock.packages ?? {})) {
   if (!p.license || !allowed(String(p.license), ok)) {
     problems.push(`npm ${path.replace(/^.*node_modules\//, "")} ${p.version}${p.dev ? " (dev)" : ""}: ${p.license ?? "no license field"}`);
   }
+}
+
+// --- our own packages: the license of the font goes with it ---
+const own = [
+  ...meta.packages.filter((p) => members.has(p.id)).map((p) => ({ name: `crate ${p.name}`, license: p.license, font: join(dirname(p.manifest_path), "assets/OFL.txt") })),
+  ...Object.keys(lock.packages).filter((path) => existsSync(join(ROOT, path, "package.json")) && !path.includes("node_modules/"))
+    .map((path) => ({ dir: join(ROOT, path), ...JSON.parse(readFileSync(join(ROOT, path, "package.json"), "utf8")) }))
+    .map((p) => ({ name: `npm ${p.name}`, license: p.license, font: join(p.dir, "OFL.txt") })),
+  { name: "the Python wheel", license: /^license = "(.*)"$/m.exec(readFileSync(join(ROOT, "rust/crates/la-py/pyproject.toml"), "utf8"))?.[1], font: join(ROOT, "rust/crates/la-py/OFL.txt") },
+];
+for (const p of own) {
+  const expected = existsSync(p.font) ? "MIT AND OFL-1.1" : "MIT";
+  if (p.license !== expected) problems.push(`${p.name}: its license is "${p.license}", but should be "${expected}"`);
 }
 
 if (problems.length) {

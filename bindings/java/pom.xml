@@ -21,6 +21,12 @@
       <url>https://opensource.org/licenses/MIT</url>
       <distribution>repo</distribution>
     </license>
+    <license>
+      <name>SIL Open Font License 1.1</name>
+      <url>https://openfontlicense.org</url>
+      <distribution>repo</distribution>
+      <comments>Of the metrics of the font Noto Sans in the native library. Everything else is under the MIT License.</comments>
+    </license>
   </licenses>
 
   <developers>
