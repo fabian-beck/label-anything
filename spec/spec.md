@@ -1179,11 +1179,11 @@ the box's rotation (turned; it must be text that can be turned) or of the chord 
 box's center along `n`; the bend `d₁ − d₀` is at most `h + t`, and that of a turned box more
 than 5° off the chord's angle (`min(|Δ|, 180 − |Δ|) > 5`) at most `t` more than the
 stretch's own. The box is
-on the line when `|(d₀ + d₁)/2| ≤ t`, above it when `|d₀ − (g + e)| ≤ t`, below it when
-`|d₁ + g + e| ≤ t` (the first that holds, if the item has that position), and beside the
-line it keeps `max(g − t, 0)` from the whole line. A box that fails is no candidate at
-all while the variant has places along the line or the item's `fallback` is `none`;
-the box of a point-like label is the candidate of §6.7.
+`|(d₀ + d₁)/2|` from its place on the line, `|d₀ − (g + e)|` from that above it and
+`|d₁ + g + e|` from that below it. It stands at the nearest of those that the item has a
+position for (the first on ties), when that is at most `t` away, and beside the line it keeps
+`max(g − t, 0)` from the whole line. A box that fails is no candidate at all while the variant
+has places along the line, unless it came apart from the line (§6.7).
 
 ### 6.6 Boundary
 
@@ -1258,22 +1258,28 @@ Filtering while generating (ADR placement/ladder), always exact:
   kind of occupancy grid of placed rectangular labels, else their boxes against those labels
   of key ≥ the item's. An item whose mark a label of higher key covers (§4.4) gets none.
 * The warm-start box of an item is an extra level-0 candidate of the level-0 variant
-  nearest to its size (width and height within 0.5 px; ADR motion/warm-starts), with the
-  leader it came with (below); without one, slider-kind on the allowed
-  position its center points to when it is at most `offset + 1` px from the mark, else a
-  distant candidate with a straight leader to the box (`straight` style only, within the
-  leader length limits); none when it overlaps the own mark or is statically infeasible. A
-  `warm_start` entry with an `anchor` (the anchor point it was placed for, as a result
+  nearest to its size (width and height within 0.5 px; ADR motion/warm-starts): the first of
+  these that it can be and that is statically feasible.
+  1. With the leader it came with (below). When it can be this one, it is no other.
+  2. For an area or a line, inside or along it. The box of an area item that lies inside the
+     polygon (grown by `inner_padding`) is an internal candidate (§6.5), turned by the entry's
+     `rotation` (not 0, at most 90° either way; a label that can be turned), whatever
+     `placement.rotation` and the main axis are now; that of a line item as in §6.5a.
+  3. Beside the mark: slider-kind on the allowed position its center points to when it is at
+     most `offset + 1` px from the mark, else a distant candidate with a straight leader to
+     the box (`straight` style only, within the leader length limits); none when it overlaps
+     the own mark. An area or a line item can be this one when it cannot be the second, or
+     when the label came **apart** from its area or line (the entry's `model` is another one
+     than `internal`), but never with `placement.fallback: none`.
+
+  A `warm_start` entry with an `anchor` (the anchor point it was placed for, as a result
   reports it) is first moved by the item's anchor movement: `box + (reference − anchor)`,
   the reference point of §11 (for the label of a group, the mean of its members' anchors);
   a boundary label by the part of it along its side alone, so that its column stays in the
   margin.
   The same box can become a candidate of a ladder variant (§10.1). For an area or a line
   that runs out of its view (§6.5, §6.5a) it is none when it does not touch the view while
-  one of the item's statically feasible candidates so far lies in it. The warm-start box of an area item that lies inside the polygon (grown by
-  `inner_padding`) is an internal candidate instead (§6.5), turned by the entry's
-  `rotation` (not 0, at most 90° either way; a label that can be turned), whatever
-  `placement.rotation` and the main axis are now.
+  one of the item's statically feasible candidates so far lies in it.
 * The leader of a warm-start box is the entry's `leader` (ADR motion/warm-starts), for an
   item whose label may have one (not `placement.fallback: none` for an area or a line):
   * A `stub`: the box is slider-kind, with its stub of §6.9.
@@ -1289,13 +1295,15 @@ Filtering while generating (ADR placement/ladder), always exact:
     `angles` and `elbow`, its first segment within 0.5° of an allowed direction. One with
     an `underline` gets that of the variant (`baseline` port).
 
-  The label of a group gets the leaders of its members (§7) instead, whatever the style,
-  except the one of a boundary label.
+  The label of a group that came with `leaders`, or with a `leader` of the `style` in use, is
+  a distant candidate with those of its members (§7) instead, wherever its box lies, but none
+  when the box is farther than `leaders.anchor_gap + leaders.max_length` from the outline of
+  the group. The leader of a boundary label is as above.
 * Nudges: for the warm-start box of the level-0 variant that lies on a slider path (its
   center within 0.75 px of the path of §6.2 over the item's allowed gaps, chained
   through consecutive gaps, curved stretches followed by their chords between the
-  vertices), the points 0.05, 0.1, 0.2, 0.4 and 0.8 em along the path from the nearest
-  point, each step forwards and then backwards (a path all around the mark wraps, one
+  vertices), the nearest point of the path and those 0.05, 0.1, 0.2, 0.4 and 0.8 em along it
+  from there, each step forwards and then backwards (a path all around the mark wraps, one
   that ends stops there), are slider candidates of that variant, placed as those of
   §6.2 are, on the allowed position their center points to (as the warm-start box);
   only statically feasible ones count. They are made when §10.1 asks for them
@@ -1769,10 +1777,12 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   in two rounds: first those of the items the warm start has a label for, then those of
   the other items; a band is the items of one key in a round. The items of a band take
   their warm-start candidates when its turn comes (with `prefix` omission there are no
-  rounds: each item takes its own in its turn, in total order). The priority repair may
+  rounds: each item takes its own in its turn, in total order). The bands run in the two
+  rounds with `pin: true`, too, when an entry says `pin: false`. The priority repair may
   remove a pinned label like any label of lower priority (it is then no longer pinned),
   and the `regions` class and `placement.own_nearest` reject its box like any other. The
-  warm-start box of a line item (§6.5a) that no longer lies along the line as a warm start
+  warm-start box of a line item (§6.5a) that did not come apart from the line (§6.7) and no
+  longer lies along it as a warm start
   must is **re-seated**: its candidate is the place of §6.5a whose centre is nearest to the
   box's centre (the first on ties), of those at the arc length found there for the box, then
   at `h/2`, `h`, `3h/2` and `2h` after and before it, as far as the label ends on the line;

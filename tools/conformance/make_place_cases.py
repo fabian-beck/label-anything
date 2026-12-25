@@ -1960,6 +1960,33 @@ CASES["warm-start-group"] = case(
     "a and c represent their groups. The first group is where it was, the second has moved by "
     "(10, 3): its label moves along, not by the distance of c to the middle of the group.")
 
+CASES["warm-start-group-leaders"] = case(
+    "the label of a group that came on leaders keeps them, though it lies along the line of a member",
+    {"canvas": {"width": 160, "height": 100},
+     "items": [{"id": "ridge", "group": "g", "anchor": {"type": "line", "points": [[27, 58], [57, 75], [86, 62]]},
+                "label": {"type": "text", "text": "Hawaii"}},
+               pt("peak", 44, 86, "Hawaii", group="g")],
+     "warm_start": {"placements": [
+         {"id": "ridge", "placed": True, "model": "distant",
+          "box": {"x": 29.122, "y": 45.29, "w": 41.58, "h": 12.564},
+          "leaders": [{"points": [[55.825, 70.834], [55.825, 57.854]], "style": "straight", "member": "ridge"},
+                      {"points": [[44, 82.5], [44, 57.854]], "style": "straight", "member": "peak"}]}]}},
+    {"placed": 1, "model": {"ridge": "distant"}, "has_leader": {"ridge": True},
+     "box": {"ridge": {"x": 29.122, "y": 45.29, "w": 41.58, "h": 12.564, "tol": 0.001}}},
+    "The box is where a label above the line would be, too. Without its leaders the label would not "
+    "say any more that it names the peak as well (spec §6.7).")
+
+CASES["warm-start-line-nearest"] = case(
+    "a thin label above a line stays above it, though it is almost on the line",
+    {"canvas": {"width": 200, "height": 60}, "placement": {"offset": 0},
+     "items": [{"id": "a", "anchor": {"type": "line", "points": [[20, 30], [180, 30]]},
+                "label": {"type": "box", "width": 30, "height": 3, "padding": 0}}],
+     "warm_start": {"placements": [{"id": "a", "placed": True, "box": {"x": 80, "y": 27, "w": 30, "h": 3}}]}},
+    {"placed": 1, "model": {"a": "internal"}, "anchor_side": {"a": "top"},
+     "box": {"a": {"x": 80, "y": 27, "w": 30, "h": 3, "tol": 0.001}}},
+    "The box is 1.5 px from its place on the line, which a warm start would accept, and at its place "
+    "above the line: the nearest place that the item has counts (spec §6.5a).")
+
 CASES["warm-start-degraded"] = case(
     "a label shrunk in the previous solve keeps its box instead of running the ladder again",
     {"canvas": {"width": 240, "height": 180},
@@ -1995,6 +2022,18 @@ CASES["warm-start-nudge"] = case(
     "The previous result placed Alpha above its point; a hard obstacle now covers the "
     "box's left 0.5 px. The box slides 0.05 em (0.6 px, the smallest nudge) to the right "
     "along the top of the mark; the nearest slider candidate would be 4.1 px away.")
+
+CASES["warm-start-grown-mark"] = case(
+    "a previous box that the grown mark now touches moves off the mark, not along it",
+    {"canvas": {"width": 200, "height": 60}, "placement": {"offset": 0},
+     "items": [{"id": "a", "anchor": {"type": "point", "x": 60, "y": 30, "mark": {"shape": "circle", "r": 4.3}},
+                "label": {"type": "box", "width": 40, "height": 12, "padding": 0}}],
+     "warm_start": {"placements": [
+         {"id": "a", "placed": True, "anchor": [60, 30], "box": {"x": 64, "y": 22, "w": 40, "h": 12}}]}},
+    {"placed": 1, "anchor_side": {"a": "right"}, "model": {"a": "slider"},
+     "box": {"a": {"x": 64.3, "y": 22, "w": 40, "h": 12, "tol": 0.001}}},
+    "The label stood 2 px off the middle, right of a mark of radius 4. The first nudge is the nearest "
+    "point of the slider path, 0.3 px away; the next ones are 0.6 px along it (spec §6.7).")
 
 CASES["warm-start-keeps-leader"] = case(
     "a previous leadered label keeps its leader, moved with the anchor",
@@ -2549,6 +2588,21 @@ CASES["pin-yield-line-near"] = case(
     "would touch the line's right end, which runs down: it is re-seated a few px to the left of it, not "
     "above the line (spec §10.1).")
 
+for _name, _pin, _was in (
+        ("pin-beside-line", True, "With pin: true it once moved by 0.6 px with every solve."),
+        ("pin-yield-beside-line", "yield", "With pin: yield it was once laid along the line.")):
+    CASES[_name] = case(
+        "pin" + (" yield" if _pin == "yield" else "") + ": the name beside the middle of a line stays there",
+        {"canvas": {"width": 160, "height": 140},
+         "items": [{"id": "road", "anchor": {"type": "line", "points": [[38, 75], [71, 82], [84, 99], [82, 132]]},
+                    "label": {"type": "text", "text": "Ring Road", "width": 50, "height": 12, "padding": 0}}],
+         "warm_start": {"pin": _pin, "placements": [
+             {"id": "road", "placed": True, "model": "slider", "box": {"x": 52.3, "y": 75.23, "w": 50, "h": 12}}]}},
+        {"placed": 1, "model": {"road": "slider"}, "anchor_side": {"road": "top"},
+         "box": {"road": {"x": 52.3, "y": 75.23, "w": 50, "h": 12, "tol": 0.001}}},
+        PIN_ABOUT + " The line has places for its name along it, but this one came as the label of a point "
+        "(model slider), above the middle of the line, and stays one (spec §6.7). " + _was)
+
 CASES["pin-not-this-label"] = case(
     "pin: a label whose placement says pin: false is placed like in a solve without the pin",
     {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
@@ -2579,6 +2633,22 @@ CASES["pin-freed-label"] = case(
     "leader, 60 px above its point: above the point it is cheaper by more than the move costs. b's was left "
     "of its point: moving it to the first position, above, costs more than that position gains. c is pinned, "
     "so the solve has no local search, and a would keep its leader if it took its old place first.")
+
+CASES["pin-freed-boundary"] = case(
+    "pin: a freed label takes its place before an item that had none",
+    {"canvas": {"width": 200, "height": 40}, "degrade": ["omit"],
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["right"]}},
+     "items": [_box("a", 60, 14, 40, 0), _box("b", 90, 26, 40, 0)],
+     "warm_start": {"pin": True, "placements": [
+         {"id": "a", "placed": False},
+         {"id": "b", "placed": True, "pin": False, "model": "boundary", "anchor": [90, 26],
+          "box": {"x": 152, "y": 19, "w": 40, "h": 14},
+          "leader": {"points": [[93.5, 26], [152, 26]], "style": "straight", "port": [152, 26]}}]}},
+    {"placed_ids": ["b"], "unplaced_ids": ["a"],
+     "box": {"b": {"x": 152, "y": 19, "w": 40, "h": 14, "tol": 0.001}}},
+    PIN_ABOUT + " The margin has room for one label. b says pin: false and may move, but the items that "
+    "had a label come first (spec §10.1): with one round of bands for both, a would take the place and b "
+    "take it back in the next solve, without end.")
 
 CASES["pin-blocked-box"] = case(
     "pin: a label whose box a hard obstacle covers now is placed like any other",

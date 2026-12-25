@@ -742,10 +742,7 @@ export class Solve {
     );
   }
 
-  /**
-   * The warm-start box of item `i` as an extra level-0 candidate of the variant of its size
-   * (`null` when not statically feasible).
-   */
+  /** The warm-start box of item `i` as an extra level-0 candidate of the variant of its size. */
   private warmCandidate(i: number): Cand | null {
     const { model } = this;
     const item = model.items[i]!;
@@ -754,15 +751,24 @@ export class Solve {
     const vi = sizedLike(this.variants[i]!, 0, b);
     if (vi < 0) return null;
     this.warmBox[i] = [vi, b];
+    return this.warmAs(i, vi, b);
+  }
+
+  /**
+   * The warm-start box `rect` of item `i` as an extra candidate of its variant `vi`: the first
+   * statically feasible one that it can be (see {@link warm}).
+   */
+  private warmAs(i: number, vi: number, rect: Rect): Cand | null {
+    const { model } = this;
     const v = this.variants[i]![vi]!;
-    const c = warm(model, item, vi, v, b);
-    if (c === null) return null;
-    c.warm = true;
-    c.pin = model.pins(i) && !model.warmYield;
-    c.level = 0;
-    c.setVariantShape(v);
-    this.evaluator.eval(c, v, null);
-    return c.feasible ? c : null;
+    for (const c of warm(model, model.items[i]!, vi, v, rect)) {
+      c.warm = true;
+      c.pin = model.pins(i) && !model.warmYield;
+      c.setVariantShape(v);
+      this.evaluator.eval(c, v, null);
+      if (c.feasible) return c;
+    }
+    return null;
   }
 
   /**
@@ -1014,15 +1020,8 @@ export class Solve {
       const vs = this.variants[i]!;
       const vi = sizedLike(vs, level, b);
       if (vi < 0) continue;
-      const v = vs[vi]!;
-      const c = warm(this.model, item, vi, v, b);
-      if (c === null) return null;
-      c.warm = true;
-      c.pin = this.model.pins(i) && !this.model.warmYield;
-      c.level = level;
-      c.setVariantShape(v);
-      this.evaluator.eval(c, v, null);
-      if (!c.feasible || this.outOfSight(i, c)) return null;
+      const c = this.warmAs(i, vi, b);
+      if (c === null || this.outOfSight(i, c)) return null;
       const id = this.cands.length;
       this.byItem[i]!.push(id);
       this.cands.push(c);
@@ -1033,9 +1032,9 @@ export class Solve {
   }
 
   /**
-   * The warm-start box of item `i` nudged along its slider path (steps of 0.05, 0.1, 0.2,
-   * 0.4 and 0.8 em, both ways), as statically feasible level-0 candidates with their step
-   * index; made once.
+   * The warm-start box of item `i` on its slider path, there and nudged along it (steps of
+   * 0.05, 0.1, 0.2, 0.4 and 0.8 em, both ways), as statically feasible level-0 candidates with
+   * their step index; made once.
    */
   warmNudges(i: number): [number, number][] {
     const known = this.warmNudge[i];
@@ -1046,7 +1045,7 @@ export class Solve {
       const [vi, rect] = wb;
       const item = this.model.items[i]!;
       const em = item.em();
-      const steps = [0.05 * em, 0.1 * em, 0.2 * em, 0.4 * em, 0.8 * em];
+      const steps = [0, 0.05, 0.1, 0.2, 0.4, 0.8].map((k) => k * em);
       const v = this.variants[i]![vi]!;
       for (const [si, c] of warmNudges(item, vi, v, rect, steps, this.models[i]!)) {
         c.level = 0;

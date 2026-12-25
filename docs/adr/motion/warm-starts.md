@@ -16,10 +16,14 @@ With `weights.stability` > 0 (spec §6.7, §10.1):
   back.
 - **With its leader**: the bow of a curve, a port in the middle of a side or the short
   leader in a fan cannot be told from the box, and a leader drawn anew may be in the way.
+- **It stays what it was**: the name beside the middle of a street may lie where one along the
+  street would, and the label of a group where one on a member's area would. Taken for that one,
+  it would turn, or lose its leaders, though nothing has changed.
 - **A column stays in its margin**: a boundary label moves along it only. Moved with their
   anchors, the columns would drift into the picture while it is panned.
-- **Nudges**: an old box beside its mark that is no longer free is tried moved a little
-  along the mark.
+- **Nudges**: an old box beside its mark that is no longer free is tried at the nearest place
+  along the mark, then moved a little. A box that is off its place by a fraction of a pixel,
+  as where the mark has grown, would otherwise walk along the mark with every solve.
 - **Staying needs half the margin** (ADR placement/margin), and a new place all of it.
 - **Near moves**: the stability cost grows with the distance, so a label that must move
   prefers a near place.

@@ -1085,16 +1085,10 @@ impl<'a> Solve<'a> {
             let Some(vi) = sized_like(&self.variants[i], level, &b) else {
                 continue;
             };
-            let item = &self.model.items[i];
-            let v = &self.variants[i][vi];
-            let mut c = generate::warm(self.model, item, vi, v, b)?;
-            c.warm = true;
-            c.pin = self.model.pins(i) && !self.model.warm_yield;
-            c.level = level;
-            c.set_variant_shape(v);
-            Evaluator::new(self.model, self.obs, self.env).eval(&mut c, v, None);
+            let (item, vs) = (&self.model.items[i], &self.variants[i]);
+            let c = warm_candidate(self.model, self.obs, self.env, item, vs, (vi, b))?;
             let others = self.by_item[i].iter().map(|&k| &self.cands[k as usize]);
-            if !c.feasible || out_of_sight(item, &c, others) {
+            if out_of_sight(item, &c, others) {
                 return None;
             }
             let id = self.cands.len() as u32;
@@ -1106,9 +1100,9 @@ impl<'a> Solve<'a> {
         None
     }
 
-    /// The warm-start box of item `i` nudged along its slider path (steps of 0.05, 0.1,
-    /// 0.2, 0.4 and 0.8 em, both ways), as statically feasible level-0 candidates with
-    /// their step index; made once.
+    /// The warm-start box of item `i` on its slider path, there and nudged along it (steps of
+    /// 0.05, 0.1, 0.2, 0.4 and 0.8 em, both ways), as statically feasible level-0 candidates
+    /// with their step index; made once.
     pub fn warm_nudges(&mut self, i: usize) -> Vec<(usize, u32)> {
         if let Some(ids) = &self.warm_nudge[i] {
             return ids.clone();
@@ -1117,7 +1111,7 @@ impl<'a> Solve<'a> {
         if let Some((vi, rect)) = self.warm_box[i] {
             let item = &self.model.items[i];
             let em = item.em();
-            let steps = [0.05 * em, 0.1 * em, 0.2 * em, 0.4 * em, 0.8 * em];
+            let steps = [0.0, 0.05, 0.1, 0.2, 0.4, 0.8].map(|k| k * em);
             let v = &self.variants[i][vi];
             for (si, mut c) in
                 generate::warm_nudges(item, &self.supports[i], vi, v, rect, &steps, self.models[i])
@@ -1424,8 +1418,8 @@ fn out_of_sight<'a>(
     })
 }
 
-/// The warm-start box `rect` of an item as an extra level-0 candidate of its variant `vi`
-/// (when statically feasible).
+/// The warm-start box `rect` of an item as an extra candidate of its variant `vi`: the first
+/// statically feasible one that it can be (see [`generate::warm`]).
 fn warm_candidate(
     model: &Model,
     obs: &Obstacles,
@@ -1435,13 +1429,15 @@ fn warm_candidate(
     (vi, rect): (usize, Rect),
 ) -> Option<Cand> {
     let v = &variants[vi];
-    let mut c = generate::warm(model, item, vi, v, rect)?;
-    c.warm = true;
-    c.pin = model.pins(item.index) && !model.warm_yield;
-    c.level = 0;
-    c.set_variant_shape(v);
-    Evaluator::new(model, obs, env).eval(&mut c, v, None);
-    c.feasible.then_some(c)
+    let made = generate::warm(model, item, vi, v, rect).into_iter();
+    made.map(|mut c| {
+        c.warm = true;
+        c.pin = model.pins(item.index) && !model.warm_yield;
+        c.set_variant_shape(v);
+        Evaluator::new(model, obs, env).eval(&mut c, v, None);
+        c
+    })
+    .find(|c| c.feasible)
 }
 
 #[cfg(test)]

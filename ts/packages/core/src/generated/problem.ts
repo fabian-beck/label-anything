@@ -973,7 +973,11 @@ export interface WarmStart {
       underline?: Point[] | null;
     } | null;
     /**
-     * The placement model of the label, as in a result: a boundary label stays in its margin, and a label of a column keeps its leader (spec §6.7).
+     * The leaders of a group's label, as in a result: the label stays on leaders, which its members get anew from where they are (spec §6.7).
+     */
+    leaders?: {}[] | null;
+    /**
+     * The placement model of the label, as in a result: a boundary label stays in its margin, a label of a column keeps its leader, and one beside an area or a line does not move into the area or onto the line (spec §6.7).
      */
     model?: string;
     /**

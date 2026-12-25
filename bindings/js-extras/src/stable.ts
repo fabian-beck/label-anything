@@ -53,7 +53,7 @@ type Placed = LabelResult["placements"][number];
 
 /**
  * The entry of `warm_start` for a placed label whose anchor has moved by (`dx`, `dy`): its
- * box, turned as it was, with its leader. A label is its box only with both: without them a
+ * box, turned as it was, with its leaders. A label is its box only with both: without them a
  * pinned label (`warm_start.pin`) is placed anew. A boundary label stays in its margin and
  * moves along it.
  */
@@ -69,20 +69,21 @@ export function moveLabel(p: Placed, dx: number, dy: number): WarmStart["placeme
     else dy = 0;
   }
   const move = (pts: readonly (readonly number[])[]) => pts.map((q): [number, number] => [q[0]! + dx, q[1]! + dy]);
-  const leader = l && {
+  const lead = (l: NonNullable<Placed["leader"]>) => ({
     points: move(l.points),
     style: l.style,
     ...(l.curve ? { curve: move(l.curve) } : {}),
     ...(l.underline ? { underline: move(l.underline) } : {}),
     ...(l.stub ? { stub: true } : {}),
-  };
+  });
   return {
     id: p.id,
     placed: true,
     box: { x: x + dx, y: y + dy, w, h },
     ...(p.model ? { model: p.model } : {}),
     ...(p.rotation ? { rotation: p.rotation } : {}),
-    ...(leader ? { leader } : {}),
+    ...(l ? { leader: lead(l) } : {}),
+    ...(p.leaders?.length ? { leaders: p.leaders.map(lead) } : {}),
   };
 }
 

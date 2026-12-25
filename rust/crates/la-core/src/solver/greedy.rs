@@ -17,9 +17,11 @@ struct Greedy {
     /// Decided items: placed, or omitted with a reason.
     done: Vec<bool>,
     /// The items of the running band by live candidates and rank, with outdated entries of
-    /// items whose count changed since; and the band's key.
+    /// items whose count changed since; and the band: its key, and whether it is `late`.
     heap: BinaryHeap<(Reverse<u32>, Reverse<usize>, usize)>,
-    band_key: Option<usize>,
+    band: Option<(usize, bool)>,
+    /// The items of the second round (see [`band_order`]).
+    late: Vec<bool>,
     /// Scratch of [`lookahead`]: the candidates each item would lose, and those items.
     killed: Vec<u32>,
     touched: Vec<usize>,
@@ -36,7 +38,8 @@ pub fn run(s: &mut Solve) {
         live: vec![0; n],
         done: vec![false; n],
         heap: BinaryHeap::new(),
-        band_key: None,
+        band: None,
+        late: vec![false; n],
         killed: vec![0; n],
         touched: Vec::new(),
         ids: Vec::new(),
@@ -131,10 +134,14 @@ pub fn run(s: &mut Solve) {
     // bands in key order; with `pin: "yield"` the bands of the items that had a label
     // first: they settle among themselves, by priority, before a newcomer takes a place
     let (order, had) = band_order(s);
+    for &i in &order[had..] {
+        g.late[i] = true;
+    }
     let mut r = 0;
     while r < order.len() {
         let key = s.pri.prio[order[r]].key;
-        let end = if r < had { had } else { order.len() };
+        let late = r >= had;
+        let end = if late { order.len() } else { had };
         let mut band = Vec::new();
         while r < end && s.pri.prio[order[r]].key == key {
             band.push(order[r]);
@@ -158,7 +165,7 @@ pub fn run(s: &mut Solve) {
         if !capped && s.model.weights.stability > 0.0 {
             keep_warm(s, &mut g, &band);
         }
-        g.band_key = (!capped).then_some(key);
+        g.band = (!capped).then_some((key, late));
         g.heap.clear();
         for &i in band.iter().filter(|&&i| !g.done[i]) {
             let live = if capped { 0 } else { g.live[i] };
@@ -172,7 +179,7 @@ pub fn run(s: &mut Solve) {
                     break;
                 }
                 ladder = true;
-                g.band_key = None;
+                g.band = None;
                 for &i in band.iter().filter(|&&i| !g.done[i]) {
                     g.heap.push((Reverse(0), Reverse(s.pri.prio[i].rank), i));
                 }
@@ -232,11 +239,11 @@ fn keep_warm(s: &mut Solve, g: &mut Greedy, band: &[usize]) {
 }
 
 /// The items in the order of their bands, and how many of them come in a first round:
-/// all, in total order; with `pin: "yield"` (spec §10.1) the items that had a label, in
-/// total order, and then the others.
+/// all, in total order; with `pin: "yield"` or a label that a pinned solve frees (spec §10.1)
+/// the items that had a label, in total order, and then the others.
 fn band_order(s: &Solve) -> (Vec<usize>, usize) {
     let order = s.pri.order.clone();
-    if !s.model.warm_yield {
+    if !s.model.warm_yield && !order.iter().any(|&i| s.model.frees(i)) {
         let n = order.len();
         return (order, n);
     }
@@ -456,7 +463,7 @@ fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
         {
             g.alive[k] = false;
             g.live[j] -= 1;
-            if !g.done[j] && g.band_key == Some(s.pri.prio[j].key) {
+            if !g.done[j] && g.band == Some((s.pri.prio[j].key, g.late[j])) {
                 g.heap
                     .push((Reverse(g.live[j]), Reverse(s.pri.prio[j].rank), j));
             }

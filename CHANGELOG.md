@@ -159,6 +159,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   drifted from solve to solve although nothing had changed. It keeps the leaders to its
   members too, which were gone after a warm start, and each starts at the member's own mark:
   that of the first member started at the outline of the whole group.
+- A scene that stands still keeps its labels when it is solved again from its own result. The
+  name beside the middle of a line moved by 0.6 px with every solve, also with `pin: true`, or
+  was laid along the line with `pin: "yield"`, and a label freed with `pin: false` could swap
+  with an item that had none, again and again.
 - Fewer options: those that no one needs to set, or that another one covers, are gone, in
   every binding too. A problem that sets one is rejected; results with the default options
   are the same. What to write instead:

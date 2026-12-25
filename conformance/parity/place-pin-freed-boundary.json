@@ -1,0 +1,199 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 200,
+      "height": 40
+    },
+    "degrade": [
+      "omit"
+    ],
+    "placement": {
+      "models": [
+        "boundary"
+      ],
+      "boundary": {
+        "sides": [
+          "right"
+        ]
+      }
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 14
+        },
+        "label": {
+          "type": "box",
+          "width": 40,
+          "height": 14,
+          "padding": 0
+        },
+        "priority": 0
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 90,
+          "y": 26
+        },
+        "label": {
+          "type": "box",
+          "width": 40,
+          "height": 14,
+          "padding": 0
+        },
+        "priority": 0
+      }
+    ],
+    "warm_start": {
+      "pin": true,
+      "placements": [
+        {
+          "id": "a",
+          "placed": false
+        },
+        {
+          "id": "b",
+          "placed": true,
+          "pin": false,
+          "model": "boundary",
+          "anchor": [
+            90,
+            26
+          ],
+          "box": {
+            "x": 152,
+            "y": 19,
+            "w": 40,
+            "h": 14
+          },
+          "leader": {
+            "points": [
+              [
+                93.5,
+                26
+              ],
+              [
+                152,
+                26
+              ]
+            ],
+            "style": "straight",
+            "port": [
+              152,
+              26
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "a",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        },
+        "degrade_steps": [
+          "omit"
+        ]
+      },
+      {
+        "id": "b",
+        "placed": true,
+        "box": {
+          "x": 152.0,
+          "y": 19.0,
+          "w": 40.0,
+          "h": 14.0
+        },
+        "anchor": [
+          90.0,
+          26.0
+        ],
+        "anchor_side": "boundary",
+        "model": "boundary",
+        "parts": [
+          {
+            "type": "box",
+            "box": {
+              "x": 152.0,
+              "y": 19.0,
+              "w": 40.0,
+              "h": 14.0
+            }
+          }
+        ],
+        "leader": {
+          "points": [
+            [
+              93.5,
+              26.0
+            ],
+            [
+              152.0,
+              26.0
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            152.0,
+            26.0
+          ]
+        },
+        "cost": 3.0437499999999997,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        },
+        "displacement": 0.0
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 2,
+      "placed_weighted": 0.38685280723454163,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 2378,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 29,
+      "omission_order": [
+        "a"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 3.0437499999999997,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 67,
+        "rows": 14,
+        "classes": []
+      },
+      "pinned": 0,
+      "flicker": {
+        "moved": 0,
+        "added": 0,
+        "removed": 0,
+        "mean_displacement": 0.0
+      }
+    },
+    "debug_svg": null
+  }
+}

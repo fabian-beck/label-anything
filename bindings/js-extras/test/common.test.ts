@@ -351,6 +351,28 @@ describe("following anchors", () => {
         leader: { points: [[60, 45], [34, 31]], style: "curved", curve: [[60, 45], [50, 35], [34, 31]] },
       },
     ]);
+    // the label of a group takes the leaders of all members along
+    const group = {
+      ...result,
+      placements: [
+        {
+          id: "g",
+          placed: true,
+          model: "distant",
+          box: { x: 10, y: 10, w: 30, h: 12 },
+          leader: { points: [[20, 40], [20, 22]], style: "straight", port: [20, 22], member: "g" },
+          leaders: [
+            { points: [[20, 40], [20, 22]], style: "straight", port: [20, 22], member: "g" },
+            { points: [[35, 45], [35, 22]], style: "straight", port: [35, 22], member: "h" },
+          ],
+        },
+      ],
+    } as unknown as typeof result;
+    m.remember(group, new Map([["g", [20, 40] as const]]));
+    expect(m.warmStart(new Map([["g", [22, 41] as const]]))!.placements[0]!.leaders).toEqual([
+      { points: [[22, 41], [22, 23]], style: "straight" },
+      { points: [[37, 46], [37, 23]], style: "straight" },
+    ]);
     m.remember(turned, new Map([["t", [0, 0] as const], ["l", [50, 50] as const]]));
     // pinned: after a pan every label; after a zoom those that sit at their items, while
     // one on a leader is free to take a better place

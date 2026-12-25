@@ -77,43 +77,72 @@ export function pushIn(shape: Shape, o: number, c: P, hw: number, hh: number): P
 }
 
 /**
- * The warm-start box of an item as a candidate of variant `vi` (whose size must match),
- * so that an unchanged position costs no stability penalty (spec §8): with the leader or
- * stub it came with (see {@link warmLeader}); without one, a slider-kind candidate on the
- * side its center points to when it touches the inflated mark (gap ≤ offset + 1 px), else a
- * distant candidate with a straight leader (straight style, within the leader length
- * limits). Null when neither applies.
+ * The warm-start box of an item as candidates of variant `vi` (whose size must match), so
+ * that an unchanged position costs no stability penalty (spec §6.7, §8), the first choice
+ * first: with the leader it came with (see {@link warmLeader}); inside its area or along its
+ * line; beside its point or on a new leader ({@link warmBeside}).
  */
-export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rect): Cand | null {
-  const it = item.index;
+export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rect): Cand[] {
   const members = memberLeaders(model, item, v, rect);
-  const came = model.warmLeaders.get(item.id);
+  const came = item.ownOnly() ? undefined : model.warmLeaders.get(item.id);
   // (the leaders of a group's label follow from the box, but for the one in a column)
-  if (came !== undefined && (members.length === 0 || came.kind === "column") && !item.ownOnly()) {
+  if (came !== undefined && (members.length === 0 || came.kind === "column")) {
     const c = warmLeader(model, item, vi, v, rect, came);
-    if (c !== null) return c;
+    if (c !== null) return [c];
   }
-  if (item.area !== null) {
-    // inside the area: an internal candidate, turned as it was
-    const c = areaWarm(model, item, item.area, vi, v, rect);
-    if (c !== null) return c;
-    if (item.ownOnly()) return null;
-  }
+  const onLeaders = came?.kind === "members" || came?.kind === "line";
+  if (onLeaders && members.length > 0) return some(warmSpread(item, vi, v, rect, members));
+  const apart = model.warmApart.has(item.id);
+  const out: Cand[] = [];
+  if (item.area !== null) out.push(...some(areaWarm(model, item, item.area, vi, v, rect)));
+  let along = false;
   if (item.line !== null) {
-    // along the line: an internal candidate, turned as it was
-    const c = lineWarm(model, item, item.line, vi, v, rect);
-    if (c !== null) return c;
+    out.push(...some(lineWarm(model, item, item.line, vi, v, rect)));
     // pinned after a zoom: at the same place along the line, as the line now runs there
-    if (model.warmYield && model.pins(item.index)) {
-      const r = lineReseat(item, item.line, vi, v, rect);
-      if (r !== null) return r;
+    if (out.length === 0 && !apart && model.warmYield && model.pins(item.index)) {
+      out.push(...some(lineReseat(item, item.line, vi, v, rect)));
     }
-    // a box that has left the line of a label that goes along it is no place: only the
-    // label beside the dot of a line without places keeps one
-    const places: Cand[] = [];
-    line(item, vi, v, places);
-    if (places.length > 0 || item.ownOnly()) return null;
+    // a label that has left its line has no place there, unless it came beside the line's
+    // point; one of which nothing is known stays there where the line has no places
+    if (out.length === 0 && !apart) {
+      const places: Cand[] = [];
+      line(item, vi, v, places);
+      along = places.length > 0;
+    }
   }
+  if (((out.length === 0 && !along) || apart) && !item.ownOnly()) {
+    out.push(...some(warmBeside(model, item, vi, v, rect, members)));
+  }
+  return out;
+}
+
+const some = (c: Cand | null): Cand[] => (c === null ? [] : [c]);
+
+/**
+ * The warm-start box of a group's label that came on leaders, with those from its members,
+ * wherever it lies, but no farther from the group than a leader may be long.
+ */
+function warmSpread(item: Item, vi: number, v: Variant, rect: Rect, members: Leader[]): Cand | null {
+  const gap = item.shape.distRect(rect) - item.len.anchorGap;
+  return gap > item.len.leaderMax + 1e-9 ? null : led(item, vi, v, rect, members);
+}
+
+/** The warm-start box `rect` as a distant candidate with `leaders`. */
+function led(item: Item, vi: number, v: Variant, rect: Rect, leaders: Leader[]): Cand {
+  const c = new Cand(item.index, vi, v.level, Kind.Distant, SIDE_DISTANT, 8, rect);
+  c.leaders = leaders;
+  return c;
+}
+
+/**
+ * The warm-start box of an item as the label of a point: a slider-kind candidate on the side
+ * its center points to when it touches the inflated mark (gap ≤ offset + 1 px) or came with a
+ * stub, else a distant candidate with a straight leader (straight style, within the leader
+ * length limits; for a group those from its `members`).
+ */
+function warmBeside(model: Model, item: Item, vi: number, v: Variant, rect: Rect, members: Leader[]): Cand | null {
+  const it = item.index;
+  const came = model.warmLeaders.get(item.id);
   const gap = item.shape.distRect(rect);
   if (gap < -1e-6 || item.shape.overlapsRect(rect)) return null; // on the own mark: internal candidates cover that
   const refp = item.shape.reference();
@@ -147,9 +176,7 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
   const port = v.closestPoint(rect, start);
   const l = new Leader([start, port], model.leaders.style);
   if (l.len < item.len.leaderMin || l.len > item.len.leaderMax + 1e-9) return null;
-  const c = new Cand(it, vi, v.level, Kind.Distant, SIDE_DISTANT, 8, rect);
-  c.leaders = members.length > 0 ? members : [l];
-  return c;
+  return led(item, vi, v, rect, members.length > 0 ? members : [l]);
 }
 
 /** cos 0.5°: the tolerance of a warm-start leader's direction. */
@@ -170,7 +197,7 @@ function warmLeader(
   rect: Rect,
   came: WarmLeader,
 ): Cand | null {
-  if (came.kind === "stub") return null;
+  if (came.kind === "stub" || came.kind === "members") return null;
   if (came.kind === "column") {
     const { side } = came;
     const m = rect.center();
@@ -283,10 +310,10 @@ function walkRun(run: readonly P[], seg: number, t: number, s: number): P | null
 
 /**
  * Candidates of variant `vi` near a warm-start box that touches the mark: its center
- * moved `steps` px (each step forwards, then backwards) along the slider paths of the
- * item's allowed gaps, as slider candidates (spec §6.7). For a box that a small change
- * blocked: a nudge instead of a jump. Empty when the box is not on a slider path (it does
- * not touch the mark, or the item has no slider model). Returns `[step index, candidate]`
+ * moved `steps` px (each step forwards, then backwards; 0 is the box itself) along the slider
+ * paths of the item's allowed gaps, as slider candidates (spec §6.7). For a box that a small
+ * change blocked: a nudge instead of a jump. Empty when the box is not on a slider path (it
+ * does not touch the mark, or the item has no slider model). Returns `[step index, candidate]`
  * pairs.
  */
 export function warmNudges(
@@ -329,7 +356,7 @@ export function warmNudges(
   const out: [number, Cand][] = [];
   for (let si = 0; si < steps.length; si++) {
     const step = steps[si]!;
-    for (const s of [step, -step]) {
+    for (const s of step > 0 ? [step, -step] : [step]) {
       const w = walkRun(runs[nr]!, nk, nt, s);
       if (w === null) continue;
       const c = pushIn(item.shape, item.len.offset, w, hw, hh);
@@ -1309,19 +1336,19 @@ function lineWarm(model: Model, item: Item, ln: Line, vi: number, v: Variant, re
   const askew = turned && minf(off, 180.0 - off) > 5.0 && bend > st.hi - st.lo + tol;
   if (askew || bend > v.h + tol) return null;
   const need = 0.5 * ln.width + item.len.offset;
+  // on, above or below the line, whichever of the places the item has is the nearest
   const sides = lineSides(item);
-  let side: Side;
-  let rank: number | null;
-  if (Math.abs(0.5 * (lo + hi)) <= tol) {
-    side = SIDE_INTERNAL;
-    rank = lineOnRank(item, ln, v);
-  } else if (Math.abs(lo - (need + e)) <= tol) {
-    side = Pos.Top;
-    rank = sides.find((x) => x[0] === Pos.Top)?.[1] ?? null;
-  } else if (Math.abs(hi + need + e) <= tol) {
-    side = Pos.Bottom;
-    rank = sides.find((x) => x[0] === Pos.Bottom)?.[1] ?? null;
-  } else return null;
+  const rankOf = (p: Pos) => sides.find((x) => x[0] === p)?.[1] ?? null;
+  let side: Side = SIDE_INTERNAL;
+  let rank: number | null = null;
+  let least = tol;
+  for (const [off, at, r] of [
+    [Math.abs(0.5 * (lo + hi)), SIDE_INTERNAL, lineOnRank(item, ln, v)],
+    [Math.abs(lo - (need + e)), Pos.Top, rankOf(Pos.Top)],
+    [Math.abs(hi + need + e), Pos.Bottom, rankOf(Pos.Bottom)],
+  ] as const) {
+    if (r !== null && (rank === null ? off <= tol : off < least)) [side, rank, least] = [at, r, off];
+  }
   if (rank === null) return null;
   if (side !== SIDE_INTERNAL && !ln.clear(c, hw, hh, cos, sin, maxf(need - tol, 0.0))) return null;
   const cd = new Cand(item.index, vi, v.level, Kind.Internal, side, rank, Rect.fromCenter(c, hw, hh));

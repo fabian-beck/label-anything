@@ -1,0 +1,141 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 160,
+      "height": 140
+    },
+    "items": [
+      {
+        "id": "road",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              38,
+              75
+            ],
+            [
+              71,
+              82
+            ],
+            [
+              84,
+              99
+            ],
+            [
+              82,
+              132
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Ring Road",
+          "width": 50,
+          "height": 12,
+          "padding": 0
+        }
+      }
+    ],
+    "warm_start": {
+      "pin": true,
+      "placements": [
+        {
+          "id": "road",
+          "placed": true,
+          "model": "slider",
+          "box": {
+            "x": 52.3,
+            "y": 75.23,
+            "w": 50,
+            "h": 12
+          }
+        }
+      ]
+    }
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "road",
+        "placed": true,
+        "box": {
+          "x": 52.3,
+          "y": 75.23,
+          "w": 50.0,
+          "h": 12.0
+        },
+        "anchor": [
+          77.29537888918193,
+          90.23241854739177
+        ],
+        "anchor_side": "top",
+        "model": "slider",
+        "text": {
+          "lines": [
+            "Ring Road"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            9.600000000000001
+          ],
+          "line_widths": [
+            50.0
+          ],
+          "x_offset": 0.0,
+          "x_offsets": [
+            0.0
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.04381046368479424,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        },
+        "displacement": 0.0
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 1,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "greedy",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 1,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.04381046368479424,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 54,
+        "rows": 47,
+        "classes": []
+      },
+      "pinned": 1,
+      "flicker": {
+        "moved": 0,
+        "added": 0,
+        "removed": 0,
+        "mean_displacement": 0.0
+      }
+    },
+    "debug_svg": null
+  }
+}

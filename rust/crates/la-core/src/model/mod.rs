@@ -827,6 +827,8 @@ pub enum WarmLeader {
     Stub,
     /// That of a boundary label, by the side of its column (`boundary::side_code`).
     Column(u8),
+    /// Those of a group's label, one to each member: they follow from the box.
+    Members,
     /// One of the style in use, moved like the box.
     Line {
         pts: Vec<P>,
@@ -838,17 +840,21 @@ pub enum WarmLeader {
 }
 
 impl WarmLeader {
-    /// The leader of the warm-start placement `p` with the box `b`. The label of a group
-    /// has none (`leaders`): its members' leaders follow from the box.
+    /// The leader of the warm-start placement `p` with the box `b`; that of a group's label
+    /// by `leaders`.
     fn of(p: &Value, b: &Rect, style: LeaderStyle) -> Option<WarmLeader> {
-        let leader = p.get("leader").filter(|_| p.get("leaders").is_none())?;
+        let model = p.get("model").and_then(|v| v.as_str());
+        let members = p.get("leaders").and_then(|v| v.as_array());
+        if model != Some("boundary") && members.is_some_and(|l| !l.is_empty()) {
+            return Some(WarmLeader::Members);
+        }
+        let leader = p.get("leader")?;
         let points = |key: &str| leader.get(key).map(points_of).unwrap_or_default();
         let pts = points("points");
         if leader.get("stub").and_then(|v| v.as_bool()) == Some(true) {
             return Some(WarmLeader::Stub);
         }
         let port = *pts.last().filter(|_| pts.len() >= 2)?;
-        let model = p.get("model").and_then(|v| v.as_str());
         if model == Some("boundary") {
             // (a leader comes through the side of the box that faces the picture, and goes on
             // to the edge of a round label)
@@ -936,6 +942,9 @@ pub struct Model {
     pub warm_free: std::collections::BTreeSet<String>,
     /// The leader of each warm-start box (the entry's `leader`; spec §6.7).
     pub warm_leaders: BTreeMap<String, WarmLeader>,
+    /// The items whose warm-start label came neither inside its area nor along its line (the
+    /// entry's `model` is another one than `internal`; spec §6.7).
+    pub warm_apart: std::collections::BTreeSet<String>,
     /// The rotation of each turned warm-start box (degrees, not 0).
     pub warm_rotation: BTreeMap<String, f64>,
     pub warnings: Vec<Issue>,
@@ -1981,6 +1990,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     let mut warm_leaders = BTreeMap::new();
     let mut warm_rotation = BTreeMap::new();
     let mut warm_free = std::collections::BTreeSet::new();
+    let mut warm_apart = std::collections::BTreeSet::new();
     for p in lookup(problem, "warm_start.placements")
         .and_then(|v| v.as_array())
         .into_iter()
@@ -2031,6 +2041,10 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
             }
             if p.get("pin").and_then(|v| v.as_bool()) == Some(false) {
                 warm_free.insert(id.to_string());
+            }
+            let model = p.get("model").and_then(|v| v.as_str());
+            if model.is_some_and(|m| m != "internal") {
+                warm_apart.insert(id.to_string());
             }
             warm.insert(id.to_string(), if placed { b } else { None });
         }
@@ -2097,6 +2111,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         warm_yield: lookup(problem, "warm_start.pin").is_some_and(|v| v.as_str() == Some("yield")),
         warm_free,
         warm_leaders,
+        warm_apart,
         warm_rotation,
         warnings,
         groups: Vec::new(),

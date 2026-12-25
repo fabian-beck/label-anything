@@ -87,57 +87,97 @@ fn push_in(shape: &Shape, o: f64, c: P, hw: f64, hh: f64) -> P {
     c - d * lo
 }
 
-/// The warm-start box of an item as a candidate of variant `vi` (whose size must match),
-/// so that an unchanged position costs no stability penalty (spec §8): with the leader or
-/// stub it came with (see `warm_leader`, [`WarmLeader`]); without one, a slider-kind
-/// candidate on the side its center points to when it touches the inflated mark (gap
-/// ≤ offset + 1 px), else a distant candidate with a straight leader (straight style, within
-/// the leader length limits). `None` when neither applies.
+/// The warm-start box of an item as candidates of variant `vi` (whose size must match), so
+/// that an unchanged position costs no stability penalty (spec §6.7, §8), the first choice
+/// first: with the leader it came with (see `warm_leader`, [`WarmLeader`]); inside its area or
+/// along its line; beside its point or on a new leader (`warm_beside`).
 pub fn warm(
     model: &crate::model::Model,
     item: &Item,
     vi: usize,
     v: &Variant,
     rect: Rect,
-) -> Option<Cand> {
-    let it = item.index as u32;
+) -> Vec<Cand> {
     let members = crate::leaders::member_leaders(model, item, v, &rect);
-    let came = model.warm_leaders.get(&item.id);
+    let came = model
+        .warm_leaders
+        .get(&item.id)
+        .filter(|_| !item.own_only());
     // (the leaders of a group's label follow from the box, but for the one in a column)
     let own = |l: &&WarmLeader| members.is_empty() || matches!(l, WarmLeader::Column(_));
-    if let Some(l) = came.filter(own).filter(|_| !item.own_only()) {
+    if let Some(l) = came.filter(own) {
         if let Some(c) = warm_leader(model, item, vi, v, rect, l) {
-            return Some(c);
+            return vec![c];
         }
     }
+    let on_leaders = matches!(came, Some(WarmLeader::Members | WarmLeader::Line { .. }));
+    if on_leaders && !members.is_empty() {
+        return Vec::from_iter(warm_spread(item, vi, v, rect, members));
+    }
+    let apart = model.warm_apart.contains(&item.id);
+    let mut out = Vec::new();
     if let Some(area) = &item.area {
-        // inside the area: an internal candidate, turned as it was
-        if let Some(c) = area_warm(model, item, area, vi, v, rect) {
-            return Some(c);
-        }
-        if item.own_only() {
-            return None;
-        }
+        out.extend(area_warm(model, item, area, vi, v, rect));
     }
+    let mut along = false;
     if let Some(l) = &item.line {
-        // along the line: an internal candidate, turned as it was
-        if let Some(c) = line_warm(model, item, l, vi, v, rect) {
-            return Some(c);
-        }
+        out.extend(line_warm(model, item, l, vi, v, rect));
         // pinned after a zoom: at the same place along the line, as the line now runs there
-        if model.warm_yield && model.pins(item.index) {
-            if let Some(c) = line_reseat(item, l, vi, v, rect) {
-                return Some(c);
-            }
+        if out.is_empty() && !apart && model.warm_yield && model.pins(item.index) {
+            out.extend(line_reseat(item, l, vi, v, rect));
         }
-        // a box that has left the line of a label that goes along it is no place: only
-        // the label beside the dot of a line without places keeps one
-        let mut places = Vec::new();
-        line(item, vi, v, &mut places);
-        if !places.is_empty() || item.own_only() {
-            return None;
+        // a label that has left its line has no place there, unless it came beside the line's
+        // point; one of which nothing is known stays there where the line has no places
+        if out.is_empty() && !apart {
+            let mut places = Vec::new();
+            line(item, vi, v, &mut places);
+            along = !places.is_empty();
         }
     }
+    if (out.is_empty() && !along || apart) && !item.own_only() {
+        out.extend(warm_beside(model, item, vi, v, rect, members));
+    }
+    out
+}
+
+/// The warm-start box of a group's label that came on leaders, with those from its members,
+/// wherever it lies, but no farther from the group than a leader may be long.
+fn warm_spread(
+    item: &Item,
+    vi: usize,
+    v: &Variant,
+    rect: Rect,
+    members: Vec<Leader>,
+) -> Option<Cand> {
+    let gap = item.shape.dist_rect(&rect) - item.len.anchor_gap;
+    if gap > item.len.leader_max + 1e-9 {
+        return None;
+    }
+    Some(led(item, vi, v, rect, members))
+}
+
+/// The warm-start box `rect` as a distant candidate with `leaders`.
+fn led(item: &Item, vi: usize, v: &Variant, rect: Rect, leaders: Vec<Leader>) -> Cand {
+    let (it, vi) = (item.index as u32, vi as u16);
+    let mut c = Cand::new(it, vi, v.level, Kind::Distant, Side::Distant, 8.0, rect);
+    c.leaders = leaders;
+    c
+}
+
+/// The warm-start box of an item as the label of a point: a slider-kind candidate on the
+/// side its center points to when it touches the inflated mark (gap ≤ offset + 1 px) or came
+/// with a stub, else a distant candidate with a straight leader (straight style, within the
+/// leader length limits; for a group those from its `members`).
+fn warm_beside(
+    model: &crate::model::Model,
+    item: &Item,
+    vi: usize,
+    v: &Variant,
+    rect: Rect,
+    members: Vec<Leader>,
+) -> Option<Cand> {
+    let it = item.index as u32;
+    let came = model.warm_leaders.get(&item.id);
     let gap = item.shape.dist_rect(&rect);
     if gap < -1e-6 || item.shape.overlaps_rect(&rect) {
         return None; // on the own mark: internal candidates cover that
@@ -184,20 +224,8 @@ pub fn warm(
     if l.len < item.len.leader_min || l.len > item.len.leader_max + 1e-9 {
         return None;
     }
-    let mut c = Cand::new(
-        it,
-        vi as u16,
-        v.level,
-        Kind::Distant,
-        Side::Distant,
-        8.0,
-        rect,
-    );
-    c.leaders = members;
-    if c.leaders.is_empty() {
-        c.leaders = vec![l];
-    }
-    Some(c)
+    let leaders = if members.is_empty() { vec![l] } else { members };
+    Some(led(item, vi, v, rect, leaders))
 }
 
 /// cos 0.5°: the tolerance of a warm-start leader's direction.
@@ -221,7 +249,7 @@ fn warm_leader(
         Cand::new(it, vi, v.level, kind, side, rank, rect)
     };
     let (pts, curve, underline, fan) = match came {
-        WarmLeader::Stub => return None,
+        WarmLeader::Stub | WarmLeader::Members => return None,
         WarmLeader::Column(side) => {
             let m = rect.center();
             let port = match side {
@@ -373,10 +401,10 @@ fn walk_run(run: &[P], seg: usize, t: f64, s: f64) -> Option<P> {
 }
 
 /// Candidates of variant `vi` near a warm-start box that touches the mark: its center
-/// moved `steps` px (each step forwards, then backwards) along the slider paths of the
-/// item's allowed gaps, as slider candidates (spec §6.7). For a box that a small change
-/// blocked: a nudge instead of a jump. Empty when the box is not on a slider path (it
-/// does not touch the mark, or the item has no slider model). Returns `(step index,
+/// moved `steps` px (each step forwards, then backwards; 0 is the box itself) along the
+/// slider paths of the item's allowed gaps, as slider candidates (spec §6.7). For a box that
+/// a small change blocked: a nudge instead of a jump. Empty when the box is not on a slider
+/// path (it does not touch the mark, or the item has no slider model). Returns `(step index,
 /// candidate)` pairs.
 pub fn warm_nudges(
     item: &Item,
@@ -421,7 +449,10 @@ pub fn warm_nudges(
     let it = item.index as u32;
     let mut out = Vec::new();
     for (si, &step) in steps.iter().enumerate() {
-        for s in [step, -step] {
+        for s in [step, -step]
+            .into_iter()
+            .take(if step > 0.0 { 2 } else { 1 })
+        {
             let Some(c) = walk_run(&runs[r], k, t, s) else {
                 continue;
             };
@@ -1533,17 +1564,24 @@ fn line_warm(
         return None;
     }
     let need = 0.5 * line.width + item.len.offset;
+    // on, above or below the line, whichever of the places the item has is the nearest
     let sides = line_sides(item);
     let side_of = |p: Pos| sides.iter().find(|s| s.0 == p).map(|s| (Side::Pos(p), s.1));
-    let (side, rank) = if (0.5 * (lo + hi)).abs() <= tol {
-        (Side::Internal, line_on_rank(item, line, v)?)
-    } else if (lo - (need + e)).abs() <= tol {
-        side_of(Pos::Top)?
-    } else if (hi + need + e).abs() <= tol {
-        side_of(Pos::Bottom)?
-    } else {
-        return None;
-    };
+    let places = [
+        (
+            (0.5 * (lo + hi)).abs(),
+            line_on_rank(item, line, v).map(|r| (Side::Internal, r)),
+        ),
+        ((lo - (need + e)).abs(), side_of(Pos::Top)),
+        ((hi + need + e).abs(), side_of(Pos::Bottom)),
+    ];
+    let mut near: Option<(f64, (Side, f64))> = None;
+    for (off, place) in places {
+        if let Some(p) = place.filter(|_| off <= tol && near.is_none_or(|n| off < n.0)) {
+            near = Some((off, p));
+        }
+    }
+    let (side, rank) = near?.1;
     if side != Side::Internal && !line.clear(c, hw, hh, cos, sin, maxf(need - tol, 0.0)) {
         return None;
     }

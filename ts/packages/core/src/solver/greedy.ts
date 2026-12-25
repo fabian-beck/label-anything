@@ -103,10 +103,14 @@ class Greedy {
   done: Uint8Array;
   /**
    * The items of the running band by live candidates and rank, with outdated entries of
-   * items whose count changed since; and the band's key (-1: none).
+   * items whose count changed since; and the band: its key (-1: none), and whether it is
+   * `late`.
    */
   heap = new ItemHeap();
   bandKey = -1;
+  bandLate = false;
+  /** The items of the second round (see {@link bandOrder}). */
+  late: Uint8Array;
   /** Scratch of {@link lookahead}: the candidates each item would lose, and those items. */
   killed: Uint32Array;
   touched: number[] = [];
@@ -121,6 +125,7 @@ class Greedy {
     for (let k = 0; k < s.nLevel0; k++) this.alive[k] = s.cands[k]!.feasible ? 1 : 0;
     this.live = new Int32Array(n);
     this.done = new Uint8Array(n);
+    this.late = new Uint8Array(n);
     this.killed = new Uint32Array(n);
   }
 }
@@ -202,10 +207,12 @@ export function run(s: Solve): void {
   // bands in key order; with `pin: "yield"` the bands of the items that had a label first:
   // they settle among themselves, by priority, before a newcomer takes a place
   const [order, had] = bandOrder(s);
+  for (const i of order.slice(had)) g.late[i] = 1;
   let r = 0;
   while (r < order.length) {
     const key = s.pri.prio[order[r]!]!.key;
-    const end = r < had ? had : order.length;
+    const late = r >= had;
+    const end = late ? order.length : had;
     const band: number[] = [];
     while (r < end && s.pri.prio[order[r]!]!.key === key) {
       band.push(order[r]!);
@@ -226,6 +233,7 @@ export function run(s: Solve): void {
     const capped = capMayHit(s, band);
     if (!capped && s.model.weights.stability > 0) keepWarm(s, g, band);
     g.bandKey = capped ? -1 : key;
+    g.bandLate = late;
     g.heap.clear();
     for (const i of band) if (!g.done[i]) g.heap.push(capped ? 0 : g.live[i]!, s.pri.prio[i]!.rank, i);
     let tried = 0;
@@ -282,12 +290,12 @@ function keepWarm(s: Solve, g: Greedy, band: readonly number[]): void {
 
 /**
  * The items in the order of their bands, and how many of them come in a first round: all,
- * in total order; with `pin: "yield"` (spec §10.1) the items that had a label, in total
- * order, and then the others.
+ * in total order; with `pin: "yield"` or a label that a pinned solve frees (spec §10.1) the
+ * items that had a label, in total order, and then the others.
  */
 function bandOrder(s: Solve): [number[], number] {
   const order = s.pri.order.slice();
-  if (!s.model.warmYield) return [order, order.length];
+  if (!s.model.warmYield && !order.some((i) => s.model.frees(i))) return [order, order.length];
   const first = order.filter((i) => s.model.hadLabel(i));
   const rest = order.filter((i) => !s.model.hadLabel(i));
   return [first.concat(rest), first.length];
@@ -494,7 +502,9 @@ function commit(s: Solve, g: Greedy, i: number, c: number): void {
       g.alive[k] = 0;
       g.live[j] -= 1;
       if (killed !== null) killed.push(k);
-      if (!g.done[j] && g.bandKey === s.pri.prio[j]!.key) g.heap.push(g.live[j]!, s.pri.prio[j]!.rank, j);
+      if (!g.done[j] && g.bandKey === s.pri.prio[j]!.key && g.bandLate === (g.late[j] === 1)) {
+        g.heap.push(g.live[j]!, s.pri.prio[j]!.rank, j);
+      }
     }
   }
   if (killed !== null) s.trace!.placed(i, c, killed);

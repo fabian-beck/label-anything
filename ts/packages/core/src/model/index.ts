@@ -719,26 +719,26 @@ export interface RasterSrc {
 
 /**
  * The leader that a warm-start label came with (spec §6.7): a stub; that of a boundary label,
- * by the side of its column (`sideCode`); or one of the style in use, moved like the box,
- * with the control points of a curved one.
+ * by the side of its column (`sideCode`); those of a group's label, one to each member, which
+ * follow from the box; or one of the style in use, moved like the box, with the control points
+ * of a curved one.
  */
 export type WarmLeader =
   | { kind: "stub" }
   | { kind: "column"; side: number }
+  | { kind: "members" }
   | { kind: "line"; pts: P[]; curve: [P, P, P] | null; underline: boolean; fan: boolean };
 
-/**
- * The leader of the warm-start placement `p` with the box `b`. The label of a group has none
- * (`leaders`): its members' leaders follow from the box.
- */
+/** The leader of the warm-start placement `p` with the box `b`; that of a group's label by `leaders`. */
 function warmLeaderOf(p: unknown, b: Rect, style: LeaderStyle): WarmLeader | null {
+  const model = asStr(get(p, "model"));
+  if (model !== "boundary" && itemsOf(get(p, "leaders")).length > 0) return { kind: "members" };
   const leader = get(p, "leader");
-  if (leader === undefined || get(p, "leaders") !== undefined) return null;
+  if (leader === undefined) return null;
   if (get(leader, "stub") === true) return { kind: "stub" };
   const pts = pointsOf(get(leader, "points"));
   if (pts.length < 2) return null;
   const port = pts[pts.length - 1]!;
-  const model = asStr(get(p, "model"));
   if (model === "boundary") {
     // (a leader comes through the side of the box that faces the picture, and goes on to the
     // edge of a round label)
@@ -821,6 +821,11 @@ export class Model {
   warmFree: Set<string> = new Set();
   /** The leader of each warm-start box (the entry's `leader`; spec §6.7). */
   warmLeaders: Map<string, WarmLeader> = new Map();
+  /**
+   * The items whose warm-start label came neither inside its area nor along its line (the
+   * entry's `model` is another one than `internal`; spec §6.7).
+   */
+  warmApart: Set<string> = new Set();
   /** The rotation of each turned warm-start box (degrees, not 0). */
   warmRotation: Map<string, number> = new Map();
   warnings: Issue[] = [];
@@ -1575,6 +1580,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const warmLeaders = new Map<string, WarmLeader>();
   const warmRotation = new Map<string, number>();
   const warmFree = new Set<string>();
+  const warmApart = new Set<string>();
   for (const p of itemsOf(lookup(problem, "warm_start.placements"))) {
     const id = asStr(get(p, "id"));
     if (id === null) continue;
@@ -1609,6 +1615,8 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     const rot = asF64(get(p, "rotation"));
     if (placed && rect !== null && rot !== null && rot !== 0 && Math.abs(rot) <= 100.0) warmRotation.set(id, rot);
     if (get(p, "pin") === false) warmFree.add(id);
+    const model = asStr(get(p, "model"));
+    if (model !== null && model !== "internal") warmApart.add(id);
     warm.set(id, placed ? rect : null);
   }
 
@@ -1660,6 +1668,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   m.warmPin = pin === true || pin === "yield";
   m.warmYield = pin === "yield";
   m.warmLeaders = warmLeaders;
+  m.warmApart = warmApart;
   m.warmRotation = warmRotation;
   m.warmFree = warmFree;
   m.warnings = warnings;
