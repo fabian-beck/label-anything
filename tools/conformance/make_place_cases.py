@@ -609,6 +609,18 @@ CASES["leader-beside-letters"] = case(
     "The labels of `leader-past-empty-corner`, with a's point 1 px higher: its leader would pass "
     "less than 0.05 em from the g.")
 
+CASES["leader-past-the-start-of-another"] = case(
+    "a leader does not pass between another leader and its mark",
+    {"canvas": {"width": 240, "height": 160}, "degrade": ["omit"],
+     "placement": {"models": ["distant"], "min_distance": "2em", "max_distance": "2em"},
+     "items": [pt("a", 120, 80, "Alpha", priority=2, placement={"position_order": ["top"]}),
+               pt("b", 118, 76, "Beta", placement={"position_order": ["right"]})]},
+    {"placed": 2, "model": {"a": "distant", "b": "distant"},
+     "box": {"a": {"x": 130.524, "y": 38.993, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "b": {"x": 143.407, "y": 86.524, "w": 29.232, "h": 12.288, "tol": 0.01}}},
+    "The leader of b 11.25° down would pass through the 1.5 px between the leader of a and its "
+    "dot, although it touches neither (spec §7): it goes 22.5° down.")
+
 CASES["leader-to-shapes"] = case(
     "a leader ends on the shape of its label, not on the box around it",
     {"canvas": {"width": 280, "height": 120}, "leaders": {"style": "angles", "angles": [45]},

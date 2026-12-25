@@ -4,7 +4,7 @@ import { Kind, Leader, labelShape, startReach } from "../src/candidates.js";
 import { cosDeg } from "../src/detmath.js";
 import { BasicEnv } from "../src/env.js";
 import { P, Rect, dirOf } from "../src/geom/index.js";
-import { leadersConflict, leadersParallel } from "../src/leaders.js";
+import { type Root, leadersConflict, leadersParallel } from "../src/leaders.js";
 import { type LabelShape, LeaderStyle } from "../src/model/index.js";
 import { solveWith } from "../src/place.js";
 
@@ -15,7 +15,9 @@ function leader(pts: [number, number][]): Leader {
   );
 }
 
-const conflict = (a: Leader, b: Leader, clr: number): boolean => leadersConflict(a, b, clr, clr);
+/** A leader to (x, y) that starts `gap` px outside its mark. */
+const root = (gap: number, x = 0, y = 0): Root => ({ at: new P(x, y), gap });
+const conflict = (a: Leader, b: Leader, clr: number): boolean => leadersConflict(a, b, root(0), root(0), clr, clr);
 
 describe("leaders", () => {
   it("crossing_and_near_leaders_conflict", () => {
@@ -87,7 +89,33 @@ describe("leaders", () => {
       [30, 50],
     ]);
     expect(conflict(a, b, 4.8)).toBe(true);
-    expect(leadersConflict(a, b, 4.8, 4.8 * startReach(Kind.Fan))).toBe(false);
+    expect(leadersConflict(a, b, root(0), root(0), 4.8, 4.8 * startReach(Kind.Fan))).toBe(false);
+  });
+
+  it("no_leader_passes_between_another_and_its_mark", () => {
+    // dots of radius 3 at the origin and beside it: the leaders start 1.5 px outside, the
+    // first one goes up and then to the right
+    const a = leader([[0, -4.5], [0, -30], [40, -30]]);
+    for (const [y, crosses] of [[-3.5, true], [-2.5, false]] as const) {
+      const b = leader([[3, y], [-60, y]]);
+      const rb = root(1.5, 7.5, y);
+      expect(leadersConflict(a, b, root(1.5), rb, 4.8, 4.8)).toBe(crosses);
+      expect(leadersConflict(b, a, rb, root(1.5), 4.8, 4.8)).toBe(crosses);
+    }
+    // the way back leads to the mark, whatever the direction of the first segment
+    const bent = leader([[0, -4.5], [30, -4.5], [40, -30]]);
+    const beside = leader([[3, -3.5], [-60, -3.5]]);
+    expect(leadersConflict(bent, beside, root(1.5), root(1.5, 7.5, -3.5), 4.8, 4.8)).toBe(true);
+    // a leader from the reference point has no such way
+    const from = leader([[0, 0], [0, -30]]);
+    const below = leader([[3, 1], [-60, 1]]);
+    expect(leadersConflict(from, below, root(1.5), root(1.5, 7.5, 1), 4.8, 4.8)).toBe(false);
+    // a gap wider than the clearance counts all the same
+    const high = leader([[0, -13], [0, -50]]);
+    const far = leader([[40, -4.5], [-60, -4.5]]);
+    const rb = root(1.5, 44.5, -4.5);
+    expect(leadersConflict(high, far, root(1.5), rb, 4.8, 4.8)).toBe(false);
+    expect(leadersConflict(high, far, root(10), rb, 4.8, 4.8)).toBe(true);
   });
 
   it("underline_ends_count_as_vertices", () => {

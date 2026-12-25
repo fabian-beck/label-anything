@@ -3,7 +3,7 @@
 use crate::candidates::{Cand, Kind, Leader, Side};
 use crate::geom::{dir_of, shape::Shape, Rect, P};
 use crate::labels::Variant;
-use crate::math::minf;
+use crate::math::{maxf, minf};
 use crate::model::opts::{Attach, Effort, LeaderStyle, Port};
 use crate::model::{Item, Model};
 use crate::obstacles::FreeSpace;
@@ -517,7 +517,7 @@ pub const MIN_ANGLE: f64 = 10.0;
 
 /// Spacing rules between the leaders of two items (spec §7).
 #[derive(Clone, Copy, Debug)]
-pub struct Spacing {
+pub struct Spacing<'a> {
     /// The larger clearance of the two items (`ItemLengths::clearance`).
     pub clr: f64,
     /// Distant leaders starting closer than this (the larger font size) must diverge.
@@ -526,24 +526,67 @@ pub struct Spacing {
     pub cos_min: f64,
     /// The space two labels keep: the larger of the two items' label gaps.
     pub gap: f64,
+    /// The [`roots`] of the leaders of every item.
+    pub roots: &'a [[Root; 2]],
+}
+
+impl Spacing<'_> {
+    /// The roots of leader `la` of candidate `a` and leader `lb` of candidate `b`.
+    fn roots_of(&self, (a, la): (&Cand, &Leader), (b, lb): (&Cand, &Leader)) -> [Root; 2] {
+        [(a, la), (b, lb)].map(|(c, l)| {
+            self.roots[l.member.unwrap_or(c.item) as usize][usize::from(l.member.is_some())]
+        })
+    }
+}
+
+/// Where a leader leads from: the reference point of its mark, and how far outside the mark
+/// it starts (`leaders.anchor_gap`), unless it starts at that point.
+#[derive(Clone, Copy, Debug)]
+pub struct Root {
+    pub at: P,
+    pub gap: f64,
+}
+
+impl Root {
+    /// The way from the start of leader `l` back to its mark.
+    fn way_back(self, l: &Leader) -> (P, P) {
+        let start = l.pts[0];
+        (start, start + (self.at - start).norm() * self.gap)
+    }
+}
+
+/// The roots of the leaders of item `i`: of its own ones, and of the one that the label of its
+/// group has to it.
+pub fn roots(model: &Model, i: usize) -> [Root; 2] {
+    let gap = model.items[i].len.anchor_gap;
+    [None, Some(i as u32)].map(|member| Root {
+        at: model.leader_mark(i, member).1.reference(),
+        gap,
+    })
+}
+
+/// Whether the leaders `a` and `b` with the given roots cross: a segment of one intersects a
+/// segment of the other, or passes between the other and its mark.
+fn crossing(a: &Leader, b: &Leader, [ra, rb]: [Root; 2]) -> bool {
+    let cuts = |l: &Leader, (p, q): (P, P)| {
+        l.segments()
+            .any(|(r, t)| crate::geom::seg_cross_proper(p, q, r, t))
+    };
+    a.segments().any(|(p, q)| {
+        b.segments()
+            .any(|(r, t)| crate::geom::seg_intersects(p, q, r, t))
+    }) || cuts(b, ra.way_back(a))
+        || cuts(a, rb.way_back(b))
 }
 
 /// Whether two leaders of different labels conflict when `avoid.leader.leaders` is hard
-/// (spec §7): a segment of one intersects a segment of the other, or the leaders come
-/// closer than `clr` anywhere except where both start, at most `near` apart (leaders of
-/// neighbouring marks start close together).
-pub fn leaders_conflict(a: &Leader, b: &Leader, clr: f64, near: f64) -> bool {
-    if !a.bbox().inflate(clr).touches(&b.bbox()) {
-        return false;
-    }
-    for (p, q) in a.segments() {
-        if b.segments()
-            .any(|(r, t)| crate::geom::seg_intersects(p, q, r, t))
-        {
-            return true;
-        }
-    }
-    clr > 0.0 && (vertex_near(a, b, clr, near) || vertex_near(b, a, clr, near))
+/// (spec §7): they cross, or come closer than `clr` anywhere except where both start, at
+/// most `near` apart (leaders of neighbouring marks start close together).
+pub fn leaders_conflict(a: &Leader, b: &Leader, roots: [Root; 2], clr: f64, near: f64) -> bool {
+    let reach = maxf(clr, maxf(roots[0].gap, roots[1].gap));
+    a.bbox().inflate(reach).touches(&b.bbox())
+        && (crossing(a, b, roots)
+            || clr > 0.0 && (vertex_near(a, b, clr, near) || vertex_near(b, a, clr, near)))
 }
 
 /// Whether two leaders start closer than `near` and leave in directions less than
@@ -569,22 +612,17 @@ pub fn cand_leaders_conflict(a: &Cand, b: &Cand, sp: Spacing) -> bool {
     let near = sp.clr * minf(a.kind.start_reach(), b.kind.start_reach());
     a.leaders.iter().any(|la| {
         b.leaders.iter().any(|lb| {
-            leaders_conflict(la, lb, sp.clr, near)
+            leaders_conflict(la, lb, sp.roots_of((a, la), (b, lb)), sp.clr, near)
                 || (angle && leaders_parallel(la, lb, sp.near, sp.cos_min))
         })
     })
 }
 
-/// Whether a leader segment of `a` intersects one of `b`: a crossing, whatever the policy
-/// on crossings.
-pub fn leaders_cross(a: &Cand, b: &Cand) -> bool {
+/// Whether a leader of `a` crosses one of `b`, whatever the policy on crossings.
+pub fn leaders_cross(a: &Cand, b: &Cand, sp: Spacing) -> bool {
     a.leaders.iter().any(|la| {
-        la.segments().any(|(p, q)| {
-            b.leaders.iter().any(|lb| {
-                lb.segments()
-                    .any(|(r, t)| crate::geom::seg_intersects(p, q, r, t))
-            })
-        })
+        let mut others = b.leaders.iter();
+        others.any(|lb| crossing(la, lb, sp.roots_of((a, la), (b, lb))))
     })
 }
 
@@ -621,8 +659,16 @@ mod tests {
         )
     }
 
+    /// A leader to the origin that starts `gap` px outside its mark.
+    fn root(gap: f64) -> Root {
+        Root {
+            at: P::new(0.0, 0.0),
+            gap,
+        }
+    }
+
     fn conflict(a: &Leader, b: &Leader, clr: f64) -> bool {
-        leaders_conflict(a, b, clr, clr)
+        leaders_conflict(a, b, [root(0.0); 2], clr, clr)
     }
 
     #[test]
@@ -660,12 +706,51 @@ mod tests {
         let a = leader(&[(0.0, 0.0), (30.0, 30.0)]);
         let b = leader(&[(0.0, 5.0), (30.0, 50.0)]);
         assert!(conflict(&a, &b, 4.8));
-        assert!(!leaders_conflict(
-            &a,
+        let near = 4.8 * Kind::Fan.start_reach();
+        assert!(!leaders_conflict(&a, &b, [root(0.0); 2], 4.8, near));
+    }
+
+    #[test]
+    fn no_leader_passes_between_another_and_its_mark() {
+        // dots of radius 3 at the origin and beside it: the leaders start 1.5 px outside, the
+        // first one goes up and then to the right
+        let a = leader(&[(0.0, -4.5), (0.0, -30.0), (40.0, -30.0)]);
+        let to = |x: f64, y: f64, gap: f64| Root {
+            at: P::new(x, y),
+            gap,
+        };
+        for (y, crosses) in [(-3.5, true), (-2.5, false)] {
+            let b = leader(&[(3.0, y), (-60.0, y)]);
+            let rb = to(7.5, y, 1.5);
+            assert_eq!(leaders_conflict(&a, &b, [root(1.5), rb], 4.8, 4.8), crosses);
+            assert_eq!(leaders_conflict(&b, &a, [rb, root(1.5)], 4.8, 4.8), crosses);
+        }
+        // the way back leads to the mark, whatever the direction of the first segment
+        let bent = leader(&[(0.0, -4.5), (30.0, -4.5), (40.0, -30.0)]);
+        let b = leader(&[(3.0, -3.5), (-60.0, -3.5)]);
+        assert!(leaders_conflict(
+            &bent,
             &b,
+            [root(1.5), to(7.5, -3.5, 1.5)],
             4.8,
-            4.8 * Kind::Fan.start_reach()
+            4.8
         ));
+        // a leader from the reference point has no such way
+        let from = leader(&[(0.0, 0.0), (0.0, -30.0)]);
+        let b = leader(&[(3.0, 1.0), (-60.0, 1.0)]);
+        assert!(!leaders_conflict(
+            &from,
+            &b,
+            [root(1.5), to(7.5, 1.0, 1.5)],
+            4.8,
+            4.8
+        ));
+        // a gap wider than the clearance counts all the same
+        let high = leader(&[(0.0, -13.0), (0.0, -50.0)]);
+        let b = leader(&[(40.0, -4.5), (-60.0, -4.5)]);
+        let rb = to(44.5, -4.5, 1.5);
+        assert!(!leaders_conflict(&high, &b, [root(1.5), rb], 4.8, 4.8));
+        assert!(leaders_conflict(&high, &b, [root(10.0), rb], 4.8, 4.8));
     }
 
     #[test]

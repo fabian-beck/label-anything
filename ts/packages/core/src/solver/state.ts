@@ -11,7 +11,7 @@ import type { Cand } from "../candidates.js";
 import { EPS, P, Rect, segLenInRect, segSegDistXY } from "../geom/index.js";
 import { Occupancy } from "../grid/occupancy.js";
 import { STROKE } from "../cost.js";
-import { type Spacing, candLeadersConflict } from "../leaders.js";
+import { type Root, type Spacing, candLeadersConflict } from "../leaders.js";
 import { maxf, minf } from "../math.js";
 import type { Shape } from "../geom/shape.js";
 import { AvoidKind, type Dynamic, type Obstacles } from "../obstacles.js";
@@ -102,6 +102,9 @@ export class State {
    */
   private clr: readonly number[];
   private em: readonly number[];
+  /** Where the leaders of every item lead from (`roots`), and the largest gap before a mark. */
+  private roots: readonly (readonly [Root, Root])[];
+  readonly rootGap: number;
   /**
    * The space each item's label keeps from other labels and stubs (its spacing, at least its
    * margin, spec §4.4) and the largest.
@@ -120,8 +123,9 @@ export class State {
 
   /**
    * `keys`: the priority key level of every item (smaller = more important); `clr` and
-   * `em`: the leader clearance and font size of every item; `margin`: the space the label of
-   * every item keeps from other labels; `cosMin`: the cosine of `MIN_ANGLE`.
+   * `em`: the leader clearance and font size of every item; `roots`: where its leaders lead
+   * from; `margin`: the space the label of every item keeps from other labels; `cosMin`: the
+   * cosine of `MIN_ANGLE`.
    */
   constructor(
     nItems: number,
@@ -130,13 +134,16 @@ export class State {
     keys: readonly number[],
     clr: readonly number[],
     em: readonly number[],
+    roots: readonly (readonly [Root, Root])[],
     margin: readonly number[],
     cosMin: number,
     lower: LowerMarks | null = null,
   ) {
     let nKeys = 0;
     for (const k of keys) if (k + 1 > nKeys) nKeys = k + 1;
-    let reach = 0;
+    let rootGap = 0;
+    for (const [r] of roots) rootGap = maxf(rootGap, r.gap);
+    let reach = rootGap;
     for (const v of clr) reach = maxf(reach, v);
     if (cosMin < 1) for (const v of em) reach = maxf(reach, v);
     let marginMax = 0;
@@ -145,6 +152,8 @@ export class State {
     this.marginMaxV = marginMax;
     this.clr = clr;
     this.em = em;
+    this.roots = roots;
+    this.rootGap = rootGap;
     this.cosMin = cosMin;
     this.reach = reach;
     this.placed = new Int32Array(nItems).fill(-1);
@@ -272,8 +281,8 @@ export class State {
 
   /**
    * How far leader conflicts reach beyond a candidate's bounding box when leaders may not
-   * come close (`avoid.leader.leaders` hard): the largest clearance, and the largest font
-   * size with the angle rule.
+   * come close (`avoid.leader.leaders` hard): the largest clearance or gap before a mark, and
+   * the largest font size with the angle rule.
    */
   leaderReach(dy: Dynamic): number {
     return dy.leaderLeaders.kind === AvoidKind.Hard ? this.reach : 0;
@@ -286,6 +295,7 @@ export class State {
       near: maxf(this.em[i]!, this.em[j]!),
       cosMin: this.cosMin,
       gap: maxf(this.margin[i]!, this.margin[j]!),
+      roots: this.roots,
     };
   }
 

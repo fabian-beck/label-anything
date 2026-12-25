@@ -12,7 +12,7 @@ import { type Env, envCancelled, envNow } from "../env.js";
 import { adjacent, area, areaRank, internal, internalRank, line, warm, warmNudges } from "../generate.js";
 import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
-import { MIN_ANGLE, Stubs, distant, distantDirs, refinedDirs } from "../leaders.js";
+import { MIN_ANGLE, Stubs, distant, distantDirs, refinedDirs, roots } from "../leaders.js";
 import { cosDeg } from "../detmath.js";
 import { maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
@@ -197,6 +197,7 @@ export class Solve {
       pri.prio.map((p) => p.key),
       model.items.map((it) => it.len.clearance),
       model.items.map((it) => it.em()),
+      model.items.map((_, i) => roots(model, i)),
       model.items.map((it) => labelGap(it.len)),
       cosDeg(MIN_ANGLE),
       obs.dynamic.lowerCover

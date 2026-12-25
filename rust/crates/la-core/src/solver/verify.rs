@@ -85,15 +85,13 @@ pub fn verify(s: &mut Solve) -> Verification {
         .flatten()
         .map(|&c| &s.cands[c as usize])
         .filter(|c| !c.leaders.is_empty())
-        .map(|c| (c, c.bbox()))
+        .map(|c| (c, c.bbox().inflate(s.state.root_gap())))
         .collect();
     for (a, &(ci, bi)) in led.iter().enumerate() {
         for &(cj, bj) in &led[a + 1..] {
-            if !bi.touches(&bj) {
-                continue;
-            }
-            if leaders_cross(ci, cj) {
-                v.leader_crossings += 1;
+            if bi.touches(&bj) {
+                let sp = s.state.spacing(ci.item as usize, cj.item as usize);
+                v.leader_crossings += usize::from(leaders_cross(ci, cj, sp));
             }
         }
     }

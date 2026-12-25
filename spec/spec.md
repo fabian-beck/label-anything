@@ -1476,12 +1476,15 @@ The reported cost (§11) has no disorder.
   `avoid.leader.lower_items` where it is given (§4.4).
 * **Region borders** (§4.8): on a region map, every border a leader crosses costs 1, as
   much as having a leader does by default.
-* **Spacing between leaders** (with `avoid.leader.leaders` hard): two leaders of
-  different labels conflict when a segment of one intersects a segment of the other, or
-  when a vertex of one (start, bends, port, underline ends) is closer than `clr` to a
-  segment of the other, `clr` being the larger clearance of the two items. The
-  start of one leader is exempt when the other leader starts within `clr` of it, or within
-  `√2 · clr` when both lead to fan or boundary labels.
+* **Spacing between leaders** (with `avoid.leader.leaders` hard): two leaders of different
+  labels conflict when they cross, or when a vertex of one (start, bends, port, underline
+  ends) is closer than `clr` to a segment of the other, `clr` being the larger clearance
+  of the two items. The start of one leader is exempt when the other leader starts within
+  `clr` of it, or within `√2 · clr` when both lead to fan or boundary labels. Two leaders
+  cross when a segment of one intersects a segment of the other, or crosses properly (in
+  the interior of both) the way from the start of the other back to its mark: `anchor_gap`
+  px toward the mark's reference point (no way where the leader starts at that point). A
+  line through this gap would cut the mark off from its leader.
 * **Diverging leaders** (with `avoid.leader.leaders` hard): two leaders of distant
   labels whose starts are closer than the larger font size of the two items conflict
   when the directions of their first segments differ by less than

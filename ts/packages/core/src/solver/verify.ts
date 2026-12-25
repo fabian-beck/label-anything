@@ -74,7 +74,8 @@ export function verify(s: Solve): Verification {
     const ci = led[a]!;
     for (let b = a + 1; b < led.length; b++) {
       const cj = led[b]!;
-      if (ci.bbox().touches(cj.bbox()) && leadersCross(ci, cj)) v.leaderCrossings += 1;
+      if (!ci.bbox().inflate(s.state.rootGap).touches(cj.bbox())) continue;
+      if (leadersCross(ci, cj, s.state.spacing(ci.item, cj.item))) v.leaderCrossings += 1;
     }
   }
   v.priorityInversions = inversions(s);
