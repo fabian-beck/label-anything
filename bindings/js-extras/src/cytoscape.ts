@@ -116,6 +116,21 @@ function attempt<T>(f: () => T): T | undefined {
   }
 }
 
+/** The points of a curved edge: quadratic curves, which meet halfway between the control points. */
+function curve(a: P, controls: readonly P[], b: P): P[] {
+  const out = [a];
+  controls.forEach((c, i) => {
+    const from = out[out.length - 1]!;
+    const next = controls[i + 1];
+    const to = next ? { x: (c.x + next.x) / 2, y: (c.y + next.y) / 2 } : b;
+    for (let t = 0.125; t <= 1; t += 0.125) {
+      const [u, v, w] = [(1 - t) * (1 - t), 2 * t * (1 - t), t * t];
+      out.push({ x: u * from.x + v * c.x + w * to.x, y: u * from.y + v * c.y + w * to.y });
+    }
+  });
+  return out;
+}
+
 const px = (v: unknown, fallback: number) => {
   const n = Number.parseFloat(String(v ?? ""));
   return Number.isFinite(n) ? n : fallback;
@@ -232,10 +247,11 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
       cy.edges().forEach((e, i) => {
         if (!e.visible()) return;
         // endpoints and bends need a renderer; headless instances fall back to the centres
-        const mid = attempt(() => e.segmentPoints?.()) ?? attempt(() => e.controlPoints?.()) ?? [];
         const a = attempt(() => e.sourceEndpoint()) ?? e.source().position();
         const b = attempt(() => e.targetEndpoint()) ?? e.target().position();
-        const pts = [a, ...mid, b].map((p) => [p.x, p.y] as [number, number]);
+        const controls = attempt(() => e.controlPoints?.());
+        const path = controls ? curve(a, controls, b) : [a, ...(attempt(() => e.segmentPoints?.()) ?? []), b];
+        const pts = path.map((p) => [p.x, p.y] as [number, number]);
         if (!pts.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) return;
         const width = px(e.style("width"), 1);
         if (options.avoidEdges !== false) {

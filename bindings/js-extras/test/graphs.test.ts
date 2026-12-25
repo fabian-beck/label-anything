@@ -494,6 +494,34 @@ describe("edge labels", () => {
     expect(edge.style("text-rotation")).toBe("none");
   });
 
+  it("Cytoscape: a curved edge is labeled along the curve, not along its control points", () => {
+    const cy = cytoscape({
+      headless: true,
+      styleEnabled: true,
+      layout: { name: "preset" },
+      elements: [
+        { data: { id: "a" }, position: { x: 0, y: 0 } },
+        { data: { id: "b" }, position: { x: 200, y: 0 } },
+        { data: { id: "ab", source: "a", target: "b", label: "links" } },
+      ],
+      style: [{ selector: "edge", style: { label: "data(label)" } }],
+    });
+    // what a renderer tells of a curve with two control points
+    Object.assign(cy.getElementById("ab"), {
+      sourceEndpoint: () => ({ x: 0, y: 0 }),
+      targetEndpoint: () => ({ x: 200, y: 0 }),
+      controlPoints: () => [{ x: 50, y: 60 }, { x: 150, y: 60 }],
+    });
+    const engine = fakeEngine();
+    labelCytoscape(cy, { engine, measure: false });
+    const line = (engine.last.problem.items[0]!.anchor as { points: [number, number][] }).points;
+    expect(line[0]).toEqual([0, 0]);
+    expect(line).toContainEqual([100, 60]); // two curves meet halfway between the control points
+    expect(line).toContainEqual([50, 45]); // the middle of the first
+    expect(line.at(-1)).toEqual([200, 0]);
+    expect(engine.last.problem.obstacles!.vector!.find((v) => v.class === "edges")!.polylines).toEqual([line]);
+  });
+
   it("Cytoscape: edgeLabels: false leaves edge labels alone", () => {
     const cy = labeledGraph();
     const engine = fakeEngine();
