@@ -1717,10 +1717,10 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   remove a pinned label like any label of lower priority (it is then no longer pinned),
   and the `regions` class and `placement.own_nearest` reject its box like any other. The
   warm-start box of a line item (§6.5a) that no longer lies along the line as a warm start
-  must is **re-seated**: its candidate is the label of §6.5a at the arc length found there
-  for the box, on the line, above or below it, whichever of the places there has its centre
-  nearest across the line to the box's centre (the first on ties); none when that stretch is
-  no place (its bend or chord) or has none.
+  must is **re-seated**: its candidate is the place of §6.5a whose centre is nearest to the
+  box's centre (the first on ties), of those at the arc length found there for the box, then
+  at `h/2`, `h`, `3h/2` and `2h` after and before it, as far as the label ends on the line;
+  none where there is no place.
 * The bands then run for the other items as always.
 * When a label is pinned, the solve ends after the greedy pass with the priority repair
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item

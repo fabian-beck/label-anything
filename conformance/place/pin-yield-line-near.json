@@ -1,0 +1,76 @@
+{
+  "kind": "place",
+  "name": "pin yield: a line's label keeps its side of the line where a little way along it there is room for it",
+  "$comment": "With warm_start.pin every label keeps its warm-start box, moved with its anchor, where the hard rules still allow it, whatever its priority; the solve only adds labels around the pinned ones. The zoom took the box some 15 px off the line. Below the stretch it lies at, the label would touch the line's right end, which runs down: it is re-seated a few px to the left of it, not above the line (spec §10.1).",
+  "problem": {
+    "canvas": {
+      "width": 200,
+      "height": 100
+    },
+    "placement": {
+      "fallback": "none"
+    },
+    "items": [
+      {
+        "id": "brook",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              37,
+              22
+            ],
+            [
+              86,
+              40
+            ],
+            [
+              106,
+              42
+            ],
+            [
+              123,
+              54
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Brook",
+          "width": 34,
+          "height": 10,
+          "padding": 0
+        }
+      }
+    ],
+    "warm_start": {
+      "pin": "yield",
+      "placements": [
+        {
+          "id": "brook",
+          "placed": true,
+          "rotation": 11,
+          "box": {
+            "x": 83,
+            "y": 55,
+            "w": 34,
+            "h": 10
+          }
+        }
+      ]
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 1,
+    "model": {
+      "brook": "internal"
+    },
+    "anchor_side": {
+      "brook": "bottom"
+    }
+  }
+}

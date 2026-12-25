@@ -2387,6 +2387,18 @@ CASES["pin-yield-bent-line"] = case(
     "stretch runs in another direction a few px along the line: it bends too much for a direction "
     "known to 5° (spec §6.5a, warm start).")
 
+CASES["pin-yield-line-near"] = case(
+    "pin yield: a line's label keeps its side of the line where a little way along it there is room for it",
+    {"canvas": {"width": 200, "height": 100}, "placement": {"fallback": "none"},
+     "items": [{**_sized("brook", [[37, 22], [86, 40], [106, 42], [123, 54]]),
+                "label": {"type": "text", "text": "Brook", "width": 34, "height": 10, "padding": 0}}],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "brook", "placed": True, "rotation": 11, "box": {"x": 83, "y": 55, "w": 34, "h": 10}}]}},
+    {"placed": 1, "model": {"brook": "internal"}, "anchor_side": {"brook": "bottom"}},
+    PIN_ABOUT + " The zoom took the box some 15 px off the line. Below the stretch it lies at, the label "
+    "would touch the line's right end, which runs down: it is re-seated a few px to the left of it, not "
+    "above the line (spec §10.1).")
+
 CASES["pin-not-this-label"] = case(
     "pin: a label whose placement says pin: false is placed like in a solve without the pin",
     {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
