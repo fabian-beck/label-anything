@@ -334,7 +334,7 @@ export function priorityRepair(s: Solve, lookUntil: number | null): void {
         if (lookUntil !== null) {
           // no label of higher or equal priority moves any more
           if (set || looksOn(s, m, left, lookUntil)) s.completeFree(m);
-        } else if (set) s.complete(m);
+        } else if (set) s.complete(m, true);
       }
       if (s.cands.length > before) best = repairChoice(s, unit, holders);
     }

@@ -23,9 +23,9 @@ one.
 
 ## Consequences
 A weight means the same for every label size. Over the benchmark, labels hide 18 % fewer
-points and 19 % less line length than with fractions. With lines at 3 instead of 1, 359 of
-the 1,543 labels on its charts and graphs lie on a line instead of 423, as many are placed,
-and 366 instead of 350 have a leader. In illustrations most callouts stand in the margins,
+points and 19 % less line length than with fractions. With lines at 3 instead of 1, 360 of
+the 1,545 labels on its charts and graphs lie on a line instead of 423 of 1,544, and 369
+instead of 351 have a leader. In illustrations most callouts stand in the margins,
 while regions in the middle of a picture keep their labels close by.
 
 ## Alternatives

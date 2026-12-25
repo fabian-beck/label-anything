@@ -114,8 +114,9 @@ interface Item {
   costs: number[];
   ways: number[];
   seen: number;
-  /** It has all its candidates ({@link Solve.complete}). */
+  /** It has all its candidates ({@link Solve.complete}), and those of the whole ladder. */
   complete: boolean;
+  laddered: boolean;
   /** The area of all its places. */
   area: Rect;
   /** The changes up to its last visit, when that found nothing (else -1), and the visit's depth. */
@@ -179,6 +180,7 @@ export class Search {
       ways: [],
       seen: -1,
       complete: false,
+      laddered: false,
       area: Rect.EMPTY,
       tried: -1,
       triedDepth: 0,
@@ -457,13 +459,15 @@ export class Search {
    */
   private list(s: Solve, j: number, leaders: boolean): void {
     const it = this.items[j]!;
-    if (this.all && leaders && !it.complete) {
+    const short = j === this.root && s.isShort(j);
+    if (this.all && leaders && !(short ? it.laddered : it.complete)) {
       // (no missing place is cheaper than a label that costs less than any leader)
       const c = s.state.placed[j]!;
       const cheap = c >= 0 && s.cands[c]!.leaders.length === 0 && s.loneCost(c) <= s.leaderCostBound(j);
       if (j !== this.root || !cheap) {
         it.complete = true;
-        s.complete(j);
+        it.laddered ||= short;
+        s.complete(j, short);
         this.spend(COMPLETE_STEPS);
         it.listed = -1;
       }

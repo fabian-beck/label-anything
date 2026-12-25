@@ -27,7 +27,7 @@ that is merely cheaper than a leader: readers miss a point that had room to be s
 
 ## Consequences
 On the 1,000-airport map all 30 of the busiest airports keep their labels, against 16 with
-every mark hard, and 93 of the 100 busiest. 86 marks are covered; at a cost like any other
+every mark hard, and 95 of the 100 busiest. 71 marks are covered; at a cost like any other
 it was 117, with 85 of the 100 busiest labeled. A less important point whose mark is
 covered goes unlabeled even where it had room of its own.
 

@@ -20,7 +20,7 @@ use crate::grid::occupancy::Occupancy;
 use crate::index::StaticIndex;
 use crate::labels::{self, Measurer, Variant};
 use crate::math::maxf;
-use crate::model::opts::{Models, Step};
+use crate::model::opts::{Models, Omission, Step};
 use crate::model::{Model, WarmLeader};
 use crate::obstacles::Obstacles;
 use crate::priority::Priorities;
@@ -121,7 +121,7 @@ pub struct Solve<'a> {
     beside_kept: Vec<bool>,
     /// Whether the pruning dropped a place of an item (spec §6.7).
     pruned: Vec<bool>,
-    /// Whether an item without a label has got all the places it can have (see
+    /// Whether an item has got all the places it can have without a label (see
     /// [`Solve::complete`]).
     pub exhausted: Vec<bool>,
     /// The labels after the greedy pass, whose places its candidates were filtered by
@@ -431,10 +431,10 @@ impl<'a> Solve<'a> {
     }
 
     /// Give item `i` all its places (spec §10.2): every statically feasible candidate,
-    /// those that the pruning and the placed-label filter of §6.7 dropped included; for an
-    /// item without a label, over the whole ladder.
-    pub fn complete(&mut self, i: usize) {
-        self.add_places(i, usize::MAX, false);
+    /// those that the pruning and the placed-label filter of §6.7 dropped included; with
+    /// `ladder`, those of the whole ladder.
+    pub fn complete(&mut self, i: usize, ladder: bool) {
+        self.add_places(i, usize::MAX, false, ladder);
     }
 
     /// Give item `i` of a pinned solve, which has no label, the places it may take there
@@ -443,16 +443,16 @@ impl<'a> Solve<'a> {
     /// [`EXPLAIN_CANDIDATES`] whether blocked or not, when they are to explain its omission.
     pub fn complete_free(&mut self, i: usize) {
         let explain = self.model.output.explanations;
-        self.add_places(i, if explain { EXPLAIN_CANDIDATES } else { 0 }, true);
+        self.add_places(i, if explain { EXPLAIN_CANDIDATES } else { 0 }, true, true);
     }
 
     /// Exchange the candidates of item `i` for [`Solve::feasible_unfiltered`].
-    fn add_places(&mut self, i: usize, k: usize, free: bool) {
+    fn add_places(&mut self, i: usize, k: usize, free: bool, ladder: bool) {
         if self.model.is_group_member(i) || self.model.is_beyond(i) {
             return;
         }
         let placed = self.state.placed[i];
-        if placed.is_none() {
+        if ladder {
             for si in 0..self.model.ladder.len() {
                 if self.level_done[i] as usize <= si {
                     self.ladder_candidates(i, si);
@@ -462,7 +462,7 @@ impl<'a> Solve<'a> {
                 }
             }
         }
-        self.exhausted[i] |= placed.is_none();
+        self.exhausted[i] |= ladder;
         if self.model.output.explanations {
             // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
             for k in 0..self.by_item[i].len() {
@@ -945,6 +945,14 @@ impl<'a> Solve<'a> {
         self.state.cover_cost(&self.cands[c as usize]) > 0.0
     }
 
+    /// Whether item `i` still lacks a good place: it has no label, or its label is a last
+    /// resort (with `prefix` omission that is good: the marks it covers do not end the
+    /// prefix).
+    pub fn is_short(&self, i: usize) -> bool {
+        let prefix = self.model.omission == Omission::Prefix;
+        self.state.placed[i].is_none_or(|c| !prefix && self.is_last(c))
+    }
+
     /// Whether `priority.budget.max_labels` labels are placed.
     #[inline]
     pub fn label_cap_reached(&self) -> bool {
@@ -1187,7 +1195,7 @@ impl<'a> Solve<'a> {
     /// With `prefix` omission and labels that may cover the marks of less important items:
     /// the end of the prefix, which moves of placed labels keep (see [`Solve::uncovers`]).
     pub fn prefix_guard(&mut self) -> Option<usize> {
-        if self.model.omission == crate::model::opts::Omission::Prefix && self.state.has_lower() {
+        if self.model.omission == Omission::Prefix && self.state.has_lower() {
             Some(self.prefix_end(0))
         } else {
             None

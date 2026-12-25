@@ -265,6 +265,24 @@ CASES["lower-items-last-resort"] = case(
     {"placed": 2, "model": {"hub": "distant", "minor": "adjacent"}, "has_leader": {"hub": True, "minor": False}},
     "Beside its mark the hub's label would hide the minor item's, and cost less than a leader. "
     "That is its last resort (spec §4.4, §10.1): the ladder finds it a place on a leader.")
+
+def _marked(id_, x, text, priority):
+    return {"id": id_, "anchor": {"type": "point", "x": x, "y": 100, "mark": {"shape": "circle", "r": 3}},
+            "label": {"type": "text", "text": text}, "priority": priority}
+
+
+# a corridor between walls: the only place of `second` lies in the best one of `first`
+CASES["lower-items-moved-aside"] = case(
+    "a label that moved onto a less important mark for another label is wrapped to uncover it",
+    {"canvas": {"width": 300, "height": 200}, "placement": {"models": ["adjacent"]}, "degrade": ["wrap", "omit"],
+     "avoid": {"label": {"lower_items": 1, "walls": "hard"}},
+     "obstacles": {"vector": [{"class": "walls", "rects": [
+         [60, 60, 230, 22], [60, 118, 230, 22], [238, 82, 52, 36], [150, 82, 88, 9], [150, 109, 88, 9]]}]},
+     "items": [_marked("first", 150, "Alpha Beta", 3), _marked("second", 234, "Gamma", 2), _marked("third", 98, "C", 1)]},
+    {"placed": 3, "anchor_side": {"first": "left", "second": "left"}, "text_lines": {"first": ["Alpha", "Beta"]}},
+    "On its right, where the greedy pass puts it, the label of `first` takes the only place of "
+    "`second`. The search moves it to the left, over the mark of `third`: a last resort, so it "
+    "comes to the places of the ladder (spec §10.2), and in two lines it fits beside that mark.")
 CASES["lower-items-ignore"] = case(
     "with lower_items ignored a label covers the marks of less important items as if they were not there",
     {**LEADER, "avoid": {"label": {"lower_items": "ignore"}}},
@@ -400,10 +418,10 @@ CASES["keep-with-leaves-ids"] = case(
 
 CASES["tier-make-room"] = case(
     "several labels of a lower tier give way to one of a higher tier",
-    {"canvas": {"width": 150, "height": 70}, "avoid": {"label": {"lower_items": 1}},
+    {"canvas": {"width": 140, "height": 68}, "avoid": {"label": {"lower_items": 1}},
      "placement": {"models": ["adjacent", "slider"]},
-     "items": [pt("a", 38, 56, "Dorothea", tier=1), pt("b", 46, 51, "Anna", tier=1),
-               pt("c", 45, 15, "Emil", tier=0), pt("d", 69, 53, "Benedikt", tier=0)]},
+     "items": [pt("a", 38, 54, "Dorothea", tier=1), pt("b", 46, 49, "Anna", tier=1),
+               pt("c", 45, 15, "Emil", tier=0), pt("d", 69, 51, "Benedikt", tier=0)]},
     {"placed_ids": ["a", "b", "c"], "unplaced_ids": ["d"], "reasons": {"d": "omitted_by_priority"}},
     "b, c and d hold the place of a between them. No label of the same tier may be removed, and "
     "of the ones that may move aside no more than two.")

@@ -105,8 +105,9 @@ struct Item {
     costs: Vec<f64>,
     ways: Vec<u64>,
     seen: usize,
-    /// It has all its candidates ([`Solve::complete`]).
+    /// It has all its candidates ([`Solve::complete`]), and those of the whole ladder.
     complete: bool,
+    laddered: bool,
     /// The area of all its places.
     area: Rect,
     /// The changes up to its last visit, when that found nothing, and the visit's depth.
@@ -126,6 +127,7 @@ impl Item {
         ways: Vec::new(),
         seen: 0,
         complete: false,
+        laddered: false,
         area: Rect::EMPTY,
         tried: None,
         steps: 0,
@@ -501,14 +503,17 @@ impl Search {
     /// Bring the places of item `j` up to date; from [`COMPLETE_DEPTH`] on all of them, if
     /// it may take a leader (most missing places have one).
     fn list(&mut self, s: &mut Solve, j: usize, leaders: bool) {
-        if self.all && leaders && !self.items[j].complete {
+        let short = j == self.root && s.is_short(j);
+        let it = &self.items[j];
+        if self.all && leaders && !(if short { it.laddered } else { it.complete }) {
             // (no missing place is cheaper than a label that costs less than any leader)
             let cheap = |c: u32| {
                 s.cands[c as usize].leaders.is_empty() && s.lone_cost(c) <= s.leader_cost_bound(j)
             };
             if j != self.root || !s.state.placed[j].is_some_and(cheap) {
                 self.items[j].complete = true;
-                s.complete(j);
+                self.items[j].laddered |= short;
+                s.complete(j, short);
                 self.spend(COMPLETE_STEPS);
                 self.items[j].listed = usize::MAX;
             }

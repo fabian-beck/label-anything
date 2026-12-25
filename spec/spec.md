@@ -1863,8 +1863,10 @@ and the item's mark, inflated by the leader reach and the largest label margin).
 **Places.** The places of an item are its statically feasible candidates, cheapest static
 cost first (ties by id). From depth 2 on, an item that may take a leader first gets every
 statically feasible candidate it can have, including those that the pruning and the filter
-of §6.7 dropped, and for an item without a label those of the whole ladder; but not the
-visited item while its label has no leader and costs no more than the least a leader costs.
+of §6.7 dropped; but not the visited item while its label has no leader and costs no more
+than the least a leader costs. The visited item gets those of the whole ladder too (all of
+them again, if it got the others before) when it has no label, or only a last resort
+(§10.1) and the omission is not `prefix`, where the marks it covers do not end the prefix.
 
 **The cheapest chain.** `place(j, limit, d)` looks for the change of least cost, below
 `limit`, that puts item `j` at another of its places:

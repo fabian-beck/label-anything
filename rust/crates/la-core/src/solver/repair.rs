@@ -421,7 +421,7 @@ pub fn priority_repair(s: &mut Solve, look_until: Option<f64>) {
                 match look_until {
                     // no label of higher or equal priority moves any more
                     Some(t) if set || looks_on(s, m, &left, t) => s.complete_free(m),
-                    None if set => s.complete(m),
+                    None if set => s.complete(m, true),
                     _ => {}
                 }
             }

@@ -111,8 +111,8 @@ export class Solve {
   /** Items that list all their feasible level-0 places beside (or in) their marks. */
   private readonly besideKept: boolean[];
   /**
-   * Whether {@link complete} has run for an item without a label: all places it can have
-   * are among its candidates.
+   * Whether an item has got all the places it can have without a label (see
+   * {@link complete}).
    */
   exhausted: boolean[];
   /** Whether the pruning dropped a place of an item (spec §6.7). */
@@ -412,11 +412,11 @@ export class Solve {
 
   /**
    * Give item `i` all its places (spec §10.2): every statically feasible candidate, those
-   * that the pruning and the placed-label filter of §6.7 dropped included; for an item
-   * without a label, over the whole ladder.
+   * that the pruning and the placed-label filter of §6.7 dropped included; with `ladder`,
+   * those of the whole ladder.
    */
-  complete(i: number): void {
-    this.addPlaces(i, Infinity, false);
+  complete(i: number, ladder: boolean): void {
+    this.addPlaces(i, Infinity, false, ladder);
   }
 
   /**
@@ -426,14 +426,14 @@ export class Solve {
    * {@link EXPLAIN_CANDIDATES} whether blocked or not, when they are to explain its omission.
    */
   completeFree(i: number): void {
-    this.addPlaces(i, this.model.output.explanations ? EXPLAIN_CANDIDATES : 0, true);
+    this.addPlaces(i, this.model.output.explanations ? EXPLAIN_CANDIDATES : 0, true, true);
   }
 
   /** Exchange the candidates of item `i` for {@link feasibleUnfiltered}. */
-  private addPlaces(i: number, k: number, free: boolean): void {
+  private addPlaces(i: number, k: number, free: boolean, ladder: boolean): void {
     if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
     const placed = this.state.placed[i]!;
-    if (placed < 0) {
+    if (ladder) {
       this.model.ladder.forEach((step, si) => {
         if (this.levelDone[i]! <= si) this.ladderCandidates(i, si);
         if (step.kind === "distant") this.refineDistant(i, si + 1);
@@ -896,6 +896,15 @@ export class Solve {
    */
   isLast(c: number): boolean {
     return this.state.coverCost(this.cands[c]!) > 0;
+  }
+
+  /**
+   * Whether item `i` still lacks a good place: it has no label, or its label is a last resort
+   * (with `prefix` omission that is good: the marks it covers do not end the prefix).
+   */
+  isShort(i: number): boolean {
+    const c = this.state.placed[i]!;
+    return c < 0 || (this.model.omission !== Omission.Prefix && this.isLast(c));
   }
 
   /** Whether `priority.budget.max_labels` labels are placed. */

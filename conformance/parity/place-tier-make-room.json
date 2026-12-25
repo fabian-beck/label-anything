@@ -2,8 +2,8 @@
   "kind": "parity",
   "problem": {
     "canvas": {
-      "width": 150,
-      "height": 70
+      "width": 140,
+      "height": 68
     },
     "avoid": {
       "label": {
@@ -22,7 +22,7 @@
         "anchor": {
           "type": "point",
           "x": 38,
-          "y": 56
+          "y": 54
         },
         "label": {
           "type": "text",
@@ -35,7 +35,7 @@
         "anchor": {
           "type": "point",
           "x": 46,
-          "y": 51
+          "y": 49
         },
         "label": {
           "type": "text",
@@ -61,7 +61,7 @@
         "anchor": {
           "type": "point",
           "x": 69,
-          "y": 53
+          "y": 51
         },
         "label": {
           "type": "text",
@@ -79,13 +79,13 @@
         "placed": true,
         "box": {
           "x": 9.578,
-          "y": 21.660000000000004,
+          "y": 19.660000000000004,
           "w": 56.843999999999994,
           "h": 12.839999999999996
         },
         "anchor": [
           38.0,
-          56.0
+          54.0
         ],
         "anchor_side": "distant",
         "model": "distant",
@@ -115,17 +115,17 @@
           "points": [
             [
               38.0,
-              52.5
+              50.5
             ],
             [
               38.0,
-              34.5
+              32.5
             ]
           ],
           "style": "straight",
           "port": [
             38.0,
-            34.5
+            32.5
           ]
         },
         "cost": 2.241676649564745,
@@ -141,13 +141,13 @@
         "placed": true,
         "box": {
           "x": 49.0,
-          "y": 44.838,
+          "y": 42.838,
           "w": 32.831999999999994,
           "h": 12.323999999999998
         },
         "anchor": [
           46.0,
-          51.0
+          49.0
         ],
         "anchor_side": "right",
         "model": "adjacent",
@@ -174,7 +174,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.8296607843137256,
+        "cost": 0.830150980392157,
         "degrade_steps": [],
         "priority": {
           "tier": 1,
@@ -186,8 +186,8 @@
         "id": "c",
         "placed": true,
         "box": {
-          "x": 74.10220527410553,
-          "y": 27.054528119500326,
+          "x": 73.44277313169368,
+          "y": 20.65761933846772,
           "w": 27.683999999999997,
           "h": 12.719999999999999
         },
@@ -222,21 +222,21 @@
         "leader": {
           "points": [
             [
-              48.233578363789505,
-              16.339392013277813
+              48.43274848141131,
+              15.682816127056448
             ],
             [
-              74.10220527410553,
-              27.054528119500326
+              73.44277313169368,
+              20.65761933846772
             ]
           ],
           "style": "straight",
           "port": [
-            74.10220527410553,
-            27.054528119500326
+            73.44277313169368,
+            20.65761933846772
           ]
         },
-        "cost": 2.220833333333333,
+        "cost": 2.13125,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -263,20 +263,20 @@
       "hard_violations": 0,
       "leader_crossings": 0,
       "strategy_used": "local",
-      "iterations": 5484,
+      "iterations": 9442,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 336,
+      "candidates": 442,
       "omission_order": [
         "d"
       ],
       "priority_inversions": 0,
-      "total_cost": 5.292170767211804,
+      "total_cost": 5.203077629956902,
       "degraded": {},
       "grid": {
         "cell": 3.0,
-        "cols": 50,
-        "rows": 24,
+        "cols": 47,
+        "rows": 23,
         "classes": []
       }
     },

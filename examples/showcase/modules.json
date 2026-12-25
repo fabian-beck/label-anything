@@ -19978,14 +19978,14 @@
     "y": 381.0,
     "mark": {
      "shape": "circle",
-     "r": 5.4
+     "r": 5.41
     }
    },
    "label": {
     "type": "text",
     "text": "cost"
    },
-   "priority": 5.00693
+   "priority": 5.007
   },
   {
    "id": "core/detmath",
@@ -20182,14 +20182,14 @@
     "y": 379.0,
     "mark": {
      "shape": "circle",
-     "r": 5.48
+     "r": 5.49
     }
    },
    "label": {
     "type": "text",
     "text": "geom"
    },
-   "priority": 31.00735
+   "priority": 31.00741
   },
   {
    "id": "core/geom/path",
@@ -20437,14 +20437,14 @@
     "y": 350.9,
     "mark": {
      "shape": "circle",
-     "r": 7.68
+     "r": 7.67
     }
    },
    "label": {
     "type": "text",
     "text": "model"
    },
-   "priority": 19.02217
+   "priority": 19.02208
   },
   {
    "id": "core/model/opts",
@@ -20675,14 +20675,14 @@
     "y": 394.9,
     "mark": {
      "shape": "circle",
-     "r": 6.23
+     "r": 6.25
     }
    },
    "label": {
     "type": "text",
     "text": "solver"
    },
-   "priority": 11.01151
+   "priority": 11.0116
   },
   {
    "id": "core/solver/local",
@@ -20692,14 +20692,14 @@
     "y": 302.3,
     "mark": {
      "shape": "circle",
-     "r": 5.24
+     "r": 5.25
     }
    },
    "label": {
     "type": "text",
     "text": "local"
    },
-   "priority": 1.00621
+   "priority": 1.00625
   },
   {
    "id": "core/solver/repair",

@@ -4,8 +4,8 @@
   "$comment": "b, c and d hold the place of a between them. No label of the same tier may be removed, and of the ones that may move aside no more than two.",
   "problem": {
     "canvas": {
-      "width": 150,
-      "height": 70
+      "width": 140,
+      "height": 68
     },
     "avoid": {
       "label": {
@@ -24,7 +24,7 @@
         "anchor": {
           "type": "point",
           "x": 38,
-          "y": 56
+          "y": 54
         },
         "label": {
           "type": "text",
@@ -37,7 +37,7 @@
         "anchor": {
           "type": "point",
           "x": 46,
-          "y": 51
+          "y": 49
         },
         "label": {
           "type": "text",
@@ -63,7 +63,7 @@
         "anchor": {
           "type": "point",
           "x": 69,
-          "y": 53
+          "y": 51
         },
         "label": {
           "type": "text",

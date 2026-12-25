@@ -528,10 +528,10 @@
 <path d="M294.05 219.81L284 216.86L273.91 214.53L263.77 212.81L253.58 211.7L243.34 211.21L233.05 211.33L222.72 212.06L212.33 213.4"/>
 </g>
 <g class="nodes" stroke="#ffffff" stroke-width="1">
-<circle cx="638.48" cy="350.86" r="7.68" fill="#4e79a7"/>
+<circle cx="638.48" cy="350.86" r="7.67" fill="#4e79a7"/>
 <circle cx="454.31" cy="397.58" r="7.02" fill="#4e79a7"/>
 <circle cx="658.17" cy="398.01" r="6.65" fill="#4e79a7"/>
-<circle cx="606.23" cy="394.95" r="6.23" fill="#4e79a7"/>
+<circle cx="606.23" cy="394.95" r="6.25" fill="#4e79a7"/>
 <circle cx="547.84" cy="407.19" r="6.14" fill="#4e79a7"/>
 <circle cx="672.82" cy="353.03" r="6.09" fill="#4e79a7"/>
 <circle cx="563.01" cy="437.93" r="6.07" fill="#4e79a7"/>
@@ -540,15 +540,15 @@
 <circle cx="246.61" cy="331.06" r="5.61" fill="#e15759"/>
 <circle cx="615.38" cy="339.69" r="5.56" fill="#4e79a7"/>
 <circle cx="394.69" cy="82.82" r="5.54" fill="#59a14f"/>
-<circle cx="502.83" cy="379.01" r="5.48" fill="#4e79a7"/>
+<circle cx="502.83" cy="379.01" r="5.49" fill="#4e79a7"/>
 <circle cx="333.7" cy="56.6" r="5.46" fill="#59a14f"/>
-<circle cx="556.04" cy="381" r="5.4" fill="#4e79a7"/>
+<circle cx="556.04" cy="381" r="5.41" fill="#4e79a7"/>
 <circle cx="892.23" cy="341.59" r="5.34" fill="#f28e2b"/>
 <circle cx="501.16" cy="356.31" r="5.31" fill="#4e79a7"/>
 <circle cx="498.67" cy="432.43" r="5.3" fill="#4e79a7"/>
 <circle cx="612.45" cy="473.08" r="5.29" fill="#4e79a7"/>
 <circle cx="443.4" cy="420.71" r="5.26" fill="#4e79a7"/>
-<circle cx="604.52" cy="302.34" r="5.24" fill="#4e79a7"/>
+<circle cx="604.52" cy="302.34" r="5.25" fill="#4e79a7"/>
 <circle cx="445.37" cy="447.35" r="5.21" fill="#4e79a7"/>
 <circle cx="265.2" cy="370.38" r="5.19" fill="#e15759"/>
 <circle cx="553.09" cy="428.31" r="5.13" fill="#4e79a7"/>
@@ -709,7 +709,7 @@
 <text x="520.58 527.39 535.3 543.88 552.22 556.17 564.51 572.42 578.15 586.03" y="326.62" font-size="13.2" font-weight="700" fill="#1f2328">candidates</text>
 </g>
 <g>
-<text x="545.94 550.96 557.28 562.29" y="372.93" font-size="10.45" fill="#1f2328">cost</text>
+<text x="545.94 550.96 557.28 562.29" y="372.92" font-size="10.45" fill="#1f2328">cost</text>
 </g>
 <g>
 <text x="620.26 626.68 632.58 636.35 646.12 651.98 655.76" y="477.02" font-size="10.45" fill="#1f2328">detmath</text>
@@ -745,7 +745,7 @@
 <text x="667.34 673.77 679.66 686.12 692.01 696.12 701.98 705.75" y="407.55" font-size="10.45" fill="#1f2328">generate</text>
 </g>
 <g>
-<text x="457 465.34 473.22 481.47" y="378.62" font-size="13.2" font-weight="700" fill="#1f2328">geom</text>
+<text x="456.99 465.33 473.21 481.46" y="378.62" font-size="13.2" font-weight="700" fill="#1f2328">geom</text>
 </g>
 <g>
 <text x="582.06 588.48 594.35 598.12" y="452.92" font-size="10.45" fill="#1f2328">path</text>
@@ -790,7 +790,7 @@
 <text x="532.55 545.42 553.32 559.05" y="353.62" font-size="13.2" font-weight="700" fill="#1f2328">math</text>
 </g>
 <g>
-<text x="629.63 642.5 650.75 659.1 666.98" y="340.11" font-size="13.2" font-weight="700" fill="#1f2328">model</text>
+<text x="629.63 642.5 650.75 659.09 666.97" y="340.12" font-size="13.2" font-weight="700" fill="#1f2328">model</text>
 </g>
 <g>
 <text x="709.48 715.8 722.23 726" y="344.39" font-size="10.45" fill="#1f2328">opts</text>
@@ -829,10 +829,10 @@
 <text x="484.16 490.59 494.69 500.59 506.48 512.91" y="345.91" font-size="10.45" fill="#1f2328">greedy</text>
 </g>
 <g>
-<text x="586.14 592.76 601.01 604.95 612.48 620.36" y="385.56" font-size="13.2" font-weight="700" fill="#1f2328">solver</text>
+<text x="586.14 592.76 601.01 604.95 612.48 620.36" y="385.54" font-size="13.2" font-weight="700" fill="#1f2328">solver</text>
 </g>
 <g>
-<text x="593.2 595.9 602.22 607.24 613.1" y="294.39" font-size="10.45" fill="#1f2328">local</text>
+<text x="593.2 595.9 602.22 607.24 613.1" y="294.38" font-size="10.45" fill="#1f2328">local</text>
 </g>
 <g>
 <text x="683.25 687.35 693.25 699.67 705.54 708.23" y="370.5" font-size="10.45" fill="#1f2328">repair</text>
