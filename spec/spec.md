@@ -954,14 +954,24 @@ it in that frame.
 
 **Places.** Per direction, the samples are the pole of inaccessibility and the points of
 a grid (spacing = label height, at least 4 px, and at least √(w · h / 65536) and
-max(w, h) / 65536 for a polygon whose bounding box is w × h; from the bounding box's top-left corner plus half the label
-size) where the
-label box grown by `inner_padding` lies inside the polygon. When some sample fits but the
-grid's samples lie in fewer than three rows (their centers less than 1.5 spacings apart
-vertically) or columns (horizontally), the grid is refined: after the grid, for each of its
-points in order, the points half a spacing below it (fewer than three rows), to its right
-(fewer than three columns) and below to its right (both) are sampled, in this order, within
-the grid's bounds. Each has a **lack**:
+max(w, h) / 65536 for a polygon whose bounding box is w × h; from the bounding box's
+top-left corner plus half the label size) where the label box grown by `inner_padding` lies
+inside the polygon.
+
+* When no sample fits, the **narrow places** between the grid's points are searched. With
+  `s` half the spacing, each point of the grid is the top-left corner of a square of side
+  `2s`. A square is kept when the label, smaller by `s` on every side (no side below 0),
+  fits at its middle: else the label fits nowhere in the square. The samples are the middles
+  of the kept squares where the label itself fits; without any, `s` halves, each kept square
+  is split into its quarters (top left, top right, bottom left, bottom right), and so on
+  while `s` ≥ 0.5 px and 1 to 65536 squares are left.
+* When a sample fits but the grid's samples lie in fewer than three rows (their centers less
+  than 1.5 spacings apart vertically) or columns (horizontally), the grid is refined: after
+  the grid, for each of its points in order, the points half a spacing below it (fewer than
+  three rows), to its right (fewer than three columns) and below to its right (both) are
+  sampled, in this order, within the grid's bounds.
+
+Each has a **lack**:
 
 ```
 lack = max(0, 1 − room / em) + |center − pole| / R
@@ -1019,8 +1029,12 @@ at arc length `L / 2`. The line is not an obstacle of other labels: a host that 
 labels kept off it lists it in `obstacles` as well.
 
 **Places.** A label of size `w × h` centered at arc length `s` lies over the **stretch**
-of the line between the arc lengths `max(0, s − w/2)` and `min(L, s + w/2)`. The places
-are spread over a **range** `[r₀, r₁]` of the line. It is the whole line `[0, L]`, but for a
+of the line between the arc lengths `max(0, s − t)` and `min(L, s + t)`. `t` is `w/2`, or
+more where the line winds, so that the ends of the stretch are the label's width apart: if
+they are nearer to each other than `0.999 · w` with `t = w/2` and at least `w` apart with
+`t = w`, `t` is the upper end of the interval `[w/2, w]` after 12 bisections, each keeping
+the upper half where the ends are nearer than `w` for its middle, else the lower half. The
+places are spread over a **range** `[r₀, r₁]` of the line. It is the whole line `[0, L]`, but for a
 line that runs out of its view (§2.3: its bounding box does not lie in it) the longest piece
 of the line in the view, if that is at least `w` long, else the longest piece in the view
 grown by `h + g` on every side (`g` as below: beside a line there, the label can still be in
@@ -1048,8 +1062,8 @@ how far the label reaches from its center towards the line: `h/2` for a turned l
 
 **Bend.** The offsets `(p − a) · n` of the stretch's ends and of the line's points between
 them have a least value `d₀` and a largest `d₁`; the **bend** is `d₁ − d₀`. A place with
-a bend of more than `h` (+ 10⁻⁹) is not used, nor is a place whose chord is shorter than
-0.9 times the stretch's length.
+a bend of more than `h` (+ 10⁻⁹) is not used, nor is one where the line folds: its chord is
+shorter than 0.9 times `w`, or times the stretch's length where that is shorter.
 
 **Positions.** With `c₀` the middle of the chord and `g = width/2 + placement.offset`:
 
@@ -1116,13 +1130,17 @@ its models or from the ladder (reason `no_feasible_candidate` when no variant ha
 place, §9.3). The dot is the item's mark (`items`, §4.4) in every case.
 
 **Warm start.** The warm-start box of a line item (§6.7), turned by the `rotation` it
-came with, is an internal candidate when it still lies along the line. With `s` the arc
-length of the line's point nearest to the box's center (the first on ties) clamped to
-`[w/2, L − w/2]` (`L / 2` when `L < w`), the stretch at `s`, and `t = 1 + h/4` px: a turned
-box must be within 5° of the chord's angle (`min(|Δ|, 180 − |Δ|) ≤ 5`) and be text that
-can be turned; `n` is the normal of the box's rotation (turned) or of the chord
-(upright), `e` as above; `d₀` and `d₁` are the least and the largest offset of the
-stretch from the box's center along `n`; the bend `d₁ − d₀` is at most `h + t`. The box is
+came with, is an internal candidate when it still lies along the line. Its arc length `s` is
+that of the line's point nearest to the box's center `c` (the first on ties), corrected once,
+as that point is not beside the middle of the chord where the line bends: by
+`(c − c₀) · (cos α, sin α)` for the stretch there, added where the line runs as the label
+reads and subtracted where it runs the other way. Both are clamped to `[w/2, L − w/2]`
+(`L / 2` when `L < w`). With the stretch at `s` and `t = 1 + h/4` px: `n` is the normal of
+the box's rotation (turned; it must be text that can be turned) or of the chord (upright),
+`e` as above; `d₀` and `d₁` are the least and the largest offset of the stretch from the
+box's center along `n`; the bend `d₁ − d₀` is at most `h + t`, and that of a turned box more
+than 5° off the chord's angle (`min(|Δ|, 180 − |Δ|) > 5`) at most `t` more than the
+stretch's own. The box is
 on the line when `|(d₀ + d₁)/2| ≤ t`, above it when `|d₀ − (g + e)| ≤ t`, below it when
 `|d₁ + g + e| ≤ t` (the first that holds, if the item has that position), and beside the
 line it keeps `max(g − t, 0)` from the whole line. A box that fails is no candidate at
@@ -1681,11 +1699,11 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   rounds: each item takes its own in its turn, in total order). The priority repair may
   remove a pinned label like any label of lower priority (it is then no longer pinned),
   and the `regions` class and `placement.own_nearest` reject its box like any other. The
-  warm-start box of a line item (§6.5a) that no longer lies along the line as a warm start must is **re-seated**:
-  its candidate is the label of §6.5a at the point of the line nearest to the box's centre
-  (clamped to keep the label on the line), on the line, above or below it, whichever of
-  the places there has its centre nearest across the line to the box's centre (the first
-  on ties); none when that stretch is no place (its bend or chord) or has none.
+  warm-start box of a line item (§6.5a) that no longer lies along the line as a warm start
+  must is **re-seated**: its candidate is the label of §6.5a at the arc length found there
+  for the box, on the line, above or below it, whichever of the places there has its centre
+  nearest across the line to the box's centre (the first on ties); none when that stretch is
+  no place (its bend or chord) or has none.
 * The bands then run for the other items as always.
 * When a label is pinned, the solve ends after the greedy pass with the priority repair
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item

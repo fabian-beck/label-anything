@@ -105,6 +105,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   only (reason `outside`): labels keep off it before it comes in.
 - An area or a line that runs out of the canvas or `canvas.region` is labeled on its part
   inside. Its label was looked for in the whole of it, and was often left out.
+- More names of areas and lines: a river that winds a little along a straight course is
+  named, and an area with only a few pixels to spare has its name inside. On a map of the
+  434 districts of Germany, 191 names stand inside instead of 145.
 - Pinned labels for a view that is only panned: with `warm_start.pin` every label keeps
   its box exactly where the hard rules still allow it, whatever its priority, and the
   solve only adds labels around them (`stats.pinned`). No label moves while a map is
