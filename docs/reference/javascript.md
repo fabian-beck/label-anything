@@ -134,7 +134,8 @@ label with a title or a click handler needs `text.style.pointerEvents = "auto"`.
 
 `labelSelection(selection, text, options)` labels the selected elements. Everything else
 drawn in the same `<svg>` is an obstacle. The chart must be in the page and visible: its size,
-fonts and styles are read from there.
+fonts and styles are read from there. Of an `<svg>` that is not in the page yet, only the
+attributes and inline styles count.
 
 ```js
 --8<-- "examples/tutorials/js/browser/d3.mjs:d3"

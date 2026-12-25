@@ -136,7 +136,7 @@ export function labelSelection<D>(
     items.push({ id: m.id, anchor: { type: "point", x: b.x + b.w / 2, y: b.y + b.h / 2 }, label: m.label, svg_id: snapshot.ids[k], ...m.extras });
   });
 
-  const font = resolveFont(opts.font, fontOf(container.isConnected ? container : svg));
+  const font = resolveFont(opts.font, fontOf(container.isConnected ? (container as SVGElement) : svg));
   const problem = buildProblem(
     {
       canvas: { width: scene.width, height: scene.height },
@@ -188,18 +188,18 @@ function labelGroup(svg: SVGSVGElement, key: string, draw: boolean): Element {
   return g;
 }
 
-/** The font an element has in the page. */
-function fontOf(element: Element): Partial<CssFont> {
+/** The font an element has in the page; one that is not in it yet has only what it says itself. */
+function fontOf(element: SVGElement): Partial<CssFont> {
   const cs = element.ownerDocument.defaultView?.getComputedStyle?.(element);
   if (!cs) return {};
-  const family = cs.getPropertyValue("font-family") || undefined;
-  const size = Number.parseFloat(cs.getPropertyValue("font-size"));
-  const weight = cs.getPropertyValue("font-weight");
+  const get = (p: string) => cs.getPropertyValue(p) || element.style.getPropertyValue(p) || element.getAttribute(p);
+  const size = Number(/^([\d.]+)(px)?$/.exec(get("font-size") ?? "")?.[1]);
+  const weight = get("font-weight");
   return {
-    family,
+    family: get("font-family") || undefined,
     // the browser default (16px) is rarely meant for chart labels
-    size: Number.isFinite(size) && size > 0 && size !== 16 ? size : undefined,
+    size: size > 0 && size !== 16 ? size : undefined,
     weight: weight ? numericWeight(weight) : undefined,
-    italic: cs.getPropertyValue("font-style") === "italic",
+    italic: get("font-style") === "italic",
   };
 }

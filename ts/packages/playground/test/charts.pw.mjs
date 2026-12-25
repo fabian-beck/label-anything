@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const ORIGIN = "http://charts.test/";
 const PAGE = `
-  import { select } from "d3-selection";
+  import { create, select } from "d3-selection";
   import { labelSelection } from "@label-anything/extras/d3";
   /** A scatterplot of the names, labeled: the <svg> and the result. */
   const scatterplot = (names, options) => {
@@ -23,7 +23,7 @@ const PAGE = `
       return drawn.left < left - 0.5 || drawn.right > left + box.w + 0.5;
     });
   }).map((t) => t.textContent);
-  globalThis.t = { scatterplot, strayed };`;
+  globalThis.t = { create, labelSelection, scatterplot, strayed };`;
 let script;
 
 test.beforeAll(async () => {
@@ -101,4 +101,15 @@ test("a label lets the mouse through to the chart below it", async ({ page }) =>
     return document.elementFromPoint(x + width / 2, y + height / 2).localName;
   });
   expect(hit).toBe("svg");
+});
+
+test("a chart that is not in the page yet is labeled in its own font", async ({ page }) => {
+  await open(page);
+  const font = await page.evaluate(() => {
+    const svg = globalThis.t.create("svg").attr("width", 300).attr("height", 60).attr("font-size", 15).attr("style", "font-family: Georgia");
+    const dots = svg.selectAll("circle").data(["Rome"]).join("circle").attr("cx", 30).attr("cy", 30).attr("r", 4);
+    globalThis.t.labelSelection(dots, (d) => d);
+    return svg.select("text").style("font");
+  });
+  expect(font).toBe("400 15px Georgia");
 });
