@@ -147,7 +147,7 @@ def test_labels_keep_out_of_insets_colorbars_and_panels() -> None:
             path = line.get_transform().transform_path(line.get_path())
             assert not path.intersects_bbox(frame, filled=False)
     # a point under the inset: no room for its label
-    covered = label_points(ax, [0.25], [0.8], ["hidden"], draw=False).result
+    covered = label_points(ax, [0.25], [0.8], ["hidden"], draw=False, include="explanations").result
     assert "axes" in covered.unplaced[0].blocking
 
 
