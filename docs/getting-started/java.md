@@ -70,6 +70,30 @@ order:
 A placed label has a `box` and, at a distance from its anchor, a `leader`. An omitted
 label has a `reason` and the labels in its way, `blockedBy`.
 
+## Draw the labels
+
+The engine does not draw. With Java2D, measure each text in the font you draw it in, and
+pass its size:
+
+```java
+--8<-- "examples/tutorials/java/Java2D.java:measure"
+```
+
+Then draw the leaders and the lines of the texts where the result puts them:
+
+```java
+--8<-- "examples/tutorials/java/Java2D.java:draw"
+```
+
+* The engine cannot wrap or shorten a text of a fixed size. To let it, leave out `size` and
+  give it the file of the font (`Font.fromFile(path)`); draw with a font from the same file
+  (`java.awt.Font.createFont`).
+* A composite label, such as an icon with a name, has `parts()` instead of a `textLayout()`:
+  each part has a `box()`, and a text its own `textLayout()`.
+* A label with a `rotation()` is turned about the center of its box.
+* `Label`, `Font`, `Point` and `Raster` are classes of `java.awt`, too. Import the ones you
+  use by name.
+
 ## Next
 
 * [Label your outliers in 5 lines](../tutorials/outliers.md), with a complete Java program

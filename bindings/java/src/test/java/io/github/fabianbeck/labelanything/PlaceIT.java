@@ -118,6 +118,40 @@ class PlaceIT {
   }
 
   @Test
+  void whatDrawingNeedsIsTyped() {
+    LabelResult r = LabelAnything.place(LabelProblem.builder()
+        .canvas(400, 200).fontSize(10).labelPadding(2)
+        .item("text", 100, 100, Label.text("Paris\nii"))
+        .item("parts", 300, 100, Label.composite(Label.icon(12, 10),
+            Label.text("Order").font(Font.of("default").bold()),
+            Label.text("Service").size(50, 14)).gap(3))
+        .build());
+    LabelPlacement text = r.placement("text").orElseThrow();
+    LabelText layout = text.textLayout();
+    assertEquals(List.of(), text.parts());
+    assertEquals(List.of("Paris", "ii"), layout.lines());
+    assertEquals(Label.Align.CENTER, layout.align());
+    assertEquals(2, layout.xOffsets().get(0), 1e-9); // the widest line starts at the padding
+    assertTrue(layout.xOffsets().get(1) > 5, layout.toString());
+    assertEquals(12, layout.baselineOffsets().get(1) - layout.baselineOffsets().get(0), 1e-9);
+    assertEquals(List.of("default", 400, 10.0),
+        List.of(layout.fontFamily(), layout.fontWeight(), layout.fontSize()));
+
+    LabelPlacement row = r.placement("parts").orElseThrow();
+    assertNull(row.textLayout());
+    assertEquals(List.of(LabelPart.Type.ICON, LabelPart.Type.TEXT, LabelPart.Type.TEXT),
+        row.parts().stream().map(LabelPart::type).toList());
+    LabelPart icon = row.parts().get(0);
+    assertNull(icon.textLayout());
+    assertEquals(row.box().x() + 2, icon.box().x(), 1e-9);
+    assertEquals(12, icon.box().w(), 1e-9);
+    assertEquals(700, row.parts().get(1).textLayout().fontWeight());
+    LabelPart sized = row.parts().get(2);
+    assertEquals(List.of("Service"), sized.textLayout().lines());
+    assertEquals(50, sized.box().w(), 1e-9);
+  }
+
+  @Test
   void aBlankTextIsNoLabel() {
     LabelResult r = LabelAnything.place(LabelProblem.builder().canvas(200, 100)
         .item("a", 50, 50, Label.text("Alpha")).item("b", 150, 50, Label.text(" ")).build());

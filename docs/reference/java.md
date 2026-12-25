@@ -75,6 +75,11 @@ A `LabelPlacement` has these fields of the [result format](result.md): `id`, `pl
 labels `members` and `fanLeaders`. `rotation()` gives the turn of a label along an area or
 a line, and `raw()` the whole JSON object.
 
+To [draw](../getting-started/java.md#draw-the-labels) a text label, `textLayout()` has its lines
+with their offsets in the box (`xOffsets`, `baselineOffsets`), their alignment and the font
+size, family and weight. `parts()` lists the parts of a composite label, each with a `type`,
+a `box` and, for a text, its `textLayout`.
+
 `LabelResult` also has `warnings()`, `debugSvg()` and `json()`, the result text.
 `LabelResult.parse(json)` reads a result written elsewhere, e.g. by the CLI.
 

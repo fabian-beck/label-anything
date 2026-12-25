@@ -140,7 +140,8 @@ For a text label:
 
 1. Draw each line `text.lines[i]` at `(box.x + text.x_offsets[i], box.y + text.baseline_offsets[i])`,
    left-aligned on the baseline, in the label's font at `text.font_size`. The offsets
-   already align the lines.
+   already align the lines. Only the lines of a text whose `width` and `height` you gave all
+   start at the padding.
 2. Draw the leader as a polyline through `leader.points`.
 
 A composite label has `parts` instead of `text`: draw each text part the same way, from its
