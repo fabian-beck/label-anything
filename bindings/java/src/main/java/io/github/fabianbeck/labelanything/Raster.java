@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * A raster background (spec §4.6): an image file, encoded image bytes (PNG, JPEG, WebP), or
@@ -70,6 +71,16 @@ public final class Raster extends Spec {
       return "image/webp";
     }
     return "application/octet-stream";
+  }
+
+  @Override
+  Object jsonValue() {
+    return pixels == null ? json : pointerJson();
+  }
+
+  @Override
+  public boolean equals(Object o) {
+    return super.equals(o) && Objects.equals(pixels, ((Raster) o).pixels);
   }
 
   /** Whether this raster is raw pixels. */

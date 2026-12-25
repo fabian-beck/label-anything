@@ -83,7 +83,7 @@ The result, with numbers rounded and `b` shortened:
 | `anchor_side` | `top`, `right`, `bottom`, `left`, `top-right`, `bottom-right`, `top-left`, `bottom-left`; `internal`, `distant`, `boundary` or `fan` |
 | `model` | the candidate model: `adjacent`, `slider`, `internal`, `distant`, `boundary`, or `fan` for a label in a crowd's column ([fan labels](placement.md#fan-labels)) |
 | `text` | the text as placed; [below](#text) |
-| `parts` | for composite labels: each part's `type`, `box` and `text` |
+| `parts` | for composite labels: each part's `type` and `box`, and the [`text`](#text) of a text part: in its own font, with offsets from the part's `box` |
 | `leader` | `null`, or the leader; [below](#leader) |
 | `leaders`, `members` | for group labels: one leader per member of a distant one, and the member ids |
 | `cost`, `cost_breakdown` | the label's final cost; its cost per term with `cost_breakdown` in `output.include` |
@@ -120,7 +120,7 @@ The `reason` of an omitted item:
 | `align` | `center`, `start` or `end` |
 | `x_offset` | the left edge of the text block: the padding |
 | `line_widths` | the width of each line |
-| `font_size`, `font_family`, `font_weight` | the font as placed |
+| `font_size`, `font_family`, `font_weight` | the font as placed, the family as the problem names it |
 | `scale` | below 1 when the label was shrunk |
 
 ### Leader
@@ -140,8 +140,12 @@ For a text label:
 
 1. Draw each line `text.lines[i]` at `(box.x + text.x_offsets[i], box.y + text.baseline_offsets[i])`,
    left-aligned on the baseline, in the label's font at `text.font_size`. The offsets
-   already align the lines.
+   already align the lines. Only the lines of a text whose `width` and `height` you gave all
+   start at the padding.
 2. Draw the leader as a polyline through `leader.points`.
+
+A composite label has `parts` instead of `text`: draw each text part the same way, from its
+own `box` and `text`, and the icons and boxes into theirs.
 
 Take the baselines from the result: the box fits the letters, so a baseline at the font's
 ascent below its top would be too low. Drawing the `box` is optional; a halo behind the

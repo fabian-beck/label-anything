@@ -1,0 +1,255 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 200
+    },
+    "defaults": {
+      "font": {
+        "size": 10
+      },
+      "padding": 0
+    },
+    "items": [
+      {
+        "id": "host",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 60
+        },
+        "label": {
+          "type": "composite",
+          "gap": 3,
+          "parts": [
+            {
+              "type": "icon",
+              "width": 12,
+              "height": 12
+            },
+            {
+              "type": "text",
+              "text": "Order Service",
+              "width": 60,
+              "height": 26,
+              "lines": [
+                "Order",
+                "Service"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "feed",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 150
+        },
+        "label": {
+          "type": "composite",
+          "direction": "column",
+          "parts": [
+            {
+              "type": "icon",
+              "width": 60,
+              "height": 10
+            },
+            {
+              "type": "text",
+              "text": "Order\nService\nBean",
+              "font": {
+                "line_height": 1.5
+              },
+              "wrap": {
+                "max_width": 9
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "host",
+        "placed": true,
+        "box": {
+          "x": 62.5,
+          "y": 31.0,
+          "w": 75.0,
+          "h": 26.0
+        },
+        "anchor": [
+          100.0,
+          60.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "parts": [
+          {
+            "type": "icon",
+            "box": {
+              "x": 62.5,
+              "y": 38.0,
+              "w": 12.0,
+              "h": 12.0
+            }
+          },
+          {
+            "type": "text",
+            "box": {
+              "x": 77.5,
+              "y": 31.0,
+              "w": 60.0,
+              "h": 26.0
+            },
+            "text": {
+              "lines": [
+                "Order",
+                "Service"
+              ],
+              "used": "original",
+              "truncated": false,
+              "baseline_offsets": [
+                10.4,
+                23.400000000000002
+              ],
+              "line_widths": [
+                60.0,
+                60.0
+              ],
+              "x_offset": 0.0,
+              "x_offsets": [
+                0.0,
+                0.0
+              ],
+              "align": "center",
+              "font_size": 10.0,
+              "font_family": "default",
+              "font_weight": 400,
+              "scale": 1.0
+            }
+          }
+        ],
+        "leader": null,
+        "cost": 0.03,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "feed",
+        "placed": true,
+        "box": {
+          "x": 70.0,
+          "y": 93.38,
+          "w": 60.0,
+          "h": 53.620000000000005
+        },
+        "anchor": [
+          100.0,
+          150.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "parts": [
+          {
+            "type": "icon",
+            "box": {
+              "x": 70.0,
+              "y": 93.38,
+              "w": 60.0,
+              "h": 10.0
+            }
+          },
+          {
+            "type": "text",
+            "box": {
+              "x": 83.32,
+              "y": 103.38,
+              "w": 33.360000000000014,
+              "h": 43.620000000000005
+            },
+            "text": {
+              "lines": [
+                "Order",
+                "Service",
+                "Bean"
+              ],
+              "used": "original",
+              "truncated": false,
+              "baseline_offsets": [
+                10.689999999999998,
+                25.689999999999998,
+                40.69
+              ],
+              "line_widths": [
+                27.66,
+                33.36,
+                23.93
+              ],
+              "x_offset": 0.0,
+              "x_offsets": [
+                2.8500000000000014,
+                0.0,
+                4.715
+              ],
+              "align": "center",
+              "font_size": 10.0,
+              "font_family": "default",
+              "font_weight": 400,
+              "scale": 1.0
+            }
+          }
+        ],
+        "leader": null,
+        "cost": 0.03,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 2,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 80,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.06,
+      "degraded": {},
+      "grid": {
+        "cell": 2.5,
+        "cols": 120,
+        "rows": 80,
+        "classes": []
+      }
+    },
+    "debug_svg": null,
+    "warnings": [
+      {
+        "pointer": "/items/1/label/parts/1/wrap",
+        "code": "ignored",
+        "message": "wrap has no effect in a part of a composite label (1 part)"
+      }
+    ]
+  }
+}

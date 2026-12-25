@@ -2,6 +2,8 @@ package io.github.fabianbeck.labelanything;
 
 import io.github.fabianbeck.labelanything.json.Json;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,7 +48,7 @@ public record LabelResult(
         json);
   }
 
-  /** The placement of an item. */
+  /** The placement of an item, looked up in the list; for many lookups, use {@link #byId()}. */
   public Optional<LabelPlacement> placement(String id) {
     for (LabelPlacement p : placements) {
       if (p.id() != null && p.id().equals(id)) {
@@ -54,6 +56,15 @@ public record LabelResult(
       }
     }
     return Optional.empty();
+  }
+
+  /** A new map from the item ids to the placements, in input order. */
+  public Map<String, LabelPlacement> byId() {
+    Map<String, LabelPlacement> out = new LinkedHashMap<>();
+    for (LabelPlacement p : placements) {
+      out.putIfAbsent(p.id(), p);
+    }
+    return Collections.unmodifiableMap(out);
   }
 
   /** The placed labels only. */

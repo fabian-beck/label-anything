@@ -171,7 +171,7 @@ public final class LabelProblem {
         return this;
       }
       Map<String, Object> m = parent == null ? root : at(parent);
-      m.put(last, Spec.plain(value));
+      m.put(last, Spec.plain(dottedPath, value));
       return this;
     }
 
@@ -612,7 +612,8 @@ public final class LabelProblem {
           double score = priorityCallback.applyAsDouble(item);
           if (Double.isNaN(score) || Double.isInfinite(score)) {
             throw new IllegalArgumentException(
-                "priority callback returned " + score + " for item " + i);
+                "priority callback returned " + score + " for item "
+                    + (item.id() == null ? i : item.id()));
           }
           item = item.withJson("priority", score);
         }

@@ -174,7 +174,6 @@
           <archive>
             <manifestEntries>
               <Multi-Release>true</Multi-Release>
-              <Automatic-Module-Name>io.github.fabianbeck.labelanything</Automatic-Module-Name>
               <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
               <Implementation-Title>${project.name}</Implementation-Title>
               <Implementation-Version>${project.version}</Implementation-Version>
@@ -190,7 +189,8 @@
         <version>${surefire.version}</version>
       </plugin>
 
-      <!-- Integration tests (*IT) against the packaged multi-release JAR, once per backend.
+      <!-- Integration tests (*IT) against the packaged multi-release JAR, once per backend:
+           FFM with the JAR on the module path, JNI with the JAR on the class path.
            Both executions merge into the default summary file that the verify goal reads. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
@@ -198,7 +198,6 @@
         <version>${surefire.version}</version>
         <configuration>
           <classesDirectory>${project.build.directory}/${project.build.finalName}.jar</classesDirectory>
-          <argLine>--enable-native-access=ALL-UNNAMED</argLine>
           <redirectTestOutputToFile>true</redirectTestOutputToFile>
         </configuration>
         <executions>
@@ -208,6 +207,7 @@
               <goal>integration-test</goal>
             </goals>
             <configuration>
+              <argLine>--enable-native-access=io.github.fabianbeck.labelanything</argLine>
               <reportsDirectory>${project.build.directory}/failsafe-reports/ffm</reportsDirectory>
               <systemPropertyVariables>
                 <labelanything.backend>ffm</labelanything.backend>
@@ -223,6 +223,8 @@
             </goals>
             <configuration>
               <jvm>${labelanything.jni.jvm}</jvm>
+              <useModulePath>false</useModulePath>
+              <argLine>--enable-native-access=ALL-UNNAMED</argLine>
               <reportsDirectory>${project.build.directory}/failsafe-reports/jni</reportsDirectory>
               <systemPropertyVariables>
                 <labelanything.backend>jni</labelanything.backend>

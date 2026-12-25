@@ -67,16 +67,7 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
   let book: FontBook | null = null;
   const loaded: [file: string, family: string][] = [];
   for (const item of model.items) {
-    // [composite part index, font]
-    const fonts: [part: number | null, font: FontSel][] = [[null, item.font]];
-    const label = item.label;
-    if (label.kind === "text") fonts.push([null, label.spec.font]);
-    else if (label.kind === "composite") {
-      label.parts.forEach((p, k) => {
-        if (p.kind === "text") fonts.push([k, p.spec.font]);
-      });
-    }
-    for (const [part, f] of fonts) {
+    for (const f of [item.font, ...texts(item.label).map((t) => t.font)]) {
       const file = f.file;
       if (file === null) continue;
       const known = loaded.find(([fl]) => fl === file);
@@ -84,7 +75,7 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
         f.family = known[1];
         continue;
       }
-      const ptr = fontFilePtr(item.raw, item.input, part, file);
+      const ptr = fontPtr(item.raw, item.input, "file", file);
       let bytes: Uint8Array;
       if (file.startsWith("data:")) {
         const b = dataUrlBytes(file);
@@ -112,20 +103,18 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
 }
 
 /**
- * Where the font file of item `i` (of its composite part `part`) is set: the part's or the
- * label's `font.file` when it names `file`, else `defaults.font.file`.
+ * Where item `i` gets a font from whose field `key` is `value`: the `font` of its label or
+ * of a composite part, else `defaults.font`.
  */
-function fontFilePtr(raw: unknown, i: number, part: number | null, file: string): string {
+function fontPtr(raw: unknown, i: number, key: string, value: string): string {
   const field = (v: unknown, k: string): unknown =>
     typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>)[k] : undefined;
-  const names = (v: unknown): boolean => field(field(v, "font"), "file") === file;
+  const names = (v: unknown): boolean => field(field(v, "font"), key) === value;
   const label = field(raw, "label");
-  if (part !== null) {
-    const parts = field(label, "parts");
-    if (Array.isArray(parts) && names(parts[part])) return `/items/${i}/label/parts/${part}/font/file`;
-  }
-  if (names(label)) return `/items/${i}/label/font/file`;
-  return "/defaults/font/file";
+  if (names(label)) return `/items/${i}/label/font/${key}`;
+  const parts = field(label, "parts");
+  const part = Array.isArray(parts) ? parts.findIndex(names) : -1;
+  return part >= 0 ? `/items/${i}/label/parts/${part}/font/${key}` : `/defaults/font/${key}`;
 }
 
 function asciiEqIgnoreCase(a: string, b: string): boolean {
@@ -397,30 +386,71 @@ function textVariant(
   const last = lines.length > 1 ? ink(lines[lines.length - 1]) : first;
   const top = first !== null ? first[0] : asc;
   const bottom = last !== null ? last[1] : desc;
+  const p = pad * scale;
+  const [w, h, text] = textBlock(m, spec, scale, lines, [top, bottom], p);
+  text.used = used;
+  text.truncated = truncated;
+  const outline = host ? null : m.textOutline(spec.font, scale, lines, text.baselines, text.xOffsets);
+  return new Variant(w + 2 * p, h + 2 * p, 0, 0, text, [], RECT_SHAPE, outline, [], scale);
+}
+
+/**
+ * `text_block`: the size of the block of `lines`, which reaches `top` above its first and
+ * `bottom` below its last baseline (spec §5.2), and its layout in a box with padding `p`.
+ */
+function textBlock(
+  m: Measurer,
+  spec: TextSpec,
+  scale: number,
+  lines: string[],
+  [top, bottom]: [number, number],
+  p: number,
+): [number, number, TextLayout] {
   const size = spec.font.size * scale;
   const pitch = spec.font.lineHeight * size;
   const widths = lines.map((l) => m.width(spec.font, scale, l));
   let wmax = 0;
   for (const w of widths) wmax = maxf(wmax, w);
   const n = lines.length > 1 ? lines.length : 1;
-  const contentH = top + bottom + (n - 1) * pitch;
-  const p = pad * scale;
   const baselines: number[] = [];
   for (let i = 0; i < n; i++) baselines.push(p + top + i * pitch);
-  const xOffsets = lineOffsets(widths, wmax, p, spec.align);
-  const outline = host ? null : m.textOutline(spec.font, scale, lines, baselines, xOffsets);
-  return new Variant(
-    wmax + 2 * p,
-    contentH + 2 * p,
-    0,
-    0,
-    { lines, widths, baselines, xOffset: p, xOffsets, align: spec.align, fontSize: size, scale, used, truncated },
-    [],
-    RECT_SHAPE,
-    outline,
-    [],
+  const text = {
+    lines,
+    widths,
+    baselines,
+    xOffset: p,
+    xOffsets: lineOffsets(widths, wmax, p, spec.align),
+    align: spec.align,
+    fontSize: size,
     scale,
-  );
+    used: "original",
+    truncated: false,
+  };
+  return [wmax, top + bottom + (n - 1) * pitch, text];
+}
+
+/** `host_block`: {@link textBlock} of a text whose size the host gives, null for any other. */
+function hostBlock(spec: TextSpec, scale: number, p: number): [number, number, TextLayout] | null {
+  if (spec.explicit === null) return null;
+  const [w, h, lines] = spec.explicit;
+  const n = lines.length > 1 ? lines.length : 1;
+  const lineH = (h * scale) / n;
+  const baselines: number[] = [];
+  for (let i = 0; i < n; i++) baselines.push(p + lineH * (i + 0.8));
+  const text = {
+    lines: lines.slice(),
+    widths: new Array<number>(n).fill(w * scale),
+    baselines,
+    xOffset: p,
+    // host-measured lines all have the block's width
+    xOffsets: new Array<number>(n).fill(p),
+    align: spec.align,
+    fontSize: spec.font.size * scale,
+    scale,
+    used: "original",
+    truncated: false,
+  };
+  return [w * scale, h * scale, text];
 }
 
 /**
@@ -491,39 +521,12 @@ function endsWord(text: string, lines: readonly string[]): boolean {
 
 /** Normal-level variants of one text (original or alternative). */
 function textVariants(m: Measurer, spec: TextSpec, text: string, pad: number, scale: number, used: string): Variant[] {
-  if (spec.explicit !== null) {
-    const [w, h, lines] = spec.explicit;
-    const p = pad * scale;
-    const nl = lines.length > 1 ? lines.length : 1;
-    const lineH = (h * scale) / nl;
-    const baselines: number[] = [];
-    for (let i = 0; i < nl; i++) baselines.push(p + lineH * (i + 0.8));
-    return [
-      new Variant(
-        w * scale + 2 * p,
-        h * scale + 2 * p,
-        0,
-        0,
-        {
-          lines: lines.slice(),
-          widths: new Array<number>(nl).fill(w * scale),
-          baselines,
-          xOffset: p,
-          // host-measured lines all have the box's width
-          xOffsets: new Array<number>(nl).fill(p),
-          align: spec.align,
-          fontSize: spec.font.size * scale,
-          scale,
-          used,
-          truncated: false,
-        },
-        [],
-        RECT_SHAPE,
-        null,
-        [],
-        scale,
-      ),
-    ];
+  const p = pad * scale;
+  const host = hostBlock(spec, scale, p);
+  if (host !== null) {
+    const [w, h, layout] = host;
+    layout.used = used;
+    return [new Variant(w + 2 * p, h + 2 * p, 0, 0, layout, [], RECT_SHAPE, null, [], scale)];
   }
   const hard = hardLines(text);
   // the author's lines: never wrapped or truncated
@@ -648,6 +651,14 @@ function fixedVariant(kind: FixedKind, w: number, h: number, shape: LabelShape, 
   );
 }
 
+/** `part_block`: {@link textBlock} of a composite's part, in the box of the part (spec §5.1). */
+function partBlock(m: Measurer, spec: TextSpec, scale: number): [number, number, TextLayout] {
+  const host = hostBlock(spec, scale, 0);
+  if (host !== null) return host;
+  const [asc, desc] = m.vmetrics(spec.font, scale);
+  return textBlock(m, spec, scale, hardLines(spec.text) ?? [spec.text], [asc, desc], 0);
+}
+
 function compositeVariant(
   m: Measurer,
   row: boolean,
@@ -658,15 +669,9 @@ function compositeVariant(
   scale: number,
 ): Variant {
   // measure parts
-  const sizes: [number, number, [TextSpec, number] | null][] = [];
-  for (const part of parts) {
-    if (part.kind === "text") {
-      const t = part.spec;
-      const [asc, desc] = m.vmetrics(t.font, scale);
-      const w = m.width(t.font, scale, t.text);
-      sizes.push([w, asc + desc, [t, asc]]);
-    } else sizes.push([part.w * scale, part.h * scale, null]);
-  }
+  const sizes = parts.map((part): [number, number, TextLayout | null] =>
+    part.kind === "text" ? partBlock(m, part.spec, scale) : [part.w * scale, part.h * scale, null],
+  );
   const g = gap * scale;
   const p = pad * scale;
   let main = 0;
@@ -681,7 +686,7 @@ function compositeVariant(
   const outParts: PartLayout[] = [];
   let cursor = 0;
   for (let i = 0; i < sizes.length; i++) {
-    const [w, h, t] = sizes[i]!;
+    const [w, h, text] = sizes[i]!;
     const spec = parts[i]!;
     if (i > 0) cursor += g;
     const a = row ? w : h;
@@ -690,21 +695,11 @@ function compositeVariant(
     const x = row ? p + cursor : p + off;
     const y = row ? p + off : p + cursor;
     const rect = new Rect(x, y, x + w, y + h);
-    const text: TextLayout | null =
-      t !== null
-        ? {
-            lines: [t[0].text],
-            widths: [w],
-            baselines: [y + t[1]],
-            xOffset: x,
-            xOffsets: [x],
-            align: t[0].align,
-            fontSize: t[0].font.size * scale,
-            scale,
-            used: "original",
-            truncated: false,
-          }
-        : null;
+    if (text !== null) {
+      text.xOffset += x;
+      text.xOffsets = text.xOffsets.map((dx) => dx + x);
+      text.baselines = text.baselines.map((dy) => dy + y);
+    }
     const kind = spec.kind === "text" ? PartKind.Text : spec.fixed === FixedKind.Icon ? PartKind.Icon : PartKind.Box;
     outParts.push({ kind, rect, text });
     cursor += a;
@@ -826,7 +821,7 @@ export function ladderVariants(
 }
 
 /** The texts of a label. */
-function texts(label: LabelSpec): TextSpec[] {
+export function texts(label: LabelSpec): TextSpec[] {
   switch (label.kind) {
     case "text":
       return [label.spec];
@@ -853,6 +848,34 @@ function missingFrom(font: Font, text: string): number[] {
     if (!font.hasGlyph(cp) && !isInvisible(cp)) absent.push(cp);
   }
   return absent;
+}
+
+/**
+ * The warnings for font families the engine does not have, one for each, where the first
+ * label in it gets it from (spec §5.2): the texts are measured with the bundled font, while
+ * whatever draws them may have the family. None for texts whose size the host gives, nor
+ * for a family when the host measures the first text in it.
+ */
+export function unknownFonts(m: Measurer, items: readonly Item[]): Issue[] {
+  if (m.fonts.isEmpty()) return []; // the lean entry: the host measures every text
+  const seen = new Set<string>();
+  const out: Issue[] = [];
+  for (const item of items) {
+    for (const t of texts(item.label)) {
+      const family = t.font.family;
+      if (t.explicit !== null || m.fonts.has(family) || seen.has(family)) continue;
+      seen.add(family);
+      if ((m.env.measure?.(t.text, t.font.spec(1)) ?? null) !== null) continue;
+      out.push(
+        new Issue(
+          fontPtr(item.raw, item.input, "family", family),
+          "unknown_font",
+          `the engine has no font '${family}': its texts are measured with the bundled Noto Sans, and the label boxes may be too narrow or too wide; set font.file, pass a measure callback, or give the texts a width and height`,
+        ),
+      );
+    }
+  }
+  return out;
 }
 
 /** Most characters the message of `missing_glyphs` lists. */

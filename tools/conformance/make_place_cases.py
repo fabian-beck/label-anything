@@ -471,6 +471,20 @@ CASES["wrap-extra-lines"] = case(
     {"placed": 1, "text_lines": {"a": ["Central", "African", "Republic"]}},
     "The width needs two lines, which are too wide for the canvas.")
 
+CASES["unknown-font"] = case(
+    "a family the engine does not have gives one warning, where the first label takes it from",
+    {"canvas": {"width": 400, "height": 200}, "defaults": {"font": {"family": "Segoe UI"}},
+     "items": [pt("bundled", 60, 60, "x", label={"type": "text", "text": "Paris", "font": {"family": "NOTO SANS"}}),
+               pt("list", 160, 60, "x", label={"type": "text", "text": "Rome", "font": {"family": "'Inter', sans-serif"}}),
+               pt("sized", 260, 60, "x", label={"type": "text", "text": "Oslo", "font": {"family": "Lato"},
+                                                "width": 24, "height": 14}),
+               pt("a", 60, 140, "Bern"), pt("b", 160, 140, "Riga"),
+               pt("part", 260, 140, "x", label={"type": "composite", "parts": [
+                   {"type": "text", "text": "Baku"},
+                   {"type": "text", "text": "2.3M", "font": {"family": "Georgia, serif"}}]})]},
+    {"placed": 6, "warnings": [{"pointer": "/defaults/font/family", "code": "unknown_font"},
+                               {"pointer": "/items/5/label/parts/1/font/family", "code": "unknown_font"}]})
+
 CASES["missing-glyphs"] = case(
     "characters the font lacks give one warning, unless the host gives the text's size",
     {"canvas": {"width": 400, "height": 200},
@@ -487,6 +501,21 @@ CASES["hard-line-breaks"] = case(
     {"canvas": {"width": 400, "height": 200},
      "items": [pt("p", 100, 100, "Paris\n2.1M"), pt("c", 300, 100, "Line one\r\nLine two")]},
     {"placed": 2, "text_lines": {"p": ["Paris", "2.1M"], "c": ["Line one", "Line two"]}})
+
+CASES["composite-text-parts"] = case(
+    "a text part has the size the host gives, or that of the lines between its line feeds",
+    {"canvas": {"width": 300, "height": 200}, "defaults": {"font": {"size": 10}, "padding": 0},
+     "items": [
+         pt("host", 100, 60, "", label={"type": "composite", "gap": 3, "parts": [
+             {"type": "icon", "width": 12, "height": 12},
+             {"type": "text", "text": "Order Service", "width": 60, "height": 26, "lines": ["Order", "Service"]}]}),
+         pt("feed", 100, 150, "", label={"type": "composite", "direction": "column", "parts": [
+             {"type": "icon", "width": 60, "height": 10},
+             {"type": "text", "text": "Order\nService\nBean", "font": {"line_height": 1.5}, "wrap": {"max_width": 9}}]})]},
+    {"placed": 2, "box": {"host": {"x": 62.5, "y": 31, "w": 75, "h": 26}, "feed": {"x": 70, "y": 93.38, "w": 60, "h": 53.62}},
+     "warnings": [{"pointer": "/items/1/label/parts/1/wrap", "code": "ignored"}]},
+    "The boxes stand 3 px above their points. Three lines of 10 px reach from the ascent (10.69) of the first "
+    "to the descent (2.93) of the last at a pitch of 15 px: 43.62 px below the icon. A part is not wrapped.")
 
 # Lines of different widths: centered on each other by default, flush left or right when the
 # label or the defaults say so (`text_align` re-checks every line's start against the box)

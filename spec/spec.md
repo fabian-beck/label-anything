@@ -663,10 +663,13 @@ without a map every home is open space and the terms of regions (§8) are 0.
   `polygon` with `polygon` points) is used for exact collision tests.
 * `composite`: parts laid out in a `row` (default) or `column`, `gap` (default 0)
   between consecutive parts, aligned `center` (default), `start` or `end` across the main
-  axis. Text parts are single lines measured with their font (inheriting the composite's
-  `font`), icon and box parts use their `width × height`; a part's own `padding` is
-  ignored, the composite's `padding` (default `defaults.padding`) surrounds the whole
-  row or column.
+  axis. Icon and box parts use their `width × height`, and so does a text part that has
+  them. Any other text part is measured with its font (inheriting the composite's `font`)
+  as the lines between its line feeds (*hard breaks*, §5.3): as wide as the widest and
+  `ascent + descent + (n − 1)·line_height·size` high for `n` lines, which align in it as in
+  a text label. The composite's `padding` (default `defaults.padding`) surrounds the whole
+  row or column; `wrap`, `alternatives` and `padding` of a part have no effect (warning
+  `ignored`).
 
 An item is **not labeled** when its label has nothing to draw: a text label with a blank
 text (empty or only white space, §5.3) and without `width` and `height`, or a composite of
@@ -689,11 +692,13 @@ Fonts: the bundled Noto Sans subset (Regular 400, Bold 700, families `default` a
 `Noto Sans`) or fonts supplied in `font.file` / registered through the API: TrueType,
 OpenType (CFF) or the first font of a collection; WOFF2 only in Rust with the `woff2`
 feature. A request `(family, weight, style)` resolves to the family compared ASCII
-case-insensitively, else `default`, else the first registered family; within it to the
-requested style if it has one (else the other); then to the nearest weight (smallest
-|Δ|, ties → the lighter weight, identical entries → the latest registered). Fonts without
-`head`, `hhea`, `maxp`, `hmtx` or a usable `cmap`, or with `unitsPerEm` outside 16–16384,
-are rejected; a malformed `OS/2`, `GDEF`, `GPOS` or `kern` table is ignored.
+case-insensitively, else to the first registered name of the comma-separated list it may be
+(the names without the white space and quotes around them), else `default`, else the first
+registered family; within it to the requested style if it has one (else the other); then to
+the nearest weight (smallest |Δ|, ties → the lighter weight, identical entries → the latest
+registered). Fonts without `head`, `hhea`, `maxp`, `hmtx` or a usable `cmap`, or with
+`unitsPerEm` outside 16–16384, are rejected; a malformed `OS/2`, `GDEF`, `GPOS` or `kern`
+table is ignored.
 
 **Simple shaping** (identical in all implementations, ±0.01 px tested):
 
@@ -732,6 +737,12 @@ U+0900–0DFF, U+0E00–109F, U+1100–11FF, U+1780–18AF or the extension bloc
 U+A8E0–A8FF, U+A960–A97F, U+A9E0–A9FF, U+AA60–AA7F, U+D7B0–D7FF, U+10EC0–10EFF, U+11660–1167F,
 U+11B00–11B5F. TypeScript has no full shaping and measures such texts with simple
 shaping unless the host supplies `width`/`height`.
+
+**Unknown fonts:** a family is unknown when neither it nor a name of its list is registered
+or the generic `sans-serif`. It is measured as `default` (above), while whatever draws the
+text may have it. The result has one **warning** `unknown_font` for each unknown family, at
+the `font.family` that the first label in it takes it from; texts with `width`/`height` do
+not count, and there is none when the host measures the first text in the family.
 
 **Missing glyphs:** a code point the font's `cmap` does not map is measured as glyph 0 (the
 empty box), while whatever draws the text takes another font for it. When a text (or an

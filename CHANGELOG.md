@@ -122,8 +122,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `wrap.max_lines` gets as many lines as it needs (it had one before, so the width did
   nothing). A short first word may stand on a line of its own (`La / Paz`), which the
   `wrap` ladder step rejected; it still breaks off no letters (`Up / Set`, `France / 3`).
-  The result warns of characters the font has no glyph for (`missing_glyphs`),
-  whose boxes are estimates.
+  The result warns of characters the font has no glyph for (`missing_glyphs`), and of a
+  font family the engine does not have (`unknown_font`), such as `Segoe UI`: their boxes are
+  estimates. Of a list such as `Inter, sans-serif` the first family it has is taken. The
+  text parts of a `composite` label may have a size of their own, measured by the host.
 - `degrade_options.min_font_size` in px is the smallest size of the ladder's `shrink` steps:
   small names no longer shrink with the large ones.
 - Options that did nothing, or not what they say, now work: `leaders.attach: center` no
@@ -250,7 +252,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `setGraph` and reducers set later. It needs sigma.js 3, or 2 since 2.3, and says so with
   sigma.js 4. `LabelMotion` draws a changed or rewrapped text in its size at once.
 - Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
-  before.
+  before; a named module, for `jlink`. `textLayout()` and `parts()` of a placement say where
+  to draw its lines, `byId()` finds a label. The message on a wrong number names its item and
+  field. Several class loaders can load the JAR, as in an application server.
 - C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go. The library
   has a name of its own (soname, install name), so that programs find it at run time; a
   raster size that cannot be right is an error (`limit`) instead of the end of the process.
