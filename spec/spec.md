@@ -331,7 +331,7 @@ tested by `conformance/svg/`. All output is in canvas pixels, y down.
 well-formed is an error (`parse`). The root must be `<svg>` (SVG namespace or none,
 else `invalid_value`); elements in other namespaces are never drawn. Limits (error
 `limit`): 1024 nesting levels, 10⁶ elements, 2·10⁶ rendered elements after `<use>`
-expansion, 8·10⁶ points; content more than 384 render levels deep (elements plus `<use>`
+expansion, 8·10⁶ points; content more than 64 render levels deep (elements plus `<use>`
 levels) is skipped with a `limit` warning.
 
 **Viewport and canvas.** The root's `width`/`height` (unitless, px, pt, pc, in, cm, mm,

@@ -72,7 +72,7 @@ primitives are summed, not unioned.
 | `limit` | nesting deeper than 1024 elements, more than 1 000 000 elements, `<use>` expansion beyond 2 000 000 rendered elements, more than 8 000 000 points |
 
 Warnings (`Scene.warnings`): `ignored` (a `<use>` with a missing, external or circular
-reference) and `limit` (content deeper than 384 render levels was skipped).
+reference) and `limit` (content deeper than 64 render levels was skipped).
 
 ## Parity of the two implementations
 

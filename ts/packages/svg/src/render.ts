@@ -29,7 +29,7 @@ import {
 } from "./types.js";
 import { NS_SVG, NS_XLINK, type XmlDoc, localName, localOf, parseXml, plainAttr } from "./xml.js";
 
-export const MAX_RENDER_DEPTH = 384;
+export const MAX_RENDER_DEPTH = 64;
 export const MAX_VISITS = 2_000_000;
 export const MAX_POINTS = 8_000_000;
 const DEFAULT_VIEWPORT: [number, number] = [300, 150];

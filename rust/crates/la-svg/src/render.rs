@@ -18,8 +18,10 @@ use crate::xml::{parse_xml, XmlDoc, XmlNode, NS_SVG, NS_XLINK};
 use crate::{Element, Geometry, ParseOptions, Point, Primitive, Rect, Scene, DEFAULT_ADVANCE};
 
 /// Maximum depth of the render tree (elements plus `<use>` instance levels); deeper
-/// content is skipped with a `limit` warning.
-pub(crate) const MAX_RENDER_DEPTH: u32 = 384;
+/// content is skipped with a `limit` warning. Real files have up to about 20 levels, and
+/// 64 fit the smallest usual stack of a thread, the 128 KB of musl (a level takes up to
+/// 1.3 KB).
+pub(crate) const MAX_RENDER_DEPTH: u32 = 64;
 /// Maximum number of rendered element visits (guards exponential `<use>` fan-out).
 pub(crate) const MAX_VISITS: usize = 2_000_000;
 /// Maximum number of flattened points.

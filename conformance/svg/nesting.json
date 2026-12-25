@@ -1,0 +1,58 @@
+{
+  "kind": "svg",
+  "name": "nesting",
+  "description": "Content up to 64 render levels deep is drawn: the first square is on level 64. The second is on level 65 and skipped with a warning. An instance of a `<use>` is a level, too: the third is on level 64 (30 groups, the `<use>`, 32 groups), the fourth on level 65.",
+  "svg": [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">",
+    "<defs><g id=\"d\"><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><rect width=\"10\" height=\"10\"/></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></defs>",
+    "<g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><rect id=\"a\" width=\"10\" height=\"10\"/></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g>",
+    "<g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><rect id=\"b\" x=\"20\" width=\"10\" height=\"10\"/></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g>",
+    "<g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><use id=\"c\" href=\"#d\" x=\"40\"/></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g>",
+    "<g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><use id=\"e\" href=\"#d\" x=\"60\"/></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g>",
+    "</svg>"
+  ],
+  "expect": {
+    "warnings": [
+      "limit"
+    ],
+    "classes": {
+      "ink": {
+        "count": 2,
+        "polygons": 2,
+        "fill_area": 200,
+        "bbox": [
+          0,
+          0,
+          50,
+          10
+        ]
+      }
+    },
+    "elements": {
+      "a": {
+        "drawn": true,
+        "bbox": [
+          0,
+          0,
+          10,
+          10
+        ]
+      },
+      "b": {
+        "drawn": false,
+        "bbox": null
+      },
+      "c": {
+        "bbox": [
+          40,
+          0,
+          10,
+          10
+        ]
+      },
+      "e": {
+        "bbox": null
+      }
+    }
+  }
+}
