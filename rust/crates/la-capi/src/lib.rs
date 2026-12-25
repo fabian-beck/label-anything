@@ -64,6 +64,27 @@ unsafe fn read_str(ptr: *const c_char) -> Result<String, String> {
         .map_err(|e| format!("invalid UTF-8: {e}"))
 }
 
+/// A copy of the caller's pixels. `None` for a size that cannot be right, which would end
+/// the caller's process: a side above `i32::MAX`, which is a negative number (the height of
+/// a top-down Windows bitmap), or more bytes than there is memory for.
+///
+/// # Safety
+/// `rgba` must point to `width * height * 4` readable bytes.
+unsafe fn copy_pixels(rgba: *const u8, width: u32, height: u32) -> Option<RgbaImage> {
+    i32::try_from(width.max(height)).ok()?;
+    let len = (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(4)?;
+    let mut data = Vec::new();
+    data.try_reserve_exact(len).ok()?;
+    data.extend_from_slice(std::slice::from_raw_parts(rgba, len));
+    Some(RgbaImage {
+        width,
+        height,
+        data,
+    })
+}
+
 /// Runs `f`. A panic becomes `LA_ERROR` with an `internal` error: unwinding out of an
 /// `extern "C"` function would abort the caller's process.
 fn guarded(what: &str, f: impl FnOnce() -> (i32, String)) -> (i32, String) {
@@ -150,22 +171,12 @@ pub unsafe extern "C" fn la_place_json(
     let img = if rgba.is_null() || width == 0 || height == 0 {
         None
     } else {
-        // u32 × u32 × 4 does not fit a usize on every platform
-        let len = (width as usize)
-            .checked_mul(height as usize)
-            .and_then(|n| n.checked_mul(4));
-        let Some(len) = len else {
-            out_string(
-                result,
-                error_json("limit", "width * height * 4 is too large"),
-            );
+        let Some(img) = copy_pixels(rgba, width, height) else {
+            let message = format!("raster of {width}x{height} pixels is too large");
+            out_string(result, error_json("limit", &message));
             return LA_ERROR;
         };
-        Some(RgbaImage {
-            width,
-            height,
-            data: std::slice::from_raw_parts(rgba, len).to_vec(),
-        })
+        Some(img)
     };
     let (code, out) = place_text(&text, img);
     out_string(result, out);
@@ -245,6 +256,22 @@ mod tests {
         let rc = unsafe { la_place_json(bad.as_ptr(), std::ptr::null(), 0, 0, &mut out) };
         assert_eq!(rc, LA_INVALID);
         unsafe { la_free(out) };
+    }
+
+    #[test]
+    fn a_raster_size_that_cannot_be_right_is_an_error() {
+        let p = CString::new(r#"{"canvas":{"width":10,"height":10},"items":[]}"#).unwrap();
+        let mut out: *mut c_char = std::ptr::null_mut();
+        // a negative height passed as unsigned; more bytes than an address space holds
+        for (width, height) in [(1, -300i32 as u32), (i32::MAX as u32, 1 << 29)] {
+            let rc =
+                unsafe { la_place_json(p.as_ptr(), [0u8; 4].as_ptr(), width, height, &mut out) };
+            assert_eq!(rc, LA_ERROR);
+            let s = unsafe { CStr::from_ptr(out) }.to_str().unwrap().to_string();
+            unsafe { la_free(out) };
+            let v: Value = serde_json::from_str(&s).unwrap();
+            assert_eq!(v[0]["code"], "limit", "{s}");
+        }
     }
 
     #[test]
