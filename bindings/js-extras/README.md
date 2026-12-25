@@ -1,42 +1,42 @@
 # @label-anything/extras
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation.
 
-Label placement helpers for JavaScript visualization libraries. Each helper turns what the
-library already knows (marks, scales, map projections, graph layouts) into a
-[Label Anything](https://fabian-beck.github.io/label-anything/) problem, solves it, and
-draws or applies the result:
+Helpers that label the charts, maps and graphs of JavaScript visualization libraries with
+[Label Anything](https://fabian-beck.github.io/label-anything/). Each one takes the marks
+and scales from the library, places the labels, and draws them:
 
-| Import | For | What it does |
+| `@label-anything/extras` | For | What it does |
 |---|---|---|
-| `@label-anything/extras/d3` | d3 | `labelSelection(selection, text, options)` labels the selected SVG elements; the rest of the `<svg>` is the obstacle background |
-| `@label-anything/extras/plot` | Observable Plot | `labelAnything(data, options)`: a text mark whose labels avoid each other and the marks drawn before it |
-| `@label-anything/extras/vega` | Vega | `registerVegaTransform(vega)` adds a `labelAnything` transform (a drop-in for Vega's `label`) |
-| `@label-anything/extras/leaflet` | Leaflet | `labelLayer(L, data, options)`: a layer for points and lines, re-solved after every move |
-| `@label-anything/extras/maplibre` | MapLibre GL / Mapbox GL | `labelMapLibre(map, data, options)`: an SVG overlay for points and lines that follows the map |
-| `@label-anything/extras/cytoscape` | Cytoscape.js | `labelCytoscape(cy, options)` positions Cytoscape's own node and edge labels |
-| `@label-anything/extras/sigma` | sigma.js v2/v3 | `labelSigma(renderer, options)` replaces sigma's label renderers |
-| `@label-anything/extras/worker` | any | `createWorkerEngine(startWorker)` / `serveEngine(engine)`: solve in a Web Worker |
-| `@label-anything/extras` | a view of your own | `Overlay` over any element that pans and zooms, and its parts (`LabelMotion`, `renderLabels`, `canvasMeasure`, ...) |
-
-None of the libraries is a dependency (Observable Plot is an optional peer dependency of
-`/plot`). The helpers solve with `@label-anything/core`, or with the `engine` you pass.
+| `/d3` | D3 | `labelSelection(selection, text, options)` labels the selected SVG elements; the rest of the `<svg>` is an obstacle |
+| `/plot` | Observable Plot | `labelAnything(data, options)` is a text mark whose labels avoid each other and the marks drawn before it |
+| `/vega` | Vega | `registerVegaTransform(vega)` adds a `labelAnything` transform, used like Vega's `label` |
+| `/leaflet` | Leaflet | `labelLayer(L, data, options)` is a layer for points and lines, labeled again after every move |
+| `/maplibre` | MapLibre GL, Mapbox GL | `labelMapLibre(map, data, options)` is an SVG overlay for points and lines that follows the map |
+| `/cytoscape` | Cytoscape.js | `labelCytoscape(cy, options)` positions Cytoscape's own node and edge labels |
+| `/sigma` | sigma.js 2 and 3 | `labelSigma(renderer, options)` replaces sigma's label renderers |
+| `/worker` | any | `createWorkerEngine(startWorker)` and `serveEngine(engine)` solve in a Web Worker |
+| (the package itself) | a view of your own | `Overlay` labels any element that pans and zooms; its parts are exported, too (`LabelMotion`, `renderLabels`, `canvasMeasure`, …) |
 
 ```js
-// d3: label the dots of a scatterplot; axes, grid and title are obstacles
 import { labelSelection } from "@label-anything/extras/d3";
-labelSelection(dots, (d) => d.name, { priority: (d) => d.population, preset: "scatter", leaders: "straight" });
+
+// the dots of a scatterplot; axes, grid and title are obstacles
+labelSelection(dots, (d) => d.name, {
+  priority: (d) => d.population,
+  preset: "scatter",
+  leaders: "straight",
+});
 ```
 
-On the documentation site: how to install it
-([Get started](https://fabian-beck.github.io/label-anything/getting-started/javascript/#install)),
-the helpers with tested examples
-([Visualization libraries](https://fabian-beck.github.io/label-anything/reference/javascript/#visualization-libraries))
-and the tutorials
-[Pan and zoom maps](https://fabian-beck.github.io/label-anything/tutorials/interactive-maps/),
-[Node-link diagrams](https://fabian-beck.github.io/label-anything/tutorials/node-link/) and
-[Moving points](https://fabian-beck.github.io/label-anything/tutorials/moving-points/).
-Every option is documented in the type declarations.
+None of the libraries is a dependency (Observable Plot is an optional peer dependency).
+The helpers solve with `@label-anything/core`, or with the `engine` you pass.
+
+How to install them: [Get started with
+JavaScript](https://fabian-beck.github.io/label-anything/getting-started/javascript/#install).
+Examples for every library: [Visualization
+libraries](https://fabian-beck.github.io/label-anything/reference/javascript/#visualization-libraries).
+The type declarations document every option.
 
 MIT License.

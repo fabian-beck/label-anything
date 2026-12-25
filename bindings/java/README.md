@@ -1,13 +1,12 @@
 # Label Anything for Java
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation.
 
-`io.github.fabian-beck:label-anything`: the Java binding of the Label Anything label
-placement engine. FFM on Java 22+, JNI on Java 17–21 (one multi-release JAR), no runtime
-dependencies. How to install and use it: [Java](https://fabian-beck.github.io/label-anything/getting-started/java/)
-and [the Java API](https://fabian-beck.github.io/label-anything/reference/java/) on the
-documentation site.
+The Java package of [Label Anything](https://fabian-beck.github.io/label-anything/), a
+label placement engine for charts, maps and diagrams:
+`io.github.fabian-beck:label-anything`. One JAR for Java 17 and later, without runtime
+dependencies.
 
 ```java
 var problem = LabelProblem.builder()
@@ -19,14 +18,24 @@ var problem = LabelProblem.builder()
 LabelResult r = LabelAnything.place(problem);
 ```
 
-Build and test (from the repository root; JDK 22+, Maven 3.9, Rust ≥ 1.88):
+How to use it: [Get started with Java](https://fabian-beck.github.io/label-anything/getting-started/java/).
+All classes and options: [reference](https://fabian-beck.github.io/label-anything/reference/java/).
+
+## Building from source
+
+This needs JDK 22+, Maven 3.9 and Rust ≥ 1.88. From the repository root:
 
 ```sh
-cargo build --release --manifest-path rust/Cargo.toml -p label-anything-capi -p label-anything-cli \
-      --features label-anything-capi/jni
-mvn -f bindings/java/pom.xml verify      # -Dlabelanything.jni.jvm=<jdk17>/bin/java: JNI tests on Java 17
-mvn -f bindings/java/pom.xml install     # also into ~/.m2 for your Maven projects (-DskipITs, -DskipTests)
+cargo build --release --manifest-path rust/Cargo.toml \
+    -p label-anything-capi -p label-anything-cli --features label-anything-capi/jni
+mvn -f bindings/java/pom.xml verify     # builds and tests
+mvn -f bindings/java/pom.xml install    # the same, and installs into ~/.m2
 ```
 
-How the JAR bundles and loads the native library:
-[the native library](https://fabian-beck.github.io/label-anything/reference/java/#the-native-library).
+`-DskipITs` or `-DskipTests` skips tests; `-Dlabelanything.jni.jvm=<jdk17>/bin/java` runs
+the JNI tests on Java 17.
+
+How the JAR bundles and loads the native library: [The native
+library](https://fabian-beck.github.io/label-anything/reference/java/#the-native-library).
+
+MIT License.

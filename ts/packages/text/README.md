@@ -1,17 +1,17 @@
 # @label-anything/text
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation.
 
-Text measurement, line breaking, wrapping and truncation for the
-[Label Anything](https://fabian-beck.github.io/label-anything/) label placement engine, in pure TypeScript with zero
-dependencies: an OpenType reader with simple shaping (advances and pair kerning), a font
-book with a bundled Noto Sans subset (Latin, Greek, Cyrillic), and the line breaker. The
-widths are **bit-identical** to the Rust crate `label-anything-text` (checked by
-`conformance/text`).
+Text measurement, line breaking, wrapping and truncation for [Label
+Anything](https://fabian-beck.github.io/label-anything/), a label placement engine for
+charts, maps and diagrams, in TypeScript without dependencies. The package has an
+OpenType reader with simple shaping (advances and pair kerning) and a font book with a
+bundled subset of Noto Sans (Latin, Greek, Cyrillic). The Rust crate
+`label-anything-text` measures the same widths.
 
 To place labels, use [`@label-anything/core`](https://www.npmjs.com/package/@label-anything/core),
-which builds on this package; use this one for the text part alone.
+which builds on this package.
 
 ```ts
 import { bundledFontBook, greedyWrap, wrapVariants } from "@label-anything/text";
@@ -28,9 +28,9 @@ wrapVariants("The quick brown fox", { maxWidth: 100, maxLines: 2 }, { font, size
 // { lines: ["The quick", "brown fox"], widths: [54.036, 56.58], truncated: false }
 ```
 
-`Font.fromBytes(bytes)` reads your own TrueType or OpenType font. There is no full
-OpenType shaping: `needsComplexShaping(text)` tells which texts (Arabic, Hebrew, Indic,
-Thai, …) get approximate widths, so that a host can measure those itself.
+`Font.fromBytes(bytes)` reads your own TrueType or OpenType font. Scripts that need full
+shaping (Arabic, Hebrew, Indic, Thai, …) get approximate widths; `needsComplexShaping(text)`
+tells which texts these are, so that you can measure them yourself.
 
 MIT License. The bundled font metrics are a subset of Noto Sans, Copyright 2022 The Noto
 Project Authors, under the SIL Open Font License 1.1 (`OFL.txt`).
