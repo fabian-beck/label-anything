@@ -120,7 +120,8 @@ export function mapItems<D, C>(source: MapRows<D, C>, [w, h]: readonly [number, 
   for (const [d, i, at] of placesOf(source, source.rows.entries())) {
     // (the other accessors are called for the rows in view only)
     if (!(isLine(at) ? lineInView(at, w, h, margin) : inView(at[0], at[1], w, h, margin))) continue;
-    const label = labelOf(options, d, i);
+    // (a point without a text stays: the labels of others keep off its mark)
+    const label = labelOf(options, d, i) ?? (isLine(at) ? null : { type: "text" as const, text: "" });
     if (!label) continue;
     const item = { id: idOf(options, d, i), label, extras: itemExtras(options, d, i) };
     if (isLine(at)) {

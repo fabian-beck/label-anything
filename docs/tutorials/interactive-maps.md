@@ -16,7 +16,8 @@ pane.
 --8<-- "examples/tutorials/js/browser/leaflet.mjs:leaflet"
 ```
 
-The icon mark is Leaflet's default pin, so labels avoid the whole pin. The options
+The icon mark is Leaflet's default pin, so labels avoid the whole pin. Pass all the points that
+are drawn: one without a text gets no label, and the labels of the others avoid it. The options
 `overscan` and `pin` work as described [below](#the-view-is-a-window); the type declarations
 ([`leaflet.ts`](gh:bindings/js-extras/src/leaflet.ts)) document every option.
 

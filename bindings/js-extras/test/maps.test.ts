@@ -769,6 +769,25 @@ describe("data that cannot be placed", () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it("keeps the labels off the marks of points without a text", () => {
+    // each north of a named town, where its label would stand
+    const unnamed = [null, undefined, "", " "].map((name, i) => ({ id: `u${i}`, name: name as string, lat: 49.7, lng: 9.7 + i * 0.8 }));
+    const rows = [...unnamed.map((d, i) => ({ ...d, id: `t${i}`, name: "Town", lat: 49.6 })), ...unnamed];
+    const engine = { place: corePlace };
+    const leaflet = leafletMap();
+    const map = fakeMap();
+    const layers = [
+      { layer: labelLayer(L, rows, { ...common, engine, latLng: (d) => [d.lat, d.lng] }).addTo(leaflet), at: (d: Row) => leaflet.latLngToContainerPoint([d.lat!, d.lng!]) },
+      { layer: labelMapLibre(map, rows, { ...common, engine, lngLat: (d) => [d.lng, d.lat] }), at: (d: Row) => map.project([d.lng!, d.lat!]) },
+    ];
+    for (const { layer, at } of layers) {
+      const boxes = layer.result!.placements.flatMap((p) => (p.placed ? [p.box!] : []));
+      expect(boxes.length).toBe(4);
+      const covered = unnamed.map(at).filter(({ x, y }) => boxes.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h));
+      expect(covered).toEqual([]);
+    }
+  });
+
   it("reports what is wrong with all rows, and never fails in the map's events", () => {
     const onError = vi.fn();
     const bad: [string, Row[]][] = [
