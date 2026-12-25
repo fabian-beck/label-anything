@@ -667,11 +667,11 @@ def test_a_confidence_band_keeps_labels_along_their_lines() -> None:
     fig, ax = plt.subplots(figsize=(4, 3), dpi=100)
     t = np.linspace(0, 10, 80)
     for k in range(5):
-        y = np.sin(t / 2 + k) + k * 1.2
+        y = np.sin(t / 2 + k) + k * 1.6
         ax.plot(t, y, label=f"Series {k} of 5")
         ax.fill_between(t, y - 0.3, y + 0.3, alpha=0.2)
     res = label_lines(ax, draw=False).result
-    assert all(p.model == "internal" for p in res.placements)
+    assert [p.model for p in res.placements] == ["internal"] * 5
     # with ink as dear as for the labels of points, some would leave their line
     res = label_lines(ax, avoid={"ink": 1}, draw=False).result
     assert any(p.model != "internal" for p in res.placements)
