@@ -22,11 +22,12 @@ are drawn: one without a text gets no label, and the labels of the others avoid 
 ([`leaflet.ts`](gh:bindings/js-extras/src/leaflet.ts)) document every option.
 
 `setData` replaces the data. Give every datum an `id`, so that its label stays with it when rows
-come, go or change their order. Without one, the number of the row counts: names glide across
-the map to the rows that have their numbers now.
+come, go or change their order. Without one, the number of the row counts, and many labels then
+change their places beside their points.
 
-The labels stay beside their points through a `flyTo` and a pinch. While Leaflet animates the
-step of a mouse wheel or a double click, a quarter of a second, they are hidden.
+The labels stay beside their points through a `flyTo` and a pinch. They are hidden for a quarter
+of a second while Leaflet animates a step to another zoom level by itself: after the mouse wheel,
+a zoom button or a double click, and at the end of a pinch.
 
 ## MapLibre GL and Mapbox GL
 
@@ -122,7 +123,7 @@ Streets and rivers are items with a `line` anchor ([line anchors](shapes.md#line
 Pass each street whole: in a window, its name goes on the longest piece in view. The
 Leaflet and MapLibre helpers take a street's coordinates as `line` and its drawn width in
 px as `strokeWidth`. A datum without a line is a point. Put streets and places in one layer:
-two layers on a map do not know each other, and their labels overlap.
+two layers on a map do not know each other, and their labels can overlap.
 
 ```js
 --8<-- "examples/tutorials/js/browser/leaflet.mjs:streets"
