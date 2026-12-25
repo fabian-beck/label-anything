@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -118,24 +117,51 @@ final class NativeLibrary {
   /** Extract the bundled library to a temporary file (null if the JAR has none). */
   static Path extractBundled(String resource) {
     ClassLoader cl = NativeLibrary.class.getClassLoader();
+    Path dir = tmpdir();
     try (InputStream in = cl == null
         ? ClassLoader.getSystemResourceAsStream(resource)
         : cl.getResourceAsStream(resource)) {
-      if (in == null) {
-        return null;
-      }
-      String tmp = System.getProperty(TMPDIR_PROPERTY);
-      Path dir = tmp != null && !tmp.isBlank()
-          ? Files.createDirectories(Paths.get(tmp))
-          : Paths.get(System.getProperty("java.io.tmpdir"));
-      Path sub = Files.createTempDirectory(dir, "labelanything-");
-      sub.toFile().deleteOnExit(); // registered first: deleted last, after the file
-      Path file = sub.resolve(fileName());
-      Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
-      file.toFile().deleteOnExit();
-      return file.toAbsolutePath();
+      return in == null ? null : copy(in, dir);
     } catch (IOException e) {
-      throw new LabelAnythingException("cannot extract " + resource + ": " + e.getMessage(), e);
+      throw new LabelAnythingException("cannot copy " + resource + " to " + dir + ": " + e
+          + "; set -D" + TMPDIR_PROPERTY + " to a writable directory, or -D" + PATH_PROPERTY
+          + " to the library itself", e);
     }
+  }
+
+  /** A temporary copy of a library that another class loader has loaded for JNI. */
+  static Path copyOf(Path library) {
+    Path dir = tmpdir();
+    try (InputStream in = Files.newInputStream(library)) {
+      return copy(in, dir);
+    } catch (IOException e) {
+      throw new LabelAnythingException(library + " is in use by another class loader and cannot be"
+          + " copied to " + dir + ": " + e + "; set -D" + TMPDIR_PROPERTY + " to a writable"
+          + " directory, or share one class loader for the JAR", e);
+    }
+  }
+
+  private static Path tmpdir() {
+    String own = System.getProperty(TMPDIR_PROPERTY);
+    return Paths.get(own != null && !own.isBlank() ? own : System.getProperty("java.io.tmpdir"));
+  }
+
+  /** The library in a new directory below {@code dir}, both deleted when the JVM exits. */
+  static Path copy(InputStream in, Path dir) throws IOException {
+    if (!Files.isDirectory(dir)) { // Java 17 cannot "create" a link to a directory
+      Files.createDirectories(dir);
+    }
+    Path sub = Files.createTempDirectory(dir, "labelanything-");
+    Path file = sub.resolve(fileName());
+    try {
+      Files.copy(in, file);
+    } catch (IOException e) {
+      Files.deleteIfExists(file);
+      Files.delete(sub);
+      throw e;
+    }
+    sub.toFile().deleteOnExit(); // registered first: deleted last, after the file
+    file.toFile().deleteOnExit();
+    return file.toAbsolutePath();
   }
 }

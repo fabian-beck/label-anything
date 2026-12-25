@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.fabianbeck.labelanything.json.Json;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
@@ -38,6 +40,19 @@ class PlaceIT {
         LabelAnything.backend());
     for (NativeBackend b : TestSupport.allBackends()) {
       assertEquals(LabelAnything.version(), b.version(), b.name());
+    }
+  }
+
+  /** As in an application server whose applications each bring the JAR. */
+  @Test
+  void everyClassLoaderCanUseTheSameLibraryFile() throws Exception {
+    URL jar = LabelAnything.class.getProtectionDomain().getCodeSource().getLocation();
+    System.setProperty(NativeLibrary.PATH_PROPERTY, NativeLibrary.path().toString());
+    try (var app = new URLClassLoader(new URL[] {jar}, ClassLoader.getPlatformClassLoader())) {
+      assertEquals(LabelAnything.backend(), app.loadClass(LabelAnything.class.getName())
+          .getMethod("backend").invoke(null));
+    } finally {
+      System.clearProperty(NativeLibrary.PATH_PROPERTY);
     }
   }
 

@@ -4,13 +4,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Resolution order of the native library (no library is loaded). */
@@ -69,5 +75,52 @@ class NativeLibraryTest {
   @Test
   void bundledExtractionReturnsNullWithoutResource() {
     assertEquals(null, NativeLibrary.extractBundled("native/no-such-platform/libnothing.so"));
+  }
+
+  @Test
+  void aFailedCopyLeavesNothingBehind() throws IOException {
+    InputStream fullDisk = new SequenceInputStream(new ByteArrayInputStream(new byte[100_000]),
+        new InputStream() {
+          @Override
+          public int read() throws IOException {
+            throw new IOException("No space left on device");
+          }
+        });
+    assertThrows(IOException.class, () -> NativeLibrary.copy(fullDisk, tmp));
+    try (Stream<Path> left = Files.list(tmp)) {
+      assertEquals(List.of(), left.toList());
+    }
+  }
+
+  @Test
+  void aMissingTemporaryDirectoryIsCreated() throws IOException {
+    Path dir = tmp.resolve("a/b");
+    assertTrue(NativeLibrary.copy(InputStream.nullInputStream(), dir).startsWith(dir));
+  }
+
+  @Test
+  @DisabledOnOs(OS.WINDOWS) // a link needs special rights there
+  void theTemporaryDirectoryCanBeALink() throws IOException {
+    Path link = Files.createSymbolicLink(tmp.resolve("link"), Files.createDirectory(tmp.resolve("d")));
+    assertTrue(NativeLibrary.copy(InputStream.nullInputStream(), link).startsWith(link));
+  }
+
+  @Test
+  void messagesNameTheRemedy() throws IOException {
+    Path library = fakeLibrary("lib");
+    System.setProperty(NativeLibrary.TMPDIR_PROPERTY, library.toString()); // a file
+    try {
+      LabelAnythingException e = assertThrows(LabelAnythingException.class,
+          () -> NativeLibrary.copyOf(library));
+      assertTrue(e.getMessage().contains("-D" + NativeLibrary.TMPDIR_PROPERTY), e.getMessage());
+    } finally {
+      System.clearProperty(NativeLibrary.TMPDIR_PROPERTY);
+    }
+    LabelAnythingException notLoaded =
+        assertThrows(LabelAnythingException.class, () -> new JniBackend(library));
+    assertTrue(notLoaded.getMessage().contains("noexec"), notLoaded.getMessage());
+    // the class files of Java 22 are out of sight, as in a JAR without Multi-Release
+    LabelAnythingException noFfm = assertThrows(LabelAnythingException.class, Backends::ffm);
+    assertTrue(noFfm.getMessage().contains("`Multi-Release: true`"), noFfm.getMessage());
   }
 }

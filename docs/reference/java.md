@@ -135,6 +135,17 @@ further pixel rasters are embedded as base64. Do not modify the buffer during a 
 `-Dlabelanything.backend=ffm`, `jni` or `auto` selects how Java calls it. `auto`, the
 default, uses FFM on Java 22+ and JNI otherwise.
 
+* **Containers**: the temporary directory must be writable and must not be mounted `noexec`.
+  Where there is none, unpack the library into the image and set `labelanything.library.path`.
+  On Linux the library needs glibc (2.34 or newer if it was built on a current system). It
+  does not load on Alpine, which has musl.
+* **Application servers**: put the JAR into the class loader that the applications share (the
+  `lib` directory of Tomcat), not into each WAR file. Every class loader with a JAR of its own
+  loads the library once more, and an application that is redeployed leaves its library and
+  worker threads behind until the JVM exits.
+* **Fat JARs**: the manifest needs `Multi-Release: true`, or Java 22+ uses JNI as well. JNI does
+  not find the library's functions when the package is renamed (shaded). FFM does.
+
 ## Limitations
 
 * No callbacks for text measurement or costs. Measure text in Java and pass

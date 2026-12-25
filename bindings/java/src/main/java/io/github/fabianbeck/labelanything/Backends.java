@@ -40,8 +40,11 @@ final class Backends {
 
   /** The FFM backend: needs Java 22+ (and this JAR's {@code META-INF/versions/22}). */
   static NativeBackend ffm() {
-    throw new LabelAnythingException("the FFM backend needs Java 22 or newer (running "
-        + Runtime.version() + "); use the JNI backend", null);
+    throw new LabelAnythingException(Runtime.version().feature() < 22
+        ? "the FFM backend needs Java 22 or newer (running " + Runtime.version()
+            + "); use the JNI backend"
+        : "the JAR hides the FFM backend from Java " + Runtime.version()
+            + ": repackaged, it needs `Multi-Release: true` in its manifest", null);
   }
 
   /** The JNI backend. */
