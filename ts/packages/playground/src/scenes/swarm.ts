@@ -26,9 +26,9 @@ type Behavior = "flock" | "drift" | "orbit";
 export class SwarmScene implements Scene {
   readonly id = "swarm";
   readonly title = "Swarm";
-  readonly hint = "Moving objects, re-labeled while they move. Drag one to steer it.";
+  readonly hint = "Moving points, labeled as they move. Drag one to steer it.";
   readonly about =
-    "Up to 600 moving points, labeled many times a second: each solve starts from the previous labels (warm start), and the labels glide between solves. Turn the warm start off (Motion) to see them jump.";
+    "Up to 600 moving points, labeled many times per second. Each solve starts from the previous labels (warm start), and the labels glide between solves. Turn off the warm start under Motion to see them jump.";
   readonly credits = "Generated data.";
   readonly classes: readonly string[] = [];
   readonly animated = true;
@@ -44,7 +44,7 @@ export class SwarmScene implements Scene {
         { value: "orbit", label: "orbit", title: "Circular orbits, inner ones faster" },
       ],
     },
-    { key: "leaders", label: "Leaders when crowded", kind: "toggle", hint: "Distant labels with straight leaders" },
+    { key: "leaders", label: "Leaders when crowded", kind: "toggle", hint: "Labels on straight leaders where there is no room nearby" },
   ];
   readonly params: Obj = { count: 120, behavior: "flock", leaders: true };
 

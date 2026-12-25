@@ -24,9 +24,9 @@ const WINDOW = 90;
 export class LinesScene implements Scene {
   readonly id = "lines";
   readonly title = "Line chart";
-  readonly hint = "Time runs: the ends of the lines move, their labels follow; crowded ends fan out.";
+  readonly hint = "The labels follow the ends of the lines as time runs, and fan out where the ends crowd.";
   readonly about =
-    "The end of each line is an item; the lines are soft obstacles. Ends that crowd get a column of labels with fanning leaders (fan labels), or every label goes to a column in the margin (boundary labels). Along the lines, each series is a line item instead: its name follows the trend of the line, turned to its direction, where the line is straight enough.";
+    "Each label belongs to the end of a line, and the lines are soft obstacles. The labels can also stand in a column in the margin (boundary labels), or run along the lines where these are straight enough.";
   readonly credits = "Generated data (random walks).";
   readonly classes: readonly string[] = ["lines"];
   readonly animated = true;
@@ -36,12 +36,12 @@ export class LinesScene implements Scene {
     {
       key: "mode", label: "End labels", kind: "segmented",
       options: [
-        { value: "ends", label: "at the ends", title: "Next to each end, fanning out where crowded" },
+        { value: "ends", label: "at the ends", title: "Next to each end, on leaders that fan out where the ends crowd" },
         { value: "column", label: "margin column", title: "Boundary labels in a column at the right edge" },
         { value: "along", label: "along the lines", title: "Each name along its line, turned to its direction (line anchors)" },
       ],
     },
-    { key: "values", label: "Show values", kind: "toggle", hint: "Labels change text (and width) every step" },
+    { key: "values", label: "Show values", kind: "toggle", hint: "The texts of the labels change at every step" },
   ];
   readonly params: Obj = { count: 18, mode: "ends", values: false };
   playing = false;

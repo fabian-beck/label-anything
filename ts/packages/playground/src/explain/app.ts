@@ -213,7 +213,7 @@ export class ExplainApp {
       ...this.#scenes.map((sc) => h("button", { type: "button", "aria-pressed": String(sc === s), onclick: () => void this.selectScene(sc) }, sc.title)),
     );
     this.#el.about.innerHTML = s.about;
-    this.#el.credits.innerHTML = `${s.credits} The engine: <code>placeTraced</code> of <code>@label-anything/core</code>, the TypeScript port of the Rust core.`;
+    this.#el.credits.innerHTML = s.credits;
     await s.load(this.#base);
     this.#buildSceneOptions();
     this.#buildAlgoOptions();
@@ -666,7 +666,7 @@ export class ExplainApp {
     let status: string;
     if (t.fate === "pruned") status = "dropped: far more expensive than the item's best";
     else if (t.fate === "blocked") status = "dropped: a placed label blocks it";
-    else if (t.feasible === null) status = "not evaluated: the solver never needed its cost";
+    else if (t.feasible === null) status = "not evaluated: its cost was not needed";
     else if (!t.feasible) status = `breaks a hard rule: ${esc(blockedText(t.blocked))}`;
     else if (ex.killedAt[c]! <= this.#step && ex.groupAt(this.#step).id === "greedy") status = `ruled out by the label of <b>${esc(ex.trace.items[ex.killedBy[c]!]!.text)}</b>`;
     else status = "usable";
@@ -695,7 +695,7 @@ export class ExplainApp {
     const c = ex.placementAt(this.#step)[i]!;
     const band = ex.bands > 1 ? `band ${ex.bandOf[i]! + 1} of ${ex.bands} · ` : "";
     const now = c >= 0 ? `label ${esc(where(ex, c))}` : "no label (yet)";
-    const reason = c < 0 && this.#step === ex.length - 1 && it.reason ? ` — ${esc(it.reason.replace(/_/g, " "))}` : "";
+    const reason = c < 0 && this.#step === ex.length - 1 && it.reason ? `: ${esc(it.reason.replace(/_/g, " "))}` : "";
     return `<div class="tip-h"><b>${esc(it.text)}</b></div><div class="tip-s">${band}priority rank ${it.rank + 1}</div><div class="tip-s">${now}${reason}</div><div class="tip-s muted">click to follow it${this.#scene.draggable(it.id) ? " · drag the mark to move it" : ""}</div>`;
   }
 
@@ -774,7 +774,7 @@ export class ExplainApp {
           for (const c of usable.slice(0, 8)) t.appendChild(this.#candRow(c, [esc(where(ex, c)), tr.candidates[c]!.cost ?? 0], false));
           out.push(t);
         }
-        out.push(h("p", { class: "hint" }, "Hover a candidate in the drawing for the terms of its cost."));
+        out.push(h("p", { class: "hint" }, "Hover over a candidate in the drawing to see the terms of its cost."));
         break;
       }
       case "pick": {
@@ -815,7 +815,7 @@ export class ExplainApp {
         }
         out.push(t);
         if (e.options.length > rows.length) out.push(h("p", { class: "hint" }, `and ${e.options.length - rows.length} more`));
-        if (la && rows.some((r) => r.out)) out.push(h("p", { class: "hint" }, "Grey rows got no lookahead: they are beyond the eight cheapest, or cost more by themselves than the best total, so they cannot win."));
+        if (la && rows.some((r) => r.out)) out.push(h("p", { class: "hint" }, "Gray rows are out: they cost more than the best total or are not among the eight cheapest."));
         break;
       }
       case "place": {
@@ -933,7 +933,7 @@ export class ExplainApp {
     const box = this.#el.item;
     const i = this.#pinned;
     if (i === null) {
-      box.replaceChildren(h("p", { class: "hint" }, "Click a mark or a label to follow one item through the solve; drag a mark to move it."));
+      box.replaceChildren(h("p", { class: "hint" }, "Click a mark or label to follow an item through the solve. Drag a mark to move it."));
       return;
     }
     const it = ex.trace.items[i]!;
@@ -966,7 +966,7 @@ export class ExplainApp {
       const li = h("li", { class: t === this.#step ? "now" : t < this.#step ? "past" : "" }, h("button", { type: "button", class: "linkish", onclick: () => (this.#pause(), this.go(t)) }, label));
       story.appendChild(li);
     }
-    box.replaceChildren(head, kv, h("h3", {}, "Its steps"), story, visits ? h("p", { class: "hint" }, `${visits} visits of the local search concern it; the list shows those that changed its label.`) : "");
+    box.replaceChildren(head, kv, h("h3", {}, "Its steps"), story, visits ? h("p", { class: "hint" }, `The local search considered it in ${visits} visits. Those that changed its label are listed.`) : "");
   }
 
   // --- options ---------------------------------------------------------------------------
@@ -1096,7 +1096,7 @@ export class ExplainApp {
       h(
         "label",
         { class: "toggle ctl-row" },
-        h("span", {}, "Lookahead", h("span", { class: "hint" }, "weights.lookahead, weights.starve: count what a choice takes from waiting items")),
+        h("span", {}, "Lookahead", h("span", { class: "hint" }, "Count what a choice takes from the items still waiting (weights.lookahead, weights.starve)")),
         h("input", { type: "checkbox", checked: a.lookahead, onchange: (e: Event) => ((a.lookahead = (e.target as HTMLInputElement).checked), redo()) }),
       ),
       h("div", { class: "ctl" }, h("div", { class: "head" }, h("span", { class: "name" }, "Degradation ladder"), h("span", { class: "key" }, "degrade")), ladder),

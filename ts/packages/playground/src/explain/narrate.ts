@@ -87,10 +87,10 @@ function names(ex: Explained, items: readonly number[], max = 6): string {
 export const STEP_TEXT: Record<string, string> = {
   alternatives: "the label's shorter alternative texts",
   wrap: "the text on two or three balanced lines",
-  truncate: "the text truncated",
-  distant: "positions away from the mark, with a leader",
-  boundary: "positions in the canvas margins, with a leader",
-  omit: "giving up",
+  truncate: "the text cut short",
+  distant: "places away from the mark, on a leader",
+  boundary: "places at the edge of the canvas, on a leader",
+  omit: "no label",
 };
 
 function stepText(step: string): string {
@@ -99,12 +99,12 @@ function stepText(step: string): string {
 }
 
 const REASONS: Record<string, string> = {
-  omitted_by_priority: "every position it could take is held by labels at least as important",
-  no_feasible_candidate: "none of its candidates satisfies the hard rules",
-  budget_exhausted: "the time guard stopped the greedy pass",
+  omitted_by_priority: "labels at least as important take all its places",
+  no_feasible_candidate: "all its candidates break a hard rule",
+  budget_exhausted: "the time ran out",
   keep_with: "its keep_with set could not be placed together",
   grouped: "a group label covers it",
-  outside: "it lies beyond the window's working extent: a mark only",
+  outside: "it lies too far outside the view",
 };
 
 /** The narration of event `k`. */
@@ -136,15 +136,15 @@ export function narrate(ex: Explained, k: number): Narration {
         const step = stepOfLevel(ex, k, e.item);
         parts.push(
           e.level === 0
-            ? `${name(ex, e.item)} gets its distant candidates now, on demand: nothing beside its mark is cheaper than a leader could be. `
+            ? `${name(ex, e.item)} gets candidates on leaders only now, as one could be cheaper than the free places beside its mark. `
             : `New candidates for ${name(ex, e.item)} from ladder step ${e.level}${step ? ` (<i>${esc(step)}</i>)` : ""}. `,
         );
       }
-      if (cs.length === 0) parts.push("None came out of it.");
+      if (cs.length === 0) parts.push("There are none.");
       else {
         parts.push(`${plural(cs.length, "candidate")} (${models.join(", ")})`);
         const bits: string[] = [];
-        if (lazy) bits.push(`${fmtInt(kept.length)} to be evaluated once one of them is free`);
+        if (lazy) bits.push(`${fmtInt(kept.length)} to be rated once one of them is free`);
         else if (kept.length > 0) {
           bits.push(`${fmtInt(usable.length)} usable`);
           if (bad.length) bits.push(`${fmtInt(bad.length)} break a hard rule (${[...new Set(bad.map((c) => blockedName(c.blocked)))].join(", ")})`);
@@ -154,15 +154,15 @@ export function narrate(ex: Explained, k: number): Narration {
         parts.push(`: ${bits.join(", ")}.`);
       }
       if (e.skipped > 0) {
-        parts.push(` ${plural(e.skipped, "more position")} would cover a mark${during ? " or a placed label" : ""}: the occupancy grid ruled ${e.skipped === 1 ? "it" : "them"} out before building ${e.skipped === 1 ? "it" : "them"}.`);
+        parts.push(` ${plural(e.skipped, "more place")} would cover a mark${during ? " or a placed label" : ""} and ${e.skipped === 1 ? "was" : "were"} skipped.`);
       }
       if (best >= 0 && !lazy) parts.push(` The cheapest is ${esc(where(ex, best))} at ${fmtCost(tr.candidates[best]!.cost)}.`);
       return { title: during ? `More candidates: ${esc(tr.items[e.item]!.text)}` : `Candidates of ${esc(tr.items[e.item]!.text)}`, html: `<p>${parts.join("")}</p>` };
     }
     case "crowded":
       return {
-        title: "Crowded: distant labels on",
-        html: `<p>${fmtInt(e.lacking)} of ${fmtInt(e.total)} items have no free position beside their mark — more than the preset allows — so distant candidates with leaders are added for everyone.</p>`,
+        title: "Crowded: leaders for all",
+        html: `<p>${fmtInt(e.lacking)} of ${fmtInt(e.total)} items have no free place beside their mark. That is more than the preset allows, so all items get candidates on leaders.</p>`,
       };
     case "band": {
       const b = ex.bandOf[e.items[0]!]! + 1;
@@ -171,8 +171,8 @@ export function narrate(ex: Explained, k: number): Narration {
         html:
           `<p>${ex.bands > 1 ? `The next ${plural(e.items.length, "item")} of equal priority` : `All ${plural(e.items.length, "item")} have the same priority and`} form a band: ${names(ex, e.items, 8)}.</p>` +
           (ex.bands > 1
-            ? `<p>Bands go in priority order, so no label of a less important item exists yet: it cannot take a place a more important one needs.</p>`
-            : `<p>Inside a band the order is free: the greedy pass uses that to place the hardest items first.</p>`),
+            ? `<p>The most important band comes first, so no less important label can take a place that these items need.</p>`
+            : `<p>Within a band, the hardest items are placed first.</p>`),
       };
     }
     case "pick": {
@@ -180,37 +180,37 @@ export function narrate(ex: Explained, k: number): Narration {
       if (e.pass === "ladder") {
         return {
           title: `Ladder: ${esc(tr.items[e.item]!.text)}`,
-          html: `<p>${it} found no free position at its own size and was deferred. Now that the band's other items are placed, the <i>degradation ladder</i> tries, in order: ${ladderList(ex)}.</p>`,
+          html: `<p>${it} found no free place and was deferred. The other items of its band are done, so now the <i>degradation ladder</i> tries, in this order: ${ladderList(ex)}.</p>`,
         };
       }
-      if (e.pass === "ordered") return { title: `Next: ${esc(tr.items[e.item]!.text)}`, html: `<p>${it} is next in priority order.</p>` };
+      if (e.pass === "ordered") return { title: `Next: ${esc(tr.items[e.item]!.text)}`, html: `<p>${it} is next in the order of priority.</p>` };
       const usable = ex.liveAt(e.item, 0).length;
       const out = usable - e.live;
       let html: string;
       if (e.live > 0) {
-        html = `<p>${it} has ${plural(e.live, "free candidate")} left — the fewest of the items still waiting in this band, so it goes first (<i>most constrained first</i>).${out > 0 ? ` Labels placed earlier have ruled out ${fmtInt(out)} more (crossed out).` : ""}</p>`;
+        html = `<p>${it} is next, as it has the fewest free candidates of the items still waiting in this band: ${fmtInt(e.live)}.${out > 0 ? ` Earlier labels have ruled out ${fmtInt(out)} more (crossed out).` : ""}</p>`;
       } else if (usable === 0) {
-        html = `<p>${it} has no usable candidate beside its mark at all: each one would cover another mark or leave the label area. Items with the fewest free candidates go first, so it is taken now — and deferred.</p>`;
+        html = `<p>${it} has no usable candidate beside its mark: each would cover another mark or leave the label area. Items with the fewest free candidates come first, so it is next, and is deferred.</p>`;
       } else {
-        html = `<p>${it} has no free candidate left: the labels placed so far have ruled out all ${fmtInt(usable)} (crossed out). Items with the fewest free candidates go first, so it is taken now — and deferred.</p>`;
+        html = `<p>${it} has no free candidate left: earlier labels have ruled out all ${fmtInt(usable)} (crossed out). Items with the fewest free candidates come first, so it is next, and is deferred.</p>`;
       }
       return { title: `Next: ${esc(tr.items[e.item]!.text)}`, html };
     }
     case "score": {
       if (e.options.length === 0 || e.chosen === null) {
-        return { title: "No free candidate", html: `<p>None of ${name(ex, e.item)}'s candidates at its own size is free of the labels placed so far.</p>` };
+        return { title: "No free candidate", html: `<p>Every candidate of ${name(ex, e.item)} is in conflict with a placed label.</p>` };
       }
       const ch = e.options.find((o) => o.cand === e.chosen)!;
       const total = ch.cost + ch.dynamic + (ch.lookahead ?? 0);
       const contenders = e.options.filter((o) => o.lookahead !== null);
       const la = contenders.length > 0;
-      let html = `<p>${plural(e.options.length, "free candidate")}, each with its <i>static</i> cost (what it covers, its distance and position rank, its leader) and its cost against the labels already placed.</p>`;
+      let html = `<p>${e.options.length === 1 ? "The free candidate" : `Each of the ${fmtInt(e.options.length)} free candidates`} has a <i>static</i> cost, for what it covers, its distance, its position and its leader, and a cost for the labels already placed.</p>`;
       html += la
-        ? `<p>The cheapest also get a <i>lookahead</i> cost — the share of candidates each would take from items still waiting — in order of cost, up to eight, until the next one costs more by itself than the best total so far (it could not win): here ${contenders.length === 1 ? "one" : fmtInt(contenders.length)}. The lowest total wins: ${esc(where(ex, e.chosen))}, ${fmtCost(ch.cost)} + ${fmtCost(ch.dynamic)} + ${fmtCost(ch.lookahead)} = <b>${fmtCost(total)}</b>.</p>`
+        ? `<p>The cheapest (here ${contenders.length === 1 ? "one" : fmtInt(contenders.length)}) also ${contenders.length === 1 ? "gets" : "get"} a <i>lookahead</i> cost, for the share of candidates ${contenders.length === 1 ? "it" : "each"} would take from the items still waiting. The lowest total wins: ${esc(where(ex, e.chosen))}, ${fmtCost(ch.cost)} + ${fmtCost(ch.dynamic)} + ${fmtCost(ch.lookahead)} = <b>${fmtCost(total)}</b>.</p>`
         : `<p>The cheapest wins: ${esc(where(ex, e.chosen))}, ${fmtCost(ch.cost)} + ${fmtCost(ch.dynamic)} = <b>${fmtCost(total)}</b>.</p>`;
       const cheapest = (la ? contenders : e.options).reduce((a, b) => (a.cost + a.dynamic <= b.cost + b.dynamic ? a : b));
       if (la && cheapest.cand !== e.chosen) {
-        html += `<p>${esc(where(ex, cheapest.cand))} is cheaper by itself (${fmtCost(cheapest.cost + cheapest.dynamic)}) but would take more from waiting items (${fmtCost(cheapest.lookahead)}): the lookahead tips the choice.</p>`;
+        html += `<p>${esc(where(ex, cheapest.cand))} is cheaper by itself (${fmtCost(cheapest.cost + cheapest.dynamic)}) but would take more from the items still waiting (${fmtCost(cheapest.lookahead)}).</p>`;
       }
       return { title: `Scoring ${esc(tr.items[e.item]!.text)}`, html };
     }
@@ -223,14 +223,14 @@ export function narrate(ex: Explained, k: number): Narration {
       html += ".</p>";
       html +=
         e.killed.length > 0
-          ? `<p>The label rules out ${plural(e.killed.length, "candidate")} of ${plural(items.size, "waiting item")} (crossed out): ${names(ex, [...items])} now ${items.size === 1 ? "has" : "have"} fewer choices.</p>`
-          : `<p>It takes nothing away from items still waiting.</p>`;
+          ? `<p>The label rules out ${plural(e.killed.length, "candidate")} of ${plural(items.size, "waiting item")} (crossed out): ${names(ex, [...items])}.</p>`
+          : `<p>It takes nothing from the items still waiting.</p>`;
       return { title: `Placed: ${esc(candText(tr, e.cand))}`, html };
     }
     case "defer":
       return {
         title: `Deferred: ${esc(tr.items[e.item]!.text)}`,
-        html: `<p>No candidate of ${name(ex, e.item)} at its own size is free. It waits for the <i>ladder pass</i> at the end of its band, when the band's other items have their labels.</p>`,
+        html: `<p>No candidate of ${name(ex, e.item)} is free. It waits until the other items of its band have their labels. Then the <i>degradation ladder</i> gives it more candidates.</p>`,
       };
     case "ladder": {
       const what = stepText(e.step);
@@ -254,12 +254,12 @@ export function narrate(ex: Explained, k: number): Narration {
     case "omit":
       return {
         title: `No label: ${esc(tr.items[e.item]!.text)}`,
-        html: `<p>${name(ex, e.item)} gets no label for now: ${REASONS[e.reason] ?? esc(e.reason)}. The result reports why, and later passes may still find it a place.</p>`,
+        html: `<p>${name(ex, e.item)} gets no label for now: ${REASONS[e.reason] ?? esc(e.reason)}. A later pass may still find it a place.</p>`,
       };
     case "round":
       return {
         title: e.depth === 0 ? "A round without moving others" : `A round with moves ${plural(e.depth, "level")} deep`,
-        html: `<p>The search visits every item once, in priority order. ${ROUND_TEXT[e.depth] ?? ""} Items near which nothing changed since their last visit are skipped.</p><p class="sub">Total cost ${fmtCost(e.cost)}</p>`,
+        html: `<p>The search visits every item once, in the order of priority, except those near which nothing has changed since their last visit. ${ROUND_TEXT[e.depth] ?? ""}</p><p class="sub">Total cost ${fmtCost(e.cost)}</p>`,
       };
     case "visit":
       return narrateVisit(ex, k, e);
@@ -271,8 +271,8 @@ export function narrate(ex: Explained, k: number): Narration {
       return {
         title: ok ? "Verified" : "Verified, with repairs",
         html:
-          `<p>Every hard rule is checked again, exactly, against the final placement: <b>${fmtInt(e.violations)}</b> violations, <b>${fmtInt(e.crossings)}</b> crossing leaders, <b>${fmtInt(e.inversions)}</b> priority inversions.</p>` +
-          `<p>${fmtInt(placed)} of ${plural(n, "item")} labeled; total cost ${fmtCost(ex.result.stats.total_cost)}.${placed < n ? " Hover an item without a label to see why." : ""}</p>`,
+          `<p>Every hard rule is checked again on the final placement: <b>${fmtInt(e.violations)}</b> violations, <b>${fmtInt(e.crossings)}</b> crossing leaders, <b>${fmtInt(e.inversions)}</b> priority inversions.</p>` +
+          `<p>${fmtInt(placed)} of ${plural(n, "item")} labeled; total cost ${fmtCost(ex.result.stats.total_cost)}.${placed < n ? " Hover over an item without a label to see why." : ""}</p>`,
       };
     }
   }
@@ -283,8 +283,8 @@ const EMPTY_STEP: Record<string, string> = {
   alternatives: "The label has no alternative text",
   wrap: "The text cannot be wrapped into a narrower label",
   truncate: "The label may not be truncated",
-  distant: "Its distant candidates exist already, and none of them is free",
-  boundary: "Its boundary candidates exist already, and none of them is free",
+  distant: "Its candidates on leaders exist already, and none of them is free",
+  boundary: "Its candidates at the edge exist already, and none of them is free",
   shrink: "The font cannot shrink further",
 };
 
@@ -333,49 +333,49 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
       return {
         title: "The problem",
         html:
-          `<p>${plural(n, "item")} to label. The engine first measures every label with its font and resolves each item's mark and options.</p>` +
-          `<p>Then it ranks the items by priority. Items of equal priority form a <i>band</i>; ${ex.bands === 1 ? "here all items form one band." : `here ${ex.bands} bands of ${sizes.map(fmtInt).join(", ")} items, most important first (the marks' colors).`}</p>`,
+          `<p>There ${n === 1 ? "is" : "are"} ${plural(n, "item")} to label. First, the engine measures every label.</p>` +
+          `<p>Then it ranks the items by priority. Items of equal priority form a <i>band</i>. ${ex.bands === 1 ? "Here, all items form one band." : `Here, there are ${ex.bands} bands of ${sizes.map(fmtInt).join(", ")} items, the most important first (see the colors of the marks).`}</p>`,
       };
     }
     case "candidates":
       return {
         title: "Candidate positions",
-        html: `<p>The engine does not push labels around. It generates <i>candidate</i> positions for each label — beside the mark, slid along it, inside an area, or away on a leader — and computes what each would cost: the marks and obstacles it covers, its distance from the mark, how good its position is, the leader it needs.</p><p>Candidates that break a hard rule by themselves (off the canvas, over a mark) cannot be used.</p>`,
+        html: `<p>For every label, the engine makes a list of <i>candidates</i>: places beside the mark, inside an area, or away from the mark on a leader. Each has a cost, for the obstacles it covers, its distance from the mark, its position and its leader.</p><p>Candidates that break a hard rule, such as covering a mark, cannot be used.</p>`,
       };
     case "greedy":
       return {
         title: "Greedy placement",
-        html: `<p>Items are placed one at a time, band by band in priority order. Within a band the most constrained item goes first: the one with the fewest free candidates left. It takes its cheapest free candidate — counting what that would take away from the items still waiting.</p><p>An item with nothing free waits for the <i>ladder</i>: shorter texts, wrapping, leaders, a smaller font — or no label.</p>`,
+        html: `<p>Items are placed one at a time, the most important band first. Within a band, the item with the fewest free candidates goes first. It takes the cheapest one, where the cost includes what this takes from the items still waiting.</p><p>An item without a free candidate waits for the <i>degradation ladder</i>: shorter texts, more lines, leaders, a smaller font. If nothing helps, its label is omitted.</p>`,
       };
     case "local":
       return {
         title: before("local") ? "Local search, once more" : "Local search",
         html: before("local")
-          ? "<p>The columns and repairs changed the placement, which can open new places: the search runs once more, with what is left of its budget.</p>"
-          : "<p>The greedy result is good but short-sighted: an early label may sit where a later one has its only place. The search visits the items one by one. A label moves to a cheaper place; an item without a label takes one where the labels in the way can <i>move aside</i>, which can make others move in turn.</p><p>Every move lowers the cost or adds a label. None breaks a hard rule, and a label is given up only for a more important one. There are no random numbers: the same problem always gives the same picture.</p>",
+          ? "<p>The columns and repairs can open new places, so the search runs once more with the rest of its budget.</p>"
+          : "<p>An early label may stand in the only place that a later one has. So the search now visits the items one by one. A label moves to a cheaper place if there is one. An item without a label gets one if the labels in the way can <i>move aside</i>, which may make others move in turn.</p><p>Every move lowers the cost or adds a label, and a label gives way only to a more important one. Nothing is random: the same problem always gives the same picture.</p>",
       };
     case "fan":
       return {
         title: "Fan labels",
-        html: `<p>Where anchors crowd and items are left without a label, the crowd's labels can be stacked in a column beside it, each with a leader fanning out of the crowd. ${before("local") ? "The search may have left such a crowd" : "This comes before the search, which would look in vain for room there"}.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No crowd needed a column here.</p>"}`,
+        html: `<p>Where marks crowd and labels are missing, the labels of the crowd can go into a column beside it, on leaders that fan out.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No crowd needed a column here.</p>"}`,
       };
     case "boundary":
       return {
         title: "Boundary columns",
-        html: `<p>${before("boundary") ? "Once more: labels" : "Labels"} in columns in the canvas margins are restacked jointly, and items still without a label join a column where it stays feasible.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No boundary labels in this problem.</p>"}`,
+        html: `<p>Each column of labels at the edge of the canvas is stacked anew, and items without a label join it if there is room.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No boundary labels in this problem.</p>"}`,
       };
     case "repair":
       return {
         title: "Priority repair",
-        html: `<p>An item without a label that could take a position held only by less important labels takes it, so that no label is missing in favour of a less important one.</p>${events.some((e) => e.type === "pass") ? "" : "<p>Nothing to repair.</p>"}`,
+        html: `<p>An item without a label takes a place that only less important labels hold. So no label is missing because of a less important one.</p>${events.some((e) => e.type === "pass") ? "" : "<p>Nothing to repair.</p>"}`,
       };
     case "align":
       return {
-        title: "Neighbouring leaders",
-        html: `<p>So far every label was priced on its own, and the leaders of neighbours can point anywhere. Labels with leaders now move once more, to where their leader has more in common with those next to it: direction, length, and the line on which the labels begin or end.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No label moved.</p>"}`,
+        title: "Neighboring leaders",
+        html: `<p>So far, every leader was chosen on its own, so neighbors may point in different directions. Now labels move to where their leader matches those next to it in direction and length, and where the labels line up.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No label moved.</p>"}`,
       };
     case "verify":
-      return { title: "Verification", html: "<p>Finally, an independent pass checks the result.</p>" };
+      return { title: "Verification", html: "<p>A last pass checks the result.</p>" };
     default:
       return { title: phase, html: "" };
   }
@@ -383,10 +383,10 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
 
 /** What a round of the search may do, by the depth of its moves. */
 const ROUND_TEXT: Record<number, string> = {
-  0: "In this first one an item only takes a place that is free.",
+  0: "In the first round, an item only takes a free place.",
   1: "Now up to two labels in the way of a place may move to free places of their own.",
-  2: "Labels that move aside may now make others move in turn, and crowded items look at all their places, those too expensive or blocked before included.",
-  3: "Moves may now nest three levels deep. The search ends when such a round changes nothing.",
+  2: "Now labels that move aside may make others move in turn, and crowded items look at all their places, also at expensive ones.",
+  3: "Now moves may go three levels deep. The search ends when such a round changes nothing.",
 };
 
 function narrateVisit(ex: Explained, k: number, e: Visit): Narration {
@@ -400,8 +400,8 @@ function narrateVisit(ex: Explained, k: number, e: Visit): Narration {
   if (to < 0) {
     html =
       from >= 0
-        ? `<p>${nm} looks for a cheaper place than ${esc(where(ex, from))}: there is none, not even with others moving aside as far as this round allows. It stays.</p>`
-        : `<p>${nm} has no label, and none of its places can be cleared as far as this round allows.</p>`;
+        ? `<p>${nm} finds no cheaper place than ${esc(where(ex, from))} in this round, and stays.</p>`
+        : `<p>${nm} has no label, and this round cannot free a place for it.</p>`;
   } else {
     html =
       from >= 0
@@ -426,23 +426,23 @@ function narratePass(ex: Explained, e: Extract<TraceEvent, { type: "pass" }>): N
       return {
         title: e.kept ? "A fan column" : "A fan column, undone",
         html: e.kept
-          ? `<p>The crowd of ${names(ex, e.items)} gets a column of labels with fanning leaders: it labels more items than before.</p>`
-          : `<p>A column for ${names(ex, e.items)} was tried and undone: it would let a less important label keep a more important one out.</p>`,
+          ? `<p>The labels of ${names(ex, e.items)} go into a column, on leaders that fan out. More of them have a label now.</p>`
+          : `<p>A column for ${names(ex, e.items)} was tried and undone: a less important label would have kept out a more important one.</p>`,
       };
     case "boundary":
-      return { title: "Column restacked", html: `<p>The margin column of ${names(ex, e.items)} is stacked again jointly, at a lower cost.</p>` };
+      return { title: "Column restacked", html: `<p>The column of ${names(ex, e.items)} is stacked anew, at a lower cost.</p>` };
     case "fill":
-      return { title: "Column filled", html: `<p>An item without a label joins the margin column: ${names(ex, e.items)}.</p>` };
+      return { title: "Column filled", html: `<p>${names(ex, e.items)} had no label and ${e.items.length === 1 ? "joins" : "join"} the column.</p>` };
     case "repair": {
       const got = e.changes.filter(([, c]) => c >= 0).map(([i]) => i);
       const gave = e.changes.filter(([, c]) => c < 0).map(([i]) => i);
       return {
         title: "Priority repaired",
-        html: `<p>${names(ex, got)} ${got.length === 1 ? "takes a position" : "take positions"} held only by less important labels${gave.length ? ` (${names(ex, gave)}, tried again in their turn)` : ""}.</p>`,
+        html: `<p>${names(ex, got)} ${got.length === 1 ? "takes a place" : "take places"} that only less important labels held${gave.length ? ` (${names(ex, gave)}, whose turn comes again)` : ""}.</p>`,
       };
     }
     case "align":
-      return { title: "Leader matched to its neighbours", html: `<p>${name(ex, e.items[0]!)} moves to where its leader goes better with those next to it.</p>` };
+      return { title: "Leader matched to its neighbors", html: `<p>${name(ex, e.items[0]!)} moves to where its leader matches those next to it.</p>` };
     default:
       return { title: e.what, html: "" };
   }

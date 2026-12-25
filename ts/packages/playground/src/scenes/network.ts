@@ -40,10 +40,10 @@ const PKG_COLORS: Record<string, string> = {
 export class NetworkScene implements Scene {
   readonly id = "network";
   readonly title = "Network";
-  readonly hint = "Label Anything's own modules and their imports. Drag a node; the layout and the labels follow.";
+  readonly hint = "The modules of Label Anything and their imports. Drag a node, and the layout and the labels follow.";
   readonly about =
-    "Each node is one of the project's TypeScript modules, each edge an import. Labels never cover nodes and avoid edges at a cost (the graph preset); crowded nodes get leaders. The labels are solved while the layout moves, and once more when it comes to rest.";
-  readonly credits = "Data: the import graph of Label Anything's TypeScript packages, generated from the sources at build time.";
+    "Labels never cover nodes and avoid edges where they can (preset graph). Crowded nodes get leaders. The labels are placed again and again while the layout moves, and once more when it comes to rest.";
+  readonly credits = "Data: the TypeScript packages of Label Anything.";
   readonly classes: readonly string[] = ["lines"];
   readonly animated = true;
   readonly view = { budgetMoving: 10, maxRate: 30 };
