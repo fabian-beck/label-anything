@@ -220,6 +220,76 @@ fn render_needs_the_svg_background_but_no_image() {
 }
 
 #[test]
+fn output_that_nobody_takes_ends_with_2() {
+    let run = |stdout: Stdio, stderr: Stdio, problem: &[u8]| {
+        let mut child = Command::new(BIN)
+            .args(["validate", "--json", "-"])
+            .stdin(Stdio::piped())
+            .stdout(stdout)
+            .stderr(stderr)
+            .spawn()
+            .unwrap();
+        // the reader of a piped stdout goes before anything is written
+        drop(child.stdout.take());
+        child.stdin.take().unwrap().write_all(problem).unwrap();
+        let out = child.wait_with_output().unwrap();
+        (out.status.code(), String::from_utf8(out.stderr).unwrap())
+    };
+    let valid = br#"{"items": []}"#;
+    let gone = run(Stdio::piped(), Stdio::piped(), valid);
+    assert_eq!(gone, (Some(2), String::new()));
+    let Ok(full) = std::fs::OpenOptions::new().write(true).open("/dev/full") else {
+        return; // Linux only
+    };
+    let full = || Stdio::from(full.try_clone().unwrap());
+    let (code, err) = run(full(), Stdio::piped(), valid);
+    assert_eq!(code, Some(2));
+    assert!(err.starts_with("label-anything: stdout: "), "{err}");
+    // messages alone are no reason to fail
+    assert_eq!(run(Stdio::null(), full(), b"{}").0, Some(1));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_write_leaves_no_part_of_the_file() {
+    let d = dir("full-disk");
+    let items: Vec<Value> = (0..5)
+        .map(|k| point(&k.to_string(), 10.0 + 30.0 * k as f64, 50.0, "A"))
+        .collect();
+    let p = json!({"canvas": {"width": 200, "height": 100}, "items": items});
+    write(&d, "p.json", &p);
+    assert_eq!(run(&d, &["place", "p.json", "-o", "r.json"], "").0, 0);
+    std::os::unix::fs::symlink("target.json", d.join("link.json")).unwrap();
+    let mut commands = vec![
+        "place p.json -o new.json",
+        "place p.json -o link.json",
+        "place p.json --debug-svg o.svg",
+        "render p.json r.json -o o.svg",
+    ];
+    if cfg!(feature = "png") {
+        commands.push("render p.json r.json -o o.png");
+    }
+    for command in commands {
+        // no file grows beyond a block, as if the disk were full
+        let script = format!("trap '' XFSZ; ulimit -f 1; exec '{BIN}' {command}");
+        let out = Command::new("sh")
+            .args(["-c", &script])
+            .current_dir(&*d)
+            .output()
+            .unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(out.status.code(), Some(2), "{command}: {err}");
+        assert!(err.contains("too large"), "{command}: {err}");
+    }
+    let mut left: Vec<_> = std::fs::read_dir(&*d)
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["link.json", "p.json", "r.json"]);
+}
+
+#[test]
 fn csv_from_stdin_with_byte_order_mark() {
     let d = dir("csv");
     let csv = "\u{feff}name,x,y,pop\nA,10,10,5\n,20,20,7\nC,30,40,\n";
