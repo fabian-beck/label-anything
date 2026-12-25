@@ -165,6 +165,7 @@ function generator(R) {
     ["transform-box", () => R.choice(["fill-box", "view-box"])],
     ["letter-spacing", () => R.choice([length(), "normal", "inherit"])],
     ["word-spacing", length],
+    ["direction", () => R.choice(["rtl", "ltr", "inherit", "x"])],
     ["writing-mode", () => R.choice(["tb", "vertical-rl", "horizontal-tb", "inherit"])],
     ...["x", "y", "width", "height", "cx", "cy", "r", "rx", "ry"].map((p) => [p, length]),
     ...["--a", "--b", "--B"].map((p) => [p, () => R.choice([color, length])()]),
@@ -217,6 +218,7 @@ function generator(R) {
     }
     if (tag === "text" || tag === "tspan") {
       if (R.chance(0.2)) set("text-anchor", R.choice(["middle", "end", "start"]));
+      if (R.chance(0.2)) set("textLength", length());
       if (R.chance(0.1)) set("font-size", length());
       if (R.chance(0.1)) set(R.choice(["x", "y", "dx", "dy"]), `${num()} ${num()}`);
     }

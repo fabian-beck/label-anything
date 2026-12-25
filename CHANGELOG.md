@@ -221,9 +221,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `LabelResult.parse`, Python's `Result`) refuses one of another `version`. An italic text
   says so (`font_style`), so that a program that draws it knows.
 - SVG backgrounds follow the CSS of their file: `transform`, `transform-origin`, `x`, `width`
-  and the like in style sheets, custom properties (`var()`), letter and word spacing. Their
-  curves are the same to the last bit in both engines, and deeply nested groups no longer end
-  a thread with a small stack.
+  and the like in style sheets, custom properties (`var()`), letter and word spacing,
+  `direction` and `textLength`. Their curves are the same to the last bit in both engines, and
+  deeply nested groups no longer end a thread with a small stack.
 - An item with a blank label (no text, only white space) is not labeled: its entry in the
   result has the reason `no_label`, it is not counted in `stats.total`, and other labels
   keep off its mark as off an unlabeled point. It was an empty box that took a place.

@@ -78,6 +78,7 @@ pub(crate) struct Specified {
     pub letter_spacing: Option<Spec<Length>>,
     pub word_spacing: Option<Spec<Length>>,
     pub vertical: Option<Spec<bool>>,
+    pub rtl: Option<Spec<bool>>,
     /// The valid CSS declarations of [`is_geometry`] properties, which override attributes.
     pub geometry: Vec<(String, String)>,
     /// The custom properties.
@@ -108,6 +109,8 @@ pub(crate) struct Computed {
     pub word_spacing: f64,
     /// `writing-mode` is not horizontal.
     pub vertical: bool,
+    /// `direction: rtl`: a text starts at its right end.
+    pub rtl: bool,
     pub preserve_space: bool,
     pub vars: Rc<Vars>,
 }
@@ -136,6 +139,7 @@ impl Computed {
             letter_spacing: 0.0,
             word_spacing: 0.0,
             vertical: false,
+            rtl: false,
             preserve_space: false,
             vars: Rc::default(),
         }
@@ -281,6 +285,7 @@ pub(crate) fn compute(
         letter_spacing: spacing(&s.letter_spacing, p.letter_spacing),
         word_spacing: spacing(&s.word_spacing, p.word_spacing),
         vertical: inh(&s.vertical, &p.vertical, false),
+        rtl: inh(&s.rtl, &p.rtl, false),
         preserve_space: xml_space.unwrap_or(p.preserve_space),
         vars: vars.clone(),
     }
@@ -308,6 +313,7 @@ pub(crate) fn is_presentation_attribute(name: &str) -> bool {
             | "letter-spacing"
             | "word-spacing"
             | "writing-mode"
+            | "direction"
     )
 }
 
@@ -580,6 +586,13 @@ pub(crate) fn apply(s: &mut Specified, name: &str, value: &str, url_exists: &dyn
                 "horizontal-tb" | "lr" | "lr-tb" | "rl" | "rl-tb"
             );
             is_keyword(&l).then_some(!flat)
+        }),
+        "direction" => set(&mut s.rtl, v, true, |x| {
+            match x.to_ascii_lowercase().as_str() {
+                "ltr" => Some(false),
+                "rtl" => Some(true),
+                _ => None,
+            }
         }),
         _ if is_geometry(name) => {
             let refs = Refs {

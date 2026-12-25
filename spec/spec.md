@@ -349,17 +349,17 @@ viewport) size: x-like to the width, y-like to the height, others to √((w² + 
 **Styles.** Properties: `fill`, `stroke`, `stroke-width`, `fill-opacity`,
 `stroke-opacity`, `opacity`, `fill-rule`, `display`, `visibility`, `font-size`,
 `font-family`, `font-weight`, `font` (CSS only), `text-anchor`, `dominant-baseline`,
-`vector-effect`, `letter-spacing`, `word-spacing`. Priority (lowest first): presentation
-attributes, `<style>` rules (by specificity, then source order; rules whose selector is
-outside the subset below, or uses a pseudo-class but `:root`, are dropped; @-rules are
-skipped), inline `style`, `!important` rules, inline `!important`. Invalid values are
-ignored; `inherit`, `initial`, `unset` work. All properties but `opacity`, `display` and
-`vector-effect` inherit; `opacity` multiplies down the tree. `var(--name, fallback)` is
-replaced by the custom property of the element or its nearest ancestor with one, else by
-the fallback; without either (or when custom properties refer to one another more than 8
-deep, or with more than 10,000 UTF-16 units of text to read) the property is `unset`.
-`light-dark(a, b)` is the colour `a`. A paint is *none* for `none`, colours with alpha 0
-and `url(#id)` with a missing target and no fallback; existing paint servers and
+`vector-effect`, `letter-spacing`, `word-spacing`, `direction`. Priority (lowest first):
+presentation attributes, `<style>` rules (by specificity, then source order; rules whose
+selector is outside the subset below, or uses a pseudo-class but `:root`, are dropped;
+@-rules are skipped), inline `style`, `!important` rules, inline `!important`. Invalid
+values are ignored; `inherit`, `initial`, `unset` work. All properties but `opacity`,
+`display` and `vector-effect` inherit; `opacity` multiplies down the tree. `var(--name,
+fallback)` is replaced by the custom property of the element or its nearest ancestor with
+one, else by the fallback; without either (or when custom properties refer to one another
+more than 8 deep, or with more than 10,000 UTF-16 units of text to read) the property is
+`unset`. `light-dark(a, b)` is the colour `a`. A paint is *none* for `none`, colours with
+alpha 0 and `url(#id)` with a missing target and no fallback; existing paint servers and
 `currentColor` count as opaque. An element is **filled** if fill alpha × `fill-opacity` >
 0 (images: always; `<line>`: never), **stroked** if stroke alpha × `stroke-opacity` > 0
 and `stroke-width` > 0, and **drawn** if it is rendered (not `display:none`, not inside
@@ -400,20 +400,22 @@ ellipses and rounded corners are sampled uniformly in their angle with n = max(�
 ry); n ≤ 4096. (In `det_math`, §10.4, with angles in degrees: acos x = atan2(√((1 − x)·(1 +
 x)), x).) All vertices lie on the exact curve and the polyline is within `tol` of it.
 
-**Text boxes.** Whitespace in a `<text>` collapses to single spaces and is trimmed at
-both ends (`xml:space="preserve"`: tabs and newlines become spaces). `<tspan>`, `<a>` and
+**Text boxes.** Whitespace in a `<text>` collapses to single spaces and is trimmed at both
+ends (`xml:space="preserve"`: tabs and newlines become spaces). `<tspan>`, `<a>` and
 `<textPath>` content is laid out in order; the first value of `x`, `y`, `dx`, `dy`
 (lengths, em, %) positions it, and an absolute `x` or `y` starts a new chunk. A run spans
 `measure(text, font_size, first font family, weight)`, plus `letter-spacing` for each code
-point and `word-spacing` for each space, horizontally and the measuring
-font's ascent above / descent below the baseline (`dominant-baseline` `middle`,
-`central`, `mathematical`: centred on y; `hanging`, `text-top`, `text-before-edge`: top at
-y; `ideographic`, `text-bottom`, `text-after-edge`: bottom at y). The engine measures SVG
+point and `word-spacing` for each space, horizontally and the measuring font's ascent
+above / descent below the baseline (`dominant-baseline` `middle`, `central`,
+`mathematical`: centred on y; `hanging`, `text-top`, `text-before-edge`: top at y;
+`ideographic`, `text-bottom`, `text-after-edge`: bottom at y). The engine measures SVG
 text with the bundled fonts (§5.2): their advances, and their ascender and descender
 (1.069 em and 0.293 em); an SVG parser without fonts uses 0.55 em per code point, 0.8 em
-and 0.2 em. `text-anchor` shifts a chunk by 0, ½ or 1 times its advance. The box of each
-chunk (union of its visible, painted runs) is transformed by the CTM; its axis-aligned bounding box is the `Rect`
-primitive, attributed to the `<text>` element.
+and 0.2 em. The runs of an element with a `textLength` (> 0; that of its descendants comes
+first) are as wide together, each in proportion. `text-anchor` shifts a chunk by 0, ½ or 1
+times its advance, with `direction: rtl` (of its first run, as the anchor) by 1, ½ or 0.
+The box of each chunk (union of its visible, painted runs) is transformed by the CTM; its
+axis-aligned bounding box is the `Rect` primitive, attributed to the `<text>` element.
 
 **Boxes and attribution.** Every rendered element has a geometry bbox (without stroke
 width; ignoring visibility, paint and opacity, like `getBBox`): its own geometry or the

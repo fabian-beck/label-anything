@@ -64,7 +64,8 @@ Shapes, text, images and `<use>`, with their transforms and styles from attribut
 and `<style>` sheets, custom properties (`var()`) included. Vertical text, text on a path
 and `transform-box` give an `ignored` warning; look at them in the
 [debug overlay](debugging.md#the-debug-overlay). Clipping, masks, filters, markers, dashes
-and scripts have no effect: export the SVG of a page after its scripts have drawn it.
+and scripts have no effect: export the SVG of a page after its scripts have drawn it. Texts
+are measured in the bundled font, unless they give their length (`textLength`).
 
 ## The result
 

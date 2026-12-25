@@ -37,6 +37,7 @@ export interface Specified {
   letter_spacing?: Spec<Length>;
   word_spacing?: Spec<Length>;
   vertical?: Spec<boolean>;
+  rtl?: Spec<boolean>;
   /** The valid CSS declarations of {@link GEOMETRY} properties, which override attributes. */
   geometry?: Map<string, string>;
   /** The custom properties. */
@@ -65,6 +66,8 @@ export interface Computed {
   word_spacing: number;
   /** `writing-mode` is not horizontal. */
   vertical: boolean;
+  /** `direction: rtl`: a text starts at its right end. */
+  rtl: boolean;
   preserve_space: boolean;
   vars: Vars;
 }
@@ -92,6 +95,7 @@ export function initialStyle(): Computed {
     letter_spacing: 0,
     word_spacing: 0,
     vertical: false,
+    rtl: false,
     preserve_space: false,
     vars: { own: new Map(), parent: null },
   };
@@ -202,6 +206,7 @@ export function compute(s: Specified, p: Computed, xmlSpace: boolean | null, ctx
     letter_spacing: spacing(s.letter_spacing, p.letter_spacing),
     word_spacing: spacing(s.word_spacing, p.word_spacing),
     vertical: inh(s.vertical, p.vertical, false),
+    rtl: inh(s.rtl, p.rtl, false),
     preserve_space: xmlSpace === null ? p.preserve_space : xmlSpace,
     vars,
   };
@@ -226,6 +231,7 @@ const PRESENTATION = new Set([
   "letter-spacing",
   "word-spacing",
   "writing-mode",
+  "direction",
 ]);
 
 /**
@@ -544,6 +550,16 @@ export function applyDecl(s: Specified, name: string, value: string, ctx: Cascad
           return KEYWORD.test(l) ? !["horizontal-tb", "lr", "lr-tb", "rl", "rl-tb"].includes(l) : null;
         },
         (x) => (s.vertical = x),
+      );
+    case "direction":
+      return set(
+        v,
+        true,
+        (x) => {
+          const l = asciiLower(x);
+          return l === "rtl" ? true : l === "ltr" ? false : null;
+        },
+        (x) => (s.rtl = x),
       );
     case "vector-effect":
       return set(
