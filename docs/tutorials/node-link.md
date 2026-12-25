@@ -88,8 +88,8 @@ edges count as straight lines. For square nodes, a subclass without that drawer 
 * **Call `labels.update()`** after a change that the library does not report: in Cytoscape
   other classes or styles, a selection, or nodes that your code moves; in sigma other
   settings; in both whatever your `text` or `priority` depends on.
-* **Give the selected node the highest `priority`**, and it has its name. The helpers know no
-  `tier`.
+* **Give the selected node the highest `priority`**, so that its label stays. The helpers know
+  no `tier`.
 * **Decide whether names may cover nodes.** With a `priority`, as above, a label may
   [cover less important nodes](priority.md#important-labels-over-minor-marks), which then have
   none. `avoid: { label: { lower_items: "hard" } }` keeps every node visible.
