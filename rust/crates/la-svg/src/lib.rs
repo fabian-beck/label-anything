@@ -283,10 +283,10 @@ impl Attributes {
     /// Name and value of each attribute, in source order.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
         let mut start = 0;
-        self.ends.chunks_exact(2).map(move |e| {
-            let (name, value) = (&self.text[start..e[0]], &self.text[e[0]..e[1]]);
-            start = e[1];
-            (name, value)
+        self.ends.as_chunks::<2>().0.iter().map(move |&[mid, end]| {
+            let attr = (&self.text[start..mid], &self.text[mid..end]);
+            start = end;
+            attr
         })
     }
 }
