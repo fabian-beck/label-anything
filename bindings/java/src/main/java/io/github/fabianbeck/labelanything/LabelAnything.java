@@ -75,11 +75,11 @@ public final class LabelAnything {
     return ValidationReport.parse(r.text());
   }
 
-  /** The debug SVG overlay of a problem and its result. */
+  /** The debug SVG overlay of a problem and its result. It shows no raster and reads no pixels. */
   public static String renderSvg(LabelProblem problem, LabelResult result) {
     Objects.requireNonNull(problem, "problem");
     Objects.requireNonNull(result, "result");
-    return renderSvg(problem.toPortableJson(), result.json());
+    return renderSvg(problem.toJson(), result.json());
   }
 
   /** The debug SVG overlay of a problem and a result given as JSON text. */

@@ -88,7 +88,9 @@ a `box` and, for a text, its `textLayout`.
 
 An invalid problem throws `LabelAnythingException` with `code()` `INVALID`. It holds one
 `Issue(pointer, code, message)` per error ([codes](errors.md)). Other failures, such as a
-missing library or an internal error, have `code()` `ERROR`.
+missing library or an internal error, have `code()` `ERROR`. A value that no problem can have,
+such as NaN or a raster size larger than its buffer, throws `IllegalArgumentException` where
+you set it.
 
 ```java
 --8<-- "examples/tutorials/java/GettingStarted.java:errors"
@@ -116,7 +118,8 @@ All methods are thread-safe. Solves run in parallel on the calling threads.
 `backgroundPixels(width, height, buffer, mode)` passes row-major RGBA8 pixels (straight
 alpha) to the native library by pointer, without PNG or base64 encoding. So do
 `Raster.pixels(..)` and `Raster.argb(..)`. Only the problem's first raster goes by pointer;
-further pixel rasters are embedded as base64. Do not modify the buffer during a solve.
+further pixel rasters are embedded as base64. Do not modify the buffer during a solve. Later
+only `toPortableJson()` reads it.
 
 ```java
 --8<-- "examples/tutorials/java/GettingStarted.java:pixels"
