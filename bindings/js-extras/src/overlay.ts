@@ -212,7 +212,7 @@ export interface OverlayConfig<D> {
   /** Obstacles of the current view (overlay px). */
   obstacles?(): LabelProblem["obstacles"] | undefined;
   /**
-   * Transition time in ms (default 300, or 0 for a user who prefers reduced motion): labels
+   * Transition time in ms (default 300, or 1 for a user who prefers reduced motion): labels
    * glide into the places of a new solve and fade in and out; 0 draws each solve as it is.
    */
   transition?: number;

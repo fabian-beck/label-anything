@@ -161,7 +161,9 @@ they stay in their facet. The mark takes the options of `Plot.text` (`fill`, `ti
 ### Vega
 
 `registerVegaTransform(vega)` adds a `labelAnything` transform, a drop-in alternative to
-Vega's `label` transform. Avoided marks become obstacle classes named after the marks.
+Vega's `label` transform. Avoided marks become obstacle classes named after the marks. Labels
+never touch them, unless `options`, further fields of the problem as JSON text, gives them a
+cost: `"options": "{\"avoid\": {\"label\": {\"trend\": 0.5}}}"`.
 
 ```js
 --8<-- "examples/tutorials/js/browser/vega.mjs:register"

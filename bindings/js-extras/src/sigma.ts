@@ -127,7 +127,7 @@ export interface SigmaLabelOptions extends Omit<LabelOptions<SigmaNode>, "id" | 
    */
   debounce?: number;
   /**
-   * Transition time in ms (default 300, or 0 for a user who prefers reduced motion): labels
+   * Transition time in ms (default 300, or 1 for a user who prefers reduced motion): labels
    * glide into new places and fade in and out; 0: none.
    */
   transition?: number;

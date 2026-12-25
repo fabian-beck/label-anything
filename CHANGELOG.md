@@ -282,6 +282,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - The helpers work under a strict Content Security Policy and in contrast themes, and draw no
   transitions for users who prefer reduced motion. `renderLabels` draws the labels of a problem
   that names no font in the font it is given; they were drawn in the browser's `sans-serif`.
+  The Vega transform avoids a mark whatever its name is, also when `options` sets other costs.
 - The graph helpers place labels as the libraries draw them. `labelCytoscape` takes size,
   wrapping, background and turn from the stylesheet, names a compound node on its top edge and
   a curved edge along its curve, knows the shapes of the nodes and lets leaders go with them;

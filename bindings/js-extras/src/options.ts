@@ -244,9 +244,27 @@ export function keepHostText(problem: LabelProblem): LabelProblem {
   return { ...problem, degrade: ladder };
 }
 
-/** `name` as an obstacle class if it is a valid class name, else `fallback`. */
-export function obstacleClass(name: string | undefined, fallback: string): string {
-  return name && /^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(name) ? name : fallback;
+/**
+ * An obstacle class for each name that a library gives to what is avoided (a style layer, a
+ * mark): the name, changed where it is no class name or has another meaning in `avoid`.
+ */
+export function classesOf(names: readonly string[]): Map<string, string> {
+  const taken = new Set(["items", "labels", "leaders", "canvas_edge", "own_mark", "lower_items"]);
+  const classes = new Map<string, string>();
+  for (const name of new Set(names)) {
+    let id = name.replace(/[^A-Za-z0-9_.:-]/g, "_").replace(/^(?![A-Za-z_])/, "_");
+    while (taken.has(id)) id += "_";
+    taken.add(id);
+    classes.set(name, id);
+  }
+  return classes;
+}
+
+/** `avoid` with the costs that are given by the names of the library under their classes. */
+export function avoidByClass(avoid: LabelOptions["avoid"], classes: ReadonlyMap<string, string>): NonNullable<LabelOptions["avoid"]> {
+  const rename = (costs: object) => Object.fromEntries(Object.entries(costs).map(([name, cost]) => [classes.get(name) ?? name, cost]));
+  const { label, leader } = avoid ?? {};
+  return { ...avoid, ...(label && { label: rename(label) }), ...(leader && { leader: rename(leader) }) };
 }
 
 /** Solve options: the measurement (canvas by default) plus `placeOptions`. */
