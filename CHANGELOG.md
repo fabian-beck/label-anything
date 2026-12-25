@@ -243,6 +243,12 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   the hover label of sigma shows names that have no place. `serveEngine` takes the promise of
   an engine. `canvasMeasure` measures a problem without a font family in `sans-serif`: the
   browser ignored the family `default`, and with it the font size.
+- The graph helpers place labels as the libraries draw them. `labelCytoscape` takes size,
+  wrapping, background and turn from the stylesheet, names a compound node on its top edge and
+  a curved edge along its curve, knows the shapes of the nodes and lets leaders go with them;
+  `remove()` gives back the app's own styles. `labelSigma` follows sigma's label settings,
+  `setGraph` and reducers set later. It needs sigma.js 3, or 2 since 2.3, and says so with
+  sigma.js 4. `LabelMotion` draws a changed or rewrapped text in its size at once.
 - Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
   before.
 - C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go. The library

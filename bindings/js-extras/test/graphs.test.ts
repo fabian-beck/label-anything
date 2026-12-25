@@ -87,7 +87,7 @@ describe("Cytoscape labels", () => {
     const { x, y, w, h } = labels.result!.placements[1]!.box!;
     cy.getElementById("b").position({ x: 150, y: 10 });
     labels.update();
-    expect(engine.last.problem.warm_start!.placements[1]).toEqual({ id: "b", placed: true, box: { x: x + 30, y: y + 10, w, h } });
+    expect(engine.last.problem.warm_start!.placements[1]).toMatchObject({ id: "b", placed: true, box: { x: x + 30, y: y + 10, w, h } });
   });
 
   it("gives every element the styles back that the app has set", () => {
