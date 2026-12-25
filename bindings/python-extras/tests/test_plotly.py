@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import warnings
 from typing import Any, List, Tuple
 
 import pytest
@@ -79,6 +80,7 @@ def test_other_traces_are_obstacles() -> None:
     x, y = data(30)
     bx, by = data(300, seed=9)
     fig = go.Figure([go.Scatter(x=bx, y=by, mode="markers", marker={"size": 4}), go.Scatter(x=x, y=y, mode="markers"), go.Scatter(x=[-2, 2], y=[-2, 2], mode="lines")])
+    fig.update_layout(showlegend=False)
     out = label_points(fig, x, y, [f"a{i}" for i in range(30)], add=False)
     layers = {layer["class"]: layer for layer in out.result.problem["obstacles"]["vector"]}
     assert len(layers["points"]["points"]) == 300 and layers["points"]["r"] == 2.0
@@ -88,7 +90,7 @@ def test_other_traces_are_obstacles() -> None:
 
 def test_subplots() -> None:
     x, y = data(20)
-    fig = make_subplots(rows=1, cols=2)
+    fig = make_subplots(rows=1, cols=2).update_layout(showlegend=False)
     fig.add_trace(go.Scatter(x=x, y=y, mode="markers"), row=1, col=1)
     fig.add_trace(go.Scatter(x=x, y=-y, mode="markers"), row=1, col=2)
     out = label_points(fig, x, -y, [f"b{i}" for i in range(20)], row=1, col=2)
@@ -301,6 +303,27 @@ def test_warnings_of_the_engine_are_passed_on() -> None:
     assert caught[0].filename == __file__
 
 
+def test_a_legend_that_moves_the_plot_area_is_warned_of() -> None:
+    def fig(name: str, **layout: Any) -> Any:
+        traces = [go.Scatter(x=[0, 1], y=[0, 1], mode="markers", name=n) for n in (name, "b")]
+        return go.Figure(traces).update_layout(**layout)
+
+    with pytest.warns(UserWarning, match=r"margin_r=210\)"):  # Chromium: 183 px
+        label_points(fig("Countries of the world"), [0, 1], [0, 1], ["p", "q"])
+    with pytest.warns(UserWarning, match=r"margin_r=280\)"):  # Chromium: 248 px
+        label_points(fig("Countries of the world", legend_x=1.2), [0, 1], [0, 1], ["p", "q"])
+    one = go.Scatter(x=[0, 1], y=[0, 1], name="Countries of the world")
+    heatmap = go.Heatmap(z=[[0, 1], [1, 0]], showscale=False)  # has no entry, so there is no legend
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for quiet in (
+            fig("a"), fig("Countries of the world", margin_r=200), fig("Countries of the world", showlegend=False),
+            fig("Countries of the world", legend_orientation="h"), fig("Countries of the world", legend_x=0),
+            go.Figure([heatmap, one]).update_layout(xaxis_range=[0, 1], yaxis_range=[0, 1]),
+        ):
+            label_points(quiet, [0, 1], [0, 1], ["p", "q"])
+
+
 def test_leaders_keep_small_values() -> None:
     p = [1e-12, 1e-20, 1e-30]
     fig = go.Figure(go.Scatter(x=[1, 2, 3], y=p, mode="markers")).update_yaxes(type="log")
@@ -311,7 +334,7 @@ def test_leaders_keep_small_values() -> None:
 
 def test_label_lines_labels_line_traces_along_them() -> None:
     xs = list(range(50))
-    fig = go.Figure()
+    fig = go.Figure(layout={"showlegend": False})
     fig.add_scatter(x=xs, y=[0.2 * v for v in xs], mode="lines", name="rising", line={"color": "#1f77b4", "width": 3})
     fig.add_scatter(x=xs, y=[8 - 0.1 * v for v in xs], mode="lines", name="falling")
     fig.add_scatter(x=[5, 10], y=[1, 2], mode="markers", name="points")   # no line: not labeled

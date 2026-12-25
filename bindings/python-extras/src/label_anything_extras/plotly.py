@@ -507,6 +507,39 @@ def _annotation_boxes(fig: Any, axes: Tuple[_Axis, _Axis], font_size: float, fon
     return boxes
 
 
+def _check_legend(
+    fig: Any, width: float, margin: Mapping[str, float], font_size: float, fonts: Mapping[str, Any]
+) -> None:
+    """Warn when plotly.js will narrow the plot area for the legend on its right."""
+    x, anchor, orientation, symbols = (_layout(fig, "legend", k) for k in ("x", "xanchor", "orientation", "itemwidth"))
+    x = 1.02 if x is None else float(x)
+    if x < 1.0 or anchor not in (None, "left") or orientation == "h":
+        return
+    # traces with a colour scale have a colour bar instead, unless they ask for an entry
+    listed = [
+        t for t in fig.data
+        if t.visible is not False and "showlegend" in t and (t.showlegend or "colorscale" not in t)
+    ]
+    names = [str(t.name or "trace 0") for t in listed if t.showlegend is not False]
+    wanted = _layout(fig, "showlegend")
+    if wanted is None:
+        wanted = len(listed) > 1 or any(t.showlegend for t in listed)
+    if not wanted or not names or _layout(fig, "margin", "autoexpand") is False:
+        return
+    size = float(_layout(fig, "legend", "font", "size") or font_size)
+    title = _layout(fig, "legend", "title", "text") or ""
+    (heading, _), *entries = _text_sizes([(title, 1.2 * size), *((name, size) for name in names)], fonts)
+    # 10 px around the symbols, 12 px to the edge; the legend starts at x, in widths of the plot area
+    need = max(heading, max(w for w, _ in entries) + float(symbols or 30.0) + 10.0) + 12.0
+    need = (need + (x - 1.0) * (width - margin["l"])) / x
+    if need > margin["r"] + 1.0:
+        warn(
+            "the browser will narrow the plot area for the legend, and labels may overlap: before labeling, hide "
+            "it, fig.update_layout(showlegend=False), or give it room, "
+            f"fig.update_layout(margin_r={math.ceil(need * 1.1 / 10.0) * 10})"
+        )
+
+
 def label_points(
     fig: Any,
     x: Iterable[Any],
@@ -549,7 +582,8 @@ def label_points(
       ``font`` in ``annotation_kw`` is merged into the measured one (``color``,
       ``family``, ...); a different ``size`` raises ``TypeError`` (use ``font_size``).
     * ``**opts``: keyword options of :func:`label_anything.place`. The warnings of the result
-      are also given as Python warnings.
+      are also given as Python warnings, as is one when the legend will not fit into the
+      right margin: the browser then narrows the plot area, and labels may overlap.
     """
     return _label(
         fig, x, y, labels, None, xref=xref, yref=yref, row=row, col=col, font_size=font_size,
@@ -668,6 +702,7 @@ def _label(
         fs = _layout(fig, "font", "size")
         font_size = float(fs) if fs else 12.0
     fonts = {k: v for k, v in opts.items() if k == "measure" or k.startswith("font")}
+    _check_legend(fig, width, margin, font_size, fonts)
 
     axes = _axes(fig, {xref: x, yref: y}, {"x": plot_w, "y": plot_h})
     ax_x, ax_y = axes[xref], axes[yref]
