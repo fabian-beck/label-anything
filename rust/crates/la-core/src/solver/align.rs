@@ -93,7 +93,7 @@ pub fn align_pass(s: &mut Solve) {
         .map(|i| {
             let c = &s.cands[s.state.placed[i]? as usize];
             let plain = c.kind == Kind::Distant && c.leaders.len() == 1 && c.turn.is_none();
-            (plain && items[i].keep_with.is_none() && !items[i].extended())
+            (plain && s.pri.set_of[i].is_none() && !items[i].extended())
                 .then(|| Ray::of(&c.leaders[0], &c.rect))
         })
         .collect();

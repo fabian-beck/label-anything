@@ -288,6 +288,27 @@ impl Variant {
     pub fn lines(&self) -> usize {
         self.text.as_ref().map(|t| t.lines.len()).unwrap_or(1)
     }
+
+    /// Whether the label with the box `r` hides what lies in `b` (spec §4.4): `b` is in the
+    /// box, and under each line of a text whose row it touches. Beside a shorter line it
+    /// stays in view.
+    pub fn hides(&self, r: &Rect, b: &Rect) -> bool {
+        if !r.contains_rect(b) {
+            return false;
+        }
+        let Some(t) = self.text.as_ref().filter(|t| t.lines.len() > 1) else {
+            return true;
+        };
+        // where the row of line `k` ends: between its descenders and the next line's capitals
+        let end = |k: usize| r.y0 + (0.7 * t.baselines[k] + 0.3 * t.baselines[k + 1]);
+        (0..t.lines.len()).all(|k| {
+            let x0 = r.x0 + (t.x_offsets[k] - t.x_offset);
+            let under = Rect::new(x0, r.y0, x0 + (t.widths[k] + 2.0 * t.x_offset), r.y1);
+            (k > 0 && b.y1 <= end(k - 1))
+                || (k + 1 < t.lines.len() && b.y0 >= end(k))
+                || under.contains_rect(b)
+        })
+    }
 }
 
 /// The variant that shrunk variant `vi` was made from by the ladder's `shrink` step: the

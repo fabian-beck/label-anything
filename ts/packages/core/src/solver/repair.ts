@@ -7,13 +7,16 @@
 
 import { columnCandidate, columnPort, sideCode, slotArea } from "../boundary.js";
 import { type Cand, Kind } from "../candidates.js";
+import { envNow } from "../env.js";
 import { EPS, type Rect } from "../geom/index.js";
 import { cmpF64, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
+import { unit } from "../priority.js";
 import { WORK_MIN, WORK_PER_ITEM, fit, hungarian, sized, stack } from "./column.js";
 import { applyUnlessInverting, omitted } from "./fan.js";
 import { explain } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
+import { overLower, setPlaces } from "./verify.js";
 
 function totalCost(s: Solve, items: readonly number[]): number {
   let t = 0;
@@ -235,11 +238,10 @@ export function boundaryFill(s: Solve): void {
   // items that may take a boundary label: the boundary model or the ladder's step
   const capable: boolean[] = [];
   for (let i = 0; i < n; i++) {
-    const it = model.items[i]!;
     capable.push(
       (s.models[i]! & Models.BOUNDARY) !== 0 &&
         s.variants[i]!.length > 0 &&
-        it.keepWith === null &&
+        s.pri.setOf[i]! < 0 &&
         model.groupRep(i) === null,
     );
   }
@@ -313,73 +315,114 @@ export function boundaryFill(s: Solve): void {
 /**
  * Strict omission (spec §9.2, §10.3): an omitted item that has a usable
  * candidate in conflict with no placed label or only with labels of strictly lower priority
- * takes it, in priority order, and those labels are tried again in their turn. The search
+ * takes it, in priority order, and those labels are tried again in their turn; a
+ * `keep_with` set is placed, and leaves, as a whole. The search
  * keeps the priority objective, but a move can free a position that a lower label then
  * takes; after this pass the removal test of the verification finds no inversion.
+ * The last repair of a solve looks for places that are not among the candidates as well,
+ * until `lookUntil` (ms; 0: without a clock).
  */
-export function priorityRepair(s: Solve): void {
+export function priorityRepair(s: Solve, lookUntil: number | null): void {
   if (s.model.omission === Omission.Prefix || s.cancelled) return;
-  const pinned = s.pinned.includes(true);
+  const left = s.left();
   let holders = s.budgetHolders();
+  const way: number[] = [];
+  let changed = false;
+  s.gaveUp = false;
   for (const h of s.pri.order) {
-    if (s.state.placed[h]! >= 0 || s.model.items[h]!.keepWith !== null) continue;
+    const members = unit(s.pri, h);
+    if (members[0] !== h || s.state.placed[h]! >= 0) continue;
     // null: removed by this pass
-    const rh = s.reasons[h];
-    if (rh !== null && rh !== Reason.OmittedByPriority && rh !== Reason.NoFeasibleCandidate) continue;
-    let best = repairChoice(s, h, holders);
-    if (best === null && pinned) {
-      // (no local search gave the item all its places)
-      s.complete(h);
-      best = repairChoice(s, h, holders);
+    const open = members.every((m) => {
+      const r = s.reasons[m];
+      return r === null || r === Reason.OmittedByPriority || r === Reason.NoFeasibleCandidate || r === Reason.KeepWith;
+    });
+    if (!open) continue;
+    let best = repairChoice(s, members, holders);
+    if (best === null) {
+      const before = s.cands.length;
+      for (const m of members) {
+        // (the search passes over the sets)
+        if ((members.length > 1 && !s.exhausted[m]) || (lookUntil !== null && looksOn(s, m, left, lookUntil))) {
+          s.complete(m);
+        }
+      }
+      if (s.cands.length > before) best = repairChoice(s, members, holders);
     }
     if (best !== null) {
-      const [c, removed] = best;
+      const [taken, removed] = best;
       for (const j of removed) {
+        left.push(s.cands[s.state.placed[j]!]!.bbox());
         s.pinned[j] = false;
         s.state.unplace(j, s.cands);
         s.reasons[j] = null;
       }
-      s.state.place(h, c, s.cands);
-      s.reasons[h] = null;
+      members.forEach((m, k) => {
+        s.state.place(m, taken[k]!, s.cands);
+        s.reasons[m] = null;
+      });
       holders = s.budgetHolders();
-      if (s.trace !== null) s.trace.pass("repair", "repair", [h, ...removed]);
-    } else if (s.reasons[h] === null) {
-      s.reasons[h] = explain(s, h);
+      changed = true;
+      if (s.trace !== null) s.trace.pass("repair", "repair", [...members, ...removed]);
+    } else {
+      for (const m of members) {
+        if (s.reasons[m] !== null) continue;
+        // (a member that has a place by itself is omitted for its partners' sake)
+        const free =
+          members.length > 1 && s.byItem[m]!.slice().some((c) => overLower(s, m, c, way) && way.length === 0);
+        s.reasons[m] = free ? Reason.KeepWith : explain(s, m);
+      }
     }
   }
+  // a set whose search stopped at its limit can have places now
+  if (changed && s.gaveUp) priorityRepair(s, lookUntil);
 }
 
 /**
- * The candidate that omitted item `h` takes in the priority repair and the labels it
- * removes: those of lower priority, not required, not pinned; the fewest, then the smallest
- * sum of their gains, then the lowest cost. Where the budget is used up, the least important
+ * Whether the last repair looks for more places of item `i` (`left`: `Solve.left`), unless
+ * it is past `deadlineMs` or cancelled.
+ */
+function looksOn(s: Solve, i: number, left: readonly Rect[], deadlineMs: number): boolean {
+  if (s.timeGuardHit || !s.lacksPlaces(i, left) || s.pollCancel()) return false;
+  s.timeGuardHit = deadlineMs > 0 && envNow(s.env) > deadlineMs;
+  return !s.timeGuardHit;
+}
+
+/**
+ * The candidates that the omitted `members` of a unit take in the priority repair and the
+ * labels they remove: those of lower priority, except pinned ones (`Solve.holds`), with their
+ * sets. For an item the fewest, then the smallest sum of their gains, then the lowest cost;
+ * for a `keep_with` set see `setPlaces`. Where the budget is used up, the least important
  * labels give their share to it (`holders`: `Solve.budgetHolders`).
  */
-function repairChoice(s: Solve, h: number, holders: readonly number[]): [number, number[]] | null {
+function repairChoice(
+  s: Solve,
+  members: readonly number[],
+  holders: readonly number[],
+): [number[], number[]] | null {
+  const mayLeave = (j: number): boolean => !s.holds(j);
+  if (members.length > 1) return setPlaces(s, members, holders, mayLeave);
+  const h = members[0]!;
   const prio = s.pri.prio;
-  const items = s.model.items;
-  const keyH = prio[h]!.key;
   const confl: number[] = [];
-  const below = s.budgetBelow(h, holders).filter((j) => !items[j]!.required && !s.holds(j));
+  const below = s.budgetBelow(h, holders).filter(mayLeave);
   let bestN = 0;
   let bestGain = 0;
   let bestCost = 0;
   let bestC = -1;
   let bestRemoved: number[] = [];
   for (const c of s.byItem[h]!) {
-    const cand = s.cands[c]!;
-    if (cand.evaluated && !cand.feasible) continue;
-    if (s.state.firstConflict(cand, s.cands, s.obs, h, keyH) >= 0) continue;
-    s.ensureEval(c);
-    if (!cand.feasible) continue;
-    s.state.conflicts(cand, s.cands, s.obs.dynamic, h, confl);
-    if (!confl.every((j) => prio[j]!.key > keyH && !items[j]!.required && !s.holds(j))) continue;
+    if (!overLower(s, h, c, confl) || !confl.every(mayLeave)) continue;
+    s.addPartners(confl);
     for (const j of below) {
       if (s.budgetAllows(confl.length)) break;
-      if (!confl.includes(j)) confl.push(j);
+      if (!confl.includes(j)) {
+        confl.push(j);
+        s.addPartners(confl);
+      }
     }
     if (!s.budgetAllows(confl.length)) continue;
-    const cost = cand.cost;
+    const cost = s.cands[c]!.cost;
     let gain = -0;
     for (const j of confl) gain += prio[j]!.gain;
     const n = confl.length;
@@ -395,5 +438,5 @@ function repairChoice(s: Solve, h: number, holders: readonly number[]): [number,
       bestRemoved = confl.slice();
     }
   }
-  return bestC < 0 ? null : [bestC, bestRemoved];
+  return bestC < 0 ? null : [[bestC], bestRemoved];
 }

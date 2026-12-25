@@ -29,6 +29,7 @@ leader."
 | `items` | the marks of all items, in their true shapes; area and line anchors add only their dot |
 | `labels`, `leaders` | the labels and leaders placed so far |
 | `canvas_edge` | everything outside the label area: the canvas or `canvas.region`, minus `canvas.padding` |
+| `points` | the marks of items with a [blank label](problem.md#text), and the unlabeled points you give |
 | `ink`, `text` | what SVG and raster backgrounds draw; `text` is SVG text |
 | any other name | your own classes, from vector layers, SVG class rules, raster sources and class maps |
 
@@ -82,9 +83,10 @@ everything else 0.2. Hard classes also keep their distance: labels keep the marg
 A reader takes a label for the label of the nearest point. So a label next to its mark is
 never nearer to another item's mark than to its own. The same holds for the unlabeled
 points of a chart, the discs of vector layers and the SVG shapes in class `points`, unless
-the label hides the point entirely. Where no place beside the mark keeps clear, as among
-touching dots, the label gets a [stub](../tutorials/leaders.md#stubs-for-labels-in-a-crowd)
-or a leader, or is omitted. Labels inside their mark and labels on leaders are exempt.
+the label hides the point entirely; a point beside the shorter line of a wrapped label
+stays in view. Where no place beside the mark keeps clear, as among touching dots, the
+label gets a [stub](../tutorials/leaders.md#stubs-for-labels-in-a-crowd) or a leader, or is
+omitted. Labels inside their mark and labels on leaders are exempt.
 
 `placement.own_nearest` (default `true`) sets the rule. `"items"` keeps it to items'
 marks, for charts whose labeled marks look unlike the other points; `false` turns it off.

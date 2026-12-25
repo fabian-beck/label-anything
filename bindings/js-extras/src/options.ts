@@ -85,14 +85,15 @@ export interface LabelOptions<D = unknown> {
   id?: (d: D, i: number) => string | number;
   /**
    * Item priority: a number per datum (higher = more important, kept when space runs out),
-   * or the problem's `priority` section (terms, omission, budget, ...).
+   * or the problem's `priority` section (terms, omission, budget, ...). Labels may then cover
+   * the marks of less important items, unless `avoid.label.lower_items` is `"hard"`.
    */
   priority?: ((d: D, i: number) => number | null | undefined) | LabelProblem["priority"];
   /** Free data per item for priority terms and expressions (`item.attrs`). */
   attrs?: (d: D, i: number) => Record<string, unknown> | undefined;
   /** Preset: auto (default), scatter, map, graph, illustration, none. */
   preset?: LabelProblem["preset"];
-  /** Label font; the helper renders labels with exactly this font. */
+  /** Label font: the labels are measured and drawn in it, whatever the page's style sheets say. */
   font?: FontOptions;
   /** Avoidance policy (`{label: {points: 0.3, ...}, leader: {...}}`). */
   avoid?: LabelProblem["avoid"];

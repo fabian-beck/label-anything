@@ -69,6 +69,14 @@ impl std::fmt::Display for PlaceError {
 
 impl std::error::Error for PlaceError {}
 
+impl From<model::BuildError> for PlaceError {
+    fn from(e: model::BuildError) -> PlaceError {
+        PlaceError {
+            errors: vec![Issue::new(e.pointer, &e.code, e.message)],
+        }
+    }
+}
+
 /// Grid data for debug rendering (only built when `output.debug_svg` is set).
 pub struct DebugData {
     pub grid: grid::GridSpec,
@@ -93,16 +101,14 @@ pub fn place(problem: &Value, env: &dyn Env) -> Result<Value, PlaceError> {
 }
 
 /// Solve a problem that already passed `validate` (its warnings are passed through) and,
-/// when `output.debug_svg` is set, return grid data for rendering.
+/// when `output.debug_svg` is set, return the model and grid data for rendering.
 pub fn place_validated(
     problem: &Value,
     env: &dyn Env,
     warnings: Vec<Issue>,
-) -> Result<(Value, Option<DebugData>), PlaceError> {
+) -> Result<(Value, Option<(model::Model, DebugData)>), PlaceError> {
     let t0 = env.now_ms();
-    let mut m = model::build(problem, env).map_err(|e| PlaceError {
-        errors: vec![Issue::new(e.pointer, &e.code, e.message)],
-    })?;
+    let mut m = model::build(problem, env)?;
     m.warnings.extend(warnings);
     let owned_fonts = labels::user_fonts(&mut m, env).map_err(|(p, msg)| PlaceError {
         errors: vec![Issue::new(p, "invalid_value", msg)],
@@ -182,6 +188,7 @@ pub fn place_validated(
     let t2 = env.now_ms();
     env.progress("greedy", 0.0);
     solver::greedy::run(&mut s);
+    s.first.clone_from(&s.state.placed);
     let t3 = env.now_ms();
     use model::opts::Effort;
     // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
@@ -214,7 +221,7 @@ pub fn place_validated(
             solver::repair::boundary_fill(&mut s);
             built = Some(s.state.placed.clone());
         }
-        solver::repair::priority_repair(&mut s);
+        solver::repair::priority_repair(&mut s, (!search).then_some(deadline));
         if !search || s.state.placed == searched {
             break;
         }
@@ -223,6 +230,7 @@ pub fn place_validated(
     s.iterations = local.steps;
     if search {
         solver::align::align_pass(&mut s);
+        solver::repair::priority_repair(&mut s, Some(deadline));
     }
     let strategy = if search { "local" } else { "greedy" };
     let t4 = env.now_ms();
@@ -266,7 +274,7 @@ pub fn place_validated(
     if let Some(st) = res.get_mut("stats") {
         st["runtime_ms"] = Value::from(env.now_ms() - t0);
     }
-    Ok((res, debug))
+    Ok((res, debug.map(|d| (m, d))))
 }
 
 /// The examples of the README are tested with the documentation.

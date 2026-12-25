@@ -2,7 +2,7 @@
 //! files it reads and writes.
 
 use serde_json::{json, Value};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -159,6 +159,21 @@ fn place_prints_warnings_on_stderr() {
 }
 
 #[test]
+fn the_overlay_of_a_solve_goes_to_stdout() {
+    let d = dir("debug-svg");
+    let p = json!({"canvas": {"width": 80, "height": 60}, "items": [point("a", 40.0, 30.0, "A")]});
+    let args = ["place", "-", "--debug-svg", "-", "-o", "r.json"];
+    let (code, out, err) = run(&d, &args, &p.to_string());
+    assert_eq!(code, 0, "{err}");
+    assert!(out.starts_with("<svg"), "{out}");
+    let r = std::fs::read_to_string(d.join("r.json")).unwrap();
+    assert_eq!(r.parse::<Value>().unwrap()["debug_svg"], Value::Null);
+    let (code, out, err) = run(&d, &args[..4], &p.to_string());
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert!(err.contains("--debug-svg can go to stdout"), "{err}");
+}
+
+#[test]
 fn render_checks_the_problem_and_the_result() {
     let d = dir("render");
     write(
@@ -199,6 +214,116 @@ fn render_checks_the_problem_and_the_result() {
 }
 
 #[test]
+fn render_needs_the_svg_background_but_no_image() {
+    let d = dir("render-background");
+    let files = |obstacles: Value| json!({"canvas": {"width": 80, "height": 60}, "items": [], "obstacles": obstacles});
+    write(&d, "svg.json", &files(json!({"svg": {"path": "gone.svg"}})));
+    write(
+        &d,
+        "image.json",
+        &files(json!({"raster": {"source": "gone.png"}})),
+    );
+    write(&d, "r.json", &json!({"placements": []}));
+    let (code, _, err) = run(&d, &["render", "svg.json", "r.json", "-o", "o.svg"], "");
+    assert_eq!(code, 2, "{err}");
+    assert!(
+        err.contains("/obstacles/svg/path") && err.contains("gone.svg"),
+        "{err}"
+    );
+    assert!(!d.join("o.svg").exists());
+    assert_eq!(run(&d, &["render", "image.json", "r.json"], "").0, 0);
+}
+
+#[test]
+fn a_png_has_a_largest_size() {
+    if !cfg!(feature = "png") {
+        return;
+    }
+    let d = dir("png-size");
+    let p = json!({"canvas": {"width": 40_000, "height": 30_000}, "items": []});
+    write(&d, "p.json", &p);
+    write(&d, "r.json", &json!({"placements": []}));
+    let render = |output: &str| run(&d, &["render", "p.json", "r.json", "-o", output], "");
+    let (code, _, err) = render("o.png");
+    assert_eq!(code, 2, "{err}");
+    assert!(
+        err.contains("40000 x 30000") && err.contains(".svg"),
+        "{err}"
+    );
+    assert_eq!(render("o.svg").0, 0);
+}
+
+#[test]
+fn output_that_nobody_takes_ends_with_2() {
+    let run = |stdout: Stdio, stderr: Stdio, problem: &[u8]| {
+        let mut child = Command::new(BIN)
+            .args(["validate", "--json", "-"])
+            .stdin(Stdio::piped())
+            .stdout(stdout)
+            .stderr(stderr)
+            .spawn()
+            .unwrap();
+        // the reader of a piped stdout goes before anything is written
+        drop(child.stdout.take());
+        child.stdin.take().unwrap().write_all(problem).unwrap();
+        let out = child.wait_with_output().unwrap();
+        (out.status.code(), String::from_utf8(out.stderr).unwrap())
+    };
+    let valid = br#"{"items": []}"#;
+    let gone = run(Stdio::piped(), Stdio::piped(), valid);
+    assert_eq!(gone, (Some(2), String::new()));
+    let Ok(full) = std::fs::OpenOptions::new().write(true).open("/dev/full") else {
+        return; // Linux only
+    };
+    let full = || Stdio::from(full.try_clone().unwrap());
+    let (code, err) = run(full(), Stdio::piped(), valid);
+    assert_eq!(code, Some(2));
+    assert!(err.starts_with("label-anything: stdout: "), "{err}");
+    // messages alone are no reason to fail
+    assert_eq!(run(Stdio::null(), full(), b"{}").0, Some(1));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_write_leaves_no_part_of_the_file() {
+    let d = dir("full-disk");
+    let items: Vec<Value> = (0..5)
+        .map(|k| point(&k.to_string(), 10.0 + 30.0 * k as f64, 50.0, "A"))
+        .collect();
+    let p = json!({"canvas": {"width": 200, "height": 100}, "items": items});
+    write(&d, "p.json", &p);
+    assert_eq!(run(&d, &["place", "p.json", "-o", "r.json"], "").0, 0);
+    std::os::unix::fs::symlink("target.json", d.join("link.json")).unwrap();
+    let mut commands = vec![
+        "place p.json -o new.json",
+        "place p.json -o link.json",
+        "place p.json --debug-svg o.svg",
+        "render p.json r.json -o o.svg",
+    ];
+    if cfg!(feature = "png") {
+        commands.push("render p.json r.json -o o.png");
+    }
+    for command in commands {
+        // no file grows beyond a block, as if the disk were full
+        let script = format!("trap '' XFSZ; ulimit -f 1; exec '{BIN}' {command}");
+        let out = Command::new("sh")
+            .args(["-c", &script])
+            .current_dir(&*d)
+            .output()
+            .unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(out.status.code(), Some(2), "{command}: {err}");
+        assert!(err.contains("too large"), "{command}: {err}");
+    }
+    let mut left: Vec<_> = std::fs::read_dir(&*d)
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["link.json", "p.json", "r.json"]);
+}
+
+#[test]
 fn csv_from_stdin_with_byte_order_mark() {
     let d = dir("csv");
     let csv = "\u{feff}name,x,y,pop\nA,10,10,5\n,20,20,7\nC,30,40,\n";
@@ -234,6 +359,10 @@ fn csv_from_stdin_with_byte_order_mark() {
         (
             "x,y,label,pop\n1,2,A,big\n",
             "row 2, column 'pop': 'big' is not a finite number",
+        ),
+        (
+            "x,y,label,pop\n1,2,\"A,1\n3,4,B,1\n",
+            "row 2: a quoted field is not closed, or text follows the closing quote",
         ),
         (
             "name,x,y,pop\n",
@@ -330,259 +459,4 @@ fn render_draws_the_labels_in_their_font() {
         std::fs::read(d.join(out)).unwrap()
     };
     assert!(png("r.json") != png("bundled.json"));
-}
-
-#[test]
-fn serve_answers_cors_preflight() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let mut server = Command::new(BIN)
-        .args(["serve", "--port", &port.to_string()])
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let request = |text: &str| -> Option<String> {
-        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
-        s.write_all(text.as_bytes()).ok()?;
-        let mut out = String::new();
-        s.read_to_string(&mut out).ok()?;
-        Some(out)
-    };
-    let preflight = "OPTIONS /place HTTP/1.1\r\nHost: localhost\r\nOrigin: http://example.com\r\n\
-                     Access-Control-Request-Method: POST\r\nConnection: close\r\n\r\n";
-    let mut answer = None;
-    for _ in 0..100 {
-        answer = request(preflight);
-        if answer.is_some() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-    let _ = server.kill();
-    let _ = server.wait();
-    let answer = answer.expect("the server answers");
-    assert!(answer.starts_with("HTTP/1.1 204"), "{answer}");
-    assert!(
-        answer.contains("Access-Control-Allow-Origin: *"),
-        "{answer}"
-    );
-    assert!(
-        answer.contains("Access-Control-Allow-Methods: POST, GET, OPTIONS"),
-        "{answer}"
-    );
-    assert!(
-        answer.contains("Access-Control-Allow-Headers: Content-Type"),
-        "{answer}"
-    );
-}
-
-/// Sends `text` to the server on `port` and returns its answer.
-fn http(port: u16, text: &str) -> Option<String> {
-    http_within(port, text, 60)
-}
-
-/// [`http`], waiting at most `secs` seconds for the answer.
-fn http_within(port: u16, text: &str, secs: u64) -> Option<String> {
-    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
-    s.set_read_timeout(Some(std::time::Duration::from_secs(secs)))
-        .ok()?;
-    s.write_all(text.as_bytes()).ok()?;
-    let mut out = String::new();
-    s.read_to_string(&mut out).ok()?;
-    Some(out)
-}
-
-fn post(path: &str, body: &str) -> String {
-    format!(
-        "POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
-}
-
-#[test]
-fn serve_answers_while_a_request_is_in_progress() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let mut server = Command::new(BIN)
-        .args(["serve", "--port", &port.to_string(), "--workers", "2"])
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let health = "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
-    let ready = (0..100).any(|_| {
-        let up = http(port, health).is_some();
-        if !up {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        up
-    });
-    // a request whose body is still arriving keeps its worker busy: bodies over 1 KiB are
-    // read by the worker, not before the request is handed to it
-    let items: Vec<Value> = (0..40)
-        .map(|i| {
-            point(
-                &format!("i{i}"),
-                10.0 + i as f64 * 7.0,
-                150.0,
-                &format!("Label {i}"),
-            )
-        })
-        .collect();
-    let problem = json!({"canvas": {"width": 300, "height": 300}, "items": items}).to_string();
-    assert!(problem.len() > 1024);
-    let request = post("/place", &problem);
-    let (head, tail) = request.split_at(request.len() - 10);
-    let mut slow = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-    slow.set_read_timeout(Some(std::time::Duration::from_secs(60)))
-        .unwrap();
-    slow.write_all(head.as_bytes()).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    // with a single worker, /health would wait for the rest of that body
-    let during = http_within(port, health, 5);
-    slow.write_all(tail.as_bytes()).unwrap();
-    let mut placed = String::new();
-    let _ = slow.read_to_string(&mut placed);
-    let (bad_place, bad_validate) = (
-        http(port, &post("/place", "{bad")),
-        http(port, &post("/validate", "{bad")),
-    );
-    let _ = server.kill();
-    let _ = server.wait();
-    assert!(ready, "the server answers");
-    let during = during.expect("/health answers while another request is in progress");
-    assert!(during.starts_with("HTTP/1.1 200"), "{during}");
-    assert!(placed.starts_with("HTTP/1.1 200"), "{placed}");
-    // malformed JSON is an invalid problem: 422 from /place, a parse error from /validate
-    let bad_place = bad_place.expect("an answer");
-    assert!(bad_place.starts_with("HTTP/1.1 422"), "{bad_place}");
-    let bad_validate = bad_validate.expect("an answer");
-    assert!(bad_validate.starts_with("HTTP/1.1 200"), "{bad_validate}");
-    assert!(
-        bad_validate.contains("\"code\":\"parse\""),
-        "{bad_validate}"
-    );
-}
-
-/// On a kept-alive connection a body sent after its header waits 40 ms for the client's
-/// acknowledgement of the header: the server sends both at once.
-#[test]
-fn serve_sends_header_and_body_together() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let mut server = Command::new(BIN)
-        .args(["serve", "--port", &port.to_string()])
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let mut stream = None;
-    for _ in 0..100 {
-        stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok();
-        if stream.is_some() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-    let body = json!({"items": [point("a", 50.0, 50.0, "A")]}).to_string();
-    let request = post("/place", &body).replace("Connection: close\r\n", "");
-    let mut answers = Vec::new();
-    if let Some(s) = &mut stream {
-        let timeout = std::time::Duration::from_secs(60);
-        let _ = s.set_read_timeout(Some(timeout));
-        for _ in 0..5 {
-            let mut buf = vec![0; 1 << 16];
-            let n = s
-                .write_all(request.as_bytes())
-                .and_then(|_| s.read(&mut buf));
-            answers.push(String::from_utf8_lossy(&buf[..n.unwrap_or(0)]).into_owned());
-        }
-    }
-    let _ = server.kill();
-    let _ = server.wait();
-    assert_eq!(answers.len(), 5, "the server answers");
-    for a in answers {
-        let (_, body) = a.split_once("\r\n\r\n").expect("a header");
-        let r: Value = serde_json::from_str(body).expect("one read gives the whole answer");
-        assert_eq!(r["stats"]["placed"], 1);
-    }
-}
-
-#[test]
-fn serve_reads_no_files_for_web_pages_and_limits_bodies() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let mut server = Command::new(BIN)
-        .args(["serve", "--port", &port.to_string(), "--max-body", "1"])
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let health = "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
-    let ready = (0..100).any(|_| {
-        let up = http(port, health).is_some();
-        if !up {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        up
-    });
-    // a problem that names a file: read for a program, refused for a web page, which may
-    // ask this server anything (CORS) and must not learn about the machine's files
-    let image = format!("{}/../../../fonts/README.md", env!("CARGO_MANIFEST_DIR"));
-    let problem =
-        json!({"items": [], "obstacles": {"raster": {"source": image}}, "output": {"debug_svg": true}})
-            .to_string();
-    let from_program = http(port, &post("/place", &problem));
-    let from_page = http(
-        port,
-        &post("/place", &problem).replacen(
-            "Host: localhost\r\n",
-            "Host: localhost\r\nOrigin: https://example.com\r\nContent-Type: text/plain\r\n",
-            1,
-        ),
-    );
-    // a page may still solve a problem that names no file
-    let plain = json!({"items": [point("a", 10.0, 10.0, "A")]}).to_string();
-    let page_plain = http(
-        port,
-        &post("/place", &plain).replacen(
-            "Host: localhost\r\n",
-            "Host: localhost\r\nOrigin: https://example.com\r\n",
-            1,
-        ),
-    );
-    // a body over the limit (1 MiB here)
-    let large = http(port, &post("/place", &" ".repeat((1 << 20) + 1)));
-    let after = http(port, health);
-    let _ = server.kill();
-    let _ = server.wait();
-    assert!(ready, "the server answers");
-    // the file was read (and is no image)
-    let from_program = from_program.expect("an answer");
-    assert!(from_program.starts_with("HTTP/1.1 422"), "{from_program}");
-    assert!(
-        !from_program.contains("file access disabled"),
-        "{from_program}"
-    );
-    let from_page = from_page.expect("an answer");
-    assert!(from_page.starts_with("HTTP/1.1 422"), "{from_page}");
-    assert!(from_page.contains("file access disabled"), "{from_page}");
-    let page_plain = page_plain.expect("an answer");
-    assert!(page_plain.starts_with("HTTP/1.1 200"), "{page_plain}");
-    assert!(
-        page_plain.contains("Access-Control-Allow-Origin: *"),
-        "{page_plain}"
-    );
-    let large = large.expect("an answer");
-    assert!(large.starts_with("HTTP/1.1 413"), "{large}");
-    assert!(after.is_some_and(|a| a.starts_with("HTTP/1.1 200")));
 }

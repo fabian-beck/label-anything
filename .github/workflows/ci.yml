@@ -343,6 +343,8 @@ jobs:
       - run: cargo build --release --manifest-path rust/Cargo.toml -p label-anything-capi -p label-anything-cli
       - name: C
         run: |
+          # the name that programs linked with the library's path (CMake) load it by
+          readelf -d rust/target/release/liblabelanything.so | grep -F 'soname: [liblabelanything.so]'
           cc examples/c/main.c -Irust/crates/la-capi/include -Lrust/target/release -llabelanything -o la-c
           LD_LIBRARY_PATH=rust/target/release ./la-c
       - name: Go

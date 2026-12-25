@@ -318,19 +318,20 @@ export abstract class ShapeBase {
         }
         // The nearest point of the rectangle to a disjoint convex shape is a corner, or lies
         // inside an edge, straight across from the shape's extreme point in that edge's
-        // normal direction (a closed form for an ellipse).
+        // normal direction (a closed form for an ellipse). That point is compared with the
+        // far edge: by rounding, it may lie just inside the rectangle that touches it.
         m = minf(m, this.signedDistanceXY(x0, y0));
         m = minf(m, this.signedDistanceXY(x1, y0));
         m = minf(m, this.signedDistanceXY(x1, y1));
         m = minf(m, this.signedDistanceXY(x0, y1));
         const top = this.support(new P(0, -1));
-        if (top.y >= y1 && top.x >= x0 && top.x <= x1) m = minf(m, top.y - y1);
+        if (top.y >= y0 && top.x >= x0 && top.x <= x1) m = minf(m, top.y - y1);
         const bottom = this.support(new P(0, 1));
-        if (bottom.y <= y0 && bottom.x >= x0 && bottom.x <= x1) m = minf(m, y0 - bottom.y);
+        if (bottom.y <= y1 && bottom.x >= x0 && bottom.x <= x1) m = minf(m, y0 - bottom.y);
         const left = this.support(new P(-1, 0));
-        if (left.x >= x1 && left.y >= y0 && left.y <= y1) m = minf(m, left.x - x1);
+        if (left.x >= x0 && left.y >= y0 && left.y <= y1) m = minf(m, left.x - x1);
         const right = this.support(new P(1, 0));
-        if (right.x <= x0 && right.y >= y0 && right.y <= y1) m = minf(m, x0 - right.x);
+        if (right.x <= x1 && right.y >= y0 && right.y <= y1) m = minf(m, x0 - right.x);
         return maxf(m, 0);
       }
     }

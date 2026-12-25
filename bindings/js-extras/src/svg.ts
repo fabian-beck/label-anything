@@ -1,7 +1,8 @@
 /**
  * Live SVG → markup for `obstacles.svg`: computed styles are inlined (so that stylesheet
  * rules such as `path.line { fill: none }` are seen by the engine's SVG parser), the label
- * layer itself is left out, and labeled marks get ids for `svg_id` / `auto_mark_items`.
+ * layer itself is left out, and labeled marks get ids for `svg_id` / `auto_mark_items`. What
+ * an HTML page may hold and XML may not is left out as well: it draws nothing.
  */
 import { elementById, elementGeometry, parseSvg, type Scene } from "@label-anything/svg";
 
@@ -24,6 +25,11 @@ const INHERITED = [
 ];
 /** Non-inherited properties: inlined only when not at their initial value. */
 const OWN: Record<string, string> = { display: "inline", opacity: "1", "vector-effect": "none" };
+
+/** Names XML allows (the ASCII ones). HTML also has `@click`, or `inkscape:label` with no declared prefix. */
+const XML_NAME = /^[A-Za-z_][\w.-]*$/;
+/** Comments (HTML allows `--` in them) and the characters XML does not allow. */
+const NOT_XML = /<!--[^]*?-->|[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
 
 export interface SnapshotOptions {
   /** Elements that will be labeled: they get an id (if they have none) for `svg_id`. */
@@ -59,6 +65,7 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
 
   const walk = (a: Element, b: Element, parentStyle: Map<string, string> | undefined): void => {
     const style = computed ? inlineStyle(a, b, computed(a), parentStyle) : undefined;
+    for (const n of b.getAttributeNames()) if (!XML_NAME.test(n) && !b.getAttributeNode(n)?.namespaceURI) b.removeAttribute(n);
     const k = wanted.get(a);
     if (k !== undefined) {
       let id = b.getAttribute("id");
@@ -73,13 +80,21 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
     while (ca && cb) {
       const na = ca.nextElementSibling;
       const nb = cb.nextElementSibling;
-      if (options.exclude?.(ca)) b.removeChild(cb);
+      if (options.exclude?.(ca) || !XML_NAME.test(ca.localName)) b.removeChild(cb);
       else walk(ca, cb, style);
       ca = na;
       cb = nb;
     }
   };
   walk(root, clone, undefined);
+  // without a viewBox, the drawing is as large as the page lays it out, whatever its attributes say
+  if (!clone.hasAttribute("viewBox")) {
+    const cs = view?.getComputedStyle?.(root);
+    for (const side of ["width", "height"]) {
+      const size = cs?.getPropertyValue(side) ?? "";
+      if (size.endsWith("px") && Number.parseFloat(size) > 0) clone.setAttribute(side, size);
+    }
+  }
   const XS = (root.ownerDocument?.defaultView as { XMLSerializer?: new () => { serializeToString(n: Node): string } } | null)?.XMLSerializer;
   let source: string;
   if (XS) {
@@ -88,7 +103,7 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
     source = clone.outerHTML;
     if (!/^<svg[^>]*\sxmlns=/.test(source)) source = source.replace(/^<svg/, `<svg xmlns="${SVG_NS}"`);
   }
-  return { source, ids };
+  return { source: source.replace(NOT_XML, ""), ids };
 }
 
 function inlineStyle(

@@ -14,10 +14,15 @@ pub struct SubPath {
     pub closed: bool,
 }
 
+/// The most points that the curves of all paths of a problem may get (spec §3.2).
+pub const MAX_CURVE_POINTS: usize = 2_000_000;
+
 /// Error with the byte offset of the problem in the path string.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PathError {
     pub offset: usize,
+    /// `pattern`, or `limit` for too many points.
+    pub code: &'static str,
     pub message: String,
 }
 
@@ -68,6 +73,7 @@ impl<'a> Lexer<'a> {
         if digits == 0 {
             return Err(PathError {
                 offset: start,
+                code: "pattern",
                 message: "expected a number".into(),
             });
         }
@@ -91,6 +97,7 @@ impl<'a> Lexer<'a> {
             .filter(|v| v.is_finite())
             .ok_or(PathError {
                 offset: start,
+                code: "pattern",
                 message: "invalid number".into(),
             })
     }
@@ -107,14 +114,16 @@ impl<'a> Lexer<'a> {
             }
             _ => Err(PathError {
                 offset: self.i,
+                code: "pattern",
                 message: "expected an arc flag (0 or 1)".into(),
             }),
         }
     }
 }
 
-/// Parse and flatten SVG path data with the given tolerance (px).
-pub fn flatten(d: &str, tol: f64) -> Result<Vec<SubPath>, PathError> {
+/// Parse and flatten SVG path data with the given tolerance, in the units of the path. The
+/// points of its curves are taken from `left`.
+pub fn flatten(d: &str, tol: f64, left: &mut usize) -> Result<Vec<SubPath>, PathError> {
     let tol = if tol > 0.0 { tol } else { 0.25 };
     let mut lx = Lexer {
         s: d.as_bytes(),
@@ -137,6 +146,17 @@ pub fn flatten(d: &str, tol: f64) -> Result<Vec<SubPath>, PathError> {
             cur.clear();
         }
     };
+    let mut spend = |points: usize, offset: usize| match left.checked_sub(points) {
+        Some(rest) => {
+            *left = rest;
+            Ok(())
+        }
+        None => Err(PathError {
+            offset,
+            code: "limit",
+            message: format!("the curves have more than {MAX_CURVE_POINTS} points"),
+        }),
+    };
     loop {
         if let Some(c) = lx.peek_cmd() {
             lx.i += 1;
@@ -146,6 +166,7 @@ pub fn flatten(d: &str, tol: f64) -> Result<Vec<SubPath>, PathError> {
         } else if !lx.at_number() || cmd.is_none() {
             return Err(PathError {
                 offset: lx.i,
+                code: "pattern",
                 message: "expected a path command".into(),
             });
         }
@@ -204,7 +225,9 @@ pub fn flatten(d: &str, tol: f64) -> Result<Vec<SubPath>, PathError> {
                 if cur.is_empty() {
                     cur.push(pos);
                 }
+                let n = cur.len();
                 cubic(&mut cur, pos, c1, c2, end, tol, 0);
+                spend(cur.len() - n, lx.i)?;
                 last_ctrl = Some(c2);
                 pos = end;
             }
@@ -229,7 +252,9 @@ pub fn flatten(d: &str, tol: f64) -> Result<Vec<SubPath>, PathError> {
                 // elevate to cubic
                 let c1 = pos + (q - pos) * (2.0 / 3.0);
                 let c2 = end + (q - end) * (2.0 / 3.0);
+                let n = cur.len();
                 cubic(&mut cur, pos, c1, c2, end, tol, 0);
+                spend(cur.len() - n, lx.i)?;
                 last_ctrl = Some(q);
                 pos = end;
             }
@@ -245,7 +270,9 @@ pub fn flatten(d: &str, tol: f64) -> Result<Vec<SubPath>, PathError> {
                 if cur.is_empty() {
                     cur.push(pos);
                 }
+                let n = cur.len();
                 arc(&mut cur, pos, rx, ry, rot, large, sweep, end, tol);
+                spend(cur.len() - n, lx.i)?;
                 pos = end;
                 last_ctrl = None;
             }
@@ -260,6 +287,7 @@ pub fn flatten(d: &str, tol: f64) -> Result<Vec<SubPath>, PathError> {
             _ => {
                 return Err(PathError {
                     offset: lx.i.saturating_sub(1),
+                    code: "pattern",
                     message: format!("unknown path command '{}'", c as char),
                 })
             }
@@ -275,6 +303,9 @@ fn push_pt(cur: &mut Vec<P>, p: P) {
         cur.push(p);
     }
 }
+
+/// How often a Bézier curve is halved at most: into 4096 segments, as an arc has at most.
+const MAX_DEPTH: u32 = 12;
 
 fn cubic(out: &mut Vec<P>, p0: P, p1: P, p2: P, p3: P, tol: f64, depth: u32) {
     // Flatness: max distance of the control points from the chord.
@@ -297,7 +328,7 @@ fn cubic(out: &mut Vec<P>, p0: P, p1: P, p2: P, p3: P, tol: f64, depth: u32) {
             b
         }
     };
-    if flat <= tol || depth >= 16 {
+    if flat <= tol || depth >= MAX_DEPTH {
         push_pt(out, p3);
         return;
     }
@@ -397,6 +428,10 @@ fn arc(
 mod tests {
     use super::*;
 
+    fn flatten(d: &str, tol: f64) -> Result<Vec<SubPath>, PathError> {
+        super::flatten(d, tol, &mut MAX_CURVE_POINTS.clone())
+    }
+
     #[test]
     fn simple_square() {
         let p = flatten("M0 0 H10 V10 H0 Z", 0.25).unwrap();
@@ -435,5 +470,20 @@ mod tests {
         let e = flatten("M0 0 L 10", 0.25).unwrap_err();
         assert!(e.offset >= 8);
         assert!(flatten("X 1 2", 0.25).is_err());
+    }
+
+    #[test]
+    fn the_points_of_curves_are_limited() {
+        let far = "c9e9 0 0 9e9 1 1";
+        let p = flatten(&format!("M0 0{far}"), 0.25).unwrap();
+        assert_eq!(p[0].points.len(), 4097);
+        // straight lines do not count
+        let mut left = 5000;
+        let square = "M0 0H10V10H0Z";
+        super::flatten(&format!("{square}M0 0{far}"), 0.25, &mut left).unwrap();
+        assert_eq!(left, 5000 - 4096);
+        let e = super::flatten(&format!("{square}M0 0{far}"), 0.25, &mut left).unwrap_err();
+        assert_eq!((e.code, e.offset), ("limit", 33));
+        assert_eq!(e.message, "the curves have more than 2000000 points");
     }
 }

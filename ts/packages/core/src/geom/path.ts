@@ -18,6 +18,14 @@ export interface SubPath {
   closed: boolean;
 }
 
+/** The most points that the curves of all paths of a problem may get (spec §3.2). */
+export const MAX_CURVE_POINTS = 2_000_000;
+
+/** How many points the curves of the next paths may still get. */
+export interface CurvePoints {
+  left: number;
+}
+
 /**
  * Error with the offset of the problem in the path string. Offsets are UTF-8 byte
  * offsets as in Rust; they equal UTF-16 indices because the lexer stops at the first
@@ -26,11 +34,14 @@ export interface SubPath {
 export class PathError extends Error {
   /** Offset of the problem (UTF-8 bytes). */
   readonly offset: number;
+  /** `pattern`, or `limit` for too many points. */
+  readonly code: "pattern" | "limit";
 
-  constructor(offset: number, message: string) {
+  constructor(offset: number, code: "pattern" | "limit", message: string) {
     super(message);
     this.name = "PathError";
     this.offset = offset;
+    this.code = code;
   }
 }
 
@@ -113,7 +124,7 @@ class Lexer {
         digits += 1;
       }
     }
-    if (digits === 0) throw new PathError(start, "expected a number");
+    if (digits === 0) throw new PathError(start, "pattern", "expected a number");
     c = this.at(j);
     if (c === C_e || c === C_E) {
       let k = j + 1;
@@ -127,7 +138,7 @@ class Lexer {
     // The token is [+-]digits[.digits][e[+-]digits]: JS Number() and Rust's
     // f64::from_str both round it correctly.
     const v = Number(this.s.slice(start, j));
-    if (!Number.isFinite(v)) throw new PathError(start, "invalid number");
+    if (!Number.isFinite(v)) throw new PathError(start, "pattern", "invalid number");
     return v;
   }
 
@@ -142,7 +153,7 @@ class Lexer {
       this.i += 1;
       return true;
     }
-    throw new PathError(this.i, "expected an arc flag (0 or 1)");
+    throw new PathError(this.i, "pattern", "expected an arc flag (0 or 1)");
   }
 }
 
@@ -158,8 +169,11 @@ const CMD_A = 65;
 const CMD_Z = 90;
 const CMD_NONE = 32; // b' '
 
-/** Parse and flatten SVG path data with the given tolerance (px). Throws {@link PathError}. */
-export function flatten(d: string, tol: number): SubPath[] {
+/**
+ * Parse and flatten SVG path data with the given tolerance, in the units of the path. The
+ * points of its curves are taken from `points`. Throws {@link PathError}.
+ */
+export function flatten(d: string, tol: number, points: CurvePoints = { left: MAX_CURVE_POINTS }): SubPath[] {
   tol = tol > 0 ? tol : 0.25;
   const lx = new Lexer(d);
   const out: SubPath[] = [];
@@ -177,6 +191,10 @@ export function flatten(d: string, tol: number): SubPath[] {
       cur.length = 0;
     }
   };
+  const spend = (n: number): void => {
+    if (n > points.left) throw new PathError(lx.i, "limit", `the curves have more than ${MAX_CURVE_POINTS} points`);
+    points.left -= n;
+  };
   for (;;) {
     const pc = lx.peekCmd();
     if (pc !== null) {
@@ -185,7 +203,7 @@ export function flatten(d: string, tol: number): SubPath[] {
     } else if (lx.i >= lx.s.length) {
       break;
     } else if (!lx.atNumber() || cmd === null) {
-      throw new PathError(lx.i, "expected a path command");
+      throw new PathError(lx.i, "pattern", "expected a path command");
     }
     const c: number = cmd ?? CMD_M;
     const rel = isLower(c);
@@ -244,7 +262,9 @@ export function flatten(d: string, tol: number): SubPath[] {
         const c2 = new P(base.x + x2, base.y + y2);
         const end = new P(base.x + x, base.y + y);
         if (cur.length === 0) cur.push(pos);
+        const n = cur.length;
         cubic(cur, pos, c1, c2, end, tol, 0);
+        spend(cur.length - n);
         lastCtrl = c2;
         pos = end;
         break;
@@ -268,7 +288,9 @@ export function flatten(d: string, tol: number): SubPath[] {
         // elevate to cubic
         const c1 = pos.add(q.sub(pos).mul(2 / 3));
         const c2 = end.add(q.sub(end).mul(2 / 3));
+        const n = cur.length;
         cubic(cur, pos, c1, c2, end, tol, 0);
+        spend(cur.length - n);
         lastCtrl = q;
         pos = end;
         break;
@@ -283,7 +305,9 @@ export function flatten(d: string, tol: number): SubPath[] {
         const y = lx.number();
         const end = new P(base.x + x, base.y + y);
         if (cur.length === 0) cur.push(pos);
+        const n = cur.length;
         arc(cur, pos, rx, ry, rot, large, sweep, end, tol);
+        spend(cur.length - n);
         pos = end;
         lastCtrl = null;
         break;
@@ -297,7 +321,7 @@ export function flatten(d: string, tol: number): SubPath[] {
         continue;
       }
       default:
-        throw new PathError(lx.i > 0 ? lx.i - 1 : 0, `unknown path command '${String.fromCharCode(c)}'`);
+        throw new PathError(lx.i > 0 ? lx.i - 1 : 0, "pattern", `unknown path command '${String.fromCharCode(c)}'`);
     }
     lastCmd = c;
   }
@@ -308,6 +332,9 @@ export function flatten(d: string, tol: number): SubPath[] {
 function pushPt(cur: P[], p: P): void {
   if (cur.length === 0 || !cur[cur.length - 1]!.eq(p)) cur.push(p);
 }
+
+/** How often a Bézier curve is halved at most: into 4096 segments, as an arc has at most. */
+const MAX_DEPTH = 12;
 
 function cubic(out: P[], p0: P, p1: P, p2: P, p3: P, tol: number, depth: number): void {
   // Flatness: max distance of the control points from the chord.
@@ -323,7 +350,7 @@ function cubic(out: P[], p0: P, p1: P, p2: P, p3: P, tol: number, depth: number)
     const b = p2.dist(p0);
     flat = a > b ? a : b;
   }
-  if (flat <= tol || depth >= 16) {
+  if (flat <= tol || depth >= MAX_DEPTH) {
     pushPt(out, p3);
     return;
   }

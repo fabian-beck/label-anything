@@ -1626,14 +1626,11 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "leaders",
-          "labels"
+          "labels",
+          "leaders"
         ],
         "blocked_by": [
-          "i26",
-          "i37",
-          "i6",
-          "i28"
+          "i15"
         ],
         "priority": {
           "tier": 0,
@@ -1789,7 +1786,7 @@
         "id": "i6",
         "placed": true,
         "box": {
-          "x": 411.49376222661056,
+          "x": 400.49376222661056,
           "y": 165.89299332198198,
           "w": 39.25200000000001,
           "h": 15.048000000000002
@@ -1829,17 +1826,17 @@
               173.41699332198198
             ],
             [
-              411.49376222661056,
+              400.49376222661056,
               173.41699332198198
             ]
           ],
           "style": "curved",
           "port": [
-            411.49376222661056,
+            400.49376222661056,
             173.41699332198198
           ]
         },
-        "cost": 4.520016533713387,
+        "cost": 4.154674743295738,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -2084,12 +2081,12 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "leaders",
-          "labels"
+          "leaders"
         ],
         "blocked_by": [
           "i15",
           "i42",
+          "i3",
           "i8"
         ],
         "priority": {
@@ -2464,15 +2461,12 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "labels",
           "leaders",
+          "labels",
           "points"
         ],
         "blocked_by": [
-          "i9",
           "i23",
-          "i7",
-          "i27",
           "i33",
           "i38",
           "i1"
@@ -2629,7 +2623,8 @@
         "blocked_by": [
           "i26",
           "i37",
-          "i28"
+          "i28",
+          "i35"
         ],
         "priority": {
           "tier": 0,
@@ -2808,8 +2803,8 @@
         "id": "i26",
         "placed": true,
         "box": {
-          "x": 424.9260399290072,
-          "y": 211.8198169869685,
+          "x": 400.49376222661056,
+          "y": 207.23956216656975,
           "w": 25.81972229760339,
           "h": 18.321019281595
         },
@@ -2823,8 +2818,8 @@
           {
             "type": "box",
             "box": {
-              "x": 426.7260399290072,
-              "y": 213.61981698696852,
+              "x": 402.29376222661057,
+              "y": 209.03956216656977,
               "w": 22.21972229760337,
               "h": 14.721019281594977
             }
@@ -2833,21 +2828,21 @@
         "leader": {
           "points": [
             [
-              281.78110456131236,
-              185.1873140866361
+              281.77089481262584,
+              185.22714944430112
             ],
             [
-              424.9260399290072,
-              220.980326627766
+              400.49376222661056,
+              216.40007180736725
             ]
           ],
           "style": "curved",
           "port": [
-            424.9260399290072,
-            220.980326627766
+            400.49376222661056,
+            216.40007180736725
           ]
         },
-        "cost": 5.017319933606542,
+        "cost": 4.344758094408872,
         "degrade_steps": [],
         "priority": {
           "required": true,
@@ -2970,14 +2965,15 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "labels",
-          "leaders"
+          "leaders",
+          "labels"
         ],
         "blocked_by": [
           "i23",
-          "i7",
-          "i27",
+          "i25",
           "i33",
+          "i18",
+          "i38",
           "i1"
         ],
         "priority": {
@@ -3029,8 +3025,8 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "points",
           "labels",
+          "points",
           "leaders"
         ],
         "blocked_by": [
@@ -3213,32 +3209,40 @@
       },
       {
         "id": "i35",
-        "placed": false,
-        "reason": "omitted_by_priority",
-        "blocking": [
-          "items",
-          "labels",
-          "leaders"
+        "placed": true,
+        "box": {
+          "x": 240.64725192004312,
+          "y": 195.16052606301358,
+          "w": 15.682453298429152,
+          "h": 15.502329667890706
+        },
+        "anchor": [
+          256.64422300558937,
+          192.17705852312196
         ],
-        "blocked_by": [
-          "i41",
-          "i3",
-          "i37",
-          "i28"
+        "anchor_side": "bottom-left",
+        "model": "slider",
+        "parts": [
+          {
+            "type": "box",
+            "box": {
+              "x": 241.94775192004312,
+              "y": 196.46102606301358,
+              "w": 13.081453298429182,
+              "h": 12.901329667890707
+            }
+          }
+        ],
+        "leader": null,
+        "cost": 1.095955831977422,
+        "degrade_steps": [
+          "shrink:0.7225"
         ],
         "priority": {
           "tier": 0,
           "score": 0.0,
           "rank": 43
-        },
-        "degrade_steps": [
-          "alternatives",
-          "wrap",
-          "distant",
-          "distant:2",
-          "shrink:0.85",
-          "omit"
-        ]
+        }
       },
       {
         "id": "i36",
@@ -3252,7 +3256,6 @@
         ],
         "blocked_by": [
           "i23",
-          "i7",
           "i33",
           "i38",
           "i1"
@@ -3520,7 +3523,9 @@
           "i41",
           "i26",
           "i37",
-          "i28"
+          "i14",
+          "i28",
+          "i35"
         ],
         "priority": {
           "tier": 1,
@@ -3540,7 +3545,7 @@
         "id": "i41",
         "placed": true,
         "box": {
-          "x": 402.50576222661056,
+          "x": 400.49376222661056,
           "y": 235.16147636988202,
           "w": 48.24000000000001,
           "h": 12.408000000000015
@@ -3576,21 +3581,21 @@
         "leader": {
           "points": [
             [
-              260.9490313776331,
-              229.2557993712424
+              260.94867254352766,
+              229.25996468733032
             ],
             [
-              402.50576222661056,
+              400.49376222661056,
               241.36547636988203
             ]
           ],
           "style": "curved",
           "port": [
-            402.50576222661056,
+            400.49376222661056,
             241.36547636988203
           ]
         },
-        "cost": 4.813940715331467,
+        "cost": 4.739411969849437,
         "degrade_steps": [],
         "priority": {
           "required": true,
@@ -3712,8 +3717,7 @@
         "blocking": [
           "items",
           "labels",
-          "walls",
-          "leaders"
+          "walls"
         ],
         "blocked_by": [
           "i39",
@@ -3736,9 +3740,9 @@
       }
     ],
     "stats": {
-      "placed": 24,
+      "placed": 25,
       "total": 44,
-      "placed_weighted": 0.6383109710735891,
+      "placed_weighted": 0.6537081868683293,
       "required_placed": true,
       "hard_violations": 0,
       "leader_crossings": 0,
@@ -3746,9 +3750,8 @@
       "iterations": 7500,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 2113,
+      "candidates": 3722,
       "omission_order": [
-        "i35",
         "i32",
         "i17",
         "i10",
@@ -3770,10 +3773,10 @@
         "i40"
       ],
       "priority_inversions": 0,
-      "total_cost": 80.08655579892839,
+      "total_cost": 80.07007925580847,
       "degraded": {
         "distant": 10,
-        "shrunk": 1,
+        "shrunk": 2,
         "wrapped": 1
       },
       "grid": {

@@ -158,7 +158,8 @@ pub fn warm(
             rect,
         ));
     }
-    if model.leaders.style != LeaderStyle::Straight {
+    let members = crate::leaders::member_leaders(model, item, &rect);
+    if model.leaders.style != LeaderStyle::Straight && members.is_empty() {
         return warm_leader(model, item, vi, v, rect);
     }
     let port = rect.closest_point(refp);
@@ -177,7 +178,10 @@ pub fn warm(
         8.0,
         rect,
     );
-    c.leaders.push(l);
+    c.leaders = members;
+    if c.leaders.is_empty() {
+        c.leaders.push(l);
+    }
     Some(c)
 }
 
@@ -188,7 +192,7 @@ const COS_HALF_DEGREE: f64 = 0.999_961_923_064_171_4;
 /// with, moved with it (`angles`, `elbow` and `orthogonal` styles): when that leader
 /// still starts where the item's leaders start and ends on the box (both within 0.5 px),
 /// keeps within the length limits and, for `angles` and `elbow`, leaves the item along
-/// one of the allowed directions (within 0.5°). Items labeling a group take none.
+/// one of the allowed directions (within 0.5°).
 fn warm_leader(
     model: &crate::model::Model,
     item: &Item,
@@ -198,7 +202,7 @@ fn warm_leader(
 ) -> Option<Cand> {
     let style = model.leaders.style;
     let pts = model.warm_leaders.get(&item.id)?;
-    if pts.len() < 2 || model.group_members(item.index).len() >= 2 {
+    if pts.len() < 2 {
         return None;
     }
     let (s0, port) = (pts[0], pts[pts.len() - 1]);

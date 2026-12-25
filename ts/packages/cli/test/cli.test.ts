@@ -1,7 +1,7 @@
 // Smoke tests of `label-anything-ts` (place, validate, render), in process and as a Node
 // process, and its agreement with the Rust CLI when that has been built.
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,11 +16,11 @@ const tmp = mkdtempSync(join(tmpdir(), "la-cli-"));
 
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-function io(stdin = ""): Io & { out: string; err: string } {
+function io(stdin: string | Uint8Array = ""): Io & { out: string; err: string } {
   const r = {
     out: "",
     err: "",
-    stdin: () => stdin,
+    stdin: () => Buffer.from(stdin),
     stdout: (s: string) => {
       r.out += s;
     },
@@ -63,6 +63,15 @@ describe("engines and warm-up", () => {
     const r = JSON.parse(readFileSync(out, "utf8")) as Result;
     expect(String(r.stats.implementation)).toMatch(/^wasm\//);
     expect(r.placements.some((p) => p.placed)).toBe(true);
+    // files, relative to the problem file as with the other engine
+    const file = join(tmp, "wasm-svg.json");
+    writeFileSync(join(tmp, "wasm.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/>');
+    for (const [path, code] of [["wasm.svg", 0], ["gone.svg", 2]] as const) {
+      writeFileSync(file, JSON.stringify({ items: [], obstacles: { svg: { path } } }));
+      const t = io();
+      expect(run(["place", file, "--engine", "wasm"], t)).toBe(code);
+      if (code !== 0) expect(t.err).toMatch(/^label-anything-ts: cannot read .*gone\.svg: ENOENT.*\n$/);
+    }
   });
 });
 
@@ -85,6 +94,14 @@ describe("label-anything-ts", () => {
     expect(r.stats.iterations).toBeLessThanOrEqual(50 * 4000);
     expect(r.debug_svg).toBeNull();
     expect(readFileSync(svg, "utf8")).toMatch(/^<svg /);
+    // `-` is stdout, for one of the two outputs
+    const args = ["place", join(PROBLEMS, "minimal.json"), "--debug-svg", "-"];
+    const toStdout = io();
+    expect(run([...args, "-o", join(tmp, "with-svg.json")], toStdout)).toBe(0);
+    expect(toStdout.out).toMatch(/^<svg /);
+    const both = io();
+    expect(run(args, both)).toBe(2);
+    expect([both.out, both.err]).toEqual(["", "label-anything-ts: only one of --output and --debug-svg can go to stdout\n"]);
   });
 
   it("--effort sets solver.effort", () => {
@@ -93,9 +110,39 @@ describe("label-anything-ts", () => {
     expect((JSON.parse(readFileSync(out, "utf8")) as Result).stats.strategy_used).toBe("greedy");
     expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "-o", out], io())).toBe(0);
     expect((JSON.parse(readFileSync(out, "utf8")) as Result).stats.strategy_used).toBe("local");
-    const bad = io();
-    expect(run(["place", join(PROBLEMS, "scatter-basic.json"), "--effort", "nope"], bad)).toBe(1);
-    expect(bad.err).toContain("/solver/effort");
+  });
+
+  it("refuses the arguments that the Rust CLI refuses", () => {
+    const p = join(PROBLEMS, "minimal.json");
+    const cases: [args: string[], message: string][] = [
+      [["validate", p, "q.json"], "unexpected argument q.json"],
+      [["validate", p, "--pretty"], "unknown option --pretty"],
+      [["render", p], "missing result file"],
+      [["place", p, "--time", "1", "--time=2"], "--time is given twice"],
+      [["place", p, "-o", "--pretty"], "missing value for --output"],
+      [["place", p, "--pretty=yes"], "--pretty takes no value"],
+      [["place", p, "--effort", "big"], "--effort: big is not one of low, medium, high"],
+      [["place", p, "--time", "0x10"], "--time: not a number: 0x10"],
+      [["place", p, "--max-labels=1.5"], "--max-labels: not a whole number: 1.5"],
+      [["place", p, "--canvas", "800"], "--canvas: expected WxH, e.g. 800x600"],
+    ];
+    for (const [args, message] of cases) {
+      const t = io();
+      expect([run(args, t), t.out, t.err]).toEqual([2, "", `label-anything-ts: ${message}\n`]);
+    }
+    // a negative number is a value: the problem is invalid
+    const t = io();
+    expect(run(["place", p, "--time", "-5"], t)).toBe(1);
+    expect(t.err).toMatch(/^error {3}\/solver\/time_budget_ms /);
+  });
+
+  it("ends with 2 for a file that cannot be read", () => {
+    const gone = io();
+    expect(run(["render", join(PROBLEMS, "minimal.json"), join(tmp, "gone.json")], gone)).toBe(2);
+    expect(gone.err).toMatch(/^label-anything-ts: .*gone\.json: ENOENT/);
+    const latin1 = io(Buffer.from('{"items": [], "title": "Zürich"}', "latin1"));
+    expect(run(["validate", "-"], latin1)).toBe(2);
+    expect(latin1.err).toBe("label-anything-ts: stdin: not UTF-8 text\n");
   });
 
   it("--degrade sets the degradation ladder", () => {
@@ -194,6 +241,46 @@ describe("label-anything-ts", () => {
     const invalid = io(JSON.stringify({ items: 3 }));
     expect(run(["render", "-", res], invalid)).toBe(1);
     expect(invalid.err).toMatch(/^error /);
+  });
+
+  it("render needs the SVG background, but no image", () => {
+    const res = join(tmp, "empty.json");
+    writeFileSync(res, JSON.stringify({ placements: [] }));
+    const problem = (obstacles: object): string => JSON.stringify({ canvas: { width: 80, height: 60 }, items: [], obstacles });
+    const t = io(problem({ svg: { path: "gone.svg" } }));
+    expect(run(["render", "-", res], t)).toBe(2);
+    expect(t.out).toBe("");
+    expect(t.err).toMatch(/^label-anything-ts: \/obstacles\/svg\/path invalid_value: cannot read .*gone\.svg/);
+    expect(run(["render", "-", res], io(problem({ raster: { source: "gone.png" } })))).toBe(0);
+  });
+
+  it.skipIf(!existsSync(MAIN))("ends with 2 when nobody takes the output", async () => {
+    const args = [MAIN, "validate", "--json", join(PROBLEMS, "minimal.json")];
+    const child = spawn(process.execPath, args);
+    child.stdout.destroy();
+    let err = "";
+    child.stderr.on("data", (d) => (err += String(d)));
+    const code = await new Promise((done) => child.on("close", done));
+    expect([code, err]).toEqual([2, ""]);
+    if (process.platform !== "linux") return;
+    const full = openSync("/dev/full", "w");
+    const r = spawnSync(process.execPath, args, { stdio: ["ignore", full, "pipe"] });
+    expect(r.status).toBe(2);
+    expect(r.stderr.toString()).toMatch(/^label-anything-ts: stdout: ENOSPC.*\n$/);
+    // messages alone are no reason to fail
+    expect(spawnSync(process.execPath, args, { stdio: ["ignore", "ignore", full] }).status).toBe(0);
+  });
+
+  it.skipIf(!existsSync(MAIN) || process.platform === "win32")("leaves no part of a file that cannot be written", () => {
+    const out = join(tmp, "part.json");
+    for (const option of ["-o", "--debug-svg"]) {
+      // no file grows beyond a block, as if the disk were full
+      const args = ["place", join(PROBLEMS, "minimal.json"), option, out];
+      const r = spawnSync("sh", ["-c", 'ulimit -f 1; exec "$@"', "sh", process.execPath, MAIN, ...args]);
+      expect(r.status).toBe(2);
+      expect(r.stderr.toString()).toMatch(/^label-anything-ts: .*part\.json: EFBIG/);
+      expect(existsSync(out)).toBe(false);
+    }
   });
 
   it.skipIf(!existsSync(MAIN))("runs as a Node process", () => {

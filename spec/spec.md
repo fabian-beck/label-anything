@@ -141,9 +141,19 @@ labeled feature. The anchor point `(x, y)` is the shape's **reference point**:
 | ellipse | `rx`, `ry`, rotated by `rotation` (deg, clockwise) about the center | center |
 | rect | `w × h`, corner radius `corner_radius`, rotated about the center | center |
 | polygon | `points` (+ `holes`); absolute input coords, or px offsets if `relative` | the anchor as given |
-| path | SVG path data, flattened to polygons (tolerance 0.25 px) | the anchor as given |
+| path | SVG path data, flattened to polygons (below) | the anchor as given |
 | icon | `w × h` box placed so that its `tip` (default `[w/2, h]`) is on the anchor; optional `silhouette` | the tip |
 | from_svg | outline of the SVG element(s) with `svg_id` / matching `selector` (§4.5) | the anchor as given |
+
+The curves of a path are flattened with a tolerance `t` of 0.25 px on the canvas, which is
+0.25 / s in the units of the path, with the largest singular value `s` of the coordinate
+map (1 if `relative`). A Bézier curve is halved until its control points lie within `t` of
+the chord, 12 times at most; an arc of the larger radius `r` gets `⌈|Δθ| / √(8·t/r)⌉`
+segments, 4096 at most. All paths of a problem together get at most 2·10⁶ points from
+their curves (error `limit`).
+
+An absolute polygon or path whose bounding box holds the origin of the input coordinates
+but not the anchor gets a warning `mark_off_anchor`: most likely its points are offsets.
 
 Every mark is an obstacle of the reserved class `items` (§4.4). The `holes` of a polygon
 mark and of an area anchor are cut out whichever way they wind: a hole wound like the
@@ -219,6 +229,8 @@ are tested on their grid: a rectangle "touches" a raster class iff its covered a
   only, see §6.5 and §6.5a).
 * `labels`, `leaders`: placed labels and leaders (dynamic, exact).
 * `canvas_edge`: outside of the label area (§2.3).
+* `points`: unlabeled points: the marks of items with a blank label (§5.1), and what vector
+  layers and SVG rules put into this class.
 * `ink`, `text`: produced by SVG/raster backgrounds (and usable in vector layers).
 * any other string: user classes.
 
@@ -266,23 +278,25 @@ distant leaders are exempt.
 
 The rule holds against the **marks of less important items that the label may cover** as
 well (`avoid.label.lower_items` given and not hard; ADR priority/lower-items), by the same
-test without the side margin (`k = m`), unless the label hides the mark: a mark is hidden
-when its bounding box lies inside the label box and the label overlaps it, which excludes
-every label of its item (above). The rule holds against these marks only for an item of
-which one of the 8 fixed positions (§6.1) of its first variant hides or keeps clear of
-each of them by this test with its margin; otherwise the item's labels follow the rule for
-the marks they may not cover only. Marks that are soft or ignored through `items` alone
-stay outside the rule.
+test without the side margin (`k = m`), unless the label hides the mark. A label **hides** a
+mark when the mark's bounding box lies inside the label box and, with a text of several
+lines, within the width of each line (and its padding) whose row it touches: beside a
+shorter line it stays in view. The row of a line ends at `0.7 b + 0.3 b'`, `b` and `b'` the
+baselines of this line and the next. An item's mark is hidden only if the label overlaps it
+as well, which excludes every label of its item (above). The rule holds against these marks
+only for an item of which one of the 8 fixed positions (§6.1) of its first variant hides or
+keeps clear of each of them by this test with its margin; otherwise the item's labels follow
+the rule for the marks they may not cover only. Marks that are soft or ignored through
+`items` alone stay outside the rule.
 
 The rule holds against the **unlabeled points** as well (ADR placement/unlabeled-points),
 unless `placement.own_nearest` is `"items"`: the discs of vector layers (`points`,
 `circles`) and the closed shapes of class `points`, of classes labels do not `ignore`, whose
 centre (of the bounding box) lies at least 0.5 px from every item's reference point. The
 label is infeasible when `dist(point, box) < dist(mark_i, box) + s − EPS`, `s` as above
-with the point's centre for `p_j` but without the side margin (`k = m`). A point entirely
-inside the label box is hidden and exempt (its class's cost applies, §8). How far the rule
-holds against the unlabeled points is decided per item, by the positions of its first
-variant:
+with the point's centre for `p_j` but without the side margin (`k = m`). A point that the
+label hides is exempt (its class's cost applies, §8). How far the rule holds against the
+unlabeled points is decided per item, by the positions of its first variant:
 
 * When one of the 8 fixed positions (§6.1) keeps clear of the points by this test with its
   margin, the rule holds as stated.
@@ -638,7 +652,8 @@ without a map every home is open space and the terms of regions (§8) are 0.
 * `text`: measured with the built-in shaper (§5.2) unless `width`/`height` are given, or
   with the host's measurement where a binding takes one (a `measure(text, font)` callback
   returning width, ascent and descent; called with the empty string for a font's vertical
-  metrics; none: the built-in measurement).
+  metrics; none: the built-in measurement). A text (or an alternative) longer than 10 000
+  code points is a validation error (`limit`).
 * `icon`, `box`: fixed `width × height`; `shape` (`rect`, `rounded:r`, `circle`,
   `polygon` with `polygon` points) is used for exact collision tests.
 * `composite`: parts laid out in a `row` (default) or `column`, `gap` (default 0)
@@ -764,8 +779,9 @@ text contains line feeds is laid out by them instead (*hard breaks*, below).
 **Lines.** The line `[s..e]` is the text from `s` to `e` without trailing white space. The
 first line starts at the first position that is not white space; after a line ending at
 `e` the next one starts after `e`, skipping white space. A blank text is one empty line.
-The searches below scan in ascending order and stop at the first candidate that does not
-fit.
+A line is taken to be no narrower than a shorter one with the same start. Where widths break
+this rule (a host's, or full shaping inside a word), the lines still fit, but another choice
+of them may as well.
 
 `greedy(W)`: the line starting at `s` is the rest of the text if `width([s..n−1]) ≤ W`;
 otherwise it ends at the last break `k ≥ s` with `width([s..k]) ≤ W`. If even the first
@@ -773,29 +789,20 @@ break after `s` does not fit, the line ends inside the segment `[s..t]` (`t` = t
 break*): at the last fitting `e ∈ [s, t)` that is not followed by a combining mark, else
 at the first such `e`, else at `t`.
 
-`balanced(N, M)` (`M` optional): the candidate widths are `width([s..k])` for every line
-start `s` (the first one and the one after each break) and every `k ≥ s` among the
-breaks and `n−1`; with `M`, `k` runs in ascending order and stops at the first width
-`> M`, and `M` is a candidate itself. Candidates narrower than the *floor* are dropped:
-the widest first segment of a line, `max_s width([s..t])` over the same line starts (`t` =
-the first break `≥ s`, or `n−1`), and with `M` at most `M`. Sorted ascending without
-duplicates, the smallest candidate `c` such that `greedy(c)` has at most `N` lines is found
-by binary search
-(`lo = 0`, `hi = last`; `mid = ⌊(lo + hi)/2⌋`; `hi = mid` if `greedy(c[mid])` has at most
-`N` lines, else `lo = mid + 1`). The result is `greedy(c[lo])`, or `greedy(M)` if that still
-has more than `N` lines.
+`balanced(N, M)` (`M` optional) is `greedy(c)` for the smallest width `c` (at most `M`) at
+which it has at most `N` lines and no emergency break, or `greedy(M)` if there is none.
 
 `truncate_end(text, W)`: the text itself if it fits; else `p + "…"` for the longest prefix
-`p` of `m` code points (`m = 1, 2, …` in ascending order, skipping `m` where `text[m]` is a
-combining mark, trailing white space removed) such that `p + "…"` fits; `"…"` if none does.
+`p` of `m` code points (`1 ≤ m < n`, `text[m]` not a combining mark; trailing white space
+removed) such that `p + "…"` fits; `"…"` if none does.
 
 `truncate_middle(text, W, L)`: the text is trimmed (`n` code points). If `greedy(W)` has at
-most `L` lines, that is the result. Otherwise a binary search (`lo = 1`, `hi = n`, as
-above) finds the smallest `r` such that `greedy(W)` of `left + "…" + right` has at most `L`
-lines, where `left` is the first `⌈(n−r)/2⌉` code points, shortened while the code point
-after it is a combining mark, and `right` the last `⌊(n−r)/2⌋`, shortened while it starts
-with a combining mark, both without the white space next to `…`; the result is that
-`greedy(W)`.
+most `L` lines, that is the result. Otherwise a binary search (`lo = 1`, `hi = n`;
+`mid = ⌊(lo + hi)/2⌋`; `hi = mid` if `mid` will do, else `lo = mid + 1`) finds the smallest
+`r` such that `greedy(W)` of `left + "…" + right` has at most `L` lines, where `left` is the
+first `⌈(n−r)/2⌉` code points, shortened while the code point after it is a combining mark,
+and `right` the last `⌊(n−r)/2⌋`, shortened while it starts with a combining mark, both
+without the white space next to `…`; the result is that `greedy(W)`.
 
 **Hard breaks.** A text label whose text contains a line feed (U+000A) has a single
 normal variant: the lines between its line feeds (a carriage return right before a line
@@ -1052,7 +1059,8 @@ The candidates of a place come in this order, the places in the order above. All
 
 **Other lines.** With `q = 0` for a label on its line and `q = placement.offset`
 for one beside it, `k` the item's `defaults.margin` (half of it for a warm-start
-candidate, §6.7), and for every other line item `j` with the half stroke
+candidate, §6.7), and for every other line item `j`, except those whose label has the same
+non-empty text (the parts or directions of one street), with the half stroke
 `h_j = width_j / 2`:
 
 * `gap_j` is the distance between the label's box, turned as the label is, and `j`'s
@@ -1176,8 +1184,8 @@ Filtering while generating (ADR placement/ladder), always exact:
   grid covers the extent with square cells of `max(2, sqrt(area / 10⁶))` px.
 * Candidates generated while labels are placed (ladder steps, on-demand distant
   candidates) are not kept when a placed label or leader of higher or equal priority
-  blocks them under a hard policy. The local search, which may move that label, generates
-  them again (§10.2). With hard label–label overlaps and every placed
+  blocks them under a hard policy. The local search (§10.2) and the last priority repair
+  (§10.3) generate them again: that label may have moved. With hard label–label overlaps and every placed
   label of key ≤ the item's, rectangular candidates are first tested against the same
   kind of occupancy grid of placed rectangular labels.
 * The warm-start box of an item is an extra level-0 candidate of the level-0 variant of
@@ -1197,8 +1205,9 @@ Filtering while generating (ADR placement/ladder), always exact:
   and the entry has no `leaders`), moved like the box, when it still starts where the
   item's leaders start (§7, `attach`) and ends on the box (both within 0.5 px) and, for
   `angles` and `elbow`, its first segment is within 0.5° of an allowed direction; with
-  the `baseline` port (not `orthogonal`) it gets the variant's underline; not for the
-  representative of a group (ADR motion/warm-starts). With `curved` there is none.
+  the `baseline` port (not `orthogonal`) it gets the variant's underline (ADR
+  motion/warm-starts). With `curved` there is none. The label of a group gets the leaders
+  of its members (§7), whatever the style.
 * Nudges: for the warm-start box of the level-0 variant that lies on a slider path (its
   center within 0.75 px of the path of §6.2 over the item's allowed gaps, chained
   through consecutive gaps, curved stretches followed by their chords between the
@@ -1353,7 +1362,8 @@ The reported cost (§11) has no disorder.
 * Start: on the item's true boundary toward the port (`boundary_point`, §3.3), `anchor_gap`
   outside (or at the icon tip; `attach: center` uses the reference point). A leader never
   passes through its own mark, but for the first segment of one that starts at the reference
-  point.
+  point. A distant label of a group (`item.group`) has a leader for each member, straight from
+  the member's own mark to the point of the label box nearest to it.
 * `straight`: one segment start → port.
 * `angles`: as straight, but distant candidates are generated along the allowed rays,
   so the segment direction is one of `leaders.angles`.
@@ -1503,16 +1513,21 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   such attribute that an `expr` term reads by name (`attrs.pop`, `attrs["pop"]`).
 * Coverage: with `priority.coverage = {by, min_per_group: n}`, the top-n items (in total
   order) of every group get `reserved = true`.
-* `keep_with` sets are handled as one unit with the maximum key of their members.
+* Groups and sets change this order. The label of a group (`item.group`) goes to the place
+  of the group's first member. Of a `keep_with` set all members have a label or none has,
+  and they go to the place of the first of them; the label of a group is in the sets of its
+  members. Those that share a place then keep their order among each other, and have the key
+  of that place.
 
 ### 9.2 Omission modes
 
 * `strict`: for every omitted `h`, `h` has no feasible candidate (over all ladder levels
   it may use) given only the placed items whose key ≥ key(h) (with a soft or ignored
   `avoid.label.lower_items`, a placed label of higher key covering the mark of `h`
-  leaves `h` no candidate, §4.4). `stats.priority_inversions`
-  counts violations of this (verified after solving by the same removal test) and MUST
-  be 0. The label budget (`max_labels`) counts: `h` has no feasible candidate
+  leaves `h` no candidate, §4.4). The members of an omitted `keep_with` set have no feasible
+  candidates that they can take together. `stats.priority_inversions`
+  counts violations of this (verified after solving by the same removal test, a set once)
+  and MUST be 0. The label budget (`max_labels`) counts: `h` has no feasible candidate
   either where those placed items use it up.
 * `prefix`: the placed set is a prefix of the total order, apart from items unlabeled
   for a reason of their own, which do not end it: members of a group label (`item.group`, reason
@@ -1641,8 +1656,7 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
 * When a label is pinned, the solve ends after the greedy pass with the priority repair
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item
   left without a label takes a place that is free or that only unpinned labels of lower
-  priority hold. When it has none, it first gets every feasible candidate, as in the local
-  search (§10.2). No local search, no fans, no boundary columns, no align pass; the verification
+  priority hold. No local search, no fans, no boundary columns, no align pass; the verification
   still runs. `stats.strategy_used` is
   `greedy`, `stats.pinned` the number of pinned labels.
 
@@ -1698,7 +1712,7 @@ visited item while its label has no leader and costs no more than the least a le
 A visited item with a label takes its chain when it lowers the cost by more than 10⁻⁹, also
 summed over the moved labels in place. One without a label takes any. When there is none, it
 tries again with moves up to `min(d, 2)` deep, in which one label in the way that finds no
-place may be removed instead: of strictly lower key, not required and in no `keep_with` set,
+place may be removed instead: of strictly lower key and in no `keep_with` set,
 for a cost of 10⁶ plus its gain. With a label budget (`priority.budget`) and still none, it
 tries once more, up to `d` deep, without the least important label that this may be done to
 (and in no column), whose share of the budget it takes. A chain that would leave a mark
@@ -1720,25 +1734,50 @@ end of the prefix uncovered that a moved label covered (§9.2) is not made. The 
 not built again on the labels they left.
 Then the **priority repair**. When the columns or the repair changed a label, which can give
 the search new openings, search, columns and repair run once more; the second search goes on
-with the first one's budget and settled items.
+with the first one's budget and settled items. The align pass (§6.10) then brings
+neighbouring leaders in line, and the repair runs a last time. (Without a search there is
+one repair, which is the last.)
 
-With `strict` omission the repair (ADR priority/repair) visits the omitted
-items in total order (except `keep_with` members and items cut by the time guard): an item
+With `strict` omission the repair (ADR priority/repair) visits the omitted items in total
+order (except items cut by the time guard), a `keep_with` set at its first member. An item
 with a usable candidate (statically feasible) that conflicts with no placed label, or only
-with labels of strictly lower key (not required), takes the candidate with the fewest such
-labels (then the smallest sum of their gains, then the lowest cost, then the lowest
-candidate id) within the label budget, and those labels are removed and visited in their
-turn. Where a budget has no room for the candidate, the labels of strictly lower key (not
-required) give theirs, the least important first, and count among those removed. After the repair the removal test of §9.2 finds no inversion. Then the align pass
-(§6.10) brings neighbouring leaders in line, and all hard constraints are re-verified
-exactly. A violation found here is a bug; the offending lower-key label is removed and the
-item reported as omitted.
+with labels of strictly lower key, takes the candidate with the fewest such labels (then
+the smallest sum of their gains, then the lowest cost, then the lowest candidate id)
+within the label budget, and those labels are removed and visited in their turn. The
+labels of a `keep_with` set leave together, and all count among those removed. Where a
+budget has no room for the candidate, the labels of strictly lower key give theirs, the
+least important first, and count among those removed.
+
+The members of a set take such candidates together or not at all: each in its turn (total
+order) the one with the fewest labels in its way (then the lowest cost, then the lowest
+candidate id) that meets no place of the members before it. A candidate that meets one is
+rejected, and the first member it meets is *in the way*. A member with all its candidates
+rejected goes back to the last member in its way, which takes its next candidate and has
+the others in its way as well. The search fails when there is none, or after 10,000
+rejections. Then the members get every feasible candidate, as in the local search (§10.2),
+and the search runs once more. When a search failed by the number of rejections and the
+repair changed a label, the repair runs again.
+
+In the last repair an item without such a candidate gets every feasible candidate as well,
+and is tried once more, when it can lack one that is free now (§6.7): the pruning dropped
+some of its candidates, it lost its label before the ladder came to its end, or a label
+within its reach has left its place since the greedy pass. Its **reach** is the bounding box
+of its mark, grown by the largest width and height of its variants, by `offset +
+stub_length` (with the `distant` model, `anchor_gap + max_length` when that is more), by the
+leader reach, the largest label margin and 1 px; that of an area, a line, a group and an
+item with the `boundary` model is everything. `10 g` ms after the greedy pass (`g` as in
+§10.1; `stats.time_guard_hit`) no further item gets candidates.
+
+After the last repair the removal test of §9.2 finds no inversion, and every omitted item is
+without a free place. Then all hard constraints are re-verified exactly. A
+violation found here is a bug; the offending lower-key label is removed and the item
+reported as omitted.
 
 ### 10.3a Cancellation and progress
 
 Hosts may cancel a solve (a cancellation token, an `AbortSignal`). The solver polls the
 request at every priority band and every 64 items of the greedy pass and at every item the
-local search or the align pass visits. Once cancelled it stops improving: the greedy pass
+local search or the align pass visits or the last repair gives more candidates. Once cancelled it stops improving: the greedy pass
 places no further items (they are reported as `budget_exhausted`), the local search and the
 align pass keep what they have, and repair and verification still run, so the result is
 valid; `stats.cancelled` is `true`.

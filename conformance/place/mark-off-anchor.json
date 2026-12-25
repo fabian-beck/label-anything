@@ -1,0 +1,132 @@
+{
+  "kind": "place",
+  "name": "a mark around the origin instead of its anchor is told, one around its anchor or beside it is not",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 120
+    },
+    "items": [
+      {
+        "id": "offsets",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 60,
+          "mark": {
+            "shape": "polygon",
+            "points": [
+              [
+                -5,
+                -5
+              ],
+              [
+                5,
+                -5
+              ],
+              [
+                0,
+                5
+              ]
+            ]
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Offsets"
+        }
+      },
+      {
+        "id": "path",
+        "anchor": {
+          "type": "point",
+          "x": 120,
+          "y": 60,
+          "mark": {
+            "shape": "path",
+            "d": "M-5 -5 L5 -5 L0 5 Z"
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Path"
+        }
+      },
+      {
+        "id": "relative",
+        "anchor": {
+          "type": "point",
+          "x": 180,
+          "y": 60,
+          "mark": {
+            "shape": "polygon",
+            "relative": true,
+            "points": [
+              [
+                -5,
+                -5
+              ],
+              [
+                5,
+                -5
+              ],
+              [
+                0,
+                5
+              ]
+            ]
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Relative"
+        }
+      },
+      {
+        "id": "beside",
+        "anchor": {
+          "type": "point",
+          "x": 240,
+          "y": 60,
+          "mark": {
+            "shape": "polygon",
+            "points": [
+              [
+                250,
+                55
+              ],
+              [
+                260,
+                55
+              ],
+              [
+                255,
+                65
+              ]
+            ]
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Beside"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "warnings": [
+      {
+        "pointer": "/items/0/anchor/mark",
+        "code": "mark_off_anchor"
+      },
+      {
+        "pointer": "/items/1/anchor/mark",
+        "code": "mark_off_anchor"
+      }
+    ]
+  }
+}

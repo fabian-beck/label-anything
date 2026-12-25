@@ -125,4 +125,41 @@ describe("wrapping", () => {
     expect(extraWrapVariants("unbreakable", 3, count)).toEqual([]);
     expect(extraWrapVariants("a b", Infinity, count).map((x) => x.lines)).toEqual([["a", "b"]]);
   });
+
+  it("long texts are measured a few times over", () => {
+    const words = "lorem ipsum dolor sit amet ".repeat(400);
+    let measured = 0;
+    const measure = (s: string): number => {
+      measured += s.length;
+      return s.length;
+    };
+    const most = 0.6 * words.length;
+    for (const run of [
+      () => extraWrapVariants(words, 3, measure),
+      () => greedyWrap(words, 40, measure),
+      () => greedyWrap("x".repeat(words.length), 40, measure),
+      () => truncateEnd(words, most, measure),
+      () => truncateMiddle(words, most, 1, measure),
+    ]) {
+      measured = 0;
+      run();
+      expect(measured / words.length, String(run)).toBeLessThan(20);
+    }
+  });
+
+  // host measurements that break the rule that a longer line is not narrower
+  it("any widths end the searches", () => {
+    const text = "aa b ccc dd e ffff g";
+    const letters = (lines: string[]): string => lines.join("").replaceAll(" ", "");
+    for (const odd of [0, -1, NaN, Infinity, 3]) {
+      const measure = (s: string): number => (s.length % 3 === 0 && s.length < 10 ? odd : s.length);
+      for (let n = 1; n < 5; n++) {
+        expect(letters(balancedWrap(text, n, null, measure))).toBe("aabcccddeffffg");
+        truncateMiddle(text, 6, n, measure);
+      }
+      expect(letters(greedyWrap(text, 6, measure))).toBe("aabcccddeffffg");
+      expect(truncateEnd(text, 6, measure)).toMatch(/…$/);
+    }
+    expect(truncateEnd("", 6, () => NaN)).toBe("…");
+  });
 });

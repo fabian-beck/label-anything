@@ -55,6 +55,10 @@ pub struct RegionGeom {
 
 /// A parsed SVG document.
 pub trait SvgDoc {
+    /// What it skipped, as warnings: their codes (`ignored`, `limit`) and messages.
+    fn warnings(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
     /// Viewport size in px (before mapping to the canvas).
     fn size(&self) -> (f64, f64);
     /// Classify drawn geometry by the first matching `(selector, class)` rule; class
@@ -142,6 +146,10 @@ fn geom_of(g: &la_svg::Geometry) -> Geom {
 }
 
 impl SvgDoc for BuiltinDoc {
+    fn warnings(&self) -> Vec<(String, String)> {
+        let of = |w: &la_svg::SvgError| (w.code.as_str().to_string(), w.message.clone());
+        self.scene.warnings.iter().map(of).collect()
+    }
     fn size(&self) -> (f64, f64) {
         (self.scene.canvas_width, self.scene.canvas_height)
     }
