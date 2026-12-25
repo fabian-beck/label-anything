@@ -47,8 +47,7 @@ abstract class Spec {
 
   @Override
   public int hashCode() {
-    Object v = jsonValue();
-    return Objects.hash(getClass(), v instanceof Map<?, ?> m ? m.keySet() : null);
+    return 31 * getClass().hashCode() + Json.hashValues(jsonValue());
   }
 
   // ------------------------------------------------------------------------------------

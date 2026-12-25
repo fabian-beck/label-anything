@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** Builder output equals hand-written JSON (no native library needed). */
@@ -336,6 +337,27 @@ class BuilderJsonTest {
         .backgroundRaster(new byte[] {(byte) 0x89, 'P', 'N', 'G'}, RasterMode.COST).build();
     assertTrue(encoded.toJson().contains("\"source\":\"data:image/png;base64,iVBORw==\""),
         encoded.toJson());
+  }
+
+  @Test
+  void optionObjectsHashTheirValues() {
+    assertEquals(Mark.circle(4).hashCode(), Mark.circle(4.0).hashCode());
+    assertEquals(100, IntStream.range(0, 100)
+        .mapToObj(i -> Item.point("a", i, 0).label(Label.text("Service")).build().hashCode())
+        .distinct().count());
+  }
+
+  @Test
+  void rastersCompareTheirPixels() {
+    byte[] rgba = TestSupport.imageWithBlock(4, 2, 0, 0, 1, 1);
+    Raster array = Raster.pixels(4, 2, rgba);
+    Raster direct = Raster.pixels(4, 2, ByteBuffer.allocateDirect(rgba.length).put(rgba).flip());
+    assertEquals(array, direct);
+    assertEquals(array.hashCode(), direct.hashCode());
+    assertNotEquals(array, array.scale(2));
+    assertNotEquals(array, Raster.pixels(2, 4, rgba));
+    assertNotEquals(array, Raster.pixels(4, 2, TestSupport.imageWithBlock(4, 2, 1, 1, 1, 1)));
+    assertEquals("Raster{\"rgba\":{\"width\":4,\"height\":2,\"data\":\"\"}}", array.toString());
   }
 
   @Test
