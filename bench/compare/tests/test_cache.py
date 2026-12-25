@@ -74,8 +74,8 @@ def test_a_tool_is_solved_once_then_reused(tool, tmp_path, capsys):
     assert _rows(again, "rust")[0].get("measured") is None
     assert again["versions"] == {"stand-in": "1.0"}
     text = re.sub("<[^>]+>", "", page.run_html(page.Run(again)))
-    assert "It took over 1 result of the other tools, with its times, from earlier runs" in text
-    assert "taken over" not in page.run_html(page.Run(first)) and "took over" not in page.run_html(page.Run(first))
+    assert "1 result of the other tools, with its times, is from earlier runs" in text
+    assert "earlier runs" not in page.run_html(page.Run(first))
 
 
 def test_what_is_solved_again(tool, tmp_path, capsys):
