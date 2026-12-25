@@ -58,8 +58,9 @@ string may be released on any thread. Each solve runs its data-parallel phases o
 pool; `RAYON_NUM_THREADS` sets its size. Results do not depend on it, unless the
 wall-clock guard stops a solve (`stats.time_guard_hit`).
 
-A process that was forked after a solve has no such pool. It solves on the calling thread,
-with the same results, and so does a process that cannot start threads.
+A process forked after a solve has no such pool: it solves on the calling thread, with the
+same results. So does a process that cannot start threads. Do not fork while another thread
+runs one of the process's first solves, or the child can wait for ever.
 
 Call the library in the default floating-point environment: rounding to nearest, without
 traps. Another rounding mode changes the results, those of later solves too, and a trap can

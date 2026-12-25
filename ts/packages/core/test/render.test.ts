@@ -3,11 +3,16 @@
 import { describe, expect, it } from "vitest";
 import { type Issue, type LabelProblem, PlaceError } from "../src/api.js";
 import { place, renderDebugSvg } from "../src/place.js";
-import { base64, pngRgba } from "../src/render.js";
+import { base64, esc, pngRgba } from "../src/render.js";
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 
 describe("render", () => {
+  it("escaped_text_is_xml", () => {
+    expect(esc(`a < "b" & 'c'>`)).toBe("a &lt; &quot;b&quot; &amp; &#39;c&#39;&gt;");
+    expect(esc("\x1b[31mA\x0bB\t😀\r\n\ufffe\ud83d")).toBe("\ufffd[31mA\ufffdB\t😀\r\n\ufffd\ufffd");
+  });
+
   it("png_has_signature_and_iend", () => {
     const p = pngRgba(3, 2, (i, out, o) => {
       out[o] = i;

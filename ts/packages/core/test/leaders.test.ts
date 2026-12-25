@@ -110,7 +110,7 @@ describe("leaders", () => {
   });
 
   it("a_group_label_has_a_leader_from_each_member", () => {
-    const at = [
+    const at: [number, number][] = [
       [180, 150],
       [200, 120],
       [220, 150],
