@@ -501,6 +501,11 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     def clearance(it):
         return 0.4 * it.label.em
 
+    def start_reach(*leadered):
+        # the clearances around its start in which a leader need not keep them: the leaders of
+        # columns are up to 45° steep and pass what is √2 clearances away at one (spec §7)
+        return math.sqrt(2.0) if all(p.model in ("fan", "boundary") for p in leadered) else 1.0
+
     if spec.is_hard(a_leader, "leaders"):
         hard["leader_leader"] = leader_crossings
         conf_pairs.update(crossing_pairs)
@@ -529,7 +534,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                 near = max(pk.item.label.em, pk2.item.label.em)
                 for A in vis.label_leaders(pk):
                     for B in vis.label_leaders(pk2):
-                        d = vis.leader_approach(A, B, clr)
+                        d = vis.leader_approach(A, B, start_reach(pk, pk2) * clr)
                         if d is not None and d < clr - tol:
                             near_pairs.add((k, k2))
                         if (min_angle > 0 and pk.model == "distant" and pk2.model == "distant"
@@ -606,7 +611,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                         if p.model in ("fan", "boundary"):
                             if other.own_shape.contains(start):
                                 continue
-                            if other.own_shape.sdist(start) < clearance(p.item):
+                            if other.own_shape.sdist(start) < start_reach(p) * clearance(p.item):
                                 rr = 0.0
                         elif other.own_shape.sdist(start) < clearance(p.item) and other.shape.dist_box(own_box) <= tol:
                             rr = 0.0
