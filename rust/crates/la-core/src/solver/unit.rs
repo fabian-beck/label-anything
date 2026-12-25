@@ -18,7 +18,7 @@ pub fn lacks_place(s: &Solve, i: usize) -> bool {
 type Before = (usize, Option<u32>, Option<Reason>, bool);
 
 /// Give the members of the omitted `unit` (an item, or a `keep_with` set) their places, one
-/// after the other, and remove the labels in the way (see [`repair_choice`]). Returns the
+/// after the other, and remove the labels in the way (see `repair_choice`). Returns the
 /// changed items as they were, and the member that finds no place, if one does not. In a
 /// `pinned` solve such a member first gets the places that no search gave it, and pinned
 /// labels stay.
