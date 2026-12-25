@@ -800,10 +800,10 @@ CASES["area-upright-preferred"] = case(
     "it upright gains nothing from it.")
 
 # --- line labels (spec §6.5a) -------------------------------------------------------------
-def _sized(id_, points, **anchor):
+def _sized(id_, points, text="Line", **anchor):
     """A line with a label of 60 × 14 px."""
     return {"id": id_, "anchor": {"type": "line", "points": points, **anchor},
-            "label": {"type": "text", "text": "Line", "width": 60, "height": 14, "padding": 0}}
+            "label": {"type": "text", "text": text, "width": 60, "height": 14, "padding": 0}}
 
 
 CASES["line-above"] = case(
@@ -913,7 +913,7 @@ CASES["line-fallback-none"] = case(
 CASES["line-other-alongside"] = case(
     "a label along its line does not stand against another line that runs along it",
     {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
-     "items": [_sized("lower", [[50, 150], [350, 150]]), _sized("upper", [[50, 134], [350, 134]])]},
+     "items": [_sized("lower", [[50, 150], [350, 150]], "Lower"), _sized("upper", [[50, 134], [350, 134]], "Upper")]},
     {"placed": 2, "anchor_side": {"lower": "bottom", "upper": "top"},
      "box": {"lower": {"x": 170, "y": 151.5, "w": 60, "h": 14, "tol": 0.01},
              "upper": {"x": 170, "y": 118.5, "w": 60, "h": 14, "tol": 0.01}}},
@@ -924,12 +924,20 @@ CASES["line-other-alongside"] = case(
 CASES["line-other-crossing"] = case(
     "a line that only crosses a label does not forbid it",
     {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
-     "items": [_sized("street", [[170, 150], [230, 150]]), _sized("cross", [[200, 100], [200, 290]])]},
+     "items": [_sized("street", [[170, 150], [230, 150]], "Street"), _sized("cross", [[200, 100], [200, 290]], "Cross")]},
     {"placed": 2, "model": {"street": "internal", "cross": "internal"},
      "box": {"street": {"x": 170, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}},
     "The street is as long as its label, so the label has one place, and the other line "
     "crosses it at a right angle on both sides of the street. It runs along none of the "
     "label's width: the label stays (spec §6.5a, other lines).")
+
+CASES["line-same-name"] = case(
+    "a line does not keep the label of another line of the same name away",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
+     "items": [_sized("out", [[50, 150], [350, 150]], "Bus 29"), _sized("back", [[350, 150], [50, 150]], "Bus 29")]},
+    {"placed": 2, "anchor_side": {"out": "top", "back": "top"}},
+    "A bus line drawn once per direction: whatever line a label stands at, the name is right "
+    "(spec §6.5a, other lines).")
 
 CASES["line-internal-policy"] = case(
     "placement.internal puts a label on a thin line or keeps it off a wide one",

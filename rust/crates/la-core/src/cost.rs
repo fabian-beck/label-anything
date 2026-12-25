@@ -427,11 +427,14 @@ impl<'a> Evaluator<'a> {
             };
             let mut nearest = reach;
             let mut along = false;
-            for &(j, bb) in &obs.line_items {
-                if j as usize == i || bb.dist_rect(&r) >= reach {
+            let own = item.label.text();
+            for (j, bb, text) in &obs.line_items {
+                let j = *j as usize;
+                // (lines of one name are parts of one street)
+                if j == i || bb.dist_rect(&r) >= reach || !own.is_empty() && *text == own {
                     continue;
                 }
-                let Some(lj) = &model.items[j as usize].line else {
+                let Some(lj) = &model.items[j].line else {
                     continue;
                 };
                 let half = 0.5 * lj.width;

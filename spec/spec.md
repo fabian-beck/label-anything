@@ -1059,7 +1059,8 @@ The candidates of a place come in this order, the places in the order above. All
 
 **Other lines.** With `q = 0` for a label on its line and `q = placement.offset`
 for one beside it, `k` the item's `defaults.margin` (half of it for a warm-start
-candidate, §6.7), and for every other line item `j` with the half stroke
+candidate, §6.7), and for every other line item `j`, except those whose label has the same
+non-empty text (the parts or directions of one street), with the half stroke
 `h_j = width_j / 2`:
 
 * `gap_j` is the distance between the label's box, turned as the label is, and `j`'s
