@@ -24,7 +24,7 @@
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { errorHandler, LatestRunner, resolveEngine, type Solve } from "./engine.js";
-import { cssFont, numericWeight } from "./measure.js";
+import { cssFont, numericWeight, type CssFont } from "./measure.js";
 import { LabelMotion } from "./motion.js";
 import { Rest } from "./rest.js";
 import {
@@ -97,7 +97,7 @@ export interface SigmaLabelOptions extends Omit<LabelOptions<SigmaNode>, "id" | 
   text?: (key: string, attrs: Attrs) => string | null | undefined;
   /** Priority per node (higher = kept first). */
   priority?: ((key: string, attrs: Attrs) => number | null | undefined) | LabelProblem["priority"];
-  /** Text colour (default: sigma's `labelColor`). */
+  /** Text colour (default: sigma's `labelColor` and `edgeLabelColor`). */
   fill?: string;
   /**
    * How far beyond the viewport's edge, in px, nodes are labeled as well (default: 8 times
@@ -133,7 +133,9 @@ export interface SigmaLabelOptions extends Omit<LabelOptions<SigmaNode>, "id" | 
 }
 
 export interface SigmaLabels {
+  /** Solves again, after a change that sigma has no event for: other settings, other priorities. */
   update(): void;
+  /** Gives the labels back to sigma, and the settings that the app had. */
   remove(): void;
   readonly result: LabelResult | undefined;
 }
@@ -143,6 +145,12 @@ type DrawEdgeLabel = (ctx: CanvasRenderingContext2D, edge: EdgeData & { key: str
 
 type Listened = { removeListener?(e: string, f: () => void): unknown; off?(e: string, f: () => void): unknown };
 const off = (target: Listened, e: string, f: () => void) => (target.removeListener ? target.removeListener(e, f) : target.off?.(e, f));
+
+/** The colour of a label by sigma's `labelColor` or `edgeLabelColor`: one for all, or an attribute. */
+const colorOf = (setting: unknown, data: object): string => {
+  const { attribute, color } = (setting ?? {}) as { attribute?: string; color?: string };
+  return (attribute && ((data as Attrs)[attribute] as string)) || color || "#000";
+};
 
 /** The id of an edge's label in problems and results. */
 const edgeId = (key: string) => `edge:${key}`;
@@ -159,14 +167,16 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   const runner = new LatestRunner(resolveEngine(options.engine));
   const memory = new LabelMemory();
   let graph = renderer.getGraph();
-  const color = (renderer.getSetting("labelColor") as { color?: string } | undefined)?.color;
-  const font = resolveFont(options.font, {
-    family: String(renderer.getSetting("labelFont") ?? "Arial"),
-    size: Number(renderer.getSetting("labelSize") ?? 14),
-    weight: numericWeight(renderer.getSetting("labelWeight") as string | undefined),
-  });
-  const fill = options.fill ?? color ?? "#000";
-  const overscan = resolveOverscan(options.overscan, font);
+  let gone = false;
+  /** The font by sigma's settings for the labels of nodes (`label`) or of edges (`edgeLabel`). */
+  const fontOf = (labels: "label" | "edgeLabel") =>
+    resolveFont(options.font, {
+      family: String(renderer.getSetting(`${labels}Font`) ?? "Arial"),
+      size: Number(renderer.getSetting(`${labels}Size`) ?? 14),
+      weight: numericWeight(renderer.getSetting(`${labels}Weight`) as string | undefined),
+    });
+  // those of the labels that are drawn
+  let fonts = { node: fontOf("label"), edge: fontOf("edgeLabel") };
   const helper: LabelOptions<SigmaNode> = {
     ...options,
     text: undefined,
@@ -244,7 +254,8 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
 
   // Labels: drawn at their offset from the node's current position (an edge's label: from
   // the edge's), a turned label about the center of its box.
-  const paint = (ctx: CanvasRenderingContext2D, id: string, x: number, y: number) => {
+  const paint = (ctx: CanvasRenderingContext2D, id: string, x: number, y: number, font: CssFont, color: string) => {
+    const fill = options.fill ?? color;
     const s = shown.get(id);
     const p = s?.p;
     if (!s || !p || !p.box || !p.anchor) return;
@@ -288,12 +299,13 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     (data.key === hovered || data.highlighted) && ((settings[hoverKey] as DrawLabel | undefined)?.length ?? 0) > 0;
   // (the app's reducer may have blanked a name for a while)
   const draw: DrawLabel = (ctx, data, settings) => {
-    if ((options.text || data.label) && !above(data, settings)) paint(ctx, data.key, data.x, data.y);
+    if ((options.text || data.label) && !above(data, settings)) paint(ctx, data.key, data.x, data.y, fonts.node, colorOf(settings.labelColor, data));
   };
-  const drawEdge: DrawEdgeLabel = (ctx, edge, source, target) => {
+  const drawEdge: DrawEdgeLabel = (ctx, edge, source, target, settings) => {
     const id = edgeId(edge.key);
     const e = edges.get(id);
-    if (e && (options.edgeText || edge.label)) paint(ctx, id, (source.x + target.x) / 2 + e.dx, (source.y + target.y) / 2 + e.dy);
+    if (!e || !(options.edgeText || edge.label)) return;
+    paint(ctx, id, (source.x + target.x) / 2 + e.dx, (source.y + target.y) / 2 + e.dy, fonts.edge, colorOf(settings.edgeLabelColor, edge));
   };
 
   // the camera state the remembered labels were placed for, the names sigma had then, and
@@ -350,6 +362,9 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       rest.failed();
       return undefined;
     }
+    const now = { node: fontOf("label"), edge: fontOf("edgeLabel") };
+    const { family, size, weight } = now.edge;
+    const overscan = resolveOverscan(options.overscan, now.node);
     const items: LabelProblem["items"] = [];
     const anchors = new Map<string, readonly [number, number]>();
     const pos = new Map<string, DisplayData & P>();
@@ -396,7 +411,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
         const mid = lineMiddle(line);
         anchors.set(id, mid);
         labeled.set(id, { source: s, target: t, dx: mid[0] - (a.x + b.x) / 2, dy: mid[1] - (a.y + b.y) / 2 });
-        items.push({ id, anchor: lineAnchor(line, scale(data.size ?? 1)), label });
+        items.push({ id, anchor: lineAnchor(line, scale(data.size ?? 1)), label: { font: { family, size, weight }, ...label } });
       });
     }
     // the camera only panned since the labels were placed, over the same graph: they
@@ -414,7 +429,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
         ...(warm ? { warm_start: warm } : {}),
       },
       helper,
-      font,
+      now.node,
     );
     return {
       problem,
@@ -422,6 +437,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       onResult(r) {
         memory.remember(r, anchors);
         edges = labeled;
+        fonts = now;
         solvedKey = key;
         motion.target(r, anchors);
         rest.settle();
@@ -449,10 +465,9 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   const debounce = options.debounce ?? 120;
   const schedule = () => {
     moved = true;
-    if (timer !== undefined) clearTimeout(timer);
+    clearTimeout(timer);
     rest.end();
     timer = setTimeout(() => {
-      timer = undefined;
       rest.begin(debounce);
       solve();
     }, debounce);
@@ -499,34 +514,42 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   };
   const enter = (e: { node: string }) => hover(e.node);
   const leave = () => hover();
+  /** Ends whatever could still run: with the helper, or with the renderer. */
+  const stop = () => {
+    gone = true;
+    clearTimeout(timer);
+    if (frame !== undefined) globalThis.cancelAnimationFrame?.(frame);
+    rest.end();
+    motion.clear();
+    runner.cancel();
+    off(camera, "updated", schedule);
+    for (const e of graphEvents) off(graph, e, changed);
+  };
   camera.on("updated", schedule);
   renderer.on("resize", schedule);
   renderer.on("beforeRender", before);
   renderer.on("afterRender", rendered);
   renderer.on("enterNode", enter);
   renderer.on("leaveNode", leave);
+  renderer.on("kill", stop);
   for (const e of graphEvents) graph.on?.(e, changed);
   solve();
 
   const labels: SigmaLabels = {
     update() {
+      if (gone) return;
       graphChanged = true;
       solve();
     },
     remove() {
-      if (timer !== undefined) clearTimeout(timer);
-      if (frame !== undefined) globalThis.cancelAnimationFrame?.(frame);
-      frame = undefined;
-      rest.end();
-      motion.clear();
-      runner.cancel();
-      off(camera, "updated", schedule);
+      if (gone) return;
+      stop();
       off(renderer, "resize", schedule);
       off(renderer, "beforeRender", before);
       off(renderer, "afterRender", rendered);
       off(renderer, "enterNode", enter as () => void);
       off(renderer, "leaveNode", leave);
-      for (const e of graphEvents) off(graph, e, changed);
+      off(renderer, "kill", stop);
       for (const [setting, { ours, app }] of taken) if (renderer.getSetting(setting) === ours) renderer.setSetting(setting, app);
       shown = new Map();
       renderer.refresh?.();

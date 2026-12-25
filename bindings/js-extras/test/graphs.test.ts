@@ -181,6 +181,8 @@ interface Drawn {
   x: number;
   y: number;
   alpha: number;
+  font: string;
+  fill: string;
 }
 
 /**
@@ -222,7 +224,14 @@ function fakeSigma(graph = network()) {
   };
   const layer = (keys: string[], draw: Draw) => {
     const out: Drawn[] = [];
-    const ctx = { globalAlpha: 1, save() {}, restore() {}, fillText: (text: string, x: number, y: number) => void out.push({ text, x, y, alpha: ctx.globalAlpha }) };
+    const ctx = {
+      globalAlpha: 1,
+      font: "",
+      fillStyle: "",
+      save() {},
+      restore() {},
+      fillText: (text: string, x: number, y: number) => void out.push({ text, x, y, alpha: ctx.globalAlpha, font: ctx.font, fill: ctx.fillStyle }),
+    };
     for (const key of keys) {
       const d = nodes.get(key)!;
       draw(ctx, { key, ...d, ...viewport({ x: d.x / 100, y: d.y / 100 }) }, settings);
@@ -273,6 +282,13 @@ function fakeSigma(graph = network()) {
       Object.assign(camera, to);
       moves.emit("updated");
       render();
+    },
+    /** Ends it: from then on, sigma throws when it is to draw. */
+    kill() {
+      events.emit("kill");
+      renderer.setSetting = renderer.refresh = renderer.scheduleRender = () => {
+        throw new Error("killed");
+      };
     },
     /** Puts the pointer over a node, or beside all. */
     hover(key?: string) {
@@ -514,6 +530,35 @@ describe("sigma labels", () => {
       expect(r.names().sort()).toEqual(["Alpha", "Beta", "Gamma"]);
     }));
 
+  it("draws in the sizes and colours of sigma's settings, as they are at a solve", () =>
+    withClock(() => {
+      const g = network();
+      g.setNodeAttribute("b", "color", "red");
+      const r = fakeSigma(g);
+      Object.assign(r.settings, { labelWeight: "bold", labelColor: { attribute: "color", color: "navy" } });
+      const labels = labelSigma(r, { engine: fakeEngine(), measure: false });
+      expect(r.drawn().map((t) => [t.font, t.fill])).toEqual([["700 14px Arial", "navy"], ["700 14px Arial", "red"], ["700 14px Arial", "navy"]]);
+      r.setSetting("labelSize", 22);
+      labels.update();
+      vi.advanceTimersByTime(2000);
+      expect(r.drawn().map((t) => t.font)).toEqual(["700 22px Arial", "700 22px Arial", "700 22px Arial"]);
+    }));
+
+  it("ends with the renderer", () =>
+    withClock(() => {
+      const g = network();
+      const r = fakeSigma(g);
+      const engine = fakeEngine();
+      const labels = labelSigma(r, { engine, measure: false });
+      r.move({ x: 5 }); // a solve is due
+      r.kill();
+      g.setNodeAttribute("a", "label", "Omega");
+      vi.advanceTimersByTime(1000);
+      labels.update();
+      labels.remove();
+      expect(engine.calls.length).toBe(1);
+    }));
+
   it("takes the renderers of sigma 2 and 3, and refuses one without a label renderer, as sigma 4's", () => {
     expectTypeOf<Sigma>().toExtend<SigmaLike>();
     const r = fakeSigma();
@@ -524,13 +569,17 @@ describe("sigma labels", () => {
 
   it("gives a renderer one helper: a second one takes the place of the first", () => {
     const r = fakeSigma();
-    labelSigma(r, { engine: fakeEngine(), measure: false });
-    const second = labelSigma(r, { engine: fakeEngine(), measure: false });
+    const engine = fakeEngine();
+    const first = labelSigma(r, { engine, measure: false });
+    const second = labelSigma(r, { engine, measure: false });
     r.refresh();
     r.refresh();
     expect(r.names()).toEqual(["Alpha", "Beta", "Gamma"]);
     second.remove();
     expect(r.settings.nodeReducer).toBeNull();
+    first.update();
+    second.update();
+    expect(engine.calls.length).toBe(2);
   });
 });
 
@@ -618,13 +667,15 @@ describe("edge labels", () => {
 
   it("sigma: edge labels are lines between the nodes' outlines, drawn turned and following the edge", () => {
     const r = fakeSigma();
-    let problem: { items: { id?: string; anchor: Record<string, unknown> }[] } | undefined;
+    Object.assign(r.settings, { edgeLabelSize: 9, edgeLabelColor: { color: "teal" } });
+    let problem: { items: { id?: string; anchor: Record<string, unknown>; label: object }[] } | undefined;
     const engine = { place: (p: never, o: never) => ((problem = structuredClone(p)), corePlace(p, o)) };
     const labels = labelSigma(r, { engine, measure: false, edgeLabels: true, edgeText: () => "links" });
     expect(r.settings.renderEdgeLabels).toBe(true);
     const item = problem!.items.find((i) => i.id === "edge:ab")!;
     // from (10, 10) to (100, 10), less the node radius of 5 at either end
     expect(item.anchor).toEqual({ type: "line", points: [[15, 10], [95, 10]], width: 1 });
+    expect(item.label).toMatchObject({ text: "links", font: { size: 9 } });
     const p = labels.result!.placements.find((q) => q.id === "edge:ab")!;
     expect(p.placed).toBe(true);
     expect(p.anchor).toEqual([55, 10]);
@@ -634,8 +685,9 @@ describe("edge labels", () => {
     const calls: [string, number, number][] = [];
     const ctx = { save() {}, restore() {}, translate() {}, rotate() {}, fillText: (t: string, x: number, y: number) => calls.push([t, x, y]) } as unknown as CanvasRenderingContext2D;
     const draw = r.settings.defaultDrawEdgeLabel as (c: CanvasRenderingContext2D, e: object, s: object, t: object, st: object) => void;
-    draw(ctx, { key: "ab" }, { x: 10, y: 10 }, { x: 100, y: 10 }, {});
-    draw(ctx, { key: "ab" }, { x: 10, y: 30 }, { x: 100, y: 30 }, {});
+    draw(ctx, { key: "ab" }, { x: 10, y: 10 }, { x: 100, y: 10 }, r.settings);
+    draw(ctx, { key: "ab" }, { x: 10, y: 30 }, { x: 100, y: 30 }, r.settings);
+    expect(ctx).toMatchObject({ font: "400 9px Arial", fillStyle: "teal" });
     expect(calls[0]![0]).toBe("links");
     expect(calls[0]![1]).toBeCloseTo(p.box!.x + (p.text!.x_offsets?.[0] ?? p.text!.x_offset ?? 0), 6);
     expect(calls[1]![2] - calls[0]![2]).toBeCloseTo(20, 6);
