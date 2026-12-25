@@ -89,6 +89,23 @@ describe("Leaflet labelLayer", () => {
     }
   });
 
+  it("gives a row that becomes more important its label also when the map is at rest", () => {
+    const engine = { place: vi.fn(corePlace) };
+    const crowd = Array.from({ length: 20 }, (_, i) => ({ id: `s${i}`, name: `Stop ${i}`, lat: 49.8 - 0.057 * (i >> 2), lng: 10.6 + 0.137 * (i % 4), pax: 20 - i }));
+    const layer = labelLayer(L, crowd, { engine, latLng: (d) => [d.lat, d.lng], text: "name", id: (d) => d.id, priority: (d) => d.pax, measure: false, leaders: false, transition: 0 }).addTo(leafletMap());
+    const labeled = () => layer.result!.placements.filter((p) => p.placed).map((p) => p.id);
+    const without = crowd.filter((d) => !labeled().includes(d.id));
+    expect(without.length).toBeGreaterThan(10);
+    for (const picked of without) {
+      layer.setData(crowd.map((d) => (d === picked ? { ...d, pax: 100 } : d)));
+      expect(labeled()).toContain(picked.id);
+    }
+    // rows that come move no label
+    layer.setData([...crowd, { id: "new", name: "New", lat: 49, lng: 10, pax: 200 }]);
+    layer.setData([...crowd, { id: "new", name: "New", lat: 49, lng: 10, pax: 200 }, { id: "newer", name: "Newer", lat: 49, lng: 11, pax: 300 }]);
+    expect((engine.place.mock.lastCall![0] as LabelProblem).warm_start?.pin).toBe(true);
+  });
+
   it("passes the points near the map: labeled in the overscan, marks only beyond it", () => {
     const map = leafletMap();
     const at = (x: number, y: number) => map.containerPointToLatLng([x, y]);

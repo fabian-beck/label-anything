@@ -60,8 +60,9 @@ larger drawing:
 
 * `pin: true`, after a pan: every label still allowed where it is stays there exactly.
   The solve only adds labels where the view has moved on.
-* `pin: "yield"`, after a zoom: every label whose place is still good stays. It gives way
-  only to a more important label that needs the place.
+* `pin: "yield"`, after a zoom or when texts or priorities have changed: every label whose
+  place is still good stays. It gives way only to a more important label that needs the
+  place.
 * A label on a leader was put aside for lack of room, which a zoom changes. Mark it
   `pin: false` in the warm start: it takes the best place there is now, and stays where a
   move would gain too little.

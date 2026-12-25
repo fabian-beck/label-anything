@@ -122,6 +122,12 @@ export function mapPositions<D, C>(source: MapRows<D, C>): Anchors {
   return new Map(Array.from(placesOf(source), ([d, i, p]) => [idOf(source.options, d, i), p]));
 }
 
+/** What the choice of labels depends on besides the places of the items. */
+function contentOf({ label, extras }: OverlayItem): string {
+  const attrs = Object.values(extras?.attrs ?? {}).filter((v) => typeof v !== "object");
+  return JSON.stringify([label, extras?.tier, extras?.priority, attrs]);
+}
+
 type Box = { x: number; y: number; w: number; h: number };
 
 export interface OverlayConfig<D> {
@@ -143,7 +149,8 @@ export interface OverlayConfig<D> {
    * window are then pinned (`warm_start.pin`). While it stays, none moves, and the solve
    * only adds labels where the view moves on. When it changes, as after a zoom, the labels
    * that sit at their items keep their places beside them, giving way only to more
-   * important ones (`pin: "yield"`), and those on leaders may take a better place.
+   * important ones (`pin: "yield"`), and those on leaders may take a better place; so also
+   * when the label or the priority of an item changes.
    * Without it, or with `pin: false`, every solve may move labels.
    */
   viewKey?(): unknown;
@@ -180,8 +187,9 @@ export class Overlay<D> {
   #config: OverlayConfig<D>;
   #frame: number | undefined;
   #rest: Rest;
-  /** The `viewKey` of the view the remembered result was solved for. */
+  /** The `viewKey` of the view the remembered result was solved for, and what its items were (`contentOf`). */
   #solvedKey: unknown;
+  #solvedContent: ReadonlyMap<string, string> = new Map();
   #free: ((box: Box) => boolean) | undefined;
 
   constructor(config: OverlayConfig<D>) {
@@ -247,10 +255,14 @@ export class Overlay<D> {
     const items = c.collect();
     const anchors = this.#anchors(items);
     const key = c.viewKey?.();
+    const content = new Map(items.map((it) => [it.id, contentOf(it)]));
     // the view only moved since the labels were placed: they stay where they are. Zoomed
-    // or turned: those that sit at their items stay there
+    // or turned, or with a new text or priority: those that sit at their items stay there,
+    // but give way to more important ones
     const pins = c.pin !== false && typeof c.overscan === "number" && key !== undefined && this.#solvedKey !== undefined;
-    const warm = this.memory.warmStart(anchors, pins ? (key === this.#solvedKey ? true : "yield") : undefined);
+    const solved = this.#solvedContent;
+    const same = key === this.#solvedKey && items.every(({ id }) => !solved.has(id) || solved.get(id) === content.get(id));
+    const warm = this.memory.warmStart(anchors, pins ? (same ? true : "yield") : undefined);
     for (const p of warm?.placements ?? []) if (p.box && this.#free?.(p.box)) p.pin = false;
     this.#free = undefined;
     const obstacles = c.obstacles?.();
@@ -281,6 +293,7 @@ export class Overlay<D> {
       onResult: (result) => {
         this.memory.remember(result, anchors);
         this.#solvedKey = key;
+        this.#solvedContent = content;
         this.motion.target(result, anchors);
         this.#rest.settle();
         this.#redraw();

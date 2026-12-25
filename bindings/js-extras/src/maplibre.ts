@@ -82,11 +82,11 @@ export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpt
    */
   overscan?: Overscan;
   /**
-   * The labels keep their places (default `true`; needs `overscan`). While the map is only
-   * panned (the same zoom, bearing and pitch), none moves, and labels are added where the
-   * map moves on. After a zoom or a turn the labels beside their points stay there, and
-   * only those on leaders are placed anew. `false`: every label may move after every move
-   * of the map.
+   * The labels keep their places (default `true`; needs `overscan`). While a flat map is
+   * only panned (the same zoom and bearing), none moves, and labels are added where the map
+   * moves on. After a zoom or a turn, and when `setData` changes a text or a priority, the
+   * labels beside their points stay there, giving way only to more important ones, and those
+   * on leaders are placed anew. `false`: every label may move after every move of the map.
    */
   pin?: boolean;
   /** Style layers whose rendered features are obstacles (class = layer id). */

@@ -75,10 +75,10 @@ export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpti
   overscan?: Overscan;
   /**
    * The labels keep their places (default `true`; needs `overscan`). While the map is only
-   * panned, none moves, and labels are added where the map moves on. After a zoom the
-   * labels beside their points stay there, labels come and go as room does, and only
-   * those on leaders are placed anew. `false`: every label may move after every pan and
-   * zoom, as the priorities ask.
+   * panned, none moves, and labels are added where the map moves on. After a zoom, and when
+   * `setData` changes a text or a priority, the labels beside their points stay there,
+   * giving way only to more important ones, and those on leaders are placed anew. `false`:
+   * every label may move after every pan and zoom, as the priorities ask.
    */
   pin?: boolean;
   /** Map pane for the labels (created with z-index 640 if missing). */
