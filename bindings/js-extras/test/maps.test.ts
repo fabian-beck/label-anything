@@ -434,7 +434,14 @@ function fakeMap(features: Feature[] = [road]) {
     on: (e, f) => listeners.set(e, (listeners.get(e) ?? new Set()).add(f)),
     off: (e, f) => listeners.get(e)?.delete(f),
     fire: (e) => listeners.get(e)?.forEach((f) => f()),
-    queryRenderedFeatures: (_g, o) => state.features.filter((f) => o?.layers?.includes(f.layer.id)),
+    queryRenderedFeatures: (box = [[0, 0], [400, 300]], o) => {
+      const [[x0, y0], [x1, y1]] = box as [number, number][];
+      return state.features.filter((f) => {
+        const flat = (f.geometry.coordinates as Position[][]).flat(3), at = (k: number) => flat.filter((_, i) => i % 2 === k);
+        const a = map.project([Math.min(...at(0)), Math.max(...at(1))]), b = map.project([Math.max(...at(0)), Math.min(...at(1))]);
+        return o?.layers?.includes(f.layer.id) && a.x <= x1 && b.x >= x0 && a.y <= y1 && b.y >= y0;
+      });
+    },
   };
   return map;
 }
@@ -555,18 +562,46 @@ describe("MapLibre labels", () => {
 describe("avoided layers of MapLibre", () => {
   const box = (x0: number, y0: number, x1: number, y1: number): Position[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
   type Station = { name: string; at: [number, number] };
-  /** The labels of these stations on a map with these features, a layer with the id `avoid`. */
+  /** Labels these stations, without leaders: the labels, and where they are. */
   function labeled(map: ReturnType<typeof fakeMap>, stations: Station[], options: Partial<MapLibreLabelOptions<Station>>) {
-    const labels = labelMapLibre(map, stations, { engine: { place: corePlace }, lngLat: (d) => d.at, text: "name", id: (d) => d.name, leaders: false, measure: false, transition: 0, ...options });
-    return () => labels.result!.placements.filter((p) => p.placed).map((p) => p.id);
+    const place = vi.fn(corePlace);
+    const labels = labelMapLibre(map, stations, { engine: { place }, lngLat: (d) => d.at, text: "name", id: (d) => d.name, leaders: false, measure: false, transition: 0, ...options });
+    const boxes = () => Object.fromEntries(labels.result!.placements.filter((p) => p.placed).map((p) => [p.id, p.box!]));
+    return { labels, place, boxes };
   }
 
   it("labels a station on an island: the holes of a polygon are free", () => {
     const lake = [box(9, 47.5, 12, 49.5), box(10, 48.2, 11, 48.8)];
     for (const geometry of [{ type: "Polygon", coordinates: lake }, { type: "MultiPolygon", coordinates: [lake] }] satisfies Geometry[]) {
       const map = fakeMap([{ layer: { id: "water" }, geometry }]);
-      const names = labeled(map, [{ name: "Isle", at: [10.4, 48.5] }, { name: "Buoy", at: [9.5, 48] }], { avoidLayers: ["water"], avoid: { label: { water: "hard" } } });
-      expect(names()).toEqual(["Isle"]);
+      const { boxes } = labeled(map, [{ name: "Isle", at: [10.4, 48.5] }, { name: "Buoy", at: [9.5, 48] }], { avoidLayers: ["water"], avoid: { label: { water: "hard" } } });
+      expect(Object.keys(boxes())).toEqual(["Isle"]);
+    }
+  });
+
+  it("solves again when features come after the map has stopped, and moves the labels that are on them", () => {
+    const stations = [0, 1, 2, 3].map((i): Station => ({ name: `Stop ${i}`, at: [9 + (i % 2) * 2, 49 - (i >> 1)] }));
+    // water north of the first two, where their labels stand
+    const water = [9, 11].map((x): Feature => ({ layer: { id: "water" }, geometry: { type: "Polygon", coordinates: [box(x - 0.6, 49.04, x + 0.6, 49.4)] } }));
+    for (const weight of ["hard", 2] as const) {
+      const map = fakeMap([]);
+      const { labels, place, boxes } = labeled(map, stations, { avoidLayers: ["water"], avoid: { label: { water: weight } } });
+      const before = boxes();
+      const north = () => stations.map((d) => boxes()[d.name]!.y < map.project(d.at).y - 10);
+      expect(north()).toEqual([true, true, true, true]);
+      map.fire("idle");
+      expect(place).toHaveBeenCalledTimes(1); // nothing has changed
+      map.state.features = water;
+      map.fire("idle");
+      expect(place).toHaveBeenCalledTimes(2);
+      expect(north()).toEqual([false, false, true, true]);
+      expect([boxes()["Stop 2"], boxes()["Stop 3"]]).toEqual([before["Stop 2"], before["Stop 3"]]);
+      map.fire("idle");
+      expect(place).toHaveBeenCalledTimes(2);
+      labels.remove();
+      map.state.features = [];
+      map.fire("idle");
+      expect(place).toHaveBeenCalledTimes(2);
     }
   });
 });

@@ -24,7 +24,8 @@ The icon mark is Leaflet's default pin, so labels avoid the whole pin. The optio
 
 `labelMapLibre` draws labels in an SVG overlay that follows the map, with the same
 options. `avoidLayers` turns the rendered features of style layers into obstacle classes
-named after the layers.
+named after the layers. When features come after the map has stopped, because their tiles
+were still loading, it is labeled again, and only the labels on such features move.
 
 ```js
 --8<-- "examples/tutorials/js/browser/maplibre.mjs:maplibre"

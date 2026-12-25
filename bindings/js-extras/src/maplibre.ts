@@ -41,6 +41,10 @@ type Geometry =
   | { type: "MultiPolygon"; coordinates: Position[][][] }
   | { type: "GeometryCollection"; geometries: Geometry[] };
 
+type Feature = { layer?: { id: string }; geometry: Geometry };
+type Point = [number, number];
+type Area = { shape: "polygon"; points: Point[]; holes: Point[][]; x: number; y: number };
+
 /** The parts of a MapLibre/Mapbox map used here. */
 export interface MapLibreLike {
   // (not `LngLatLike`: the maps declare that they take a tuple they could write to)
@@ -49,7 +53,7 @@ export interface MapLibreLike {
   getCanvas(): { clientWidth: number; clientHeight: number };
   on(type: string, listener: () => void): unknown;
   off(type: string, listener: () => void): unknown;
-  queryRenderedFeatures?(geometry?: unknown, options?: { layers?: string[] }): { layer?: { id: string }; geometry: Geometry }[];
+  queryRenderedFeatures?(geometry?: unknown, options?: { layers?: string[] }): Feature[];
   getZoom?(): number;
   getBearing?(): number;
   getPitch?(): number;
@@ -127,8 +131,15 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     const c = map.getCanvas();
     return [c.clientWidth, c.clientHeight] as const;
   };
+  const layers = options.avoidLayers ?? [];
+  const query = (box?: [Point, Point]) => (layers.length ? (map.queryRenderedFeatures?.(box, { layers }) ?? []) : []);
+  const avoided = () => featureObstacles(map, query(), options.lineWidth ?? 2, options.pointRadius ?? 3);
+  /** What a solve depends on that the map can change without a move. */
+  const state = (vector: VectorLayer[]) => JSON.stringify([vector, ...(overlay.positions() ?? [])]);
+  let solved = "";
   const obstacles = (): LabelProblem["obstacles"] | undefined => {
-    const vector = options.avoidLayers?.length ? featureObstacles(map, options.avoidLayers, options.lineWidth ?? 2, options.pointRadius ?? 3) : [];
+    const vector = avoided();
+    solved = state(vector);
     const extra = options.obstacles?.(map);
     if (!vector.length) return extra;
     return { ...extra, vector: [...(extra?.vector ?? []), ...vector] };
@@ -153,9 +164,14 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   const follow = () => overlay.follow();
   const update = () => overlay.update();
   const settle = () => overlay.settle();
+  // the tiles of a view may come after its solve; so may a new projection or a layer shown
+  const idle = () => {
+    if (state(avoided()) !== solved) overlay.settle((b) => query([[b.x, b.y], [b.x + b.w, b.y + b.h]]).length > 0);
+  };
   map.on("move", follow);
   map.on("moveend", settle);
   map.on("resize", settle);
+  map.on("idle", idle);
   update();
   return {
     setData(next) {
@@ -167,6 +183,7 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
       map.off("move", follow);
       map.off("moveend", settle);
       map.off("resize", settle);
+      map.off("idle", idle);
       overlay.destroy();
     },
     get result() {
@@ -175,16 +192,15 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   };
 }
 
-function featureObstacles(map: MapLibreLike, layers: string[], lineWidth: number, pointRadius: number): VectorLayer[] {
-  if (!map.queryRenderedFeatures) return [];
-  type Shape = NonNullable<VectorLayer["shapes"]>[number];
-  const byClass = new Map<string, { polylines: [number, number][][]; shapes: Shape[]; points: [number, number][] }>();
-  const project = (c: Position): [number, number] => {
+/** Rendered features as obstacles, those of a style layer in one class. */
+function featureObstacles(map: MapLibreLike, features: Feature[], lineWidth: number, pointRadius: number): VectorLayer[] {
+  const byClass = new Map<string, { polylines: Point[][]; shapes: Area[]; points: Point[] }>();
+  const project = (c: Position): Point => {
     const p = map.project([c[0]!, c[1]!]);
     return [p.x, p.y];
   };
   /** An area; its holes are free, as the islands of a lake. */
-  const area = ([outer, ...holes]: Position[][]): Shape[] => {
+  const area = ([outer, ...holes]: Position[][]): Area[] => {
     const ring = (r: Position[]) => r.slice(0, -1).map(project);
     if (!outer || outer.length < 4) return [];
     return [{ shape: "polygon", points: ring(outer), holes: holes.filter((r) => r.length >= 4).map(ring), x: 0, y: 0 }];
@@ -216,9 +232,7 @@ function featureObstacles(map: MapLibreLike, layers: string[], lineWidth: number
         break;
     }
   };
-  for (const f of map.queryRenderedFeatures(undefined, { layers })) {
-    add(obstacleClass(f.layer?.id, "features"), f.geometry);
-  }
+  for (const f of features) add(obstacleClass(f.layer?.id, "features"), f.geometry);
   const out: VectorLayer[] = [];
   for (const [cls, e] of byClass) {
     const layer: VectorLayer = { class: cls };

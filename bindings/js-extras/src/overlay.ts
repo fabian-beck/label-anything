@@ -122,6 +122,8 @@ export function mapPositions<D, C>(source: MapRows<D, C>): Anchors {
   return new Map(Array.from(placesOf(source), ([d, i, p]) => [idOf(source.options, d, i), p]));
 }
 
+type Box = { x: number; y: number; w: number; h: number };
+
 export interface OverlayConfig<D> {
   /** Element the overlay `<svg>` is appended to. */
   container: Element;
@@ -180,6 +182,7 @@ export class Overlay<D> {
   #rest: Rest;
   /** The `viewKey` of the view the remembered result was solved for. */
   #solvedKey: unknown;
+  #free: ((box: Box) => boolean) | undefined;
 
   constructor(config: OverlayConfig<D>) {
     this.#config = config;
@@ -222,9 +225,11 @@ export class Overlay<D> {
 
   /**
    * Solves for a view that has come to rest: until the result is in, no label starts to change,
-   * and then all of them do in one transition. `follow` ends the rest.
+   * and then all of them do in one transition. `follow` ends the rest. Labels whose boxes are
+   * `free` are not pinned: those that an obstacle has come under.
    */
-  settle(): void {
+  settle(free?: (box: Box) => boolean): void {
+    this.#free = free ?? this.#free;
     this.#rest.begin();
     this.update();
   }
@@ -246,6 +251,8 @@ export class Overlay<D> {
     // or turned: those that sit at their items stay there
     const pins = c.pin !== false && typeof c.overscan === "number" && key !== undefined && this.#solvedKey !== undefined;
     const warm = this.memory.warmStart(anchors, pins ? (key === this.#solvedKey ? true : "yield") : undefined);
+    for (const p of warm?.placements ?? []) if (p.box && this.#free?.(p.box)) p.pin = false;
+    this.#free = undefined;
     const obstacles = c.obstacles?.();
     const problem = buildProblem(
       {
@@ -296,17 +303,23 @@ export class Overlay<D> {
     this.#animate();
   }
 
+  /**
+   * Where the items are now, also those out of view. For data that cannot be read, `undefined`:
+   * a view asks for this in its own events, which must not fail, and the next solve reports the
+   * error.
+   */
+  positions(): Anchors | undefined {
+    const c = this.#config;
+    try {
+      return c.positions?.() ?? this.#anchors(c.collect());
+    } catch {
+      return undefined;
+    }
+  }
+
   #draw(anchors?: Anchors): void {
     if (!this.motion.result) return;
-    const c = this.#config;
-    let at = anchors;
-    try {
-      at ??= c.positions?.() ?? this.#anchors(c.collect());
-    } catch {
-      // The view draws in its own events, which must not fail for data that cannot be read:
-      // the labels stay where they are, and the next solve reports the error.
-    }
-    const f = this.motion.frame(at);
+    const f = this.motion.frame(anchors ?? this.positions());
     renderLabels(this.group, f.result, {
       ...this.#config.render,
       font: this.#config.font,
