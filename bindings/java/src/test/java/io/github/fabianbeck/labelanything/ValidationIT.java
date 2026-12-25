@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -25,6 +29,19 @@ class ValidationIT {
     assertTrue(has(e.issues(), "/items/0/label", "required"), e.issues().toString());
     assertTrue(e.getMessage().contains("/items/0/anchor/y [required]"), e.getMessage());
     assertThrows(LabelAnythingException.class, () -> LabelAnything.placeJson(bad));
+  }
+
+  @Test
+  void anExceptionKeepsItsIssuesWhenSerialized() throws Exception {
+    LabelAnythingException e =
+        assertThrows(LabelAnythingException.class, () -> LabelAnything.place("{\"items\":3}"));
+    var bytes = new ByteArrayOutputStream();
+    try (var out = new ObjectOutputStream(bytes)) {
+      out.writeObject(e);
+    }
+    try (var in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+      assertEquals(e.issues(), ((LabelAnythingException) in.readObject()).issues());
+    }
   }
 
   @Test
