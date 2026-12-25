@@ -241,9 +241,13 @@ impl<'a> Frame<'a> {
                 }
             }
         }
-        let mut out: Vec<(P, f64, f64)> = best.into_iter().flatten().collect();
-        crate::sort::sort_by(&mut out, |a, b| crate::math::cmp_f64(a.1, b.1));
-        out.into_iter().map(|p| (p.0, p.2)).collect()
+        let found: Vec<(P, f64, f64)> = best.into_iter().flatten().collect();
+        let mut order: Vec<usize> = (0..found.len()).collect();
+        crate::sort::sort_by(&mut order, |&a, &b| {
+            crate::math::cmp_f64(found[a].1, found[b].1)
+        });
+        let places = order.into_iter().map(|k| (found[k].0, found[k].2));
+        places.collect()
     }
 }
 

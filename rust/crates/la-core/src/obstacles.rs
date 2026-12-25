@@ -901,22 +901,23 @@ pub fn prepare(model: &Model, min_font: f64) -> Result<Obstacles, Issue> {
 
 /// The polygons of the area items as a region map, the smaller ones on top.
 fn area_map(model: &Model, grid: GridSpec) -> Option<RegionMap> {
-    let mut fills: Vec<(f64, RegionFill)> = (model.items.iter())
+    // (item, its polygon, the size of that)
+    let areas: Vec<_> = (model.items.iter())
         .filter_map(|it| match &it.area.as_ref()?.shape {
-            Shape::Polygon(p) => {
-                let fill = RegionFill {
-                    region: it.index as u32 + 1,
-                    rings: p.rings.to_vec(),
-                    even_odd: false,
-                };
-                Some((crate::geom::polygon::area(&p.rings, false), fill))
-            }
+            Shape::Polygon(p) => Some((it.index, p, polygon::area(&p.rings, false))),
             _ => None,
         })
         .collect();
-    crate::sort::sort_by(&mut fills, |a, b| crate::math::cmp_f64(b.0, a.0));
-    let fills: Vec<RegionFill> = fills.into_iter().map(|f| f.1).collect();
-    RegionMap::new(grid, &fills)
+    let mut order: Vec<usize> = (0..areas.len()).collect();
+    crate::sort::sort_by(&mut order, |&a, &b| {
+        crate::math::cmp_f64(areas[b].2, areas[a].2)
+    });
+    let fills = order.into_iter().map(|k| RegionFill {
+        region: areas[k].0 as u32 + 1,
+        rings: areas[k].1.rings.to_vec(),
+        even_odd: false,
+    });
+    RegionMap::new(grid, &fills.collect::<Vec<_>>())
 }
 
 fn prim_index(model: &Model, prims: &[(usize, usize)], cell: f64) -> StaticIndex {
