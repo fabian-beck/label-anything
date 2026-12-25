@@ -8,8 +8,8 @@ set -euo pipefail
 
 # --8<-- [start:ts]
 label-anything-ts validate ../problems/shapes.json
-label-anything-ts place ../problems/shapes.json -o shapes.ts.json --debug-svg shapes.ts.svg
-label-anything-ts render ../problems/shapes.json shapes.ts.json -o shapes.ts.overlay.svg
+label-anything-ts place ../problems/shapes.json -o shapes.ts.json
+label-anything-ts render ../problems/shapes.json shapes.ts.json -o shapes.ts.svg
 # --8<-- [end:ts]
 grep -q '"implementation":"ts/' shapes.ts.json
-test -s shapes.ts.svg && test -s shapes.ts.overlay.svg
+test -s shapes.ts.svg
