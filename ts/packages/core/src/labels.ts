@@ -148,6 +148,13 @@ export class Measurer {
     return f;
   }
 
+  /** Whether the host measures `text`: every line of it, as the layout asks for them. */
+  byHost(font: FontSel, text: string): boolean {
+    const spec = font.spec(1);
+    const lines = text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+    return lines.every((line) => (this.env.measure?.(line, spec) ?? null) !== null);
+  }
+
   width(font: FontSel, scale: number, text: string): number {
     const size = font.size * scale;
     if (this.env.measure) {
@@ -921,7 +928,7 @@ export function unknownFonts(m: Measurer, problem: unknown, items: readonly Item
       const family = t.font.family;
       if (t.explicit !== null || m.fonts.has(family) || seen.has(family)) continue;
       seen.add(family);
-      if ((m.env.measure?.(t.text, t.font.spec(1)) ?? null) !== null) continue;
+      if (m.byHost(t.font, t.text)) continue;
       out.push(
         new Issue(
           fontPtr(itemsOf(get(problem, "items"))[item.input], item.input, "family", family),
@@ -953,7 +960,7 @@ export function missingGlyphs(m: Measurer, items: readonly Item[]): Issue | null
       const font = m.fonts.font(m.fonts.resolve(t.font.family, t.font.weight, t.font.italic));
       for (const text of [t.text, ...t.alternatives]) {
         const absent = missingFrom(font, text);
-        if (absent.length === 0 || (m.env.measure?.(text, t.font.spec(1)) ?? null) !== null) continue;
+        if (absent.length === 0 || m.byHost(t.font, text)) continue;
         found = true;
         for (const cp of absent) chars.add(String.fromCodePoint(cp));
       }
@@ -976,7 +983,7 @@ export function missingGlyphs(m: Measurer, items: readonly Item[]): Issue | null
 export function simplyShaped(m: Measurer, items: readonly Item[]): Issue | null {
   if (m.fonts.isEmpty() || m.shaping === "simple") return null;
   const unshaped = (t: TextSpec) =>
-    t.explicit === null && [t.text, ...t.alternatives].some((text) => needsComplexShaping(text) && (m.env.measure?.(text, t.font.spec(1)) ?? null) === null);
+    t.explicit === null && [t.text, ...t.alternatives].some((text) => needsComplexShaping(text) && !m.byHost(t.font, text));
   const labels = items.filter((item) => texts(item.label).some(unshaped));
   if (labels.length === 0) return null;
   return new Issue(

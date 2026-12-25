@@ -126,6 +126,16 @@ impl<'a> Measurer<'a> {
         Some(m)
     }
 
+    /// Whether the host measures `text`: every line of it, as the layout asks for them.
+    fn by_host(&self, font: &FontSel, text: &str) -> bool {
+        let spec = font.spec(1.0);
+        let mut lines = text
+            .split('\n')
+            .map(str::trim)
+            .filter(|line| !line.is_empty());
+        lines.all(|line| self.env.measure(line, &spec).is_some())
+    }
+
     pub fn width(&self, font: &FontSel, scale: f64, text: &str) -> f64 {
         let spec = font.spec(scale);
         if let Some(m) = self.host(text, &spec) {
@@ -1041,7 +1051,7 @@ pub fn unknown_fonts(m: &Measurer, problem: &serde_json::Value, items: &[Item]) 
             if t.explicit.is_some()
                 || m.fonts.has(family)
                 || !seen.insert(family)
-                || m.env.measure(&t.text, &t.font.spec(1.0)).is_some()
+                || m.by_host(&t.font, &t.text)
             {
                 continue;
             }
@@ -1081,9 +1091,7 @@ pub fn missing_glyphs(m: &Measurer, items: &[Item]) -> Option<Issue> {
             );
             for text in std::iter::once(&t.text).chain(&t.alternatives) {
                 let missing = |c: &char| !la_text::is_invisible(*c) && !font.has_glyph(*c);
-                if !text.chars().any(|c| missing(&c))
-                    || m.env.measure(text, &t.font.spec(1.0)).is_some()
-                {
+                if !text.chars().any(|c| missing(&c)) || m.by_host(&t.font, text) {
                     continue;
                 }
                 found = true;
@@ -1264,6 +1272,7 @@ mod tests {
         struct Inter;
         impl Env for Inter {
             fn measure(&self, text: &str, font: &FontSpec) -> Option<TextMetrics> {
+                assert!(["", "Ab", "c"].contains(&text), "asked for {text:?}");
                 (font.family == "Inter").then_some(TextMetrics {
                     width: text.len() as f64,
                     ascent: 8.0,
@@ -1290,7 +1299,7 @@ mod tests {
                 .collect()
         };
         let text = |family: &str| json!({"type": "text", "text": "Ab", "font": {"family": family}});
-        let plain = json!({"type": "text", "text": "Ab"});
+        let plain = json!({"type": "text", "text": "Ab\r\nc"});
         // the bundled font by its names, and lists that accept it
         for family in ["default", "noto sans", "sans-serif", "Inter, sans-serif"] {
             assert_eq!(warnings(family, json!([plain]), &BasicEnv), [""; 0]);

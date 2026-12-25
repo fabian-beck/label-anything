@@ -72,7 +72,12 @@ describe("labels", () => {
 
   it("a_font_the_engine_does_not_have_warns_once", () => {
     /** A host that measures what is written in Inter. */
-    const inter: PlaceOptions = { measure: (text, font) => (font.family === "Inter" ? { width: text.length, ascent: 8, descent: 2 } : null) };
+    const inter: PlaceOptions = {
+      measure: (text, font) => {
+        expect(["", "Ab", "c"]).toContain(text);
+        return font.family === "Inter" ? { width: text.length, ascent: 8, descent: 2 } : null;
+      },
+    };
     const warnings = (family: string, labels: Label[], options?: PlaceOptions): unknown[] => {
       const items = labels.map((label, i): LabelItem => ({ anchor: { type: "point", x: 40 + 60 * i, y: 50 }, label }));
       const result = place({ canvas: { width: 400, height: 100 }, defaults: { font: { family } }, items }, options);
@@ -82,7 +87,7 @@ describe("labels", () => {
       });
     };
     const text = (family: string) => ({ type: "text" as const, text: "Ab", font: { family } });
-    const plain: Label = { type: "text", text: "Ab" };
+    const plain: Label = { type: "text", text: "Ab\r\nc" };
     // the bundled font by its names, and lists that accept it
     for (const family of ["default", "noto sans", "sans-serif", "Inter, sans-serif"]) expect(warnings(family, [plain])).toEqual([]);
     const labels: Label[] = [
