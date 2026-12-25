@@ -1876,6 +1876,19 @@ CASES["raster-background"] = case(
 BLACK_STRIP = {"rgba": {"width": 10, "height": 12, "data": base64.b64encode(bytes([0, 0, 0, 255]) * 120).decode()},
                "scale": 0.1}
 
+CASES["hard-class-raster-and-vector"] = case(
+    "a class that comes from a raster and from vectors is hard beyond the canvas too",
+    {"canvas": {"width": 300, "height": 120, "allow_outside": True},
+     "placement": {"position_order": ["top"]}, "degrade": ["omit"],
+     "avoid": {"label": {"wall": "hard"}, "leader": {"wall": "hard"}},
+     "obstacles": {"raster": {**BLACK_STRIP, "mode": "classmap", "classmap": {"#000000": "wall"}},
+                   "vector": [{"class": "wall", "rects": [[0, -17, 300, 4]]}]},
+     "items": [pt("label", 160, -3, "Alpha", placement={"models": ["adjacent"]}),
+               pt("leader", 240, -3, "Beta", placement={"models": ["distant"]})]},
+    {"placed": 0, "reasons": {"label": "no_feasible_candidate", "leader": "no_feasible_candidate"}},
+    "The wall above the canvas is a vector, where the grid with the raster's share of the class ends. "
+    "The one label would stand on it, the other's leader would cross it.")
+
 CASES["contrast-border"] = case(
     "a label does not straddle the edge between a black raster and the white canvas",
     {"canvas": {"width": 300, "height": 120}, "obstacles": {"raster": BLACK_STRIP},

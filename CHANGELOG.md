@@ -190,7 +190,11 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   keep off its mark as off an unlabeled point. It was an empty box that took a place.
 - Marks and obstacles given as a `path` in the units of the data (`transform`) are as round as
   those in px: their curves had corners, and labels stood inside them. A label no longer
-  touches the mark of another item where that is an ellipse.
+  touches the mark of another item where that is an ellipse, nor comes too close to one
+  without a width or a height, such as the bar of a zero.
+- A class that comes from a picture and from vectors (`walls` of a floor plan) is kept off
+  beyond the canvas, too. No leader is longer than `leaders.max_length` where it starts at the
+  center of its mark.
 - No label is left out where it still fits. Positions that cost much more than an item's
   best one were not looked at again when the best one was taken, nor those that a label left
   in the last steps of a solve. No step of `degrade` runs after `omit`.

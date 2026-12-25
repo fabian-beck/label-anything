@@ -29,6 +29,9 @@ const WORDS = [
   "A much longer label",
 ];
 
+/** `leaders.max_length` (px) of the problems that set it. */
+const MAX_LENGTH = 40;
+
 /** The random problem of `seed` (the same JSON as the Rust test builds) and the items of its sets. */
 function problem(seed: number): [Record<string, unknown>, number[][]] {
   const r = new Rng(seed);
@@ -137,13 +140,16 @@ function problem(seed: number): [Record<string, unknown>, number[][]] {
   }
   const priority: Record<string, unknown> = { omission };
   if (r.below(4) === 0) priority.budget = { max_labels: 3 + r.below(n) };
+  const leaders: Record<string, unknown> = { style };
+  // the limit holds from the mark's center, too
+  if (r.below(4) === 0) Object.assign(leaders, { attach: "center", max_length: MAX_LENGTH });
   const p = {
     canvas: { width: w, height: h, padding: 2 },
     items,
     obstacles: { vector },
     avoid: { label: avoid },
     placement: { models, stubs },
-    leaders: { style },
+    leaders,
     priority,
     solver: { effort, time_budget_ms: 0.75 },
   };
@@ -153,7 +159,14 @@ function problem(seed: number): [Record<string, unknown>, number[][]] {
 const CASES = envInt("LA_RANDOM_CASES", 150);
 const PARITY = envInt("LA_RANDOM_PARITY", 40);
 
-type Label = { placed: boolean; box?: Record<string, number>; leader?: { points: [number, number][] } };
+type Label = { placed: boolean; model?: string; members?: string[]; box?: Record<string, number>; leader?: { points: [number, number][] } };
+
+/** Whether the leader of a label is longer than a problem that limits it allows (it does not limit those of a column and of a group). */
+function tooLong(p: Label): boolean {
+  const points = p.leader?.points ?? [];
+  const length = points.slice(1).reduce((sum, b, k) => sum + Math.hypot(b[0] - points[k]![0], b[1] - points[k]![1]), 0);
+  return p.model !== "boundary" && !p.members && length > MAX_LENGTH + 1e-6;
+}
 
 /** Whether the label of placement `b` stands where that of `a` does, with the same leader. */
 function stays(a: Label, b: Label): boolean {
@@ -177,6 +190,9 @@ describe("random_problems", () => {
       const failures: string[] = [];
       for (const k of ["hard_violations", "priority_inversions", "leader_crossings"]) {
         if (r.stats[k] !== 0) failures.push(`seed ${seed}: ${k} = ${String(r.stats[k])}`);
+      }
+      if ((p.leaders as Record<string, unknown>).max_length !== undefined) {
+        for (const l of r.placements) if (tooLong(l)) failures.push(`seed ${seed}: a leader is too long: ${JSON.stringify(l)}`);
       }
       for (const set of sets) {
         if (new Set(set.map((i) => r.placements[i]!.placed)).size > 1) failures.push(`seed ${seed}: the set ${set.join(", ")} is split`);

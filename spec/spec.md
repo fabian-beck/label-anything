@@ -1408,7 +1408,9 @@ The reported cost (§11) has no disorder.
 * Leaders never enter their own label except at the port, never pass through other
   labels (with `avoid.leader.labels` hard), and never cross other leaders (with
   `avoid.leader.leaders` hard). Leaders shorter than `min_length` or longer
-  than `max_length` are not generated, except those of boundary labels (§6.6).
+  than `max_length` are not generated, except those of boundary labels (§6.6). The label of a
+  group keeps these limits with the leader from the outline of the whole group; those to its
+  members can be longer.
 * **Text outline.** A leader passes through another text label when a segment passes
   through the label's box and its *text outline*, shrunk by `EPS` (each edge moved inwards
   by `EPS`): the convex hull of the cells of its glyphs. Line `i` has a cell for each code

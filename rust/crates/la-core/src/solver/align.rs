@@ -209,7 +209,8 @@ fn better_place<'a>(
             let l = Leader::new(vec![start, port], model.leaders.style);
             let extra = disorder(&Ray::of(&l, &rect));
             // (the least the leader costs, whatever is around)
-            if w.leader + w.leader_length * l.len / em + extra >= limit
+            if l.len > len.leader_max + 1e-9
+                || w.leader + w.leader_length * l.len / em + extra >= limit
                 || !area.contains_rect(&rect)
             {
                 continue;
