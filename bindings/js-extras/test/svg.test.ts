@@ -33,6 +33,15 @@ describe("snapshotSvg", () => {
     expect(boxes.map((b) => b?.x)).toEqual([5, 75]);
   });
 
+  it("knows where a bar of length 0 or a circle without a radius is, unless it is hidden", () => {
+    const bar = `<rect x="10" y="30" width="0" height="20"/>`;
+    document.body.innerHTML = `<svg width="100" height="80">${bar}<circle cx="50" cy="60" r="0"/><g display="none">${bar}</g><path/></svg>`;
+    const svg = document.querySelector("svg")!;
+    const { boxes } = markBoxes(snapshotSvg(svg, { marks: [...svg.querySelectorAll("rect, circle, path")] }));
+    const middles = boxes.map((b) => b && [Math.round(b.x + b.w / 2), Math.round(b.y + b.h / 2)]);
+    expect(middles).toEqual([[10, 40], [50, 60], null, null]);
+  });
+
   it("takes the size of an <svg> from the page, and from its viewBox if it has one", () => {
     const size = (attrs: string) => {
       const { scene } = markBoxes(snapshotSvg(page(`<svg ${attrs}></svg>`)));

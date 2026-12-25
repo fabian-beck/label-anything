@@ -76,6 +76,8 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
         b.setAttribute("id", id);
       }
       ids[k] = id;
+      // a bar of length 0 draws nothing, but its label has a place all the same
+      for (const n of ["width", "height", "r"]) if (Number.parseFloat(b.getAttribute(n) ?? "") === 0) b.setAttribute(n, "0.01");
     }
     if (id) taken.add(id);
     let ca = a.firstElementChild;
