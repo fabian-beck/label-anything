@@ -462,7 +462,7 @@ fn layout(
             8.0,
             rect,
         );
-        let l = boundary_leader(model, &items[j], if right { 1 } else { 0 }, P::new(x, y));
+        let l = boundary_leader(model, &items[j], v, &rect, u8::from(right), P::new(x, y));
         let too_long = l.len > items[j].len.leader_max + 1e-9;
         if l.len > 0.0 {
             c.leaders.push(l);

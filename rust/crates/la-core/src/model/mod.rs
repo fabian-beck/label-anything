@@ -850,13 +850,16 @@ impl WarmLeader {
         let port = *pts.last().filter(|_| pts.len() >= 2)?;
         let model = p.get("model").and_then(|v| v.as_str());
         if model == Some("boundary") {
-            // (a leader ends on the side of the box that faces the picture)
-            let off = [b.x1 - port.x, port.x - b.x0, b.y1 - port.y, port.y - b.y0];
-            let least = off.iter().copied().fold(f64::INFINITY, crate::math::minf);
-            return off
-                .iter()
-                .position(|&d| d == least)
-                .map(|side| WarmLeader::Column(side as u8));
+            // (a leader comes through the side of the box that faces the picture, and goes on
+            // to the edge of a round label)
+            let d = port - b.center();
+            return Some(WarmLeader::Column(
+                if d.x.abs() * b.h() >= d.y.abs() * b.w() {
+                    u8::from(d.x <= 0.0)
+                } else {
+                    2 + u8::from(d.y <= 0.0)
+                },
+            ));
         }
         let same = leader.get("style").and_then(|v| v.as_str()) == Some(style.name());
         same.then(|| WarmLeader::Line {

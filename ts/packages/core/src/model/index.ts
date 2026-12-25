@@ -725,10 +725,11 @@ function warmLeaderOf(p: unknown, b: Rect, style: LeaderStyle): WarmLeader | nul
   const port = pts[pts.length - 1]!;
   const model = asStr(get(p, "model"));
   if (model === "boundary") {
-    // (a leader ends on the side of the box that faces the picture)
-    const off = [b.x1 - port.x, port.x - b.x0, b.y1 - port.y, port.y - b.y0];
-    const least = off.reduce(minf);
-    return { kind: "column", side: off.indexOf(least) };
+    // (a leader comes through the side of the box that faces the picture, and goes on to the
+    // edge of a round label)
+    const d = port.sub(b.center());
+    const side = Math.abs(d.x) * b.h() >= Math.abs(d.y) * b.w() ? (d.x > 0 ? 0 : 1) : d.y > 0 ? 2 : 3;
+    return { kind: "column", side };
   }
   if (asStr(get(leader, "style")) !== leaderStyleName(style)) return null;
   const c = pointsOf(get(leader, "curve"));

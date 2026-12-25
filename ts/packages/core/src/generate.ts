@@ -184,7 +184,7 @@ function warmLeader(
             : new P(m.x, rect.y0);
     const c = new Cand(item.index, vi, v.level, Kind.Boundary, SIDE_BOUNDARY, 9, rect);
     c.bside = side;
-    const l = boundaryLeader(model, item, side, port);
+    const l = boundaryLeader(model, item, v, rect, side, port);
     if (l.len > 0) c.leaders.push(l);
     return c;
   }

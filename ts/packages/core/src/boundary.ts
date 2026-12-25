@@ -35,8 +35,25 @@ export function slotArea(model: Model, obs: Obstacles): Rect | null {
   return obs.labelArea ?? model.canvas;
 }
 
-/** Build the leader of a boundary label whose port is `port` on `side`. */
-export function boundaryLeader(model: Model, item: Item, side: number, port: P): Leader {
+/** The directions into the label of a column, by side. */
+const INTO = [new P(-1, 0), new P(1, 0), new P(0, -1), new P(0, 1)];
+/** The way from a port to the middle of its label (`Variant.fromPort`). */
+const TO_MIDDLE = new Float64Array(2);
+
+/**
+ * Build the leader of a label of variant `v` with the box `rect` in a column along `side`. Its
+ * port `port` is the middle of the side of the box that faces the picture; on a label with a
+ * shape, a leader without a bend ends where the way from there straight into the label meets
+ * the shape.
+ */
+export function boundaryLeader(
+  model: Model,
+  item: Item,
+  v: Variant,
+  rect: Rect,
+  side: number,
+  port: P,
+): Leader {
   const { style } = model.leaders;
   const start = leaderStart(model, item, port);
   const horizontal = side <= 1;
@@ -59,9 +76,16 @@ export function boundaryLeader(model: Model, item: Item, side: number, port: P):
       }
     }
   }
-  if (run === null) return new Leader([start, port], style);
-  const bend = horizontal ? new P(start.x + run, port.y) : new P(port.x, start.y + run);
-  return new Leader([start, bend, port], style);
+  if (run !== null) {
+    const bend = horizontal ? new P(start.x + run, port.y) : new P(port.x, start.y + run);
+    return new Leader([start, bend, port], style);
+  }
+  if (v.shape.kind !== "circle" && v.shape.kind !== "polygon") return new Leader([start, port], style);
+  const u = INTO[side]!;
+  v.fromPort(u.x, u.y, TO_MIDDLE);
+  const m = rect.center();
+  const on = new P(m.x - TO_MIDDLE[0]!, m.y - TO_MIDDLE[1]!);
+  return new Leader([leaderStart(model, item, on), on], style);
 }
 
 /**
@@ -119,7 +143,7 @@ export function columnCandidate(
   }
   const c = new Cand(item.index, vi, v.level, Kind.Boundary, SIDE_BOUNDARY, rank, rect);
   c.bside = side;
-  const l = boundaryLeader(model, item, side, port);
+  const l = boundaryLeader(model, item, v, rect, side, port);
   if (l.len > 0) c.leaders.push(l);
   return c;
 }
@@ -203,7 +227,7 @@ export function boundaryCandidates(
         const port = new P(px, py);
         const c = new Cand(it, vi, v.level, Kind.Boundary, SIDE_BOUNDARY, 9 + k * 0.25, rect);
         c.bside = sideCode(side);
-        const l = boundaryLeader(model, item, c.bside, port);
+        const l = boundaryLeader(model, item, v, rect, c.bside, port);
         if (l.len > 0) c.leaders.push(l);
         out.push(c);
       }

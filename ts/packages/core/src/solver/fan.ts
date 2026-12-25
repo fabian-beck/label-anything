@@ -389,7 +389,7 @@ function layout(s: Solve, area: Rect, members: readonly number[], right: boolean
       ? new Rect(x, y - v.h * 0.5, x + v.w, y + v.h * 0.5)
       : new Rect(x - v.w, y - v.h * 0.5, x, y + v.h * 0.5);
     const c = new Cand(j, vis[k]!, v.level, Kind.Fan, SIDE_FAN, 8, rect);
-    const l = boundaryLeader(model, items[j]!, right ? 1 : 0, new P(x, y));
+    const l = boundaryLeader(model, items[j]!, v, rect, right ? 1 : 0, new P(x, y));
     const tooLong = l.len > items[j]!.len.leaderMax + 1e-9;
     if (l.len > 0) c.leaders.push(l);
     c.setVariantShape(v);

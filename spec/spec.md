@@ -1258,8 +1258,9 @@ Filtering while generating (ADR placement/ladder), always exact:
   item whose label may have one (not `placement.fallback: none` for an area or a line):
   * A `stub`: the box is slider-kind, with its stub of §6.9.
   * The leader of a boundary label (`model: boundary`): a boundary candidate, with the
-    leader of §6.6, in the column opposite to the side of the box that the entry's leader
-    ends on (the left column when it ends on the right side).
+    leader of §6.6, in the column opposite to the side of the box that the way from its center
+    to the end of the entry's leader points to (the left column for the right side; left or
+    right for a corner).
   * Any other one of the `style` in use, moved like the box, with its `curve`: a fan
     candidate for `model` `fan`, else a distant one. It must still start where the item's
     leaders start (§7, `attach`; toward that start, toward the port or in the direction of
@@ -1456,10 +1457,11 @@ The reported cost (§11) has no disorder.
   of its corners, `a` and `b` half its width and height less `r`; a box has `r = 0`, and a
   circle, inscribed in its box, `a = b = 0`. A polygon is attached where the ray from the
   middle of its box in direction `−u` leaves it for the last time (one that misses it: at the
-  point of its outline closest to that middle). A leader made for a side of the box goes
-  straight on to the shape, up to 0.01 px. If it would miss the shape, a leader of one
-  segment ends at the point of the shape closest to its end on the box; one of the `angles`
-  style stays on the box.
+  point of its outline closest to that middle). A leader without a bend to a circle or
+  polygon in a column (§6.6, §6.8) ends at that port too, with the direction straight into
+  the label. Any other leader made for a side of the box goes straight on to the shape, up to
+  0.01 px. If it would miss the shape, a leader of one segment ends at the point of the shape
+  closest to its end on the box; one of the `angles` style stays on the box.
 * In the tests against obstacle classes a leader is a stroke 1 px wide.
 * Leaders never enter their own label except at the port, never pass through other
   labels (with `avoid.leader.labels` hard), and never cross other leaders (with

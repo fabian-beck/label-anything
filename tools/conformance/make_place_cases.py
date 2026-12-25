@@ -2362,6 +2362,21 @@ CASES["pin-boundary-column"] = case(
     PIN_ABOUT + " The view moved by (20, 8): the labels of a column move by the 8 px along their "
     "margin, not by the 20 px away from it, and their leaders grow.")
 
+CASES["pin-boundary-round"] = case(
+    "pin: a round label wider than high stays in its margin",
+    {"canvas": {"width": 200, "height": 120},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["right"]}},
+     "items": [{"id": "a", "anchor": {"type": "point", "x": 60, "y": 40},
+                "label": {"type": "icon", "width": 40, "height": 12, "shape": "circle"}}],
+     "warm_start": {"pin": True, "placements": [
+         {"id": "a", "placed": True, "anchor": [60, 40], "model": "boundary",
+          "box": {"x": 148.4, "y": 60, "w": 43.6, "h": 15.6},
+          "leader": {"points": [[63.32, 41.11], [162.4, 67.8]], "style": "straight", "port": [162.4, 67.8]}}]}},
+    {"placed": 1, "model": {"a": "boundary"},
+     "box": {"a": {"x": 148.4, "y": 60, "w": 43.6, "h": 15.6, "tol": 0.001}}},
+    PIN_ABOUT + " The leader ends on the disc in the middle of the box, 14 px from the left side of the box "
+    "and 7.8 px from the top and the bottom, and still belongs to the column on the right.")
+
 CASES["pin-yield"] = case(
     "pin yield: a pinned label gives way to a more important item that has no other place",
     {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],

@@ -8,7 +8,7 @@ use crate::candidates::{Cand, Kind, Leader, Side};
 use crate::geom::{dir_of, Rect, P};
 use crate::labels::Variant;
 use crate::model::opts::LeaderStyle;
-use crate::model::{Item, Model};
+use crate::model::{Item, LabelShape, Model};
 use crate::obstacles::Obstacles;
 
 pub fn side_code(side: &str) -> u8 {
@@ -25,8 +25,18 @@ pub fn slot_area(model: &Model, obs: &Obstacles) -> Option<Rect> {
     obs.label_area.or(model.canvas)
 }
 
-/// Build the leader of a boundary label whose port is `port` on `side`.
-pub fn boundary_leader(model: &Model, item: &Item, side: u8, port: P) -> Leader {
+/// Build the leader of a label of variant `v` with the box `rect` in a column along `side`.
+/// Its port `port` is the middle of the side of the box that faces the picture; on a label
+/// with a shape, a leader without a bend ends where the way from there straight into the
+/// label meets the shape.
+pub fn boundary_leader(
+    model: &Model,
+    item: &Item,
+    v: &Variant,
+    rect: &Rect,
+    side: u8,
+    port: P,
+) -> Leader {
     let start = crate::leaders::leader_start(model, item, port);
     let horizontal = side <= 1;
     // the parts of a way into the label and along its side
@@ -51,15 +61,17 @@ pub fn boundary_leader(model: &Model, item: &Item, side: u8, port: P) -> Leader 
             _ => {}
         }
     }
-    let bend = run.map(|r| {
-        if horizontal {
-            P::new(start.x + r, port.y)
-        } else {
-            P::new(port.x, start.y + r)
+    let pts = match (run, &v.shape) {
+        (Some(r), _) if horizontal => vec![start, P::new(start.x + r, port.y), port],
+        (Some(r), _) => vec![start, P::new(port.x, start.y + r), port],
+        (None, LabelShape::Circle | LabelShape::Polygon(_)) => {
+            let into = [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)][side as usize];
+            let port = rect.center() - v.from_port(P::new(into.0, into.1));
+            vec![crate::leaders::leader_start(model, item, port), port]
         }
-    });
-    let pts = [Some(start), bend, Some(port)];
-    Leader::new(pts.into_iter().flatten().collect(), model.leaders.style)
+        _ => vec![start, port],
+    };
+    Leader::new(pts, model.leaders.style)
 }
 
 /// The port of a label in a column along `side` whose label center coordinate along the
@@ -109,7 +121,7 @@ pub fn column_candidate(
         rect,
     );
     c.bside = side;
-    let l = boundary_leader(model, item, side, port);
+    let l = boundary_leader(model, item, v, &rect, side, port);
     if l.len > 0.0 {
         c.leaders.push(l);
     }
@@ -187,7 +199,7 @@ pub fn boundary_candidates(
                     rect,
                 );
                 c.bside = side_code(side);
-                let l = boundary_leader(model, item, c.bside, port);
+                let l = boundary_leader(model, item, v, &rect, c.bside, port);
                 if l.len > 0.0 {
                     c.leaders.push(l);
                 }

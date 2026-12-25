@@ -231,7 +231,7 @@ fn warm_leader(
             };
             let mut c = make(Kind::Boundary, Side::Boundary, 9.0);
             c.bside = *side;
-            let l = crate::boundary::boundary_leader(model, item, *side, port);
+            let l = crate::boundary::boundary_leader(model, item, v, &rect, *side, port);
             if l.len > 0.0 {
                 c.leaders.push(l);
             }
