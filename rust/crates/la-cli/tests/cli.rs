@@ -199,6 +199,27 @@ fn render_checks_the_problem_and_the_result() {
 }
 
 #[test]
+fn render_needs_the_svg_background_but_no_image() {
+    let d = dir("render-background");
+    let files = |obstacles: Value| json!({"canvas": {"width": 80, "height": 60}, "items": [], "obstacles": obstacles});
+    write(&d, "svg.json", &files(json!({"svg": {"path": "gone.svg"}})));
+    write(
+        &d,
+        "image.json",
+        &files(json!({"raster": {"source": "gone.png"}})),
+    );
+    write(&d, "r.json", &json!({"placements": []}));
+    let (code, _, err) = run(&d, &["render", "svg.json", "r.json", "-o", "o.svg"], "");
+    assert_eq!(code, 2, "{err}");
+    assert!(
+        err.contains("/obstacles/svg/path") && err.contains("gone.svg"),
+        "{err}"
+    );
+    assert!(!d.join("o.svg").exists());
+    assert_eq!(run(&d, &["render", "image.json", "r.json"], "").0, 0);
+}
+
+#[test]
 fn csv_from_stdin_with_byte_order_mark() {
     let d = dir("csv");
     let csv = "\u{feff}name,x,y,pop\nA,10,10,5\n,20,20,7\nC,30,40,\n";

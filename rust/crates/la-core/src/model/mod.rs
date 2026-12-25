@@ -1047,7 +1047,15 @@ pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
 
 /// Build the model. `problem` must have passed `validate`.
 pub fn build(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
-    let mut m = build_raw(problem, env)?;
+    let mut m = build_raw(problem, env, false)?;
+    resolve_groups(&mut m);
+    Ok(m)
+}
+
+/// Build the model for the debug overlay, which draws no images and so needs none. Only the
+/// size of the first one counts, where the problem has no `canvas`: that is the canvas then.
+pub fn build_for_overlay(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
+    let mut m = build_raw(problem, env, true)?;
     resolve_groups(&mut m);
     Ok(m)
 }
@@ -1147,7 +1155,7 @@ fn resolve_groups(m: &mut Model) {
     m.groups = groups;
 }
 
-fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
+fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, BuildError> {
     let o = Opts::new(problem);
     let mut warnings = Vec::new();
     let default_font = FontSel {
@@ -1167,6 +1175,9 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
     let mut override_img = env.raster_override();
     if override_img.is_some() && raster_list.is_empty() {
         raster_list.push(&empty_src);
+    }
+    if overlay {
+        raster_list.truncate(usize::from(problem.get("canvas").is_none()));
     }
     for (i, src) in raster_list.iter().enumerate() {
         if let Some(img) = override_img.take() {
@@ -1198,8 +1209,16 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         let img = if let Some(rgba) = src.get("rgba") {
             let w = uint(&rgba["width"]).unwrap_or(0) as u32;
             let h = uint(&rgba["height"]).unwrap_or(0) as u32;
-            la_raster::rgba_from_base64(w, h, rgba["data"].as_str().unwrap_or(""))
-                .map_err(|e| raster_err(format!("{ptr}/rgba/data"), e))?
+            if overlay {
+                RgbaImage {
+                    width: w,
+                    height: h,
+                    data: Vec::new(),
+                }
+            } else {
+                la_raster::rgba_from_base64(w, h, rgba["data"].as_str().unwrap_or(""))
+                    .map_err(|e| raster_err(format!("{ptr}/rgba/data"), e))?
+            }
         } else {
             let s = src["source"].as_str().unwrap_or("");
             if s.starts_with("data:") || is_base64(s) {

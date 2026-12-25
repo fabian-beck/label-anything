@@ -72,8 +72,8 @@ enum Cmd {
     Render(RenderArgs),
     /// Validate a problem; exit code 1 when it is invalid.
     ///
-    /// Errors and warnings go to stderr, the report with --json to stdout. Files referenced
-    /// by the problem (backgrounds, fonts) are read only by `place`.
+    /// Errors and warnings go to stderr, the report with --json to stdout. The files that the
+    /// problem names (backgrounds, fonts) are not read.
     Validate(ValidateArgs),
     /// Run the regression suite (delegates to bench/run.py with this binary as the `rust` solver).
     ///
@@ -175,8 +175,8 @@ struct RenderArgs {
     problem: String,
     /// Result JSON file of this problem (from `place`), or `-` for stdin.
     result: String,
-    /// Output file: SVG, or PNG when it ends in .png (rasterized with the bundled Noto
-    /// Sans); `-` writes the SVG to stdout.
+    /// Output file: SVG, or PNG when it ends in .png, with the labels in the problem's own
+    /// fonts; `-` writes the SVG to stdout.
     #[arg(short, long, default_value = "-")]
     output: String,
 }
@@ -598,7 +598,7 @@ fn render(args: RenderArgs) -> Result<ExitCode, Failure> {
     // the solve's warnings: those of the validation, and what it found while preparing
     print_issues("warning", &result_warnings(&r));
     let env = env_for(Some(&problem));
-    let svg = label_anything::render_svg(&p, &r, &env);
+    let svg = label_anything::render_svg(&p, &r, &env).map_err(|e| e.to_string())?;
     let png = Path::new(&output)
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("png"));

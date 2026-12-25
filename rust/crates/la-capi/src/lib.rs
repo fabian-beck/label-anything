@@ -115,15 +115,17 @@ pub(crate) fn render_text(problem: &str, result: &str) -> (i32, String) {
 }
 
 fn render_text_unguarded(problem: &str, result: &str) -> (i32, String) {
-    match (
-        serde_json::from_str::<Value>(problem),
-        serde_json::from_str::<Value>(result),
-    ) {
-        (Ok(pv), Ok(rv)) => (
-            LA_OK,
-            label_anything::render_svg(&pv, &rv, &NativeEnv::new()),
-        ),
-        _ => (LA_INVALID, error_json("parse", "invalid JSON")),
+    let parse = |what: &str, text: &str| {
+        serde_json::from_str::<Value>(text)
+            .map_err(|e| error_json("parse", &format!("invalid {what} JSON: {e}")))
+    };
+    let svg = parse("problem", problem).and_then(|p| {
+        label_anything::render_svg(&p, &parse("result", result)?, &NativeEnv::new())
+            .map_err(|e| serde_json::to_string(&e.errors).unwrap_or_default())
+    });
+    match svg {
+        Ok(svg) => (LA_OK, svg),
+        Err(errors) => (LA_INVALID, errors),
     }
 }
 
@@ -263,5 +265,30 @@ mod tests {
         );
         assert_eq!(code, LA_OK);
         assert!(svg.contains("<svg"), "{svg}");
+    }
+
+    #[test]
+    fn an_overlay_that_cannot_be_drawn_has_errors() {
+        let problem = |obstacles: &str| {
+            format!(r#"{{"canvas":{{"width":10,"height":10}},"items":[],"obstacles":{obstacles}}}"#)
+        };
+        // the pixels of la_place_json are not needed
+        let pixels = problem(r#"{"raster":{"source":"host"}}"#);
+        assert_eq!(render_text(&pixels, "{}").0, LA_OK);
+        let gone = problem(r#"{"svg":{"path":"gone.svg"}}"#);
+        for (problem, result, pointer, message) in [
+            (gone.as_str(), "{}", "/obstacles/svg/path", "gone.svg"),
+            (pixels.as_str(), "{", "", "invalid result JSON"),
+            ("", "{}", "", "invalid problem JSON"),
+        ] {
+            let (code, errors) = render_text(problem, result);
+            assert_eq!(code, LA_INVALID);
+            let errors: Value = serde_json::from_str(&errors).unwrap();
+            assert_eq!(errors[0]["pointer"], pointer);
+            assert!(
+                errors[0]["message"].as_str().unwrap().contains(message),
+                "{errors}"
+            );
+        }
     }
 }

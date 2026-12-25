@@ -40,9 +40,11 @@ int32_t la_place_json(const char *problem, const uint8_t *rgba, uint32_t width, 
  * error, only for a failure inside the library). */
 int32_t la_validate_json(const char *problem, char **report);
 
-/* Render the debug SVG overlay of a problem and a result. The problem is not validated:
- * what cannot be read of it is not drawn. On LA_OK *svg holds the SVG; otherwise (text
- * that is not JSON) the JSON array of one error. */
+/* Render the debug SVG overlay of a problem and a result. On LA_OK *svg holds the SVG;
+ * otherwise the JSON array of errors, as from la_place_json (an invalid problem, an SVG
+ * background that cannot be read). The overlay shows no raster background and needs no
+ * pixels, but a problem without a `canvas` takes the size of its first raster: give a
+ * `canvas` when you pass pixels to la_place_json. */
 int32_t la_render_svg(const char *problem, const char *result, char **svg);
 
 /* Library version, e.g. "0.1.0" (static string, do not free). */

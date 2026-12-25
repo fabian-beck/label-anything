@@ -968,9 +968,14 @@ export function base64Decode(s: string): Uint8Array | null {
   return Uint8Array.from(out);
 }
 
-/** Build the model. `problem` must have passed `validate`. */
-export function build(problem: unknown, env: Env, implementation: "ts" | "rust", backends: Backends): Model {
-  const m = buildRaw(problem, env, implementation, backends);
+/**
+ * Build the model. `problem` must have passed `validate`.
+ *
+ * `overlay`: for the debug overlay of a result, which draws no images and so needs none. Only
+ * the size of the first one counts, where the problem has no `canvas`: that is the canvas then.
+ */
+export function build(problem: unknown, env: Env, implementation: "ts" | "rust", backends: Backends, overlay = false): Model {
+  const m = buildRaw(problem, env, implementation, backends, overlay);
   m.backends = backends;
   resolveGroups(m);
   return m;
@@ -1062,7 +1067,7 @@ function rasterErr(at: string, e: unknown): BuildError {
 
 type SvgEntry = [doc: SvgDoc, src: unknown, ptr: string];
 
-function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", backends: Backends): Model {
+function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", backends: Backends, overlay: boolean): Model {
   const o = new Opts(problem);
   o.implementation = implementation;
   const warnings: Issue[] = [];
@@ -1079,9 +1084,10 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
 
   // --- rasters (decoded first: they may define the canvas) ---
   const rasters: RasterSrc[] = [];
-  const rasterList = asList(lookup(problem, "obstacles.raster"));
+  let rasterList = asList(lookup(problem, "obstacles.raster"));
   let overrideImg = envRasterOverride(env);
-  if (overrideImg !== null && rasterList.length === 0) rasterList.push({});
+  if (overrideImg !== null && rasterList.length === 0) rasterList = [{}];
+  if (overlay) rasterList = rasterList.slice(0, get(problem, "canvas") === undefined ? 1 : 0);
   const rasterIsArray = Array.isArray(lookup(problem, "obstacles.raster"));
   const { raster } = backends;
   if (raster === null && rasterList.length > 0) {
@@ -1102,7 +1108,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       const w = (asU64(get(rgba, "width")) ?? 0) % 4294967296;
       const h = (asU64(get(rgba, "height")) ?? 0) % 4294967296;
       try {
-        img = raster!.rgbaFromBase64(w, h, asStr(get(rgba, "data")) ?? "");
+        img = overlay ? { width: w, height: h, data: new Uint8Array() } : raster!.rgbaFromBase64(w, h, asStr(get(rgba, "data")) ?? "");
       } catch (e) {
         throw rasterErr(`${ptr}/rgba/data`, e);
       }

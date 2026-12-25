@@ -28,13 +28,13 @@ Its options apply to a JSON problem and to one built [from a CSV file](#anchors-
 
 `render problem.json result.json -o overlay.svg` draws the overlay of an existing result.
 It writes a PNG if the output name ends in `.png`, with the labels in the problem's own fonts
-(`font.file`). The problem must be valid, and the
+(`font.file`). The problem must be valid, its SVG backgrounds readable, and the
 result must belong to it: one placement per item, in order.
 
 ## validate
 
 `validate problem.json` prints errors and warnings. It exits with 1 if the problem is
-invalid. `--json` prints the report instead. Only `place` reads the files a problem names
+invalid. `--json` prints the report instead. It does not read the files a problem names
 (backgrounds, fonts).
 
 ```sh

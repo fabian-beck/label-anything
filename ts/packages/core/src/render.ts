@@ -1,5 +1,5 @@
 /**
- * Debug SVG overlay (spec §11): placed labels, leaders, candidates, a cost
+ * Debug SVG overlay: placed labels, leaders, candidates, a cost
  * heatmap per class, item shapes and unplaced labels with their reasons; port of
  * `rust/crates/la-render/src/lib.rs` (the same bytes for the same inputs).
  *

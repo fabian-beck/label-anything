@@ -240,7 +240,8 @@ the worker engine) with the condition `label-anything-external` in your bundler:
 Besides the functions above:
 
 * Both packages export `renderDebugSvg(problem, result)`, which draws
-  [the debug overlay](../tutorials/debugging.md) of a result as SVG text.
+  [the debug overlay](../tutorials/debugging.md) of a result as SVG text. It reads no files:
+  for an SVG background given by its `path`, set `output.debug_svg` in the solve instead.
 * `@label-anything/wasm` exports `isInitialized`.
 * `@label-anything/core` exports `placeWith(env, problem)` and
   `placeValidated(env, problem, report)` for custom environments: clock, files, callbacks
