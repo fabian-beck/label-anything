@@ -10,7 +10,7 @@ people who use Label Anything. Notes for those who work on the engine are not on
 
 | Section | Directory | What a page holds |
 |---|---|---|
-| Home | `index.md` | what it is, the live examples, five lines of code |
+| Home | `index.md` | what it is, the live examples, a few lines of code |
 | Gallery | `gallery.md` | pictures and their titles only, from the test suite's run |
 | Get started | `getting-started/` | per language: install, one call, what comes back |
 | Tutorials | `tutorials/` | one task each: the tested code, its result, what to change; and debugging |

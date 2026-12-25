@@ -269,7 +269,7 @@ export class Europe implements Example {
   readonly width = W;
   readonly height = H;
   readonly title = "The countries, capitals and main rivers of Europe, labeled live by Label Anything";
-  readonly hint = "Drag to pan; zoom with the buttons, a double click, a pinch or Ctrl + scroll. Hover or tap a country or a city.";
+  readonly hint = "Zoom in for more cities, then drag to pan; hover or tap a country or a city for more.";
   readonly render = {
     font: { family: LABEL_FAMILY, size: 9.5, weight: 400, italic: false },
     fill: CITY_TEXT,
@@ -507,7 +507,7 @@ export class Europe implements Example {
     this.#buttons.in.setAttribute("aria-label", "Zoom in");
     this.#buttons.out = button(zoom, "−", () => this.zoomBy(1 / 1.7));
     this.#buttons.out.setAttribute("aria-label", "Zoom out");
-    this.#buttons.reset = button(stage.controls, "Whole map", () => this.go({ k: 1, x: 0, y: 0 }, true));
+    this.#buttons.reset = button(stage.facts, "Whole map", () => this.go({ k: 1, x: 0, y: 0 }, true));
     this.#note = html("div", "la-example__note", "Hold Ctrl (⌘ on a Mac) and scroll to zoom the map", stage.frameEl);
     this.#note.hidden = true;
 
@@ -748,9 +748,24 @@ export class Europe implements Example {
     return p.placed && p.box && p.model === "internal" && !this.#places.has(p.id) ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
   }
 
+  /** The caption counts the names in view: more cities and rivers come as the map is zoomed. */
+  #describe(result: LabelResult): void {
+    const n = { country: 0, capital: 0, city: 0, river: 0 };
+    for (const { id, placed, box: b } of result.placements) {
+      if (!placed || !b || b.x >= W || b.y >= H || b.x + b.w <= 0 || b.y + b.h <= 0) continue;
+      const kind = /^(capital|city|river)-/.exec(id)?.[1] as "capital" | "city" | "river" | undefined;
+      n[kind ?? "country"]++;
+    }
+    const count = (k: number, one: string, many: string) => (k ? [`${k} ${k === 1 ? one : many}`] : []);
+    const parts = [...count(n.country, "country", "countries"), ...count(n.capital, "capital", "capitals"), ...count(n.city, "other city", "other cities"), ...count(n.river, "river", "rivers")];
+    const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "nothing");
+    this.#stage.caption.textContent = `${this.#whole(this.#solved!) ? "Europe" : "A part of Europe"} with ${list} named (Natural Earth).`;
+  }
+
   solved(result: LabelResult, solve: Solve): void {
     const v = (solve as EuropeSolve).view;
     this.#solved = v;
+    this.#describe(result);
     this.#first = this.#whole(v) && ((solve as EuropeSolve).fresh || this.#first);
     if (this.#buttons.reset) this.#buttons.reset.disabled = this.#whole(this.view) && this.#first;
     for (const p of result.placements) {
