@@ -1,99 +1,93 @@
 # C and Go
 
-The C ABI of `liblabelanything`, and its use from Go. To build it and make a first call,
-see [Get started: C and Go](../getting-started/c-go.md).
+The functions of `liblabelanything` and their use from Go. To build it and make a first call,
+see [Get started](../getting-started/c-go.md).
 
-## Functions
+## Functions {#the-header}
 
-| Function | |
+The header is
+[`label_anything.h`](gh:rust/crates/la-capi/include/label_anything.h). All strings are UTF-8.
+
+| Function | Use |
 |---|---|
-| `la_place_json(problem, rgba, width, height, &result)` | solves; `rgba` may be `NULL`. `*result` is the result JSON, or a JSON array of `{pointer, code, message}` |
-| `la_validate_json(problem, &report)` | validates: `{valid, errors, warnings}` |
-| `la_render_svg(problem, result, &svg)` | draws the [debug overlay](../tutorials/debugging.md) |
-| `la_version()` | a static string, e.g. `"0.1.0"` |
-| `la_free(s)` | releases a string returned through an out parameter, exactly once (`NULL` is a no-op) |
+| `la_place_json(problem, rgba, width, height, &result)` | solves a problem. `rgba` is `NULL`, or the [pixels](#raster-pixels) of a background. |
+| `la_validate_json(problem, &report)` | checks a problem and returns `{valid, errors, warnings}` |
+| `la_render_svg(problem, result, &svg)` | draws the [debug overlay](../tutorials/debugging.md#the-debug-overlay) |
+| `la_version()` | returns the version, such as `"0.1.0"` |
+| `la_free(s)` | frees a string that a function wrote to its last argument |
 
-| Return code | |
+The first three return a code:
+
+| Code | Meaning |
 |---|---|
 | `LA_OK` (0) | success |
-| `LA_INVALID` (1) | the problem is invalid |
-| `LA_ERROR` (2) | any other failure |
-
-Relative file paths in the JSON (`obstacles.svg.path`, a raster `source`, a font `file`)
-resolve against the process's working directory.
-
-```c
---8<-- "examples/tutorials/c/basics.c:render"
-```
+| `LA_INVALID` (1) | the problem is invalid; the output is a JSON array of `{pointer, code, message}` ([codes](errors.md)), or the report |
+| `LA_ERROR` (2) | another failure; the output is an array with one such object |
 
 ```c
 --8<-- "examples/tutorials/c/basics.c:validate"
 ```
 
+```c
+--8<-- "examples/tutorials/c/basics.c:render"
+```
+
+Relative file paths in a problem start at the working directory of the process.
+
 ## Linking
 
-`-llabelanything` links the shared library, which the loader must find at startup. Use
-`LD_LIBRARY_PATH`, or set a run path at link time: `-Wl,-rpath,$PWD/rust/target/release`.
+`-llabelanything` links the shared library, which the program must find when it starts: set
+`LD_LIBRARY_PATH`, or its path when you link, `-Wl,-rpath,$PWD/rust/target/release`.
 
-To link the static library instead, name the archive and the system libraries it needs
-(Linux):
+For the static library, name the archive and the system libraries it needs, here for Linux:
 
 ```sh
-cc -std=c99 main.c -Irust/crates/la-capi/include rust/target/release/liblabelanything.a \
-   -lm -lpthread -ldl -o main
-# the system libraries for another platform:
+cc -std=c99 main.c -Irust/crates/la-capi/include \
+    rust/target/release/liblabelanything.a -lm -lpthread -ldl -o main
+```
+
+This lists the system libraries for another platform:
+
+```sh
 cargo rustc --release --manifest-path rust/Cargo.toml -p label-anything-capi \
-      --crate-type staticlib -- --print native-static-libs
+    --crate-type staticlib -- --print native-static-libs
 ```
 
 ## Threads
 
-All functions can be called from several threads at once, without locking. A returned
-string may be released on any thread. Each solve runs its data-parallel phases on a worker
-pool; `RAYON_NUM_THREADS` sets its size. Results do not depend on it, unless the
-wall-clock guard stops a solve (`stats.time_guard_hit`).
+All functions may be called from several threads at once, and any thread may free a string.
+A solve uses several threads itself; `RAYON_NUM_THREADS` sets how many. The result does not
+depend on it.
 
 ## Raster pixels
 
-Raster pixels (`width × height × 4` bytes) replace the image of the problem's first
-`obstacles.raster` entry. That entry's options (`mode`, `scale`, `class`, …) still apply.
-
-* The entry needs a `source` to be valid. With pixels passed, the source is not read. With
-  `rgba` `NULL`, it is read as a file path.
-* Without such an entry, the pixels get the default options.
-* Without a `canvas`, the canvas is the image size.
+Pixels are RGBA, 4 bytes per pixel, row by row, alpha not premultiplied. They are only read
+during the call. They replace the image of the first entry in `obstacles.raster`. Its other
+options, such as `mode`, still apply; its `source` is required but not read. Without such an
+entry, the default options apply. Without a `canvas`, the canvas has the size of the image.
 
 ```c
 --8<-- "examples/tutorials/c/basics.c:pixels"
 ```
 
-From Go, pass a `[]byte` as `(*C.uint8_t)(unsafe.Pointer(&pix[0]))`. C may read Go memory
-that contains no Go pointers, for the duration of the call.
+In Go, pass a `[]byte` as `(*C.uint8_t)(unsafe.Pointer(&pix[0]))`.
 
 ## Go
 
-With the wrapper of the [quick start](../getting-started/c-go.md#go), an invalid problem
-is an `*Error` with the code `LA_INVALID` and every error:
+With the wrapper of [Get started](../getting-started/c-go.md#go), an invalid problem gives an
+`*Error` with every error:
 
 ```go
 --8<-- "examples/tutorials/go/basics/main.go:invalid"
 ```
 
-In your own module, shorten the `#cgo` lines to `#cgo LDFLAGS: -llabelanything`. Then pass
-the paths through the environment, or write absolute paths into those lines:
+In a module of your own, shorten the `#cgo` lines to `#cgo LDFLAGS: -llabelanything` and pass
+the paths in the environment:
 
 ```sh
-LA=$HOME/label-anything                  # the repository, with the library built
+LA=$HOME/label-anything    # the repository, with the library built
 export CGO_CFLAGS="-I$LA/rust/crates/la-capi/include"
 export CGO_LDFLAGS="-L$LA/rust/target/release"
 go build -o myapp .
 LD_LIBRARY_PATH=$LA/rust/target/release ./myapp
 ```
-
-## The header
-
-??? abstract "The header `label_anything.h`"
-
-    ```c
-    --8<-- "rust/crates/la-capi/include/label_anything.h"
-    ```
