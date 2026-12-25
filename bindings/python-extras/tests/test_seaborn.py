@@ -184,3 +184,13 @@ def test_label_lines_says_when_no_line_has_a_name() -> None:
     with pytest.warns(UserWarning, match="the legend names no line") as seen:
         assert label_lines(ax).texts == []
     assert [w.filename for w in seen] == [__file__]
+
+
+def test_every_facet_of_a_grid() -> None:
+    df = frame(12).assign(region=["north", "south"] * 6)
+    grid = sns.relplot(data=df, x="gdp", y="life", col="region")
+    outs = []
+    grid.map_dataframe(lambda **kw: outs.append(label_points(**kw)), x="gdp", y="life", label="country", color="C3")
+    assert [t.get_text() for out in outs for t in out.texts] == [*df["country"][::2], *df["country"][1::2]]
+    assert {t.get_color() for t in outs[0].texts} == {"C3"} and outs[1].texts[0].axes is grid.axes.flat[1]
+    assert label_points(grid.axes.flat[0], df, x="gdp", y="life", label="country", color="C3", text_kw={"c": "k"}).texts[0].get_color() == "k"

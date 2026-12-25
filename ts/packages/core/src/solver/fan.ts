@@ -6,10 +6,10 @@
  * without a label, with `always` every item) seed crowds: the items whose anchors lie
  * within one label height vertically and one em horizontally (between the marks) of a
  * crowd member, gathered breadth first, nearest first. For each side the seed's positions
- * allow (right, left), a column takes the crowd's members without a label (`always`: and
- * those labeled on that side): ordered by anchor height, stacked around it like boundary
- * labels, at a distance from the crowd that keeps the leaders at most 45° steep (as far
- * as the canvas and their greatest length allow). A placed member takes its label's text at
+ * allow (right, left), a column takes the crowd's members that allow it too and have no label
+ * (`always`: and those labeled on that side): ordered by anchor height, stacked around it like
+ * boundary labels, at a distance from the crowd that keeps the leaders at most 45° steep (as
+ * far as the canvas and their greatest length allow). A placed member takes its label's text at
  * full size when the ladder shrank it, unless only the shrunk size fits. A placed label in
  * its way whose item stands in the crowd's strip joins the column; members that fail leave
  * it, a placed one with its label, and so do the least important ones of a column that is
@@ -32,7 +32,7 @@ import { boundaryLeader, slotArea } from "../boundary.js";
 import { Cand, Kind, SIDE_FAN } from "../candidates.js";
 import { EPS, P, Rect } from "../geom/index.js";
 import { cmpF64, maxf, minf } from "../math.js";
-import { FanMode, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
+import { FanMode, type Item, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
 import { unit } from "../priority.js";
 import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, sized, stack } from "./column.js";
 import { Reason, type Solve } from "./index.js";
@@ -119,11 +119,7 @@ export function fanPass(s: Solve): void {
     for (const j of crowd) seeded[j] = true;
     // (an item without a label alone can gather the labels in its way)
     if (crowd.length < 2 && s.state.placed[seed]! >= 0) continue;
-    const positions = model.items[seed]!.positions;
-    const allows = (ps: readonly Pos[]): boolean => ps.some((p) => positions.includes(p));
-    const sides: boolean[] = [];
-    if (allows([Pos.Right, Pos.TopRight, Pos.BottomRight])) sides.push(true);
-    if (allows([Pos.Left, Pos.TopLeft, Pos.BottomLeft])) sides.push(false);
+    const sides = [true, false].filter((right) => allows(model.items[seed]!, right));
     // the better side first, then the other one for the members it leaves
     while (sides.length > 0) {
       let best: [boolean, Plan] | null = null;
@@ -138,6 +134,14 @@ export function fanPass(s: Solve): void {
       for (let k = sides.length - 1; k >= 0; k--) if (sides[k] === done) sides.splice(k, 1);
     }
   }
+}
+
+const RIGHT: readonly Pos[] = [Pos.Right, Pos.TopRight, Pos.BottomRight];
+const LEFT: readonly Pos[] = [Pos.Left, Pos.TopLeft, Pos.BottomLeft];
+
+/** Whether the label of `item` may stand in a column on this side of it (`position_order`). */
+function allows(item: Item, right: boolean): boolean {
+  return (right ? RIGHT : LEFT).some((p) => item.positions.includes(p));
 }
 
 /**
@@ -235,6 +239,7 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
   // a reason of its own (no placed label in its way), cannot take any: it stays out
   const members: number[] = [];
   for (const j of crowd) {
+    if (!allows(items[j]!, right)) continue;
     // a label of the fallback search stands where nothing nearer was free: its item takes
     // part like one without a label
     if (s.state.placed[j]! >= 0 && !fallbackLabel(s, j)) {
@@ -290,6 +295,7 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
         !fixed.includes(k) &&
         !members.includes(k) &&
         s.state.placed[k]! >= 0 &&
+        allows(items[k]!, right) &&
         onSide(k)
       ) {
         const b = items[k]!.shape.bbox();

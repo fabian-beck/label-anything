@@ -406,45 +406,36 @@ def text_measure(fig: Figure, renderer: Optional[RendererAgg] = None) -> Callabl
     return measure
 
 
-#: ``text_kw`` keys (matplotlib aliases) that are the label font: measured like the
-#: ``fontsize``, ``fontfamily``, ``fontweight`` and ``fontstyle`` arguments.
+#: ``text_kw`` keys that are the label font: measured like the arguments of these names.
 _FONT_KW = {
     "fontsize": "fontsize",
-    "size": "fontsize",
     "fontfamily": "fontfamily",
-    "family": "fontfamily",
     "fontname": "fontfamily",
     "fontweight": "fontweight",
-    "weight": "fontweight",
     "fontstyle": "fontstyle",
-    "style": "fontstyle",
 }
 #: ``text_kw`` keys that change the size, shape or position of the drawn text in ways the
 #: measurement does not see.
 _UNMEASURED_KW = (
     "fontproperties",
-    "font_properties",
     "font",
     "fontstretch",
-    "stretch",
     "fontvariant",
-    "variant",
     "rotation",
     "usetex",
     "math_fontfamily",
     "wrap",
     "horizontalalignment",
-    "ha",
     "verticalalignment",
-    "va",
     "transform",
 )
 
 
 def _split_text_kw(text_kw: Optional[Mapping[str, Any]], font: Dict[str, Any]) -> Dict[str, Any]:
-    """Move the font keys of ``text_kw`` into ``font`` (the measured font) and reject keys
-    that would make the drawn labels differ from the measured ones; returns the rest."""
-    rest = dict(text_kw or {})
+    """Move the font keys of ``text_kw`` into ``font`` (the measured font), which rcParams
+    complete, and reject keys that would make the drawn labels differ from the measured
+    ones; returns the rest under matplotlib's full names."""
+    rest: Dict[str, Any] = cbook.normalize_kwargs(dict(text_kw or {}), Text)
     for key, name in _FONT_KW.items():
         if key not in rest:
             continue
@@ -454,6 +445,9 @@ def _split_text_kw(text_kw: Optional[Mapping[str, Any]], font: Dict[str, Any]) -
                 f"the label {name} is given twice: {name}={font[name]!r} and text_kw[{key!r}]={value!r}"
             )
         font[name] = value
+    for name, default in (("fontweight", rcParams["font.weight"]), ("fontstyle", rcParams["font.style"])):
+        if font[name] is None and default != "normal":
+            font[name] = default
     bad = [k for k in rest if k in _UNMEASURED_KW]
     if bad:
         raise TypeError(
@@ -552,6 +546,12 @@ def _font_kw(size: float, family: Optional[str], weight: Any, style: Optional[st
     return kw
 
 
+def _style(label: Mapping[str, Any], default: Optional[str]) -> Optional[str]:
+    """The font style of a label or of a part of one (a result names size, family and weight)."""
+    style: Optional[str] = (label.get("font") or {}).get("style")
+    return style or default
+
+
 def _measure_formulas(
     labels: List[Any],
     place_opts: Mapping[str, Any],
@@ -573,7 +573,8 @@ def _measure_formulas(
         if label["type"] != "text" or "width" in label:
             continue
         font = problem.set(font=label.get("font")).build()["defaults"]["font"]
-        kw = _font_kw(font["size"], font.get("family"), font.get("weight"), fontstyle, float(fig.dpi))
+        style = _style(label, fontstyle)
+        kw = _font_kw(font["size"], font.get("family"), font.get("weight"), style, float(fig.dpi))
         artist = Text(0, 0, label["text"], figure=fig, **text_kw, **kw)
         lines = artist.get_text().split("\n")
         if artist.get_usetex() or artist.get_parse_math() and any(cbook.is_math_text(ln) for ln in lines):
@@ -929,7 +930,9 @@ def _draw(
     def to_data(pts: Any) -> Any:
         return inv.transform(frame.to_display(pts))
 
-    def add_text(box: la.BBox, info: Mapping[str, Any], label: la.BBox, rotation: float, color: Any, one: bool) -> None:
+    def add_text(
+        box: la.BBox, info: Mapping[str, Any], style: Any, label: la.BBox, rotation: float, color: Any, one: bool
+    ) -> None:
         lines = list(info.get("lines", []))
         align: Any = {"center": "center", "end": "right"}.get(info.get("align", ""), "left")
         if one or (framed and len(lines) > 1):  # one frame around all lines
@@ -940,7 +943,7 @@ def _draw(
             x = {"left": box.x + x_off, "center": box.x + box.w / 2.0, "right": box.x + box.w - x_off}[align]
             spots = [(x, box.y + float(off), line) for line, off in zip(lines, info.get("baseline_offsets", []))]
             ha, va = align, "baseline"
-        kw = {**tkw, **_font_kw(info["font_size"], info.get("font_family"), info.get("font_weight"), fontstyle, dpi)}
+        kw = {**tkw, **_font_kw(info["font_size"], info.get("font_family"), info.get("font_weight"), style, dpi)}
         if color is not None:
             kw.setdefault("color", color)
         for x, y, text in spots:
@@ -964,18 +967,22 @@ def _draw(
         ax.add_artist(ln)
         leaders.append(ln)
 
+    problem = out.result.problem or {}
+    given = {it["id"]: it["label"] for it in problem.get("items", ())}
     for p in out.result.placed:
         if p.box is None:
             continue
+        label = given[p.id]
         first_text, first_leader = len(texts), len(leaders)
         rotation = float(getattr(p, "rotation", 0.0) or 0.0)
         color = colors.get(p.id)
         if p.text:
-            add_text(p.box, p.text, p.box, rotation, color, p.id in whole)
-        for part in p.parts:
+            add_text(p.box, p.text, _style(label, fontstyle), p.box, rotation, color, p.id in whole)
+        for part, given_part in zip(p.parts, label.get("parts", ())):
             b, info = part.get("box"), part.get("text")
             if b and info:
-                add_text(la.BBox(b["x"], b["y"], b["w"], b["h"]), info, p.box, rotation, color, False)
+                style = _style(given_part, fontstyle)
+                add_text(la.BBox(b["x"], b["y"], b["w"], b["h"]), info, style, p.box, rotation, color, False)
         for ld in p.all_leaders:
             add_line(ld.points)
             if ld.underline:

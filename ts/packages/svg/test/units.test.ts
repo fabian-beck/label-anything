@@ -168,7 +168,7 @@ function styleOf(decls: [string, string][], parent: Computed): Computed {
   const s: Specified = {};
   const ctx = { urlExists: (id: string) => id === "g", paints: new Map() };
   for (const [n, v] of decls) applyDecl(s, n, v, ctx);
-  return compute(s, parent, null);
+  return compute(s, parent, null, ctx);
 }
 
 describe("styles", () => {

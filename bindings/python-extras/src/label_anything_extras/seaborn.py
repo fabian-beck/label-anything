@@ -16,9 +16,11 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.category import UnitData
+from matplotlib.cbook import normalize_kwargs
 from matplotlib.collections import PathCollection
 from matplotlib.colors import to_rgba
 from matplotlib.lines import Line2D
+from matplotlib.text import Text
 
 from ._defaults import warn
 from .matplotlib import MatplotlibLabels, _agg_canvas, _data_line, _root_figure
@@ -167,18 +169,20 @@ def label_points(
     x: Any,
     y: Any,
     label: Any,
+    color: Any = None,
     marker_size: Any = None,
     **opts: Any,
 ) -> MatplotlibLabels:
     """Label the points of an axes-level seaborn plot.
 
-    ``x``, ``y``, ``label``: column names of ``data`` (a DataFrame or a dict of columns)
-    or sequences. On a categorical axis the labels go to the dots drawn: ``stripplot`` and
+    ``x``, ``y``, ``label``: column names of ``data`` (a DataFrame or a dict of columns) or
+    sequences. On a categorical axis the labels go to the dots drawn: ``stripplot`` and
     ``swarmplot`` spread those of a category. A missing value gives no label. ``ax``
-    defaults to the current axes. ``attrs`` may name columns too: ``attrs=["population"]``
-    puts those columns into each item's ``attrs`` (for
-    ``priority=la.Priority.attr("population")``); ``priority="population"`` (a column
-    name) adds its column to ``attrs`` by itself. Other keywords go to
+    defaults to the current axes, so ``FacetGrid.map_dataframe`` can call it for every
+    facet; ``color`` (which that passes) is the colour of the labels. ``attrs`` may name
+    columns too: ``attrs=["population"]`` puts those columns into each item's ``attrs`` (for
+    ``priority=la.Priority.attr("population")``); ``priority="population"`` (a column name)
+    adds its column to ``attrs`` by itself. Other keywords go to
     :func:`label_anything_extras.matplotlib.label_points`.
     """
     if ax is None:
@@ -198,6 +202,8 @@ def label_points(
             opts["attrs"] = {prio: list(_column(data, prio, "priority"))}
         elif isinstance(attrs, Mapping) and prio not in attrs:
             opts["attrs"] = {**attrs, prio: list(_column(data, prio, "priority"))}
+    if color is not None:
+        opts["text_kw"] = {"color": color, **normalize_kwargs(dict(opts.get("text_kw") or {}), Text)}
     # marker_size None: rcParams lines.markersize² (36 pt²), the markers seaborn.scatterplot
     # draws, which is also the default of the matplotlib helper
     return _mpl_label_points(ax, *_drawn_dots(ax, xs, ys), labels, marker_size=marker_size, **opts)

@@ -28,8 +28,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   round balloon, not on the box around it. The elbow of a leader to the margin bends at one
   of `leaders.angles`.
 - A crowd of marks, such as the ends of the lines of a chart, has its labels in a column on
-  leaders that fan out. The column keeps to `leaders.max_length`; where it would be too
-  tall, only the least important labels are left out. It could be given up as a whole.
+  leaders that fan out, on a side that the `position_order` of each item allows. The column
+  keeps to `leaders.max_length`; where it would be too tall, only the least important labels
+  are left out. It could be given up as a whole.
 - Neighbouring leaders go together: straight and angled leaders side by side get similar
   directions and lengths, and their labels line up where there is room.
 - Avoidance by class: other labels, items, text, the canvas edge, vector obstacles, SVG
@@ -256,12 +257,20 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `label-anything-ts` refuses what `label-anything` refuses, with the same exit codes.
 - Python ≥ 3.9: `label-anything`, and `label-anything-extras`, which builds on it, with
   helpers for matplotlib, Plotly and seaborn (`label_anything_extras.matplotlib`,
-  `.plotly`, `.seaborn`). `la.Area` and `la.Line` take geometries of shapely, GeoPandas and
-  GeoJSON. The matplotlib helper returns the artists of each item (`by_id`), and with
-  `background="svg"` it tells the dots of a bubble chart from other ink. Labels keep out of
-  legends, insets, colorbars and neighbouring panels, and formulas are measured as drawn.
-  The seaborn helper finds the dots of strip and swarm plots, and lines told apart by dashes or
-  width. What the engine warns of is a Python warning at the line that called the helper.
+  `.plotly`, `.seaborn`). `la.Area` and `la.Line` take geometries of shapely, GeoPandas
+  and GeoJSON. The matplotlib helper returns the artists of each item (`by_id`), and with
+  `background="svg"` it tells the dots of a bubble chart from other ink. Labels keep out
+  of legends, insets, colorbars and neighbouring panels, and formulas are measured as
+  drawn. The label font follows rcParams, and a label's own italic font is drawn italic.
+  The seaborn helper finds the dots of strip and swarm plots, and lines told apart by
+  dashes or width, and labels the facets of a grid (`map_dataframe`). The Plotly helper
+  works on date axes too, and gives axes the ranges that the browser shows, also those
+  that match or have a fixed aspect; beside bars, heatmaps, stacked traces and error bars
+  it asks for the range instead of guessing one. Its labels keep off the figure's
+  annotations, reference lines and bubbles, are measured with their markup as shown, and
+  those of lines have the line's colour. It warns when the legend will shift the plot area
+  in the browser. What the engine warns of is a Python warning at the line that called the
+  helper.
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements as
   the Rust engine; `/lean` without the bundled fonts, SVG and rasters is half the size),
   `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it installs

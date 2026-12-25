@@ -474,6 +474,23 @@ def test_font_keys_of_text_kw_are_measured() -> None:
         label_points(ax, x, y, ["a"] * 20, text_kw={"rotation": 30})
 
 
+def test_the_label_font_comes_from_rcparams_unless_it_is_given() -> None:
+    part = la.Text("part", font=la.Font(style="italic"))
+    labels = ["plain", la.Text("own", font=la.Font(style="normal", weight=700)), la.Composite([la.Icon(9, 9), part])]
+
+    def fonts(**kw: Any) -> List[Tuple[str, str, int]]:
+        fig, ax = plt.subplots()
+        ax.set(xlim=(-1, 3), ylim=(-1, 3))
+        out = label_points(ax, [0, 1, 2], [0, 1, 0], labels, **kw)
+        return [(t.get_text(), t.get_fontstyle(), t.get_fontweight()) for t in out.texts]
+
+    assert fonts() == [("plain", "normal", 400), ("own", "normal", 700), ("part", "italic", 400)]
+    assert fonts(fontstyle="oblique")[0] == ("plain", "oblique", 400)
+    with plt.rc_context({"font.weight": "bold", "font.style": "italic"}):
+        assert fonts() == [("plain", "italic", 700), ("own", "normal", 700), ("part", "italic", 700)]
+        assert fonts(fontstyle="normal", fontweight=300)[0] == ("plain", "normal", 300)
+
+
 def test_temporary_canvas_is_restored() -> None:
     from matplotlib.backends.backend_svg import FigureCanvasSVG
     from matplotlib.figure import Figure
@@ -694,6 +711,7 @@ def test_label_lines_labels_what_a_legend_lists() -> None:
     assert [t.get_text() for t in out.texts] == ["arm A"]
     assert out.texts[0].get_color() == bars[0].get_color()
     assert [t.get_text() for t in label_lines(ax, [bars]).texts] == ["arm A"]
+    assert label_lines(ax, [bars], text_kw={"c": "black"}).texts[0].get_color() == "black"
     ax.clear()
     ax.plot(x, x)
     with pytest.warns(UserWarning, match="no line of the axes has a label"):
