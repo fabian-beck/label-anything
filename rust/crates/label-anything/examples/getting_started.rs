@@ -71,6 +71,7 @@ fn main() {
                 descent: 0.2 * font.size,
             })
         }
+        // the default has no clock, and so no time limit
         fn now_ms(&self) -> f64 {
             self.0.now_ms()
         }

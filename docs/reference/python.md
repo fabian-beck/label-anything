@@ -147,6 +147,11 @@ solve and is re-raised with its traceback. So is Ctrl-C on the main thread.
 
 ## Plotting helpers
 
+With a `priority`, an important label may
+[cover the points](../tutorials/priority.md#important-labels-over-minor-marks) of less
+important ones, which then have no label. `avoid={"lower_items": "hard"}` keeps every point
+in view.
+
 The examples read `points.csv` from [`examples/tutorials/data`](gh:examples/tutorials/data).
 
 ### matplotlib
@@ -170,11 +175,11 @@ Its own options (all others go to `la.place`):
 * `text_kw`, `leader_kw`: extra properties of the `Text` and `Line2D` artists;
 * `preset` (default `"scatter"`).
 
-It returns the `result` and the artists it added: `texts`, `leaders`, and `by_id`, which
-lists those of each item, e.g. to colour a label:
-`for a in out.by_id["Cuba"]: a.set_color("red")`. The labels are in
-data coordinates, so any savefig dpi works, but changing the axes' size or scale afterwards
-moves the points away from their labels. A second call adds a second set of labels; remove
+It returns the `result`, in pixels from the top left corner of the `region`, and the artists
+it added: `texts`, `leaders`, and `by_id`, which lists those of each item, e.g. to colour a
+label: `for a in out.by_id["Cuba"]: a.set_color("red")`. The artists are in data coordinates,
+so any savefig dpi works, but changing the axes' size or scale afterwards moves the points
+away from their labels. A second call adds a second set of labels; remove
 the first with the `remove()` of what the call returned.
 
 `label_lines(ax, **opts)` labels the lines of an axes along them, instead of a legend. Each

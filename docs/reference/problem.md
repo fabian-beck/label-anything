@@ -122,7 +122,7 @@ Without `canvas`, the canvas is:
 | `anchor` | `{"type": "point", "x", "y", "mark"}`, `{"type": "area", "polygon", "holes", "dot"}` or `{"type": "line", "points", "width", "dot"}` ([shapes, areas and lines](../tutorials/shapes.md)) |
 | `label` | text, icon, box or composite ([labels](#labels)) |
 | `attrs` | free data for priority terms and expressions |
-| `priority`, `tier`, `required` | an explicit score; a tier; `required`: never omitted while a non-required label is placed |
+| `priority`, `tier`, `required` | an explicit score; a tier, which outranks every score (of both, higher is more important); `required`: never omitted while a non-required label is placed |
 | `group` | items with the same group share one label, for example coincident points. It joins their different texts with commas. A distant label has a leader to each of them, a boundary label one for all, and a label beside or between them none: for points that lie apart, set `models: ["distant"]` |
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |

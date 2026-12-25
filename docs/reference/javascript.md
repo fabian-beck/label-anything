@@ -118,6 +118,11 @@ labels are drawn in. Where a helper draws the labels itself, style sheets can ch
 colours (classes `la-label` and `la-leader`), but not the font and spacing they were measured
 in. None of the libraries is a dependency.
 
+With a `priority`, an important label may
+[cover the marks](../tutorials/priority.md#important-labels-over-minor-marks) of less
+important items, which then have no label. `avoid: { label: { lower_items: "hard" } }` keeps
+every mark in view.
+
 `decorate(text, placement)` is called for each `<text>` element that a helper draws, to add a
 title or an event handler. A map draws its labels again in every frame: there, a label keeps
 its element while its text, font and size stay the same and it sits on the same side of its
@@ -139,10 +144,6 @@ Call it again after each redraw, also when no element is left. The new labels re
 ones, above everything else in the `<svg>`; to draw them elsewhere, pass a group of your own
 as `container`.
 
-With a `priority`, a label may [cover the dots](../tutorials/priority.md#important-labels-over-minor-marks)
-of less important items, which then have none. `avoid: { label: { lower_items: "hard" } }`
-keeps the labels off them.
-
 With `along: true`, selected elements that draw a line, such as the `<line>`s of a graph's
 links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).
 
@@ -156,9 +157,6 @@ they stay in their facet. The mark takes the options of `Plot.text` (`fill`, `ti
 ```js
 --8<-- "examples/tutorials/js/browser/plot.mjs:plot"
 ```
-
-As in d3, the labels may cover marks of less important data when there is a `priority`, unless
-`avoid: { label: { lower_items: "hard" } }` forbids it.
 
 ### Vega
 

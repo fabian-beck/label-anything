@@ -25,6 +25,8 @@ Once it is published, `label-anything = "0.1"` will do.
 
 ## Place labels
 
+This is `src/main.rs`:
+
 ```rust
 --8<-- "rust/crates/label-anything/examples/getting_started.rs:place"
 }
@@ -34,7 +36,7 @@ Once it is published, `label-anything = "0.1"` will do.
 input order. `place_json(&str)` does the same on JSON text and returns JSON text; its error
 is a JSON array of the errors.
 
-To run this program,
+The other examples of this page continue `main`. The clone has them all in one program,
 [`examples/getting_started.rs`](gh:rust/crates/label-anything/examples/getting_started.rs):
 
 ```sh
