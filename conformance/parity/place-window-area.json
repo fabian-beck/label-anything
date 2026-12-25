@@ -61,7 +61,7 @@
         "placed": true,
         "box": {
           "x": 141.8205,
-          "y": 43.5255,
+          "y": 43.5675,
           "w": 29.48399999999998,
           "h": 12.323999999999998
         },
@@ -114,7 +114,7 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 10,
+      "candidates": 7,
       "omission_order": [],
       "priority_inversions": 0,
       "total_cost": -0.075,

@@ -92,8 +92,8 @@
         "id": "sound",
         "placed": true,
         "box": {
-          "x": 130.17,
-          "y": 143.58,
+          "x": 130.3227350647363,
+          "y": 143.4272649352637,
           "w": 39.660000000000025,
           "h": 12.839999999999975
         },
@@ -127,7 +127,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.12036845158959292,
+        "cost": 0.12375134296018553,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -240,10 +240,10 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 40,
+      "candidates": 41,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 0.3024685771995475,
+      "total_cost": 0.3058514685701401,
       "degraded": {},
       "grid": {
         "cell": 3.0,

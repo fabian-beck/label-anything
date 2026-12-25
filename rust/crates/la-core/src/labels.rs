@@ -299,6 +299,30 @@ pub struct PartLayout {
     pub text: Option<TextLayout>,
 }
 
+/// How a label lies inside its mark or area or on its line (spec §6.3): the same for every
+/// text of a font and size, whatever its letters.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Inner {
+    /// Half the height of its text's capitals, from those of the first line to the last
+    /// baseline, with the padding; of any other label half the height of its box.
+    pub half: f64,
+    /// How far a `p` reaches below the baseline (0 without text).
+    pub depth: f64,
+    /// How far the middle of the box is below the middle of the capitals (0 without text).
+    pub drop: f64,
+}
+
+impl Inner {
+    /// Of a label that lies there by its box, `h` high.
+    fn of_box(h: f64) -> Inner {
+        Inner {
+            half: h * 0.5,
+            depth: 0.0,
+            drop: 0.0,
+        }
+    }
+}
+
 /// One concrete label shape (spec §5.4).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Variant {
@@ -315,12 +339,24 @@ pub struct Variant {
     /// The outline of its text that leaders keep out of (spec §7), relative to the box's
     /// top left ([`Measurer::text_outline`]); `None`: they keep out of the whole box.
     pub ink: Option<Arc<[P]>>,
+    pub inner: Inner,
     /// Degradation steps this variant embodies (for `degrade_steps`).
     pub steps: Vec<String>,
     pub scale: f64,
 }
 
 impl Variant {
+    /// Half the height of the label's inner box, which has to lie inside its mark or area with
+    /// `pad` to spare (spec §6.3): that of its capitals, or more where a descender or the
+    /// label's box reaches farther than that.
+    pub fn inner_half(&self, pad: f64) -> f64 {
+        let i = &self.inner;
+        maxf(
+            i.half + maxf(i.depth - pad, 0.0),
+            self.h * 0.5 + i.drop.abs() - pad,
+        )
+    }
+
     pub fn lines(&self) -> usize {
         self.text.as_ref().map(|t| t.lines.len()).unwrap_or(1)
     }
@@ -445,6 +481,20 @@ fn text_variant(
     let (w, h, mut text) = text_block(m, spec, scale, lines, (top, bottom), p);
     text.used = used.to_string();
     text.truncated = truncated;
+    let h = h + 2.0 * p;
+    let letters = first.and(last).and_then(|_| {
+        let ink = |l| m.ink(&spec.font, scale, l);
+        Some((ink("H")?.0, ink("p")?.1))
+    });
+    let inner = letters.map_or(Inner::of_box(h), |(cap, depth)| {
+        let base = text.baselines[text.baselines.len() - 1];
+        let half = 0.5 * (cap + base - text.baselines[0]);
+        Inner {
+            half: half + p,
+            depth,
+            drop: h * 0.5 - (base - half),
+        }
+    });
     let outline = if host {
         None
     } else {
@@ -458,13 +508,14 @@ fn text_variant(
     };
     Variant {
         w: w + 2.0 * p,
-        h: h + 2.0 * p,
+        h,
         level: 0,
         penalty: 0.0,
         text: Some(text),
         parts: vec![],
         shape: LabelShape::Rect,
         ink: outline,
+        inner,
         steps: vec![],
         scale,
     }
@@ -628,6 +679,7 @@ fn text_variants(
             parts: vec![],
             shape: LabelShape::Rect,
             ink: None,
+            inner: Inner::of_box(h + 2.0 * p),
             steps: vec![],
             scale,
         }];
@@ -794,6 +846,7 @@ fn fixed_variant(kind: FixedKind, w: f64, h: f64, shape: &LabelShape, p: f64) ->
         }],
         shape,
         ink: None,
+        inner: Inner::of_box(h + 2.0 * p),
         steps: vec![],
         scale: 1.0,
     }
@@ -880,6 +933,7 @@ fn composite_variant(
         parts: out_parts,
         shape: LabelShape::Rect,
         ink: None,
+        inner: Inner::of_box(h + 2.0 * p),
         steps: vec![],
         scale,
     }

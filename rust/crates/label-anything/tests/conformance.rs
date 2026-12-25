@@ -306,6 +306,19 @@ fn check_place(name: &str, problem: &Value, exp: &Value) -> Vec<String> {
             }
         }
     }
+    if let Some(Value::Object(m)) = exp.get("baseline") {
+        for (id, want) in m {
+            let p = placement(&r, id).cloned().unwrap_or(Value::Null);
+            let got = p["box"]["y"].as_f64().unwrap_or(f64::NAN)
+                + p["text"]["baseline_offsets"][0]
+                    .as_f64()
+                    .unwrap_or(f64::NAN);
+            let want = want.as_f64().unwrap_or(f64::NAN);
+            if (got - want).abs() > 0.01 || got.is_nan() || want.is_nan() {
+                f.push(format!("baseline.{id}: expected {want}, got {got}"));
+            }
+        }
+    }
     if let Some(Value::Object(m)) = exp.get("stub") {
         for (id, want) in m {
             let got = placement(&r, id).is_some_and(|p| p["leader"]["stub"] == true);

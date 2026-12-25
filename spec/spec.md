@@ -938,12 +938,28 @@ curve (excluding the endpoints). Their rank is the mean of the two neighbours' r
 
 ### 6.3 Internal
 
-If `models` contains `internal` and the internal policy allows it (`auto`: prefer for
-rect, ellipse, polygon, path marks and area anchors; allow for circles with
-`r ≥ 1.5 × label height`; never for icons and r < that), candidates
-at the pole of inaccessibility (polylabel, precision 0.5 px) and at the reference point,
-accepted iff the label box grown by `inner_padding` lies inside the shape (area anchors:
-§6.5). `prefer` gives them rank −1; `allow` gives rank 8.
+The internal policy (`placement.internal`) gives an item candidates inside its mark, of rank
+−1 (`prefer`) or 0 (`allow`), or none (`never`). `auto` is `prefer` for rect, ellipse,
+polygon and path marks and area anchors, and `never` for icons; for a circle it is `allow`
+when `models` contains `internal` or `r ≥ 1.5 · 2a` (`a` below), else `never`. The places are
+the middle of the mark's bounding box (of a polygon or path: its pole of inaccessibility,
+polylabel, precision 0.5 px) and its reference point. Area anchors: §6.5; line anchors:
+§6.5a.
+
+**Inner box.** Inside a mark or an area and on a line, the letters of a text decide neither
+whether it fits nor where its baseline is (ADR text/measurement). Of a text label whose first
+and last line have ink (§5.2), the middle of the capitals lies at the place, halfway between
+the first baseline less `C` and the last baseline, with `C` the ink top of `H` in the label's
+font and size; `a` is half the distance of these two plus `padding`, and `D` the ink bottom of
+`p`. Of any other label the middle of its box lies there, `a` is half the height of the box and
+`D = 0`. Where the middle of the label box is `d` away from the place, the label's **inner box**
+is centered at the place, as wide as the label box, and `2b` high,
+
+```
+b = max(a + max(D − p, 0), h/2 + d − p)      (p = inner_padding, h the height of the label box)
+```
+
+The label lies inside the mark iff its inner box grown by `inner_padding` does.
 
 ### 6.4 Distant (with leader)
 
@@ -1000,14 +1016,14 @@ turned back by `α` about the pole it is an upright box, and everything below ho
 it in that frame.
 
 **Places.** Per direction, the samples are the pole of inaccessibility and the points of
-a grid (spacing = label height, at least 4 px, and at least √(w · h / 65536) and
-max(w, h) / 65536 for a polygon whose bounding box is w × h; from the bounding box's
-top-left corner plus half the label size) where the label box grown by `inner_padding` lies
-inside the polygon.
+a grid (spacing = the height of the inner box, §6.3, at least 4 px, and at least
+√(w · h / 65536) and max(w, h) / 65536 for a polygon whose bounding box is w × h; from the
+bounding box's top-left corner plus half the size of the inner box) where the label's inner
+box grown by `inner_padding` lies inside the polygon.
 
 * When no sample fits, the **narrow places** between the grid's points are searched. With
   `s` half the spacing, each point of the grid is the top-left corner of a square of side
-  `2s`. A square is kept when the label, smaller by `s` on every side (no side below 0),
+  `2s`. A square is kept when the inner box, smaller by `s` on every side (no side below 0),
   fits at its middle: else the label fits nowhere in the square. The samples are the middles
   of the kept squares where the label itself fits; without any, `s` halves, each kept square
   is split into its quarters (top left, top right, bottom left, bottom right), and so on
@@ -1024,12 +1040,12 @@ Each has a **lack**:
 lack = max(0, 1 − room / em) + |center − pole| / R
 ```
 
-`room` is the distance between the label box and the polygon's boundary, `R` half the
-diagonal of the polygon's bounding box (0: no second term). The candidates of a direction
-are, in this order: the sample of least lack (the first on ties), **improved** — it moves
-by `s` = half the grid spacing along +x, −x, +y, −y to the first place where the label
-fits with a lack smaller by more than 10⁻⁹, at most 16 times, then `s` halves, while
-`s` ≥ 0.5 px —, then one sample of each of the 3 × 3 equal cells of the bounding box of
+`room` is the distance between the inner box, whose middle is `center`, and the polygon's
+boundary, `R` half the diagonal of the polygon's bounding box (0: no second term). The
+candidates of a direction are, in this order: the sample of least lack (the first on ties),
+**improved** — it moves by `s` = half the grid spacing along +x, −x, +y, −y to the first
+place where the label fits with a lack smaller by more than 10⁻⁹, at most 16 times, then `s`
+halves, while `s` ≥ 0.5 px —, then one sample of each of the 3 × 3 equal cells of the bounding box of
 the samples' centers: the one with the least `max(0, 1 − room / em) + |center − middle of
 the cell| / R` (the first on ties; without the sample that was improved), these by
 ascending lack. Upright candidates come before turned ones; all are `internal`
@@ -1116,7 +1132,7 @@ shorter than 0.9 times `w`, or times the stretch's length where that is shorter.
 
 | position | center | `anchor_side` | rank | when |
 |---|---|---|---|---|
-| on the line | `c₀ + n · (d₀ + d₁)/2` | `internal` | −1 (`internal: allow`: 0) | `internal` is `prefer` or `allow`, or `auto` and `width ≥ t` |
+| on the line | `c₀ + n · (d₀ + d₁)/2`, where the middle of the capitals lies (§6.3) | `internal` | −1 (`internal: allow`: 0) | `internal` is `prefer` or `allow`, or `auto` and `width ≥ t` |
 | above | `c₀ + n · (d₀ − g − e)` | `top` | its place among `top` and `bottom` in the item's `position_order` (0 or 1) | `position_order` lists `top` |
 | below | `c₀ + n · (d₁ + g + e)` | `bottom` | likewise | `position_order` lists `bottom` |
 
@@ -1188,7 +1204,8 @@ the box's rotation (turned; it must be text that can be turned) or of the chord 
 box's center along `n`; the bend `d₁ − d₀` is at most `h + t`, and that of a turned box more
 than 5° off the chord's angle (`min(|Δ|, 180 − |Δ|) > 5`) at most `t` more than the
 stretch's own. The box is
-`|(d₀ + d₁)/2|` from its place on the line, `|d₀ − (g + e)|` from that above it and
+`|(d₀ + d₁)/2 + u|` from its place on the line (`u` how far its center is there from the
+middle of its capitals along `n`, §6.3), `|d₀ − (g + e)|` from that above it and
 `|d₁ + g + e|` from that below it. It stands at the nearest of those that the item has a
 position for (the first on ties), when that is at most `t` away, and beside the line it keeps
 `max(g − t, 0)` from the whole line. A box that fails is no candidate at all while the variant
@@ -1271,7 +1288,7 @@ Filtering while generating (ADR placement/ladder), always exact:
   these that it can be and that is statically feasible.
   1. With the leader it came with (below). When it can be this one, it is no other.
   2. For an area or a line, inside or along it. The box of an area item that lies inside the
-     polygon (grown by `inner_padding`) is an internal candidate (§6.5), turned by the entry's
+     polygon (§6.3: its inner box does) is an internal candidate (§6.5), turned by the entry's
      `rotation` (not 0, at most 90° either way; a label that can be turned), whatever
      `placement.rotation` and the main axis are now; that of a line item as in §6.5a.
   3. Beside the mark: slider-kind on the allowed position its center points to when it is at

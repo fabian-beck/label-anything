@@ -307,6 +307,22 @@ export interface PartLayout {
   text: TextLayout | null;
 }
 
+/**
+ * How a label lies inside its mark or area or on its line (spec §6.3): the same for every text
+ * of a font and size, whatever its letters.
+ */
+export interface Inner {
+  /**
+   * Half the height of its text's capitals, from those of the first line to the last
+   * baseline, with the padding; of any other label half the height of its box.
+   */
+  readonly half: number;
+  /** How far a `p` reaches below the baseline (0 without text). */
+  readonly depth: number;
+  /** How far the middle of the box is below the middle of the capitals (0 without text). */
+  readonly drop: number;
+}
+
 /** One concrete label shape (spec §5.4). */
 export class Variant {
   constructor(
@@ -328,7 +344,18 @@ export class Variant {
     /** Degradation steps this variant embodies (for `degrade_steps`). */
     public steps: string[],
     public scale: number,
+    public inner: Inner = { half: h * 0.5, depth: 0, drop: 0 },
   ) {}
+
+  /**
+   * Half the height of the label's inner box, which has to lie inside its mark or area with
+   * `pad` to spare (spec §6.3): that of its capitals, or more where a descender or the
+   * label's box reaches farther than that.
+   */
+  innerHalf(pad: number): number {
+    const { half, depth, drop } = this.inner;
+    return maxf(half + maxf(depth - pad, 0), this.h * 0.5 + Math.abs(drop) - pad);
+  }
 
   lines(): number {
     return this.text !== null ? this.text.lines.length : 1;
@@ -456,7 +483,15 @@ function textVariant(
   text.used = used;
   text.truncated = truncated;
   const outline = host ? null : m.textOutline(spec.font, scale, lines, text.baselines, text.xOffsets);
-  return new Variant(w + 2 * p, h + 2 * p, 0, 0, text, [], RECT_SHAPE, outline, [], scale);
+  const v = new Variant(w + 2 * p, h + 2 * p, 0, 0, text, [], RECT_SHAPE, outline, [], scale);
+  const cap = first !== null && last !== null ? m.ink(spec.font, scale, "H") : null;
+  const low = cap !== null ? m.ink(spec.font, scale, "p") : null;
+  if (cap !== null && low !== null) {
+    const base = text.baselines[text.baselines.length - 1]!;
+    const half = 0.5 * (cap[0] + base - text.baselines[0]!);
+    v.inner = { half: half + p, depth: low[1], drop: v.h * 0.5 - (base - half) };
+  }
+  return v;
 }
 
 /**

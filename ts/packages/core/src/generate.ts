@@ -720,7 +720,10 @@ export function samplePath(path: readonly CVertex[], k: number, shape: Shape, o:
   return out;
 }
 
-/** Circles take internal labels by themselves from this radius on, in label heights (spec §6.3). */
+/**
+ * Circles take internal labels by themselves from this radius on, in label heights (of a text:
+ * the height of its capitals with the padding, spec §6.3).
+ */
 const INTERNAL_CIRCLE = 1.5;
 
 /** Whether internal candidates apply to this item, and their rank. */
@@ -740,8 +743,8 @@ export function internalRank(item: Item, v: Variant, models: Models): number | n
       if (item.area !== null) return prefer;
       if (item.tip) return null;
       const s = item.shape;
-      if (s.kind === "circle") return s.r >= INTERNAL_CIRCLE * v.h || Models.has(models, Models.INTERNAL) ? allow : null;
-      return prefer;
+      if (s.kind !== "circle") return prefer;
+      return s.r >= INTERNAL_CIRCLE * (2.0 * v.inner.half) || Models.has(models, Models.INTERNAL) ? allow : null;
     }
   }
 }
@@ -768,7 +771,7 @@ export function areaRank(item: Item): number | null {
 
 /**
  * The frame of an area's labels of one direction: the polygon as the labels see it (for
- * turned labels: turned back), with the label size.
+ * turned labels: turned back), with the size of the labels' inner box (spec §6.3).
  */
 class AreaFrame {
   constructor(
@@ -983,9 +986,12 @@ export function area(item: Item, vi: number, v: Variant, rank: number, out: Cand
   if (ar === null) return;
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
+  const pad = item.len.innerPadding;
+  // the middle of the label's box as seen from the place, in the frame of the label
+  const drop = new P(0.0, v.inner.drop);
   const place = (a: Area, poleOnly: boolean): void => {
     const places = (shape: Shape): [P, number][] => {
-      const f = new AreaFrame(shape, a.pole, a.radius, item.em(), hw, hh, item.len.innerPadding);
+      const f = new AreaFrame(shape, a.pole, a.radius, item.em(), hw, v.innerHalf(pad), pad);
       if (!poleOnly) return f.places();
       return f.fits(a.pole) ? [[a.pole, f.lack(a.pole)]] : [];
     };
@@ -994,11 +1000,11 @@ export function area(item: Item, vi: number, v: Variant, rank: number, out: Cand
       cd.inside = lack;
       return cd;
     };
-    for (const [c, g] of places(a.shape)) out.push(cand(Rect.fromCenter(c, hw, hh), g));
+    for (const [c, g] of places(a.shape)) out.push(cand(Rect.fromCenter(c.add(drop), hw, hh), g));
     const t = a.turn;
     if (t === null || !canTurn(v)) return;
     for (const [cf, g] of places(t.shape)) {
-      const c = a.pole.add(cf.sub(a.pole).rotate(t.cos, t.sin));
+      const c = a.pole.add(cf.add(drop).sub(a.pole).rotate(t.cos, t.sin));
       const [bbox, turn, shape] = turnOf(c, hw, hh, t.angle, t.cos, t.sin);
       const cd = cand(bbox, g);
       cd.turn = turn;
@@ -1013,22 +1019,24 @@ export function area(item: Item, vi: number, v: Variant, rank: number, out: Cand
 
 /**
  * The warm-start box of an area item as an internal candidate of variant `vi`, where it
- * lies inside the polygon (with the inner padding), turned by the rotation it came with.
+ * lies inside the polygon as the labels of {@link area} do, turned by the rotation it came with.
  */
 function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, rect: Rect): Cand | null {
   const rank = areaRank(item);
   if (rank === null) return null;
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
+  const pad = item.len.innerPadding;
   const c = rect.center();
+  const at = c.sub(new P(0.0, v.inner.drop));
   const angle = model.warmRotation.get(item.id) ?? 0.0;
   const cd = new Cand(item.index, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, Rect.fromCenter(c, hw, hh));
   const frame = (shape: Shape, pole: P): AreaFrame =>
-    new AreaFrame(shape, pole, ar.radius, item.em(), hw, hh, item.len.innerPadding);
+    new AreaFrame(shape, pole, ar.radius, item.em(), hw, v.innerHalf(pad), pad);
   if (angle === 0.0) {
     const f = frame(ar.shape, ar.pole);
-    if (!f.fits(c)) return null;
-    cd.inside = f.lack(c);
+    if (!f.fits(at)) return null;
+    cd.inside = f.lack(at);
     return cd;
   }
   if (!canTurn(v)) return null;
@@ -1043,10 +1051,10 @@ function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, re
     back(ar.pole),
   );
   const f = frame(turned, back(ar.pole));
-  if (!f.fits(c)) return null;
+  if (!f.fits(at)) return null;
   const [bbox, turn, shape] = turnOf(c, hw, hh, angle, cos, sin);
   cd.rect = bbox;
-  cd.inside = f.lack(c);
+  cd.inside = f.lack(at);
   cd.turn = turn;
   cd.lshape = shape;
   return cd;
@@ -1296,7 +1304,10 @@ function lineAt(
       }
       return cd;
     };
-    if (on !== null) out.push(cand(st.m.add(n.mul(0.5 * (st.lo + st.hi))), SIDE_INTERNAL, on));
+    if (on !== null) {
+      const down = turned ? n : new P(0.0, 1.0);
+      out.push(cand(st.m.add(n.mul(0.5 * (st.lo + st.hi))).add(down.mul(v.inner.drop)), SIDE_INTERNAL, on));
+    }
     for (const [p, rank, sign] of sides) {
       const d = sign < 0.0 ? st.lo - need - e : st.hi + need + e;
       const c = st.m.add(n.mul(d));
@@ -1339,11 +1350,12 @@ function lineWarm(model: Model, item: Item, ln: Line, vi: number, v: Variant, re
   // on, above or below the line, whichever of the places the item has is the nearest
   const sides = lineSides(item);
   const rankOf = (p: Pos) => sides.find((x) => x[0] === p)?.[1] ?? null;
+  const drop = v.inner.drop * (turned ? 1.0 : n.y);
   let side: Side = SIDE_INTERNAL;
   let rank: number | null = null;
   let least = tol;
   for (const [off, at, r] of [
-    [Math.abs(0.5 * (lo + hi)), SIDE_INTERNAL, lineOnRank(item, ln, v)],
+    [Math.abs(0.5 * (lo + hi) + drop), SIDE_INTERNAL, lineOnRank(item, ln, v)],
     [Math.abs(lo - (need + e)), Pos.Top, rankOf(Pos.Top)],
     [Math.abs(hi + need + e), Pos.Bottom, rankOf(Pos.Bottom)],
   ] as const) {
@@ -1401,9 +1413,10 @@ export function internal(item: Item, vi: number, v: Variant, rank: number, out: 
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
   const pad = item.len.innerPadding;
+  const inner = v.innerHalf(pad);
   const it = item.index;
   const push = (c: P): void => {
-    const r = Rect.fromCenter(c, hw, hh);
+    const r = Rect.fromCenter(c.add(new P(0.0, v.inner.drop)), hw, hh);
     const dup = out.some((x) => x.item === it && x.variant === vi && x.kind === Kind.Internal && x.rect.eq(r));
     if (!dup) out.push(new Cand(it, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, r));
   };
@@ -1412,6 +1425,6 @@ export function internal(item: Item, vi: number, v: Variant, rank: number, out: 
   if (shape.kind === "polygon") centers.unshift(item.pole());
   else centers.unshift(shape.bbox().center());
   for (const c of centers) {
-    if (shape.containsRect(Rect.fromCenter(c, hw, hh), pad)) push(c);
+    if (shape.containsRect(Rect.fromCenter(c, hw, inner), pad)) push(c);
   }
 }

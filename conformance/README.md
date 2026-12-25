@@ -95,7 +95,8 @@ points at the offending property; for `required` at the missing property (e.g.
                                        // text.font_size (± 1e-6), font_weight, font_family,
                                        // font_style and priority.font_class (null: none)
     "warnings": [ { "pointer": "/items/0/label", "code": "missing_glyphs" } ],  // all of them
-    "box": { "a": { "x": 10, "y": 20, "w": 30, "h": 16, "tol": 0.01 } }
+    "box": { "a": { "x": 10, "y": 20, "w": 30, "h": 16, "tol": 0.01 } },
+    "baseline": { "a": 31.7 }          // y of the first line's baseline (± 0.01)
   }
 }
 ```

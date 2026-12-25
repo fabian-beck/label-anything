@@ -27,6 +27,11 @@ from it as one beside it.
   the glyphs: the headers of TrueType outlines, or a table that the bundled fonts carry in
   their place. CFF fonts, whose bounds need the outlines drawn, and host measurement keep
   the ascent and descent.
+- **One height inside marks**: inside a mark or an area and on a line, a text is centered by
+  its capitals and needs the same height whatever its letters: that of a capital with room
+  for a descender below and as much above, where accents stand (spec §6.3). By its ink box, a
+  `p` or a comma would send one name of a row of bars outside and lift another above its
+  neighbors.
 - **Line breaks** are the few rules of labels, not the Unicode line breaking algorithm:
   spaces, soft hyphens, punctuation and camelCase as in names of code, and CJK characters
   with the characters that may not begin or end a line.

@@ -802,8 +802,8 @@ fn sample_path(
     }
 }
 
-/// Circles take internal labels by themselves from this radius on, in label heights
-/// (spec §6.3).
+/// Circles take internal labels by themselves from this radius on, in label heights (of a
+/// text: the height of its capitals with the padding, spec §6.3).
 const INTERNAL_CIRCLE: f64 = 1.5;
 
 /// Whether internal candidates apply to this item, and their rank.
@@ -825,7 +825,8 @@ pub fn internal_rank(item: &Item, v: &Variant, models: Models) -> Option<f64> {
             }
             match &item.shape {
                 Shape::Circle { r, .. } => {
-                    if *r >= INTERNAL_CIRCLE * v.h || models.has(Models::INTERNAL) {
+                    if *r >= INTERNAL_CIRCLE * (2.0 * v.inner.half) || models.has(Models::INTERNAL)
+                    {
                         allow
                     } else {
                         None
@@ -857,7 +858,7 @@ pub fn area_rank(item: &Item) -> Option<f64> {
 }
 
 /// The frame of an area's labels of one direction: the polygon as the labels see it (for
-/// turned labels: turned back), with the label size.
+/// turned labels: turned back), with the size of the labels' inner box (spec §6.3).
 struct AreaFrame<'a> {
     shape: &'a Shape,
     pole: P,
@@ -1099,6 +1100,9 @@ impl AreaFrame<'_> {
 pub fn area(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Cand>) {
     let Some(area) = &item.area else { return };
     let (hw, hh) = (v.w * 0.5, v.h * 0.5);
+    let pad = item.len.inner_padding;
+    // the middle of the label's box as seen from the place, in the frame of the label
+    let drop = P::new(0.0, v.inner.drop);
     let place = |a: &crate::model::Area, pole_only: bool, out: &mut Vec<Cand>| {
         let places = |shape| {
             let f = AreaFrame {
@@ -1107,8 +1111,8 @@ pub fn area(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Cand>)
                 radius: a.radius,
                 em: item.em(),
                 hw,
-                hh,
-                pad: item.len.inner_padding,
+                hh: v.inner_half(pad),
+                pad,
             };
             if !pole_only {
                 f.places()
@@ -1132,13 +1136,13 @@ pub fn area(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Cand>)
             cd
         };
         for (c, g) in places(&a.shape) {
-            out.push(cand(Rect::from_center(c, hw, hh), g));
+            out.push(cand(Rect::from_center(c + drop, hw, hh), g));
         }
         let Some(t) = a.turn.as_ref().filter(|_| can_turn(v)) else {
             return;
         };
         for (c, g) in places(&t.shape) {
-            let c = a.pole + (c - a.pole).rotate(t.cos, t.sin);
+            let c = a.pole + (c + drop - a.pole).rotate(t.cos, t.sin);
             let (bbox, turn, shape) = Turn::of(c, hw, hh, t.angle, t.cos, t.sin);
             let mut cd = cand(bbox, g);
             cd.turn = Some(Box::new(turn));
@@ -1154,7 +1158,7 @@ pub fn area(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Cand>)
 }
 
 /// The warm-start box of an area item as an internal candidate of variant `vi`, where it
-/// lies inside the polygon (with the inner padding), turned by the rotation it came with.
+/// lies inside the polygon as the labels of [`area`] do, turned by the rotation it came with.
 fn area_warm(
     model: &crate::model::Model,
     item: &Item,
@@ -1165,7 +1169,9 @@ fn area_warm(
 ) -> Option<Cand> {
     let rank = area_rank(item)?;
     let (hw, hh) = (v.w * 0.5, v.h * 0.5);
+    let pad = item.len.inner_padding;
     let c = rect.center();
+    let at = c - P::new(0.0, v.inner.drop);
     let angle = model.warm_rotation.get(&item.id).copied().unwrap_or(0.0);
     let mut cd = Cand::new(
         item.index as u32,
@@ -1182,15 +1188,15 @@ fn area_warm(
         radius: area.radius,
         em: item.em(),
         hw,
-        hh,
-        pad: item.len.inner_padding,
+        hh: v.inner_half(pad),
+        pad,
     };
     if angle == 0.0 {
         let f = frame(&area.shape, area.pole);
-        if !f.fits(c) {
+        if !f.fits(at) {
             return None;
         }
-        cd.inside = f.lack(c);
+        cd.inside = f.lack(at);
         return Some(cd);
     }
     if !can_turn(v) {
@@ -1211,12 +1217,12 @@ fn area_warm(
         back(area.pole),
     );
     let f = frame(&turned, back(area.pole));
-    if !f.fits(c) {
+    if !f.fits(at) {
         return None;
     }
     let (bbox, turn, shape) = Turn::of(c, hw, hh, angle, cos, sin);
     cd.rect = bbox;
-    cd.inside = f.lack(c);
+    cd.inside = f.lack(at);
     cd.turn = Some(Box::new(turn));
     cd.lshape = Some(Box::new(shape));
     Some(cd)
@@ -1495,8 +1501,9 @@ fn line_at(
             cd
         };
         if let Some(rank) = on {
+            let down = if turned { n } else { P::new(0.0, 1.0) };
             out.push(cand(
-                st.m + n * (0.5 * (st.lo + st.hi)),
+                st.m + n * (0.5 * (st.lo + st.hi)) + down * v.inner.drop,
                 Side::Internal,
                 rank,
             ));
@@ -1567,9 +1574,10 @@ fn line_warm(
     // on, above or below the line, whichever of the places the item has is the nearest
     let sides = line_sides(item);
     let side_of = |p: Pos| sides.iter().find(|s| s.0 == p).map(|s| (Side::Pos(p), s.1));
+    let drop = v.inner.drop * if turned { 1.0 } else { n.y };
     let places = [
         (
-            (0.5 * (lo + hi)).abs(),
+            (0.5 * (lo + hi) + drop).abs(),
             line_on_rank(item, line, v).map(|r| (Side::Internal, r)),
         ),
         ((lo - (need + e)).abs(), side_of(Pos::Top)),
@@ -1642,9 +1650,10 @@ pub fn internal(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Ca
     let hw = v.w * 0.5;
     let hh = v.h * 0.5;
     let pad = item.len.inner_padding;
+    let inner = v.inner_half(pad);
     let it = item.index as u32;
     let push = |c: P, out: &mut Vec<Cand>| {
-        let r = Rect::from_center(c, hw, hh);
+        let r = Rect::from_center(c + P::new(0.0, v.inner.drop), hw, hh);
         let dup = out.iter().any(|x| {
             x.item == it && x.variant == vi as u16 && x.kind == Kind::Internal && x.rect == r
         });
@@ -1667,7 +1676,7 @@ pub fn internal(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Ca
         _ => centers.insert(0, shape.bbox().center()),
     }
     for c in centers {
-        if shape.contains_rect(&Rect::from_center(c, hw, hh), pad) {
+        if shape.contains_rect(&Rect::from_center(c, hw, inner), pad) {
             push(c, out);
         }
     }

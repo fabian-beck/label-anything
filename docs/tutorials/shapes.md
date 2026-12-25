@@ -40,8 +40,13 @@ way out between the neighbors, unless it may cross marks at a cost
   *allows* it for circles with a radius of at least 1.5 label heights, and never does it
   for icons.
 * `prefer`: inside first, outside only when it does not fit.
-* `allow`: inside as the last choice, after every position beside the mark.
+* `allow`: inside counts as much as the best position beside the mark.
 * `never`: always outside.
+
+Inside, a label keeps `placement.inner_padding` from the outline. Letters such as `p` and `É`
+do not matter: names in one font size need the same height, and those in a row of bars share a
+baseline. With the built-in font and the default paddings, a bar has to be 1.5 times as high as
+the font size.
 
 In the picture, the large circle sets `"placement": {"internal": "prefer"}`. The triangle
 is too narrow for its label.

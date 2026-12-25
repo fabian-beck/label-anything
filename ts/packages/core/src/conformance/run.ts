@@ -298,6 +298,17 @@ export function checkPlace(problem: unknown, exp: unknown): string[] {
       if (got === null || !(Math.abs(got - want) <= 0.01)) f.push(`rotation.${id}: expected ${want}, got ${show(got)}`);
     }
   }
+  const base = get(exp, "baseline");
+  if (isObject(base)) {
+    for (const id of Object.keys(base)) {
+      const p = placementOf(r, id);
+      const offsets = get(get(p, "text"), "baseline_offsets");
+      const first = Array.isArray(offsets) ? asF64(offsets[0]) : null;
+      const got = (asF64(get(get(p, "box"), "y")) ?? NaN) + (first ?? NaN);
+      const want = asF64(base[id]) ?? NaN;
+      if (!(Math.abs(got - want) <= 0.01)) f.push(`baseline.${id}: expected ${want}, got ${got}`);
+    }
+  }
   const sb = get(exp, "stub");
   if (isObject(sb)) {
     for (const id of Object.keys(sb)) {

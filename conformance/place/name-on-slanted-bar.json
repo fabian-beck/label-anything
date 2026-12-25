@@ -1,0 +1,86 @@
+{
+  "kind": "place",
+  "name": "a name turned along a wide line is centered on it by its capitals",
+  "$comment": "Letters decide neither whether a name fits inside nor where its baseline is: Bread has no descender, Mapping two, École an accent, 1,234 a comma (spec §6.3). The middles of the lines are (90, 100) and (190, 100). The middle of the capitals lies there; that of Mapping's box, which reaches down to its p, is 1.3 px below it as the name reads.",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 200
+    },
+    "items": [
+      {
+        "id": "Bread",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              30,
+              160
+            ],
+            [
+              150,
+              40
+            ]
+          ],
+          "width": 18
+        },
+        "label": {
+          "type": "text",
+          "text": "Bread"
+        }
+      },
+      {
+        "id": "Mapping",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              130,
+              160
+            ],
+            [
+              250,
+              40
+            ]
+          ],
+          "width": 18
+        },
+        "label": {
+          "type": "text",
+          "text": "Mapping"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 2,
+    "anchor_side": {
+      "Bread": "internal",
+      "Mapping": "internal"
+    },
+    "rotation": {
+      "Bread": -45,
+      "Mapping": -45
+    },
+    "box": {
+      "Bread": {
+        "x": 71.349,
+        "y": 93.427,
+        "w": 36.996,
+        "h": 12.84,
+        "tol": 0.01
+      },
+      "Mapping": {
+        "x": 163.987,
+        "y": 93.259,
+        "w": 53.868,
+        "h": 15.324,
+        "tol": 0.01
+      }
+    }
+  }
+}

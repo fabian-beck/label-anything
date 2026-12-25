@@ -1,0 +1,292 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 560,
+      "height": 100
+    },
+    "items": [
+      {
+        "id": "Bread",
+        "anchor": {
+          "type": "point",
+          "x": 75,
+          "y": 50,
+          "mark": {
+            "shape": "rect",
+            "w": 120,
+            "h": 17.5
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Bread"
+        }
+      },
+      {
+        "id": "Mapping",
+        "anchor": {
+          "type": "point",
+          "x": 210,
+          "y": 50,
+          "mark": {
+            "shape": "rect",
+            "w": 120,
+            "h": 17.5
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Mapping"
+        }
+      },
+      {
+        "id": "École",
+        "anchor": {
+          "type": "point",
+          "x": 345,
+          "y": 50,
+          "mark": {
+            "shape": "rect",
+            "w": 120,
+            "h": 17.5
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "École"
+        }
+      },
+      {
+        "id": "1,234",
+        "anchor": {
+          "type": "point",
+          "x": 480,
+          "y": 50,
+          "mark": {
+            "shape": "rect",
+            "w": 120,
+            "h": 17.5
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "1,234"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "Bread",
+        "placed": true,
+        "box": {
+          "x": 56.501999999999995,
+          "y": 27.41,
+          "w": 36.99600000000001,
+          "h": 12.84
+        },
+        "anchor": [
+          75.0,
+          50.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Bread"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            33.396
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "Mapping",
+        "placed": true,
+        "box": {
+          "x": 183.066,
+          "y": 24.926000000000002,
+          "w": 53.867999999999995,
+          "h": 15.323999999999998
+        },
+        "anchor": [
+          210.0,
+          50.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Mapping"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            50.268
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "École",
+        "placed": true,
+        "box": {
+          "x": 328.422,
+          "y": 25.201999999999998,
+          "w": 33.15599999999995,
+          "h": 15.048000000000002
+        },
+        "anchor": [
+          345.0,
+          50.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "École"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            13.128
+          ],
+          "line_widths": [
+            29.556
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "1,234",
+        "placed": true,
+        "box": {
+          "x": 462.864,
+          "y": 26.414,
+          "w": 34.27200000000005,
+          "h": 13.835999999999999
+        },
+        "anchor": [
+          480.0,
+          50.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "1,234"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.488
+          ],
+          "line_widths": [
+            30.672
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 3
+        }
+      }
+    ],
+    "stats": {
+      "placed": 4,
+      "total": 4,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 106,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.09999999999999999,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 187,
+        "rows": 34,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

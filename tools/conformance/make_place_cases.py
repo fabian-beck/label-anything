@@ -616,9 +616,91 @@ CASES["area-hole-either-winding"] = case(
                 "label": {"type": "text", "text": "Holey"}},
                {"id": "opp", "anchor": {"type": "area", "polygon": _RING, "holes": [_HOLE[::-1]]},
                 "label": {"type": "text", "text": "Holey"}}]},
-    {"placed": 2, "model": {"same": "adjacent", "opp": "adjacent"},
-     "box": {"same": {"x": 323.97075, "y": 123.11875, "w": 35.496, "h": 15.6, "tol": 0.01},
-             "opp": {"x": 23.97075, "y": 123.11875, "w": 35.496, "h": 15.6, "tol": 0.01}}})
+    {"placed": 2, "model": {"same": "internal", "opp": "internal"},
+     "box": {"same": {"x": 333.282, "y": 133.21, "w": 35.496, "h": 15.6, "tol": 0.01},
+             "opp": {"x": 33.282, "y": 133.21, "w": 35.496, "h": 15.6, "tol": 0.01}}})
+
+# --- names in bars, circles, cells and on lines (the inner box, spec §6.3) ----------------
+# The bundled font at 12 px: capitals reach C = 8.568 px above the baseline, a `p` D = 2.88 px
+# below it, and the padding is 1.8 px. Every name needs C + 2 · (1.8 + D) = 17.93 px, and its
+# baseline is C / 2 = 4.284 px below the middle.
+INNER_ABOUT = ("Letters decide neither whether a name fits inside nor where its baseline is: Bread has no "
+               "descender, Mapping two, École an accent, 1,234 a comma (spec §6.3).")
+IN_BARS = ["Bread", "Mapping", "École", "1,234"]
+
+
+def bars(height):
+    return {"canvas": {"width": 560, "height": 100},
+            "items": [{"id": t, "anchor": {"type": "point", "x": 75 + 135 * k, "y": 50,
+                                           "mark": {"shape": "rect", "w": 120, "h": height}},
+                       "label": {"type": "text", "text": t}} for k, t in enumerate(IN_BARS)]}
+
+
+CASES["names-in-bars"] = case(
+    "names in a row of bars stand inside together, on one baseline",
+    bars(18),
+    {"placed": 4, "model": {t: "internal" for t in IN_BARS}, "baseline": {t: 54.284 for t in IN_BARS}},
+    INNER_ABOUT + " Bars 18 px high, where 17.93 px are needed at 12 px type.")
+
+CASES["names-beside-low-bars"] = case(
+    "names in a row of bars that are too low stand outside together",
+    bars(17.5),
+    {"placed": 4, "model": {t: "adjacent" for t in IN_BARS}},
+    INNER_ABOUT + " Bars 17.5 px high, where 17.93 px are needed at 12 px type: Bread, whose box is 12.84 px "
+    "high, does not stand inside either.")
+
+CASES["names-in-bars-wrapped"] = case(
+    "a name of two lines in a bar is centered from its capitals to its last baseline",
+    {"canvas": {"width": 300, "height": 100},
+     "items": [{"id": t, "anchor": {"type": "point", "x": 75 + 150 * k, "y": 50,
+                                    "mark": {"shape": "rect", "w": 120, "h": 60}},
+                "label": {"type": "text", "text": t}} for k, t in enumerate(["New\nBread", "Any\nTopping"])]},
+    {"placed": 2, "model": {"New\nBread": "internal", "Any\nTopping": "internal"},
+     "baseline": {"New\nBread": 47.084, "Any\nTopping": 47.084}},
+    INNER_ABOUT + " The lines are 14.4 px apart: the first baseline is 4.284 - 7.2 px below the middle.")
+
+CASES["names-in-circles"] = case(
+    "internal auto: the letters of a name do not decide whether a circle is large enough for it",
+    {"canvas": {"width": 400, "height": 100},
+     "items": [{"id": f"{t}{r}", "anchor": {"type": "point", "x": 50 + 90 * k, "y": 50,
+                                            "mark": {"shape": "circle", "r": r}},
+                "label": {"type": "text", "text": t}}
+               for k, (t, r) in enumerate([("Go", 18.5), ("Up", 18.5), ("Go", 18), ("Up", 18)])]},
+    {"placed": 4, "model": {"Go18.5": "internal", "Up18.5": "internal", "Go18": "adjacent", "Up18": "adjacent"},
+     "baseline": {"Go18.5": 54.284, "Up18.5": 54.284}},
+    INNER_ABOUT + " A circle takes a label by itself from a radius of 1.5 times the height of the capitals with "
+    "the padding: 1.5 · 12.168 = 18.25 px.")
+
+CASES["names-in-cells"] = case(
+    "names in a row of cells (area anchors) stand on one baseline",
+    {"canvas": {"width": 560, "height": 100}, "placement": {"fallback": "none"},
+     "items": [{"id": t, "anchor": {"type": "area", "polygon": [[15 + 135 * k, 41], [135 + 135 * k, 41],
+                                                                [135 + 135 * k, 59], [15 + 135 * k, 59]]},
+                "label": {"type": "text", "text": t}} for k, t in enumerate(IN_BARS)]},
+    {"placed": 4, "model": {t: "internal" for t in IN_BARS}, "baseline": {t: 54.284 for t in IN_BARS}},
+    INNER_ABOUT + " Cells 18 px high.")
+
+CASES["names-on-bars"] = case(
+    "names on a row of bars given as lines stand on one baseline, and a pinned one stays",
+    {"canvas": {"width": 560, "height": 100},
+     "items": [{"id": t, "anchor": {"type": "line", "points": [[15 + 135 * k, 50], [135 + 135 * k, 50]], "width": 18},
+                "label": {"type": "text", "text": t}} for k, t in enumerate(IN_BARS)],
+     "warm_start": {"pin": True, "placements": [
+         {"id": "Mapping", "placed": True, "box": {"x": 183.066, "y": 43.64, "w": 53.868, "h": 15.324}}]}},
+    {"placed": 4, "anchor_side": {t: "internal" for t in IN_BARS}, "baseline": {t: 54.284 for t in IN_BARS}},
+    INNER_ABOUT)
+
+CASES["name-on-slanted-bar"] = case(
+    "a name turned along a wide line is centered on it by its capitals",
+    {"canvas": {"width": 300, "height": 200},
+     "items": [{"id": t, "anchor": {"type": "line", "points": [[30 + d, 160], [150 + d, 40]], "width": 18},
+                "label": {"type": "text", "text": t}} for t, d in (("Bread", 0), ("Mapping", 100))]},
+    {"placed": 2, "anchor_side": {"Bread": "internal", "Mapping": "internal"},
+     "rotation": {"Bread": -45, "Mapping": -45},
+     "box": {"Bread": {"x": 71.349, "y": 93.427, "w": 36.996, "h": 12.84, "tol": 0.01},
+             "Mapping": {"x": 163.987, "y": 93.259, "w": 53.868, "h": 15.324, "tol": 0.01}}},
+    INNER_ABOUT + " The middles of the lines are (90, 100) and (190, 100). The middle of the capitals lies there; "
+    "that of Mapping's box, which reaches down to its p, is 1.3 px below it as the name reads.")
 
 # --- leaders and models ----------------------------------------------------------------
 CASES["distant-when-crowded"] = case(
@@ -2370,7 +2452,7 @@ CASES["window-area"] = case(
      "items": [_area("a", [[120, 10], [190, 10], [190, 35], [900, 35], [900, 65], [190, 65], [190, 90], [120, 90]],
                      "Area")]},
     {"placed": 1, "model": {"a": "internal"},
-     "box": {"a": {"x": 141.821, "y": 43.526, "w": 29.484, "h": 12.324, "tol": 0.01}}},
+     "box": {"a": {"x": 141.821, "y": 43.5675, "w": 29.484, "h": 12.324, "tol": 0.01}}},
     WINDOW_ABOUT + " The middle of the area (155, 50), where it has most room, lies in the working extent: "
     "the label stands there, across the right edge of the canvas.")
 
@@ -2379,7 +2461,7 @@ CASES["window-area-large"] = case(
     {"canvas": WINDOW,
      "items": [_area("a", [[-300, -400], [4000, -200], [4200, 2600], [-500, 2400]], "Area")]},
     {"placed": 1, "model": {"a": "internal"},
-     "box": {"a": {"x": 65.258, "y": 43.838, "w": 29.484, "h": 12.324, "tol": 0.01}}},
+     "box": {"a": {"x": 65.258, "y": 43.88, "w": 29.484, "h": 12.324, "tol": 0.01}}},
     WINDOW_ABOUT + " The places are those of the area's part in view (spec §6.5): the work does not grow "
     "with the area.")
 
@@ -2389,7 +2471,7 @@ CASES["window-area-near-view"] = case(
      "avoid": {"label": {"wall": "hard"}},
      "items": [_area("a", [[-900, -700], [1060, -700], [1060, 800], [-900, 800]], "Area")]},
     {"placed": 1, "model": {"a": "internal"},
-     "box": {"a": {"x": 70.916, "y": -3.028, "w": 29.484, "h": 12.324, "tol": 0.01}}},
+     "box": {"a": {"x": 65.024, "y": -0.172, "w": 29.484, "h": 12.324, "tol": 0.01}}},
     WINDOW_ABOUT + " The middle of the area is the middle of the view, under the wall; the label takes the "
     "place of the grid nearest to it, above the wall.")
 
@@ -2397,7 +2479,7 @@ CASES["window-area-turned"] = case(
     "window: a slanted area through the view has its turned label on its part in view",
     {"canvas": WINDOW, "items": [_area("fjord", _slab(420, 220, 1400, 26, 30), "Long Fjord")]},
     {"placed": 1, "model": {"fjord": "internal"}, "rotation": {"fjord": 28.899},
-     "box": {"fjord": {"x": 67.967, "y": 27.354, "w": 63.744, "h": 15.6, "tol": 0.01}}},
+     "box": {"fjord": {"x": 67.404, "y": 28.373, "w": 63.744, "h": 15.6, "tol": 0.01}}},
     WINDOW_ABOUT + " A 1400 × 26 px strip at 30° through the view; its middle lies beyond the overscan. The "
     "label goes along the main axis of the part in view, whose ends the view cuts aslant.")
 
