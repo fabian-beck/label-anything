@@ -360,10 +360,10 @@ export function checkPlace(problem: unknown, exp: unknown): string[] {
         const got = asF64(get(get(p, "text"), "font_size")) ?? NaN;
         if (Math.abs(got - size) > 1e-6 || got !== got) f.push(`font.${id}.size: expected ${size}, got ${got}`);
       }
-      const w = get(want, "weight");
-      if (w !== undefined) {
-        const got = get(get(p, "text"), "font_weight");
-        if (!jsonEq(got !== undefined ? got : null, w)) f.push(`font.${id}.weight: expected ${show(w)}, got ${show(got)}`);
+      for (const key of ["weight", "family"]) {
+        const w = get(want, key);
+        const got = get(get(p, "text"), `font_${key}`);
+        if (w !== undefined && !jsonEq(got ?? null, w)) f.push(`font.${id}.${key}: expected ${show(w)}, got ${show(got)}`);
       }
       const c = get(want, "class");
       if (c !== undefined) {

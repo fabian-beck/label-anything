@@ -45,13 +45,17 @@ pub fn user_fonts(
         }
         for f in fonts {
             let Some(file) = f.file.clone() else { continue };
-            if let Some((_, fam)) = loaded.iter().find(|(fl, _)| *fl == file) {
+            let unnamed = f.family.eq_ignore_ascii_case("default");
+            let known = loaded
+                .iter()
+                .find(|(fl, fam)| *fl == file && (unnamed || fam.eq_ignore_ascii_case(&f.family)));
+            if let Some((_, fam)) = known {
                 f.family = fam.clone();
                 continue;
             }
             let ptr = font_ptr(raw, *i, "file", &file);
             let bytes = font_bytes(&file, env).map_err(|e| (ptr.clone(), e))?;
-            let family = if f.family.eq_ignore_ascii_case("default") {
+            let family = if unnamed {
                 format!("user-font-{}", loaded.len())
             } else {
                 f.family.clone()

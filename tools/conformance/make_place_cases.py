@@ -1986,6 +1986,16 @@ CASES["shrink-needs-a-text"] = case(
     {"placed": 0, "reasons": {"box": "no_feasible_candidate"}},
     "Shrunk to 0.7 the box would fit on the canvas.")
 
+FONT = "data:font/ttf;base64," + base64.b64encode((ROOT / "conformance/text/fonts/synthetic-kern.ttf").read_bytes()).decode()
+CASES["font-families"] = case(
+    "a font file belongs to its family",
+    {"canvas": {"width": 300, "height": 60}, "defaults": {"font": {"family": "Main", "file": FONT}},
+     "items": [pt(id_, 50 + 65 * k, 30, "AVA", label={"type": "text", "text": "AVA", "font": font}) for k, (id_, font) in enumerate({
+         "main": {}, "same": {"family": "main", "weight": 700}, "other": {"family": "Other"}, "named": {"family": "Named", "file": FONT}}.items())]},
+    {"placed": 4, "font": {"main": {"family": "Main"}, "same": {"family": "Main"}, "other": {"family": "Other"}, "named": {"family": "Named"}},
+     "warnings": [{"pointer": "/items/2/label/font/family", "code": "unknown_font"}]},
+    "Other is not measured with the file of Main, and no label takes the family of another.")
+
 CASES["prefix-window"] = case(
     "a point out of the window does not end the prefix",
     {"canvas": {"width": 200, "height": 100, "overscan": 0}, "priority": {"omission": "prefix"},

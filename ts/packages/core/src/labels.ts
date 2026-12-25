@@ -42,6 +42,7 @@ import {
   type TextSpec,
   type WrapSpec,
   dataUrlBytes,
+  sameFamily,
   textAlignFactor,
 } from "./model/index.js";
 import type { DegradeOpts } from "./model/opts.js";
@@ -70,7 +71,8 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
     for (const f of [item.font, ...texts(item.label).map((t) => t.font)]) {
       const file = f.file;
       if (file === null) continue;
-      const known = loaded.find(([fl]) => fl === file);
+      const unnamed = sameFamily(f.family, "default");
+      const known = loaded.find(([fl, fam]) => fl === file && (unnamed || sameFamily(fam, f.family)));
       if (known !== undefined) {
         f.family = known[1];
         continue;
@@ -88,7 +90,7 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
           throw new FontError(ptr, errorMessage(e));
         }
       }
-      const family = asciiEqIgnoreCase(f.family, "default") ? `user-font-${loaded.length}` : f.family;
+      const family = unnamed ? `user-font-${loaded.length}` : f.family;
       book ??= backends.fontBook();
       try {
         book.register(family, f.weight, f.italic, bytes);
@@ -115,11 +117,6 @@ function fontPtr(raw: unknown, i: number, key: string, value: string): string {
   const parts = field(label, "parts");
   const part = Array.isArray(parts) ? parts.findIndex(names) : -1;
   return part >= 0 ? `/items/${i}/label/parts/${part}/font/${key}` : `/defaults/font/${key}`;
-}
-
-function asciiEqIgnoreCase(a: string, b: string): boolean {
-  const lower = (s: string): string => s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
-  return a.length === b.length && lower(a) === lower(b);
 }
 
 /** What leaders keep from the letters of other labels, in em of the label (spec §7). */

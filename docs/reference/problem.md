@@ -215,7 +215,7 @@ can draw the icon and the text.
 | Key | |
 |---|---|
 | `font.family` | `"default"` is the bundled Noto Sans, weights 400 and 700; italic falls back to upright |
-| `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)) |
+| `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. A label with another `family` needs a `file` of its own. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)) |
 | `padding` | added to the text block on every side; part of the label box |
 | `margin` | the space around a label: this from other items' marks, twice this from other labels. Leaders keep 0.4 em whatever the margin. In px or em; `0` packs labels as tightly as it goes |
 | `mark` | the mark of an item that sets none |

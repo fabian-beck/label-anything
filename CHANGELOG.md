@@ -132,7 +132,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `wrap` ladder step rejected; it still breaks off no letters (`Up / Set`, `France / 3`).
   The result warns of characters the font has no glyph for (`missing_glyphs`), and of a
   font family the engine does not have (`unknown_font`), such as `Segoe UI`: their boxes are
-  estimates. Of a list such as `Inter, sans-serif` the first family it has is taken. The
+  estimates. Of a list such as `Inter, sans-serif` the first family it has is taken. A label
+  with a `family` of its own is no longer measured with the default font's `file`, nor do
+  other labels with that file report its family. The
   text parts of a `composite` label may have a size of their own, measured by the host.
 - `degrade_options.min_font_size` in px is the smallest size of the ladder's `shrink` steps:
   small names no longer shrink with the large ones.

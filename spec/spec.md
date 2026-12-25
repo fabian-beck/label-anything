@@ -692,7 +692,8 @@ padding, the left edge of the text block.
 Fonts: the bundled Noto Sans subset (Regular 400, Bold 700, families `default` and
 `Noto Sans`) or fonts supplied in `font.file` / registered through the API: TrueType,
 OpenType (CFF) or the first font of a collection; WOFF2 only in Rust with the `woff2`
-feature. A request `(family, weight, style)` resolves to the family compared ASCII
+feature. A file belongs to its `family`: a font that names another one does not inherit the
+`file` of `defaults.font` (or, in a part of a `composite`, of the label). A request `(family, weight, style)` resolves to the family compared ASCII
 case-insensitively, else to the first registered name of the comma-separated list it may be
 (the names without the white space and quotes around them), else `default`, else the first
 registered family; within it to the requested style if it has one (else the other); then to
