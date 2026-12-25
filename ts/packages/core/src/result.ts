@@ -83,10 +83,10 @@ function partsJson(v: Variant, c: Cand, family: string, weight: number): Json[] 
     m.box = boxJson(r.x0, r.y0, r.w(), r.h());
     if (p.text !== null) {
       const tj = textJson(p.text, family, weight);
-      // part baselines are relative to the label box; report them relative to the part
+      // the offsets are relative to the label box; report them relative to the part
       tj.baseline_offsets = p.text.baselines.map((b) => num(b - p.rect.y0));
       tj.x_offset = 0;
-      tj.x_offsets = [0];
+      tj.x_offsets = p.text.xOffsets.map((x) => num(x - p.rect.x0));
       m.text = tj;
     }
     return m;

@@ -646,10 +646,13 @@ without a map every home is open space and the terms of regions (§8) are 0.
   `polygon` with `polygon` points) is used for exact collision tests.
 * `composite`: parts laid out in a `row` (default) or `column`, `gap` (default 0)
   between consecutive parts, aligned `center` (default), `start` or `end` across the main
-  axis. Text parts are single lines measured with their font (inheriting the composite's
-  `font`), icon and box parts use their `width × height`; a part's own `padding` is
-  ignored, the composite's `padding` (default `defaults.padding`) surrounds the whole
-  row or column.
+  axis. Icon and box parts use their `width × height`, and so does a text part that has
+  them. Any other text part is measured with its font (inheriting the composite's `font`)
+  as the lines between its line feeds (*hard breaks*, §5.3): as wide as the widest and
+  `ascent + descent + (n − 1)·line_height·size` high for `n` lines, which align in it as in
+  a text label. The composite's `padding` (default `defaults.padding`) surrounds the whole
+  row or column; `wrap`, `alternatives` and `padding` of a part have no effect (warning
+  `ignored`).
 
 An item is **not labeled** when its label has nothing to draw: a text label with a blank
 text (empty or only white space, §5.3) and without `width` and `height`, or a composite of

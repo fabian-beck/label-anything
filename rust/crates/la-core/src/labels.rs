@@ -358,6 +358,45 @@ fn text_variant(
     };
     let top = first.map_or(asc, |ink| ink.0);
     let bottom = last.map_or(desc, |ink| ink.1);
+    let p = pad * scale;
+    let (w, h, mut text) = text_block(m, spec, scale, lines, (top, bottom), p);
+    text.used = used.to_string();
+    text.truncated = truncated;
+    let outline = if host {
+        None
+    } else {
+        m.text_outline(
+            &spec.font,
+            scale,
+            &text.lines,
+            &text.baselines,
+            &text.x_offsets,
+        )
+    };
+    Variant {
+        w: w + 2.0 * p,
+        h: h + 2.0 * p,
+        level: 0,
+        penalty: 0.0,
+        text: Some(text),
+        parts: vec![],
+        shape: LabelShape::Rect,
+        ink: outline,
+        steps: vec![],
+        scale,
+    }
+}
+
+/// The size of the block of `lines`, which reaches `top` above its first and `bottom` below
+/// its last baseline (spec §5.2), and its layout in a box with padding `p`.
+fn text_block(
+    m: &Measurer,
+    spec: &TextSpec,
+    scale: f64,
+    lines: Vec<String>,
+    (top, bottom): (f64, f64),
+    p: f64,
+) -> (f64, f64, TextLayout) {
     let size = spec.font.size * scale;
     let pitch = spec.font.line_height * size;
     let widths: Vec<f64> = lines
@@ -369,38 +408,40 @@ fn text_variant(
         wmax = maxf(wmax, w);
     }
     let n = lines.len().max(1);
-    let content_h = top + bottom + (n as f64 - 1.0) * pitch;
-    let p = pad * scale;
-    let baselines: Vec<f64> = (0..n).map(|i| p + top + i as f64 * pitch).collect();
-    let x_offsets = line_offsets(&widths, wmax, p, spec.align);
-    let outline = if host {
-        None
-    } else {
-        m.text_outline(&spec.font, scale, &lines, &baselines, &x_offsets)
-    };
-    Variant {
-        w: wmax + 2.0 * p,
-        h: content_h + 2.0 * p,
-        level: 0,
-        penalty: 0.0,
-        text: Some(TextLayout {
-            lines,
-            widths,
-            baselines,
-            x_offset: p,
-            x_offsets,
-            align: spec.align,
-            font_size: size,
-            scale,
-            used: used.to_string(),
-            truncated,
-        }),
-        parts: vec![],
-        shape: LabelShape::Rect,
-        ink: outline,
-        steps: vec![],
+    let text = TextLayout {
+        baselines: (0..n).map(|i| p + top + i as f64 * pitch).collect(),
+        x_offset: p,
+        x_offsets: line_offsets(&widths, wmax, p, spec.align),
+        lines,
+        widths,
+        align: spec.align,
+        font_size: size,
         scale,
-    }
+        used: "original".into(),
+        truncated: false,
+    };
+    (wmax, top + bottom + (n as f64 - 1.0) * pitch, text)
+}
+
+/// [`text_block`] of a text whose size the host gives, `None` for any other.
+fn host_block(spec: &TextSpec, scale: f64, p: f64) -> Option<(f64, f64, TextLayout)> {
+    let (w, h, lines) = spec.explicit.as_ref()?;
+    let n = lines.len().max(1);
+    let line_h = h * scale / n as f64;
+    let text = TextLayout {
+        lines: lines.clone(),
+        widths: vec![w * scale; n],
+        baselines: (0..n).map(|i| p + line_h * (i as f64 + 0.8)).collect(),
+        x_offset: p,
+        // host-measured lines all have the block's width
+        x_offsets: vec![p; n],
+        align: spec.align,
+        font_size: spec.font.size * scale,
+        scale,
+        used: "original".into(),
+        truncated: false,
+    };
+    Some((w * scale, h * scale, text))
 }
 
 /// Where lines of `widths` start in a box with padding `p`: aligned per `align` within the
@@ -487,31 +528,15 @@ fn text_variants(
     scale: f64,
     used: &str,
 ) -> Vec<Variant> {
-    if let Some((w, h, lines)) = &spec.explicit {
-        let p = pad * scale;
-        let n = lines.len().max(1) as f64;
-        let line_h = h * scale / n;
-        let baselines = (0..lines.len().max(1))
-            .map(|i| p + line_h * (i as f64 + 0.8))
-            .collect();
+    let p = pad * scale;
+    if let Some((w, h, mut text)) = host_block(spec, scale, p) {
+        text.used = used.to_string();
         return vec![Variant {
-            w: w * scale + 2.0 * p,
-            h: h * scale + 2.0 * p,
+            w: w + 2.0 * p,
+            h: h + 2.0 * p,
             level: 0,
             penalty: 0.0,
-            text: Some(TextLayout {
-                lines: lines.clone(),
-                widths: vec![w * scale; lines.len().max(1)],
-                baselines,
-                x_offset: p,
-                // host-measured lines all have the box's width
-                x_offsets: vec![p; lines.len().max(1)],
-                align: spec.align,
-                font_size: spec.font.size * scale,
-                scale,
-                used: used.to_string(),
-                truncated: false,
-            }),
+            text: Some(text),
             parts: vec![],
             shape: LabelShape::Rect,
             ink: None,
@@ -699,6 +724,15 @@ fn fixed_variant(
     }
 }
 
+/// [`text_block`] of a composite's part, in the box of the part (spec §5.1).
+fn part_block(m: &Measurer, spec: &TextSpec, scale: f64) -> (f64, f64, TextLayout) {
+    host_block(spec, scale, 0.0).unwrap_or_else(|| {
+        let (asc, desc, _) = m.vmetrics(&spec.font, scale);
+        let lines = hard_lines(&spec.text).unwrap_or_else(|| vec![spec.text.clone()]);
+        text_block(m, spec, scale, lines, (asc, desc), 0.0)
+    })
+}
+
 fn composite_variant(
     m: &Measurer,
     row: bool,
@@ -711,14 +745,13 @@ fn composite_variant(
     // measure parts
     let mut sizes = Vec::with_capacity(parts.len());
     for part in parts {
-        match part {
+        sizes.push(match part {
             PartSpec::Text(t) => {
-                let (asc, desc, _) = m.vmetrics(&t.font, scale);
-                let w = m.width(&t.font, scale, &t.text);
-                sizes.push((w, asc + desc, Some((t, asc))));
+                let (w, h, text) = part_block(m, t, scale);
+                (w, h, Some(text))
             }
-            PartSpec::Fixed { w, h, .. } => sizes.push((w * scale, h * scale, None)),
-        }
+            PartSpec::Fixed { w, h, .. } => (w * scale, h * scale, None),
+        });
     }
     let gap = gap * scale;
     let p = pad * scale;
@@ -730,11 +763,11 @@ fn composite_variant(
     }
     let mut out_parts = Vec::with_capacity(parts.len());
     let mut cursor = 0.0;
-    for (i, ((w, h, t), spec)) in sizes.iter().zip(parts).enumerate() {
+    for (i, ((w, h, mut text), spec)) in sizes.into_iter().zip(parts).enumerate() {
         if i > 0 {
             cursor += gap;
         }
-        let (a, b) = if row { (*w, *h) } else { (*h, *w) };
+        let (a, b) = if row { (w, h) } else { (h, w) };
         let off = match align {
             "start" => 0.0,
             "end" => cross - b,
@@ -746,18 +779,11 @@ fn composite_variant(
             (p + off, p + cursor)
         };
         let rect = Rect::new(x, y, x + w, y + h);
-        let text = t.map(|(ts, asc)| TextLayout {
-            lines: vec![ts.text.clone()],
-            widths: vec![*w],
-            baselines: vec![y + asc],
-            x_offset: x,
-            x_offsets: vec![x],
-            align: ts.align,
-            font_size: ts.font.size * scale,
-            scale,
-            used: "original".into(),
-            truncated: false,
-        });
+        if let Some(t) = &mut text {
+            t.x_offset += x;
+            t.x_offsets.iter_mut().for_each(|dx| *dx += x);
+            t.baselines.iter_mut().for_each(|dy| *dy += y);
+        }
         let kind = match spec {
             PartSpec::Text(_) => PartKind::Text,
             PartSpec::Fixed {
@@ -1043,6 +1069,7 @@ pub fn label_size_em2(item: &Item, variants: &[Variant]) -> f64 {
 mod tests {
     use super::*;
     use crate::env::{BasicEnv, Env};
+    use serde_json::{json, Value};
 
     /// An environment that declares a host measurement callback.
     struct HostMeasure;
@@ -1081,5 +1108,48 @@ mod tests {
         assert!(!prepared(&BasicEnv, "auto", hebrew));
         assert!(!prepared(&BasicEnv, "full", "org.example.Foo"));
         assert!(!prepared(&HostMeasure, "simple", "org.example.Foo"));
+    }
+
+    /// The placement of a composite label with these parts, in a font of 10 px.
+    fn composite(parts: Value) -> Value {
+        let problem = json!({
+            "canvas": {"width": 400, "height": 200},
+            "defaults": {"font": {"size": 10}, "padding": 2},
+            "items": [{"anchor": {"type": "point", "x": 200, "y": 100},
+                "label": {"type": "composite", "gap": 3, "parts": parts}}]
+        });
+        crate::place(&problem, &BasicEnv).unwrap()["placements"][0].take()
+    }
+
+    fn assert_near(v: &Value, expected: &[f64]) {
+        let v: Vec<f64> = serde_json::from_value(v.clone()).unwrap();
+        let near = v.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-9);
+        assert!(v.len() == expected.len() && near, "{v:?} != {expected:?}");
+    }
+
+    #[test]
+    fn a_part_has_the_size_the_host_gives() {
+        let p = composite(json!([
+            {"type": "icon", "width": 12, "height": 12},
+            {"type": "text", "text": "OrderService", "width": 110, "height": 36, "lines": ["Order", "Service"]}
+        ]));
+        assert_near(&json!([p["box"]["w"], p["box"]["h"]]), &[129.0, 40.0]);
+        let part = &p["parts"][1];
+        assert_near(&json!([part["box"]["w"], part["box"]["h"]]), &[110.0, 36.0]);
+        assert_eq!(part["text"]["lines"], json!(["Order", "Service"]));
+        assert_near(&part["text"]["baseline_offsets"], &[14.4, 32.4]);
+        assert_near(&part["text"]["x_offsets"], &[0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_line_feed_breaks_the_line_of_a_part() {
+        let p = composite(json!([{"type": "text", "text": "Paris\r\nii", "align": "end"}]));
+        let part = &p["parts"][0];
+        assert_eq!(part["text"]["lines"], json!(["Paris", "ii"]));
+        // ascent and descent of the bundled font, and the default line pitch of 1.2
+        let w: Vec<f64> = serde_json::from_value(part["text"]["line_widths"].clone()).unwrap();
+        assert_near(&json!([part["box"]["w"], part["box"]["h"]]), &[w[0], 25.62]);
+        assert_near(&part["text"]["baseline_offsets"], &[10.69, 22.69]);
+        assert_near(&part["text"]["x_offsets"], &[0.0, w[0] - w[1]]);
     }
 }

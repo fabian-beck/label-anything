@@ -980,6 +980,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
             }
         }
     }
+    ignored_in_parts(items.map_or(&[], |v| v), warnings);
     // expressions
     let check_expr = |ptr: String, v: Option<&Value>, errors: &mut Vec<Issue>| {
         if let Some(Value::String(src)) = v {
@@ -1143,6 +1144,37 @@ fn check_label(label: &Value, base: &str, errors: &mut Vec<Issue>) {
     if let Some(Value::Array(alternatives)) = label.get("alternatives") {
         for (k, text) in alternatives.iter().enumerate() {
             check_text(format!("{base}/alternatives/{k}"), text);
+        }
+    }
+}
+
+/// One warning for each setting without effect in parts of composites (spec §5.1), at the
+/// first part that has it. `null`, 0 and an empty list ask for nothing.
+fn ignored_in_parts(items: &[Value], warnings: &mut Vec<Issue>) {
+    for key in ["wrap", "alternatives", "padding"] {
+        let mut set = Vec::new();
+        for (i, it) in items.iter().enumerate() {
+            let parts = it["label"]["parts"].as_array().into_iter().flatten();
+            for (j, part) in parts.enumerate() {
+                let v = &part[key];
+                let none = v.is_null()
+                    || v.as_f64() == Some(0.0)
+                    || v.as_array().is_some_and(Vec::is_empty);
+                if !none {
+                    set.push(format!("/items/{i}/label/parts/{j}/{key}"));
+                }
+            }
+        }
+        if let Some(first) = set.first() {
+            warnings.push(Issue::new(
+                first,
+                "ignored",
+                format!(
+                    "{key} has no effect in a part of a composite label ({} part{})",
+                    set.len(),
+                    if set.len() == 1 { "" } else { "s" }
+                ),
+            ));
         }
     }
 }
@@ -1345,6 +1377,48 @@ mod tests {
         assert_eq!(
             r.errors[0].message,
             "the text has 10001 characters (at most 10000)"
+        );
+    }
+
+    #[test]
+    fn settings_without_effect_in_parts_warn_once() {
+        let composite = |part: Value| {
+            json!({"anchor": {"type": "point", "x": 1, "y": 2}, "label": {"type": "composite",
+                "padding": 2, "parts": [{"type": "text", "text": "A"}, part]}})
+        };
+        let r = validate(
+            &json!({"defaults": {"wrap": {"max_width": 9}, "padding": 1}, "items": [
+                composite(json!({"type": "text", "text": "B", "wrap": null, "alternatives": [], "padding": 0})),
+                composite(json!({"type": "text", "text": "B", "wrap": {"max_lines": 2}, "alternatives": ["b"]})),
+                composite(json!({"type": "icon", "width": 9, "height": 9, "padding": "1em"})),
+                composite(json!({"type": "text", "text": "B", "padding": 1})),
+            ]}),
+        );
+        assert!(r.valid, "{:?}", r.errors);
+        let warnings: Vec<_> = r
+            .warnings
+            .iter()
+            .map(|w| (w.pointer.as_str(), w.code.as_str(), w.message.as_str()))
+            .collect();
+        assert_eq!(
+            warnings,
+            [
+                (
+                    "/items/1/label/parts/1/alternatives",
+                    "ignored",
+                    "alternatives has no effect in a part of a composite label (1 part)"
+                ),
+                (
+                    "/items/1/label/parts/1/wrap",
+                    "ignored",
+                    "wrap has no effect in a part of a composite label (1 part)"
+                ),
+                (
+                    "/items/2/label/parts/1/padding",
+                    "ignored",
+                    "padding has no effect in a part of a composite label (2 parts)"
+                ),
+            ]
         );
     }
 

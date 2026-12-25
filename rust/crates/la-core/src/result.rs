@@ -68,13 +68,12 @@ fn parts_json(v: &Variant, c: &Cand, family: &str, weight: u16) -> Value {
                 );
                 if let Some(t) = &p.text {
                     let mut tj = text_json(t, family, weight);
-                    // part baselines are relative to the label box; report them relative to the part
-                    if let Some(o) = tj.as_object_mut() {
-                        let rel: Vec<f64> = t.baselines.iter().map(|b| b - p.rect.y0).collect();
-                        o.insert("baseline_offsets".into(), json!(rel));
-                        o.insert("x_offset".into(), json!(0.0));
-                        o.insert("x_offsets".into(), json!([0.0]));
-                    }
+                    // the offsets are relative to the label box; report them relative to the part
+                    let rel =
+                        |v: &[f64], o: f64| json!(v.iter().map(|x| x - o).collect::<Vec<_>>());
+                    tj["baseline_offsets"] = rel(&t.baselines, p.rect.y0);
+                    tj["x_offset"] = json!(0.0);
+                    tj["x_offsets"] = rel(&t.x_offsets, p.rect.x0);
                     m.insert("text".into(), tj);
                 }
                 Value::Object(m)

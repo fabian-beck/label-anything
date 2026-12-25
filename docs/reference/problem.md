@@ -177,6 +177,11 @@ A composite lays out text, icon and box parts in a `row` (default) or a `column`
 sets the space between parts and `align` their alignment across the main axis. The
 composite's `padding` surrounds the whole.
 
+A text part has its own `font` and takes line feeds and the host's `width`, `height` and
+`lines` as a text label does. It is not wrapped, shortened or padded: `wrap`,
+`alternatives` and `padding` of a part have no effect, and the result
+[warns](errors.md#warning-codes).
+
 ```json
 {
   "items": [
@@ -193,7 +198,8 @@ composite's `padding` surrounds the whole.
 }
 ```
 
-The result reports the box of each part (`parts`), so you can draw the icon and the text.
+The result reports the box of each part (`parts`) and the font and lines of a text, so you
+can draw the icon and the text.
 
 ## Label defaults and fonts
 

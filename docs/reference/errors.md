@@ -36,7 +36,7 @@ Warnings never stop a solve. The result repeats them in `result.warnings`.
 | `unknown_attr` | a priority term on an attribute that no item has: the term is 0 for every item, so it ranks nothing. In an expression, such an attribute is `null` for every item |
 | `unknown_region` | an item's `region` that no [region](avoidance.md#regions) has: its home is the region under its anchor |
 | `missing_glyphs` | labels with characters their font has no glyph for, such as Japanese in the bundled font: their boxes are estimates. Set [`font.file`](problem.md#label-defaults-and-fonts) or measure the text in the host |
-| `ignored` | an option without effect in its context |
+| `ignored` | an option without effect in its context, such as `wrap` in a part of a composite |
 | `limit` | SVG content too deep to render, skipped |
 
 ## Errors while preparing

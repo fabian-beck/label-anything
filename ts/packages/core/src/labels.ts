@@ -397,30 +397,71 @@ function textVariant(
   const last = lines.length > 1 ? ink(lines[lines.length - 1]) : first;
   const top = first !== null ? first[0] : asc;
   const bottom = last !== null ? last[1] : desc;
+  const p = pad * scale;
+  const [w, h, text] = textBlock(m, spec, scale, lines, [top, bottom], p);
+  text.used = used;
+  text.truncated = truncated;
+  const outline = host ? null : m.textOutline(spec.font, scale, lines, text.baselines, text.xOffsets);
+  return new Variant(w + 2 * p, h + 2 * p, 0, 0, text, [], RECT_SHAPE, outline, [], scale);
+}
+
+/**
+ * `text_block`: the size of the block of `lines`, which reaches `top` above its first and
+ * `bottom` below its last baseline (spec §5.2), and its layout in a box with padding `p`.
+ */
+function textBlock(
+  m: Measurer,
+  spec: TextSpec,
+  scale: number,
+  lines: string[],
+  [top, bottom]: [number, number],
+  p: number,
+): [number, number, TextLayout] {
   const size = spec.font.size * scale;
   const pitch = spec.font.lineHeight * size;
   const widths = lines.map((l) => m.width(spec.font, scale, l));
   let wmax = 0;
   for (const w of widths) wmax = maxf(wmax, w);
   const n = lines.length > 1 ? lines.length : 1;
-  const contentH = top + bottom + (n - 1) * pitch;
-  const p = pad * scale;
   const baselines: number[] = [];
   for (let i = 0; i < n; i++) baselines.push(p + top + i * pitch);
-  const xOffsets = lineOffsets(widths, wmax, p, spec.align);
-  const outline = host ? null : m.textOutline(spec.font, scale, lines, baselines, xOffsets);
-  return new Variant(
-    wmax + 2 * p,
-    contentH + 2 * p,
-    0,
-    0,
-    { lines, widths, baselines, xOffset: p, xOffsets, align: spec.align, fontSize: size, scale, used, truncated },
-    [],
-    RECT_SHAPE,
-    outline,
-    [],
+  const text = {
+    lines,
+    widths,
+    baselines,
+    xOffset: p,
+    xOffsets: lineOffsets(widths, wmax, p, spec.align),
+    align: spec.align,
+    fontSize: size,
     scale,
-  );
+    used: "original",
+    truncated: false,
+  };
+  return [wmax, top + bottom + (n - 1) * pitch, text];
+}
+
+/** `host_block`: {@link textBlock} of a text whose size the host gives, null for any other. */
+function hostBlock(spec: TextSpec, scale: number, p: number): [number, number, TextLayout] | null {
+  if (spec.explicit === null) return null;
+  const [w, h, lines] = spec.explicit;
+  const n = lines.length > 1 ? lines.length : 1;
+  const lineH = (h * scale) / n;
+  const baselines: number[] = [];
+  for (let i = 0; i < n; i++) baselines.push(p + lineH * (i + 0.8));
+  const text = {
+    lines: lines.slice(),
+    widths: new Array<number>(n).fill(w * scale),
+    baselines,
+    xOffset: p,
+    // host-measured lines all have the block's width
+    xOffsets: new Array<number>(n).fill(p),
+    align: spec.align,
+    fontSize: spec.font.size * scale,
+    scale,
+    used: "original",
+    truncated: false,
+  };
+  return [w * scale, h * scale, text];
 }
 
 /**
@@ -491,39 +532,12 @@ function endsWord(text: string, lines: readonly string[]): boolean {
 
 /** Normal-level variants of one text (original or alternative). */
 function textVariants(m: Measurer, spec: TextSpec, text: string, pad: number, scale: number, used: string): Variant[] {
-  if (spec.explicit !== null) {
-    const [w, h, lines] = spec.explicit;
-    const p = pad * scale;
-    const nl = lines.length > 1 ? lines.length : 1;
-    const lineH = (h * scale) / nl;
-    const baselines: number[] = [];
-    for (let i = 0; i < nl; i++) baselines.push(p + lineH * (i + 0.8));
-    return [
-      new Variant(
-        w * scale + 2 * p,
-        h * scale + 2 * p,
-        0,
-        0,
-        {
-          lines: lines.slice(),
-          widths: new Array<number>(nl).fill(w * scale),
-          baselines,
-          xOffset: p,
-          // host-measured lines all have the box's width
-          xOffsets: new Array<number>(nl).fill(p),
-          align: spec.align,
-          fontSize: spec.font.size * scale,
-          scale,
-          used,
-          truncated: false,
-        },
-        [],
-        RECT_SHAPE,
-        null,
-        [],
-        scale,
-      ),
-    ];
+  const p = pad * scale;
+  const host = hostBlock(spec, scale, p);
+  if (host !== null) {
+    const [w, h, layout] = host;
+    layout.used = used;
+    return [new Variant(w + 2 * p, h + 2 * p, 0, 0, layout, [], RECT_SHAPE, null, [], scale)];
   }
   const hard = hardLines(text);
   // the author's lines: never wrapped or truncated
@@ -648,6 +662,14 @@ function fixedVariant(kind: FixedKind, w: number, h: number, shape: LabelShape, 
   );
 }
 
+/** `part_block`: {@link textBlock} of a composite's part, in the box of the part (spec §5.1). */
+function partBlock(m: Measurer, spec: TextSpec, scale: number): [number, number, TextLayout] {
+  const host = hostBlock(spec, scale, 0);
+  if (host !== null) return host;
+  const [asc, desc] = m.vmetrics(spec.font, scale);
+  return textBlock(m, spec, scale, hardLines(spec.text) ?? [spec.text], [asc, desc], 0);
+}
+
 function compositeVariant(
   m: Measurer,
   row: boolean,
@@ -658,15 +680,9 @@ function compositeVariant(
   scale: number,
 ): Variant {
   // measure parts
-  const sizes: [number, number, [TextSpec, number] | null][] = [];
-  for (const part of parts) {
-    if (part.kind === "text") {
-      const t = part.spec;
-      const [asc, desc] = m.vmetrics(t.font, scale);
-      const w = m.width(t.font, scale, t.text);
-      sizes.push([w, asc + desc, [t, asc]]);
-    } else sizes.push([part.w * scale, part.h * scale, null]);
-  }
+  const sizes = parts.map((part): [number, number, TextLayout | null] =>
+    part.kind === "text" ? partBlock(m, part.spec, scale) : [part.w * scale, part.h * scale, null],
+  );
   const g = gap * scale;
   const p = pad * scale;
   let main = 0;
@@ -681,7 +697,7 @@ function compositeVariant(
   const outParts: PartLayout[] = [];
   let cursor = 0;
   for (let i = 0; i < sizes.length; i++) {
-    const [w, h, t] = sizes[i]!;
+    const [w, h, text] = sizes[i]!;
     const spec = parts[i]!;
     if (i > 0) cursor += g;
     const a = row ? w : h;
@@ -690,21 +706,11 @@ function compositeVariant(
     const x = row ? p + cursor : p + off;
     const y = row ? p + off : p + cursor;
     const rect = new Rect(x, y, x + w, y + h);
-    const text: TextLayout | null =
-      t !== null
-        ? {
-            lines: [t[0].text],
-            widths: [w],
-            baselines: [y + t[1]],
-            xOffset: x,
-            xOffsets: [x],
-            align: t[0].align,
-            fontSize: t[0].font.size * scale,
-            scale,
-            used: "original",
-            truncated: false,
-          }
-        : null;
+    if (text !== null) {
+      text.xOffset += x;
+      text.xOffsets = text.xOffsets.map((dx) => dx + x);
+      text.baselines = text.baselines.map((dy) => dy + y);
+    }
     const kind = spec.kind === "text" ? PartKind.Text : spec.fixed === FixedKind.Icon ? PartKind.Icon : PartKind.Box;
     outParts.push({ kind, rect, text });
     cursor += a;

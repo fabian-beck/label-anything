@@ -876,6 +876,7 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
       }
     }
   }
+  ignoredInParts(items ?? [], warnings);
   // expressions
   const checkExprAt = (ptr: string, v: unknown): void => {
     if (typeof v === "string") {
@@ -973,6 +974,28 @@ function checkLabel(label: unknown, base: string, errors: Issue[]): void {
   const alternatives = get(label, "alternatives");
   if (Array.isArray(alternatives)) {
     for (let k = 0; k < alternatives.length; k++) checkText(`${base}/alternatives/${k}`, alternatives[k]);
+  }
+}
+
+/**
+ * One warning for each setting without effect in parts of composites (spec §5.1), at the
+ * first part that has it. `null`, 0 and an empty list ask for nothing.
+ */
+function ignoredInParts(items: readonly unknown[], warnings: Issue[]): void {
+  for (const key of ["wrap", "alternatives", "padding"]) {
+    const set: string[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const parts = getPath(items[i], "label", "parts");
+      if (!Array.isArray(parts)) continue;
+      for (let j = 0; j < parts.length; j++) {
+        const v = get(parts[j], key) ?? null;
+        if (v !== null && v !== 0 && !(Array.isArray(v) && v.length === 0)) set.push(`/items/${i}/label/parts/${j}/${key}`);
+      }
+    }
+    if (set.length > 0) {
+      const n = `${set.length} part${set.length === 1 ? "" : "s"}`;
+      warnings.push(new Issue(set[0]!, "ignored", `${key} has no effect in a part of a composite label (${n})`));
+    }
   }
 }
 

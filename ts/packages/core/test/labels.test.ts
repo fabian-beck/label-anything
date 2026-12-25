@@ -4,6 +4,7 @@ import { BasicEnv, type Env } from "../src/env.js";
 import { bundledFontBook } from "@label-anything/text";
 import { Measurer } from "../src/labels.js";
 import { FontSel } from "../src/model/index.js";
+import { type CompositeLabel, type LabelProblem, type Placement, place } from "../src/index.js";
 import { OptionsEnv } from "../src/place.js";
 
 /** An environment that declares a host measurement callback (the default). */
@@ -26,5 +27,42 @@ describe("labels", () => {
     }
     expect(prepared(new OptionsEnv({}), "auto")).toBe(true);
     expect(prepared(new OptionsEnv({ measure: () => null }), "auto")).toBe(false);
+  });
+
+  /** The placement of a composite label with these parts, in a font of 10 px. */
+  const composite = (parts: CompositeLabel["parts"]): Placement => {
+    const problem: LabelProblem = {
+      canvas: { width: 400, height: 200 },
+      defaults: { font: { size: 10 }, padding: 2 },
+      items: [{ anchor: { type: "point", x: 200, y: 100 }, label: { type: "composite", gap: 3, parts } }],
+    };
+    return place(problem).placements[0]!;
+  };
+  const near = (v: number[] | undefined, expected: number[]): void => {
+    expect(v).toHaveLength(expected.length);
+    expected.forEach((x, i) => expect(v![i]).toBeCloseTo(x, 9));
+  };
+
+  it("a_part_has_the_size_the_host_gives", () => {
+    const p = composite([
+      { type: "icon", width: 12, height: 12 },
+      { type: "text", text: "OrderService", width: 110, height: 36, lines: ["Order", "Service"] },
+    ]);
+    near([p.box!.w, p.box!.h], [129, 40]);
+    const part = p.parts![1]!;
+    near([part.box.w, part.box.h], [110, 36]);
+    expect(part.text!.lines).toEqual(["Order", "Service"]);
+    near(part.text!.baseline_offsets, [14.4, 32.4]);
+    near(part.text!.x_offsets, [0, 0]);
+  });
+
+  it("a_line_feed_breaks_the_line_of_a_part", () => {
+    const part = composite([{ type: "text", text: "Paris\r\nii", align: "end" }]).parts![0]!;
+    expect(part.text!.lines).toEqual(["Paris", "ii"]);
+    // ascent and descent of the bundled font, and the default line pitch of 1.2
+    const w = part.text!.line_widths!;
+    near([part.box.w, part.box.h], [w[0]!, 25.62]);
+    near(part.text!.baseline_offsets, [10.69, 22.69]);
+    near(part.text!.x_offsets, [0, w[0]! - w[1]!]);
   });
 });
