@@ -349,18 +349,31 @@ viewport) size: x-like to the width, y-like to the height, others to √((w² + 
 **Styles.** Properties: `fill`, `stroke`, `stroke-width`, `fill-opacity`,
 `stroke-opacity`, `opacity`, `fill-rule`, `display`, `visibility`, `font-size`,
 `font-family`, `font-weight`, `font` (CSS only), `text-anchor`, `dominant-baseline`,
-`vector-effect`. Priority (lowest first): presentation attributes, `<style>` rules
-(by specificity, then source order; rules whose selector is outside the subset below, or
-uses a pseudo-class, are dropped; @-rules are skipped), inline `style`, `!important`
-rules, inline `!important`. Invalid values are ignored; `inherit`, `initial`, `unset`
-work. All properties but `opacity`, `display` and `vector-effect` inherit; `opacity`
-multiplies down the tree. A paint is *none* for `none`, colours with alpha 0 and
+`vector-effect`, `letter-spacing`, `word-spacing`. Priority (lowest first): presentation
+attributes, `<style>` rules (by specificity, then source order; rules whose selector is
+outside the subset below, or uses a pseudo-class but `:root`, are dropped; @-rules are
+skipped), inline `style`, `!important` rules, inline `!important`. Invalid values are
+ignored; `inherit`, `initial`, `unset` work. All properties but `opacity`, `display` and
+`vector-effect` inherit; `opacity` multiplies down the tree. `var(--name, fallback)` is
+replaced by the custom property of the element or its nearest ancestor with one, else by the
+fallback; without either (or when custom properties refer to one another more than 8 deep, or
+the value gets longer than 10,000 UTF-16 units) the property is `unset`.
+`light-dark(a, b)` is the colour `a`. A paint is *none* for `none`, colours with alpha 0 and
 `url(#id)` with a missing target and no fallback; existing paint servers and
 `currentColor` count as opaque. An element is **filled** if fill alpha × `fill-opacity` > 0 (images: always; `<line>`: never),
 **stroked** if stroke alpha × `stroke-opacity` > 0 and `stroke-width` > 0, and **drawn**
 if it is rendered (not `display:none`, not inside `<defs>`, `<clipPath>`, `<mask>`,
 `<marker>`, `<pattern>`, `<symbol>` or other non-rendering elements unless instantiated by
 `<use>`), its `visibility` is `visible` and the product of opacities is > 0.
+
+**Geometry properties.** As CSS declarations, `x`, `y`, `width`, `height`, `cx`, `cy`, `r`,
+`rx`, `ry` (lengths; the size of the root in no percentage), `transform` and
+`transform-origin` override the attribute of the same name. The property `transform` has the
+2-D functions of CSS with angles in `deg`, `grad`, `rad` or `turn`, and lengths with a unit
+or in per cent of the nearest `viewBox` (else viewport). `transform-origin` `(x, y)` (default
+`0 0`; also as an attribute; lengths, percentages as for `transform`, `left`, `center`,
+`right`, `top`, `bottom`) makes the transform
+`translate(x, y) · transform · translate(−x, −y)`.
 
 **Geometry.** Drawn shapes (`rect` with `rx`/`ry`, `circle`, `ellipse`, `line`,
 `polyline`, `polygon`, `path` with all commands, `image`) produce a polygon (one ring per
@@ -373,7 +386,9 @@ its target with `transform · translate(x, y)`; styles inherit from the `<use>`.
 `<switch>` renders its first child without `requiredExtensions` whose `systemLanguage`
 (if any) includes English, skipping `<foreignObject>`; `<a>` acts like `<g>`. Not
 modelled: clipping, masks, filters, markers, dashes, transparency inside gradients or
-patterns, `<foreignObject>` content, external resources.
+patterns, `<foreignObject>` content, external resources, `calc()`; and with an `ignored`
+warning for the first use of each `transform-box` other than `view-box`, `writing-mode`
+other than horizontal and the path of a `<textPath>`.
 
 **Flattening** (tolerance `tolerance`): quadratic and cubic Béziers are
 transformed to canvas px and split into n uniform parameter steps, n = ⌈√(k·M/tol)⌉,
@@ -388,7 +403,8 @@ the polyline is within `tol` of it.
 both ends (`xml:space="preserve"`: tabs and newlines become spaces). `<tspan>`, `<a>` and
 `<textPath>` content is laid out in order; the first value of `x`, `y`, `dx`, `dy`
 (lengths, em, %) positions it, and an absolute `x` or `y` starts a new chunk. A run spans
-`measure(text, font_size, first font family, weight)` horizontally and the measuring
+`measure(text, font_size, first font family, weight)`, plus `letter-spacing` for each code
+point and `word-spacing` for each space, horizontally and the measuring
 font's ascent above / descent below the baseline (`dominant-baseline` `middle`,
 `central`, `mathematical`: centred on y; `hanging`, `text-top`, `text-before-edge`: top at
 y; `ideographic`, `text-bottom`, `text-after-edge`: bottom at y). The engine measures SVG

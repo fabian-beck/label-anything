@@ -4,6 +4,8 @@
 //! CSS error recovery requires), declarations with `!important`, comments, and skipping of
 //! at-rules (`@media`, `@font-face`, `@import`, `@keyframes`, ...) including their blocks.
 
+use std::collections::BTreeMap;
+
 use crate::selector::{parse_selector_list, Complex, SelectorMode};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,7 +60,7 @@ fn strip_comments(s: &str) -> String {
 
 /// Index of the first `target` byte at nesting level 0 (outside strings, (), [] and {}),
 /// starting at `i`; `b.len()` if none.
-fn find_top(b: &[u8], mut i: usize, targets: &[u8]) -> usize {
+pub(crate) fn find_top(b: &[u8], mut i: usize, targets: &[u8]) -> usize {
     let mut depth = 0usize;
     while i < b.len() {
         let x = b[i];
@@ -74,6 +76,38 @@ fn find_top(b: &[u8], mut i: usize, targets: &[u8]) -> usize {
         i += 1;
     }
     b.len()
+}
+
+/// Custom properties (`--name`) and their values.
+pub(crate) type Vars = BTreeMap<String, String>;
+
+/// How deep the values of custom properties may refer to one another.
+pub(crate) const MAX_VAR_DEPTH: u32 = 8;
+
+/// `value` with its `var(--name, fallback)`s replaced; `None` when one of them has no value.
+pub(crate) fn substitute(value: &str, vars: &Vars, depth: u32) -> Option<String> {
+    let b = value.as_bytes();
+    let mut out = String::new();
+    let mut i = 0;
+    while let Some(k) = value[i..].find("var(") {
+        let open = i + k + 4;
+        let end = find_top(b, open, b")");
+        let comma = find_top(&b[..end], open, b",");
+        let inner = depth.checked_sub(1)?;
+        let name = value[open..comma].trim_matches(|c: char| c.is_ascii_whitespace());
+        let own = vars.get(name).and_then(|v| substitute(v, vars, inner));
+        out.push_str(&value[i..open - 4]);
+        out.push_str(&match own {
+            Some(v) => v,
+            None => substitute(value.get(comma + 1..end)?, vars, inner)?,
+        });
+        if out.len() > 10_000 && out.encode_utf16().count() > 10_000 {
+            return None;
+        }
+        i = (end + 1).min(value.len());
+    }
+    out.push_str(&value[i..]);
+    Some(out)
 }
 
 /// Given `b[open] == '{'`, returns the index of the matching `}` (or `b.len()`).
@@ -200,7 +234,11 @@ pub(crate) fn parse_declarations(text: &str) -> Vec<Decl> {
             continue;
         }
         out.push(Decl {
-            name: name.to_ascii_lowercase(),
+            name: if name.starts_with("--") {
+                name.to_string()
+            } else {
+                name.to_ascii_lowercase()
+            },
             value: value.to_string(),
             important,
         });

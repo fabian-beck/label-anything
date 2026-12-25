@@ -107,6 +107,23 @@ function generator(R) {
     return parts.join(R.choice([" ", ",", " , ", ""]));
   };
 
+  const cssTransform = () => {
+    const angle = () => `${R.uniform(-3, 3).toFixed(2)}${R.choice(["deg", "rad", "turn", "grad", "DEG", ""])}`;
+    const [name, arg, most] = R.choice([
+      ["translate", length, 2],
+      ["translateX", length, 1],
+      ["translateY", length, 1],
+      ["scale", num, 2],
+      ["scaleX", num, 1],
+      ["scaleY", num, 1],
+      ["rotate", angle, 1],
+      ["skewX", angle, 1],
+      ["skewY", angle, 1],
+    ]);
+    const f = `${name}(${Array.from({ length: R.int(1, most) }, arg).join(", ")})`;
+    return R.chance(0.3) ? `${f} ${cssTransform()}` : R.choice([f, f, f, "none"]);
+  };
+
   const pathData = () => {
     const cmds = [];
     if (R.chance(0.95)) cmds.push(`${R.choice("Mm")} ${num()} ${num()}`);
@@ -145,14 +162,23 @@ function generator(R) {
     ["dominant-baseline", () => R.choice(["middle", "hanging", "central", "text-bottom", "text-top", "auto", "x"])],
     ["vector-effect", () => R.choice(["non-scaling-stroke", "none"])],
     ["font", () => R.choice(["bold 12px Arial", "10px/1.2 'DejaVu Sans'", "italic 2em sans-serif", "x", "caption", "900 8pt serif"])],
-    ["transform", transform],
+    ["transform", () => (R.chance(0.2) ? transform() : cssTransform())],
+    ["transform-origin", () => R.choice(["center", "right top", "top", "10px 20%", "5 5", `${length()} ${length()}`])],
+    ["transform-box", () => R.choice(["fill-box", "view-box"])],
+    ["letter-spacing", () => R.choice([length(), "normal", "inherit"])],
+    ["word-spacing", length],
+    ["writing-mode", () => R.choice(["tb", "vertical-rl", "horizontal-tb", "inherit"])],
+    ...["x", "y", "width", "height", "cx", "cy", "r", "rx", "ry"].map((p) => [p, length]),
+    ...["--a", "--b", "--B"].map((p) => [p, () => R.choice([color, length])()]),
   ];
 
   const styleDecls = () => {
     const out = [];
     for (let i = R.int(1, 4); i > 0; i--) {
       const [p, f] = R.choice(PROPS);
-      out.push(`${p}: ${f()}${R.chance(0.1) ? " !important" : ""}`);
+      const fallback = R.choice(["", `, ${f()}`, `, var(--b, ${f()})`]);
+      const value = R.chance(0.15) ? `var(${R.choice(["--a", "--b", " --B "])}${fallback})` : f();
+      out.push(`${p}: ${value}${R.chance(0.1) ? " !important" : ""}`);
     }
     return out.join(R.choice(["; ", ";", " ; "])) + (R.chance(0.2) ? ";" : "");
   };

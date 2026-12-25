@@ -5,7 +5,7 @@ import { SvgFailure } from "./error.js";
 import { asciiLower } from "./num.js";
 
 export interface Decl {
-  /** Lowercased property name. */
+  /** Lowercased property name (that of a custom property as it is). */
   name: string;
   value: string;
   important: boolean;
@@ -42,7 +42,7 @@ function stripComments(s: string): string {
 }
 
 /** Index of the first target at nesting level 0 (outside strings, (), [] and {}), or s.length. */
-function findTop(s: string, i: number, targets: string): number {
+export function findTop(s: string, i: number, targets: string): number {
   let depth = 0;
   const n = s.length;
   while (i < n) {
@@ -54,6 +54,32 @@ function findTop(s: string, i: number, targets: string): number {
     i++;
   }
   return n;
+}
+
+/** Custom properties (`--name`) and their values. */
+export type Vars = ReadonlyMap<string, string>;
+
+/** How deep the values of custom properties may refer to one another. */
+export const MAX_VAR_DEPTH = 8;
+
+/** `value` with its `var(--name, fallback)`s replaced; null when one of them has no value. */
+export function substitute(value: string, vars: Vars, depth: number): string | null {
+  let out = "";
+  let i = 0;
+  for (let k = value.indexOf("var("); k >= 0; k = value.indexOf("var(", i)) {
+    if (depth === 0) return null;
+    const open = k + 4;
+    const end = findTop(value, open, ")");
+    const comma = findTop(value.slice(0, end), open, ",");
+    const own = vars.get(trimCss(value.slice(open, comma)));
+    let part = own === undefined ? null : substitute(own, vars, depth - 1);
+    if (part === null && comma < end) part = substitute(value.slice(comma + 1, end), vars, depth - 1);
+    if (part === null) return null;
+    out += value.slice(i, k) + part;
+    if (out.length > 10_000) return null;
+    i = Math.min(end + 1, value.length);
+  }
+  return out + value.slice(i);
 }
 
 /** Given `s[open] === '{'`, the index of the matching `}` (or s.length). */
@@ -153,7 +179,7 @@ export function parseDeclarations(text: string): Decl[] {
       }
     }
     if (value.length === 0) continue;
-    out.push({ name: asciiLower(name), value, important });
+    out.push({ name: name.startsWith("--") ? name : asciiLower(name), value, important });
   }
   return out;
 }

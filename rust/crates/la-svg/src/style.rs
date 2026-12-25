@@ -7,8 +7,9 @@
 use std::rc::Rc;
 
 use crate::color::{parse_alpha, parse_paint, PaintSpec};
-use crate::css::Decl;
+use crate::css::{substitute, Decl, Vars, MAX_VAR_DEPTH};
 use crate::num::{parse_length, parse_number, Length, Unit, CM, IN, MM, PC, PT};
+use crate::transform::{parse_origin, parse_transform, Refs};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Spec<T> {
@@ -73,6 +74,13 @@ pub(crate) struct Specified {
     pub anchor: Option<Spec<Anchor>>,
     pub baseline: Option<Spec<Baseline>>,
     pub non_scaling: Option<Spec<bool>>,
+    pub letter_spacing: Option<Spec<Length>>,
+    pub word_spacing: Option<Spec<Length>>,
+    pub vertical: Option<Spec<bool>>,
+    /// The valid CSS declarations of [`is_geometry`] properties, which override attributes.
+    pub geometry: Vec<(String, String)>,
+    /// The custom properties and the declarations with a `var()`.
+    pub vars: Vec<(String, String)>,
 }
 
 /// Computed values.
@@ -93,7 +101,12 @@ pub(crate) struct Computed {
     pub anchor: Anchor,
     pub baseline: Baseline,
     pub non_scaling: bool,
+    pub letter_spacing: f64,
+    pub word_spacing: f64,
+    /// `writing-mode` is not horizontal.
+    pub vertical: bool,
     pub preserve_space: bool,
+    pub vars: Rc<Vars>,
 }
 
 pub(crate) const DEFAULT_FONT_SIZE: f64 = 16.0;
@@ -117,7 +130,11 @@ impl Computed {
             anchor: Anchor::Start,
             baseline: Baseline::Alphabetic,
             non_scaling: false,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
+            vertical: false,
             preserve_space: false,
+            vars: Rc::default(),
         }
     }
 
@@ -174,9 +191,48 @@ fn non_inh<T: Clone>(s: &Option<Spec<T>>, parent: &T, initial: T) -> T {
     }
 }
 
+/// The specified values with the values of custom properties in place of `var()`, and the
+/// custom properties of the element, some of them inherited.
+pub(crate) fn resolve_vars(
+    s: &Specified,
+    inherited: &Rc<Vars>,
+    url_exists: &dyn Fn(&str) -> bool,
+) -> (Specified, Rc<Vars>) {
+    let mut out = s.clone();
+    let (own, users): (Vec<_>, Vec<_>) = s.vars.iter().partition(|(n, _)| n.starts_with("--"));
+    let mut vars = inherited.clone();
+    if !own.is_empty() {
+        let mut all = Vars::clone(inherited);
+        all.extend(own.iter().map(|&d| d.clone()));
+        let mut computed = all.clone();
+        for (name, value) in own {
+            match substitute(value, &all, MAX_VAR_DEPTH) {
+                Some(v) => computed.insert(name.clone(), v),
+                None => computed.remove(name),
+            };
+        }
+        vars = Rc::new(computed);
+    }
+    for (name, value) in users {
+        let v = substitute(value, &vars, MAX_VAR_DEPTH);
+        apply(&mut out, name, v.as_deref().unwrap_or("unset"), url_exists);
+    }
+    (out, vars)
+}
+
 /// Computes the style of an element from its specified values and its parent's style
 /// (`xml_space`: the element's own `xml:space`, if any).
-pub(crate) fn compute(s: &Specified, p: &Computed, xml_space: Option<bool>) -> Computed {
+pub(crate) fn compute(
+    s: &Specified,
+    p: &Computed,
+    xml_space: Option<bool>,
+    url_exists: &dyn Fn(&str) -> bool,
+) -> Computed {
+    let resolved = (!s.vars.is_empty()).then(|| resolve_vars(s, &p.vars, url_exists));
+    let (s, vars) = match &resolved {
+        Some((s, vars)) => (s, vars),
+        None => (s, &p.vars),
+    };
     let font_size = match &s.font_size {
         None | Some(Spec::Inherit) => p.font_size,
         Some(Spec::Initial) => DEFAULT_FONT_SIZE,
@@ -191,6 +247,11 @@ pub(crate) fn compute(s: &Specified, p: &Computed, xml_space: Option<bool>) -> C
         Some(Spec::Val(FontWeight::Abs(w))) => *w,
         Some(Spec::Val(FontWeight::Bolder)) => bolder(p.font_weight),
         Some(Spec::Val(FontWeight::Lighter)) => lighter(p.font_weight),
+    };
+    let spacing = |s: &Option<Spec<Length>>, parent: f64| match s {
+        None | Some(Spec::Inherit) => parent,
+        Some(Spec::Initial) => 0.0,
+        Some(Spec::Val(l)) => l.resolve(font_size, font_size),
     };
     Computed {
         fill: inh(&s.fill, &p.fill, Some(1.0)),
@@ -212,7 +273,11 @@ pub(crate) fn compute(s: &Specified, p: &Computed, xml_space: Option<bool>) -> C
         anchor: inh(&s.anchor, &p.anchor, Anchor::Start),
         baseline: inh(&s.baseline, &p.baseline, Baseline::Alphabetic),
         non_scaling: non_inh(&s.non_scaling, &p.non_scaling, false),
+        letter_spacing: spacing(&s.letter_spacing, p.letter_spacing),
+        word_spacing: spacing(&s.word_spacing, p.word_spacing),
+        vertical: inh(&s.vertical, &p.vertical, false),
         preserve_space: xml_space.unwrap_or(p.preserve_space),
+        vars: vars.clone(),
     }
 }
 
@@ -235,6 +300,29 @@ pub(crate) fn is_presentation_attribute(name: &str) -> bool {
             | "text-anchor"
             | "dominant-baseline"
             | "vector-effect"
+            | "letter-spacing"
+            | "word-spacing"
+            | "writing-mode"
+    )
+}
+
+/// Is `name` a property that says where an element is? As a declaration it overrides the
+/// attribute of the same name.
+fn is_geometry(name: &str) -> bool {
+    matches!(
+        name,
+        "transform"
+            | "transform-origin"
+            | "transform-box"
+            | "x"
+            | "y"
+            | "width"
+            | "height"
+            | "cx"
+            | "cy"
+            | "r"
+            | "rx"
+            | "ry"
     )
 }
 
@@ -471,6 +559,45 @@ pub(crate) fn apply(s: &mut Specified, name: &str, value: &str, url_exists: &dyn
                 }
             }
         },
+        "letter-spacing" | "word-spacing" => {
+            let slot = if name == "letter-spacing" {
+                &mut s.letter_spacing
+            } else {
+                &mut s.word_spacing
+            };
+            set(slot, v, true, |x| {
+                if x.eq_ignore_ascii_case("normal") {
+                    Some(Length::px(0.0))
+                } else {
+                    parse_length(x)
+                }
+            });
+        }
+        "writing-mode" => set(&mut s.vertical, v, true, |x| {
+            let l = x.to_ascii_lowercase();
+            let flat = matches!(
+                l.as_str(),
+                "horizontal-tb" | "lr" | "lr-tb" | "rl" | "rl-tb"
+            );
+            is_keyword(&l).then_some(!flat)
+        }),
+        _ if is_geometry(name) => {
+            let refs = Refs {
+                fs: 16.0,
+                vw: 1.0,
+                vh: 1.0,
+            };
+            let valid = match name {
+                "transform" => parse_transform(v, Some(refs)).is_some(),
+                "transform-origin" => parse_origin(v, refs).is_some(),
+                "transform-box" => is_keyword(v),
+                _ => parse_length(v).is_some(),
+            };
+            if valid {
+                s.geometry.retain(|(n, _)| n != name);
+                s.geometry.push((name.to_string(), v.to_string()));
+            }
+        }
         _ => {}
     }
 }
@@ -500,24 +627,32 @@ pub(crate) fn cascade(
     url_exists: &dyn Fn(&str) -> bool,
 ) -> Specified {
     let mut s = Specified::default();
+    let mut apply = |name: &str, value: &str| {
+        s.vars.retain(|(n, _)| n != name);
+        if name.starts_with("--") || value.contains("var(") {
+            s.vars.push((name.to_string(), value.to_string()));
+        } else {
+            apply(&mut s, name, value, url_exists);
+        }
+    };
     for (name, value) in presentation {
-        apply(&mut s, name, value, url_exists);
+        apply(name, value);
     }
     for decls in css {
         for d in decls.iter().filter(|d| !d.important) {
-            apply(&mut s, &d.name, &d.value, url_exists);
+            apply(&d.name, &d.value);
         }
     }
     for d in inline.iter().filter(|d| !d.important) {
-        apply(&mut s, &d.name, &d.value, url_exists);
+        apply(&d.name, &d.value);
     }
     for decls in css {
         for d in decls.iter().filter(|d| d.important) {
-            apply(&mut s, &d.name, &d.value, url_exists);
+            apply(&d.name, &d.value);
         }
     }
     for d in inline.iter().filter(|d| d.important) {
-        apply(&mut s, &d.name, &d.value, url_exists);
+        apply(&d.name, &d.value);
     }
     s
 }

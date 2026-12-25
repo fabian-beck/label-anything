@@ -72,17 +72,17 @@ describe("path data", () => {
 
 describe("transforms and viewBox", () => {
   it("parses transform lists", () => {
-    expect(apply(parseTransform("translate(10, 20) scale(2)")!, 1, 1)).toEqual([12, 22]);
-    const p = apply(parseTransform("rotate(90 10 10)")!, 20, 10);
+    expect(apply(parseTransform("translate(10, 20) scale(2)", null)!, 1, 1)).toEqual([12, 22]);
+    const p = apply(parseTransform("rotate(90 10 10)", null)!, 20, 10);
     expect(p[0]).toBeCloseTo(10, 12);
     expect(p[1]).toBeCloseTo(20, 12);
-    const q = apply(parseTransform("skewX(45)")!, 0, 10);
+    const q = apply(parseTransform("skewX(45)", null)!, 0, 10);
     expect(q[0]).toBeCloseTo(10, 12);
-    expect(parseTransform("matrix(1,2,3,4,5,6)")).toEqual(affine(1, 2, 3, 4, 5, 6));
+    expect(parseTransform("matrix(1,2,3,4,5,6)", null)).toEqual(affine(1, 2, 3, 4, 5, 6));
     for (const bad of ["translate(1,2,3)", "rotate(1 2)", "foo(1)", "translate(1", "scale()", "matrix(1 2 3 4 5)", "translate 1 2"]) {
-      expect(parseTransform(bad), bad).toBeNull();
+      expect(parseTransform(bad, null), bad).toBeNull();
     }
-    expect(parseTransform("")).toBe(IDENTITY);
+    expect(parseTransform("", null)).toBe(IDENTITY);
   });
 
   it("parses viewBox and preserveAspectRatio", () => {
