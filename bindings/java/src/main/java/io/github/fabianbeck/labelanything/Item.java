@@ -242,7 +242,7 @@ public final class Item extends Spec {
       return this;
     }
 
-    /** Required items outrank everything and are never omitted while others are placed. */
+    /** Required items outrank everything: one is omitted only without any place, or for another required one. */
     public Builder required() {
       return required(true);
     }

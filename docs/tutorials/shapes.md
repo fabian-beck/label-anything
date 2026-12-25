@@ -57,6 +57,21 @@ about the box's center ([the result format](../reference/result.md#placements)).
 An area that the canvas or `canvas.region` cuts, as in a zoomed view, has its label in the
 part inside. Pass it whole, as you pass a line.
 
+### Maps of countries
+
+On a map of countries, states or districts:
+
+* Give each area's outline a `region` of its own as well. A name that does not fit at home
+  then goes into open space, such as the sea, not into a neighbour
+  ([regions](../reference/avoidance.md#regions)).
+* When no name may cross a border, add the borders as `polylines` of a class that is
+  `"hard"` in `avoid.label`, and give long names a short form in `alternatives`. A name that
+  is too long then stands inside in its short form or on two lines, before it goes out on a
+  leader.
+* `"placement": {"rotation": 0}` keeps all names upright.
+* Simplify detailed outlines to about 0.3 px, which nobody can see: the time of a solve
+  grows with the number of points.
+
 ## Line anchors
 
 An item with a `line` anchor labels a line: an edge of a diagram, a street, a river. The
@@ -88,7 +103,8 @@ anchor has the line's `points`, as drawn, and its stroke `width`:
   one gets its label beside a dot halfway along it, or on a leader.
   `"placement": {"fallback": "none"}` gives it no label instead, as on a printed map.
 * **Not an obstacle.** A line anchor keeps no other label off its line. To keep other
-  labels off it, list it under `obstacles` as well.
+  labels off it, list it under `obstacles` as well, with a weight in `avoid.label`. A
+  `"hard"` class would keep the line's own name off, too.
 
 In Python the anchor is `la.Line(points, width=...)`.
 [Edge labels](node-link.md#edge-labels) shows line labels in a graph, and

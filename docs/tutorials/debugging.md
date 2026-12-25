@@ -56,6 +56,8 @@ example. What to try depends on what blocks a label you need:
 | `labels`, `leaders` | raise its priority, or `required: true`; allow leaders (`placement.models` with `distant`, or the `boundary` model for margin labels) |
 | `canvas_edge` | `canvas.padding: 0`, a larger canvas, or `canvas.allow_outside: true`; for an area or a line that the edge cuts, a label that fits in the part inside |
 | an obstacle class (`ink`, `lines`, `text`, …) | make it soft: a weight instead of `"hard"` in `avoid.label` |
+| `regions` | a larger `placement.max_distance`, so that a leader reaches open space such as the sea; or `placement.regions: "soft"`, which lets the label lie in a [neighbour](../reference/avoidance.md#what-regions-change) |
+| nothing: the label fits nowhere inside its area or along its line | a shorter text in `alternatives`, a smaller font, or `placement.fallback: "point"`, which lets it stand outside |
 
 ## The debug overlay
 

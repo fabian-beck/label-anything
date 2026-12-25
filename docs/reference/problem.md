@@ -122,7 +122,7 @@ Without `canvas`, the canvas is:
 | `anchor` | `{"type": "point", "x", "y", "mark"}`, `{"type": "area", "polygon", "holes", "dot"}` or `{"type": "line", "points", "width", "dot"}` ([shapes, areas and lines](../tutorials/shapes.md)) |
 | `label` | text, icon, box or composite ([labels](#labels)) |
 | `attrs` | free data for priority terms and expressions |
-| `priority`, `tier`, `required` | an explicit score; a tier, which outranks every score (of both, higher is more important); `required`: never omitted while a non-required label is placed |
+| `priority`, `tier`, `required` | an explicit score; a tier, which outranks every score (of both, higher is more important); `required`: ranks above every tier, and is omitted only when it has no place at all or another required label needs its place ([`stats.required_placed`](result.md#statistics)) |
 | `group` | items with the same group share one label, for example coincident points. It joins their different texts with commas. A distant label has a leader to each of them, a boundary label one for all, and a label beside or between them none: for points that lie apart, set `models: ["distant"]` |
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |
@@ -267,7 +267,7 @@ A vector layer holds any of these:
 | `points` | `[x, y]` discs of radius `r` (default 2) |
 | `circles` | `[x, y, r]` |
 | `rects` | `[x, y, w, h]` |
-| `polygons` | point lists, filled by `fill_rule` |
+| `polygons` | point lists, each filled on its own by `fill_rule`. A polygon with holes goes into `shapes`: `{"shape": "polygon", "x": 0, "y": 0, "points": …, "holes": …}` |
 | `polylines` | point lists, stroked with `width` (default 1) |
 | `shapes` | any [mark](../tutorials/shapes.md), with `x` and `y` |
 | `region` | puts the layer's polygons, rects, circles and shapes on the [region map](#regions); a layer with a `region` and no `class` adds no obstacles |

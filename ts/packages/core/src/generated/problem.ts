@@ -562,7 +562,7 @@ export interface Item {
    */
   tier?: number;
   /**
-   * Required items outrank everything and are never omitted while a non-required item is placed.
+   * Required items outrank everything: one is omitted only when it has no place at all or another required item needs its place.
    */
   required?: boolean;
   /**

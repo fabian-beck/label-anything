@@ -86,7 +86,10 @@ points of a chart, the discs of vector layers and the SVG shapes in class `point
 the label hides the point entirely; a point beside the shorter line of a wrapped label
 stays in view. Where no place beside the mark keeps clear, as among touching dots, the
 label gets a [stub](../tutorials/leaders.md#stubs-for-labels-in-a-crowd) or a leader, or is
-omitted. Labels inside their mark and labels on leaders are exempt.
+omitted. Labels inside their mark and labels on leaders are exempt. So is an important item
+among the marks of less important ones that its label may cover, when no place beside it
+keeps clear of them. For a printed map that shows every dot, set
+`avoid.label.lower_items: "hard"`.
 
 `placement.own_nearest` (default `true`) sets the rule. `"items"` keeps it to items'
 marks, for charts whose labeled marks look unlike the other points; `false` turns it off.
@@ -134,11 +137,13 @@ A label costs more where it straddles a region border or lies outside its home a
 space. A leader costs more for each border it crosses.
 
 One rule is hard. A label on a leader, or an area's label outside the area, names a
-region by where it lies. So at most a quarter of it may lie in other regions. A country's name lies at home or in open space; without such a place, it
-goes on a leader into the sea or is omitted, and its `blocking` lists `regions`. A
-point's label without a leader pays only the costs: a capital near a border has its name
-next to its dot. `placement.regions` sets how much of this holds: `"strict"` (default) all of it, `"soft"`
-only the costs, so that a name without a better place may lie in a neighbour, `"off"`
-nothing.
+region by where it lies. So at most a quarter of it may lie in other regions. A country's
+name lies at home or in open space; without such a place, it goes on a leader into the sea
+or is omitted, and its `blocking` lists `regions`. A point's label without a leader pays
+only the costs: a capital near a border has its name next to its dot. `placement.regions`
+sets how much of this holds: `"strict"` (default) all of it, `"soft"` only the costs, so
+that a name without a better place may lie in a neighbour, `"off"` nothing. When no name may
+cross a border, add the borders as lines ([maps of
+countries](../tutorials/shapes.md#maps-of-countries)).
 
 The exact rules are in [spec §4.8](gh:spec/spec.md#48-regions).
