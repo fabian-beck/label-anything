@@ -101,7 +101,8 @@ zoom 2.2: <Result placed=38/40 hard_violations=0 omitted=2> {'moved': 0, 'added'
 ```
 
 `stats.flicker` counts the labels moved, added and removed since the previous frame.
-After each pan, nothing moved. After each zoom, labels came as space opened.
+After each pan, nothing moved. After each zoom, two or three labels changed; the two removed
+at the end lie beyond the overscan by then.
 
 A pin has a price: an important item blocked by a pinned label stays unlabeled until the
 next unpinned solve. And it holds only what the problem holds still: pass the same
@@ -110,8 +111,8 @@ unrounded outlines in every view, and set label sizes yourself rather than with
 
 ## Nesting
 
-Zooming in should only add labels. It does when the priority is the same in every frame:
-stable `ids`, the same priority values, and `strict` omission. Use a priority that does not
+Zooming in should only add labels. It nearly always does when the priority is the same in
+every frame: stable `ids`, the same priority values, and `strict` omission. Use a priority that does not
 depend on the view, such as population; `outlierness` and `centrality` change as you pan.
 In a dense region, let important labels cover the dots of minor places
 ([important labels over minor marks](priority.md#important-labels-over-minor-marks)), as the
