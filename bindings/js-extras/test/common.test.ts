@@ -204,6 +204,13 @@ describe("renderLabels", () => {
     expect(g.querySelectorAll("text")[1]!.getAttribute("font-family")).toBe("Courier");
   });
 
+  it("draws the texts of a problem that names no font in the caller's", () => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const items = [{ id: "a", anchor: { type: "point" as const, x: 50, y: 50 }, label: { type: "text" as const, text: "Alpha" } }];
+    renderLabels(g, place({ canvas: { width: 100, height: 100 }, items }), { font });
+    expect(g.querySelector("text")!.style.fontFamily).toBe("Arial");
+  });
+
   it("dims labels and leaders that fade", () => {
     const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
     renderLabels(g, result, { font, opacity: new Map([["a", 0.5]]), leaderOpacity: new Map([["a", 0.25]]) });

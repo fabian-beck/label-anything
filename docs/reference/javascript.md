@@ -201,6 +201,7 @@ Its parts can be used alone, for a canvas or WebGL renderer for instance:
 |---|---|
 | `LatestRunner` | runs one solve at a time, always for the newest view |
 | `LabelMemory` | turns the last result into the next `warm_start`, moved along with the items |
+| `moveLabel` | the entry of `warm_start` for one label whose item has moved |
 | `LabelMotion` | [smooth transitions](../tutorials/moving-points.md#smooth-transitions) between results; with an anchor `[x, y, direction]`, a label turns with its line |
 | `renderLabels`, `leaderPath` | draw a result into an SVG group; a label that only moves keeps its element, unless you pass another `decorate` |
 | `canvasMeasure`, `cssFont` | text measurement for `measure`, and the CSS font it measures |

@@ -1,6 +1,6 @@
 /** Draws a result as SVG: one `<path>` per leader and one `<text>` per label. */
 import type { LabelResult } from "@label-anything/core";
-import { cssFont, type CssFont } from "./measure.js";
+import { cssFont, namedFamily, type CssFont } from "./measure.js";
 import { moved, type Anchors } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
@@ -10,7 +10,7 @@ type TextInfo = NonNullable<Placement["text"]>;
 type Box = NonNullable<Placement["box"]>;
 
 export interface RenderOptions {
-  /** The font the labels were measured with. */
+  /** The font the labels were measured with. A label is drawn in the family, size and weight that the result gives it. */
   font: CssFont;
   /** CSS class prefix (default `la`): `la-leaders`, `la-leader`, `la-stub`, `la-texts`, `la-item`, `la-label`. */
   className?: string;
@@ -79,7 +79,7 @@ const READING_ORDER = { "unicode-bidi": "plaintext" };
 function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls: string): SVGTextElement {
   const x = box.x + lineStart(t, 0);
   const attrs: Record<string, string | number> = { class: `${cls}-label`, x: r2(x), y: r2(box.y + (t.baseline_offsets[0] ?? 0)), ...READING_ORDER };
-  const font = { ...o.font, family: t.font_family ?? o.font.family, size: r2(t.font_size), weight: t.font_weight ?? o.font.weight };
+  const font = { ...o.font, family: namedFamily(t.font_family) ?? o.font.family, size: r2(t.font_size), weight: t.font_weight ?? o.font.weight };
   if (font.family !== o.font.family) attrs["font-family"] = font.family;
   if (font.size !== o.font.size) attrs["font-size"] = font.size;
   if (font.weight !== o.font.weight) attrs["font-weight"] = font.weight;
