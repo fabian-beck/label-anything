@@ -555,8 +555,9 @@ function bestLevel0(s: Solve, g: Greedy, i: number): number | null {
   const idx: number[] = [];
   for (let k = 0; k < m; k++) idx.push(k);
   idx.sort((a, b) => cmpF64(scoredCost[a]!, scoredCost[b]!) || scoredId[a]! - scoredId[b]!);
+  // (when coordinates are so large that every cost overflows: the first)
   let bestTotal = Infinity;
-  let bestC = 4294967295;
+  let bestC = scoredId[idx[0]!]!;
   const laIds: number[] | null = tr !== null ? [] : null;
   const laVals: number[] | null = tr !== null ? [] : null;
   for (let t = 0; t < m && t < LOOKAHEAD_TOP; t++) {

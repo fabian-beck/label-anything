@@ -1207,6 +1207,15 @@ fn known_classes(root: &Map<String, Value>) -> BTreeSet<String> {
             }
         }
     }
+    // the marks of the items without a label (spec §5.1)
+    let mut items = root
+        .get("items")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten();
+    if items.any(|it| crate::model::is_blank_label(&it["label"])) {
+        k.insert("points".to_string());
+    }
     k.remove("ignore");
     k
 }

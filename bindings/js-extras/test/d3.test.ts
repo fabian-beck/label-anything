@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { select } from "d3-selection";
+import { select, selectAll } from "d3-selection";
 import { beforeEach, describe, expect, it } from "vitest";
 import { labelSelection } from "../src/d3.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
@@ -67,6 +67,31 @@ describe("labelSelection", () => {
     expect(svg.selectAll("g[data-la-labels]").size()).toBe(1);
     const source = (engine.last.problem.obstacles!.svg as { source: string }).source;
     expect(source).not.toContain("data-la-labels");
+  });
+
+  it("draws above marks added since the last call, but leaves a given container in its place", () => {
+    const { svg, dots } = chart();
+    const engine = fakeEngine();
+    labelSelection(dots, "name", { engine });
+    svg.append("g").attr("class", "redrawn");
+    labelSelection(dots, "name", { engine });
+    expect(svg.node()!.lastElementChild!.hasAttribute("data-la-labels")).toBe(true);
+    const container = svg.insert("g", ":first-child").node()!;
+    labelSelection(dots, "name", { engine, container });
+    expect(svg.node()!.firstElementChild).toBe(container);
+  });
+
+  it("an empty selection removes its labels and gives an empty result", () => {
+    const { svg, dots } = chart();
+    const texts = () => svg.selectAll("text.la-label").size();
+    const none = () => svg.select("g").selectAll("circle").data([] as typeof cities).join("circle");
+    labelSelection(dots, "name");
+    expect(texts()).toBe(4);
+    expect(labelSelection(none(), "name")).toMatchObject({ placements: [], stats: { total: 0 } });
+    expect(texts()).toBe(0);
+    // nothing tells which <svg> it is about
+    expect(labelSelection(selectAll([]), "name").placements).toEqual([]);
+    expect(() => labelSelection(select(document.body), () => "A")).toThrow("not inside an <svg>");
   });
 
   it("maps a viewBox to viewport pixels and draws labels back in user units", () => {

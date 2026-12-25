@@ -33,7 +33,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   layer's `region`). A label stays in its own region or in open space, and its leader
   crosses few borders (`placement.regions`).
 - A label beside its mark stands clearly nearer to it than to any other mark or unlabeled
-  point, and farther still from one beside its side (`placement.own_nearest`).
+  point, and farther still from one beside its side (`placement.own_nearest`). It may hide a
+  point, but a point beside the shorter line of a wrapped label is in view and counts.
   Where no place beside the mark is nearer to it, as among the
   touching dots of a beeswarm, the label takes a leader. Only where the points are dense
   everywhere a leader could reach (more than one per em²) does a label stand among them as
@@ -166,6 +167,18 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `degrade_options.min_scale` | `degrade_options.min_font_size` in em: `"0.7em"`, the new default, for 0.7. In px, as before, it is now the only limit: a size of 7 lets a name of 20 px shrink to 7 px, where it stopped at 14 |
   | `output.cost_breakdown`, `output.candidates`, `output.item_shape` | one list, `output.include`: `["cost_breakdown", "item_shape"]`. The result has the same fields |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
+- An item with a blank label (no text, only white space) is not labeled: its entry in the
+  result has the reason `no_label`, it is not counted in `stats.total`, and other labels
+  keep off its mark as off an unlabeled point. It was an empty box that took a place.
+- Solves that hung end: in a process forked after another solve (Python's `multiprocessing`
+  on Linux, preforking servers), and with an area that reaches far beyond the picture (a
+  band open to the right, a NODATA value). Coordinates in metres no longer cost gigabytes of
+  memory and many labels.
+- On a busy machine, fewer solves stop at the clock instead of at their budget, and fewer
+  results differ from run to run: the local search has as much time as the greedy pass, ten
+  times the budget (three times before).
+- The path of a raster image needs no extension: only text that starts like a PNG, JPEG or
+  WebP image is taken for base64.
 
 ### Packages
 

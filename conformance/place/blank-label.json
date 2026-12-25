@@ -1,0 +1,126 @@
+{
+  "kind": "place",
+  "name": "an item with a blank label is not labeled; a group takes the text of the members that have one",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 200
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 80,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": ""
+        }
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 84,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "Beta"
+        }
+      },
+      {
+        "id": "c",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": " \n "
+        },
+        "required": true
+      },
+      {
+        "id": "g1",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": ""
+        },
+        "group": "g"
+      },
+      {
+        "id": "g2",
+        "anchor": {
+          "type": "point",
+          "x": 153,
+          "y": 151
+        },
+        "label": {
+          "type": "text",
+          "text": "Cluster"
+        },
+        "group": "g"
+      },
+      {
+        "id": "h1",
+        "anchor": {
+          "type": "point",
+          "x": 250,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": ""
+        },
+        "group": "h"
+      },
+      {
+        "id": "h2",
+        "anchor": {
+          "type": "point",
+          "x": 253,
+          "y": 151
+        },
+        "label": {
+          "type": "text",
+          "text": ""
+        },
+        "group": "h"
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed_ids": [
+      "b",
+      "g1"
+    ],
+    "text_lines": {
+      "g1": [
+        "Cluster"
+      ]
+    },
+    "omission_order": [
+      "g2"
+    ],
+    "reasons": {
+      "a": "no_label",
+      "c": "no_label",
+      "g2": "grouped",
+      "h1": "no_label",
+      "h2": "no_label"
+    }
+  }
+}

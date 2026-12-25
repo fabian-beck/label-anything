@@ -78,7 +78,7 @@ impl<'a> Stubs<'a> {
 /// it, which it meets at a right angle: a left or right side in its middle (the box
 /// centered on the mark's reference point vertically), a top or bottom side within its
 /// middle half. `None` when the box is not beside, above or below the mark's reference
-/// point in that way.
+/// point in that way, or the mark not in its direction.
 pub fn stub_leader(item: &Item, r: &Rect) -> Option<Leader> {
     let refp = item.shape.reference();
     let m = r.center();
@@ -100,6 +100,9 @@ pub fn stub_leader(item: &Item, r: &Rect) -> Option<Leader> {
     } else {
         item.shape.boundary_point(d) + d * item.len.anchor_gap
     };
+    if (start - refp).cross(d).abs() > crate::geom::EPS {
+        return None;
+    }
     let mut l = Leader::new(vec![start, port], LeaderStyle::Straight);
     l.stub = true;
     Some(l)

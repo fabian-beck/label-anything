@@ -10,7 +10,7 @@
     "leaders": { "style": "straight" }
   },
   "svg_classes": [
-    { "selector": ":background", "class": "ignore" },
+    { "selector": ":background:filled", "class": "ignore" },
     { "selector": "text", "class": "text" },
     { "selector": "circle, use:small, rect:small", "class": "points" },
     { "selector": "line, polyline, path:unfilled", "class": "lines" },

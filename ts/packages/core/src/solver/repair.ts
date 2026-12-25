@@ -7,7 +7,7 @@
 
 import { columnCandidate, columnPort, sideCode, slotArea } from "../boundary.js";
 import { type Cand, Kind } from "../candidates.js";
-import type { Rect } from "../geom/index.js";
+import { EPS, type Rect } from "../geom/index.js";
 import { cmpF64, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
 import { WORK_MIN, WORK_PER_ITEM, fit, hungarian, sized, stack } from "./column.js";
@@ -105,8 +105,9 @@ function columnCands(s: Solve, area: Rect, side: number, members: readonly numbe
 
 /**
  * Re-stack the boundary labels of each side jointly; keep the result when every label
- * stays feasible and the total cost drops. Labels the ladder shrank take their full size,
- * or their placed size when only that column is kept.
+ * stays feasible and, unless they are to be spread evenly, the total cost drops. Labels the
+ * ladder shrank take their full size, or their placed size when only that column is kept.
+ * The labels of a column that is not kept move onto its line one by one.
  */
 export function boundaryPass(s: Solve): void {
   const area = slotArea(s.model, s.obs);
@@ -120,14 +121,70 @@ export function boundaryPass(s: Solve): void {
       if (c >= 0 && s.cands[c]!.kind === Kind.Boundary && s.cands[c]!.bside === side) members.push(i);
     }
     if (members.length < 2) continue;
-    if (!restack(s, area, side, members, true, guard) && s.anyShrunk(members)) restack(s, area, side, members, false, guard);
+    const kept =
+      restack(s, area, side, members, true, guard) ||
+      (s.anyShrunk(members) && restack(s, area, side, members, false, guard));
+    if (!kept) straighten(s, area, side, members, guard);
   }
 }
 
 /**
+ * Moves the labels of a boundary column onto its line facing the picture, one by one: each to
+ * its row there or to one up to a label height beside it, the first where it is feasible and
+ * free and costs no more (and, with `guard`, uncovers no mark before the prefix end).
+ */
+function straighten(s: Solve, area: Rect, side: number, members: readonly number[], guard: number | null): void {
+  const model = s.model;
+  let depth = 0;
+  for (const i of members) {
+    const r = s.cands[s.state.placed[i]!]!.rect;
+    depth = maxf(depth, side <= 1 ? r.w() : r.h());
+  }
+  const moved: number[] = [];
+  for (const i of members) {
+    const item = model.items[i]!;
+    const id = s.state.placed[i]!;
+    const old = s.cands[id]!;
+    const at = side <= 1 ? old.rect.center().y : old.rect.center().x;
+    const size = side <= 1 ? old.rect.h() : old.rect.w();
+    const line = columnPort(area, item, side, at, depth);
+    if (old.leaders.length > 0 && old.leaders[0]!.port.dist(line) < EPS) continue;
+    const v = s.variants[i]![old.variant]!;
+    const most = old.cost + s.dynamicCost(i, id) + 1e-9;
+    s.state.unplace(i, s.cands);
+    for (const k of [0, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1, 1]) {
+      const c = columnCandidate(model, area, item, old.variant, v, side, at + k * size, depth, old.rank);
+      c.level = old.level;
+      c.setVariantShape(v);
+      s.evaluator.evalUsable(c, v);
+      if (
+        !c.feasible ||
+        !s.state.isFree(c, s.cands, s.obs, i) ||
+        c.cost + s.state.dynamicCost(c, s.cands, s.obs, i) > most
+      ) {
+        continue;
+      }
+      const next = s.cands.length;
+      s.cands.push(c);
+      s.byItem[i]!.push(next);
+      s.state.place(i, next, s.cands);
+      if (guard !== null && s.uncovers([id], guard, [])) {
+        s.state.unplace(i, s.cands);
+        continue;
+      }
+      moved.push(i);
+      break;
+    }
+    if (s.state.placed[i]! < 0) s.state.place(i, id, s.cands);
+  }
+  if (s.trace !== null) s.trace.pass("boundary", "straighten", moved);
+}
+
+/**
  * Lay out the boundary column of `members` on `side` (`full`: shrunk labels at full size)
- * and keep it when every label stays feasible and free and the total cost drops (and, with
- * `guard`, no mark before the prefix end is left uncovered, see {@link Solve.uncovers}).
+ * and keep it when every label stays feasible and free and, unless they are to be spread
+ * evenly, the total cost drops (and, with `guard`, no mark before the prefix end is left
+ * uncovered, see {@link Solve.uncovers}).
  */
 function restack(s: Solve, area: Rect, side: number, members: readonly number[], full: boolean, guard: number | null): boolean {
   const fresh = columnCands(s, area, side, members, full);
@@ -150,8 +207,8 @@ function restack(s: Solve, area: Rect, side: number, members: readonly number[],
     placedNow.push(i);
   }
   if (ok) {
-    const after = totalCost(s, order);
-    if (after < before - 1e-9 && !(guard !== null && s.uncovers(old.map(([, c]) => c), guard, []))) {
+    const better = totalCost(s, order) < before - 1e-9 || s.model.placement.boundary.spread;
+    if (better && !(guard !== null && s.uncovers(old.map(([, c]) => c), guard, []))) {
       if (s.trace !== null) s.trace.pass("boundary", "boundary", order);
       return true;
     }

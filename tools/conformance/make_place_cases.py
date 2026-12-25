@@ -318,6 +318,15 @@ CASES["group-fan"] = case(
                pt("g3", 151, 104, "Cluster", group="c")]},
     {"placed_min": 1, "reasons": {"g2": "grouped", "g3": "grouped"}})
 
+CASES["blank-label"] = case(
+    "an item with a blank label is not labeled; a group takes the text of the members that have one",
+    {"canvas": {"width": 300, "height": 200},
+     "items": [pt("a", 80, 60, ""), pt("b", 84, 60, "Beta"), pt("c", 200, 60, " \n\u00a0", required=True),
+               pt("g1", 150, 150, "", group="g"), pt("g2", 153, 151, "Cluster", group="g"),
+               pt("h1", 250, 150, "", group="h"), pt("h2", 253, 151, "", group="h")]},
+    {"placed_ids": ["b", "g1"], "text_lines": {"g1": ["Cluster"]}, "omission_order": ["g2"],
+     "reasons": {"a": "no_label", "c": "no_label", "g2": "grouped", "h1": "no_label", "h2": "no_label"}})
+
 # --- text layout -----------------------------------------------------------------------
 CASES["wrap-class-name"] = case(
     "wrapping at the dots of a qualified name (bundled font, simple shaping)",
@@ -617,6 +626,21 @@ CASES["leader-attach-center"] = case(
      "box": {"a": {"x": 199.5, "y": 92.2, "w": 35.892, "h": 15.6, "tol": 0.01}}},
     "The label stands 18 px (min_distance) and 1.5 px (leaders.anchor_gap) from the mark, as "
     "with a leader from the boundary.")
+
+CASES["leader-from-the-middle-of-a-ring"] = case(
+    "the leader of an anchor inside a ring starts on the ring's outside",
+    {"canvas": {"width": 300, "height": 200}, "degrade": ["omit"],
+     "placement": {"models": ["distant"], "position_order": ["right"]},
+     "leaders": {"angles": [0], "style": "angles"},
+     "items": [{**pt("a", 100, 100, "Alpha"),
+                "anchor": {"type": "point", "x": 100, "y": 100, "mark": {
+                    "shape": "polygon", "relative": True,
+                    "points": [[-40, -40], [40, -40], [40, 40], [-40, 40]],
+                    "holes": [[[-30, -30], [30, -30], [30, 30], [-30, 30]]]}}}]},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 159.5, "y": 92.2, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "From the ring's right side (x = 140) the label stands 18 px (min_distance) and 1.5 px "
+    "(leaders.anchor_gap) away; a leader from the reference point would cross the ring.")
 
 CASES["whole-floats"] = case(
     "whole numbers written as floats count as the integers they are",
@@ -975,6 +999,30 @@ CASES["boundary-column-full-size"] = case(
     "to 0.7225 (8.67 px; the ends 8 px away keep the label margin from so low a box). The "
     "column takes it with the others at its full size, 12 px (spec §6.6).")
 
+CASES["boundary-column-spread"] = case(
+    "a boundary column with `spread` is evenly spread, whatever its leaders cost",
+    {"canvas": {"width": 300, "height": 180},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["right"], "align": "spread"}},
+     "items": [pt(f"v{k}", 100, 70 + 10 * k, f"Valve {k}") for k in (1, 2, 3)]},
+    {"placed": 3, "box": {f"v{k}": {"x": 248.764, "y": round(83.58 + (k - 2) * 172 / 3, 3),
+                                    "w": 43.236, "h": 12.84, "tol": 0.01} for k in (1, 2, 3)}},
+    "The rows are a third of the label area's height, 172 px, apart. Beside the points (y = 80, "
+    "90, 100) the leaders would be shorter.")
+
+CASES["boundary-column-straightened"] = case(
+    "labels of a boundary column that does not fit as a whole still move onto its line",
+    {"canvas": {"width": 300, "height": 180},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["right"]}},
+     "avoid": {"label": {"wall": "hard"}},
+     "obstacles": {"vector": [{"class": "wall", "rects": [[215, 60, 10, 60]]}]},
+     "items": [pt("a", 100, 40, "Alpha"), pt("b", 100, 90, "Be"), pt("c", 100, 140, "Gamma Delta")]},
+    {"placed": 3,
+     "box": {"a": {"x": 210.952, "y": 32.2, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "b": {"x": 273.832, "y": 83.856, "w": 18.168, "h": 12.288, "tol": 0.01},
+             "c": {"x": 210.952, "y": 133.58, "w": 81.048, "h": 12.84, "tol": 0.01}}},
+    "The wall keeps `Be` off the line, 292 − 81.048 (the widest label) = 210.952: it stays at "
+    "the edge, and the other two leave it.")
+
 # --- backgrounds and coordinates ------------------------------------------------------
 CASES["svg-background"] = case(
     "SVG background geometry is avoided",
@@ -992,6 +1040,49 @@ CASES["svg-text-box"] = case(
     "The top position (box top at y = 51.4: the label box fits the ink of `Alpha`) is free of "
     "the text's box only if the box ends 0.2 em below the baseline (49.4); with the descender of "
     "the bundled font (0.293 em, 53.12) it is blocked and the label goes right.")
+
+CASES["svg-curve-across-the-picture"] = case(
+    "a curve across the whole picture is a line, not the background",
+    {"canvas": {"width": 200, "height": 120},
+     "placement": {"models": ["adjacent"], "position_order": ["top-right", "bottom-right"]},
+     "obstacles": {"svg": {
+         "source": '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120">'
+                   '<rect width="200" height="120" fill="#fff"/>'
+                   '<path d="M0 120L200 0" fill="none" stroke="#369" stroke-width="3"/></svg>'}},
+     "items": [pt("a", 100, 60, "Alpha")]},
+    {"placed": 1, "anchor_side": {"a": "bottom-right"}},
+    "The curve passes the point and the box above it on the right.")
+
+CASES["svg-stroke-marks"] = case(
+    "a mark from the SVG is as wide as its strokes are drawn",
+    {"canvas": {"width": 300, "height": 120}, "placement": {"position_order": ["right"]},
+     "obstacles": {"svg": {
+         "source": '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120" '
+                   'fill="none" stroke="#369" stroke-width="20">'
+                   '<path id="pipe" d="M40 20 V100"/><circle id="ring" cx="180" cy="60" r="30"/></svg>',
+         "auto_mark_items": True}},
+     "items": [pt("pipe", 40, 60, "Pipe", svg_id="pipe"),
+               pt("ring", 180, 60, "Ring", svg_id="ring")]},
+    {"placed": 2,
+     "box": {"pipe": {"x": 51, "y": 52.338, "w": 28.104, "h": 15.324, "tol": 0.01},
+             "ring": {"x": 221, "y": 52.338, "w": 28.956, "h": 15.324, "tol": 0.25}}},
+    "The strokes end 10 px beside their lines, at x = 50 and 220.")
+
+CASES["svg-marks-of-nothing"] = case(
+    "a mark that the SVG does not draw is a point, with a warning",
+    {"canvas": {"width": 300, "height": 120}, "placement": {"position_order": ["right"]},
+     "obstacles": {"svg": {
+         "source": '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120">'
+                   '<g id="empty"/><rect id="box" x="20" y="50" width="20" height="20"/></svg>',
+         "auto_mark_items": True}},
+     "items": [pt("box", 30, 60, "Box", svg_id="box"),
+               pt("missing", 130, 60, "Missing", svg_id="boxes"),
+               pt("empty", 230, 60, "Empty", svg_id="empty"),
+               {"id": "circle", "anchor": {"type": "point", "x": 30, "y": 20,
+                                           "mark": {"shape": "from_svg", "selector": "circle"}},
+                "label": {"type": "text", "text": "Circle"}}]},
+    {"placed": 4,
+     "warnings": [{"pointer": f"/items/{i}/anchor/mark", "code": "ignored"} for i in (1, 2, 3)]})
 
 CASES["distant-keeps-sides"] = case(
     "distant labels keep to the sides of an explicit position order",
@@ -1334,6 +1425,13 @@ CASES["own-nearest-points-hidden"] = case(
     {"placed_ids": ["a"], "anchor_side": {"a": "top"}},
     "The point lies inside the label box above Alpha's mark: the label hides it (at the cost of "
     "its class) rather than stand nearer to it than to its own mark.")
+CASES["own-nearest-points-beside-a-line"] = case(
+    "an unlabeled point in the label box beside a shorter line is not hidden",
+    {**POINTS, "obstacles": {"vector": [{"class": "points", "r": 1, "points": [[82, 48]]}]},
+     "items": [pt("a", 100, 60, "Alpha Beta\nC", placement={"position_order": ["top", "right"]})]},
+    {"placed_ids": ["a"], "anchor_side": {"a": "right"}},
+    "Above Alpha's mark the point would lie in the label box, left of the short second line: it "
+    "stays in view, and a reader would take the label for its label (spec §4.4).")
 
 # The marks of less important items that a label may cover (lower_items soft) compete with its
 # own mark unless it hides them entirely. The hub's label right of its mark spans x 63–90.288

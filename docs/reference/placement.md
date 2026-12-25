@@ -137,7 +137,8 @@ graphics. For a budget of your own to give the same result in the TypeScript eng
 the packages that run the Rust engine (Python, Java, WebAssembly, the command line), make
 it 2.5 times as large there.
 
-Only on a very slow machine or a very large problem do wall-clock guards stop the solve
-early: the greedy pass after ten times the budget, the local search after three times,
-where a budget below 100 ms counts as 100 ms. `stats.time_guard_hit` then says that the
-result may depend on timing.
+Only on a very slow or overloaded machine or with a very large problem do wall-clock
+guards stop the solve early: the greedy pass and the local search each after ten times the
+budget, where a budget below 100 ms counts as 100 ms. `stats.time_guard_hit` then says that
+the result may depend on timing. On a server, run no more solves at the same time than it
+has cores.

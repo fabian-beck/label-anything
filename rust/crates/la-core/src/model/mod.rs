@@ -188,6 +188,22 @@ impl LabelSpec {
     }
 }
 
+/// Whether the label of the problem `label` has nothing to draw (spec §5.1): blank texts
+/// only (empty or white space), none of a size given by the host.
+pub(crate) fn is_blank_label(label: &Value) -> bool {
+    let blank = |t: &Value| {
+        t["type"] == "text"
+            && !(t["width"].is_number() && t["height"].is_number())
+            && t["text"]
+                .as_str()
+                .is_some_and(|s| s.chars().all(char::is_whitespace))
+    };
+    match label["parts"].as_array() {
+        Some(parts) => parts.iter().all(blank),
+        None => blank(label),
+    }
+}
+
 /// An area anchor's polygon.
 #[derive(Clone, Debug)]
 pub struct Area {
@@ -614,6 +630,8 @@ pub enum KeepWith {
 #[derive(Clone, Debug)]
 pub struct Item {
     pub index: usize,
+    /// Its place in the problem's `items`: beyond `index` after items without a label.
+    pub input: usize,
     pub id: String,
     /// Reference point in canvas px.
     pub anchor: P,
@@ -770,6 +788,8 @@ pub struct Model {
     /// they are not labeled, their marks count (spec §2.3).
     pub beyond: Vec<bool>,
     pub items: Vec<Item>,
+    /// The items without a label (spec §5.1): not labeled, and no obstacles as items.
+    pub unlabeled: Vec<Item>,
     /// Vector obstacle primitives (problem vector layers and SVG geometry) with their
     /// class (names shared between primitives).
     pub vector: Vec<(Arc<str>, Prim)>,
@@ -1050,6 +1070,30 @@ fn groups_of(items: &[Item]) -> Vec<(usize, Vec<usize>)> {
     groups
 }
 
+/// The items to label, renumbered, and those without a label (spec §5.1): with a blank
+/// label, and in a group when every member's is blank.
+fn split_unlabeled(items: Vec<Item>) -> (Vec<Item>, Vec<Item>) {
+    let mut blank: Vec<bool> = items
+        .iter()
+        .map(|it| is_blank_label(&it.raw["label"]))
+        .collect();
+    if !blank.contains(&true) {
+        return (items, Vec::new());
+    }
+    for (_, members) in groups_of(&items) {
+        let all = members.iter().all(|&k| blank[k]);
+        for k in members {
+            blank[k] = all;
+        }
+    }
+    let (unlabeled, mut labeled): (Vec<Item>, Vec<Item>) =
+        items.into_iter().partition(|it| blank[it.index]);
+    for (k, it) in labeled.iter_mut().enumerate() {
+        it.index = k;
+    }
+    (labeled, unlabeled)
+}
+
 /// The anchor of a group's label: the mean of its members' anchors.
 fn centroid_of(items: &[Item], members: &[usize]) -> P {
     let sum = members
@@ -1082,7 +1126,7 @@ fn resolve_groups(m: &mut Model) {
             let mut t: Vec<String> = Vec::new();
             for &k in members {
                 let s = m.items[k].label.text();
-                if !s.is_empty() && !t.contains(&s) {
+                if !s.chars().all(char::is_whitespace) && !t.contains(&s) {
                     t.push(s);
                 }
             }
@@ -1093,7 +1137,8 @@ fn resolve_groups(m: &mut Model) {
         r.shape = shape;
         r.tip = false;
         if let LabelSpec::Text(t) = &mut r.label {
-            if texts.len() > 1 && t.explicit.is_none() {
+            // (a representative without a text of its own takes the others')
+            if !texts.is_empty() && texts != [t.text.as_str()] && t.explicit.is_none() {
                 t.text = texts.join(", ");
                 t.alternatives.clear();
             }
@@ -1157,7 +1202,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
                 .map_err(|e| raster_err(format!("{ptr}/rgba/data"), e))?
         } else {
             let s = src["source"].as_str().unwrap_or("");
-            if s.starts_with("data:") || looks_base64(s) {
+            if s.starts_with("data:") || is_base64(s) {
                 la_raster::decode_source(s).map_err(|e| raster_err(format!("{ptr}/source"), e))?
             } else {
                 let bytes = env
@@ -1304,6 +1349,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         )?;
         items.push(item);
     }
+    let (items, unlabeled) = split_unlabeled(items);
 
     // --- vector obstacles ---
     let mut vector: Vec<(Arc<str>, Prim)> = Vec::new();
@@ -1473,6 +1519,10 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
                 .collect()
         })
         .unwrap_or_default();
+    // the marks of the items without a label (spec §5.1)
+    for it in unlabeled.iter().filter(|it| !it.extended()) {
+        vector.push((intern("points"), Prim::Shape(it.shape.clone())));
+    }
     for (doc, src, ptr) in &svgs {
         let rules: Vec<(String, String)> = match src.get("classes").and_then(|v| v.as_array()) {
             Some(a) => a
@@ -1615,11 +1665,11 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         }
     }
     // an item's home region by name must exist
-    for (i, it) in items.iter().enumerate() {
+    for it in &items {
         if let Some(name) = &it.region {
             if !regions.ids.contains_key(name) {
                 warnings.push(Issue::new(
-                    format!("/items/{i}/region"),
+                    format!("/items/{}/region", it.input),
                     "unknown_region",
                     format!(
                         "no region is named '{name}': the item's home is the region at its anchor"
@@ -1843,6 +1893,7 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
         beyond,
         extent,
         items,
+        unlabeled,
         vector,
         rasters,
         region_fills: regions.fills,
@@ -1891,13 +1942,14 @@ pub(crate) fn points_of_single(v: &Value) -> Option<P> {
     Some(P::new(v.get(0)?.as_f64()?, v.get(1)?.as_f64()?))
 }
 
-/// Bare base64 (no `.`; file paths must carry an extension).
-fn looks_base64(s: &str) -> bool {
-    s.len() >= 16
-        && s.bytes().all(|c| {
-            c.is_ascii_alphanumeric()
-                || matches!(c, b'+' | b'/' | b'=' | b'-' | b'_' | b'\n' | b'\r' | b' ')
-        })
+/// Bare base64, not a path (spec §4.6): it starts as a PNG, JPEG or WebP image does, or it
+/// is longer than any path.
+fn is_base64(s: &str) -> bool {
+    let start = s.trim_ascii_start();
+    s.len() > 4096
+        || ["iVBORw0KGgo", "/9j/", "_9j_", "UklGR"]
+            .iter()
+            .any(|p| start.starts_with(p))
 }
 
 fn raster_opts(src: &Value, ptr: &str) -> Result<RasterOpts, BuildError> {
@@ -1978,21 +2030,27 @@ fn geom_to_prim(g: Geom) -> Prim {
     }
 }
 
-/// Polygon rings of SVG geometry (fills; strokes become thin outlines; rects as rings).
-fn geoms_to_rings(geoms: &[Geom]) -> Vec<Vec<P>> {
-    let mut rings = Vec::new();
+/// The union of the shapes of an SVG outline, as rings for the non-zero rule.
+fn outline_rings(geoms: Vec<Geom>) -> Vec<Vec<P>> {
+    let mut out = Vec::new();
     for g in geoms {
         match g {
-            Geom::Polygon { rings: r, .. } => rings.extend(r.iter().cloned()),
-            Geom::Rect(r) => rings.push(r.corners().to_vec()),
-            Geom::Polyline { points, .. } => {
-                if points.len() >= 3 {
-                    rings.push(points.clone());
-                }
+            Geom::Polygon {
+                mut rings,
+                even_odd,
+            } => {
+                polygon::orient_rings(&mut rings, even_odd);
+                out.extend(rings);
             }
+            Geom::Polyline {
+                points,
+                width,
+                closed,
+            } => out.extend(polygon::stroke_rings(&points, width * 0.5, closed)),
+            Geom::Rect(r) => out.push(r.corners().to_vec()),
         }
     }
-    rings
+    out
 }
 
 /// Build a mark shape from a mark JSON object placed at `at` (canvas px).
@@ -2081,26 +2139,31 @@ pub fn mark_shape(
             (Shape::polygon(vec![ring], false, at), true)
         }
         "from_svg" => {
+            let id = m.get("svg_id").and_then(|v| v.as_str());
+            let sel = m.get("selector").and_then(|v| v.as_str()).unwrap_or("");
+            let mut known = false;
             let mut geoms = Vec::new();
             for (doc, _, _) in svgs {
-                if let Some(id) = m.get("svg_id").and_then(|v| v.as_str()) {
+                if let Some(id) = id {
                     if let Some(g) = doc.geometry_by_id(id) {
+                        known = true;
                         geoms.extend(g);
                     }
-                } else if let Some(sel) = m.get("selector").and_then(|v| v.as_str()) {
+                } else {
                     geoms.extend(
                         doc.geometry_by_selector(sel)
                             .map_err(|e| err(format!("{ptr}/selector"), "pattern", e))?,
                     );
                 }
             }
-            let rings = geoms_to_rings(&geoms);
+            let rings = outline_rings(geoms);
             if rings.is_empty() {
-                warnings.push(Issue::new(
-                    ptr,
-                    "ignored",
-                    "from_svg mark not found in the SVG background; using a point",
-                ));
+                let why = match id {
+                    Some(id) if known => format!("the SVG element '{id}' draws nothing"),
+                    Some(id) => format!("no SVG element has the id '{id}'"),
+                    None => format!("nothing drawn in the SVG matches '{sel}'"),
+                };
+                warnings.push(Issue::new(ptr, "ignored", format!("{why}; using a point")));
                 (Shape::circle(at, 2.0), false)
             } else {
                 (Shape::polygon(rings, false, at), false)
@@ -2515,6 +2578,7 @@ fn build_item(
     };
     Ok(Item {
         index: i,
+        input: i,
         id,
         anchor,
         shape,

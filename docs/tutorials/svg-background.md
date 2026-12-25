@@ -44,6 +44,10 @@ The outliers are drawn in the SVG too. `svg_id` names the element that draws an 
 touches. It also leaves its obstacle class, so a label pays nothing for covering its own
 point.
 
+The mark is the outline of what the element draws: its fill, or its lines as wide as they
+are drawn, and all shapes of a group together. An id that the file does not have, or an
+element that draws nothing, leaves a point and an `ignored` warning.
+
 ## The result
 
 ![The SVG chart with the outliers labeled](../assets/gallery/svg-background.svg)
@@ -65,4 +69,5 @@ shows what each class covers.
 
 Without `classes`, the preset's rules apply. Those of `auto` and `scatter` suit SVG
 exported from matplotlib, ggplot2, Vega or Plotly: text is `text`, circles and small
-shapes are `points`, paths and lines are `lines` ([presets](../reference/presets.md)).
+shapes are `points`, paths and lines are `lines` ([presets](../reference/presets.md)). A
+filled shape as large as the picture is its background, and ignored.

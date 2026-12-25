@@ -1,0 +1,38 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
+import { markBoxes, snapshotSvg } from "../src/svg.js";
+
+/** The `<svg>` of a page with this markup. */
+function page(html: string): SVGSVGElement {
+  document.body.innerHTML = html;
+  return document.querySelector("svg")!;
+}
+
+describe("snapshotSvg", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("leaves out what HTML allows and XML does not", () => {
+    const svg = page(`<svg width="100" height="50" @click="a" inkscape:version="1">
+      <!-- axis -- labels --><g inkscape:label="Layer 1" :class="b" (click)="c" data-n="1"><circle cx="20" cy="30" r="4"/></g>
+      <sodipodi:namedview id="base"></sodipodi:namedview><text>Milan\u000bCity</text></svg>`);
+    svg.querySelector("text")!.append(" Party \ud83c");
+    const snapshot = snapshotSvg(svg, { marks: [svg.querySelector("circle")!] });
+    const { boxes } = markBoxes(snapshot);
+    expect(boxes[0]!.x).toBeCloseTo(16, 0);
+    expect(snapshot.source).toContain("MilanCity Party <");
+    expect(snapshot.source).toContain('data-n="1"');
+    expect(svg.querySelector("g")!.getAttribute("inkscape:label")).toBe("Layer 1"); // the page is left alone
+  });
+
+  it("takes the size of an <svg> from the page, and from its viewBox if it has one", () => {
+    const size = (attrs: string) => {
+      const { scene } = markBoxes(snapshotSvg(page(`<svg ${attrs}></svg>`)));
+      return [scene.width, scene.height];
+    };
+    expect(size('style="width: 640px; height: 400.5px"')).toEqual([640, 400.5]);
+    expect(size('width="100%" height="300" style="width: 320px"')).toEqual([320, 300]);
+    expect(size('viewBox="0 0 64 40" style="width: 640px; height: 400px"')).toEqual([64, 40]);
+  });
+});

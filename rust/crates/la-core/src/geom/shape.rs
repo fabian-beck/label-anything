@@ -435,7 +435,8 @@ impl Shape {
         len * inside as f64 / n as f64
     }
 
-    /// First boundary point along the ray from the reference point in direction `dir`.
+    /// Where the ray from the reference point in direction `dir` leaves the shape; from a
+    /// point outside a polygon, where it does so for the last time (spec §3.3).
     pub fn boundary_point(&self, dir: P) -> P {
         let d = dir.norm();
         let o = self.reference();
@@ -455,16 +456,16 @@ impl Shape {
                 }
                 *c + d * (1.0 / den.sqrt())
             }
+            Shape::Polygon(p) if !self.contains(o) => polygon::last_crossing(&p.rings, o, d),
             _ => {
-                // bisection on the signed distance along the ray (the reference point may
-                // be outside concave shapes; then the first exit is searched from there)
+                // bisection on containment along the ray
                 let bb = self.bbox();
                 let far = len2d(bb.w(), bb.h()) + o.dist(bb.center()) + 1.0;
+                if let Shape::Polygon(p) = self {
+                    return o + d * polygon::exit_ray(&p.rings, p.even_odd, o, d, far);
+                }
                 let mut lo = 0.0;
                 let mut hi = far;
-                if !self.contains(o) {
-                    return o;
-                }
                 for _ in 0..48 {
                     let mid = (lo + hi) * 0.5;
                     if self.contains(o + d * mid) {
@@ -1011,6 +1012,30 @@ mod tests {
         let e = Shape::ellipse(P::new(0.0, 0.0), 10.0, 5.0, 0.0);
         let b = e.boundary_point(P::new(0.0, 1.0));
         assert!((b.y - 5.0).abs() < 1e-12);
+        // from the middle of a square ring: its outer side, also through the corners
+        let o = P::new(0.0, 0.0);
+        let pts = |v: &[(f64, f64)]| v.iter().map(|&(x, y)| P::new(x, y)).collect::<Vec<_>>();
+        let outer = pts(&[(-9.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)]);
+        let hole = pts(&[(-5.0, -5.0), (-5.0, 5.0), (5.0, 5.0), (5.0, -5.0)]);
+        let ring = Shape::polygon(vec![outer, hole], false, o);
+        assert_eq!(ring.boundary_point(P::new(1.0, 0.0)), P::new(9.0, 0.0));
+        let b = ring.boundary_point(P::new(-1.0, 1.0));
+        assert!(b.dist(P::new(-9.0, 9.0)) < 1e-9, "{b:?}");
+        // from the mouth of a clamp: the outside of its jaw, or, where the ray leaves through
+        // the mouth, the nearest point
+        let clamp = pts(&[
+            (-9.0, -9.0),
+            (9.0, -9.0),
+            (9.0, -6.0),
+            (-5.0, -6.0),
+            (-5.0, 6.0),
+            (9.0, 6.0),
+            (9.0, 9.0),
+            (-9.0, 9.0),
+        ]);
+        let clamp = Shape::polygon(vec![clamp], false, o);
+        assert_eq!(clamp.boundary_point(P::new(0.0, -1.0)), P::new(0.0, -9.0));
+        assert_eq!(clamp.boundary_point(P::new(1.0, 0.0)), P::new(-5.0, 0.0));
     }
 
     #[test]

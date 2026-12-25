@@ -33,8 +33,9 @@ ink.coverage; // Uint8Array(400 * 300), 0..255 = covered fraction of each cell
 * **PNG** is decoded by the built-in decoder, synchronously and identically to the Rust
   crate.
 * **JPEG and WebP** are decoded only by `decodeAsync()`, with the platform decoder
-  (`createImageBitmap` and `OffscreenCanvas`: browsers, web workers, Deno). In Node.js,
-  decode them with a library of your choice and pass the pixels to `rgbaFromBytes`.
+  (`createImageBitmap` and `OffscreenCanvas`: browsers, web workers, Deno), which turns a
+  photo upright by its EXIF orientation. In Node.js, decode them with a library of your
+  choice, let it apply the orientation too, and pass the pixels to `rgbaFromBytes`.
   Platform decoders differ slightly, so coverage from JPEG and WebP is not guaranteed to
   be bit-identical across implementations.
 * Raw RGBA (`rgbaFromBase64`, `rgbaFromBytes`) is always exact.
