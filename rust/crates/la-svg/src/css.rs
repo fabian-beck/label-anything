@@ -4,6 +4,9 @@
 //! CSS error recovery requires), declarations with `!important`, comments, and skipping of
 //! at-rules (`@media`, `@font-face`, `@import`, `@keyframes`, ...) including their blocks.
 
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
 use crate::selector::{parse_selector_list, Complex, SelectorMode};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,7 +61,7 @@ fn strip_comments(s: &str) -> String {
 
 /// Index of the first `target` byte at nesting level 0 (outside strings, (), [] and {}),
 /// starting at `i`; `b.len()` if none.
-fn find_top(b: &[u8], mut i: usize, targets: &[u8]) -> usize {
+pub(crate) fn find_top(b: &[u8], mut i: usize, targets: &[u8]) -> usize {
     let mut depth = 0usize;
     while i < b.len() {
         let x = b[i];
@@ -74,6 +77,75 @@ fn find_top(b: &[u8], mut i: usize, targets: &[u8]) -> usize {
         i += 1;
     }
     b.len()
+}
+
+/// The custom properties (`--name`) of an element, some without a value, and those that it
+/// inherits.
+#[derive(Debug, Default)]
+pub(crate) struct Vars {
+    pub own: BTreeMap<String, Option<String>>,
+    pub parent: Option<Rc<Vars>>,
+}
+
+impl Vars {
+    fn get(&self, name: &str) -> Option<&str> {
+        let mut at = self;
+        loop {
+            match at.own.get(name) {
+                Some(value) => return value.as_deref(),
+                None => at = at.parent.as_deref()?,
+            }
+        }
+    }
+}
+
+/// Frees the chain in a loop: it is as long as the document is deep.
+impl Drop for Vars {
+    fn drop(&mut self) {
+        let mut next = self.parent.take();
+        while let Some(mut vars) = next.and_then(Rc::into_inner) {
+            next = vars.parent.take();
+        }
+    }
+}
+
+/// How deep the values of custom properties may refer to one another.
+const MAX_VAR_DEPTH: u32 = 8;
+
+/// How much text (UTF-16 units) may be read for one value, with that of all its `var()`s.
+const MAX_VAR_TEXT: usize = 10_000;
+
+/// `value` with its `var(--name, fallback)`s replaced; `None` when one of them has no value.
+pub(crate) fn substitute(value: &str, vars: &Vars) -> Option<String> {
+    replace_vars(value, vars, MAX_VAR_DEPTH, &mut { MAX_VAR_TEXT })
+}
+
+fn replace_vars(value: &str, vars: &Vars, depth: u32, left: &mut usize) -> Option<String> {
+    *left -= value.encode_utf16().take(*left).count();
+    if *left == 0 {
+        return None;
+    }
+    let b = value.as_bytes();
+    let mut out = String::new();
+    let mut i = 0;
+    while let Some(k) = value[i..].find("var(") {
+        let open = i + k + 4;
+        let end = find_top(b, open, b")");
+        let comma = find_top(&b[..end], open, b",");
+        let inner = depth.checked_sub(1)?;
+        let name = value[open..comma].trim_matches(|c: char| c.is_ascii_whitespace());
+        let own = vars
+            .get(name)
+            .and_then(|v| replace_vars(v, vars, inner, left));
+        out.push_str(&value[i..open - 4]);
+        out.push_str(&match own {
+            Some(v) => v,
+            None => replace_vars(value.get(comma + 1..end)?, vars, inner, left)?,
+        });
+        i = (end + 1).min(value.len());
+    }
+    out.push_str(&value[i..]);
+    Some(out)
 }
 
 /// Given `b[open] == '{'`, returns the index of the matching `}` (or `b.len()`).
@@ -200,7 +272,11 @@ pub(crate) fn parse_declarations(text: &str) -> Vec<Decl> {
             continue;
         }
         out.push(Decl {
-            name: name.to_ascii_lowercase(),
+            name: if name.starts_with("--") {
+                name.to_string()
+            } else {
+                name.to_ascii_lowercase()
+            },
             value: value.to_string(),
             important,
         });

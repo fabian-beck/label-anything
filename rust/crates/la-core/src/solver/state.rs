@@ -5,7 +5,7 @@ use crate::geom::shape::Shape;
 use crate::geom::{seg_len_in_rect, seg_seg_dist, Rect, EPS, P};
 use crate::grid::occupancy::Occupancy;
 use crate::index::{DynIndex, StaticIndex};
-use crate::leaders::{cand_leaders_conflict, Spacing};
+use crate::leaders::{cand_leaders_conflict, Root, Spacing};
 use crate::math::{maxf, minf};
 use crate::obstacles::{AvoidW, Dynamic, Obstacles};
 
@@ -89,6 +89,10 @@ pub struct State {
     /// `leaders::MIN_ANGLE`, and how far they reach beyond a candidate's box.
     clr: Vec<f64>,
     em: Vec<f64>,
+    /// Where the leaders of every item lead from ([`crate::leaders::roots`]) and the largest
+    /// gap before a mark.
+    roots: Vec<[Root; 2]>,
+    root_gap: f64,
     /// The space each item's label keeps from other labels and stubs (its spacing, at least
     /// its margin, spec §4.4) and the largest.
     margin: Vec<f64>,
@@ -107,9 +111,9 @@ pub struct State {
 
 impl State {
     /// `keys`: the priority key level of every item (smaller = more important); `clr`
-    /// and `em`: the leader clearance and font size of every item; `margin`: the space the
-    /// label of every item keeps from other labels; `cos_min`: the cosine of
-    /// `leaders::MIN_ANGLE`.
+    /// and `em`: the leader clearance and font size of every item; `roots`: where its leaders
+    /// lead from ([`crate::leaders::roots`]); `margin`: the space the label of every item keeps
+    /// from other labels; `cos_min`: the cosine of `leaders::MIN_ANGLE`.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         n_items: usize,
@@ -118,12 +122,14 @@ impl State {
         keys: Vec<usize>,
         clr: Vec<f64>,
         em: Vec<f64>,
+        roots: Vec<[Root; 2]>,
         margin: Vec<f64>,
         cos_min: f64,
         lower: Option<LowerMarks>,
     ) -> State {
         let n_keys = keys.iter().copied().max().map(|k| k + 1).unwrap_or(0);
-        let mut reach = clr.iter().copied().fold(0.0, maxf);
+        let root_gap = roots.iter().map(|r| r[0].gap).fold(0.0, maxf);
+        let mut reach = clr.iter().copied().fold(root_gap, maxf);
         if cos_min < 1.0 {
             reach = em.iter().copied().fold(reach, maxf);
         }
@@ -149,6 +155,8 @@ impl State {
             max_key: None,
             clr,
             em,
+            roots,
+            root_gap,
             cos_min,
             reach,
             seen: Vec::new(),
@@ -293,8 +301,8 @@ impl State {
     }
 
     /// How far leader conflicts reach beyond a candidate's bounding box when leaders may
-    /// not come close (`avoid.leader.leaders` hard): the largest clearance, and the
-    /// largest font size with the angle rule.
+    /// not come close (`avoid.leader.leaders` hard): the largest clearance or gap before a
+    /// mark, and the largest font size with the angle rule.
     pub fn leader_reach(&self, dy: &Dynamic) -> f64 {
         if dy.leader_leaders.is_hard() {
             self.reach
@@ -305,13 +313,19 @@ impl State {
 
     /// Spacing rules between the leaders of items `i` and `j`.
     #[inline]
-    pub fn spacing(&self, i: usize, j: usize) -> Spacing {
+    pub fn spacing(&self, i: usize, j: usize) -> Spacing<'_> {
         Spacing {
             clr: maxf(self.clr[i], self.clr[j]),
             near: maxf(self.em[i], self.em[j]),
             cos_min: self.cos_min,
             gap: maxf(self.margin[i], self.margin[j]),
+            roots: &self.roots,
         }
+    }
+
+    /// The largest gap between a leader and its mark.
+    pub fn root_gap(&self) -> f64 {
+        self.root_gap
     }
 
     /// The largest key level among placed labels (`None` when nothing is placed).

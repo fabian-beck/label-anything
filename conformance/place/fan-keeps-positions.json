@@ -1,0 +1,112 @@
+{
+  "kind": "place",
+  "name": "a fan takes only the items whose own positions allow its side",
+  "$comment": "Epsilon allows only `top`, where the other ends leave it no room: it gets no label, instead of one in the column on the right (spec §6.8).",
+  "problem": {
+    "canvas": {
+      "width": 320,
+      "height": 200
+    },
+    "placement": {
+      "position_order": [
+        "right"
+      ]
+    },
+    "items": [
+      {
+        "id": "alpha",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 88
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      },
+      {
+        "id": "beta",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 92
+        },
+        "label": {
+          "type": "text",
+          "text": "Beta"
+        }
+      },
+      {
+        "id": "gamma",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 96
+        },
+        "label": {
+          "type": "text",
+          "text": "Gamma"
+        }
+      },
+      {
+        "id": "delta",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Delta"
+        }
+      },
+      {
+        "id": "epsilon",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 104
+        },
+        "label": {
+          "type": "text",
+          "text": "Epsilon"
+        },
+        "placement": {
+          "position_order": [
+            "top"
+          ]
+        }
+      },
+      {
+        "id": "zeta",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 108
+        },
+        "label": {
+          "type": "text",
+          "text": "Zeta"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 5,
+    "reasons": {
+      "epsilon": "no_feasible_candidate"
+    },
+    "model": {
+      "alpha": "fan",
+      "beta": "fan",
+      "gamma": "fan",
+      "delta": "fan",
+      "zeta": "fan"
+    }
+  }
+}

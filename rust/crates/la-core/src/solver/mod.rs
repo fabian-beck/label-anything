@@ -191,6 +191,7 @@ impl<'a> Solve<'a> {
                 pri.prio.iter().map(|p| p.key).collect(),
                 model.items.iter().map(|it| it.len.clearance).collect(),
                 model.items.iter().map(|it| it.em()).collect(),
+                (0..n).map(|i| crate::leaders::roots(model, i)).collect(),
                 model.items.iter().map(|it| it.len.label_gap()).collect(),
                 la_expr::det_math::cos_deg(crate::leaders::MIN_ANGLE),
                 obs.dynamic.lower_cover.then(|| {

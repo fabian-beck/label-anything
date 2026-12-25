@@ -1,0 +1,209 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 240,
+      "height": 160
+    },
+    "degrade": [
+      "omit"
+    ],
+    "placement": {
+      "models": [
+        "distant"
+      ],
+      "min_distance": "2em",
+      "max_distance": "2em"
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 120,
+          "y": 80
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        },
+        "priority": 2,
+        "placement": {
+          "position_order": [
+            "top"
+          ]
+        }
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 118,
+          "y": 76
+        },
+        "label": {
+          "type": "text",
+          "text": "Beta"
+        },
+        "placement": {
+          "position_order": [
+            "right"
+          ]
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "a",
+        "placed": true,
+        "box": {
+          "x": 130.52379439003994,
+          "y": 38.99331285593961,
+          "w": 35.891999999999996,
+          "h": 15.599999999999994
+        },
+        "anchor": [
+          120.0,
+          80.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Alpha"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            32.292
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              121.33939201327782,
+              76.7664216362105
+            ],
+            [
+              130.52379439003994,
+              54.5933128559396
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            130.52379439003994,
+            54.5933128559396
+          ]
+        },
+        "cost": 2.1249782932954995,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 2.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "b",
+        "placed": true,
+        "box": {
+          "x": 143.4066871440604,
+          "y": 86.52379439003994,
+          "w": 29.23199999999997,
+          "h": 12.288000000000011
+        },
+        "anchor": [
+          118.0,
+          76.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Beta"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.367999999999999
+          ],
+          "line_widths": [
+            25.632
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              121.2335783637895,
+              77.33939201327782
+            ],
+            [
+              143.4066871440604,
+              86.52379439003994
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            143.4066871440604,
+            86.52379439003994
+          ]
+        },
+        "cost": 2.135441145866422,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 2,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 2008,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 32,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 4.260419439161922,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 80,
+        "rows": 54,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

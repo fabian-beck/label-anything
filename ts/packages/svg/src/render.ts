@@ -9,9 +9,9 @@ import { type Affine, type BBox, IDENTITY, apply, bboxExtend, bboxOfPoints, bbox
 import { type Length, parseLength, parseNumberList, resolveLength } from "./num.js";
 import { parsePath } from "./path.js";
 import { type MatchContext, complexMatches } from "./selector.js";
-import { type CascadeContext, type Computed, EMPTY_SPECIFIED, type Specified, cascade, compute, initialStyle, isFilled, isStroked } from "./style.js";
+import { type CascadeContext, type Computed, EMPTY_SPECIFIED, type Specified, cascade, compute, initialStyle, isFilled, isStroked, resolveVars } from "./style.js";
 import { layoutText } from "./text.js";
-import { type AspectRatio, DEFAULT_ASPECT_RATIO, parseAspectRatio, parseTransform, parseViewBox, viewBoxTransform } from "./transform.js";
+import { type AspectRatio, DEFAULT_ASPECT_RATIO, parseAspectRatio, parseOrigin, parseTransform, parseViewBox, viewBoxTransform } from "./transform.js";
 import {
   DEFAULT_ADVANCE,
   DEFAULT_ASCENT,
@@ -29,7 +29,7 @@ import {
 } from "./types.js";
 import { NS_SVG, NS_XLINK, type XmlDoc, localName, localOf, parseXml, plainAttr } from "./xml.js";
 
-export const MAX_RENDER_DEPTH = 384;
+export const MAX_RENDER_DEPTH = 64;
 export const MAX_VISITS = 2_000_000;
 export const MAX_POINTS = 8_000_000;
 const DEFAULT_VIEWPORT: [number, number] = [300, 150];
@@ -42,6 +42,7 @@ export interface Doc {
   styles: Computed[];
   xmlSpace: (boolean | null)[];
   ids: Map<string, number>;
+  cascade: CascadeContext;
 }
 
 export function docTag(doc: Doc, i: number): string {
@@ -64,14 +65,27 @@ function docHref(doc: Doc, i: number): string | undefined {
   return undefined;
 }
 
+/** The CSS declaration of a geometry property. */
+function docCss(doc: Doc, i: number, name: string): string | undefined {
+  return doc.specified[i]!.geometry?.get(name);
+}
+
 function docLength(doc: Doc, i: number, name: string): Length | null {
-  const v = docAttr(doc, i, name);
+  const v = docCss(doc, i, name) ?? docAttr(doc, i, name);
   return v === undefined ? null : parseLength(v);
 }
 
-function docTransform(doc: Doc, i: number): Affine {
-  const v = docAttr(doc, i, "transform");
-  return (v === undefined ? null : parseTransform(v)) ?? IDENTITY;
+/** The transform of element `i` in a viewport of size `vw` × `vh`. */
+function docTransform(doc: Doc, i: number, { vw, vh }: { vw: number; vh: number }): Affine {
+  const refs = { fs: doc.styles[i]!.font_size, vw, vh };
+  const css = docCss(doc, i, "transform");
+  const attr = docAttr(doc, i, "transform");
+  let m = IDENTITY;
+  if (css !== undefined) m = parseTransform(css, refs) ?? IDENTITY;
+  else if (attr !== undefined) m = parseTransform(attr, null) ?? IDENTITY;
+  const origin = docCss(doc, i, "transform-origin") ?? docAttr(doc, i, "transform-origin");
+  const o = origin === undefined ? null : parseOrigin(origin, refs);
+  return o === null ? m : mul(mul(translate(o[0], o[1]), m), translate(-o[0], -o[1]));
 }
 
 function docViewBox(doc: Doc, i: number): [number, number, number, number] | null {
@@ -243,8 +257,13 @@ export function parseScene(svg: string, options: ParseOptions): Scene {
       // (x.attrs holds unprefixed and prefixed names; cascade only uses unprefixed ones)
     }
     const parentStyle = x.parent === null ? initial : styles[x.parent]!;
+    styles[i] = compute(spec, parentStyle, space, cctx);
+    if (spec.vars !== undefined) spec.geometry = resolveVars(spec, parentStyle.vars, cctx)[0].geometry;
+    if (i === 0) {
+      // a percentage of the page says nothing about the picture
+      for (const [k, v] of spec.geometry ?? []) if (v.endsWith("%")) spec.geometry!.delete(k);
+    }
     specified[i] = spec;
-    styles[i] = compute(spec, parentStyle, space);
   }
   for (let i = 0; i < n; i++) {
     const el = elements[i]!;
@@ -253,7 +272,7 @@ export function parseScene(svg: string, options: ParseOptions): Scene {
     el.stroked = isStroked(styles[i]!);
   }
 
-  const doc: Doc = { xml, isSvg, specified, styles, xmlSpace, ids };
+  const doc: Doc = { xml, isSvg, specified, styles, xmlSpace, ids, cascade: cctx };
 
   // Viewport and canvas.
   const viewBox = docViewBox(doc, 0);
@@ -296,12 +315,12 @@ export function parseScene(svg: string, options: ParseOptions): Scene {
 
   const rootStyle = doc.styles[0]!;
   if (!rootStyle.display_none) {
-    const ctm = mul(
-      mul(scale(canvasWidth / width, canvasHeight / height), docTransform(doc, 0)),
-      viewBoxTransform(viewBox, docAspectRatio(doc, 0), width, height),
-    );
     const vw = viewBox === null ? width : viewBox[2];
     const vh = viewBox === null ? height : viewBox[3];
+    const ctm = mul(
+      mul(scale(canvasWidth / width, canvasHeight / height), docTransform(doc, 0, { vw, vh })),
+      viewBoxTransform(viewBox, docAspectRatio(doc, 0), width, height),
+    );
     const opacity = rootStyle.opacity;
     const ctx: Ctx = { ctm, vw, vh, opacity, attr: null, depth: 1 };
     const bbox = r.renderChildren(0, ctx, rootStyle);
@@ -339,6 +358,8 @@ export class Renderer {
   points = 0;
   private useStack: number[] = [];
   private depthWarned = false;
+  /** The features already reported as ignored. */
+  private ignored = new Set<string>();
 
   constructor(
     readonly doc: Doc,
@@ -362,8 +383,21 @@ export class Renderer {
     if (this.points > MAX_POINTS) fail("limit", `SVG geometry exceeds ${MAX_POINTS} points`);
   }
 
+  /** Warns, once for each `feature`, that the picture has more than is modelled. */
+  private ignore(feature: string, i: number): void {
+    if (this.ignored.has(feature)) return;
+    this.ignored.add(feature);
+    const tag = docTag(this.doc, i);
+    this.warn("ignored", `${feature} is not supported and was ignored (first at a <${tag}>)`);
+  }
+
   styleOf(i: number, ctx: Ctx, parent: Computed): Computed {
-    return ctx.attr !== null ? compute(this.doc.specified[i]!, parent, this.doc.xmlSpace[i]!) : this.doc.styles[i]!;
+    return ctx.attr !== null ? this.instanceStyle(i, parent) : this.doc.styles[i]!;
+  }
+
+  /** The style of element `i` in an instance of a `<use>`. */
+  private instanceStyle(i: number, parent: Computed): Computed {
+    return compute(this.doc.specified[i]!, parent, this.doc.xmlSpace[i]!, this.doc.cascade);
   }
 
   render(i: number, ctx: Ctx, parent: Computed): BBox | null {
@@ -380,6 +414,7 @@ export class Renderer {
     if (this.visits > MAX_VISITS) fail("limit", `SVG expands to more than ${MAX_VISITS} rendered elements`);
     const style = this.styleOf(i, ctx, parent);
     if (style.display_none) return null;
+    if ((docCss(doc, i, "transform-box") ?? "view-box") !== "view-box") this.ignore("transform-box", i);
     const opacity = ctx.opacity * style.opacity;
     const drawn = style.visible && opacity > 0;
     let bbox: BBox | null;
@@ -387,10 +422,10 @@ export class Renderer {
     switch (tag) {
       case "g":
       case "a":
-        bbox = this.renderChildren(i, { ...ctx, ctm: mul(ctx.ctm, docTransform(doc, i)), opacity, depth: ctx.depth + 1 }, style);
+        bbox = this.renderChildren(i, { ...ctx, ctm: mul(ctx.ctm, docTransform(doc, i, ctx)), opacity, depth: ctx.depth + 1 }, style);
         break;
       case "switch": {
-        const c: Ctx = { ...ctx, ctm: mul(ctx.ctm, docTransform(doc, i)), opacity, depth: ctx.depth + 1 };
+        const c: Ctx = { ...ctx, ctm: mul(ctx.ctm, docTransform(doc, i, ctx)), opacity, depth: ctx.depth + 1 };
         const k = this.switchChild(i);
         bbox = k === null ? null : this.render(k, c, style);
         break;
@@ -483,7 +518,7 @@ export class Renderer {
     if (!(w > 0 && h > 0)) return null;
     const vb = docViewBox(doc, i);
     const ctm = mul(
-      mul(mul(ctx.ctm, docTransform(doc, i)), translate(x, y)),
+      mul(mul(ctx.ctm, docTransform(doc, i, ctx)), translate(x, y)),
       viewBoxTransform(vb, docAspectRatio(doc, i), w, h),
     );
     const vw = vb === null ? w : vb[2];
@@ -516,14 +551,14 @@ export class Renderer {
     const ly = docLength(doc, i, "y");
     const x = lx === null ? 0 : resolveLength(lx, fs, ctx.vw);
     const y = ly === null ? 0 : resolveLength(ly, fs, ctx.vh);
-    const ctm = mul(mul(ctx.ctm, docTransform(doc, i)), translate(x, y));
+    const ctm = mul(mul(ctx.ctm, docTransform(doc, i, ctx)), translate(x, y));
     const attr = ctx.attr ?? i;
     const base: Ctx = { ...ctx, ctm, opacity, attr, depth: ctx.depth + 1 };
     this.useStack.push(t);
     try {
       switch (docTag(doc, t)) {
         case "symbol": {
-          const sym = compute(doc.specified[t]!, style, doc.xmlSpace[t]!);
+          const sym = this.instanceStyle(t, style);
           const lw = docLength(doc, i, "width") ?? docLength(doc, t, "width");
           const lh = docLength(doc, i, "height") ?? docLength(doc, t, "height");
           const w = lw === null ? ctx.vw : resolveLength(lw, fs, ctx.vw);
@@ -536,7 +571,7 @@ export class Renderer {
           return this.renderChildren(t, { ...base, ctm: m, vw, vh, opacity: opacity * sym.opacity }, sym);
         }
         case "svg": {
-          const st = compute(doc.specified[t]!, style, doc.xmlSpace[t]!);
+          const st = this.instanceStyle(t, style);
           if (st.display_none) return null;
           const size: [Length | null, Length | null] = [docLength(doc, i, "width"), docLength(doc, i, "height")];
           return this.renderSvg(t, base, st, opacity * st.opacity, size);
@@ -551,7 +586,7 @@ export class Renderer {
 
   private renderShape(i: number, ctx: Ctx, style: Computed, drawn: boolean): BBox | null {
     const doc = this.doc;
-    const ctm = mul(ctx.ctm, docTransform(doc, i));
+    const ctm = mul(ctx.ctm, docTransform(doc, i, ctx));
     const fs = style.font_size;
     const diag = Math.sqrt((ctx.vw * ctx.vw + ctx.vh * ctx.vh) / 2);
     const lx = (name: string): number | null => {
@@ -669,7 +704,11 @@ export class Renderer {
   }
 
   private renderText(i: number, ctx: Ctx, style: Computed, opacity: number): BBox | null {
-    const ctm = mul(ctx.ctm, docTransform(this.doc, i));
+    const ctm = mul(ctx.ctm, docTransform(this.doc, i, ctx));
+    if (style.vertical) this.ignore("writing-mode", i);
+    for (let k = i; k < this.elements[i]!.subtree_end; k++) {
+      if (docTag(this.doc, k) === "textPath") this.ignore("the path of <textPath>", i);
+    }
     const chunks = layoutText(this, i, ctx, ctm, style);
     let bbox: BBox | null = null;
     for (const c of chunks) bbox = bboxUnion(bbox, c.all);
@@ -699,7 +738,7 @@ export class Renderer {
     const w = resolveLength(lw, fs, ctx.vw);
     const h = resolveLength(lh, fs, ctx.vh);
     if (!(w > 0 && h > 0)) return null;
-    const ctm = mul(ctx.ctm, docTransform(doc, i));
+    const ctm = mul(ctx.ctm, docTransform(doc, i, ctx));
     const ring: Point[] = [apply(ctm, x, y), apply(ctm, x + w, y), apply(ctm, x + w, y + h), apply(ctm, x, y + h)];
     for (const p of ring) if (!(Number.isFinite(p[0]) && Number.isFinite(p[1]))) return null;
     const bbox = bboxOfPoints(ring);

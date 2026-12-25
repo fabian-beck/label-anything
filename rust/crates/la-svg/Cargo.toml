@@ -18,6 +18,7 @@ default = []
 serde = ["dep:serde"]
 
 [dependencies]
+la-expr.workspace = true
 serde = { workspace = true, optional = true }
 
 [[example]]

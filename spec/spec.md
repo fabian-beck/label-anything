@@ -331,7 +331,7 @@ tested by `conformance/svg/`. All output is in canvas pixels, y down.
 well-formed is an error (`parse`). The root must be `<svg>` (SVG namespace or none,
 else `invalid_value`); elements in other namespaces are never drawn. Limits (error
 `limit`): 1024 nesting levels, 10⁶ elements, 2·10⁶ rendered elements after `<use>`
-expansion, 8·10⁶ points; content more than 384 render levels deep (elements plus `<use>`
+expansion, 8·10⁶ points; content more than 64 render levels deep (elements plus `<use>`
 levels) is skipped with a `limit` warning.
 
 **Viewport and canvas.** The root's `width`/`height` (unitless, px, pt, pc, in, cm, mm,
@@ -349,18 +349,32 @@ viewport) size: x-like to the width, y-like to the height, others to √((w² + 
 **Styles.** Properties: `fill`, `stroke`, `stroke-width`, `fill-opacity`,
 `stroke-opacity`, `opacity`, `fill-rule`, `display`, `visibility`, `font-size`,
 `font-family`, `font-weight`, `font` (CSS only), `text-anchor`, `dominant-baseline`,
-`vector-effect`. Priority (lowest first): presentation attributes, `<style>` rules
-(by specificity, then source order; rules whose selector is outside the subset below, or
-uses a pseudo-class, are dropped; @-rules are skipped), inline `style`, `!important`
-rules, inline `!important`. Invalid values are ignored; `inherit`, `initial`, `unset`
-work. All properties but `opacity`, `display` and `vector-effect` inherit; `opacity`
-multiplies down the tree. A paint is *none* for `none`, colours with alpha 0 and
-`url(#id)` with a missing target and no fallback; existing paint servers and
-`currentColor` count as opaque. An element is **filled** if fill alpha × `fill-opacity` > 0 (images: always; `<line>`: never),
-**stroked** if stroke alpha × `stroke-opacity` > 0 and `stroke-width` > 0, and **drawn**
-if it is rendered (not `display:none`, not inside `<defs>`, `<clipPath>`, `<mask>`,
-`<marker>`, `<pattern>`, `<symbol>` or other non-rendering elements unless instantiated by
-`<use>`), its `visibility` is `visible` and the product of opacities is > 0.
+`vector-effect`, `letter-spacing`, `word-spacing`. Priority (lowest first): presentation
+attributes, `<style>` rules (by specificity, then source order; rules whose selector is
+outside the subset below, or uses a pseudo-class but `:root`, are dropped; @-rules are
+skipped), inline `style`, `!important` rules, inline `!important`. Invalid values are
+ignored; `inherit`, `initial`, `unset` work. All properties but `opacity`, `display` and
+`vector-effect` inherit; `opacity` multiplies down the tree. `var(--name, fallback)` is
+replaced by the custom property of the element or its nearest ancestor with one, else by
+the fallback; without either (or when custom properties refer to one another more than 8
+deep, or with more than 10,000 UTF-16 units of text to read) the property is `unset`.
+`light-dark(a, b)` is the colour `a`. A paint is *none* for `none`, colours with alpha 0
+and `url(#id)` with a missing target and no fallback; existing paint servers and
+`currentColor` count as opaque. An element is **filled** if fill alpha × `fill-opacity` >
+0 (images: always; `<line>`: never), **stroked** if stroke alpha × `stroke-opacity` > 0
+and `stroke-width` > 0, and **drawn** if it is rendered (not `display:none`, not inside
+`<defs>`, `<clipPath>`, `<mask>`, `<marker>`, `<pattern>`, `<symbol>` or other
+non-rendering elements unless instantiated by `<use>`), its `visibility` is `visible` and
+the product of opacities is > 0.
+
+**Geometry properties.** As CSS declarations, `x`, `y`, `width`, `height`, `cx`, `cy`, `r`,
+`rx`, `ry` (lengths; the size of the root in no percentage), `transform` and
+`transform-origin` override the attribute of the same name. The property `transform` has the
+2-D functions of CSS with angles in `deg`, `grad`, `rad` or `turn`, and lengths with a unit
+or in per cent of the nearest `viewBox` (else viewport). `transform-origin` `(x, y)` (default
+`0 0`; also as an attribute; lengths, percentages as for `transform`, `left`, `center`,
+`right`, `top`, `bottom`) makes the transform
+`translate(x, y) · transform · translate(−x, −y)`.
 
 **Geometry.** Drawn shapes (`rect` with `rx`/`ry`, `circle`, `ellipse`, `line`,
 `polyline`, `polygon`, `path` with all commands, `image`) produce a polygon (one ring per
@@ -373,22 +387,25 @@ its target with `transform · translate(x, y)`; styles inherit from the `<use>`.
 `<switch>` renders its first child without `requiredExtensions` whose `systemLanguage`
 (if any) includes English, skipping `<foreignObject>`; `<a>` acts like `<g>`. Not
 modelled: clipping, masks, filters, markers, dashes, transparency inside gradients or
-patterns, `<foreignObject>` content, external resources.
+patterns, `<foreignObject>` content, external resources, `calc()`; and with an `ignored`
+warning for the first use of each `transform-box` other than `view-box`, `writing-mode`
+other than horizontal and the path of a `<textPath>`.
 
-**Flattening** (tolerance `tolerance`): quadratic and cubic Béziers are
-transformed to canvas px and split into n uniform parameter steps, n = ⌈√(k·M/tol)⌉,
-M = maxᵢ |Pᵢ − 2Pᵢ₊₁ + Pᵢ₊₂|, k = ¼ (quadratic) or ¾ (cubic). Elliptical arcs (SVG
-implementation notes F.6.5; radii that are too small are scaled up and the centre is the
-chord midpoint), circles, ellipses and rounded corners are sampled uniformly in their
-angle with n = max(⌈|Δθ| / (2·acos(1 − tol/r))⌉, ⌈|Δθ| / 90°⌉), r = the largest singular
-value of CTM · R(φ) · diag(rx, ry); n ≤ 4096. All vertices lie on the exact curve and
-the polyline is within `tol` of it.
+**Flattening** (tolerance `tolerance`): quadratic and cubic Béziers are transformed to
+canvas px and split into n uniform parameter steps, n = ⌈√(k·M/tol)⌉, M = maxᵢ |Pᵢ − 2Pᵢ₊₁ +
+Pᵢ₊₂|, k = ¼ (quadratic) or ¾ (cubic). Elliptical arcs (SVG implementation notes F.6.5;
+radii that are too small are scaled up and the centre is the chord midpoint), circles,
+ellipses and rounded corners are sampled uniformly in their angle with n = max(⌈|Δθ| /
+(2·acos(1 − tol/r))⌉, ⌈|Δθ| / 90°⌉), r = the largest singular value of CTM · R(φ) · diag(rx,
+ry); n ≤ 4096. (In `det_math`, §10.4, with angles in degrees: acos x = atan2(√((1 − x)·(1 +
+x)), x).) All vertices lie on the exact curve and the polyline is within `tol` of it.
 
 **Text boxes.** Whitespace in a `<text>` collapses to single spaces and is trimmed at
 both ends (`xml:space="preserve"`: tabs and newlines become spaces). `<tspan>`, `<a>` and
 `<textPath>` content is laid out in order; the first value of `x`, `y`, `dx`, `dy`
 (lengths, em, %) positions it, and an absolute `x` or `y` starts a new chunk. A run spans
-`measure(text, font_size, first font family, weight)` horizontally and the measuring
+`measure(text, font_size, first font family, weight)`, plus `letter-spacing` for each code
+point and `word-spacing` for each space, horizontally and the measuring
 font's ascent above / descent below the baseline (`dominant-baseline` `middle`,
 `central`, `mathematical`: centred on y; `hanging`, `text-top`, `text-before-edge`: top at
 y; `ideographic`, `text-bottom`, `text-after-edge`: bottom at y). The engine measures SVG
@@ -616,11 +633,11 @@ A cell takes the number of the last fill covering its centre; cells no fill cove
 open. A cell is on a **border** when one of its 4 neighbours has another number.
 
 **Home.** The home of an item is the region named by `item.region` (a name no region has
-is a warning `unknown_region`, and the rule below applies); else the region of the cell
-containing its reference point (§11); when that cell is open, the region with the most
-cells among those touched by the bounding box of the item's mark grown by one cell (ties:
-the lower number); else open space. In a window (§2.3) the pole of an area passed whole can
-lie beyond the grid, where every cell reads as open: such an item names its home.
+is a warning `unknown_region`, and the rule below applies); else the region of the last
+fill that contains its reference point (§11), be it smaller than a cell or beyond the grid;
+without such a fill, the region of the cell containing the point; when the region found is
+open space, the region with the most cells among those touched by the bounding box of the
+item's mark grown by one cell (ties: the lower number); else open space.
 
 **A label box on the map.** For a box `B`, its overlap with each cell (the cell-unit
 interval lengths `wx`, `wy` of the box clamped to the grid, `w = wx · wy`) is summed by
@@ -1284,15 +1301,15 @@ font size.
   boxes, 0 when they overlap) join, nearest first (anchor distance, then index), up to 24
   items. A crowd of one gets a column only when its item has no label and at least one label
   in the way joins it (below).
-* **Sides.** A column stands right of the crowd when the seed's `position_order` has
-  `right`, `top-right` or `bottom-right`, left of it when it has a left position. Each
-  allowed side is laid out; the better plan is applied (labels for more important items:
-  the sorted key lists compared lexicographically, then more labels, then the lower total
-  static cost) and the other side is laid out again for the members left.
-* **Members.** The crowd's items without a label or labeled by the fallback search (§6.4)
-  (`always`: also those labeled on that side, by a non-internal label whose center x is ≥
-  the anchor's for the right side, < for the left), except one that fails in a column of
-  its own for a reason of its own (below).
+* **Sides.** An item allows a column right of it when its `position_order` has `right`,
+  `top-right` or `bottom-right`, and one left of it when it has a left position. Each side
+  that the seed allows is laid out; the better plan is applied (labels for more important
+  items: the sorted key lists compared lexicographically, then more labels, then the lower
+  total static cost) and the other side is laid out again for the members left.
+* **Members.** The crowd's items that allow the side and have no label or one of the
+  fallback search (§6.4) (`always`: also those labeled on that side, by a non-internal
+  label whose center x is ≥ the anchor's for the right side, < for the left), except one
+  that fails in a column of its own for a reason of its own (below).
 * **Layout.** Members ordered by anchor y, x, index keep their placed variant (else the
   first). Each layout is made at full size (as boundary columns, §6.6) first; when a member
   fails and a member's label is shrunk, it is made again with the placed variants, whose
@@ -1310,15 +1327,15 @@ font size.
   against everything placed, the members' own labels lifted and the members tested before
   counting as placed: a member fails for a reason of its own (statically infeasible) or
   because of the first placed label in conflict (in query order), the one in its way.
-* **Repair.** While the column fails: when it is too tall, the member without a label of the
-  highest rank (lowest priority) leaves; else the first label in the way of a failing member
-  whose item is placed, takes part, is not fixed, is labeled on that side and has a mark box
-  within the crowd's horizontal extent ± `em` joins the column; else one leaves, a failing
-  member without a label that fails for a reason of its own, else one with a label, which
-  keeps it (fixed), else another failing member (of these the one of the highest rank). The
-  column is given up when no member is without a label (`always`: and fewer than two members
-  remain), when more than 40 members remain, or when the budget is spent; a column without
-  failures replaces its members' labels.
+* **Repair.** While the column fails: when it is too tall, the member without a label of
+  the highest rank (lowest priority) leaves; else the first label in the way of a failing
+  member whose item is placed, takes part, is not fixed, allows the side, is labeled on it
+  and has a mark box within the crowd's horizontal extent ± `em` joins the column; else
+  one leaves, a failing member without a label that fails for a reason of its own, else
+  one with a label, which keeps it (fixed), else another failing member (of these the one
+  of the highest rank). The column is given up when no member is without a label
+  (`always`: and fewer than two members remain), when more than 40 members remain, or when
+  the budget is spent; a column without failures replaces its members' labels.
 * **Label budget.** A column keeps to `priority.budget`: while its members without a
   label would take the number of labels past `max_labels`, the lowest-priority member
   without a label leaves.
@@ -1476,12 +1493,15 @@ The reported cost (§11) has no disorder.
   `avoid.leader.lower_items` where it is given (§4.4).
 * **Region borders** (§4.8): on a region map, every border a leader crosses costs 1, as
   much as having a leader does by default.
-* **Spacing between leaders** (with `avoid.leader.leaders` hard): two leaders of
-  different labels conflict when a segment of one intersects a segment of the other, or
-  when a vertex of one (start, bends, port, underline ends) is closer than `clr` to a
-  segment of the other, `clr` being the larger clearance of the two items. The
-  start of one leader is exempt when the other leader starts within `clr` of it, or within
-  `√2 · clr` when both lead to fan or boundary labels.
+* **Spacing between leaders** (with `avoid.leader.leaders` hard): two leaders of different
+  labels conflict when they cross, or when a vertex of one (start, bends, port, underline
+  ends) is closer than `clr` to a segment of the other, `clr` being the larger clearance
+  of the two items. The start of one leader is exempt when the other leader starts within
+  `clr` of it, or within `√2 · clr` when both lead to fan or boundary labels. Two leaders
+  cross when a segment of one intersects a segment of the other, or crosses properly (in
+  the interior of both) the way from the start of the other back to its mark: `anchor_gap`
+  px toward the mark's reference point (no way where the leader starts at that point). A
+  line through this gap would cut the mark off from its leader.
 * **Diverging leaders** (with `avoid.leader.leaders` hard): two leaders of distant
   labels whose starts are closer than the larger font size of the two items conflict
   when the directions of their first segments differ by less than
@@ -1717,10 +1737,10 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   remove a pinned label like any label of lower priority (it is then no longer pinned),
   and the `regions` class and `placement.own_nearest` reject its box like any other. The
   warm-start box of a line item (§6.5a) that no longer lies along the line as a warm start
-  must is **re-seated**: its candidate is the label of §6.5a at the arc length found there
-  for the box, on the line, above or below it, whichever of the places there has its centre
-  nearest across the line to the box's centre (the first on ties); none when that stretch is
-  no place (its bend or chord) or has none.
+  must is **re-seated**: its candidate is the place of §6.5a whose centre is nearest to the
+  box's centre (the first on ties), of those at the arc length found there for the box, then
+  at `h/2`, `h`, `3h/2` and `2h` after and before it, as far as the label ends on the line;
+  none where there is no place.
 * The bands then run for the other items as always.
 * When a label is pinned, the solve ends after the greedy pass with the priority repair
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item

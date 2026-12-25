@@ -7,7 +7,9 @@
  */
 
 import { ceilFast, cmpF64, floorFast, maxf, minf, toIndex } from "../math.js";
-import { P, Rect, sampleRangeInRect } from "../geom/index.js";
+import { bboxOf, P, Rect, sampleRangeInRect } from "../geom/index.js";
+import { contains } from "../geom/polygon.js";
+import { IdList, StaticIndex } from "../spatial.js";
 import { GridSpec, Sat } from "./index.js";
 
 /** A fill of the region map: `region` 0 is open space, `k` the `k`-th region. */
@@ -38,6 +40,27 @@ export class Split {
 }
 
 const NO_SPLIT = new Split(0, 0, 0);
+
+/**
+ * The region of the last of `fills` that contains each of `points` (`null`: no fill does);
+ * `extent`: the area to index them on.
+ */
+export function regionsAt(fills: readonly RegionFill[], points: readonly P[], extent: Rect): (number | null)[] {
+  const boxes = points.map((p) => new Rect(p.x, p.y, p.x, p.y));
+  const index = new StaticIndex(boxes, extent, 32);
+  const near = new IdList();
+  const out: (number | null)[] = points.map(() => null);
+  for (const f of fills) {
+    let bb = Rect.EMPTY;
+    for (const q of f.rings) bb = bb.union(bboxOf(q));
+    index.query(bb, near);
+    for (let k = 0; k < near.len; k++) {
+      const i = near.ids[k]!;
+      if (contains(f.rings, f.evenOdd, points[i]!)) out[i] = f.region;
+    }
+  }
+  return out;
+}
 
 /** The regions of the grid cells and the cells on borders. */
 export class RegionMap {
@@ -85,12 +108,13 @@ export class RegionMap {
   }
 
   /**
-   * The home region of an item (spec §4.8): the region of the cell containing its reference
-   * point `at`; when that is open, the region of most cells among those the mark's bounding
-   * box `bbox` grown by one cell touches (ties: the lower region), else open.
+   * The home region of an item (spec §4.8): `under`, the region of the last fill that
+   * contains its reference point `at` ({@link regionsAt}), else the region of the cell
+   * containing it; when that is open, the region of most cells among those the mark's
+   * bounding box `bbox` grown by one cell touches (ties: the lower region), else open.
    */
-  home(at: P, bbox: Rect): number {
-    const r = this.at(at);
+  home(under: number | null, at: P, bbox: Rect): number {
+    const r = under ?? this.at(at);
     if (r !== 0) return r;
     const g = this.grid;
     const [c0, c1, r0, r1] = g.cellRange(bbox.inflate(g.cell));

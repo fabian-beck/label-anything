@@ -609,6 +609,18 @@ CASES["leader-beside-letters"] = case(
     "The labels of `leader-past-empty-corner`, with a's point 1 px higher: its leader would pass "
     "less than 0.05 em from the g.")
 
+CASES["leader-past-the-start-of-another"] = case(
+    "a leader does not pass between another leader and its mark",
+    {"canvas": {"width": 240, "height": 160}, "degrade": ["omit"],
+     "placement": {"models": ["distant"], "min_distance": "2em", "max_distance": "2em"},
+     "items": [pt("a", 120, 80, "Alpha", priority=2, placement={"position_order": ["top"]}),
+               pt("b", 118, 76, "Beta", placement={"position_order": ["right"]})]},
+    {"placed": 2, "model": {"a": "distant", "b": "distant"},
+     "box": {"a": {"x": 130.524, "y": 38.993, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "b": {"x": 143.407, "y": 86.524, "w": 29.232, "h": 12.288, "tol": 0.01}}},
+    "The leader of b 11.25° down would pass through the 1.5 px between the leader of a and its "
+    "dot, although it touches neither (spec §7): it goes 22.5° down.")
+
 CASES["leader-to-shapes"] = case(
     "a leader ends on the shape of its label, not on the box around it",
     {"canvas": {"width": 280, "height": 120}, "leaders": {"style": "angles", "angles": [45]},
@@ -1343,6 +1355,16 @@ CASES["fan-line-ends"] = case(
     "column (placement.fan = auto, the default) takes all six, the three placed labels in its "
     "way included, stacked in the order of the ends (spec §6.8).")
 
+CASES["fan-keeps-positions"] = case(
+    "a fan takes only the items whose own positions allow its side",
+    {"canvas": {"width": 320, "height": 200}, "placement": {"position_order": ["right"]},
+     "items": [pt(n.lower(), 150, 88 + 4 * k, n, **({"placement": {"position_order": ["top"]}} if n == "Epsilon" else {}))
+               for k, n in enumerate(["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"])]},
+    {"placed": 5, "reasons": {"epsilon": "no_feasible_candidate"},
+     "model": {k: "fan" for k in ("alpha", "beta", "gamma", "delta", "zeta")}},
+    "Epsilon allows only `top`, where the other ends leave it no room: it gets no label, instead of "
+    "one in the column on the right (spec §6.8).")
+
 CASES["fan-always"] = case(
     "fan labels with placement.fan = always: a crowd's labels move into a column",
     {"canvas": {"width": 240, "height": 140}, "placement": {"fan": "always"},
@@ -2075,6 +2097,16 @@ CASES["regions-area-omitted"] = case(
     {"canvas": {"width": 300, "height": 80}, "obstacles": STRIP, "items": [STRIP_ITEM]},
     {"placed": 0, "reasons": {"s": "no_feasible_candidate"}})
 
+CASES["regions-tiny-home"] = case(
+    "an area smaller than a grid cell has its own region as its home, not the one around it",
+    {"canvas": {"width": 300, "height": 160},
+     "obstacles": {"vector": [{"region": "big", "rects": [[0, 0, 300, 80]]}, {"region": "tiny", "rects": [[149, 39, 2, 2]]}]},
+     "items": [{"id": "t", "anchor": {"type": "area", "polygon": [[149, 39], [151, 39], [151, 41], [149, 41]]},
+                "label": {"type": "text", "text": "Tinyland"}}]},
+    {"placed": 1, "model": {"t": "distant"}, "has_leader": {"t": True}},
+    "No grid cell has its centre in the 2 px of the tiny region, so the cells there are the big one's. "
+    "The home is found in the regions themselves (spec §4.8): the name goes out into open space.")
+
 CASES["regions-soft"] = case(
     "with soft regions an area's name may lie in another region",
     {"canvas": {"width": 300, "height": 120}, "obstacles": STRIP, "placement": {"regions": "soft"},
@@ -2376,6 +2408,18 @@ CASES["pin-yield-bent-line"] = case(
     "but the line's point nearest to its centre is not the middle of the stretch it stands at, and the "
     "stretch runs in another direction a few px along the line: it bends too much for a direction "
     "known to 5° (spec §6.5a, warm start).")
+
+CASES["pin-yield-line-near"] = case(
+    "pin yield: a line's label keeps its side of the line where a little way along it there is room for it",
+    {"canvas": {"width": 200, "height": 100}, "placement": {"fallback": "none"},
+     "items": [{**_sized("brook", [[37, 22], [86, 40], [106, 42], [123, 54]]),
+                "label": {"type": "text", "text": "Brook", "width": 34, "height": 10, "padding": 0}}],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "brook", "placed": True, "rotation": 11, "box": {"x": 83, "y": 55, "w": 34, "h": 10}}]}},
+    {"placed": 1, "model": {"brook": "internal"}, "anchor_side": {"brook": "bottom"}},
+    PIN_ABOUT + " The zoom took the box some 15 px off the line. Below the stretch it lies at, the label "
+    "would touch the line's right end, which runs down: it is re-seated a few px to the left of it, not "
+    "above the line (spec §10.1).")
 
 CASES["pin-not-this-label"] = case(
     "pin: a label whose placement says pin: false is placed like in a solve without the pin",

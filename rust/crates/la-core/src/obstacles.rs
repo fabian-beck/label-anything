@@ -4,7 +4,7 @@
 use crate::geom::{dist_point_seg, dist_seg_rect, polygon, seg_overlaps_rect, Rect, EPS, P};
 use crate::grid::dt::{distance_transform, dt_maxima};
 use crate::grid::raster::MaskRaster;
-use crate::grid::regions::RegionMap;
+use crate::grid::regions::{regions_at, RegionMap};
 use crate::grid::{Backdrop, GridSpec, Sat};
 use crate::index::StaticIndex;
 use crate::labels::Variant;
@@ -518,20 +518,15 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         None
     };
     let home: Vec<u32> = match &regions {
-        Some(rm) => model
-            .items
-            .iter()
-            .map(|it| {
-                match it
-                    .region
-                    .as_ref()
-                    .and_then(|name| model.region_ids.get(name))
-                {
-                    Some(&r) => r,
-                    None => rm.home(it.shape.reference(), &it.shape.bbox()),
-                }
-            })
-            .collect(),
+        Some(rm) => {
+            let at: Vec<P> = model.items.iter().map(|it| it.shape.reference()).collect();
+            let under = regions_at(&model.region_fills, &at, &rm.grid.extent());
+            let own = |(i, it): (usize, &crate::model::Item)| {
+                let named = it.region.as_ref().and_then(|n| model.region_ids.get(n));
+                named.map_or_else(|| rm.home(under[i], at[i], &it.shape.bbox()), |&r| r)
+            };
+            model.items.iter().enumerate().map(own).collect()
+        }
         None => vec![0; model.items.len()],
     };
     names.remove("ignore");

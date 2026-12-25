@@ -1400,6 +1400,21 @@ fn line_positions((ra, rb): (f64, f64), w: f64, h: f64) -> Vec<f64> {
 /// on it and beside it, turned along it.
 pub fn line(item: &Item, vi: usize, v: &Variant, out: &mut Vec<Cand>) {
     let Some(line) = &item.line else { return };
+    let range = line_range(item, line, v);
+    let at = line_positions(range, v.w, v.h);
+    line_at(item, line, vi, v, range, &at, out);
+}
+
+/// The candidates of [`line`] at the arc lengths `at`, for places that lie between `range`.
+fn line_at(
+    item: &Item,
+    line: &crate::model::Line,
+    vi: usize,
+    v: &Variant,
+    range: (f64, f64),
+    at: &[f64],
+    out: &mut Vec<Cand>,
+) {
     let on = line_on_rank(item, line, v);
     let sides = line_sides(item);
     if (on.is_none() && sides.is_empty()) || line.pts.len() < 2 {
@@ -1409,8 +1424,7 @@ pub fn line(item: &Item, vi: usize, v: &Variant, out: &mut Vec<Cand>) {
     let it = item.index as u32;
     let turnable = can_turn(v);
     let need = 0.5 * line.width + item.len.offset;
-    let range = line_range(item, line, v);
-    for s in line_positions(range, v.w, v.h) {
+    for &s in at {
         let Some(st) = line_stretch(line, s, v.w) else {
             continue;
         };
@@ -1554,9 +1568,9 @@ fn line_warm(
 
 /// With `warm_start.pin: "yield"` (spec §10.1), the warm-start box of a line item that no
 /// longer lies along the line as [`line_warm`] wants it (the view was zoomed: the stretch
-/// under the label runs and bends otherwise): the label of [`line`] on the stretch that the
-/// box lies at, on the line, above or below it, whichever of these places has its center
-/// nearest across the line to the box's (the first on ties).
+/// under the label runs and bends otherwise): of the places of [`line`] at the stretch that
+/// the box lies at and up to two label heights along the line from it, the one whose center
+/// is nearest to the box's (the first on ties).
 fn line_reseat(
     item: &Item,
     line: &crate::model::Line,
@@ -1564,69 +1578,24 @@ fn line_reseat(
     v: &Variant,
     rect: Rect,
 ) -> Option<Cand> {
-    let on = line_on_rank(item, line, v);
-    let sides = line_sides(item);
-    if (on.is_none() && sides.is_empty()) || line.pts.len() < 2 {
-        return None;
-    }
-    let (hw, hh) = (v.w * 0.5, v.h * 0.5);
     let c0 = rect.center();
-    let (s, st) = line_stretch_at(line, c0, v.w)?;
-    let bend = st.hi - st.lo;
-    if bend > v.h + 1e-9 || st.chord < LINE_CHORD * minf(v.w, st.s1 - st.s0) {
-        return None;
+    let (s, _) = line_stretch_at(line, c0, v.w)?;
+    let (from, to) = (0.5 * v.w, line.len - 0.5 * v.w);
+    let mut at = vec![s];
+    for j in 1..=4 {
+        let d = 0.5 * v.h * j as f64;
+        at.extend([s + d, s - d].iter().filter(|&&s| s >= from && s <= to));
     }
-    let turned = can_turn(v) && st.angle != 0.0 && steepness(st.angle) <= line.max_rotation;
-    let n = P::new(-st.sin, st.cos);
-    let e = if turned {
-        hh
-    } else {
-        hw * n.x.abs() + hh * n.y.abs()
-    };
-    let (cos, sin) = if turned { (st.cos, st.sin) } else { (1.0, 0.0) };
-    let need = 0.5 * line.width + item.len.offset;
-    // the places of this stretch, by their offset across the line, as `line` makes them
-    let mut places: Vec<(f64, Side, f64)> = Vec::new();
-    if let Some(rank) = on {
-        places.push((0.5 * (st.lo + st.hi), Side::Internal, rank));
-    }
-    for &(p, rank, sign) in &sides {
-        let d = if sign < 0.0 {
-            st.lo - need - e
-        } else {
-            st.hi + need + e
-        };
-        if line.clear(st.m + n * d, hw, hh, cos, sin, need - 1e-6) {
-            places.push((d, Side::Pos(p), rank));
+    let mut near = Vec::new();
+    line_at(item, line, vi, v, line_range(item, line, v), &at, &mut near);
+    let mut best: Option<(f64, Cand)> = None;
+    for cd in near {
+        let d = cd.upright().center().dist(c0);
+        if best.as_ref().is_none_or(|b| d < b.0) {
+            best = Some((d, cd));
         }
     }
-    let d0 = (c0 - st.m).dot(n);
-    let mut best: Option<(f64, Side, f64)> = None;
-    for pl in places {
-        if best.is_none_or(|b| (pl.0 - d0).abs() < (b.0 - d0).abs()) {
-            best = Some(pl);
-        }
-    }
-    let (d, side, rank) = best?;
-    let c = st.m + n * d;
-    let mut cd = Cand::new(
-        item.index as u32,
-        vi as u16,
-        v.level,
-        Kind::Internal,
-        side,
-        rank,
-        Rect::from_center(c, hw, hh),
-    );
-    let range = line_range(item, line, v);
-    cd.inside = line_lack(s, range, bend, st.s1 - st.s0, v.w, v.h);
-    if turned {
-        let (bbox, turn, shape) = Turn::of(c, hw, hh, st.angle, cos, sin);
-        cd.rect = bbox;
-        cd.turn = Some(Box::new(turn));
-        cd.lshape = Some(Box::new(shape));
-    }
-    Some(cd)
+    best.map(|b| b.1)
 }
 
 /// Internal candidates of one variant (spec §6.3; area anchors: [`area`]).

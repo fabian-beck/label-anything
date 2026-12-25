@@ -134,6 +134,8 @@ export function layoutText(r: Renderer, i: number, ctx: Ctx, ctm: Affine, style:
           newChunk = false;
         }
         let w = r.measure(op.text, st.font_size, firstFamily(st.font_family), st.font_weight);
+        w += st.letter_spacing * [...op.text].length;
+        w += st.word_spacing * (op.text.split(" ").length - 1);
         if (!(w >= 0 && Number.isFinite(w))) w = 0;
         const a = r.ascent * st.font_size;
         const d = r.descent * st.font_size;

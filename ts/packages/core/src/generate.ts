@@ -1224,6 +1224,20 @@ function linePositions(ra: number, rb: number, w: number, h: number): number[] {
 export function line(item: Item, vi: number, v: Variant, out: Cand[]): void {
   const ln = item.line;
   if (ln === null) return;
+  const range = lineRange(item, ln, v);
+  lineAt(item, ln, vi, v, range, linePositions(range[0], range[1], v.w, v.h), out);
+}
+
+/** The candidates of {@link line} at the arc lengths `at`, for places that lie between `ra` and `rb`. */
+function lineAt(
+  item: Item,
+  ln: Line,
+  vi: number,
+  v: Variant,
+  [ra, rb]: readonly [number, number],
+  at: readonly number[],
+  out: Cand[],
+): void {
   const on = lineOnRank(item, ln, v);
   const sides = lineSides(item);
   if ((on === null && sides.length === 0) || ln.pts.length < 2) return;
@@ -1232,8 +1246,7 @@ export function line(item: Item, vi: number, v: Variant, out: Cand[]): void {
   const it = item.index;
   const turnable = canTurn(v);
   const need = 0.5 * ln.width + item.len.offset;
-  const [ra, rb] = lineRange(item, ln, v);
-  for (const s of linePositions(ra, rb, v.w, v.h)) {
+  for (const s of at) {
     const st = lineStretch(ln, s, v.w);
     if (st === null) continue;
     const bend = st.hi - st.lo;
@@ -1327,53 +1340,34 @@ function lineWarm(model: Model, item: Item, ln: Line, vi: number, v: Variant, re
 /**
  * With `warm_start.pin: "yield"` (spec §10.1), the warm-start box of a line item that no
  * longer lies along the line as {@link lineWarm} wants it (the view was zoomed: the stretch
- * under the label runs and bends otherwise): the label of {@link line} on the stretch that
- * the box lies at, on the line, above or below it, whichever of these places has its center
- * nearest across the line to the box's (the first on ties).
+ * under the label runs and bends otherwise): of the places of {@link line} at the stretch
+ * that the box lies at and up to two label heights along the line from it, the one whose
+ * center is nearest to the box's (the first on ties).
  */
 function lineReseat(item: Item, ln: Line, vi: number, v: Variant, rect: Rect): Cand | null {
-  const on = lineOnRank(item, ln, v);
-  const sides = lineSides(item);
-  if ((on === null && sides.length === 0) || ln.pts.length < 2) return null;
-  const hw = v.w * 0.5;
-  const hh = v.h * 0.5;
   const c0 = rect.center();
   const under = lineStretchAt(ln, c0, v.w);
   if (under === null) return null;
-  const [s, st] = under;
-  const bend = st.hi - st.lo;
-  if (bend > v.h + 1e-9 || st.chord < LINE_CHORD * minf(v.w, st.s1 - st.s0)) return null;
-  const turned = canTurn(v) && st.angle !== 0.0 && steepness(st.angle) <= ln.maxRotation;
-  const n = new P(-st.sin, st.cos);
-  const e = turned ? hh : hw * Math.abs(n.x) + hh * Math.abs(n.y);
-  const cos = turned ? st.cos : 1.0;
-  const sin = turned ? st.sin : 0.0;
-  const need = 0.5 * ln.width + item.len.offset;
-  // the places of this stretch, by their offset across the line, as `line` makes them
-  const places: [number, Side, number][] = [];
-  if (on !== null) places.push([0.5 * (st.lo + st.hi), SIDE_INTERNAL, on]);
-  for (const [p, rank, sign] of sides) {
-    const d = sign < 0.0 ? st.lo - need - e : st.hi + need + e;
-    if (ln.clear(st.m.add(n.mul(d)), hw, hh, cos, sin, need - 1e-6)) places.push([d, p, rank]);
+  const s = under[0];
+  const from = 0.5 * v.w;
+  const to = ln.len - 0.5 * v.w;
+  const at = [s];
+  for (let j = 1; j <= 4; j++) {
+    const d = 0.5 * v.h * j;
+    for (const t of [s + d, s - d]) if (t >= from && t <= to) at.push(t);
   }
-  const d0 = c0.sub(st.m).dot(n);
-  let best: [number, Side, number] | null = null;
-  for (const pl of places) {
-    if (best === null || Math.abs(pl[0] - d0) < Math.abs(best[0] - d0)) best = pl;
+  const near: Cand[] = [];
+  lineAt(item, ln, vi, v, lineRange(item, ln, v), at, near);
+  let best: Cand | null = null;
+  let bestD = Infinity;
+  for (const cd of near) {
+    const d = cd.upright().center().dist(c0);
+    if (d < bestD) {
+      bestD = d;
+      best = cd;
+    }
   }
-  if (best === null) return null;
-  const [d, side, rank] = best;
-  const c = st.m.add(n.mul(d));
-  const cd = new Cand(item.index, vi, v.level, Kind.Internal, side, rank, Rect.fromCenter(c, hw, hh));
-  const [ra, rb] = lineRange(item, ln, v);
-  cd.inside = lineLack(s, ra, rb, bend, st.s1 - st.s0, v.w, v.h);
-  if (turned) {
-    const [bbox, turn, shape] = turnOf(c, hw, hh, st.angle, cos, sin);
-    cd.rect = bbox;
-    cd.turn = turn;
-    cd.lshape = shape;
-  }
-  return cd;
+  return best;
 }
 
 /** Internal candidates of one variant (spec §6.3; area anchors: {@link area}). */

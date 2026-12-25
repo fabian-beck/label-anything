@@ -11,10 +11,9 @@
 //!   `CTM · R(φ) · diag(rx, ry)`, at least `ceil(|Δ| / 90°)`. All sample points lie on the
 //!   exact curve.
 
-use std::f64::consts::{FRAC_PI_2, PI, TAU};
-
 use crate::geom::Affine;
 use crate::path::Seg;
+use la_expr::det_math::{atan2_deg, sin_cos_deg};
 
 /// Upper bound for the segments of one curve (guards absurd coordinates).
 pub(crate) const MAX_CURVE_SEGMENTS: usize = 4096;
@@ -27,16 +26,20 @@ pub(crate) struct Subpath {
     pub closed: bool,
 }
 
-/// Segments of a sweep `sweep` (radians) on a circle of radius `r` (canvas px).
+/// Segments of a sweep `sweep` (degrees) on a circle of radius `r` (canvas px).
 pub(crate) fn arc_segments(r: f64, sweep: f64, tol: f64) -> usize {
     let sw = sweep.abs();
     if r.is_nan() || r <= 0.0 || !sw.is_finite() || sw == 0.0 {
         return 1;
     }
     let x = 1.0 - tol / r;
-    let step = if x <= -1.0 { TAU } else { 2.0 * x.acos() };
+    let step = if x <= -1.0 {
+        360.0
+    } else {
+        2.0 * atan2_deg(((1.0 - x) * (1.0 + x)).sqrt(), x)
+    };
     let mut n = (sw / step).ceil();
-    let min_n = (sw / FRAC_PI_2).ceil();
+    let min_n = (sw / 90.0).ceil();
     if n.is_nan() || n < min_n {
         n = min_n;
     }
@@ -210,8 +213,7 @@ impl Flattener {
             return;
         }
         self.ensure_started();
-        let phi = rot * PI / 180.0;
-        let (sin_phi, cos_phi) = (phi.sin(), phi.cos());
+        let (sin_phi, cos_phi) = sin_cos_deg(rot);
         let dx2 = (x0 - x) / 2.0;
         let dy2 = (y0 - y) / 2.0;
         let x1p = cos_phi * dx2 + sin_phi * dy2;
@@ -244,12 +246,12 @@ impl Flattener {
         let uy = (y1p - cyp) / ry;
         let vx = (-x1p - cxp) / rx;
         let vy = (-y1p - cyp) / ry;
-        let theta1 = uy.atan2(ux);
-        let mut dtheta = (ux * vy - uy * vx).atan2(ux * vx + uy * vy);
+        let theta1 = atan2_deg(uy, ux);
+        let mut dtheta = atan2_deg(ux * vy - uy * vx, ux * vx + uy * vy);
         if !sweep && dtheta > 0.0 {
-            dtheta -= TAU;
+            dtheta -= 360.0;
         } else if sweep && dtheta < 0.0 {
-            dtheta += TAU;
+            dtheta += 360.0;
         }
         let r = self
             .ctm
@@ -257,7 +259,7 @@ impl Flattener {
         let n = arc_segments(r, dtheta, self.tol);
         for k in 1..n {
             let t = theta1 + dtheta * (k as f64) / (n as f64);
-            let (st, ct) = (t.sin(), t.cos());
+            let (st, ct) = sin_cos_deg(t);
             let px = cx + rx * ct * cos_phi - ry * st * sin_phi;
             let py = cy + rx * ct * sin_phi + ry * st * cos_phi;
             let p = self.ctm.apply(px, py);
@@ -297,13 +299,13 @@ impl Flattener {
     }
 
     /// Appends `n` points of an axis-aligned elliptical arc (center `c`, radii `rx`, `ry`)
-    /// from angle `t0` over `sweep` radians, excluding the start, ending exactly at `end`.
+    /// from angle `t0` over 90°, excluding the start, ending exactly at `end`.
     fn corner(&mut self, cx: f64, cy: f64, rx: f64, ry: f64, t0: f64, end: (f64, f64)) {
         let r = self.ctm.max_scale(rx, 0.0, 0.0, ry);
-        let n = arc_segments(r, FRAC_PI_2, self.tol);
+        let n = arc_segments(r, 90.0, self.tol);
         for k in 1..n {
-            let t = t0 + FRAC_PI_2 * (k as f64) / (n as f64);
-            let p = self.ctm.apply(cx + rx * t.cos(), cy + ry * t.sin());
+            let (s, c) = sin_cos_deg(t0 + 90.0 * (k as f64) / (n as f64));
+            let p = self.ctm.apply(cx + rx * c, cy + ry * s);
             self.push(p);
         }
         let p = self.ctm.apply(end.0, end.1);
@@ -337,13 +339,13 @@ pub(crate) fn rect(
     if rx > 0.0 && ry > 0.0 {
         f.move_to(x + rx, y);
         f.line_to(x + w - rx, y);
-        f.corner(x + w - rx, y + ry, rx, ry, -FRAC_PI_2, (x + w, y + ry));
+        f.corner(x + w - rx, y + ry, rx, ry, -90.0, (x + w, y + ry));
         f.line_to(x + w, y + h - ry);
         f.corner(x + w - rx, y + h - ry, rx, ry, 0.0, (x + w - rx, y + h));
         f.line_to(x + rx, y + h);
-        f.corner(x + rx, y + h - ry, rx, ry, FRAC_PI_2, (x, y + h - ry));
+        f.corner(x + rx, y + h - ry, rx, ry, 90.0, (x, y + h - ry));
         f.line_to(x, y + ry);
-        f.corner(x + rx, y + ry, rx, ry, PI, (x + rx, y));
+        f.corner(x + rx, y + ry, rx, ry, 180.0, (x + rx, y));
     } else {
         f.move_to(x, y);
         f.line_to(x + w, y);
@@ -364,12 +366,12 @@ pub(crate) fn ellipse(
     ry: f64,
 ) -> Option<Vec<Subpath>> {
     let r = ctm.max_scale(rx, 0.0, 0.0, ry);
-    let n = arc_segments(r, TAU, tol);
+    let n = arc_segments(r, 360.0, tol);
     let mut f = Flattener::new(ctm, tol);
     f.move_to(cx + rx, cy);
     for k in 1..n {
-        let t = TAU * (k as f64) / (n as f64);
-        let p = ctm.apply(cx + rx * t.cos(), cy + ry * t.sin());
+        let (s, c) = sin_cos_deg(360.0 * (k as f64) / (n as f64));
+        let p = ctm.apply(cx + rx * c, cy + ry * s);
         f.push(p);
     }
     f.close();

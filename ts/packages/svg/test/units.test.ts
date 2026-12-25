@@ -5,6 +5,7 @@ import { parseColorAlpha, parsePaint } from "../src/color.js";
 import { parseDeclarations, parseStylesheet } from "../src/css.js";
 import { Flattener, arcSegments, MAX_CURVE_SEGMENTS } from "../src/flatten.js";
 import { type Affine, IDENTITY, affine, apply } from "../src/geom.js";
+import { parseSvg } from "../src/index.js";
 import { parseFirstLength, parseLength, parseNumberList, resolveLength, scanNumber } from "../src/num.js";
 import { parsePath } from "../src/path.js";
 import { parseSelectorList } from "../src/selector.js";
@@ -72,17 +73,17 @@ describe("path data", () => {
 
 describe("transforms and viewBox", () => {
   it("parses transform lists", () => {
-    expect(apply(parseTransform("translate(10, 20) scale(2)")!, 1, 1)).toEqual([12, 22]);
-    const p = apply(parseTransform("rotate(90 10 10)")!, 20, 10);
+    expect(apply(parseTransform("translate(10, 20) scale(2)", null)!, 1, 1)).toEqual([12, 22]);
+    const p = apply(parseTransform("rotate(90 10 10)", null)!, 20, 10);
     expect(p[0]).toBeCloseTo(10, 12);
     expect(p[1]).toBeCloseTo(20, 12);
-    const q = apply(parseTransform("skewX(45)")!, 0, 10);
+    const q = apply(parseTransform("skewX(45)", null)!, 0, 10);
     expect(q[0]).toBeCloseTo(10, 12);
-    expect(parseTransform("matrix(1,2,3,4,5,6)")).toEqual(affine(1, 2, 3, 4, 5, 6));
+    expect(parseTransform("matrix(1,2,3,4,5,6)", null)).toEqual(affine(1, 2, 3, 4, 5, 6));
     for (const bad of ["translate(1,2,3)", "rotate(1 2)", "foo(1)", "translate(1", "scale()", "matrix(1 2 3 4 5)", "translate 1 2"]) {
-      expect(parseTransform(bad), bad).toBeNull();
+      expect(parseTransform(bad, null), bad).toBeNull();
     }
-    expect(parseTransform("")).toBe(IDENTITY);
+    expect(parseTransform("", null)).toBe(IDENTITY);
   });
 
   it("parses viewBox and preserveAspectRatio", () => {
@@ -136,6 +137,13 @@ describe("css", () => {
       { name: "font-size", value: "12px", important: true },
     ]);
   });
+
+  it("gives variables that expand too much no value", () => {
+    let css = "--l0:;";
+    for (let k = 1; k < 8; k++) css += `--l${k}:${`var(--l${k - 1},)`.repeat(100)};`;
+    const r = parseSvg(`<svg><rect width="9" height="9" style="${css}fill:none var(--l7)"/></svg>`, {});
+    expect(r.ok && r.value.elements[1]!.filled).toBe(true);
+  });
 });
 
 describe("selectors", () => {
@@ -160,7 +168,7 @@ function styleOf(decls: [string, string][], parent: Computed): Computed {
   const s: Specified = {};
   const ctx = { urlExists: (id: string) => id === "g", paints: new Map() };
   for (const [n, v] of decls) applyDecl(s, n, v, ctx);
-  return compute(s, parent, null);
+  return compute(s, parent, null, ctx);
 }
 
 describe("styles", () => {
@@ -298,8 +306,8 @@ describe("flattening", () => {
         expect(maxDeviation(curve, arc[0]!.pts)).toBeLessThanOrEqual(tol * 1.0001);
       }
     }
-    expect(arcSegments(30, 2 * Math.PI, 0.1)).toBe(39);
-    expect(arcSegments(0.01, 2 * Math.PI, 0.25)).toBe(4);
+    expect(arcSegments(30, 360, 0.1)).toBe(39);
+    expect(arcSegments(0.01, 360, 0.25)).toBe(4);
     expect(arcSegments(1e300, 1, 0.25)).toBe(MAX_CURVE_SEGMENTS);
   });
 });

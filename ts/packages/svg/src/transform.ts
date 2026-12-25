@@ -1,14 +1,25 @@
 // `transform` lists, `viewBox` and `preserveAspectRatio`. Mirrors transform.rs.
 
 import { type Affine, IDENTITY, affine, mul, rotate, scale, skewX, skewY, translate } from "./geom.js";
-import { scanNumber, skipCommaWsp, skipWsp } from "./num.js";
+import { type Length, asciiLower, parseLength, parseUnit, resolveLength, scanNumber, skipCommaWsp, skipWsp } from "./num.js";
 
 function isAlpha(b: number): boolean {
   return (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a);
 }
 
-/** Parses a transform list. An invalid list yields null (the attribute is ignored). */
-export function parseTransform(s: string): Affine | null {
+/** Font size and viewport size, to which the lengths of a CSS value refer. */
+export interface Refs {
+  fs: number;
+  vw: number;
+  vh: number;
+}
+
+/**
+ * Parses a transform list: the attribute, whose numbers have no units, or with `css` the
+ * value of the property. An invalid list yields null (it is ignored).
+ */
+export function parseTransform(s: string, css: Refs | null): Affine | null {
+  if (css !== null && (s === "none" || s === "initial" || s === "unset")) return IDENTITY;
   let m = IDENTITY;
   let i = skipWsp(s, 0);
   while (i < s.length) {
@@ -23,8 +34,12 @@ export function parseTransform(s: string): Affine | null {
       const r = scanNumber(s, i);
       if (r === null) return null;
       if (args.length === 6) return null;
-      args.push(r[0]);
-      i = skipCommaWsp(s, r[1]);
+      let j = r[1];
+      while (j < s.length && (isAlpha(s.charCodeAt(j)) || s.charCodeAt(j) === 0x25)) j++;
+      const v = withUnit(r[0], s.slice(r[1], j), name, args.length, css);
+      if (v === null) return null;
+      args.push(v);
+      i = skipCommaWsp(s, j);
     }
     if (i >= s.length) return null;
     i++;
@@ -37,15 +52,69 @@ export function parseTransform(s: string): Affine | null {
     else if (name === "scale" && n === 1) t = scale(a(0), a(0));
     else if (name === "scale" && n === 2) t = scale(a(0), a(1));
     else if (name === "rotate" && n === 1) t = rotate(a(0));
-    else if (name === "rotate" && n === 3) {
+    else if (name === "rotate" && n === 3 && css === null) {
       t = mul(mul(translate(a(1), a(2)), rotate(a(0))), translate(-a(1), -a(2)));
     } else if (name === "skewX" && n === 1) t = skewX(a(0));
     else if (name === "skewY" && n === 1) t = skewY(a(0));
+    else if (name === "translateX" && n === 1 && css !== null) t = translate(a(0), 0);
+    else if (name === "translateY" && n === 1 && css !== null) t = translate(0, a(0));
+    else if (name === "scaleX" && n === 1 && css !== null) t = scale(a(0), 1);
+    else if (name === "scaleY" && n === 1 && css !== null) t = scale(1, a(0));
     else return null;
     m = mul(m, t);
     i = skipCommaWsp(s, i);
   }
   return m;
+}
+
+/** Argument `k` of the transform function `name`: a length in user units, degrees or a number. */
+function withUnit(v: number, unit: string, name: string, k: number, css: Refs | null): number | null {
+  if (css !== null && name.startsWith("translate")) {
+    const l = cssLength(v, unit);
+    return l === null ? null : resolveLength(l, css.fs, k === 0 && name !== "translateY" ? css.vw : css.vh);
+  }
+  if (css !== null && (name.startsWith("rotate") || name.startsWith("skew"))) {
+    switch (asciiLower(unit)) {
+      case "deg":
+        return v;
+      case "grad":
+        return v * 0.9;
+      case "rad":
+        return v * 57.29577951308232;
+      case "turn":
+        return v * 360;
+      default:
+        return unit === "" && v === 0 ? v : null;
+    }
+  }
+  return unit === "" ? v : null;
+}
+
+/** A length with a unit, which CSS only omits for 0. */
+export function cssLength(v: number, unit: string): Length | null {
+  const u = parseUnit(unit);
+  return u === null || (u === "" && v !== 0) ? null : { v, unit: u };
+}
+
+/**
+ * `transform-origin`: one or two of `left`, `center`, `right`, `top`, `bottom` and lengths
+ * (a third value, for depth, is ignored). Lengths without a unit are those of the attribute.
+ */
+export function parseOrigin(s: string, c: Refs): [number, number] | null {
+  const words = s.split(/[ \t\n\r\f]+/).filter((w) => w !== "");
+  const [first, second = "center"] = words;
+  if (first === undefined) return null;
+  const swap = first === "top" || first === "bottom" || second === "left" || second === "right";
+  const at = (word: string, low: string, high: string, size: number): number | null => {
+    if (word === "center") return size / 2;
+    if (word === low) return 0;
+    if (word === high) return size;
+    const l = parseLength(word);
+    return l === null ? null : resolveLength(l, c.fs, size);
+  };
+  const x = at(swap ? second : first, "left", "right", c.vw);
+  const y = at(swap ? first : second, "top", "bottom", c.vh);
+  return x === null || y === null ? null : [x, y];
 }
 
 /** `viewBox="min-x min-y width height"`; null if invalid or width/height ≤ 0. */

@@ -48,6 +48,24 @@ The mark is the outline of what the element draws: its fill, or its lines as wid
 are drawn, and all shapes of a group together. An id that the file does not have, or an
 element that draws nothing, leaves a point and an `ignored` warning.
 
+In a drawing whose parts lie on top of one another, such as the layers of an eye, leaders
+may not cross the parts around an inner one, and it gets no label. Two options help:
+
+```json
+{ "avoid": { "leader": { "items": 0.2 } }, "leaders": { "attach": "center" } }
+```
+
+The weight lets leaders cross other marks. `attach` ends each leader at its anchor, a
+visible spot of the part that you choose, not at an outline that other parts may cover.
+
+## What the engine reads
+
+Shapes, text, images and `<use>`, with their transforms and styles from attributes, `style`
+and `<style>` sheets, custom properties (`var()`) included. Vertical text, text on a path
+and `transform-box` give an `ignored` warning; look at them in the
+[debug overlay](debugging.md#the-debug-overlay). Clipping, masks, filters, markers, dashes
+and scripts have no effect: export the SVG of a page after its scripts have drawn it.
+
 ## The result
 
 ![The SVG chart with the outliers labeled](../assets/gallery/svg-background.svg)
