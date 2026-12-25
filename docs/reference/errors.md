@@ -2,7 +2,8 @@
 
 The codes of validation issues. Each issue is `{pointer, code, message}`, and the `code` is
 the same in every implementation. [Debugging](../tutorials/debugging.md) shows how to
-validate a problem and read its issues.
+validate a problem and read its issues. A report lists the first 1,000 errors and the first
+1,000 warnings; where there are more, its last entry says so (code `limit`, pointer `""`).
 
 ## Error codes
 
@@ -40,7 +41,7 @@ Warnings never stop a solve. The result repeats them in `result.warnings`.
 | `missing_glyphs` | labels with characters their font has no glyph for, such as Japanese in the bundled font: their boxes are estimates. Set [`font.file`](problem.md#label-defaults-and-fonts) or measure the text in the host |
 | `mark_off_anchor` | a polygon or path mark around the origin instead of its anchor: its points are absolute, and offsets from the anchor need [`relative: true`](../tutorials/shapes.md) |
 | `ignored` | an option without effect in its context, such as `wrap` in a part of a composite, or SVG content that is skipped, such as a `<use>` of another file |
-| `limit` | SVG content too deep to render, skipped |
+| `limit` | SVG content too deep to render, skipped; or more warnings than the report lists |
 
 ## Errors while preparing
 

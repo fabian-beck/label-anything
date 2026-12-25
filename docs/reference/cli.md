@@ -132,6 +132,8 @@ Every error has the form `{"errors": [{"pointer", "code", "message"}]}`:
   8 seconds at most; a second signal ends it at once. It exits with 2 if it cannot start,
   such as when the port is in use.
 * It writes only to stderr: the first line, and errors.
+* Reading a problem takes up to 100 times its size in memory. Allow the service
+  `--workers` × `--max-body` × 100: 3.2 GB in the unit below.
 * It keeps the memory of the largest problems for later ones. With `MIMALLOC_PURGE_DELAY=10`
   in its environment, it returns memory to the system 10 ms after use.
 
@@ -139,7 +141,7 @@ A unit for systemd that runs it as a user of its own:
 
 ```ini
 [Service]
-ExecStart=/usr/local/bin/label-anything serve --workers 4 --max-body 16
+ExecStart=/usr/local/bin/label-anything serve --workers 4 --max-body 8
 Environment=MIMALLOC_PURGE_DELAY=10
 DynamicUser=yes
 ProtectHome=yes

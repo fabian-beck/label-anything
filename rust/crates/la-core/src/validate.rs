@@ -103,7 +103,7 @@ pub fn validate(problem: &Value) -> Report {
         root: schema(),
         regexes: RefCell::new(BTreeMap::new()),
     };
-    let mut errors = Vec::new();
+    let mut errors = Issues::default();
     interp.check(
         schema(),
         problem,
@@ -112,16 +112,50 @@ pub fn validate(problem: &Value) -> Report {
         false,
         &mut Sink::Collect(&mut errors),
     );
-    let mut warnings = Vec::new();
-    semantic(problem, &mut errors, &mut warnings);
-    errors.sort();
-    errors.dedup_by(|a, b| a.pointer == b.pointer && a.code == b.code);
-    warnings.sort();
-    warnings.dedup_by(|a, b| a.pointer == b.pointer && a.code == b.code);
+    let mut warnings = Issues::default();
+    if !errors.full() {
+        semantic(problem, &mut errors, &mut warnings);
+    }
+    let errors = errors.listed("errors");
     Report {
         valid: errors.is_empty(),
         errors,
-        warnings,
+        warnings: warnings.listed("warnings"),
+    }
+}
+
+/// The most errors, and the most warnings, that a report lists (ADR architecture/validation).
+const MAX_ISSUES: usize = 1000;
+
+/// The issues found so far, at most one more than a report lists.
+#[derive(Default)]
+struct Issues(Vec<Issue>);
+
+impl Issues {
+    fn push(&mut self, issue: Issue) {
+        if !self.full() {
+            self.0.push(issue);
+        }
+    }
+
+    /// Whether there are more issues than a report lists.
+    fn full(&self) -> bool {
+        self.0.len() > MAX_ISSUES
+    }
+
+    /// In the order of a report, one for each pointer and code; a last one says when there
+    /// are more.
+    fn listed(self, what: &str) -> Vec<Issue> {
+        let full = self.full();
+        let mut issues = self.0;
+        issues.truncate(MAX_ISSUES);
+        issues.sort();
+        issues.dedup_by(|a, b| a.pointer == b.pointer && a.code == b.code);
+        if full {
+            let message = format!("there are more {what}: a report lists the first {MAX_ISSUES}");
+            issues.push(Issue::new("", "limit", message));
+        }
+        issues
     }
 }
 
@@ -182,7 +216,11 @@ fn suggest<'a>(k: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str>
     let limit = (a.len() / 3).max(1);
     let mut best: Option<(usize, &str)> = None;
     for cand in known {
-        let d = edit_distance(&a, &norm(cand));
+        let b = norm(cand);
+        if a.len().abs_diff(b.len()) > limit {
+            continue;
+        }
+        let d = edit_distance(&a, &b);
         if d <= limit && best.is_none_or(|(bd, bs)| d < bd || (d == bd && cand < bs)) {
             best = Some((d, cand));
         }
@@ -262,7 +300,7 @@ fn short(v: &Value) -> String {
 
 /// Where errors go: collected with pointers, or just "did anything fail" (fail fast).
 enum Sink<'o> {
-    Collect(&'o mut Vec<Issue>),
+    Collect(&'o mut Issues),
     Quick(bool),
 }
 
@@ -281,9 +319,13 @@ impl Sink<'_> {
             Sink::Quick(f) => *f = true,
         }
     }
+    /// Whether further errors make no difference.
     #[inline]
-    fn failed(&self) -> bool {
-        matches!(self, Sink::Quick(true))
+    fn done(&self) -> bool {
+        match self {
+            Sink::Collect(v) => v.full(),
+            Sink::Quick(failed) => *failed,
+        }
     }
 }
 
@@ -390,19 +432,19 @@ impl<'s> Interp<'s> {
     fn valid(&self, s: &'s Value, v: &Value, unit: bool) -> bool {
         let mut q = Sink::Quick(false);
         self.check(s, v, &Path::Root(""), unit, false, &mut q);
-        !q.failed()
+        !q.done()
     }
 
     /// Property names evaluated by `s` at `v` (for `unevaluatedProperties`); `v` is valid.
     fn evaluated_of<'v>(&self, s: &'s Value, v: &'v Value, unit: bool) -> Vec<&'v str> {
-        let mut sink_vec = Vec::new();
+        let mut errors = Issues::default();
         self.check(
             s,
             v,
             &Path::Root(""),
             unit,
             true,
-            &mut Sink::Collect(&mut sink_vec),
+            &mut Sink::Collect(&mut errors),
         )
     }
 
@@ -434,7 +476,7 @@ impl<'s> Interp<'s> {
             if let Some(target) = self.resolve(r) {
                 let unit2 = unit || r == "#/$defs/length" || r == "#/$defs/nonNegLength";
                 let ev = self.check(target, v, ptr, unit2, need, sink);
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
                 if need {
@@ -467,7 +509,7 @@ impl<'s> Interp<'s> {
         if let Some(c) = k.r#const {
             if !json_eq(c, v) {
                 sink.err(ptr, "const", || format!("must be {}", short(c)));
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
             }
@@ -486,7 +528,7 @@ impl<'s> Interp<'s> {
                         None => format!("must be one of {}", list.join(", ")),
                     }
                 });
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
             }
@@ -548,7 +590,7 @@ impl<'s> Interp<'s> {
                         sink.err(ptr, "length", || format!("must have at most {m} items"));
                     }
                 }
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
                 let mut start = 0;
@@ -556,7 +598,7 @@ impl<'s> Interp<'s> {
                     for (i, ps) in pre.iter().enumerate() {
                         if let Some(item) = a.get(i) {
                             self.check(ps, item, &Path::Idx(ptr, i), unit, false, sink);
-                            if sink.failed() {
+                            if sink.done() {
                                 return evaluated;
                             }
                         }
@@ -575,19 +617,17 @@ impl<'s> Interp<'s> {
                             }
                         }
                         self.check(is, item, &Path::Idx(ptr, i), unit, false, sink);
-                        if sink.failed() {
+                        if sink.done() {
                             return evaluated;
                         }
                     }
                 }
+                // (all of these lists are lists of names)
                 if k.unique_items == Some(&Value::Bool(true)) {
-                    'outer: for i in 0..a.len() {
-                        for j in 0..i {
-                            if json_eq(&a[i], &a[j]) {
-                                sink.err(&Path::Idx(ptr, i), "unique", || "duplicate entry".into());
-                                break 'outer;
-                            }
-                        }
+                    let mut seen = BTreeSet::new();
+                    let again = |x: &'v Value| x.as_str().is_some_and(|name| !seen.insert(name));
+                    if let Some(i) = a.iter().position(again) {
+                        sink.err(&Path::Idx(ptr, i), "unique", || "duplicate entry".into());
                     }
                 }
             }
@@ -601,7 +641,7 @@ impl<'s> Interp<'s> {
                         }
                     }
                 }
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
                 let props = k.properties.and_then(|p| p.as_object());
@@ -609,7 +649,7 @@ impl<'s> Interp<'s> {
                     for (k, val) in m {
                         if let Some(ps) = props.get(k) {
                             self.check(ps, val, &Path::Key(ptr, k), false, false, sink);
-                            if sink.failed() {
+                            if sink.done() {
                                 return evaluated;
                             }
                             if need {
@@ -637,7 +677,7 @@ impl<'s> Interp<'s> {
                         } else {
                             self.check(ap, val, &Path::Key(ptr, k), false, false, sink);
                         }
-                        if sink.failed() {
+                        if sink.done() {
                             return evaluated;
                         }
                         if need {
@@ -655,7 +695,7 @@ impl<'s> Interp<'s> {
                             false,
                             sink,
                         );
-                        if sink.failed() {
+                        if sink.done() {
                             return evaluated;
                         }
                     }
@@ -681,13 +721,13 @@ impl<'s> Interp<'s> {
             }
             _ => {}
         }
-        if sink.failed() {
+        if sink.done() {
             return evaluated;
         }
         if let Some(Value::Array(all)) = k.all_of {
             for sub in all {
                 let ev = self.check(sub, v, ptr, unit, need, sink);
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
                 if need {
@@ -770,7 +810,7 @@ impl<'s> Interp<'s> {
                             "value matches more than one alternative".to_string()
                         }
                     });
-                    if sink.failed() {
+                    if sink.done() {
                         return evaluated;
                     }
                 }
@@ -783,7 +823,7 @@ impl<'s> Interp<'s> {
                 }
                 if let Some(t) = k.then {
                     let ev = self.check(t, v, ptr, unit, need, sink);
-                    if sink.failed() {
+                    if sink.done() {
                         return evaluated;
                     }
                     if need {
@@ -792,7 +832,7 @@ impl<'s> Interp<'s> {
                 }
             } else if let Some(e) = k.r#else {
                 let ev = self.check(e, v, ptr, unit, need, sink);
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
                 if need {
@@ -812,7 +852,7 @@ impl<'s> Interp<'s> {
                 } else {
                     self.check(up, val, &Path::Key(ptr, k), false, false, sink);
                 }
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
                 evaluated.push(k.as_str());
@@ -823,9 +863,9 @@ impl<'s> Interp<'s> {
 
     /// All errors of `v` against `s` (reporting path only).
     fn errors_of(&self, s: &'s Value, v: &Value, ptr: &Path, unit: bool) -> Vec<Issue> {
-        let mut errs = Vec::new();
+        let mut errs = Issues::default();
         self.check(s, v, ptr, unit, false, &mut Sink::Collect(&mut errs));
-        errs
+        errs.0
     }
 }
 
@@ -918,7 +958,7 @@ fn with_article(t: &str) -> String {
 /// The longest text of a label, in code points (spec §5.1).
 const MAX_TEXT_LENGTH: usize = 10_000;
 
-fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
+fn semantic(p: &Value, errors: &mut Issues, warnings: &mut Issues) {
     let Some(root) = p.as_object() else { return };
     let items = root.get("items").and_then(|v| v.as_array());
     // ids
@@ -998,7 +1038,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
     }
     ignored_in_parts(items.map_or(&[], |v| v), warnings);
     // expressions
-    let check_expr = |ptr: String, v: Option<&Value>, errors: &mut Vec<Issue>| {
+    let check_expr = |ptr: String, v: Option<&Value>, errors: &mut Issues| {
         if let Some(Value::String(src)) = v {
             if let Err(e) = la_expr::parse(src) {
                 errors.push(Issue::new(
@@ -1069,7 +1109,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
         "boundary",
         "omit",
     ];
-    for e in errors.iter_mut() {
+    for e in &mut errors.0 {
         let Some(i) = e.pointer.strip_prefix("/degrade/") else {
             continue;
         };
@@ -1103,12 +1143,13 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
     }
     // priority terms on attributes that no item has → warnings (a term on it is 0 everywhere)
     if let Some(Value::Array(terms)) = p.pointer("/priority/terms") {
-        let has = |name: &str| {
-            items.is_some_and(|its| {
-                its.iter()
-                    .any(|it| it.get("attrs").and_then(|a| a.get(name)).is_some())
-            })
-        };
+        let attrs: BTreeSet<&str> = items
+            .into_iter()
+            .flatten()
+            .filter_map(|it| it.get("attrs")?.as_object())
+            .flat_map(|attrs| attrs.keys().map(String::as_str))
+            .collect();
+        let has = |name: &str| attrs.contains(name);
         for (i, t) in terms.iter().enumerate() {
             if let Some(name) = t.get("attr").and_then(|a| a.as_str()) {
                 if !has(name) {
@@ -1134,7 +1175,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
 }
 
 /// The checks of a label or a part of one: a polygon has points, no text is over the limit.
-fn check_label(label: &Value, base: &str, errors: &mut Vec<Issue>) {
+fn check_label(label: &Value, base: &str, errors: &mut Issues) {
     if label.get("shape").and_then(|s| s.as_str()) == Some("polygon")
         && label.get("polygon").is_none()
     {
@@ -1182,7 +1223,7 @@ fn is_flat(pts: &[(f64, f64)]) -> bool {
 
 /// One warning for each setting without effect in parts of composites (spec §5.1), at the
 /// first part that has it. `null`, 0 and an empty list ask for nothing.
-fn ignored_in_parts(items: &[Value], warnings: &mut Vec<Issue>) {
+fn ignored_in_parts(items: &[Value], warnings: &mut Issues) {
     for key in ["wrap", "alternatives", "padding"] {
         let mut set = Vec::new();
         for (i, it) in items.iter().enumerate() {
@@ -1293,6 +1334,19 @@ mod tests {
             &json!({"items": [{"anchor": {"type": "point", "x": 1, "y": 2}, "label": {"type": "text", "text": "A"}}]}),
         );
         assert!(r.valid, "{:?}", r.errors);
+    }
+
+    #[test]
+    fn a_report_lists_a_limited_number_of_issues() {
+        let r = validate(&json!({"items": vec![0; 1000]}));
+        assert!(r.errors.len() == 1000 && r.errors.iter().all(|e| e.code == "type"));
+        let r = validate(&json!({"items": vec![0; 5000], "colour": 1}));
+        assert_eq!(r.errors.len(), 1001);
+        assert_eq!(codes(&r)[1000], ("".to_string(), "limit".to_string()));
+        assert!(codes(&r).contains(&("/items/999".to_string(), "type".to_string())));
+        let weights: Map<String, Value> = (0..2000).map(|i| (format!("c{i}"), json!(1))).collect();
+        let r = validate(&json!({"items": [], "avoid": {"label": weights}}));
+        assert!(r.valid && r.warnings.len() == 1001 && r.warnings[1000].code == "limit");
     }
 
     #[test]

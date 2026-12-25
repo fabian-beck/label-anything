@@ -97,15 +97,42 @@ export function parseIssue(text: string, e: unknown): Issue {
 /** Validate a problem value. */
 export function validate(problem: unknown): Report {
   const interp = schemaInterp();
-  const errors: Issue[] = [];
-  interp.check(interp.root, problem, ROOT, false, false, new Sink(errors));
-  const warnings: Issue[] = [];
-  semantic(problem, errors, warnings);
-  errors.sort(cmpIssue);
-  dedupIssues(errors);
-  warnings.sort(cmpIssue);
-  dedupIssues(warnings);
-  return { valid: errors.length === 0, errors, warnings };
+  const found = new Issues();
+  interp.check(interp.root, problem, ROOT, false, false, new Sink(found));
+  const warnings = new Issues();
+  if (!found.full()) semantic(problem, found, warnings);
+  const errors = found.listed("errors");
+  return { valid: errors.length === 0, errors, warnings: warnings.listed("warnings") };
+}
+
+/** The most errors, and the most warnings, that a report lists (ADR architecture/validation). */
+const MAX_ISSUES = 1000;
+
+/** The issues found so far, at most one more than a report lists. */
+class Issues {
+  readonly list: Issue[] = [];
+
+  push(issue: Issue): void {
+    if (!this.full()) this.list.push(issue);
+  }
+
+  /** Whether there are more issues than a report lists. */
+  full(): boolean {
+    return this.list.length > MAX_ISSUES;
+  }
+
+  /**
+   * In the order of a report, one for each pointer and code; a last one says when there are
+   * more.
+   */
+  listed(what: string): Issue[] {
+    const issues = this.list.slice(0, MAX_ISSUES).sort(cmpIssue);
+    dedupIssues(issues);
+    if (this.full()) {
+      issues.push(new Issue("", "limit", `there are more ${what}: a report lists the first ${MAX_ISSUES}`));
+    }
+    return issues;
+  }
 }
 
 /** The derived `Ord` of Rust's `Issue`: pointer, code, message, by code points. */
@@ -184,7 +211,9 @@ function suggest(k: string, known: readonly string[]): string | null {
   const limit = Math.max(Math.trunc(a.length / 3), 1);
   let best: [number, string] | null = null;
   for (const cand of known) {
-    const d = editDistance(a, norm(cand));
+    const b = norm(cand);
+    if (Math.abs(a.length - b.length) > limit) continue;
+    const d = editDistance(a, b);
     if (d <= limit && (best === null || d < best[0] || (d === best[0] && cand < best[1]))) best = [d, cand];
   }
   return best === null ? null : best[1];
@@ -325,10 +354,10 @@ const QUICK_FAIL = new Issue("", "", "");
 /** Where errors go: collected with pointers, or just "did anything fail" (fail fast). */
 class Sink {
   /** The collected issues (`Sink::Collect`), or `null` for `Sink::Quick`. */
-  readonly out: Issue[] | null;
+  readonly out: Issues | null;
   private quickFailed = false;
 
-  constructor(out: Issue[] | null) {
+  constructor(out: Issues | null) {
     this.out = out;
   }
 
@@ -342,8 +371,9 @@ class Sink {
     else this.quickFailed = true;
   }
 
-  failed(): boolean {
-    return this.quickFailed;
+  /** Whether further errors make no difference. */
+  done(): boolean {
+    return this.out !== null ? this.out.full() : this.quickFailed;
   }
 }
 
@@ -394,12 +424,12 @@ class Interp {
   valid(s: unknown, v: unknown, unit: boolean): boolean {
     const q = new Sink(null);
     this.check(s, v, ROOT, unit, false, q);
-    return !q.failed();
+    return !q.done();
   }
 
   /** Property names evaluated by `s` at `v` (for `unevaluatedProperties`); `v` is valid. */
   evaluatedOf(s: unknown, v: unknown, unit: boolean): readonly string[] {
-    return this.check(s, v, ROOT, unit, true, new Sink([]));
+    return this.check(s, v, ROOT, unit, true, new Sink(new Issues()));
   }
 
   /**
@@ -424,7 +454,7 @@ class Interp {
       if (target !== undefined) {
         const unit2 = unit || r === "#/$defs/length" || r === "#/$defs/nonNegLength";
         const ev = this.check(target, v, ptr, unit2, need, sink);
-        if (sink.failed()) return evaluated;
+        if (sink.done()) return evaluated;
         if (need) extend(evaluated, ev);
       }
     }
@@ -459,7 +489,7 @@ class Interp {
       const c = o["const"];
       if (!jsonEq(c, v)) {
         sink.err(ptr, "const", () => `must be ${short(c)}`);
-        if (sink.failed()) return evaluated;
+        if (sink.done()) return evaluated;
       }
     }
     const e = o["enum"];
@@ -477,7 +507,7 @@ class Interp {
           const near = typeof v === "string" ? suggest(v, e.filter((x): x is string => typeof x === "string")) : null;
           return near !== null ? `must be one of ${list} (did you mean "${near}"?)` : `must be one of ${list}`;
         });
-        if (sink.failed()) return evaluated;
+        if (sink.done()) return evaluated;
       }
     }
     if (typeof v === "number") {
@@ -509,14 +539,14 @@ class Interp {
       if (minItems !== null && a.length < minItems) sink.err(ptr, "length", () => `must have at least ${minItems} items`);
       const maxItems = asU64(o["maxItems"]);
       if (maxItems !== null && a.length > maxItems) sink.err(ptr, "length", () => `must have at most ${maxItems} items`);
-      if (sink.failed()) return evaluated;
+      if (sink.done()) return evaluated;
       let start = 0;
       const pre = o["prefixItems"];
       if (Array.isArray(pre)) {
         for (let i = 0; i < pre.length; i++) {
           if (i < a.length) {
             this.check(pre[i], a[i], idxPath(ptr, i), unit, false, sink);
-            if (sink.failed()) return evaluated;
+            if (sink.done()) return evaluated;
           }
         }
         start = pre.length;
@@ -537,17 +567,20 @@ class Interp {
             continue;
           }
           this.check(is, item, idxPath(ptr, i), unit, false, sink);
-          if (sink.failed()) return evaluated;
+          if (sink.done()) return evaluated;
         }
       }
+      // (all of these lists are lists of names)
       if (o["uniqueItems"] === true) {
-        outer: for (let i = 0; i < a.length; i++) {
-          for (let j = 0; j < i; j++) {
-            if (jsonEq(a[i], a[j])) {
-              sink.err(idxPath(ptr, i), "unique", () => "duplicate entry");
-              break outer;
-            }
+        const seen = new Set<string>();
+        for (let i = 0; i < a.length; i++) {
+          const name = a[i];
+          if (typeof name !== "string") continue;
+          if (seen.has(name)) {
+            sink.err(idxPath(ptr, i), "unique", () => "duplicate entry");
+            break;
           }
+          seen.add(name);
         }
       }
     } else if (isObject(v)) {
@@ -560,7 +593,7 @@ class Interp {
           }
         }
       }
-      if (sink.failed()) return evaluated;
+      if (sink.done()) return evaluated;
       const keys = Object.keys(m);
       const pv = o["properties"];
       const props = isObject(pv) ? pv : null;
@@ -569,7 +602,7 @@ class Interp {
           const val = m[k];
           if (val === undefined || !hasOwnProperty.call(props, k)) continue;
           this.check(props[k], val, keyPath(ptr, k), false, false, sink);
-          if (sink.failed()) return evaluated;
+          if (sink.done()) return evaluated;
           if (need) evaluated.push(k);
         }
       }
@@ -587,7 +620,7 @@ class Interp {
           } else {
             this.check(ap, val, keyPath(ptr, k), false, false, sink);
           }
-          if (sink.failed()) return evaluated;
+          if (sink.done()) return evaluated;
           if (need) evaluated.push(k);
         }
       }
@@ -596,7 +629,7 @@ class Interp {
         for (const k of keys) {
           if (m[k] === undefined) continue;
           this.check(pn, k, keyPath(ptr, k), false, false, sink);
-          if (sink.failed()) return evaluated;
+          if (sink.done()) return evaluated;
         }
       }
       const dr = o["dependentRequired"];
@@ -613,12 +646,12 @@ class Interp {
         }
       }
     }
-    if (sink.failed()) return evaluated;
+    if (sink.done()) return evaluated;
     const all = o["allOf"];
     if (Array.isArray(all)) {
       for (const sub of all) {
         const ev = this.check(sub, v, ptr, unit, need, sink);
-        if (sink.failed()) return evaluated;
+        if (sink.done()) return evaluated;
         if (need) extend(evaluated, ev);
       }
     }
@@ -670,7 +703,7 @@ class Interp {
             ? `only one of ${requiredNames(one)} may be given`
             : "value matches more than one alternative",
         );
-        if (sink.failed()) return evaluated;
+        if (sink.done()) return evaluated;
       }
     }
     const cond = o["if"];
@@ -680,14 +713,14 @@ class Interp {
         const th = o["then"];
         if (th !== undefined) {
           const ev = this.check(th, v, ptr, unit, need, sink);
-          if (sink.failed()) return evaluated;
+          if (sink.done()) return evaluated;
           if (need) extend(evaluated, ev);
         }
       } else {
         const el = o["else"];
         if (el !== undefined) {
           const ev = this.check(el, v, ptr, unit, need, sink);
-          if (sink.failed()) return evaluated;
+          if (sink.done()) return evaluated;
           if (need) extend(evaluated, ev);
         }
       }
@@ -702,7 +735,7 @@ class Interp {
         } else {
           this.check(up, val, keyPath(ptr, k), false, false, sink);
         }
-        if (sink.failed()) return evaluated;
+        if (sink.done()) return evaluated;
         evaluated.push(k);
       }
     }
@@ -711,9 +744,9 @@ class Interp {
 
   /** All errors of `v` against `s` (reporting path only). */
   errorsOf(s: unknown, v: unknown, ptr: Path, unit: boolean): Issue[] {
-    const errs: Issue[] = [];
+    const errs = new Issues();
     this.check(s, v, ptr, unit, false, new Sink(errs));
-    return errs;
+    return errs.list;
   }
 }
 
@@ -791,7 +824,7 @@ function withArticle(t: string): string {
 /** The longest text of a label, in code points (spec §5.1). */
 const MAX_TEXT_LENGTH = 10_000;
 
-function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
+function semantic(p: unknown, errors: Issues, warnings: Issues): void {
   if (!isObject(p)) return;
   const root = p;
   const itemsValue = get(root, "items");
@@ -913,7 +946,7 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
   // degradation steps: name the steps instead of quoting the pattern
   const steps = ["alternatives", "wrap", "truncate", "distant", "boundary", "omit"];
   const degrade = get(root, "degrade");
-  for (const e of errors) {
+  for (const e of errors.list) {
     if (!e.pointer.startsWith("/degrade/") || e.code !== "pattern" || e.pointer.indexOf("/", "/degrade/".length) >= 0) continue;
     const step = Array.isArray(degrade) ? degrade[Number(e.pointer.slice("/degrade/".length))] : undefined;
     if (step === undefined) continue;
@@ -931,7 +964,12 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
   // priority terms on attributes that no item has → warnings (a term on it is 0 everywhere)
   const terms = get(get(root, "priority"), "terms");
   if (Array.isArray(terms)) {
-    const has = (name: string): boolean => items !== null && items.some((it) => get(get(it, "attrs"), name) !== undefined);
+    const attrs = new Set<string>();
+    for (const it of items ?? []) {
+      const own = get(it, "attrs");
+      if (isObject(own)) for (const name of Object.keys(own)) if (own[name] !== undefined) attrs.add(name);
+    }
+    const has = (name: string): boolean => attrs.has(name);
     for (let i = 0; i < terms.length; i++) {
       const name = get(terms[i], "attr");
       if (typeof name === "string" && !has(name)) {
@@ -951,7 +989,7 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
 }
 
 /** The checks of a label or a part of one: a polygon has points, no text is over the limit. */
-function checkLabel(label: unknown, base: string, errors: Issue[]): void {
+function checkLabel(label: unknown, base: string, errors: Issues): void {
   if (get(label, "shape") === "polygon" && get(label, "polygon") === undefined) {
     errors.push(new Issue(`${base}/polygon`, "required", "shape 'polygon' needs 'polygon' points"));
   }
@@ -993,7 +1031,7 @@ function isFlat(xs: readonly number[], ys: readonly number[]): boolean {
  * One warning for each setting without effect in parts of composites (spec §5.1), at the
  * first part that has it. `null`, 0 and an empty list ask for nothing.
  */
-function ignoredInParts(items: readonly unknown[], warnings: Issue[]): void {
+function ignoredInParts(items: readonly unknown[], warnings: Issues): void {
   for (const key of ["wrap", "alternatives", "padding"]) {
     const set: string[] = [];
     for (let i = 0; i < items.length; i++) {

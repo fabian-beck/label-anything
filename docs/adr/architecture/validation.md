@@ -17,6 +17,10 @@ schema cannot express; type generators produce awkward types for this schema.
   type-level test keeps the public types assignable to those generated from the schema.
 - **Counts have an upper limit** in the schema, so that a problem of a hundred bytes cannot
   ask for a billion candidates.
+- **A report lists at most 1,000 errors and 1,000 warnings**, the first ones in the order of
+  the document, and validation stops there. Each wrong element of a list is an error of its
+  own, so a full report would be many times larger than the problem, and a few malformed
+  requests would fill the memory of a server.
 - **Cross-check**: CI validates every conformance problem with a reference validator
   (Python `jsonschema`) and checks that both hand-written validators agree with it.
 

@@ -2,7 +2,7 @@
 
 Three things show what went wrong:
 
-* **validation** reports every error in a problem before the solve;
+* **validation** reports the errors in a problem before the solve, all at once;
 * the **result** explains every omitted label;
 * the **debug overlay** draws what the engine saw and did.
 

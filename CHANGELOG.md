@@ -18,7 +18,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 ### The engine
 
 - One problem format and one result format, both versioned JSON Schemas (`problem.v1`,
-  `result.v1`), with a validator that reports every error by JSON pointer and code.
+  `result.v1`), with a validator that reports every error by JSON pointer and code (the
+  first 1,000 of them).
 - Labels for points and areas of any shape — circles, ellipses, rectangles, polygons,
   paths, pins — placed adjacent, on a slider around the mark, or at a distance with a
   leader; internal labels for shapes that have room. Leaders are straight, angled,

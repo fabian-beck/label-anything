@@ -17,6 +17,18 @@ describe("validate", () => {
     expect(r.valid, JSON.stringify(r.errors)).toBe(true);
   });
 
+  it("a_report_lists_a_limited_number_of_issues", () => {
+    let r = validate({ items: new Array(1000).fill(0) });
+    expect(r.errors.length === 1000 && r.errors.every((e) => e.code === "type")).toBe(true);
+    r = validate({ items: new Array(5000).fill(0), colour: 1 });
+    expect(r.errors.length).toBe(1001);
+    expect(codes(r)[1000]).toEqual(["", "limit"]);
+    expect(codes(r)).toContainEqual(["/items/999", "type"]);
+    const weights = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`c${i}`, 1]));
+    r = validate({ items: [], avoid: { label: weights } });
+    expect([r.valid, r.warnings.length, r.warnings[1000]!.code]).toEqual([true, 1001, "limit"]);
+  });
+
   it("unknown_properties_suggest_close_names", () => {
     const r = validate({
       items: [],
