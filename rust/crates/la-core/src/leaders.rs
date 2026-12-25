@@ -4,7 +4,7 @@ use crate::candidates::{Cand, Kind, Leader, Side};
 use crate::geom::{dir_of, Rect, P};
 use crate::labels::Variant;
 use crate::math::minf;
-use crate::model::opts::{Attach, Effort, LeaderStyle, Port};
+use crate::model::opts::{Attach, Effort, LeaderStyle, Port, Pos};
 use crate::model::{Item, Model};
 use crate::obstacles::FreeSpace;
 
@@ -14,7 +14,7 @@ pub fn leader_start(model: &Model, item: &Item, toward: P) -> P {
         Attach::Auto => item.tip,
         Attach::Center => true,
         Attach::Boundary => false,
-    };
+    } || item.bare;
     let refp = item.shape.reference();
     let d = (toward - refp).norm();
     if at_ref || d.len2() == 0.0 {
@@ -158,6 +158,31 @@ pub fn keeps_to_positions(item: &Item, v: P) -> bool {
             let u = p.dir();
             v.dot(u) >= COS_HALF_OCTANT * n * u.len()
         })
+}
+
+/// Unit directions (`dir_of`) of the 8 fixed positions by angular index (computed once).
+pub fn pos_dirs() -> &'static [P; 8] {
+    static D: std::sync::OnceLock<[P; 8]> = std::sync::OnceLock::new();
+    D.get_or_init(|| std::array::from_fn(|k| dir_of(45.0 * k as f64)))
+}
+
+/// The allowed position of an item that the direction `d` from its mark points to most
+/// closely, with its rank.
+pub fn nearest_position(item: &Item, d: P) -> Option<(Pos, f64)> {
+    let mut best: Option<(f64, Pos, f64)> = None;
+    let len = d.len2().sqrt();
+    for (rank, &p) in item.positions.iter().enumerate() {
+        let pd = pos_dirs()[p.angular_index()];
+        let dot = if len > 0.0 {
+            (pd.x * d.x + pd.y * d.y) / len
+        } else {
+            0.0
+        };
+        if best.is_none_or(|b| dot > b.0) {
+            best = Some((dot, p, rank as f64));
+        }
+    }
+    best.map(|(_, p, rank)| (p, rank))
 }
 
 /// Leader directions of distant candidates with their unit vectors (computed once per

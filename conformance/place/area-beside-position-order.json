@@ -1,0 +1,72 @@
+{
+  "kind": "place",
+  "name": "beside an area's outline, the name keeps to an explicit position order",
+  "$comment": "The label of 60 × 14 px does not fit inside the area (spec §6.5).",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 200
+    },
+    "placement": {
+      "position_order": [
+        "right"
+      ],
+      "offset": 3
+    },
+    "items": [
+      {
+        "id": "isle",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              100,
+              90
+            ],
+            [
+              120,
+              90
+            ],
+            [
+              120,
+              102
+            ],
+            [
+              100,
+              102
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "isle",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 1,
+    "anchor_side": {
+      "isle": "right"
+    },
+    "dot": {
+      "isle": false
+    },
+    "box": {
+      "isle": {
+        "x": 123,
+        "y": 89,
+        "w": 60,
+        "h": 14,
+        "tol": 0.5
+      }
+    }
+  }
+}

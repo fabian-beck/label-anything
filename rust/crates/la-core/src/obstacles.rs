@@ -1,10 +1,11 @@
 //! Obstacle preparation (spec §4): class policies, coverage grids with SATs, exact
 //! primitive indexes and the distance transform of the static hard classes.
 
+use crate::geom::shape::Shape;
 use crate::geom::{dist_point_seg, dist_seg_rect, polygon, seg_overlaps_rect, Rect, EPS, P};
 use crate::grid::dt::{distance_transform, dt_maxima};
 use crate::grid::raster::MaskRaster;
-use crate::grid::regions::RegionMap;
+use crate::grid::regions::{RegionFill, RegionMap};
 use crate::grid::{Backdrop, GridSpec, Sat};
 use crate::index::StaticIndex;
 use crate::labels::Variant;
@@ -201,11 +202,69 @@ pub struct Obstacles {
     pub regions: Option<RegionMap>,
     /// The home region of every item (0 = open; all 0 without a region map).
     pub home: Vec<u32>,
+    /// Without a region map: the polygons of the area items as its regions (area item `i` at
+    /// home in region `i + 1`), for the labels outside their areas. Computed on first use.
+    areas: OnceLock<Option<RegionMap>>,
     /// Free space, computed on first use (see [`Obstacles::free_space`]).
     free: OnceLock<FreeSpace>,
     pub label_area: Option<Rect>,
     pub leader_area: Option<Rect>,
     pub index_cell: f64,
+}
+
+/// The largest share of a label that may lie in other items' regions where it names a region
+/// by where it lies (spec §4.8).
+pub const MAX_FOREIGN: f64 = 0.25;
+
+/// The regions around an area (see [`Obstacles::neighbourhood`]).
+pub struct Neighbourhood {
+    /// The cells of the home region and those of the others (`None`: all are alike).
+    sats: Option<(GridSpec, Sat, Sat)>,
+    offset: f64,
+    em: f64,
+}
+
+impl Neighbourhood {
+    /// The share of the label box `r` in other regions; `None` where the label does not read
+    /// as the area's.
+    pub fn foreign_share(&self, r: &Rect) -> Option<f64> {
+        let Some((grid, own, foreign)) = &self.sats else {
+            return Some(0.0);
+        };
+        let extent = grid.extent();
+        reads_as_own(r, self.offset, self.em, |r| {
+            let (own, foreign) = (own.covered_area(grid, r), foreign.covered_area(grid, r));
+            (extent.overlap_area(r), own, foreign)
+        })
+    }
+}
+
+/// Whether a label box `r` outside its area reads as that area's (spec §4.8), and its share
+/// in other regions: that is at most a quarter. Unless half of the label lies at home, no
+/// other region is as near as the home region: there is no more of them than of that within
+/// `offset` of the box, and less within 1 em. `areas` gives a box's area on the map, at home
+/// and in other regions.
+fn reads_as_own(
+    r: &Rect,
+    offset: f64,
+    em: f64,
+    mut areas: impl FnMut(&Rect) -> (f64, f64, f64),
+) -> Option<f64> {
+    let (all, own, foreign) = areas(r);
+    if foreign > MAX_FOREIGN * all {
+        return None;
+    }
+    if own < 0.5 * all {
+        let (_, own, foreign) = areas(&r.inflate(offset));
+        if foreign > own {
+            return None;
+        }
+        let (_, own, foreign) = areas(&r.inflate(em));
+        if foreign >= own {
+            return None;
+        }
+    }
+    Some(if all > 0.0 { foreign / all } else { 0.0 })
 }
 
 /// The distance transform of the static hard obstacles and its local maxima, the
@@ -230,6 +289,73 @@ impl Obstacles {
     pub fn prim_index(&self, model: &Model) -> &StaticIndex {
         self.prim_ix
             .get_or_init(|| prim_index(model, &self.prims, self.index_cell))
+    }
+
+    /// The region map that says whose a label outside its area is, with the home region of
+    /// item `i` on it: the region map or, without one, the area items' polygons. `None`:
+    /// labels are not kept off other regions (`placement.regions`).
+    fn territory(&self, model: &Model, i: usize) -> Option<(&RegionMap, u32)> {
+        if model.placement.regions != RegionMode::Strict {
+            return None;
+        }
+        match &self.regions {
+            Some(rm) => Some((rm, self.home[i])),
+            None => {
+                let rm = self.areas.get_or_init(|| area_map(model, self.grid));
+                Some((rm.as_ref()?, i as u32 + 1))
+            }
+        }
+    }
+
+    /// The share of the label box `r`, outside the area of item `i`, that lies in other
+    /// regions; `None` where the label does not read as the area's (spec §4.8).
+    pub fn foreign_share(
+        &self,
+        model: &Model,
+        i: usize,
+        r: &Rect,
+        buf: &mut Vec<(u32, f64)>,
+    ) -> Option<f64> {
+        let Some((rm, home)) = self.territory(model, i) else {
+            return Some(0.0);
+        };
+        let it = &model.items[i];
+        reads_as_own(r, it.len.offset, it.em(), |r| {
+            let s = rm.split(r, home, buf);
+            (s.area, s.own, s.foreign)
+        })
+    }
+
+    /// [`Obstacles::foreign_share`] for the many boxes within `window`.
+    pub fn neighbourhood(&self, model: &Model, i: usize, window: &Rect) -> Neighbourhood {
+        let it = &model.items[i];
+        let sats = self.territory(model, i).map(|(rm, home)| {
+            let g = &rm.grid;
+            let (c0, c1, r0, r1) = g.cell_range(&window.inflate(maxf(it.len.offset, it.em())));
+            let local = GridSpec {
+                ox: g.ox + c0 as f64 * g.cell,
+                oy: g.oy + r0 as f64 * g.cell,
+                cell: g.cell,
+                cols: c1 - c0,
+                rows: r1 - r0,
+            };
+            let cells = |test: &dyn Fn(u32) -> bool| {
+                let mut cov = Vec::with_capacity(local.cells());
+                for row in r0..r1 {
+                    let ids = &rm.ids[row * g.cols + c0..row * g.cols + c1];
+                    cov.extend(ids.iter().map(|&id| if test(id) { 255 } else { 0 }));
+                }
+                Sat::from_coverage(local.cols, local.rows, &cov)
+            };
+            let own = cells(&|id| id == home);
+            let foreign = cells(&|id| id != 0 && id != home);
+            (local, own, foreign)
+        });
+        Neighbourhood {
+            sats,
+            offset: it.len.offset,
+            em: it.em(),
+        }
     }
 
     /// Whether a rectangular label of item `i` in the box `r`, not an internal one, covers a
@@ -666,7 +792,9 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     let index_cell = (ext_area / n_items).sqrt().clamp(16.0, 128.0);
     let prim_ix = OnceLock::new();
     let item_index = StaticIndex::new(
-        model.items.iter().map(|it| it.shape.bbox()).collect(),
+        (model.items.iter())
+            .map(|it| it.mark().map_or(Rect::EMPTY, Shape::bbox))
+            .collect(),
         &model.extent,
         index_cell,
     );
@@ -686,8 +814,8 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         && dynamic.own_mark == OwnMark::Hard
     {
         let mut occ = crate::grid::occupancy::Occupancy::new(&model.extent);
-        for it in &model.items {
-            occ.mark_shape(&it.shape);
+        for s in model.items.iter().filter_map(Item::mark) {
+            occ.mark_shape(s);
         }
         // static from here on: O(1) window queries
         occ.freeze();
@@ -720,11 +848,32 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         backdrop,
         regions,
         home,
+        areas: OnceLock::new(),
         free: OnceLock::new(),
         label_area: model.label_area,
         leader_area: model.leader_area,
         index_cell,
     }
+}
+
+/// The polygons of the area items as a region map, the smaller ones on top.
+fn area_map(model: &Model, grid: GridSpec) -> Option<RegionMap> {
+    let mut fills: Vec<(f64, RegionFill)> = (model.items.iter())
+        .filter_map(|it| match &it.area.as_ref()?.shape {
+            Shape::Polygon(p) => {
+                let fill = RegionFill {
+                    region: it.index as u32 + 1,
+                    rings: p.rings.to_vec(),
+                    even_odd: false,
+                };
+                Some((crate::geom::polygon::area(&p.rings, false), fill))
+            }
+            _ => None,
+        })
+        .collect();
+    crate::sort::sort_by(&mut fills, |a, b| crate::math::cmp_f64(b.0, a.0));
+    let fills: Vec<RegionFill> = fills.into_iter().map(|f| f.1).collect();
+    RegionMap::new(grid, &fills)
 }
 
 fn prim_index(model: &Model, prims: &[(usize, usize)], cell: f64) -> StaticIndex {
@@ -785,8 +934,8 @@ fn free_space(model: &Model, obs: &Obstacles) -> FreeSpace {
         (obs.grid, &obs.classes, &obs.dynamic, obs.index_cell);
     let mut hard_mask = MaskRaster::new(grid);
     if dynamic.label_items.is_hard() {
-        for it in &model.items {
-            hard_mask.shape(&it.shape);
+        for s in model.items.iter().filter_map(Item::mark) {
+            hard_mask.shape(s);
         }
     }
     let hard_cov = hard_mask.into_coverage();
@@ -994,8 +1143,8 @@ impl Obstacles {
     pub fn other_items_covered(&self, items: &[Item], i: usize, r: &Rect) -> f64 {
         let sat = self.items_sat.get_or_init(|| {
             let mut m = MaskRaster::new(self.grid);
-            for it in items {
-                m.shape(&it.shape);
+            for s in items.iter().filter_map(Item::mark) {
+                m.shape(s);
             }
             m.into_sat()
         });

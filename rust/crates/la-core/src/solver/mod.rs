@@ -194,7 +194,7 @@ impl<'a> Solve<'a> {
                 la_expr::det_math::cos_deg(crate::leaders::MIN_ANGLE),
                 obs.dynamic.lower_cover.then(|| {
                     LowerMarks::new(
-                        model.items.iter().map(|it| it.shape.clone()).collect(),
+                        model.items.iter().map(|it| it.mark().cloned()).collect(),
                         (0..n).map(|k| model.group_rep(k)).collect(),
                         &model.extent,
                         obs.index_cell,
@@ -991,7 +991,7 @@ impl<'a> Solve<'a> {
             };
             let item = &self.model.items[i];
             let v = &self.variants[i][vi];
-            let mut c = generate::warm(self.model, item, vi, v, b)?;
+            let mut c = generate::warm(self.model, self.obs, item, vi, v, b)?;
             c.warm = true;
             c.pin = self.model.pins(i) && !self.model.warm_yield;
             c.level = level;
@@ -1187,15 +1187,20 @@ fn raw_candidates(
         if !beside {
             // (leaders alone)
         } else if item.area.is_some() {
-            // area anchors: places inside the polygon; beside the dot at the pole only
-            // when the label fits nowhere inside (spec §6.5). A pass for leaders alone
-            // (the ladder's `distant` and `boundary` steps) makes none of them again.
+            // area anchors: places inside the polygon; where the label fits nowhere inside,
+            // over its edge and beside its outline, or beside the dot of an area that is
+            // too small to see (spec §6.5). A pass for leaders alone (the ladder's
+            // `distant` and `boundary` steps) makes none of them again.
             let mut inside: Vec<Cand> = Vec::new();
             if let Some(rank) = generate::area_rank(item) {
                 generate::area(item, vi, v, rank, model.area_view(), &mut inside);
             }
             if inside.is_empty() && item.own_only() {
                 // no place inside the area: no label
+            } else if inside.is_empty() && item.bare {
+                if models.has(Models::ADJACENT) || models.has(Models::SLIDER) {
+                    crate::outside::places(model, obs, item, vi, v, &mut fresh);
+                }
             } else if inside.is_empty() {
                 generate::adjacent(item, supports, vi, v, models, stubs.as_ref(), &mut fresh);
             } else if models.has(Models::ADJACENT)
@@ -1312,7 +1317,7 @@ fn warm_candidate(
     (vi, rect): (usize, Rect),
 ) -> Option<Cand> {
     let v = &variants[vi];
-    let mut c = generate::warm(model, item, vi, v, rect)?;
+    let mut c = generate::warm(model, obs, item, vi, v, rect)?;
     c.warm = true;
     c.pin = model.pins(item.index) && !model.warm_yield;
     c.level = 0;

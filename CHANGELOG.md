@@ -16,7 +16,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - One problem format and one result format in JSON, with versioned schemas (`problem.v1`,
   `result.v1`). The validator reports every error with its place in the problem and a code.
 - Labels for points, for areas of any shape, and for lines such as streets, rivers and the
-  edges of a network. A label stands beside its mark, inside its area or along its line.
+  edges of a network. A label stands beside its mark, inside its area or along its line. The
+  name of an area it does not fit into goes over the edge or beside the outline, where it does
+  not seem to name another area, and the result says where a dot is needed (`dot`).
 - Leaders for labels that find no room there: straight, angled, orthogonal, elbowed or
   curved. They do not cross. The labels of a crowd can fan out in a column, and labels can
   stand in columns in the margins.

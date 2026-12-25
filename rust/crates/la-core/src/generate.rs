@@ -7,6 +7,7 @@ use crate::geom::polygon::{self, Rings};
 use crate::geom::shape::{sign_dir, touch_center, Shape};
 use crate::geom::{dir_of, dist_point_seg, Rect, P};
 use crate::labels::Variant;
+use crate::leaders::{nearest_position, pos_dirs};
 use crate::math::{maxf, minf, sin_cos_deg};
 use crate::model::opts::{InternalPolicy, LeaderStyle, Models, Pos};
 use crate::model::Item;
@@ -95,6 +96,7 @@ fn push_in(shape: &Shape, o: f64, c: P, hw: f64, hh: f64) -> P {
 /// `warm_leader`). `None` when neither applies.
 pub fn warm(
     model: &crate::model::Model,
+    obs: &crate::obstacles::Obstacles,
     item: &Item,
     vi: usize,
     v: &Variant,
@@ -108,6 +110,16 @@ pub fn warm(
         }
         if item.own_only() {
             return None;
+        }
+        // over its edge or beside its outline
+        if item.bare {
+            let foreign = |r: &Rect| {
+                obs.foreign_share(model, item.index, r, &mut Vec::new())
+                    .unwrap_or(crate::obstacles::MAX_FOREIGN)
+            };
+            if let Some(c) = crate::outside::warm(item, vi, v, &rect, &foreign) {
+                return Some(c);
+            }
         }
     }
     if let Some(l) = &item.line {
@@ -134,21 +146,12 @@ pub fn warm(
         return None; // on the own mark: internal candidates cover that
     }
     let refp = item.shape.reference();
-    if gap <= item.len.offset + 1.0 {
+    if gap <= item.len.offset + 1.0 && !item.bare {
         let d = rect.center() - refp;
         if d.len2() == 0.0 {
             return None;
         }
-        // nearest of the item's allowed positions by direction
-        let mut best: Option<(f64, Pos, f64)> = None;
-        for (rank, &p) in item.positions.iter().enumerate() {
-            let pd = pos_dirs()[p.angular_index()];
-            let dot = (pd.x * d.x + pd.y * d.y) / d.len2().sqrt();
-            if best.map(|b| dot > b.0).unwrap_or(true) {
-                best = Some((dot, p, rank as f64));
-            }
-        }
-        let (_, pos, rank) = best?;
+        let (pos, rank) = nearest_position(item, d)?;
         return Some(Cand::new(
             it,
             vi as u16,
@@ -339,7 +342,7 @@ pub fn warm_nudges(
     steps: &[f64],
     models: Models,
 ) -> Vec<(usize, Cand)> {
-    if !models.has(Models::SLIDER) {
+    if !models.has(Models::SLIDER) || item.bare {
         return Vec::new();
     }
     let (hw, hh) = (v.w * 0.5, v.h * 0.5);
@@ -382,16 +385,7 @@ pub fn warm_nudges(
             if dd.len2() == 0.0 {
                 continue;
             }
-            // the nearest of the item's allowed positions by direction, as for `warm`
-            let mut best: Option<(f64, Pos, f64)> = None;
-            for (rank, &p) in item.positions.iter().enumerate() {
-                let pd = pos_dirs()[p.angular_index()];
-                let dot = (pd.x * dd.x + pd.y * dd.y) / dd.len2().sqrt();
-                if best.map(|b| dot > b.0).unwrap_or(true) {
-                    best = Some((dot, p, rank as f64));
-                }
-            }
-            let Some((_, pos, rank)) = best else {
+            let Some((pos, rank)) = nearest_position(item, dd) else {
                 continue;
             };
             out.push((
@@ -580,12 +574,6 @@ fn c_at(shape: &Shape, o: f64, hw: f64, hh: f64, phi: f64) -> P {
 fn is_axis(phi: f64) -> bool {
     let r = phi.rem_euclid(90.0);
     r < 1e-9 || 90.0 - r < 1e-9
-}
-
-/// Unit directions (`dir_of`) of the 8 fixed positions by angular index (computed once).
-fn pos_dirs() -> &'static [P; 8] {
-    static D: std::sync::OnceLock<[P; 8]> = std::sync::OnceLock::new();
-    D.get_or_init(|| std::array::from_fn(|k| dir_of(45.0 * k as f64)))
 }
 
 /// Vertex angles of the C-space path of gap `k` (between the fixed positions `k` and

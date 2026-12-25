@@ -7,7 +7,7 @@ use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
 use crate::model::opts::RegionMode;
 use crate::model::{Item, Model};
-use crate::obstacles::{may_meet, AvoidW, Obstacles, OwnMark, PointsRule};
+use crate::obstacles::{may_meet, AvoidW, Obstacles, OwnMark, PointsRule, MAX_FOREIGN};
 
 /// The stroke width of leaders in the tests against obstacles (spec §7), px.
 pub const STROKE: f64 = 1.0;
@@ -19,10 +19,6 @@ const SIDE_MARGIN: f64 = 2.5;
 /// On a region map (spec §4.8, §8): the cost per em² of a label across a border, and of one
 /// in regions other than its item's.
 const REGION_WEIGHT: f64 = 0.5;
-
-/// The largest share of a label that may lie in other items' regions where it names a region
-/// by where it lies (spec §4.8).
-const MAX_FOREIGN: f64 = 0.25;
 
 /// Named cost terms (for `cost_breakdown`).
 pub type Breakdown = Vec<(String, f64)>;
@@ -92,7 +88,10 @@ impl Acc<'_> {
 pub fn crowded(model: &Model, obs: &Obstacles, item: &Item, r: &Rect, buf: &mut Vec<u32>) -> bool {
     let reach = item.len.stub_reach;
     // a label against a mark larger than its font size reads as attached to it
-    let b = item.shape.bbox();
+    let b = match &item.area {
+        Some(a) if item.bare => a.shape.bbox(),
+        _ => item.shape.bbox(),
+    };
     if reach <= 0.0 || maxf(b.w(), b.h()) > item.em() {
         return false;
     }
@@ -229,19 +228,20 @@ impl<'a> Evaluator<'a> {
             && !c.pin
             && c.kind != Kind::Internal
             && (c.leaders.is_empty() || c.has_stub());
-        let d_own = if near_rule {
-            item.shape.dist_rect(&r)
-        } else {
-            0.0
-        };
+        let d_own = if near_rule { item.dist_rect(&r) } else { 0.0 };
         let clear = if near_rule && !c.has_stub() {
             margin
         } else {
             0.0
         };
         // a mark that lies more squarely beside a side of the label than its own, where its
-        // own label would go, must be farther still: up to the side margin
-        let side = SIDE_MARGIN * clear;
+        // own label would go, must be farther still: up to the side margin (not for an area
+        // without a dot, whose label lies beside its outline)
+        let side = if item.bare {
+            clear
+        } else {
+            SIDE_MARGIN * clear
+        };
         let own_facing = if side > clear {
             facing(&r, item.shape.reference())
         } else {
@@ -523,7 +523,18 @@ impl<'a> Evaluator<'a> {
         // a mark)
         if let Some(rm) = &obs.regions {
             if !on_mark {
-                let sp = rm.split(&r, obs.home[i], &mut self.split);
+                let mut sp = match &c.turn {
+                    None => rm.split(&r, obs.home[i], &mut self.split),
+                    Some(t) => {
+                        let size = t.upright.area();
+                        rm.split_cover(&t.cover, size, obs.home[i], &mut self.split)
+                    }
+                };
+                // (over the edge of its area a label reads as one with the open space it reaches
+                // into: home and open space count as one region)
+                if item.bare && c.kind == Kind::Adjacent && obs.home[i] != 0 {
+                    sp.squares += 2.0 * sp.own * (sp.area - sp.own - sp.foreign);
+                }
                 // a label that names a region by where it lies (an area's, not inside it, or
                 // one on a leader) lies mostly at home or in open space. Not so the box of
                 // a pinned solve: the view has moved, and with it the map's cells under a
@@ -541,6 +552,17 @@ impl<'a> Evaluator<'a> {
                 acc.add("straddle", REGION_WEIGHT * (sp.straddle() * c2) / em2);
                 acc.add("foreign", REGION_WEIGHT * (sp.foreign * c2) / em2);
             }
+        }
+        // (a label over the edge of its area or beside it reads as that area's; the places of
+        // a new one are chosen so)
+        if item.bare
+            && c.warm
+            && !c.pin
+            && c.kind == Kind::Adjacent
+            && obs.foreign_share(model, i, &r, &mut self.split).is_none()
+        {
+            acc.violate(Block::Regions);
+            return finish(c, acc);
         }
         // 4. leaders
         for l in &c.leaders {
@@ -566,7 +588,7 @@ impl<'a> Evaluator<'a> {
         } else if near_rule {
             d_own
         } else {
-            item.shape.dist_rect(&r)
+            item.dist_rect(&r)
         };
         // (a stub is part of the distance, not a leader to a distant label)
         let stub = c.has_stub();

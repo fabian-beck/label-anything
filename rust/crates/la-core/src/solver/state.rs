@@ -13,7 +13,8 @@ use crate::obstacles::{AvoidW, Dynamic, Obstacles};
 /// (`avoid.label.lower_items` given and not hard, spec §4.4): such a label conflicts with
 /// every label of the item whose mark it covers.
 pub struct LowerMarks {
-    marks: Vec<Shape>,
+    /// (`None`: an area without a dot has no mark.)
+    marks: Vec<Option<Shape>>,
     index: StaticIndex,
     /// The group representative of every item (a group's label may cover its members).
     group_of: Vec<Option<usize>>,
@@ -21,17 +22,23 @@ pub struct LowerMarks {
 
 impl LowerMarks {
     pub fn new(
-        marks: Vec<Shape>,
+        marks: Vec<Option<Shape>>,
         group_of: Vec<Option<usize>>,
         extent: &Rect,
         cell: f64,
     ) -> LowerMarks {
-        let index = StaticIndex::new(marks.iter().map(|m| m.bbox()).collect(), extent, cell);
+        let bbox = |m: &Option<Shape>| m.as_ref().map_or(Rect::EMPTY, Shape::bbox);
+        let index = StaticIndex::new(marks.iter().map(bbox).collect(), extent, cell);
         LowerMarks {
             marks,
             index,
             group_of,
         }
+    }
+
+    /// Whether the label of `c` covers the mark of item `j`.
+    fn covered(&self, c: &Cand, j: usize) -> bool {
+        (self.marks[j].as_ref()).is_some_and(|m| c.label_overlaps_shape(m))
     }
 }
 
@@ -184,7 +191,7 @@ impl State {
             {
                 continue;
             }
-            if c.label_overlaps_shape(&lw.marks[j]) {
+            if lw.covered(c, j) {
                 out.push(j as u32);
                 if first {
                     self.lbuf = buf;
@@ -192,8 +199,10 @@ impl State {
                 }
             }
         }
-        let mark = &lw.marks[i];
-        self.label_ix.query(&mark.bbox(), &mut buf);
+        match &lw.marks[i] {
+            Some(mark) => self.label_ix.query(&mark.bbox(), &mut buf),
+            None => buf.clear(),
+        }
         for &j in &buf {
             let j = j as usize;
             if j == i
@@ -205,7 +214,7 @@ impl State {
                 continue;
             }
             let Some(pid) = self.placed[j] else { continue };
-            if cands[pid as usize].label_overlaps_shape(mark) {
+            if lw.covered(&cands[pid as usize], i) {
                 out.push(j as u32);
                 if first {
                     break;
@@ -225,10 +234,7 @@ impl State {
         let keys = &self.keys;
         out.retain(|&j| {
             let j = j as usize;
-            j != i
-                && keys[j] > keys[i]
-                && lw.group_of[j] != Some(i)
-                && c.label_overlaps_shape(&lw.marks[j])
+            j != i && keys[j] > keys[i] && lw.group_of[j] != Some(i) && lw.covered(c, j)
         });
     }
 
@@ -236,7 +242,9 @@ impl State {
     /// [`LowerMarks`]): `i` then has no candidate.
     pub fn mark_covered(&mut self, i: usize, cands: &[Cand]) -> bool {
         let Some(lw) = &self.lower else { return false };
-        let mark = &lw.marks[i];
+        let Some(mark) = &lw.marks[i] else {
+            return false;
+        };
         let mut buf = std::mem::take(&mut self.lbuf);
         self.label_ix.query(&mark.bbox(), &mut buf);
         let mut hit = false;
@@ -246,7 +254,7 @@ impl State {
                 continue;
             }
             let Some(pid) = self.placed[j] else { continue };
-            if cands[pid as usize].label_overlaps_shape(mark) {
+            if lw.covered(&cands[pid as usize], i) {
                 hit = true;
                 break;
             }
@@ -255,9 +263,10 @@ impl State {
         hit
     }
 
-    /// The bounding box of item `i`'s mark (when labels may cover less important marks).
+    /// The bounding box of item `i`'s mark, if it has one (when labels may cover less
+    /// important marks).
     pub fn mark_bbox(&self, i: usize) -> Option<Rect> {
-        self.lower.as_ref().map(|lw| lw.marks[i].bbox())
+        self.lower.as_ref()?.marks[i].as_ref().map(Shape::bbox)
     }
 
     /// Whether labels may cover the marks of less important items (see [`LowerMarks`]).
@@ -270,12 +279,8 @@ impl State {
     pub fn pair_lower(&self, a: &Cand, b: &Cand) -> bool {
         let Some(lw) = &self.lower else { return false };
         let (i, j) = (a.item as usize, b.item as usize);
-        (self.keys[j] > self.keys[i]
-            && lw.group_of[j] != Some(i)
-            && a.label_overlaps_shape(&lw.marks[j]))
-            || (self.keys[i] > self.keys[j]
-                && lw.group_of[i] != Some(j)
-                && b.label_overlaps_shape(&lw.marks[i]))
+        (self.keys[j] > self.keys[i] && lw.group_of[j] != Some(i) && lw.covered(a, j))
+            || (self.keys[i] > self.keys[j] && lw.group_of[i] != Some(j) && lw.covered(b, i))
     }
 
     /// The largest label margin: how far label-label conflicts reach beyond a box.

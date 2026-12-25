@@ -287,6 +287,14 @@ fn check_place(name: &str, problem: &Value, exp: &Value) -> Vec<String> {
             }
         }
     }
+    if let Some(Value::Object(m)) = exp.get("dot") {
+        for (id, want) in m {
+            let got = placement(&r, id).is_some_and(|p| p["dot"] == Value::Bool(true));
+            if Some(got) != want.as_bool() {
+                f.push(format!("dot.{id}: expected {want}, got {got}"));
+            }
+        }
+    }
     if let Some(Value::Object(m)) = exp.get("rotation") {
         for (id, want) in m {
             let got = placement(&r, id).map(rotation_of);

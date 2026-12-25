@@ -819,7 +819,7 @@ export interface Placement {
    */
   rotation?: number | null;
   /**
-   * For an area whose label fits nowhere inside and a line whose label has no place along it. point: the label goes beside a point in the middle of the area or line, or on a leader. none: no label.
+   * For an area whose label fits nowhere inside and a line whose label has no place along it. point: the label goes over the edge of the area or beside its outline, beside the dot of a line or of an area with one (anchor.dot), or on a leader. none: no label.
    */
   fallback?: "point" | "none";
   prune_factor?: number;

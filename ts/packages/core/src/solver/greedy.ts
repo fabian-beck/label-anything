@@ -482,11 +482,12 @@ function commit(s: Solve, g: Greedy, i: number, c: number): void {
  * important items that would cover the mark of `i`: their level-0 candidates join `ids`.
  */
 function lowerAffected(s: Solve, i: number, c: number, ids: number[]): void {
-  const mark = s.state.markBBox(i);
-  if (mark === null) return;
+  if (!s.state.hasLower()) return;
   const covered: number[] = [];
   s.state.lowerCovered(s.cands[c]!, covered);
   for (const j of covered) for (const k of s.byItem[j]!) if (k < s.nLevel0) ids.push(k);
+  const mark = s.state.markBBox(i);
+  if (mark === null) return;
   const near = new IdList();
   s.candIx.query(mark, near);
   for (let q = 0; q < near.len; q++) ids.push(near.get(q));

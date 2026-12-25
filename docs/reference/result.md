@@ -42,6 +42,7 @@ and one omitted (shortened):
    baseline at `box.y + text.baseline_offsets[i]`, in the label's font at `text.font_size`.
 2. Draw a line through `leader.points`, if there is a leader.
 3. If there is a `rotation`, turn the text by it, clockwise about the center of `box`.
+4. If there is a `dot`, draw a dot at `anchor`.
 
 Take the baselines from the result: the box fits the letters, not the full line height. Over
 a busy background, a halo around the text looks better than the box.
@@ -54,6 +55,7 @@ a busy background, a halo around the text looks better than the box.
 | `box` | the label box `{x, y, w, h}`, including the padding |
 | `rotation` | only for a label turned along its [area or line](../tutorials/shapes.md): degrees, clockwise about the center of `box`, which is the box before turning |
 | `anchor` | the item's anchor `[x, y]`; for an area the point farthest from its outline, for a line the point halfway along it |
+| `dot` | `true` where the label belongs to a dot at `anchor` that you should draw: for an [area](../tutorials/shapes.md#area-anchors) too small to see, or a line without a label along it |
 | `model` | the [kind of place](placement.md#candidate-models): `adjacent`, `slider`, `internal`, `distant` or `boundary`; `fan` for a [fan label](placement.md#fan-labels) |
 | `anchor_side` | the side of the mark: `top`, `right`, `bottom`, `left`, `top-right`, `bottom-right`, `top-left` or `bottom-left`; else as `model` |
 | `text` | the [text as placed](#text) |

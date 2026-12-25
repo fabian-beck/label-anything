@@ -26,6 +26,8 @@ export class Split {
     readonly squares: number,
     /** The area in regions other than open space and the home region. */
     readonly foreign: number,
+    /** The area in the home region. */
+    readonly own: number,
   ) {}
 
   /**
@@ -37,7 +39,7 @@ export class Split {
   }
 }
 
-const NO_SPLIT = new Split(0, 0, 0);
+const NO_SPLIT = new Split(0, 0, 0, 0);
 
 /** The regions of the grid cells and the cells on borders. */
 export class RegionMap {
@@ -144,12 +146,48 @@ export class RegionMap {
       // no border: one region
       const area = (u1 - u0) * (v1 - v0);
       const id = this.ids[r0 * cols + c0]!;
-      return new Split(area, area * area, id !== 0 && id !== home ? area : 0);
+      return new Split(area, area * area, id !== 0 && id !== home ? area : 0, id === home ? area : 0);
     }
+    scratch.ids.length = 0;
+    scratch.areas.length = 0;
+    const area = this.add(u0, v0, u1, v1, scratch);
+    return sums(area, home, scratch, 1);
+  }
+
+  /**
+   * {@link split} for a turned label of the area `size` px²: the sums over the boxes of its
+   * cover (spec §6.5), scaled to the label's area.
+   */
+  splitCover(cover: readonly Rect[], size: number, home: number, scratch: SplitScratch): Split {
+    const g = this.grid;
+    scratch.ids.length = 0;
+    scratch.areas.length = 0;
+    let area = 0;
+    let all = 0;
+    for (const b of cover) {
+      all += b.area();
+      const u0 = clamp((b.x0 - g.ox) / g.cell, g.cols);
+      const u1 = clamp((b.x1 - g.ox) / g.cell, g.cols);
+      const v0 = clamp((b.y0 - g.oy) / g.cell, g.rows);
+      const v1 = clamp((b.y1 - g.oy) / g.cell, g.rows);
+      if (u1 > u0 && v1 > v0) area += this.add(u0, v0, u1, v1, scratch);
+    }
+    return all <= 0 ? NO_SPLIT : sums(area, home, scratch, size / all);
+  }
+
+  /**
+   * Adds the areas of a box (in cells, within the grid) to the sums of the regions it
+   * overlaps, and returns its area.
+   */
+  private add(u0: number, v0: number, u1: number, v1: number, scratch: SplitScratch): number {
+    const cols = this.grid.cols;
     const sIds = scratch.ids;
     const sAreas = scratch.areas;
-    sIds.length = 0;
-    sAreas.length = 0;
+    // cells with positive overlap: [c0, c1) × [r0, r1)
+    const c0 = toIndex(u0);
+    const r0 = toIndex(v0);
+    const c1 = toIndex(ceilFast(u1));
+    const r1 = toIndex(ceilFast(v1));
     let area = 0;
     for (let row = r0; row < r1; row++) {
       const wy = minf(v1, row + 1) - maxf(v0, row);
@@ -166,15 +204,7 @@ export class RegionMap {
         }
       }
     }
-    let squares = 0;
-    let foreign = 0;
-    for (let k = 0; k < sIds.length; k++) {
-      const id = sIds[k]!;
-      const a = sAreas[k]!;
-      squares += a * a;
-      if (id !== 0 && id !== home) foreign += a;
-    }
-    return new Split(area, squares, foreign);
+    return area;
   }
 
   /**
@@ -201,6 +231,24 @@ export class RegionMap {
     }
     return n;
   }
+}
+
+/**
+ * What a label of the area `area` has of its regions, of which `scratch` holds the areas;
+ * areas times `k`.
+ */
+function sums(area: number, home: number, scratch: SplitScratch, k: number): Split {
+  let squares = 0;
+  let foreign = 0;
+  let own = 0;
+  for (let j = 0; j < scratch.ids.length; j++) {
+    const id = scratch.ids[j]!;
+    const a = scratch.areas[j]!;
+    squares += a * a;
+    if (id === home) own += a;
+    else if (id !== 0) foreign += a;
+  }
+  return new Split(area * k, squares * k * k, foreign * k, own * k);
 }
 
 /** Reusable per-region sums of {@link RegionMap.split}. */

@@ -211,8 +211,8 @@ are tested on their grid: a rectangle "touches" a raster class iff its covered a
 
 ### 4.4 Classes
 
-* `items`: all item marks (their true shapes; area and line anchors contribute their dot
-  only, see §6.5 and §6.5a).
+* `items`: all item marks (their true shapes; line anchors and area anchors with a dot
+  contribute that dot only, area anchors without one nothing, see §6.5 and §6.5a).
 * `labels`, `leaders`: placed labels and leaders (dynamic, exact).
 * `canvas_edge`: outside of the label area (§2.3).
 * `ink`, `text`: produced by SVG/raster backgrounds (and usable in vector layers).
@@ -253,7 +253,8 @@ nearer to its own by its margin: it is infeasible when
 group) whose mark the label may not cover (`items`, or `lower_items` for a less important
 `j`, hard), where `s = min(m + (k − m) · max(0, f_j − f_i), |p_j − p_i|)` for a label
 without a stub (`m` its margin and `k = 2.5m` its side margin, both at half for warm-start
-candidates; `k = m` for an area or line item's mark, its dot;
+candidates; `k = m` for an area or line item's mark, its dot, and for the label of an area
+item without a dot, whose `mark_i` is the area itself, §6.5;
 `p` the marks' reference points) and `s = 0` for one with a stub. `f` says how squarely a
 mark lies beside a side of the box: for the offset `(dx, dy)` of its reference point from
 the box (0 along an axis where the point lies within the box's extent),
@@ -610,14 +611,29 @@ foreign area exceeds `A / 4`, with `placement.regions` `strict` (the default). T
 internal labels of area items and the labels of point items without a leader may lie in
 other regions at a cost (§8).
 
+**The name of an area outside it.** Over the edge of its area or beside it (§6.5), a label
+is read as the name of the region nearest to it. With `strict` it **reads as its area's**
+when, for its box `B` with the overlap `A` and the home area `a` and the foreign area `f`
+of a box on the map (above; unclamped sums, open space for a home there):
+
+* `f ≤ A / 4` for `B`, and
+* `a ≥ A / 2` for `B`, or both `f ≤ a` for `B` grown by `offset` on every side and
+  `f < a` for `B` grown by 1 em.
+
+A new label is only placed where it does; a warm-start box where it does not is infeasible
+(class `regions`, but for the box of a pinned solve). This holds **without a region map**
+too: then the polygons of the area items are the map (all of them, a larger one below a
+smaller one, in input order on ties; an item's home is its own polygon). That map has no
+other effect. With `placement.regions` `soft` or `off` every label reads as its area's.
+
 **A leader on the map.** The polyline from the leader's start to its port (not an
 underline) is sampled at its first point and, along each segment `a → b`, at
 `a + (b − a) · k / n`, `k = 1 … n`, `n = max(1, ceil(|b − a| / c))`; the leader crosses
 as many **borders** as consecutive samples lie in different regions (a sample's region
 is that of its cell; outside the grid, open).
 
-The map is built only when a source has fills on it and `placement.regions` is not `off`;
-without a map every home is open space and the terms of regions (§8) are 0.
+The region map is built only when a source has fills on it and `placement.regions` is not
+`off`; without it every home is open space and the terms of regions (§8) are 0.
 
 ---
 
@@ -895,8 +911,18 @@ like items without a label (§6.8; ADR placement/leader-search).
 
 ### 6.5 Area anchors
 
-The label of an area anchor lies inside the polygon, where it has room, and not beside a
-point (ADR placement/areas). Area polygons are not obstacles of other labels.
+The label of an area anchor lies inside the polygon, where it has room; else over its edge,
+beside its outline or on a leader that ends in it (ADR placement/areas). Area polygons are
+not obstacles of other labels.
+
+**Dot.** The area is its own mark: nothing is drawn for a label outside it. Only an area
+**with a dot** is point-like, a point at the pole with a mark, where its label does not fit
+inside. That is an area
+
+* with an `anchor.dot`: this is the mark,
+* so small that a dot would cover it (the distance of the pole from the boundary is less
+  than 2 px, and `fallback` is `point`), or of an item with a `group`: a circle of radius
+  2 px.
 
 **Directions.** A label is upright or, with a `placement.rotation` (per item:
 `items[].placement.rotation`; 45° for areas when `null`) above 0, **turned**
@@ -961,22 +987,68 @@ of `E` turned back by `α` about the pole):
 lack`. A turned label adds to the shape penalty (§5.4).
 
 **Tests of a turned label.** Its bounding box stands for it in the canvas and edge
-terms, the contrast term, the region terms (§4.8), the spatial queries and the label
-budget.
+terms, the contrast term, the spatial queries and the label budget.
 Against item marks and other labels it is tested exactly (its interior, §4.4). Where a
 distance or a coverage is needed — the margin from other marks, the gap to other labels,
 leaders through it, hard and soft classes — its **cover** stands for it: the label is cut
 along its length into `n = clamp(⌈w / h⌉, 1, 32)` equal pieces, and the cover is their
 bounding boxes. A distance is the least over the cover's boxes, a hard class is touched
 when one box touches it, and a covered area is the sum over the boxes × (w · h / the sum
-of the boxes' areas).
+of the boxes' areas); so are the areas of the region terms (§4.8), `A` and every `a_r`.
 
 **Fallback.** With `placement.fallback` `point` (per item:
-`items[].placement.fallback`), a variant that fits nowhere inside (in no direction)
-makes the item point-like for that variant: a point at the pole with mark `anchor.dot`
-(default circle r = 2), with adjacent and slider candidates. Distant candidates and the
-ladder's leader steps lead to that point in either case. With `none`, the label lies inside
-the area or nowhere, as for lines (§6.5a, *Fallback*).
+`items[].placement.fallback`), a variant that fits nowhere inside (in no direction) gets
+places outside:
+
+* An area with a dot is point-like for that variant: its dot is the mark of adjacent and
+  slider candidates, and leaders start at it as at any mark (§7).
+* The label of an area without one goes over the edge or beside the outline (below), with
+  `adjacent` or `slider` among the models. Leaders start in the area, at the pole, whatever
+  `leaders.attach` is; their lengths and the rings (§6.4) are measured from a circle of 2 px
+  there.
+
+With `none`, the label lies inside the area or nowhere, as for lines (§6.5a, *Fallback*).
+
+**Over the edge and beside the outline.** The candidates are upright, with the box `B` of
+the label, `w × h`, around their center `c`, and have the model `adjacent`; their side is
+the allowed position (§6.1) whose direction is the nearest to `c − pole` (the first on ties
+and for `c = pole`). `bb` is the bounding box of the polygon, `o` the `offset`, and `R'` half
+the diagonal of a box of the size of `bb` plus `(w + 2o, h + 2o)`. A center is **usable** when `B`
+covers no mark that the label may not cover (§4.4, `items` and `lower_items`), reads as its
+area's (§4.8), whose share in other regions is `φ = f / A`, and in a window touches `E`. The
+**lack**, for the area `own` of the part of `B` in the polygon, is
+
+```
+lack = max(0, 1 − own / (w · h)) + φ + |c − pole| / R'
+```
+
+*Over the edge* (rank 0; none with `internal: never`), a label has at least a quarter of its
+box in the polygon, and hides at most half of the polygon. The samples are the pole and the
+points of a grid over `bb` grown by `(w/2, h/2)`, from its top-left corner plus one spacing
+and before its right and bottom side. The spacing is `s = max(h/2, 4, √((bb.w + w) · (bb.h + h) / 4096))`.
+`own` is read from the coverage of the polygon (§4.1, §4.2) on a grid over `bb` with
+cells of `max(h/4, 1, √(bb.w · bb.h / 16384))`. The candidates are the usable sample of least
+lack (the first on ties), improved as a place inside is (above; `s` halves from half the
+spacing), then one sample of each of the 3 × 3 equal cells of the bounding box of the usable
+centers: the one with the least lack with the middle of the cell for the pole (the first on
+ties; without the sample that was improved), these by ascending lack. The lack of a candidate
+is that of the exact `own`.
+
+*Beside the outline* (rank: that of its position), a label lies `o` px above, below, left or
+right of the part of the polygon across from it. For a side above or below, `c.x` is that of
+the pole, then `x₀ + (x₁ − x₀) · i / n`, `i = 0 … n`, with `x₀ = bb.x0 − w/2`,
+`x₁ = bb.x1 + w/2` and `n = clamp(⌈(x₁ − x₀) / s⌉, 1, 128)`; the top and bottom of the
+polygon's edges between `c.x − w/2 − o` and `c.x + w/2 + o` give the two `c.y`. Left and
+right are the same with the axes swapped. Of each side and each third of `[x₀, x₁]` one
+candidate remains, the usable center of least lack (`own` = 0; the first on ties) that keeps
+to an explicit `position_order` (§6.4). They follow those over the edge, by ascending lack.
+
+In a window, `bb` and the edges are those of the polygon cut to `E` grown by
+`(w + o + 1, h + o + 1)`; `R'` stays that of the whole polygon.
+
+The label has no gap to its mark over the edge; its `w_distance` term is `w_distance ·
+(gap / em + lack)`, with the gap from the area. The straddle (§4.8) of an adjacent label of
+an area without a dot counts home and open space as one region.
 
 ### 6.5a Line anchors
 
@@ -1169,7 +1241,9 @@ Filtering while generating (ADR placement/ladder), always exact:
   The same box can become a candidate of a ladder variant (§10.1). The warm-start box of an area item that lies inside the polygon (grown by
   `inner_padding`) is an internal candidate instead (§6.5), turned by the entry's
   `rotation` (not 0, at most 90° either way; a label that can be turned), whatever
-  `placement.rotation` and the main axis are now.
+  `placement.rotation` and the main axis are now. That of an area without a dot which
+  overlaps the polygon, or is at most `offset + 1` px from it, is a candidate over the edge
+  or beside the outline (§6.5), with `φ` = ¼ when it does not read as its area's (§4.8).
 * The leader of a distant warm-start candidate, within the leader length limits: with
   the `straight` style, a straight leader to the box; with `angles`, `elbow` and
   `orthogonal`, the entry's `leader` (its `points`, when its `style` is the one in use
@@ -1331,9 +1405,9 @@ The reported cost (§11) has no disorder.
 ## 7. Leaders
 
 * Start: on the item's true boundary toward the port, `anchor_gap` outside (or at the
-  icon tip; `attach: center` uses the reference point). A leader never passes
-  through its own mark, but for the first segment of one that starts at the reference
-  point.
+  icon tip; `attach: center` and an area without a dot, §6.5, use the reference point). A
+  leader never passes through its own mark, but for the first segment of one that starts at
+  the reference point.
 * `straight`: one segment start → port.
 * `angles`: as straight, but distant candidates are generated along the allowed rays,
   so the segment direction is one of `leaders.angles`.
@@ -1403,7 +1477,7 @@ cost = Σ_class w_label[class] · covered(label_k, class) / em²
      + [leader] (w_leader · (1 + 0.25 · len/em) + w_bends · bends
                  + borders + Σ_class w_leader[class] · covered_len/em)
      + w_position · rank / 8
-     + w_distance · gap(label_k, S_i) / em   (inside an area: w_distance · lack, §6.5)
+     + w_distance · gap(label_k, S_i) / em   (an area's label without a leader: + w_distance · lack, §6.5)
      + w_shape · shape_penalty(variant)       (+ |rotation| / 180 for a turned label)
      + w_edge · max(0, 1 − dist_to_label_area_edge / em)
      + w_ambiguity · ambiguity_k
@@ -1782,7 +1856,9 @@ total cost of the label (static + dynamic). `stats.hard_violations` and
 `stats.leader_crossings` are computed by the independent verification pass. A placed
 label reports `anchor`, its item's reference point in canvas px (point items: the
 anchor; area items: the pole of their polygon, §6.5; line items: the point halfway along
-the line, §6.5a; used by `warm_start`, §6.7). A turned label (§6.5, §6.5a) reports
+the line, §6.5a; used by `warm_start`, §6.7). The label of an area or line item has `dot:
+true` when the item has a dot and the label is not internal: only then is the dot drawn, at
+`anchor`. A turned label (§6.5, §6.5a) reports
 `rotation`, in degrees clockwise on screen (from −90° to 90°; down to −100° for a label
 along a steep line), and as `box` the label before it is turned about the box's
 center: a host draws the text in `box` as for any label and turns it

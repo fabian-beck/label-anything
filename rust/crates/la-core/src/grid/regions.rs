@@ -32,6 +32,8 @@ pub struct Split {
     pub squares: f64,
     /// The area in regions other than open space and the home region.
     pub foreign: f64,
+    /// The area in the home region.
+    pub own: f64,
 }
 
 impl Split {
@@ -151,9 +153,59 @@ impl RegionMap {
                 area,
                 squares: area * area,
                 foreign: if id != 0 && id != home { area } else { 0.0 },
+                own: if id == home { area } else { 0.0 },
             };
         }
         scratch.clear();
+        let area = self.add((u0, v0, u1, v1), scratch);
+        sums(area, home, scratch)
+    }
+
+    /// [`RegionMap::split`] for a turned label of the area `size` px²: the sums over the
+    /// boxes of its cover (spec §6.5), scaled to the label's area.
+    pub fn split_cover(
+        &self,
+        cover: &[Rect],
+        size: f64,
+        home: u32,
+        scratch: &mut Vec<(u32, f64)>,
+    ) -> Split {
+        let g = &self.grid;
+        let (cols, rows) = (g.cols as f64, g.rows as f64);
+        scratch.clear();
+        let (mut area, mut all) = (0.0, 0.0);
+        for b in cover {
+            all += b.area();
+            let (u0, v0) = g.to_cell(P::new(b.x0, b.y0));
+            let (u1, v1) = g.to_cell(P::new(b.x1, b.y1));
+            let (u0, u1) = (clamp(u0, cols), clamp(u1, cols));
+            let (v0, v1) = (clamp(v0, rows), clamp(v1, rows));
+            if u1 > u0 && v1 > v0 {
+                area += self.add((u0, v0, u1, v1), scratch);
+            }
+        }
+        if all <= 0.0 {
+            return Split::default();
+        }
+        let k = size / all;
+        let s = sums(area, home, scratch);
+        Split {
+            area: s.area * k,
+            squares: s.squares * k * k,
+            foreign: s.foreign * k,
+            own: s.own * k,
+        }
+    }
+
+    /// Adds the areas of a box (in cells, within the grid) to the sums of the regions it
+    /// overlaps, and returns its area.
+    fn add(&self, (u0, v0, u1, v1): (f64, f64, f64, f64), sums: &mut Vec<(u32, f64)>) -> f64 {
+        let g = &self.grid;
+        // cells with positive overlap: [c0, c1) × [r0, r1)
+        let c0 = u0 as usize;
+        let r0 = v0 as usize;
+        let c1 = ceil_fast(u1) as usize;
+        let r1 = ceil_fast(v1) as usize;
         let mut area = 0.0;
         for row in r0..r1 {
             let wy = minf(v1, (row + 1) as f64) - maxf(v0, row as f64);
@@ -162,25 +214,13 @@ impl RegionMap {
                 let w = wx * wy;
                 area += w;
                 let id = self.ids[row * g.cols + col];
-                match scratch.iter_mut().find(|e| e.0 == id) {
+                match sums.iter_mut().find(|e| e.0 == id) {
                     Some(e) => e.1 += w,
-                    None => scratch.push((id, w)),
+                    None => sums.push((id, w)),
                 }
             }
         }
-        let mut squares = 0.0;
-        let mut foreign = 0.0;
-        for &(id, a) in scratch.iter() {
-            squares += a * a;
-            if id != 0 && id != home {
-                foreign += a;
-            }
-        }
-        Split {
-            area,
-            squares,
-            foreign,
-        }
+        area
     }
 
     /// The region borders the polyline `pts` crosses: its vertices and the points dividing
@@ -205,6 +245,25 @@ impl RegionMap {
             }
         }
         n
+    }
+}
+
+/// What a label of the area `area` has of its regions, of which `sums` are the areas.
+fn sums(area: f64, home: u32, sums: &[(u32, f64)]) -> Split {
+    let (mut squares, mut foreign, mut own) = (0.0, 0.0, 0.0);
+    for &(id, a) in sums {
+        squares += a * a;
+        if id == home {
+            own += a;
+        } else if id != 0 {
+            foreign += a;
+        }
+    }
+    Split {
+        area,
+        squares,
+        foreign,
+        own,
     }
 }
 

@@ -47,18 +47,32 @@ export function pairConflict(a: Cand, b: Cand, dy: Dynamic, sp: Spacing): boolea
 export class LowerMarks {
   readonly index: StaticIndex;
 
-  /** `groupOf`: the group representative of every item (a group's label may cover its members). */
+  /**
+   * `marks`: the item marks (`null`: an area without a dot has none); `groupOf`: the group
+   * representative of every item (a group's label may cover its members).
+   */
   constructor(
-    readonly marks: readonly Shape[],
+    private readonly marks: readonly (Shape | null)[],
     readonly groupOf: readonly (number | null)[],
     extent: Rect,
     cell: number,
   ) {
     this.index = new StaticIndex(
-      marks.map((m) => m.bbox()),
+      marks.map((m) => (m === null ? Rect.EMPTY : m.bbox())),
       extent,
       cell,
     );
+  }
+
+  /** The mark of item `j`, if it has one. */
+  mark(j: number): Shape | null {
+    return this.marks[j] ?? null;
+  }
+
+  /** Whether the label of `c` covers the mark of item `j`. */
+  covered(c: Cand, j: number): boolean {
+    const m = this.mark(j);
+    return m !== null && c.labelOverlapsShape(m);
   }
 }
 
@@ -175,12 +189,13 @@ export class State {
     for (let q = 0; q < buf.len; q++) {
       const j = buf.get(q);
       if (j === i || j === skip || j === other || this.placed[j]! < 0 || keys[j]! <= keys[i]! || (lw.groupOf[j] ?? null) === i || !(keys[j]! <= keyLimit)) continue;
-      if (c.labelOverlapsShape(lw.marks[j]!)) {
+      if (lw.covered(c, j)) {
         out.push(j);
         if (first) return;
       }
     }
-    const mark = lw.marks[i]!;
+    const mark = lw.mark(i);
+    if (mark === null) return;
     this.labelIx.query(mark.bbox(), buf);
     for (let q = 0; q < buf.len; q++) {
       const j = buf.get(q);
@@ -205,7 +220,7 @@ export class State {
     lw.index.query(c.rect, buf);
     for (let q = 0; q < buf.len; q++) {
       const j = buf.get(q);
-      if (j !== i && keys[j]! > keys[i]! && (lw.groupOf[j] ?? null) !== i && c.labelOverlapsShape(lw.marks[j]!)) out.push(j);
+      if (j !== i && keys[j]! > keys[i]! && (lw.groupOf[j] ?? null) !== i && lw.covered(c, j)) out.push(j);
     }
   }
 
@@ -217,7 +232,8 @@ export class State {
     const lw = this.lower;
     if (lw === null) return false;
     const keys = this.keys;
-    const mark = lw.marks[i]!;
+    const mark = lw.mark(i);
+    if (mark === null) return false;
     const buf = this.lbuf;
     this.labelIx.query(mark.bbox(), buf);
     for (let q = 0; q < buf.len; q++) {
@@ -230,9 +246,9 @@ export class State {
     return false;
   }
 
-  /** The bounding box of item `i`'s mark (when labels may cover less important marks), else null. */
+  /** The bounding box of item `i`'s mark, if it has one (when labels may cover less important marks), else null. */
   markBBox(i: number): Rect | null {
-    return this.lower === null ? null : this.lower.marks[i]!.bbox();
+    return this.lower?.mark(i)?.bbox() ?? null;
   }
 
   /** Whether labels may cover the marks of less important items (see {@link LowerMarks}). */
@@ -251,8 +267,8 @@ export class State {
     const j = b.item;
     const keys = this.keys;
     return (
-      (keys[j]! > keys[i]! && (lw.groupOf[j] ?? null) !== i && a.labelOverlapsShape(lw.marks[j]!)) ||
-      (keys[i]! > keys[j]! && (lw.groupOf[i] ?? null) !== j && b.labelOverlapsShape(lw.marks[i]!))
+      (keys[j]! > keys[i]! && (lw.groupOf[j] ?? null) !== i && lw.covered(a, j)) ||
+      (keys[i]! > keys[j]! && (lw.groupOf[i] ?? null) !== j && lw.covered(b, i))
     );
   }
 

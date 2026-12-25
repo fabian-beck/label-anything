@@ -354,7 +354,8 @@ class Area:
     polygon: Any
     #: Default: the holes of the geometry.
     holes: Optional[Sequence[Sequence[Point]]] = None
-    #: Mark drawn at the pole when the label falls back to an external position.
+    #: A dot in the middle of the area for a label that does not fit inside. By default only an
+    #: area too small to see has one; the placement says when to draw it (``dot``).
     dot: Optional[Mapping[str, Any]] = None
 
     def to_dict(self) -> JSONDict:
@@ -384,7 +385,8 @@ class Line:
     points: Any
     #: Stroke width of the line in px (default 1).
     width: Optional[float] = None
-    #: Mark drawn halfway along the line when the label falls back to a position beside it.
+    #: Mark drawn halfway along the line when the label falls back to a position beside it
+    #: (the placement then has ``dot``).
     dot: Optional[Mapping[str, Any]] = None
 
     def to_dict(self) -> JSONDict:

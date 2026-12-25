@@ -11,7 +11,7 @@ import { BasicEnv } from "./env.js";
 import { EPS, P, Rect, dirOf, distPointSeg, segIntersects, segSegDistXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, cmpF64, len2d, maxf, minf, signEps } from "./math.js";
-import { Attach, Effort, type Item, LeaderStyle, type Model, Port, posDir } from "./model/index.js";
+import { Attach, Effort, type Item, LeaderStyle, type Model, Port, type Pos, posAngularIndex, posDir } from "./model/index.js";
 import type { Obstacles } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
@@ -43,7 +43,7 @@ const LS = new Float64Array(2);
 function leaderStartIn(model: Model, item: Item): boolean {
   const attach = model.leaders.attach;
   const refp = item.shape.reference();
-  if (attach === Attach.Boundary || (attach === Attach.Auto && !item.tip)) {
+  if ((attach === Attach.Boundary || (attach === Attach.Auto && !item.tip)) && !item.bare) {
     // d = (toward - refp).norm()
     const vx = LS[0]! - refp.x;
     const vy = LS[1]! - refp.y;
@@ -215,6 +215,31 @@ export function keepsToPositions(item: Item, vx: number, vy: number): boolean {
     if (vx * u.x + vy * u.y >= COS_HALF_OCTANT * n * u.len()) return true;
   }
   return false;
+}
+
+/** Unit directions (`dirOf`) of the 8 fixed positions by angular index. */
+export const POS_DIRS: readonly P[] = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => dirOf(45 * k));
+
+/**
+ * The allowed position of an item that the direction `d` from its mark points to most
+ * closely, with its rank.
+ */
+export function nearestPosition(item: Item, d: P): [Pos, number] | null {
+  const len = Math.sqrt(d.len2());
+  let best = 0;
+  let pos: Pos | null = null;
+  let at = 0;
+  for (let rank = 0; rank < item.positions.length; rank++) {
+    const p = item.positions[rank]!;
+    const pd = POS_DIRS[posAngularIndex(p)]!;
+    const dot = len > 0 ? (pd.x * d.x + pd.y * d.y) / len : 0;
+    if (pos === null || dot > best) {
+      best = dot;
+      pos = p;
+      at = rank;
+    }
+  }
+  return pos === null ? null : [pos, at];
 }
 
 /**

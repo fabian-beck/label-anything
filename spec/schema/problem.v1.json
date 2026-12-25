@@ -514,7 +514,7 @@
               },
               "dot": {
                 "$ref": "#/$defs/mark",
-                "description": "Mark drawn at the pole when the label falls back to an external position. Default: circle r=2."
+                "description": "A dot in the middle of the area, for a label that does not fit inside: the label stands beside the dot, or its leader ends there. Give one where the outline of the area does not show on the drawing. Default: a circle of radius 2 for an area so small that this circle would cover it, none for others. The placement says when to draw it (dot)."
               }
             }
           }
@@ -548,7 +548,7 @@
               },
               "dot": {
                 "$ref": "#/$defs/mark",
-                "description": "Mark drawn halfway along the line when the label falls back to a position beside that point. Default: circle r=2."
+                "description": "Mark drawn halfway along the line when the label falls back to a position beside that point (the placement then has dot). Default: circle r=2."
               }
             }
           }
@@ -1368,7 +1368,7 @@
             "point",
             "none"
           ],
-          "description": "For an area whose label fits nowhere inside and a line whose label has no place along it. point: the label goes beside a point in the middle of the area or line, or on a leader. none: no label."
+          "description": "For an area whose label fits nowhere inside and a line whose label has no place along it. point: the label goes over the edge of the area or beside its outline, beside the dot of a line or of an area with one (anchor.dot), or on a leader. none: no label."
         },
         "prune_factor": {
           "type": "number",

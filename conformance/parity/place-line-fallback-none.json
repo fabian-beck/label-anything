@@ -1315,6 +1315,7 @@
         ],
         "anchor_side": "top",
         "model": "adjacent",
+        "dot": true,
         "text": {
           "lines": [
             "Line"

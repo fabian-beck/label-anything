@@ -105,7 +105,7 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 136,
+      "candidates": 104,
       "omission_order": [
         "s"
       ],

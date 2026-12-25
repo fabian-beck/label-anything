@@ -101,15 +101,15 @@
         "box": {
           "x": 173.0,
           "y": 32.2,
-          "w": 54.57599999999999,
-          "h": 15.600000000000001
+          "w": 54.57600000000002,
+          "h": 15.599999999999994
         },
         "anchor": [
           170.0,
           40.0
         ],
         "anchor_side": "right",
-        "model": "slider",
+        "model": "adjacent",
         "text": {
           "lines": [
             "Stripland"
@@ -133,7 +133,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 4.0179200478842985,
+        "cost": 4.382181455610231,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -157,7 +157,7 @@
       "candidates": 1,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 4.0179200478842985,
+      "total_cost": 4.382181455610231,
       "degraded": {},
       "grid": {
         "cell": 3.0,

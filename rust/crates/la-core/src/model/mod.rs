@@ -214,6 +214,9 @@ pub struct AreaTurn {
     pub shape: Shape,
 }
 
+/// The radius of an area's dot (px): the areas it would cover have one.
+pub const AREA_DOT: f64 = 2.0;
+
 /// A main axis less than this far from the horizontal turns no label (degrees).
 pub const AREA_TURN_MIN: f64 = 10.0;
 
@@ -619,10 +622,13 @@ pub struct Item {
     pub id: String,
     /// Reference point in canvas px.
     pub anchor: P,
-    /// The labeled mark (for area anchors: the fallback dot at the pole; for line anchors:
-    /// the one halfway along the line).
+    /// The labeled mark (for area anchors: the dot at the pole, unless `bare`; for line
+    /// anchors: the one halfway along the line).
     pub shape: Shape,
     pub area: Option<Area>,
+    /// An area without a dot: it is large enough to see, so the area itself is the mark
+    /// (spec §6.5). `shape` is then where its leaders end, no mark that others avoid.
+    pub bare: bool,
     pub line: Option<Line>,
     /// Leaders attach at the tip (icon marks).
     pub tip: bool,
@@ -658,7 +664,7 @@ impl Item {
     }
 
     /// An area or a line anchor: the label belongs to a polygon or a polyline, and
-    /// `shape` is only the dot of a label that fits nowhere in or along it.
+    /// `shape` is at most the dot of a label that fits nowhere in or along it.
     pub fn extended(&self) -> bool {
         self.area.is_some() || self.line.is_some()
     }
@@ -667,6 +673,20 @@ impl Item {
     /// (`placement.fallback`: `none`).
     pub fn own_only(&self) -> bool {
         self.extended() && !self.fallback
+    }
+
+    /// The mark that others keep off: `None` for an area without a dot.
+    pub fn mark(&self) -> Option<&Shape> {
+        (!self.bare).then_some(&self.shape)
+    }
+
+    /// The distance of the label box `r` from what the item is on the drawing: its mark, or
+    /// the area itself where that has none.
+    pub fn dist_rect(&self, r: &Rect) -> f64 {
+        match &self.area {
+            Some(a) if self.bare => a.shape.dist_rect(r),
+            _ => self.shape.dist_rect(r),
+        }
     }
 
     /// Scale the label's text by `f` (font sizes, host-measured text sizes, wrap widths),
@@ -892,9 +912,10 @@ impl Model {
     }
 
     /// Whether the item's leaders start inside its mark, at the reference point (`attach:
-    /// center` of a mark that is no icon): the first segment crosses the mark.
+    /// center` of a mark that is no icon, and every area without a dot): the first segment
+    /// crosses the mark.
     pub fn starts_inside(&self, item: &Item) -> bool {
-        !item.tip && self.leaders.attach == Attach::Center
+        !item.tip && (item.bare || self.leaders.attach == Attach::Center)
     }
 }
 
@@ -2312,7 +2333,7 @@ fn build_item(
                 Some(m) => {
                     mark_shape(m, pole, to_px, svgs, warnings, &format!("{ptr}/anchor/dot"))?.0
                 }
-                None => Shape::circle(pole, 2.0),
+                None => Shape::circle(pole, AREA_DOT),
             };
             (pole, dot, Some(area), None, false)
         }
@@ -2513,12 +2534,19 @@ fn build_item(
         )),
         _ => None,
     };
+    let group = it.get("group").and_then(|v| v.as_str()).map(str::to_string);
+    // an area that its dot would not cover needs none, nor does one that is labeled inside
+    // or not at all
+    let bare = anchor_v.get("dot").is_none()
+        && group.is_none()
+        && (area.as_ref()).is_some_and(|a| !fallback || a.pole_dist >= AREA_DOT);
     Ok(Item {
         index: i,
         id,
         anchor,
         shape,
         area,
+        bare,
         line,
         tip,
         label,
@@ -2540,7 +2568,7 @@ fn build_item(
             .get("required")
             .and_then(|v| v.as_bool())
             .unwrap_or(false),
-        group: it.get("group").and_then(|v| v.as_str()).map(str::to_string),
+        group,
         keep_with,
         region: it
             .get("region")

@@ -44,9 +44,15 @@ is too narrow for its label.
 ## Area anchors
 
 An item with an `area` anchor labels a region. Its label goes inside the polygon, where it
-has the most room. A label that does not fit ("Tiny region") goes outside, beside a small
-dot or on a leader. With `"placement": {"fallback": "none"}` it is omitted instead. Areas
-are not obstacles for other labels.
+has the most room. A label that does not fit goes over the edge of the area, beside its
+outline ("Tiny region") or on a leader that ends in it, where it does not seem to name another
+area. With `"placement": {"fallback": "none"}` it is omitted instead. Areas are not obstacles
+for other labels.
+
+An area so small that a dot of 2 px would cover it is labeled like a point. If its placement
+has `"dot": true`, **draw a dot** at its `anchor`. Where the outline of an area does not show
+on your drawing, set a `dot` in the anchor, such as `{"shape": "circle", "r": 3}`: a label
+that does not fit inside then stands beside this dot, whatever the size of the area.
 
 A label may be **turned** along a slanted area, as lake names are on a map ("Slanted
 lake"). Its placement then has a `rotation`: draw the label in its `box`, then rotate it
