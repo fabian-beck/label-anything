@@ -40,7 +40,8 @@ const ROUNDS = 3;
 
 /**
  * A leader as its neighbours see it: direction, length, and the label edge it ends on, left
- * or right, with its x (none for the middle of a top or bottom edge).
+ * or right, with its x (none for the middle of a top or bottom edge); on a round label, the
+ * edge of the half it ends on.
  */
 interface Ray {
   dir: P;
@@ -49,10 +50,12 @@ interface Ray {
 }
 
 function rayOf(l: Leader, r: Rect): Ray {
-  const x = l.port.x;
+  const { x } = l.port;
+  const m = r.center().x;
+  const round = r.inflate(-EPS).containsPoint(l.port);
   let edge: Ray["edge"] = null;
-  if (Math.abs(x - r.x0) <= EPS) edge = { left: true, x: r.x0 };
-  else if (Math.abs(x - r.x1) <= EPS) edge = { left: false, x: r.x1 };
+  if (Math.abs(x - r.x0) <= EPS || (round && x < m - EPS)) edge = { left: true, x: r.x0 };
+  else if (Math.abs(x - r.x1) <= EPS || (round && x > m + EPS)) edge = { left: false, x: r.x1 };
   return { dir: l.port.sub(l.pts[0]!).norm(), len: l.len, edge };
 }
 
@@ -154,8 +157,6 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
     return sum;
   };
   const v = s.variants[i]![was.variant]!;
-  const hw = v.w * 0.5;
-  const hh = v.h * 0.5;
   // no farther than distant labels go, or than this one is
   const least = len.minDistance;
   const most = minf(maxf(len.maxDistance, ray.len), len.leaderMax);
@@ -168,11 +169,15 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
     const from = ringStart(model, item, u);
     const runs: number[] = [];
     for (let k = 0; k <= STEPS; k++) runs.push(least + ((most - least) * k) / STEPS);
-    for (const { edge } of near) if (edge !== null && edge.left === u.x > 0) runs.push((edge.x - from.x) / u.x);
+    // (a leader ends inside the edges of the box of a round label)
+    const r = attachLabel(new P(0, 0), u, v, model.leaders.port);
+    for (const { edge } of near) {
+      if (edge !== null && edge.left === u.x > 0) runs.push((edge.x - (edge.left ? r.x0 : r.x1) - from.x) / u.x);
+    }
     for (const run of runs) {
       if (!(run > 0 && run >= least && run >= len.leaderMin && run <= most + 1e-9)) continue;
       const port = from.add(u.mul(run));
-      const rect = attachLabel(port, u, hw, hh, model.leaders.port);
+      const rect = attachLabel(port, u, v, model.leaders.port);
       const l = new Leader([start, port], model.leaders.style);
       const extra = disorderOf(rayOf(l, rect));
       // (the least the leader costs, whatever is around)

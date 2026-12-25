@@ -660,7 +660,8 @@ without a map every home is open space and the terms of regions (§8) are 0.
   metrics; none: the built-in measurement). A text (or an alternative) longer than 10 000
   code points is a validation error (`limit`).
 * `icon`, `box`: fixed `width × height`; `shape` (`rect`, `rounded:r`, `circle`,
-  `polygon` with `polygon` points) is used for exact collision tests.
+  `polygon` with `polygon` points) is used for exact collision tests and is where leaders
+  end (§7).
 * `composite`: parts laid out in a `row` (default) or `column`, `gap` (default 0)
   between consecutive parts, aligned `center` (default), `start` or `end` across the main
   axis. Icon and box parts use their `width × height`, and so does a text part that has
@@ -911,7 +912,7 @@ styles: of the seeds no farther from the reference point than `max_distance` plu
 larger side of the mark's bounding box, whose clearance is at least the label's
 half-height and that lie farther than that from the reference point, the 8 best by
 `clearance − 0.01 · distance` (ties in row-major order); the label is centred on the seed,
-and its leader ends at the point of the box nearest to its start (with the baseline port,
+and its leader ends at the point of the label nearest to its start (with the baseline port,
 §7, on the side edge facing the item). An item whose `position_order` lists fewer than the
 8 fixed positions keeps its distant labels on those sides: only directions (and seeds,
 seen from the reference point) within 22.5° of a listed position's direction are used
@@ -1381,9 +1382,10 @@ at the cost of their *disorder* (ADR placement/alignment).
 * **Disorder** of a leader against a neighbour's, for their directions `u`, `v` (unit
   vectors start → port) and lengths `a`, `b`:
   `1.5 · min(1, 2(1 − u·v)) + 0.75 · min(1, 8((a − b)/(a + b))²) + 0.75` — the last term not
-  when both leaders end on the left, or both on the right edge of their labels and these
-  edges are at most 0.05 em apart in x: such labels stand on one line. A label's disorder is
-  the sum over its neighbours.
+  when both leaders end on the left, or both on the right edge of their labels (inside the
+  box of a label with a shape, §7: on that half of it) and these edges are at most 0.05 em
+  apart in x: such labels stand on one line. A label's disorder is the sum over its
+  neighbours.
 * **Places.** For each of 32 evenly spaced directions `u` from 0° (`angles`: the directions
   of §6.4) that the item's positions allow (§6.4), a leader from its start (§7) of length
   `d₀ + k(d₁ − d₀)/8` for `k = 0 … 8`, then of the length at which the label's edge comes to
@@ -1409,23 +1411,37 @@ The reported cost (§11) has no disorder.
   outside (or at the icon tip; `attach: center` uses the reference point). A leader never
   passes through its own mark, but for the first segment of one that starts at the reference
   point. A distant label of a group (`item.group`) has a leader for each member, straight from
-  the member's own mark to the point of the label box nearest to it.
+  the member's own mark to the point of the label nearest to it.
 * `straight`: one segment start → port.
 * `angles`: as straight, but distant candidates are generated along the allowed rays,
-  so the segment direction is one of `leaders.angles`.
+  so the segment direction is one of `leaders.angles`. Boundary labels, whose ports are
+  given, have straight leaders in any direction.
 * `orthogonal`: `po` (one bend: vertical then horizontal, or horizontal then vertical)
   or straight when aligned. Boundary and fan labels get `po` leaders too: parallel to
   the side up to the label's row (left, right) or column (top, bottom), then straight
   into the label. Minimal bends first.
 * `elbow`: a first segment at an allowed angle, then horizontal into the label's side
-  center.
+  center. The leader of a boundary or fan label bends in the label's row (left, right) or
+  column (top, bottom) and goes from there straight into the label. Its first segment takes
+  the allowed angle, none parallel to the side, that brings it closest to the port and not
+  up to it; when there is none, the leader is straight.
 * `curved`: quadratic Bézier, flattened for collision tests (reported in `curve`).
-* `port`: `nearest` = point of the label box closest to the leader's previous point;
+* `port`: `nearest` = point of the label closest to the leader's previous point;
   `side-center` = midpoint of the side facing the anchor; `baseline` = the point of the
   side edge facing the leader at the height of an underline below the first text line,
   which continues the leader to the far end of that line (the underline is part of the
   leader; straight, angles and elbow leaders — curved and orthogonal leaders keep their
   own ports, and labels without text use `side-center`).
+* **Labels with a shape** (§5.1) have their port on it. With the `nearest` port, a label
+  attached in direction `u` (§6.4) has the middle of its box at
+  `port + u · r + (sign(u.x) · a, sign(u.y) · b)` (`sign` is 0 up to 1e−9): `r` is the radius
+  of its corners, `a` and `b` half its width and height less `r`; a box has `r = 0`, and a
+  circle, inscribed in its box, `a = b = 0`. A polygon is attached where the ray from the
+  middle of its box in direction `−u` leaves it for the last time (one that misses it: at the
+  point of its outline closest to that middle). A leader made for a side of the box goes
+  straight on to the shape, up to 0.01 px. If it would miss the shape, a leader of one
+  segment ends at the point of the shape closest to its end on the box; one of the `angles`
+  style stays on the box.
 * In the tests against obstacle classes a leader is a stroke 1 px wide.
 * Leaders never enter their own label except at the port, never pass through other
   labels (with `avoid.leader.labels` hard), and never cross other leaders (with

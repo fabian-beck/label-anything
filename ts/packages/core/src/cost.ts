@@ -9,6 +9,7 @@ import {
   BLOCK_EDGE,
   BLOCK_ITEMS,
   BLOCK_LABELS,
+  BLOCK_LEADERS,
   BLOCK_REGIONS,
   type Block,
   type Cand,
@@ -448,7 +449,7 @@ export class Evaluator {
     }
     // 4. leaders
     for (const l of c.leaders) {
-      this.leaderTerms(i, l, r, c.kind, acc);
+      this.leaderTerms(i, l, c, acc);
       if (acc.unusable(quick)) return finish(c, acc);
     }
     if (!acc.feasible) return finish(c, acc);
@@ -539,7 +540,8 @@ export class Evaluator {
     return dOther < reach && dOther < own ? clampf(1 - dOther / reach, 0, 1) : 0;
   }
 
-  private leaderTerms(i: number, l: Leader, ownRect: Rect, kind: Kind, acc: Acc): void {
+  /** The terms of leader `l` of candidate `c`. */
+  private leaderTerms(i: number, l: Leader, c: Cand, acc: Acc): void {
     const model = this.model;
     const obs = this.obs;
     const item = model.items[i]!;
@@ -550,6 +552,9 @@ export class Evaluator {
     // a stub (spec §6.9) costs its length, not a leader
     if (l.stub) acc.add("stub", (w.leaderLength * l.len) / em);
     else acc.add("leader", w.leader + (w.leaderLength * l.len) / em + w.bends * l.bends);
+    // (one that goes on from the label's box to its shape can get too long)
+    const limited = c.kind !== Kind.Boundary && !l.stub && l.member === null;
+    if (limited && l.len > item.len.leaderMax + 1e-9) acc.violate(BLOCK_LEADERS);
     // region borders on the way
     const rm = obs.regions;
     if (rm !== null) acc.add("leader_borders", rm.crossings(l.pts));
@@ -565,11 +570,11 @@ export class Evaluator {
     // of an icon or from inside the mark leaves it on its first segment
     const [anchor, mark, tip] = model.leaderMark(i, l.member);
     const leaves = tip || model.leaders.attach === Attach.Center;
-    // ownRect.inflate(-0.5)
-    const ox0 = ownRect.x0 + 0.5;
-    const oy0 = ownRect.y0 + 0.5;
-    const ox1 = ownRect.x1 - 0.5;
-    const oy1 = ownRect.y1 - 0.5;
+    // c.rect.inflate(-0.5)
+    const ox0 = c.rect.x0 + 0.5;
+    const oy0 = c.rect.y0 + 0.5;
+    const ox1 = c.rect.x1 - 0.5;
+    const oy1 = c.rect.y1 - 0.5;
     for (let k = 0; k < nseg; k++) {
       const a = l.segA(k);
       const b = l.segB(k);
@@ -577,7 +582,14 @@ export class Evaluator {
       const a2 = k === 0 ? a.lerp(b, minf(0.5 / maxf(a.dist(b), 1e-9), 0.5)) : a;
       if ((!leaves || k > 0) && mark.distSegment(a2, b) <= EPS) acc.violate(BLOCK_ITEMS);
       // not into the own label except at the port (underline is on the label edge)
-      if (k < nMain && segOverlapsRectXY(a.x, a.y, b.x, b.y, ox0, oy0, ox1, oy1)) acc.violate(BLOCK_LABELS);
+      if (
+        k < nMain &&
+        (c.lshape !== null
+          ? c.lshape.coveredLen(a, b, 0.5) > 0.5
+          : segOverlapsRectXY(a.x, a.y, b.x, b.y, ox0, oy0, ox1, oy1))
+      ) {
+        acc.violate(BLOCK_LABELS);
+      }
       if (acc.unusable(this.quick)) return;
     }
     // other items: clearance (not from the group's members, and not from a mark that
@@ -587,8 +599,8 @@ export class Evaluator {
     // its column) or when that mark touches the box of its own mark (it leaves a spot of
     // touching marks, which no leader could keep the clearance from)
     const clearance = item.len.clearance;
-    const near = clearance * startReach(kind);
-    const column = inColumn(kind);
+    const near = clearance * startReach(c.kind);
+    const column = inColumn(c.kind);
     const buf = this.buf;
     obs.itemIndex.query(l.bbox().inflate(clearance), buf);
     const lowerRule = !dy.leaderLower.equals(dy.leaderItems);

@@ -26,9 +26,9 @@ import {
 import type { Backends } from "./backends.js";
 import { type Env, envHasMeasureCallback, envReadFile } from "./env.js";
 import { P, Rect } from "./geom/index.js";
-import { convexHull } from "./geom/polygon.js";
+import { closestPoint, convexHull, lastCrossing } from "./geom/polygon.js";
 import { errorMessage, fmtFixed } from "./json.js";
-import { maxf, minf } from "./math.js";
+import { clampf, maxf, minf, signEps } from "./math.js";
 import {
   FixedKind,
   type FontSel,
@@ -319,6 +319,57 @@ export class Variant {
 
   lines(): number {
     return this.text !== null ? this.text.lines.length : 1;
+  }
+
+  /**
+   * The radius of the corners of the label's shape, and half the width and height of the box
+   * of their centers (a circle is all corner).
+   */
+  private corners(): [number, number, number] {
+    const hw = this.w * 0.5;
+    const hh = this.h * 0.5;
+    const { shape } = this;
+    if (shape.kind === "circle") return [minf(hw, hh), 0, 0];
+    const r = shape.kind === "rounded" ? clampf(shape.r, 0, minf(hw, hh)) : 0;
+    return [r, hw - r, hh - r];
+  }
+
+  /**
+   * The way from the `nearest` port of a leader in direction `(dx, dy)` to the middle of the
+   * label's box, into `out`. The port is a corner of the box (a round one is met squarely) or
+   * the middle of a side; on a circle or a polygon it is on the line to the middle.
+   */
+  fromPort(dx: number, dy: number, out: Float64Array): void {
+    const { shape } = this;
+    const sx = signEps(dx, 1e-9);
+    const sy = signEps(dy, 1e-9);
+    if (shape.kind === "rect") {
+      // (what the last case gives, without allocating)
+      out[0] = sx * (this.w * 0.5);
+      out[1] = sy * (this.h * 0.5);
+    } else if (shape.kind === "polygon" && shape.pts.length >= 3) {
+      const m = new P(this.w * 0.5, this.h * 0.5);
+      const c = m.sub(lastCrossing([shape.pts], m, new P(-dx, -dy)));
+      out[0] = c.x;
+      out[1] = c.y;
+    } else {
+      const [r, cw, ch] = this.corners();
+      out[0] = dx * r + sx * cw;
+      out[1] = dy * r + sy * ch;
+    }
+  }
+
+  /** The point of the label's shape in the box `rect` that is closest to `p` outside it. */
+  closestPoint(rect: Rect, p: P): P {
+    const { shape } = this;
+    if (shape.kind === "polygon" && shape.pts.length >= 3) {
+      const o = new P(rect.x0, rect.y0);
+      return o.add(closestPoint([shape.pts], p.sub(o)));
+    }
+    const [r, cw, ch] = this.corners();
+    if (r === 0) return rect.closestPoint(p);
+    const q = Rect.fromCenter(rect.center(), cw, ch).closestPoint(p);
+    return q.add(p.sub(q).norm().mul(r));
   }
 
   /**

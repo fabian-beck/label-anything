@@ -553,7 +553,7 @@ impl<'a> Evaluator<'a> {
         }
         // 4. leaders
         for l in &c.leaders {
-            self.leader_terms(i, l, &r, c.kind, &mut acc);
+            self.leader_terms(i, l, c, &mut acc);
             if acc.unusable(quick) {
                 return finish(c, acc);
             }
@@ -675,7 +675,8 @@ impl<'a> Evaluator<'a> {
         }
     }
 
-    fn leader_terms(&mut self, i: usize, l: &Leader, own_rect: &Rect, kind: Kind, acc: &mut Acc) {
+    /// The terms of leader `l` of candidate `c`.
+    fn leader_terms(&mut self, i: usize, l: &Leader, c: &Cand, acc: &mut Acc) {
         let model = self.model;
         let obs = self.obs;
         let item = &model.items[i];
@@ -691,6 +692,11 @@ impl<'a> Evaluator<'a> {
                 "leader",
                 w.leader + w.leader_length * l.len / em + w.bends * l.bends as f64,
             );
+        }
+        // (one that goes on from the label's box to its shape can get too long)
+        let limited = c.kind != Kind::Boundary && !l.stub && l.member.is_none();
+        if limited && l.len > item.len.leader_max + 1e-9 {
+            acc.violate(Block::Leaders);
         }
         // region borders on the way
         if let Some(rm) = &obs.regions {
@@ -722,7 +728,11 @@ impl<'a> Evaluator<'a> {
                 acc.violate(Block::Items);
             }
             // not into the own label except at the port (underline is on the label edge)
-            if k < n_main && crate::geom::seg_overlaps_rect(a, b, &own_rect.inflate(-0.5)) {
+            let enters = || match &c.lshape {
+                Some(s) => s.covered_len(a, b, 0.5) > 0.5,
+                None => crate::geom::seg_overlaps_rect(a, b, &c.rect.inflate(-0.5)),
+            };
+            if k < n_main && enters() {
                 acc.violate(Block::Labels);
             }
             if acc.unusable(self.quick) {
@@ -739,8 +749,8 @@ impl<'a> Evaluator<'a> {
         self.buf.clear();
         obs.item_index.query(&bb, &mut self.buf);
         let clearance = item.len.clearance;
-        let near = clearance * kind.start_reach();
-        let column = kind.in_column();
+        let near = clearance * c.kind.start_reach();
+        let column = c.kind.in_column();
         let own_box = mark.bbox();
         let start = l.pts[0];
         for &j in &self.buf {

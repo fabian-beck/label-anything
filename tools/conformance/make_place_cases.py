@@ -609,6 +609,22 @@ CASES["leader-beside-letters"] = case(
     "The labels of `leader-past-empty-corner`, with a's point 1 px higher: its leader would pass "
     "less than 0.05 em from the g.")
 
+CASES["leader-to-shapes"] = case(
+    "a leader ends on the shape of its label, not on the box around it",
+    {"canvas": {"width": 280, "height": 120}, "leaders": {"style": "angles", "angles": [45]},
+     "placement": {"models": ["distant"], "min_distance": 20, "max_distance": 20},
+     "items": [
+         {**pt("circle", 40, 90, ""), "label": {"type": "box", "width": 26, "height": 26, "padding": 0, "shape": "circle"}},
+         {**pt("diamond", 120, 90, ""), "label": {"type": "box", "width": 30, "height": 30, "padding": 0, "shape": "polygon",
+                                                  "polygon": [[15, 0], [30, 15], [15, 30], [0, 15]]}},
+         {**pt("rounded", 200, 90, ""), "label": {"type": "box", "width": 40, "height": 22, "padding": 0, "shape": "rounded:6"}}]},
+    {"placed": 3, "max_bends": 0,
+     "box": {"circle": {"x": 52.809, "y": 51.191, "w": 26, "h": 26, "tol": 0.001},
+             "diamond": {"x": 129.117, "y": 50.883, "w": 30, "h": 30, "tol": 0.001},
+             "rounded": {"x": 214.86, "y": 53.14, "w": 40, "h": 22, "tol": 0.001}}},
+    "Each leader ends 23.5 px from its point (mark 2, gap 1.5, distance 20): on the line to the "
+    "middle of the circle and of the diamond, and squarely on the round corner.")
+
 CASES["boundary-labels"] = case(
     "boundary model: labels in the margins with leaders",
     {"canvas": {"width": 400, "height": 240}, "placement": {"models": ["boundary"],
@@ -1200,6 +1216,20 @@ CASES["boundary-column-straightened"] = case(
              "c": {"x": 210.952, "y": 133.58, "w": 81.048, "h": 12.84, "tol": 0.01}}},
     "The wall keeps `Be` off the line, 292 − 81.048 (the widest label) = 210.952: it stays at "
     "the edge, and the other two leave it.")
+
+CASES["boundary-elbow-angles"] = case(
+    "the elbow of a boundary leader bends at a listed angle",
+    {"canvas": {"width": 220, "height": 120},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["right"], "align": "spread"}},
+     "leaders": {"style": "elbow", "angles": [30, 330]},
+     "avoid": {"leader": {"wall": "hard"}},
+     "obstacles": {"vector": [{"class": "wall", "rects": [[84, 20, 8, 20], [84, 80, 8, 20]]}]},
+     "items": [pt("up", 60, 58, "Bow"), pt("down", 60, 62, "Keel")]},
+    {"placed": 2, "max_bends": 1,
+     "box": {"up": {"x": 184.148, "y": 25.856, "w": 27.852, "h": 12.288, "tol": 0.01},
+             "down": {"x": 184.148, "y": 81.58, "w": 27.66, "h": 12.84, "tol": 0.01}}},
+    "At 30° the leaders reach the labels' rows (y = 32 and 88) past the walls; at 45° they would "
+    "bend in front of them, and the labels would not stand in the rows.")
 
 # --- backgrounds and coordinates ------------------------------------------------------
 CASES["svg-background"] = case(
