@@ -22,7 +22,8 @@ The geometry, positions and costs are in spec §6.5a.
   gap to a mark and no own-mark rule.
 - **Not along another line**: a label that another line runs along, as near as its own,
   names neither and is infeasible. A line that only crosses it does not forbid it: in a
-  dense graph every place of an edge label is crossed.
+  dense graph every place of an edge label is crossed. Nor does a line whose label has the
+  same text: map data has a street in pieces, or once per direction.
 - **The line is not an obstacle**, as an area is not; hosts list it under `obstacles` where
   other labels should keep off it. A label on its own line is not charged for what lies
   under the stroke: it covers the line on purpose, and the charge pushed names off the very

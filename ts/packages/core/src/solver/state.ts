@@ -21,11 +21,23 @@ import { DynIndex, IdList, StaticIndex } from "../spatial.js";
  * Whether a leader of `c` hits the label of `p`: passes through its interior, or, for a
  * stub, comes closer than `gap` (spec §6.9).
  */
-export function leadersHitLabel(c: Cand, p: Cand, gap: number): boolean {
+function leadersHitLabel(c: Cand, p: Cand, gap: number): boolean {
   for (const l of c.leaders) if (p.leaderHits(l, gap)) return true;
   return false;
 }
 
+/**
+ * Exact hard conflict between two candidates of different items; `sp`: the spacing rules
+ * between their leaders.
+ */
+export function pairConflict(a: Cand, b: Cand, dy: Dynamic, sp: Spacing): boolean {
+  if (dy.labelLabels.kind === AvoidKind.Hard && a.labelOverlapsGap(b, sp.gap)) return true;
+  if (dy.leaderLabels.kind === AvoidKind.Hard) {
+    if (leadersHitLabel(a, b, sp.gap)) return true;
+    if (leadersHitLabel(b, a, sp.gap)) return true;
+  }
+  return dy.leaderLeaders.kind === AvoidKind.Hard && candLeadersConflict(a, b, sp);
+}
 
 /**
  * The marks a label may cover when they belong to less important items

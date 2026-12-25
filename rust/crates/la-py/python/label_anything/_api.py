@@ -164,23 +164,14 @@ def validate(problem: ProblemLike) -> Report:
     return Report.from_dict(json.loads(_native.validate_json(text)))
 
 
-def render_svg(problem: ProblemLike, result: Union[Result, Mapping[str, Any], str], *, raster: Any = None) -> str:
+def render_svg(problem: ProblemLike, result: Union[Result, Mapping[str, Any], str]) -> str:
     """The debug SVG overlay of a problem and a result."""
-    if isinstance(result, Result):
-        raw_result: Any = result.raw
-    elif isinstance(result, str):
-        raw_result = json.loads(result)
-    else:
-        raw_result = dict(result)
-    doc = _load(problem)
-    raw = raw_raster(raster) if raster is not None else None
-    return _native.render_svg(
-        dumps(doc),
-        json.dumps({k: v for k, v in raw_result.items() if k != "debug_svg"}),
-        rgba=None if raw is None else raw.data,
-        width=0 if raw is None else raw.width,
-        height=0 if raw is None else raw.height,
-    )
+    if isinstance(result, str):
+        result = json.loads(result)
+    if not isinstance(result, Result):
+        result = Result(dict(result))
+    raw = {k: v for k, v in result.raw.items() if k != "debug_svg"}
+    return Result(raw, _load(problem), raster=result._raster).to_svg()
 
 
 def _split_per_item(priority: Any, tiers: Any) -> tuple[Any, Any, Any, Any]:

@@ -9,6 +9,27 @@ use crate::leaders::{cand_leaders_conflict, Spacing};
 use crate::math::{maxf, minf};
 use crate::obstacles::{AvoidW, Dynamic, Obstacles};
 
+/// Exact hard conflict between two candidates of different items; `sp`: the spacing
+/// rules between their leaders.
+pub fn pair_conflict(a: &Cand, b: &Cand, dy: &Dynamic, sp: Spacing) -> bool {
+    if dy.label_labels.is_hard() && a.label_overlaps_gap(b, sp.gap) {
+        return true;
+    }
+    if dy.leader_labels.is_hard() {
+        for l in &a.leaders {
+            if b.leader_hits(l, sp.gap) {
+                return true;
+            }
+        }
+        for l in &b.leaders {
+            if a.leader_hits(l, sp.gap) {
+                return true;
+            }
+        }
+    }
+    dy.leader_leaders.is_hard() && cand_leaders_conflict(a, b, sp)
+}
+
 /// The marks a label may cover when they belong to less important items
 /// (`avoid.label.lower_items` given and not hard, spec §4.4): such a label conflicts with
 /// every label of the item whose mark it covers.

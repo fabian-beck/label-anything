@@ -28,7 +28,7 @@ import { get } from "./json.js";
 import { clampf, cmpStr, maxf, minf, toIndex } from "./math.js";
 import { type Shape, touchCenter } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { type Item, type Model, type Prim, RegionMode, SeedMode, primBbox } from "./model/index.js";
+import { type Item, type Model, type Prim, RegionMode, SeedMode, labelText, primBbox } from "./model/index.js";
 import { parseRustF64 } from "./json.js";
 import { IdList, StaticIndex } from "./spatial.js";
 
@@ -215,10 +215,10 @@ export class Obstacles {
     /** The exact vector primitives ({@link prims}), not yet materialized. */
     private readonly primSource: PrimSource,
     /**
-     * The items with a line anchor, each with the bounding box of its line's stroke (spec
-     * §6.5a, other lines).
+     * The items with a line anchor, each with the bounding box of its line's stroke and the
+     * text of its label (spec §6.5a, other lines).
      */
-    public lineItems: [number, Rect][],
+    public lineItems: [number, Rect, string][],
     /** Item marks. */
     public itemIndex: StaticIndex,
     /**
@@ -828,7 +828,9 @@ export function prepare(model: Model, minFont: number): Obstacles {
     classes,
     dynamic,
     { vector, at: primAt, cls: primCls, n: nPrims, extent: model.extent },
-    model.items.filter((it) => it.line !== null).map((it): [number, Rect] => [it.index, it.line!.bbox().inflate(0.5 * it.line!.width)]),
+    model.items
+      .filter((it) => it.line !== null)
+      .map((it): [number, Rect, string] => [it.index, it.line!.bbox().inflate(0.5 * it.line!.width), labelText(it.label)]),
     itemIndex,
     itemOcc,
     model.items.map((it) => it.shape),

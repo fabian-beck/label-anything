@@ -311,12 +311,76 @@ CASES["keep-with-none"] = case(
                pt("b", 30, 60, "Walled in", keep_with="pair")]},
     {"placed": 0, "reasons": {"a": "keep_with", "b": "no_feasible_candidate"}})
 
+
+def keep_with_order(keep_with, m_width=30):
+    """B on its right blocks the only places of H and K, so the greedy pass labels B, L and M;
+    then B moves to its left for H, and only L is in the way of K."""
+    items = [("B", 50, 50, 40, 5.0, ["right", "left"]), ("H", 100, 50, 30, 4.0, ["top"]),
+             ("K", 70, 66, 30, 3.0, ["top"]), ("L", 96, 74, 30, 2.0, ["top"]),
+             ("M", 170, 50, m_width, 1.0, ["top"])]
+    return {"canvas": {"width": 200, "height": 100}, "preset": "none", "degrade": ["omit"],
+            "weights": {"lookahead": 0, "starve": 0},
+            "items": [{"id": id_, "anchor": {"type": "point", "x": x, "y": y}, "priority": priority,
+                       "label": {"type": "text", "text": id_, "width": w, "height": 10, "padding": 0},
+                       "placement": {"models": ["adjacent"], "position_order": order},
+                       **({"keep_with": keep_with[id_]} if id_ in keep_with else {})}
+                      for id_, x, y, w, priority, order in items]}
+
+
+CASES["keep-with-leaves"] = case(
+    "a keep_with set leaves for a more important item as a whole",
+    keep_with_order({"L": "set", "M": "set"}),
+    {"placed_ids": ["B", "H", "K"], "unplaced_ids": ["L", "M"],
+     "reasons": {"L": "omitted_by_priority", "M": "keep_with"}},
+    "K takes the place of L (spec §10.3), and M leaves with it.")
+
+CASES["keep-with-leaves-ids"] = case(
+    "an item named in the keep_with of another belongs to the set like it",
+    keep_with_order({"M": ["L"]}),
+    {"placed_ids": ["B", "H", "K"], "unplaced_ids": ["L", "M"],
+     "reasons": {"L": "omitted_by_priority", "M": "keep_with"}})
+
+CASES["keep-with-make-room"] = case(
+    "a less important label gives way to a keep_with set that has places for all its members",
+    keep_with_order({"K": "set", "M": "set"}),
+    {"placed_ids": ["B", "H", "K", "M"], "unplaced_ids": ["L"], "reasons": {"L": "omitted_by_priority"}})
+
+CASES["keep-with-hopeless"] = case(
+    "no label gives way to a keep_with set that has a member without a place",
+    keep_with_order({"M": ["K"]}, m_width=300),
+    {"placed_ids": ["B", "H", "L"], "unplaced_ids": ["K", "M"],
+     "reasons": {"K": "omitted_by_priority", "M": "keep_with"}},
+    "K alone could take the place of L; with M, which is wider than the canvas, it cannot, and "
+    "leaving L is no inversion (spec §9.2).")
+
+CASES["keep-with-group"] = case(
+    "an item of a group brings the label of the group into its keep_with set",
+    {"canvas": {"width": 300, "height": 200},
+     "placement": {"models": ["adjacent", "slider"]}, "degrade": ["omit"],
+     "obstacles": {"vector": [{"class": "wall", "rects": [[0, 120, 60, 200]]}]},
+     "avoid": {"label": {"wall": "hard"}},
+     "items": [pt("a", 60, 50, "Alpha", group="g"), pt("b", 66, 50, "Bravo", group="g", keep_with="s"),
+               pt("c", 200, 50, "Charlie", keep_with="s"),
+               pt("d", 200, 150, "Delta", group="h"), pt("e", 206, 150, "Echo", group="h", keep_with=["f"]),
+               pt("f", 30, 160, "Walled in")]},
+    {"placed_ids": ["a", "c"], "unplaced_ids": ["b", "d", "e", "f"],
+     "reasons": {"b": "grouped", "d": "keep_with", "e": "grouped", "f": "no_feasible_candidate"}},
+    "b and e have no label of their own (spec §9.1).")
+
 CASES["group-fan"] = case(
     "near-duplicate anchors in a group share one label with fan leaders",
     {"canvas": {"width": 300, "height": 200},
      "items": [pt("g1", 150, 100, "Cluster", group="c"), pt("g2", 153, 101, "Cluster", group="c"),
                pt("g3", 151, 104, "Cluster", group="c")]},
     {"placed_min": 1, "reasons": {"g2": "grouped", "g3": "grouped"}})
+CASES["group-ring"] = case(
+    "the label of a group reaches the members behind the others, from their own marks",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"models": ["distant"]},
+     "items": [pt(f"g{i}", 200 + x, 150 + y, "Eight in a ring", group="r")
+               for i, (x, y) in enumerate([(22, 0), (16, 16), (0, 22), (-16, 16), (-22, 0), (-16, -16), (0, -22), (16, -16)])]},
+    {"placed": 1, "model": {"g0": "distant"}, "reasons": {f"g{i}": "grouped" for i in range(1, 8)}},
+    "The leaders of the members on the far side cross the hull of the group, which is the mark of "
+    "its label, not theirs (spec §7).")
 
 CASES["blank-label"] = case(
     "an item with a blank label is not labeled; a group takes the text of the members that have one",
@@ -656,6 +720,35 @@ CASES["leader-attach-center"] = case(
     "The label stands 18 px (min_distance) and 1.5 px (leaders.anchor_gap) from the mark, as "
     "with a leader from the boundary.")
 
+CASES["path-under-transform"] = case(
+    "a path in the units of the data is as round as one in px",
+    {"canvas": {"width": 400, "height": 200}, "transform": [100, 0, 0, 100, 0, 0],
+     "avoid": {"label": {"lake": "hard"}}, "degrade": ["omit"],
+     "placement": {"models": ["adjacent"], "position_order": ["top-right"], "internal": "never"},
+     "items": [{"id": "round", "anchor": {"type": "point", "x": 1, "y": 1, "mark": {
+                    "shape": "path", "d": "M0.6 1a0.4 0.4 0 1 1 0.8 0a0.4 0.4 0 1 1 -0.8 0Z"}},
+                "label": {"type": "text", "text": "Lake"}},
+               pt("pier", 2.8, 0.8, "Pier", placement={"position_order": ["top-left"]})],
+     "obstacles": {"vector": [{"class": "lake", "shapes": [
+         {"shape": "path", "x": 0, "y": 0, "d": "M2.6 1a0.4 0.4 0 1 1 0.8 0a0.4 0.4 0 1 1 -0.8 0Z"}]}]}},
+    {"placed_ids": ["round"], "unplaced_ids": ["pier"], "blocking": {"pier": ["lake"]},
+     "box": {"round": {"x": 127.47, "y": 56.73, "w": 29.8, "h": 12.84, "tol": 0.2}}},
+    "Both lakes have a radius of 40 px (spec §3.2). Flattened with a tolerance of 0.25 of their own units they "
+    "would be diamonds, with one label on its mark and the other in the obstacle.")
+
+CASES["mark-off-anchor"] = case(
+    "a mark around the origin instead of its anchor is told, one around its anchor or beside it is not",
+    {"canvas": {"width": 300, "height": 120},
+     "items": [
+         {"id": k, "anchor": {"type": "point", "x": x, "y": 60, "mark": mark},
+          "label": {"type": "text", "text": k.title()}}
+         for k, x, mark in [
+             ("offsets", 60, {"shape": "polygon", "points": [[-5, -5], [5, -5], [0, 5]]}),
+             ("path", 120, {"shape": "path", "d": "M-5 -5 L5 -5 L0 5 Z"}),
+             ("relative", 180, {"shape": "polygon", "relative": True, "points": [[-5, -5], [5, -5], [0, 5]]}),
+             ("beside", 240, {"shape": "polygon", "points": [[250, 55], [260, 55], [255, 65]]})]]},
+    {"warnings": [{"pointer": f"/items/{i}/anchor/mark", "code": "mark_off_anchor"} for i in (0, 1)]})
+
 CASES["leader-from-the-middle-of-a-ring"] = case(
     "the leader of an anchor inside a ring starts on the ring's outside",
     {"canvas": {"width": 300, "height": 200}, "degrade": ["omit"],
@@ -766,10 +859,10 @@ CASES["area-upright-preferred"] = case(
     "it upright gains nothing from it.")
 
 # --- line labels (spec §6.5a) -------------------------------------------------------------
-def _sized(id_, points, **anchor):
+def _sized(id_, points, text="Line", **anchor):
     """A line with a label of 60 × 14 px."""
     return {"id": id_, "anchor": {"type": "line", "points": points, **anchor},
-            "label": {"type": "text", "text": "Line", "width": 60, "height": 14, "padding": 0}}
+            "label": {"type": "text", "text": text, "width": 60, "height": 14, "padding": 0}}
 
 
 CASES["line-above"] = case(
@@ -879,7 +972,7 @@ CASES["line-fallback-none"] = case(
 CASES["line-other-alongside"] = case(
     "a label along its line does not stand against another line that runs along it",
     {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
-     "items": [_sized("lower", [[50, 150], [350, 150]]), _sized("upper", [[50, 134], [350, 134]])]},
+     "items": [_sized("lower", [[50, 150], [350, 150]], "Lower"), _sized("upper", [[50, 134], [350, 134]], "Upper")]},
     {"placed": 2, "anchor_side": {"lower": "bottom", "upper": "top"},
      "box": {"lower": {"x": 170, "y": 151.5, "w": 60, "h": 14, "tol": 0.01},
              "upper": {"x": 170, "y": 118.5, "w": 60, "h": 14, "tol": 0.01}}},
@@ -890,12 +983,20 @@ CASES["line-other-alongside"] = case(
 CASES["line-other-crossing"] = case(
     "a line that only crosses a label does not forbid it",
     {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
-     "items": [_sized("street", [[170, 150], [230, 150]]), _sized("cross", [[200, 100], [200, 290]])]},
+     "items": [_sized("street", [[170, 150], [230, 150]], "Street"), _sized("cross", [[200, 100], [200, 290]], "Cross")]},
     {"placed": 2, "model": {"street": "internal", "cross": "internal"},
      "box": {"street": {"x": 170, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}},
     "The street is as long as its label, so the label has one place, and the other line "
     "crosses it at a right angle on both sides of the street. It runs along none of the "
     "label's width: the label stays (spec §6.5a, other lines).")
+
+CASES["line-same-name"] = case(
+    "a line does not keep the label of another line of the same name away",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
+     "items": [_sized("out", [[50, 150], [350, 150]], "Bus 29"), _sized("back", [[350, 150], [50, 150]], "Bus 29")]},
+    {"placed": 2, "anchor_side": {"out": "top", "back": "top"}},
+    "A bus line drawn once per direction: whatever line a label stands at, the name is right "
+    "(spec §6.5a, other lines).")
 
 CASES["line-internal-policy"] = case(
     "placement.internal puts a label on a thin line or keeps it off a wide one",
@@ -1112,6 +1213,15 @@ CASES["svg-marks-of-nothing"] = case(
                 "label": {"type": "text", "text": "Circle"}}]},
     {"placed": 4,
      "warnings": [{"pointer": f"/items/{i}/anchor/mark", "code": "ignored"} for i in (1, 2, 3)]})
+
+CASES["svg-skipped-content"] = case(
+    "what an SVG background uses but does not have is skipped, with a warning for each reference",
+    {"canvas": {"width": 300, "height": 120},
+     "obstacles": {"svg": {
+         "source": '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120">'
+                   '<use href="#pin" x="20"/><use href="#pin" x="90"/><use href="icons.svg#pin"/></svg>'}},
+     "items": [pt("a", 100, 60, "Alpha")]},
+    {"placed": 1, "warnings": [{"pointer": "/obstacles/svg/source", "code": "ignored"}] * 2})
 
 CASES["distant-keeps-sides"] = case(
     "distant labels keep to the sides of an explicit position order",
@@ -1635,7 +1745,8 @@ CASES["leader-clearance-large-margin"] = case(
 # fixture of this case holds every stub of the Rust core, which TypeScript must reproduce.
 # The innermost 20 points of a spiral of 32: distances to ellipses are slow to compute, and
 # the solve stays well within the time guard (3 × the budget, ADR solver/time-budget) on a busy machine.
-STUB_MARKS = [{"shape": "polygon", "points": [[-5, -5], [5, -5], [5, 0], [0, 0], [0, 5], [-5, 5]]},
+STUB_MARKS = [{"shape": "polygon", "relative": True,
+               "points": [[-5, -5], [5, -5], [5, 0], [0, 0], [0, 5], [-5, 5]]},
               {"shape": "rect", "w": 8, "h": 6}, {"shape": "ellipse", "rx": 5, "ry": 3, "rotation": 30},
               {"shape": "circle", "r": 3}]
 CASES["stubs-mark-shapes"] = case(

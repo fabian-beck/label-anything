@@ -127,7 +127,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   leaders: the ladder's `distant` steps and fans still did.
 - The label of a group (`item.group`) keeps its place in a warm start. Its box was moved by
   the distance from the group's first member to the middle of the group, so that the label
-  drifted from solve to solve although nothing had changed.
+  drifted from solve to solve although nothing had changed. It keeps the leaders to its
+  members too, which were gone after a warm start, and each starts at the member's own mark:
+  that of the first member started at the outline of the whole group.
 - Fewer options: those that no one needs to set, or that another one covers, are gone, in
   every binding too. A problem that sets one is rejected; results with the default options
   are the same. What to write instead:
@@ -166,10 +168,19 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `priority.focus` | `focus` of the `centrality` term: `{"builtin": "centrality", "focus": [x, y]}`, so that two such terms can have two points |
   | `degrade_options.min_scale` | `degrade_options.min_font_size` in em: `"0.7em"`, the new default, for 0.7. In px, as before, it is now the only limit: a size of 7 lets a name of 20 px shrink to 7 px, where it stopped at 14 |
   | `output.cost_breakdown`, `output.candidates`, `output.item_shape` | one list, `output.include`: `["cost_breakdown", "item_shape"]`. The result has the same fields |
-- A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
+- A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps. Drawn
+  from a problem and its result, it needs no images; what it cannot draw without (a valid
+  problem, its SVG background) is an error, where it left out canvas and marks before.
+- Warnings for what is probably a mistake: a polygon or path mark that lies around the origin
+  instead of its anchor (`mark_off_anchor`; offsets from the anchor need `relative: true`), and
+  content of an SVG background that the engine skips, such as a `<use>` of another file
+  (`ignored`).
 - An item with a blank label (no text, only white space) is not labeled: its entry in the
   result has the reason `no_label`, it is not counted in `stats.total`, and other labels
   keep off its mark as off an unlabeled point. It was an empty box that took a place.
+- Marks and obstacles given as a `path` in the units of the data (`transform`) are as round as
+  those in px: their curves had corners, and labels stood inside them. A label no longer
+  touches the mark of another item where that is an ellipse.
 - Solves that hung end: in a process forked after another solve (Python's `multiprocessing`
   on Linux, preforking servers), and with an area that reaches far beyond the picture (a
   band open to the right, a NODATA value). Coordinates in metres no longer cost gigabytes of
@@ -179,6 +190,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   times the budget (three times before).
 - The path of a raster image needs no extension: only text that starts like a PNG, JPEG or
   WebP image is taken for base64.
+- A text has at most 10,000 characters (`limit`). Wrapping long texts is fast: 1,500 words
+  took more than a minute.
 
 ### Packages
 
@@ -186,24 +199,36 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `-expr`, `-svg`, `-raster`, `-render`).
 - Command line: `label-anything` (`place`, `render`, `validate`, `bench`, `serve`). `serve`
   answers a small problem on a kept-alive connection in under 1 ms (44 ms before), and
-  `render` draws a PNG with the problem's own fonts.
+  `/health` while all workers are busy; it reads files only with `--allow-files`, on every
+  address, and ends in good order on SIGTERM. `render` draws a PNG with the problem's own
+  fonts. A CSV file may have semicolons or tabs; a damaged row, an empty id and one given
+  twice are errors with their line, where labels were lost or cut without a word.
 - Python ≥ 3.9: `label-anything`, and `label-anything-extras`, which builds on it, with
   helpers for matplotlib, Plotly and seaborn (`label_anything_extras.matplotlib`,
   `.plotly`, `.seaborn`). `la.Area` and `la.Line` take geometries of shapely, GeoPandas and
   GeoJSON. The matplotlib helper returns the artists of each item (`by_id`), and with
-  `background="svg"` it tells the dots of a bubble chart from other ink.
-- JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements
-  as the Rust engine; `/lean` without the bundled fonts, SVG and rasters is half the size),
+  `background="svg"` it tells the dots of a bubble chart from other ink. Labels keep out of
+  legends, insets, colorbars and neighbouring panels, and formulas are measured as drawn.
+  The seaborn helper finds the dots of strip and swarm plots, and lines told apart by dashes or
+  width. What the engine warns of is a Python warning at the line that called the helper.
+- JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements as
+  the Rust engine; `/lean` without the bundled fonts, SVG and rasters is half the size),
   `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it installs
-  without the TypeScript engine), `@label-anything/cli`, and `@label-anything/extras` for d3, Observable Plot, Vega,
-  Leaflet, MapLibre, Cytoscape, sigma and Web Workers. The Leaflet, MapLibre and sigma
-  helpers treat the view as a window (option `overscan`, 8 times the font size by
-  default; `false` keeps every label inside the view) and pin the labels (option `pin`):
-  while the view is panned none moves, after a zoom those beside their points stay, and the
-  others change in one transition. `Overlay` does the same for a view of your own. The
+  without the TypeScript engine), `@label-anything/cli`, and `@label-anything/extras` for d3,
+  Observable Plot, Vega, Leaflet, MapLibre, Cytoscape, sigma and Web Workers. The Leaflet,
+  MapLibre and sigma helpers treat the view as a window (option `overscan`, 8 times the font
+  size by default; `false` keeps every label inside the view) and pin the labels (option
+  `pin`): while the view is panned none moves, after a zoom those beside their points stay,
+  and the others change in one transition. `Overlay` does the same for a view of your own. The
   Observable Plot mark lets labels cover Plot's faint grid lines, which pushed them onto the
-  data before. `canvasMeasure` measures a problem without a font family in `sans-serif`: the
+  data before, takes texts, colours and links from Plot itself, and labels facets. Labels look
+  and stand as measured whatever the styles and the writing direction of the page.
+  `labelSigma` works with the app's own reducers, and places the labels anew after a layout;
+  the hover label of sigma shows names that have no place. `serveEngine` takes the promise of
+  an engine. `canvasMeasure` measures a problem without a font family in `sans-serif`: the
   browser ignored the family `default`, and with it the font size.
 - Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
   before.
-- C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go.
+- C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go. The library
+  has a name of its own (soname, install name), so that programs find it at run time; a
+  raster size that cannot be right is an error (`limit`) instead of the end of the process.

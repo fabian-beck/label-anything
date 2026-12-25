@@ -143,6 +143,8 @@ pub struct Solve<'a> {
     /// Statically feasible candidates of unplaced items that the placed-label filter had
     /// dropped (see [`Solve::feasible_unfiltered`]); explanations only.
     pub blocked_feasible: Vec<Vec<Cand>>,
+    /// A search for the places of a `keep_with` set stopped at its limit (spec §10.3).
+    pub gave_up: bool,
     pub iterations: u64,
     pub time_guard_hit: bool,
     /// The host cancelled the solve (sticky once seen; see [`Solve::poll_cancel`]).
@@ -209,6 +211,7 @@ impl<'a> Solve<'a> {
             supports: (0..n).map(|_| Supports::new()).collect(),
             seeds: vec![None; n],
             blocked_feasible: vec![Vec::new(); n],
+            gave_up: false,
             iterations: 0,
             time_guard_hit: false,
             cancelled: false,
@@ -625,6 +628,18 @@ impl<'a> Solve<'a> {
     pub fn budget_below<'b>(&self, h: usize, holders: &'b [u32]) -> &'b [u32] {
         let prio = &self.pri.prio;
         &holders[..holders.partition_point(|&j| prio[j as usize].key > prio[h].key)]
+    }
+
+    /// Add the placed partners of the labels `out` that leave: a `keep_with` set leaves as
+    /// a whole.
+    pub fn add_partners(&self, out: &mut Vec<u32>) {
+        for k in 0..out.len() {
+            for &m in self.pri.unit(out[k] as usize) {
+                if self.state.placed[m].is_some() && !out.contains(&(m as u32)) {
+                    out.push(m as u32);
+                }
+            }
+        }
     }
 
     /// Lower bound of the static cost of any leadered candidate of item `i`.

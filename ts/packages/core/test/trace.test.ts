@@ -20,7 +20,7 @@ interface Fixture {
   result: unknown;
 }
 
-type Placement = { id: string; placed: boolean; box?: { x: number; y: number; w: number; h: number } | null; leader?: { points: number[][] } | null };
+type Placement = { id: string; placed: boolean; reason?: string; box?: { x: number; y: number; w: number; h: number } | null; leader?: { points: number[][] } | null };
 
 // (the search and what follows it run a second time when that changed something)
 const PHASES = /^prepare candidates greedy(( fan)? local fan boundary repair( local( fan boundary)? repair)? align|( fan boundary)? repair) verify$/;
@@ -49,7 +49,7 @@ describe("solve traces", () => {
       expect(phases.join(" ")).toMatch(PHASES);
       // the replayed placement is the result's
       const placed = replay(trace);
-      const ps = (result as unknown as { placements: Placement[] }).placements;
+      const ps = (result as unknown as { placements: Placement[] }).placements.filter((p) => p.reason !== "no_label");
       expect(trace.items.map((it) => it.id)).toEqual(ps.map((p) => p.id));
       ps.forEach((p, i) => {
         const c = placed[i]!;

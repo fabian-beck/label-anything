@@ -28,17 +28,16 @@ are paths the engine reads. Before you solve problems from an untrusted source:
 * Rust: solve with a `NativeEnv` whose `allow_files` is `false`;
 * JavaScript (`@label-anything/core`, `@label-anything/wasm`): files are read only
   through the `readFile` option; leave it out;
-* the HTTP server (`label-anything serve`) reads files only while it listens on a
-  loopback address, or with `--allow-files`, and never for a request from a web page (one
-  with an `Origin` header);
+* the HTTP server (`label-anything serve`) reads files only with `--allow-files`, and never
+  for a request from a web page (one with an `Origin` header);
 * Python, Java and the C ABI always read the files a problem names: reject problems that
   name files (or validate the paths) before you pass them on.
 
 **The HTTP server has no authentication** and allows requests from any origin. It is made
 for the local machine and for trusted networks. It limits the size of a request
-(`--max-body`) but not the number of connections, the time a client takes to send its
-request, or the time budget a problem asks for: put a reverse proxy in front of it for
-anything else.
+(`--max-body`), the time a client takes to send it and the problems solved at the same time
+(`--workers`), but not the number of connections or the time budget a problem asks for: put
+a reverse proxy in front of it for anything else.
 
 **A problem can ask for a lot of work.** A service that solves problems of strangers
 should limit the size of a problem, run solves in a process it can stop, and stop them

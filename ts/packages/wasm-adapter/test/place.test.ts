@@ -127,6 +127,8 @@ describe.skipIf(!built)("place", () => {
     expect(svg).toContain('id="labels"');
     expect(la.renderDebugSvg(JSON.stringify(problem), result)).toBe(svg);
     expect(() => la.renderDebugSvg("{", result)).toThrow(la.PlaceError);
+    const unreadable = { ...problem, obstacles: { svg: { path: "map.svg" } } };
+    expect(() => la.renderDebugSvg(unreadable, result)).toThrow(/\/obstacles\/svg\/path invalid_value/);
     // output.debug_svg fills the result field
     const withSvg = la.place({ ...problem, output: { debug_svg: true } });
     expect(withSvg.debug_svg).toMatch(/^<svg/);

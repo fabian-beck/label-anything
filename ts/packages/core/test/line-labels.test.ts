@@ -314,7 +314,7 @@ describe("line labels", () => {
       items: items.map(([id, points]) => ({
         id,
         anchor: { type: "line", points },
-        label: { type: "text", text: "Line", width: 60, height: 14, padding: 0 },
+        label: { type: "text", text: id, width: 60, height: 14, padding: 0 },
       })),
       placement: { fallback: "none" },
       ...extra,

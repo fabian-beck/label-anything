@@ -1,5 +1,5 @@
-// Small problems that ask for unbounded work: each once hung a solve or took the host's
-// memory. They must end, quickly, with a result or an error.
+// Small problems that ask for unbounded work: each once hung a solve, took the host's
+// memory or panicked. They must end, quickly, with a result or an error.
 // (Rust: rust/crates/la-core/tests/hostile_inputs.rs.)
 import { describe, expect, it } from "vitest";
 import { PlaceError } from "../src/api.js";
@@ -115,5 +115,20 @@ describe("hostile inputs", { timeout: 20_000 }, () => {
       const problem = { canvas: { width: 400, height: 300 }, items: [point("a", 100, 100)], [section]: { [key]: value } };
       expect(solve(problem), key).toEqual(["range"]);
     }
+  });
+
+  // curves that end far away: thousands of points each, from a few characters
+  it("paths_of_curves_to_far_points", () => {
+    const d = "M0 0" + "c9e9 0 0 9e9 1 1".repeat(300);
+    const items = ["a", "b"].map((id) => ({
+      ...(point(id, 50, 50) as object),
+      anchor: { type: "point", x: 50, y: 50, mark: { shape: "path", relative: true, d } },
+    }));
+    expect(solve({ canvas: { width: 400, height: 300 }, items })).toEqual(["limit"]);
+  });
+
+  // a percent escape cut short by a character of several bytes
+  it("a_damaged_font_url", () => {
+    expect(solve({ defaults: { font: { file: "data:,%aé" } }, items: [point("a", 100, 100)] })).toEqual(["invalid_value"]);
   });
 });

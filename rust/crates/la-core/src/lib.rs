@@ -69,6 +69,14 @@ impl std::fmt::Display for PlaceError {
 
 impl std::error::Error for PlaceError {}
 
+impl From<model::BuildError> for PlaceError {
+    fn from(e: model::BuildError) -> PlaceError {
+        PlaceError {
+            errors: vec![Issue::new(e.pointer, &e.code, e.message)],
+        }
+    }
+}
+
 /// Grid data for debug rendering (only built when `output.debug_svg` is set).
 pub struct DebugData {
     pub grid: grid::GridSpec,
@@ -93,16 +101,14 @@ pub fn place(problem: &Value, env: &dyn Env) -> Result<Value, PlaceError> {
 }
 
 /// Solve a problem that already passed `validate` (its warnings are passed through) and,
-/// when `output.debug_svg` is set, return grid data for rendering.
+/// when `output.debug_svg` is set, return the model and grid data for rendering.
 pub fn place_validated(
     problem: &Value,
     env: &dyn Env,
     warnings: Vec<Issue>,
-) -> Result<(Value, Option<DebugData>), PlaceError> {
+) -> Result<(Value, Option<(model::Model, DebugData)>), PlaceError> {
     let t0 = env.now_ms();
-    let mut m = model::build(problem, env).map_err(|e| PlaceError {
-        errors: vec![Issue::new(e.pointer, &e.code, e.message)],
-    })?;
+    let mut m = model::build(problem, env)?;
     m.warnings.extend(warnings);
     let owned_fonts = labels::user_fonts(&mut m, env).map_err(|(p, msg)| PlaceError {
         errors: vec![Issue::new(p, "invalid_value", msg)],
@@ -267,7 +273,7 @@ pub fn place_validated(
     if let Some(st) = res.get_mut("stats") {
         st["runtime_ms"] = Value::from(env.now_ms() - t0);
     }
-    Ok((res, debug))
+    Ok((res, debug.map(|d| (m, d))))
 }
 
 /// The examples of the README are tested with the documentation.

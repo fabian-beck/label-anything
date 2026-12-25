@@ -39,8 +39,15 @@ pub struct Report {
 }
 
 /// Reserved obstacle classes.
-pub const RESERVED_CLASSES: [&str; 6] =
-    ["items", "labels", "leaders", "canvas_edge", "ink", "text"];
+pub const RESERVED_CLASSES: [&str; 7] = [
+    "items",
+    "labels",
+    "leaders",
+    "canvas_edge",
+    "points",
+    "ink",
+    "text",
+];
 
 fn schema() -> &'static Value {
     static S: OnceLock<Value> = OnceLock::new();
@@ -1238,15 +1245,6 @@ fn known_classes(root: &Map<String, Value>) -> BTreeSet<String> {
                 }
             }
         }
-    }
-    // the marks of the items without a label (spec §5.1)
-    let mut items = root
-        .get("items")
-        .and_then(|v| v.as_array())
-        .into_iter()
-        .flatten();
-    if items.any(|it| crate::model::is_blank_label(&it["label"])) {
-        k.insert("points".to_string());
     }
     k.remove("ignore");
     k

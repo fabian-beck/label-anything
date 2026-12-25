@@ -84,7 +84,7 @@ pub fn fan_pass(s: &mut Solve) {
                     || s.models[i].has(Models::BOUNDARY);
                 !leaders
                     || s.variants[i].is_empty()
-                    || it.keep_with.is_some()
+                    || s.pri.set_of[i].is_some()
                     || it.extended()
                     || model.group_rep(i).is_some()
             })
@@ -479,7 +479,6 @@ pub(super) fn omitted(s: &Solve) -> Vec<(usize, Rect)> {
 /// not before: the items watched are those of `omitted` with a candidate meeting a label the
 /// column places or lifts. Returns whether the column stays.
 pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usize, Rect)]) -> bool {
-    let keys: Vec<usize> = s.pri.prio.iter().map(|p| p.key).collect();
     let reach =
         s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max() + 2.0 * crate::geom::EPS;
     let mut changed: Vec<Rect> = Vec::new();
@@ -489,7 +488,7 @@ pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usiz
             changed.push(s.cands[p as usize].bbox().inflate(reach));
         }
     }
-    let watch: Vec<usize> = (omitted.iter())
+    let mut watch: Vec<usize> = (omitted.iter())
         .filter(|&&(h, around)| {
             changed.iter().any(|r| r.touches(&around))
                 && !plan.cands.iter().any(|&(j, _)| j == h)
@@ -498,13 +497,15 @@ pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usiz
                     changed.iter().any(|r| r.touches(&b))
                 })
         })
-        .map(|&(h, _)| h)
+        .map(|&(h, _)| s.pri.unit(h)[0]) // (a `keep_with` set once)
         .collect();
+    watch.sort_unstable();
+    watch.dedup();
     let holders = s.budget_holders();
     let mut buf = Vec::new();
     let before: Vec<bool> = watch
         .iter()
-        .map(|&h| verify::inverted(s, h, &keys, &holders, &mut buf))
+        .map(|&h| verify::inverted(s, h, &holders, &mut buf))
         .collect();
     let old: Vec<(usize, Option<u32>, Option<Reason>)> = plan
         .cands
@@ -517,7 +518,7 @@ pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usiz
     let inverts = watch
         .iter()
         .zip(&before)
-        .any(|(&h, &b)| !b && verify::inverted(s, h, &keys, &holders, &mut buf));
+        .any(|(&h, &b)| !b && verify::inverted(s, h, &holders, &mut buf));
     if !inverts {
         return true;
     }
