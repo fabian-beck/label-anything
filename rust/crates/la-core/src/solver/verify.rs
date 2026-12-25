@@ -1,6 +1,6 @@
 //! Independent verification of the final placement (spec §10.3).
 
-use super::repair::{lacks_place, place_unit, restore};
+use super::unit::{lacks_place, place_unit, restore};
 use super::{Reason, Solve};
 use crate::candidates::Cand;
 use crate::geom::Rect;
@@ -113,8 +113,8 @@ pub fn inversions(s: &mut Solve) -> usize {
     let mut count = 0;
     let holders = s.budget_holders();
     let mut buf = Vec::new();
-    for h in 0..keys.len() {
-        if pri.set_of[h].is_none() && inverted(s, h, &keys, &holders, &mut buf) {
+    for (h, set) in pri.set_of.iter().enumerate() {
+        if set.is_none() && inverted(s, h, &keys, &holders, &mut buf) {
             count += 1;
         }
     }

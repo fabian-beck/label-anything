@@ -8,6 +8,7 @@ pub mod greedy;
 pub mod local;
 pub mod repair;
 pub mod state;
+pub mod unit;
 pub mod verify;
 
 use crate::candidates::{self, Cand, Kind};

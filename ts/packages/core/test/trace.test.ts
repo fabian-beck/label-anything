@@ -22,8 +22,10 @@ interface Fixture {
 
 type Placement = { id: string; placed: boolean; box?: { x: number; y: number; w: number; h: number } | null; leader?: { points: number[][] } | null };
 
-// (the search and what follows it run a second time when that changed something)
-const PHASES = /^prepare candidates greedy(( fan)? local fan boundary repair( local( fan boundary)? repair)? align|( fan boundary)? repair) verify$/;
+// (the search and what follows it run a second time when that changed something, and the repair
+// once more after the align pass where there are `keep_with` sets)
+const PHASES =
+  /^prepare candidates greedy(( fan)? local fan boundary repair( local( fan boundary)? repair)? align( repair)?|( fan boundary)? repair) verify$/;
 
 /** The placed trace candidate per item after replaying every event. */
 function replay(trace: SolveTrace): number[] {

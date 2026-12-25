@@ -9,7 +9,7 @@ import type { Cand } from "../candidates.js";
 import { leadersCross } from "../leaders.js";
 import { Omission } from "../model/index.js";
 import { Reason, type Solve } from "./index.js";
-import { lacksPlace, placeUnit, restore } from "./repair.js";
+import { lacksPlace, placeUnit, restore } from "./unit.js";
 
 export interface Verification {
   hardViolations: number;
