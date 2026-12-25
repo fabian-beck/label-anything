@@ -1,6 +1,7 @@
 package io.github.fabianbeck.labelanything;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -41,26 +43,43 @@ class NativeLibraryTest {
   }
 
   @Test
-  void thenJavaLibraryPath() throws IOException {
-    Path lib = fakeLibrary("b");
-    String jlp = tmp.resolve("a") + File.pathSeparator + lib.getParent() + File.pathSeparator;
-    assertEquals(lib, NativeLibrary.resolve(null, jlp,
-        r -> { throw new AssertionError("bundled must not be used"); }));
-  }
-
-  @Test
   void thenBundledResource() throws IOException {
     Path extracted = fakeLibrary("extracted");
+    Path installed = fakeLibrary("jlp"); // by another program, perhaps in another version
     List<String> asked = new ArrayList<>();
-    assertEquals(extracted, NativeLibrary.resolve("", tmp.resolve("empty").toString(), r -> {
+    assertEquals(extracted, NativeLibrary.resolve("", installed.getParent().toString(), r -> {
       asked.add(r);
       return extracted;
     }));
     assertEquals(List.of("native/" + NativeLibrary.platform() + "/" + NativeLibrary.fileName()),
         asked);
-    LabelAnythingException e = assertThrows(LabelAnythingException.class,
+  }
+
+  @Test
+  void thenJavaLibraryPath() throws IOException {
+    Path lib = fakeLibrary("b");
+    String jlp = tmp.resolve("a") + File.pathSeparator + lib.getParent() + File.pathSeparator;
+    assertEquals(lib, NativeLibrary.resolve(null, jlp, r -> null));
+    LabelAnythingException none = assertThrows(LabelAnythingException.class,
         () -> NativeLibrary.resolve(null, null, r -> null));
-    assertTrue(e.getMessage().contains("cargo build"), e.getMessage());
+    assertTrue(none.getMessage().contains("cargo build"), none.getMessage());
+
+    LabelAnythingException noDisk = new LabelAnythingException("cannot copy", null);
+    Function<String, Path> readOnly = r -> { throw noDisk; };
+    assertEquals(lib, NativeLibrary.resolve(null, jlp, readOnly));
+    assertSame(noDisk, assertThrows(LabelAnythingException.class,
+        () -> NativeLibrary.resolve(null, "", readOnly)));
+  }
+
+  @Test
+  void aLibraryOfAnotherVersionIsRefused() {
+    Path library = tmp.resolve(NativeLibrary.fileName());
+    NativeLibrary.requireVersion(library, NativeLibrary.VERSION);
+    LabelAnythingException e = assertThrows(LabelAnythingException.class,
+        () -> NativeLibrary.requireVersion(library, "0.0.9"));
+    for (String part : List.of(library.toString(), "0.0.9", NativeLibrary.VERSION)) {
+      assertTrue(e.getMessage().contains(part), e.getMessage());
+    }
   }
 
   @Test

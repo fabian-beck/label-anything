@@ -29,6 +29,9 @@ final class FfmBackend implements NativeBackend {
   FfmBackend(Path library) {
     Linker linker = Linker.nativeLinker();
     SymbolLookup lib = SymbolLookup.libraryLookup(library, Arena.global());
+    // const char* la_version(void)
+    version = linker.downcallHandle(find(lib, "la_version"), FunctionDescriptor.of(ADDRESS));
+    NativeLibrary.requireVersion(library, version());
     // int32_t la_place_json(const char*, const uint8_t*, uint32_t, uint32_t, char**)
     placeJson = linker.downcallHandle(find(lib, "la_place_json"),
         FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS));
@@ -38,8 +41,6 @@ final class FfmBackend implements NativeBackend {
     // int32_t la_render_svg(const char*, const char*, char**)
     renderSvg = linker.downcallHandle(find(lib, "la_render_svg"),
         FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
-    // const char* la_version(void)
-    version = linker.downcallHandle(find(lib, "la_version"), FunctionDescriptor.of(ADDRESS));
     // void la_free(char*)
     free = linker.downcallHandle(find(lib, "la_free"), FunctionDescriptor.ofVoid(ADDRESS));
   }

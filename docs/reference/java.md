@@ -78,12 +78,16 @@ A `LabelPlacement` has these fields of the [result format](result.md): `id`, `pl
 the turn of a label along an area or a line, and `raw()` the whole JSON object.
 
 To [draw](../getting-started/java.md#draw-the-labels) a text label, `textLayout()` has its lines
-with their offsets in the box (`xOffsets`, `baselineOffsets`), their alignment and the font
-size, family and weight. `parts()` lists the parts of a composite label, each with a `type`,
+with their offsets in the box (`xOffsets`, `baselineOffsets`), their alignment and the font's
+size, family, weight and style. `parts()` lists the parts of a composite label, each with a `type`,
 a `box` and, for a text, its `textLayout`.
 
 `LabelResult` also has `warnings()`, `debugSvg()` and `json()`, the result text.
 `LabelResult.parse(json)` reads a result written elsewhere, e.g. by the CLI.
+
+Later releases may add constants to the enums and components to the records. Keep a `default`
+branch in a `switch`, and leave the constructors of the records to `parse`. A value that the
+JAR does not know is `null`; `raw()` has its name.
 
 ## Errors
 
@@ -131,11 +135,14 @@ only `toPortableJson()` reads it.
 `liblabelanything` is loaded from the first of:
 
 1. the system property `labelanything.library.path` (the file or its directory);
-2. the directories of `java.library.path`;
-3. the JAR resource `native/{os}-{arch}/{file}`, extracted to a temporary directory
+2. the JAR resource `native/{os}-{arch}/{file}`, extracted to a temporary directory
    (`labelanything.library.tmpdir`, else `java.io.tmpdir`). `{os}` is `linux`, `macos` or
    `windows`, `{arch}` `x86_64` or `aarch64`. `{file}` is `liblabelanything.so`,
-   `liblabelanything.dylib` or `labelanything.dll`.
+   `liblabelanything.dylib` or `labelanything.dll`;
+3. the directories of `java.library.path`, where the JAR has no library for the platform or
+   cannot extract it.
+
+A library of another version than the JAR is refused.
 
 `-Dlabelanything.backend=ffm`, `jni` or `auto` selects how Java calls it. `auto`, the
 default, uses FFM on Java 22+ and JNI otherwise.

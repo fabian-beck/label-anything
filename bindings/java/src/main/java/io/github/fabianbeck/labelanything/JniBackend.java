@@ -19,6 +19,7 @@ final class JniBackend implements NativeBackend {
     if (version == null) {
       throw new IllegalStateException("JNI entry points of " + library + " do not answer");
     }
+    NativeLibrary.requireVersion(library, version());
   }
 
   private static void load(Path library) {

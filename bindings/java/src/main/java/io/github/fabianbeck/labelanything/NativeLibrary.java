@@ -6,8 +6,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
 
@@ -18,16 +16,21 @@ import java.util.function.Function;
  * <ol>
  *   <li>the system property {@code labelanything.library.path}: the library file, or a
  *       directory containing it;
- *   <li>the directories of {@code java.library.path};
  *   <li>the resource {@code native/{os}-{arch}/{file}} bundled in the JAR, extracted to a
  *       temporary file (directory: {@code labelanything.library.tmpdir}, else {@code
- *       java.io.tmpdir}).
+ *       java.io.tmpdir});
+ *   <li>the directories of {@code java.library.path}, where the JAR has no library for this
+ *       platform or cannot extract it. They come last: a library that another program
+ *       installed there may have another version.
  * </ol>
  *
  * <p>{@code os} is {@code linux}, {@code macos} or {@code windows}; {@code arch} is {@code
  * x86_64} or {@code aarch64}; {@code file} is {@code System.mapLibraryName("labelanything")}.
  */
 final class NativeLibrary {
+  /** The version of this JAR, and of the library it works with. */
+  static final String VERSION = "0.1.0";
+
   static final String PATH_PROPERTY = "labelanything.library.path";
   static final String TMPDIR_PROPERTY = "labelanything.library.tmpdir";
   static final String NAME = "labelanything";
@@ -80,7 +83,6 @@ final class NativeLibrary {
    * and returns the extracted file, or null when the JAR has none for this platform.
    */
   static Path resolve(String property, String javaLibraryPath, Function<String, Path> bundled) {
-    List<String> tried = new ArrayList<>();
     if (property != null && !property.isBlank()) {
       Path p = Paths.get(property.trim());
       Path file = Files.isDirectory(p) ? p.resolve(fileName()) : p;
@@ -90,28 +92,35 @@ final class NativeLibrary {
       throw new LabelAnythingException(
           "-D" + PATH_PROPERTY + "=" + property + ": no " + fileName() + " there", null);
     }
-    if (javaLibraryPath != null) {
-      for (String dir : javaLibraryPath.split(File.pathSeparator)) {
-        if (dir.isBlank()) {
-          continue;
-        }
-        Path file = Paths.get(dir).resolve(fileName());
-        if (Files.isRegularFile(file)) {
-          return file.toAbsolutePath();
-        }
-      }
-      tried.add("java.library.path");
-    }
     String resource = resourceName();
-    Path extracted = bundled.apply(resource);
-    if (extracted != null) {
-      return extracted;
+    LabelAnythingException failure;
+    try {
+      Path extracted = bundled.apply(resource);
+      if (extracted != null) {
+        return extracted;
+      }
+      failure = new LabelAnythingException("native library " + fileName() + " not found (tried -D"
+          + PATH_PROPERTY + ", resource " + resource + ", java.library.path); build it with `cargo"
+          + " build --release -p label-anything-capi --features jni` and pass -D" + PATH_PROPERTY
+          + "=rust/target/release", null);
+    } catch (LabelAnythingException e) {
+      failure = e;
     }
-    tried.add("resource " + resource);
-    throw new LabelAnythingException("native library " + fileName() + " not found (tried -D"
-        + PATH_PROPERTY + ", " + String.join(", ", tried) + "); build it with `cargo build"
-        + " --release -p label-anything-capi --features jni` and pass -D" + PATH_PROPERTY
-        + "=rust/target/release", null);
+    for (String dir : (javaLibraryPath == null ? "" : javaLibraryPath).split(File.pathSeparator)) {
+      File file = new File(dir, fileName()); // no exception for what is not a path
+      if (!dir.isBlank() && file.isFile()) {
+        return file.toPath().toAbsolutePath();
+      }
+    }
+    throw failure;
+  }
+
+  /** Fails for a library of another version than this JAR: it may read and write other JSON. */
+  static void requireVersion(Path library, String version) {
+    if (!VERSION.equals(version)) {
+      throw new LabelAnythingException("cannot use " + library + ": it is version " + version
+          + ", and this JAR needs its own version, " + VERSION, null);
+    }
   }
 
   /** Extract the bundled library to a temporary file (null if the JAR has none). */

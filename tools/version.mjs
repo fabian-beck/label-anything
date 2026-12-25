@@ -45,8 +45,9 @@ const PLACES = [
   ["bindings/python-extras/pyproject.toml", String.raw`(^version = ")(${V})`, 1],
   ["bindings/python-extras/src/label_anything_extras/__init__.py", String.raw`(^__version__ = ")(${V})`, 1],
   ["bindings/python-extras/pyproject.toml", String.raw`("label-anything==)(${V})`, 1],
-  // Java: the artifact, and the JAR's file name wherever a command names it
+  // Java: the artifact, the constant, and the JAR's file name wherever a command names it
   ["bindings/java/pom.xml", String.raw`(<artifactId>label-anything</artifactId>\s*<version>)(${V})`, 1],
+  ["bindings/java/src/main/java/io/github/fabianbeck/labelanything/NativeLibrary.java", String.raw`(VERSION = ")(${V})`, 1],
   ...[".github/workflows/ci.yml", "docs/getting-started/java.md", "examples/java/README.md",
     "examples/java/Main.java", "examples/tutorials/java/GettingStarted.java",
     "examples/tutorials/java/Outliers.java", "examples/tutorials/java/Java2D.java",

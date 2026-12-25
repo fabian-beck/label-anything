@@ -89,7 +89,7 @@ public final class LabelAnything {
     return check(Backends.get().renderSvg(problemJson, resultJson));
   }
 
-  /** The native library version, e.g. {@code 0.1.0}. */
+  /** The version of the JAR and of its native library, e.g. {@code 0.1.0}. */
   public static String version() {
     return Backends.get().version();
   }
