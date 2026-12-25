@@ -2,7 +2,7 @@
 import cytoscape from "cytoscape";
 import { MultiGraph } from "graphology";
 import type { Sigma } from "sigma";
-import { place as corePlace, type LabelResult } from "@label-anything/core";
+import { place as corePlace, type LabelProblem, type LabelResult } from "@label-anything/core";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { labelCytoscape } from "../src/cytoscape.js";
 import { labelSigma, type SigmaLike } from "../src/sigma.js";
@@ -61,6 +61,36 @@ describe("Cytoscape labels", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(engine.calls.length).toBe(2);
     expect(engine.last.problem.items.map((i) => i.id)).toContain("d");
+  });
+
+  it("names a group on its top edge, and the nodes in it where they are", () => {
+    const cy = cytoscape({
+      headless: true,
+      styleEnabled: true,
+      layout: { name: "preset" },
+      elements: [
+        { data: { id: "g", label: "Backend" } },
+        { data: { id: "h" } }, // a group without a name
+        { data: { id: "a", label: "Alpha", parent: "g" }, position: { x: 0, y: 0 } },
+        { data: { id: "b", label: "Beta", parent: "h" }, position: { x: 200, y: 0 } },
+      ],
+      style: [
+        { selector: "node", style: { label: "data(label)", width: 20, height: 20, "border-width": 2 } },
+        { selector: ":parent", style: { padding: "30px" } },
+      ],
+    });
+    let problem!: LabelProblem;
+    const labels = labelCytoscape(cy, { engine: { place: (p, o) => corePlace((problem = p as LabelProblem), o) }, measure: false });
+    expect(problem.items.map((i) => i.id)).toEqual(["g", "a", "b"]);
+    // the middle of the frame's line: 11 px for the node, 1 that Cytoscape adds, 30 for the padding
+    const top = -42;
+    expect(problem.items[0]!.anchor).toMatchObject({ type: "line", points: [[-43, top], [43, top]], width: 2 });
+    expect(problem.obstacles).toBeUndefined(); // the frames are none
+    // Cytoscape moves the name along with the edge, on which its text stands
+    const g = cy.getElementById("g");
+    const box = labels.result!.placements[0]!.box!;
+    expect(g.style("text-valign")).toBe("top");
+    expect(Number.parseFloat(g.style("text-margin-y"))).toBeCloseTo(box.y + box.h / 2 - (top - 16 / 2), 6);
   });
 
   it.skipIf(!cliEngine)("solves with the Rust engine", () => {

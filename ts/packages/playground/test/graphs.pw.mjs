@@ -132,3 +132,30 @@ for (const [how, style] of Object.entries({
     expect(r).toEqual({ placed: 16, drawn: 16, far: 0, overNodes: 0, overNames: 0 });
   });
 }
+
+test("Cytoscape: a group keeps its size and the names of its nodes, and is named above its frame", async ({ page }) => {
+  const r = await page.evaluate(async () => {
+    const { cyto, boxes, meet, gap, pause } = globalThis.t;
+    const { cy, labels } = cyto({}, { leaders: false });
+    cy.add({ data: { id: "group", name: "Group" } });
+    cy.nodes("#n5, #n6, #n9").move({ parent: "group" });
+    const group = cy.getElementById("group");
+    const size = () => [group.outerWidth(), group.outerHeight()];
+    labels.update();
+    await pause(50);
+    const before = size();
+    labels.update();
+    await pause(50);
+    const names = boxes(cy);
+    const frame = group.boundingBox({ includeLabels: false });
+    const name = names.find((b) => b.id === "group");
+    return {
+      drawn: names.length,
+      far: names.filter((b) => b.id !== "group" && gap(b, cy.getElementById(b.id)) > 10).length,
+      overNames: names.filter((b) => names.some((c) => c !== b && meet(b, c))).length,
+      above: name.y2 <= frame.y1 + 2 && name.y2 > frame.y1 - 10,
+      sameSize: String(size()) === String(before),
+    };
+  });
+  expect(r).toEqual({ drawn: 17, far: 0, overNames: 0, above: true, sameSize: true });
+});
