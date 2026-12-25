@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import math
-from typing import Any, Tuple
+from typing import Any, List, Tuple
 
 import pytest
 
@@ -134,11 +135,119 @@ def test_annotation_font_is_merged() -> None:
         label_points(go.Figure(), x, y, list("abcdefghij"), font_size=14, annotation_kw={"font": {"size": 20}})
 
 
-def test_category_axes_are_rejected() -> None:
-    fig = go.Figure(go.Scatter(x=["a", "b"], y=[1, 2]))
-    fig.update_xaxes(type="category")
-    with pytest.raises(ValueError, match="linear and log"):
-        label_points(fig, [0, 1], [1, 2], ["a", "b"])
+def anchors(out: PlotlyLabels) -> List[Tuple[float, float]]:
+    """Where the points are in the plot area, as shares of its width and height."""
+    canvas = out.result.problem["canvas"]
+    points = [it["anchor"] for it in out.result.problem["items"]]
+    return [(p["x"] / canvas["width"], 1 - p["y"] / canvas["height"]) for p in points]
+
+
+def shown_range(fig: Any, axis: str) -> List[float]:
+    return [round(v, 6) for v in fig.layout[axis].range]
+
+
+DAYS = ["2024-01-01", "2024-01-06", "2024-01-11"]
+
+
+@pytest.mark.parametrize("days", [
+    DAYS, np.array(DAYS, dtype="datetime64[ns]"), [dt.date.fromisoformat(d) for d in DAYS],
+    [dt.datetime.fromisoformat(d + "T00:00:00+05:00") for d in DAYS],  # plotly.js leaves out the time zone
+], ids=["text", "numpy", "date", "zone"])
+def test_date_axes(days: Any) -> None:
+    fig = go.Figure(go.Scatter(x=days, y=[1, 2, 3], mode="markers"))
+    out = label_points(fig, days, [1, 2, 3], ["a", "b", "c"], models=["distant"], leaders="straight")
+    assert [x for x, _ in anchors(out)] == pytest.approx([0.06 / 1.12, 0.5, 1.06 / 1.12])
+    assert fig.layout.xaxis.type == "date"
+    assert list(fig.layout.xaxis.range) == ["2023-12-31 09:36:00", "2024-01-11 14:24:00"]
+    assert all("2023-12-31" <= a["x"] < "2024-01-12" for a in out.annotations)
+    path = out.shapes[0]["path"].split(" ")  # in a path, "T" is a command and " " ends a value
+    assert path[1].startswith("2024-01-01_0")
+
+
+def test_an_axis_has_the_type_that_plotly_infers() -> None:
+    xy = [1, 2, 3], ["a", "b", "c"]
+    hidden = go.Scatter(x=["Mali", "Peru"], y=[1, 2], visible=False)
+    assert label_points(go.Figure([hidden, go.Scatter(x=DAYS, y=[1, 2, 3])]), DAYS, *xy).result.placed
+    assert label_points(go.Figure(), DAYS, *xy).result.placed
+    counts = go.Figure(go.Histogram2d(x=DAYS, y=[1, 2, 3])).update_layout(xaxis_range=DAYS[::2], yaxis_range=[0, 4])
+    assert label_points(counts, DAYS, *xy).result.placed
+    for x in (["Mali", "Peru", "Iran"], ["2019", "2020", "2021"]):  # the template takes digits for text
+        with pytest.raises(ValueError, match="xaxis: only linear, log and date axes are supported"):
+            label_points(go.Figure(go.Scatter(x=x, y=[1, 2, 3])), x, *xy)
+    with pytest.raises(ValueError, match="type 'category'"):  # a box stands at its name
+        label_points(go.Figure(go.Box(y=[1, 2, 3], name="Mali")), [0, 0, 0], *xy)
+    with pytest.raises(ValueError, match="x: 'Mali' is not a number"):
+        label_points(go.Figure(go.Scatter(x=[1, 2], y=[1, 2])), ["Mali", 1, 2], *xy)
+    fig = go.Figure(go.Scatter(x=DAYS, y=[1, 2, 3])).update_xaxes(rangebreaks=[{"bounds": ["sat", "mon"]}])
+    with pytest.raises(ValueError, match="rangebreaks"):
+        label_points(fig, DAYS, *xy)
+
+
+def test_axes_that_match_get_one_range() -> None:
+    fig = make_subplots(rows=1, cols=2, shared_yaxes=True)
+    fig.add_scatter(x=[1, 2], y=[0, 50], mode="markers", row=1, col=1)
+    fig.add_scatter(x=[1, 2], y=[60, 100], mode="markers", row=1, col=2)
+    fig.update_layout(showlegend=False)
+    first = label_points(fig, [1, 2], [0, 50], ["a", "b"], row=1, col=1)
+    assert shown_range(fig, "yaxis") == shown_range(fig, "yaxis2") == [-6, 106]
+    second = label_points(fig, [1, 2], [60, 100], ["c", "d"], row=1, col=2)
+    assert [y for _, y in anchors(first) + anchors(second)] == pytest.approx([6 / 112, 0.5, 66 / 112, 106 / 112])
+
+
+@pytest.mark.parametrize("layout, x_range, y_range, size", [  # what Chromium shows
+    ({"yaxis_scaleanchor": "x"}, [-1, 11], [-2.5, 3.5], (540, 270)),
+    ({"yaxis_scaleanchor": "x", "yaxis_scaleratio": 2}, [-1, 11], [-1, 2], (540, 270)),
+    ({"yaxis_scaleanchor": "x", "yaxis_constraintoward": "bottom"}, [-1, 11], [0, 6], (540, 270)),
+    ({"yaxis_scaleanchor": "x", "yaxis_range": [0, 30], "xaxis_constrain": "domain"}, [-1, 11], [0, 30], (108, 270)),
+], ids=["equal", "ratio", "toward", "domain"])
+def test_scaleanchor(layout: Any, x_range: Any, y_range: Any, size: Any) -> None:
+    fig = go.Figure(go.Scatter(x=[0, 10], y=[0, 1], mode="markers"))
+    fig.update_layout(**{"xaxis_range": [-1, 11], "yaxis_range": [0, 1], **layout})
+    canvas = label_points(fig, [0, 10], [0, 1], ["a", "b"]).result.problem["canvas"]
+    assert (shown_range(fig, "xaxis"), shown_range(fig, "yaxis")) == (x_range, y_range)
+    assert (canvas["width"], canvas["height"]) == pytest.approx(size)
+
+
+def test_the_secondary_axis_has_the_height_of_its_panel() -> None:
+    fig = make_subplots(rows=2, cols=1, specs=[[{"secondary_y": True}], [{}]])
+    fig.add_scatter(x=[1, 2], y=[1, 2], row=1, col=1)
+    fig.add_scatter(x=[1, 2], y=[10, 20], row=1, col=1, secondary_y=True)
+    out = label_points(fig.update_layout(showlegend=False), [1, 2], [10, 20], ["a", "b"], yref="y2")
+    assert out.result.problem["canvas"]["height"] == pytest.approx(270 * 0.425)
+
+
+def test_the_range_shows_what_plotly_would() -> None:
+    def y_range(trace: Any, **layout: Any) -> List[float]:
+        fig = go.Figure(trace).update_layout(**layout)
+        label_points(fig, [1, 2], [50, 100], ["a", "b"])
+        return shown_range(fig, "yaxis")
+
+    dots = go.Scatter(x=[1, 2], y=[50, 100], mode="markers")
+    assert y_range(dots) == [47, 103]
+    assert y_range(dots, yaxis_rangemode="tozero") == [0, 106]
+    assert y_range(dots, yaxis_range=[0, None]) == [0, 103]
+    assert y_range(go.Scatter(x=[1, 2], y=[50, 100], fill="tozeroy")) == [0, 106]
+    assert y_range(dots, shapes=[{"type": "line", "xref": "paper", "x0": 0, "x1": 1, "y0": 150, "y1": 150}]) == [44, 156]
+    assert y_range(go.Scatter(x=[1, 2], y=[2, 100], mode="markers"), yaxis_rangemode="nonnegative")[0] == 0
+
+
+def test_a_range_that_cannot_be_worked_out_must_be_set() -> None:
+    bars = go.Bar(x=[1, 2], y=[50, 100])
+    with pytest.raises(ValueError, match=r"bar traces.*xaxis_range=\[low, high\], yaxis_range=\[low, high\]"):
+        label_points(go.Figure(bars), [1, 2], [50, 100], ["a", "b"])
+    fig = go.Figure(bars).update_layout(xaxis_range=[0, 3], yaxis_range=[0, 120])
+    label_points(fig, [1, 2], [50, 100], ["a", "b"])
+    assert shown_range(fig, "yaxis") == [0, 120]
+    with pytest.raises(ValueError, match="yaxis: .* error bars"):
+        label_points(go.Figure(go.Scatter(x=[1, 2], y=[50, 100], error_y={"array": [9, 9]})), [1], [50], ["a"])
+
+
+def test_leaders_keep_small_values() -> None:
+    p = [1e-12, 1e-20, 1e-30]
+    fig = go.Figure(go.Scatter(x=[1, 2, 3], y=p, mode="markers")).update_yaxes(type="log")
+    out = label_points(fig, [1, 2, 3], p, ["a", "b", "c"], models=["distant"], leaders="straight")
+    ends = [float(s["path"].split(" ")[1].split(",")[1]) for s in out.shapes]
+    assert [math.log10(v) for v in ends] == pytest.approx([-12, -20, -30], abs=0.5)
 
 
 def test_label_lines_labels_line_traces_along_them() -> None:
