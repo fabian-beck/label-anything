@@ -1,0 +1,80 @@
+{
+  "kind": "place",
+  "name": "an area smaller than a grid cell has its own region as its home, not the one around it",
+  "$comment": "No grid cell has its centre in the 2 px of the tiny region, so the cells there are the big one's. The home is found in the regions themselves (spec §4.8): the name goes out into open space.",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 160
+    },
+    "obstacles": {
+      "vector": [
+        {
+          "region": "big",
+          "rects": [
+            [
+              0,
+              0,
+              300,
+              80
+            ]
+          ]
+        },
+        {
+          "region": "tiny",
+          "rects": [
+            [
+              149,
+              39,
+              2,
+              2
+            ]
+          ]
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "t",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              149,
+              39
+            ],
+            [
+              151,
+              39
+            ],
+            [
+              151,
+              41
+            ],
+            [
+              149,
+              41
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Tinyland"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 1,
+    "model": {
+      "t": "distant"
+    },
+    "has_leader": {
+      "t": true
+    }
+  }
+}

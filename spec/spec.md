@@ -609,11 +609,11 @@ A cell takes the number of the last fill covering its centre; cells no fill cove
 open. A cell is on a **border** when one of its 4 neighbours has another number.
 
 **Home.** The home of an item is the region named by `item.region` (a name no region has
-is a warning `unknown_region`, and the rule below applies); else the region of the cell
-containing its reference point (§11); when that cell is open, the region with the most
-cells among those touched by the bounding box of the item's mark grown by one cell (ties:
-the lower number); else open space. In a window (§2.3) the pole of an area passed whole can
-lie beyond the grid, where every cell reads as open: such an item names its home.
+is a warning `unknown_region`, and the rule below applies); else the region of the last
+fill that contains its reference point (§11), be it smaller than a cell or beyond the grid;
+without such a fill, the region of the cell containing the point; when the region found is
+open space, the region with the most cells among those touched by the bounding box of the
+item's mark grown by one cell (ties: the lower number); else open space.
 
 **A label box on the map.** For a box `B`, its overlap with each cell (the cell-unit
 interval lengths `wx`, `wy` of the box clamped to the grid, `w = wx · wy`) is summed by

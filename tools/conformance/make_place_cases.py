@@ -1924,6 +1924,16 @@ CASES["regions-area-omitted"] = case(
     {"canvas": {"width": 300, "height": 80}, "obstacles": STRIP, "items": [STRIP_ITEM]},
     {"placed": 0, "reasons": {"s": "no_feasible_candidate"}})
 
+CASES["regions-tiny-home"] = case(
+    "an area smaller than a grid cell has its own region as its home, not the one around it",
+    {"canvas": {"width": 300, "height": 160},
+     "obstacles": {"vector": [{"region": "big", "rects": [[0, 0, 300, 80]]}, {"region": "tiny", "rects": [[149, 39, 2, 2]]}]},
+     "items": [{"id": "t", "anchor": {"type": "area", "polygon": [[149, 39], [151, 39], [151, 41], [149, 41]]},
+                "label": {"type": "text", "text": "Tinyland"}}]},
+    {"placed": 1, "model": {"t": "distant"}, "has_leader": {"t": True}},
+    "No grid cell has its centre in the 2 px of the tiny region, so the cells there are the big one's. "
+    "The home is found in the regions themselves (spec §4.8): the name goes out into open space.")
+
 CASES["regions-soft"] = case(
     "with soft regions an area's name may lie in another region",
     {"canvas": {"width": 300, "height": 120}, "obstacles": STRIP, "placement": {"regions": "soft"},
