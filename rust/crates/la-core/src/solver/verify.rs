@@ -1,5 +1,6 @@
 //! Independent verification of the final placement (spec §10.3).
 
+use super::repair::{lacks_place, place_unit, restore};
 use super::{Reason, Solve};
 use crate::candidates::Cand;
 use crate::geom::Rect;
@@ -98,23 +99,35 @@ pub fn verify(s: &mut Solve) -> Verification {
 
 /// Count priority inversions (removal test for strict/weighted, prefix property for prefix).
 pub fn inversions(s: &mut Solve) -> usize {
-    let n = s.model.items.len();
+    let pri = s.pri;
     if s.model.omission == Omission::Prefix {
-        // the labels after the first omitted item that ends the prefix (spec §9.2)
+        // the labels after the first omitted item that ends the prefix (spec §9.2); a
+        // `keep_with` set stands where its first member does
         let end = s.prefix_end(0);
-        return s.pri.order[end..]
+        return pri.order[end..]
             .iter()
-            .filter(|&&i| s.state.placed[i].is_some())
+            .filter(|&i| s.state.placed[*i].is_some() && pri.prio[pri.unit(i)[0]].rank >= end)
             .count();
     }
-    let keys: Vec<usize> = s.pri.prio.iter().map(|p| p.key).collect();
+    let keys: Vec<usize> = pri.prio.iter().map(|p| p.key).collect();
     let mut count = 0;
     let holders = s.budget_holders();
     let mut buf = Vec::new();
-    for h in 0..n {
-        if inverted(s, h, &keys, &holders, &mut buf) {
+    for h in 0..keys.len() {
+        if pri.set_of[h].is_none() && inverted(s, h, &keys, &holders, &mut buf) {
             count += 1;
         }
+    }
+    // a `keep_with` set as a whole: whether the priority repair would give it places
+    for set in &pri.sets {
+        if !set.iter().all(|&i| lacks_place(s, i)) {
+            continue;
+        }
+        let (before, failed) = place_unit(s, set, &holders, false);
+        if failed.is_none() && before.len() > set.len() {
+            count += 1;
+        }
+        restore(s, before);
     }
     count
 }

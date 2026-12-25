@@ -736,7 +736,7 @@ impl<'a> Solve<'a> {
             return sure;
         }
         let mut places: Vec<Rect> = (0..n).map(|i| self.pin_place(i, &warm[i])).collect();
-        for i in crate::priority::keep_with_sets(m).into_iter().flatten() {
+        for &i in self.pri.sets.iter().flatten() {
             places[i] = Rect::EMPTY;
         }
         let dy = &self.obs.dynamic;

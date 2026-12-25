@@ -83,7 +83,7 @@ pub fn fan_pass(s: &mut Solve) {
                     || s.models[i].has(Models::BOUNDARY);
                 !leaders
                     || s.variants[i].is_empty()
-                    || it.keep_with.is_some()
+                    || s.pri.set_of[i].is_some()
                     || it.extended()
                     || model.group_rep(i).is_some()
             })
@@ -447,10 +447,10 @@ fn layout(
     fit(s, fresh, joins)
 }
 
-/// The omitted items with the box around their candidates.
+/// The omitted items (but those in `keep_with` sets) with the box around their candidates.
 pub(super) fn omitted(s: &Solve) -> Vec<(usize, Rect)> {
     (0..s.model.items.len())
-        .filter(|&h| s.state.placed[h].is_none())
+        .filter(|&h| s.state.placed[h].is_none() && s.pri.set_of[h].is_none())
         .filter_map(|h| {
             let boxes = s.by_item[h].iter().map(|&c| s.cands[c as usize].bbox());
             Some((h, boxes.reduce(|a, b| a.union(&b))?))

@@ -9,12 +9,13 @@ important labels existed (spec §9.2). The greedy pass ensures it, but a move of
 search can free a place that a less important label then takes.
 
 ## Decision
-With `strict` omission, the repair visits the omitted items in priority order
-after the search (spec §10.3). An item takes a place that is free or that only less important
-labels hold; those are removed and visited in their turn. Making room by moving more important
-labels is the search's task (ADR solver/search). A pinned solve has no search: there an item
-that finds no place first gets the free places that the pruning dropped. Those that a more
-important label blocks, nearly all in a crowded view, are left out: they could only explain
+With `strict` omission, the repair visits the omitted items in priority order after the search
+(spec §10.3). An item takes a place that is free or that only less important labels hold; those
+are removed and visited in their turn. A `keep_with` set loses its labels as a whole and is
+visited as a whole: half a set says something else than the set. Making room by moving more
+important labels is the search's task (ADR solver/search). A pinned solve has no search: there
+an item that finds no place first gets the free places that the pruning dropped. Those that a
+more important label blocks, nearly all in a crowded view, are left out: they could only explain
 why it has no label (ADR priority/explanations).
 
 ## Consequences

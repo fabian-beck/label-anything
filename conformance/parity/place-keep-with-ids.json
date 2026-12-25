@@ -1,0 +1,101 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 120,
+      "height": 48
+    },
+    "placement": {
+      "models": [
+        "adjacent"
+      ]
+    },
+    "degrade": [
+      "omit"
+    ],
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 40,
+          "y": 36
+        },
+        "label": {
+          "type": "text",
+          "text": "Bamberg"
+        },
+        "keep_with": [
+          "b"
+        ]
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 80,
+          "y": 36
+        },
+        "label": {
+          "type": "text",
+          "text": "Coburg"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "a",
+        "placed": false,
+        "reason": "keep_with",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "b",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        },
+        "degrade_steps": [
+          "omit"
+        ]
+      }
+    ],
+    "stats": {
+      "placed": 0,
+      "total": 2,
+      "placed_weighted": -0.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 14,
+      "omission_order": [
+        "b",
+        "a"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 0.0,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 40,
+        "rows": 16,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

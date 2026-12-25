@@ -223,6 +223,10 @@ pub fn place_validated(
     s.iterations = local.steps;
     if search {
         solver::align::align_pass(&mut s);
+        if !pri.sets.is_empty() {
+            // (the moves can leave a `keep_with` set without labels places that it did not have)
+            solver::repair::priority_repair(&mut s);
+        }
     }
     let strategy = if search { "local" } else { "greedy" };
     let t4 = env.now_ms();

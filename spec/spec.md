@@ -1247,7 +1247,8 @@ font size.
 * **Priority.** A column is not applied when it would make an omitted item placeable once
   labels of strictly lower key were removed (the removal test of §9.2) where it was not
   before: the items checked are those with a candidate meeting (within the leader spacing
-  reach) a label the column places or lifts.
+  reach) a label the column places or lifts, but no `keep_with` members: the repair (§10.3)
+  sees to the sets.
 * **Work.** At most `max(20000, 20 × n_items)` label evaluations in all (one per label
   of each laid-out column).
 
@@ -1481,8 +1482,13 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   such attribute that an `expr` term reads by name (`attrs.pop`, `attrs["pop"]`).
 * Coverage: with `priority.coverage = {by, min_per_group: n}`, the top-n items (in total
   order) of every group get `reserved = true`.
-* `keep_with` sets are handled as one unit with the maximum key of their members. A group
-  label (`item.group`) has the maximum key of its members as well. The total order stays.
+* A group label (`item.group`) has the maximum key of its members; the total order stays.
+* Items joined by `keep_with` (by a name or by ids, also through other items) form a set, in
+  which a grouped item stands for its group's label. A set is one unit: either all members
+  have a label or none has. They all have the maximum key among them; the total order stays.
+  When the first of them has its turn, they take their places one after the other, in total
+  order (in the greedy pass each over the whole ladder); when one finds none, the others give
+  theirs back (reason `keep_with`).
 
 ### 9.2 Omission modes
 
@@ -1492,12 +1498,14 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   leaves `h` no candidate, §4.4). `stats.priority_inversions`
   counts violations of this (verified after solving by the same removal test) and MUST
   be 0. The label budget (`max_labels`) counts: `h` has no feasible candidate
-  either where those placed items use it up.
-* `prefix`: the placed set is a prefix of the total order, apart from items unlabeled
-  for a reason of their own, which do not end it: members of a group label (`item.group`, reason
-  `grouped`) and, with a soft or ignored `avoid.label.lower_items`, items whose mark a
-  placed label of higher key covers (§4.4: no candidate is left them). Items after the
-  first other omitted item are omitted with reason `omitted_by_priority`.
+  either where those placed items use it up. An omitted `keep_with` set is tested as a whole:
+  whether its members would find places, one after the other, as in the repair (§10.3).
+* `prefix`: the placed set is a prefix of the total order (a `keep_with` set stands in it
+  where its first member does), apart from items unlabeled for a reason of their own, which
+  do not end it: members of a group label (`item.group`, reason `grouped`) and, with a soft
+  or ignored `avoid.label.lower_items`, items whose mark a placed label of higher key covers
+  (§4.4: no candidate is left them). Items after the first other omitted item are omitted
+  with reason `omitted_by_priority`.
   `stats.priority_inversions` counts the placed items after it.
 
 `max_labels` caps the placed set by total order.
@@ -1713,18 +1721,23 @@ Then the **priority repair**. When the columns or the repair changed a label, wh
 the search new openings, search, columns and repair run once more; the second search goes on
 with the first one's budget and settled items.
 
-With `strict` omission the repair (ADR priority/repair) visits the omitted
-items in total order (except `keep_with` members and items cut by the time guard): an item
-with a usable candidate (statically feasible) that conflicts with no placed label, or only
-with labels of strictly lower key, takes the candidate with the fewest such labels (then the
-smallest sum of their gains, then the lowest cost, then the lowest candidate id) within the
-label budget, and those labels are removed and visited in their turn. Where a budget has no
-room for the candidate, the labels of strictly lower key give theirs, the least important
-first (lowest key, then last in the total order), and count among those removed. After the
-repair the removal test of §9.2 finds no inversion. Then the align pass
-(§6.10) brings neighbouring leaders in line, and all hard constraints are re-verified
-exactly. A violation found here is a bug; the offending lower-key label is removed and the
-item reported as omitted.
+With `strict` omission the repair (ADR priority/repair) visits the omitted items in total
+order (except those cut by the time guard): an item with a usable candidate (statically
+feasible) that conflicts with no placed label, or only with labels of strictly lower key,
+takes the candidate with the fewest such labels (then the smallest sum of their gains, then
+the lowest cost, then the lowest candidate id) within the label budget, and those labels are
+removed and visited in their turn. Where a budget has no room for the candidate, the labels
+of strictly lower key give theirs, the least important first (lowest key, then last in the
+total order), and count among those removed. With a label goes its whole `keep_with` set,
+which counts as well. An omitted set is visited as a whole (§9.1); when one of its members
+finds no candidate, the labels removed for the others come back, too, and when a later visit
+places a label, all items are visited once more. After the repair the removal test of §9.2
+finds no inversion.
+
+Then the align pass (§6.10) brings neighbouring leaders in line; in a problem with
+`keep_with` sets the repair follows once more, as the pass may leave an omitted set places
+that it did not have. Last, all hard constraints are re-verified exactly. A violation found
+here is a bug; the offending lower-key label is removed and the item reported as omitted.
 
 ### 10.3a Cancellation and progress
 

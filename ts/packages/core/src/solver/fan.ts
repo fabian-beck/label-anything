@@ -85,7 +85,7 @@ export function fanPass(s: Solve): void {
     excluded.push(
       !leaders ||
         s.variants[i]!.length === 0 ||
-        it.keepWith !== null ||
+        s.pri.setOf[i]! >= 0 ||
         it.extended() ||
         model.groupRep(i) !== null,
     );
@@ -360,11 +360,11 @@ function layout(
   return fit(s, fresh, joins);
 }
 
-/** The omitted items with the box around their candidates. */
+/** The omitted items (but those in `keep_with` sets) with the box around their candidates. */
 export function omitted(s: Solve): [number, Rect][] {
   const out: [number, Rect][] = [];
   for (let h = 0; h < s.model.items.length; h++) {
-    if (s.state.placed[h]! >= 0) continue;
+    if (s.state.placed[h]! >= 0 || s.pri.setOf[h]! >= 0) continue;
     let around: Rect | null = null;
     for (const c of s.byItem[h]!) {
       const b = s.cands[c]!.bbox();

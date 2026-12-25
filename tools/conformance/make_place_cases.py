@@ -327,6 +327,12 @@ CASES["keep-with-none"] = case(
                pt("b", 30, 60, "Walled in", keep_with="pair")]},
     {"placed": 0, "reasons": {"a": "keep_with", "b": "no_feasible_candidate"}})
 
+CASES["keep-with-ids"] = case(
+    "a keep_with set named by ids on one member only: there is room for either label, not for both",
+    {"canvas": {"width": 120, "height": 48}, "placement": {"models": ["adjacent"]}, "degrade": ["omit"],
+     "items": [pt("a", 40, 36, "Bamberg", keep_with=["b"]), pt("b", 80, 36, "Coburg")]},
+    {"placed": 0, "reasons": {"a": "keep_with", "b": "omitted_by_priority"}})
+
 CASES["group-fan"] = case(
     "near-duplicate anchors in a group share one label with fan leaders",
     {"canvas": {"width": 300, "height": 200},
@@ -1937,6 +1943,34 @@ CASES["pin-yield-required"] = case(
          {"id": "a", "placed": True, "box": ALPHA_BOX, "anchor": [100, 60]}]}},
     {"placed": 2, "anchor_side": {"a": "right", "b": "bottom"}},
     PIN_ABOUT + " As pin-yield, both items required: that ranks them above the others, not above each other.")
+
+PAIR_ABOUT = (" As in pin-yield, b comes new and can only stand where a's label is. But a and c are a keep_with "
+              "set: a's label takes that of c along, and the two are tried again together. ")
+CASES["pin-yield-set"] = case(
+    "pin yield: a keep_with set that loses a place is placed again as a whole",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
+     "items": [pt("a", 100, 60, "Alpha", priority=1, keep_with="pair"),
+               pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]}),
+               pt("c", 220, 60, "Gamma", priority=1, keep_with="pair"),
+               pt("d", 220, 100, "Delta", priority=1)],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "a", "placed": True, "box": ALPHA_BOX, "anchor": [100, 60]},
+         {"id": "c", "placed": True, "box": {"x": 195.88, "y": 41.4, "w": 48.24, "h": 15.6}, "anchor": [220, 60]},
+         {"id": "d", "placed": True, "box": {"x": 223, "y": 93.58, "w": 33.288, "h": 12.84}, "anchor": [220, 100]}]}},
+    {"placed": 4, "anchor_side": {"a": "right", "b": "bottom", "c": "top"}},
+    PIN_ABOUT + PAIR_ABOUT + "a finds a place to the right of its point.")
+
+CASES["pin-yield-set-omitted"] = case(
+    "pin yield: a keep_with set of which one member loses its only place loses all its labels",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
+     "items": [pt("a", 100, 60, "Alpha", priority=1, keep_with="pair", placement={"position_order": ["top"]}),
+               pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]}),
+               pt("c", 220, 60, "Gamma", priority=1, keep_with="pair")],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "a", "placed": True, "box": ALPHA_BOX, "anchor": [100, 60]},
+         {"id": "c", "placed": True, "box": {"x": 195.88, "y": 41.4, "w": 48.24, "h": 15.6}, "anchor": [220, 60]}]}},
+    {"placed_ids": ["b"], "unplaced_ids": ["a", "c"], "reasons": {"a": "omitted_by_priority", "c": "keep_with"}},
+    PIN_ABOUT + PAIR_ABOUT + "a may only stand above its point, so neither gets a label, though c's place is free.")
 
 CASES["pin-yield-line"] = case(
     "pin yield: a line's label that the zoom took off the line stays at its place along it",

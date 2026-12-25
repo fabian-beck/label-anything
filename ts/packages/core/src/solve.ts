@@ -181,6 +181,11 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   if (search) {
     phase("align");
     alignPass(s);
+    if (pri.sets.length > 0) {
+      // (the moves can leave a `keep_with` set without labels places that it did not have)
+      phase("repair");
+      repair.priorityRepair(s);
+    }
   }
   const strategy = search ? "local" : "greedy";
   const t4 = envNow(env);

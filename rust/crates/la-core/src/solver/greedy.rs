@@ -25,9 +25,6 @@ struct Greedy {
     touched: Vec<usize>,
     /// Scratch of [`lookahead`] and [`commit`]: the candidates near a label.
     ids: Vec<u32>,
-    /// The `keep_with` set of each item, and the members of each set in total order.
-    sets: Vec<Option<usize>>,
-    set_members: Vec<Vec<usize>>,
     /// A label did not fit the label budget: with `prefix` omission no later one is placed.
     cap_reached: bool,
 }
@@ -43,8 +40,6 @@ pub fn run(s: &mut Solve) {
         killed: vec![0; n],
         touched: Vec::new(),
         ids: Vec::new(),
-        sets: vec![None; n],
-        set_members: Vec::new(),
         cap_reached: false,
     };
     for k in 0..s.n_level0 {
@@ -59,20 +54,10 @@ pub fn run(s: &mut Solve) {
             s.reasons[i] = Some(Reason::Grouped);
         }
     }
-    for (si, mut set) in crate::priority::keep_with_sets(s.model)
-        .into_iter()
-        .enumerate()
-    {
-        for &i in &set {
-            g.sets[i] = Some(si);
-        }
-        crate::sort::sort_by_key(&mut set, |&m| s.pri.prio[m].rank);
-        g.set_members.push(set);
-    }
     // in a window, the points beyond the working extent are marks only (spec §2.3; a
     // member of a `keep_with` set fails with its set)
     for i in 0..n {
-        if s.model.is_beyond(i) && !g.done[i] && g.sets[i].is_none() {
+        if s.model.is_beyond(i) && !g.done[i] && s.pri.set_of[i].is_none() {
             g.done[i] = true;
             s.reasons[i] = Some(Reason::Outside);
         }
@@ -129,14 +114,9 @@ pub fn run(s: &mut Solve) {
             // level 0 and then the ladder (spec §10.1), in total order; the first item
             // that fails every step cuts the prefix, unless the label of a more important
             // item covers its mark (spec §9.2) — every member's, for a `keep_with` set
-            if !process_unit(s, &mut g, i, true) {
-                let unit = match g.sets[i] {
-                    Some(si) => g.set_members[si].clone(),
-                    None => vec![i],
-                };
-                if !unit.iter().all(|&m| s.in_prefix(m)) {
-                    cut = true;
-                }
+            if !process_unit(s, &mut g, i, true) && !s.pri.unit(&i).iter().all(|&m| s.in_prefix(m))
+            {
+                cut = true;
             }
         }
         return;
@@ -227,7 +207,7 @@ pub fn run(s: &mut Solve) {
 fn keep_warm(s: &mut Solve, g: &mut Greedy, band: &[usize]) {
     for nudge in [false, true] {
         for &i in band {
-            if g.done[i] || g.sets[i].is_some() || s.model.frees(i) {
+            if g.done[i] || s.pri.set_of[i].is_some() || s.model.frees(i) {
                 continue;
             }
             let c = if nudge {
@@ -268,7 +248,7 @@ fn band_order(s: &Solve) -> (Vec<usize>, usize) {
 /// solve degraded). Not for the members of `keep_with` sets.
 fn pin(s: &mut Solve, g: &mut Greedy, items: &[usize]) {
     for &i in items {
-        if g.done[i] || g.sets[i].is_some() || !s.model.pins(i) {
+        if g.done[i] || s.pri.set_of[i].is_some() || !s.model.pins(i) {
             continue;
         }
         let c = match s.warm_cand[i] {
@@ -311,7 +291,7 @@ fn finish_level0(s: &mut Solve, g: &mut Greedy, guard: f64) {
 /// all). A cap that the candidate would exceed omits the item; any other failure leaves it
 /// undecided.
 fn place_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
-    if g.sets[i].is_some() {
+    if s.pri.set_of[i].is_some() {
         return false;
     }
     best_level0(s, g, i).is_some_and(|c| commit_within_budget(s, g, i, c))
@@ -353,10 +333,10 @@ fn cap_may_hit(s: &Solve, band: &[usize]) -> bool {
 /// Place an item, or its whole `keep_with` set or none of it; whether it was placed. Without
 /// `ladder` an item that has no free level-0 candidate stays undecided.
 fn process_unit(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
-    let Some(si) = g.sets[i] else {
+    if s.pri.set_of[i].is_none() {
         return place_item(s, g, i, ladder);
-    };
-    let members = g.set_members[si].clone();
+    }
+    let members = s.pri.unit(&i).to_vec();
     let before = (g.alive.clone(), g.live.clone());
     for (k, &m) in members.iter().enumerate() {
         if place_item(s, g, m, true) {

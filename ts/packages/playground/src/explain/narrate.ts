@@ -433,11 +433,14 @@ function narratePass(ex: Explained, e: Extract<TraceEvent, { type: "pass" }>): N
       return { title: "Column restacked", html: `<p>The margin column of ${names(ex, e.items)} is stacked again jointly, at a lower cost.</p>` };
     case "fill":
       return { title: "Column filled", html: `<p>An item without a label joins the margin column: ${names(ex, e.items)}.</p>` };
-    case "repair":
+    case "repair": {
+      const got = e.changes.filter(([, c]) => c >= 0).map(([i]) => i);
+      const gave = e.changes.filter(([, c]) => c < 0).map(([i]) => i);
       return {
         title: "Priority repaired",
-        html: `<p>${name(ex, e.items[0]!)} takes a position held only by less important labels${e.items.length > 1 ? ` (${names(ex, e.items.slice(1))}, tried again in their turn)` : ""}.</p>`,
+        html: `<p>${names(ex, got)} ${got.length === 1 ? "takes a position" : "take positions"} held only by less important labels${gave.length ? ` (${names(ex, gave)}, tried again in their turn)` : ""}.</p>`,
       };
+    }
     case "align":
       return { title: "Leader matched to its neighbours", html: `<p>${name(ex, e.items[0]!)} moves to where its leader goes better with those next to it.</p>` };
     default:

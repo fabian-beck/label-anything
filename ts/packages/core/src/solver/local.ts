@@ -16,7 +16,6 @@ import { EPS, Rect } from "../geom/index.js";
 import { cmpF64 } from "../math.js";
 import { Omission } from "../model/index.js";
 import { AvoidKind, AvoidW, type Dynamic } from "../obstacles.js";
-import { keepWithSets } from "../priority.js";
 import { Reason, type Solve } from "./index.js";
 import { pairConflict } from "./state.js";
 
@@ -178,7 +177,7 @@ export class Search {
       fixed: c >= 0 && s.cands[c]!.kind === Kind.Fan,
       kept: false,
     }));
-    for (const set of keepWithSets(s.model)) for (const i of set) this.items[i]!.kept = true;
+    for (const set of s.pri.sets) for (const i of set) this.items[i]!.kept = true;
     this.reach = s.state.leaderReach(rules) + s.state.marginMax() + 2 * EPS;
   }
 

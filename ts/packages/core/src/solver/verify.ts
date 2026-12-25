@@ -9,6 +9,7 @@ import type { Cand } from "../candidates.js";
 import { leadersCross } from "../leaders.js";
 import { Omission } from "../model/index.js";
 import { Reason, type Solve } from "./index.js";
+import { lacksPlace, placeUnit, restore } from "./repair.js";
 
 export interface Verification {
   hardViolations: number;
@@ -79,16 +80,23 @@ export function verify(s: Solve): Verification {
 export function inversions(s: Solve): number {
   const n = s.model.items.length;
   if (s.model.omission === Omission.Prefix) {
-    // the labels after the first omitted item that ends the prefix (spec §9.2)
-    const order = s.pri.order;
-    let count = 0;
-    for (let k = s.prefixEnd(0); k < order.length; k++) if (s.state.placed[order[k]!]! >= 0) count += 1;
-    return count;
+    // the labels after the first omitted item that ends the prefix (spec §9.2); a
+    // `keep_with` set stands where its first member does
+    const { order, prio } = s.pri;
+    const end = s.prefixEnd(0);
+    return order.slice(end).filter((i) => s.state.placed[i]! >= 0 && prio[s.pri.unit(i)[0]!]!.rank >= end).length;
   }
   let count = 0;
   const holders = s.budgetHolders();
   const buf: number[] = [];
-  for (let h = 0; h < n; h++) if (inverted(s, h, holders, buf)) count += 1;
+  for (let h = 0; h < n; h++) if (s.pri.setOf[h]! < 0 && inverted(s, h, holders, buf)) count += 1;
+  // a `keep_with` set as a whole: whether the priority repair would give it places
+  for (const set of s.pri.sets) {
+    if (!set.every((i) => lacksPlace(s, i))) continue;
+    const [before, failed] = placeUnit(s, set, holders, false);
+    if (failed < 0 && before.length > set.length) count += 1;
+    restore(s, before);
+  }
   return count;
 }
 

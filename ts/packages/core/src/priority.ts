@@ -30,10 +30,21 @@ export interface Prio {
 }
 
 /** Priorities of all items, plus the total order (item indices, highest first). */
-export interface Priorities {
-  prio: Prio[];
-  order: number[];
-  nKeys: number;
+export class Priorities {
+  constructor(
+    readonly prio: Prio[],
+    readonly order: number[],
+    readonly nKeys: number,
+    /** The `keep_with` sets, members in total order, and the set of each item (-1: none). */
+    readonly sets: readonly (readonly number[])[],
+    readonly setOf: Int32Array,
+  ) {}
+
+  /** What is placed or omitted as a whole with item `i`: its `keep_with` set, or it alone. */
+  unit(i: number): readonly number[] {
+    const k = this.setOf[i]!;
+    return k < 0 ? [i] : this.sets[k]!;
+  }
 }
 
 function exprCtxValue(item: Item): Value {
@@ -434,20 +445,25 @@ export function compute(model: Model, problem: unknown, variants: readonly Varia
     prio[i]!.key = level;
     prio[i]!.gain = Math.LN2 / ln(r + 2);
   });
-  // keep_with sets carry the best key of their members
-  for (const set of keepWithSets(model)) {
-    let best = Infinity;
-    for (const i of set) best = Math.min(best, prio[i]!.key);
-    if (best === Infinity) best = 0;
-    for (const i of set) prio[i]!.key = best;
-  }
   // a group label carries the best key of its members
   for (const [rep, members] of model.groups) {
     let best = Infinity;
     for (const i of members) best = Math.min(best, prio[i]!.key);
     prio[rep]!.key = best === Infinity ? prio[rep]!.key : best;
   }
-  return { prio, order, nKeys: level + 1 };
+  // keep_with sets carry the best key of their members
+  const sets = keepWithSets(model);
+  const setOf = new Int32Array(n).fill(-1);
+  sets.forEach((set, k) => {
+    set.sort((a, b) => prio[a]!.rank - prio[b]!.rank);
+    let best = Infinity;
+    for (const i of set) best = Math.min(best, prio[i]!.key);
+    for (const i of set) {
+      prio[i]!.key = best;
+      setOf[i] = k;
+    }
+  });
+  return new Priorities(prio, order, level + 1, sets, setOf);
 }
 
 /**
@@ -480,8 +496,11 @@ export function fontClasses(model: Model, pri: Priorities): (number | null)[] {
   return out;
 }
 
-/** All-or-none sets (each with ≥ 2 members), members in input order. */
-export function keepWithSets(model: Model): number[][] {
+/**
+ * All-or-none sets (each with ≥ 2 members), members in input order. A grouped item stands
+ * for its group's label.
+ */
+function keepWithSets(model: Model): number[][] {
   if (model.items.every((it) => it.keepWith === null)) return [];
   const n = model.items.length;
   const parent: number[] = [];
@@ -501,25 +520,28 @@ export function keepWithSets(model: Model): number[][] {
   const ids = new Map<string, number>();
   for (const it of model.items) ids.set(it.id, it.index);
   const involved = new Array<boolean>(n).fill(false);
+  const labelOf = (i: number): number => model.groupRep(i) ?? i;
   for (const it of model.items) {
     const kw = it.keepWith;
     if (kw === null) continue;
+    const i = labelOf(it.index);
     if (kw.kind === "set") {
-      involved[it.index] = true;
+      involved[i] = true;
       const first = byName.get(kw.name);
       if (first !== undefined) {
         const a = find(first);
-        const b = find(it.index);
+        const b = find(i);
         parent[Math.max(a, b)] = Math.min(a, b);
-      } else byName.set(kw.name, it.index);
+      } else byName.set(kw.name, i);
     } else {
       for (const id of kw.ids) {
-        const j = ids.get(id);
-        if (j === undefined) continue;
-        involved[it.index] = true;
+        const named = ids.get(id);
+        if (named === undefined) continue;
+        const j = labelOf(named);
+        involved[i] = true;
         involved[j] = true;
         const a = find(j);
-        const b = find(it.index);
+        const b = find(i);
         parent[Math.max(a, b)] = Math.min(a, b);
       }
     }

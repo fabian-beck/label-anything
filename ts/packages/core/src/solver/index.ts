@@ -17,7 +17,7 @@ import { cosDeg } from "../detmath.js";
 import { cmpF64, len2d, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
 import type { Obstacles } from "../obstacles.js";
-import { type Priorities, keepWithSets } from "../priority.js";
+import type { Priorities } from "../priority.js";
 import { StaticIndex } from "../spatial.js";
 import { newWindow } from "../grid/occupancy.js";
 import { LowerMarks, State, pairConflict } from "./state.js";
@@ -690,7 +690,7 @@ export class Solve {
     const sure = new Array<boolean>(warm.length).fill(false);
     if (!m.warmPin || m.warmYield || m.maxLabels !== null) return sure;
     const places = warm.map((c, i) => this.pinPlace(i, c));
-    for (const set of keepWithSets(m)) for (const i of set) places[i] = Rect.EMPTY;
+    for (const set of this.pri.sets) for (const i of set) places[i] = Rect.EMPTY;
     const dy = this.obs.dynamic;
     const reach = 1e-6 + state.leaderReach(dy) + state.marginMax();
     const ix = new StaticIndex(

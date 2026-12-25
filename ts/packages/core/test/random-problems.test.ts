@@ -1,8 +1,8 @@
 // Port of rust/crates/la-core/tests/random_problems.rs (property test): random problems
-// (several priority bands, obstacles, leaders, composite labels, groups) must always
-// solve with 0 hard violations, 0 priority inversions and 0 leader crossings,
-// deterministically. The solver's own verification would *repair* a violation (and
-// report it), so any non-zero count here is a solver bug.
+// (several priority bands, obstacles, leaders, composite labels, `keep_with` sets) must
+// always solve with 0 hard violations, 0 priority inversions and 0 leader crossings, every
+// set whole or without labels, deterministically. The solver's own verification would
+// *repair* a violation (and report it), so any non-zero count here is a solver bug.
 //
 // When the Rust CLI has been built (`cargo build --release -p label-anything-cli`), the
 // first seeds are also solved by it (without a clock) and the results must be identical.
@@ -28,8 +28,11 @@ const WORDS = [
   "A much longer label",
 ];
 
-/** The random problem of `seed` (the same JSON as the Rust test builds). */
-function problem(seed: number): Record<string, unknown> {
+/**
+ * The random problem of `seed` (the same JSON as the Rust test builds), and its items that
+ * belong together (`keep_with`).
+ */
+function problem(seed: number): [Record<string, unknown>, number[]] {
   const r = new Rng(seed);
   const w = r.range(200, 500);
   const h = r.range(150, 400);
@@ -123,7 +126,11 @@ function problem(seed: number): Record<string, unknown> {
   const avoid: Record<string, unknown> = { walls: "hard", points: 0.3, lines: 1.0 };
   // labels may cover the marks of less important items (spec §4.4)
   if (r.below(2) === 0) avoid.lower_items = 2.0;
-  return {
+  // a set by a common name, or by the ids of all on its first member
+  const set = Array.from({ length: r.below(6) }, () => r.below(n));
+  if (r.below(2) === 0) for (const i of set) items[i]!.keep_with = "set";
+  else if (set.length > 0) items[set[0]!]!.keep_with = set.map((i) => `i${i}`);
+  const p = {
     canvas: { width: w, height: h, padding: 2 },
     items,
     obstacles: { vector },
@@ -133,6 +140,7 @@ function problem(seed: number): Record<string, unknown> {
     priority: { omission },
     solver: { effort, time_budget_ms: 0.75 },
   };
+  return [p, set];
 }
 
 const CASES = envInt("LA_RANDOM_CASES", 150);
@@ -142,12 +150,14 @@ describe("random_problems", () => {
   type Stats = Record<string, unknown>;
   for (let seed = 0; seed < CASES; seed++) {
     it(`random_problems_keep_the_guarantees: seed ${seed}`, () => {
-      const p = problem(seed);
-      const r = solveWith(p, new BasicEnv()) as unknown as { placements: unknown; stats: Stats };
+      const [p, set] = problem(seed);
+      const r = solveWith(p, new BasicEnv()) as unknown as { placements: { placed: boolean }[]; stats: Stats };
       const failures: string[] = [];
       for (const k of ["hard_violations", "priority_inversions", "leader_crossings"]) {
         if (r.stats[k] !== 0) failures.push(`seed ${seed}: ${k} = ${String(r.stats[k])}`);
       }
+      const labeled = set.filter((i) => r.placements[i]!.placed).length;
+      if (labeled !== 0 && labeled !== set.length) failures.push(`seed ${seed}: the set ${set.join(", ")} is split`);
       const r2 = solveWith(p, new BasicEnv()) as unknown as { placements: unknown };
       if (jsonDiff(r.placements, r2.placements).length > 0) failures.push(`seed ${seed}: not deterministic`);
       expect(failures).toEqual([]);
@@ -156,7 +166,7 @@ describe("random_problems", () => {
 
   for (let seed = 0; seed < Math.min(PARITY, CASES); seed++) {
     it.skipIf(!HAS_RUST_CLI)(`same result as the Rust CLI: seed ${seed}`, () => {
-      const p = { ...problem(seed), output: { include: seed % 2 === 1 ? ["explanations"] : [] } };
+      const p = { ...problem(seed)[0], output: { include: seed % 2 === 1 ? ["explanations"] : [] } };
       const rust = rustResult(p);
       if (rust === null) return; // an older CLI build without --no-clock
       const ts = withoutTiming(solveWith(p, new BasicEnv(), "rust"));

@@ -178,10 +178,7 @@ impl Search {
                 ..Item::NEW
             })
             .collect();
-        for i in crate::priority::keep_with_sets(s.model)
-            .into_iter()
-            .flatten()
-        {
+        for &i in s.pri.sets.iter().flatten() {
             items[i].kept = true;
         }
         Search {
