@@ -265,7 +265,8 @@ line colour. `fig.update_layout(showlegend=False)` hides the legend that they re
 `label_anything_extras.seaborn.label_points(ax, data=df, x=..., y=..., label=...)` takes
 column names, like seaborn's axes-level functions. `priority="pop"` ranks the points by
 that column. Where `stripplot` and `swarmplot` spread the dots of a category, the labels go
-to the dots as drawn.
+to the dots as drawn. `grid.map_dataframe(label_points, x=..., y=..., label=...)` labels every
+facet of a grid, such as that of `relplot`.
 
 ```python
 --8<-- "examples/tutorials/python/helpers_seaborn.py:seaborn"

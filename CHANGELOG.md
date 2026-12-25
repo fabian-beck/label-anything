@@ -257,16 +257,18 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `label-anything-ts` refuses what `label-anything` refuses, with the same exit codes.
 - Python ≥ 3.9: `label-anything`, and `label-anything-extras`, which builds on it, with
   helpers for matplotlib, Plotly and seaborn (`label_anything_extras.matplotlib`,
-  `.plotly`, `.seaborn`). `la.Area` and `la.Line` take geometries of shapely, GeoPandas and
-  GeoJSON. The matplotlib helper returns the artists of each item (`by_id`), and with
-  `background="svg"` it tells the dots of a bubble chart from other ink. Labels keep out of
-  legends, insets, colorbars and neighbouring panels, and formulas are measured as drawn.
-  The seaborn helper finds the dots of strip and swarm plots, and lines told apart by dashes or
-  width. The Plotly helper works on date axes too, and gives axes the ranges that the browser
-  shows, also those that match or have a fixed aspect; beside bars, heatmaps, stacked traces
-  and error bars it asks for the range instead of guessing one. Its labels keep off the
-  figure's annotations, reference lines and bubbles, are measured with their markup as shown,
-  and those of lines have the line's colour. It warns when the legend will shift the plot area
+  `.plotly`, `.seaborn`). `la.Area` and `la.Line` take geometries of shapely, GeoPandas
+  and GeoJSON. The matplotlib helper returns the artists of each item (`by_id`), and with
+  `background="svg"` it tells the dots of a bubble chart from other ink. Labels keep out
+  of legends, insets, colorbars and neighbouring panels, and formulas are measured as
+  drawn. The label font follows rcParams, and a label's own italic font is drawn italic.
+  The seaborn helper finds the dots of strip and swarm plots, and lines told apart by
+  dashes or width, and labels the facets of a grid (`map_dataframe`). The Plotly helper
+  works on date axes too, and gives axes the ranges that the browser shows, also those
+  that match or have a fixed aspect; beside bars, heatmaps, stacked traces and error bars
+  it asks for the range instead of guessing one. Its labels keep off the figure's
+  annotations, reference lines and bubbles, are measured with their markup as shown, and
+  those of lines have the line's colour. It warns when the legend will shift the plot area
   in the browser. What the engine warns of is a Python warning at the line that called the
   helper.
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements as
