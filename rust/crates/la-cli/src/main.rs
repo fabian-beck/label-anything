@@ -95,7 +95,7 @@ struct PlaceArgs {
     problem: Option<String>,
     /// Output result file (`-` = stdout, the default).
     #[arg(short, long, default_value = "-")]
-    output: String,
+    output: PathBuf,
     /// Also write the debug SVG overlay (with heatmaps and candidates).
     #[arg(long)]
     debug_svg: Option<PathBuf>,
@@ -179,7 +179,7 @@ struct RenderArgs {
     /// Output file: SVG, or PNG when it ends in .png, with the labels in the problem's own
     /// fonts; `-` writes the SVG to stdout.
     #[arg(short, long, default_value = "-")]
-    output: String,
+    output: PathBuf,
 }
 
 /// The arguments of `validate`.
@@ -285,15 +285,24 @@ fn without_bom(mut s: String) -> String {
     s
 }
 
-fn write_output(path: &str, data: &str) -> Result<(), String> {
-    if path == "-" {
+/// Write an output (`-` = stdout).
+fn write_output(path: &Path, data: &[u8]) -> Result<(), String> {
+    if path == Path::new("-") {
         let mut out = std::io::stdout().lock();
-        out.write_all(data.as_bytes())
+        return out
+            .write_all(data)
             .and_then(|_| out.write_all(b"\n"))
-            .map_err(|e| e.to_string())
-    } else {
-        std::fs::write(path, data).map_err(|e| format!("{path}: {e}"))
+            .map_err(|e| e.to_string());
     }
+    let message = |e: std::io::Error| format!("{}: {e}", path.display());
+    let mut file = std::fs::File::create(path).map_err(message)?;
+    file.write_all(data).map_err(|e| {
+        // the next program would take a part for the whole (a device or a pipe stays)
+        if file.metadata().is_ok_and(|m| m.is_file()) {
+            let _ = std::fs::canonicalize(path).and_then(std::fs::remove_file);
+        }
+        message(e)
+    })
 }
 
 fn env_for(path: Option<&str>) -> NativeEnv {
@@ -516,8 +525,8 @@ fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
         .collect();
     print_issues("warning", &more);
     if let Some(path) = args.debug_svg {
-        if let Some(svg) = result.get("debug_svg").and_then(|s| s.as_str()) {
-            std::fs::write(&path, svg).map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Some(svg) = result["debug_svg"].as_str() {
+            write_output(&path, svg.as_bytes())?;
         }
         result["debug_svg"] = Value::Null;
     }
@@ -527,7 +536,7 @@ fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
         serde_json::to_string(&result)
     }
     .map_err(|e| e.to_string())?;
-    write_output(&args.output, &text)?;
+    write_output(&args.output, text.as_bytes())?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -600,15 +609,14 @@ fn render(args: RenderArgs) -> Result<ExitCode, Failure> {
     print_issues("warning", &result_warnings(&r));
     let env = env_for(Some(&problem));
     let svg = label_anything::render_svg(&p, &r, &env).map_err(|e| e.to_string())?;
-    let png = Path::new(&output)
+    let png = output
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("png"));
     if png {
-        let png = svg_to_png(&svg, &label_fonts(&p, &r, &env)?)?;
-        std::fs::write(&output, png).map_err(|e| format!("{output}: {e}"))?;
-        return Ok(ExitCode::SUCCESS);
+        write_output(&output, &svg_to_png(&svg, &label_fonts(&p, &r, &env)?)?)?;
+    } else {
+        write_output(&output, svg.as_bytes())?;
     }
-    write_output(&output, &svg)?;
     Ok(ExitCode::SUCCESS)
 }
 

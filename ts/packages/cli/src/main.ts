@@ -16,7 +16,7 @@
  * @module
  */
 
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, extname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -144,10 +144,22 @@ function writeOutput(path: string, data: string, io: Io): void {
     io.stdout(data + "\n");
     return;
   }
+  let file: number | undefined;
   try {
-    writeFileSync(path, data);
+    file = openSync(path, "w");
+    writeFileSync(file, data);
   } catch (e) {
+    // the next program would take a part for the whole (a device or a pipe stays)
+    if (file !== undefined && fstatSync(file).isFile()) {
+      try {
+        rmSync(realpathSync(path));
+      } catch {
+        // the message is that of the write
+      }
+    }
     throw new CliError(`${path}: ${errMsg(e)}`);
+  } finally {
+    if (file !== undefined) closeSync(file);
   }
 }
 
@@ -343,14 +355,7 @@ function cmdPlace(p: Parsed, io: Io): number {
   const later = ((result.warnings as Issue[] | undefined) ?? []).filter((w) => !seen.has(`${w.pointer}\u0000${w.code}\u0000${w.message}`));
   printReport({ valid: true, errors: [], warnings: later }, io);
   if (typeof debugSvg === "string") {
-    const svg = result.debug_svg;
-    if (typeof svg === "string") {
-      try {
-        writeFileSync(debugSvg, svg);
-      } catch (e) {
-        throw new CliError(`${debugSvg}: ${errMsg(e)}`);
-      }
-    }
+    if (typeof result.debug_svg === "string") writeOutput(debugSvg, result.debug_svg, io);
     result.debug_svg = null;
   }
   const out = flags.get("-o");

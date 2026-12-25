@@ -207,6 +207,18 @@ describe("label-anything-ts", () => {
     expect(run(["render", "-", res], io(problem({ raster: { source: "gone.png" } })))).toBe(0);
   });
 
+  it.skipIf(!existsSync(MAIN) || process.platform === "win32")("leaves no part of a file that cannot be written", () => {
+    const out = join(tmp, "part.json");
+    for (const option of ["-o", "--debug-svg"]) {
+      // no file grows beyond a block, as if the disk were full
+      const args = ["place", join(PROBLEMS, "minimal.json"), option, out];
+      const r = spawnSync("sh", ["-c", 'ulimit -f 1; exec "$@"', "sh", process.execPath, MAIN, ...args]);
+      expect(r.status).toBe(2);
+      expect(r.stderr.toString()).toMatch(/^label-anything-ts: .*part\.json: EFBIG/);
+      expect(existsSync(out)).toBe(false);
+    }
+  });
+
   it.skipIf(!existsSync(MAIN))("runs as a Node process", () => {
     const r = spawnSync(process.execPath, [MAIN, "place", "-"], { input: readFileSync(join(PROBLEMS, "minimal.json")) });
     expect(r.status).toBe(0);

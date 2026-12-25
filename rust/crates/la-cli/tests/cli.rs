@@ -219,6 +219,46 @@ fn render_needs_the_svg_background_but_no_image() {
     assert_eq!(run(&d, &["render", "image.json", "r.json"], "").0, 0);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_failed_write_leaves_no_part_of_the_file() {
+    let d = dir("full-disk");
+    let items: Vec<Value> = (0..5)
+        .map(|k| point(&k.to_string(), 10.0 + 30.0 * k as f64, 50.0, "A"))
+        .collect();
+    let p = json!({"canvas": {"width": 200, "height": 100}, "items": items});
+    write(&d, "p.json", &p);
+    assert_eq!(run(&d, &["place", "p.json", "-o", "r.json"], "").0, 0);
+    std::os::unix::fs::symlink("target.json", d.join("link.json")).unwrap();
+    let mut commands = vec![
+        "place p.json -o new.json",
+        "place p.json -o link.json",
+        "place p.json --debug-svg o.svg",
+        "render p.json r.json -o o.svg",
+    ];
+    if cfg!(feature = "png") {
+        commands.push("render p.json r.json -o o.png");
+    }
+    for command in commands {
+        // no file grows beyond a block, as if the disk were full
+        let script = format!("trap '' XFSZ; ulimit -f 1; exec '{BIN}' {command}");
+        let out = Command::new("sh")
+            .args(["-c", &script])
+            .current_dir(&*d)
+            .output()
+            .unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(out.status.code(), Some(2), "{command}: {err}");
+        assert!(err.contains("too large"), "{command}: {err}");
+    }
+    let mut left: Vec<_> = std::fs::read_dir(&*d)
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["link.json", "p.json", "r.json"]);
+}
+
 #[test]
 fn csv_from_stdin_with_byte_order_mark() {
     let d = dir("csv");
