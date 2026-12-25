@@ -90,6 +90,40 @@ test("moving objects are solved warm-started, then settle", async ({ page }) => 
   await page.waitForFunction(() => globalThis.playground.history.at(-1)?.kind === "settle", null, { timeout: 20_000 });
 });
 
+test("the Code tab follows a moving scene, and keeps its buttons and a selection meanwhile", async ({ page }) => {
+  await open(page, "swarm", 2);
+  const twoSolves = async () => {
+    for (let i = 0; i < 2; i++) {
+      const last = await page.evaluateHandle(() => globalThis.playground.result);
+      await page.waitForFunction((r) => globalThis.playground.result !== r, last);
+    }
+  };
+  await page.locator('.tabs button[data-tab="code"]').click();
+  const pre = page.locator("#panel-code pre");
+  const before = await pre.textContent();
+  // a click during which the scene is solved again
+  await page.getByRole("button", { name: "Copy", exact: true }).hover();
+  await page.mouse.down();
+  await twoSolves();
+  await page.mouse.up();
+  await expect(page.locator("#panel-code .row")).toContainText(/Copied|Selected/);
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await expect.poll(() => pre.textContent()).not.toBe(before);
+  await expect(page.locator("#panel-code p")).toContainText("Its warm start is left out");
+  // a selection stays, and the text goes on when it is gone
+  const selected = await pre.evaluate((el) => {
+    getSelection().selectAllChildren(el);
+    return String(getSelection());
+  });
+  await twoSolves();
+  expect(await page.evaluate(() => String(getSelection()))).toBe(selected);
+  await page.evaluate(() => {
+    globalThis.playground.setPlaying(false);
+    getSelection().removeAllRanges();
+  });
+  await expect.poll(() => pre.textContent()).not.toBe(selected);
+});
+
 test("the world map is a window on the map: labels are cut at its border, none moves while it is panned, and few when it is zoomed in", async ({ page }) => {
   const errors = await open(page, "map");
   // no solve is under way or about to start, and the labels have come to rest
