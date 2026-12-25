@@ -45,6 +45,8 @@ public final class Raster extends Spec {
    * Raw RGBA8 pixels (row-major, straight alpha, {@code width * height * 4} bytes from the
    * buffer's position). A direct buffer is passed to the native library in place. The
    * buffer is not copied: do not modify it while a solve runs.
+   *
+   * @throws IllegalArgumentException if the buffer has fewer bytes than the size needs
    */
   public static Raster pixels(int width, int height, ByteBuffer rgba) {
     return new Raster(Map.of(), Pixels.of(width, height, rgba));

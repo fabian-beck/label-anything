@@ -333,6 +333,10 @@ class BuilderJsonTest {
         """.formatted(data, red), problem.toPortableJson());
     assertTrue(problem.pointerPixels().direct != null, "direct buffer kept for the pointer");
     assertThrows(IllegalArgumentException.class, () -> Raster.pixels(4, 4, rgba));
+    int most = Integer.MAX_VALUE; // most x most x 4 bytes are more than a long counts
+    assertThrows(IllegalArgumentException.class, () -> Raster.pixels(most, most, rgba));
+    assertThrows(IllegalArgumentException.class, () -> Raster.pixels(most, most, direct));
+    assertThrows(IllegalArgumentException.class, () -> Raster.argb(most, most, new int[8]));
 
     var encoded = LabelProblem.builder().item("a", 1, 1, Label.text("A"))
         .backgroundRaster(new byte[] {(byte) 0x89, 'P', 'N', 'G'}, RasterMode.COST).build();
