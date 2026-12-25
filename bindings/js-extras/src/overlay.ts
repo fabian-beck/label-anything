@@ -64,6 +64,8 @@ interface MapItemOptions<D> extends LabelOptions<D> {
 /** The data of a map layer: a row is a line where `lineOf` gives one, else the point of `pointOf`. */
 export interface MapRows<D, C> {
   rows: readonly D[];
+  /** Rows of earlier data with their numbers, by id: those whose labels were drawn when they were replaced (`setRows`). */
+  before?: ReadonlyMap<string, [number, D]>;
   options: MapItemOptions<D>;
   pointOf: ((d: D, i: number) => C | null | undefined) | undefined;
   lineOf: ((d: D, i: number) => readonly C[] | null | undefined) | undefined;
@@ -79,7 +81,7 @@ export interface MapRows<D, C> {
  * usable coordinates is left out; when every row is one, the error of the map tells why. A
  * row that the map does not show is far out of view, where its label goes with it.
  */
-function* placesOf<D, C>({ rows, pointOf, lineOf, project }: MapRows<D, C>): Generator<[D, number, Point | Point[]]> {
+function* placesOf<D, C>({ pointOf, lineOf, project }: MapRows<D, C>, rows: Iterable<[number, D]>): Generator<[D, number, Point | Point[]]> {
   const errors: unknown[] = [];
   let usable = 0;
   const at = (c: C, line: readonly C[]): Point | null => {
@@ -92,7 +94,7 @@ function* placesOf<D, C>({ rows, pointOf, lineOf, project }: MapRows<D, C>): Gen
       return [Number.NaN, Number.NaN];
     }
   };
-  for (const [i, d] of rows.entries()) {
+  for (const [i, d] of rows) {
     // (each hidden row in a place of its own: labels that meet make way for each other)
     const away: Point = [-1e5 * (i + 1), 0];
     const coords = lineOf?.(d, i);
@@ -115,7 +117,7 @@ function* placesOf<D, C>({ rows, pointOf, lineOf, project }: MapRows<D, C>): Gen
 export function mapItems<D, C>(source: MapRows<D, C>, [w, h]: readonly [number, number], margin: number | null): OverlayItem[] {
   const { options } = source;
   const out: OverlayItem[] = [];
-  for (const [d, i, at] of placesOf(source)) {
+  for (const [d, i, at] of placesOf(source, source.rows.entries())) {
     // (the other accessors are called for the rows in view only)
     if (!(isLine(at) ? lineInView(at, w, h, margin) : inView(at[0], at[1], w, h, margin))) continue;
     const label = labelOf(options, d, i);
@@ -132,9 +134,28 @@ export function mapItems<D, C>(source: MapRows<D, C>, [w, h]: readonly [number, 
   return out;
 }
 
-/** Where all rows of a map layer are, also those out of view: a label follows its item there. */
+/**
+ * Where all rows of a map layer are, also those out of view and those that have left the data:
+ * a label follows its item there, or fades there.
+ */
 export function mapPositions<D, C>(source: MapRows<D, C>): Places {
-  return new Map(Array.from(placesOf(source), ([d, i, at]) => [idOf(source.options, d, i), at]));
+  const rows = [...(source.before?.values() ?? []), ...source.rows.entries()];
+  return new Map(Array.from(placesOf(source, rows), ([d, i, at]) => [idOf(source.options, d, i), at]));
+}
+
+/** Replaces the rows of a map layer whose labels `motion` draws. */
+export function setRows<D, C>(source: MapRows<D, C>, rows: readonly D[], motion: LabelMotion | undefined): void {
+  const before = new Map<string, [number, D]>();
+  for (const [i, d] of [...(source.before?.values() ?? []), ...source.rows.entries()]) {
+    try {
+      const id = idOf(source.options, d, i);
+      if (motion?.has(id)) before.set(id, [i, d]);
+    } catch {
+      // a row that cannot be read has no label
+    }
+  }
+  source.before = before;
+  source.rows = rows;
 }
 
 const placesIn = (items: OverlayItem[]): Places => new Map(items.map((it) => [it.id, it.line ?? [it.x, it.y]]));
@@ -181,8 +202,9 @@ export interface OverlayConfig<D> {
    * Where the items are now, for moving their labels along between solves (default: the
    * positions of `collect()`): the point of an item, or the points of its line, which its
    * label stays on and turns with. A view that leaves items outside it unlabeled gives their
-   * positions here all the same: a label whose item is not listed stays where the last
-   * solve put it, and would stand still while the view moves on.
+   * positions here all the same, and those of items that are gone while their labels fade
+   * (`motion.has`): a label whose item is not listed stays where the last solve put it, and
+   * would stand still while the view moves on.
    */
   positions?(): Places;
   /** Obstacles of the current view (overlay px). */
@@ -254,6 +276,7 @@ export class Overlay<D> {
       if (p.model === "internal") this.#seats.set(p.id, seatOf(at, p));
       else this.#seats.delete(p.id);
     }
+    for (const id of this.#seats.keys()) if (!this.motion.has(id) && !places.has(id)) this.#seats.delete(id);
     if (before) this.motion.rebase(before, this.#anchors(now));
   }
 

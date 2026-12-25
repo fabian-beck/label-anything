@@ -521,6 +521,20 @@ describe("MapLibre labels", () => {
     expectTypeOf<Position>().toExtend<ReturnType<NonNullable<MapLibreLabelOptions<object>["lngLat"]>>>();
   });
 
+  it("moves the fading label of a row that has left the data along with the map", () => {
+    const map = fakeMap();
+    const labels = labelMapLibre(map, towns, { engine: fakeEngine(), lngLat: (d) => [d.lng, d.lat], text: (d) => d.name, id: (d) => d.id, measure: false });
+    const start = (id: string) => textStart(map.getCanvasContainer().querySelector(`text[data-id="${id}"]`));
+    const { x, y } = start("n");
+    labels.setData(towns.slice(0, 1));
+    labels.setData([...towns.slice(0, 1), towns[3]!]);
+    map.state.dx = -60;
+    map.state.dy = 20;
+    map.fire("move");
+    expect(start("n")).toEqual({ x: x - 60, y: y + 20 });
+    labels.remove();
+  });
+
   it("follows anchors while moving and re-solves on moveend", () => {
     const map = fakeMap();
     const engine = fakeEngine();

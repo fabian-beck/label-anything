@@ -29,7 +29,7 @@
 import type { LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
 import { marksMargin, resolveFont, resolveOverscan } from "./options.js";
-import { mapItems, mapPositions, Overlay } from "./overlay.js";
+import { mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
 /** What the maps take as a position, and a position of GeoJSON. */
@@ -125,7 +125,7 @@ export interface MapLabels<D> {
 }
 
 export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options: MapLibreLabelOptions<D>): MapLabels<D> {
-  const source = {
+  const source: MapRows<D, LngLatLike> = {
     rows: data,
     options,
     pointOf: options.lngLat,
@@ -188,7 +188,7 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   update();
   return {
     setData(next) {
-      source.rows = next;
+      setRows(source, next, overlay.motion);
       update();
     },
     update,

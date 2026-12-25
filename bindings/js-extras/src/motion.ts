@@ -372,6 +372,14 @@ export class LabelMotion {
   }
 
   /**
+   * Whether there is a label of this id: also one that has left the results and has not faded
+   * out yet, which goes with its anchor until then.
+   */
+  has(id: string): boolean {
+    return this.#labels.has(id);
+  }
+
+  /**
    * Moves the labels towards a new result, from where they are at `now` (ms). `anchors`:
    * the points the labels go with, where they were when the result was solved: the ones
    * `frame` is given later. A label without an entry goes with its placement's `anchor`.

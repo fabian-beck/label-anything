@@ -28,7 +28,7 @@
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
 import { marksMargin, resolveFont, resolveOverscan } from "./options.js";
-import { mapItems, mapPositions, Overlay } from "./overlay.js";
+import { mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
 type LatLngLike = readonly [number, number] | { lat: number; lng: number };
@@ -120,7 +120,7 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
   const overscan = resolveOverscan(options.overscan, font);
   const paneName = options.pane ?? "labelAnything";
 
-  const source = {
+  const source: MapRows<D, LatLngLike> = {
     rows: data,
     options,
     pointOf: options.latLng,
@@ -180,7 +180,7 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
       return { zoomstart: hide, moveend: place, resize: place, viewreset: place };
     },
     setData(this: object, next: readonly D[]) {
-      source.rows = next;
+      setRows(source, next, overlay?.motion);
       overlay?.update();
     },
     update(this: object) {
