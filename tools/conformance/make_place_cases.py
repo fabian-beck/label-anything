@@ -2087,6 +2087,16 @@ CASES["regions-area-omitted"] = case(
     {"canvas": {"width": 300, "height": 80}, "obstacles": STRIP, "items": [STRIP_ITEM]},
     {"placed": 0, "reasons": {"s": "no_feasible_candidate"}})
 
+CASES["regions-tiny-home"] = case(
+    "an area smaller than a grid cell has its own region as its home, not the one around it",
+    {"canvas": {"width": 300, "height": 160},
+     "obstacles": {"vector": [{"region": "big", "rects": [[0, 0, 300, 80]]}, {"region": "tiny", "rects": [[149, 39, 2, 2]]}]},
+     "items": [{"id": "t", "anchor": {"type": "area", "polygon": [[149, 39], [151, 39], [151, 41], [149, 41]]},
+                "label": {"type": "text", "text": "Tinyland"}}]},
+    {"placed": 1, "model": {"t": "distant"}, "has_leader": {"t": True}},
+    "No grid cell has its centre in the 2 px of the tiny region, so the cells there are the big one's. "
+    "The home is found in the regions themselves (spec §4.8): the name goes out into open space.")
+
 CASES["regions-soft"] = case(
     "with soft regions an area's name may lie in another region",
     {"canvas": {"width": 300, "height": 120}, "obstacles": STRIP, "placement": {"regions": "soft"},
@@ -2388,6 +2398,18 @@ CASES["pin-yield-bent-line"] = case(
     "but the line's point nearest to its centre is not the middle of the stretch it stands at, and the "
     "stretch runs in another direction a few px along the line: it bends too much for a direction "
     "known to 5° (spec §6.5a, warm start).")
+
+CASES["pin-yield-line-near"] = case(
+    "pin yield: a line's label keeps its side of the line where a little way along it there is room for it",
+    {"canvas": {"width": 200, "height": 100}, "placement": {"fallback": "none"},
+     "items": [{**_sized("brook", [[37, 22], [86, 40], [106, 42], [123, 54]]),
+                "label": {"type": "text", "text": "Brook", "width": 34, "height": 10, "padding": 0}}],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "brook", "placed": True, "rotation": 11, "box": {"x": 83, "y": 55, "w": 34, "h": 10}}]}},
+    {"placed": 1, "model": {"brook": "internal"}, "anchor_side": {"brook": "bottom"}},
+    PIN_ABOUT + " The zoom took the box some 15 px off the line. Below the stretch it lies at, the label "
+    "would touch the line's right end, which runs down: it is re-seated a few px to the left of it, not "
+    "above the line (spec §10.1).")
 
 CASES["pin-not-this-label"] = case(
     "pin: a label whose placement says pin: false is placed like in a solve without the pin",

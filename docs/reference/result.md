@@ -90,7 +90,7 @@ The result, with numbers rounded and `b` shortened:
 | `degrade_steps` | the ladder steps tried for it ([the degradation ladder](placement.md#the-degradation-ladder)) |
 | `priority` | `tier`, `score`, `rank` (0 = first in the priority order), `required`, `reserved` (lifted by coverage), `terms`, `font_class` (the item's font class, [priority](../tutorials/priority.md)) |
 | `reason` | for an omitted item: why ([below](#reasons)) |
-| `blocking` | for an omitted item: the hard classes that rejected its candidates. `regions` means too much of the label lay in [other regions](avoidance.md#what-regions-change). |
+| `blocking` | for an omitted item: the hard classes that rejected its candidates. `regions` means too much of the label lay in [other regions](avoidance.md#what-regions-change). Empty with `no_feasible_candidate`: the label fits nowhere inside its area or along its line. |
 | `blocked_by` | for an omitted item: the placed labels in its way ([priority](../tutorials/priority.md)) |
 | `displacement` | with `warm_start`: the distance moved from the previous box |
 | `item_shape` | with `item_shape` in `output.include`: the resolved mark geometry |
@@ -142,7 +142,9 @@ For a text label:
    left-aligned on the baseline, in the label's font at `text.font_size`. The offsets
    already align the lines. Only the lines of a text whose `width` and `height` you gave all
    start at the padding.
-2. Draw the leader as a polyline through `leader.points`.
+2. Turn a label with a `rotation` about the center of its `box`, in SVG with
+   `transform="rotate(r cx cy)"`.
+3. Draw the leader as a polyline through `leader.points`. It is not turned.
 
 A composite label has `parts` instead of `text`: draw each text part the same way, from its
 own `box` and `text`, and the icons and boxes into theirs.

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { P, Rect } from "../../src/geom/index.js";
 import { GridSpec } from "../../src/grid/index.js";
-import { type RegionFill, RegionMap, type SplitScratch } from "../../src/grid/regions.js";
+import { type RegionFill, RegionMap, regionsAt, type SplitScratch } from "../../src/grid/regions.js";
 
 const grid = (cols: number, rows: number): GridSpec => new GridSpec(0, 0, 1, cols, rows);
 
@@ -58,15 +58,28 @@ describe("grid::regions", () => {
 
   it("home_falls_back_to_the_regions_under_the_mark", () => {
     let m = RegionMap.of(grid(10, 10), [rect(0, 0, 4, 10, 1), rect(6, 0, 10, 10, 2)])!;
-    expect(m.home(new P(1.5, 5), new Rect(1, 4.5, 2, 5.5))).toBe(1);
+    expect(m.home(null, new P(1.5, 5), new Rect(1, 4.5, 2, 5.5))).toBe(1);
     // open at the point: the mark's box grown by a cell reaches 4 cells of region 1
     // (column 3) and none of region 2
-    expect(m.home(new P(4.5, 5), new Rect(4.2, 4.8, 4.8, 5.2))).toBe(1);
+    expect(m.home(null, new P(4.5, 5), new Rect(4.2, 4.8, 4.8, 5.2))).toBe(1);
     // in the middle: equal counts, the lower region
-    expect(m.home(new P(5, 5), new Rect(4.5, 4.5, 5.5, 5.5))).toBe(1);
+    expect(m.home(null, new P(5, 5), new Rect(4.5, 4.5, 5.5, 5.5))).toBe(1);
+    // in open space painted on region 1, such as a lake too small for a cell
+    expect(m.home(0, new P(1.5, 5), new Rect(1, 4.5, 2, 5.5))).toBe(1);
     // far from everything
     m = RegionMap.of(grid(10, 10), [rect(0, 0, 2, 2, 1)])!;
-    expect(m.home(new P(8, 8), new Rect(7.5, 7.5, 8.5, 8.5))).toBe(0);
+    expect(m.home(null, new P(8, 8), new Rect(7.5, 7.5, 8.5, 8.5))).toBe(0);
+  });
+
+  it("a_region_smaller_than_a_cell_is_the_home_of_what_lies_in_it", () => {
+    const fills = [rect(0, 0, 9, 10, 1), rect(5.1, 5.1, 5.3, 5.3, 2), rect(2, 2, 3, 3, 0)];
+    const points = [new P(5.2, 5.2), new P(5, 5.2), new P(2.5, 2.5), new P(9.5, 5)];
+    const under = regionsAt(fills, points, grid(10, 10).extent());
+    expect(under).toEqual([2, 1, 0, null]);
+    const m = RegionMap.of(grid(10, 10), fills)!;
+    // no cell has its centre in the small region
+    expect(m.at(points[0]!)).toBe(1);
+    expect(m.home(under[0]!, points[0]!, Rect.EMPTY)).toBe(2);
   });
 
   it("fill_rules", () => {

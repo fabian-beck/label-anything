@@ -1,0 +1,156 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 160
+    },
+    "obstacles": {
+      "vector": [
+        {
+          "region": "big",
+          "rects": [
+            [
+              0,
+              0,
+              300,
+              80
+            ]
+          ]
+        },
+        {
+          "region": "tiny",
+          "rects": [
+            [
+              149,
+              39,
+              2,
+              2
+            ]
+          ]
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "t",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              149,
+              39
+            ],
+            [
+              151,
+              39
+            ],
+            [
+              151,
+              41
+            ],
+            [
+              149,
+              41
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Tinyland"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "t",
+        "placed": true,
+        "box": {
+          "x": 124.236,
+          "y": 81.5,
+          "w": 51.528000000000006,
+          "h": 15.599999999999994
+        },
+        "anchor": [
+          150.0,
+          40.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Tinyland"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            47.928
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              150.0,
+              43.5
+            ],
+            [
+              150.0,
+              81.5
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            150.0,
+            81.5
+          ]
+        },
+        "cost": 3.4666666666666663,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 1,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "greedy",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 104,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 3.4666666666666663,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 100,
+        "rows": 54,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}
