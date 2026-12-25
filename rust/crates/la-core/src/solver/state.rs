@@ -42,15 +42,16 @@ pub struct LowerMarks {
     index: StaticIndex,
     /// The group representative of every item (a group's label may cover its members).
     group_of: Vec<Option<usize>>,
-    /// Labels cover them only where they have no other place: not when they are ignored.
-    last: bool,
+    /// Per item, whether a label covers its mark only where it has no other place: the mark
+    /// of a point, unless such marks are ignored (the dot of an area or a line is not drawn).
+    last: Vec<bool>,
 }
 
 impl LowerMarks {
     pub fn new(
         marks: Vec<Shape>,
         group_of: Vec<Option<usize>>,
-        last: bool,
+        last: Vec<bool>,
         extent: &Rect,
         cell: f64,
     ) -> LowerMarks {
@@ -232,12 +233,10 @@ impl State {
     }
 
     /// What it costs the solver that the label of `c` covers the mark of a less important
-    /// item (spec §10.1): 0 when it covers none, or when labels may do so freely.
+    /// item as a last resort (spec §10.1): 0 when it covers none that way.
     pub fn cover_cost(&self, c: &Cand) -> f64 {
-        let Some(lw) = self.lower.as_ref().filter(|lw| lw.last) else {
-            return 0.0;
-        };
-        let covered = |j: u32| lw.covers(c, j as usize, &self.keys);
+        let Some(lw) = &self.lower else { return 0.0 };
+        let covered = |j: u32| lw.last[j as usize] && lw.covers(c, j as usize, &self.keys);
         match lw.index.find(&c.rect, covered) {
             Some(_) => COVER,
             None => 0.0,

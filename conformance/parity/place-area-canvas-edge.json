@@ -73,7 +73,7 @@
         "placed": true,
         "box": {
           "x": 205.9314375,
-          "y": 59.668687500000004,
+          "y": 59.8846875,
           "w": 63.684,
           "h": 12.840000000000003
         },
@@ -143,7 +143,7 @@
       "iterations": 1000,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 106,
+      "candidates": 107,
       "omission_order": [
         "cape"
       ],

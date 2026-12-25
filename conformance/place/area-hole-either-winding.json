@@ -112,20 +112,20 @@
     "deterministic": true,
     "placed": 2,
     "model": {
-      "same": "internal",
-      "opp": "internal"
+      "same": "adjacent",
+      "opp": "adjacent"
     },
     "box": {
       "same": {
-        "x": 333.282,
-        "y": 133.21,
+        "x": 323.97075,
+        "y": 123.11875,
         "w": 35.496,
         "h": 15.6,
         "tol": 0.01
       },
       "opp": {
-        "x": 33.282,
-        "y": 133.21,
+        "x": 23.97075,
+        "y": 123.11875,
         "w": 35.496,
         "h": 15.6,
         "tol": 0.01

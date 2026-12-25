@@ -308,7 +308,7 @@ export interface PartLayout {
 }
 
 /**
- * How a label lies inside its mark or area or on its line (spec §6.3): the same for every text
+ * How a label lies inside its mark or on its line (spec §6.3): the same for every text
  * of a font and size, whatever its letters.
  */
 export interface Inner {
@@ -348,7 +348,7 @@ export class Variant {
   ) {}
 
   /**
-   * Half the height of the label's inner box, which has to lie inside its mark or area with
+   * Half the height of the label's inner box, which has to lie inside its mark with
    * `pad` to spare (spec §6.3): that of its capitals, or more where a descender or the
    * label's box reaches farther than that.
    */

@@ -273,6 +273,20 @@ CASES["lower-items-ignore"] = case(
     "The label beside the mark costs nothing for the mark it hides (spec §4.4) and is taken at "
     "once.")
 
+# the only place of a region's name inside it lies over the middle of a less important line
+CASES["lower-items-undrawn-dot"] = case(
+    "a name covers the dot of a less important line at its weight: it is not drawn, so it is no last resort",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["distant", "omit"],
+     "avoid": {"label": {"lower_items": 10}},
+     "items": [{"id": "region", "anchor": {"type": "area", "polygon": [[70, 47], [130, 47], [130, 73], [70, 73]]},
+                "label": {"type": "text", "text": "Region"}, "priority": 2},
+               {"id": "river", "anchor": {"type": "line", "points": [[100, 10], [100, 110]]},
+                "label": {"type": "text", "text": "River"}, "priority": 1}]},
+    {"model": {"region": "internal"}, "placed_ids": ["region"]},
+    "The area is 60 × 26 px and the name 43 × 15.3 px: every place inside covers the middle of the "
+    "line at (100, 60). A mark that is drawn, the point of an item, would send the name out "
+    "onto a leader (spec §4.4, §10.1).")
+
 # the same with prefix omission and a third, least important item in free space: the minor
 # item, whose mark the hub's label covers, has no candidate but does not end the prefix
 # (spec §9.2), so the third item is labeled
@@ -632,11 +646,11 @@ CASES["area-hole-either-winding"] = case(
                 "label": {"type": "text", "text": "Holey"}},
                {"id": "opp", "anchor": {"type": "area", "polygon": _RING, "holes": [_HOLE[::-1]]},
                 "label": {"type": "text", "text": "Holey"}}]},
-    {"placed": 2, "model": {"same": "internal", "opp": "internal"},
-     "box": {"same": {"x": 333.282, "y": 133.21, "w": 35.496, "h": 15.6, "tol": 0.01},
-             "opp": {"x": 33.282, "y": 133.21, "w": 35.496, "h": 15.6, "tol": 0.01}}})
+    {"placed": 2, "model": {"same": "adjacent", "opp": "adjacent"},
+     "box": {"same": {"x": 323.97075, "y": 123.11875, "w": 35.496, "h": 15.6, "tol": 0.01},
+             "opp": {"x": 23.97075, "y": 123.11875, "w": 35.496, "h": 15.6, "tol": 0.01}}})
 
-# --- names in bars, circles, cells and on lines (the inner box, spec §6.3) ----------------
+# --- names in bars and circles and on lines (the inner box, spec §6.3) -----------------------
 # The bundled font at 12 px: capitals reach C = 8.568 px above the baseline, a `p` D = 2.88 px
 # below it, and the padding is 1.8 px. Every name needs C + 2 · (1.8 + D) = 17.93 px, and its
 # baseline is C / 2 = 4.284 px below the middle.
@@ -686,15 +700,6 @@ CASES["names-in-circles"] = case(
      "baseline": {"Go18.5": 54.284, "Up18.5": 54.284}},
     INNER_ABOUT + " A circle takes a label by itself from a radius of 1.5 times the height of the capitals with "
     "the padding: 1.5 · 12.168 = 18.25 px.")
-
-CASES["names-in-cells"] = case(
-    "names in a row of cells (area anchors) stand on one baseline",
-    {"canvas": {"width": 560, "height": 100}, "placement": {"fallback": "none"},
-     "items": [{"id": t, "anchor": {"type": "area", "polygon": [[15 + 135 * k, 41], [135 + 135 * k, 41],
-                                                                [135 + 135 * k, 59], [15 + 135 * k, 59]]},
-                "label": {"type": "text", "text": t}} for k, t in enumerate(IN_BARS)]},
-    {"placed": 4, "model": {t: "internal" for t in IN_BARS}, "baseline": {t: 54.284 for t in IN_BARS}},
-    INNER_ABOUT + " Cells 18 px high.")
 
 CASES["names-on-bars"] = case(
     "names on a row of bars given as lines stand on one baseline, and a pinned one stays",
@@ -2468,7 +2473,7 @@ CASES["window-area"] = case(
      "items": [_area("a", [[120, 10], [190, 10], [190, 35], [900, 35], [900, 65], [190, 65], [190, 90], [120, 90]],
                      "Area")]},
     {"placed": 1, "model": {"a": "internal"},
-     "box": {"a": {"x": 141.821, "y": 43.5675, "w": 29.484, "h": 12.324, "tol": 0.01}}},
+     "box": {"a": {"x": 141.821, "y": 43.526, "w": 29.484, "h": 12.324, "tol": 0.01}}},
     WINDOW_ABOUT + " The middle of the area (155, 50), where it has most room, lies in the working extent: "
     "the label stands there, across the right edge of the canvas.")
 
@@ -2477,7 +2482,7 @@ CASES["window-area-large"] = case(
     {"canvas": WINDOW,
      "items": [_area("a", [[-300, -400], [4000, -200], [4200, 2600], [-500, 2400]], "Area")]},
     {"placed": 1, "model": {"a": "internal"},
-     "box": {"a": {"x": 65.258, "y": 43.88, "w": 29.484, "h": 12.324, "tol": 0.01}}},
+     "box": {"a": {"x": 65.258, "y": 43.838, "w": 29.484, "h": 12.324, "tol": 0.01}}},
     WINDOW_ABOUT + " The places are those of the area's part in view (spec §6.5): the work does not grow "
     "with the area.")
 
@@ -2487,7 +2492,7 @@ CASES["window-area-near-view"] = case(
      "avoid": {"label": {"wall": "hard"}},
      "items": [_area("a", [[-900, -700], [1060, -700], [1060, 800], [-900, 800]], "Area")]},
     {"placed": 1, "model": {"a": "internal"},
-     "box": {"a": {"x": 65.024, "y": -0.172, "w": 29.484, "h": 12.324, "tol": 0.01}}},
+     "box": {"a": {"x": 70.916, "y": -3.028, "w": 29.484, "h": 12.324, "tol": 0.01}}},
     WINDOW_ABOUT + " The middle of the area is the middle of the view, under the wall; the label takes the "
     "place of the grid nearest to it, above the wall.")
 
@@ -2495,7 +2500,7 @@ CASES["window-area-turned"] = case(
     "window: a slanted area through the view has its turned label on its part in view",
     {"canvas": WINDOW, "items": [_area("fjord", _slab(420, 220, 1400, 26, 30), "Long Fjord")]},
     {"placed": 1, "model": {"fjord": "internal"}, "rotation": {"fjord": 28.899},
-     "box": {"fjord": {"x": 67.404, "y": 28.373, "w": 63.744, "h": 15.6, "tol": 0.01}}},
+     "box": {"fjord": {"x": 67.967, "y": 27.354, "w": 63.744, "h": 15.6, "tol": 0.01}}},
     WINDOW_ABOUT + " A 1400 × 26 px strip at 30° through the view; its middle lies beyond the overscan. The "
     "label goes along the main axis of the part in view, whose ends the view cuts aslant.")
 

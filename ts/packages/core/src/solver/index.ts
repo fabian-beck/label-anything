@@ -204,7 +204,7 @@ export class Solve {
         ? new LowerMarks(
             model.items.map((it) => it.shape),
             model.items.map((_, k) => model.groupRep(k)),
-            obs.dynamic.labelLower.kind !== AvoidKind.Ignore,
+            model.items.map((it) => obs.dynamic.labelLower.kind !== AvoidKind.Ignore && !it.extended()),
             model.extent,
             obs.indexCell,
           )

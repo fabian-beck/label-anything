@@ -771,7 +771,7 @@ export function areaRank(item: Item): number | null {
 
 /**
  * The frame of an area's labels of one direction: the polygon as the labels see it (for
- * turned labels: turned back), with the size of the labels' inner box (spec §6.3).
+ * turned labels: turned back), with the label size.
  */
 class AreaFrame {
   constructor(
@@ -986,12 +986,9 @@ export function area(item: Item, vi: number, v: Variant, rank: number, out: Cand
   if (ar === null) return;
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
-  const pad = item.len.innerPadding;
-  // the middle of the label's box as seen from the place, in the frame of the label
-  const drop = new P(0.0, v.inner.drop);
   const place = (a: Area, poleOnly: boolean): void => {
     const places = (shape: Shape): [P, number][] => {
-      const f = new AreaFrame(shape, a.pole, a.radius, item.em(), hw, v.innerHalf(pad), pad);
+      const f = new AreaFrame(shape, a.pole, a.radius, item.em(), hw, hh, item.len.innerPadding);
       if (!poleOnly) return f.places();
       return f.fits(a.pole) ? [[a.pole, f.lack(a.pole)]] : [];
     };
@@ -1000,11 +997,11 @@ export function area(item: Item, vi: number, v: Variant, rank: number, out: Cand
       cd.inside = lack;
       return cd;
     };
-    for (const [c, g] of places(a.shape)) out.push(cand(Rect.fromCenter(c.add(drop), hw, hh), g));
+    for (const [c, g] of places(a.shape)) out.push(cand(Rect.fromCenter(c, hw, hh), g));
     const t = a.turn;
     if (t === null || !canTurn(v)) return;
     for (const [cf, g] of places(t.shape)) {
-      const c = a.pole.add(cf.add(drop).sub(a.pole).rotate(t.cos, t.sin));
+      const c = a.pole.add(cf.sub(a.pole).rotate(t.cos, t.sin));
       const [bbox, turn, shape] = turnOf(c, hw, hh, t.angle, t.cos, t.sin);
       const cd = cand(bbox, g);
       cd.turn = turn;
@@ -1019,24 +1016,22 @@ export function area(item: Item, vi: number, v: Variant, rank: number, out: Cand
 
 /**
  * The warm-start box of an area item as an internal candidate of variant `vi`, where it
- * lies inside the polygon as the labels of {@link area} do, turned by the rotation it came with.
+ * lies inside the polygon (with the inner padding), turned by the rotation it came with.
  */
 function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, rect: Rect): Cand | null {
   const rank = areaRank(item);
   if (rank === null) return null;
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
-  const pad = item.len.innerPadding;
   const c = rect.center();
-  const at = c.sub(new P(0.0, v.inner.drop));
   const angle = model.warmRotation.get(item.id) ?? 0.0;
   const cd = new Cand(item.index, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, Rect.fromCenter(c, hw, hh));
   const frame = (shape: Shape, pole: P): AreaFrame =>
-    new AreaFrame(shape, pole, ar.radius, item.em(), hw, v.innerHalf(pad), pad);
+    new AreaFrame(shape, pole, ar.radius, item.em(), hw, hh, item.len.innerPadding);
   if (angle === 0.0) {
     const f = frame(ar.shape, ar.pole);
-    if (!f.fits(at)) return null;
-    cd.inside = f.lack(at);
+    if (!f.fits(c)) return null;
+    cd.inside = f.lack(c);
     return cd;
   }
   if (!canTurn(v)) return null;
@@ -1051,10 +1046,10 @@ function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, re
     back(ar.pole),
   );
   const f = frame(turned, back(ar.pole));
-  if (!f.fits(at)) return null;
+  if (!f.fits(c)) return null;
   const [bbox, turn, shape] = turnOf(c, hw, hh, angle, cos, sin);
   cd.rect = bbox;
-  cd.inside = f.lack(at);
+  cd.inside = f.lack(c);
   cd.turn = turn;
   cd.lshape = shape;
   return cd;

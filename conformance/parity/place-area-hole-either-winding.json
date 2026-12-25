@@ -111,17 +111,17 @@
         "id": "same",
         "placed": true,
         "box": {
-          "x": 333.28200000000004,
-          "y": 133.20999999999998,
+          "x": 323.97075,
+          "y": 123.11874999999999,
           "w": 35.49599999999998,
-          "h": 15.600000000000023
+          "h": 15.600000000000009
         },
         "anchor": [
           341.71875,
           141.71875
         ],
-        "anchor_side": "internal",
-        "model": "internal",
+        "anchor_side": "top",
+        "model": "adjacent",
         "text": {
           "lines": [
             "Holey"
@@ -145,7 +145,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.16808557204836344,
+        "cost": 0.024999999999999998,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -157,17 +157,17 @@
         "id": "opp",
         "placed": true,
         "box": {
-          "x": 33.282,
-          "y": 133.20999999999998,
+          "x": 23.97075,
+          "y": 123.11874999999999,
           "w": 35.49600000000001,
-          "h": 15.600000000000023
+          "h": 15.600000000000009
         },
         "anchor": [
           41.71875,
           141.71875
         ],
-        "anchor_side": "internal",
-        "model": "internal",
+        "anchor_side": "top",
+        "model": "adjacent",
         "text": {
           "lines": [
             "Holey"
@@ -191,7 +191,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.16808557204836339,
+        "cost": 0.024999999999999998,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -211,10 +211,10 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 14,
+      "candidates": 80,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 0.3361711440967268,
+      "total_cost": 0.049999999999999996,
       "degraded": {},
       "grid": {
         "cell": 3.0,

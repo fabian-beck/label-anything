@@ -858,7 +858,7 @@ pub fn area_rank(item: &Item) -> Option<f64> {
 }
 
 /// The frame of an area's labels of one direction: the polygon as the labels see it (for
-/// turned labels: turned back), with the size of the labels' inner box (spec §6.3).
+/// turned labels: turned back), with the label size.
 struct AreaFrame<'a> {
     shape: &'a Shape,
     pole: P,
@@ -1100,9 +1100,6 @@ impl AreaFrame<'_> {
 pub fn area(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Cand>) {
     let Some(area) = &item.area else { return };
     let (hw, hh) = (v.w * 0.5, v.h * 0.5);
-    let pad = item.len.inner_padding;
-    // the middle of the label's box as seen from the place, in the frame of the label
-    let drop = P::new(0.0, v.inner.drop);
     let place = |a: &crate::model::Area, pole_only: bool, out: &mut Vec<Cand>| {
         let places = |shape| {
             let f = AreaFrame {
@@ -1111,8 +1108,8 @@ pub fn area(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Cand>)
                 radius: a.radius,
                 em: item.em(),
                 hw,
-                hh: v.inner_half(pad),
-                pad,
+                hh,
+                pad: item.len.inner_padding,
             };
             if !pole_only {
                 f.places()
@@ -1136,13 +1133,13 @@ pub fn area(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Cand>)
             cd
         };
         for (c, g) in places(&a.shape) {
-            out.push(cand(Rect::from_center(c + drop, hw, hh), g));
+            out.push(cand(Rect::from_center(c, hw, hh), g));
         }
         let Some(t) = a.turn.as_ref().filter(|_| can_turn(v)) else {
             return;
         };
         for (c, g) in places(&t.shape) {
-            let c = a.pole + (c + drop - a.pole).rotate(t.cos, t.sin);
+            let c = a.pole + (c - a.pole).rotate(t.cos, t.sin);
             let (bbox, turn, shape) = Turn::of(c, hw, hh, t.angle, t.cos, t.sin);
             let mut cd = cand(bbox, g);
             cd.turn = Some(Box::new(turn));
@@ -1158,7 +1155,7 @@ pub fn area(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Cand>)
 }
 
 /// The warm-start box of an area item as an internal candidate of variant `vi`, where it
-/// lies inside the polygon as the labels of [`area`] do, turned by the rotation it came with.
+/// lies inside the polygon (with the inner padding), turned by the rotation it came with.
 fn area_warm(
     model: &crate::model::Model,
     item: &Item,
@@ -1169,9 +1166,7 @@ fn area_warm(
 ) -> Option<Cand> {
     let rank = area_rank(item)?;
     let (hw, hh) = (v.w * 0.5, v.h * 0.5);
-    let pad = item.len.inner_padding;
     let c = rect.center();
-    let at = c - P::new(0.0, v.inner.drop);
     let angle = model.warm_rotation.get(&item.id).copied().unwrap_or(0.0);
     let mut cd = Cand::new(
         item.index as u32,
@@ -1188,15 +1183,15 @@ fn area_warm(
         radius: area.radius,
         em: item.em(),
         hw,
-        hh: v.inner_half(pad),
-        pad,
+        hh,
+        pad: item.len.inner_padding,
     };
     if angle == 0.0 {
         let f = frame(&area.shape, area.pole);
-        if !f.fits(at) {
+        if !f.fits(c) {
             return None;
         }
-        cd.inside = f.lack(at);
+        cd.inside = f.lack(c);
         return Some(cd);
     }
     if !can_turn(v) {
@@ -1217,12 +1212,12 @@ fn area_warm(
         back(area.pole),
     );
     let f = frame(&turned, back(area.pole));
-    if !f.fits(at) {
+    if !f.fits(c) {
         return None;
     }
     let (bbox, turn, shape) = Turn::of(c, hw, hh, angle, cos, sin);
     cd.rect = bbox;
-    cd.inside = f.lack(at);
+    cd.inside = f.lack(c);
     cd.turn = Some(Box::new(turn));
     cd.lshape = Some(Box::new(shape));
     Some(cd)

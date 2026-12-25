@@ -202,10 +202,15 @@ impl<'a> Solve<'a> {
                 model.items.iter().map(|it| it.len.label_gap()).collect(),
                 la_expr::det_math::cos_deg(crate::leaders::MIN_ANGLE),
                 obs.dynamic.lower_cover.then(|| {
+                    let last = obs.dynamic.label_lower != crate::obstacles::AvoidW::Ignore;
                     LowerMarks::new(
                         model.items.iter().map(|it| it.shape.clone()).collect(),
                         (0..n).map(|k| model.group_rep(k)).collect(),
-                        obs.dynamic.label_lower != crate::obstacles::AvoidW::Ignore,
+                        model
+                            .items
+                            .iter()
+                            .map(|it| last && !it.extended())
+                            .collect(),
                         &model.extent,
                         obs.index_cell,
                     )

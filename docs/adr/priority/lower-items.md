@@ -16,7 +16,8 @@ that is merely cheaper than a leader: readers miss a point that had room to be s
   of less important items; without them those marks follow `items` (spec §4.4).
 - **The last resort**: with a weight, a label covers such a mark only where it finds no
   other place, not even on a leader. Among such places the weight decides. With `ignore` it
-  covers freely.
+  covers freely. The dot of an area or a line is not drawn, so it costs its weight only: no
+  country's name leaves the country for the middle of a river.
 - **A covered mark stays unlabeled**, so it is never misattributed.
 - **Hidden or clear**: with `placement.own_nearest`, a label beside its mark hides such a
   mark entirely or keeps clear of it, where one of its fixed positions can; a hub among
@@ -32,7 +33,7 @@ covered goes unlabeled even where it had room of its own.
 
 ## Alternatives
 - **Only leaders over such marks**, labels hard, in the charts of the helpers: no point is
-  ever hidden, and up to 150 points hardly a label is lost. But the 15 labels asked for in a cloud
-  of 1,000 points then name only 8 of the 15 most important ones, without a word.
+  ever hidden, and up to 150 points hardly a label is lost. But the 15 labels asked for in a
+  cloud of 1,000 points then name only 8 of the 15 most important ones, without a word.
 - **Hidden or clear for every item**: 8.7 % fewer labels on maps, and half of the most
   important labels on leaders.

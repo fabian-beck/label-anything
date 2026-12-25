@@ -256,8 +256,9 @@ A soft `lower_items` counts its own coverage cost instead of that of `items` (§
 `avoid.label.lower_items` is given and not hard, a label of `i` that overlaps the mark
 of a less important `j` (the exact test of `items`) **excludes every label of `j`**: the
 two labels conflict like overlapping labels, whatever `avoid.label.labels` says. Unless
-`avoid.label.lower_items` is `"ignore"`, such a label is its item's **last resort**: the
-solver takes it where it finds no other place (§10.1).
+`avoid.label.lower_items` is `"ignore"` or `j` is an area or a line, whose dot is not drawn,
+such a label is its item's **last resort**: the solver takes it where it finds no other place
+(§10.1).
 
 **Label margin** (`defaults.margin`; ADR placement/margin). One length sets the space around
 an item's label: its margin `m`, its **label gap** `g = 2m` and its side margin `k = 2.5m`
@@ -948,14 +949,14 @@ the middle of the mark's bounding box (of a polygon or path: its pole of inacces
 polylabel, precision 0.5 px) and its reference point. Area anchors: §6.5; line anchors:
 §6.5a.
 
-**Inner box.** Inside a mark or an area and on a line, the letters of a text decide neither
-whether it fits nor where its baseline is (ADR text/measurement). Of a text label whose first
-and last line have ink (§5.2), the middle of the capitals lies at the place, halfway between
-the first baseline less `C` and the last baseline, with `C` the ink top of `H` in the label's
-font and size; `a` is half the distance of these two plus `padding`, and `D` the ink bottom of
-`p`. Of any other label the middle of its box lies there, `a` is half the height of the box and
-`D = 0`. Where the middle of the label box is `d` away from the place, the label's **inner box**
-is centered at the place, as wide as the label box, and `2b` high,
+**Inner box.** Inside a mark and on a line, the letters of a text decide neither whether it
+fits nor where its baseline is (ADR text/measurement). Of a text label whose first and last
+line have ink (§5.2), the middle of the capitals lies at the place, halfway between the
+first baseline less `C` and the last baseline, with `C` the ink top of `H` in the label's
+font and size; `a` is half the distance of these two plus `padding`, and `D` the ink bottom
+of `p`. Of any other label the middle of its box lies there, `a` is half the height of the
+box and `D = 0`. Where the middle of the label box is `d` away from the place, the label's
+**inner box** is centered at the place, as wide as the label box, and `2b` high,
 
 ```
 b = max(a + max(D − p, 0), h/2 + d − p)      (p = inner_padding, h the height of the label box)
@@ -1018,14 +1019,14 @@ turned back by `α` about the pole it is an upright box, and everything below ho
 it in that frame.
 
 **Places.** Per direction, the samples are the pole of inaccessibility and the points of
-a grid (spacing = the height of the inner box, §6.3, at least 4 px, and at least
-√(w · h / 65536) and max(w, h) / 65536 for a polygon whose bounding box is w × h; from the
-bounding box's top-left corner plus half the size of the inner box) where the label's inner
-box grown by `inner_padding` lies inside the polygon.
+a grid (spacing = label height, at least 4 px, and at least √(w · h / 65536) and
+max(w, h) / 65536 for a polygon whose bounding box is w × h; from the bounding box's
+top-left corner plus half the label size) where the label box grown by `inner_padding` lies
+inside the polygon.
 
 * When no sample fits, the **narrow places** between the grid's points are searched. With
   `s` half the spacing, each point of the grid is the top-left corner of a square of side
-  `2s`. A square is kept when the inner box, smaller by `s` on every side (no side below 0),
+  `2s`. A square is kept when the label, smaller by `s` on every side (no side below 0),
   fits at its middle: else the label fits nowhere in the square. The samples are the middles
   of the kept squares where the label itself fits; without any, `s` halves, each kept square
   is split into its quarters (top left, top right, bottom left, bottom right), and so on
@@ -1042,12 +1043,12 @@ Each has a **lack**:
 lack = max(0, 1 − room / em) + |center − pole| / R
 ```
 
-`room` is the distance between the inner box, whose middle is `center`, and the polygon's
-boundary, `R` half the diagonal of the polygon's bounding box (0: no second term). The
-candidates of a direction are, in this order: the sample of least lack (the first on ties),
-**improved** — it moves by `s` = half the grid spacing along +x, −x, +y, −y to the first
-place where the label fits with a lack smaller by more than 10⁻⁹, at most 16 times, then `s`
-halves, while `s` ≥ 0.5 px —, then one sample of each of the 3 × 3 equal cells of the bounding box of
+`room` is the distance between the label box and the polygon's boundary, `R` half the
+diagonal of the polygon's bounding box (0: no second term). The candidates of a direction
+are, in this order: the sample of least lack (the first on ties), **improved** — it moves
+by `s` = half the grid spacing along +x, −x, +y, −y to the first place where the label
+fits with a lack smaller by more than 10⁻⁹, at most 16 times, then `s` halves, while
+`s` ≥ 0.5 px —, then one sample of each of the 3 × 3 equal cells of the bounding box of
 the samples' centers: the one with the least `max(0, 1 − room / em) + |center − middle of
 the cell| / R` (the first on ties; without the sample that was improved), these by
 ascending lack. Upright candidates come before turned ones; all are `internal`
@@ -1290,7 +1291,7 @@ Filtering while generating (ADR placement/ladder), always exact:
   these that it can be and that is statically feasible.
   1. With the leader it came with (below). When it can be this one, it is no other.
   2. For an area or a line, inside or along it. The box of an area item that lies inside the
-     polygon (§6.3: its inner box does) is an internal candidate (§6.5), turned by the entry's
+     polygon (grown by `inner_padding`) is an internal candidate (§6.5), turned by the entry's
      `rotation` (not 0, at most 90° either way; a label that can be turned), whatever
      `placement.rotation` and the main axis are now; that of a line item as in §6.5a.
   3. Beside the mark: slider-kind on the allowed position its center points to when it is at
@@ -1750,7 +1751,7 @@ costs more by itself than the best total so far (ties by candidate id). After a 
 level-0 pass, every unplaced item of the band runs the degradation ladder in total order:
 for each step, candidates of that level are generated and the cheapest live one is taken.
 
-A candidate whose label covers the mark of a less important item is a **last resort**
+A candidate whose label covers the mark of a less important point is a **last resort**
 (§4.4). Wherever the solver compares costs, here and in §6.6, §6.8, §6.10, §10.2 and §10.3,
 its static cost counts 10³ more than §8 says; the pruning of §6.7 and the costs in the
 result (§11) are without it. The level-0 pass of a band and the steps of the ladder pass

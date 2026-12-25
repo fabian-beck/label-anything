@@ -55,13 +55,14 @@ export class LowerMarks {
 
   /**
    * `groupOf`: the group representative of every item (a group's label may cover its
-   * members); `last`: labels cover the marks only where they have no other place (not when
-   * they are ignored).
+   * members); `last`: per item, whether a label covers its mark only where it has no other
+   * place: the mark of a point, unless such marks are ignored (the dot of an area or a line
+   * is not drawn).
    */
   constructor(
     readonly marks: readonly Shape[],
     private readonly groupOf: readonly (number | null)[],
-    readonly last: boolean,
+    readonly last: readonly boolean[],
     extent: Rect,
     cell: number,
   ) {
@@ -228,12 +229,12 @@ export class State {
 
   /**
    * What it costs the solver that the label of `c` covers the mark of a less important item
-   * (spec §10.1): 0 when it covers none, or when labels may do so freely.
+   * as a last resort (spec §10.1): 0 when it covers none that way.
    */
   coverCost(c: Cand): number {
     const lw = this.lower;
-    if (lw === null || !lw.last) return 0;
-    return lw.index.find(c.rect, (j) => lw.covers(c, j, this.keys)) >= 0 ? COVER : 0;
+    if (lw === null) return 0;
+    return lw.index.find(c.rect, (j) => lw.last[j]! && lw.covers(c, j, this.keys)) >= 0 ? COVER : 0;
   }
 
   /**
