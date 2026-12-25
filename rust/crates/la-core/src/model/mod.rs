@@ -1056,6 +1056,9 @@ fn font_over(base: &FontSel, v: Option<&Value>) -> FontSel {
     let mut f = base.clone();
     if let Some(Value::Object(o)) = v {
         if let Some(s) = o.get("family").and_then(|x| x.as_str()) {
+            if !s.eq_ignore_ascii_case(&f.family) {
+                f.file = None; // the other family's
+            }
             f.family = s.to_string();
         }
         if let Some(s) = o.get("size").and_then(|x| x.as_f64()) {

@@ -81,6 +81,16 @@ test("in a narrow window every scene can be chosen and the title does not cover 
   expect(at.title).toBeGreaterThan(at.chip);
 });
 
+test("the engine's warnings about extra JSON fields are shown", async ({ page }) => {
+  await open(page, "scatter");
+  const field = page.locator(".json-edit textarea");
+  await page.locator("details", { has: field }).locator("summary").click();
+  await field.fill('{ "avoid": { "label": { "pionts": "hard" } } }');
+  await expect(page.locator(".json-edit .status")).toContainText("class 'pionts' is not produced");
+  await field.fill('{ "placement": { "offset": 3 } }');
+  await expect(page.locator(".json-edit .status")).toHaveText("Merged into the problem.");
+});
+
 test("the arrow keys move between the tabs", async ({ page }) => {
   await open(page, "scatter");
   await page.locator("#tab-options").focus();

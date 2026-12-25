@@ -23,7 +23,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   paths, pins — placed adjacent, on a slider around the mark, or at a distance with a
   leader; internal labels for shapes that have room. Leaders are straight, angled,
   orthogonal, elbowed or curved, and they do not cross. A leader keeps clear of the text of
-  other labels, not of their whole box: it may cross a corner the text leaves empty.
+  other labels, not of their whole box: it may cross a corner the text leaves empty. It ends
+  on the shape of its own label, such as a round balloon, not on the box around it. The elbow
+  of a leader to the margin bends at one of `leaders.angles`.
 - A crowd of marks, such as the ends of the lines of a chart, has its labels in a column on
   leaders that fan out. The column keeps to `leaders.max_length`; where it would be too
   tall, only the least important labels are left out. It could be given up as a whole.
@@ -105,6 +107,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   only (reason `outside`): labels keep off it before it comes in.
 - An area or a line that runs out of the canvas or `canvas.region` is labeled on its part
   inside. Its label was looked for in the whole of it, and was often left out.
+- More names of areas and lines: a river that winds a little along a straight course is
+  named, and an area with only a few pixels to spare has its name inside. On a map of the
+  434 districts of Germany, 191 names stand inside instead of 145.
 - Pinned labels for a view that is only panned: with `warm_start.pin` every label keeps
   its box exactly where the hard rules still allow it, whatever its priority, and the
   solve only adds labels around them (`stats.pinned`). No label moves while a map is
@@ -127,7 +132,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `wrap` ladder step rejected; it still breaks off no letters (`Up / Set`, `France / 3`).
   The result warns of characters the font has no glyph for (`missing_glyphs`), and of a
   font family the engine does not have (`unknown_font`), such as `Segoe UI`: their boxes are
-  estimates. Of a list such as `Inter, sans-serif` the first family it has is taken. The
+  estimates. Of a list such as `Inter, sans-serif` the first family it has is taken. A label
+  with a `family` of its own is no longer measured with the default font's `file`, nor do
+  other labels with that file report its family. The
   text parts of a `composite` label may have a size of their own, measured by the host.
 - `degrade_options.min_font_size` in px is the smallest size of the ladder's `shrink` steps:
   small names no longer shrink with the large ones.
@@ -265,6 +272,17 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   the hover label of sigma shows names that have no place. `serveEngine` takes the promise of
   an engine. `canvasMeasure` measures a problem without a font family in `sans-serif`: the
   browser ignored the family `default`, and with it the font size.
+- The map helpers follow the map as Leaflet and MapLibre draw it, and compile with their types
+  (Mapbox GL's too). The names of streets turn with their streets, labels stay beside their
+  points through a flight, on a globe and across the antimeridian, and a label that only moves
+  keeps its element, so that it can be clicked. A row without coordinates is left out, one
+  without a text is a mark that labels keep off. The features of `avoidLayers` are as large as
+  they are drawn, with their holes, and are read again when their tiles arrive. An item that
+  becomes more important gets its label at once. A forgotten `text` or position is an error.
+- The helpers work under a strict Content Security Policy and in contrast themes, and draw no
+  transitions for users who prefer reduced motion. `renderLabels` draws the labels of a problem
+  that names no font in the font it is given; they were drawn in the browser's `sans-serif`.
+  The Vega transform avoids a mark whatever its name is, also when `options` sets other costs.
 - The graph helpers place labels as the libraries draw them. `labelCytoscape` takes size,
   wrapping, background and turn from the stylesheet, names a compound node on its top edge and
   a curved edge along its curve, knows the shapes of the nodes and lets leaders go with them;

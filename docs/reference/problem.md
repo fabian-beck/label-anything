@@ -122,7 +122,7 @@ Without `canvas`, the canvas is:
 | `anchor` | `{"type": "point", "x", "y", "mark"}`, `{"type": "area", "polygon", "holes", "dot"}` or `{"type": "line", "points", "width", "dot"}` ([shapes, areas and lines](../tutorials/shapes.md)) |
 | `label` | text, icon, box or composite ([labels](#labels)) |
 | `attrs` | free data for priority terms and expressions |
-| `priority`, `tier`, `required` | an explicit score; a tier; `required`: never omitted while a non-required label is placed |
+| `priority`, `tier`, `required` | an explicit score; a tier, which outranks every score (of both, higher is more important); `required`: never omitted while a non-required label is placed |
 | `group` | items with the same group share one label, for example coincident points. It joins their different texts with commas. A distant label has a leader to each of them, a boundary label one for all, and a label beside or between them none: for points that lie apart, set `models: ["distant"]` |
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |
@@ -215,7 +215,7 @@ can draw the icon and the text.
 | Key | |
 |---|---|
 | `font.family` | `"default"` is the bundled Noto Sans, weights 400 and 700; italic falls back to upright |
-| `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)) |
+| `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. A label with another `family` needs a `file` of its own. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)) |
 | `padding` | added to the text block on every side; part of the label box |
 | `margin` | the space around a label: this from other items' marks, twice this from other labels. Leaders keep 0.4 em whatever the margin. In px or em; `0` packs labels as tightly as it goes |
 | `mark` | the mark of an item that sets none |

@@ -13,7 +13,7 @@ draws or applies the result:
 | `@label-anything/extras/d3` | d3 | `labelSelection(selection, text, options)` labels the selected SVG elements; the rest of the `<svg>` is the obstacle background |
 | `@label-anything/extras/plot` | Observable Plot | `labelAnything(data, options)`: a text mark whose labels avoid each other and the marks drawn before it |
 | `@label-anything/extras/vega` | Vega | `registerVegaTransform(vega)` adds a `labelAnything` transform (a drop-in for Vega's `label`) |
-| `@label-anything/extras/leaflet` | Leaflet | `labelLayer(L, data, options)`: a layer for points and lines, re-solved after every move |
+| `@label-anything/extras/leaflet` | Leaflet 1.x | `labelLayer(L, data, options)`: a layer for points and lines, re-solved after every move |
 | `@label-anything/extras/maplibre` | MapLibre GL / Mapbox GL | `labelMapLibre(map, data, options)`: an SVG overlay for points and lines that follows the map |
 | `@label-anything/extras/cytoscape` | Cytoscape.js since 3.12 | `labelCytoscape(cy, options)` positions Cytoscape's own node and edge labels |
 | `@label-anything/extras/sigma` | sigma.js 3, and 2 since 2.3 | `labelSigma(renderer, options)` replaces sigma's label renderers |

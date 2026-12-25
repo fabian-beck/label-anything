@@ -1,6 +1,7 @@
 import type { LabelResult } from "@label-anything/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LabelMotion } from "../src/motion.js";
+import type { Anchors } from "../src/stable.js";
 
 type Placement = LabelResult["placements"][number];
 
@@ -58,6 +59,29 @@ describe("LabelMotion", () => {
     expect(boxOf(m.frame(middle, 3000), "a")!.x).toBeCloseTo(32, 9);
     expect(boxOf(m.frame(at(["a", 54, 10], ["b", 80, 5]), 3010), "a")).toEqual({ x: 59, y: 5, w: 30, h: 20 });
     expect(boxOf(m.frame(middle, 3020), "b")!.x).toBe(82);
+  });
+
+  it("turns a label with the direction of its anchor, that of a street, but never upside down", () => {
+    const m = new LabelMotion({ moveDelay: 0 });
+    const street = (x: number, y: number, direction: number) => new Map([["a", [x, y, direction] as const]]);
+    /** Where the middle of the name is, and its rotation. */
+    const spot = (anchors: Anchors, now: number) => {
+      const { box, rotation } = m.frame(anchors, now).result.placements[0]!;
+      return [box!.x + 30, box!.y + 5, rotation].map((v) => Math.round(v! * 1e6) / 1e6 + 0);
+    };
+    // the name is 10 px above its street
+    m.target(result(lab("a", [-30, -15, 60, 10], [0, 0])), street(0, 0, 0), 0);
+    expect(spot(street(100, 50, 60), 10)).toEqual([108.660254, 45, 60]);
+    expect(spot(street(100, 50, 90), 20)).toEqual([110, 50, -90]);
+    expect(spot(street(100, 50, 180), 30)).toEqual([100, 60, 0]);
+    // it goes with another place on from now, where the street has another direction: it stays
+    const [x, y, r] = spot(street(100, 50, -30), 40) as [number, number, number];
+    m.rebase(street(100, 50, -30), street(140, 40, -10));
+    expect(spot(street(140, 40, -10), 50)).toEqual([x, y, r]);
+    // so it does when a result finds it there
+    m.target(result(lab("a", [x - 30, y - 5, 60, 10], [140, 40], { rotation: r })), street(140, 40, -10), 60);
+    expect(spot(street(140, 40, -10), 160)).toEqual([x, y, r]);
+    expect(m.moving).toBe(false);
   });
 
   it("held, starts no change; settled, it shows them all in one transition, without the delays", () => {
@@ -404,6 +428,25 @@ describe("LabelMotion", () => {
     m.target(result(lab("a", [12, 0, 30, 14], [10, 7], text("1204", "alternative:0"))), undefined, 2000);
     expect(drawn(2399)).toBe("queue 1204");
     expect(drawn(2400)).toBe("1204");
+  });
+
+  it("changes each label from one frame to the next for a user who prefers reduced motion, with the same delays", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" }));
+    const m = new LabelMotion();
+    vi.unstubAllGlobals();
+    const anchors = at(["a", 10, 5], ["b", 80, 5], ["c", 150, 5]);
+    const [a, b, c] = [lab("a", [12, 0, 30, 10], [10, 5], rank(0)), lab("b", [82, 0, 30, 10], [80, 5], rank(1)), lab("c", [152, 0, 30, 10], [150, 5], rank(2))];
+    m.target(result(a, b), anchors, 0);
+    m.target(result({ ...a, box: { x: 12, y: 8, w: 30, h: 10 } }, c), anchors, 100);
+    const drawn = [116, 340, 360, 590, 610, 620].map((t) => {
+      const f = m.frame(anchors, t);
+      expect(f.opacity.size).toBe(0);
+      return [boxOf(f, "a")!.y, ...idsOf(f).sort()].join(" ");
+    });
+    expect(drawn).toEqual(["0 a b", "0 a b", "0 a b c", "0 a b c", "8 a c", "8 a c"]);
+    // two labels that meet while the view moves are not drawn over each other
+    const near = at(["a", 10, 5], ["c", 12, 13]);
+    expect([700, 860, 880].map((t) => idsOf(m.frame(near, t)).length)).toEqual([2, 2, 1]);
   });
 
   it("draws every solve as it is with duration 0, and uses the solve's anchors without placement anchors", () => {

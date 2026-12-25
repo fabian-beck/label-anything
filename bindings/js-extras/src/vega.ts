@@ -13,16 +13,17 @@
  *                   "avoidMarks": ["trend"], "priority": "datum.datum.population" }] }
  * ```
  *
- * Like `label`, it works on a text mark with reactive geometry (`from.data` = the labeled
- * mark) and writes `x`, `y`, `opacity`, `align` and `baseline` (`as`). With `leaders`, it
- * also writes `leaderPath` (SVG path data, for a `path` mark on the text mark's data).
- * Avoided marks become vector obstacles with their mark name as class. Vega draws the
- * text items as encoded, so labels are moved but never wrapped or shrunk (the ladder
- * leaves out `wrap`, `truncate` and `shrink`).
+ * Like `label`, it works on a text mark with reactive geometry (`from.data` = the labeled mark)
+ * and writes `x`, `y`, `opacity`, `align` and `baseline` (`as`). With `leaders`, it also writes
+ * `leaderPath` (SVG path data, for a `path` mark on the text mark's data). Avoided marks become
+ * vector obstacles with their mark name as class. `options` takes further fields of the problem
+ * as JSON, such as `{"avoid": {"label": {"trend": 0.5}}}`. Vega draws the text items as encoded,
+ * so labels are moved but never wrapped or shrunk (the ladder leaves out `wrap`, `truncate` and
+ * `shrink`).
  */
 import type { FontSpec, LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
 import { isPromiseLike, resolveEngine, type AnyEngine, type Engine } from "./engine.js";
-import { buildProblem, keepHostText, obstacleClass, placeOptionsOf, resolveFont, type LabelOptions, type PointAnchor } from "./options.js";
+import { avoidByClass, buildProblem, classesOf, keepHostText, placeOptionsOf, resolveFont, type LabelOptions, type PointAnchor } from "./options.js";
 import { leaderPath, leadersOf, lineStart } from "./render.js";
 
 /** The parts of the `vega` module used here. */
@@ -142,7 +143,9 @@ function layout(
   if (params.leaders === undefined && opts.leaders === undefined) opts.leaders = false;
   if (typeof params.padding === "number") opts.padding = params.padding;
   if (typeof params.options === "string" && params.options) {
-    Object.assign(opts, { problem: { ...opts.problem, ...(JSON.parse(params.options) as Partial<LabelProblem>) } });
+    // (its `avoid` is the helper's option: the avoided marks stay hard unless it says otherwise)
+    const { avoid, ...problem } = JSON.parse(params.options) as Partial<LabelProblem>;
+    Object.assign(opts, { problem: { ...opts.problem, ...problem } }, avoid && { avoid });
   }
 
   // Priority: a field accessor, else the sort comparator's order (first = most important).
@@ -186,16 +189,20 @@ function layout(
   });
 
   const vectors: VectorLayer[] = [];
-  const avoid = (params.avoidMarks as SceneItem[][] | undefined) ?? [];
-  avoid.forEach((markItems, k) => {
-    const layer = obstacleLayer(markItems, k);
-    if (layer) vectors.push(layer);
-  });
+  const avoided = (params.avoidMarks as SceneItem[][] | undefined) ?? [];
+  const names = avoided.map((markItems, k) => markItems[0]?.mark?.name ?? `avoid${k}`);
+  const classes = classesOf(names);
   // Avoided marks are hard by default (as in Vega's label transform).
   const hard: Record<string, "hard"> = {};
-  for (const v of vectors) if (v.class !== undefined) hard[v.class] = "hard";
-  if (!opts.avoid) opts.avoid = { label: hard };
-  else opts.avoid = { ...opts.avoid, label: { ...hard, ...opts.avoid.label } };
+  avoided.forEach((markItems, k) => {
+    const id = classes.get(names[k]!)!;
+    const layer = obstacleLayer(markItems, id);
+    if (!layer) return;
+    vectors.push(layer);
+    hard[id] = "hard";
+  });
+  const costs = avoidByClass(opts.avoid, classes);
+  opts.avoid = { ...costs, label: { ...hard, ...costs.label } };
 
   // Vega draws the text items as encoded: labels are moved, never wrapped or shrunk.
   const problem = keepHostText(
@@ -252,8 +259,8 @@ function baseGeometry(
   return { anchor, mark: { shape: "rect", w, h } };
 }
 
-/** Vector obstacles of the items of an avoided mark (class: the mark name). */
-function obstacleLayer(markItems: SceneItem[], k: number): VectorLayer | null {
+/** Vector obstacles of the items of an avoided mark. */
+function obstacleLayer(markItems: SceneItem[], id: string): VectorLayer | null {
   const rects: [number, number, number, number][] = [];
   const polylines: [number, number][][] = [];
   const visit = (items: SceneItem[]) => {
@@ -283,7 +290,7 @@ function obstacleLayer(markItems: SceneItem[], k: number): VectorLayer | null {
   };
   visit(markItems ?? []);
   if (!rects.length && !polylines.length) return null;
-  const layer: VectorLayer = { class: obstacleClass(markItems[0]?.mark?.name, `avoid${k}`) };
+  const layer: VectorLayer = { class: id };
   if (rects.length) layer.rects = rects;
   if (polylines.length) {
     layer.polylines = polylines;

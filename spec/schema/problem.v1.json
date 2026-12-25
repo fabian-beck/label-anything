@@ -2083,7 +2083,7 @@
               "d": {
                 "type": "string",
                 "minLength": 1,
-                "description": "SVG path data, flattened with 0.25 px tolerance."
+                "description": "SVG path data. Its curves become polygons, true to 0.25 px of the canvas."
               },
               "relative": {
                 "type": "boolean",

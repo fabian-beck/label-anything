@@ -21,6 +21,8 @@ The loader must find the shared library at startup, here through `LD_LIBRARY_PAT
 
 ## C
 
+This is `main.c`:
+
 ```c
 --8<-- "examples/tutorials/c/basics.c:program"
     return rc;

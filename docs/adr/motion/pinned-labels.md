@@ -25,7 +25,10 @@ Spec §10.1:
 - **`pin: false`** on a label, as one on a leader after a zoom: it takes its cheapest place,
   its old one among them, instead of its old one first. A pinned solve has no local search
   that would find it a better place later.
-- **The map helpers** pin after a pan and yield after a zoom by default.
+- **The map helpers** pin after a pan and yield after a zoom by default. They also yield
+  when the text or the priority of an item changes: on a resting map no zoom would come to
+  label the item that a user has picked. Rows that come do not make them yield: an app that
+  loads the rows of the view after each pan would move labels with every pan.
 - **The playground's maps have zoom levels**, a factor √2 apart. While a map is zoomed it is
   solved at these scales only: zooming in at each of them in turn with `pin: true` from the
   one before (labels on leaders are free), zooming out from the labels the level had on the

@@ -935,12 +935,21 @@ function weightOf(v: unknown): number | null {
   return null;
 }
 
+/** Whether two names of font families are the same: their case does not count. */
+export function sameFamily(a: string, b: string): boolean {
+  const lower = (s: string): string => s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+  return a.length === b.length && lower(a) === lower(b);
+}
+
 /** Merge a font object over a base font. */
 function fontOver(base: FontSel, v: unknown): FontSel {
   const f = base.clone();
   if (isObject(v)) {
     const family = asStr(get(v, "family"));
-    if (family !== null) f.family = family;
+    if (family !== null) {
+      if (!sameFamily(family, f.family)) f.file = null; // the other family's
+      f.family = family;
+    }
     const size = asF64(get(v, "size"));
     if (size !== null) f.size = size;
     const w = get(v, "weight");

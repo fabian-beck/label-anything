@@ -209,7 +209,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
   let group: SVGGElement | undefined;
   if (doc && cy.container()) {
     svg = doc.createElementNS(SVG_NS, "svg") as SVGSVGElement;
-    svg.setAttribute("style", "position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1");
+    svg.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1";
     group = doc.createElementNS(SVG_NS, "g") as SVGGElement;
     svg.appendChild(group);
     cy.container()!.appendChild(svg);

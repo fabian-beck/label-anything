@@ -149,6 +149,7 @@ export function labelSelection<D>(
       const t = inverseTransform(viewBoxMatrix(scene, svg.getAttribute("preserveAspectRatio")));
       if (t) container.setAttribute("transform", t);
       else container.removeAttribute("transform");
+      container.replaceChildren(); // each call draws its labels anew
       renderLabels(container, r, { ...opts, font });
     }
     return r;
