@@ -242,6 +242,22 @@ def test_a_range_that_cannot_be_worked_out_must_be_set() -> None:
         label_points(go.Figure(go.Scatter(x=[1, 2], y=[50, 100], error_y={"array": [9, 9]})), [1], [50], ["a"])
 
 
+def test_points_without_a_name_have_no_label() -> None:
+    pd = pytest.importorskip("pandas")
+    out = label_points(go.Figure(), [0, 1, 2, 3], [0, 1, 0, 1], ["a", None, pd.NA, ""])
+    assert [a["text"] for a in out.annotations] == ["a"]
+    assert [p.reason for p in out.result.placements] == [None, "no_label", "no_label", "no_label"]
+    lines = go.Figure([go.Scatter(x=[0, 1], y=[k, k], name="x", mode="lines") for k in range(2)])
+    lines.update_layout(showlegend=False)
+    assert [a["text"] for a in label_lines(lines, labels=[pd.NA, "b"]).annotations] == ["b"]
+
+
+def test_warnings_of_the_engine_are_passed_on() -> None:
+    with pytest.warns(UserWarning, match="population") as caught:
+        label_points(go.Figure(), [0, 1], [0, 1], ["a", "b"], priority="population")
+    assert caught[0].filename == __file__
+
+
 def test_leaders_keep_small_values() -> None:
     p = [1e-12, 1e-20, 1e-30]
     fig = go.Figure(go.Scatter(x=[1, 2, 3], y=p, mode="markers")).update_yaxes(type="log")

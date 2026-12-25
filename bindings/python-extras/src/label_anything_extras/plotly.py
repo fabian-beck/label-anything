@@ -21,14 +21,14 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import label_anything as la
 from label_anything.labels import is_missing
 
-from ._defaults import default_avoid, item_ids, layered_avoid, take_per_item
+from ._defaults import default_avoid, item_ids, layered_avoid, take_per_item, warn
 
 __all__ = ["PlotlyLabels", "label_lines", "label_points"]
 
@@ -342,9 +342,9 @@ def _sizes(marker_size: Any, n: int) -> List[float]:
 
 def label_points(
     fig: Any,
-    x: Sequence[Any],
-    y: Sequence[Any],
-    labels: Sequence[Any],
+    x: Iterable[Any],
+    y: Iterable[Any],
+    labels: Iterable[Any],
     *,
     xref: str = "x",
     yref: str = "y",
@@ -363,6 +363,8 @@ def label_points(
 
     ``x`` and ``y`` are data values: numbers, or on a date axis dates and date strings.
 
+    * ``labels``: one per point: texts, numbers or any label of :func:`label_anything.place`;
+      a missing or blank one (``None``, NaN, ``""``) means no label.
     * ``xref`` / ``yref`` (or ``row`` / ``col`` of a subplot grid): the axes. An axis without
       a range gets one that shows its scatter traces and the points, shared with the axes
       that match it. How far other traces (bars, heatmaps), stacked traces and error bars
@@ -374,7 +376,8 @@ def label_points(
     * ``annotation_kw`` / ``line_kw``: extra annotation properties / shape line style; a
       ``font`` in ``annotation_kw`` is merged into the measured one (``color``,
       ``family``, ...); a different ``size`` raises ``TypeError`` (use ``font_size``).
-    * ``**opts``: keyword options of :func:`label_anything.place`.
+    * ``**opts``: keyword options of :func:`label_anything.place`. The warnings of the result
+      are also given as Python warnings.
     """
     return _label(
         fig, x, y, labels, None, xref=xref, yref=yref, row=row, col=col, font_size=font_size,
@@ -392,8 +395,8 @@ def _is_line_trace(t: Any) -> bool:
 
 def label_lines(
     fig: Any,
-    traces: Optional[Sequence[Any]] = None,
-    labels: Optional[Sequence[Any]] = None,
+    traces: Optional[Iterable[Any]] = None,
+    labels: Optional[Iterable[Any]] = None,
     *,
     xref: str = "x",
     yref: str = "y",
@@ -447,9 +450,9 @@ def label_lines(
 
 def _label(
     fig: Any,
-    x: Sequence[Any],
-    y: Sequence[Any],
-    labels: Sequence[Any],
+    x: Iterable[Any],
+    y: Iterable[Any],
+    labels: Iterable[Any],
     lines: Optional[List[Any]],
     *,
     xref: str,
@@ -543,10 +546,10 @@ def _label(
         keep, anchors, marks = [], [], None
         for i, t in enumerate(lines):
             run = [p for p in drawn(t) if all(map(math.isfinite, p))]
-            if any(q != run[0] for q in run) and label_list[i] not in (None, ""):
+            if any(q != run[0] for q in run) and not is_missing(label_list[i]) and label_list[i] != "":
                 keep.append(i)
                 anchors.append(la.Line(run, width=float(_get(t, "line", "width") or 2.0)))
-    per_item = take_per_item(opts, keep, n, ("attrs", "required", "groups", "keep_with", "item_placement"))
+    per_item = take_per_item(opts, keep, n, ("attrs", "required", "groups", "keep_with", "regions", "item_placement"))
 
     if avoid_traces:
         labeled = {spot(p) for p in anchors} if lines is None else set()
@@ -570,6 +573,8 @@ def _label(
         **per_item,
         **opts,
     )
+    for w in res.warnings:
+        warn(w["message"])
 
     akw: Dict[str, Any] = {"showarrow": False, "xanchor": "center", "yanchor": "middle"}
     akw.update(annotation_kw or {})
