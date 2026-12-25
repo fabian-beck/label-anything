@@ -15,8 +15,8 @@ errors at once:
 {
   "valid": false,
   "errors": [
-    { "pointer": "/items/0/anchor/y", "code": "required", "message": "missing required property 'y'" },
-    { "pointer": "/defaults/padding", "code": "unit", "message": "invalid length \"3qq\": use a number (px) or <number>px|pt|em" }
+    { "pointer": "/defaults/padding", "code": "unit", "message": "invalid length \"3qq\": use a number (px) or <number>px|pt|em" },
+    { "pointer": "/items/0/anchor/y", "code": "required", "message": "missing required property 'y'" }
   ],
   "warnings": [
     { "pointer": "/avoid/label/lnies", "code": "unknown_class", "message": "class 'lnies' is not produced by any obstacle source" }
