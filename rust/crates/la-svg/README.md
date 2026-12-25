@@ -6,7 +6,7 @@
 SVG backgrounds as obstacle geometry: the crate parses an SVG document with its own small
 XML parser, resolves styles and transforms, and turns what the document draws into
 polygons, polylines and text boxes in canvas pixels, classified by CSS-like selectors.
-No dependencies. The TypeScript package `@label-anything/svg` implements the same
+No dependencies outside the project. The TypeScript package `@label-anything/svg` implements the same
 algorithms.
 
 Part of [Label Anything](https://fabian-beck.github.io/label-anything/), a label placement engine for charts, maps and

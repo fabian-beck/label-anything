@@ -195,8 +195,12 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   Control characters in a label no longer break it.
 - Warnings for what is probably a mistake: a polygon or path mark that lies around the origin
   instead of its anchor (`mark_off_anchor`; offsets from the anchor need `relative: true`), and
-  content of an SVG background that the engine skips, such as a `<use>` of another file
-  (`ignored`).
+  content of an SVG background that the engine skips, such as a `<use>` of another file or
+  text on a path (`ignored`).
+- SVG backgrounds follow the CSS of their file: `transform`, `transform-origin`, `x`, `width`
+  and the like in style sheets, custom properties (`var()`), letter and word spacing. Their
+  curves are the same to the last bit in both engines, and deeply nested groups no longer end
+  a thread with a small stack.
 - An item with a blank label (no text, only white space) is not labeled: its entry in the
   result has the reason `no_label`, it is not counted in `stats.total`, and other labels
   keep off its mark as off an unlabeled point. It was an empty box that took a place.

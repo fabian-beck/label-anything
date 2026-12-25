@@ -118,16 +118,16 @@ fn path_data() {
 
 #[test]
 fn transforms() {
-    let m = parse_transform("translate(10, 20) scale(2)").unwrap();
+    let m = parse_transform("translate(10, 20) scale(2)", None).unwrap();
     assert_eq!(m.apply(1.0, 1.0), [12.0, 22.0]);
-    let r = parse_transform("rotate(90 10 10)").unwrap();
+    let r = parse_transform("rotate(90 10 10)", None).unwrap();
     let p = r.apply(20.0, 10.0);
     assert!(close(p[0], 10.0) && close(p[1], 20.0));
-    let k = parse_transform("skewX(45)").unwrap();
+    let k = parse_transform("skewX(45)", None).unwrap();
     let q = k.apply(0.0, 10.0);
     assert!(close(q[0], 10.0) && close(q[1], 10.0));
     assert_eq!(
-        parse_transform("matrix(1,2,3,4,5,6)").unwrap(),
+        parse_transform("matrix(1,2,3,4,5,6)", None).unwrap(),
         Affine::new(1.0, 2.0, 3.0, 4.0, 5.0, 6.0)
     );
     for bad in [
@@ -139,9 +139,9 @@ fn transforms() {
         "matrix(1 2 3 4 5)",
         "translate 1 2",
     ] {
-        assert!(parse_transform(bad).is_none(), "{bad}");
+        assert!(parse_transform(bad, None).is_none(), "{bad}");
     }
-    assert_eq!(parse_transform("").unwrap(), Affine::IDENTITY);
+    assert_eq!(parse_transform("", None).unwrap(), Affine::IDENTITY);
 }
 
 #[test]
@@ -321,7 +321,7 @@ fn style_of(decls: &[(&str, &str)], parent: &Computed) -> Computed {
     for (n, v) in decls {
         apply(&mut s, n, v, &|id| id == "g");
     }
-    compute(&s, parent, None)
+    compute(&s, parent, None, &|_| false)
 }
 
 #[test]
@@ -466,8 +466,8 @@ fn flattening_respects_the_tolerance() {
         }
     }
     // Sagitta-based segment counts.
-    assert_eq!(arc_segments(30.0, std::f64::consts::TAU, 0.1), 39);
-    assert_eq!(arc_segments(0.01, std::f64::consts::TAU, 0.25), 4);
+    assert_eq!(arc_segments(30.0, 360.0, 0.1), 39);
+    assert_eq!(arc_segments(0.01, 360.0, 0.25), 4);
     assert_eq!(
         arc_segments(1e300, 1.0, 0.25),
         crate::flatten::MAX_CURVE_SEGMENTS

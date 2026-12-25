@@ -39,6 +39,8 @@ pub(crate) enum Pseudo {
     Background,
     Filled,
     Unfilled,
+    /// `:root`, in `<style>` sheets only.
+    Root,
 }
 
 /// Attribute value test: `=` exact, `^=` prefix, `$=` suffix, `*=` substring (as in CSS,
@@ -394,6 +396,9 @@ impl P<'_> {
         if self.peek() == Some(b'(') {
             return Err(self.err(&format!("pseudo-class ':{name}()' is not supported")));
         }
+        if self.mode == SelectorMode::Css && name == "root" {
+            return Ok(Pseudo::Root);
+        }
         let p = match name.as_str() {
             "small" => Pseudo::Small,
             "background" => Pseudo::Background,
@@ -475,6 +480,7 @@ fn compound_matches(c: &Compound, els: &[Element], i: usize, ctx: &MatchContext)
             }),
             Pseudo::Filled => el.filled,
             Pseudo::Unfilled => !el.filled,
+            Pseudo::Root => el.parent.is_none(),
         };
         if !ok {
             return false;

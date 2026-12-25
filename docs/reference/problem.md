@@ -287,8 +287,12 @@ The `selector` of an SVG class rule, a region rule and `from_svg` is a subset of
 * `:small` (at most 16 px wide and high), `:background` (at least 90% of the canvas in both
   directions), `:filled` and `:unfilled`.
 
-Any other selector is a `pattern` error. Clipping, masks, filters, markers and dashes are
-not modelled ([spec §4.5](gh:spec/spec.md#45-svg-backgrounds)).
+Any other selector is a `pattern` error.
+
+Styles come from attributes, `style` and `<style>` sheets, with custom properties (`var()`)
+and CSS transforms. Clipping, masks, filters, markers and dashes are not modelled, nor are
+vertical text, text on a path and `transform-box`, for which there is an `ignored` warning
+([spec §4.5](gh:spec/spec.md#45-svg-backgrounds)).
 
 ### Regions
 

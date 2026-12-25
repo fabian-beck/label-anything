@@ -100,6 +100,11 @@ or base64 PNG, JPEG or WebP; raw pixels go in `rgba`. An image that does not mat
 canvas pixel for pixel, such as a HiDPI screenshot, needs a `scale` (raster pixels per
 canvas pixel) and perhaps an `offset` (where its top-left corner lies on the canvas).
 
+In JavaScript, `@label-anything/core` reads PNG only (`@label-anything/wasm` all three).
+Decode a JPEG or WebP image first, in browsers with `await decodeAsync(bytes)` of
+`@label-anything/raster`, and pass the pixels as the option `raster`
+([JavaScript](../reference/javascript.md#raster-pixels-and-files)).
+
 Phones store a portrait photo on its side, with a note how to turn it (the EXIF
 orientation). A JPEG file is read upright, as viewers show it.
 

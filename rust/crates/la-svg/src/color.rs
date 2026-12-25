@@ -1,6 +1,8 @@
 //! Paint values: we only need to know whether something is painted and with which alpha.
 //! Mirrors `color.ts`.
 
+use crate::css::find_top;
+
 /// A parsed paint before `url(#…)` references are resolved.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum PaintSpec {
@@ -262,6 +264,13 @@ pub(crate) fn parse_paint(s: &str) -> Option<PaintSpec> {
             }
         };
         return Some(PaintSpec::Url(id, fallback));
+    }
+    // of the colours of the two themes the light one
+    if t.get(..11)
+        .is_some_and(|p| p.eq_ignore_ascii_case("light-dark("))
+    {
+        let light = &t[11..find_top(t.as_bytes(), 11, b",)")];
+        return parse_color_alpha(light).map(PaintSpec::Color);
     }
     parse_color_alpha(t).map(PaintSpec::Color)
 }
