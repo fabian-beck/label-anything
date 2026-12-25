@@ -118,6 +118,14 @@ class PlaceIT {
   }
 
   @Test
+  void aBlankTextIsNoLabel() {
+    LabelResult r = LabelAnything.place(LabelProblem.builder().canvas(200, 100)
+        .item("a", 50, 50, Label.text("Alpha")).item("b", 150, 50, Label.text(" ")).build());
+    assertEquals(Reason.NO_LABEL, r.placement("b").orElseThrow().reason());
+    assertEquals(1, r.stats().total());
+  }
+
+  @Test
   void fanLabelsAreTyped() {
     LabelResult r = LabelAnything.place(Json.write(TestSupport.placeCaseProblem("fan-always.json")));
     assertEquals(2, r.stats().placed());
