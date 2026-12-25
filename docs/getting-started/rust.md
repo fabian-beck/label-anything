@@ -21,12 +21,13 @@ Once it is published, `label-anything = "0.1"` will do.
 |---|---|---|
 | `parallel` | on | data-parallel phases on all cores (rayon); results do not depend on the number of threads |
 | `decode` | on | PNG, JPEG and WebP raster backgrounds; raw RGBA works without it |
-| `std-clock` | on | the system clock for the solver's time guard; leave it out on `wasm32-unknown-unknown` |
+| `woff2` | off | WOFF2 fonts in `font.file`; TrueType and OpenType always work |
 
 ## Place labels
 
 ```rust
 --8<-- "rust/crates/label-anything/examples/getting_started.rs:place"
+}
 ```
 
 `place` validates the problem and solves it. The result has one placement per item, in
@@ -54,18 +55,19 @@ so `?` works. `validate` returns the same errors without solving, and the warnin
 
 `place` reads the files a problem names (backgrounds, fonts) relative to the working
 directory. `place_with` takes the environment of the solve instead:
-`NativeEnv::with_base_dir` resolves relative paths against another directory, and an
-environment whose field `allow_files` is `false` reads no files, for problems from an
-untrusted source. `render_svg` draws the [debug overlay](../tutorials/debugging.md).
+`NativeEnv::with_base_dir` resolves relative paths against another directory, and
+`NativeEnv::without_files` reads no files, for problems from an untrusted source.
+`render_svg` draws the [debug overlay](../tutorials/debugging.md).
 
 ```rust
 --8<-- "rust/crates/label-anything/examples/getting_started.rs:render"
 ```
 
 The trait `Env` is everything the engine asks its host: files, the clock, text
-measurement, a priority and a cost callback, progress and cancellation. Every method has a
-default, so an environment implements only what it changes. Here text is measured as the
-host will draw it:
+measurement, priorities, extra costs, progress and cancellation. Every method has a
+default, so an environment implements only what it changes. For `extra_cost`,
+`has_cost_callback` has to return `true`: candidates are then evaluated one after the other
+on the calling thread. Here text is measured as the host will draw it:
 
 ```rust
 --8<-- "rust/crates/label-anything/examples/getting_started.rs:env"

@@ -217,13 +217,19 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   times the budget (three times before).
 - The path of a raster image needs no extension: only text that starts like a PNG, JPEG or
   WebP image is taken for base64.
-- A text has at most 10,000 characters (`limit`). Wrapping long texts is fast: 1,500 words
-  took more than a minute.
+- A solve that is cancelled ends at once, also while it still looks for places: with
+  thousands of points at one spot it went on for half a minute.
+- A text has at most 10,000 characters (`limit`). Wrapping long texts is fast in Arabic and
+  other scripts whose letters join, too, where 1,500 words took more than a minute, and asks
+  a `measure` callback a few times instead of thousands.
 
 ### Packages
 
 - Rust: the crate `label-anything` and its parts (`label-anything-core`, `-text`,
-  `-expr`, `-svg`, `-raster`, `-render`).
+  `-expr`, `-svg`, `-raster`, `-render`). `NativeEnv::without_files()` solves problems of
+  strangers. An `Env` of your own implements only what it changes (`priority` needed a second
+  method to have an effect), and an answer that is not a finite number is named. The default
+  features work in a browser's WebAssembly, too.
 - Command line: `label-anything` (`place`, `render`, `validate`, `bench`, `serve`). `serve`
   answers a small problem on a kept-alive connection in under 1 ms (44 ms before), and
   `/health` while all workers are busy; it reads files only with `--allow-files`, on every
@@ -268,7 +274,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
   before; a named module, for `jlink`. `textLayout()` and `parts()` of a placement say where
   to draw its lines, `byId()` finds a label. The message on a wrong number names its item and
-  field. Several class loaders can load the JAR, as in an application server.
+  field. Several class loaders can load the JAR, as in an application server. A raster that
+  the memory cannot hold is an error (`limit`), not the end of the JVM.
 - C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go. The library
   has a name of its own (soname, install name), so that programs find it at run time; a
   raster size that cannot be right is an error (`limit`) instead of the end of the process.
+  The pixels are copied once, not twice.

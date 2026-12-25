@@ -100,7 +100,8 @@ pub struct FontSel {
     pub size: f64,
     pub line_height: f64,
     /// Font file (data URL or path) to register for this family/weight/style.
-    pub file: Option<String>,
+    /// A path or a data URL (shared: every item has its own copy of the default font).
+    pub file: Option<Arc<str>>,
 }
 
 impl FontSel {
@@ -1070,7 +1071,7 @@ fn font_over(base: &FontSel, v: Option<&Value>) -> FontSel {
             f.line_height = s;
         }
         match o.get("file") {
-            Some(Value::String(s)) => f.file = Some(s.clone()),
+            Some(Value::String(s)) => f.file = Some(s.as_str().into()),
             Some(Value::Null) => f.file = None,
             _ => {}
         }
@@ -1263,7 +1264,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         italic: o.string("defaults.font.style") == "italic",
         size: o.f64("defaults.font.size"),
         line_height: o.f64("defaults.font.line_height"),
-        file: o.get("defaults.font.file").as_str().map(str::to_string),
+        file: o.get("defaults.font.file").as_str().map(Arc::from),
     };
     let default_em = default_font.size;
 

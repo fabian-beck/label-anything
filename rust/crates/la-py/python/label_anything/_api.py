@@ -94,7 +94,7 @@ def _load(problem: ProblemLike) -> JSONDict:
         loaded: JSONDict = json.loads(dumps(problem))
         return loaded
     if isinstance(problem, os.PathLike):
-        with open(problem, encoding="utf-8") as f:
+        with open(problem, encoding="utf-8-sig") as f:
             from_file: JSONDict = json.load(f)
             return from_file
     if isinstance(problem, str):

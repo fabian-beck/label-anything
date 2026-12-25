@@ -1810,13 +1810,13 @@ reported as omitted.
 ### 10.3a Cancellation and progress
 
 Hosts may cancel a solve (a cancellation token, an `AbortSignal`). The solver polls the
-request at every priority band and every 64 items of the greedy pass and at every item the
-local search or the align pass visits or the last repair gives more candidates. Once cancelled it stops improving: the greedy pass
-places no further items (they are reported as `budget_exhausted`), the local search and the
-align pass keep what they have, and repair and verification still run, so the result is
-valid; `stats.cancelled` is `true`.
-Progress is reported per greedy band and per round of the local search as
-`(phase, fraction)`.
+request while it generates the candidates, at every priority band and every 64 items of the
+greedy pass, and at every item the local search or the align pass visits or the last repair
+gives more candidates. Once cancelled it stops improving: the greedy pass places no further
+items (they are reported as `budget_exhausted`), the local search and the align pass keep
+what they have, and repair and verification still run, so the result is valid;
+`stats.cancelled` is `true`. Progress is reported per greedy band and per round of the local
+search as `(phase, fraction)`.
 
 ### 10.4 Determinism
 
