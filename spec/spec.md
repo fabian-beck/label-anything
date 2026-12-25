@@ -1167,13 +1167,14 @@ With `placement.own_nearest`, a candidate with `run_j ≥ w/2` for some `j` is i
 item's font size) costs `0.5 · w_ambiguity · (1 − max(gap − q, 0) / em)`. Lines listed as
 obstacles only have no part in this rule.
 
-**Its own line.** A label on its line covers the line, so what a soft class has under the
-line's stroke is free: the class's covered area (§8) is reduced, to no less than 0, by
-`min(width, h) · Σ len · hits / n` over the parts of the line's segments inside the
-label's box, turned as the label is (Liang–Barsky clipping). A part of length `len` is
-sampled at the middles of `n = max(1, ⌈len / c⌉)` equal pieces, `hits` of them in cells
-with a coverage above 0. Listed as an obstacle to keep other labels off it, a street still
-carries its own name.
+**Its own line.** A label on its line covers the line, and the cover of a turned label
+beside it (§6.5) reaches over it, so what a soft class has under the line's stroke is free:
+the class's covered area (§8) is reduced, to no less than 0, by the area under the stroke,
+measured alike. In the label box, or in each box of a turned label's cover, that is
+`min(width · Σ len · hits / n, the box's area)` over the parts of the line's segments inside
+the box (Liang–Barsky clipping). A part of length `len` is sampled at the middles of
+`n = max(1, ⌈len / c⌉)` equal pieces, `hits` of them in cells with a coverage above 0.
+Listed as an obstacle to keep other labels off it, a street still carries its own name.
 
 **Cost.** The `w_distance` term of a line label is `w_distance · lack` with
 

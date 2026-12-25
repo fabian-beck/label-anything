@@ -385,6 +385,11 @@ pub fn seg_len_in_rect(a: P, b: P, r: &Rect) -> f64 {
     }
 }
 
+/// The part of the segment `ab` inside `r`.
+pub fn seg_in_rect(a: P, b: P, r: &Rect) -> Option<(P, P)> {
+    clip_seg_rect(a, b, r).map(|(t0, t1)| (a.lerp(b, t0), a.lerp(b, t1)))
+}
+
 /// Liang–Barsky clipping: the parameter interval of `ab` inside `r`.
 pub fn clip_seg_rect(a: P, b: P, r: &Rect) -> Option<(f64, f64)> {
     let dx = b.x - a.x;

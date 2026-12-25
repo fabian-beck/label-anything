@@ -21,7 +21,7 @@ import {
   envReadFile,
   envSvg,
 } from "../env.js";
-import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect } from "../geom/index.js";
+import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect, segInRect } from "../geom/index.js";
 import { type CurvePoints, MAX_CURVE_POINTS, PathError, flatten } from "../geom/path.js";
 import { Rings, clipRing, convexHull, mainAxis, orientHoles, orientRings, polylabel, strokeRings } from "../geom/polygon.js";
 import { Shape } from "../geom/shape.js";
@@ -413,21 +413,12 @@ export class Line {
     return [best, maxf(run, 0.0)];
   }
 
-  /**
-   * The parts of the line inside the label box of half size (`hw`, `hh`) around `c`, turned
-   * by (`cos`, `sin`).
-   */
-  inside(c: P, hw: number, hh: number, cos: number, sin: number): [P, P][] {
+  /** The parts of the line's segments inside `r`. */
+  inside(r: Rect): [P, P][] {
     const out: [P, P][] = [];
-    if (this.pts.length === 0) return out;
-    let a = this.pts[0]!.sub(c).unrotate(cos, sin);
     for (let k = 1; k < this.pts.length; k++) {
-      const p = this.pts[k - 1]!;
-      const q = this.pts[k]!;
-      const b = q.sub(c).unrotate(cos, sin);
-      const t = clipSeg(a, b, hw, hh);
-      if (t !== null) out.push([p.lerp(q, t[0]), p.lerp(q, t[1])]);
-      a = b;
+      const s = segInRect(this.pts[k - 1]!, this.pts[k]!, r);
+      if (s !== null) out.push(s);
     }
     return out;
   }

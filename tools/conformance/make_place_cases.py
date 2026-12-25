@@ -1156,6 +1156,17 @@ CASES["line-on-own-ink"] = case(
     "Both lines are listed as obstacles, to keep other labels off them. What a class has under "
     "the stroke of the label's own line is free (spec §6.5a), so the labels go on their lines.")
 
+CASES["line-beside-own-ink"] = case(
+    "a turned label beside its line does not pay for the line",
+    {"canvas": {"width": 300, "height": 200}, "placement": {"models": ["adjacent", "distant"]},
+     "items": [_sized("street", [[60, 180], [220, 20]], width=2)],
+     "avoid": {"label": {"roads": 10}},
+     "obstacles": {"vector": [{"class": "roads", "polylines": [[[60, 180], [220, 20]]], "width": 2}]}},
+    {"placed": 1, "anchor_side": {"street": "top"}, "rotation": {"street": -45}, "has_leader": {"street": False}},
+    "The label is clear of the stroke by the offset. The boxes that a turned label is measured by "
+    "(spec §6.5) reach over it, and what lies under the stroke in them is free (spec §6.5a): else "
+    "the label would cost more there than on a leader.")
+
 CASES["line-steep-reads-up"] = case(
     "the label of a steep line reads upwards, whichever way the line leans",
     {"canvas": {"width": 400, "height": 300},

@@ -29,9 +29,10 @@ The geometry, positions and costs are in spec §6.5a.
   dense graph every place of an edge label is crossed. Nor does a line whose label has the
   same text: map data has a street in pieces, or once per direction.
 - **The line is not an obstacle**, as an area is not; hosts list it under `obstacles` where
-  other labels should keep off it. A label on its own line is not charged for what lies
-  under the stroke: it covers the line on purpose, and the charge pushed names off the very
-  streets that carry them.
+  other labels should keep off it. A label along its own line is not charged for what lies
+  under the stroke: on the line, it covers it on purpose, and beside it, only the boxes that
+  a turned label is measured by reach over it. The charge pushed names off the very streets
+  that carry them, and onto leaders.
 - **Fallback** (`placement.fallback`): by default a label without a place along its
   line stands beside the dot or on a leader; with `none`, which the map helpers set, it is
   omitted, since a street's name beside a point of the street reads as a stray label.

@@ -23,7 +23,7 @@ import {
 import type { Env } from "./env.js";
 import type { GridSpec, Sat } from "./grid/index.js";
 import type { SplitScratch } from "./grid/regions.js";
-import { EPS, P, Rect, segOverlapsRectXY } from "./geom/index.js";
+import { EPS, P, Rect, segInRect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, maxf, minf, sinCosDeg } from "./math.js";
 import { Attach, type Item, type Model, type Prim, RegionMode, labelText } from "./model/index.js";
@@ -165,6 +165,22 @@ function turnedOverlaps(c: Cand, p: Prim): boolean {
 
 function turnedArea(c: Cand, sat: Sat, grid: GridSpec): number {
   return covered(c, (b) => sat.coveredArea(grid, b));
+}
+
+/**
+ * The area of the label of `c` under the stroke of its own line where the class of `sat`
+ * lies, measured as the class is by {@link covered}: in each box, `width` px along the
+ * `parts` of the line's segments in it (spec §6.5a).
+ */
+function ownStroke(c: Cand, parts: readonly [P, P][], width: number, obs: Obstacles, sat: Sat): number {
+  return covered(c, (b) => {
+    let len = 0;
+    for (const [p, q] of parts) {
+      const s = segInRect(p, q, b);
+      if (s !== null) len += obs.touchedLen(sat, s[0], s[1]);
+    }
+    return minf(width * len, b.area());
+  });
 }
 
 function turnedItems(c: Cand, obs: Obstacles): number {
@@ -400,15 +416,10 @@ export class Evaluator {
     // 3. static classes (an internal label of a mark covers only the mark, which hides what
     // lies under it: no soft coverage costs)
     const onMark = c.kind === Kind.Internal && !item.extended();
-    // (a label on its line covers the line: what the class has under its stroke is free)
-    let online: [P, P][] | null = null;
-    let onWidth = 0;
-    if (item.line !== null && c.kind === Kind.Internal && c.side === SIDE_INTERNAL) {
-      const b = c.upright();
-      const [sin, cos] = c.turn === null ? [0, 1] : sinCosDeg(c.turn.angle);
-      online = item.line.inside(b.center(), 0.5 * b.w(), 0.5 * b.h(), cos, sin);
-      onWidth = minf(item.line.width, b.h());
-    }
+    // (what a class has under the stroke of the label's own line is free: a label on its
+    // line covers the line, and the cover of a turned label beside it reaches over it)
+    const ownLine = c.kind === Kind.Internal ? item.line : null;
+    const ownParts = ownLine === null ? null : ownLine.inside(r);
     const classes = obs.classes;
     const grid = obs.grid;
     for (let ci = 0; ci < classes.length; ci++) {
@@ -435,11 +446,7 @@ export class Evaluator {
       } else if (lk === AvoidKind.Soft) {
         if (!onMark && (turned ? turnedAny(c, sat, grid) : sat.any(grid, r))) {
           let cov = turned ? turnedArea(c, sat, grid) : sat.coveredArea(grid, r);
-          if (online !== null) {
-            let len = 0;
-            for (const [a, b] of online) len += obs.touchedLen(sat, a, b);
-            cov = maxf(cov - onWidth * len, 0);
-          }
+          if (ownParts !== null) cov = maxf(cov - ownStroke(c, ownParts, ownLine!.width, obs, sat), 0);
           acc.add(cl.name, (cl.label.w * cov) / em2);
         }
       }

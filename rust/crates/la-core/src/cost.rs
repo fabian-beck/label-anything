@@ -3,6 +3,7 @@
 use crate::candidates::{Block, Cand, Kind, Leader, Side};
 use crate::env::Env;
 use crate::geom::{Rect, EPS, P};
+use crate::grid::Sat;
 use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
 use crate::model::opts::{Attach, RegionMode};
@@ -148,6 +149,19 @@ fn covered(c: &Cand, f: impl Fn(&Rect) -> f64) -> f64 {
             }
         }
     }
+}
+
+/// The area of the label of `c` under the stroke of its own line where the class of `sat`
+/// lies, measured as the class is by [`covered`]: in each box, `width` px along the `parts`
+/// of the line's segments in it (spec §6.5a).
+fn own_stroke(c: &Cand, (parts, width): &(Vec<(P, P)>, f64), obs: &Obstacles, sat: &Sat) -> f64 {
+    covered(c, |b| {
+        let inside = parts
+            .iter()
+            .filter_map(|&(p, q)| crate::geom::seg_in_rect(p, q, b));
+        let len: f64 = inside.map(|(p, q)| obs.touched_len(sat, p, q)).sum();
+        minf(width * len, b.area())
+    })
 }
 
 fn finish(c: &mut Cand, acc: Acc) {
@@ -457,22 +471,10 @@ impl<'a> Evaluator<'a> {
         // 3. static classes (an internal label of a mark covers only the mark, which hides
         // what lies under it: no soft coverage costs)
         let on_mark = c.kind == Kind::Internal && !item.extended();
-        // (a label on its line covers the line: what the class has under its stroke is free)
-        let on_line = match &item.line {
-            Some(line) if c.kind == Kind::Internal && c.side == Side::Internal => {
-                let b = c.upright();
-                let (hw, hh) = (0.5 * b.w(), 0.5 * b.h());
-                let (sin, cos) = match &c.turn {
-                    Some(t) => crate::math::sin_cos_deg(t.angle),
-                    None => (0.0, 1.0),
-                };
-                Some((
-                    line.inside(b.center(), hw, hh, cos, sin),
-                    minf(line.width, b.h()),
-                ))
-            }
-            _ => None,
-        };
+        // (what a class has under the stroke of the label's own line is free: a label on its
+        // line covers the line, and the cover of a turned label beside it reaches over it)
+        let own_line = item.line.as_ref().filter(|_| c.kind == Kind::Internal);
+        let own_line = own_line.map(|line| (line.inside(&r), line.width));
         for (ci, cl) in obs.classes.iter().enumerate() {
             let Some(sat) = &cl.sat else { continue };
             match cl.label {
@@ -496,10 +498,8 @@ impl<'a> Evaluator<'a> {
                 AvoidW::Soft(wt) => {
                     if !on_mark && c.boxes().iter().any(|b| sat.any(&obs.grid, b)) {
                         let mut cov = covered(c, |b| sat.covered_area(&obs.grid, b));
-                        if let Some((parts, width)) = &on_line {
-                            let len: f64 =
-                                parts.iter().map(|&(a, b)| obs.touched_len(sat, a, b)).sum();
-                            cov = maxf(cov - width * len, 0.0);
+                        if let Some(line) = &own_line {
+                            cov = maxf(cov - own_stroke(c, line, obs, sat), 0.0);
                         }
                         acc.add(&cl.name, wt * cov / em2);
                     }

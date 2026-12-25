@@ -481,6 +481,12 @@ export function sampleRangeInRect(a: P, b: P, n: number, r: Rect, grow: number):
   SAMPLES[1] = Math.max(k1, k0);
 }
 
+/** The part of the segment `ab` inside `r`. */
+export function segInRect(a: P, b: P, r: Rect): [P, P] | null {
+  const t = clipSegRect(a, b, r);
+  return t === null ? null : [a.lerp(b, t[0]), a.lerp(b, t[1])];
+}
+
 /** Liang–Barsky clipping: the parameter interval `[t0, t1]` of `ab` inside `r`. */
 export function clipSegRect(a: P, b: P, r: Rect): [number, number] | null {
   if (!clipSegRectXY(a.x, a.y, b.x, b.y, r.x0, r.y0, r.x1, r.y1)) return null;
