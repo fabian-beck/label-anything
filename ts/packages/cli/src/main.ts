@@ -36,17 +36,17 @@ Usage:
         [--time <ms>] [--effort low|medium|high] [--degrade <step,...>] [--pretty]
         [--preset <name>] [--aggressiveness low|medium|high] [--omission <mode>]
         [--max-labels <n>] [--font-size <px>] [--canvas <WxH>] [--background <file>]
-        [--engine core|wasm] [--warmup <n>]
+        [--no-clock] [--engine core|wasm] [--warmup <n>]
   label-anything-ts validate <problem.json|-> [--json]
   label-anything-ts render <problem.json> <result.json> [-o <out.svg|->]
   label-anything-ts --help | --version
 
 '-' reads stdin / writes stdout. The options of place set fields of the problem (--canvas
 sets its width and height, --background a file relative to the current directory);
-validation errors and warnings go to stderr. --engine wasm solves with
+validation errors and warnings go to stderr. --no-clock solves without the wall-clock
+guards: the same result on any machine, however busy it is. --engine wasm solves with
 @label-anything/wasm (the Rust core compiled to WebAssembly) instead of the TypeScript
-core; --warmup <n> solves n times before the reported solve (steady-state timing of a
-JIT-compiled engine).
+core. For benchmarks: --warmup <n> solves n times before the reported solve.
 
 Exit codes: 0 success, 1 invalid problem or input (errors on stderr), 2 any other error.`;
 

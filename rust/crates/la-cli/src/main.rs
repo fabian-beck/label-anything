@@ -75,10 +75,11 @@ enum Cmd {
     /// Errors and warnings go to stderr, the report with --json to stdout. The files that the
     /// problem names (backgrounds, fonts) are not read.
     Validate(ValidateArgs),
-    /// Run the regression suite (delegates to bench/run.py with this binary as the `rust` solver).
+    /// For developers of the engine: run its regression suite, in a clone of the repository.
     ///
-    /// Python: $LA_BENCH_PYTHON, else bench/.venv's interpreter when present, else python3.
-    /// Arguments after `--` are passed to bench/run.py unchanged.
+    /// Runs bench/run.py with this binary as the `rust` solver. Python: $LA_BENCH_PYTHON, else
+    /// bench/.venv's interpreter when present, else python3. Arguments after `--` are passed
+    /// to bench/run.py unchanged.
     Bench(BenchArgs),
     /// HTTP server: POST /place and POST /validate with a JSON body, GET /health.
     ///
@@ -103,13 +104,14 @@ struct PlaceArgs {
     /// Pretty-print the result.
     #[arg(long)]
     pretty: bool,
-    /// Solve this many times before the reported solve (steady-state timing, as in a
-    /// host application that solves repeatedly).
+    /// Solve without the wall-clock guards: the same result on any machine, however busy
+    /// it is.
+    #[arg(long)]
+    no_clock: bool,
+    /// For benchmarks: solve this many times before the reported solve, as a host
+    /// application does that solves repeatedly.
     #[arg(long, default_value_t = 0)]
     warmup: u32,
-    /// Solve without a clock (no wall-clock guards; deterministic, for parity tests).
-    #[arg(long, hide = true)]
-    no_clock: bool,
 
     /// Time budget in ms (solver.time_budget_ms).
     #[arg(long, allow_negative_numbers = true, value_parser = finite, help_heading = "Problem options")]
@@ -524,8 +526,7 @@ fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
         return Ok(ExitCode::from(1));
     }
     let validation_warnings = report.warnings.clone();
-    // without a clock there are no wall-clock guards: the result depends only on
-    // the iteration budgets (parity tests)
+    // without a clock there are no wall-clock guards
     env.clock = !args.no_clock;
     for _ in 0..args.warmup {
         label_anything::place_validated(&p, &env, label_anything::validate(&p))
