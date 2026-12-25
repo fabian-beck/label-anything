@@ -58,7 +58,7 @@ abstract class Spec {
     Map<String, Object> m = new LinkedHashMap<>();
     for (int i = 0; i < kv.length; i += 2) {
       if (kv[i + 1] != null) {
-        m.put((String) kv[i], plain(kv[i + 1]));
+        m.put((String) kv[i], plain((String) kv[i], kv[i + 1]));
       }
     }
     return Collections.unmodifiableMap(m);
@@ -70,7 +70,7 @@ abstract class Spec {
     if (value == null) {
       out.remove(key);
     } else {
-      out.put(key, plain(value));
+      out.put(key, plain(key, value));
     }
     return Collections.unmodifiableMap(out);
   }
@@ -82,8 +82,17 @@ abstract class Spec {
     if (old instanceof List<?> l) {
       list.addAll(l);
     }
-    list.add(plain(value));
+    list.add(plain(key, value));
     return with(m, key, Collections.unmodifiableList(list));
+  }
+
+  /** The {@linkplain #plain(Object) plain value} of a field, which the message on a bad one names. */
+  static Object plain(String field, Object value) {
+    try {
+      return plain(value);
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException(field + ": " + e.getMessage(), e);
+    }
   }
 
   /** Convert option objects, enums, paths and arrays to plain JSON values. */
@@ -116,7 +125,8 @@ abstract class Spec {
     if (v instanceof Map<?, ?> m) {
       Map<String, Object> out = new LinkedHashMap<>();
       for (Map.Entry<?, ?> e : m.entrySet()) {
-        out.put(String.valueOf(e.getKey()), plain(e.getValue()));
+        String key = String.valueOf(e.getKey());
+        out.put(key, plain(key, e.getValue()));
       }
       return Collections.unmodifiableMap(out);
     }
@@ -154,8 +164,9 @@ abstract class Spec {
     }
     List<Object> out = new ArrayList<>(pts.length);
     for (double[] p : pts) {
-      if (p == null || p.length != 2) {
-        throw new IllegalArgumentException(what + ": every point is {x, y}");
+      if (p == null || p.length != 2 || !Double.isFinite(p[0]) || !Double.isFinite(p[1])) {
+        throw new IllegalArgumentException(what + ": point " + out.size()
+            + " is not {x, y} with two finite numbers: " + Arrays.toString(p));
       }
       out.add(plain(p));
     }

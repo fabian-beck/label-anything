@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 /** Builder output equals hand-written JSON (no native library needed). */
 class BuilderJsonTest {
@@ -358,6 +359,27 @@ class BuilderJsonTest {
     assertNotEquals(array, Raster.pixels(2, 4, rgba));
     assertNotEquals(array, Raster.pixels(4, 2, TestSupport.imageWithBlock(4, 2, 1, 1, 1, 1)));
     assertEquals("Raster{\"rgba\":{\"width\":4,\"height\":2,\"data\":\"\"}}", array.toString());
+  }
+
+  @Test
+  void aBadNumberNamesItsFieldAndItem() {
+    double nan = Double.NaN;
+    assertMessage("x: not a finite number: NaN", () -> Item.point(nan, 5));
+    assertMessage("item Order: y: not a finite number: NaN", () -> Item.point("Order", 5, nan));
+    assertMessage("item Order: lcom: not a finite number: NaN",
+        () -> Item.point("Order", 1, 2).attr("lcom", nan));
+    assertMessage("item Order: priority: not a finite number: Infinity",
+        () -> Item.point("Order", 1, 2).priority(1 / 0.0));
+    assertMessage("item Bay: line: point 1 is not {x, y} with two finite numbers: [3.0, NaN]",
+        () -> Item.line("Bay", new double[][] {{1, 2}, {3, nan}}));
+    assertMessage("canvas.height: not a finite number: NaN",
+        () -> LabelProblem.builder().canvas(400, nan));
+    assertMessage("priority callback returned NaN for item Order", () -> LabelProblem.builder()
+        .item("Order", 1, 2, Label.text("A")).priority(Priority.callback(i -> nan)).build());
+  }
+
+  private static void assertMessage(String expected, Executable code) {
+    assertEquals(expected, assertThrows(IllegalArgumentException.class, code).getMessage());
   }
 
   @Test
