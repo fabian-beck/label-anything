@@ -10,7 +10,7 @@
  * `text-halign`/`text-valign: center`) and hides omitted labels (`text-opacity: 0`). The
  * solve runs in model coordinates, so panning and zooming keep the layout valid (labels
  * scale with the graph); it re-runs after layouts, node drags and graph changes. Leaders
- * (if enabled) are drawn in an SVG overlay. Unlabeled nodes are hard obstacles (class
+ * are drawn in an SVG overlay, which goes with the nodes. Unlabeled nodes are hard obstacles (class
  * `nodes`), edges soft ones (class `edges`). A compound node is neither: it is named along
  * its top edge. Cytoscape draws the labels as styled (wrapped, in capitals, on a background,
  * turned), and the solve takes their size from it: they are moved but never wrapped or
@@ -30,7 +30,6 @@ import {
   keepHostText,
   labelOf,
   lineAnchor,
-  lineMiddle,
   placeOptionsOf,
   resolveFont,
   usableLine,
@@ -38,7 +37,8 @@ import {
   type LabelOptions,
   type Mark,
 } from "./options.js";
-import { renderLabels, type RenderOptions } from "./render.js";
+import { followAnchors, renderLabels, type RenderOptions } from "./render.js";
+import { LabelMemory } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
 type P = { x: number; y: number };
@@ -48,6 +48,7 @@ export interface CyElement {
   id(): string;
   data(name?: string): any;
   visible(): boolean;
+  effectiveOpacity(): number;
   style(name: string): unknown;
   style(props: Record<string, string | number>): unknown;
   removeStyle(names?: string): unknown;
@@ -150,6 +151,14 @@ function curve(a: P, controls: readonly P[], b: P): P[] {
   return out;
 }
 
+/** Where Cytoscape centers an edge's label: halfway along it (between its nodes without a renderer). */
+function middle(e: CyEdge): P {
+  const m = attempt(() => e.midpoint?.());
+  if (m && Number.isFinite(m.x) && Number.isFinite(m.y)) return m;
+  const [a, b] = [e.source().position(), e.target().position()];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
 const px = (v: unknown, fallback: number) => {
   const n = Number.parseFloat(String(v ?? ""));
   return Number.isFinite(n) ? n : fallback;
@@ -171,9 +180,10 @@ const boundsOf = (e: CyElement, which: "main" | "mainRot"): Bounds | undefined =
 export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions = {}): GraphLabels {
   const runner = new LatestRunner(resolveEngine(options.engine));
   let result: LabelResult | undefined;
+  const memory = new LabelMemory();
   // the labeled elements, each with the point that Cytoscape centers the label on without
-  // margins, where the solve found it; a node's label has a `valign`
-  let elements = new Map<string, { e: CyElement; at: P; valign?: "center" | "top" }>();
+  // margins and that the label moves with; a node's label has a `valign`
+  let elements = new Map<string, { e: CyElement; at: () => P; valign?: "center" | "top" }>();
   let font = resolveFont(options.font, { family: "Helvetica Neue, Helvetica, sans-serif", size: 16 });
   const doc = cy.container()?.ownerDocument;
   let svg: SVGSVGElement | undefined;
@@ -192,12 +202,37 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
     group.setAttribute("transform", `translate(${pan.x},${pan.y}) scale(${cy.zoom()})`);
   };
 
+  /** How strongly Cytoscape draws an element's label (0: not at all). */
+  const strength = (e: CyElement): number =>
+    e.visible() && attempt(() => (cy as any).renderer().eleTextBiggerThanMin(e)) !== false ? e.effectiveOpacity() * px(e.style("text-opacity"), 1) : 0;
+  let led: LabelResult | undefined;
+  let drawnAt = "";
+  /** Draws the leaders where their labels are, as strongly as these. */
+  const leaders = () => {
+    if (!group || !led) return;
+    const at = new Map<string, [number, number]>();
+    const leaderOpacity = new Map<string, number>();
+    for (const { id } of led.placements) {
+      const l = elements.get(id);
+      const s = l ? strength(l.e) : 0;
+      if (!s) continue;
+      const { x, y } = l!.at();
+      at.set(id, [x, y]);
+      leaderOpacity.set(id, s);
+    }
+    const now = JSON.stringify([...at, ...leaderOpacity]);
+    if (now === drawnAt) return;
+    drawnAt = now;
+    renderLabels(group, followAnchors(led, memory.anchors, at), { ...options, font, leaderOpacity });
+  };
+
   const apply = (r: LabelResult) => {
     result = r;
     cy.batch(() => {
       for (const p of r.placements) {
         const l = elements.get(p.id);
-        if (!l) continue;
+        const at = memory.anchors.get(p.id);
+        if (!l || !at) continue;
         if (!p.placed || !p.box) {
           l.e.style({ "text-opacity": 0 });
           continue;
@@ -205,16 +240,17 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
         l.e.removeStyle("text-opacity");
         l.e.style({
           ...(l.valign ? { "text-halign": "center", "text-valign": l.valign } : { "text-rotation": `${p.rotation ?? 0}deg` }),
-          "text-margin-x": p.box.x + p.box.w / 2 - l.at.x,
-          "text-margin-y": p.box.y + p.box.h / 2 - l.at.y,
+          "text-margin-x": p.box.x + p.box.w / 2 - at[0],
+          "text-margin-y": p.box.y + p.box.h / 2 - at[1],
         });
       }
     });
-    if (group) {
-      // only the leaders: Cytoscape draws the texts
-      renderLabels(group, { ...r, placements: r.placements.map((p) => ({ ...p, text: undefined, parts: undefined })) }, { ...options, font });
-      viewport();
-    }
+    // Cytoscape draws the texts
+    const drawn = r.placements.filter((p) => p.leader || options.renderPart);
+    led = { ...r, placements: drawn.map((p) => ({ ...p, text: undefined, parts: undefined })) };
+    drawnAt = "";
+    leaders();
+    viewport();
     options.onResult?.(r);
   };
 
@@ -234,6 +270,12 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
 
   const prepare = (): Solve => {
     elements = new Map();
+    const anchors = new Map<string, [number, number]>();
+    const track = (e: CyElement, at: () => P, valign?: "center" | "top") => {
+      elements.set(e.id(), { e, at, valign });
+      const { x, y } = at();
+      anchors.set(e.id(), [x, y]);
+    };
     const items: LabelProblem["items"] = [];
     const unlabeled: NonNullable<VectorLayer["shapes"]> = [];
     let first: CyNode | undefined;
@@ -249,11 +291,11 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
         // the name when the frame grows with the nodes and names in it
         if (!label) return;
         const border = px(n.style("border-width"), 0);
-        const top = pos.y - (h - border) / 2;
+        const top = () => n.position().y - (n.outerHeight() - border) / 2;
         const b = boundsOf(n, "main");
         const lines = b ? b.h - b.botPad + b.topPad : px(n.style("font-size"), 16);
-        elements.set(n.id(), { e: n, at: { x: pos.x, y: top - lines / 2 }, valign: "top" });
-        const edge = lineAnchor([[pos.x - w / 2, top], [pos.x + w / 2, top]], border);
+        track(n, () => ({ x: n.position().x, y: top() - lines / 2 }), "top");
+        const edge = lineAnchor([[pos.x - w / 2, top()], [pos.x + w / 2, top()]], border);
         items.push({ id: n.id(), anchor: edge, label: drawn(label, n, "mainRot"), ...itemExtras(options, n, i) });
         return;
       }
@@ -262,7 +304,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
         unlabeled.push({ ...mark, x: pos.x, y: pos.y });
         return;
       }
-      elements.set(n.id(), { e: n, at: pos, valign: "center" });
+      track(n, () => n.position(), "center");
       items.push({ id: n.id(), anchor: { type: "point", x: pos.x, y: pos.y, mark }, label: drawn(label, n, "mainRot"), ...itemExtras(options, n, i) });
     });
     if (first && !options.font) font = resolveFont(fontOf(first), font);
@@ -287,9 +329,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
         const line = usableLine(pts);
         const label = line ? labelOf<CyEdge>({ text: options.edgeText }, e, i, (edge) => edge.style("label")) : null;
         if (!line || !label) return;
-        const m = attempt(() => e.midpoint?.());
-        const [mx, my] = lineMiddle(line);
-        elements.set(e.id(), { e, at: m && Number.isFinite(m.x) && Number.isFinite(m.y) ? m : { x: mx, y: my } });
+        track(e, () => middle(e));
         items.push({ id: e.id(), anchor: lineAnchor(line, width), label: drawn(label, e, "main") });
       });
     }
@@ -298,7 +338,14 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
     if (polylines.length) vector.push({ class: "edges", polylines, width: edgeWidth });
     const avoid = { ...options.avoid, label: { nodes: "hard" as const, ...options.avoid?.label } };
     const problem = keepHostText(buildProblem({ items, ...(vector.length ? { obstacles: { vector } } : {}) }, { ...options, avoid }, font));
-    return { problem, options: placeOptionsOf(options), onResult: apply };
+    return {
+      problem,
+      options: placeOptionsOf(options),
+      onResult: (r) => {
+        memory.remember(r, anchors);
+        apply(r);
+      },
+    };
   };
   const solve = () => runner.run(prepare, errorHandler(options.onError));
 
@@ -313,6 +360,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
   const events = "layoutstop add remove data dragfree";
   cy.on(events, schedule);
   cy.on("viewport", viewport);
+  cy.on("render", leaders);
   solve();
 
   return {
@@ -321,6 +369,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
       if (timer !== undefined) clearTimeout(timer);
       cy.off(events, schedule);
       cy.off("viewport", viewport);
+      cy.off("render", leaders);
       runner.cancel();
       svg?.remove();
       cy.batch(() => {

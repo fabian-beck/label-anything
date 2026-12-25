@@ -176,3 +176,28 @@ test("Cytoscape: a group keeps its size and the names of its nodes, and is named
   });
   expect(r).toEqual({ drawn: 17, far: 0, overNames: 0, above: true, sameSize: true });
 });
+
+test("Cytoscape: a leader goes with its node, and is there only while its name is drawn", async ({ page }) => {
+  const r = await page.evaluate(async () => {
+    const { cyto, pause } = globalThis.t;
+    const { cy } = cyto({ "min-zoomed-font-size": 8 }, { placement: { models: ["distant"] } });
+    const leaders = () => [...document.querySelectorAll(".la-leader")];
+    const leader = (id) => leaders().find((p) => p.dataset.id === id);
+    /** How far from its node a leader starts. */
+    const away = (id) => {
+      const { x, y } = cy.getElementById(id).position();
+      const start = leader(id).getPointAtLength(0);
+      return Math.round(Math.hypot(start.x - x, start.y - y) - 10);
+    };
+    const out = { leaders: leaders().length, atRest: away("n5") };
+    cy.getElementById("n5").position({ x: 700, y: 400 });
+    cy.getElementById("n6").style("display", "none");
+    cy.getElementById("n7").style("opacity", 0.5);
+    await pause(50);
+    Object.assign(out, { moved: away("n5"), ofHidden: !!leader("n6"), ofFaded: leader("n7").getAttribute("opacity") });
+    cy.zoom(0.5);
+    await pause(50);
+    return { ...out, ofSmallNames: leaders().length };
+  });
+  expect(r).toEqual({ leaders: 16, atRest: 1, moved: 1, ofHidden: false, ofFaded: "0.5", ofSmallNames: 0 });
+});
