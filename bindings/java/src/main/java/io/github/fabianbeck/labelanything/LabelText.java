@@ -16,7 +16,8 @@ import java.util.Map;
  * @param baselineOffsets the baseline of each line from the top of the box
  * @param align how the lines align in the box
  * @param fontSize the font size in px, smaller than asked for in a shrunk label
- * @param fontFamily the family the text was measured in ({@code default}: the bundled Noto Sans)
+ * @param fontFamily the font family as the problem names it, perhaps a list ({@code default}: the
+ *     bundled Noto Sans)
  * @param fontWeight the font weight (400: regular, 700: bold)
  */
 public record LabelText(
