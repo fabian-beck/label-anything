@@ -124,7 +124,8 @@ impl Options {
             data.extend_from_slice(std::slice::from_raw_parts(row, 4 * width as usize));
         }
         if self.flags & LA_BGRA != 0 {
-            data.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+            let (pixels, _) = data.as_chunks_mut::<4>();
+            pixels.iter_mut().for_each(|p| p.swap(0, 2));
         }
         Ok(Some(RgbaImage {
             width,
