@@ -353,7 +353,7 @@ jobs:
           # linked with the library's path, as CMake does, the program looks for the name with the version
           cc examples/c/main.c -Irust/crates/la-capi/include rust/target/release/liblabelanything.so -o la-c-shared
           readelf -d la-c-shared | grep -F '[liblabelanything.so.0.1.0]'
-          ln -s liblabelanything.so rust/target/release/liblabelanything.so.0.1.0
+          ln -sf liblabelanything.so rust/target/release/liblabelanything.so.0.1.0
           LD_LIBRARY_PATH=rust/target/release ./la-c-shared
       - name: Go
         run: cd examples/go && go run .

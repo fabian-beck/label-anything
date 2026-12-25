@@ -72,7 +72,7 @@ was not built for:
 ```sh
 cc -std=c99 main.c -Irust/crates/la-capi/include \
     -Lrust/target/release -llabelanything -o main
-ln -s liblabelanything.so rust/target/release/liblabelanything.so.0.1.0    # Linux
+ln -sf liblabelanything.so rust/target/release/liblabelanything.so.0.1.0   # Linux
 LD_LIBRARY_PATH=rust/target/release ./main    # macOS: DYLD_LIBRARY_PATH
 ```
 
