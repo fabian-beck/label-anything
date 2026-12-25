@@ -11,9 +11,9 @@
  * solve runs in model coordinates, so panning and zooming keep the layout valid (labels
  * scale with the graph); it re-runs after layouts, node drags and graph changes. Leaders
  * (if enabled) are drawn in an SVG overlay. Unlabeled nodes are hard obstacles (class
- * `nodes`), edges soft ones (class `edges`). Cytoscape draws the labels as styled, so
- * they are moved but never wrapped or shrunk (the ladder leaves out `wrap`, `truncate`
- * and `shrink`).
+ * `nodes`), edges soft ones (class `edges`). Cytoscape draws the labels as styled (wrapped,
+ * in capitals, on a background, turned), and the solve takes their size from it: they are
+ * moved but never wrapped or shrunk (the ladder leaves out `wrap`, `truncate` and `shrink`).
  *
  * An edge with a label (its `label` style, or `edgeText`) is labeled along its line: the
  * helper sets the edge's `text-margin-x/y` and `text-rotation`, so the label stands
@@ -50,6 +50,7 @@ export interface CyElement {
   style(name: string): unknown;
   style(props: Record<string, string | number>): unknown;
   removeStyle(names?: string): unknown;
+  boundingBox?(): unknown;
 }
 
 /** The parts of a Cytoscape node used here, and by functions for `text` and `priority`. */
@@ -136,6 +137,19 @@ const px = (v: unknown, fallback: number) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
+/**
+ * The size in which Cytoscape draws an element's label: wrapped, transformed, with background
+ * and border, that of a node also turned (`mainRot`; an edge's label is turned by the solve).
+ * It needs a renderer; without one, the engine measures the text.
+ */
+function drawnSize(e: CyElement, bounds: "main" | "mainRot"): { width: number; height: number } | undefined {
+  return attempt(() => {
+    e.boundingBox!(); // brings the bounds up to date
+    const b = (e as unknown as { _private: { labelBounds: Record<string, { w: number; h: number } | null> } })._private.labelBounds[bounds];
+    return b ? { width: b.w - 4, height: b.h - 4 } : undefined; // (with 2 px on each side to be safe)
+  });
+}
+
 export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions = {}): GraphLabels {
   const runner = new LatestRunner(resolveEngine(options.engine));
   let result: LabelResult | undefined;
@@ -204,6 +218,17 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
     options.onResult?.(r);
   };
 
+  /** The font of an element's label. */
+  const fontOf = (e: CyElement) => ({
+    size: px(e.style("font-size"), 16),
+    family: String(e.style("font-family") || font.family),
+    weight: numericWeight(String(e.style("font-weight") ?? "")),
+    ...(e.style("font-style") === "italic" ? { style: "italic" as const } : {}),
+  });
+  /** A label as Cytoscape draws it. */
+  const drawn = (label: Label, e: CyElement, bounds: "main" | "mainRot"): Label =>
+    label.type === "text" ? { ...drawnSize(e, bounds), ...label, font: fontOf(e) } : label;
+
   const prepare = (): Solve => {
     nodes = new Map();
     edges = new Map();
@@ -224,23 +249,10 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
         return;
       }
       first ??= n;
-      if (label.type === "text") {
-        label.font = {
-          size: px(n.style("font-size"), 16),
-          family: String(n.style("font-family") || font.family),
-          weight: numericWeight(String(n.style("font-weight") ?? "")),
-          ...(n.style("font-style") === "italic" ? { style: "italic" as const } : {}),
-        };
-      }
       nodes.set(n.id(), n);
-      items.push({ id: n.id(), anchor: { type: "point", x: pos.x, y: pos.y, mark }, label, ...itemExtras(options, n, i) });
+      items.push({ id: n.id(), anchor: { type: "point", x: pos.x, y: pos.y, mark }, label: drawn(label, n, "mainRot"), ...itemExtras(options, n, i) });
     });
-    if (first && !options.font) {
-      font = resolveFont(
-        { family: String(first.style("font-family") || font.family), size: px(first.style("font-size"), 16), weight: numericWeight(String(first.style("font-weight") ?? "")) },
-        font,
-      );
-    }
+    if (first && !options.font) font = resolveFont(fontOf(first), font);
     const polylines: [number, number][][] = [];
     let edgeWidth = 1;
     if (options.avoidEdges !== false || options.edgeLabels !== false) {
@@ -262,18 +274,10 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
         const line = usableLine(pts);
         const label = line ? labelOf<CyEdge>({ text: options.edgeText }, e, i, (edge) => edge.style("label")) : null;
         if (!line || !label) return;
-        if (label.type === "text") {
-          label.font = {
-            size: px(e.style("font-size"), 16),
-            family: String(e.style("font-family") || font.family),
-            weight: numericWeight(String(e.style("font-weight") ?? "")),
-            ...(e.style("font-style") === "italic" ? { style: "italic" as const } : {}),
-          };
-        }
         const m = attempt(() => e.midpoint?.());
         const [mx, my] = lineMiddle(line);
         edges.set(e.id(), { edge: e, mid: m && Number.isFinite(m.x) && Number.isFinite(m.y) ? m : { x: mx, y: my } });
-        items.push({ id: e.id(), anchor: lineAnchor(line, width), label });
+        items.push({ id: e.id(), anchor: lineAnchor(line, width), label: drawn(label, e, "main") });
       });
     }
     const vector: VectorLayer[] = [];

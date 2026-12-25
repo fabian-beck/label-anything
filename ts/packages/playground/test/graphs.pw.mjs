@@ -6,8 +6,10 @@ import { fileURLToPath } from "node:url";
 
 const ORIGIN = "http://graphs.test/";
 const PAGE = `
+  import cytoscape from "cytoscape";
   import { MultiGraph } from "graphology";
   import Sigma from "sigma";
+  import { labelCytoscape } from "@label-anything/extras/cytoscape";
   import { labelSigma } from "@label-anything/extras/sigma";
   import { labelGraph } from "../../../../examples/tutorials/js/browser/sigma.mjs";
   const container = document.querySelector("#graph");
@@ -29,7 +31,31 @@ const PAGE = `
   };
   /** Where a node is on the page. */
   const at = (renderer, key) => renderer.framedGraphToViewport(renderer.getNodeDisplayData(key));
-  globalThis.t = { pause, texts, sigma, at };`;
+
+  /** 16 nodes in rows, their names drawn in this style, labeled. */
+  const cyto = (style, options) => {
+    const position = (i) => ({ x: 120 + 120 * (i % 4), y: 60 + 80 * Math.floor(i / 4) });
+    const cy = cytoscape({
+      container,
+      layout: { name: "preset" },
+      elements: Array.from({ length: 16 }, (_, i) => ({ data: { id: "n" + i, name: "payment service " + i }, position: position(i) })),
+      style: [{ selector: "node", style: { label: "data(name)", width: 20, height: 20, "font-size": 12, ...style } }],
+    });
+    return { cy, labels: labelCytoscape(cy, options) };
+  };
+  /** The boxes in which Cytoscape draws the names (it adds 2 px to each side). */
+  const boxes = (cy) => cy.nodes().filter((n) => n.style("text-opacity") !== "0").map((n) => {
+    const b = n.boundingBox({ includeNodes: false, includeEdges: false }); // (the first alone has no effect in 3.34)
+    return { id: n.id(), x1: b.x1 + 2, y1: b.y1 + 2, x2: b.x2 - 2, y2: b.y2 - 2 };
+  });
+  /** Whether two boxes overlap by more than 1 px. */
+  const meet = (a, b) => Math.max(a.x1 - b.x2, b.x1 - a.x2, a.y1 - b.y2, b.y1 - a.y2) < -1;
+  /** How far a box is from a node, a circle (below 0: inside of it). */
+  const gap = (b, node) => {
+    const { x, y } = node.position();
+    return Math.hypot(Math.max(b.x1 - x, 0, x - b.x2), Math.max(b.y1 - y, 0, y - b.y2)) - node.width() / 2;
+  };
+  globalThis.t = { pause, texts, sigma, at, cyto, boxes, meet, gap };`;
 let script;
 
 test.beforeAll(async () => {
@@ -83,3 +109,26 @@ test("sigma: the pointer shows the name of a node, once, with a label or without
   await page.waitForTimeout(200);
   expect(await page.evaluate(() => [globalThis.t.texts.labels.length, globalThis.t.texts.hovers.length])).toEqual([23, 0]);
 });
+
+for (const [how, style] of Object.entries({
+  wrapped: { "text-wrap": "wrap", "text-max-width": 60 },
+  "in capitals": { "text-transform": "uppercase" },
+  "on a background": { "text-background-opacity": 1, "text-background-color": "#eee", "text-background-padding": 6, "text-border-width": 2 },
+  turned: { "text-rotation": "-15deg" },
+})) {
+  test(`Cytoscape: names that are drawn ${how} stand beside their nodes and cover nothing`, async ({ page }) => {
+    const r = await page.evaluate((style) => {
+      const { cyto, boxes, meet, gap } = globalThis.t;
+      const { cy, labels } = cyto(style);
+      const names = boxes(cy);
+      return {
+        placed: labels.result.stats.placed,
+        drawn: names.length,
+        far: names.filter((b) => gap(b, cy.getElementById(b.id)) > 10).length,
+        overNodes: names.filter((b) => cy.nodes().some((n) => gap(b, n) < -1)).length,
+        overNames: names.filter((b) => names.some((c) => c !== b && meet(b, c))).length,
+      };
+    }, style);
+    expect(r).toEqual({ placed: 16, drawn: 16, far: 0, overNodes: 0, overNames: 0 });
+  });
+}
