@@ -380,7 +380,7 @@ export class Tracer {
           steps: v.steps.slice(),
           w: v.w,
           h: v.h,
-          text: v.text === null ? null : (textJson(v.text, it.font.family, it.font.weight) as Record<string, unknown>),
+          text: v.text === null ? null : (textJson(v.text, it.font) as Record<string, unknown>),
         })),
         reason: r === null || r === undefined ? null : reasonName(r),
       };

@@ -54,6 +54,9 @@ lake"). Its placement then has a `rotation`: draw the label in its `box`, then r
 about the box's center ([the result format](../reference/result.md#placements)).
 `"placement": {"rotation": 0}` keeps labels upright.
 
+An area that the canvas or `canvas.region` cuts, as in a zoomed view, has its label in the
+part inside. Pass it whole, as you pass a line.
+
 ## Line anchors
 
 An item with a `line` anchor labels a line: an edge of a diagram, a street, a river. The
@@ -74,10 +77,10 @@ anchor has the line's `points`, as drawn, and its stroke `width`:
 }
 ```
 
-* **Along the line.** The label stands above the middle of the line, turned to its
-  direction, with a `rotation` as a turned area label has. When something is in the way,
-  it moves along the line or to the other side. `"placement": {"rotation": 0}` keeps
-  labels upright.
+* **Along the line.** The label stands above the middle of the line, or of its longest piece
+  inside the canvas, turned to its direction, with a `rotation` as a turned area label has.
+  When something is in the way, it moves along the line or to the other side.
+  `"placement": {"rotation": 0}` keeps labels upright.
 * **On the line.** A line at least as wide as the font size carries the label on it ("Main
   Street"). A narrower one has it above or below ("Mill Lane").
 * **Straight stretches.** A label is never bent along a curve. A line with no stretch

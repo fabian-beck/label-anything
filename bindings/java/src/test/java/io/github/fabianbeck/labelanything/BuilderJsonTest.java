@@ -12,7 +12,9 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 /** Builder output equals hand-written JSON (no native library needed). */
 class BuilderJsonTest {
@@ -339,6 +341,48 @@ class BuilderJsonTest {
   }
 
   @Test
+  void optionObjectsHashTheirValues() {
+    assertEquals(Mark.circle(4).hashCode(), Mark.circle(4.0).hashCode());
+    assertEquals(100, IntStream.range(0, 100)
+        .mapToObj(i -> Item.point("a", i, 0).label(Label.text("Service")).build().hashCode())
+        .distinct().count());
+  }
+
+  @Test
+  void rastersCompareTheirPixels() {
+    byte[] rgba = TestSupport.imageWithBlock(4, 2, 0, 0, 1, 1);
+    Raster array = Raster.pixels(4, 2, rgba);
+    Raster direct = Raster.pixels(4, 2, ByteBuffer.allocateDirect(rgba.length).put(rgba).flip());
+    assertEquals(array, direct);
+    assertEquals(array.hashCode(), direct.hashCode());
+    assertNotEquals(array, array.scale(2));
+    assertNotEquals(array, Raster.pixels(2, 4, rgba));
+    assertNotEquals(array, Raster.pixels(4, 2, TestSupport.imageWithBlock(4, 2, 1, 1, 1, 1)));
+    assertEquals("Raster{\"rgba\":{\"width\":4,\"height\":2,\"data\":\"\"}}", array.toString());
+  }
+
+  @Test
+  void aBadNumberNamesItsFieldAndItem() {
+    double nan = Double.NaN;
+    assertMessage("x: not a finite number: NaN", () -> Item.point(nan, 5));
+    assertMessage("item Order: y: not a finite number: NaN", () -> Item.point("Order", 5, nan));
+    assertMessage("item Order: lcom: not a finite number: NaN",
+        () -> Item.point("Order", 1, 2).attr("lcom", nan));
+    assertMessage("item Order: priority: not a finite number: Infinity",
+        () -> Item.point("Order", 1, 2).priority(1 / 0.0));
+    assertMessage("item Bay: line: point 1 is not {x, y} with two finite numbers: [3.0, NaN]",
+        () -> Item.line("Bay", new double[][] {{1, 2}, {3, nan}}));
+    assertMessage("canvas.height: not a finite number: NaN",
+        () -> LabelProblem.builder().canvas(400, nan));
+    assertMessage("priority callback returned NaN for item Order", () -> LabelProblem.builder()
+        .item("Order", 1, 2, Label.text("A")).priority(Priority.callback(i -> nan)).build());
+  }
+
+  private static void assertMessage(String expected, Executable code) {
+    assertEquals(expected, assertThrows(IllegalArgumentException.class, code).getMessage());
+  }
+
+  @Test
   void optionObjectsAreImmutableValues() {
     Label.Text a = Label.text("A");
     Label.Text b = a.fontSize(14);
@@ -378,16 +422,16 @@ class BuilderJsonTest {
         {"items": [{"id": "a", "anchor": {"type": "point", "x": 1, "y": 2},
                     "label": {"type": "text", "text": "A"}}],
          "warm_start": {"placements": [
-           {"id": "a", "placed": true, "box": {"x": 1, "y": 2, "w": 3, "h": 4},
-            "anchor": [1, 2], "rotation": -30},
+           {"id": "a", "placed": true, "model": "adjacent",
+            "box": {"x": 1, "y": 2, "w": 3, "h": 4}, "anchor": [1, 2], "rotation": -30},
            {"id": "b", "placed": false}]}}""", problem.toJson());
     // pinned: every label keeps its box
     assertSameJson("""
         {"items": [{"id": "a", "anchor": {"type": "point", "x": 1, "y": 2},
                     "label": {"type": "text", "text": "A"}}],
          "warm_start": {"pin": true, "placements": [
-           {"id": "a", "placed": true, "box": {"x": 1, "y": 2, "w": 3, "h": 4},
-            "anchor": [1, 2], "rotation": -30},
+           {"id": "a", "placed": true, "model": "adjacent",
+            "box": {"x": 1, "y": 2, "w": 3, "h": 4}, "anchor": [1, 2], "rotation": -30},
            {"id": "b", "placed": false}]}}""",
         LabelProblem.builder().item("a", 1, 2, Label.text("A")).warmStart(prev, true).build().toJson());
     assertEquals(Reason.OMITTED_BY_PRIORITY, prev.placement("b").orElseThrow().reason());

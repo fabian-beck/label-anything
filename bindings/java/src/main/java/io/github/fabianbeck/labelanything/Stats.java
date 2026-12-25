@@ -7,7 +7,7 @@ import java.util.Map;
  * Solve statistics (result {@code stats}).
  *
  * @param placed number of placed labels
- * @param total number of items
+ * @param total number of items with a label (all but those with {@link Reason#NO_LABEL})
  * @param placedWeighted placed fraction weighted by priority
  * @param requiredPlaced whether every required item is placed
  * @param hardViolations hard constraint violations found by the independent verification (0)

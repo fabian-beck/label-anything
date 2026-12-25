@@ -13,20 +13,36 @@
           "type": "area",
           "polygon": [
             [
-              100,
-              20
+              120,
+              10
             ],
             [
-              300,
-              20
+              190,
+              10
             ],
             [
-              300,
-              80
+              190,
+              35
             ],
             [
-              100,
-              80
+              900,
+              35
+            ],
+            [
+              900,
+              65
+            ],
+            [
+              190,
+              65
+            ],
+            [
+              190,
+              90
+            ],
+            [
+              120,
+              90
             ]
           ]
         },
@@ -44,14 +60,14 @@
         "id": "a",
         "placed": true,
         "box": {
-          "x": 185.258,
-          "y": 43.838,
+          "x": 141.8205,
+          "y": 43.5255,
           "w": 29.48399999999998,
           "h": 12.323999999999998
         },
         "anchor": [
-          200.0,
-          50.0
+          156.5625,
+          49.6875
         ],
         "anchor_side": "internal",
         "model": "internal",
@@ -98,7 +114,7 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 9,
+      "candidates": 10,
       "omission_order": [],
       "priority_inversions": 0,
       "total_cost": -0.075,

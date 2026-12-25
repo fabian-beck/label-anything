@@ -480,10 +480,9 @@ impl<'a> Evaluator<'a> {
             let Some(sat) = &cl.sat else { continue };
             match cl.label {
                 AvoidW::Hard => {
-                    let mut hit = false;
-                    if cl.has_raster {
-                        hit = c.boxes().iter().any(|b| sat.any(&obs.grid, b));
-                    } else if cl.has_prims {
+                    // (both sources of a class: the grid ends at the canvas, vectors do not)
+                    let mut hit = cl.has_raster && c.boxes().iter().any(|b| sat.any(&obs.grid, b));
+                    if !hit && cl.has_prims {
                         if !hard_prims_checked {
                             self.buf2.clear();
                             obs.prim_index.query(&r, &mut self.buf2);
@@ -798,10 +797,9 @@ impl<'a> Evaluator<'a> {
             let Some(sat) = &cl.sat else { continue };
             match cl.leader {
                 AvoidW::Hard => {
-                    let mut hit = false;
-                    if cl.has_raster {
-                        hit = segs.iter().any(|&(a, b)| obs.covered_len(sat, a, b) > 0.0);
-                    } else if cl.has_prims {
+                    let mut hit = cl.has_raster
+                        && (segs.iter()).any(|&(a, b)| obs.covered_len(sat, a, b) > 0.0);
+                    if !hit && cl.has_prims {
                         if !prim_ids_loaded {
                             self.buf2.clear();
                             obs.prim_index

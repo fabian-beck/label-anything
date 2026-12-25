@@ -95,13 +95,20 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Windows for views that pan and zoom: with `canvas.overscan` the canvas shows part of a
   larger drawing. What lies up to that far beyond the canvas is labeled as well, labels
   cross its edges and are cut there by the host, and `canvas.region` gives the bounds of
-  the whole drawing. A label at the border keeps its place while the view moves; areas are
-  passed whole and keep their names where they are. A point beyond the overscan is a mark
+  the whole drawing. A label at the border keeps its place while the view moves. Areas and
+  lines are passed whole: a street has its name on its longest piece in view, and the name of
+  a country comes in with its middle, or goes in the part in view while the middle is far
+  outside. A point beyond the overscan is a mark
   only (reason `outside`): labels keep off it before it comes in.
+- An area or a line that runs out of the canvas or `canvas.region` is labeled on its part
+  inside. Its label was looked for in the whole of it, and was often left out.
 - Pinned labels for a view that is only panned: with `warm_start.pin` every label keeps
   its box exactly where the hard rules still allow it, whatever its priority, and the
   solve only adds labels around them (`stats.pinned`). No label moves while a map is
-  panned. A turned label is pinned with its rotation, and neither the region map, a raster
+  panned. A turned label is pinned with its rotation, one on a leader with the leader, a
+  `keep_with` set as a whole, and a label in a margin stays there and follows its point
+  along it (before, labels in a margin, in fans and on curved leaders were placed anew).
+  Neither the region map, a raster
   that shifts with the view, nor `placement.own_nearest` unpins a label. For a view that
   was zoomed, `pin: "yield"` keeps the labels likewise but lets one give way to a more
   important label, a line's label stays at its place along the line, and `pin: false` on a
@@ -115,8 +122,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `wrap.max_lines` gets as many lines as it needs (it had one before, so the width did
   nothing). A short first word may stand on a line of its own (`La / Paz`), which the
   `wrap` ladder step rejected; it still breaks off no letters (`Up / Set`, `France / 3`).
-  The result warns of characters the font has no glyph for (`missing_glyphs`),
-  whose boxes are estimates.
+  The result warns of characters the font has no glyph for (`missing_glyphs`), and of a
+  font family the engine does not have (`unknown_font`), such as `Segoe UI`: their boxes are
+  estimates. Of a list such as `Inter, sans-serif` the first family it has is taken. The
+  text parts of a `composite` label may have a size of their own, measured by the host.
 - `degrade_options.min_font_size` in px is the smallest size of the ladder's `shrink` steps:
   small names no longer shrink with the large ones.
 - Options that did nothing, or not what they say, now work: `leaders.attach: center` no
@@ -181,7 +190,11 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   keep off its mark as off an unlabeled point. It was an empty box that took a place.
 - Marks and obstacles given as a `path` in the units of the data (`transform`) are as round as
   those in px: their curves had corners, and labels stood inside them. A label no longer
-  touches the mark of another item where that is an ellipse.
+  touches the mark of another item where that is an ellipse, nor comes too close to one
+  without a width or a height, such as the bar of a zero.
+- A class that comes from a picture and from vectors (`walls` of a floor plan) is kept off
+  beyond the canvas, too. No leader is longer than `leaders.max_length` where it starts at the
+  center of its mark.
 - No label is left out where it still fits. Positions that cost much more than an item's
   best one were not looked at again when the best one was taken, nor those that a label left
   in the last steps of a solve. No step of `degrade` runs after `omit`.
@@ -236,8 +249,16 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   the hover label of sigma shows names that have no place. `serveEngine` takes the promise of
   an engine. `canvasMeasure` measures a problem without a font family in `sans-serif`: the
   browser ignored the family `default`, and with it the font size.
+- The graph helpers place labels as the libraries draw them. `labelCytoscape` takes size,
+  wrapping, background and turn from the stylesheet, names a compound node on its top edge and
+  a curved edge along its curve, knows the shapes of the nodes and lets leaders go with them;
+  `remove()` gives back the app's own styles. `labelSigma` follows sigma's label settings,
+  `setGraph` and reducers set later. It needs sigma.js 3, or 2 since 2.3, and says so with
+  sigma.js 4. `LabelMotion` draws a changed or rewrapped text in its size at once.
 - Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
-  before.
+  before; a named module, for `jlink`. `textLayout()` and `parts()` of a placement say where
+  to draw its lines, `byId()` finds a label. The message on a wrong number names its item and
+  field. Several class loaders can load the JAR, as in an application server.
 - C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go. The library
   has a name of its own (soname, install name), so that programs find it at run time; a
   raster size that cannot be right is an error (`limit`) instead of the end of the process.

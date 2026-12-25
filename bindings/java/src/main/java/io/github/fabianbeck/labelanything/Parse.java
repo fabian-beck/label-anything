@@ -60,6 +60,14 @@ final class Parse {
     return Collections.unmodifiableMap(out);
   }
 
+  static List<Double> doubles(Object o) {
+    List<Double> out = new ArrayList<>();
+    for (Object e : list(o)) {
+      out.add(dbl(e, Double.NaN));
+    }
+    return Collections.unmodifiableList(out);
+  }
+
   static Point point(Object o) {
     List<Object> l = list(o);
     if (l.size() < 2 || !(l.get(0) instanceof Number) || !(l.get(1) instanceof Number)) {

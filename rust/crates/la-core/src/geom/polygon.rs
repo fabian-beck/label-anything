@@ -657,6 +657,29 @@ mod tests {
     }
 
     #[test]
+    fn a_cut_polygon_holds_the_same_boxes_in_view() {
+        // a star with a hole that runs out of the view on every side
+        let view = Rect::new(0.0, 0.0, 400.0, 300.0);
+        let star = (0..14).map(|i| {
+            let (sin, cos) = crate::math::sin_cos_deg(i as f64 * 360.0 / 14.0);
+            let r = if i % 2 == 0 { 400.0 } else { 130.0 };
+            P::new(230.0, 160.0) + P::new(r * cos, r * sin)
+        });
+        let mut rings = vec![star.collect(), square(180.0, 120.0, 60.0)];
+        orient_holes(&mut rings);
+        let cut: Vec<Vec<P>> = rings.iter().map(|r| clip_ring(r, &view)).collect();
+        let mut seen = [0, 0];
+        for k in 0..36 * 29 {
+            let (x, y) = ((k % 36) as f64 * 10.0, (k / 36) as f64 * 10.0);
+            let r = Rect::xywh(x + 0.5, y + 0.5, 48.0, 8.0);
+            let inside = contains_rect(&rings, false, &r, 0.0);
+            assert_eq!(contains_rect(&cut, false, &r, 0.0), inside, "{r:?}");
+            seen[usize::from(inside)] += 1;
+        }
+        assert!(seen.iter().all(|&n| n > 100), "{seen:?}");
+    }
+
+    #[test]
     fn stroke_rings_cover_what_the_pen_does() {
         // bends both ways, edges shorter than the pen is wide, a way back, a crossing
         let line: Vec<P> = [

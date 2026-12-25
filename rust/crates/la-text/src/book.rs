@@ -24,13 +24,20 @@ struct Entry {
 
 /// Fonts by `(family, weight, italic)`.
 ///
-/// [`FontBook::resolve`] picks the font for a request: the family (ASCII case-insensitive),
-/// else `"default"`, else the family of the first registered font; within the family the
-/// requested style if available; then the nearest weight (smallest |Δ|, ties → the lighter
-/// weight, identical entries → the most recently registered).
+/// [`FontBook::resolve`] picks the font for a request: the family (ASCII case-insensitive;
+/// of a list such as `Inter, sans-serif` the first one the book has), else `"default"`, else
+/// the family of the first registered font; within the family the requested style if
+/// available; then the nearest weight (smallest |Δ|, ties → the lighter weight, identical
+/// entries → the most recently registered).
 pub struct FontBook {
     fonts: Vec<Arc<Font>>,
     entries: Vec<Entry>,
+}
+
+/// The family itself, then the names of the list it may be (`Söhne, "Inter", sans-serif`).
+fn names(family: &str) -> impl Iterator<Item = &str> {
+    let around = |c: char| c.is_ascii_whitespace() || c == '"' || c == '\'';
+    std::iter::once(family).chain(family.split(',').map(move |name| name.trim_matches(around)))
 }
 
 #[cfg(feature = "bundled-font")]
@@ -99,27 +106,33 @@ impl FontBook {
         Ok(id)
     }
 
+    /// Whether a request for `family` gets a font it names: a family of the book, alone or
+    /// in a list, or the generic `sans-serif`, which the bundled font is.
+    pub fn has(&self, family: &str) -> bool {
+        names(family).any(|name| self.contains(name) || name.eq_ignore_ascii_case("sans-serif"))
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.entries
+            .iter()
+            .any(|e| e.family.eq_ignore_ascii_case(name))
+    }
+
     /// The font for a request (see the [type docs](FontBook)).
     ///
     /// # Panics
     /// If the book is empty.
     pub fn resolve(&self, family: &str, weight: u16, italic: bool) -> FontId {
-        let has = |name: &str| {
-            self.entries
-                .iter()
-                .any(|e| e.family.eq_ignore_ascii_case(name))
-        };
-        let family = if has(family) {
-            family
-        } else if has("default") {
-            "default"
-        } else {
-            &self
-                .entries
-                .first()
-                .expect("FontBook::resolve needs at least one font")
-                .family
-        };
+        let family = names(family)
+            .chain(["default"])
+            .find(|name| self.contains(name))
+            .unwrap_or_else(|| {
+                &self
+                    .entries
+                    .first()
+                    .expect("FontBook::resolve needs at least one font")
+                    .family
+            });
         let in_family = || {
             self.entries
                 .iter()
@@ -165,6 +178,22 @@ mod tests {
         assert_eq!(book.resolve("default", 550, false), FontId(0)); // tie → lighter
         assert_eq!(book.resolve("default", 551, false), FontId(1));
         assert_eq!(book.resolve("default", 100, false), FontId(0));
+    }
+
+    #[test]
+    fn a_list_takes_the_first_family_there_is() {
+        let mut book = FontBook::with_bundled();
+        let inter = book
+            .register("Inter", 400, false, REGULAR.to_vec())
+            .unwrap();
+        assert_eq!(
+            book.resolve("Söhne, 'inter', sans-serif", 400, false),
+            inter
+        );
+        assert_eq!(book.resolve("Noto Sans, Inter", 700, false), FontId(1));
+        assert_eq!(book.resolve("Georgia, serif", 400, false), FontId(0));
+        assert!(book.has("Inter") && book.has("system-ui, sans-serif"));
+        assert!(!book.has("Georgia, serif") && !book.has(""));
     }
 
     #[test]

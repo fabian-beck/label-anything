@@ -99,6 +99,22 @@ final class Pixels {
     return out;
   }
 
+  @Override
+  public boolean equals(Object o) {
+    return o instanceof Pixels p && width == p.width && height == p.height
+        && view().equals(p.view());
+  }
+
+  /** Of the size only: the pixels can be many megabytes. */
+  @Override
+  public int hashCode() {
+    return 31 * width + height;
+  }
+
+  private ByteBuffer view() {
+    return direct != null ? direct.duplicate() : ByteBuffer.wrap(array, offset, length());
+  }
+
   /** Base64 of the pixels (for the self-contained {@code rgba} JSON form). */
   String base64() {
     return Base64.getEncoder().encodeToString(toArray());

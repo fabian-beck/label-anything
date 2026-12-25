@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "window: the label of an area that reaches beyond the canvas stays where the whole area has room",
-  "$comment": "The canvas is a window on a larger drawing: with canvas.overscan, labels are placed as if the drawing went on beyond its edges. The area is passed whole; its label is in its middle, beyond the right edge of the canvas, not in the part in view.",
+  "name": "window: the label of an area comes into view with the middle of the area",
+  "$comment": "The canvas is a window on a larger drawing: with canvas.overscan, labels are placed as if the drawing went on beyond its edges. The middle of the area (155, 50), where it has most room, lies in the working extent: the label stands there, across the right edge of the canvas.",
   "problem": {
     "canvas": {
       "width": 160,
@@ -15,20 +15,36 @@
           "type": "area",
           "polygon": [
             [
-              100,
-              20
+              120,
+              10
             ],
             [
-              300,
-              20
+              190,
+              10
             ],
             [
-              300,
-              80
+              190,
+              35
             ],
             [
-              100,
-              80
+              900,
+              35
+            ],
+            [
+              900,
+              65
+            ],
+            [
+              190,
+              65
+            ],
+            [
+              190,
+              90
+            ],
+            [
+              120,
+              90
             ]
           ]
         },
@@ -50,8 +66,8 @@
     },
     "box": {
       "a": {
-        "x": 185.258,
-        "y": 43.838,
+        "x": 141.821,
+        "y": 43.526,
         "w": 29.484,
         "h": 12.324,
         "tol": 0.01

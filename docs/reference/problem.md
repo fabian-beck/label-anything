@@ -177,6 +177,11 @@ A composite lays out text, icon and box parts in a `row` (default) or a `column`
 sets the space between parts and `align` their alignment across the main axis. The
 composite's `padding` surrounds the whole.
 
+A text part has its own `font` and takes line feeds and the host's `width`, `height` and
+`lines` as a text label does. It is not wrapped, shortened or padded: `wrap`,
+`alternatives` and `padding` of a part have no effect, and the result
+[warns](errors.md#warning-codes).
+
 ```json
 {
   "items": [
@@ -193,7 +198,8 @@ composite's `padding` surrounds the whole.
 }
 ```
 
-The result reports the box of each part (`parts`), so you can draw the icon and the text.
+The result reports the box of each part (`parts`) and the font and lines of a text, so you
+can draw the icon and the text.
 
 ## Label defaults and fonts
 
@@ -218,6 +224,14 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 
 The values are in the [defaults](defaults.md). The
 [aggressiveness](placement.md#aggressiveness) changes the margin.
+
+The engine does not look for installed fonts. For a family such as `"Segoe UI"`, give its
+`font.file`, a `measure` callback ([JavaScript](javascript.md#options),
+[Python](python.md#callbacks)), or the measured `width` and `height` of each [text](#text).
+Without one of them, the texts are measured with the bundled font, and the result
+[warns](errors.md#warning-codes) (`unknown_font`). Of a list such as `Inter, sans-serif` the
+first family the engine has is used; `sans-serif` accepts the bundled font without a
+warning.
 
 ## Obstacles
 

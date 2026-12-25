@@ -81,6 +81,11 @@ factor of the ladder's `distant:f` steps (§10.1; 1 without one).
 `canvas.allow_outside`. This is the `canvas_edge` class. Leaders may leave the region,
 but not the canvas.
 
+The **view** of an area or a line is where its label goes when it runs out of the picture
+(§6.5, §6.5a): the label area, when `canvas_edge` is hard for labels, and in a window
+(below) the canvas, or for an area whose pole of inaccessibility lies in the working extent
+the working extent (where both bound it, their intersection). Otherwise there is none.
+
 **Windows.** With `canvas.overscan` (a length, not `null`) the canvas is a **window** on
 a larger drawing (ADR motion/windows). The host passes the items and obstacles up to
 `overscan` beyond the canvas edges, areas and lines whole, and cuts the labels and
@@ -658,10 +663,13 @@ without a map every home is open space and the terms of regions (§8) are 0.
   `polygon` with `polygon` points) is used for exact collision tests.
 * `composite`: parts laid out in a `row` (default) or `column`, `gap` (default 0)
   between consecutive parts, aligned `center` (default), `start` or `end` across the main
-  axis. Text parts are single lines measured with their font (inheriting the composite's
-  `font`), icon and box parts use their `width × height`; a part's own `padding` is
-  ignored, the composite's `padding` (default `defaults.padding`) surrounds the whole
-  row or column.
+  axis. Icon and box parts use their `width × height`, and so does a text part that has
+  them. Any other text part is measured with its font (inheriting the composite's `font`)
+  as the lines between its line feeds (*hard breaks*, §5.3): as wide as the widest and
+  `ascent + descent + (n − 1)·line_height·size` high for `n` lines, which align in it as in
+  a text label. The composite's `padding` (default `defaults.padding`) surrounds the whole
+  row or column; `wrap`, `alternatives` and `padding` of a part have no effect (warning
+  `ignored`).
 
 An item is **not labeled** when its label has nothing to draw: a text label with a blank
 text (empty or only white space, §5.3) and without `width` and `height`, or a composite of
@@ -684,11 +692,13 @@ Fonts: the bundled Noto Sans subset (Regular 400, Bold 700, families `default` a
 `Noto Sans`) or fonts supplied in `font.file` / registered through the API: TrueType,
 OpenType (CFF) or the first font of a collection; WOFF2 only in Rust with the `woff2`
 feature. A request `(family, weight, style)` resolves to the family compared ASCII
-case-insensitively, else `default`, else the first registered family; within it to the
-requested style if it has one (else the other); then to the nearest weight (smallest
-|Δ|, ties → the lighter weight, identical entries → the latest registered). Fonts without
-`head`, `hhea`, `maxp`, `hmtx` or a usable `cmap`, or with `unitsPerEm` outside 16–16384,
-are rejected; a malformed `OS/2`, `GDEF`, `GPOS` or `kern` table is ignored.
+case-insensitively, else to the first registered name of the comma-separated list it may be
+(the names without the white space and quotes around them), else `default`, else the first
+registered family; within it to the requested style if it has one (else the other); then to
+the nearest weight (smallest |Δ|, ties → the lighter weight, identical entries → the latest
+registered). Fonts without `head`, `hhea`, `maxp`, `hmtx` or a usable `cmap`, or with
+`unitsPerEm` outside 16–16384, are rejected; a malformed `OS/2`, `GDEF`, `GPOS` or `kern`
+table is ignored.
 
 **Simple shaping** (identical in all implementations, ±0.01 px tested):
 
@@ -727,6 +737,12 @@ U+0900–0DFF, U+0E00–109F, U+1100–11FF, U+1780–18AF or the extension bloc
 U+A8E0–A8FF, U+A960–A97F, U+A9E0–A9FF, U+AA60–AA7F, U+D7B0–D7FF, U+10EC0–10EFF, U+11660–1167F,
 U+11B00–11B5F. TypeScript has no full shaping and measures such texts with simple
 shaping unless the host supplies `width`/`height`.
+
+**Unknown fonts:** a family is unknown when neither it nor a name of its list is registered
+or the generic `sans-serif`. It is measured as `default` (above), while whatever draws the
+text may have it. The result has one **warning** `unknown_font` for each unknown family, at
+the `font.family` that the first label in it takes it from; texts with `width`/`height` do
+not count, and there is none when the host measures the first text in the family.
 
 **Missing glyphs:** a code point the font's `cmap` does not map is measured as glyph 0 (the
 empty box), while whatever draws the text takes another font for it. When a text (or an
@@ -961,25 +977,16 @@ the cell| / R` (the first on ties; without the sample that was improved), these 
 ascending lack. Upright candidates come before turned ones; all are `internal`
 (rank −1, with `internal: allow` 0; none with `never`).
 
-**In a window** (§2.3), with `E` the working extent (for turned labels: the bounding box
-of `E` turned back by `α` about the pole):
-
-* The grid's samples are those whose label box touches `E`: `(x₀ + i · s, y₀ + j · s)`
-  with `(x₀, y₀)` the bounding box's top-left corner plus half the label size, `s` the
-  label height, at least 4 px (no coarser for a large polygon), `i` from
-  `max(0, ⌊(E.x0 − w/2 − x₀) / s⌋)` while `x ≤ min(x1 − w/2, E.x1 + w/2) + 10⁻⁹`, `j`
-  likewise. The grid is refined as above when these samples lie in fewer than three rows
-  or columns, from the points of these `i` and `j`, and of the refined points those
-  count whose label box touches `E`. The pole is a sample wherever it lies, and the best sample is improved as
-  above; the 3 × 3 cells divide the bounding box of the samples' centers without a pole
-  whose box does not touch `E`.
-* For a box that touches `E`, containment and room are those of the polygon **cut** to
-  `E` grown by `w + em + inner_padding + 1` px to the left and right and by
-  `h + em + inner_padding + 1` px above and below: every ring by Sutherland–Hodgman
-  against the left, right, top and bottom side in this order (a vertex on a side counts
-  as inside; an edge from `a` to `b` is cut at `a + (b − a) · (side − a) / (b − a)` in the
-  other coordinate), rings left with fewer than 3 vertices dropped. Other boxes (a pole beyond `E`, the places its
-  improvement tries, a warm-start box) are tested against the whole polygon.
+**In view.** The places of a polygon that runs out of its view (§2.3: its bounding box does
+not lie in it) are those of its **part** in view: every ring cut by Sutherland–Hodgman
+against the left, right, top and bottom side of the view in this order (a vertex on a side
+counts as inside; an edge from `a` to `b` is cut at `a + (b − a) · (side − a) / (b − a)` in
+the other coordinate), rings left with fewer than 3 vertices dropped. The part keeps the
+polygon's pole, `R` and main axis when the bounding box of the polygon's largest circle
+(about the pole, up to the boundary) lies in the view: no larger one fits in the part. Else
+it has its own. A label that fits nowhere in the part has one place per direction, the
+polygon's own pole, if it fits there in the polygon: out of sight in a window, infeasible
+beyond a hard canvas edge (`canvas_edge`).
 
 **Cost.** An area label has no gap to its mark; its `w_distance` term is `w_distance ·
 lack`. A turned label adds to the shape penalty (§5.4).
@@ -1012,14 +1019,17 @@ labels kept off it lists it in `obstacles` as well.
 
 **Places.** A label of size `w × h` centered at arc length `s` lies over the **stretch**
 of the line between the arc lengths `max(0, s − w/2)` and `min(L, s + w/2)`. The places
-are spread over a **range** `[r₀, r₁]` of the line: the whole line `[0, L]`; in a window
-(§2.3), with `E` the working extent, the longest piece of the line inside the closed
-rectangle `E` (the first on ties; pieces are the runs of consecutive segments' parts in
-`E`, by Liang–Barsky clipping, that follow each other within 10⁻⁹ of arc length; the
-whole line when none lies in `E`). With `lo = r₀ + w/2` and `hi = r₁ − w/2`:
+are spread over a **range** `[r₀, r₁]` of the line. It is the whole line `[0, L]`, but for a
+line that runs out of its view (§2.3: its bounding box does not lie in it) the longest piece
+of the line in the view, if that is at least `w` long, else the longest piece in the view
+grown by `h + g` on every side (`g` as below: beside a line there, the label can still be in
+view), if that is at least `w` long. (The longest piece inside a closed rectangle: the first
+on ties; pieces are the runs of consecutive segments' parts in it, by Liang–Barsky clipping,
+that follow each other within 10⁻⁹ of arc length.) With `lo = r₀ + w/2` and
+`hi = r₁ − w/2`:
 
 * `hi ≤ lo` (the range is not longer than the label): one place, the middle of the range
-  `(r₀ + r₁) / 2` clamped to `[w/2, L − w/2]`, or `L / 2` when `L < w`.
+  `(r₀ + r₁) / 2`.
 * else the middle `m = (lo + hi) / 2`, then `m + j·d` and `m − j·d` for `j = 1 … k`, with
   `k = min(4, ⌊(hi − lo) / (2 · max(h, 4))⌋)` and `d = (hi − lo) / (2k)`.
 
@@ -1150,7 +1160,8 @@ bottom) and one, two and three label heights (widths) above and below it. After 
   free on the line and costs no more than before; without one it stays where it is.
 * **Filling.** Then, side by side in the order of `sides`, items without a label that may
   take a boundary label (with `boundary` among their models, from the model or the ladder
-  step; not `keep_with` members and grouped items; reason `omitted_by_priority`,
+  step; not `keep_with` members, grouped items and those whose label takes no leader
+  (`placement.fallback: none` of an area or a line); reason `omitted_by_priority`,
   `no_feasible_candidate` or none) join the side's column one at a time, in total order:
   the column with the item is laid out at full size and its labels are tested, in column
   order, against everything placed, the members' own labels lifted; a member fails for a
@@ -1188,26 +1199,39 @@ Filtering while generating (ADR placement/ladder), always exact:
   (§10.3) generate them again: that label may have moved. With hard label–label overlaps and every placed
   label of key ≤ the item's, rectangular candidates are first tested against the same
   kind of occupancy grid of placed rectangular labels.
-* The warm-start box of an item is an extra level-0 candidate of the level-0 variant of
-  its size (width and height within 0.5 px; ADR motion/warm-starts): slider-kind on the allowed
+* The warm-start box of an item is an extra level-0 candidate of the level-0 variant
+  nearest to its size (width and height within 0.5 px; ADR motion/warm-starts), with the
+  leader it came with (below); without one, slider-kind on the allowed
   position its center points to when it is at most `offset + 1` px from the mark, else a
-  distant candidate; none when it overlaps the own mark or is statically infeasible. A
+  distant candidate with a straight leader to the box (`straight` style only, within the
+  leader length limits); none when it overlaps the own mark or is statically infeasible. A
   `warm_start` entry with an `anchor` (the anchor point it was placed for, as a result
   reports it) is first moved by the item's anchor movement: `box + (reference − anchor)`,
-  the reference point of §11 (for the label of a group, the mean of its members' anchors).
-  The same box can become a candidate of a ladder variant (§10.1). The warm-start box of an area item that lies inside the polygon (grown by
+  the reference point of §11 (for the label of a group, the mean of its members' anchors);
+  a boundary label by the part of it along its side alone, so that its column stays in the
+  margin.
+  The same box can become a candidate of a ladder variant (§10.1). For an area or a line
+  that runs out of its view (§6.5, §6.5a) it is none when it does not touch the view while
+  one of the item's statically feasible candidates so far lies in it. The warm-start box of an area item that lies inside the polygon (grown by
   `inner_padding`) is an internal candidate instead (§6.5), turned by the entry's
   `rotation` (not 0, at most 90° either way; a label that can be turned), whatever
   `placement.rotation` and the main axis are now.
-* The leader of a distant warm-start candidate, within the leader length limits: with
-  the `straight` style, a straight leader to the box; with `angles`, `elbow` and
-  `orthogonal`, the entry's `leader` (its `points`, when its `style` is the one in use
-  and the entry has no `leaders`), moved like the box, when it still starts where the
-  item's leaders start (§7, `attach`) and ends on the box (both within 0.5 px) and, for
-  `angles` and `elbow`, its first segment is within 0.5° of an allowed direction; with
-  the `baseline` port (not `orthogonal`) it gets the variant's underline (ADR
-  motion/warm-starts). With `curved` there is none. The label of a group gets the leaders
-  of its members (§7), whatever the style.
+* The leader of a warm-start box is the entry's `leader` (ADR motion/warm-starts), for an
+  item whose label may have one (not `placement.fallback: none` for an area or a line):
+  * A `stub`: the box is slider-kind, with its stub of §6.9.
+  * The leader of a boundary label (`model: boundary`): a boundary candidate, with the
+    leader of §6.6, in the column opposite to the side of the box that the entry's leader
+    ends on (the left column when it ends on the right side).
+  * Any other one of the `style` in use, moved like the box, with its `curve`: a fan
+    candidate for `model` `fan`, else a distant one. It must still start where the item's
+    leaders start (§7, `attach`; toward that start, toward the port or in the direction of
+    the first segment) and end on the box, both within 0.5 px, and be no longer than
+    `leaders.max_length`; a distant one no shorter than `leaders.min_length` and, with
+    `angles` and `elbow`, its first segment within 0.5° of an allowed direction. One with
+    an `underline` gets that of the variant (`baseline` port).
+
+  The label of a group gets the leaders of its members (§7) instead, whatever the style,
+  except the one of a boundary label.
 * Nudges: for the warm-start box of the level-0 variant that lies on a slider path (its
   center within 0.75 px of the path of §6.2 over the item's allowed gaps, chained
   through consecutive gaps, curved stretches followed by their chords between the
@@ -1387,7 +1411,9 @@ The reported cost (§11) has no disorder.
 * Leaders never enter their own label except at the port, never pass through other
   labels (with `avoid.leader.labels` hard), and never cross other leaders (with
   `avoid.leader.leaders` hard). Leaders shorter than `min_length` or longer
-  than `max_length` are not generated, except those of boundary labels (§6.6).
+  than `max_length` are not generated, except those of boundary labels (§6.6). The label of a
+  group keeps these limits with the leader from the outline of the whole group; those to its
+  members can be longer.
 * **Text outline.** A leader passes through another text label when a segment passes
   through the label's box and its *text outline*, shrunk by `EPS` (each edge moved inwards
   by `EPS`): the convex hull of the cells of its glyphs, each grown by 0.05 em on every
@@ -1633,10 +1659,12 @@ Warm starts (`warm_start`, with `weights.stability` > 0; ADR motion/warm-starts)
 
 Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned-labels):
 
-* Before the first band, the items (except `keep_with` members) take their warm-start
+* Before the first band, the items take their warm-start
   candidate in total order, whatever their keys: the level-0 one (§6.7), else the one of
   a ladder variant (above). An item takes it when it is statically feasible, free of the
-  labels pinned before it and within the label budget; its label is then **pinned**.
+  labels pinned before it and within the label budget; its label is then **pinned**. The
+  members of a `keep_with` set take theirs at the turn of the first one, all of them or
+  none.
   With `prefix` omission the pinned labels are no part of the prefix. The `regions` class
   (§4.8) and `placement.own_nearest` (§4.4) do not reject these two candidates of a pinned
   solve; their costs count.

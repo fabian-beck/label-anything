@@ -15,8 +15,8 @@ draws or applies the result:
 | `@label-anything/extras/vega` | Vega | `registerVegaTransform(vega)` adds a `labelAnything` transform (a drop-in for Vega's `label`) |
 | `@label-anything/extras/leaflet` | Leaflet | `labelLayer(L, data, options)`: a layer for points and lines, re-solved after every move |
 | `@label-anything/extras/maplibre` | MapLibre GL / Mapbox GL | `labelMapLibre(map, data, options)`: an SVG overlay for points and lines that follows the map |
-| `@label-anything/extras/cytoscape` | Cytoscape.js | `labelCytoscape(cy, options)` positions Cytoscape's own node and edge labels |
-| `@label-anything/extras/sigma` | sigma.js 2 and 3 | `labelSigma(renderer, options)` replaces sigma's label renderers |
+| `@label-anything/extras/cytoscape` | Cytoscape.js since 3.12 | `labelCytoscape(cy, options)` positions Cytoscape's own node and edge labels |
+| `@label-anything/extras/sigma` | sigma.js 3, and 2 since 2.3 | `labelSigma(renderer, options)` replaces sigma's label renderers |
 | `@label-anything/extras/worker` | any | `createWorkerEngine(startWorker)` / `serveEngine(engine)`: solve in a Web Worker |
 | `@label-anything/extras` | a view of your own | `Overlay` over any element that pans and zooms, and its parts (`LabelMotion`, `renderLabels`, `canvasMeasure`, ...) |
 

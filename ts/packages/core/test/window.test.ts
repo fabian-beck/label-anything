@@ -109,7 +109,18 @@ describe("windows (canvas.overscan)", () => {
     expect(Math.abs(boxOf(c1, "r")!.x - (155 + offset))).toBeGreaterThan(1);
   });
 
-  it("the label of an area passed whole stays with its area, wherever the window is", () => {
+  /** The solution of one item `a` with a label of 60 × 14 px, and its label's box. */
+  const alone = (canvas: Obj, anchor: Obj, warm?: Obj): [Res, Box] => {
+    const label = { type: "text", text: "Area", width: 60, height: 14, padding: 0 };
+    const r = solve({ version: "1", canvas, items: [{ id: "a", anchor, label }], ...(warm ? { warm_start: warm } : {}) });
+    return [r, boxOf(r, "a")!];
+  };
+  const liesIn = (b: Box, [x0, y0, x1, y1]: number[]): boolean =>
+    b.x >= x0! - 1e-9 && b.y >= y0! - 1e-9 && b.x + b.w <= x1! + 1e-9 && b.y + b.h <= y1! + 1e-9;
+
+  // only when the window cuts the middle, or it lies beyond the overscan, and the rest of
+  // the area has room in view, the label goes there
+  it("the label of an area comes into a window with the area's middle", () => {
     const outline = [
       [40, 30],
       [330, 20],
@@ -117,33 +128,22 @@ describe("windows (canvas.overscan)", () => {
       [250, 190],
       [70, 160],
     ];
-    const at = (dx: number, dy: number): [number, number] => {
-      const r = solve({
-        version: "1",
-        canvas: { width: 200, height: 150, overscan: 40 },
-        items: [
-          {
-            id: "a",
-            anchor: { type: "area", polygon: outline.map(([x, y]) => [x! + dx, y! + dy]) },
-            label: { type: "text", text: "Area", width: 60, height: 14, padding: 0 },
-          },
-        ],
-      });
-      const b = boxOf(r, "a")!;
-      return [b.x - dx, b.y - dy];
+    const at = (dx: number, dy: number): Box => {
+      const polygon = outline.map(([x, y]) => [x! + dx, y! + dy]);
+      return alone({ width: 200, height: 150, overscan: 40 }, { type: "area", polygon })[1];
     };
-    const home = at(0, 0);
-    // into view, half out of it, out of it and beyond the overscan
+    const home = at(-100, 0);
+    // moved a little, out of view, far beyond the overscan
     for (const [dx, dy] of [
-      [-60, 0],
       [-150, -40],
       [-320, 10],
       [500, 300],
     ]) {
-      const p = at(dx!, dy!);
-      expect(Math.abs(p[0] - home[0]), `moved by (${dx}, ${dy})`).toBeLessThan(1e-6);
-      expect(Math.abs(p[1] - home[1]), `moved by (${dx}, ${dy})`).toBeLessThan(1e-6);
+      const b = at(dx!, dy!);
+      expect(Math.abs(b.x - dx! - home.x - 100), `moved by (${dx}, ${dy})`).toBeLessThan(1e-6);
+      expect(Math.abs(b.y - dy! - home.y), `moved by (${dx}, ${dy})`).toBeLessThan(1e-6);
     }
+    for (const dx of [0, -275]) expect(liesIn(at(dx, 0), [0, 0, 200, 150]), `moved by ${dx}`).toBe(true);
   });
 
   /** An outline with bays and capes around (`cx`, `cy`), `n` vertices. */
@@ -154,23 +154,41 @@ describe("windows (canvas.overscan)", () => {
       return [Math.round(cx + rx * w * Math.cos(a)), Math.round(cy + ry * w * Math.sin(a))];
     });
 
-  // only the places near the view are tried (spec §6.5)
-  it("a large area, passed whole, is labeled where the whole area has its label", () => {
-    const label = { type: "text", text: "Area", width: 60, height: 14, padding: 0 };
-    // the view over the area's middle, its coast, and far from both
+  // however large it is and wherever its middle lies (spec §6.5, §6.5a)
+  it.each([
+    ["a window", { overscan: 48 }, [0, 0, 400, 300]],
+    ["a canvas", { padding: 4 }, [4, 4, 396, 296]],
+    ["a region", { region: [50, 20, 300, 200] }, [54, 24, 346, 216]],
+  ])("an area or a line that runs out of %s is labeled in view", (_, bounds, view) => {
+    const canvas = { width: 400, height: 300, ...bounds };
     for (const [zoom, cx, cy] of [
-      [1, 220, 160],
-      [4, 300, 100],
+      [3, -200, 160],
       [12, -900, 400],
-      [40, 9000, -3000],
+      [40, 3000, -1500],
+      [1e6, 5e7, -3e7],
     ]) {
-      const polygon = coast(cx!, cy!, 150 * zoom!, 90 * zoom!, 48);
-      const solveIn = (canvas: Obj): Box =>
-        boxOf(solve({ version: "1", canvas, items: [{ id: "a", anchor: { type: "area", polygon }, label }] }), "a")!;
-      const window = solveIn({ width: 400, height: 300, overscan: 48 });
-      const whole = solveIn({ width: 400, height: 300, allow_outside: true });
-      expect(Math.abs(window.x - whole.x), `zoom ${zoom}`).toBeLessThan(1e-6);
-      expect(Math.abs(window.y - whole.y), `zoom ${zoom}`).toBeLessThan(1e-6);
+      const area = { type: "area", polygon: coast(cx!, cy!, 150 * zoom!, 90 * zoom!, 48) };
+      expect(liesIn(alone(canvas, area)[1], view), `area at zoom ${zoom}`).toBe(true);
+      const line = { type: "line", points: [[-400 * zoom!, 90], [120, 90], [300, 130 + zoom!]] };
+      expect(liesIn(alone(canvas, line)[1], view), `line at zoom ${zoom}`).toBe(true);
+    }
+  });
+
+  // also when the labels are pinned (spec §6.7)
+  it("a name that a pan carried out of sight comes back in view", () => {
+    const window = { width: 400, height: 300, overscan: 100 };
+    const canvas = [0, 0, 400, 300];
+    const street = (x: number): Obj => ({ type: "line", points: [[x, 100], [x + 900, 100]] });
+    const country = (x: number): Obj => ({ type: "area", polygon: [[x, 40], [x + 900, 40], [x + 900, 160], [x, 160]] });
+    for (const anchor of [street, country]) {
+      const [first, home] = alone(window, anchor(-250));
+      expect(liesIn(home, canvas)).toBe(true);
+      for (const pin of [true, "yield", false]) {
+        const warm = { placements: first.placements, pin };
+        // still in view: with the map; carried out of it: back again
+        expect(Math.abs(alone(window, anchor(-260), warm)[1].x - home.x + 10), `pin ${pin}`).toBeLessThan(1e-6);
+        expect(liesIn(alone(window, anchor(-790), warm)[1], canvas), `pin ${pin}`).toBe(true);
+      }
     }
   });
 });
