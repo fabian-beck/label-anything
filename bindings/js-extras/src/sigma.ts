@@ -141,6 +141,9 @@ export interface SigmaLabels {
 type DrawLabel = (ctx: CanvasRenderingContext2D, data: DisplayData & { key: string }, settings: Attrs) => void;
 type DrawEdgeLabel = (ctx: CanvasRenderingContext2D, edge: EdgeData & { key: string }, source: P, target: P, settings: Attrs) => void;
 
+type Listened = { removeListener?(e: string, f: () => void): unknown; off?(e: string, f: () => void): unknown };
+const off = (target: Listened, e: string, f: () => void) => (target.removeListener ? target.removeListener(e, f) : target.off?.(e, f));
+
 /** The id of an edge's label in problems and results. */
 const edgeId = (key: string) => `edge:${key}`;
 
@@ -151,7 +154,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   helpers.get(renderer)?.remove();
   const runner = new LatestRunner(resolveEngine(options.engine));
   const memory = new LabelMemory();
-  const graph = renderer.getGraph();
+  let graph = renderer.getGraph();
   const color = (renderer.getSetting("labelColor") as { color?: string } | undefined)?.color;
   const font = resolveFont(options.font, {
     family: String(renderer.getSetting("labelFont") ?? "Arial"),
@@ -321,7 +324,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   const edgeLabels = options.edgeLabels ?? renderer.getSetting("renderEdgeLabels") === true;
   const reducers: [setting: string, idOf: (key: string) => string][] = [["nodeReducer", (key) => key]];
   if (edgeLabels) reducers.push(["edgeReducer", edgeId]);
-  /** Before sigma draws: the app may have set a reducer of its own, as some do at every hover. */
+  /** The app may have set a reducer of its own, as some do at every hover. */
   const wrapReducers = () => {
     const theirs = reducers.filter(([setting]) => renderer.getSetting(setting) !== taken.get(setting)!.ours);
     for (const [setting, idOf] of theirs) wrap(setting, idOf);
@@ -452,10 +455,40 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     }, debounce);
   };
   const camera = renderer.getCamera();
-  const graphEvents = ["nodeAdded", "nodeDropped", "edgeAdded", "edgeDropped", "nodeAttributesUpdated", "cleared"];
+  const graphEvents = [
+    "nodeAdded",
+    "nodeDropped",
+    "nodeAttributesUpdated",
+    "eachNodeAttributesUpdated", // a layout
+    "edgeAdded",
+    "edgeDropped",
+    "edgeAttributesUpdated",
+    "eachEdgeAttributesUpdated",
+    "edgesCleared",
+    "cleared",
+  ];
   const changed = () => {
     graphChanged = true;
+    // (sigma does not say that the pointer left a node that is gone)
+    if (hovered !== undefined && !renderer.getNodeDisplayData(hovered)) hovered = undefined;
     schedule();
+  };
+  const before = () => {
+    if (renderer.getGraph() !== graph) switchGraph();
+    wrapReducers();
+  };
+  /** The app gave the renderer another graph: the labels of the last one go with it. */
+  const switchGraph = () => {
+    for (const e of graphEvents) off(graph, e, changed);
+    graph = renderer.getGraph();
+    for (const e of graphEvents) graph.on?.(e, changed);
+    runner.cancel();
+    memory.clear();
+    motion.clear();
+    shown = new Map();
+    edges = new Map();
+    hovered = undefined;
+    changed();
   };
   const hover = (key?: string) => {
     hovered = key;
@@ -465,15 +498,12 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   const leave = () => hover();
   camera.on("updated", schedule);
   renderer.on("resize", schedule);
-  renderer.on("beforeRender", wrapReducers);
+  renderer.on("beforeRender", before);
   renderer.on("afterRender", rendered);
   renderer.on("enterNode", enter);
   renderer.on("leaveNode", leave);
   for (const e of graphEvents) graph.on?.(e, changed);
   solve();
-
-  const off = (target: { removeListener?(e: string, f: () => void): unknown; off?(e: string, f: () => void): unknown }, e: string, f: () => void) =>
-    target.removeListener ? target.removeListener(e, f) : target.off?.(e, f);
 
   const labels: SigmaLabels = {
     update() {
@@ -489,7 +519,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       runner.cancel();
       off(camera, "updated", schedule);
       off(renderer, "resize", schedule);
-      off(renderer, "beforeRender", wrapReducers);
+      off(renderer, "beforeRender", before);
       off(renderer, "afterRender", rendered);
       off(renderer, "enterNode", enter as () => void);
       off(renderer, "leaveNode", leave);

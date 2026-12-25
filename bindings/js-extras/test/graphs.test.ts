@@ -177,6 +177,10 @@ function fakeSigma(graph = network()) {
       render();
     },
     scheduleRender,
+    setGraph(g: MultiGraph) {
+      graph = g;
+      renderer.refresh();
+    },
     /** Moves the camera, as the user does. */
     move(to: { x?: number; ratio?: number }) {
       Object.assign(camera, to);
@@ -197,6 +201,10 @@ function fakeSigma(graph = network()) {
     /** How often it has read the graph. */
     reads: () => reads,
   };
+  graph.on("nodeDropped", ({ key }) => {
+    nodes.delete(key);
+    if (hovered === key) hovered = undefined;
+  });
   read();
   render();
   return renderer;
@@ -205,10 +213,10 @@ function fakeSigma(graph = network()) {
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Runs `f` with a clock and animation frames that go on only with `vi.advanceTimersByTime`. */
-function withClock(f: () => void) {
+async function withClock(f: () => void | Promise<void>) {
   vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance", "setTimeout", "clearTimeout"] });
   try {
-    f();
+    await f();
   } finally {
     vi.useRealTimers();
   }
@@ -253,7 +261,7 @@ describe("sigma labels", () => {
     expect(engine.last.problem.items.map((i) => i.anchor)).toMatchObject([{ x: 10, y: 10 }, { x: 100, y: 10 }, { x: 50, y: 80 }]);
   });
 
-  it("moves labels smoothly into the places of a new solve once the camera rests", () => {
+  it("moves labels smoothly into the places of a new solve once the camera rests", () =>
     withClock(() => {
       const r = fakeSigma();
       const base = fakeEngine();
@@ -280,10 +288,9 @@ describe("sigma labels", () => {
       vi.advanceTimersByTime(500);
       expect(y()).toBeCloseTo(y0 + 20, 6);
       labels.remove();
-    });
-  });
+    }));
 
-  it("fades out labels that meet while the camera zooms out, without reading the graph again", () => {
+  it("fades out labels that meet while the camera zooms out, without reading the graph again", () =>
     withClock(() => {
       const r = fakeSigma();
       labelSigma(r, { engine: fakeEngine(), debounce: 5000, measure: false });
@@ -293,10 +300,9 @@ describe("sigma labels", () => {
       vi.advanceTimersByTime(1000);
       expect(r.names()).toEqual(["Alpha"]);
       expect(r.reads()).toBe(reads);
-    });
-  });
+    }));
 
-  it("works with a reducer that the app sets later, and gives it back", () => {
+  it("works with a reducer that the app sets later, and gives it back", () =>
     withClock(() => {
       const r = fakeSigma();
       const engine = fakeEngine();
@@ -319,10 +325,9 @@ describe("sigma labels", () => {
       expect(engine.calls.length).toBe(1);
       labels.remove();
       expect(r.settings.nodeReducer).toBe(reducer);
-    });
-  });
+    }));
 
-  it("places the names that a reducer shows", () => {
+  it("places the names that a reducer shows", () =>
     withClock(() => {
       const r = fakeSigma();
       const engine = fakeEngine();
@@ -332,10 +337,9 @@ describe("sigma labels", () => {
       vi.advanceTimersByTime(1000);
       expect(r.names()).toEqual(["node a", "node b"]);
       expect(engine.calls.length).toBe(2);
-    });
-  });
+    }));
 
-  it("solves once for a graph with hidden nodes and edges", () => {
+  it("solves once for a graph with hidden nodes and edges", () =>
     withClock(() => {
       const g = network();
       g.addEdgeWithKey("bc", "b", "c", { label: "calls" });
@@ -346,10 +350,9 @@ describe("sigma labels", () => {
       vi.advanceTimersByTime(1000);
       expect(engine.calls.map((c) => c.problem.items.map((i) => i.id))).toEqual([["a", "c"]]);
       expect(engine.last.problem.obstacles).toBeUndefined();
-    });
-  });
+    }));
 
-  it("shows the name of the node under the pointer once, with a label or without", () => {
+  it("shows the name of the node under the pointer once, with a label or without", () =>
     withClock(() => {
       const r = fakeSigma();
       labelSigma(r, { engine: fakeEngine(), measure: false, text: (key) => (key === "b" ? null : key) });
@@ -368,8 +371,61 @@ describe("sigma labels", () => {
       r.hover("a");
       vi.advanceTimersByTime(50);
       expect(r.names()).toEqual(["a", "c"]);
-    });
-  });
+    }));
+
+  it.each<[string, (g: MultiGraph) => void]>([
+    ["a layout moves all nodes at once", (g) => g.updateEachNodeAttributes((_, a) => ({ ...a, y: a.y + 50 }))],
+    ["all edges change at once", (g) => g.updateEachEdgeAttributes((_, a) => ({ ...a, size: 2 }))],
+    ["an edge changes", (g) => g.setEdgeAttribute("ab", "size", 2)],
+    ["the edges are removed", (g) => g.clearEdges()],
+  ])("solves again when %s", (_, change) =>
+    withClock(() => {
+      const g = network();
+      const engine = fakeEngine();
+      labelSigma(fakeSigma(g), { engine, measure: false });
+      change(g);
+      vi.advanceTimersByTime(1000);
+      expect(engine.calls.length).toBe(2);
+    }));
+
+  it("labels another graph that the renderer is given", () =>
+    withClock(async () => {
+      const r = fakeSigma();
+      const base = fakeEngine();
+      let wait = 0;
+      const engine = { place: (...a: Parameters<typeof base.place>) => new Promise<LabelResult>((ok) => setTimeout(() => ok(base.place(...a)), wait)) };
+      labelSigma(r, { engine, measure: false });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(r.names()).toEqual(["Alpha", "Beta", "Gamma"]);
+      // while a solve for the old graph is under way
+      wait = 200;
+      r.move({ x: 1 });
+      await vi.advanceTimersByTimeAsync(200);
+      const next = new MultiGraph();
+      next.addNode("a", { x: 10, y: 10, size: 5, label: "Omega" });
+      r.setGraph(next);
+      expect(r.names()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(r.names()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(r.names()).toEqual(["Omega"]);
+      next.setNodeAttribute("a", "label", "Psi");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(r.names()).toEqual(["Psi"]);
+    }));
+
+  it("labels a node that comes back while the pointer is over its place", () =>
+    withClock(() => {
+      const g = network();
+      const r = fakeSigma(g);
+      labelSigma(r, { engine: fakeEngine(), measure: false });
+      r.hover("a");
+      const attributes = g.getNodeAttributes("a");
+      g.dropNode("a");
+      g.addNode("a", attributes);
+      vi.advanceTimersByTime(1000);
+      expect(r.names().sort()).toEqual(["Alpha", "Beta", "Gamma"]);
+    }));
 
   it("gives a renderer one helper: a second one takes the place of the first", () => {
     const r = fakeSigma();
