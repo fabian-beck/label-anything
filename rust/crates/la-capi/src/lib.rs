@@ -10,6 +10,7 @@
 
 use label_anything::{Env, NativeEnv, RgbaImage};
 use serde_json::Value;
+use std::cell::Cell;
 use std::ffi::{c_char, CStr, CString};
 
 #[cfg(feature = "jni")]
@@ -21,12 +22,13 @@ pub const LA_ERROR: i32 = 2;
 
 struct CEnv {
     inner: NativeEnv,
-    rgba: Option<RgbaImage>,
+    /// The pixels of the caller, until the engine takes them.
+    rgba: Cell<Option<RgbaImage>>,
 }
 
 impl Env for CEnv {
     fn raster_override(&self) -> Option<RgbaImage> {
-        self.rgba.clone()
+        self.rgba.take()
     }
     fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
         self.inner.read_file(path)
@@ -106,7 +108,7 @@ pub(crate) fn place_text(text: &str, img: Option<RgbaImage>) -> (i32, String) {
 fn place_text_unguarded(text: &str, img: Option<RgbaImage>) -> (i32, String) {
     let env = CEnv {
         inner: NativeEnv::new(),
-        rgba: img,
+        rgba: Cell::new(img),
     };
     match label_anything::place_json_with(text, &env) {
         Ok(result) => (LA_OK, result),
@@ -274,6 +276,21 @@ mod tests {
             let v: Value = serde_json::from_str(&s).unwrap();
             assert_eq!(v[0]["code"], "limit", "{s}");
         }
+    }
+
+    #[test]
+    fn the_engine_takes_the_pixels_without_another_copy() {
+        let img = RgbaImage {
+            width: 1,
+            height: 1,
+            data: vec![0; 4],
+        };
+        let at = img.data.as_ptr();
+        let env = CEnv {
+            inner: NativeEnv::new(),
+            rgba: Cell::new(Some(img)),
+        };
+        assert_eq!(env.raster_override().unwrap().data.as_ptr(), at);
     }
 
     #[test]
