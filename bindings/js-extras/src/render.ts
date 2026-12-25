@@ -75,6 +75,8 @@ const TEXT_STYLE =
   "letter-spacing:0;word-spacing:0;text-transform:none;text-anchor:start;dominant-baseline:alphabetic;direction:ltr;writing-mode:horizontal-tb";
 /** Every line starts at the left of its box, but its letters decide the reading order (Hebrew, Arabic). */
 const READING_ORDER = { "unicode-bidi": "plaintext" };
+/** Two lines without a space between them: a word broken after its hyphen or slash, Chinese or Japanese. */
+const ONE_WORD = /\S[-/\\_|]\n|[\u2E80-\u9FFF]\n[\u2E80-\u9FFF]/;
 
 function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls: string): SVGTextElement {
   const x = box.x + lineStart(t, 0);
@@ -93,7 +95,9 @@ function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls
     t.lines.forEach((line, i) => {
       const span = el(doc, "tspan", { x: r2(box.x + lineStart(t, i)), y: r2(box.y + (t.baseline_offsets[i] ?? 0)), ...READING_ORDER });
       span.textContent = line;
-      text.appendChild(span);
+      // (the space is not drawn: it is for the search in the page and the clipboard)
+      if (i && !ONE_WORD.test(`${t.lines[i - 1]}\n${line}`)) text.append(" ");
+      text.append(span);
     });
   }
   return text;

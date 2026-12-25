@@ -14,12 +14,14 @@ const PAGE = `
     const dots = svg.selectAll("circle").data(names).join("circle").attr("cx", (_, i) => 60 + 130 * (i % 4)).attr("cy", (_, i) => 40 + 60 * Math.floor(i / 4)).attr("r", 4);
     return { svg: svg.node(), result: labelSelection(dots, (d) => d, { font: { family: "Arial", size: 12 }, ...options }) };
   };
-  /** The labels whose text leaves the box it was given. */
+  /** The labels of which a line leaves the box it was given. */
   const strayed = ({ svg, result }) => [...svg.querySelectorAll(".la-label")].filter((t) => {
     const { box } = result.placements.find((p) => p.id === t.dataset.id);
-    const drawn = t.getBoundingClientRect();
     const left = svg.getBoundingClientRect().left + box.x;
-    return drawn.left < left - 0.5 || drawn.right > left + box.w + 0.5;
+    return (t.children.length ? [...t.children] : [t]).some((line) => {
+      const drawn = line.getBoundingClientRect();
+      return drawn.left < left - 0.5 || drawn.right > left + box.w + 0.5;
+    });
   }).map((t) => t.textContent);
   globalThis.t = { scatterplot, strayed };`;
 let script;

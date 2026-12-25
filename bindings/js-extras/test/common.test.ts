@@ -187,6 +187,19 @@ describe("renderLabels", () => {
     expect(g.querySelectorAll("text").length).toBe(0);
   });
 
+  it("keeps the words of a wrapped text apart, for the search in the page and the clipboard", () => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const b = result.placements[1]!;
+    const textOf = (...lines: string[]) => {
+      renderLabels(g, { ...result, placements: [{ ...b, text: { ...b.text!, lines } }] }, { font });
+      return g.textContent;
+    };
+    expect(textOf("United Kingdom", "of Britain")).toBe("United Kingdom of Britain");
+    expect(textOf("1990 -", "2000")).toBe("1990 - 2000");
+    expect(textOf("Baden-", "Württemberg")).toBe("Baden-Württemberg");
+    expect(textOf("東京", "都庁")).toBe("東京都庁");
+  });
+
   it("draws the texts as they were measured, whatever the page's style sheets say", () => {
     document.body.innerHTML = `<style>text { font: 20px Georgia; letter-spacing: 2px; text-anchor: middle; text-transform: uppercase; direction: rtl }</style><svg><g/></svg>`;
     const g = document.querySelector("g")!;
