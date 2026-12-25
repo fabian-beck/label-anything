@@ -66,9 +66,9 @@ A `LabelPlacement` has the main fields of the [result format](result.md#placemen
 [draw](../getting-started/java.md#draw-the-labels) a text, take its `textLayout()`, with the
 offsets of the lines in the box and the font; for a composite, that of each of its `parts()`.
 
-Later releases may add constants to the enums and components to the records. Keep a `default`
-branch in every `switch`, and do not call the constructors of the records. A value that the JAR
-does not know is `null`; `raw()` has its name.
+Another release can have other constants in the enums and other components in the records, so
+keep a `default` branch in every `switch`, and do not call the constructors of the records. A
+value that the JAR does not know is `null`; `raw()` has its name.
 
 ## Errors
 

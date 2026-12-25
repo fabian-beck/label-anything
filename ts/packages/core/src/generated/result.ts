@@ -13,7 +13,7 @@ export type Placement = PlacedLabel | OmittedLabel;
 export type Point = [number, number];
 
 /**
- * Result of a Label Anything solve, version 1. All coordinates are canvas pixels, origin top-left, y down. Later releases may add fields: ignore those you do not know.
+ * Result of a Label Anything solve, version 1. All coordinates are canvas pixels, origin top-left, y down. Ignore fields that you do not know.
  */
 export interface LabelResult {
   version: "1";
