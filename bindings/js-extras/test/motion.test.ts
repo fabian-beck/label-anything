@@ -269,6 +269,30 @@ describe("LabelMotion", () => {
     expect(idsOf(m.frame(met2, 1400))).toEqual(["a"]);
   });
 
+  it("knows where turned labels are: along streets and links", () => {
+    // both upright boxes are 60 wide; turned by 90 degrees they reach from y = -25 to 35
+    const up = (id: string, x: number, r: number) => lab(id, [x - 30, 0, 60, 10], [x, 5], { ...rank(r), rotation: 90 });
+    const beside = result(up("a", 0, 0), up("b", 14, 1), lab("c", [20, 0, 30, 10], [35, 5], rank(2)));
+    const m = new LabelMotion({ duration: 300 });
+    m.target(beside, undefined, 0);
+    for (const t of [0, 200, 400]) m.frame(undefined, t);
+    expect(idsOf(m.frame(undefined, 401))).toEqual(["a", "b", "c"]);
+    // d is clear of a's box, but not of the turned label
+    const met = result(up("a", 0, 0), lab("d", [-15, 20, 30, 10], [-16, 25], rank(1)));
+    const n = new LabelMotion({ duration: 300 });
+    n.target(met, undefined, 0);
+    for (const t of [0, 200, 400]) n.frame(undefined, t);
+    expect(idsOf(n.frame(undefined, 401))).toEqual(["a"]);
+  });
+
+  it("leaves a turned label at its place while it covers no other point", () => {
+    const m = new LabelMotion({ duration: 300, moveDelay: 400 });
+    const turned = (y: number) => result(lab("a", [-30, y, 60, 10], [0, 5], { rotation: 90 }), lab("b", [22, 0, 20, 10], [20, 5]));
+    m.target(turned(0), undefined, 0);
+    m.target(turned(10), undefined, 1000); // it is to move along its line; b's point is beside it
+    for (const t of [1000, 1200, 1399]) expect(boxOf(m.frame(undefined, t), "a")!.y).toBe(0);
+  });
+
   it("shows a hidden label again when a new result moves it clear", () => {
     const m = new LabelMotion({ duration: 300, appearDelay: 200 });
     const a = lab("a", [0, 0, 20, 10], [0, 0], rank(0));
