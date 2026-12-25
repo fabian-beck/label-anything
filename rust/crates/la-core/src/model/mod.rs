@@ -1016,18 +1016,20 @@ pub fn data_url_bytes(s: &str) -> Option<Vec<u8>> {
 
 fn percent_decode(s: &str) -> Vec<u8> {
     let b = s.as_bytes();
+    let hex = |i: usize| b.get(i).and_then(|&c| char::from(c).to_digit(16));
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+        match (b[i], hex(i + 1), hex(i + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                out.push((high * 16 + low) as u8);
                 i += 3;
-                continue;
+            }
+            (c, ..) => {
+                out.push(c);
+                i += 1;
             }
         }
-        out.push(b[i]);
-        i += 1;
     }
     out
 }
@@ -1356,6 +1358,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     }
 
     // --- items ---
+    let mut curve_points = path::MAX_CURVE_POINTS;
     let items_json: &[Value] = problem
         .get("items")
         .and_then(|v| v.as_array())
@@ -1384,6 +1387,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
             auto_marks,
             &mut used_svg_ids,
             global_models,
+            &mut curve_points,
             &mut warnings,
         )?;
         items.push(item);
@@ -1538,7 +1542,15 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
                 sh["x"].as_f64().unwrap_or(0.0),
                 sh["y"].as_f64().unwrap_or(0.0),
             ));
-            let (shape, _) = mark_shape(sh, at, &to_px, &[], &mut warnings, "/obstacles/vector")?;
+            let (shape, _) = mark_shape(
+                sh,
+                at,
+                &to_px,
+                &[],
+                &mut curve_points,
+                &mut warnings,
+                "/obstacles/vector",
+            )?;
             vector.push((class.clone(), Prim::Shape(shape)));
         }
     }
@@ -1681,7 +1693,15 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
                 sh["y"].as_f64().unwrap_or(0.0),
             ));
             // (its warnings were reported with the layer's obstacles, if it has a class)
-            let (shape, _) = mark_shape(sh, at, &to_px, &[], &mut Vec::new(), "/obstacles/vector")?;
+            let (shape, _) = mark_shape(
+                sh,
+                at,
+                &to_px,
+                &[],
+                &mut curve_points,
+                &mut Vec::new(),
+                "/obstacles/vector",
+            )?;
             let eo = matches!(&shape, Shape::Polygon(p) if p.even_odd);
             fills.push((shape.outline_rings(), eo));
         }
@@ -2109,12 +2129,14 @@ fn warn_off_anchor(
     }
 }
 
-/// Build a mark shape from a mark JSON object placed at `at` (canvas px).
+/// Build a mark shape from a mark JSON object placed at `at` (canvas px). The curves of a path
+/// take their points from `curve_points`.
 pub fn mark_shape(
     m: &Value,
     at: P,
     to_px: &Affine,
     svgs: &[(Box<dyn SvgDoc>, &Value, String)],
+    curve_points: &mut usize,
     warnings: &mut Vec<Issue>,
     ptr: &str,
 ) -> Result<(Shape, bool), BuildError> {
@@ -2150,10 +2172,12 @@ pub fn mark_shape(
         "path" => {
             let rel = m.get("relative").and_then(|v| v.as_bool()).unwrap_or(false);
             let d = m.get("d").and_then(|v| v.as_str()).unwrap_or("");
-            let subs = path::flatten(d, 0.25).map_err(|e| {
+            // 0.25 px on the canvas
+            let scale = if rel { 1.0 } else { to_px.max_scale() };
+            let subs = path::flatten(d, 0.25 / scale, curve_points).map_err(|e| {
                 err(
                     format!("{ptr}/d"),
-                    "pattern",
+                    e.code,
                     format!("invalid path data at {}: {}", e.offset, e.message),
                 )
             })?;
@@ -2385,6 +2409,7 @@ fn build_item(
     auto_marks: bool,
     used_svg_ids: &mut Vec<String>,
     global_models: Models,
+    curve_points: &mut usize,
     warnings: &mut Vec<Issue>,
 ) -> Result<Item, BuildError> {
     let id = it
@@ -2435,7 +2460,8 @@ fn build_item(
             let pole = area.pole;
             let dot = match anchor_v.get("dot") {
                 Some(m) => {
-                    mark_shape(m, pole, to_px, svgs, warnings, &format!("{ptr}/anchor/dot"))?.0
+                    let ptr = format!("{ptr}/anchor/dot");
+                    mark_shape(m, pole, to_px, svgs, curve_points, warnings, &ptr)?.0
                 }
                 None => Shape::circle(pole, 2.0),
             };
@@ -2454,7 +2480,8 @@ fn build_item(
             let mid = line.mid;
             let dot = match anchor_v.get("dot") {
                 Some(m) => {
-                    mark_shape(m, mid, to_px, svgs, warnings, &format!("{ptr}/anchor/dot"))?.0
+                    let ptr = format!("{ptr}/anchor/dot");
+                    mark_shape(m, mid, to_px, svgs, curve_points, warnings, &ptr)?.0
                 }
                 None => Shape::circle(mid, 2.0),
             };
@@ -2484,6 +2511,7 @@ fn build_item(
                 at,
                 to_px,
                 svgs,
+                curve_points,
                 warnings,
                 &format!("{ptr}/anchor/mark"),
             )?;

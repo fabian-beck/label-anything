@@ -22,7 +22,7 @@
 //! base64 strings of the `u8` cells (row-major).
 
 use la_expr::det_math::{sin_cos_deg, Pcg32};
-use label_anything_core::geom::path::flatten;
+use label_anything_core::geom::path::{flatten, MAX_CURVE_POINTS};
 use label_anything_core::geom::shape::{shapes_overlap, sign_dir, Shape};
 use label_anything_core::geom::{self, polygon, Affine, Rect, P};
 use label_anything_core::grid::dt::{distance_transform, dt_maxima};
@@ -1284,7 +1284,7 @@ fn section_path(g: &mut Gen) -> Vec<Value> {
     inputs
         .into_iter()
         .map(|(d, tol)| {
-            let out = match flatten(&d, tol) {
+            let out = match flatten(&d, tol, &mut MAX_CURVE_POINTS.clone()) {
                 Ok(subs) => obj(vec![(
                     "subpaths",
                     Value::Array(

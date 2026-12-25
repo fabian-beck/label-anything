@@ -677,6 +677,22 @@ CASES["leader-attach-center"] = case(
     "The label stands 18 px (min_distance) and 1.5 px (leaders.anchor_gap) from the mark, as "
     "with a leader from the boundary.")
 
+CASES["path-under-transform"] = case(
+    "a path in the units of the data is as round as one in px",
+    {"canvas": {"width": 400, "height": 200}, "transform": [100, 0, 0, 100, 0, 0],
+     "avoid": {"label": {"lake": "hard"}}, "degrade": ["omit"],
+     "placement": {"models": ["adjacent"], "position_order": ["top-right"], "internal": "never"},
+     "items": [{"id": "round", "anchor": {"type": "point", "x": 1, "y": 1, "mark": {
+                    "shape": "path", "d": "M0.6 1a0.4 0.4 0 1 1 0.8 0a0.4 0.4 0 1 1 -0.8 0Z"}},
+                "label": {"type": "text", "text": "Lake"}},
+               pt("pier", 2.8, 0.8, "Pier", placement={"position_order": ["top-left"]})],
+     "obstacles": {"vector": [{"class": "lake", "shapes": [
+         {"shape": "path", "x": 0, "y": 0, "d": "M2.6 1a0.4 0.4 0 1 1 0.8 0a0.4 0.4 0 1 1 -0.8 0Z"}]}]}},
+    {"placed_ids": ["round"], "unplaced_ids": ["pier"], "blocking": {"pier": ["lake"]},
+     "box": {"round": {"x": 127.47, "y": 56.73, "w": 29.8, "h": 12.84, "tol": 0.2}}},
+    "Both lakes have a radius of 40 px (spec §3.2). Flattened with a tolerance of 0.25 of their own units they "
+    "would be diamonds, with one label on its mark and the other in the obstacle.")
+
 CASES["mark-off-anchor"] = case(
     "a mark around the origin instead of its anchor is told, one around its anchor or beside it is not",
     {"canvas": {"width": 300, "height": 120},

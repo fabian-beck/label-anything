@@ -301,6 +301,15 @@ export class Affine {
     return this.eq(Affine.IDENTITY);
   }
 
+  /** How much the map enlarges at most: its largest singular value. */
+  maxScale(): number {
+    const [a, b, c, d] = this.m;
+    const p = a * a + b * b;
+    const q = c * c + d * d;
+    const r = a * c + b * d;
+    return Math.sqrt(0.5 * (p + q + Math.sqrt((p - q) * (p - q) + 4 * r * r)));
+  }
+
   /** `self == o` (float equality per coefficient). */
   eq(o: Affine): boolean {
     for (let i = 0; i < 6; i++) if (this.m[i] !== o.m[i]) return false;

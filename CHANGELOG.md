@@ -178,6 +178,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - An item with a blank label (no text, only white space) is not labeled: its entry in the
   result has the reason `no_label`, it is not counted in `stats.total`, and other labels
   keep off its mark as off an unlabeled point. It was an empty box that took a place.
+- Marks and obstacles given as a `path` in the units of the data (`transform`) are as round as
+  those in px: their curves had corners, and labels stood inside them. A label no longer
+  touches the mark of another item where that is an ellipse.
 - Solves that hung end: in a process forked after another solve (Python's `multiprocessing`
   on Linux, preforking servers), and with an area that reaches far beyond the picture (a
   band open to the right, a NODATA value). Coordinates in metres no longer cost gigabytes of

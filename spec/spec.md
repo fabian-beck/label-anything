@@ -141,9 +141,16 @@ labeled feature. The anchor point `(x, y)` is the shape's **reference point**:
 | ellipse | `rx`, `ry`, rotated by `rotation` (deg, clockwise) about the center | center |
 | rect | `w × h`, corner radius `corner_radius`, rotated about the center | center |
 | polygon | `points` (+ `holes`); absolute input coords, or px offsets if `relative` | the anchor as given |
-| path | SVG path data, flattened to polygons (tolerance 0.25 px) | the anchor as given |
+| path | SVG path data, flattened to polygons (below) | the anchor as given |
 | icon | `w × h` box placed so that its `tip` (default `[w/2, h]`) is on the anchor; optional `silhouette` | the tip |
 | from_svg | outline of the SVG element(s) with `svg_id` / matching `selector` (§4.5) | the anchor as given |
+
+The curves of a path are flattened with a tolerance `t` of 0.25 px on the canvas, which is
+0.25 / s in the units of the path, with the largest singular value `s` of the coordinate
+map (1 if `relative`). A Bézier curve is halved until its control points lie within `t` of
+the chord, 12 times at most; an arc of the larger radius `r` gets `⌈|Δθ| / √(8·t/r)⌉`
+segments, 4096 at most. All paths of a problem together get at most 2·10⁶ points from
+their curves (error `limit`).
 
 An absolute polygon or path whose bounding box holds the origin of the input coordinates
 but not the anchor gets a warning `mark_off_anchor`: most likely its points are offsets.

@@ -22,7 +22,7 @@ import {
   envSvg,
 } from "../env.js";
 import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect } from "../geom/index.js";
-import { PathError, flatten } from "../geom/path.js";
+import { type CurvePoints, MAX_CURVE_POINTS, PathError, flatten } from "../geom/path.js";
 import { convexHull, mainAxis, orientHoles, orientRings, polylabel, strokeRings } from "../geom/polygon.js";
 import { Shape } from "../geom/shape.js";
 import type { RegionFill } from "../grid/regions.js";
@@ -926,15 +926,12 @@ export function dataUrlBytes(s: string): Uint8Array | null {
   return meta.endsWith(";base64") ? base64Decode(data) : percentDecode(data);
 }
 
-/** Rust's `u8::from_str_radix(two_chars, 16)` (a leading `+` is allowed). */
+/** The byte of the two hex digits at `i`, or -1. */
 function hexByte(b: Uint8Array, i: number): number {
   const h = (c: number): number =>
     c >= 0x30 && c <= 0x39 ? c - 0x30 : c >= 0x61 && c <= 0x66 ? c - 0x57 : c >= 0x41 && c <= 0x46 ? c - 0x37 : -1;
-  const a = b[i]!;
-  const c = b[i + 1]!;
-  if (a === 0x2b) return h(c);
-  const x = h(a);
-  const y = h(c);
+  const x = h(b[i]!);
+  const y = h(b[i + 1]!);
   return x < 0 || y < 0 ? -1 : x * 16 + y;
 }
 
@@ -1234,11 +1231,12 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const userSetModels = lookup(problem, "placement.models") !== undefined;
   const allItems: Item[] = [];
   const usedSvgIds: string[] = [];
+  const curvePoints: CurvePoints = { left: MAX_CURVE_POINTS };
   const autoMarks = svgList.some((s) => asBool(sourceOpt(s, "obstacles.svg", "auto_mark_items")) ?? false);
   const defs = itemDefaults(o);
   for (let i = 0; i < itemsJson.length; i++) {
     allItems.push(
-      buildItem(i, itemsJson[i], `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, warnings),
+      buildItem(i, itemsJson[i], `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, curvePoints, warnings),
     );
   }
   const [items, unlabeled] = splitUnlabeled(allItems);
@@ -1297,7 +1295,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     }
     for (const sh of itemsOf(get(layer, "shapes"))) {
       const atp = toPx.apply(new P(asF64(get(sh, "x")) ?? 0, asF64(get(sh, "y")) ?? 0));
-      const [shape] = markShape(sh, atp, toPx, [], warnings, "/obstacles/vector");
+      const [shape] = markShape(sh, atp, toPx, [], curvePoints, warnings, "/obstacles/vector");
       vector.push([cls, { kind: "shape", shape }]);
     }
   }
@@ -1384,7 +1382,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     for (const sh of itemsOf(get(layer, "shapes"))) {
       const atp = toPx.apply(new P(asF64(get(sh, "x")) ?? 0, asF64(get(sh, "y")) ?? 0));
       // (its warnings were reported with the layer's obstacles, if it has a class)
-      const [shape] = markShape(sh, atp, toPx, [], [], "/obstacles/vector");
+      const [shape] = markShape(sh, atp, toPx, [], curvePoints, [], "/obstacles/vector");
       fills.push([shape.outlineRings(), shape.kind === "polygon" && shape.poly.evenOdd]);
     }
     const named = kind.kind === "named" ? regions.named(kind.name) : 0;
@@ -1769,12 +1767,16 @@ function warnOffAnchor(rings: readonly P[][], anchor: P, toPx: Affine, ptr: stri
   }
 }
 
-/** Build a mark shape from a mark JSON object placed at `at` (canvas px): `[shape, tip]`. */
+/**
+ * Build a mark shape from a mark JSON object placed at `at` (canvas px): `[shape, tip]`. The
+ * curves of a path take their points from `curvePoints`.
+ */
 export function markShape(
   m: unknown,
   atp: P,
   toPx: Affine,
   svgs: readonly SvgEntry[],
+  curvePoints: CurvePoints,
   warnings: Issue[],
   ptr: string,
 ): [Shape, boolean] {
@@ -1800,9 +1802,10 @@ export function markShape(
       const d = asStr(get(m, "d")) ?? "";
       let subs;
       try {
-        subs = flatten(d, 0.25);
+        // 0.25 px on the canvas
+        subs = flatten(d, 0.25 / (rel ? 1 : toPx.maxScale()), curvePoints);
       } catch (e) {
-        if (e instanceof PathError) throw err(`${ptr}/d`, "pattern", `invalid path data at ${e.offset}: ${e.message}`);
+        if (e instanceof PathError) throw err(`${ptr}/d`, e.code, `invalid path data at ${e.offset}: ${e.message}`);
         throw e;
       }
       const rings: P[][] = [];
@@ -1927,6 +1930,7 @@ function buildItem(
   autoMarks: boolean,
   usedSvgIds: string[],
   globalModels: Models,
+  curvePoints: CurvePoints,
   warnings: Issue[],
 ): Item {
   const id = asStr(get(it, "id")) ?? String(i);
@@ -1960,7 +1964,7 @@ function buildItem(
     area = newArea(rings, rotation ?? 45);
     const pole = area.pole;
     const dotV = get(anchorV, "dot");
-    const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, 2);
+    const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, 2);
     anchor = pole;
     shape = dot;
   } else if (asStr(get(anchorV, "type")) === "line") {
@@ -1969,7 +1973,7 @@ function buildItem(
     line = new Line(pts, asF64(get(anchorV, "width")) ?? 1.0, rotation ?? 90);
     const mid = line.mid;
     const dotV = get(anchorV, "dot");
-    const dot = dotV !== undefined ? markShape(dotV, mid, toPx, svgs, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(mid, 2);
+    const dot = dotV !== undefined ? markShape(dotV, mid, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(mid, 2);
     anchor = mid;
     shape = dot;
   } else {
@@ -1981,7 +1985,7 @@ function buildItem(
       const sid = asStr(get(mark, "svg_id"));
       if (sid !== null) usedSvgIds.push(sid);
     }
-    const [s, t] = markShape(mark, atp, toPx, svgs, warnings, `${ptr}/anchor/mark`);
+    const [s, t] = markShape(mark, atp, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/mark`);
     anchor = atp;
     shape = s;
     tip = t;
