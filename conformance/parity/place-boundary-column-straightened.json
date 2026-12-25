@@ -1,0 +1,294 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 180
+    },
+    "placement": {
+      "models": [
+        "boundary"
+      ],
+      "boundary": {
+        "sides": [
+          "right"
+        ]
+      }
+    },
+    "avoid": {
+      "label": {
+        "wall": "hard"
+      }
+    },
+    "obstacles": {
+      "vector": [
+        {
+          "class": "wall",
+          "rects": [
+            [
+              215,
+              60,
+              10,
+              60
+            ]
+          ]
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 40
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 90
+        },
+        "label": {
+          "type": "text",
+          "text": "Be"
+        }
+      },
+      {
+        "id": "c",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 140
+        },
+        "label": {
+          "type": "text",
+          "text": "Gamma Delta"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "a",
+        "placed": true,
+        "box": {
+          "x": 210.952,
+          "y": 32.2,
+          "w": 35.891999999999996,
+          "h": 15.599999999999994
+        },
+        "anchor": [
+          100.0,
+          40.0
+        ],
+        "anchor_side": "boundary",
+        "model": "boundary",
+        "text": {
+          "lines": [
+            "Alpha"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            32.292
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.5,
+              40.0
+            ],
+            [
+              210.952,
+              40.0
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            210.952,
+            40.0
+          ]
+        },
+        "cost": 3.913583333333333,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "b",
+        "placed": true,
+        "box": {
+          "x": 273.832,
+          "y": 83.856,
+          "w": 18.168000000000006,
+          "h": 12.288000000000011
+        },
+        "anchor": [
+          100.0,
+          90.0
+        ],
+        "anchor_side": "boundary",
+        "model": "boundary",
+        "text": {
+          "lines": [
+            "Be"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.367999999999999
+          ],
+          "line_widths": [
+            14.568
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.5,
+              90.0
+            ],
+            [
+              273.832,
+              90.0
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            273.832,
+            90.0
+          ]
+        },
+        "cost": 5.519026011925238,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "c",
+        "placed": true,
+        "box": {
+          "x": 210.952,
+          "y": 133.58,
+          "w": 81.048,
+          "h": 12.839999999999975
+        },
+        "anchor": [
+          100.0,
+          140.0
+        ],
+        "anchor_side": "boundary",
+        "model": "boundary",
+        "text": {
+          "lines": [
+            "Gamma Delta"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            77.448
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.5,
+              140.0
+            ],
+            [
+              210.952,
+              140.0
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            210.952,
+            140.0
+          ]
+        },
+        "cost": 4.046916666666666,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      }
+    ],
+    "stats": {
+      "placed": 3,
+      "total": 3,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 3000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 41,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 13.479526011925238,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 100,
+        "rows": 60,
+        "classes": [
+          "wall"
+        ]
+      }
+    },
+    "debug_svg": null
+  }
+}
