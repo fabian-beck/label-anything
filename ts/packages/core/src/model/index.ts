@@ -1462,6 +1462,8 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   for (const s of o.strings("degrade")) {
     const st = stepParse(s);
     if (st !== null) ladder.push(st);
+    // (`omit` gives up: no step after it runs)
+    if (st !== null && st.kind === "omit") break;
   }
 
   // --- auto preset ---

@@ -1184,8 +1184,8 @@ Filtering while generating (ADR placement/ladder), always exact:
   grid covers the extent with square cells of `max(2, sqrt(area / 10⁶))` px.
 * Candidates generated while labels are placed (ladder steps, on-demand distant
   candidates) are not kept when a placed label or leader of higher or equal priority
-  blocks them under a hard policy. The local search, which may move that label, generates
-  them again (§10.2). With hard label–label overlaps and every placed
+  blocks them under a hard policy. The local search (§10.2) and the last priority repair
+  (§10.3) generate them again: that label may have moved. With hard label–label overlaps and every placed
   label of key ≤ the item's, rectangular candidates are first tested against the same
   kind of occupancy grid of placed rectangular labels.
 * The warm-start box of an item is an extra level-0 candidate of the level-0 variant of
@@ -1655,8 +1655,7 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
 * When a label is pinned, the solve ends after the greedy pass with the priority repair
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item
   left without a label takes a place that is free or that only unpinned labels of lower
-  priority hold. When it has none, it first gets every feasible candidate, as in the local
-  search (§10.2). No local search, no fans, no boundary columns, no align pass; the verification
+  priority hold. No local search, no fans, no boundary columns, no align pass; the verification
   still runs. `stats.strategy_used` is
   `greedy`, `stats.pinned` the number of pinned labels.
 
@@ -1734,7 +1733,9 @@ end of the prefix uncovered that a moved label covered (§9.2) is not made. The 
 not built again on the labels they left.
 Then the **priority repair**. When the columns or the repair changed a label, which can give
 the search new openings, search, columns and repair run once more; the second search goes on
-with the first one's budget and settled items.
+with the first one's budget and settled items. The align pass (§6.10) then brings
+neighbouring leaders in line, and the repair runs a last time. (Without a search there is
+one repair, which is the last.)
 
 With `strict` omission the repair (ADR priority/repair) visits the omitted items in total
 order (except items cut by the time guard), a `keep_with` set at its first member. An item
@@ -1756,8 +1757,18 @@ rejections. Then the members get every feasible candidate, as in the local searc
 and the search runs once more. When a search failed by the number of rejections and the
 repair changed a label, the repair runs again.
 
-After the repair the removal test of §9.2 finds no inversion. Then the align pass (§6.10)
-brings neighbouring leaders in line, and all hard constraints are re-verified exactly. A
+In the last repair an item without such a candidate gets every feasible candidate as well,
+and is tried once more, when it can lack one that is free now (§6.7): the pruning dropped
+some of its candidates, it lost its label before the ladder came to its end, or a label
+within its reach has left its place since the greedy pass. Its **reach** is the bounding box
+of its mark, grown by the largest width and height of its variants, by `offset +
+stub_length` (with the `distant` model, `anchor_gap + max_length` when that is more), by the
+leader reach, the largest label margin and 1 px; that of an area, a line, a group and an
+item with the `boundary` model is everything. `10 g` ms after the greedy pass (`g` as in
+§10.1; `stats.time_guard_hit`) no further item gets candidates.
+
+After the last repair the removal test of §9.2 finds no inversion, and every omitted item is
+without a free place. Then all hard constraints are re-verified exactly. A
 violation found here is a bug; the offending lower-key label is removed and the item
 reported as omitted.
 
@@ -1765,7 +1776,7 @@ reported as omitted.
 
 Hosts may cancel a solve (a cancellation token, an `AbortSignal`). The solver polls the
 request at every priority band and every 64 items of the greedy pass and at every item the
-local search or the align pass visits. Once cancelled it stops improving: the greedy pass
+local search or the align pass visits or the last repair gives more candidates. Once cancelled it stops improving: the greedy pass
 places no further items (they are reported as `budget_exhausted`), the local search and the
 align pass keep what they have, and repair and verification still run, so the result is
 valid; `stats.cancelled` is `true`.
