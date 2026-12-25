@@ -13,14 +13,16 @@ with `import label_anything as la`.
 mixed with `la.Area(polygon)`, labeled inside the area, and `la.Line(points, width=...)`,
 labeled along the line ([shapes](../tutorials/shapes.md),
 [node-link diagrams](../tutorials/node-link.md)). Both also take a geometry of shapely,
-GeoPandas or GeoJSON, in canvas pixels or with a `transform`. Of a multi-part one they take
-the largest polygon, with its holes, or the longest line.
+GeoPandas or GeoJSON, in canvas pixels or with a `transform`. Of a multi-part one or a
+collection they take the largest polygon, with its holes, or the longest line.
 
-**Labels** are strings or `la.Text`, `la.Icon`, `la.Box` and `la.Composite` objects.
+**Labels** are strings or `la.Text`, `la.Icon`, `la.Box` and `la.Composite` objects. A
+missing one (`None`, NaN, `NA`) counts as blank: its anchor is an unlabeled point.
 
 **Per-item keywords** take one entry per anchor: `ids`, `attrs`, `marks`, `required`,
-`groups`, `keep_with`, `svg_ids`, `item_placement`, and `priority` or `tiers` as lists of
-numbers. `attrs` is a list of dicts, a dict of columns or a DataFrame.
+`groups`, `keep_with`, `svg_ids`, `item_placement`, `regions` as a list of
+[home regions](avoidance.md#regions), and `priority` or `tiers` as lists of numbers. `attrs`
+is a list of dicts, a dict of columns or a DataFrame.
 
 Attribute values may be NumPy scalars, dates and durations:
 
