@@ -326,7 +326,7 @@ export function priorityRepair(s: Solve): void {
   const way: number[] = [];
   let changed = false;
   s.gaveUp = false;
-  for (const h of s.pri.byKey) {
+  for (const h of s.pri.order) {
     const members = unit(s.pri, h);
     if (members[0] !== h || s.state.placed[h]! >= 0) continue;
     // null: removed by this pass
@@ -371,7 +371,7 @@ export function priorityRepair(s: Solve): void {
 
 /**
  * The candidates that the omitted `members` of a unit take in the priority repair and the
- * labels they remove: those of lower priority that may leave (`Solve.mayLeave`), with their
+ * labels they remove: those of lower priority, except pinned ones (`Solve.holds`), with their
  * sets. For an item the fewest, then the smallest sum of their gains, then the lowest cost;
  * for a `keep_with` set see `setPlaces`. Where the budget is used up, the least important
  * labels give their share to it (`holders`: `Solve.budgetHolders`).
@@ -381,7 +381,7 @@ function repairChoice(
   members: readonly number[],
   holders: readonly number[],
 ): [number[], number[]] | null {
-  const mayLeave = (j: number): boolean => s.mayLeave(j);
+  const mayLeave = (j: number): boolean => !s.holds(j);
   if (members.length > 1) return setPlaces(s, members, holders, mayLeave);
   const h = members[0]!;
   const prio = s.pri.prio;

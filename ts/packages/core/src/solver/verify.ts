@@ -85,11 +85,8 @@ export function verify(s: Solve): Verification {
 export function inversions(s: Solve): number {
   const n = s.model.items.length;
   if (s.model.omission === Omission.Prefix) {
-    // the labels after the first omitted item that ends the prefix (spec §9.2), a
-    // `keep_with` set at its first member
-    const end = s.prefixEnd(0);
-    const after = (i: number): boolean => s.pri.prio[unit(s.pri, i)[0]!]!.rank >= end;
-    return s.state.placed.filter((c, i) => c >= 0 && after(i)).length;
+    // the labels after the first omitted item that ends the prefix (spec §9.2)
+    return s.pri.order.slice(s.prefixEnd(0)).filter((i) => s.state.placed[i]! >= 0).length;
   }
   let count = 0;
   const holders = s.budgetHolders();

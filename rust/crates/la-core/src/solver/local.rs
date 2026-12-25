@@ -290,13 +290,10 @@ impl Search {
         s.model.max_labels?;
         let lower = |&&b: &&usize| s.pri.prio[b].key > s.pri.prio[i].key;
         let free = |&b: &usize| {
-            s.state.placed[b].is_some()
-                && !self.items[b].fixed
-                && s.pri.set_of[b].is_none()
-                && !s.model.items[b].required
+            s.state.placed[b].is_some() && !self.items[b].fixed && s.pri.set_of[b].is_none()
         };
         s.pri
-            .by_key
+            .order
             .iter()
             .rev()
             .take_while(lower)
@@ -441,7 +438,6 @@ impl Search {
             if !self.remove
                 || self.chain.iter().any(|m| m.to == To::Removed)
                 || p[b].key <= p[self.root].key
-                || s.model.items[b].required
                 || s.pri.set_of[b].is_some()
                 || sum >= limit
             {

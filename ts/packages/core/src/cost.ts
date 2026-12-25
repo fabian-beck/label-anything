@@ -22,7 +22,7 @@ import type { SplitScratch } from "./grid/regions.js";
 import { EPS, P, Rect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, maxf, minf, sinCosDeg } from "./math.js";
-import { Attach, type Item, type Model, RegionMode } from "./model/index.js";
+import { Attach, type Item, type Model, RegionMode, labelText } from "./model/index.js";
 import { AvoidKind, type Obstacles, PointsRule, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
@@ -348,8 +348,10 @@ export class Evaluator {
       if (c.turn !== null) [sin, cos] = sinCosDeg(c.turn.angle);
       let nearest = reach;
       let along = false;
-      for (const [j, bb] of obs.lineItems) {
-        if (j === i || bb.distRect(r) >= reach) continue;
+      const own = labelText(item.label);
+      for (const [j, bb, text] of obs.lineItems) {
+        // (lines of one name are parts of one street)
+        if (j === i || bb.distRect(r) >= reach || (own !== "" && text === own)) continue;
         const lj = model.items[j]!.line;
         if (lj === null) continue;
         const half = 0.5 * lj.width;

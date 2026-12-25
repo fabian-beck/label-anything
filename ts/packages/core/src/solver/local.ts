@@ -245,11 +245,10 @@ export class Search {
    */
   private lastLabel(s: Solve, i: number): number {
     if (s.model.maxLabels === null) return -1;
-    for (let k = s.pri.byKey.length - 1; k >= 0; k--) {
-      const b = s.pri.byKey[k]!;
+    for (let k = s.pri.order.length - 1; k >= 0; k--) {
+      const b = s.pri.order[k]!;
       if (s.pri.prio[b]!.key <= s.pri.prio[i]!.key) break;
-      const free = !this.items[b]!.fixed && s.pri.setOf[b]! < 0 && !s.model.items[b]!.required;
-      if (s.state.placed[b]! >= 0 && free) return b;
+      if (s.state.placed[b]! >= 0 && !this.items[b]!.fixed && s.pri.setOf[b]! < 0) return b;
     }
     return -1;
   }
@@ -363,7 +362,6 @@ export class Search {
         !this.remove ||
         this.chain.some((c) => c[1] === REMOVED) ||
         p[b]!.key <= p[this.root]!.key ||
-        s.model.items[b]!.required ||
         s.pri.setOf[b]! >= 0 ||
         sum >= limit
       ) {

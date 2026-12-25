@@ -619,7 +619,7 @@ impl<'a> Solve<'a> {
             return Vec::new();
         }
         let placed = |&&j: &&usize| self.state.placed[j].is_some();
-        let from_last = self.pri.by_key.iter().rev();
+        let from_last = self.pri.order.iter().rev();
         from_last.filter(placed).map(|&j| j as u32).collect()
     }
 
@@ -628,13 +628,6 @@ impl<'a> Solve<'a> {
     pub fn budget_below<'b>(&self, h: usize, holders: &'b [u32]) -> &'b [u32] {
         let prio = &self.pri.prio;
         &holders[..holders.partition_point(|&j| prio[j as usize].key > prio[h].key)]
-    }
-
-    /// Whether the label of item `j` may leave for a more important one (spec §10.3): no
-    /// member of its unit is required or pinned.
-    pub fn may_leave(&self, j: usize) -> bool {
-        let stays = |&m: &usize| self.model.items[m].required || self.holds(m);
-        !self.pri.unit(j).iter().any(stays)
     }
 
     /// Add the placed partners of the labels `out` that leave: a `keep_with` set leaves as
