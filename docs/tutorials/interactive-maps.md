@@ -68,7 +68,8 @@ larger drawing:
   move would gain too little.
 
 A camera over the 40 cities of the [priority tutorial](priority.md) pans, zooms in twice,
-pans and zooms in again:
+pans and zooms in again. The program runs in
+[`examples/tutorials/data`](gh:examples/tutorials/data).
 
 ```python
 --8<-- "examples/tutorials/python/stability.py:frames"

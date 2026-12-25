@@ -1,6 +1,6 @@
 # Tutorials
 
-Each tutorial solves one task, with a picture of the result.
+Each tutorial solves one task.
 
 * [Label your outliers in 5 lines](outliers.md): the basic loop, in Python, JavaScript,
   Java, C, Go and the CLI.

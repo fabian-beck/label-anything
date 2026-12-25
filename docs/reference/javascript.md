@@ -2,7 +2,8 @@
 
 The API of `@label-anything/core`, `@label-anything/wasm` and `@label-anything/extras`. To
 install them and make a first call, see
-[Get started: JavaScript and TypeScript](../getting-started/javascript.md).
+[Get started: JavaScript and TypeScript](../getting-started/javascript.md). The first examples
+of this page continue its program.
 
 `place(problem, options?)` takes the problem as an object or as JSON text, and returns the
 [result](result.md). The problem must be JSON-serializable: functions and pixels go into
@@ -63,7 +64,7 @@ parts `LabelItem` (an entry of `items`), `Anchor`, `Label`, `LabelPlacement` (an
 
 `@label-anything/core` adds about 690 kB of minified JavaScript to a page (250 kB gzip), a
 third of it the bundled fonts. `@label-anything/core/lean` has the same `place`, `validate` and
-`placeWith` without the fonts, SVG and raster backgrounds: about 355 kB (125 kB gzip). It
+`placeWith` without the fonts, SVG and raster backgrounds: about 360 kB (130 kB gzip). It
 suits a page that measures text itself and describes its obstacles as geometry:
 
 ```js
@@ -86,7 +87,7 @@ it.
   URL, a `Response`, the bytes or a compiled `WebAssembly.Module`. `initSync(bytesOrModule)`
   loads it synchronously, e.g. in a worker that received the module. Without a bundler,
   map the package with an import map ([`examples/web/`](gh:examples/web/index.html)).
-* **Size.** About 980 KB gzip, or about 800 KB without the image decoders. `features()`
+* **Size.** About 1 MB gzip, or 0.9 MB without the image decoders. `features()`
   lists what is compiled in. Raster pixels work in every build; in browsers, it is faster
   to decode images with the platform (`createImageBitmap`, a canvas) and pass the pixels.
 * **Speed.** The first call after `init()` is several times slower than later ones, while
@@ -231,7 +232,8 @@ serveEngine(wasm.init().then(() => wasm));
 
 **Web fonts** have to be loaded in the worker too. Text is measured there, with
 `OffscreenCanvas` where available. A worker does not see the page's `@font-face` rules and would
-measure a fallback font: labels get the wrong size, without a warning.
+measure a fallback font: labels get the wrong size, without a warning. In `label-worker.js`,
+instead of `serveEngine(core)`:
 
 ```js
 const inter = new FontFace("Inter", "url(/fonts/inter.woff2)");
@@ -245,7 +247,7 @@ Inter")`), or solve again when it has loaded.
 #### Without the engine on the page {#without-the-engine}
 
 The helpers import `@label-anything/core` for when they are given no `engine`. When every
-solve runs in a worker, leave it out of the page (25 kB instead of 715 kB for an overlay and
+solve runs in a worker, leave it out of the page (30 kB instead of 720 kB for an overlay and
 the worker engine) with the condition `label-anything-external` in your bundler: Vite
 `resolve.conditions` (add it to `defaultClientConditions`), esbuild `conditions`, webpack
 `resolve.conditionNames`.

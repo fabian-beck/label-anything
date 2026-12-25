@@ -27,6 +27,7 @@ Once it is published, `label-anything = "0.1"` will do.
 
 ```rust
 --8<-- "rust/crates/label-anything/examples/getting_started.rs:place"
+}
 ```
 
 `place` validates the problem and solves it. The result has one placement per item, in

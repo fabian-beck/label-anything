@@ -7,6 +7,7 @@
 * "ADR <area>/<name>" in a page's text links to that record on GitHub. A record without its
   title, summary and sections, a citation anywhere in the repository that names no record,
   and an index that is not current are warnings, which fail ``mkdocs build --strict``.
+* "spec §4.4" in a page's text links to that section of the specification on GitHub.
 * Links written as ``gh:path/in/the/repo`` point to that file on GitHub, at the tag being
   built (``LA_DOCS_TAG``, set by the Pages workflow, or ``GITHUB_REF_NAME`` on a ``v*``
   tag) or at ``main``.
@@ -264,17 +265,42 @@ def _gh_url(path: str, ref: str) -> str:
     return f"{REPO}/{kind}/{ref}/{path}"
 
 
+SPEC = "spec/spec.md"
+SPEC_SECTION = re.compile(r"\bspec §(\d+(?:\.\d+[a-z]?)?)")
+SPEC_HEADING = re.compile(r"^##+ ((\d+(?:\.\d+[a-z]?)?)\.? .+)$", re.M)
+
+
+def on_page_content(html: str, page, config, files) -> str:
+    """Link the sections of the specification, in included files too."""
+    headings = {num: head for head, num in SPEC_HEADING.findall((ROOT / SPEC).read_text(encoding="utf-8"))}
+
+    def link(m: re.Match) -> str:
+        head = headings.get(m.group(1))
+        if head is None:
+            log.warning(f"{page.file.src_uri}: {m.group(0)} is not in {SPEC}")
+            return m.group(0)
+        anchor = re.sub(r"[^\w -]", "", head.lower()).replace(" ", "-")  # as GitHub writes it
+        return f'<a href="{_gh_url(SPEC, _ref())}#{anchor}">{m.group(0)}</a>'
+
+    return _link_text(html, SPEC_SECTION, link)
+
+
 TAG = re.compile(r"(<[^>]*>)")
 
 
 def _link_adrs_html(html: str) -> str:
-    """"ADR <area>/<name>" in the text of ``html`` (not in tags, links or code) as links to the records."""
+    """"ADR <area>/<name>" in the text of ``html`` as links to the records."""
     known = {a.id for a in _adrs}
     ref = _ref()
 
     def link(m: re.Match) -> str:
         return f'<a href="{_adr_url(m.group(1), ref)}">{m.group(0)}</a>' if m.group(1) in known else m.group(0)
 
+    return _link_text(html, CITATION, link)
+
+
+def _link_text(html: str, pattern: re.Pattern, link) -> str:
+    """``pattern`` replaced by ``link`` in the text of ``html``, not in tags, links or code."""
     out, skip = [], 0
     for part in TAG.split(html):
         if part.startswith("<"):
@@ -282,7 +308,7 @@ def _link_adrs_html(html: str) -> str:
             if name and name.group(1).lower() in ("a", "code", "pre", "script", "style", "svg"):
                 skip += -1 if part.startswith("</") else 0 if part.endswith("/>") else 1
         elif skip <= 0:
-            part = CITATION.sub(link, part)
+            part = pattern.sub(link, part)
         out.append(part)
     return "".join(out)
 
