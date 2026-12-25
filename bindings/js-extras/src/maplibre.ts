@@ -177,14 +177,21 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
 
 function featureObstacles(map: MapLibreLike, layers: string[], lineWidth: number, pointRadius: number): VectorLayer[] {
   if (!map.queryRenderedFeatures) return [];
-  const byClass = new Map<string, { polylines: [number, number][][]; polygons: [number, number][][]; points: [number, number][] }>();
+  type Shape = NonNullable<VectorLayer["shapes"]>[number];
+  const byClass = new Map<string, { polylines: [number, number][][]; shapes: Shape[]; points: [number, number][] }>();
   const project = (c: Position): [number, number] => {
     const p = map.project([c[0]!, c[1]!]);
     return [p.x, p.y];
   };
+  /** An area; its holes are free, as the islands of a lake. */
+  const area = ([outer, ...holes]: Position[][]): Shape[] => {
+    const ring = (r: Position[]) => r.slice(0, -1).map(project);
+    if (!outer || outer.length < 4) return [];
+    return [{ shape: "polygon", points: ring(outer), holes: holes.filter((r) => r.length >= 4).map(ring), x: 0, y: 0 }];
+  };
   const add = (cls: string, g: Geometry) => {
     let e = byClass.get(cls);
-    if (!e) byClass.set(cls, (e = { polylines: [], polygons: [], points: [] }));
+    if (!e) byClass.set(cls, (e = { polylines: [], shapes: [], points: [] }));
     switch (g.type) {
       case "Point":
         e.points.push(project(g.coordinates));
@@ -199,10 +206,10 @@ function featureObstacles(map: MapLibreLike, layers: string[], lineWidth: number
         for (const l of g.coordinates) if (l.length >= 2) e.polylines.push(l.map(project));
         break;
       case "Polygon":
-        if (g.coordinates[0] && g.coordinates[0].length >= 4) e.polygons.push(g.coordinates[0].slice(0, -1).map(project));
+        e.shapes.push(...area(g.coordinates));
         break;
       case "MultiPolygon":
-        for (const poly of g.coordinates) if (poly[0] && poly[0].length >= 4) e.polygons.push(poly[0].slice(0, -1).map(project));
+        e.shapes.push(...g.coordinates.flatMap(area));
         break;
       case "GeometryCollection":
         for (const sub of g.geometries) add(cls, sub);
@@ -219,7 +226,7 @@ function featureObstacles(map: MapLibreLike, layers: string[], lineWidth: number
       layer.polylines = e.polylines;
       layer.width = lineWidth;
     }
-    if (e.polygons.length) layer.polygons = e.polygons;
+    if (e.shapes.length) layer.shapes = e.shapes;
     if (e.points.length) {
       layer.points = e.points;
       layer.r = pointRadius;

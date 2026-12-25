@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Geometry, Position } from "geojson";
+import type { Geometry, GeometryCollection, Position } from "geojson";
 import L from "leaflet";
 import { place as corePlace, type LabelProblem, type LabelResult } from "@label-anything/core";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
@@ -413,11 +413,14 @@ describe("label transitions", () => {
   });
 });
 
-/** A fake map: Web Mercator-free linear projection with a movable offset. */
-function fakeMap() {
+type Feature = { layer: { id: string; paint?: Record<string, unknown> }; geometry: Exclude<Geometry, GeometryCollection> };
+const road: Feature = { layer: { id: "roads" }, geometry: { type: "LineString", coordinates: [[10, 49.7], [12, 49.7]] } };
+
+/** A fake map: Web Mercator-free linear projection with a movable offset; `features` are rendered. */
+function fakeMap(features: Feature[] = [road]) {
   const listeners = new Map<string, Set<() => void>>();
   const container = document.createElement("div");
-  const state = { dx: 0, dy: 0, scale: 100, zoom: 7 };
+  const state = { dx: 0, dy: 0, scale: 100, zoom: 7, features };
   const map: MapLibreLike & { fire(e: string): void; state: typeof state } = {
     state,
     project: (ll) => {
@@ -431,10 +434,7 @@ function fakeMap() {
     on: (e, f) => listeners.set(e, (listeners.get(e) ?? new Set()).add(f)),
     off: (e, f) => listeners.get(e)?.delete(f),
     fire: (e) => listeners.get(e)?.forEach((f) => f()),
-    queryRenderedFeatures: (_g, o) =>
-      o?.layers?.includes("roads")
-        ? [{ layer: { id: "roads" }, geometry: { type: "LineString", coordinates: [[10, 49.7], [12, 49.7]] } }]
-        : [],
+    queryRenderedFeatures: (_g, o) => state.features.filter((f) => o?.layers?.includes(f.layer.id)),
   };
   return map;
 }
@@ -549,6 +549,25 @@ describe("MapLibre labels", () => {
     labelMapLibre(map, data, { ...common, overscan: false }).remove();
     expect(engine.last.problem.canvas).toEqual({ width: 400, height: 300 });
     expect(engine.last.problem.items.map((i) => i.id)).toEqual(["ba", "n", "er"]);
+  });
+});
+
+describe("avoided layers of MapLibre", () => {
+  const box = (x0: number, y0: number, x1: number, y1: number): Position[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+  type Station = { name: string; at: [number, number] };
+  /** The labels of these stations on a map with these features, a layer with the id `avoid`. */
+  function labeled(map: ReturnType<typeof fakeMap>, stations: Station[], options: Partial<MapLibreLabelOptions<Station>>) {
+    const labels = labelMapLibre(map, stations, { engine: { place: corePlace }, lngLat: (d) => d.at, text: "name", id: (d) => d.name, leaders: false, measure: false, transition: 0, ...options });
+    return () => labels.result!.placements.filter((p) => p.placed).map((p) => p.id);
+  }
+
+  it("labels a station on an island: the holes of a polygon are free", () => {
+    const lake = [box(9, 47.5, 12, 49.5), box(10, 48.2, 11, 48.8)];
+    for (const geometry of [{ type: "Polygon", coordinates: lake }, { type: "MultiPolygon", coordinates: [lake] }] satisfies Geometry[]) {
+      const map = fakeMap([{ layer: { id: "water" }, geometry }]);
+      const names = labeled(map, [{ name: "Isle", at: [10.4, 48.5] }, { name: "Buoy", at: [9.5, 48] }], { avoidLayers: ["water"], avoid: { label: { water: "hard" } } });
+      expect(names()).toEqual(["Isle"]);
+    }
   });
 });
 
