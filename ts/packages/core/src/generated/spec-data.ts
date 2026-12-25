@@ -190,7 +190,7 @@ export const AGGRESSIVENESS: Readonly<Record<string, Readonly<Record<string, unk
 /** Presets (spec/presets/*.json). */
 export const PRESETS: Readonly<Record<string, PresetData>> = {
   "auto": {
-    "description": "Zero-config: avoid items and labels; classify SVG/raster backgrounds (matplotlib SVGs too: texts drawn as glyphs in text_N groups and legends are text, tick marks ink, the white axes background ignored); enable distant labels with leaders only when the plot is crowded.",
+    "description": "Any picture, without configuration: labels next to their marks, and on leaders where it is crowded. The SVG rules suit matplotlib, ggplot2, Vega and Plotly.",
     "options": {
       "placement": {
         "models": [
@@ -250,7 +250,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     }
   },
   "graph": {
-    "description": "Node-link diagrams: internal labels for large nodes, octilinear leaders, edges are soft obstacles.",
+    "description": "Node-link diagrams: labels inside large nodes, else beside them; edges are soft obstacles, leaders run at multiples of 45°.",
     "options": {
       "placement": {
         "models": [
@@ -305,7 +305,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     ]
   },
   "illustration": {
-    "description": "Illustrations: labels in the left/right margins (boundary model) or distant, elbow leaders into the label's side, ink is costly.",
+    "description": "Illustrations: labels in columns at the left and right edges or on leaders near their marks; elbow leaders end at the label's side, ink costs much.",
     "options": {
       "placement": {
         "models": [
@@ -356,7 +356,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     ]
   },
   "map": {
-    "description": "Maps: cartographic position order (Yoeli 1972, top-right first), labels stay adjacent, roads and ink are soft, existing map text is hard, important labels may cover the dots of less important places.",
+    "description": "Maps: labels next to their marks, top right first (Yoeli 1972); roads and ink cost a little, text on the map is hard, and an important label may cover the dots of less important places.",
     "options": {
       "placement": {
         "models": [
@@ -411,7 +411,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     ]
   },
   "none": {
-    "description": "No preset: the raw defaults table.",
+    "description": "The defaults alone.",
     "options": {},
     "svg_classes": [
       {
@@ -425,7 +425,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     ]
   },
   "scatter": {
-    "description": "Scatterplots: covering unlabeled points and lines costs by the area hidden, text is hard; distant labels with straight leaders.",
+    "description": "Scatter plots: labels may cover unlabeled points and lines at a cost, but not axes; leaders are straight.",
     "options": {
       "placement": {
         "models": [

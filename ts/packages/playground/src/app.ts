@@ -268,7 +268,7 @@ export class App {
       jsonStatus: () => {
         if (this.#jsonError) return { ok: false, text: this.#jsonError };
         if (this.#engineError) return { ok: false, text: this.#engineError };
-        if (this.view.customJson.trim()) return { ok: true, text: "Merged into the problem." };
+        if (this.view.customJson.trim()) return { ok: true, text: "Added to the problem." };
         return null;
       },
     };
@@ -598,7 +598,7 @@ export class App {
     sel.value = "ts";
     this.engineId = "ts";
     console.warn("WebAssembly engine unavailable:", e);
-    this.toast("The WebAssembly engine could not be loaded; solving with the TypeScript engine.", "info");
+    this.toast("The WebAssembly engine could not be loaded, so the TypeScript engine solves.", "info");
   }
 
   // --- the frame loop --------------------------------------------------------------
@@ -1008,7 +1008,7 @@ export class App {
 
   #renderCredits(): void {
     const el = document.getElementById("credits")!;
-    el.innerHTML = `${this.scene.credits} Label Anything is experimental: options and layouts can change. <a href="https://github.com/fabian-beck/label-anything">Source</a> (MIT) · <a href="THIRD-PARTY-NOTICES.txt">third-party notices</a>.`;
+    el.innerHTML = `${this.scene.credits} <a href="https://github.com/fabian-beck/label-anything">Source</a> (MIT) · <a href="THIRD-PARTY-NOTICES.txt">Third-party notices</a>`;
   }
 
   toast(text: string, kind: "error" | "info" = "info", ms = 5000): void {
@@ -1152,7 +1152,7 @@ function drawDivider(ctx: CanvasRenderingContext2D, x: number, h: number): void 
     ctx.fillStyle = "#ffffff";
     ctx.fillText(text, align === "right" ? tx - 6 : tx + 6, 71);
   };
-  tag("Naive: every label top-right", x - 14, "right");
+  tag("Every label at the top right", x - 14, "right");
   tag("Label Anything", x + 14, "left");
   ctx.restore();
 }

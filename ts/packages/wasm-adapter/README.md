@@ -1,19 +1,18 @@
 # @label-anything/wasm
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation.
 
-The Rust core of [Label Anything](https://fabian-beck.github.io/label-anything/) compiled
-to WebAssembly, with exactly the JavaScript API of the pure TypeScript engine
-`@label-anything/core`. It has no dependencies. How to use it, and its size and speed:
-[JavaScript and TypeScript](https://fabian-beck.github.io/label-anything/getting-started/javascript/#webassembly)
-on the documentation site.
+The Rust engine of [Label Anything](https://fabian-beck.github.io/label-anything/), a
+label placement engine for charts, maps and diagrams, compiled to WebAssembly. It has
+the API of the TypeScript engine `@label-anything/core` and no dependencies. How to use
+it, and when it is worth it: [JavaScript and
+TypeScript](https://fabian-beck.github.io/label-anything/getting-started/javascript/#webassembly).
 
 ## Building from source
 
-Requirements: Rust with the `wasm32-unknown-unknown` target and `wasm-bindgen-cli` of
-exactly the version of the `wasm-bindgen` crate in `rust/Cargo.lock` (the build script
-checks it). From the repository root:
+This needs Rust, and `wasm-bindgen-cli` in the version of the `wasm-bindgen` crate in
+`rust/Cargo.lock`. From the repository root:
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -25,9 +24,9 @@ npx vitest run                               # all packages
 npm run test:browser -w @label-anything/wasm # Playwright + Chromium smoke test
 ```
 
-`npm run build:wasm -- --no-default-features` leaves out the PNG, JPEG and WebP decoders;
-the other options are described in `scripts/build-wasm.mjs`. Without `wasm/`, the
-WebAssembly tests are skipped with a warning; they fail instead when `LA_WASM_REQUIRED`
-is set, as in CI.
+`npm run build:wasm -- --no-default-features` leaves out the PNG, JPEG and WebP decoders.
+The other options are described in `scripts/build-wasm.mjs`. Without `wasm/`, the
+WebAssembly tests are skipped with a warning. With `LA_WASM_REQUIRED` set, as in CI, they
+fail instead.
 
 MIT License.

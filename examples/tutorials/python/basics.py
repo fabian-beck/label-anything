@@ -5,7 +5,7 @@ raw JSON, results, errors and callbacks."""
 import label_anything as la
 
 res = la.place(
-    anchors=[(120, 80), (130, 85), (400, 300)],   # canvas px, y down
+    anchors=[(120, 80), (130, 85), (400, 300)],
     labels=["Alpha", "Beta", "Gamma"],
     canvas=(800, 600),
 )
@@ -15,15 +15,18 @@ for p in res.placements:
 assert res.stats["placed"] == 3 and res.stats["hard_violations"] == 0
 
 # --8<-- [start:builder]
-p = (la.Problem(canvas=(480, 320), font_size=12)
-       .item((120, 80), "Bamberg", id="bamberg", attrs={"pop": 77}, mark=la.Mark.circle(4))
-       .item((128, 90), "Nuremberg", id="nuremberg", attrs={"pop": 518})
-       .vector("rivers", polylines=[[(0, 120), (480, 60)]], width=3)
-       .avoid(rivers="hard")
-       .leaders("straight", max_length="6em")
-       .priority(la.Priority.attr("pop")))
-problem = p.build()          # a JSON-serializable dict (problem.v1)
-res = p.solve()
+builder = (
+    la.Problem(canvas=(480, 320), font_size=12)
+    .item((120, 80), "Bamberg", id="bamberg", attrs={"pop": 77},
+          mark=la.Mark.circle(4))
+    .item((128, 90), "Nuremberg", id="nuremberg", attrs={"pop": 518})
+    .vector("rivers", polylines=[[(0, 120), (480, 60)]], width=3)
+    .avoid(rivers="hard")
+    .leaders("straight", max_length="6em")
+    .priority(la.Priority.attr("pop"))
+)
+res = builder.solve()
+problem = builder.build()    # the problem as a dict, e.g. for json.dumps
 # --8<-- [end:builder]
 assert problem["avoid"]["label"]["rivers"] == "hard" and res.stats["placed"] == 2
 
@@ -31,29 +34,33 @@ assert problem["avoid"]["label"]["rivers"] == "hard" and res.stats["placed"] == 
 problem = {
     "canvas": {"width": 400, "height": 300},
     "items": [
-        {"id": "a", "anchor": {"type": "point", "x": 100, "y": 100}, "label": {"type": "text", "text": "Alpha"}},
-        {"id": "b", "anchor": {"type": "point", "x": 104, "y": 102}, "label": {"type": "text", "text": "Beta"}},
+        {"id": "a", "anchor": {"type": "point", "x": 100, "y": 100},
+         "label": {"type": "text", "text": "Alpha"}},
+        {"id": "b", "anchor": {"type": "point", "x": 104, "y": 102},
+         "label": {"type": "text", "text": "Beta"}},
     ],
 }
-report = la.validate(problem)          # Report(valid, errors, warnings); never raises
-res = la.place_problem(problem)        # also: JSON text, a path to a .json file, a Problem
-svg = la.render_svg(problem, res)      # the debug overlay
+report = la.validate(problem)        # valid, errors, warnings; never raises
+res = la.place_problem(problem)
+svg = la.render_svg(problem, res)    # the debug overlay
 # --8<-- [end:raw]
 assert report.valid and svg.startswith("<svg") and res.stats["placed"] == 2
 
 # --8<-- [start:result]
-print(res)                             # <Result placed=2/2 hard_violations=0 omitted=0>
-a = res["a"]                           # the placement of item "a"
-print(a.box.x, a.box.y, a.box.w, a.box.h, a.lines, a.baselines, a.model, a.anchor_side)
-print(res.stats["runtime_ms"], res.omission_order, [u.reason for u in res.unplaced])
-text = res.to_json()                   # the result JSON (result.v1)
+print(res)             # <Result placed=2/2 hard_violations=0 omitted=0>
+a = res["a"]           # the placement of item "a"
+print(a.box.x, a.box.y, a.box.w, a.box.h)
+print(a.lines, a.baselines, a.model, a.anchor_side)
+print([p.reason for p in res.unplaced], res.omission_order)
+print(res.stats["runtime_ms"])
+text = res.to_json()   # the result as JSON text
 # --8<-- [end:result]
 assert a.placed and a.lines == ("Alpha",) and '"version":"1"' in text.replace(" ", "")
 
 # --8<-- [start:errors]
 try:
     la.place(anchors=[(10, 20)], labels=["A"], canvas=(-1, 100), padding="3qq")
-except la.ValidationError as e:        # a ValueError
+except la.ValidationError as e:    # a ValueError
     for issue in e.errors:
         print(issue["pointer"], issue["code"], issue["message"])
 # --8<-- [end:errors]
@@ -64,15 +71,21 @@ else:
 
 # --8<-- [start:callbacks]
 def measure(text: str, font: la.FontSpec) -> la.TextMetrics:
-    """Host text measurement (here: a monospace approximation)."""
-    return la.TextMetrics(width=0.6 * font.size * len(text), ascent=0.8 * font.size, descent=0.2 * font.size)
+    """The size of a text as you draw it; here, in a monospaced font."""
+    return la.TextMetrics(
+        width=0.6 * font.size * len(text),
+        ascent=0.8 * font.size,
+        descent=0.2 * font.size,
+    )
 
 
-token = la.CancelToken()               # token.cancel(), from any thread, stops the solve early
+token = la.CancelToken()    # token.cancel() ends the solve, from any thread
 res = la.place(
-    anchors=[(120, 80), (130, 85), (400, 300)], labels=["Alpha", "Beta", "Gamma"], canvas=(800, 600),
-    measure=measure,                                        # text widths from the host
-    cost=lambda c: 0.0 if c.box.y > 40 else 5.0,            # extra cost per candidate
+    anchors=[(120, 80), (130, 85), (400, 300)],
+    labels=["Alpha", "Beta", "Gamma"],
+    canvas=(800, 600),
+    measure=measure,
+    cost=lambda c: 0.0 if c.box.y > 40 else 5.0,
     progress=lambda phase, fraction: print(phase, round(fraction, 2)),
     cancelled=token,
 )

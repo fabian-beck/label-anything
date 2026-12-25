@@ -3,14 +3,14 @@
 // --8<-- [start:leaflet]
 import { labelLayer } from "@label-anything/extras/leaflet";
 
-// L: the Leaflet namespace (import L from "leaflet"), map: an L.Map
+// L: the Leaflet namespace, map: an L.Map
 export function addCityLabels(L, map, cities) {
   return labelLayer(L, cities, {
     latLng: (d) => [d.lat, d.lon],
     text: (d) => d.name,
-    id: (d) => d.id,                           // stable ids: labels keep their places
-    priority: (d) => d.population,             // the same priority on every zoom level: labels nest
-    mark: { shape: "icon", w: 25, h: 41 },     // Leaflet's default marker pin (tip on the point)
+    id: (d) => d.id,
+    priority: (d) => d.population,
+    mark: { shape: "icon", w: 25, h: 41 },    // Leaflet's default pin
     font: { family: "sans-serif", size: 12 },
   }).addTo(map);
 }
@@ -20,10 +20,10 @@ export function addCityLabels(L, map, cities) {
 // streets: [{ id, name, latLngs: [[lat, lon], ...], width }]
 export function addStreetLabels(L, map, streets) {
   return labelLayer(L, streets, {
-    line: (d) => d.latLngs,                    // the whole street: it is named on the piece in view
+    line: (d) => d.latLngs,
     text: (d) => d.name,
     id: (d) => d.id,
-    strokeWidth: (d) => d.width,               // as drawn, in px: a wide street carries its name
+    strokeWidth: (d) => d.width,
     font: { family: "sans-serif", size: 11 },
     halo: "white",
   }).addTo(map);

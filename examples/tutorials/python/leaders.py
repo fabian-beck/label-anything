@@ -16,29 +16,29 @@ dots = cluster["obstacles"]["vector"][0]["points"]
 common = dict(
     ids=names, canvas=(480, 300), mark=la.Mark.circle(3),
     vector=[{"class": "points", "r": 2, "points": dots}],
-    models=["adjacent", "distant"], max_distance="9em",     # distant = labels with leaders
+    models=["adjacent", "distant"], max_distance="9em",
 )
 styles = {
     "straight": "straight",
-    "angles": la.Leaders(style="angles", angles=range(0, 360, 45)),     # 0 = right, 90 = up
+    "angles": la.Leaders(style="angles", angles=range(0, 360, 45)),
     "orthogonal": "orthogonal",
-    "elbow": la.Leaders(style="elbow", angles=[45, 135, 225, 315], port="side-center"),
+    "elbow": la.Leaders(style="elbow", angles=[45, 135, 225, 315],
+                        port="side-center"),
     "curved": "curved",
 }
 for name, leaders in styles.items():
     res = la.place(anchors, names, leaders=leaders, **common)
-    print(f"{name:10}", res, sum(p.leader is not None for p in res.placed), "leaders")
+    print(name, res)
 # --8<-- [end:styles]
     same = la.place_problem(Path(f"../problems/leaders-{name}.json"))
     assert [(p.id, p.box) for p in same.placements] == [(p.id, p.box) for p in res.placements], name
     assert all(p.leader.style == name for p in res.placed if p.leader), name
 
-# --8<-- [start:boundary]
+# labels in the margins
 res = la.place(anchors, names, ids=names, canvas=(480, 300), mark=la.Mark.circle(3),
                vector=[{"class": "points", "r": 2, "points": dots}],
                models=["boundary"], boundary={"sides": ["left", "right"], "align": "stack"},
                leaders="orthogonal")
-# --8<-- [end:boundary]
 same = la.place_problem(Path("../problems/leaders-boundary.json"))
 assert [(p.id, p.box) for p in same.placements] == [(p.id, p.box) for p in res.placements]
 assert sum(p.model == "boundary" for p in res.placed) >= 7, res
@@ -46,8 +46,7 @@ assert sum(p.model == "boundary" for p in res.placed) >= 7, res
 # --8<-- [start:read]
 for p in res.placed:
     if p.leader is not None:
-        print(p.id, p.model, p.leader.style, p.leader.points, p.leader.port, round(p.leader.length, 1))
-print(res.stats["leader_crossings"])       # 0: leaders never cross (avoid.leader.leaders is hard)
+        print(p.id, p.leader.points, p.leader.port, p.leader.length)
 # --8<-- [end:read]
 assert res.stats["leader_crossings"] == 0
 print("ok")

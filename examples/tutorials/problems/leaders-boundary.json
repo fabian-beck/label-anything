@@ -1,7 +1,10 @@
 {
   "canvas": { "width": 480, "height": 300 },
   "defaults": { "mark": { "shape": "circle", "r": 3 } },
-  "placement": { "models": ["boundary"], "boundary": { "sides": ["left", "right"], "align": "stack" } },
+  "placement": {
+    "models": ["boundary"],
+    "boundary": { "sides": ["left", "right"], "align": "stack" }
+  },
   "leaders": { "style": "orthogonal" },
   "obstacles": { "vector": [ { "class": "points", "r": 2, "points": [
       [103.7, 82.9], [33.2, 140.6], [213.8, 239.0], [248.4, 186.5], [239.9, 192.2], [221.2, 92.3],

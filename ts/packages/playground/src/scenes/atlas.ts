@@ -69,7 +69,7 @@ export class AtlasScene implements Scene {
   readonly title = "Atlas of papers";
   readonly hint = "Drag to pan, scroll or pinch to zoom. Click a paper to see what it cites and what cites it.";
   readonly about =
-    "2,384 papers on visualization; those on similar subjects lie close together. Topics are area items: their names go inside or nowhere (placement.fallback); where an area is too small on the screen for its name, the item's polygon is larger than the area drawn. A paper's title falls back to the title before its colon, then to author and year. The most cited papers come first; each of the others may be named from a certain zoom level on, and is an obstacle until then that labels avoid softly. Clicking a paper lifts it and its citations to higher tiers.";
+    "2,384 papers on visualization, similar subjects close together. The name of a topic goes inside its area or is omitted. A paper's title can be shortened to the part before its colon, then to author and year. The most cited papers are named first, and zooming in names more. A click on a paper moves it and its citations to a higher tier.";
   readonly credits =
     'Papers: <a href="https://openalex.org/">OpenAlex</a> (CC0), IEEE Transactions on Visualization and Computer Graphics, December 2026. Size: citations.';
   readonly classes: readonly string[] = ["points", "lines"];
@@ -87,7 +87,7 @@ export class AtlasScene implements Scene {
     {
       key: "named", label: "Papers with a name", kind: "segmented",
       options: [{ value: 30, label: "30" }, { value: 60, label: "60" }, { value: 200, label: "200" }, { value: 2400, label: "all" }],
-      hint: "How many papers may get a label on the whole map, the most important ones; four times as many when it is zoomed in twofold",
+      hint: "On the whole map; four times as many when zoomed in twofold",
     },
     { key: "topics", label: "Names of topics", kind: "toggle" },
   ];

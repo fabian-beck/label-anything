@@ -15,7 +15,7 @@ import { linkLabels } from "./browser/links.mjs";
 import { addStationLabels } from "./browser/maplibre.mjs";
 import { labelNodes } from "./browser/cytoscape.mjs";
 import { labelGraph } from "./browser/sigma.mjs";
-import { serve, solveInWorker } from "./browser/worker.mjs";
+import { engine } from "./browser/worker.mjs";
 import { forceLabels } from "./browser/force.mjs";
 import { placeLean } from "./browser/lean.mjs";
 import { labelView, viewAtRest, viewChanged } from "./browser/own-view.mjs";
@@ -155,17 +155,20 @@ force.settle();                                       // what the simulation's "
 ok("d3-force settled", force.result(), 15);
 assert.ok(force.result().stats.flicker, "settled warm-started");
 
-// Web Worker (stand-in: the worker side runs serveEngine in this thread)
-const workerListeners = { message: [], error: [], messageerror: [] };
-const scope = { onmessage: null, postMessage: (m) => setTimeout(() => workerListeners.message.forEach((f) => f({ data: m }))) };
-serve(scope);
-const worker = {
-  postMessage: (m) => setTimeout(() => scope.onmessage({ data: m })),
-  addEventListener: (type, f) => workerListeners[type].push(f),
-  terminate: () => {},
+// Web Worker (stand-in: the script of the worker runs in this thread)
+globalThis.Worker = class {
+  #listeners = { message: [], error: [], messageerror: [] };
+  #script;
+  constructor(url) {
+    globalThis.postMessage = (m) => setTimeout(() => this.#listeners.message.forEach((f) => f({ data: m })));
+    this.#script = import(url);
+  }
+  postMessage(m) { this.#script.then(() => globalThis.onmessage({ data: m })); }
+  addEventListener(type, f) { this.#listeners[type].push(f); }
+  terminate() {}
 };
 const outliers = JSON.parse(readFileSync("outliers.json", "utf8")).items;
-ok("worker", await solveInWorker(() => worker, { canvas: { width: 800, height: 600 }, items: outliers }), 18);
+ok("worker", await engine.place({ canvas: { width: 800, height: 600 }, items: outliers }), 18);
 
 // the lean entry (jsdom has no canvas: a measure of our own)
 const measure = (text, font) => ({ width: text.length * font.size * 0.55, ascent: font.size, descent: font.size * 0.25 });

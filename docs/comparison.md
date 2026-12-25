@@ -1,13 +1,13 @@
 ---
-description: Label Anything compared with eight widely used labeling tools — ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS and MapLibre GL JS — on charts, maps and networks from open data, at every tool's defaults.
+description: Label Anything compared with ggrepel, adjustText, textalloc, vega-label, ECharts, d3fc, QGIS and MapLibre GL JS on charts, maps and networks from open data, every tool at its defaults.
 hide:
   - navigation
 ---
 
 # Comparison
 
-How Label Anything does next to eight widely used labeling tools, on charts, maps and
-networks built from open data:
+Label Anything next to eight widely used labeling tools, on charts, maps and networks from
+open data:
 
 * **The tools:** [ggrepel](https://ggrepel.slowkow.com/),
   [adjustText](https://github.com/Phlya/adjustText),
@@ -17,11 +17,11 @@ networks built from open data:
   [d3fc](https://github.com/d3fc/d3fc/tree/master/packages/d3fc-label-layout), and the
   labeling engines of [QGIS](https://qgis.org/) and
   [MapLibre GL JS](https://maplibre.org/maplibre-gl-js/docs/).
-* **The problem:** the one all of them solve. Points with a mark and one line of text get
-  labels that must not overlap each other or the marks.
-* **Fair terms:** every tool gets the same labels, points and priorities and runs at its
-  defaults. Avoiding other obstacles is [not compared](#settings). One evaluator scores
-  every result with exact geometry, and one renderer draws it.
+* **The problem:** one that all of them solve. Points get labels of one line, which must
+  not overlap each other or the marks of the points.
+* **Fair terms:** every tool gets the same labels, points and priorities, and runs at its
+  defaults. The same program scores and draws all results. Avoiding other obstacles is
+  [not compared](#settings).
 
 <!-- la:bench run -->
 
@@ -51,35 +51,33 @@ Earth, under [these licenses](gh:bench/README.md#data-sources-and-licenses).
 
 ### The problem
 
-Each item is a point with a round mark and one line of text, whose box is measured once and
-handed to every tool. A label may stand anywhere in the plot or map, with or without a
-leader, but not over another label or the mark of a labeled point. Tools that omit labels
-are told the items' priorities. Labels may cover unlabeled points, edges and lines: no
-measure counts it.
+Each item is a point with a round mark and one line of text. The size of the text is
+measured once and given to every tool. A label may stand anywhere in the plot or map, with
+or without a leader, but not over another label or the mark of a labeled point. It may cover
+unlabeled points, edges and lines. Tools that omit labels get the priorities of the items.
 
 ### The measures
 
-The measures rate what a reader sees, not how a tool got there. None of them uses a
-threshold from Label Anything's defaults.
+The measures rate what a reader sees, not how a tool got there. None of them depends on a
+default of Label Anything.
 
-**Readable labels** is the headline number: the share of labels that a reader can read and
-assign to their points. Such a label is drawn, stands nearer to its own point than to any
-other labeled point, and is not lost to a conflict. Every other label is not readable for exactly one
-reason, so the readable share and the three reasons add up to 100%:
+A label is **readable** if it is drawn, nearer to its own point than to any other labeled
+point, and not in conflict. For every other label, one of three reasons counts, so the four
+shares add up to 100%:
 
-| Not readable | because the label |
+| Not readable | The label |
 |---|---|
-| **Ambiguous** | stands nearer to another labeled point than to its own: it reads as that point's label. A leader attributes its label. An unlabeled point has no label to be mistaken for. |
-| **In conflict** | lies over a labeled point's mark or outside the plot, or it is the less important of two labels that overlap, whose leaders cross, or one of which has a leader through the other's text. |
+| **Ambiguous** | is nearer to another labeled point than to its own, so that it seems to name that point. A label with a leader is not ambiguous. |
+| **In conflict** | lies over the mark of a labeled point or outside the plot, or is the less important of two labels that overlap, whose leaders cross, or of which one has a leader through the text of the other. |
 | **Not labeled** | is not drawn. |
 
-Of two labels that collide, only the less important one is lost, as if the host removed it.
-This puts tools that omit labels and tools that draw every label on one scale.
+Of two labels in conflict, only the less important one is lost, as if it had been removed.
+This puts tools that draw every label and tools that omit some on one scale.
 
-**Time** is the median of five solves on one thread, after an untimed warm-up. Only the
-solve call is timed, without process startup and file input or output. Label Anything's
-time includes measuring the label texts; the other tools are handed the measured boxes. For
-QGIS and MapLibre GL JS, it is the time of drawing the map with its labels.
+**Time** is the median of five solves on one thread, after an untimed warm-up and without
+starting the program or reading and writing files. Label Anything's time includes measuring
+the texts. For QGIS and MapLibre GL JS, it is the time of drawing the map with its labels,
+for ECharts that of laying out the chart.
 
 The [exact definitions](gh:bench/README.md#evaluator-metrics) are on GitHub.
 
@@ -87,25 +85,24 @@ The [exact definitions](gh:bench/README.md#evaluator-metrics) are on GitHub.
 
 Every tool runs at its defaults, Label Anything included: no preset, no tuning per problem.
 
-??? info "Where a tool departs from its defaults, alike on every problem"
+??? note "Where a tool departs from its defaults, alike on every problem"
 
-    * **What a tool must be told to solve the problem at all:** the label boxes, the marks
-      to avoid, the distance between a mark and its label, the priorities, and switches
-      for rules that are off by default, such as omitting a label without room instead of
+    * **What it must be told to solve the problem at all:** the label boxes, the marks to
+      avoid, the distance between a mark and its label, the priorities, and switches for
+      rules that are off by default, such as omitting a label without room instead of
       drawing it over others. Label Anything is told not to wrap the text and not to place
       a label inside its mark.
     * **The same box at the same distance.** Every tool reserves exactly the label box, 1 px
-      from its mark. Where a tool's own padding would keep a label off its own point, it is
-      set as small as the box allows.
-    * **The same order of positions.** Tools that try fixed positions in turn try the
+      from its mark. Where a tool's own padding would keep a label away from its point, it
+      is as small as the box allows.
+    * **The same order of positions.** Tools that try fixed positions in turn use the
       problem's order: top, right, bottom, left, then the corners. vega-label and QGIS keep
       more readable labels with it than with their own.
     * **Iterations instead of time limits**, so that results do not depend on the machine:
-      ggrepel runs to its own limit of 10,000 iterations, adjustText 100 iterations.
-    * **Obstacles ignored.** No tool is told the unlabeled points, edges and lines, Label
-      Anything included. The other tools know obstacles only as forbidden areas, where
-      Label Anything pays a cost for covering them, so a comparison of how obstacles are
-      avoided would not be fair.
+      10,000 for ggrepel, its own limit, and 100 for adjustText.
+    * **No obstacles.** No tool is told the unlabeled points, edges and lines, Label
+      Anything included. The other tools know obstacles only as forbidden areas, while Label
+      Anything can also weigh them as a cost. Comparing them would not be fair.
 
     Each tool's exact configuration is under [The tools](#the-tools) and
     [on GitHub](gh:bench/baselines/README.md).
@@ -114,15 +111,12 @@ Every tool runs at its defaults, Label Anything included: no preset, no tuning p
 
 <!-- la:bench limits -->
 
-* The comparison covers one problem: point labels of one size. It leaves out what only some
-  tools do, such as labels for lines and areas or wrapped text, and a tool built for that
-  may do better there. The [gallery](gallery.md) shows such problems for Label Anything.
-* The problems are a sample. They were chosen as typical uses of these tools, but by the
-  authors of one of them.
-* Tuned by an expert for a problem, each tool can do better than at its defaults, Label
-  Anything included.
-* By default, Label Anything keeps each label nearer to its own point than to any other
-  (`placement.own_nearest`); the other tools do not know this rule. *Readable* and
-  *Ambiguous* together count the labels without it: drawn and free of conflicts.
-* The measures count geometry. Whether readers find a picture clearer is a question for a
-  study with readers.
+* The comparison is about point labels of one size. It leaves out what only some tools do,
+  such as labels for lines and areas or wrapped text. A tool made for that may do better
+  there. The [gallery](gallery.md) shows such pictures by Label Anything.
+* The problems are typical uses of these tools, but chosen by the authors of one of them.
+* Every tool, Label Anything included, can do better if an expert tunes it for a problem.
+* Label Anything keeps each label nearer to its own point than to any other. The other
+  tools have no such rule. *Readable* and *Ambiguous* together count the labels without it.
+* The measures count geometry. Whether readers find a picture clearer, only a study with
+  readers can tell.

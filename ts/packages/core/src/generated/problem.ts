@@ -358,7 +358,7 @@ export type Expr = string;
 export type DegradeStep = string;
 
 /**
- * Label Anything problem description, version 1. Coordinates are canvas pixels with the origin top-left and y pointing down, unless `y_axis` or `transform` say otherwise. Every length accepts a number (px) or a string with a unit suffix: `px`, `pt` (1pt = 4/3 px) or `em` (the label's font size). Defaults are listed in spec/defaults.md.
+ * A problem for Label Anything, version 1. Coordinates are canvas pixels, with the origin at the top left and y pointing down unless `y_axis` or `transform` say otherwise. A length is a number (px) or a string with a unit: `px`, `pt` (4/3 px) or `em` (the label's font size). Options and defaults: https://fabian-beck.github.io/label-anything/reference/
  */
 export interface LabelProblem {
   $schema?: string;
@@ -383,7 +383,7 @@ export interface LabelProblem {
   priority?: Priority;
   solver?: Solver;
   /**
-   * Degradation ladder, tried in order for items that cannot be placed. See spec §10.1.
+   * The degradation ladder: what to try, in order, for an item that cannot be placed.
    */
   degrade?: DegradeStep[];
   degrade_options?: DegradeOptions;
@@ -403,15 +403,15 @@ export interface Canvas {
    */
   allow_outside?: boolean;
   /**
-   * A length makes the canvas a window on a larger drawing, for views that pan and zoom (spec §2.3): labels are placed this far beyond every edge as on the canvas and may cross the edges, where the host cuts them; they stay inside canvas.region when one is given. null: labels stay inside the canvas.
+   * For views that pan and zoom: a length makes the canvas a window on a larger drawing. Labels are placed up to this far beyond its edges and may cross them, where the host cuts them; they stay inside canvas.region if it is given. null: labels stay inside the canvas.
    */
   overscan?: NonNegLength | null;
   /**
-   * Rectangle [x,y,w,h] that labels must stay inside (leaders may leave it). In a window (canvas.overscan): the bounds of the whole drawing, which may reach beyond the canvas.
+   * Rectangle [x,y,w,h] that labels must stay inside; leaders may leave it. With canvas.overscan: the bounds of the whole drawing, which may reach beyond the canvas.
    */
   region?: Rect4 | null;
   /**
-   * Colour of the canvas where no raster lies (the backdrop of the contrast cost term).
+   * Color of the canvas where no raster lies, for the contrast cost.
    */
   background?: string;
 }
@@ -517,7 +517,7 @@ export interface Font {
    */
   line_height?: number;
   /**
-   * TTF/OTF/WOFF2 font: a data: URL (any binding) or a file path (CLI, Python, Java, Node).
+   * A TTF or OTF font (WOFF2 only in Rust, with the feature woff2): a data: URL, or a file path (CLI, Python, Java, Node).
    */
   file?: string | null;
 }
@@ -538,7 +538,7 @@ export interface Wrap {
 }
 export interface TextOptions {
   /**
-   * simple: cmap+hmtx+GPOS pair kerning (identical in all implementations). full: HarfBuzz-compatible shaping where available (Rust). auto: simple unless the text needs complex shaping and full is available.
+   * How texts are measured. simple: character widths and pair kerning, the same in all implementations. full: with all shaping rules of the font (Rust engine). auto: full for scripts that need it, where it is available, else simple.
    */
   shaping?: "auto" | "simple" | "full";
 }
@@ -578,7 +578,7 @@ export interface Item {
    */
   svg_id?: string;
   /**
-   * The name of the item's home region (spec §4.8). Default: the region at its anchor.
+   * The name of the item's region. Default: the region at its anchor.
    */
   region?: string;
   placement?: ItemPlacement;
@@ -656,7 +656,7 @@ export interface Obstacles {
 export interface VectorLayer {
   class?: ClassName;
   /**
-   * The layer's polygons, rects, circles and shapes on the region map (spec §4.8); a layer with a region and no class adds no obstacles.
+   * Makes the layer's polygons, rects, circles and shapes regions. A layer with a region and no class adds no obstacles.
    */
   region?: string;
   points?: Point[];
@@ -695,7 +695,7 @@ export interface SvgSource {
    */
   classes?: SvgClassRule[];
   /**
-   * Regions of the picture (spec §4.8): a selector (every matching element is a region of its own), or region rules, first match wins. Labels keep inside one region; only fills count.
+   * The regions of the picture: a selector (every matching element is a region of its own), or rules, of which the first match wins. Only fills count.
    */
   regions?: string | SvgRegionRule[];
   auto_mark_items?: boolean;
@@ -775,7 +775,7 @@ export interface RasterSource {
 }
 export interface Avoid {
   /**
-   * Label box vs. classes. Key "*" sets the weight of classes not listed. Key own_mark sets the own-mark policy. Key lower_items sets the policy for the marks of items of lower priority key (default: that of items); when given and not hard, a label covering such a mark excludes that item's label, and with placement.own_nearest a label beside its mark hides such a mark entirely or keeps clear of it, where some fixed position beside the mark can.
+   * What labels avoid, by obstacle class. "*": the classes not listed. own_mark: the label's own mark. lower_items: the marks of items of lower priority (default: as items); with a weight, a label may cover such a mark, and the item of the mark gets no label then.
    */
   label?: {
     own_mark?: OwnMarkValue;
@@ -784,14 +784,14 @@ export interface Avoid {
   leader?: AvoidMap;
 }
 /**
- * Leader vs. classes. leaders = crossings between leaders. Key lower_items sets the policy for the marks of items of lower priority key (default: that of items).
+ * What leaders avoid, by obstacle class. leaders: crossings with other leaders. lower_items: the marks of items of lower priority (default: as items).
  */
 export interface AvoidMap {
   [k: string]: AvoidValue;
 }
 export interface Placement {
   /**
-   * How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md); never the type size. high: less room around every label and a finer search for leaders; medium: distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label.
+   * How hard the engine tries to place every label. It sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin, never the font size. high: less space around labels, and leaders in more directions. low: more space, and leaders only with the models that have them.
    */
   aggressiveness?: "low" | "medium" | "high";
   models?: Models;
@@ -809,17 +809,17 @@ export interface Placement {
    */
   min_distance?: number | string;
   /**
-   * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels may not cover. auto: only on a region map (spec §4.8), where they lie in open space; true: always; false: never.
+   * Candidates on leaders at the places farthest from what labels may not cover. auto: only with regions, in open space. true: always. false: never.
    */
   free_space_seeds?: "auto" | true | false;
   internal?: InternalPolicy;
   inner_padding?: NonNegLength;
   /**
-   * Degrees: how far the label of an area or line anchor may be turned to follow it. An area's label is turned along the polygon's main axis by this angle at most; a line's label along the line where the line is at most this far from the horizontal, and upright elsewhere. null: 45 for areas, 90 for lines; 0: always upright. A turned label is reported with its rotation.
+   * How far, in degrees, the label of an area or line anchor may be turned to follow the main axis of the area or the line. Where a line is steeper, its label stays upright. null: 45 for areas, 90 for lines. 0: always upright. The placement reports the rotation.
    */
   rotation?: number | null;
   /**
-   * What becomes of an area whose label fits nowhere inside and of a line whose label has no place along it. point: a point (at the area's pole of inaccessibility, halfway along the line) with labels beside it and on leaders. none: no label.
+   * For an area whose label fits nowhere inside and a line whose label has no place along it. point: the label goes beside a point in the middle of the area or line, or on a leader. none: no label.
    */
   fallback?: "point" | "none";
   prune_factor?: number;
@@ -832,15 +832,15 @@ export interface Placement {
     margin?: number | string;
   };
   /**
-   * Fan labels: a crowd's labels stacked in a column beside it with fanning leaders. auto: crowds of items left without a label, when that places more labels; always: every crowd of two or more items.
+   * Fan labels: the labels of a crowd in a column beside it, with leaders that fan out. auto: for crowds with omitted labels, if it places more labels. always: for every crowd of two or more items.
    */
   fan?: "auto" | "always" | "off";
   /**
-   * A label without a distant leader comes no closer to another item's mark, or to an unlabeled point (a disc of a vector layer, a shape of class points) it does not hide, than to its own, and without a stub it is nearer to its own by its margin (at most by the distance between the two marks; marks it may not cover; marks of less important items it may cover (lower_items) but does not hide, where some fixed position beside the mark keeps clear of them; and unlabeled points, by the margin where some fixed or slider position beside the mark keeps clear of them, else without it — on a leader where no place beside the mark is nearer to it — and not in a dense field of them). items: other items' marks only; false: no such rule.
+   * A label without a distant leader stays closer to its own mark than to the mark of any other item, and than to any unlabeled point that it does not hide. An item without such a place gets a stub, a leader or no label. items: only the marks of items count. false: off. The full rule is in the specification, §4.4.
    */
   own_nearest?: true | false | "items";
   /**
-   * Stubs: with auto, a label next to its mark that another item's mark comes within stub_reach of stands stub_length farther out, joined to its mark by a short leader at a right angle to its side (in the middle of a left or right side), where that is feasible; such a crowded label without a stub costs as much as a leader.
+   * auto: a label beside its mark that has another item's mark within stub_reach moves out by stub_length and is joined to its mark by a stub, a short leader at a right angle to its side. Without room for a stub, the label costs as much as one with a leader.
    */
   stubs?: "off" | "auto";
   /**
@@ -852,7 +852,7 @@ export interface Placement {
    */
   stub_reach?: number | string;
   /**
-   * How far labels keep to their region on a region map (spec §4.8). strict: costs for a label across a border or in another region and for the borders a leader crosses, and at most a quarter of the box of an area item's label (internal ones aside) or of a label on a leader in other items' regions; soft: the costs alone; off: the map changes nothing.
+   * How strictly labels keep to their region. soft: a label across a border or in another region costs more, and so does a leader for every border it crosses. strict: also, at most a quarter of the box of a label on a leader, or of an area's label outside the area, may lie in the regions of others. off: regions change nothing.
    */
   regions?: "strict" | "soft" | "off";
 }
@@ -884,7 +884,7 @@ export interface Priority {
     max_labels?: number | null;
   };
   /**
-   * Font sizes by priority: classes take consecutive stretches of the total priority order and scale the labels' text (spec §9.4).
+   * Font sizes by priority: each class takes the next items in the priority order and scales the text of their labels.
    */
   font_classes?: FontClass[];
 }
@@ -893,7 +893,7 @@ export interface PriorityTerm {
   attr?: string;
   expr?: Expr;
   /**
-   * Neighbour count for outlierness.
+   * Number of neighbors for outlierness.
    */
   k?: number;
   /**
@@ -952,7 +952,7 @@ export interface Weights {
  */
 export interface WarmStart {
   /**
-   * true: labels keep their boxes exactly, moved with their anchors, where the hard rules still allow it, whatever their priority; the solve only adds labels around them (spec §10.1). For a view that only moved, as a map that was panned. "yield": they keep their boxes likewise, but give way to a more important item that has no other place, and the regions class applies to them. For a view that was zoomed or turned, where the surroundings of a label have changed. Default false.
+   * true: labels keep their places at their anchors where the hard rules still allow it, whatever their priority, and the solve only adds labels around them; for a view that only moved. "yield": likewise, but they give way to a more important item that has no other place, and the rules for regions hold for them; for a view that was zoomed or turned. Default: false.
    */
   pin?: boolean | "yield";
   placements: {
@@ -963,7 +963,7 @@ export interface WarmStart {
      */
     anchor?: Point;
     /**
-     * The leader the box was placed with, as in a result. With the angles, elbow and orthogonal styles, a leader of the style in use moves with the box and is kept while it still fits (spec §6.7).
+     * The leader the box was placed with, as in a result. With the styles angles, elbow and orthogonal, a leader of the same style moves with the box and is kept while it still fits.
      */
     leader?: {
       points?: Point[];
@@ -974,7 +974,7 @@ export interface WarmStart {
      */
     rotation?: number;
     /**
-     * false: this label is not pinned by `warm_start.pin`; its item takes the cheapest place there is, its box among them (spec §10.1). For a label that should find a new place in this solve, as one on a leader after a zoom. Default true.
+     * false: warm_start.pin does not hold this label, which takes the cheapest place there is; for a label on a leader after a zoom, for example. Default: true.
      */
     pin?: boolean;
     box?: {

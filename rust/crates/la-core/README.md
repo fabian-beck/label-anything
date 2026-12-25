@@ -1,18 +1,16 @@
 # label-anything-core
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation.
 
-The core of the Label Anything label placement engine: validation, geometry, cost grids,
-candidates, priority and the solver. It reads one problem (`problem.v1`, JSON) and returns
-one result (`result.v1`): the placed labels and their leaders, and the reason for every
-label left out. The core does no I/O: files, the clock, SVG backgrounds and host callbacks
-come through the trait `env::Env`.
+The solver of [Label Anything](https://fabian-beck.github.io/label-anything/), a label
+placement engine for charts, maps and diagrams. It reads one problem and returns one
+result, both as JSON values: the placed labels with their leaders, and the reasons for
+the omitted ones. It does no I/O. Files, the clock, SVG backgrounds and callbacks come
+through the trait `env::Env`.
 
-Part of [Label Anything](https://fabian-beck.github.io/label-anything/), a label placement engine for charts, maps and
-diagrams. To place labels from Rust, use the crate
-[`label-anything`](https://crates.io/crates/label-anything), which wires the parts
-together; this crate is for programs that need this part alone.
+To place labels, use the crate [`label-anything`](https://crates.io/crates/label-anything),
+which builds on this one.
 
 ```rust
 use label_anything_core::{env::BasicEnv, place};
@@ -26,12 +24,11 @@ let result = place(&problem, &BasicEnv).unwrap();
 assert_eq!(result["stats"]["placed"], 1);
 ```
 
-Features: `parallel` (data-parallel phases with rayon; the result does not depend on the
-number of threads) and `decode` (PNG, JPEG and WebP raster backgrounds; raw RGBA always
-works). Without features the crate builds for `wasm32-unknown-unknown`.
+Features: `parallel` (several threads, with the same result) and `decode` (PNG, JPEG and
+WebP backgrounds; raw RGBA always works). Without features, the crate builds for
+`wasm32-unknown-unknown`.
 
-The formats, the options and their defaults: the
-[reference](https://fabian-beck.github.io/label-anything/reference/) and the
+The formats: [reference](https://fabian-beck.github.io/label-anything/reference/) and
 [specification](https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md).
 
 MIT License.

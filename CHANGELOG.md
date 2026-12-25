@@ -1,15 +1,11 @@
 # Changelog
 
-What changed for people who use Label Anything: the problem and result formats, the
-placements, the options and the APIs of the packages. One version covers every package
-(`node tools/version.mjs`). The reasons behind a change are in the decision records
-(`docs/adr/`), and the measured effect is on each release's
-[Gallery page](https://fabian-beck.github.io/label-anything/gallery/) and in the test suite
-(`bench/`); the [Comparison page](https://fabian-beck.github.io/label-anything/comparison/)
-compares the release with other labeling tools.
+What changed for people who use Label Anything: the formats, the options, the placements
+and the APIs. One version covers every package. The reasons behind a change are in the
+[decision records](docs/adr/README.md).
 
 While the version is 0.x, a minor version (0.2.0) may change formats, APIs and placements
-without deprecation; a patch version (0.1.1) changes none of them except to fix an error.
+without deprecation. A patch version (0.1.1) changes them only to fix an error.
 
 ## Unreleased
 
@@ -17,180 +13,78 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 
 ### The engine
 
-- One problem format and one result format, both versioned JSON Schemas (`problem.v1`,
-  `result.v1`), with a validator that reports every error by JSON pointer and code.
-- Labels for points and areas of any shape — circles, ellipses, rectangles, polygons,
-  paths, pins — placed adjacent, on a slider around the mark, or at a distance with a
-  leader; internal labels for shapes that have room. Leaders are straight, angled,
-  orthogonal, elbowed or curved, and they do not cross. A leader keeps out of the text of
-  other labels, not their whole box: it may cross a corner the text leaves empty.
-- Neighbouring leaders go together: straight and angled leaders side by side get similar
-  directions and lengths, and their labels line up where there is room.
-- Avoidance by class: other labels, items, text, the canvas edge, vector obstacles, SVG
-  backgrounds and raster backgrounds (ink, alpha, cost, class map, saliency), each either
-  forbidden or at a cost.
-- Regions: the countries of a map, the bars of a chart (`obstacles.svg.regions`, a vector
-  layer's `region`). A label stays in its own region or in open space, and its leader
-  crosses few borders (`placement.regions`).
-- A label beside its mark stands clearly nearer to it than to any other mark or unlabeled
-  point, and farther still from one beside its side (`placement.own_nearest`).
-  Where no place beside the mark is nearer to it, as among the
-  touching dots of a beeswarm, the label takes a leader. Only where the points are dense
-  everywhere a leader could reach (more than one per em²) does a label stand among them as
-  it can; clusters with room between them, as in a map of films, keep the rule.
-- Priority and omission: explicit priorities, attribute expressions, outlierness, tiers
-  and per-category coverage decide which labels are left out; the result gives the reason
-  for every omitted label and, with `"include": ["explanations"]` in `output`, the classes
-  and the labels in its way (`blocking`, `blocked_by`). Font classes set important labels
-  larger or bold.
-- Labels of areas go where they have room inside the polygon, at places spread over the
-  part they fit in, and are turned along a slanted area where an upright label has less
-  room (`placement.rotation`, 45° at most by default; the placement then has a
-  `rotation` about the center of its `box`). `placement.fallback: none` omits a label
-  that fits nowhere inside instead of putting it beside a point of the area.
-- Labels of lines: an item with a `line` anchor (`points`, `width`) is an edge of a
-  node-link diagram, a street or a river, and its label goes along it — above or below
-  the line (`top` and `bottom` of `position_order`), or on a line wide enough for it
-  (`placement.internal`) —, turned to the line's direction (`placement.rotation`,
-  90° by default; `0`: upright labels), at one of up to nine places from end to end. A
-  text goes on a line as wide as its font size; on a steep line it reads upwards (the
-  `rotation` of a result may be as low as −100°); `placement.fallback: none` omits a
-  label that has no place along its line instead of putting it beside a point of it. A
-  label along its line keeps off the lines of the other line items that run along it —
-  it does not stand between two rivers, as near to the neighbour as to its own — and
-  prefers a place they do not cross. A line may be listed under `obstacles` to keep other
-  labels off it: its own label does not pay for covering it, so a street still carries its
-  name and a contour line (`placement.internal: prefer`) its value. The
-  anchor type `line` was reserved and rejected before (`unsupported`); the Python
-  (`la.Line`) and Java (`Item.line`) builders have it too.
-- The helpers label lines: `labelCytoscape` places the labels of edges along them
-  (`edgeLabels`, on by default: it now sets `text-margin-x/y` and `text-rotation` of
-  edges with a label) and `labelSigma` does with `edgeLabels`; `labelLayer` (Leaflet)
-  and `labelMapLibre` take data with a `line` and a `strokeWidth`, for street names;
-  `labelSelection` (d3) labels line elements along them with `along`. In Python,
-  `label_lines` of the matplotlib, Plotly and seaborn helpers labels the lines of a chart
-  along them instead of a legend. The matplotlib helper now also draws a turned label
-  turned (the name of a slanted area).
-- A degradation ladder for labels that do not fit: alternative texts, wrapping, distant
-  placement, shrinking, omission. An alternative text is used before a text is cut to its
-  `wrap` settings.
-- How hard the engine tries to place every label is one option, `placement.aggressiveness`:
-  `medium` (the default) uses leaders and fan columns, `high` also packs labels closer
-  (a margin of 0.1 em) and searches finer directions for leaders, `low` keeps labels next
-  to their marks with more room around them. No level changes the type size.
-- Leaders search farther only where they must: a label that finds no free place on a
-  leader within `placement.max_distance` (4 em) tries two rings beyond it, up to twice as
-  far, with the ladder's `distant:2` step (in the default ladders of `medium` and `high`;
-  `distant:f` in general). `high` also tries finer directions for
-  these labels. Only the labels that need them pay for the searches.
-- Presets `auto`, `scatter`, `map`, `graph`, `illustration` and `none`. `auto` and
-  `scatter` charge a label for the unlabeled points it hides as for lines (weight 1.0 per
-  em², 0.3 before): labels hide fewer points, and as many are placed. `scatter` charges ink
-  likewise (0.1 before), as a picture of a chart does not tell which of its ink is points:
-  labels hide a third as much of the dots, without more leaders. In charts with pale fills
-  or shaded regions, a few more labels take leaders; `avoid.label.ink: 0.1` brings the old
-  weight back.
-- Warm starts and stability costs for interactive and animated views.
-- Windows for views that pan and zoom: with `canvas.overscan` the canvas shows part of a
-  larger drawing. What lies up to that far beyond the canvas is labeled as well, labels
-  cross its edges and are cut there by the host, and `canvas.region` gives the bounds of
-  the whole drawing. A label at the border keeps its place while the view moves; areas are
-  passed whole and keep their names where they are. A point beyond the overscan is a mark
-  only (reason `outside`): labels keep off it before it comes in.
-- Pinned labels for a view that is only panned: with `warm_start.pin` every label keeps
-  its box exactly where the hard rules still allow it, whatever its priority, and the
-  solve only adds labels around them (`stats.pinned`). No label moves while a map is
-  panned. A turned label is pinned with its rotation, and neither the region map, a raster
-  that shifts with the view, nor `placement.own_nearest` unpins a label. For a view that
-  was zoomed, `pin: "yield"` keeps the labels likewise but lets one give way to a more
-  important label, a line's label stays at its place along the line, and `pin: false` on a
-  warm-start placement leaves that label free to take a better place, as from a leader to
-  a place beside its item.
-- A deterministic solver (greedy pass, local search) with a time budget that does not
-  depend on the machine's speed. The local search moves labels aside for items without one,
-  up to three deep, before it leaves an item out.
-- Text measurement with a bundled Noto Sans subset, with the host's fonts, or through a
-  callback; line breaking, wrapping and truncation. A text with a `wrap.max_width` and no
-  `wrap.max_lines` gets as many lines as it needs (it had one before, so the width did
-  nothing). A short first word may stand on a line of its own (`La / Paz`), which the
-  `wrap` ladder step rejected; it still breaks off no letters (`Up / Set`, `France / 3`).
-  The result warns of characters the font has no glyph for (`missing_glyphs`),
-  whose boxes are estimates.
-- `degrade_options.min_font_size` in px is the smallest size of the ladder's `shrink` steps:
-  small names no longer shrink with the large ones.
-- Options that did nothing, or not what they say, now work: `leaders.attach: center` no
-  longer rules out every leader; `solver.time_budget_ms` above the default gives the search
-  more steps; a `placement.max_distance` below `placement.min_distance` holds; and the Rust
-  engine and its bindings accept whole numbers written as floats (`max_labels: 3.0`), which
-  they ignored. `leaders: false` of the JavaScript helpers (the default in Vega) draws no
-  leaders: the ladder's `distant` steps and fans still did.
-- The label of a group (`item.group`) keeps its place in a warm start. Its box was moved by
-  the distance from the group's first member to the middle of the group, so that the label
-  drifted from solve to solve although nothing had changed.
-- Fewer options: those that no one needs to set, or that another one covers, are gone, in
-  every binding too. A problem that sets one is rejected; results with the default options
-  are the same. What to write instead:
-
-  | Removed | Instead |
-  |---|---|
-  | `priority.omission: "weighted"` | `"strict"`: the same results |
-  | `priority.terms[].transform` | an expression: `{"expr": "log1p(attrs.pop)"}` |
-  | terms `isolation`, `crowding` | `outlierness` with `"k": 1`, for `crowding` with a negative weight |
-  | `priority.band` | a rounded priority, or `priority.tiers` |
-  | `priority.ties: "random"`, `solver.seed` (with `stats.seed` and `--seed`) | shuffled items, or a random number as their priority |
-  | `priority.budget.max_ink_fraction` | `priority.budget.max_labels` |
-  | `placement.internal_circle_ratio` | `"placement": {"internal": "allow"}` or `"never"` on the item |
-  | `leaders.attach: "tip"` | `"center"`; `"auto"` attaches to the tip of icons |
-  | `leaders.min_angle_between` | nothing: always 10°, the former default |
-  | `leaders.clearance` | nothing: always 0.4 em, the former default, whatever the margin |
-  | `leaders.width` | nothing: a leader counts as 1 px wide, the former default. One drawn wider can touch what `avoid.leader` keeps it off, by half of the rest |
-  | `solver.strategy: "local"` | `"auto"`: the same results |
-  | `solver.max_iterations` | `solver.time_budget_ms`: 1 ms is 10,000 steps, 4,000 in the TypeScript engine |
-  | `degrade_options.wrap_max_lines` | `"wrap": {"max_lines": 2, "balance": false}` on labels without a `wrap` of their own; those with a `max_width` get the lines it needs |
-  | `obstacles.svg.default_class` | a last rule with the selector `*` |
-
-  Others are merged: one option sets what several did.
-
-  | Merged | Into |
-  |---|---|
-  | `defaults.spacing`, `placement.boundary.gap` | `defaults.margin`: labels keep twice the margin from each other. For 10 px between labels in a column: `"margin": 5`. This also keeps them further from marks, so a full column can lose a name: try the default first |
-  | `defaults.side_margin` | `defaults.margin`: 2.5 times the margin. It now follows a margin that is set |
-  | `solver.strategy` | `solver.effort`: `"low"` for `"greedy"` (no local search); `"medium"`, the default, for `"auto"`; `"high"` also tries twice as many leader directions |
-  | `placement.slider_per_quadrant`, `placement.distant_rings`, `placement.distant_directions`, `placement.distant_refine` | `solver.effort`. The counts are constants (4, 4, 16), the finer search belongs to `placement.aggressiveness` `high` |
-  | `placement.max_foreign`, `weights.straddle`, `weights.foreign`, `weights.leader_borders` | `placement.regions`: `"soft"` for `max_foreign: 1`, `"off"` for the three weights at 0, `"strict"` is the default |
-  | `weights.leader_length` | `weights.leader`, which now sets both: its value for having a leader, a quarter of it per em of length. For a length weight `w`: `"leader": 4w` |
-  | `placement.area_rotation`, `placement.line_rotation` | `placement.rotation`; not set, it is 45 for areas and 90 for lines as before. It can also be set per item, where a problem has areas and lines and should treat them differently |
-  | `placement.area_fallback`, `placement.line_fallback` | `placement.fallback`, for all items or per item |
-  | `defaults.truncate`, a label's `truncate` | `truncate` in `defaults.wrap` and in a label's `wrap`: it has only ever had an effect together with a `max_width`. A label's own `wrap` replaces the default one as a whole, so it must repeat `truncate` |
-  | `priority.focus` | `focus` of the `centrality` term: `{"builtin": "centrality", "focus": [x, y]}`, so that two such terms can have two points |
-  | `degrade_options.min_scale` | `degrade_options.min_font_size` in em: `"0.7em"`, the new default, for 0.7. In px, as before, it is now the only limit: a size of 7 lets a name of 20 px shrink to 7 px, where it stopped at 14 |
-  | `output.cost_breakdown`, `output.candidates`, `output.item_shape` | one list, `output.include`: `["cost_breakdown", "item_shape"]`. The result has the same fields |
-- A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
+- One problem format and one result format in JSON, with versioned schemas (`problem.v1`,
+  `result.v1`). The validator reports every error with its place in the problem and a code.
+- Labels for points, for areas of any shape, and for lines such as streets, rivers and the
+  edges of a network. A label stands beside its mark, inside its area or along its line.
+- Leaders for labels that find no room there: straight, angled, orthogonal, elbowed or
+  curved. They do not cross. The labels of a crowd can fan out in a column, and labels can
+  stand in columns in the margins.
+- Avoidance by class: marks, other labels, text, the edge of the canvas, and a background
+  of shapes, an SVG or an image. Each class is forbidden or has a cost.
+- Regions, such as the countries of a map or the bars of a chart: a label stays in its own
+  region or in open space.
+- Priorities from numbers, expressions, outlierness, tiers or coverage per category. They
+  decide which labels are omitted when space runs out, and which are larger or bold. The
+  result gives the reason for every omitted label.
+- A degradation ladder for labels that do not fit: shorter texts, more lines, leaders, a
+  smaller font, omission.
+- The presets `auto`, `scatter`, `map`, `graph`, `illustration` and `none`, and one option
+  for how hard the engine tries to place every label (`placement.aggressiveness`).
+- Warm starts for views that move, so that labels stay in place from solve to solve. On a
+  map that is panned and zoomed, they can be pinned (`warm_start.pin`) and cut at the
+  border of the view (`canvas.overscan`).
+- A deterministic solver. Its time budget counts steps, not seconds, so the result does not
+  depend on the speed of the machine.
+- Text measurement with a bundled Noto Sans, with your own fonts, or through a callback.
+- A debug overlay as SVG or PNG.
 
 ### Packages
 
-- Rust: the crate `label-anything` and its parts (`label-anything-core`, `-text`,
-  `-expr`, `-svg`, `-raster`, `-render`).
-- Command line: `label-anything` (`place`, `render`, `validate`, `bench`, `serve`). `serve`
-  answers a small problem on a kept-alive connection in under 1 ms (44 ms before), and
-  `render` draws a PNG with the problem's own fonts.
-- Python ≥ 3.9: `label-anything`, and `label-anything-extras`, which builds on it, with
-  helpers for matplotlib, Plotly and seaborn (`label_anything_extras.matplotlib`,
-  `.plotly`, `.seaborn`). `la.Area` and `la.Line` take geometries of shapely, GeoPandas and
-  GeoJSON. The matplotlib helper returns the artists of each item (`by_id`), and with
-  `background="svg"` it tells the dots of a bubble chart from other ink.
-- JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements
-  as the Rust engine; `/lean` without the bundled fonts, SVG and rasters is 40 % smaller),
-  `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it installs
-  without the TypeScript engine), `@label-anything/cli`, and `@label-anything/extras` for d3, Observable Plot, Vega,
-  Leaflet, MapLibre, Cytoscape, sigma and Web Workers. The Leaflet, MapLibre and sigma
-  helpers treat the view as a window (option `overscan`, 8 times the font size by
-  default; `false` keeps every label inside the view) and pin the labels (option `pin`):
-  while the view is panned none moves, after a zoom those beside their points stay, and the
-  others change in one transition. `Overlay` does the same for a view of your own. The
-  Observable Plot mark lets labels cover Plot's faint grid lines, which pushed them onto the
-  data before. `canvasMeasure` measures a problem without a font family in `sans-serif`: the
-  browser ignored the family `default`, and with it the font size.
-- Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
-  before.
-- C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go.
+- Python ≥ 3.9: `label-anything`, and `label-anything-extras` with helpers for matplotlib,
+  Plotly and seaborn.
+- JavaScript and TypeScript: `@label-anything/core` (the engine in TypeScript),
+  `@label-anything/wasm` (the Rust engine as WebAssembly, with the same placements),
+  `@label-anything/cli`, and `@label-anything/extras` with helpers for D3, Observable Plot,
+  Vega, Leaflet, MapLibre, Cytoscape, sigma and Web Workers.
+- Java ≥ 17: `io.github.fabian-beck:label-anything`.
+- Rust: `label-anything`, and its parts as crates of their own.
+- C: `liblabelanything` with `label_anything.h`, and examples in C and Go.
+- Command line: `label-anything` with `place`, `render`, `validate` and `serve` (HTTP).
+
+### Options that are gone
+
+Problems written for an earlier state of the repository may set options that no longer
+exist. Such a problem is rejected.
+
+<details>
+<summary>What to write instead</summary>
+
+| Before | Now |
+|---|---|
+| `defaults.side_margin` | `defaults.margin`; the margin at the side of a mark is 2.5 times as large |
+| `defaults.spacing`, `placement.boundary.gap` | `defaults.margin`; labels keep twice the margin from each other |
+| `defaults.truncate`, `truncate` of a label | `truncate` in `defaults.wrap` or in the label's `wrap` |
+| `degrade_options.min_scale` | `degrade_options.min_font_size`, such as `"0.7em"` for 0.7 |
+| `degrade_options.wrap_max_lines` | `"wrap": {"max_lines": 2, "balance": false}` on labels without a `wrap` of their own |
+| `leaders.attach: "tip"` | `"center"`; `"auto"` attaches to the tip of icons |
+| `leaders.clearance`, `leaders.min_angle_between`, `leaders.width` | nothing; they are always 0.4 em, 10° and 1 px, the former defaults |
+| `obstacles.svg.default_class` | a last rule with the selector `*` in `obstacles.svg.classes` |
+| `output.candidates`, `output.cost_breakdown`, `output.item_shape` | `output.include`, such as `["cost_breakdown", "item_shape"]` |
+| `placement.area_fallback`, `placement.line_fallback` | `placement.fallback`, for all items or per item |
+| `placement.area_rotation`, `placement.line_rotation` | `placement.rotation`, for all items or per item |
+| `placement.distant_directions`, `placement.distant_refine`, `placement.distant_rings`, `placement.slider_per_quadrant` | `solver.effort`; `placement.aggressiveness: "high"` for a finer search |
+| `placement.internal_circle_ratio` | `"placement": {"internal": "allow"}` or `"never"` on the item |
+| `placement.max_foreign`, `weights.foreign`, `weights.leader_borders`, `weights.straddle` | `placement.regions`: `"soft"` for `max_foreign: 1`, `"off"` for the three weights at 0 |
+| `priority.band` | a rounded priority, or `priority.tiers` |
+| `priority.budget.max_ink_fraction` | `priority.budget.max_labels` |
+| `priority.focus` | `focus` of the term, as in `{"builtin": "centrality", "focus": [x, y]}` |
+| `priority.omission: "weighted"` | `"strict"`, with the same results |
+| `priority.terms[].transform` | an expression, such as `{"expr": "log1p(attrs.pop)"}` |
+| the terms `crowding` and `isolation` | `outlierness` with `"k": 1`; for `crowding`, with a negative weight |
+| `priority.ties: "random"`, `solver.seed` | shuffled items, or a random number as their priority |
+| `solver.max_iterations` | `solver.time_budget_ms`; 1 ms is 10,000 steps, 4,000 in the TypeScript engine |
+| `solver.strategy` | `solver.effort`: `"low"` for `"greedy"`, `"medium"` (the default) for `"auto"` and `"local"` |
+| `weights.leader_length` | `weights.leader`, a quarter of which is the cost per em of length |
+
+</details>

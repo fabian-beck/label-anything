@@ -3,12 +3,11 @@
 // --8<-- [start:sigma]
 import { labelSigma } from "@label-anything/extras/sigma";
 
-// renderer: new Sigma(graph, container); re-solves after camera moves (debounced)
+// renderer: new Sigma(graph, container)
 export function labelGraph(renderer) {
   return labelSigma(renderer, {
-    priority: (key, attrs) => attrs.size,  // larger nodes first
-    debounce: 120,
-    edgeLabels: true,                      // edge labels along their lines (default: renderEdgeLabels)
+    priority: (key, attrs) => attrs.size,    // larger nodes first
+    edgeLabels: true,                        // along their lines
   });
 }
 // --8<-- [end:sigma]

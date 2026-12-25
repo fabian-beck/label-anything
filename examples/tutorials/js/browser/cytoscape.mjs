@@ -3,12 +3,11 @@
 // --8<-- [start:cytoscape]
 import { labelCytoscape } from "@label-anything/extras/cytoscape";
 
-// cy: a cytoscape instance; re-solves after layouts, drags and graph changes
+// cy: a Cytoscape instance
 export function labelNodes(cy) {
   return labelCytoscape(cy, {
-    priority: (node) => node.degree(),     // hubs first
-    avoidEdges: true,                      // edges are soft obstacles (class "edges")
-    edgeLabels: true,                      // an edge's label goes along its line (the default)
+    priority: (node) => node.degree(),    // hubs first
+    avoidEdges: true,                     // edges are soft obstacles
   });
 }
 // --8<-- [end:cytoscape]

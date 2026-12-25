@@ -1,10 +1,10 @@
-// Vega (docs/reference/javascript.md): the labelAnything transform, a drop-in
-// alternative to Vega's label transform. Checked by ../browser-checks.mjs.
+// Vega (docs/reference/javascript.md): the labelAnything transform, used like Vega's
+// label transform. Checked by ../browser-checks.mjs.
 // --8<-- [start:register]
 import * as vega from "vega";
 import { registerVegaTransform } from "@label-anything/extras/vega";
 
-registerVegaTransform(vega);     // once, before parsing specs that use it
+registerVegaTransform(vega);    // once, before parsing specs that use it
 // --8<-- [end:register]
 
 export const spec = {
@@ -29,7 +29,7 @@ export const spec = {
       transform: [{
         type: "labelAnything",
         size: { signal: "[width, height]" },
-        avoidMarks: ["trend"],                    // marks to avoid besides the labeled points
+        avoidMarks: ["trend"],
         priority: "datum.datum.population",
       }],
     },

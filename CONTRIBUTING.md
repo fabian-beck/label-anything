@@ -5,9 +5,9 @@ language-neutral spec.
 
 ## Ground rules
 
-1. **Spec first.** Behaviour is defined in `spec/` (JSON Schemas, `defaults.md`,
+1. **Spec first.** Behavior is defined in `spec/` (JSON Schemas, `defaults.md`,
    presets, `expr.peg`, `spec.md`). Change the spec in the same pull request as the code.
-2. **Both implementations, one behaviour.** Implement in Rust first, port to TypeScript in
+2. **Both implementations, one behavior.** Implement in Rust first, port to TypeScript in
    the same pull request (`ts/packages/core/PORTING.md`), and add a conformance case
    (`conformance/`). The two must never drift for more than one milestone.
 3. **Every public option** needs documentation, a default (`spec/defaults.md`), a
@@ -49,15 +49,15 @@ tools/         code generation and maintenance scripts
 
 Notes for working on the engine sit next to what they cover:
 
-* [`bench/README.md`](bench/README.md) — the regression suite;
-  [`bench/compare/README.md`](bench/compare/README.md) — the benchmark against other
+* [`bench/README.md`](bench/README.md): the regression suite;
+  [`bench/compare/README.md`](bench/compare/README.md): the benchmark against other
   labeling tools;
 * [`RELEASING.md`](RELEASING.md), [`CHANGELOG.md`](CHANGELOG.md),
   [`SECURITY.md`](SECURITY.md);
-* [`ts/packages/core/PORTING.md`](ts/packages/core/PORTING.md) — how the TypeScript
+* [`ts/packages/core/PORTING.md`](ts/packages/core/PORTING.md): how the TypeScript
   engine mirrors the Rust core;
-* [`docs/README.md`](docs/README.md) — building and writing the documentation site;
-* [`docs/adr/`](docs/adr/README.md) — the architecture decision records.
+* [`docs/README.md`](docs/README.md): building and writing the documentation site;
+* [`docs/adr/`](docs/adr/README.md): the architecture decision records.
 
 ## Development
 

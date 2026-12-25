@@ -1,41 +1,43 @@
 # Labels over an image
 
-When the background is an image (a chart exported as PNG, a map tile, a photo), labels
-avoid what it shows. A **mode** gives each pixel a value between 0 and 1, and `avoid`
-weighs the result like any other obstacle class.
+When the background is an image (a chart as PNG, a map tile, a photo), labels avoid what it
+shows. A **mode** gives each pixel a value between 0 and 1, and `avoid` weighs the result
+like any other obstacle class.
 
-| Mode | A pixel counts by | Typical image |
+| Mode | What counts | Typical image |
 |---|---|---|
-| `ink` (default) | its colour distance from the background colour | charts, line art, maps on a plain background |
-| `alpha` | its opacity | a transparent overlay layer |
-| `cost` | its darkness (1 − luma), or brightness with `cost.invert` | density maps, heatmaps, hand-painted cost |
-| `classmap` | its palette colour, one class per colour | flat-coloured maps: water, parks, roads |
-| `saliency` | local detail (gradient magnitude and contrast) | photos, illustrations |
-
-Each section below shows the start of a problem and its result.
+| `ink` (default) | the distance from the background color | charts, line art, maps on a plain background |
+| `alpha` | the opacity | a transparent overlay |
+| `cost` | the darkness, or the brightness with `cost.invert` | density maps, heatmaps, hand-painted costs |
+| `classmap` | the color, one class per palette color | flat-colored maps: water, parks, roads |
+| `saliency` | the local detail: gradients and contrast | photos, illustrations |
 
 ## ink
 
-The chart of the [outliers tutorial](outliers.md), with ink made **hard**: labels may not
+The chart of the [outliers tutorial](outliers.md), now with **hard** ink: labels may not
 touch a single drawn pixel. Where a point has no free place beside it, its label moves away
 on a leader, which may cross ink at a cost.
 
 ```json
---8<-- "examples/tutorials/problems/raster-ink.json:1:10"
+--8<-- "examples/tutorials/problems/raster-ink.json:1:5"
+  "items": [ ... ]
+}
 ```
 
 ![ink mode: labels avoid every dot, line and axis](../assets/figures/raster-ink.svg)
 
-`ink.background` is the background colour, by default the most frequent colour of the
+`ink.background` is the background color, by default the most frequent color of the
 image's border. `ink.threshold` sets how different from it a pixel must be to count.
 
 ## alpha
 
-A transparent layer: a route and a callout box, with nothing behind them. Every pixel that
-is not transparent counts, whatever its colour.
+A transparent layer with a route and a callout box. Every pixel that is not transparent
+counts, whatever its color.
 
 ```json
---8<-- "examples/tutorials/problems/raster-alpha.json:1:5"
+--8<-- "examples/tutorials/problems/raster-alpha.json:1:9"
+  "items": [ ... ]
+}
 ```
 
 ![alpha mode: labels next to the route, off the callout](../assets/figures/raster-alpha.svg)
@@ -43,29 +45,33 @@ is not transparent counts, whatever its colour.
 ## cost
 
 A grayscale cost map, where dark is expensive. This one is the density of the scatter
-plot's points, so labels drift towards the sparse areas.
+plot's points, so labels drift toward the sparse areas.
 
 ```json
---8<-- "examples/tutorials/problems/raster-cost.json:1:7"
+--8<-- "examples/tutorials/problems/raster-cost.json:1:11"
+  "items": [ ... ]
+}
 ```
 
-![cost mode: labels avoid the dense centre](../assets/figures/raster-cost.svg)
+![cost mode: labels avoid the dense center](../assets/figures/raster-cost.svg)
 
-Give the class a weight, not `"hard"`. With `"hard"`, any pixel that is not white blocks.
+Give the class a weight, not `"hard"`, which would block every pixel that is not white.
 
 ## classmap
 
-A map in flat colours. Each palette colour becomes its own class, with its own weights:
-labels never sit on water, rarely on roads, and do not mind parks.
+A map in flat colors. Each palette color becomes a class with its own weight: labels never
+sit on water, rarely on roads, and do not mind parks.
 
 ```json
---8<-- "examples/tutorials/problems/raster-classmap.json:1:14"
+--8<-- "examples/tutorials/problems/raster-classmap.json:1:17"
+  "items": [ ... ]
+}
 ```
 
 ![classmap mode: labels on land, off the roads where possible](../assets/figures/raster-classmap.svg)
 
-Render the map without anti-aliasing: an edge pixel that blends two colours may match
-neither. Pixels that match no palette colour and are not background count as `ink`.
+Render the map without anti-aliasing: an edge pixel that blends two colors may match
+neither. Pixels that match no palette color and are not background count as `ink`.
 
 ## saliency
 
@@ -73,18 +79,22 @@ For photos, where nothing is background: smooth sky is cheap, windows and edges 
 expensive.
 
 ```json
---8<-- "examples/tutorials/problems/raster-saliency.json:1:6"
+--8<-- "examples/tutorials/problems/raster-saliency.json:1:10"
+  "items": [ ... ]
+}
 ```
 
 ![saliency mode: labels in the sky rather than on the facades](../assets/figures/raster-saliency.svg)
 
 ## Contrast borders
 
-In every mode, labels also avoid straddling a border between light and dark, which is
-hard to read. That keeps the labels of Vega, Mizar and Deneb off the picture's edge:
+In every mode, labels also avoid lying across a border between light and dark, where they
+are hard to read. Here this keeps Vega, Mizar and Deneb off the picture's edge:
 
 ```json
---8<-- "examples/tutorials/problems/raster-contrast.json:1:7"
+--8<-- "examples/tutorials/problems/raster-contrast.json:1:5"
+  "items": [ ... ]
+}
 ```
 
 ![contrast borders: the labels at the picture's edge lie wholly on the night sky](../assets/figures/raster-contrast.svg)
@@ -96,24 +106,24 @@ hard to read. That keeps the labels of Vega, Mizar and Deneb off the picture's e
 `obstacles.raster` holds one image or a list. The `source` is a file path, a `data:` URL,
 or base64 PNG, JPEG or WebP; raw pixels go in `rgba`. An image that does not match the
 canvas pixel for pixel, such as a HiDPI screenshot, needs a `scale` (raster pixels per
-canvas pixel) and perhaps an `offset` (where its top-left corner lies on the canvas).
+canvas pixel). `offset` is where its top-left corner lies on the canvas.
 
 ## In Python
 
-A path with mode options, as in the JSON problems above:
+A file, as in the first example:
 
 ```python
 --8<-- "examples/tutorials/python/raster_backgrounds.py:file"
 ```
 
-Pixels from memory, a NumPy `uint8` array or a PIL image, go to the engine without a
-detour through JSON:
+Pixels from memory can be a NumPy `uint8` array or a PIL image. They go to the engine
+directly, not through JSON:
 
 ```python
 --8<-- "examples/tutorials/python/raster_backgrounds.py:numpy"
 ```
 
-Other languages pass pixels the same way: `PlaceOptions.raster` in
+Other languages take pixels, too: `PlaceOptions.raster` in
 [JavaScript](../reference/javascript.md), `backgroundPixels(...)` in
 [Java](../reference/java.md), and the `rgba` pointer of `la_place_json` in
 [C](../reference/c-go.md).

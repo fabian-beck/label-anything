@@ -1,19 +1,23 @@
 # Labels over an SVG chart
 
-An SVG chart is more than pixels: each element has a type, a class and an id. CSS
-selectors sort its elements into **obstacle classes**, and each class gets its own weight.
-Points may be covered a little, the trend line less, text and the legend never.
+CSS selectors sort the elements of an SVG chart into **obstacle classes**, each with its
+own weight. Labels may then cover points a little, the trend line less, and text and the
+legend never.
 
 The chart of the [outliers tutorial](outliers.md), this time as `scatter.svg`:
 
 ```xml
---8<-- "examples/tutorials/data/scatter.svg:1:4"
-    ...
---8<-- "examples/tutorials/data/scatter.svg:55:57"
-    ...
---8<-- "examples/tutorials/data/scatter.svg:338:339"
-    ...
---8<-- "examples/tutorials/data/scatter.svg:360:365"
+<svg width="800" height="600" ...>
+  <rect id="background" .../>
+  <text class="title" ...>Classes by size and coupling</text>
+  <g class="grid"> <line .../> ... </g>
+  <g class="axis"> <line .../> ... </g>
+  <g class="ticks"> <text ...>0</text> ... </g>
+  <path class="trend" .../>
+  <g class="points"> <circle class="point" .../> ... </g>
+  <g class="outliers"> <circle class="point outlier" id="o0" .../> ... </g>
+  <g class="legend"> <rect .../> <circle .../> <text ...>class</text> ... </g>
+</svg>
 ```
 
 ## Class rules
@@ -23,7 +27,7 @@ the **first matching rule** decides its class. Elements that no rule matches are
 unless a last rule with the selector `*` says otherwise. The class `"ignore"` drops them.
 
 ```json
---8<-- "examples/tutorials/problems/svg-classes.json:1:21"
+--8<-- "examples/tutorials/problems/svg-classes.json:1:22"
   "items": [ ... ]
 }
 ```
@@ -39,8 +43,8 @@ child combinators. Anything else is a validation error
 
 ## Marks taken from the SVG
 
-The outliers are drawn in the SVG too. `svg_id` names the element that draws an item. With
-`auto_mark_items: true`, that element becomes the item's **mark**: the shape its label
+The SVG draws the outliers, too. `svg_id` names the element that draws an item. With
+`auto_mark_items: true`, that element becomes the item's **mark**, the shape its label
 touches. It also leaves its obstacle class, so a label pays nothing for covering its own
 point.
 
@@ -48,8 +52,7 @@ point.
 
 ![The SVG chart with the outliers labeled](../assets/gallery/svg-background.svg)
 
-The SVG's geometry is drawn in grey. All 20 labels are placed, clear of every text and the
-legend.
+All 20 labels are placed, and none covers a text or the legend.
 
 ## In Python
 
@@ -57,9 +60,9 @@ legend.
 --8<-- "examples/tutorials/python/svg_background.py:place"
 ```
 
-A class in `avoid` that no rule produces, after a typo for instance, gets a validation
-warning (`unknown_class`). The [debug overlay](debugging.md#the-debug-overlay)
-shows what each class covers.
+A class in `avoid` that no rule produces, such as a misspelled one, gets a validation
+warning (`unknown_class`). The [debug overlay](debugging.md#the-debug-overlay) shows what
+each class covers.
 
 ## Without class rules
 

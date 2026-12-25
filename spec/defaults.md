@@ -1,166 +1,203 @@
 # Defaults
 
-This table is **data**. `tools/codegen.mjs` parses the rows between the
-`defaults:begin` and `defaults:end` markers, and those of the
-[aggressiveness](#aggressiveness) table between `aggressiveness:begin` and
-`aggressiveness:end`, and generates the constants used by the
-Rust (`rust/crates/la-core/src/generated/spec_data.rs`) and TypeScript
+These tables are **data**. `tools/codegen.mjs` parses the rows between the
+`defaults:begin` and `defaults:end` markers and those between `aggressiveness:begin` and
+`aggressiveness:end`, and generates the constants used by the Rust
+(`rust/crates/la-core/src/generated/spec_data.rs`) and TypeScript
 (`ts/packages/core/src/generated/spec-data.ts`) implementations. Never copy a value by
 hand: edit these tables and run `node tools/codegen.mjs`. CI fails if the generated files
-are stale. (The documentation's Defaults page shows this file from here on.)
+are stale. The documentation's Defaults page shows the tables.
 
-<!-- --8<-- [start:page] -->
-
-* **Key** is a dotted path into the problem. `obstacles.raster.*`, `obstacles.svg.*` and
-  `obstacles.vector.*` are defaults for every source/layer object.
-* **Default** is a JSON literal. Lengths may carry units (`em` = the label's font size).
-  An object default for a map (`avoid.label`, ...) is merged key by key with the user's
-  map; the key `"*"` is the weight of classes the map does not list.
-* Merge order: this table ← the column of `placement.aggressiveness`
-  ([below](#aggressiveness)) ← the preset ← the problem. Objects
-  merge recursively, arrays and scalars replace.
+* **Key** is a dotted path into the problem. `obstacles.vector.*`, `obstacles.svg.*` and
+  `obstacles.raster.*` are the defaults of every layer or source, `priority.term.*` those of
+  every term in `priority.terms`.
+* **Default** is a JSON literal. A length is in px, or in em of the label's font size.
+* The descriptions are summaries. The exact rules are in the [specification](spec.md), as is
+  the merge order (§2.4).
 
 <!-- defaults:begin -->
-| Key | Default | Rule | Description |
+
+## Canvas and coordinates
+
+<!-- --8<-- [start:canvas] -->
+| Key | Default | Values | Description |
 |---|---|---|---|
-| `canvas.padding` | `4` | length ≥ 0 | Keep labels this far inside the canvas (or `canvas.region`). |
-| `canvas.allow_outside` | `false` | bool | Allow labels outside the canvas; disables the `canvas_edge` class. |
-| `canvas.overscan` | `null` | length ≥ 0 or null | A length makes the canvas a window on a larger drawing, for views that pan and zoom (spec §2.3): labels are placed this far beyond every edge as on the canvas, may cross the edges, where the host cuts them, and stay inside `canvas.region` when one is given. |
-| `canvas.region` | `null` | rect or null | Rectangle labels must stay inside; leaders may leave it. In a window (`canvas.overscan`) the bounds of the whole drawing, which may reach beyond the canvas. |
-| `canvas.background` | `"#ffffff"` | #rrggbb | Colour of the canvas where no raster lies: the backdrop of labels there (`contrast` cost term). |
-| `y_axis` | `"down"` | down \| up | `up` flips input y: y_px = canvas.height − y (after `transform`). |
-| `transform` | `null` | 6 numbers or null | Affine data→pixel map `[a,b,c,d,e,f]`. |
-| `preset` | `"auto"` | enum | Bundle of defaults: `auto`, `scatter`, `map`, `graph`, `illustration` or `none`. |
-| `defaults.font.family` | `"default"` | string | `default` = bundled Noto Sans (Latin/Greek/Cyrillic). |
+| `canvas.padding` | `4` | length ≥ 0 | Labels stay this far inside the canvas or `canvas.region`. |
+| `canvas.allow_outside` | `false` | bool | Labels may leave the canvas: there is no `canvas_edge` class. |
+| `canvas.overscan` | `null` | length ≥ 0 or null | Makes the canvas a window on a larger drawing: labels are placed up to this far beyond its edges. |
+| `canvas.region` | `null` | `[x, y, w, h]` or null | A rectangle that labels must stay in; leaders may leave it. With `canvas.overscan`: the bounds of the whole drawing. |
+| `canvas.background` | `"#ffffff"` | #rrggbb | The canvas color where no raster image lies, for `weights.contrast`. |
+| `y_axis` | `"down"` | down \| up | `up`: input y grows upwards. |
+| `transform` | `null` | 6 numbers or null | Affine map `[a, b, c, d, e, f]` from input coordinates to pixels. |
+| `preset` | `"auto"` | auto \| scatter \| map \| graph \| illustration \| none | Option values for one kind of graphic. |
+<!-- --8<-- [end:canvas] -->
+
+## Labels
+
+<!-- --8<-- [start:labels] -->
+| Key | Default | Values | Description |
+|---|---|---|---|
+| `defaults.font.family` | `"default"` | string | `default` is the bundled Noto Sans (Latin, Greek, Cyrillic). |
 | `defaults.font.size` | `12` | > 0 | Font size in px. |
-| `defaults.font.weight` | `400` | 1–1000 | Nearest available weight is used (bundled: 400, 700). |
-| `defaults.font.style` | `"normal"` | normal \| italic | Bundled font has no italic; italic falls back to upright. |
-| `defaults.font.line_height` | `1.2` | > 0 | Line pitch in em for wrapped text. |
-| `defaults.padding` | `"0.15em"` | length ≥ 0 | Label box inflation (part of the reported box). |
-| `defaults.margin` | `"0.2em"` | length ≥ 0 | The space around a label (spec §4.4). It keeps the margin from other items' marks (not from its own: `placement.offset`; never more than another mark keeps from the own mark's box), and twice the margin from other labels, also in boundary and fan columns, so that with the padding their letters stand farther apart than the lines of one label. Leaders keep 0.4 em from other marks and leaders whatever the margin (spec §7). With `placement.own_nearest` it is nearer to its own mark than to any other by the margin, by up to 2.5 margins where another point's label would go. Warm-start candidates need half. 0.3 em with `placement.aggressiveness` `low`, 0.1 em with `high`. |
-| `defaults.mark` | `{"shape":"circle","r":2}` | mark | Mark of point anchors without `anchor.mark`. |
-| `defaults.wrap` | `null` | wrap or null | `{"max_width", "max_lines", "balance", "truncate"}` (spec §5.3). `truncate` (none \| end \| middle, default none) shortens a text that needs more than `max_lines` lines of `max_width`. A label's own `wrap` replaces all of it. `null`: single line; the `wrap` ladder step may still try 2–3 lines. |
-| `defaults.align` | `"center"` | start \| center \| end | How the lines of a text label align in its box (spec §5.1): centered, flush left (`start`) or flush right (`end`); `label.align` sets it per label. |
-| `text.shaping` | `"auto"` | auto \| simple \| full | `simple` is identical in every implementation. |
-| `placement.aggressiveness` | `"medium"` | low \| medium \| high | How hard the engine tries to place every label (spec §2.4): sets the defaults of `degrade`, `placement.max_distance`, `placement.fan` and `defaults.margin` ([below](#aggressiveness)); never the type size. `high`: less room around every label and a finer search for leaders; `medium`: distant labels stay within 4 em unless none is free there; `low`: no leaders but short ones of the models, more room around every label. |
-| `placement.models` | `["adjacent","slider","distant"]` | list | Candidate models. Preset `auto` adds `distant` only when crowded. |
-| `placement.position_order` | `"perceptual"` | enum or list | perceptual = top, right, bottom, left, top-right, bottom-right, top-left, bottom-left. A list also keeps distant labels on its sides (spec §6.4). |
-| `placement.offset` | `1` | length ≥ 0 | Gap between the (inflated) mark and an adjacent label. |
-| `placement.max_distance` | `"4em"` | length ≥ 0 | Largest anchor–label distance of distant labels, except those of the ladder's `distant:f` steps, which go up to f times as far. 2.5 em with `placement.aggressiveness` `low`. |
-| `placement.min_distance` | `"1.5em"` | length ≥ 0 | Innermost ring of distant candidates (at most `max_distance`). |
-| `placement.free_space_seeds` | `"auto"` | auto \| true \| false | Free-space seeds (spec §4.7): distant candidates at the local maxima of the distance transform, the places farthest from what labels may not cover. `auto`: only on a region map (spec §4.8), where they lie in open space; `true`: always; `false`: never. |
-| `placement.internal` | `"auto"` | auto \| prefer \| allow \| never | auto = prefer for rect/ellipse/polygon/path marks and areas, allow for circles; on a line: a text label goes on a line at least as wide as its font size. |
-| `placement.inner_padding` | `"0.2em"` | length ≥ 0 | Clearance of internal labels from the shape boundary. |
-| `placement.rotation` | `null` | null or 0–90 degrees | How far the label of an area or line anchor may be turned to follow it. An area's label is turned along the polygon's main axis, by this angle at most, where it has more room than a horizontal one (spec §6.5); a line's label along the line where the line is at most this far from the horizontal, and upright on steeper stretches (spec §6.5a). `null`: 45 for areas, 90 for lines; `0`: always upright. Hosts draw a turned label rotated by the placement's `rotation` about the center of its `box`. Per item: `items[].placement.rotation`. |
-| `placement.fallback` | `"point"` | point \| none | What becomes of an area whose label fits nowhere inside (spec §6.5) and of a line whose label has no place along it (spec §6.5a). `point`: a point — at the area's pole of inaccessibility, halfway along the line — with labels beside it and on leaders; `none`: no label. Per item: `items[].placement.fallback`. |
-| `placement.prune_factor` | `4` | ≥ 1 | Drop candidates whose static cost exceeds factor × the item's best (+ 1). |
-| `placement.boundary.sides` | `["right","left"]` | list | Canvas sides used by the boundary model. |
-| `placement.boundary.align` | `"stack"` | stack \| spread | stack: as close to the anchors as possible; spread: evenly distributed. |
-| `placement.boundary.margin` | `4` | length ≥ 0 | Distance of boundary labels from the canvas (region) edge. |
-| `placement.fan` | `"auto"` | auto \| always \| off | Fan labels (spec §6.8): a crowd's labels stacked in a column beside it with fanning leaders. `auto`: crowds of items left without a label, when that places more labels; `always`: every crowd of two or more items. `off` with `placement.aggressiveness` `low`. |
-| `placement.own_nearest` | `true` | true \| items \| false | A label without a distant leader comes no closer to another item's mark, or to an unlabeled point it does not hide, than to its own, and without a stub it is nearer to its own by its margin (at most by the distance between the two marks; marks it may not cover; marks of less important items it may cover (`lower_items`) but does not hide, each where some fixed position beside the mark keeps clear of them; and unlabeled points, by the margin where some fixed or slider position beside the mark keeps clear of them, else without it — on a leader where no place beside the mark is nearer to it — and not in a dense field of them; spec §4.4). `"items"`: other items' marks only. |
-| `placement.stubs` | `"off"` | off \| auto | Stubs (spec §6.9): with `auto`, a label next to its mark that another item's mark comes within `stub_reach` of stands `stub_length` farther out, joined to its mark by a short leader at a right angle to its side (`leader.stub`; in the middle of a left or right side), where that is feasible; such a crowded label without a stub costs as much as a leader (`w_leader`). |
-| `placement.stub_length` | `"0.5em"` | length ≥ 0 | How much farther out a label with a stub stands than an adjacent one. |
-| `placement.stub_reach` | `"0.75em"` | length ≥ 0 | A label is ambiguous where another item's mark comes closer than this to its adjacent box. |
-| `placement.regions` | `"strict"` | strict \| soft \| off | How far labels keep to their region on a region map (spec §4.8). `strict`: a label costs more across a border or in another region, a leader for each border it crosses, and a label that names a region by where it lies — an area item's (internal ones aside), or one on a leader — has at most a quarter of its box in other regions: a name stays mostly in its own country or in open space, smaller, on a leader into the sea, or left out rather than misplaced. `soft`: the costs alone. `off`: the map changes nothing. |
-| `leaders.style` | `"straight"` | enum | straight \| angles \| orthogonal \| elbow \| curved. |
-| `leaders.angles` | `[0,45,90,135,180,225,270,315]` | list of degrees | 0 = right, 90 = up. Used by `angles` and the first segment of `elbow`. |
-| `leaders.port` | `"nearest"` | nearest \| side-center \| baseline | Where the leader meets the label. |
-| `leaders.attach` | `"auto"` | auto \| boundary \| center | auto = boundary, tip for icon marks. `center`: the mark's reference point (the tip of an icon); the leader then crosses its own mark. |
-| `leaders.min_length` | `6` | length ≥ 0 | Shortest leader of a distant label: a place that would need a shorter one is not used. |
-| `leaders.max_length` | `"10em"` | length ≥ 0 | Longest leader. |
-| `leaders.anchor_gap` | `1.5` | length ≥ 0 | Leaders stop this far from the mark boundary. |
-| `avoid.label` | `{"labels":"hard","items":"hard","text":"hard","canvas_edge":"hard","own_mark":"hard","ink":0.1,"*":1.0}` | map | Label box vs. classes. Key `own_mark`: the own-mark policy; key `lower_items`: the policy for the marks of items of lower priority key (default: that of `items`; when given and not hard, a label covering such a mark excludes that item's label, and with `placement.own_nearest` a label beside its mark hides such a mark entirely or keeps clear of it, where some fixed position beside the mark can; spec §4.4). |
-| `avoid.leader` | `{"leaders":"hard","labels":"hard","items":"hard","ink":0.05,"*":0.2}` | map | Leader vs. classes (`leaders` = crossings and approaches closer than 0.4 em (spec §7), `items` = other marks within it; key `lower_items`: the policy for the marks of items of lower priority key, default that of `items`). |
-| `priority.terms` | `[]` | list | No terms: score = explicit `item.priority`, else 0 (ties by `priority.ties`). |
-| `priority.tiers` | `[]` | list | Tier rules `{where, tier}`, first match wins. |
-| `priority.omission` | `"strict"` | strict \| prefix | Omission semantics (spec §4.4). |
-| `priority.coverage` | `null` | object or null | Keep ≥ `min_per_group` labels per group of `by`. |
-| `priority.coverage.min_per_group` | `1` | int ≥ 1 | Used when `priority.coverage` is given. |
-| `priority.ties` | `"input_order"` | enum | Deterministic tie-breaker. |
-| `priority.budget.max_labels` | `null` | int or null | Cap on placed labels, by priority order. |
-| `priority.font_classes` | `[]` | list | Font sizes by priority: classes `{first, scale, weight}` over the total order (spec §9.4). |
-| `priority.term.k` | `5` | int ≥ 1 | Neighbour count of `outlierness`. |
-| `priority.term.focus` | `null` | point or null | The point `centrality` measures the distance to, in the coordinates of the anchors. `null`: the canvas center. |
-| `priority.term.weight` | `1` | number | Term weight. |
-| `priority.term.normalize` | `"rank"` | rank \| minmax \| none | Normalization of a term across items. |
-| `solver.effort` | `"medium"` | low \| medium \| high | How long the engine searches for good places. `low`: each label takes the best place that is free when its turn comes, and no label moves aside afterwards (no local search; the fastest); `medium`: with the local search; `high`: also twice as many leader directions (32; spec §6.4), for pictures that are made once. |
-| `solver.time_budget_ms` | `{"rust":100,"ts":250}` | > 0 | Per implementation. Converted to a fixed number of search steps, so results do not depend on the machine (see the notes). |
-| `solver.grid_cell` | `"auto"` | auto or > 0 | auto = clamp(min font size / 4, 1, 4) px. |
-| `degrade` | `["alternatives","wrap","distant","distant:2","omit"]` | list | Degradation ladder (spec §10.1). With `placement.aggressiveness` `low` without `distant` and `distant:2`. No `shrink` step at any level: smaller type is the host's choice. No `boundary` step: margin labels need leaders across the picture; use the `boundary` model or step where they are intended. |
-| `degrade_options.min_font_size` | `"0.7em"` | length ≥ 0 | How small the `shrink:f` steps may make a text (sizes f, f², … of the size it has): in px, or in em of its size before a smaller font class (spec §9.4). A label with a text at the limit keeps its size. |
-| `weights.position` | `0.6` | ≥ 0 | × position rank / 8. |
-| `weights.distance` | `0.3` | ≥ 0 | × gap between label and own shape, in em; for a label inside its area (spec §6.5): × the room it lacks to 1 em from the polygon's boundary, in em, plus its distance from the pole relative to the polygon's size. |
-| `weights.leader` | `1.0` | ≥ 0 | Cost of a leader: the weight for having one, and a quarter of it per em of its length. A larger weight gives shorter leaders. |
-| `weights.bends` | `0.3` | ≥ 0 | × number of leader bends. |
-| `weights.shape` | `0.5` | ≥ 0 | × shape penalty (wrap, alternative, truncate, shrink, a turned area label). |
-| `weights.edge` | `0.2` | ≥ 0 | × proximity to the edge of the label area (1 at the edge, 0 at ≥ 1 em); none where labels are not bounded (`canvas.allow_outside`, a window without a region). |
-| `weights.ambiguity` | `1.0` | ≥ 0 | Label closer to another item's shape than to its own. |
-| `weights.lookahead` | `0.3` | ≥ 0 | × Σ fraction of other unplaced items' candidates invalidated. |
-| `weights.starve` | `2.0` | ≥ 0 | × number of unplaced items whose last candidates would be invalidated. |
-| `weights.contrast` | `0.5` | ≥ 0 | × 4 · lightness variance of the raster backdrop under the label box, per em² (spec §8): a label half on black, half on white costs the weight per em² of its box. |
-| `weights.stability` | `1.0` | ≥ 0 | × displacement from `warm_start`: 1 per em up to 1 em, then 1/4 per em up to 5 em (at most 2 per label). |
-| `obstacles.vector.r` | `2` | ≥ 0 | Radius of vector points. |
-| `obstacles.vector.width` | `1` | ≥ 0 | Stroke width of vector polylines. |
-| `obstacles.vector.region` | `null` | region or null | The layer's polygons, rects, circles and shapes on the region map (spec §4.8): `each`, `open`, `none` or a region name. |
-| `obstacles.vector.fill_rule` | `"nonzero"` | nonzero \| evenodd | Fill rule of vector polygons. |
-| `obstacles.svg.auto_mark_items` | `false` | bool | Take item marks from SVG elements with the item's `svg_id`. |
-| `obstacles.svg.regions` | `null` | selector, rules or null | Regions of the picture (spec §4.8): every element a selector matches is a region; labels keep inside one region, leaders cross few borders. |
-| `obstacles.svg.tolerance` | `0.25` | > 0 | Curve flattening tolerance (px). |
-| `obstacles.raster.mode` | `"ink"` | enum | ink \| alpha \| cost \| classmap \| saliency. |
-| `obstacles.raster.class` | `"ink"` | class | Class produced by ink, alpha, cost and saliency modes. |
-| `obstacles.raster.scale` | `1` | > 0 | Raster pixels per canvas pixel. |
-| `obstacles.raster.offset` | `[0,0]` | point | Canvas position of the raster's top-left corner. |
-| `obstacles.raster.ink.background` | `"auto"` | auto or #rrggbb | auto = most frequent border colour. |
-| `obstacles.raster.ink.threshold` | `0.12` | ≥ 0 | OKLab distance above which a pixel is ink. |
-| `obstacles.raster.ink.dilate` | `1` | int ≥ 0 | Dilation of the ink coverage, in grid cells. |
-| `obstacles.raster.alpha.threshold` | `0.1` | 0–1 | Alpha above which a pixel is ink. |
-| `obstacles.raster.cost.invert` | `false` | bool | false: dark = high cost. |
-| `obstacles.raster.classmap_tolerance` | `0.08` | ≥ 0 | Max OKLab distance of a classmap match. |
-| `obstacles.raster.unmatched` | `"ink"` | ink \| ignore | Class of non-background pixels no classmap colour matches. |
-| `output.debug_svg` | `false` | bool | Emit the debug SVG overlay in `result.debug_svg`. |
-| `output.include` | `[]` | list of cost_breakdown \| candidates \| item_shape \| explanations | Extras of the result: `cost_breakdown`: the cost per term of every placed label; `candidates`: all candidates; `item_shape`: the resolved geometry of every item; `explanations`: what is in the way of every omitted label (§9.3), implied by `output.debug_svg`. |
+| `defaults.font.weight` | `400` | 1–1000 | The nearest available weight is used; the bundled font has 400 and 700. |
+| `defaults.font.style` | `"normal"` | normal \| italic | The bundled font has no italic and stays upright. |
+| `defaults.font.line_height` | `1.2` | > 0 | Distance between the lines of a label, in em. |
+| `defaults.padding` | `"0.15em"` | length ≥ 0 | Space around the text, inside the label box. |
+| `defaults.margin` | `"0.2em"` | length ≥ 0 | Space around the label box: this much to other items' marks, twice as much to other labels. |
+| `defaults.mark` | `{"shape": "circle", "r": 2}` | mark | The mark of items that set none. |
+| `defaults.wrap` | `null` | wrap or null | Line breaks: `max_width`, `max_lines`, `balance`, `truncate`. `null`: one line, unless the ladder's `wrap` step breaks it. |
+| `defaults.align` | `"center"` | start \| center \| end | How the lines of a label align. |
+| `text.shaping` | `"auto"` | auto \| simple \| full | `simple`: kerning only. `full`: complex scripts, in the Rust engine. `auto`: `full` where the script needs it. |
+<!-- --8<-- [end:labels] -->
+
+## Placement
+
+<!-- --8<-- [start:placement] -->
+| Key | Default | Values | Description |
+|---|---|---|---|
+| `placement.aggressiveness` | `"medium"` | low \| medium \| high | How hard the engine tries to place every label: changes the defaults of the options [below](#aggressiveness). |
+| `placement.models` | `["adjacent", "slider", "distant"]` | list | The kinds of place a label may take. |
+| `placement.position_order` | `"perceptual"` | perceptual \| cartographic \| list | The preferred positions around a mark: `perceptual` starts at the top, `cartographic` at the top right. A list allows only its positions. |
+| `placement.offset` | `1` | length ≥ 0 | Gap between a mark and the label next to it. |
+| `placement.max_distance` | `"4em"` | length ≥ 0 | Largest distance between a mark and its label on a leader. The ladder's `distant:f` goes f times as far. |
+| `placement.min_distance` | `"1.5em"` | length ≥ 0 | Smallest distance between a mark and its label on a leader. |
+| `placement.free_space_seeds` | `"auto"` | auto \| true \| false | Also try the emptiest spots of the picture for labels on leaders. `auto`: only with regions. |
+| `placement.internal` | `"auto"` | auto \| prefer \| allow \| never | Labels inside their mark, area or line. `auto`: preferred in areas and in rect, ellipse, polygon and path marks, allowed in large circles, and on lines as wide as the text is high. |
+| `placement.inner_padding` | `"0.2em"` | length ≥ 0 | Space between a label inside its mark and the mark's outline. |
+| `placement.rotation` | `null` | null or 0–90 degrees | How far a label may turn to follow its area or line. `null`: 45 for areas, 90 for lines. `0`: labels stay horizontal. |
+| `placement.fallback` | `"point"` | point \| none | A label without room inside its area or along its line goes beside a point there (`point`) or is omitted (`none`). |
+| `placement.prune_factor` | `4` | ≥ 1 | Candidates that cost more than this factor × the item's cheapest + 1 are dropped. |
+| `placement.boundary.sides` | `["right", "left"]` | list | The canvas sides that take labels in the margins. |
+| `placement.boundary.align` | `"stack"` | stack \| spread | `stack`: as close to the height of their marks as possible. `spread`: evenly distributed. |
+| `placement.boundary.margin` | `4` | length ≥ 0 | Distance of labels in the margins from the edge. |
+| `placement.fan` | `"auto"` | auto \| always \| off | Stack the labels of a crowd in a column beside it. `auto`: where that places more labels. `always`: for every crowd of two or more items. |
+| `placement.own_nearest` | `true` | true \| items \| false | Keep labels nearer to their own mark than to other marks and unlabeled points. `"items"`: than to other marks only. |
+| `placement.stubs` | `"off"` | off \| auto | `auto`: a label with another mark close by stands a little off its own, joined to it by a short leader. |
+| `placement.stub_length` | `"0.5em"` | length ≥ 0 | How much farther off a label with a stub stands. |
+| `placement.stub_reach` | `"0.75em"` | length ≥ 0 | How close another mark must come to a label for a stub. |
+| `placement.regions` | `"strict"` | strict \| soft \| off | How far labels keep to their own region. `strict`: at most a quarter of an area's label, or of a label on a leader, may lie in other regions. `soft`: other regions only cost. `off`: regions have no effect. |
+<!-- --8<-- [end:placement] -->
+
+## Leaders
+
+<!-- --8<-- [start:leaders] -->
+| Key | Default | Values | Description |
+|---|---|---|---|
+| `leaders.style` | `"straight"` | straight \| angles \| orthogonal \| elbow \| curved | The shape of the leaders. |
+| `leaders.angles` | `[0, 45, 90, 135, 180, 225, 270, 315]` | list of degrees | The directions of `angles` leaders and of the first segment of `elbow` leaders: 0 is right, 90 is up. |
+| `leaders.port` | `"nearest"` | nearest \| side-center \| baseline | Where the leader meets the label: at the nearest point, at the middle of a side, or as a line under the text. |
+| `leaders.attach` | `"auto"` | auto \| boundary \| center | Where the leader starts: at the mark's outline or its center. `auto`: at the outline, for icons at the tip. |
+| `leaders.min_length` | `6` | length ≥ 0 | Shortest leader. Stubs may be shorter. |
+| `leaders.max_length` | `"10em"` | length ≥ 0 | Longest leader. Labels in the margins may have longer ones. |
+| `leaders.anchor_gap` | `1.5` | length ≥ 0 | Gap between the mark and the start of the leader. |
+<!-- --8<-- [end:leaders] -->
+
+## Avoidance
+
+<!-- --8<-- [start:avoid] -->
+| Key | Default | Values | Description |
+|---|---|---|---|
+| `avoid.label` | `{"labels": "hard", "items": "hard", "text": "hard", "canvas_edge": "hard", "own_mark": "hard", "ink": 0.1, "*": 1.0}` | map | What a label may cover, per class. `*`: the classes not listed. `own_mark`: its own mark. `lower_items`: the marks of less important items, by default as `items`. |
+| `avoid.leader` | `{"leaders": "hard", "labels": "hard", "items": "hard", "ink": 0.05, "*": 0.2}` | map | What a leader may cross, per class. `lower_items` as above. |
+<!-- --8<-- [end:avoid] -->
+
+## Priority
+
+<!-- --8<-- [start:priority] -->
+| Key | Default | Values | Description |
+|---|---|---|---|
+| `priority.terms` | `[]` | list | The terms whose sum is the score of an item without a `priority`. Without terms, the score is 0. |
+| `priority.tiers` | `[]` | list | Rules `{where, tier}`. The first that matches sets the item's tier. |
+| `priority.omission` | `"strict"` | strict \| prefix | `strict`: a label is omitted only if more or equally important ones leave it no place. `prefix`: with a label, all less important ones are omitted, too. |
+| `priority.coverage` | `null` | object or null | `{by, min_per_group}`: the first items of every group come before all others of their tier. |
+| `priority.coverage.min_per_group` | `1` | int ≥ 1 | How many items of each group. |
+| `priority.ties` | `"input_order"` | input_order \| id \| anchor_x | The order of equally important items. |
+| `priority.budget.max_labels` | `null` | int or null | The largest number of labels. |
+| `priority.font_classes` | `[]` | list | Font sizes by importance: classes `{first, scale, weight}`, the most important items first. |
+| `priority.term.k` | `5` | int ≥ 1 | For `outlierness`: the gap to the k-th nearest neighbor counts. |
+| `priority.term.focus` | `null` | point or null | For `centrality`: the point to be close to. `null`: the canvas center. |
+| `priority.term.weight` | `1` | number | The factor of a term. |
+| `priority.term.normalize` | `"rank"` | rank \| minmax \| none | Scales a term to 0–1 over all items: by rank, or from its smallest to its largest value. |
+<!-- --8<-- [end:priority] -->
+
+## Solver and degradation
+
+<!-- --8<-- [start:solver] -->
+| Key | Default | Values | Description |
+|---|---|---|---|
+| `solver.effort` | `"medium"` | low \| medium \| high | How long the engine searches. `low`: no label moves aside for another. `high`: twice as many leader directions. |
+| `solver.time_budget_ms` | `{"rust": 100, "ts": 250}` | > 0 | The length of the search, per engine. It is converted to a fixed number of steps, so results do not depend on the machine. |
+| `solver.grid_cell` | `"auto"` | auto or > 0 | Cell size of the grid that measures coverage, in px. `auto`: a quarter of the smallest font size, from 1 to 4. |
+| `degrade` | `["alternatives", "wrap", "distant", "distant:2", "omit"]` | list | The degradation ladder: what to try, in order, for a label without a place. |
+| `degrade_options.min_font_size` | `"0.7em"` | length ≥ 0 | How small `shrink:f` may make a text: in px, or in em of its own size. |
+<!-- --8<-- [end:solver] -->
+
+## Weights
+
+<!-- --8<-- [start:weights] -->
+| Key | Default | Values | Cost of a label |
+|---|---|---|---|
+| `weights.position` | `0.6` | ≥ 0 | × rank of its position / 8 |
+| `weights.distance` | `0.3` | ≥ 0 | × gap to its mark, in em. Inside an area: × lack of room and distance from the middle |
+| `weights.leader` | `1.0` | ≥ 0 | for having a leader, plus a quarter of it per em of the leader's length |
+| `weights.bends` | `0.3` | ≥ 0 | × number of bends of its leader |
+| `weights.shape` | `0.5` | ≥ 0 | × how far it is changed: wrapped, shortened, shrunk or turned |
+| `weights.edge` | `0.2` | ≥ 0 | × closeness to the edge of the label area: 1 at the edge, 0 from 1 em on |
+| `weights.ambiguity` | `1.0` | ≥ 0 | × how close another item's mark is, compared with its own (0 to 1) |
+| `weights.lookahead` | `0.3` | ≥ 0 | × share of their places it takes from the items not yet placed |
+| `weights.starve` | `2.0` | ≥ 0 | × number of items not yet placed that it leaves without a place |
+| `weights.contrast` | `0.5` | ≥ 0 | × contrast in the image under it, per em² (1 if half is black and half white) |
+| `weights.stability` | `1.0` | ≥ 0 | × distance from its place in `warm_start`: 1 per em for the first em, then a quarter per em, up to 5 em |
+<!-- --8<-- [end:weights] -->
+
+## Obstacles
+
+<!-- --8<-- [start:obstacles] -->
+| Key | Default | Values | Description |
+|---|---|---|---|
+| `obstacles.vector.r` | `2` | ≥ 0 | Radius of `points`. |
+| `obstacles.vector.width` | `1` | ≥ 0 | Stroke width of `polylines`. |
+| `obstacles.vector.region` | `null` | each \| open \| none \| name | What the layer's shapes are on the region map. |
+| `obstacles.vector.fill_rule` | `"nonzero"` | nonzero \| evenodd | Fill rule of `polygons`. |
+| `obstacles.svg.auto_mark_items` | `false` | bool | Take the marks of items from the SVG elements their `svg_id` names. |
+| `obstacles.svg.regions` | `null` | selector, rules or null | The regions of the picture. |
+| `obstacles.svg.tolerance` | `0.25` | > 0 | How far a curve may deviate from its approximation by lines, in px. |
+| `obstacles.raster.mode` | `"ink"` | ink \| alpha \| cost \| classmap \| saliency | What counts in the image. |
+| `obstacles.raster.class` | `"ink"` | class | The class of what counts, in all modes but `classmap`. |
+| `obstacles.raster.scale` | `1` | > 0 | Image pixels per canvas pixel. |
+| `obstacles.raster.offset` | `[0, 0]` | point | Canvas position of the image's top-left corner. |
+| `obstacles.raster.ink.background` | `"auto"` | auto or #rrggbb | The background color. `auto`: the most frequent color of the image's border. |
+| `obstacles.raster.ink.threshold` | `0.12` | ≥ 0 | A pixel is ink if its color is farther than this from the background (OKLab distance). |
+| `obstacles.raster.ink.dilate` | `1` | int ≥ 0 | How far ink is widened, in grid cells. |
+| `obstacles.raster.alpha.threshold` | `0.1` | 0–1 | A pixel counts if its opacity is higher than this. |
+| `obstacles.raster.cost.invert` | `false` | bool | `false`: dark pixels cost most. `true`: bright ones do. |
+| `obstacles.raster.classmap_tolerance` | `0.08` | ≥ 0 | How far a pixel's color may be from a palette color to match it (OKLab distance). |
+| `obstacles.raster.unmatched` | `"ink"` | ink \| ignore | What a pixel counts as that matches no palette color and is not background. |
+<!-- --8<-- [end:obstacles] -->
+
+## Output
+
+<!-- --8<-- [start:output] -->
+| Key | Default | Values | Description |
+|---|---|---|---|
+| `output.debug_svg` | `false` | bool | Add the debug overlay to the result. |
+| `output.include` | `[]` | list of cost_breakdown \| candidates \| item_shape \| explanations | More details in the result. |
+<!-- --8<-- [end:output] -->
+
 <!-- defaults:end -->
 
 ## Aggressiveness
 
-`placement.aggressiveness` sets how hard the engine tries to place every label. Each level
-is a column of defaults for the options below, merged between this table and the preset
-(spec §2.4): a preset or the problem that sets one of these options overrides the level.
-`medium` (default) is the Default column above. `medium` and `high` use leaders from the
-ladder and fan columns to keep a label clear of what it may not cover and nearer to its
-own mark than to any other. Both keep distant labels within 4 em, and go up to 8 em for a
-label that finds no place nearer (the ladder's `distant:2`).
-`high` also leaves less room around every label (a margin of 0.1 em, so 0.2 em between
-labels) and tries the leader directions between those of `medium` for a
-label that finds no place (spec §6.4). `low`
-places a label next to its mark, or on a short leader where the models ask for distant
-labels, with more room around it. No level changes the type size: `shrink` steps are the
-host's to add.
+Each level of `placement.aggressiveness` is a column of defaults, merged between the tables
+above and the preset (spec §2.4). `medium`, the default, repeats the Default column.
 
+<!-- --8<-- [start:aggressiveness] -->
 <!-- aggressiveness:begin -->
 | Key | `low` | `medium` | `high` |
 |---|---|---|---|
-| `degrade` | `["alternatives","wrap","omit"]` | `["alternatives","wrap","distant","distant:2","omit"]` | `["alternatives","wrap","distant","distant:2","omit"]` |
+| `degrade` | `["alternatives", "wrap", "omit"]` | `["alternatives", "wrap", "distant", "distant:2", "omit"]` | `["alternatives", "wrap", "distant", "distant:2", "omit"]` |
 | `placement.max_distance` | `"2.5em"` | `"4em"` | `"4em"` |
 | `placement.fan` | `"off"` | `"auto"` | `"auto"` |
 | `defaults.margin` | `"0.3em"` | `"0.2em"` | `"0.1em"` |
 <!-- aggressiveness:end -->
-
-## Notes
-
-* **Time budget vs. determinism.** `solver.time_budget_ms` is converted into a fixed
-  budget of local-search steps (`budget_ms × 10000` in Rust, `budget_ms × 4000` in
-  TypeScript), so a solve is deterministic for a given input on every machine. The default
-  is the same number of steps in both; a fraction is a short search (`0.2`: 2,000 steps in
-  Rust, 800 in TypeScript). Most problems need only a small part of it.
-  Wall-clock guards (spec §10.1, §10.2) stop a solve on pathologically slow machines and set
-  `stats.time_guard_hit`.
-* **Hard vs. soft.** `"hard"` classes are filters: a candidate touching them is discarded.
-  Numbers are soft weights per em² of covered area for labels (covered px² / em²) and per
-  em of covered length for leaders (spec §8): a label hiding one em² of a class of weight
-  1 costs as much as having a leader (`weights.leader`).
-  `"ignore"` means no interaction.
-* **Reserved classes:** `items` (all anchored marks), `labels` (placed labels), `leaders`
-  (placed leaders), `canvas_edge`, `ink`, `text`. Everything else is a free string.
-<!-- --8<-- [end:page] -->
+<!-- --8<-- [end:aggressiveness] -->

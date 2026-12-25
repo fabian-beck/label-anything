@@ -28,6 +28,10 @@
 .md-typeset .la-bench .lede { color: var(--lb-ink2); max-width: 46rem; }
 .md-typeset .la-bench .cap { font-size: 0.68rem; color: var(--lb-ink2); max-width: 46rem; }
 .md-typeset .la-bench .run { color: var(--lb-ink2); }
+.md-typeset .la-bench ul.findings { margin-top: 0; margin-bottom: 0; }
+/* the limits that a run shows and those of the page are one list: no more room between them than between two items */
+.md-typeset .la-bench-limits { margin-bottom: 0; }
+.md-typeset .la-bench-limits + ul { margin-top: 0.5em; }
 .la-bench .src { font-family: var(--lb-mono); font-size: 0.56rem; color: var(--lb-muted); letter-spacing: 0.02em; overflow-wrap: anywhere; }
 .la-bench .em { cursor: help; border-bottom: 1px dotted var(--lb-muted); }
 
@@ -113,6 +117,8 @@
   border: 1px solid var(--lb-line); border-radius: 999px; color: var(--lb-ink); font-size: 0.66rem; text-decoration: none; }
 .md-typeset .la-bench nav.groups a:hover { border-color: var(--lb-accent); color: var(--lb-accent-ink); }
 .la-bench nav.groups a span { color: var(--lb-muted); font-size: 0.58rem; font-variant-numeric: tabular-nums; }
+.md-typeset .la-bench h2.grp { margin: 1.4rem 0 0; }
+.md-typeset .la-bench h2.grp:first-child { margin-top: 0; }
 .md-typeset .la-bench h3.grp { margin: 0.9rem 0 0; font-size: 1rem; font-weight: 400; line-height: 1.3; display: flex; flex-wrap: wrap;
   gap: 0.1rem 0.6rem; align-items: baseline; letter-spacing: -0.01em; color: var(--lb-ink); }
 .la-bench h3.grp small { font-size: 0.66rem; color: var(--lb-ink2); letter-spacing: 0; }
@@ -277,7 +283,8 @@ html.la-viewing { overflow: hidden; }
 .md-typeset .la-bench table.matrix td, .md-typeset .la-bench table.matrix th { padding-left: 0.25rem; padding-right: 0.25rem; }
 .md-typeset .la-bench table.matrix td:first-child, .md-typeset .la-bench table.matrix th:first-child { position: sticky; left: 0;
   z-index: 1; white-space: normal; min-width: 9rem; max-width: 12rem; background: var(--lb-surface); }
-.md-typeset .la-bench table.matrix tr:first-child th:first-child, .md-typeset .la-bench table.matrix tr.sum th:first-child { background: var(--lb-head); }
+.md-typeset .la-bench table.matrix tr:first-child th:first-child, .md-typeset .la-bench table.matrix tr.sum th:first-child,
+.md-typeset .la-bench table.bym th:first-child { background: var(--lb-head); }
 .la-bench table.matrix td:first-child .src { display: block; }
 /* the comparison's results by measure: a row per method, a column per problem under its kind of data, as in the
    tables of the problems; a problem's heading wraps between words only, a line where each kind of data begins */

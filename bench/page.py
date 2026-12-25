@@ -139,14 +139,13 @@ def marks_key(violations=None) -> str:
     base = [
         f'<svg width="44" height="18" viewBox="0 0 44 18" aria-hidden="true"><rect width="44" height="18" '
         f'fill="{render.OBST}"/><circle cx="33" cy="6" r="3" fill="{render.MARK_FILL}" stroke="{mark}" '
-        f'stroke-width="0.8"/>{render.icon_text(9, 14, "Label")}</svg>label, over a white halo: the rest of its '
-        "box hides nothing",
+        f'stroke-width="0.8"/>{render.icon_text(9, 14, "Label")}</svg>label',
         f'<svg width="56" height="18" viewBox="0 0 56 18" aria-hidden="true"><circle cx="6" cy="12" r="4" '
         f'fill="{render.MARK_FILL}" stroke="{mark}"/><circle cx="17" cy="12" r="4" fill="#e15759" '
         f'fill-opacity="0.75" stroke="{render._darker("#e15759")}"/><polyline points="21,10 40,4 54,4" '
-        f'fill="none" stroke="{lead}" stroke-width="1.5"/></svg>item mark (in its data colour, if any) and leader',
+        f'fill="none" stroke="{lead}" stroke-width="1.5"/></svg>mark (in the color of its data, if any) and leader',
         f'<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4 L14 14 M14 4 L4 14" '
-        f'stroke="{omit}" stroke-width="2.2"/></svg>item with omitted label',
+        f'stroke="{omit}" stroke-width="2.2"/></svg>omitted label',
     ]
     return ("<div class='key marks'>" + "".join(f"<span>{b}</span>" for b in base)
             + "".join(f"<span>{render.violation_icon(k)}{esc(text)}</span>" for k, text in violations)

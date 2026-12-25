@@ -1,25 +1,23 @@
 # Java
 
-`io.github.fabian-beck:label-anything` is the Java binding of the Rust engine, without
-runtime dependencies. A builder writes the problem, the native library `liblabelanything`
-solves it, and the result comes back as records. Java 22+ calls the library through the
-Foreign Function & Memory API (FFM), Java 17–21 through JNI.
+`io.github.fabian-beck:label-anything` runs on Java 17 and later and has no dependencies.
+A builder describes the problem, the bundled native library solves it, and the result
+comes back as records.
 
 ## Install
 
-The JAR is not in Maven Central yet. Build it from a clone of the repository and install
-it into your local Maven repository. Building needs JDK 22+ (for the FFM classes), Maven
-3.9 and Rust ≥ 1.88; the JAR runs on Java 17+.
+The JAR is not in Maven Central yet. Build it in a clone of the repository, with JDK 22+,
+Maven 3.9 and Rust ≥ 1.88:
 
 ```sh
-# liblabelanything with the C ABI (Java 22+) and the JNI entry points (Java 17–21)
-cargo build --release --manifest-path rust/Cargo.toml -p label-anything-capi --features jni
-# the JAR, with the library bundled: bindings/java/target/ and ~/.m2/repository
-mvn -f bindings/java/pom.xml install
+# the native library
+cargo build --release --manifest-path rust/Cargo.toml \
+    -p label-anything-capi --features jni
+# the JAR with the library inside, installed into ~/.m2/repository
+mvn -f bindings/java/pom.xml install -DskipTests
 ```
 
-`install` also runs the tests; `-DskipTests` skips them. Your Maven projects can then
-depend on the JAR:
+Your Maven projects can then depend on it:
 
 ```xml
 <dependency>
@@ -29,30 +27,34 @@ depend on the JAR:
 </dependency>
 ```
 
-Start the JVM with `--enable-native-access=ALL-UNNAMED`, or Java 22+ warns. An executable
-JAR can set `Enable-Native-Access: ALL-UNNAMED` in its manifest instead. The JAR bundles
-`liblabelanything` for the platform it was built on and
-[loads it](../reference/java.md#the-native-library) itself.
+Start the JVM with `--enable-native-access=ALL-UNNAMED`; Java 22+ prints a warning
+otherwise. The JAR holds the native library of the platform it was built on
+([other platforms](../reference/java.md#the-native-library)).
 
 ??? note "Without JDK 22+"
 
-    Compile only the JNI path (the base classes) with the JDK you have. That JAR uses JNI
-    on every Java version and does not bundle the library: set `labelanything.library.path`
-    to it.
+    With an older JDK (17 or later), build the native library as above, compile a JAR
+    without it, and set `labelanything.library.path` to its directory:
 
     ```sh
-    javac --release 17 -d bindings/java/target/jni-classes $(find bindings/java/src/main/java -name '*.java')
-    jar --create --file bindings/java/target/label-anything-0.1.0-jni.jar -C bindings/java/target/jni-classes .
-    java -Dlabelanything.library.path=rust/target/release \
-         -cp bindings/java/target/label-anything-0.1.0-jni.jar MyApp.java
-    # Maven projects: install that JAR under the coordinates above
-    mvn install:install-file -Dfile=bindings/java/target/label-anything-0.1.0-jni.jar \
-        -DgroupId=io.github.fabian-beck -DartifactId=label-anything -Dversion=0.1.0 -Dpackaging=jar
+    cd bindings/java
+    javac --release 17 -d target/jni-classes $(find src/main/java -name '*.java')
+    jar --create --file target/label-anything-0.1.0-jni.jar -C target/jni-classes .
+    java -cp target/label-anything-0.1.0-jni.jar \
+        -Dlabelanything.library.path=../../rust/target/release MyApp.java
+    ```
+
+    To use it in a Maven project, install it under the coordinates above:
+
+    ```sh
+    mvn install:install-file -Dfile=target/label-anything-0.1.0-jni.jar \
+        -DgroupId=io.github.fabian-beck -DartifactId=label-anything \
+        -Dversion=0.1.0 -Dpackaging=jar
     ```
 
 ## Place labels
 
-Every builder method sets a field of the [problem](../reference/problem.md):
+Every method of the builder sets a field of the [problem](../reference/problem.md):
 
 ```java
 --8<-- "examples/tutorials/java/GettingStarted.java:builder"
@@ -60,21 +62,16 @@ Every builder method sets a field of the [problem](../reference/problem.md):
 
 ## What comes back
 
-`LabelAnything.place` returns a `LabelResult` with one `LabelPlacement` per item, in input
-order:
+A `LabelResult` has one `LabelPlacement` per item, in input order. A placed label has a
+`box` and, at a distance from its anchor, a `leader`. An omitted label has a `reason`.
 
 ```java
 --8<-- "examples/tutorials/java/GettingStarted.java:results"
 ```
 
-A placed label has a `box` and, at a distance from its anchor, a `leader`. An omitted
-label has a `reason`.
-
 ## Next
 
-* [Label your outliers in 5 lines](../tutorials/outliers.md), with a complete Java program
-  that reads a CSV file and an image; then the other [tutorials](../tutorials/index.md).
+* [Tutorials](../tutorials/index.md), starting with
+  [the outliers of a chart](../tutorials/outliers.md), a complete Java program.
 * [The Java API](../reference/java.md): the builder, priorities, results, errors, raw
   JSON, raster pixels and the native library.
-* [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html):
-  step through a real solve, decision by decision.

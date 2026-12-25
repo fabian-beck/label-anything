@@ -233,6 +233,8 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 12px; }
 .checks label, .toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .checks input, .toggle input { accent-color: var(--accent); margin: 0; }
 .toggle { justify-content: space-between; }
+.ctl .name.toggle { flex: none; }
+.ctl:has(> .head > .toggle) .hint { margin-left: 19px; }
 .avoid { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; }
 .json-edit textarea {
   width: 100%; min-height: 110px; resize: vertical; border: 1px solid var(--rule-strong); background: var(--panel-2);
