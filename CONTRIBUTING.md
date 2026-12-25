@@ -90,7 +90,3 @@ Imperative mood, one logical change per commit, prefixed with the area when usef
 
 Work happens on branches merged into `main`. The weekly workflow *Prune branches* deletes
 branches whose work is in `main` and whose last commit is a week old.
-
-## Code of conduct
-
-See `CODE_OF_CONDUCT.md`.
