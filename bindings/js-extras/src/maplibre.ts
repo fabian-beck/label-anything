@@ -31,7 +31,8 @@ import { marksMargin, obstacleClass, resolveFont, resolveOverscan } from "./opti
 import { mapItems, Overlay, type OverlayItem } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
-type LngLatLike = readonly [number, number] | { lng: number; lat: number };
+/** What the maps take as a position, and a position of GeoJSON. */
+type LngLatLike = readonly number[] | { lng: number; lat: number } | { lon: number; lat: number };
 type Position = number[];
 type Geometry =
   | { type: "Point"; coordinates: Position }
@@ -42,7 +43,8 @@ type Geometry =
 
 /** The parts of a MapLibre/Mapbox map used here. */
 export interface MapLibreLike {
-  project(lngLat: LngLatLike): { x: number; y: number };
+  // (not `LngLatLike`: the maps declare that they take a tuple they could write to)
+  project(lngLat: [number, number] | { lng: number; lat: number }): { x: number; y: number };
   getCanvasContainer(): HTMLElement;
   getCanvas(): { clientWidth: number; clientHeight: number };
   on(type: string, listener: () => void): unknown;
@@ -61,7 +63,7 @@ export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpt
    * `LineString`): its label goes along the line, turned to its direction. A datum without
    * a line is a point at `lngLat`. Pass a line whole: it is labeled on the piece in view.
    */
-  line?: (d: D, i: number) => readonly (LngLatLike | Position)[] | null | undefined;
+  line?: (d: D, i: number) => readonly LngLatLike[] | null | undefined;
   /**
    * The width a line is drawn with, in px (default 1): a label goes on a line at least as
    * wide as the label's font size, and beside a thinner one.
@@ -117,8 +119,8 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   };
   /** The labeled rows at their projected positions: those near the view (the engine labels those in its overscan), or all of them. */
   const collect = (all = false): OverlayItem[] => {
-    const project = (c: LngLatLike | Position): [number, number] => {
-      const p = map.project(c as LngLatLike);
+    const project = (c: LngLatLike): [number, number] => {
+      const p = map.project(c as [number, number]);
       return [p.x, p.y];
     };
     return mapItems(rows, options, options.lngLat, options.line, project, all ? null : size(), marksMargin(overscan));

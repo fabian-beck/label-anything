@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import type { Geometry, Position } from "geojson";
 import L from "leaflet";
 import { place as corePlace, type LabelProblem, type LabelResult } from "@label-anything/core";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { labelLayer } from "../src/leaflet.js";
-import { labelMapLibre, type MapLibreLike } from "../src/maplibre.js";
+import { labelMapLibre, type MapLibreLabelOptions, type MapLibreLike } from "../src/maplibre.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 import type { Engine } from "../src/engine.js";
 
@@ -426,7 +427,57 @@ function fakeMap() {
   return map;
 }
 
+type Point = { x: number; y: number };
+type LngLat = { lng: number; lat: number };
+type LngLatLike = LngLat | { lon: number; lat: number } | [number, number];
+type PointLike = Point | [number, number];
+type Listener = (event: object) => void;
+
+/**
+ * What `maplibre-gl` 5 and 6 and `mapbox-gl` 3 declare of their maps, where they agree. (The
+ * packages are too large to be installed for this.)
+ */
+interface DeclaredMap {
+  project(lnglat: LngLatLike): Point;
+  unproject(point: PointLike): LngLat;
+  getCenter(): LngLat;
+  getZoom(): number;
+  getBearing(): number;
+  getPitch(): number;
+  getRenderWorldCopies(): boolean;
+  getCanvas(): HTMLCanvasElement;
+  getCanvasContainer(): HTMLElement;
+}
+interface MapLibreMap extends DeclaredMap {
+  getProjection(): { type?: string | [string, string, string] | unknown[] };
+  queryRenderedFeatures(
+    geometryOrOptions?: PointLike | [PointLike, PointLike] | { layers?: string[] | Set<string> },
+    options?: { layers?: string[] | Set<string> },
+  ): { geometry: Geometry; layer: { id: string; type: "line"; paint?: { "line-width"?: number | unknown[] } } | { id: string; type: "symbol" } }[];
+  on<T extends "move" | "idle">(type: T, layer: string, listener: Listener): { unsubscribe(): void };
+  on<T extends "move" | "idle">(type: T, listener: Listener): { unsubscribe(): void };
+  off<T extends "move" | "idle">(type: T, layer: string, listener: Listener): this;
+  off<T extends "move" | "idle">(type: T, listener: Listener): this;
+}
+interface MapboxMap extends DeclaredMap {
+  getProjection(): { name: "mercator" | "globe"; center?: [number, number] };
+  queryRenderedFeatures(geometry: PointLike | [PointLike, PointLike], options?: { layers?: string[]; target?: never }): { geometry: Geometry; layer?: { id: string; type: "slot" } }[];
+  queryRenderedFeatures(options?: { layers?: string[]; target?: never }): { geometry: Geometry; layer?: { id: string; type: "slot" } }[];
+  on<T extends "move" | (string & {})>(type: T, listener: Listener): this;
+  on<T extends "move" | (string & {})>(type: T, targets: string | string[], listener: Listener): this;
+  off<T extends "move" | (string & {})>(type: T, listener: Listener): this;
+  off<T extends "move" | (string & {})>(type: T, targets: string | string[], listener: Listener): this;
+}
+
 describe("MapLibre labels", () => {
+  it("takes the maps of MapLibre GL 5 and 6 and of Mapbox GL 3", () => {
+    expectTypeOf<MapLibreMap>().toExtend<MapLibreLike>();
+    expectTypeOf<MapboxMap>().toExtend<MapLibreLike>();
+    // positions of the map's own type, and those of GeoJSON
+    expectTypeOf<LngLatLike>().toExtend<ReturnType<NonNullable<MapLibreLabelOptions<object>["lngLat"]>>>();
+    expectTypeOf<Position>().toExtend<ReturnType<NonNullable<MapLibreLabelOptions<object>["lngLat"]>>>();
+  });
+
   it("follows anchors while moving and re-solves on moveend", () => {
     const map = fakeMap();
     const engine = fakeEngine();
