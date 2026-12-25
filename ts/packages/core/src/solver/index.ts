@@ -648,8 +648,9 @@ export class Solve {
       }
     }
     this.nLevel0 = this.cands.length;
+    // (the greedy pass, which alone asks this index, passes over an infeasible candidate)
     this.candIx = new StaticIndex(
-      this.cands.map((c) => c.bbox()),
+      this.cands.map((c) => (c.feasible ? c.bbox() : Rect.EMPTY)),
       this.model.extent,
       this.obs.indexCell,
     );

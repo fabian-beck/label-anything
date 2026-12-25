@@ -95,9 +95,12 @@ class ItemHeap {
 const POPPED = new Float64Array(3);
 
 class Greedy {
-  /** Per level-0 candidate: feasible, and free of the labels placed so far. */
+  /**
+   * Per level-0 candidate: feasible, free of the labels placed so far, and of an item
+   * without a label.
+   */
   alive: Uint8Array;
-  /** The number of live candidates per item. */
+  /** The number of live candidates per undecided item. */
   live: Int32Array;
   /** Decided items: placed, or omitted with a reason. */
   done: Uint8Array;
@@ -453,13 +456,16 @@ function commit(s: Solve, g: Greedy, i: number, c: number): void {
   s.state.place(i, c, s.cands);
   g.done[i] = 1;
   s.reasons[i] = null;
+  // (the other places of an item with a label concern no one any more)
+  for (const k of s.byItem[i]!) if (k < s.nLevel0) g.alive[k] = 0;
   // kill conflicting level-0 candidates of other undecided items
   const cand = s.cands[c]!;
   const ids = g.ids;
-  s.candIx.query(cand.bbox().inflate(1e-6 + s.state.leaderReach(s.obs.dynamic) + s.state.marginMax()), ids);
+  const near = cand.bbox().inflate(1e-6 + s.state.leaderReach(s.obs.dynamic) + s.state.marginMax());
+  s.candIx.queryOpen(near, g.alive, ids);
   const all: number[] = [];
   for (let q = 0; q < ids.len; q++) all.push(ids.get(q));
-  lowerAffected(s, i, c, all);
+  lowerAffected(s, g, i, c, all);
   const dy = s.obs.dynamic;
   const killed: number[] | null = s.trace !== null ? [] : null;
   for (const k of all) {
@@ -481,14 +487,14 @@ function commit(s: Solve, g: Greedy, i: number, c: number): void {
  * less important items whose marks it covers, wherever they are, and the labels of more
  * important items that would cover the mark of `i`: their level-0 candidates join `ids`.
  */
-function lowerAffected(s: Solve, i: number, c: number, ids: number[]): void {
+function lowerAffected(s: Solve, g: Greedy, i: number, c: number, ids: number[]): void {
   const mark = s.state.markBBox(i);
   if (mark === null) return;
   const covered: number[] = [];
   s.state.lowerCovered(s.cands[c]!, covered);
   for (const j of covered) for (const k of s.byItem[j]!) if (k < s.nLevel0) ids.push(k);
   const near = new IdList();
-  s.candIx.query(mark, near);
+  s.candIx.queryOpen(mark, g.alive, near);
   for (let q = 0; q < near.len; q++) ids.push(near.get(q));
 }
 
@@ -555,7 +561,8 @@ function bestLevel0(s: Solve, g: Greedy, i: number): number | null {
 function lookahead(s: Solve, g: Greedy, i: number, c: number): number {
   const cand = s.cands[c]!;
   const ids = g.ids;
-  s.candIx.query(cand.bbox().inflate(1e-6 + s.state.leaderReach(s.obs.dynamic) + s.state.marginMax()), ids);
+  const near = cand.bbox().inflate(1e-6 + s.state.leaderReach(s.obs.dynamic) + s.state.marginMax());
+  s.candIx.queryOpen(near, g.alive, ids);
   const dy = s.obs.dynamic;
   for (let q = 0; q < ids.len; q++) {
     const k = ids.get(q);

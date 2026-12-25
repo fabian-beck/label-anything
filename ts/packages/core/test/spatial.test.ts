@@ -83,9 +83,18 @@ describe("index", () => {
       const r = Rect.xywh(((k * 29) % 240) - 20, ((k * 41) % 240) - 20, (k % 9) * 11, (k % 4) * 17);
       ix.query(r, out);
       expect(scan(ix, r)).toEqual(out.toArray());
+      // and the open ones of them, for any choice of those
+      for (const step of [1, 2, 3, 7]) {
+        const open = Uint8Array.from({ length: ix.len() }, (_, id) => (id % step === 0 ? 1 : 0));
+        const some = new IdList();
+        ix.queryOpen(r, open, some);
+        expect(some.toArray()).toEqual(out.toArray().filter((id) => open[id] === 1));
+      }
     }
     const empty = new StaticIndex([], Rect.xywh(0, 0, 200, 200), 16);
     expect(scan(empty, Rect.xywh(0, 0, 50, 50))).toEqual([]);
+    empty.queryOpen(Rect.xywh(0, 0, 50, 50), new Uint8Array(0), out);
+    expect(out.toArray()).toEqual([]);
   });
 
   // TypeScript only: the early-exit scan of DynIndex yields the ids of `query` in order.

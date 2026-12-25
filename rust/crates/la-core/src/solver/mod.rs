@@ -710,8 +710,10 @@ impl<'a> Solve<'a> {
             }
         }
         self.n_level0 = self.cands.len();
+        // (the greedy pass, which alone asks this index, passes over an infeasible candidate)
+        let place = |c: &Cand| if c.feasible { c.bbox() } else { Rect::EMPTY };
         self.cand_ix = StaticIndex::new(
-            self.cands.iter().map(|c| c.bbox()).collect(),
+            self.cands.iter().map(place).collect(),
             &self.model.extent,
             self.obs.index_cell,
         );

@@ -10,9 +10,10 @@ use std::collections::BinaryHeap;
 const LOOKAHEAD_TOP: usize = 8;
 
 struct Greedy {
-    /// Per level-0 candidate: feasible, and free of the labels placed so far.
+    /// Per level-0 candidate: feasible, free of the labels placed so far, and of an item
+    /// without a label.
     alive: Vec<bool>,
-    /// The number of live candidates per item.
+    /// The number of live candidates per undecided item.
     live: Vec<u32>,
     /// Decided items: placed, or omitted with a reason.
     done: Vec<bool>,
@@ -409,14 +410,19 @@ fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
     s.state.place(i, c, &s.cands);
     g.done[i] = true;
     s.reasons[i] = None;
+    // (the other places of an item with a label concern no one any more)
+    for &k in s.by_item[i].iter().filter(|&&k| (k as usize) < s.n_level0) {
+        g.alive[k as usize] = false;
+    }
     // kill conflicting level-0 candidates of other undecided items
     let bb = s.cands[c as usize].bbox();
     let mut ids = std::mem::take(&mut g.ids);
-    s.cand_ix.query(
+    s.cand_ix.query_open(
         &bb.inflate(1e-6 + s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max()),
+        &g.alive,
         &mut ids,
     );
-    lower_affected(s, i, c, &mut ids);
+    lower_affected(s, g, i, c, &mut ids);
     let dy = s.obs.dynamic;
     for &k in &ids {
         let k = k as usize;
@@ -445,7 +451,7 @@ fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
 /// With the `lower_items` rule, the label `c` of item `i` also excludes the labels of the
 /// less important items whose marks it covers, wherever they are, and the labels of more
 /// important items that would cover the mark of `i`: their level-0 candidates join `ids`.
-fn lower_affected(s: &mut Solve, i: usize, c: u32, ids: &mut Vec<u32>) {
+fn lower_affected(s: &mut Solve, g: &Greedy, i: usize, c: u32, ids: &mut Vec<u32>) {
     let Some(mark) = s.state.mark_bbox(i) else {
         return;
     };
@@ -460,7 +466,7 @@ fn lower_affected(s: &mut Solve, i: usize, c: u32, ids: &mut Vec<u32>) {
         );
     }
     let mut near = Vec::new();
-    s.cand_ix.query(&mark, &mut near);
+    s.cand_ix.query_open(&mark, &g.alive, &mut near);
     ids.extend(near);
 }
 
@@ -514,10 +520,11 @@ fn best_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
 fn lookahead(s: &Solve, g: &mut Greedy, i: usize, c: u32) -> f64 {
     let cand = &s.cands[c as usize];
     let mut ids = std::mem::take(&mut g.ids);
-    s.cand_ix.query(
+    s.cand_ix.query_open(
         &cand
             .bbox()
             .inflate(1e-6 + s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max()),
+        &g.alive,
         &mut ids,
     );
     let dy = s.obs.dynamic;

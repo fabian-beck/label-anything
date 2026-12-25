@@ -267,6 +267,46 @@ export class StaticIndex {
   }
 
   /**
+   * The ids of {@link query} that are `open`, in the same order: an id that is not open
+   * costs no look at its box.
+   */
+  queryOpen(r: Rect, open: Uint8Array, out: IdList): void {
+    out.clear();
+    if (this.stamp.length === 0) return;
+    const b = this.b;
+    b.range(r);
+    const c0 = RANGE[0]!;
+    const c1 = RANGE[1]!;
+    const r0 = RANGE[2]!;
+    const r1 = RANGE[3]!;
+    const { x0, y0, x1, y1 } = r;
+    const bx = this.bx;
+    const ids = this.ids;
+    const offsets = this.offsets;
+    let gen = (this.gen + 1) >>> 0;
+    if (gen === 0) {
+      this.stamp.fill(0);
+      gen = 1;
+    }
+    this.gen = gen;
+    const stamp = this.stamp;
+    for (let row = r0; row <= r1; row++) {
+      for (let col = c0; col <= c1; col++) {
+        const k = row * b.cols + col;
+        const end = offsets[k + 1]!;
+        for (let i = offsets[k]!; i < end; i++) {
+          const id = ids[i]!;
+          if (open[id] !== 0 && stamp[id] !== gen) {
+            stamp[id] = gen;
+            const o = 4 * id;
+            if (bx[o]! <= x1 && x0 <= bx[o + 2]! && bx[o + 1]! <= y1 && y0 <= bx[o + 3]!) out.push(id);
+          }
+        }
+      }
+    }
+  }
+
+  /**
    * The first id, in the order of {@link query}, whose box touches `r` and for which `f`
    * holds (`f` is called in that order until it holds, and must not query this index); -1
    * if there is none (Rust `StaticIndex::find`).
