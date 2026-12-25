@@ -34,6 +34,10 @@ JAR can set `Enable-Native-Access: ALL-UNNAMED` in its manifest instead. The JAR
 `liblabelanything` for the platform it was built on and
 [loads it](../reference/java.md#the-native-library) itself.
 
+The JAR is the module `io.github.fabianbeck.labelanything`, for `requires` and `jlink`. On
+the module path, start the JVM with
+`--enable-native-access=io.github.fabianbeck.labelanything`.
+
 ??? note "Without JDK 22+"
 
     Compile only the JNI path (the base classes) with the JDK you have. That JAR uses JNI
@@ -41,7 +45,8 @@ JAR can set `Enable-Native-Access: ALL-UNNAMED` in its manifest instead. The JAR
     to it.
 
     ```sh
-    javac --release 17 -d bindings/java/target/jni-classes $(find bindings/java/src/main/java -name '*.java')
+    javac --release 17 -encoding UTF-8 -d bindings/java/target/jni-classes \
+        $(find bindings/java/src/main/java -name '*.java')
     jar --create --file bindings/java/target/label-anything-0.1.0-jni.jar -C bindings/java/target/jni-classes .
     java -Dlabelanything.library.path=rust/target/release \
          -cp bindings/java/target/label-anything-0.1.0-jni.jar MyApp.java

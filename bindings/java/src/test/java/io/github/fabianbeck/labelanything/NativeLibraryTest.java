@@ -116,9 +116,6 @@ class NativeLibraryTest {
     } finally {
       System.clearProperty(NativeLibrary.TMPDIR_PROPERTY);
     }
-    LabelAnythingException notLoaded =
-        assertThrows(LabelAnythingException.class, () -> new JniBackend(library));
-    assertTrue(notLoaded.getMessage().contains("noexec"), notLoaded.getMessage());
     // the class files of Java 22 are out of sight, as in a JAR without Multi-Release
     LabelAnythingException noFfm = assertThrows(LabelAnythingException.class, Backends::ffm);
     assertTrue(noFfm.getMessage().contains("`Multi-Release: true`"), noFfm.getMessage());

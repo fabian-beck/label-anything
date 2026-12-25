@@ -6,9 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.fabianbeck.labelanything.json.Json;
+import java.lang.module.ModuleDescriptor;
+import java.lang.module.ModuleFinder;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -16,6 +19,8 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,6 +46,23 @@ class PlaceIT {
     for (NativeBackend b : TestSupport.allBackends()) {
       assertEquals(LabelAnything.version(), b.version(), b.name());
     }
+  }
+
+  @Test
+  void theJarIsAModule() throws Exception {
+    Path jar = Path.of(LabelAnything.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    String name = LabelAnything.class.getPackageName();
+    ModuleDescriptor module = ModuleFinder.of(jar).find(name).orElseThrow().descriptor();
+    assertFalse(module.isAutomatic()); // jlink takes no automatic modules
+    assertEquals(Set.of(name, Json.class.getPackageName()),
+        module.exports().stream().map(ModuleDescriptor.Exports::source).collect(Collectors.toSet()));
+  }
+
+  @Test
+  void aLibraryThatDoesNotLoadSaysWhatItNeeds() {
+    LabelAnythingException e = assertThrows(LabelAnythingException.class,
+        () -> new JniBackend(tmp.resolve(NativeLibrary.fileName())));
+    assertTrue(e.getMessage().contains("noexec"), e.getMessage());
   }
 
   /** As in an application server whose applications each bring the JAR. */
