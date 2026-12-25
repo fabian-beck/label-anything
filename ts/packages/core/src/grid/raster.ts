@@ -232,6 +232,9 @@ export class MaskRaster {
   /** Output of {@link sampleRowRange}. */
   private j0 = 0;
   private j1 = 0;
+  /** Output of {@link spanSamples}. */
+  private k0 = 0;
+  private k1 = 0;
 
   constructor(spec: GridSpec) {
     this.spec = spec;
@@ -260,32 +263,49 @@ export class MaskRaster {
     }
   }
 
-  /** Set the samples of row `j` with x in `[xa, xb)`. */
-  private span(j: number, xa: number, xb: number): void {
-    if (xb <= xa) return;
+  /**
+   * The samples of a row with x in `[xa, xb)`, the first and the one after the last, into
+   * {@link k0} and {@link k1}; false when there are none.
+   */
+  private spanSamples(xa: number, xb: number): boolean {
+    if (xb <= xa) return false;
     const sc = this.spec.cols * 4;
     let k0 = ceilFast((xa - this.spec.ox) / this.step - 0.5);
     let k1 = ceilFast((xb - this.spec.ox) / this.step - 0.5); // exclusive
     if (k0 < 0) k0 = 0;
     if (k1 > sc) k1 = sc;
-    if (k1 <= k0) return;
+    if (k1 <= k0) return false;
     // sample indices stay far below 2^31 (the mask array could not be allocated otherwise)
-    const row = j >>> 2;
-    const sy = j & 3;
-    const base = row * this.spec.cols;
+    this.k0 = toIndex(k0);
+    this.k1 = toIndex(k1);
+    return true;
+  }
+
+  /** Set the samples `k0..k1` of row `j` (`k0 < k1`). */
+  private fill(j: number, k0: number, k1: number): void {
+    const shift = 4 * (j & 3);
+    const base = (j >>> 2) * this.spec.cols;
     const mask = this.mask;
-    const kEnd = toIndex(k1);
-    let k = toIndex(k0);
-    while (k < kEnd) {
-      const col = k >>> 2;
-      const sx0 = k & 3;
-      const lim = (col + 1) * 4;
-      const end = lim < kEnd ? lim : kEnd;
-      const sx1 = end - col * 4;
-      // bits sx0..sx1 in row sy
-      mask[base + col] |= ((1 << (sx1 - sx0)) - 1) << (sx0 + 4 * sy);
-      k = end;
+    // the bits from sample k0 on in the first cell, the bits up to sample k1 − 1 in the
+    // last one, and all four in the cells between
+    const c0 = k0 >>> 2;
+    const c1 = (k1 - 1) >>> 2;
+    const first = (0xf << (k0 & 3)) & 0xf;
+    const last = 0xf >>> (3 - ((k1 - 1) & 3));
+    if (c0 === c1) {
+      mask[base + c0] |= (first & last) << shift;
+    } else {
+      mask[base + c0] |= first << shift;
+      const full = 0xf << shift;
+      const end = base + c1;
+      for (let c = base + c0 + 1; c < end; c++) mask[c] |= full;
+      mask[end] |= last << shift;
     }
+  }
+
+  /** Set the samples of row `j` with x in `[xa, xb)`. */
+  private span(j: number, xa: number, xb: number): void {
+    if (this.spanSamples(xa, xb)) this.fill(j, this.k0, this.k1);
   }
 
   /** Mark the cell containing `(px, py)` as touched. */
@@ -390,9 +410,13 @@ export class MaskRaster {
     this.sampleRowRange(y0, y1);
     const j0 = this.j0;
     const j1 = this.j1;
+    // (the same samples in every row)
+    if (!this.spanSamples(x0, x1)) return;
+    const k0 = this.k0;
+    const k1 = this.k1;
     for (let j = j0; j <= j1; j++) {
       const y = this.sampleY(j);
-      if (y >= y0 && y < y1) this.span(j, x0, x1);
+      if (y >= y0 && y < y1) this.fill(j, k0, k1);
     }
   }
 
@@ -415,8 +439,25 @@ export class MaskRaster {
     // its direction, unless it is a disc
     const ux = l > 0 ? dx / l : 0;
     const uy = l > 0 ? dy / l : 0;
+    // a vertical capsule, as the lines of a grid: between its ends every row has the
+    // samples within `hw` of its x, as the steps below find them (the end discs reach no
+    // farther, given that the root of `h2` is `hw`)
+    const upright = l > 0 && ux === 0 && (uy === 1 || uy === -1) && Math.sqrt(h2) === hw;
+    let k0 = 0;
+    let k1 = 0;
+    if (upright && ax + hw > ax - hw && this.spanSamples(ax - hw, ax + hw)) {
+      k0 = this.k0;
+      k1 = this.k1;
+    }
     for (let j = j0; j <= j1; j++) {
       const y = this.sampleY(j);
+      if (upright) {
+        const along = (y - ay) * uy;
+        if (!(along < 0 || along > l)) {
+          if (k1 > k0) this.fill(j, k0, k1);
+          continue;
+        }
+      }
       let lo = Infinity;
       let hi = -Infinity;
       // end discs

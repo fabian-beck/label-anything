@@ -1345,6 +1345,14 @@ fn section_raster(g: &mut Gen) -> Vec<Value> {
                         "capsule",
                         Value::Array(vec![pt(c), pt(b), num(hw)]),
                     )]));
+                    // and an upright one, as the lines of a grid, with a width
+                    let (a, b) = (P::new(b.x, c.y), b);
+                    let hw = if hw > 0.0 { hw } else { 0.25 * (k + 1) as f64 };
+                    m.capsule(a, b, hw);
+                    prims.push(obj(vec![(
+                        "capsule",
+                        Value::Array(vec![pt(a), pt(b), num(hw)]),
+                    )]));
                 }
                 3 => {
                     let size = g.coord(2.0, w.min(h) * 0.5);

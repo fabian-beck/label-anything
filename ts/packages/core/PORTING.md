@@ -64,7 +64,7 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
 * **Tables of sample masks.** Rust's generic `Sat::of_cells` is `Sat.fromCoverage` and
   `Sat.fromSamples`. They add a row up in an array of its own and copy it into the table,
   where Rust writes into the table and takes the empty cells of a row many at a time: the
-  same sums.
+  same sums. `MaskRaster.spanSamples` leaves its two samples in fields.
 * **Reused objects.** `State.spacing` fills one object, valid until its next call. The
   local search lists the labels in the way of a place in one array (`Search.way`), marks
   items by their number modulo 32, not 64, and keeps the areas of the changes as plain
