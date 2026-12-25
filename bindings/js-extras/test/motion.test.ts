@@ -269,6 +269,30 @@ describe("LabelMotion", () => {
     expect(idsOf(m.frame(met2, 1400))).toEqual(["a"]);
   });
 
+  it("knows where turned labels are: along streets and links", () => {
+    // both upright boxes are 60 wide; turned by 90 degrees they reach from y = -25 to 35
+    const up = (id: string, x: number, r: number) => lab(id, [x - 30, 0, 60, 10], [x, 5], { ...rank(r), rotation: 90 });
+    const beside = result(up("a", 0, 0), up("b", 14, 1), lab("c", [20, 0, 30, 10], [35, 5], rank(2)));
+    const m = new LabelMotion({ duration: 300 });
+    m.target(beside, undefined, 0);
+    for (const t of [0, 200, 400]) m.frame(undefined, t);
+    expect(idsOf(m.frame(undefined, 401))).toEqual(["a", "b", "c"]);
+    // d is clear of a's box, but not of the turned label
+    const met = result(up("a", 0, 0), lab("d", [-15, 20, 30, 10], [-16, 25], rank(1)));
+    const n = new LabelMotion({ duration: 300 });
+    n.target(met, undefined, 0);
+    for (const t of [0, 200, 400]) n.frame(undefined, t);
+    expect(idsOf(n.frame(undefined, 401))).toEqual(["a"]);
+  });
+
+  it("leaves a turned label at its place while it covers no other point", () => {
+    const m = new LabelMotion({ duration: 300, moveDelay: 400 });
+    const turned = (y: number) => result(lab("a", [-30, y, 60, 10], [0, 5], { rotation: 90 }), lab("b", [22, 0, 20, 10], [20, 5]));
+    m.target(turned(0), undefined, 0);
+    m.target(turned(10), undefined, 1000); // it is to move along its line; b's point is beside it
+    for (const t of [1000, 1200, 1399]) expect(boxOf(m.frame(undefined, t), "a")!.y).toBe(0);
+  });
+
   it("shows a hidden label again when a new result moves it clear", () => {
     const m = new LabelMotion({ duration: 300, appearDelay: 200 });
     const a = lab("a", [0, 0, 20, 10], [0, 0], rank(0));
@@ -355,6 +379,31 @@ describe("LabelMotion", () => {
     expect(t1.font_size).toBeGreaterThan(8.5);
     expect(t1.font_size).toBeLessThan(10);
     expect(m.frame(undefined, 2000).result.placements[0]!.text).toEqual(small);
+  });
+
+  it("draws a label that is wrapped anew in its type size, and keeps it at its point", () => {
+    const m = new LabelMotion({ duration: 300, moveDelay: 0 });
+    const text = (...lines: string[]) => ({ lines, used: "original" as const, baseline_offsets: lines.map((_, i) => 10 + 14 * i), font_size: 12 });
+    // left of its point at (100, 50): one line, then two
+    m.target(result(lab("a", [28, 43, 70, 14], [100, 50], { text: text("Dmitri Smith") })), undefined, 0);
+    m.target(result(lab("a", [58, 36, 40, 28], [100, 50], { text: text("Dmitri", "Smith") })), undefined, 1000);
+    for (const t of [1000, 1050, 1150, 2000]) {
+      const p = m.frame(undefined, t).result.placements[0]!;
+      expect(p.text!.font_size).toBe(12);
+      expect(p.box).toEqual({ x: 58, y: 36, w: 40, h: 28 });
+    }
+  });
+
+  it("shows a changed text at once, and another variant of the same text after the move delay", () => {
+    const m = new LabelMotion({ duration: 300, moveDelay: 400 });
+    const text = (line: string, used = "original") => ({ text: { lines: [line], used, baseline_offsets: [10], font_size: 12 } as Placement["text"] });
+    const drawn = (now: number) => m.frame(undefined, now).result.placements[0]!.text!.lines[0];
+    m.target(result(lab("a", [12, 0, 50, 14], [10, 7], text("queue 98"))), undefined, 0);
+    m.target(result(lab("a", [12, 0, 62, 14], [10, 7], text("queue 1204"))), undefined, 1000);
+    expect(drawn(1000)).toBe("queue 1204");
+    m.target(result(lab("a", [12, 0, 30, 14], [10, 7], text("1204", "alternative:0"))), undefined, 2000);
+    expect(drawn(2399)).toBe("queue 1204");
+    expect(drawn(2400)).toBe("1204");
   });
 
   it("draws every solve as it is with duration 0, and uses the solve's anchors without placement anchors", () => {

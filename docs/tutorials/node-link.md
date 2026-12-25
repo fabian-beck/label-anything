@@ -54,24 +54,48 @@ them:
 
 ## Cytoscape.js
 
-`labelCytoscape` lets Cytoscape draw its own node labels and sets their positions, hiding
-omitted ones. It solves again after layouts, node drags and graph changes. An edge with a
-label is labeled along its line.
+`labelCytoscape` lets Cytoscape (3.12 or later) draw its own labels, as your stylesheet has
+them: wrapped, on a background, turned. It sets their positions and hides omitted ones. It
+solves again after layouts, node drags and graph changes. An edge with a label is labeled
+along its line, a compound node along its top edge.
 
 ```js
 --8<-- "examples/tutorials/js/browser/cytoscape.mjs:cytoscape"
 ```
 
+Leaders lie above Cytoscape's canvas, so the pictures of `cy.png()` are without them:
+`leaders: false` keeps every label next to its node. The `source-label` and `target-label` of
+an edge stay where Cytoscape draws them, and no label avoids them.
+
 ## sigma.js
 
-`labelSigma` replaces the label renderer of sigma.js 2 and 3 (`npm install sigma@3`). It does
-not work with sigma.js 4, which draws labels in WebGL. It solves again after each camera
-move, starting from the previous result, as the [map helpers](interactive-maps.md) do: while
-the camera pans, no label moves.
+`labelSigma` replaces the label renderer of sigma.js 3 (`npm install sigma@3`) or 2 (since
+2.3). It does not work with sigma.js 4, which draws labels in WebGL. It solves again after
+camera moves, layouts and graph changes, starting from the previous result, as the
+[map helpers](interactive-maps.md) do: while the camera pans, no label moves.
 
 ```js
 --8<-- "examples/tutorials/js/browser/sigma.mjs:sigma"
 ```
+
+The labels follow sigma's settings, such as `labelSize` and `edgeLabelColor`. Programs that
+draw labels themselves are not covered: `@sigma/node-square` and `@sigma/edge-curve`, whose
+edges count as straight lines. For square nodes, a subclass without that drawer helps:
+`class Square extends NodeSquareProgram { drawLabel = undefined; }`.
+
+## What both helpers need from you
+
+* **Call `labels.update()`** after a change that the library does not report: in Cytoscape
+  other classes or styles, a selection, or nodes that your code moves; in sigma other
+  settings; in both whatever your `text` or `priority` depends on.
+* **Give the selected node the highest `priority`**, and it has its name. The helpers know no
+  `tier`.
+* **Decide whether names may cover nodes.** With a `priority`, as above, a label may
+  [cover less important nodes](priority.md#important-labels-over-minor-marks), which then have
+  none. `avoid: { label: { lower_items: "hard" } }` keeps every node visible.
+* **Solve large graphs in a [worker](../reference/javascript.md#web-workers)**, those with
+  thousands of nodes with the WebAssembly engine. On the page, a solve of 20,000 nodes blocks
+  everything for seconds.
 
 The type declarations document the options of both helpers
 ([`cytoscape.ts`](gh:bindings/js-extras/src/cytoscape.ts),

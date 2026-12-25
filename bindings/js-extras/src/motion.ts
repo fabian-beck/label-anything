@@ -5,7 +5,8 @@
  * * a shown label that the solver moved stays where it is until the new place has held
  *   for `moveDelay`, so a label moves at most about once per `moveDelay`, and not at all
  *   when the solver soon puts it back; it moves at once when a label shown at its new
- *   place needs the room or when it covers the anchor of another item (a dragged node);
+ *   place needs the room, when it covers the anchor of another item (a dragged node) or
+ *   when its text has changed;
  * * a label that moves a little glides to its new place; one that jumps further (to the
  *   other side of its point, onto a leader) fades out where it is and fades in at the new
  *   place instead of sweeping across the drawing;
@@ -45,7 +46,6 @@ type Placement = LabelResult["placements"][number];
 type Leader = NonNullable<Placement["leader"]>;
 type TextInfo = NonNullable<Placement["text"]>;
 type Pt = [number, number];
-type Box = [number, number, number, number];
 
 export interface MotionOptions {
   /**
@@ -68,8 +68,8 @@ export interface MotionOptions {
   holdTime?: number;
   /**
    * A shown label that the solver moved stays where it is until the new place has held
-   * this long (ms; default 500), unless a label at its new place needs the room or it
-   * covers the anchor of another item.
+   * this long (ms; default 500), unless a label at its new place needs the room, it covers
+   * the anchor of another item or its text has changed.
    */
   moveDelay?: number;
   /** Of two labels that meet, the less important one fades out (default `true`). */
@@ -178,6 +178,16 @@ function inFrame(l: { fixed: boolean }, o: Pt, t: Target): Pt {
   return t.fixed ? [o[0] + t.a[0], o[1] + t.a[1]] : [o[0] - t.a[0], o[1] - t.a[1]];
 }
 
+/** The texts of a label or of its parts, line by line. */
+const linesOf = (p: Placement): string => (p.parts ?? [p]).map((q) => q.text?.lines.join("\n")).join("\n");
+
+/** Whether the text of an item has changed, not only how the solver wraps or shortens it. */
+function reworded(p: Placement, q: Placement): boolean {
+  const word = (r: Placement) => linesOf(r).replace(/\s/g, "");
+  const own = (r: Placement) => (r.parts ?? [r]).every((s) => !s.text || s.text.used === "original");
+  return own(p) && own(q) && word(p) !== word(q);
+}
+
 const rankOf = (p: Placement): number => p.priority?.rank ?? Number.POSITIVE_INFINITY;
 
 /** One spring component: exact solution of the critically damped oscillator over `dt`. */
@@ -250,67 +260,56 @@ function moveLeader(l: Leader, a: Pt, aRef: Pt, box: Pt, boxRef: Pt, s: Pt, boxT
 /** How long (ms) two labels of the latest result may overlap before the less important one gives way. */
 const MEET = 150;
 
-/** Boxes accepted so far, bucketed for overlap queries. */
+/** The place of a label, or a point (without a size), with the id of its item. */
+interface Box {
+  id: string;
+  /** The center. */
+  x: number;
+  y: number;
+  /** Half the size. */
+  w: number;
+  h: number;
+  /** The direction of the lines: cosine and sine of the rotation. */
+  c: number;
+  s: number;
+}
+
+/** How far a box reaches from its center in the direction (`dx`, `dy`). */
+const reach = (b: Box, dx: number, dy: number): number => b.w * Math.abs(dx * b.c + dy * b.s) + b.h * Math.abs(dy * b.c - dx * b.s);
+
+/** Whether two boxes overlap by more than 1 px, seen along the sides of each. */
+function overlap(a: Box, b: Box): boolean {
+  const meet = (dx: number, dy: number) => Math.abs((b.x - a.x) * dx + (b.y - a.y) * dy) < reach(a, dx, dy) + reach(b, dx, dy) - 1;
+  return meet(a.c, a.s) && meet(-a.s, a.c) && meet(b.c, b.s) && meet(-b.s, b.c);
+}
+
+/** Boxes, bucketed for overlap queries. */
 class BoxGrid {
   #cells = new Map<number, Box[]>();
   static readonly CELL = 64;
 
-  #keys(b: Box, f: (k: number) => void): void {
-    const c = BoxGrid.CELL;
-    const x0 = Math.floor(b[0] / c);
-    const y0 = Math.floor(b[1] / c);
-    const x1 = Math.floor((b[0] + b[2]) / c);
-    const y1 = Math.floor((b[1] + b[3]) / c);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) f(x * 73856093 + y * 19349663);
+  /** Whether `f` is true for a cell that the box may touch. */
+  static #some(b: Box, f: (k: number) => boolean): boolean {
+    const cell = (v: number) => Math.floor(v / BoxGrid.CELL);
+    const [w, h] = [reach(b, 1, 0), reach(b, 0, 1)];
+    for (let x = cell(b.x - w); x <= cell(b.x + w); x++) {
+      for (let y = cell(b.y - h); y <= cell(b.y + h); y++) if (f(x * 73856093 + y * 19349663)) return true;
+    }
+    return false;
   }
 
   add(b: Box): void {
-    this.#keys(b, (k) => {
+    BoxGrid.#some(b, (k) => {
       const list = this.#cells.get(k);
       if (list) list.push(b);
       else this.#cells.set(k, [b]);
+      return false;
     });
   }
 
-  /** Overlaps an accepted box by more than `tol` px in both directions. */
-  hits(b: Box, tol: number): boolean {
-    let hit = false;
-    this.#keys(b, (k) => {
-      if (hit) return;
-      for (const o of this.#cells.get(k) ?? []) {
-        if (b[0] < o[0] + o[2] - tol && o[0] < b[0] + b[2] - tol && b[1] < o[1] + o[3] - tol && o[1] < b[1] + b[3] - tol) {
-          hit = true;
-          return;
-        }
-      }
-    });
-    return hit;
-  }
-}
-
-/** Anchor points, bucketed: does a box cover one, other than the label's own? */
-class PointGrid {
-  #cells = new Map<number, [string, number, number][]>();
-  static readonly CELL = 64;
-
-  add(id: string, x: number, y: number): void {
-    const k = Math.floor(x / PointGrid.CELL) * 73856093 + Math.floor(y / PointGrid.CELL) * 19349663;
-    const list = this.#cells.get(k);
-    if (list) list.push([id, x, y]);
-    else this.#cells.set(k, [[id, x, y]]);
-  }
-
-  /** A point other than `own` lies inside the box, more than 1 px from its edges. */
-  covers(b: Box, own: string): boolean {
-    const c = PointGrid.CELL;
-    for (let x = Math.floor(b[0] / c); x <= Math.floor((b[0] + b[2]) / c); x++) {
-      for (let y = Math.floor(b[1] / c); y <= Math.floor((b[1] + b[3]) / c); y++) {
-        for (const [id, px, py] of this.#cells.get(x * 73856093 + y * 19349663) ?? []) {
-          if (id !== own && px > b[0] + 1 && px < b[0] + b[2] - 1 && py > b[1] + 1 && py < b[1] + b[3] - 1) return true;
-        }
-      }
-    }
-    return false;
+  /** Whether the box overlaps one that was added, other than its item's own. */
+  hits(b: Box): boolean {
+    return BoxGrid.#some(b, (k) => this.#cells.get(k)?.some((o) => o.id !== b.id && overlap(o, b)) ?? false);
   }
 }
 
@@ -473,14 +472,18 @@ export class LabelMotion {
     }
   }
 
-  /** A place from the solver: taken at once, or after `moveDelay` while the label is shown. */
+  /**
+   * A place from the solver: taken at once, or after `moveDelay` while the label is shown,
+   * unless it says something else by now.
+   */
   #offer(l: Label, t: Target, now: number): void {
     const same =
       l.fixed === t.fixed &&
       Math.hypot(t.tOff[0] - l.tOff[0], t.tOff[1] - l.tOff[1]) <= 0.5 &&
       Math.abs(t.tSize[0] - l.tSize[0]) <= 0.5 &&
       Math.abs(t.tSize[1] - l.tSize[1]) <= 0.5;
-    if (same || l.next || l.opacity <= 0 || (this.#moveDelay === 0 && this.#heldSince === Infinity)) {
+    const delay = reworded(l.p, t.p) ? 0 : this.#moveDelay;
+    if (same || l.next || l.opacity <= 0 || (delay === 0 && this.#heldSince === Infinity)) {
       l.pend = null;
       this.#retarget(l, t, now);
       return;
@@ -528,6 +531,7 @@ export class LabelMotion {
       l.old = null;
       l.oldOpacity = 0;
     }
+    const relined = linesOf(l.p) !== linesOf(t.p);
     l.p = t.p;
     l.a = t.a;
     // into the frame of the new place (to or from a column)
@@ -535,6 +539,14 @@ export class LabelMotion {
     l.fixed = t.fixed;
     l.tOff = t.tOff;
     l.tSize = t.tSize;
+    if (!relined) return; // `frame` scales the text with the size
+    // other lines have their size at once: the box grows or shrinks away from the point
+    for (const i of [0, 1] as const) {
+      const at = ((l.fixed ? l.a[i] : 0) - l.off[i]) / (l.size[i] || 1);
+      l.off[i] += (l.size[i] - l.tSize[i]) * Math.min(Math.max(at, 0), 1);
+    }
+    l.size = [...l.tSize];
+    l.vsize = [0, 0];
   }
 
   /** The opacity a label is heading for at `now`, and since when (ms). */
@@ -562,9 +574,10 @@ export class LabelMotion {
     const fading: Placement[] = [];
     const live: Placement[] = [];
     if (this.#collisions && this.#heldSince === Infinity) {
-      const points = new PointGrid();
-      if (anchors) for (const [id, a] of anchors) points.add(id, a[0], a[1]);
-      else for (const l of this.#labels.values()) points.add(l.id, l.a[0], l.a[1]);
+      const points = new BoxGrid();
+      const add = (id: string, a: readonly [number, number]) => points.add({ id, x: a[0], y: a[1], w: 0, h: 0, c: 1, s: 0 });
+      if (anchors) for (const [id, a] of anchors) add(id, a);
+      else for (const l of this.#labels.values()) add(l.id, l.a);
       this.#collide((l) => {
         const cur = anchors?.get(l.id);
         return cur ? [cur[0], cur[1]] : l.a;
@@ -625,7 +638,7 @@ export class LabelMotion {
    * A label that has not started to fade in waits until the labels that make way for it
    * have faded out.
    */
-  #collide(at: (l: Label) => Pt, points: PointGrid, now: number): void {
+  #collide(at: (l: Label) => Pt, points: BoxGrid, now: number): void {
     const contenders: Label[] = [];
     for (const l of this.#labels.values()) {
       if (l.opacity > 0 || (l.live && !l.next && (l.shown !== Infinity || now - l.born >= this.#delay))) contenders.push(l);
@@ -636,7 +649,9 @@ export class LabelMotion {
     const claim = (l: Label, a: Pt): Box => {
       const [o, s] = l.live && !l.next ? [l.tOff, l.tSize] : [l.off, l.size];
       const base = l.fixed ? [0, 0] : a;
-      return [base[0]! + o[0], base[1]! + o[1], s[0], s[1]];
+      const r = ((l.p.rotation ?? 0) * Math.PI) / 180;
+      const [w, h] = [s[0] / 2, s[1] / 2];
+      return { id: l.id, x: base[0]! + o[0] + w, y: base[1]! + o[1] + h, w, h, c: Math.cos(r), s: Math.sin(r) };
     };
     const grid = new BoxGrid();
     const leaving = new BoxGrid();
@@ -644,7 +659,7 @@ export class LabelMotion {
     for (const l of contenders) {
       const a = at(l);
       let box = claim(l, a);
-      if (l.pend && (grid.hits(box, 1) || points.covers(box, l.id))) {
+      if (l.pend && (grid.hits(box) || points.hits(box))) {
         // its old place is needed, or covers another item: it moves to the new one now
         this.#adopt(l, now);
         if (l.next) {
@@ -652,13 +667,13 @@ export class LabelMotion {
           continue;
         }
         box = claim(l, a);
-      } else if (!l.live && points.covers(box, l.id)) {
+      } else if (!l.live && points.hits(box)) {
         // a lingering label that covers another item goes
         l.released = true;
         if (l.opacity > 0) leaving.add(box);
         continue;
       }
-      const hit = grid.hits(box, 1);
+      const hit = grid.hits(box);
       if (!hit || (l.live && !l.next && !l.blocked && now - Math.min(l.hitSince, now) < MEET)) {
         // free, or two labels of the latest result that met only just now: a new solve
         // usually separates them before they have to give way
@@ -676,7 +691,7 @@ export class LabelMotion {
       else if (!l.live) l.released = true;
       if (l.opacity > 0) leaving.add(box);
     }
-    for (const [l, box] of claimed) l.waits = l.opacity === 0 && leaving.hits(box, 1);
+    for (const [l, box] of claimed) l.waits = l.opacity === 0 && leaving.hits(box);
   }
 
   /** Ends every transition: labels at their targets, gone ones removed. */
