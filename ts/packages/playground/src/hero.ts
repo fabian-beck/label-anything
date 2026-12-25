@@ -5,9 +5,8 @@
  * drawn with its true outline and labeled by the engine. Once the page has loaded, more
  * things come, one at a time, to show that the header is live, until the user takes over
  * (or the header is full); otherwise nothing moves by itself: things move when they are
- * dragged or shuffled, a click adds another, the leader style can be switched, and
- * hovering a label or a thing tells how its label was placed or why it was left out. On
- * the way the engine shows what it does: labels touch the true outlines (into a banana's
+ * dragged or shuffled, a click adds another, and hovering a label or a thing tells how its
+ * label was placed or why it was left out. On the way the engine shows what it does: labels touch the true outlines (into a banana's
  * curve), the moon is labeled inside, the socks share one label, long labels shorten or
  * wrap, the crown's label comes first, and every label keeps off the text.
  *
@@ -21,9 +20,8 @@
  * join where the leader grows out of the label `[data-la-hero-join]`),
  * the elements to keep labels off (`[data-la-avoid]`: `text` for the boxes of its lines,
  * `children` for each child's box, empty for its own box) and the hint shown while live
- * (`[data-la-hero-hint]`, out of the flow, with `[data-la-hero-stats]`, the leader styles
- * `[data-la-hero-styles] button[data-style]`, `[data-la-hero-shuffle]` and
- * `[data-la-hero-reset]`). The custom property `--la-hero-layout` says where the things
+ * (`[data-la-hero-hint]`, out of the flow, with `[data-la-hero-stats]`,
+ * `[data-la-hero-shuffle]` and `[data-la-hero-reset]`). The custom property `--la-hero-layout` says where the things
  * go: `wide` (beside the text) or `strip` (below it, in the room the class `has-toy` makes).
  * The attribute `data-la-hero-reveal` on `[data-la-hero]` turns on the things that come by
  * themselves (not with reduced motion).
@@ -286,7 +284,6 @@ export class Hero {
   /** Solves done. */
   solves = 0;
   things: Thing[] = [];
-  leaderStyle: "straight" | "elbow" | "curved" = "straight";
 
   #engine: WorkerEngine;
   #motion: LabelMotion;
@@ -628,7 +625,7 @@ export class Hero {
         min_distance: "1em",
         max_distance: "6em",
       },
-      leaders: { style: this.leaderStyle, max_length: "8em" },
+      leaders: { style: "straight", max_length: "8em" },
       degrade: ["alternatives", "wrap", "distant", "omit"],
       solver: { time_budget_ms: rest ? BUDGET_REST : BUDGET_MOVING, grid_cell: 6 },
       warm_start: { placements },
@@ -1006,9 +1003,6 @@ export class Hero {
       this.#startGlide(from);
     });
     root.querySelector("[data-la-hero-shuffle]")?.addEventListener("click", () => this.shuffle());
-    for (const b of root.querySelectorAll<HTMLButtonElement>("[data-la-hero-styles] button[data-style]")) {
-      b.addEventListener("click", () => this.setLeaderStyle(b.dataset.style as Hero["leaderStyle"]));
-    }
   }
 
   /**
@@ -1044,15 +1038,6 @@ export class Hero {
     }
     this.#shuffle = { from, t0: performance.now() };
     this.#kick();
-  }
-
-  /** Switches the leader style of every label (the name's too) and solves again. */
-  setLeaderStyle(style: Hero["leaderStyle"]): void {
-    this.leaderStyle = style;
-    for (const b of this.root.querySelectorAll<HTMLButtonElement>("[data-la-hero-styles] button[data-style]")) {
-      b.setAttribute("aria-pressed", String(b.dataset.style === style));
-    }
-    this.#request(true);
   }
 
   /**
@@ -1116,16 +1101,18 @@ export class Hero {
 
   /**
    * The freest place for a mark of reach r: as far as can be from the things, the labels, the
-   * text and the logo; null where none keeps `REVEAL_ROOM` from them.
+   * text and the logo; null where none keeps `REVEAL_ROOM` from them. Below the text where the
+   * things are there: beside the logo of a narrow header, a label would push the name away.
    */
   #roomy(r: number): Pt | null {
     const marks = this.#visible().map((t) => [...this.#drawnAt(t), reach(t)] as const);
     const boxes = [...this.#drawn.values(), ...[...this.#obstacles, this.#logo].map(([x, y, w, h]) => ({ x, y, w, h }))];
     let best: Pt | null = null;
     let room = REVEAL_ROOM;
+    const [top, height] = this.#strip ? [this.#stripBox[1], this.#stripBox[3]] : [0, this.#h];
     for (let i = 0; i < 120; i++) {
       const x = r + this.#revealRand() * (this.#w - 2 * r);
-      const y = r + this.#revealRand() * (this.#h - 2 * r);
+      const y = top + r + this.#revealRand() * (height - 2 * r);
       if (!this.#clear(x, y, r + 6, true)) continue;
       let d = Infinity;
       for (const [mx, my, mr] of marks) d = Math.min(d, Math.hypot(x - mx, y - my) - mr - r);
