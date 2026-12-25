@@ -33,9 +33,9 @@ unless a last rule with the selector `*` says otherwise. The class `"ignore"` dr
   hard.
 * `.grid line` is ignored: labels and leaders may cross grid lines freely.
 
-Selectors are a subset of CSS: types, classes, ids, attributes, and the descendant and
-child combinators. Anything else is a validation error
-([spec §4.5](gh:spec/spec.md#45-svg-backgrounds)).
+Selectors are a subset of CSS: types, classes, ids, attributes, descendants, children and a
+few more ([all of them](../reference/problem.md#svg-selectors)). Any other selector is an
+error.
 
 ## Marks taken from the SVG
 

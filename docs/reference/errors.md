@@ -20,7 +20,7 @@ validate a problem and read its issues.
 | `exclusive` | mutually exclusive alternatives, or none of them (`svg.source` and `svg.path`) |
 | `unique` | duplicate entries where they must be unique |
 | `duplicate_id` | two items with the same id, explicit or implicit |
-| `unknown_ref` | `keep_with` names an unknown item id |
+| `unknown_ref` | a `keep_with` list names an unknown item id |
 | `expr_syntax`, `expr_unknown_identifier`, `expr_arity` | an [expression](expressions.md) that does not parse |
 | `unsupported` | a feature this build or environment lacks, such as a decoder for an image format |
 | `invalid_value` | semantically invalid: non-finite numbers, degenerate shapes, and the [errors while preparing](#errors-while-preparing) |
@@ -44,8 +44,9 @@ Warnings never stop a solve. The result repeats them in `result.warnings`.
 
 ## Errors while preparing
 
-Some errors show only when the engine reads the backgrounds. They have code
-`invalid_value` at the offending field, and the message names the cause:
+Some errors show only when the engine reads the backgrounds: `place` reports them,
+`validate` does not. An SVG selector outside the supported subset has code `pattern`. The
+others have code `invalid_value` at the offending field, and the message names the cause:
 
 | Source | Causes |
 |---|---|

@@ -34,9 +34,9 @@ solving an invalid problem fails with the same errors:
 [Java](../reference/java.md), [C](../reference/c-go.md), the
 [command line](../reference/cli.md).
 
-Some errors show only when the engine reads the backgrounds: a file that cannot be read,
-an image that does not decode. They come the same way, with code `invalid_value` at the
-offending field and the cause in the message
+Some errors show only when the engine reads the backgrounds, in a solve: a file that cannot
+be read, an image that does not decode, an SVG selector outside the supported subset. They
+come the same way, at the offending field and with the cause in the message
 ([causes](../reference/errors.md#errors-while-preparing)).
 
 Malformed input should never crash the engine. An error of any other kind is an internal
