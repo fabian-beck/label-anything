@@ -8,7 +8,7 @@
 import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT, startReach } from "./candidates.js";
 import { Evaluator, crowded } from "./cost.js";
 import { BasicEnv } from "./env.js";
-import { EPS, P, Rect, dirOf, distPointSeg, segIntersects, segSegDistXY } from "./geom/index.js";
+import { EPS, P, Rect, dirOf, distPointSeg, segCrossProper, segIntersects } from "./geom/index.js";
 import type { Shape } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
 import { cmpF64, len2d, maxf, minf, signEps } from "./math.js";
@@ -645,16 +645,49 @@ export interface Spacing {
   cosMin: number;
   /** The space two labels keep: the larger of the two items' label gaps (spacing, at least margin). */
   gap: number;
+  /** The {@link roots} of the leaders of every item. */
+  roots: readonly (readonly [Root, Root])[];
+}
+
+function rootOf(sp: Spacing, c: Cand, l: Leader): Root {
+  return l.member === null ? sp.roots[c.item]![0] : sp.roots[l.member]![1];
 }
 
 /**
- * Whether two leaders of different labels conflict when `avoid.leader.leaders` is hard
- * (spec §7): a segment of one intersects a segment of the other, or the leaders come
- * closer than `clr` anywhere except where both start, at most `near` apart (leaders of
- * neighbouring marks start close together).
+ * Where a leader leads from: the reference point of its mark, and how far outside the mark it
+ * starts (`leaders.anchor_gap`), unless it starts at that point.
  */
-export function leadersConflict(a: Leader, b: Leader, clr: number, near: number): boolean {
-  if (!a.bbox().inflate(clr).touches(b.bbox())) return false;
+export interface Root {
+  at: P;
+  gap: number;
+}
+
+/**
+ * The roots of the leaders of item `i`: of its own ones, and of the one that the label of its
+ * group has to it.
+ */
+export function roots(model: Model, i: number): readonly [Root, Root] {
+  const gap = model.items[i]!.len.anchorGap;
+  return [
+    { at: model.leaderMark(i, null)[1].reference(), gap },
+    { at: model.leaderMark(i, i)[1].reference(), gap },
+  ];
+}
+
+/** Whether leader `l` passes between leader `a`, with the root `ra`, and its mark. */
+function cutsOff(l: Leader, a: Leader, ra: Root): boolean {
+  const s = a.pts[0]!;
+  const e = s.add(ra.at.sub(s).norm().mul(ra.gap));
+  const n = l.segCount();
+  for (let k = 0; k < n; k++) if (segCrossProper(s, e, l.segA(k), l.segB(k))) return true;
+  return false;
+}
+
+/**
+ * Whether the leaders `a` and `b` with the roots `ra` and `rb` cross: a segment of one
+ * intersects a segment of the other, or passes between the other and its mark.
+ */
+function crossing(a: Leader, b: Leader, ra: Root, rb: Root): boolean {
   const na = a.segCount();
   const nb = b.segCount();
   for (let i = 0; i < na; i++) {
@@ -662,30 +695,22 @@ export function leadersConflict(a: Leader, b: Leader, clr: number, near: number)
     const q = a.segB(i);
     for (let k = 0; k < nb; k++) if (segIntersects(p, q, b.segA(k), b.segB(k))) return true;
   }
-  return clr > 0 && (vertexNear(a, b, clr, near) || vertexNear(b, a, clr, near));
+  return cutsOff(b, a, ra) || cutsOff(a, b, rb);
 }
 
 /**
- * Whether a leader segment of `a` intersects one of `b` (`seg_intersects`): a crossing,
- * whatever the policy on crossings.
+ * Whether two leaders of different labels conflict when `avoid.leader.leaders` is hard
+ * (spec §7): they cross, or come closer than `clr` anywhere except where both start, at most
+ * `near` apart (leaders of neighbouring marks start close together).
  */
-export function leadersCross(a: Cand, b: Cand): boolean {
-  for (const la of a.leaders) {
-    const n = la.segCount();
-    for (let k = 0; k < n; k++) {
-      const p = la.segA(k);
-      const q = la.segB(k);
-      for (const lb of b.leaders) {
-        const m = lb.segCount();
-        for (let t = 0; t < m; t++) {
-          const r = lb.segA(t);
-          const u = lb.segB(t);
-          if (segSegDistXY(p.x, p.y, q.x, q.y, r.x, r.y, u.x, u.y) <= EPS) return true;
-        }
-      }
-    }
-  }
-  return false;
+export function leadersConflict(a: Leader, b: Leader, ra: Root, rb: Root, clr: number, near: number): boolean {
+  if (!a.bbox().inflate(maxf(clr, maxf(ra.gap, rb.gap))).touches(b.bbox())) return false;
+  return crossing(a, b, ra, rb) || (clr > 0 && (vertexNear(a, b, clr, near) || vertexNear(b, a, clr, near)));
+}
+
+/** Whether a leader of `a` crosses one of `b`, whatever the policy on crossings. */
+export function leadersCross(a: Cand, b: Cand, sp: Spacing): boolean {
+  return a.leaders.some((la) => b.leaders.some((lb) => crossing(la, lb, rootOf(sp, a, la), rootOf(sp, b, lb))));
 }
 
 /**
@@ -733,7 +758,7 @@ export function candLeadersConflict(a: Cand, b: Cand, sp: Spacing): boolean {
   const near = sp.clr * minf(startReach(a.kind), startReach(b.kind));
   for (const la of a.leaders) {
     for (const lb of b.leaders) {
-      if (leadersConflict(la, lb, sp.clr, near) || (angle && leadersParallel(la, lb, sp.near, sp.cosMin))) return true;
+      if (leadersConflict(la, lb, rootOf(sp, a, la), rootOf(sp, b, lb), sp.clr, near) || (angle && leadersParallel(la, lb, sp.near, sp.cosMin))) return true;
     }
   }
   return false;

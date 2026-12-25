@@ -102,7 +102,8 @@ points at the offending property; for `required` at the missing property (e.g.
 
 All listed properties must hold; unlisted properties are not checked. Runners also check
 that no two placed labels overlap (when `avoid.label.labels` is hard, the default) and
-that no two leaders cross (when `avoid.leader.leaders` is hard).
+that no two leaders cross and none passes between another leader and its mark (when
+`avoid.leader.leaders` is hard).
 
 ## `parity` cases
 
