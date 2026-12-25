@@ -56,7 +56,7 @@ export interface MapLibreLike {
 }
 
 export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOptions, "font"> {
-  /** Position of a datum (not needed for data that are lines). */
+  /** Position of a datum (not needed for data that are lines). A datum without one is left out. */
   lngLat?: (d: D, i: number) => LngLatLike | null | undefined;
   /**
    * The line of a datum that is one (a street, a river; the coordinates of a GeoJSON
@@ -99,6 +99,7 @@ export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpt
    */
   transition?: number;
   onResult?: (result: LabelResult) => void;
+  /** Gets the error of a failed solve (default: `console.error`). The labels stay as they were. */
   onError?: (error: unknown) => void;
 }
 

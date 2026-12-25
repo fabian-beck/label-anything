@@ -411,6 +411,7 @@ function fakeMap() {
     state,
     project: (ll) => {
       const [lng, lat] = Array.isArray(ll) ? ll : [(ll as { lng: number }).lng, (ll as { lat: number }).lat];
+      if (!Number.isFinite(lng) || !(Math.abs(lat) <= 90)) throw new Error(`Invalid LngLat object: (${lng}, ${lat})`);
       return { x: (lng - 10.5) * state.scale + 200 + state.dx, y: (50 - lat) * state.scale + state.dy };
     },
     getCanvasContainer: () => container,
@@ -537,6 +538,56 @@ describe("MapLibre labels", () => {
     labelMapLibre(map, data, { ...common, overscan: false }).remove();
     expect(engine.last.problem.canvas).toEqual({ width: 400, height: 300 });
     expect(engine.last.problem.items.map((i) => i.id)).toEqual(["ba", "n", "er"]);
+  });
+});
+
+describe("data that cannot be placed", () => {
+  type Row = { id: string; name: string; lat?: number | null; lng?: number };
+  const common = { text: (d: Row) => d.name, id: (d: Row) => d.id, measure: false as const, transition: 0 };
+  /** Both helpers with this data: a layer, what it draws, and a way to move its map. */
+  function layers(data: readonly Row[], onError: (e: unknown) => void) {
+    const leaflet = leafletMap();
+    const pane = () => leaflet.getPane("labelAnything")!;
+    const a = labelLayer(L, data, { ...common, onError, latLng: (d) => [d.lat!, d.lng!] }).addTo(leaflet);
+    const map = fakeMap();
+    const b = labelMapLibre(map, data, { ...common, onError, lngLat: (d) => [d.lng!, d.lat!] });
+    return [
+      { setData: a.setData.bind(a), move: () => void leaflet.panBy([5, 0], { animate: false }), texts: () => pane().querySelectorAll("text").length },
+      { setData: b.setData, move: () => ["move", "moveend"].forEach(map.fire), texts: () => map.getCanvasContainer().querySelectorAll("text").length },
+    ];
+  }
+
+  it("leaves out a row without coordinates, and labels the others", () => {
+    const onError = vi.fn();
+    const some: Row[] = [...towns.slice(0, 3), { id: "u", name: "Unknown" }, { id: "x", name: "Nowhere", lat: Number.NaN, lng: 11 }, { id: "z", name: "Null", lat: null, lng: Number.NaN }];
+    for (const layer of layers(some, onError)) {
+      expect(layer.texts()).toBe(3);
+      layer.move();
+      expect(layer.texts()).toBe(3);
+    }
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("reports what is wrong with all rows, and never fails in the map's events", () => {
+    const onError = vi.fn();
+    const bad: [string, Row[]][] = [
+      ["Invalid LngLat object|Invalid LatLng object", [{ id: "u", name: "Unknown" }]],
+      ["duplicate", [towns[0]!, towns[0]!]],
+      ["undefined", [undefined as unknown as Row]],
+    ];
+    for (const layer of layers(towns, onError)) {
+      for (const [message, rows] of bad) {
+        layer.setData(rows);
+        expect(String(onError.mock.lastCall?.[0])).toMatch(new RegExp(message));
+        expect(() => layer.move()).not.toThrow();
+        // the labels are those of the last good data until there are better ones
+        expect(layer.texts()).toBe(3);
+        layer.setData(towns.slice(0, 2));
+        expect(layer.texts()).toBe(2);
+        layer.setData(towns);
+        onError.mockClear();
+      }
+    }
   });
 });
 

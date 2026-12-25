@@ -52,7 +52,7 @@ export interface LeafletLike {
 }
 
 export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOptions, "font"> {
-  /** Position of a datum (not needed for data that are lines). */
+  /** Position of a datum (not needed for data that are lines). A datum without one is left out. */
   latLng?: (d: D, i: number) => LatLngLike | null | undefined;
   /**
    * The line of a datum that is one (a street, a river): its label goes along the line,
@@ -92,6 +92,7 @@ export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpti
    */
   transition?: number;
   onResult?: (result: LabelResult) => void;
+  /** Gets the error of a failed solve (default: `console.error`). The labels stay as they were. */
   onError?: (error: unknown) => void;
 }
 

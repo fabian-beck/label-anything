@@ -56,7 +56,8 @@ interface MapItemOptions<D> extends LabelOptions<D> {
 /**
  * The labeled rows of a map layer: a line where `lineOf` gives one, else the point of
  * `pointOf`, projected to container px; only those within `margin` px of the view of `size`
- * (`null`: all).
+ * (`null`: all). The maps throw at coordinates that are none: such a row is left out, and
+ * when it is every row, the error of the map tells why.
  */
 export function mapItems<D, C>(
   rows: readonly D[],
@@ -68,6 +69,18 @@ export function mapItems<D, C>(
   margin: number | null,
 ): OverlayItem[] {
   const out: OverlayItem[] = [];
+  const errors: unknown[] = [];
+  let usable = 0;
+  const at = (c: C): [number, number] => {
+    try {
+      const p = project(c);
+      usable++;
+      return p;
+    } catch (e) {
+      errors.push(e);
+      return [Number.NaN, Number.NaN];
+    }
+  };
   rows.forEach((d, i) => {
     const coords = lineOf?.(d, i);
     const coord = coords ? null : pointOf?.(d, i);
@@ -76,18 +89,20 @@ export function mapItems<D, C>(
     // (called for the items in view only)
     const common = () => ({ id: idOf(options, d, i), label, extras: itemExtras(options, d, i) });
     if (coords) {
-      const line = usableLine(coords.map(project));
+      const line = usableLine(coords.map(at));
       if (!line || (size && !lineInView(line, size[0], size[1], margin))) return;
       const [x, y] = lineMiddle(line);
       const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
       out.push({ ...common(), x, y, line, ...(width !== undefined ? { width } : {}) });
     } else {
-      const [x, y] = project(coord!);
+      const [x, y] = at(coord!);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       if (size && !inView(x, y, size[0], size[1], margin)) return;
       const mark = typeof options.mark === "function" ? options.mark(d, i) : (options.mark ?? { shape: "circle", r: 4 });
       out.push({ ...common(), x, y, mark });
     }
   });
+  if (errors.length && !usable) throw errors[0];
   return out;
 }
 
@@ -183,8 +198,8 @@ export class Overlay<D> {
     this.runner.run(
       () => this.#solve(),
       (e) => {
-        this.#rest.failed();
         report(e);
+        this.#rest.failed();
       },
     );
   }
@@ -268,7 +283,14 @@ export class Overlay<D> {
   #draw(anchors?: Anchors): void {
     if (!this.motion.result) return;
     const c = this.#config;
-    const f = this.motion.frame(anchors ?? c.positions?.() ?? this.#anchors(c.collect()));
+    let at = anchors;
+    try {
+      at ??= c.positions?.() ?? this.#anchors(c.collect());
+    } catch {
+      // The view draws in its own events, which must not fail for data that cannot be read:
+      // the labels stay where they are, and the next solve reports the error.
+    }
+    const f = this.motion.frame(at);
     renderLabels(this.group, f.result, {
       ...this.#config.render,
       font: this.#config.font,
