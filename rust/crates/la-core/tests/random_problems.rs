@@ -147,6 +147,24 @@ fn problem(seed: u64) -> (Value, Vec<Vec<usize>>) {
     (p, sets)
 }
 
+/// Whether the label of placement `b` stands where that of `a` does, with the same leader.
+fn stays(a: &Value, b: &Value) -> bool {
+    let near = |x: &Value, y: &Value| (x.as_f64().unwrap() - y.as_f64().unwrap()).abs() < 1e-6;
+    let ends = |p: &Value| {
+        p["leader"]["points"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    };
+    let (l, m) = (ends(a), ends(b));
+    b["placed"] == true
+        && ["x", "y", "w", "h"]
+            .iter()
+            .all(|k| near(&a["box"][k], &b["box"][k]))
+        && l.len() == m.len()
+        && (l.iter().zip(&m)).all(|(p, q)| near(&p[0], &q[0]) && near(&p[1], &q[1]))
+}
+
 #[test]
 fn random_problems_keep_the_guarantees() {
     let n: u64 = std::env::var("LA_RANDOM_CASES")
@@ -172,6 +190,16 @@ fn random_problems_keep_the_guarantees() {
         let r2 = place(&p, &BasicEnv).unwrap();
         if r["placements"] != r2["placements"] {
             failures.push(format!("seed {seed}: not deterministic"));
+        }
+        // with its own result pinned, every label stays where it is (spec §10.1)
+        let mut again = p.clone();
+        again["warm_start"] = json!({"pin": true, "placements": r["placements"]});
+        let r3 = place(&again, &BasicEnv).unwrap();
+        let both = r["placements"].as_array().unwrap().iter();
+        for (a, b) in both.zip(r3["placements"].as_array().unwrap()) {
+            if a["placed"] == true && !stays(a, b) {
+                failures.push(format!("seed {seed}: pinned {a} is now {b}"));
+            }
         }
     }
     assert!(

@@ -101,7 +101,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Pinned labels for a view that is only panned: with `warm_start.pin` every label keeps
   its box exactly where the hard rules still allow it, whatever its priority, and the
   solve only adds labels around them (`stats.pinned`). No label moves while a map is
-  panned. A turned label is pinned with its rotation, and neither the region map, a raster
+  panned. A turned label is pinned with its rotation, one on a leader with the leader, a
+  `keep_with` set as a whole, and a label in a margin stays there and follows its point
+  along it (before, labels in a margin, in fans and on curved leaders were placed anew).
+  Neither the region map, a raster
   that shifts with the view, nor `placement.own_nearest` unpins a label. For a view that
   was zoomed, `pin: "yield"` keeps the labels likewise but lets one give way to a more
   important label, a line's label stays at its place along the line, and `pin: false` on a

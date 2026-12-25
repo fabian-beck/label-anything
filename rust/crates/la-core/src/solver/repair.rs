@@ -318,6 +318,7 @@ pub fn boundary_fill(s: &mut Solve) {
     let capable: Vec<bool> = (0..n)
         .map(|i| {
             s.models[i].has(Models::BOUNDARY)
+                && !model.items[i].own_only()
                 && !s.variants[i].is_empty()
                 && s.pri.set_of[i].is_none()
                 && model.group_rep(i).is_none()

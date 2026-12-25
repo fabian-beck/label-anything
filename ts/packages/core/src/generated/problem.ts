@@ -963,12 +963,19 @@ export interface WarmStart {
      */
     anchor?: Point;
     /**
-     * The leader the box was placed with, as in a result. With the angles, elbow and orthogonal styles, a leader of the style in use moves with the box and is kept while it still fits (spec §6.7).
+     * The leader the box was placed with, as in a result: a stub, or a leader of the style in use, stays with the box while it still fits (spec §6.7).
      */
     leader?: {
       points?: Point[];
       style?: string;
+      stub?: boolean;
+      curve?: Point[] | null;
+      underline?: Point[] | null;
     } | null;
+    /**
+     * The placement model of the label, as in a result: a boundary label stays in its margin, and a label of a column keeps its leader (spec §6.7).
+     */
+    model?: string;
     /**
      * The rotation the box was placed with, as in a result (a label turned along an area or a line).
      */

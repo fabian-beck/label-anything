@@ -566,7 +566,7 @@ public final class LabelProblem {
       List<Object> placements = new ArrayList<>();
       for (LabelPlacement p : previous.placements()) {
         Map<String, Object> m = new LinkedHashMap<>();
-        for (String key : List.of("id", "placed", "box", "anchor", "rotation", "leader")) {
+        for (String key : List.of("id", "placed", "model", "box", "anchor", "rotation", "leader")) {
           Object value = p.raw().get(key);
           if (value != null && !(key.equals("leader") && p.raw().containsKey("leaders"))) {
             m.put(key, value);

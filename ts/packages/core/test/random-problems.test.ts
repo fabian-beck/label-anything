@@ -153,12 +153,27 @@ function problem(seed: number): [Record<string, unknown>, number[][]] {
 const CASES = envInt("LA_RANDOM_CASES", 150);
 const PARITY = envInt("LA_RANDOM_PARITY", 40);
 
+type Label = { placed: boolean; box?: Record<string, number>; leader?: { points: [number, number][] } };
+
+/** Whether the label of placement `b` stands where that of `a` does, with the same leader. */
+function stays(a: Label, b: Label): boolean {
+  const near = (x: number | undefined, y: number | undefined) => Math.abs(x! - y!) < 1e-6;
+  const l = a.leader?.points ?? [];
+  const m = b.leader?.points ?? [];
+  return (
+    b.placed &&
+    ["x", "y", "w", "h"].every((k) => near(a.box?.[k], b.box?.[k])) &&
+    l.length === m.length &&
+    l.every((p, k) => near(p[0], m[k]![0]) && near(p[1], m[k]![1]))
+  );
+}
+
 describe("random_problems", () => {
   type Stats = Record<string, unknown>;
   for (let seed = 0; seed < CASES; seed++) {
     it(`random_problems_keep_the_guarantees: seed ${seed}`, () => {
       const [p, sets] = problem(seed);
-      const r = solveWith(p, new BasicEnv()) as unknown as { placements: { placed: boolean }[]; stats: Stats };
+      const r = solveWith(p, new BasicEnv()) as unknown as { placements: Label[]; stats: Stats };
       const failures: string[] = [];
       for (const k of ["hard_violations", "priority_inversions", "leader_crossings"]) {
         if (r.stats[k] !== 0) failures.push(`seed ${seed}: ${k} = ${String(r.stats[k])}`);
@@ -168,6 +183,13 @@ describe("random_problems", () => {
       }
       const r2 = solveWith(p, new BasicEnv()) as unknown as { placements: unknown };
       if (jsonDiff(r.placements, r2.placements).length > 0) failures.push(`seed ${seed}: not deterministic`);
+      // with its own result pinned, every label stays where it is (spec §10.1)
+      const again = { ...p, warm_start: { pin: true, placements: r.placements } };
+      const r3 = solveWith(again, new BasicEnv()) as unknown as { placements: Label[] };
+      for (const [i, a] of r.placements.entries()) {
+        const b = r3.placements[i]!;
+        if (a.placed && !stays(a, b)) failures.push(`seed ${seed}: pinned ${JSON.stringify(a)} is now ${JSON.stringify(b)}`);
+      }
       expect(failures).toEqual([]);
     });
   }

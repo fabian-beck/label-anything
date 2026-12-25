@@ -807,8 +807,7 @@ impl<'a> Solve<'a> {
             return None;
         };
         let b = *b;
-        let same = |v: &Variant| (v.w - b.w()).abs() <= 0.5 && (v.h - b.h()).abs() <= 0.5;
-        if self.variants[i].iter().any(|v| v.level == 0 && same(v)) {
+        if sized_like(&self.variants[i], 0, &b).is_some() {
             return None;
         }
         let steps = self.model.ladder.clone();
@@ -824,9 +823,7 @@ impl<'a> Solve<'a> {
             ) {
                 continue;
             }
-            let Some(vi) = (0..self.variants[i].len())
-                .find(|&k| self.variants[i][k].level == level && same(&self.variants[i][k]))
-            else {
+            let Some(vi) = sized_like(&self.variants[i], level, &b) else {
                 continue;
             };
             let item = &self.model.items[i];
@@ -1102,8 +1099,25 @@ fn evaluate_and_prune(
     (fresh, pruned)
 }
 
-/// The level-0 variant of an item's warm-start box (width and height within 0.5 px) and
-/// the box; none for the non-representative members of a group.
+/// The variant of ladder level `level` that the warm-start box `b` is the box of: the
+/// nearest in size, with width and height within 0.5 px (the first of equally near ones).
+fn sized_like(variants: &[Variant], level: u8, b: &Rect) -> Option<usize> {
+    let mut best: Option<(f64, usize)> = None;
+    for (k, v) in variants.iter().enumerate() {
+        let (dw, dh) = ((v.w - b.w()).abs(), (v.h - b.h()).abs());
+        if v.level == level
+            && dw <= 0.5
+            && dh <= 0.5
+            && best.is_none_or(|(d, _)| dw + dh < d - 1e-9)
+        {
+            best = Some((dw + dh, k));
+        }
+    }
+    best.map(|(_, k)| k)
+}
+
+/// The level-0 variant of an item's warm-start box and the box; none for the
+/// non-representative members of a group.
 fn warm_variant(
     model: &Model,
     item: &crate::model::Item,
@@ -1115,10 +1129,7 @@ fn warm_variant(
     let Some(Some(b)) = model.warm.get(&item.id) else {
         return None;
     };
-    let vi = variants
-        .iter()
-        .position(|v| v.level == 0 && (v.w - b.w()).abs() <= 0.5 && (v.h - b.h()).abs() <= 0.5)?;
-    Some((vi, *b))
+    Some((sized_like(variants, 0, b)?, *b))
 }
 
 /// The warm-start box of an item as an extra level-0 candidate (when statically
@@ -1133,9 +1144,7 @@ fn warm_candidate(
     let Some(Some(b)) = model.warm.get(&item.id) else {
         return None;
     };
-    let vi = variants
-        .iter()
-        .position(|v| (v.w - b.w()).abs() <= 0.5 && (v.h - b.h()).abs() <= 0.5)?;
+    let vi = sized_like(variants, 0, b)?;
     let v = &variants[vi];
     let mut c = generate::warm(model, item, vi, v, *b)?;
     c.warm = true;

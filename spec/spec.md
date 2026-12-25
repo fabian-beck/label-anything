@@ -1150,7 +1150,8 @@ bottom) and one, two and three label heights (widths) above and below it. After 
   free on the line and costs no more than before; without one it stays where it is.
 * **Filling.** Then, side by side in the order of `sides`, items without a label that may
   take a boundary label (with `boundary` among their models, from the model or the ladder
-  step; not `keep_with` members and grouped items; reason `omitted_by_priority`,
+  step; not `keep_with` members, grouped items and those whose label takes no leader
+  (`placement.fallback: none` of an area or a line); reason `omitted_by_priority`,
   `no_feasible_candidate` or none) join the side's column one at a time, in total order:
   the column with the item is laid out at full size and its labels are tested, in column
   order, against everything placed, the members' own labels lifted; a member fails for a
@@ -1188,26 +1189,37 @@ Filtering while generating (ADR placement/ladder), always exact:
   (§10.3) generate them again: that label may have moved. With hard label–label overlaps and every placed
   label of key ≤ the item's, rectangular candidates are first tested against the same
   kind of occupancy grid of placed rectangular labels.
-* The warm-start box of an item is an extra level-0 candidate of the level-0 variant of
-  its size (width and height within 0.5 px; ADR motion/warm-starts): slider-kind on the allowed
+* The warm-start box of an item is an extra level-0 candidate of the level-0 variant
+  nearest to its size (width and height within 0.5 px; ADR motion/warm-starts), with the
+  leader it came with (below); without one, slider-kind on the allowed
   position its center points to when it is at most `offset + 1` px from the mark, else a
-  distant candidate; none when it overlaps the own mark or is statically infeasible. A
+  distant candidate with a straight leader to the box (`straight` style only, within the
+  leader length limits); none when it overlaps the own mark or is statically infeasible. A
   `warm_start` entry with an `anchor` (the anchor point it was placed for, as a result
   reports it) is first moved by the item's anchor movement: `box + (reference − anchor)`,
-  the reference point of §11 (for the label of a group, the mean of its members' anchors).
+  the reference point of §11 (for the label of a group, the mean of its members' anchors);
+  a boundary label by the part of it along its side alone, so that its column stays in the
+  margin.
   The same box can become a candidate of a ladder variant (§10.1). The warm-start box of an area item that lies inside the polygon (grown by
   `inner_padding`) is an internal candidate instead (§6.5), turned by the entry's
   `rotation` (not 0, at most 90° either way; a label that can be turned), whatever
   `placement.rotation` and the main axis are now.
-* The leader of a distant warm-start candidate, within the leader length limits: with
-  the `straight` style, a straight leader to the box; with `angles`, `elbow` and
-  `orthogonal`, the entry's `leader` (its `points`, when its `style` is the one in use
-  and the entry has no `leaders`), moved like the box, when it still starts where the
-  item's leaders start (§7, `attach`) and ends on the box (both within 0.5 px) and, for
-  `angles` and `elbow`, its first segment is within 0.5° of an allowed direction; with
-  the `baseline` port (not `orthogonal`) it gets the variant's underline (ADR
-  motion/warm-starts). With `curved` there is none. The label of a group gets the leaders
-  of its members (§7), whatever the style.
+* The leader of a warm-start box is the entry's `leader` (ADR motion/warm-starts), for an
+  item whose label may have one (not `placement.fallback: none` for an area or a line):
+  * A `stub`: the box is slider-kind, with its stub of §6.9.
+  * The leader of a boundary label (`model: boundary`): a boundary candidate, with the
+    leader of §6.6, in the column opposite to the side of the box that the entry's leader
+    ends on (the left column when it ends on the right side).
+  * Any other one of the `style` in use, moved like the box, with its `curve`: a fan
+    candidate for `model` `fan`, else a distant one. It must still start where the item's
+    leaders start (§7, `attach`; toward that start, toward the port or in the direction of
+    the first segment) and end on the box, both within 0.5 px, and be no longer than
+    `leaders.max_length`; a distant one no shorter than `leaders.min_length` and, with
+    `angles` and `elbow`, its first segment within 0.5° of an allowed direction. One with
+    an `underline` gets that of the variant (`baseline` port).
+
+  The label of a group gets the leaders of its members (§7) instead, whatever the style,
+  except the one of a boundary label.
 * Nudges: for the warm-start box of the level-0 variant that lies on a slider path (its
   center within 0.75 px of the path of §6.2 over the item's allowed gaps, chained
   through consecutive gaps, curved stretches followed by their chords between the
@@ -1628,10 +1640,12 @@ Warm starts (`warm_start`, with `weights.stability` > 0; ADR motion/warm-starts)
 
 Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned-labels):
 
-* Before the first band, the items (except `keep_with` members) take their warm-start
+* Before the first band, the items take their warm-start
   candidate in total order, whatever their keys: the level-0 one (§6.7), else the one of
   a ladder variant (above). An item takes it when it is statically feasible, free of the
-  labels pinned before it and within the label budget; its label is then **pinned**.
+  labels pinned before it and within the label budget; its label is then **pinned**. The
+  members of a `keep_with` set take theirs at the turn of the first one, all of them or
+  none.
   With `prefix` omission the pinned labels are no part of the prefix. The `regions` class
   (§4.8) and `placement.own_nearest` (§4.4) do not reject these two candidates of a pinned
   solve; their costs count.

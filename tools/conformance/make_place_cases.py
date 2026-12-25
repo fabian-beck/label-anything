@@ -2106,6 +2106,49 @@ CASES["pin-outranks-priority"] = case(
     PIN_ABOUT + " b may only stand below its point, where a's label is. Without the pin, b takes that "
     "place first and a moves to the right.")
 
+CASES["pin-keep-with"] = case(
+    "pin: the labels of a keep_with set are pinned together",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
+     "items": [pt("a", 100, 60, "Alpha", priority=1, keep_with="pair"),
+               pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]}),
+               pt("c", 220, 60, "Gamma", priority=1, keep_with="pair")],
+     "warm_start": pinned(("a", ALPHA_BOX, [100, 60]),
+                          ("c", {"x": 148.76, "y": 53.796, "w": 48.24, "h": 12.408}, [200, 60]))},
+    {"placed_ids": ["a", "c"], "unplaced_ids": ["b"], "priority_inversions": 1,
+     "box": {"a": {**ALPHA_BOX, "tol": 0.001}, "c": {"x": 168.76, "y": 53.796, "w": 48.24, "h": 12.408, "tol": 0.001}}},
+    PIN_ABOUT + " As pin-outranks-priority: b waits for a, although a is in a set with c.")
+
+CASES["pin-curved-leader"] = case(
+    "pin: a label on a leader of any style keeps its box and the leader",
+    {"canvas": {"width": 240, "height": 180}, "placement": {"models": ["distant"]},
+     "leaders": {"style": "curved", "port": "side-center"},
+     "items": [pt("a", 110, 100, "Alpha")],
+     "warm_start": {"pin": True, "placements": [
+         {"id": "a", "placed": True, "anchor": [100, 100], "model": "distant",
+          "box": {"x": 48.905, "y": 76.997, "w": 35.892, "h": 15.6},
+          "leader": {"points": [[96.853, 98.468], [84.797, 92.597]], "style": "curved", "port": [84.797, 92.597],
+                     "curve": [[96.853, 98.468], [90.825, 95.532], [84.797, 92.597]]}}]}},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 58.905, "y": 76.997, "w": 35.892, "h": 15.6, "tol": 0.001}}},
+    PIN_ABOUT + " The leader comes with the box, moved like it: its curve cannot be told from the box.")
+
+CASES["pin-boundary-column"] = case(
+    "pin: boundary labels stay in their margin and follow their anchors along it",
+    {"canvas": {"width": 260, "height": 120},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["left"]}},
+     "items": [pt("a", 130, 48, "Alpha"), pt("b", 150, 68, "Beta"), pt("c", 140, 92, "Gamma")],
+     "warm_start": {"pin": True, "placements": [
+         {"id": i, "placed": True, "anchor": [x, y], "model": "boundary",
+          "box": {"x": 56.24 - w, "y": y - h / 2, "w": w, "h": h},
+          "leader": {"points": [[x - 3.5, y], [56.24, y]], "style": "straight", "port": [56.24, y]}}
+         for i, x, y, w, h in (("a", 110, 40, 35.892, 15.6), ("b", 130, 60, 29.232, 12.288), ("c", 120, 84, 48.24, 12.408))]}},
+    {"placed": 3, "model": {"a": "boundary", "b": "boundary", "c": "boundary"},
+     "box": {"a": {"x": 20.348, "y": 40.2, "w": 35.892, "h": 15.6, "tol": 0.001},
+             "b": {"x": 27.008, "y": 61.856, "w": 29.232, "h": 12.288, "tol": 0.001},
+             "c": {"x": 8, "y": 85.796, "w": 48.24, "h": 12.408, "tol": 0.001}}},
+    PIN_ABOUT + " The view moved by (20, 8): the labels of a column move by the 8 px along their "
+    "margin, not by the 20 px away from it, and their leaders grow.")
+
 CASES["pin-yield"] = case(
     "pin yield: a pinned label gives way to a more important item that has no other place",
     {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],

@@ -21,6 +21,43 @@ export type Anchors = ReadonlyMap<string, readonly [number, number]>;
  */
 export type Pin = boolean | "yield";
 
+type Placed = LabelResult["placements"][number];
+
+/**
+ * The entry of `warm_start` for a placed label whose anchor has moved by (`dx`, `dy`): its
+ * box, turned as it was, with its leader. A label is its box only with both: without them a
+ * pinned label (`warm_start.pin`) is placed anew. A boundary label stays in its margin and
+ * moves along it.
+ */
+export function moveLabel(p: Placed, dx: number, dy: number): WarmStart["placements"][number] {
+  const { x, y, w, h } = p.box!;
+  const l = p.leader;
+  if (p.model === "boundary" && l) {
+    // (its leader ends on the side of the box that faces the picture)
+    const [px, py] = l.points[l.points.length - 1]!;
+    const beside = Math.min(Math.abs(px! - x), Math.abs(px! - x - w));
+    const above = Math.min(Math.abs(py! - y), Math.abs(py! - y - h));
+    if (beside <= above) dx = 0;
+    else dy = 0;
+  }
+  const move = (pts: readonly (readonly number[])[]) => pts.map((q): [number, number] => [q[0]! + dx, q[1]! + dy]);
+  const leader = l && {
+    points: move(l.points),
+    style: l.style,
+    ...(l.curve ? { curve: move(l.curve) } : {}),
+    ...(l.underline ? { underline: move(l.underline) } : {}),
+    ...(l.stub ? { stub: true } : {}),
+  };
+  return {
+    id: p.id,
+    placed: true,
+    box: { x: x + dx, y: y + dy, w, h },
+    ...(p.model ? { model: p.model } : {}),
+    ...(p.rotation ? { rotation: p.rotation } : {}),
+    ...(leader ? { leader } : {}),
+  };
+}
+
 export class LabelMemory {
   #result: LabelResult | undefined;
   #anchors: Anchors = new Map();
@@ -62,15 +99,8 @@ export class LabelMemory {
         placements.push({ id: p.id, placed: false });
         continue;
       }
-      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
       placements.push({
-        id: p.id,
-        placed: true,
-        box: { x: p.box.x + dx, y: p.box.y + dy, w: p.box.w, h: p.box.h },
-        // a turned label stays turned, and a leader keeps its way (a label is its box
-        // only with both: without them a pinned label, `warm_start.pin`, is placed anew)
-        ...(p.rotation ? { rotation: p.rotation } : {}),
-        ...(p.leader ? { leader: { points: p.leader.points.map((q) => [q[0]! + dx, q[1]! + dy] as [number, number]), style: p.leader.style } } : {}),
+        ...moveLabel(p, b[0] - a[0], b[1] - a[1]),
         ...(pin === "yield" && p.leader ? { pin: false } : {}),
       });
     }

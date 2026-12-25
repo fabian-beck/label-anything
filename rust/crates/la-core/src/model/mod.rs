@@ -776,6 +776,53 @@ pub struct RasterSrc {
     pub opts: RasterOpts,
 }
 
+/// The leader that a warm-start label came with (spec §6.7).
+#[derive(Clone, Debug)]
+pub enum WarmLeader {
+    Stub,
+    /// That of a boundary label, by the side of its column (`boundary::side_code`).
+    Column(u8),
+    /// One of the style in use, moved like the box.
+    Line {
+        pts: Vec<P>,
+        /// The control points of a curved leader.
+        curve: Option<[P; 3]>,
+        underline: bool,
+        fan: bool,
+    },
+}
+
+impl WarmLeader {
+    /// The leader of the warm-start placement `p` with the box `b`. The label of a group
+    /// has none (`leaders`): its members' leaders follow from the box.
+    fn of(p: &Value, b: &Rect, style: LeaderStyle) -> Option<WarmLeader> {
+        let leader = p.get("leader").filter(|_| p.get("leaders").is_none())?;
+        let points = |key: &str| leader.get(key).map(points_of).unwrap_or_default();
+        let pts = points("points");
+        if leader.get("stub").and_then(|v| v.as_bool()) == Some(true) {
+            return Some(WarmLeader::Stub);
+        }
+        let port = *pts.last().filter(|_| pts.len() >= 2)?;
+        let model = p.get("model").and_then(|v| v.as_str());
+        if model == Some("boundary") {
+            // (a leader ends on the side of the box that faces the picture)
+            let off = [b.x1 - port.x, port.x - b.x0, b.y1 - port.y, port.y - b.y0];
+            let least = off.iter().copied().fold(f64::INFINITY, crate::math::minf);
+            return off
+                .iter()
+                .position(|&d| d == least)
+                .map(|side| WarmLeader::Column(side as u8));
+        }
+        let same = leader.get("style").and_then(|v| v.as_str()) == Some(style.name());
+        same.then(|| WarmLeader::Line {
+            pts,
+            curve: points("curve").try_into().ok(),
+            underline: points("underline").len() == 2,
+            fan: model == Some("fan"),
+        })
+    }
+}
+
 /// The resolved problem.
 pub struct Model {
     pub canvas: Option<Rect>,
@@ -839,9 +886,8 @@ pub struct Model {
     pub warm_yield: bool,
     /// The items whose warm-start placement says `pin: false`: warm-started, not pinned.
     pub warm_free: std::collections::BTreeSet<String>,
-    /// The leader of each warm-start box, moved with it, for the `angles`, `elbow` and
-    /// `orthogonal` leader styles (the entry's `leader` of the same style; spec §6.7).
-    pub warm_leaders: BTreeMap<String, Vec<P>>,
+    /// The leader of each warm-start box (the entry's `leader`; spec §6.7).
+    pub warm_leaders: BTreeMap<String, WarmLeader>,
     /// The rotation of each turned warm-start box (degrees, not 0).
     pub warm_rotation: BTreeMap<String, f64>,
     pub warnings: Vec<Issue>,
@@ -1865,11 +1911,6 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         refs.insert(&items[rep].id, centroid_of(&items, &members));
     }
     let leaders = LeaderOpts::from(&o);
-    let leader_style = matches!(
-        leaders.style,
-        LeaderStyle::Angles | LeaderStyle::Elbow | LeaderStyle::Orthogonal
-    )
-    .then(|| leaders.style.name());
     let mut warm = BTreeMap::new();
     let mut warm_leaders = BTreeMap::new();
     let mut warm_rotation = BTreeMap::new();
@@ -1889,34 +1930,30 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
                     b.get("h")?.as_f64()?,
                 ))
             });
+            let mut leader = b.and_then(|b| WarmLeader::of(p, &b, leaders.style));
             let shift = p
                 .get("anchor")
                 .and_then(points_of_single)
                 .zip(refs.get(id))
                 .map(|(a, r)| *r - a)
-                .filter(|d| d.x.is_finite() && d.y.is_finite());
+                .filter(|d| d.x.is_finite() && d.y.is_finite())
+                // (a column stays in its margin: its labels move along it)
+                .map(|d| match leader {
+                    Some(WarmLeader::Column(0 | 1)) => P::new(0.0, d.y),
+                    Some(WarmLeader::Column(_)) => P::new(d.x, 0.0),
+                    _ => d,
+                });
             let b = match (b, shift) {
                 (Some(b), Some(d)) => Some(b.translate(d)),
                 (b, _) => b,
             };
-            // a single leader (not a group's fan) of the style in use
-            let leader = p
-                .get("leader")
-                .filter(|l| {
-                    p.get("leaders").is_none()
-                        && leader_style.is_some()
-                        && l.get("style").and_then(|s| s.as_str()) == leader_style
-                })
-                .and_then(|l| l.get("points"))
-                .map(points_of)
-                .filter(|pts| pts.len() >= 2);
-            if let (true, Some(_), Some(mut pts)) = (placed, b, leader) {
-                if let Some(d) = shift {
-                    for q in &mut pts {
-                        *q = *q + d;
-                    }
+            if let (Some(WarmLeader::Line { pts, curve, .. }), Some(d)) = (&mut leader, shift) {
+                for q in pts.iter_mut().chain(curve.iter_mut().flatten()) {
+                    *q = *q + d;
                 }
-                warm_leaders.insert(id.to_string(), pts);
+            }
+            if let (true, Some(l)) = (placed, leader) {
+                warm_leaders.insert(id.to_string(), l);
             }
             if let (true, Some(_), Some(r)) =
                 (placed, b, p.get("rotation").and_then(|v| v.as_f64()))

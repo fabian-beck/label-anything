@@ -56,7 +56,8 @@ larger drawing:
 `warm_start.pin` holds the labels of a warm start in place:
 
 * `pin: true`, after a pan: every label still allowed where it is stays there exactly.
-  The solve only adds labels where the view has moved on.
+  The solve only adds labels where the view has moved on. Labels in a margin
+  (`boundary`) stay in it and follow their points along it.
 * `pin: "yield"`, after a zoom: every label whose place is still good stays. It gives way
   only to a more important label that needs the place.
 * A label on a leader was put aside for lack of room, which a zoom changes. Mark it

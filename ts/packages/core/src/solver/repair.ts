@@ -240,6 +240,7 @@ export function boundaryFill(s: Solve): void {
   for (let i = 0; i < n; i++) {
     capable.push(
       (s.models[i]! & Models.BOUNDARY) !== 0 &&
+        !model.items[i]!.ownOnly() &&
         s.variants[i]!.length > 0 &&
         s.pri.setOf[i]! < 0 &&
         model.groupRep(i) === null,

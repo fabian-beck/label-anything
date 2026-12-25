@@ -678,6 +678,41 @@ export interface RasterSrc {
   opts: RasterOpts;
 }
 
+/**
+ * The leader that a warm-start label came with (spec §6.7): a stub; that of a boundary label,
+ * by the side of its column (`sideCode`); or one of the style in use, moved like the box,
+ * with the control points of a curved one.
+ */
+export type WarmLeader =
+  | { kind: "stub" }
+  | { kind: "column"; side: number }
+  | { kind: "line"; pts: P[]; curve: [P, P, P] | null; underline: boolean; fan: boolean };
+
+/**
+ * The leader of the warm-start placement `p` with the box `b`. The label of a group has none
+ * (`leaders`): its members' leaders follow from the box.
+ */
+function warmLeaderOf(p: unknown, b: Rect, style: LeaderStyle): WarmLeader | null {
+  const leader = get(p, "leader");
+  if (leader === undefined || get(p, "leaders") !== undefined) return null;
+  if (get(leader, "stub") === true) return { kind: "stub" };
+  const pts = pointsOf(get(leader, "points"));
+  if (pts.length < 2) return null;
+  const port = pts[pts.length - 1]!;
+  const model = asStr(get(p, "model"));
+  if (model === "boundary") {
+    // (a leader ends on the side of the box that faces the picture)
+    const off = [b.x1 - port.x, port.x - b.x0, b.y1 - port.y, port.y - b.y0];
+    const least = off.reduce(minf);
+    return { kind: "column", side: off.indexOf(least) };
+  }
+  if (asStr(get(leader, "style")) !== leaderStyleName(style)) return null;
+  const c = pointsOf(get(leader, "curve"));
+  const curve: [P, P, P] | null = c.length === 3 ? [c[0]!, c[1]!, c[2]!] : null;
+  const underline = pointsOf(get(leader, "underline")).length === 2;
+  return { kind: "line", pts, curve, underline, fan: model === "fan" };
+}
+
 /** The resolved problem. */
 export class Model {
   /** What the entry point of the solve brings along. */
@@ -744,11 +779,8 @@ export class Model {
   warmYield = false;
   /** The items whose warm-start placement says `pin: false`: warm-started, not pinned. */
   warmFree: Set<string> = new Set();
-  /**
-   * The leader of each warm-start box, moved with it, for the `angles`, `elbow` and
-   * `orthogonal` leader styles (the entry's `leader` of the same style; spec §6.7).
-   */
-  warmLeaders: Map<string, P[]> = new Map();
+  /** The leader of each warm-start box (the entry's `leader`; spec §6.7). */
+  warmLeaders: Map<string, WarmLeader> = new Map();
   /** The rotation of each turned warm-start box (degrees, not 0). */
   warmRotation: Map<string, number> = new Map();
   warnings: Issue[] = [];
@@ -1486,11 +1518,8 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   // (a group's label is placed for, and reported with, the middle of its members)
   for (const [rep, members] of groupsOf(items)) refs.set(items[rep]!.id, centroidOf(items, members));
   const leaders = LeaderOpts.from(o);
-  const ls = leaders.style;
-  const leaderStyle =
-    ls === LeaderStyle.Angles || ls === LeaderStyle.Elbow || ls === LeaderStyle.Orthogonal ? leaderStyleName(ls) : null;
   const warm = new Map<string, Rect | null>();
-  const warmLeaders = new Map<string, P[]>();
+  const warmLeaders = new Map<string, WarmLeader>();
   const warmRotation = new Map<string, number>();
   const warmFree = new Set<string>();
   for (const p of itemsOf(lookup(problem, "warm_start.placements"))) {
@@ -1506,34 +1535,24 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       const h = asF64(get(b, "h"));
       if (x !== null && y !== null && w !== null && h !== null) rect = Rect.xywh(x, y, w, h);
     }
+    const leader = rect === null ? null : warmLeaderOf(p, rect, leaders.style);
     const av = get(p, "anchor");
     const a = av === undefined ? null : pointsOfSingle(av);
     const r = refs.get(id);
-    let shift: P | null = null;
-    if (a !== null && r !== undefined) {
-      const d = r.sub(a);
-      if (Number.isFinite(d.x) && Number.isFinite(d.y)) shift = d;
-    }
-    if (rect !== null && shift !== null) rect = rect.translate(shift);
-    // a single leader (not a group's fan) of the style in use
-    const lv = get(p, "leader");
-    if (
-      placed &&
-      rect !== null &&
-      leaderStyle !== null &&
-      lv !== undefined &&
-      get(p, "leaders") === undefined &&
-      asStr(get(lv, "style")) === leaderStyle
-    ) {
-      let pts = pointsOf(get(lv, "points"));
-      if (pts.length >= 2) {
-        if (shift !== null) {
-          const d = shift;
-          pts = pts.map((q) => q.add(d));
+    if (rect !== null && a !== null && r !== undefined) {
+      let d = r.sub(a);
+      if (Number.isFinite(d.x) && Number.isFinite(d.y)) {
+        // (a column stays in its margin: its labels move along it)
+        if (leader?.kind === "column") d = leader.side <= 1 ? new P(0, d.y) : new P(d.x, 0);
+        rect = rect.translate(d);
+        if (leader?.kind === "line") {
+          leader.pts = leader.pts.map((q) => q.add(d));
+          const c = leader.curve;
+          if (c !== null) leader.curve = [c[0].add(d), c[1].add(d), c[2].add(d)];
         }
-        warmLeaders.set(id, pts);
       }
     }
+    if (placed && leader !== null) warmLeaders.set(id, leader);
     const rot = asF64(get(p, "rotation"));
     if (placed && rect !== null && rot !== null && rot !== 0 && Math.abs(rot) <= 100.0) warmRotation.set(id, rot);
     if (get(p, "pin") === false) warmFree.add(id);
