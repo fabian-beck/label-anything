@@ -893,6 +893,9 @@ fn with_article(t: &str) -> String {
 // Semantic checks
 // ---------------------------------------------------------------------------------------
 
+/// The longest text of a label, in code points (spec §5.1).
+const MAX_TEXT_LENGTH: usize = 10_000;
+
 fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
     let Some(root) = p.as_object() else { return };
     let items = root.get("items").and_then(|v| v.as_array());
@@ -928,25 +931,12 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                     }
                 }
             }
-            // icon/box with shape polygon need polygon points
-            let label = it.get("label");
-            let check_poly = |lab: Option<&Value>, base: String, errors: &mut Vec<Issue>| {
-                if let Some(l) = lab {
-                    if l.get("shape").and_then(|s| s.as_str()) == Some("polygon")
-                        && l.get("polygon").is_none()
-                    {
-                        errors.push(Issue::new(
-                            format!("{base}/polygon"),
-                            "required",
-                            "shape 'polygon' needs 'polygon' points",
-                        ));
+            if let Some(label) = it.get("label") {
+                check_label(label, &format!("/items/{i}/label"), errors);
+                if let Some(Value::Array(parts)) = label.get("parts") {
+                    for (j, part) in parts.iter().enumerate() {
+                        check_label(part, &format!("/items/{i}/label/parts/{j}"), errors);
                     }
-                }
-            };
-            check_poly(label, format!("/items/{i}/label"), errors);
-            if let Some(Value::Array(parts)) = label.and_then(|l| l.get("parts")) {
-                for (j, part) in parts.iter().enumerate() {
-                    check_poly(Some(part), format!("/items/{i}/label/parts/{j}"), errors);
                 }
             }
             // area anchors must have a non-degenerate polygon
@@ -1126,6 +1116,37 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
     }
 }
 
+/// The checks of a label or a part of one: a polygon has points, no text is over the limit.
+fn check_label(label: &Value, base: &str, errors: &mut Vec<Issue>) {
+    if label.get("shape").and_then(|s| s.as_str()) == Some("polygon")
+        && label.get("polygon").is_none()
+    {
+        errors.push(Issue::new(
+            format!("{base}/polygon"),
+            "required",
+            "shape 'polygon' needs 'polygon' points",
+        ));
+    }
+    let mut check_text = |ptr: String, text: &Value| {
+        let n = text.as_str().map_or(0, |s| s.chars().count());
+        if n > MAX_TEXT_LENGTH {
+            errors.push(Issue::new(
+                ptr,
+                "limit",
+                format!("the text has {n} characters (at most {MAX_TEXT_LENGTH})"),
+            ));
+        }
+    };
+    if let Some(text) = label.get("text") {
+        check_text(format!("{base}/text"), text);
+    }
+    if let Some(Value::Array(alternatives)) = label.get("alternatives") {
+        for (k, text) in alternatives.iter().enumerate() {
+            check_text(format!("{base}/alternatives/{k}"), text);
+        }
+    }
+}
+
 /// Classes produced by the problem's obstacle sources, plus reserved classes.
 fn known_classes(root: &Map<String, Value>) -> BTreeSet<String> {
     let mut k: BTreeSet<String> = RESERVED_CLASSES.iter().map(|s| s.to_string()).collect();
@@ -1290,6 +1311,32 @@ mod tests {
             "{c:?}"
         );
         assert_eq!(r.warnings[0].code, "unknown_class");
+    }
+
+    #[test]
+    fn texts_have_a_length_limit() {
+        let problem = |n: usize| {
+            let anchor = json!({"type": "point", "x": 1, "y": 2});
+            let long = "\u{1f600}".repeat(n);
+            json!({"items": [
+                {"anchor": anchor, "label": {"type": "text", "text": "A", "alternatives": ["B", long]}},
+                {"anchor": anchor, "label": {"type": "composite", "parts": [{"type": "text", "text": long}]}}
+            ]})
+        };
+        assert!(validate(&problem(10_000)).valid);
+        let r = validate(&problem(10_001));
+        let limit = |pointer: &str| (pointer.to_string(), "limit".to_string());
+        assert_eq!(
+            codes(&r),
+            [
+                limit("/items/0/label/alternatives/1"),
+                limit("/items/1/label/parts/0/text")
+            ]
+        );
+        assert_eq!(
+            r.errors[0].message,
+            "the text has 10001 characters (at most 10000)"
+        );
     }
 
     #[test]

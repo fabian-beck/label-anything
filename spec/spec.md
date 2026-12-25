@@ -627,7 +627,8 @@ without a map every home is open space and the terms of regions (§8) are 0.
 * `text`: measured with the built-in shaper (§5.2) unless `width`/`height` are given, or
   with the host's measurement where a binding takes one (a `measure(text, font)` callback
   returning width, ascent and descent; called with the empty string for a font's vertical
-  metrics; none: the built-in measurement).
+  metrics; none: the built-in measurement). A text (or an alternative) longer than 10 000
+  code points is a validation error (`limit`).
 * `icon`, `box`: fixed `width × height`; `shape` (`rect`, `rounded:r`, `circle`,
   `polygon` with `polygon` points) is used for exact collision tests.
 * `composite`: parts laid out in a `row` (default) or `column`, `gap` (default 0)

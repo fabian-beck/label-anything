@@ -787,6 +787,9 @@ function withArticle(t: string): string {
 // Semantic checks
 // ---------------------------------------------------------------------------------------
 
+/** The longest text of a label, in code points (spec §5.1). */
+const MAX_TEXT_LENGTH = 10_000;
+
 function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
   if (!isObject(p)) return;
   const root = p;
@@ -816,12 +819,11 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
           }
         }
       }
-      // icon/box with shape polygon need polygon points
       const label = get(it, "label");
-      checkPoly(label, `/items/${i}/label`, errors);
+      checkLabel(label, `/items/${i}/label`, errors);
       const parts = get(label, "parts");
       if (Array.isArray(parts)) {
-        for (let j = 0; j < parts.length; j++) checkPoly(parts[j], `/items/${i}/label/parts/${j}`, errors);
+        for (let j = 0; j < parts.length; j++) checkLabel(parts[j], `/items/${i}/label/parts/${j}`, errors);
       }
       // area anchors must have a non-degenerate polygon
       if (getPath(it, "anchor", "type") === "area") {
@@ -955,9 +957,21 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
   }
 }
 
-function checkPoly(lab: unknown, base: string, errors: Issue[]): void {
-  if (get(lab, "shape") === "polygon" && get(lab, "polygon") === undefined) {
+/** The checks of a label or a part of one: a polygon has points, no text is over the limit. */
+function checkLabel(label: unknown, base: string, errors: Issue[]): void {
+  if (get(label, "shape") === "polygon" && get(label, "polygon") === undefined) {
     errors.push(new Issue(`${base}/polygon`, "required", "shape 'polygon' needs 'polygon' points"));
+  }
+  const checkText = (ptr: string, text: unknown): void => {
+    // the length counts UTF-16 units, at least as many as code points
+    if (typeof text !== "string" || text.length <= MAX_TEXT_LENGTH) return;
+    const n = [...text].length;
+    if (n > MAX_TEXT_LENGTH) errors.push(new Issue(ptr, "limit", `the text has ${n} characters (at most ${MAX_TEXT_LENGTH})`));
+  };
+  checkText(`${base}/text`, get(label, "text"));
+  const alternatives = get(label, "alternatives");
+  if (Array.isArray(alternatives)) {
+    for (let k = 0; k < alternatives.length; k++) checkText(`${base}/alternatives/${k}`, alternatives[k]);
   }
 }
 

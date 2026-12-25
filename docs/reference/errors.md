@@ -24,7 +24,7 @@ validate a problem and read its issues.
 | `expr_syntax`, `expr_unknown_identifier`, `expr_arity` | an [expression](expressions.md) that does not parse |
 | `unsupported` | a feature this build or environment lacks, such as a decoder for an image format |
 | `invalid_value` | semantically invalid: non-finite numbers, degenerate shapes, and the [errors while preparing](#errors-while-preparing) |
-| `limit` | a size limit: grids over 16 million cells, SVGs nested too deeply or with too many elements |
+| `limit` | a size limit: texts over 10,000 characters, grids over 16 million cells, SVGs nested too deeply or with too many elements |
 
 ## Warning codes
 

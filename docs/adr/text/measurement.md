@@ -20,7 +20,8 @@ from it as one beside it.
   line in constant time.
 - **Few measurements**: calls of a host and full shaping are slow. The searches of the
   wrapping (spec §5.3) start where a line of average characters would end and measure a few
-  lines of about the right length.
+  lines of about the right length. The limit of 10,000 characters per text keeps every
+  script within about a second.
 - **Ink boxes**: a text box spans the ink of its lines plus the padding, from the glyph
   bounds the bundled fonts carry; other fonts, full shaping and host measurement keep the
   ascent and descent.
