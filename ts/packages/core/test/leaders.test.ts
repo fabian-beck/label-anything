@@ -1,11 +1,11 @@
 // Port of the unit tests of rust/crates/la-core/src/leaders.rs.
 import { describe, expect, it } from "vitest";
-import { Kind, Leader, startReach } from "../src/candidates.js";
+import { Kind, Leader, labelShape, startReach } from "../src/candidates.js";
 import { cosDeg } from "../src/detmath.js";
 import { BasicEnv } from "../src/env.js";
-import { P } from "../src/geom/index.js";
+import { P, Rect } from "../src/geom/index.js";
 import { leadersConflict, leadersParallel } from "../src/leaders.js";
-import { LeaderStyle } from "../src/model/index.js";
+import { type LabelShape, LeaderStyle } from "../src/model/index.js";
 import { solveWith } from "../src/place.js";
 
 function leader(pts: [number, number][]): Leader {
@@ -151,5 +151,48 @@ describe("leaders", () => {
     });
     // passed back, the label keeps them
     expect(place({ ...problem, warm_start: r }).placements[0]!.leaders).toEqual(leaders);
+  });
+
+  it("leaders_end_on_the_shape_of_their_label", () => {
+    const triangle = [
+      [13, 0],
+      [26, 26],
+      [0, 26],
+    ];
+    const shapes: [string, LabelShape][] = [
+      ["circle", { kind: "circle" }],
+      ["rounded:6", { kind: "rounded", r: 6 }],
+      ["polygon", { kind: "polygon", pts: triangle.map(([x, y]) => new P(x!, y!)) }],
+    ];
+    type Placement = { leader?: { port: [number, number] }; box: { x: number; y: number } };
+    let checked = 0;
+    for (const [name, shape] of shapes) {
+      for (const style of ["straight", "orthogonal", "elbow", "curved"]) {
+        for (const placement of [
+          { models: ["distant"] },
+          { models: ["boundary"] },
+          { fan: "always", position_order: ["right"] },
+        ]) {
+          const label = { type: "box", width: 26, height: 26, padding: 0, shape: name, polygon: triangle };
+          const r = solveWith(
+            {
+              canvas: { width: 300, height: 200 },
+              placement,
+              leaders: { style },
+              items: Array.from({ length: 6 }, (_, k) => ({ anchor: { type: "point", x: 150, y: 90 + 4 * k }, label })),
+            },
+            new BasicEnv(),
+          ) as { placements: Placement[] };
+          for (const { leader, box } of r.placements) {
+            if (!leader) continue;
+            const s = labelShape(new Rect(box.x, box.y, box.x + 26, box.y + 26), shape)!;
+            const d = s.signedDistance(new P(...leader.port));
+            expect(Math.abs(d), `${name} ${style} ${JSON.stringify(placement)}`).toBeLessThan(0.02);
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
   });
 });

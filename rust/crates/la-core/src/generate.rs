@@ -2,7 +2,7 @@
 //! area and line labels and warm-start candidates (distant and boundary candidates are made in
 //! `leaders.rs` / `boundary.rs`).
 
-use crate::candidates::{is_rect_shape, Cand, Kind, Leader, Side, Turn};
+use crate::candidates::{is_rect_shape, label_shape, Cand, Kind, Leader, Side, Turn};
 use crate::geom::shape::{sign_dir, touch_center, Shape};
 use crate::geom::{dir_of, dist_point_seg, Rect, P};
 use crate::labels::Variant;
@@ -100,7 +100,7 @@ pub fn warm(
     rect: Rect,
 ) -> Option<Cand> {
     let it = item.index as u32;
-    let members = crate::leaders::member_leaders(model, item, &rect);
+    let members = crate::leaders::member_leaders(model, item, v, &rect);
     let came = model.warm_leaders.get(&item.id);
     // (the leaders of a group's label follow from the box, but for the one in a column)
     let own = |l: &&WarmLeader| members.is_empty() || matches!(l, WarmLeader::Column(_));
@@ -176,9 +176,9 @@ pub fn warm(
     if model.leaders.style != LeaderStyle::Straight && members.is_empty() {
         return None;
     }
-    let port = rect.closest_point(refp);
+    let port = v.closest_point(&rect, refp);
     let start = crate::leaders::leader_start(model, item, port);
-    let port = rect.closest_point(start);
+    let port = v.closest_point(&rect, start);
     let l = Leader::new(vec![start, port], model.leaders.style);
     if l.len < item.len.leader_min || l.len > item.len.leader_max + 1e-9 {
         return None;
@@ -204,8 +204,8 @@ const COS_HALF_DEGREE: f64 = 0.999_961_923_064_171_4;
 
 /// A warm-start box as a candidate with the leader `came` that it came with. A boundary
 /// label's leader is that of its column (§6.6). Another one is kept when it still starts
-/// where the item's leaders start and ends on the box (both within 0.5 px) and keeps to the
-/// length limits and, with the `angles` and `elbow` styles, to the allowed directions
+/// where the item's leaders start and ends on the label (both within 0.5 px) and keeps to
+/// the length limits and, with the `angles` and `elbow` styles, to the allowed directions
 /// (within 0.5°); that of a fan label may be short and take any direction.
 fn warm_leader(
     model: &crate::model::Model,
@@ -257,7 +257,9 @@ fn warm_leader(
         minf(port.x - rect.x0, rect.x1 - port.x),
         minf(port.y - rect.y0, rect.y1 - port.y),
     );
-    if rect.dist_point(port) > 0.5 || inside > 0.5 {
+    let on_box = rect.dist_point(port) <= 0.5 && inside <= 0.5;
+    let on_shape = |s: Box<Shape>| s.signed_distance(port).abs() <= 0.5;
+    if !on_box && !label_shape(&rect, &v.shape).is_some_and(on_shape) {
         return None;
     }
     if !fan && matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {

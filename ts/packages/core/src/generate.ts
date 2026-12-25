@@ -19,6 +19,7 @@ import {
   SIDE_INTERNAL,
   type Side,
   isRectShape,
+  labelShape,
   turnOf,
 } from "./candidates.js";
 import { atan2Deg } from "./detmath.js";
@@ -85,7 +86,7 @@ export function pushIn(shape: Shape, o: number, c: P, hw: number, hh: number): P
  */
 export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rect): Cand | null {
   const it = item.index;
-  const members = memberLeaders(model, item, rect);
+  const members = memberLeaders(model, item, v, rect);
   const came = model.warmLeaders.get(item.id);
   // (the leaders of a group's label follow from the box, but for the one in a column)
   if (came !== undefined && (members.length === 0 || came.kind === "column") && !item.ownOnly()) {
@@ -141,9 +142,9 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
     return c;
   }
   if (model.leaders.style !== LS.Straight && members.length === 0) return null;
-  const port0 = rect.closestPoint(refp);
+  const port0 = v.closestPoint(rect, refp);
   const start = leaderStart(model, item, port0);
-  const port = rect.closestPoint(start);
+  const port = v.closestPoint(rect, start);
   const l = new Leader([start, port], model.leaders.style);
   if (l.len < item.len.leaderMin || l.len > item.len.leaderMax + 1e-9) return null;
   const c = new Cand(it, vi, v.level, Kind.Distant, SIDE_DISTANT, 8, rect);
@@ -157,9 +158,9 @@ const COS_HALF_DEGREE = 0.9999619230641714;
 /**
  * A warm-start box as a candidate with the leader `came` that it came with. A boundary
  * label's leader is that of its column (§6.6). Another one is kept when it still starts
- * where the item's leaders start and ends on the box (both within 0.5 px) and keeps to the
- * length limits and, with the `angles` and `elbow` styles, to the allowed directions (within
- * 0.5°); that of a fan label may be short and take any direction.
+ * where the item's leaders start and ends on the label (both within 0.5 px) and keeps to
+ * the length limits and, with the `angles` and `elbow` styles, to the allowed directions
+ * (within 0.5°); that of a fan label may be short and take any direction.
  */
 function warmLeader(
   model: Model,
@@ -196,7 +197,9 @@ function warmLeader(
   const ahead = item.shape.reference().add(pts[1]!.sub(s0));
   if (![s0, port, ahead].some((toward) => s0.dist(leaderStart(model, item, toward)) <= 0.5)) return null;
   const inside = minf(minf(port.x - rect.x0, rect.x1 - port.x), minf(port.y - rect.y0, rect.y1 - port.y));
-  if (rect.distPoint(port) > 0.5 || inside > 0.5) return null;
+  const onBox = rect.distPoint(port) <= 0.5 && inside <= 0.5;
+  const shape = labelShape(rect, v.shape);
+  if (!onBox && !(shape !== null && Math.abs(shape.signedDistance(port)) <= 0.5)) return null;
   if (!fan && (style === LS.Angles || style === LS.Elbow)) {
     const d = pts[1]!.sub(s0).norm();
     if (!distantDirs(model).some(([, u]) => d.dot(u) >= COS_HALF_DEGREE)) return null;

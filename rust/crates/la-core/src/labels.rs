@@ -1,8 +1,9 @@
 //! Label measurement and label variants (spec §5.1–5.4).
 
 use crate::env::{Env, FontSpec};
-use crate::geom::{polygon::convex_hull, Rect, P};
-use crate::math::maxf;
+use crate::geom::polygon::{self, convex_hull};
+use crate::geom::{Rect, P};
+use crate::math::{clampf, maxf, minf, sign_eps};
 use crate::model::{
     FixedKind, FontSel, Item, LabelShape, LabelSpec, PartSpec, TextAlign, TextSpec, Truncate,
     WrapSpec,
@@ -285,6 +286,52 @@ pub struct Variant {
 impl Variant {
     pub fn lines(&self) -> usize {
         self.text.as_ref().map(|t| t.lines.len()).unwrap_or(1)
+    }
+
+    /// The radius of the corners of the label's shape, and half the width and height of the
+    /// box of their centers (a circle is all corner).
+    fn corners(&self) -> (f64, f64, f64) {
+        let (hw, hh) = (self.w * 0.5, self.h * 0.5);
+        match self.shape {
+            LabelShape::Circle => (minf(hw, hh), 0.0, 0.0),
+            LabelShape::Rounded(r) => {
+                let r = clampf(r, 0.0, minf(hw, hh));
+                (r, hw - r, hh - r)
+            }
+            _ => (0.0, hw, hh),
+        }
+    }
+
+    /// The way from the `nearest` port of a leader in direction `d` to the middle of the
+    /// label's box. The port is a corner of the box (a round one is met squarely) or the
+    /// middle of a side; on a circle or a polygon it is on the line to the middle.
+    pub fn from_port(&self, d: P) -> P {
+        if let LabelShape::Polygon(pts) = &self.shape {
+            if pts.len() >= 3 {
+                let m = P::new(self.w * 0.5, self.h * 0.5);
+                return m - polygon::last_crossing(std::slice::from_ref(pts), m, -d);
+            }
+        }
+        let (r, cw, ch) = self.corners();
+        let (sx, sy) = (sign_eps(d.x, 1e-9), sign_eps(d.y, 1e-9));
+        P::new(d.x * r + sx * cw, d.y * r + sy * ch)
+    }
+
+    /// The point of the label's shape in the box `rect` that is closest to `p` outside it.
+    pub fn closest_point(&self, rect: &Rect, p: P) -> P {
+        match &self.shape {
+            LabelShape::Polygon(pts) if pts.len() >= 3 => {
+                let o = P::new(rect.x0, rect.y0);
+                o + polygon::closest_point(std::slice::from_ref(pts), p - o)
+            }
+            _ => match self.corners() {
+                (0.0, ..) => rect.closest_point(p),
+                (r, cw, ch) => {
+                    let q = Rect::from_center(rect.center(), cw, ch).closest_point(p);
+                    q + (p - q).norm() * r
+                }
+            },
+        }
     }
 
     /// Whether the label with the box `r` hides what lies in `b` (spec §4.4): `b` is in the

@@ -11,7 +11,7 @@ import { BasicEnv } from "./env.js";
 import { EPS, P, Rect, dirOf, distPointSeg, segIntersects, segSegDistXY } from "./geom/index.js";
 import type { Shape } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { clampf, cmpF64, len2d, maxf, minf, signEps } from "./math.js";
+import { cmpF64, len2d, maxf, minf, signEps } from "./math.js";
 import { Attach, Effort, type Item, LeaderStyle, type Model, Port, posDir } from "./model/index.js";
 import type { Obstacles } from "./obstacles.js";
 import { IdList } from "./spatial.js";
@@ -34,12 +34,12 @@ function startAt(model: Model, mark: Shape, tip: boolean, gap: number, toward: P
  * the nearest point of the label (spec §7). They follow from the box alone, so that a warm
  * start gives the same.
  */
-export function memberLeaders(model: Model, item: Item, rect: Rect): Leader[] {
+export function memberLeaders(model: Model, item: Item, v: Variant, rect: Rect): Leader[] {
   return model.groupMembers(item.index).map((mi) => {
     const [, mark, tip] = model.leaderMark(item.index, mi);
-    const toward = rect.closestPoint(mark.reference());
+    const toward = v.closestPoint(rect, mark.reference());
     const s0 = startAt(model, mark, tip, model.items[mi]!.len.anchorGap, toward);
-    const l = new Leader([s0, rect.closestPoint(s0)], model.leaders.style);
+    const l = new Leader([s0, v.closestPoint(rect, s0)], model.leaders.style);
     l.member = mi;
     return l;
   });
@@ -169,30 +169,29 @@ export function stubLeader(item: Item, r: Rect): Leader | null {
 const AC = new Float64Array(2);
 
 /**
- * Center of a label of half size (hw, hh) placed so that its port side faces direction
- * `(dx, dy)` at `(tx, ty)` (Rust `attach_label`; the port is `t` itself), into {@link AC}.
+ * Center of a label of variant `v` placed so that its port side faces direction `(dx, dy)`
+ * at `(tx, ty)` (Rust `attach_label`; the port is `t` itself), into {@link AC}.
  */
-function attachCenter(tx: number, ty: number, dx: number, dy: number, hw: number, hh: number, port: Port): void {
-  const sx = signEps(dx, 1e-9);
-  const sy = signEps(dy, 1e-9);
+function attachCenter(tx: number, ty: number, dx: number, dy: number, v: Variant, port: Port): void {
   if (port === Port.SideCenter || port === Port.Baseline) {
     if (Math.abs(dx) >= Math.abs(dy) * 0.999) {
-      AC[0] = tx + sx * hw;
+      AC[0] = tx + signEps(dx, 1e-9) * (v.w * 0.5);
       AC[1] = ty;
     } else {
       AC[0] = tx;
-      AC[1] = ty + sy * hh;
+      AC[1] = ty + signEps(dy, 1e-9) * (v.h * 0.5);
     }
     return;
   }
-  AC[0] = tx + sx * hw;
-  AC[1] = ty + sy * hh;
+  v.fromPort(dx, dy, AC);
+  AC[0] = tx + AC[0]!;
+  AC[1] = ty + AC[1]!;
 }
 
 /** The box of {@link attachCenter} for a leader that ends at `t` in direction `d`. */
-export function attachLabel(t: P, d: P, hw: number, hh: number, port: Port): Rect {
-  attachCenter(t.x, t.y, d.x, d.y, hw, hh, port);
-  return new Rect(AC[0]! - hw, AC[1]! - hh, AC[0]! + hw, AC[1]! + hh);
+export function attachLabel(t: P, d: P, v: Variant, port: Port): Rect {
+  attachCenter(t.x, t.y, d.x, d.y, v, port);
+  return Rect.fromCenter(new P(AC[0]!, AC[1]!), v.w * 0.5, v.h * 0.5);
 }
 
 /**
@@ -333,7 +332,7 @@ export function distant(
       l.underline = [p, new P(far, p.y)];
     }
     const c = new Cand(it, vi, v.level, Kind.Distant, SIDE_DISTANT, 8 + ring * 0.5, rect);
-    c.leaders = memberLeaders(model, item, rect);
+    c.leaders = memberLeaders(model, item, v, rect);
     if (c.leaders.length === 0) c.leaders = [l];
     out.push(c);
   };
@@ -396,7 +395,7 @@ export function distant(
           break;
         }
         case LeaderStyle.Orthogonal: {
-          attachCenter(tx, ty, dx, dy, hw, hh, Port.SideCenter);
+          attachCenter(tx, ty, dx, dy, v, Port.SideCenter);
           const cx = AC[0]!;
           const cy = AC[1]!;
           kb[0] = cx - hw;
@@ -416,7 +415,7 @@ export function distant(
           break;
         }
         case LeaderStyle.Curved: {
-          attachCenter(tx, ty, dx, dy, hw, hh, port);
+          attachCenter(tx, ty, dx, dy, v, port);
           const cx = AC[0]!;
           const cy = AC[1]!;
           kb[0] = cx - hw;
@@ -426,9 +425,9 @@ export function distant(
           if (!keep(vi)) continue;
           start ??= startAtRef ? ref : new P(sx0, sy0);
           const rect = new Rect(cx - hw, cy - hh, cx + hw, cy + hh);
-          const p0 = rect.closestPoint(start);
+          const p0 = v.closestPoint(rect, start);
           const s0 = leaderStart(model, item, p0);
-          const portPt = rect.closestPoint(s0);
+          const portPt = v.closestPoint(rect, s0);
           // straight and two bows; the flattened curve is the collision geometry
           for (const bow of BOWS) {
             const pts = curvePoints(s0, portPt, bow);
@@ -458,7 +457,7 @@ export function distant(
             x1 = b.x1;
             y1 = b.y1;
           } else {
-            attachCenter(tx, ty, dx, dy, hw, hh, port);
+            attachCenter(tx, ty, dx, dy, v, port);
             const cx = AC[0]!;
             const cy = AC[1]!;
             x0 = cx - hw;
@@ -473,14 +472,8 @@ export function distant(
           if (!keep(vi)) continue;
           const rect = new Rect(x0, y0, x1, y1);
           if (style === LeaderStyle.Straight && port === Port.Nearest) {
-            // port = rect.closest_point(start); s0 = leader_start(port);
-            // port = rect.closest_point(s0)
-            LS[0] = clampf(sx0, x0, x1);
-            LS[1] = clampf(sy0, y0, y1);
-            const s0AtRef = leaderStartIn(model, item.shape, item.tip, len.anchorGap);
-            const s0x = LS[0]!;
-            const s0y = LS[1]!;
-            push(rect, [s0AtRef ? ref : new P(s0x, s0y), new P(clampf(s0x, x0, x1), clampf(s0y, y0, y1))], k, false);
+            const s0 = leaderStart(model, item, v.closestPoint(rect, new P(sx0, sy0)));
+            push(rect, [s0, v.closestPoint(rect, s0)], k, false);
           } else {
             start ??= startAtRef ? ref : new P(sx0, sy0);
             push(rect, [start, new P(tx, ty)], k, under !== null);
@@ -505,7 +498,7 @@ export function distant(
       // baseline: the side edge facing the item, at the underline's height
       const portPt = baseline
         ? new P(start0.x <= seed.x ? rect.x0 : rect.x1, rect.y0 + under)
-        : rect.closestPoint(start0);
+        : v.closestPoint(rect, start0);
       const start = leaderStart(model, item, portPt);
       let pts: P[];
       if (style === LeaderStyle.Orthogonal) {

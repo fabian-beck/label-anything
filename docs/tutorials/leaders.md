@@ -24,7 +24,7 @@ leader (`distant`), at most `max_distance` away.
     --8<-- "examples/tutorials/problems/leaders-straight.json:5:5"
     ```
 
-    One segment from the mark to the nearest point of the label box (`port: "nearest"`).
+    One segment from the mark to the nearest point of the label (`port: "nearest"`).
 
     ![Straight leaders](../assets/gallery/leaders-straight.svg)
 
