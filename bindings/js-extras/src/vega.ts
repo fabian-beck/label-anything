@@ -16,10 +16,10 @@
  * Like `label`, it works on a text mark with reactive geometry (`from.data` = the labeled mark)
  * and writes `x`, `y`, `opacity`, `align` and `baseline` (`as`). With `leaders`, it also writes
  * `leaderPath` (SVG path data, for a `path` mark on the text mark's data). Avoided marks become
- * vector obstacles with their mark name as class. `options` takes further fields of the problem
- * as JSON, such as `{"avoid": {"label": {"trend": 0.5}}}`. Vega draws the text items as encoded,
- * so labels are moved but never wrapped or shrunk (the ladder leaves out `wrap`, `truncate` and
- * `shrink`).
+ * obstacles in the shape that Vega draws, with their mark name as class. `options` takes further
+ * fields of the problem as JSON, such as `{"avoid": {"label": {"trend": 0.5}}}`. Vega draws the
+ * text items as encoded, so labels are moved but never wrapped or shrunk (the ladder leaves out
+ * `wrap`, `truncate` and `shrink`).
  */
 import type { FontSpec, LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
 import { isPromiseLike, resolveEngine, type AnyEngine, type Engine } from "./engine.js";
@@ -32,6 +32,8 @@ export interface VegaLike {
   Transform: { call(self: unknown, value: unknown, params: unknown): void; prototype: object };
   inherits(child: unknown, parent: unknown, members?: object): unknown;
   textMetrics?: { width(item: object, text: string): number };
+  /** How Vega draws each type of mark in SVG; a `nested` one has a single path for all of its items. */
+  Marks?: Record<string, { nested?: boolean; attr(emit: (name: string, value: unknown) => void, item: object): void }>;
 }
 
 export interface VegaTransformDefaults {
@@ -181,6 +183,7 @@ function layout(
   });
 
   const vectors: VectorLayer[] = [];
+  const svg: { source: string; classes: { selector: string; class: string }[] }[] = [];
   const avoided = (params.avoidMarks as SceneItem[][] | undefined) ?? [];
   const names = avoided.map((markItems, k) => markItems[0]?.mark?.name ?? `avoid${k}`);
   const classes = classesOf(names);
@@ -188,9 +191,11 @@ function layout(
   const hard: Record<string, "hard"> = {};
   avoided.forEach((markItems, k) => {
     const id = classes.get(names[k]!)!;
-    const layer = obstacleLayer(markItems, id);
-    if (!layer) return;
-    vectors.push(layer);
+    const source = outlines(vega, markItems, size);
+    const layer = source ? null : obstacleLayer(markItems, id);
+    if (source) svg.push({ source, classes: [{ selector: "*", class: id }] });
+    else if (layer) vectors.push(layer);
+    else return;
     hard[id] = "hard";
   });
   const costs = avoidByClass(opts.avoid, classes);
@@ -198,7 +203,7 @@ function layout(
 
   // Vega draws the text items as encoded: labels are moved, never wrapped or shrunk.
   const problem = keepHostText(
-    buildProblem({ canvas: { width: size[0], height: size[1] }, items, ...(vectors.length ? { obstacles: { vector: vectors } } : {}) }, opts, font),
+    buildProblem({ canvas: { width: size[0], height: size[1] }, items, obstacles: { ...(vectors.length && { vector: vectors }), ...(svg.length && { svg }) } }, opts, font),
   );
   const measure = vega.textMetrics
     ? (text: string, f: FontSpec) => ({
@@ -251,7 +256,32 @@ function baseGeometry(
   return { anchor, mark: { shape: "rect", w, h } };
 }
 
-/** Vector obstacles of the items of an avoided mark. */
+/** Marks that are more than boxes and straight lines. */
+const SHAPED = new Set(["arc", "area", "path", "shape", "trail"]);
+/** What of a mark is drawn. */
+const PAINT = { fill: "fill", fillOpacity: "fill-opacity", stroke: "stroke", strokeOpacity: "stroke-opacity", strokeWidth: "stroke-width", opacity: "opacity" };
+
+/** SVG of an avoided mark with a shape of its own, as Vega draws it; `undefined` for other marks. */
+function outlines(vega: VegaLike, items: SceneItem[], [width, height]: [number, number]): string | undefined {
+  const first = items[0];
+  const type = first?.mark?.marktype ?? "";
+  const curved = type === "line" && first!.interpolate !== undefined && first!.interpolate !== "linear";
+  const mark = SHAPED.has(type) || curved ? vega.Marks?.[type] : undefined;
+  if (!mark) return undefined;
+  const paths = (mark.nested ? [first!] : items).map((item) => {
+    let attributes = "";
+    // (a gradient is an object)
+    const emit = (name: string, value: unknown) => {
+      if (value !== undefined && value !== null) attributes += ` ${name}="${typeof value === "object" ? "black" : String(value).replace(/[&<"]/g, "")}"`;
+    };
+    mark.attr(emit, item);
+    for (const [key, name] of Object.entries(PAINT)) emit(name, item[key]);
+    return `<path${attributes}/>`;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" fill="none">${paths.join("")}</svg>`;
+}
+
+/** Vector obstacles of the items of an avoided mark: boxes and straight lines. */
 function obstacleLayer(markItems: SceneItem[], id: string): VectorLayer | null {
   const rects: [number, number, number, number][] = [];
   const polylines: [number, number][][] = [];

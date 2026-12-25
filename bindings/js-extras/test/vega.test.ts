@@ -10,7 +10,12 @@ const values = [
   { name: "Delta", x: 4, y: 4, pop: 1 },
 ];
 
-function spec(transform: Record<string, unknown>, trend = "trend") {
+const rule = {
+  type: "rule",
+  encode: { enter: { x: { value: 0 }, y: { value: 100 }, x2: { value: 300 }, y2: { value: 100 } } },
+};
+
+function spec(transform: Record<string, unknown>, trend = "trend", drawn: object = rule) {
   return {
     width: 300,
     height: 200,
@@ -20,11 +25,7 @@ function spec(transform: Record<string, unknown>, trend = "trend") {
       { name: "y", domain: { data: "table", field: "y" }, range: "height" },
     ],
     marks: [
-      {
-        name: trend,
-        type: "rule",
-        encode: { enter: { x: { value: 0 }, y: { value: 100 }, x2: { value: 300 }, y2: { value: 100 } } },
-      },
+      { name: trend, ...drawn },
       {
         name: "points",
         type: "symbol",
@@ -42,8 +43,8 @@ function spec(transform: Record<string, unknown>, trend = "trend") {
   };
 }
 
-async function run(transform: Record<string, unknown>, trend?: string) {
-  const view = new vega.View(vega.parse(spec(transform, trend) as vega.Spec), { renderer: "none" });
+async function run(transform: Record<string, unknown>, trend?: string, drawn?: object) {
+  const view = new vega.View(vega.parse(spec(transform, trend, drawn) as vega.Spec), { renderer: "none" });
   await view.runAsync();
   // `root` is not in vega's type declarations
   const { root: scene } = view.scenegraph() as unknown as { root: { items: { items: { name?: string; items: Record<string, unknown>[] }[] }[] } };
@@ -84,6 +85,17 @@ describe("Vega labelAnything transform", () => {
       expect(engine.last.problem.obstacles?.vector?.map((v) => v.class)).toEqual([id]);
       expect(engine.last.problem.avoid).toMatchObject({ label: { [id]: "hard", ink: 0 }, leader: { [id]: 2 } });
     }
+  });
+
+  it.each([
+    ["area", { x: { scale: "x", field: "x" }, y: { signal: "40 * datum.x" }, y2: { signal: "40 * datum.x + 4" }, fill: { value: "grey" } }],
+    ["path", { path: { value: "M0,200L300,0" }, stroke: { value: "grey" } }],
+    ["arc", { x: { value: 150 }, y: { value: 100 }, innerRadius: { value: 96 }, outerRadius: { value: 98 }, endAngle: { value: 6.28 }, fill: { value: "grey" } }],
+  ])("loses no label to the box around an avoided mark (%s)", async (type, enter) => {
+    registerVegaTransform(vega as never);
+    const drawn = { type, from: type === "area" ? { data: "table" } : undefined, encode: { enter } };
+    const labeled = async (o: Record<string, unknown>) => (await run(o, "trend", drawn)).filter((t) => t.opacity === 1).map((t) => t.text);
+    expect(await labeled({ avoidMarks: ["trend"] })).toEqual(await labeled({}));
   });
 
   it("takes numbers in strings as priorities, and names the text without a number", async () => {
