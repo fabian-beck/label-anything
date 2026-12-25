@@ -54,10 +54,10 @@ them:
 
 ## Cytoscape.js
 
-`labelCytoscape` lets Cytoscape draw its own labels, as your stylesheet has them: wrapped, on
-a background, turned. It sets their positions and hides omitted ones. It solves again after
-layouts, node drags and graph changes. An edge with a label is labeled along its line, a
-compound node along its top edge.
+`labelCytoscape` lets Cytoscape (3.12 or later) draw its own labels, as your stylesheet has
+them: wrapped, on a background, turned. It sets their positions and hides omitted ones. It
+solves again after layouts, node drags and graph changes. An edge with a label is labeled
+along its line, a compound node along its top edge.
 
 ```js
 --8<-- "examples/tutorials/js/browser/cytoscape.mjs:cytoscape"
@@ -69,9 +69,9 @@ an edge stay where Cytoscape draws them, and no label avoids them.
 
 ## sigma.js
 
-`labelSigma` replaces the label renderer of sigma.js 2 and 3 (`npm install sigma@3`). It does
-not work with sigma.js 4, which draws labels in WebGL. It solves again after camera moves,
-layouts and graph changes, starting from the previous result, as the
+`labelSigma` replaces the label renderer of sigma.js 3 (`npm install sigma@3`) or 2 (since
+2.3). It does not work with sigma.js 4, which draws labels in WebGL. It solves again after
+camera moves, layouts and graph changes, starting from the previous result, as the
 [map helpers](interactive-maps.md) do: while the camera pans, no label moves.
 
 ```js

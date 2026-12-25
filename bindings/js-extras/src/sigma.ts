@@ -1,5 +1,5 @@
 /**
- * sigma.js 2 and 3: node and edge labels placed by Label Anything.
+ * sigma.js 3, and 2 since 2.3: node and edge labels placed by Label Anything.
  *
  * ```js
  * import { labelSigma } from "@label-anything/extras/sigma";

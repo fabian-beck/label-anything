@@ -1,5 +1,5 @@
 /**
- * Cytoscape.js: node and edge labels placed by Label Anything.
+ * Cytoscape.js since 3.12: node and edge labels placed by Label Anything.
  *
  * ```js
  * import { labelCytoscape } from "@label-anything/extras/cytoscape";
