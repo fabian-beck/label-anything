@@ -43,10 +43,12 @@ import { SVG_NS } from "./svg.js";
 
 type P = { x: number; y: number };
 
-/** The parts of a Cytoscape node or edge used here. */
+/** The parts of a Cytoscape node or edge used here, and by functions for `text` and `priority`. */
 export interface CyElement {
   id(): string;
   data(name?: string): any;
+  selected(): boolean;
+  hasClass(name: string): boolean;
   visible(): boolean;
   effectiveOpacity(): number;
   style(name: string): unknown;
@@ -55,7 +57,7 @@ export interface CyElement {
   boundingBox?(): unknown;
 }
 
-/** The parts of a Cytoscape node used here, and by functions for `text` and `priority`. */
+/** Those of a node alone. */
 export interface CyNode extends CyElement {
   position(): P;
   outerWidth(): number;
@@ -64,7 +66,7 @@ export interface CyNode extends CyElement {
   isParent?(): boolean;
 }
 
-/** The parts of a Cytoscape edge used here. */
+/** Those of an edge alone. */
 export interface CyEdge extends CyElement {
   /** Where Cytoscape draws the edge's label (needs a renderer). */
   midpoint?(): P | undefined;

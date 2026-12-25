@@ -32,10 +32,11 @@ describe("Cytoscape labels", () => {
   it("solves in model coordinates and positions Cytoscape's own labels", () => {
     const cy = graph();
     const engine = fakeEngine();
-    const labels = labelCytoscape(cy, { engine, priority: (n) => n.degree(), text: (n) => n.data("label"), measure: false });
+    cy.getElementById("c").select();
+    const labels = labelCytoscape(cy, { engine, priority: (n) => (n.selected() ? 100 : n.degree()), text: (n) => n.data("label"), measure: false });
     const { problem } = engine.last;
     expect(problem.canvas).toBeUndefined(); // unbounded: the solve does not depend on the viewport
-    expect(problem.items.map((i) => [i.id, i.priority])).toEqual([["a", 2], ["b", 1], ["c", 1]]);
+    expect(problem.items.map((i) => [i.id, i.priority])).toEqual([["a", 2], ["b", 1], ["c", 100]]);
     expect(problem.items[0]!.anchor).toMatchObject({ x: 0, y: 0, mark: { shape: "circle", r: 10 } });
     expect(problem.items[0]!.label).toMatchObject({ type: "text", text: "Alpha", font: { size: 12 } });
     const vector = problem.obstacles!.vector!;
