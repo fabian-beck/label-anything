@@ -3,7 +3,7 @@
 // !important rules < inline !important. Invalid values are dropped at cascade time.
 
 import { type PaintSpec, parseAlpha, parsePaint, trimAscii } from "./color.js";
-import { type Decl, MAX_VAR_DEPTH, type Vars, substitute } from "./css.js";
+import { type Decl, type Vars, substitute } from "./css.js";
 import { CM, IN, type Length, MM, PC, PT, asciiLower, parseLength, parseNumber, px, resolveLength } from "./num.js";
 import { parseOrigin, parseTransform } from "./transform.js";
 
@@ -39,7 +39,9 @@ export interface Specified {
   vertical?: Spec<boolean>;
   /** The valid CSS declarations of {@link GEOMETRY} properties, which override attributes. */
   geometry?: Map<string, string>;
-  /** The custom properties and the declarations with a `var()`. */
+  /** The custom properties. */
+  custom?: Map<string, string>;
+  /** The declarations with a `var()`. */
   vars?: Map<string, string>;
 }
 
@@ -91,7 +93,7 @@ export function initialStyle(): Computed {
     word_spacing: 0,
     vertical: false,
     preserve_space: false,
-    vars: new Map(),
+    vars: { own: new Map(), parent: null },
   };
 }
 
@@ -139,22 +141,15 @@ export const EMPTY_SPECIFIED: Specified = Object.freeze({});
  * custom properties of the element, some of them inherited.
  */
 export function resolveVars(s: Specified, inherited: Vars, ctx: CascadeContext): [Specified, Vars] {
-  const out: Specified = { ...s, vars: undefined, geometry: s.geometry && new Map(s.geometry) };
-  const own = [...s.vars!].filter(([n]) => n.startsWith("--"));
+  const out: Specified = { ...s, geometry: s.geometry && new Map(s.geometry) };
   let vars = inherited;
-  if (own.length > 0) {
-    const all = new Map([...inherited, ...own]);
-    const computed = new Map(all);
-    for (const [name, value] of own) {
-      const v = substitute(value, all, MAX_VAR_DEPTH);
-      if (v === null) computed.delete(name);
-      else computed.set(name, v);
-    }
-    vars = computed;
+  if (s.custom !== undefined) {
+    const given = { own: s.custom, parent: inherited };
+    const own = new Map<string, string | null>();
+    for (const [name, value] of s.custom) own.set(name, substitute(value, given));
+    vars = { own, parent: inherited };
   }
-  for (const [name, value] of s.vars!) {
-    if (!name.startsWith("--")) applyDecl(out, name, substitute(value, vars, MAX_VAR_DEPTH) ?? "unset", ctx);
-  }
+  for (const [name, value] of s.vars ?? []) applyDecl(out, name, substitute(value, vars) ?? "unset", ctx);
   return [out, vars];
 }
 
@@ -163,7 +158,7 @@ export function compute(s: Specified, p: Computed, xmlSpace: boolean | null, ctx
   // Nothing specified and the parent's non-inherited properties are initial: identical.
   if (s === EMPTY_SPECIFIED && xmlSpace === null && p.opacity === 1 && !p.display_none && !p.non_scaling) return p;
   let { vars } = p;
-  if (s.vars !== undefined) [s, vars] = resolveVars(s, vars, ctx);
+  if (s.custom !== undefined || s.vars !== undefined) [s, vars] = resolveVars(s, vars, ctx);
   let fontSize: number;
   const fs = s.font_size;
   if (fs === undefined || fs.s === "inherit") fontSize = p.font_size;
@@ -604,8 +599,12 @@ export function cascade(
 ): Specified {
   const s: Specified = {};
   const apply = (name: string, value: string): void => {
+    if (name.startsWith("--")) {
+      (s.custom ??= new Map()).set(name, value);
+      return;
+    }
     s.vars?.delete(name);
-    if (name.startsWith("--") || value.includes("var(")) (s.vars ??= new Map()).set(name, value);
+    if (value.includes("var(")) (s.vars ??= new Map()).set(name, value);
     else applyDecl(s, name, value, ctx);
   };
   let any = false;

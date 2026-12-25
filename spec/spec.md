@@ -355,16 +355,17 @@ outside the subset below, or uses a pseudo-class but `:root`, are dropped; @-rul
 skipped), inline `style`, `!important` rules, inline `!important`. Invalid values are
 ignored; `inherit`, `initial`, `unset` work. All properties but `opacity`, `display` and
 `vector-effect` inherit; `opacity` multiplies down the tree. `var(--name, fallback)` is
-replaced by the custom property of the element or its nearest ancestor with one, else by the
-fallback; without either (or when custom properties refer to one another more than 8 deep, or
-the value gets longer than 10,000 UTF-16 units) the property is `unset`.
-`light-dark(a, b)` is the colour `a`. A paint is *none* for `none`, colours with alpha 0 and
-`url(#id)` with a missing target and no fallback; existing paint servers and
-`currentColor` count as opaque. An element is **filled** if fill alpha × `fill-opacity` > 0 (images: always; `<line>`: never),
-**stroked** if stroke alpha × `stroke-opacity` > 0 and `stroke-width` > 0, and **drawn**
-if it is rendered (not `display:none`, not inside `<defs>`, `<clipPath>`, `<mask>`,
-`<marker>`, `<pattern>`, `<symbol>` or other non-rendering elements unless instantiated by
-`<use>`), its `visibility` is `visible` and the product of opacities is > 0.
+replaced by the custom property of the element or its nearest ancestor with one, else by
+the fallback; without either (or when custom properties refer to one another more than 8
+deep, or with more than 10,000 UTF-16 units of text to read) the property is `unset`.
+`light-dark(a, b)` is the colour `a`. A paint is *none* for `none`, colours with alpha 0
+and `url(#id)` with a missing target and no fallback; existing paint servers and
+`currentColor` count as opaque. An element is **filled** if fill alpha × `fill-opacity` >
+0 (images: always; `<line>`: never), **stroked** if stroke alpha × `stroke-opacity` > 0
+and `stroke-width` > 0, and **drawn** if it is rendered (not `display:none`, not inside
+`<defs>`, `<clipPath>`, `<mask>`, `<marker>`, `<pattern>`, `<symbol>` or other
+non-rendering elements unless instantiated by `<use>`), its `visibility` is `visible` and
+the product of opacities is > 0.
 
 **Geometry properties.** As CSS declarations, `x`, `y`, `width`, `height`, `cx`, `cy`, `r`,
 `rx`, `ry` (lengths; the size of the root in no percentage), `transform` and

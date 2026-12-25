@@ -5,6 +5,7 @@ import { parseColorAlpha, parsePaint } from "../src/color.js";
 import { parseDeclarations, parseStylesheet } from "../src/css.js";
 import { Flattener, arcSegments, MAX_CURVE_SEGMENTS } from "../src/flatten.js";
 import { type Affine, IDENTITY, affine, apply } from "../src/geom.js";
+import { parseSvg } from "../src/index.js";
 import { parseFirstLength, parseLength, parseNumberList, resolveLength, scanNumber } from "../src/num.js";
 import { parsePath } from "../src/path.js";
 import { parseSelectorList } from "../src/selector.js";
@@ -135,6 +136,13 @@ describe("css", () => {
       { name: "stroke", value: "url(data:a;b)", important: false },
       { name: "font-size", value: "12px", important: true },
     ]);
+  });
+
+  it("gives variables that expand too much no value", () => {
+    let css = "--l0:;";
+    for (let k = 1; k < 8; k++) css += `--l${k}:${`var(--l${k - 1},)`.repeat(100)};`;
+    const r = parseSvg(`<svg><rect width="9" height="9" style="${css}fill:none var(--l7)"/></svg>`, {});
+    expect(r.ok && r.value.elements[1]!.filled).toBe(true);
   });
 });
 

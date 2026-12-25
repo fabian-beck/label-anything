@@ -5,6 +5,7 @@
 //! at-rules (`@media`, `@font-face`, `@import`, `@keyframes`, ...) including their blocks.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use crate::selector::{parse_selector_list, Complex, SelectorMode};
 
@@ -78,14 +79,39 @@ pub(crate) fn find_top(b: &[u8], mut i: usize, targets: &[u8]) -> usize {
     b.len()
 }
 
-/// Custom properties (`--name`) and their values.
-pub(crate) type Vars = BTreeMap<String, String>;
+/// The custom properties (`--name`) of an element, some without a value, and those that it
+/// inherits.
+#[derive(Debug, Default)]
+pub(crate) struct Vars {
+    pub own: BTreeMap<String, Option<String>>,
+    pub parent: Option<Rc<Vars>>,
+}
+
+impl Vars {
+    fn get(&self, name: &str) -> Option<&str> {
+        match self.own.get(name) {
+            Some(value) => value.as_deref(),
+            None => self.parent.as_ref()?.get(name),
+        }
+    }
+}
 
 /// How deep the values of custom properties may refer to one another.
-pub(crate) const MAX_VAR_DEPTH: u32 = 8;
+const MAX_VAR_DEPTH: u32 = 8;
+
+/// How much text (UTF-16 units) may be read for one value, with that of all its `var()`s.
+const MAX_VAR_TEXT: usize = 10_000;
 
 /// `value` with its `var(--name, fallback)`s replaced; `None` when one of them has no value.
-pub(crate) fn substitute(value: &str, vars: &Vars, depth: u32) -> Option<String> {
+pub(crate) fn substitute(value: &str, vars: &Vars) -> Option<String> {
+    replace_vars(value, vars, MAX_VAR_DEPTH, &mut { MAX_VAR_TEXT })
+}
+
+fn replace_vars(value: &str, vars: &Vars, depth: u32, left: &mut usize) -> Option<String> {
+    *left -= value.encode_utf16().take(*left).count();
+    if *left == 0 {
+        return None;
+    }
     let b = value.as_bytes();
     let mut out = String::new();
     let mut i = 0;
@@ -95,15 +121,14 @@ pub(crate) fn substitute(value: &str, vars: &Vars, depth: u32) -> Option<String>
         let comma = find_top(&b[..end], open, b",");
         let inner = depth.checked_sub(1)?;
         let name = value[open..comma].trim_matches(|c: char| c.is_ascii_whitespace());
-        let own = vars.get(name).and_then(|v| substitute(v, vars, inner));
+        let own = vars
+            .get(name)
+            .and_then(|v| replace_vars(v, vars, inner, left));
         out.push_str(&value[i..open - 4]);
         out.push_str(&match own {
             Some(v) => v,
-            None => substitute(value.get(comma + 1..end)?, vars, inner)?,
+            None => replace_vars(value.get(comma + 1..end)?, vars, inner, left)?,
         });
-        if out.len() > 10_000 && out.encode_utf16().count() > 10_000 {
-            return None;
-        }
         i = (end + 1).min(value.len());
     }
     out.push_str(&value[i..]);

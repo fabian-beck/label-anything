@@ -122,6 +122,18 @@ fn billion_laughs_is_rejected() {
 }
 
 #[test]
+fn billion_laughs_of_variables_have_no_value() {
+    let mut css = String::from("--l0:;");
+    for k in 1..8 {
+        let prev = format!("var(--l{},)", k - 1).repeat(100);
+        css.push_str(&format!("--l{k}:{prev};"));
+    }
+    let s = format!("<svg><rect width='9' height='9' style='{css}fill:none var(--l7)'/></svg>");
+    let scene = parse(&s, &ParseOptions::default()).unwrap();
+    assert!(scene.elements[1].filled);
+}
+
+#[test]
 fn use_fan_out_is_limited() {
     let mut s = String::from("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><defs><rect id='a0' width='1' height='1'/>");
     for k in 1..12 {

@@ -4,10 +4,11 @@
 //! then source order) < inline `style` < `!important` rules < inline `!important`.
 //! Invalid values are dropped at cascade time (the next lower declaration applies).
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::color::{parse_alpha, parse_paint, PaintSpec};
-use crate::css::{substitute, Decl, Vars, MAX_VAR_DEPTH};
+use crate::css::{substitute, Decl, Vars};
 use crate::num::{parse_length, parse_number, Length, Unit, CM, IN, MM, PC, PT};
 use crate::transform::{parse_origin, parse_transform, Refs};
 
@@ -79,7 +80,9 @@ pub(crate) struct Specified {
     pub vertical: Option<Spec<bool>>,
     /// The valid CSS declarations of [`is_geometry`] properties, which override attributes.
     pub geometry: Vec<(String, String)>,
-    /// The custom properties and the declarations with a `var()`.
+    /// The custom properties.
+    pub custom: BTreeMap<String, Option<String>>,
+    /// The declarations with a `var()`.
     pub vars: Vec<(String, String)>,
 }
 
@@ -199,22 +202,25 @@ pub(crate) fn resolve_vars(
     url_exists: &dyn Fn(&str) -> bool,
 ) -> (Specified, Rc<Vars>) {
     let mut out = s.clone();
-    let (own, users): (Vec<_>, Vec<_>) = s.vars.iter().partition(|(n, _)| n.starts_with("--"));
     let mut vars = inherited.clone();
-    if !own.is_empty() {
-        let mut all = Vars::clone(inherited);
-        all.extend(own.iter().map(|&d| d.clone()));
-        let mut computed = all.clone();
-        for (name, value) in own {
-            match substitute(value, &all, MAX_VAR_DEPTH) {
-                Some(v) => computed.insert(name.clone(), v),
-                None => computed.remove(name),
-            };
-        }
-        vars = Rc::new(computed);
+    if !s.custom.is_empty() {
+        let given = Vars {
+            own: s.custom.clone(),
+            parent: Some(vars),
+        };
+        let value = |v: &Option<String>| substitute(v.as_ref()?, &given);
+        let own = s
+            .custom
+            .iter()
+            .map(|(n, v)| (n.clone(), value(v)))
+            .collect();
+        vars = Rc::new(Vars {
+            own,
+            parent: given.parent,
+        });
     }
-    for (name, value) in users {
-        let v = substitute(value, &vars, MAX_VAR_DEPTH);
+    for (name, value) in &s.vars {
+        let v = substitute(value, &vars);
         apply(&mut out, name, v.as_deref().unwrap_or("unset"), url_exists);
     }
     (out, vars)
@@ -228,7 +234,8 @@ pub(crate) fn compute(
     xml_space: Option<bool>,
     url_exists: &dyn Fn(&str) -> bool,
 ) -> Computed {
-    let resolved = (!s.vars.is_empty()).then(|| resolve_vars(s, &p.vars, url_exists));
+    let resolved =
+        (!s.custom.is_empty() || !s.vars.is_empty()).then(|| resolve_vars(s, &p.vars, url_exists));
     let (s, vars) = match &resolved {
         Some((s, vars)) => (s, vars),
         None => (s, &p.vars),
@@ -628,8 +635,12 @@ pub(crate) fn cascade(
 ) -> Specified {
     let mut s = Specified::default();
     let mut apply = |name: &str, value: &str| {
+        if name.starts_with("--") {
+            s.custom.insert(name.to_string(), Some(value.to_string()));
+            return;
+        }
         s.vars.retain(|(n, _)| n != name);
-        if name.starts_with("--") || value.contains("var(") {
+        if value.contains("var(") {
             s.vars.push((name.to_string(), value.to_string()));
         } else {
             apply(&mut s, name, value, url_exists);
