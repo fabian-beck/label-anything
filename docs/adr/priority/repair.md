@@ -29,5 +29,7 @@ was dropped for its cost, and no label within its reach has moved.
 Strict results have no inversion by construction, unless a pinned label stands
 in the way (ADR motion/pinned-labels), and an omitted label fits nowhere, neither in the
 picture nor in a pinned solve of the same view. Giving items more candidates costs up
-to 2 % of the solve where labels are crowded. With `solver.effort` `low` no label moves aside, and a
-few labels fewer find room than with the search.
+to 2 % of the solve where labels are crowded, and a quarter where most of a thousand labels
+or more find no room: the align pass moves a third of those placed there. With
+`solver.effort` `low` no label moves aside, and a few labels fewer find room than with the
+search.

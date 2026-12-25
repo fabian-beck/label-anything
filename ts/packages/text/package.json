@@ -17,6 +17,7 @@
   "bugs": "https://github.com/fabian-beck/label-anything/issues",
   "publishConfig": { "access": "public" },
   "keywords": ["label placement", "labeling", "visualization", "leader lines"],
+  "engines": { "node": ">=18" },
   "scripts": { "build": "tsc -b", "test": "vitest run --root ../../.. ts/packages/text", "prepack": "tsc -b" },
   "dependencies": {}
 }

@@ -22,6 +22,7 @@
   "publishConfig": { "access": "public" },
   "homepage": "https://fabian-beck.github.io/label-anything/getting-started/javascript/#webassembly",
   "keywords": ["label placement", "labeling", "visualization", "leader lines", "webassembly", "wasm"],
+  "engines": { "node": ">=18" },
   "scripts": {
     "build": "npm run build:wasm && tsc -b",
     "build:wasm": "node scripts/build-wasm.mjs",
