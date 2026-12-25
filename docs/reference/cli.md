@@ -14,7 +14,7 @@ For all commands, `-` stands for stdin or stdout. Errors and warnings go to stde
 | `-o`, `--output` | the file for the result (default: stdout) |
 | `--pretty` | indents the JSON |
 | `--debug-svg out.svg` | also draws the [debug overlay](../tutorials/debugging.md#the-debug-overlay), with heatmaps |
-| `--no-clock` | solves without the [time limits](placement.md#the-time-budget), for the same result on any machine, however busy it is |
+| `--no-clock` | solves without the [time limits](placement.md#the-time-budget), so that the result does not depend on how busy the machine is |
 | `--warmup N` | solves the problem N times before, for measuring the time |
 
 Some options set fields of the problem:

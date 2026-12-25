@@ -26,9 +26,9 @@ The engine checks the whole problem before solving it and reports all errors at 
 }
 ```
 
-`pointer` is the place in the problem, a JSON Pointer (RFC 6901). `code` is stable and the
-same in every language ([all codes](../reference/errors.md)); `message` is for humans and
-may change. Warnings never stop a solve.
+`pointer` is the place in the problem, a JSON Pointer (RFC 6901). `code` is the same
+in every language ([all codes](../reference/errors.md)), so check it in programs; `message`
+is for humans. Warnings never stop a solve.
 
 Every language has a `validate` call that returns this report without solving, and
 solving an invalid problem fails with the same errors:

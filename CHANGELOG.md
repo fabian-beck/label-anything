@@ -4,8 +4,8 @@ What changed for people who use Label Anything: the formats, the options, the pl
 and the APIs. One version covers every package. The reasons behind a change are in the
 [decision records](docs/adr/README.md).
 
-While the version is 0.x, a minor version (0.2.0) may change formats, APIs and placements
-without deprecation. A patch version (0.1.1) changes them only to fix an error.
+Label Anything is experimental: any release can change the formats, the APIs and the
+placements without deprecation.
 
 ## Unreleased
 

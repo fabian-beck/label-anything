@@ -6,9 +6,8 @@ Please report a vulnerability privately, through
 [GitHub's private vulnerability reporting](https://github.com/fabian-beck/label-anything/security/advisories/new)
 (the repository's *Security* tab → *Report a vulnerability*), not in a public issue. Say
 which package and version you used, and add the input that shows the problem if you can.
-Expect an answer within two weeks.
 
-Fixes go into the latest release; older versions get none while the version is 0.x.
+Fixes go into the latest release; older versions get none.
 
 ## What counts
 

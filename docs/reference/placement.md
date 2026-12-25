@@ -116,8 +116,8 @@ these passes on a real solve.
 ### The time budget
 
 `solver.time_budget_ms` limits the local search. It is not measured by the clock but
-converted to a number of steps, so a problem gives the same result in every run and on every
-machine. A millisecond is 10,000 steps in the Rust engine (Python, Java, C, WebAssembly, the
+converted to a number of steps, so the result does not depend on how fast or busy the machine
+is. A millisecond is 10,000 steps in the Rust engine (Python, Java, C, WebAssembly, the
 command line) and 4,000 in the TypeScript engine (`@label-anything/core`). The defaults,
 100 ms and 250 ms, are the same number of steps, so both engines give the same result, too.
 With a budget of your own, use 2.5 times as much in TypeScript.

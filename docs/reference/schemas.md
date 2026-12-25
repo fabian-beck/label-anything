@@ -15,17 +15,16 @@ In TypeScript, the types `LabelProblem` and `LabelResult` of `@label-anything/co
 from these schemas. For other languages, use a generator: every kind of anchor, mark and label is a
 definition of its own (`pointAnchor`, `rectMark`, `textLabel`).
 
-## How the formats grow
+## Versions and stored files
 
-Both formats have the version `"1"`; a problem without a `version` has it, too. Later releases
-may add fields to it, and values of `reason`, `model`, `anchor_side`, `style`,
-`strategy_used` and of the [codes](errors.md). So ignore the fields of a result that you do not
-know, and treat an unknown value as "something else". An older engine refuses a problem with a
-field that it does not know.
+Both formats have the version `"1"`; a problem without a `version` has it, too. Every reader
+refuses another version. The formats are as experimental as the rest: a release can change
+them.
 
-No field changes its type or its meaning: that needs version `"2"`, which the readers of
-version 1 refuse.
-
-To check a stored result, take the schema of the release that wrote it
-(`stats.implementation`). To draw it again, store the canvas size with it, and do not solve
-again: another release may place the labels differently.
+* An engine refuses a problem with a field that it does not know. A result can have fields
+  that you do not know: ignore them, and read an unknown `reason` or `model` as "something
+  else".
+* To check a stored result, take the schema of the release that wrote it
+  (`stats.implementation`).
+* To draw a stored result, store the canvas size with it, and do not solve again: another
+  release may place the labels differently.

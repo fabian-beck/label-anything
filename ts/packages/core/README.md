@@ -1,7 +1,7 @@
 # @label-anything/core
 
 > **Experimental:** Label Anything is under active development. The problem format, the
-> APIs and the placements can change without deprecation, but not in a patch version (0.1.1).
+> APIs and the placements can change without deprecation.
 
 [Label Anything](https://fabian-beck.github.io/label-anything/) places labels on charts,
 maps and diagrams so that they stay readable and cover nothing important. This is its

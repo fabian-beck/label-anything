@@ -1,7 +1,7 @@
 # label-anything-extras
 
 > **Experimental:** Label Anything is under active development. The problem format, the
-> APIs and the placements can change without deprecation, but not in a patch version (0.1.1).
+> APIs and the placements can change without deprecation.
 
 Helpers that label matplotlib, Plotly and seaborn charts with [Label
 Anything](https://fabian-beck.github.io/label-anything/):
