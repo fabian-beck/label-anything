@@ -22,9 +22,11 @@ const V = String.raw`\d+\.\d+\.\d+`;
 const PLACES = [
   // Rust: the workspace version and the versions of the path dependencies; the lock file
   ["rust/Cargo.toml", String.raw`(\[workspace\.package\]\nversion = ")(${V})`, 1],
-  ["rust/Cargo.toml", String.raw`(path = "crates/[a-z-]+", version = ")(${V})`, 7],
-  ["rust/crates/la-wasm/Cargo.toml", String.raw`(path = "\.\./label-anything", version = ")(${V})`, 1],
+  ["rust/Cargo.toml", String.raw`(path = "crates/[a-z-]+", version = "=)(${V})`, 7],
+  ["rust/crates/la-wasm/Cargo.toml", String.raw`(path = "\.\./label-anything", version = "=)(${V})`, 1],
   ["rust/Cargo.lock", String.raw`(name = "label-anything(?:-[a-z]+)?"\nversion = ")(${V})`, 11],
+  ...["rust/crates/label-anything/README.md", "docs/getting-started/rust.md"].map((f) => [
+    f, String.raw`(label-anything = ")(${V})`, 1]),
   // npm: the packages, their dependencies on each other, the lock file, the constants
   ...["core", "text", "svg", "raster", "cli", "wasm-adapter", "playground"].map((p) => [
     `ts/packages/${p}/package.json`, String.raw`(^\s*"version": ")(${V})`, 1]),
@@ -47,7 +49,8 @@ const PLACES = [
   ["bindings/java/pom.xml", String.raw`(<artifactId>label-anything</artifactId>\s*<version>)(${V})`, 1],
   ...[".github/workflows/ci.yml", "docs/getting-started/java.md", "examples/java/README.md",
     "examples/java/Main.java", "examples/tutorials/java/GettingStarted.java",
-    "examples/tutorials/java/Outliers.java", "examples/tutorials/run.py"].map((f) => [
+    "examples/tutorials/java/Outliers.java", "examples/tutorials/java/Java2D.java",
+    "examples/tutorials/run.py"].map((f) => [
     f, String.raw`(label-anything-)(${V})(?=(?:-jni)?\.jar)`, null]),
   ["docs/getting-started/java.md", String.raw`(<version>)(${V})`, 1],
   ["docs/getting-started/java.md", String.raw`(-Dversion=)(${V})`, 1],

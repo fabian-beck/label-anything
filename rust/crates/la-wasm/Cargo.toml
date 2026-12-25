@@ -26,7 +26,7 @@ decode = ["label-anything/decode"]
 
 [dependencies]
 # not `workspace = true`: `decode` is a feature here, and there are no threads for `parallel`
-label-anything = { path = "../label-anything", version = "0.1.0", default-features = false }
+label-anything = { path = "../label-anything", version = "=0.1.0", default-features = false }
 serde_json = { workspace = true }
 wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }

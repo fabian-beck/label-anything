@@ -15,7 +15,7 @@ label-anything = { path = "../label-anything/rust/crates/label-anything" }
 serde_json = "1"
 ```
 
-Once it is published, `label-anything = "0.1"` will do.
+Once it is published, `label-anything = "0.1.0"` will do.
 
 | Feature | Default | |
 |---|---|---|

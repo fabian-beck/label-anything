@@ -18,7 +18,7 @@ assert_eq!(result["stats"]["hard_violations"], 0);
 
 ```toml
 [dependencies]
-label-anything = "0.1"
+label-anything = "0.1.0"
 serde_json = "1"
 ```
 
