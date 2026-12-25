@@ -132,8 +132,8 @@ export class AtlasScene implements Scene {
     const { w: w0, h: h0 } = this.#v;
     const [x, y] = this.#v.center();
     this.#v.resize(w, h, [(x * w) / w0, (y * h) / h0]);
-    // (the title of the scene lies on the top of the canvas; on a narrow one the buttons take the whole bottom)
-    const [mx, top, bottom] = [40, 96, w < 600 ? 80 : 24];
+    // (the title of the scene lies on the top of the canvas; a narrow one has none, but buttons along the bottom)
+    const [mx, top, bottom] = w < 600 ? [40, 56, 64] : [40, 96, 24];
     const place = (p: P): P => [mx + p[0] * (w - 2 * mx), top + p[1] * (h - top - bottom)];
     for (const p of this.#papers) p.base = place(p.at);
     for (const t of this.#topics) {
