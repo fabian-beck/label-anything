@@ -1,7 +1,8 @@
 //! Property test: random problems (several priority bands, obstacles, leaders, composite
-//! labels, groups) must always solve with 0 hard violations, 0 priority inversions and 0
-//! leader crossings, deterministically. The solver's own verification would *repair* a
-//! violation (and report it), so any non-zero count here is a solver bug.
+//! labels, groups, `keep_with` sets, label budgets) must always solve with 0 hard violations,
+//! 0 priority inversions and 0 leader crossings, with each set labeled as a whole or not at
+//! all, deterministically. The solver's own verification would *repair* a violation (and
+//! report it), so any non-zero count here is a solver bug.
 use label_anything_core::env::BasicEnv;
 use label_anything_core::place;
 use serde_json::{json, Value};
@@ -43,7 +44,8 @@ const WORDS: [&str; 12] = [
     "A much longer label",
 ];
 
-fn problem(seed: u64) -> Value {
+/// The random problem of `seed` and the items of its `keep_with` sets.
+fn problem(seed: u64) -> (Value, Vec<Vec<usize>>) {
     let mut r = Rng(seed);
     let (w, h) = (r.range(200.0, 500.0), r.range(150.0, 400.0));
     let n = 5 + r.below(40) as usize;
@@ -107,16 +109,42 @@ fn problem(seed: u64) -> Value {
         // labels may cover the marks of less important items (spec §4.4)
         avoid["lower_items"] = json!(2.0);
     }
-    json!({
+    let mut sets = Vec::new();
+    for first in (0..n - 2).step_by(6) {
+        if r.below(3) == 0 {
+            let set: Vec<usize> = (first..first + 2 + r.below(2) as usize).collect();
+            // by name, or by the ids of the other members
+            if r.below(2) == 0 {
+                for &i in &set {
+                    items[i]["keep_with"] = json!(format!("set{first}"));
+                }
+            } else {
+                let ids: Vec<String> = set[1..].iter().map(|i| format!("i{i}")).collect();
+                items[first]["keep_with"] = json!(ids);
+            }
+            sets.push(set);
+        }
+        if first + 4 < n && r.below(6) == 0 {
+            for item in &mut items[first + 3..first + 5] {
+                item["group"] = json!(format!("group{first}"));
+            }
+        }
+    }
+    let mut priority = json!({"omission": omission});
+    if r.below(4) == 0 {
+        priority["budget"] = json!({"max_labels": 3 + r.below(n as u64)});
+    }
+    let p = json!({
         "canvas": {"width": w, "height": h, "padding": 2},
         "items": items,
         "obstacles": obstacles,
         "avoid": {"label": avoid},
         "placement": {"models": models, "stubs": stubs},
         "leaders": {"style": style},
-        "priority": {"omission": omission},
+        "priority": priority,
         "solver": {"effort": effort, "time_budget_ms": 0.3}
-    })
+    });
+    (p, sets)
 }
 
 #[test]
@@ -127,12 +155,18 @@ fn random_problems_keep_the_guarantees() {
         .unwrap_or(150);
     let mut failures = Vec::new();
     for seed in 0..n {
-        let p = problem(seed);
+        let (p, sets) = problem(seed);
         let r = place(&p, &BasicEnv).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         let st = &r["stats"];
         for k in ["hard_violations", "priority_inversions", "leader_crossings"] {
             if st[k] != 0 {
                 failures.push(format!("seed {seed}: {k} = {}", st[k]));
+            }
+        }
+        for set in sets {
+            let placed = |&i: &usize| r["placements"][i]["placed"] == true;
+            if set.iter().any(placed) != set.iter().all(placed) {
+                failures.push(format!("seed {seed}: the set {set:?} is split"));
             }
         }
         let r2 = place(&p, &BasicEnv).unwrap();

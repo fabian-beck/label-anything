@@ -311,6 +311,48 @@ CASES["keep-with-none"] = case(
                pt("b", 30, 60, "Walled in", keep_with="pair")]},
     {"placed": 0, "reasons": {"a": "keep_with", "b": "no_feasible_candidate"}})
 
+
+def keep_with_order(keep_with, m_width=30):
+    """B on its right blocks the only places of H and K, so the greedy pass labels B, L and M;
+    then B moves to its left for H, and only L is in the way of K."""
+    items = [("B", 50, 50, 40, 5.0, ["right", "left"]), ("H", 100, 50, 30, 4.0, ["top"]),
+             ("K", 70, 66, 30, 3.0, ["top"]), ("L", 96, 74, 30, 2.0, ["top"]),
+             ("M", 170, 50, m_width, 1.0, ["top"])]
+    return {"canvas": {"width": 200, "height": 100}, "preset": "none", "degrade": ["omit"],
+            "weights": {"lookahead": 0, "starve": 0},
+            "items": [{"id": id_, "anchor": {"type": "point", "x": x, "y": y}, "priority": priority,
+                       "label": {"type": "text", "text": id_, "width": w, "height": 10, "padding": 0},
+                       "placement": {"models": ["adjacent"], "position_order": order},
+                       **({"keep_with": keep_with[id_]} if id_ in keep_with else {})}
+                      for id_, x, y, w, priority, order in items]}
+
+
+CASES["keep-with-leaves"] = case(
+    "a keep_with set leaves for a more important item as a whole",
+    keep_with_order({"L": "set", "M": "set"}),
+    {"placed_ids": ["B", "H", "K"], "unplaced_ids": ["L", "M"],
+     "reasons": {"L": "omitted_by_priority", "M": "keep_with"}},
+    "K takes the place of L (spec §10.3), and M leaves with it.")
+
+CASES["keep-with-leaves-ids"] = case(
+    "an item named in the keep_with of another belongs to the set like it",
+    keep_with_order({"M": ["L"]}),
+    {"placed_ids": ["B", "H", "K"], "unplaced_ids": ["L", "M"],
+     "reasons": {"L": "omitted_by_priority", "M": "keep_with"}})
+
+CASES["keep-with-make-room"] = case(
+    "a less important label gives way to a keep_with set that has places for all its members",
+    keep_with_order({"K": "set", "M": "set"}),
+    {"placed_ids": ["B", "H", "K", "M"], "unplaced_ids": ["L"], "reasons": {"L": "omitted_by_priority"}})
+
+CASES["keep-with-hopeless"] = case(
+    "no label gives way to a keep_with set that has a member without a place",
+    keep_with_order({"M": ["K"]}, m_width=300),
+    {"placed_ids": ["B", "H", "L"], "unplaced_ids": ["K", "M"],
+     "reasons": {"K": "omitted_by_priority", "M": "keep_with"}},
+    "K alone could take the place of L; with M, which is wider than the canvas, it cannot, and "
+    "leaving L is no inversion (spec §9.2).")
+
 CASES["group-fan"] = case(
     "near-duplicate anchors in a group share one label with fan leaders",
     {"canvas": {"width": 300, "height": 200},

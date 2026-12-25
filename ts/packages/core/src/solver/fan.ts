@@ -32,6 +32,7 @@ import { Cand, Kind, SIDE_FAN } from "../candidates.js";
 import { EPS, P, Rect } from "../geom/index.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { FanMode, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
+import { unit } from "../priority.js";
 import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, sized, stack } from "./column.js";
 import { Reason, type Solve } from "./index.js";
 import { inverted } from "./verify.js";
@@ -85,7 +86,7 @@ export function fanPass(s: Solve): void {
     excluded.push(
       !leaders ||
         s.variants[i]!.length === 0 ||
-        it.keepWith !== null ||
+        s.pri.setOf[i]! >= 0 ||
         it.extended() ||
         model.groupRep(i) !== null,
     );
@@ -409,11 +410,12 @@ export function applyUnlessInverting(s: Solve, plan: Plan, out: readonly [number
   const watch: number[] = [];
   for (const [h, around] of out) {
     if (!changed.some((r) => r.touches(around)) || plan.cands.some(([j]) => j === h)) continue;
+    const first = unit(s.pri, h)[0]!; // (a `keep_with` set once)
     const meets = s.byItem[h]!.some((c) => {
       const b = s.cands[c]!.bbox();
       return changed.some((r) => r.touches(b));
     });
-    if (meets) watch.push(h);
+    if (meets && !watch.includes(first)) watch.push(first);
   }
   const buf: number[] = [];
   let holders = s.budgetHolders();

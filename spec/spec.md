@@ -1479,18 +1479,21 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   such attribute that an `expr` term reads by name (`attrs.pop`, `attrs["pop"]`).
 * Coverage: with `priority.coverage = {by, min_per_group: n}`, the top-n items (in total
   order) of every group get `reserved = true`.
-* `keep_with` sets are handled as one unit with the maximum key of their members.
+* `keep_with` sets are handled as one unit with the maximum key of their members: all of
+  them have a label or none has.
 
 ### 9.2 Omission modes
 
 * `strict`: for every omitted `h`, `h` has no feasible candidate (over all ladder levels
   it may use) given only the placed items whose key ≥ key(h) (with a soft or ignored
   `avoid.label.lower_items`, a placed label of higher key covering the mark of `h`
-  leaves `h` no candidate, §4.4). `stats.priority_inversions`
-  counts violations of this (verified after solving by the same removal test) and MUST
-  be 0. The label budget (`max_labels`) counts: `h` has no feasible candidate
+  leaves `h` no candidate, §4.4). The members of an omitted `keep_with` set have no feasible
+  candidates that they can take together. `stats.priority_inversions`
+  counts violations of this (verified after solving by the same removal test, a set once)
+  and MUST be 0. The label budget (`max_labels`) counts: `h` has no feasible candidate
   either where those placed items use it up.
-* `prefix`: the placed set is a prefix of the total order, apart from items unlabeled
+* `prefix`: the placed set is a prefix of the total order, in which a `keep_with` set stands
+  at its first member, apart from items unlabeled
   for a reason of their own, which do not end it: members of a group label (`item.group`, reason
   `grouped`) and, with a soft or ignored `avoid.label.lower_items`, items whose mark a
   placed label of higher key covers (§4.4: no candidate is left them). Items after the
@@ -1696,17 +1699,31 @@ Then the **priority repair**. When the columns or the repair changed a label, wh
 the search new openings, search, columns and repair run once more; the second search goes on
 with the first one's budget and settled items.
 
-With `strict` omission the repair (ADR priority/repair) visits the omitted
-items in total order (except `keep_with` members and items cut by the time guard): an item
-with a usable candidate (statically feasible) that conflicts with no placed label, or only
-with labels of strictly lower key (not required), takes the candidate with the fewest such
-labels (then the smallest sum of their gains, then the lowest cost, then the lowest
-candidate id) within the label budget, and those labels are removed and visited in their
-turn. Where a budget has no room for the candidate, the labels of strictly lower key (not
-required) give theirs, the least important first, and count among those removed. After the repair the removal test of §9.2 finds no inversion. Then the align pass
-(§6.10) brings neighbouring leaders in line, and all hard constraints are re-verified
-exactly. A violation found here is a bug; the offending lower-key label is removed and the
-item reported as omitted.
+With `strict` omission the repair (ADR priority/repair) visits the omitted items by key,
+then in total order (except items cut by the time guard), a `keep_with` set at its first
+member. An item with a usable candidate (statically feasible) that conflicts with no
+placed label, or only with labels of strictly lower key that may leave, takes the
+candidate with the fewest such labels (then the smallest sum of their gains, then the
+lowest cost, then the lowest candidate id) within the label budget, and those labels are
+removed and visited in their turn. A label may leave when no member of its set is
+required; the labels of its set leave with it and count among those removed. Where a
+budget has no room for the candidate, the labels of strictly lower key that may leave give
+theirs, the least important first, and count among those removed.
+
+The members of a set take such candidates together or not at all: each in its turn (total
+order) the one with the fewest labels in its way (then the lowest cost, then the lowest
+candidate id) that meets no place of the members before it. A candidate that meets one is
+rejected, and the first member it meets is *in the way*. A member with all its candidates
+rejected goes back to the last member in its way, which takes its next candidate and has
+the others in its way as well. The search fails when there is none, or after 10,000
+rejections. Then the members get every feasible candidate, as in the local search (§10.2),
+and the search runs once more. When a search failed by the number of rejections and the
+repair changed a label, the repair runs again.
+
+After the repair the removal test of §9.2 finds no inversion. Then the align pass (§6.10)
+brings neighbouring leaders in line, and all hard constraints are re-verified exactly. A
+violation found here is a bug; the offending lower-key label is removed and the item
+reported as omitted.
 
 ### 10.3a Cancellation and progress
 
