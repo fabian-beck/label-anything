@@ -10,6 +10,8 @@
 //          ts/packages/core/src/generated/spec-data.ts
 //          ts/packages/core/src/generated/problem.ts, result.ts   (types from the schemas)
 //          ts/packages/text/src/generated/fonts.ts                 (base64 metrics fonts)
+//          ts/packages/svg/src/generated/detmath.ts                (copy of the core's, whose
+//                                                                   package depends on svg)
 //          rust/crates/la-text/assets/                             (copies of the metrics fonts + OFL.txt)
 //          rust/crates/la-cli/assets/                              (copies of the fonts with outlines + OFL.txt)
 //          LICENSE in every published package, and OFL.txt and NOTICE where the font is embedded
@@ -369,6 +371,8 @@ let stale = false;
 stale = emit("rust/crates/la-core/src/generated/spec_data.rs", rustSpecData(defaults, levels, presets)) || stale;
 stale = emit("ts/packages/core/src/generated/spec-data.ts", tsSpecData(defaults, levels, presets)) || stale;
 stale = emit("ts/packages/text/src/generated/fonts.ts", tsFonts()) || stale;
+const detmath = readFileSync(join(root, "ts/packages/core/src/detmath.ts"), "utf8");
+stale = emit("ts/packages/svg/src/generated/detmath.ts", `// Copied from ts/packages/core/src/detmath.ts by tools/codegen.mjs. DO NOT EDIT.\n${detmath}`) || stale;
 stale = copyPackageFiles() || stale;
 const types = await tsTypes();
 stale = emit("ts/packages/core/src/generated/problem.ts", types.problem) || stale;

@@ -62,7 +62,7 @@ parts `LabelItem` (an entry of `items`), `Anchor`, `Label`, `LabelPlacement` (an
 
 ## Size, and a lean entry {#lean}
 
-`@label-anything/core` adds about 700 kB of minified JavaScript to a page (250 kB gzip), a
+`@label-anything/core` adds about 700 kB of minified JavaScript to a page (255 kB gzip), a
 third of it the bundled fonts. `@label-anything/core/lean` has the same `place`, `validate` and
 `placeWith` without the fonts, SVG and raster backgrounds: about 360 kB (130 kB gzip). It
 suits a page that measures text itself and describes its obstacles as geometry:

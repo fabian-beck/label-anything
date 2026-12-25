@@ -37,7 +37,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   forbidden or at a cost.
 - Regions: the countries of a map, the bars of a chart (`obstacles.svg.regions`, a vector
   layer's `region`). A label stays in its own region or in open space, and its leader
-  crosses few borders (`placement.regions`).
+  crosses few borders (`placement.regions`). An item belongs to the region under it, however
+  small: the name of a tiny country stays out of its neighbour.
 - A label beside its mark stands clearly nearer to it than to any other mark or unlabeled
   point, and farther still from one beside its side (`placement.own_nearest`). It may hide a
   point, but a point beside the shorter line of a wrapped label is in view and counts.
@@ -120,9 +121,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   Neither the region map, a raster
   that shifts with the view, nor `placement.own_nearest` unpins a label. For a view that
   was zoomed, `pin: "yield"` keeps the labels likewise but lets one give way to a more
-  important label, a line's label stays at its place along the line, and `pin: false` on a
-  warm-start placement leaves that label free to take a better place, as from a leader to
-  a place beside its item.
+  important label, a line's label stays at its place along the line, on the side it was on
+  where a little way along it there is room, and `pin: false` on a warm-start placement
+  leaves that label free to take a better place, as from a leader to a place beside its item.
 - A deterministic solver (greedy pass, local search) with a time budget that does not
   depend on the machine's speed. The local search moves labels aside for items without one,
   up to three deep, before it leaves an item out.
@@ -194,8 +195,12 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   Control characters in a label no longer break it.
 - Warnings for what is probably a mistake: a polygon or path mark that lies around the origin
   instead of its anchor (`mark_off_anchor`; offsets from the anchor need `relative: true`), and
-  content of an SVG background that the engine skips, such as a `<use>` of another file
-  (`ignored`).
+  content of an SVG background that the engine skips, such as a `<use>` of another file or
+  text on a path (`ignored`).
+- SVG backgrounds follow the CSS of their file: `transform`, `transform-origin`, `x`, `width`
+  and the like in style sheets, custom properties (`var()`), letter and word spacing. Their
+  curves are the same to the last bit in both engines, and deeply nested groups no longer end
+  a thread with a small stack.
 - An item with a blank label (no text, only white space) is not labeled: its entry in the
   result has the reason `no_label`, it is not counted in `stats.total`, and other labels
   keep off its mark as off an unlabeled point. It was an empty box that took a place.

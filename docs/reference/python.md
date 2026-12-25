@@ -45,7 +45,7 @@ so the [default](defaults.md) applies.
 | `effort`, `time_budget_ms`, `grid_cell` | `solver` |
 | `min_font_size` | `degrade_options` |
 | `debug_svg`, `include` (such as `["cost_breakdown"]`) | `output` |
-| `background` and its options ([below](#backgrounds)), `vector=[{"class": …, "points": …}]`, `obstacles` | `obstacles` |
+| `background` and its options ([below](#backgrounds)), `vector=[{"class": …, "points": …}]` (coordinates, no geometries), `obstacles` | `obstacles` |
 | `defaults`, `text`, `placement`, `solver`, `degrade_options`, `output` | the whole section, merged; the keywords above win |
 
 ## The builder

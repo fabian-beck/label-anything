@@ -10,16 +10,21 @@ use crate::geom::{Affine, BBox};
 use crate::num::{parse_length, parse_number_list, Length};
 use crate::path::parse_path;
 use crate::selector::{complex_matches, MatchContext};
-use crate::style::{cascade, compute, is_presentation_attribute, Computed, Specified};
+use crate::style::{
+    cascade, compute, is_presentation_attribute, resolve_vars, Computed, Specified,
+};
 use crate::transform::{
-    parse_aspect_ratio, parse_transform, parse_view_box, view_box_transform, AspectRatio,
+    parse_aspect_ratio, parse_origin, parse_transform, parse_view_box, view_box_transform,
+    AspectRatio, Refs,
 };
 use crate::xml::{parse_xml, XmlDoc, XmlNode, NS_SVG, NS_XLINK};
 use crate::{Element, Geometry, ParseOptions, Point, Primitive, Rect, Scene, DEFAULT_ADVANCE};
 
 /// Maximum depth of the render tree (elements plus `<use>` instance levels); deeper
-/// content is skipped with a `limit` warning.
-pub(crate) const MAX_RENDER_DEPTH: u32 = 384;
+/// content is skipped with a `limit` warning. Real files have up to about 20 levels, and
+/// 64 fit the smallest usual stack of a thread, the 128 KB of musl (a level takes up to
+/// 1.3 KB).
+pub(crate) const MAX_RENDER_DEPTH: u32 = 64;
 /// Maximum number of rendered element visits (guards exponential `<use>` fan-out).
 pub(crate) const MAX_VISITS: usize = 2_000_000;
 /// Maximum number of flattened points.
@@ -57,14 +62,42 @@ impl Doc {
         self.href[i].map(|k| self.elements[i].attributes[k as usize].1.as_str())
     }
 
-    pub(crate) fn length(&self, i: usize, name: &str) -> Option<Length> {
-        self.attr(i, name).and_then(parse_length)
+    /// The CSS declaration of a geometry property.
+    fn css(&self, i: usize, name: &str) -> Option<&str> {
+        let mut all = self.specified[i].geometry.iter();
+        all.find(|(n, _)| n == name).map(|(_, v)| v.as_str())
     }
 
-    pub(crate) fn transform(&self, i: usize) -> Affine {
-        self.attr(i, "transform")
-            .and_then(parse_transform)
-            .unwrap_or(Affine::IDENTITY)
+    pub(crate) fn length(&self, i: usize, name: &str) -> Option<Length> {
+        let value = self.css(i, name).or_else(|| self.attr(i, name));
+        value.and_then(parse_length)
+    }
+
+    /// The transform of element `i` in a viewport of size `vw` × `vh`.
+    pub(crate) fn transform(&self, i: usize, vw: f64, vh: f64) -> Affine {
+        let fs = self.styles[i].font_size;
+        let refs = Refs { fs, vw, vh };
+        let m = match self.css(i, "transform") {
+            Some(v) => parse_transform(v, Some(refs)),
+            None => self
+                .attr(i, "transform")
+                .and_then(|v| parse_transform(v, None)),
+        };
+        let m = m.unwrap_or(Affine::IDENTITY);
+        let origin = self.css(i, "transform-origin");
+        let origin = origin.or_else(|| self.attr(i, "transform-origin"));
+        match origin.and_then(|v| parse_origin(v, refs)) {
+            Some([x, y]) => Affine::translate(x, y)
+                .mul(&m)
+                .mul(&Affine::translate(-x, -y)),
+            None => m,
+        }
+    }
+
+    /// The style of element `i` in an instance of a `<use>`.
+    fn instance_style(&self, i: usize, parent: &Computed) -> Computed {
+        let url_exists = |id: &str| self.ids.contains_key(id);
+        compute(&self.specified[i], parent, self.xml_space[i], &url_exists)
     }
 
     fn view_box(&self, i: usize) -> Option<[f64; 4]> {
@@ -259,7 +292,7 @@ pub fn parse(svg: &str, options: &ParseOptions) -> Result<Scene, SvgError> {
     let mut css: Vec<&[Decl]> = Vec::new();
     for i in 0..n {
         let el = &elements[i];
-        let spec = if is_svg[i] {
+        let mut spec = if is_svg[i] {
             pres.clear();
             let mut inline: Vec<Decl> = Vec::new();
             for (name, value) in &el.attributes {
@@ -289,7 +322,16 @@ pub fn parse(svg: &str, options: &ParseOptions) -> Result<Scene, SvgError> {
             Specified::default()
         };
         let parent_style = el.parent.map_or(&initial, |p| &styles[p]);
-        let st = compute(&spec, parent_style, xml_space[i]);
+        let st = compute(&spec, parent_style, xml_space[i], &url_exists);
+        if !spec.vars.is_empty() {
+            spec.geometry = resolve_vars(&spec, &parent_style.vars, &url_exists)
+                .0
+                .geometry;
+        }
+        if i == 0 {
+            // a percentage of the page says nothing about the picture
+            spec.geometry.retain(|(_, v)| !v.ends_with('%'));
+        }
         specified.push(spec);
         styles.push(st);
     }
@@ -348,6 +390,7 @@ pub fn parse(svg: &str, options: &ParseOptions) -> Result<Scene, SvgError> {
         flags: vec![(false, None); n],
         prims: Vec::new(),
         warnings: Vec::new(),
+        ignored: Vec::new(),
         tol: options.tolerance,
         measure: options.measure.unwrap_or(&default_measure),
         ascent: options.ascent,
@@ -361,15 +404,15 @@ pub fn parse(svg: &str, options: &ParseOptions) -> Result<Scene, SvgError> {
 
     let root_style = &doc.styles[0];
     if !root_style.display_none {
+        let (vw, vh) = view_box.map_or((width, height), |v| (v[2], v[3]));
         let ctm = Affine::scale(canvas_width / width, canvas_height / height)
-            .mul(&doc.transform(0))
+            .mul(&doc.transform(0, vw, vh))
             .mul(&view_box_transform(
                 view_box,
                 doc.aspect_ratio(0),
                 width,
                 height,
             ));
-        let (vw, vh) = view_box.map_or((width, height), |v| (v[2], v[3]));
         let opacity = root_style.opacity;
         let ctx = Ctx {
             ctm,
@@ -440,6 +483,8 @@ pub(crate) struct Renderer<'d, 'm> {
     flags: Vec<(bool, Option<Rect>)>,
     pub prims: Vec<Primitive>,
     pub warnings: Vec<SvgError>,
+    /// The features already reported as ignored.
+    ignored: Vec<&'static str>,
     pub tol: f64,
     pub measure: &'m dyn Fn(&str, f64, &str, u16) -> f64,
     pub ascent: f64,
@@ -459,6 +504,18 @@ const RENDERABLE: [&str; 13] = [
 impl<'d> Renderer<'d, '_> {
     fn warn(&mut self, code: SvgErrorCode, message: String) {
         self.warnings.push(SvgError::new(code, message));
+    }
+
+    /// Warns, once for each `feature`, that the picture has more than is modelled.
+    fn ignore(&mut self, feature: &'static str, i: usize) {
+        if !self.ignored.contains(&feature) {
+            self.ignored.push(feature);
+            let tag = self.doc.tag(i);
+            self.warn(
+                SvgErrorCode::Ignored,
+                format!("{feature} is not supported and was ignored (first at a <{tag}>)"),
+            );
+        }
     }
 
     pub(crate) fn next_shape(&mut self) -> usize {
@@ -481,7 +538,7 @@ impl<'d> Renderer<'d, '_> {
     /// The style of element `i` in this context.
     pub(crate) fn style_of(&self, i: usize, ctx: &Ctx, parent: &Computed) -> Computed {
         if ctx.attr.is_some() {
-            compute(&self.doc.specified[i], parent, self.doc.xml_space[i])
+            self.doc.instance_style(i, parent)
         } else {
             self.doc.styles[i].clone()
         }
@@ -511,7 +568,7 @@ impl<'d> Renderer<'d, '_> {
         }
         let own;
         let style: &Computed = if ctx.attr.is_some() {
-            own = compute(&doc.specified[i], parent, doc.xml_space[i]);
+            own = doc.instance_style(i, parent);
             &own
         } else {
             &doc.styles[i]
@@ -519,12 +576,15 @@ impl<'d> Renderer<'d, '_> {
         if style.display_none {
             return Ok(None);
         }
+        if doc.css(i, "transform-box").is_some_and(|v| v != "view-box") {
+            self.ignore("transform-box", i);
+        }
         let opacity = ctx.opacity * style.opacity;
         let drawn = style.visible && opacity > 0.0;
         let bbox = match doc.tag(i) {
             "g" | "a" => {
                 let c = Ctx {
-                    ctm: ctx.ctm.mul(&doc.transform(i)),
+                    ctm: ctx.ctm.mul(&doc.transform(i, ctx.vw, ctx.vh)),
                     opacity,
                     depth: ctx.depth + 1,
                     ..*ctx
@@ -533,7 +593,7 @@ impl<'d> Renderer<'d, '_> {
             }
             "switch" => {
                 let c = Ctx {
-                    ctm: ctx.ctm.mul(&doc.transform(i)),
+                    ctm: ctx.ctm.mul(&doc.transform(i, ctx.vw, ctx.vh)),
                     opacity,
                     depth: ctx.depth + 1,
                     ..*ctx
@@ -631,7 +691,7 @@ impl<'d> Renderer<'d, '_> {
         let vb = doc.view_box(i);
         let ctm = ctx
             .ctm
-            .mul(&doc.transform(i))
+            .mul(&doc.transform(i, ctx.vw, ctx.vh))
             .mul(&Affine::translate(x, y))
             .mul(&view_box_transform(vb, doc.aspect_ratio(i), w, h));
         let (vw, vh) = vb.map_or((w, h), |v| (v[2], v[3]));
@@ -685,7 +745,10 @@ impl<'d> Renderer<'d, '_> {
         let fs = style.font_size;
         let x = doc.length(i, "x").map_or(0.0, |l| l.resolve(fs, ctx.vw));
         let y = doc.length(i, "y").map_or(0.0, |l| l.resolve(fs, ctx.vh));
-        let ctm = ctx.ctm.mul(&doc.transform(i)).mul(&Affine::translate(x, y));
+        let ctm = ctx
+            .ctm
+            .mul(&doc.transform(i, ctx.vw, ctx.vh))
+            .mul(&Affine::translate(x, y));
         let attr = ctx.attr.or(Some(i));
         let base = Ctx {
             ctm,
@@ -697,7 +760,7 @@ impl<'d> Renderer<'d, '_> {
         self.use_stack.push(t);
         let res = match doc.tag(t) {
             "symbol" => {
-                let sym = compute(&doc.specified[t], style, doc.xml_space[t]);
+                let sym = doc.instance_style(t, style);
                 let w = doc
                     .length(i, "width")
                     .or_else(|| doc.length(t, "width"))
@@ -723,7 +786,7 @@ impl<'d> Renderer<'d, '_> {
                 }
             }
             "svg" => {
-                let st = compute(&doc.specified[t], style, doc.xml_space[t]);
+                let st = doc.instance_style(t, style);
                 if st.display_none {
                     Ok(None)
                 } else {
@@ -745,7 +808,7 @@ impl<'d> Renderer<'d, '_> {
         drawn: bool,
     ) -> Result<Option<BBox>, SvgError> {
         let doc: &'d Doc = self.doc;
-        let ctm = ctx.ctm.mul(&doc.transform(i));
+        let ctm = ctx.ctm.mul(&doc.transform(i, ctx.vw, ctx.vh));
         let fs = style.font_size;
         let diag = ((ctx.vw * ctx.vw + ctx.vh * ctx.vh) / 2.0).sqrt();
         let lx = |name: &str| doc.length(i, name).map(|l| l.resolve(fs, ctx.vw));
@@ -898,7 +961,13 @@ impl<'d> Renderer<'d, '_> {
         style: &Computed,
         opacity: f64,
     ) -> Result<Option<BBox>, SvgError> {
-        let ctm = ctx.ctm.mul(&self.doc.transform(i));
+        let ctm = ctx.ctm.mul(&self.doc.transform(i, ctx.vw, ctx.vh));
+        if style.vertical {
+            self.ignore("writing-mode", i);
+        }
+        if (i..self.doc.elements[i].subtree_end).any(|k| self.doc.tag(k) == "textPath") {
+            self.ignore("the path of <textPath>", i);
+        }
         let chunks = crate::text::layout(self, i, ctx, &ctm, style);
         let mut bbox: Option<BBox> = None;
         for c in &chunks {
@@ -945,7 +1014,7 @@ impl<'d> Renderer<'d, '_> {
         if !(w > 0.0 && h > 0.0) {
             return Ok(None);
         }
-        let ctm = ctx.ctm.mul(&doc.transform(i));
+        let ctm = ctx.ctm.mul(&doc.transform(i, ctx.vw, ctx.vh));
         let ring = vec![
             ctm.apply(x, y),
             ctm.apply(x + w, y),

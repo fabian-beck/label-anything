@@ -1,0 +1,57 @@
+{
+  "kind": "svg",
+  "name": "text spacing",
+  "description": "`letter-spacing` widens a text for each code point, `word-spacing` for each space; both are inherited as absolute lengths. `writing-mode` and the path of a `<textPath>` are ignored, each with one warning.",
+  "svg": [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\">",
+    "<text id=\"a\" x=\"0\" y=\"20\" font-size=\"10\" letter-spacing=\"2\" word-spacing=\"1em\">ab cd</text>",
+    "<g font-size=\"20\" style=\"letter-spacing: 0.1em\">",
+    "<text id=\"b\" x=\"50\" y=\"50\" font-size=\"10\" text-anchor=\"middle\">abcd</text>",
+    "<text id=\"c\" x=\"50\" y=\"80\" font-size=\"10\" style=\"letter-spacing: normal\">abcd</text>",
+    "</g>",
+    "<g writing-mode=\"tb\"><text id=\"d\" x=\"50\" y=\"110\" font-size=\"10\">ab</text><text x=\"50\" y=\"140\" font-size=\"10\">ab</text></g>",
+    "<path id=\"p\" d=\"M0 190H90\" fill=\"none\"/>",
+    "<text font-size=\"10\"><textPath href=\"#p\">ab</textPath></text>",
+    "</svg>"
+  ],
+  "expect": {
+    "warnings": [
+      "ignored",
+      "ignored"
+    ],
+    "elements": {
+      "a": {
+        "bbox": [
+          0,
+          12,
+          47.5,
+          10
+        ]
+      },
+      "b": {
+        "bbox": [
+          35,
+          42,
+          30,
+          10
+        ]
+      },
+      "c": {
+        "bbox": [
+          50,
+          72,
+          22,
+          10
+        ]
+      },
+      "d": {
+        "bbox": [
+          50,
+          102,
+          11,
+          10
+        ]
+      }
+    }
+  }
+}

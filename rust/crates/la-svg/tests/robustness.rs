@@ -3,9 +3,10 @@
 use label_anything_svg::{classify, parse, select, ClassRule, ParseOptions, SvgErrorCode};
 
 fn run_in_small_stack<F: FnOnce() + Send + 'static>(f: F) {
-    // 2 MiB: the default stack of test threads (and more than wasm's 1 MiB in release).
+    // 128 KiB: the default of threads with musl. The frames of debug builds are larger.
+    let stack = if cfg!(debug_assertions) { 2048 } else { 128 };
     std::thread::Builder::new()
-        .stack_size(2 << 20)
+        .stack_size(stack << 10)
         .spawn(f)
         .unwrap()
         .join()
@@ -27,8 +28,8 @@ fn deep_nesting_within_limit_renders() {
         assert!(scene.warnings.iter().any(|w| w.code == SvgErrorCode::Limit));
         let ok = format!(
             "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'>{}<rect width='1' height='1'/>{}</svg>",
-            "<g>".repeat(300),
-            "</g>".repeat(300)
+            "<g>".repeat(60),
+            "</g>".repeat(60)
         );
         let scene = parse(&ok, &ParseOptions::default()).unwrap();
         assert_eq!(scene.primitives.len(), 1);
@@ -62,7 +63,10 @@ fn deep_text_and_use_chains_stay_bounded() {
         );
         let mut t = String::from("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><defs><g id='u0'><rect width='1' height='1'/></g>");
         for k in 1..500 {
-            t.push_str(&format!("<g id='u{k}'><use href='#u{}'/></g>", k - 1));
+            t.push_str(&format!(
+                "<symbol id='u{k}'><use href='#u{}'/></symbol>",
+                k - 1
+            ));
         }
         t.push_str("</defs><use href='#u499'/><text>a");
         t.push_str(&"<tspan>b".repeat(250));
@@ -115,6 +119,28 @@ fn billion_laughs_is_rejected() {
         parse(&s, &ParseOptions::default()).unwrap_err().code,
         SvgErrorCode::Parse
     );
+}
+
+#[test]
+fn deep_chains_of_variables_stay_bounded() {
+    run_in_small_stack(|| {
+        let deep = "<g style='--a:1'>".repeat(1000);
+        let end = "</g>".repeat(1000);
+        let s = format!("<svg>{deep}<path style='fill:var(--b,none)'/>{end}</svg>");
+        parse(&s, &ParseOptions::default()).unwrap();
+    });
+}
+
+#[test]
+fn billion_laughs_of_variables_have_no_value() {
+    let mut css = String::from("--l0:;");
+    for k in 1..8 {
+        let prev = format!("var(--l{},)", k - 1).repeat(100);
+        css.push_str(&format!("--l{k}:{prev};"));
+    }
+    let s = format!("<svg><rect width='9' height='9' style='{css}fill:none var(--l7)'/></svg>");
+    let scene = parse(&s, &ParseOptions::default()).unwrap();
+    assert!(scene.elements[1].filled);
 }
 
 #[test]

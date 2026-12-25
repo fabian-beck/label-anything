@@ -192,6 +192,8 @@ pub(crate) fn layout(
                 }
                 let family = first_family(&st.font_family);
                 let mut w = (r.measure)(text, st.font_size, family, st.font_weight);
+                w += st.letter_spacing * text.chars().count() as f64;
+                w += st.word_spacing * text.chars().filter(|c| *c == ' ').count() as f64;
                 if !(w >= 0.0 && w.is_finite()) {
                     w = 0.0;
                 }

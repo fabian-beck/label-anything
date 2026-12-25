@@ -5,7 +5,7 @@ import { SvgFailure } from "./error.js";
 import { asciiLower } from "./num.js";
 
 export interface Decl {
-  /** Lowercased property name. */
+  /** Lowercased property name (that of a custom property as it is). */
   name: string;
   value: string;
   important: boolean;
@@ -42,7 +42,7 @@ function stripComments(s: string): string {
 }
 
 /** Index of the first target at nesting level 0 (outside strings, (), [] and {}), or s.length. */
-function findTop(s: string, i: number, targets: string): number {
+export function findTop(s: string, i: number, targets: string): number {
   let depth = 0;
   const n = s.length;
   while (i < n) {
@@ -54,6 +54,51 @@ function findTop(s: string, i: number, targets: string): number {
     i++;
   }
   return n;
+}
+
+/** The custom properties (`--name`) of an element, some without a value, and those that it inherits. */
+export interface Vars {
+  own: ReadonlyMap<string, string | null>;
+  parent: Vars | null;
+}
+
+function lookup(name: string, vars: Vars | null): string | null {
+  for (let v = vars; v !== null; v = v.parent) {
+    const value = v.own.get(name);
+    if (value !== undefined) return value;
+  }
+  return null;
+}
+
+/** How deep the values of custom properties may refer to one another. */
+const MAX_VAR_DEPTH = 8;
+
+/** How much text (UTF-16 units) may be read for one value, with that of all its `var()`s. */
+const MAX_VAR_TEXT = 10_000;
+
+/** `value` with its `var(--name, fallback)`s replaced; null when one of them has no value. */
+export function substitute(value: string, vars: Vars): string | null {
+  let left = MAX_VAR_TEXT;
+  const replace = (v: string, depth: number): string | null => {
+    left -= v.length;
+    if (left <= 0) return null;
+    let out = "";
+    let i = 0;
+    for (let k = v.indexOf("var("); k >= 0; k = v.indexOf("var(", i)) {
+      if (depth === 0) return null;
+      const open = k + 4;
+      const end = findTop(v, open, ")");
+      const comma = findTop(v.slice(0, end), open, ",");
+      const own = lookup(trimCss(v.slice(open, comma)), vars);
+      let part = own === null ? null : replace(own, depth - 1);
+      if (part === null && comma < end) part = replace(v.slice(comma + 1, end), depth - 1);
+      if (part === null) return null;
+      out += v.slice(i, k) + part;
+      i = Math.min(end + 1, v.length);
+    }
+    return out + v.slice(i);
+  };
+  return replace(value, MAX_VAR_DEPTH);
 }
 
 /** Given `s[open] === '{'`, the index of the matching `}` (or s.length). */
@@ -153,7 +198,7 @@ export function parseDeclarations(text: string): Decl[] {
       }
     }
     if (value.length === 0) continue;
-    out.push({ name: asciiLower(name), value, important });
+    out.push({ name: name.startsWith("--") ? name : asciiLower(name), value, important });
   }
   return out;
 }

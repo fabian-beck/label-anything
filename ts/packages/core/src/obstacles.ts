@@ -22,7 +22,7 @@ import * as polygon from "./geom/polygon.js";
 import { distanceTransform, dtMaxima, type Seed } from "./grid/dt.js";
 import { Backdrop, GridSpec, Sat } from "./grid/index.js";
 import { Occupancy } from "./grid/occupancy.js";
-import { RegionMap } from "./grid/regions.js";
+import { RegionMap, regionsAt } from "./grid/regions.js";
 import { MaskRaster } from "./grid/raster.js";
 import { get } from "./json.js";
 import { clampf, cmpStr, maxf, minf, toIndex } from "./math.js";
@@ -711,9 +711,11 @@ export function prepare(model: Model, minFont: number): Obstacles {
   const regions = model.placement.regions !== RegionMode.Off ? RegionMap.of(grid, model.regionFills) : null;
   const home = new Uint32Array(model.items.length);
   if (regions !== null) {
+    const at = model.items.map((it) => it.shape.reference());
+    const under = regionsAt(model.regionFills, at, regions.grid.extent());
     model.items.forEach((it, i) => {
       const r = it.region === null ? undefined : model.regionIds.get(it.region);
-      home[i] = r !== undefined ? r : regions.home(it.shape.reference(), it.shape.bbox());
+      home[i] = r !== undefined ? r : regions.home(under[i]!, at[i]!, it.shape.bbox());
     });
   }
   for (const k of ["ignore", "items", "labels", "leaders", "canvas_edge"]) nameSet.delete(k);

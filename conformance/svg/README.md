@@ -72,14 +72,15 @@ primitives are summed, not unioned.
 | `limit` | nesting deeper than 1024 elements, more than 1 000 000 elements, `<use>` expansion beyond 2 000 000 rendered elements, more than 8 000 000 points |
 
 Warnings (`Scene.warnings`): `ignored` (a `<use>` with a missing, external or circular
-reference) and `limit` (content deeper than 384 render levels was skipped).
+reference; once each `transform-box`, `writing-mode` and the path of a `<textPath>`) and
+`limit` (content deeper than 64 render levels was skipped).
 
 ## Parity of the two implementations
 
 Beyond these properties, the Rust crate and the TypeScript package must produce
-*identical* scenes, classifications and `select` results (numbers to 1e-9 relative, codes
-exactly). `ts/packages/svg/scripts/parity.mjs` compares both on every case here and on
-random documents. From `ts/`:
+*identical* scenes, classifications and `select` results, numbers included.
+`ts/packages/svg/scripts/parity.mjs` compares both on every case here and on random
+documents. From `ts/`:
 
 ```sh
 npx tsc -b packages/svg

@@ -2,7 +2,8 @@
 //! between regions, and what a label box or a leader has of them.
 
 use super::{GridSpec, Sat};
-use crate::geom::{sample_range_in_rect, Rect, P};
+use crate::geom::{bbox_of, polygon, sample_range_in_rect, Rect, P};
+use crate::index::StaticIndex;
 use crate::math::{ceil_fast, floor_fast, maxf, minf};
 
 /// A fill of the region map: `region` 0 is open space, `k` the `k`-th region.
@@ -49,6 +50,25 @@ impl Split {
     }
 }
 
+/// The region of the last of `fills` that contains each of `points` (`None`: no fill does);
+/// `extent`: the area to index them on.
+pub fn regions_at(fills: &[RegionFill], points: &[P], extent: &Rect) -> Vec<Option<u32>> {
+    let boxes = points.iter().map(|&p| Rect::from_center(p, 0.0, 0.0));
+    let index = StaticIndex::new(boxes.collect(), extent, 32.0);
+    let mut near = Vec::new();
+    let mut out = vec![None; points.len()];
+    for f in fills {
+        let boxes = f.rings.iter().map(|q| bbox_of(q));
+        index.query(&boxes.fold(Rect::EMPTY, |a, b| a.union(&b)), &mut near);
+        for i in near.iter().map(|&i| i as usize) {
+            if polygon::contains(&f.rings, f.even_odd, points[i]) {
+                out[i] = Some(f.region);
+            }
+        }
+    }
+    out
+}
+
 impl RegionMap {
     /// The map of `fills`, painted in order onto open cells (a cell takes the region of the
     /// last fill covering its centre); `None` without fills.
@@ -92,12 +112,12 @@ impl RegionMap {
         }
     }
 
-    /// The home region of an item (spec §4.8): the region of the cell containing its
-    /// reference point `at`; when that is open, the region of most cells among those the
-    /// mark's bounding box `bbox` grown by one cell touches (ties: the lower region), else
-    /// open.
-    pub fn home(&self, at: P, bbox: &Rect) -> u32 {
-        let r = self.at(at);
+    /// The home region of an item (spec §4.8): `under`, the region of the last fill that
+    /// contains its reference point `at` ([`regions_at`]), else the region of the cell
+    /// containing it; when that is open, the region of most cells among those the mark's
+    /// bounding box `bbox` grown by one cell touches (ties: the lower region), else open.
+    pub fn home(&self, under: Option<u32>, at: P, bbox: &Rect) -> u32 {
+        let r = under.unwrap_or_else(|| self.at(at));
         if r != 0 {
             return r;
         }
@@ -429,15 +449,41 @@ mod tests {
             &[rect(0.0, 0.0, 4.0, 10.0, 1), rect(6.0, 0.0, 10.0, 10.0, 2)],
         )
         .unwrap();
-        assert_eq!(m.home(P::new(1.5, 5.0), &Rect::new(1.0, 4.5, 2.0, 5.5)), 1);
+        let home = |x, y, bbox| m.home(None, P::new(x, y), &bbox);
+        assert_eq!(home(1.5, 5.0, Rect::new(1.0, 4.5, 2.0, 5.5)), 1);
         // open at the point: the mark's box grown by a cell reaches 4 cells of region 1
         // (column 3) and none of region 2
-        assert_eq!(m.home(P::new(4.5, 5.0), &Rect::new(4.2, 4.8, 4.8, 5.2)), 1);
+        assert_eq!(home(4.5, 5.0, Rect::new(4.2, 4.8, 4.8, 5.2)), 1);
         // in the middle: equal counts, the lower region
-        assert_eq!(m.home(P::new(5.0, 5.0), &Rect::new(4.5, 4.5, 5.5, 5.5)), 1);
+        assert_eq!(home(5.0, 5.0, Rect::new(4.5, 4.5, 5.5, 5.5)), 1);
+        // in open space painted on region 1, such as a lake too small for a cell
+        let lake = Rect::new(1.0, 4.5, 2.0, 5.5);
+        assert_eq!(m.home(Some(0), P::new(1.5, 5.0), &lake), 1);
         // far from everything
         let m = RegionMap::new(grid(10, 10), &[rect(0.0, 0.0, 2.0, 2.0, 1)]).unwrap();
-        assert_eq!(m.home(P::new(8.0, 8.0), &Rect::new(7.5, 7.5, 8.5, 8.5)), 0);
+        let bbox = Rect::new(7.5, 7.5, 8.5, 8.5);
+        assert_eq!(m.home(None, P::new(8.0, 8.0), &bbox), 0);
+    }
+
+    #[test]
+    fn a_region_smaller_than_a_cell_is_the_home_of_what_lies_in_it() {
+        let fills = [
+            rect(0.0, 0.0, 9.0, 10.0, 1),
+            rect(5.1, 5.1, 5.3, 5.3, 2),
+            rect(2.0, 2.0, 3.0, 3.0, 0),
+        ];
+        let points = [
+            P::new(5.2, 5.2),
+            P::new(5.0, 5.2),
+            P::new(2.5, 2.5),
+            P::new(9.5, 5.0),
+        ];
+        let under = regions_at(&fills, &points, &grid(10, 10).extent());
+        assert_eq!(under, [Some(2), Some(1), Some(0), None]);
+        let m = RegionMap::new(grid(10, 10), &fills).unwrap();
+        // no cell has its centre in the small region
+        assert_eq!(m.at(points[0]), 1);
+        assert_eq!(m.home(under[0], points[0], &Rect::EMPTY), 2);
     }
 
     #[test]

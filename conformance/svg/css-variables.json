@@ -1,0 +1,81 @@
+{
+  "kind": "svg",
+  "name": "css variables",
+  "description": "Custom properties and `var()`: inherited from `:root`, overridden, with fallbacks (also nested), in presentation attributes and other custom properties, and inherited from a `<use>` into its instance. Without a value (missing, or a cycle) a property is unset; `light-dark()` is its light colour.",
+  "svg": [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">",
+    "<style>:root { --Paint: none; --w: 4px; --both: var(--Paint); --x: var(--y); --y: var(--x) }",
+    "#a { fill: var(--both) } #b { fill: none; fill: var(--missing, var(--none, red)) } #c { fill: none; stroke: blue; stroke-width: var(--w) }",
+    "#d { fill: var(--x) } #f { fill: light-dark(transparent, black) } #i { fill: var(--Paint); fill: red }</style>",
+    "<g style=\"fill: none\"><rect id=\"a\" width=\"9\" height=\"9\"/><rect id=\"d\" width=\"9\" height=\"9\"/></g>",
+    "<rect id=\"b\" width=\"9\" height=\"9\"/>",
+    "<line id=\"c\" x2=\"50\" stroke-linecap=\"round\"/>",
+    "<rect id=\"e\" width=\"9\" height=\"9\" fill=\"var(--Paint)\"/>",
+    "<rect id=\"f\" width=\"9\" height=\"9\"/>",
+    "<g style=\"--Paint: green\"><rect id=\"g\" width=\"9\" height=\"9\" style=\"fill: var(--Paint); width: var(--w)\"/></g>",
+    "<rect id=\"i\" width=\"9\" height=\"9\"/>",
+    "<defs><rect id=\"s\" width=\"9\" height=\"9\" fill=\"var(--in, none)\"/></defs>",
+    "<use id=\"t\" href=\"#s\" x=\"20\" style=\"--in: red\"/>",
+    "<use id=\"u\" href=\"#s\" x=\"40\"/>",
+    "</svg>"
+  ],
+  "expect": {
+    "warnings": [],
+    "elements": {
+      "a": {
+        "filled": false
+      },
+      "b": {
+        "filled": true
+      },
+      "d": {
+        "filled": false
+      },
+      "e": {
+        "filled": false
+      },
+      "f": {
+        "filled": false
+      },
+      "i": {
+        "filled": true
+      },
+      "c": {
+        "stroked": true
+      },
+      "g": {
+        "filled": true,
+        "bbox": [
+          0,
+          0,
+          4,
+          9
+        ]
+      }
+    },
+    "geometry": [
+      {
+        "id": "t",
+        "count": 1,
+        "bbox": [
+          20,
+          0,
+          9,
+          9
+        ]
+      },
+      {
+        "id": "u",
+        "count": 0
+      },
+      {
+        "id": "c",
+        "count": 1,
+        "stroke_width": [
+          4,
+          4
+        ]
+      }
+    ]
+  }
+}

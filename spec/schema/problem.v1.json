@@ -808,7 +808,7 @@
         },
         "required": {
           "type": "boolean",
-          "description": "Required items outrank everything and are never omitted while a non-required item is placed."
+          "description": "Required items outrank everything: one is omitted only when it has no place at all or another required item needs its place."
         },
         "group": {
           "type": [

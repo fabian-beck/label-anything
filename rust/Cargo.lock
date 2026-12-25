@@ -603,6 +603,7 @@ dependencies = [
 name = "label-anything-svg"
 version = "0.1.0"
 dependencies = [
+ "label-anything-expr",
  "roxmltree",
  "serde",
  "serde_json",
