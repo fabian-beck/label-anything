@@ -144,6 +144,34 @@ describe("LabelMotion", () => {
     expect(m.moving).toBe(false);
   });
 
+  // (a replay that seeks back, or `Date.now()` after the clock of the system was set)
+  it("goes on with its transitions when the time of the host jumps back", () => {
+    const run = (back: number) => {
+      const m = new LabelMotion({ duration: 300, moveDelay: 100 });
+      m.target(result(lab("a", [12, 0, 30, 20], [10, 5])), undefined, 5000);
+      m.target(result(lab("a", [32, 0, 30, 20], [10, 5])), undefined, 6000);
+      m.frame(undefined, 6200);
+      // (the step that runs back takes no time)
+      const xs = [0, 50, 100, 400].map((t) => boxOf(m.frame(undefined, 6200 - back + t), "a")!.x);
+      return { xs, moving: m.moving };
+    };
+    const steady = run(0);
+    expect(steady.xs[1]).toBeGreaterThan(steady.xs[0]!);
+    expect(steady.moving).toBe(false);
+    for (const back of [1500, 6200, 3_600_000]) {
+      const r = run(back);
+      r.xs.forEach((x, k) => expect(x).toBeCloseTo(steady.xs[k]!, 6));
+      expect(r.moving).toBe(false);
+    }
+    // frames whose time stamps are a little behind the clock do not make it run faster
+    const m = new LabelMotion({ duration: 300, appearDelay: 1000 });
+    m.target(result(), undefined, 0);
+    for (let t = 20; t < 1000; t += 20) {
+      m.target(result(lab("a", [12, 0, 30, 20], [10, 5])), undefined, t);
+      expect(idsOf(m.frame(undefined, t - 15))).toEqual([]);
+    }
+  });
+
   it("fades a new label in after the appear delay and a gone one out after the hold time", () => {
     const m = new LabelMotion({ duration: 200, appearDelay: 200, holdTime: 400 });
     m.target(result(lab("a", [0, 0, 10, 10], [0, 0]), lab("b", [30, 0, 10, 10], [30, 0])), undefined, 0);

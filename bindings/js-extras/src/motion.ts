@@ -333,7 +333,9 @@ export class LabelMotion {
   #jump: number;
   #labels = new Map<string, Label>();
   #first = true;
+  /** The time of the motion (ms): the host's, or `#ahead` of it once that has jumped back. */
   #t = 0;
+  #ahead = 0;
   #result: LabelResult | undefined;
   /** Hidden labels may be clear after a new result: the next frame checks. */
   #check = false;
@@ -388,7 +390,7 @@ export class LabelMotion {
    * area to the name's own middle, which keeps it in place on a map that is zoomed.
    */
   target(result: LabelResult, anchors?: Anchors, now: number = performance.now()): void {
-    this.#advance(now);
+    now = this.#advance(now);
     const instant = this.#duration === 0 || (this.#first && !this.#fadeInFirst);
     this.#first = false;
     this.#result = result;
@@ -465,7 +467,7 @@ export class LabelMotion {
    */
   hold(on: boolean, now: number = performance.now()): void {
     if (on === (this.#heldSince !== Infinity)) return;
-    this.#advance(now);
+    now = this.#advance(now);
     this.#heldSince = on ? now : Infinity;
   }
 
@@ -476,7 +478,7 @@ export class LabelMotion {
    * rest, where no later result can undo a change.
    */
   settle(now: number = performance.now()): void {
-    this.#advance(now);
+    now = this.#advance(now);
     this.#heldSince = Infinity;
     for (const l of this.#labels.values()) {
       if (!l.live) {
@@ -586,7 +588,7 @@ export class LabelMotion {
    * anchors' current positions (default: where the latest result placed them).
    */
   frame(anchors?: Anchors, now: number = performance.now()): MotionFrame {
-    this.#advance(now);
+    now = this.#advance(now);
     const opacity = new Map<string, number>();
     const leaderOpacity = new Map<string, number>();
     const fading: Placement[] = [];
@@ -747,10 +749,17 @@ export class LabelMotion {
     l.oldOpacity = 0;
   }
 
-  #advance(now: number): void {
-    const dt = Math.max(0, now - this.#t);
-    this.#t = Math.max(this.#t, now);
-    if (dt === 0 || this.#duration === 0) return;
+  /**
+   * Moves the labels on to `now`, the time of the host, and returns that of the motion: it
+   * goes on from where it is when the host's jumps back by more than a second, as in a replay.
+   * (The time stamp of a frame is always a little behind the clock.)
+   */
+  #advance(now: number): number {
+    if (this.#t - now - this.#ahead > 1000) this.#ahead = this.#t - now;
+    now = Math.max(this.#t, now + this.#ahead);
+    const dt = now - this.#t;
+    this.#t = now;
+    if (dt === 0 || this.#duration === 0) return now;
     const fade = dt / this.#duration;
     for (const l of [...this.#labels.values()]) {
       const moves = l.pendSince + this.#moveDelay;
@@ -780,5 +789,6 @@ export class LabelMotion {
       }
       if (!l.live && l.opacity <= 0 && (l.released || now - l.gone >= this.#hold)) this.#labels.delete(l.id);
     }
+    return now;
   }
 }
