@@ -219,6 +219,36 @@ fn render_needs_the_svg_background_but_no_image() {
     assert_eq!(run(&d, &["render", "image.json", "r.json"], "").0, 0);
 }
 
+#[test]
+fn output_that_nobody_takes_ends_with_2() {
+    let run = |stdout: Stdio, stderr: Stdio, problem: &[u8]| {
+        let mut child = Command::new(BIN)
+            .args(["validate", "--json", "-"])
+            .stdin(Stdio::piped())
+            .stdout(stdout)
+            .stderr(stderr)
+            .spawn()
+            .unwrap();
+        // the reader of a piped stdout goes before anything is written
+        drop(child.stdout.take());
+        child.stdin.take().unwrap().write_all(problem).unwrap();
+        let out = child.wait_with_output().unwrap();
+        (out.status.code(), String::from_utf8(out.stderr).unwrap())
+    };
+    let valid = br#"{"items": []}"#;
+    let gone = run(Stdio::piped(), Stdio::piped(), valid);
+    assert_eq!(gone, (Some(2), String::new()));
+    let Ok(full) = std::fs::OpenOptions::new().write(true).open("/dev/full") else {
+        return; // Linux only
+    };
+    let full = || Stdio::from(full.try_clone().unwrap());
+    let (code, err) = run(full(), Stdio::piped(), valid);
+    assert_eq!(code, Some(2));
+    assert!(err.starts_with("label-anything: stdout: "), "{err}");
+    // messages alone are no reason to fail
+    assert_eq!(run(Stdio::null(), full(), b"{}").0, Some(1));
+}
+
 #[cfg(unix)]
 #[test]
 fn a_failed_write_leaves_no_part_of_the_file() {

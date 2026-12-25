@@ -454,6 +454,13 @@ function isMain(): boolean {
 }
 
 if (isMain()) {
+  process.stdout.on("error", (e: NodeJS.ErrnoException) => {
+    // a reader that has gone, as `| head`, needs no message
+    if (e.code !== "EPIPE") process.stderr.write(`label-anything-ts: stdout: ${e.message}\n`);
+    process.exit(2);
+  });
+  // messages that cannot be written are no reason to fail
+  process.stderr.on("error", () => {});
   const args = process.argv.slice(2);
   if (wantsWasm(args)) {
     try {

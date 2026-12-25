@@ -249,6 +249,8 @@ enum Failure {
     Input(String),
     /// Anything else (exit code 2).
     Other(String),
+    /// Nobody reads stdout any more, as after `| head` (exit code 2, no message).
+    ClosedPipe,
 }
 
 impl From<String> for Failure {
@@ -286,22 +288,25 @@ fn without_bom(mut s: String) -> String {
 }
 
 /// Write an output (`-` = stdout).
-fn write_output(path: &Path, data: &[u8]) -> Result<(), String> {
+fn write_output(path: &Path, data: &[u8]) -> Result<(), Failure> {
     if path == Path::new("-") {
         let mut out = std::io::stdout().lock();
         return out
             .write_all(data)
             .and_then(|_| out.write_all(b"\n"))
-            .map_err(|e| e.to_string());
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::BrokenPipe => Failure::ClosedPipe,
+                _ => Failure::Other(format!("stdout: {e}")),
+            });
     }
-    let message = |e: std::io::Error| format!("{}: {e}", path.display());
-    let mut file = std::fs::File::create(path).map_err(message)?;
+    let failure = |e: std::io::Error| Failure::Other(format!("{}: {e}", path.display()));
+    let mut file = std::fs::File::create(path).map_err(failure)?;
     file.write_all(data).map_err(|e| {
         // the next program would take a part for the whole (a device or a pipe stays)
         if file.metadata().is_ok_and(|m| m.is_file()) {
             let _ = std::fs::canonicalize(path).and_then(std::fs::remove_file);
         }
-        message(e)
+        failure(e)
     })
 }
 
@@ -394,6 +399,7 @@ fn main() -> ExitCode {
             say(&format!("label-anything: {e}"));
             ExitCode::from(2)
         }
+        Err(Failure::ClosedPipe) => ExitCode::from(2),
     }
 }
 
@@ -624,10 +630,8 @@ fn validate(args: ValidateArgs) -> Result<ExitCode, Failure> {
     let text = read_input(&args.problem)?;
     let report = label_anything::validate_json(&text);
     if args.json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report).unwrap_or_default()
-        );
+        let report = serde_json::to_string_pretty(&report).unwrap_or_default();
+        write_output(Path::new("-"), report.as_bytes())?;
     } else {
         print_report(&report);
         if report.valid {
