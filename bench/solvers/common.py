@@ -25,7 +25,7 @@ def parts_info(lab: LabelSpec, box: Box) -> list[dict] | None:
         e = {"type": p.kind if p.kind in ("text", "icon", "box") else "box",
              "box": {"x": box.x0 + p.x, "y": box.y0 + p.y, "w": p.w, "h": p.h}}
         if p.layout is not None:
-            e["text"] = {"lines": list(p.layout.lines), "used": "original",
+            e["text"] = {"lines": list(p.layout.lines), "used": "original", "truncated": bool(p.layout.truncated),
                          "baseline_offsets": [p.padding + b for b in p.layout.baselines],
                          "line_widths": list(p.layout.line_widths), "x_offset": p.padding,
                          "x_offsets": p.layout.x_offsets(p.padding), "align": p.layout.align,
