@@ -85,6 +85,14 @@ describe("label-anything-ts", () => {
     expect(r.stats.iterations).toBeLessThanOrEqual(50 * 4000);
     expect(r.debug_svg).toBeNull();
     expect(readFileSync(svg, "utf8")).toMatch(/^<svg /);
+    // `-` is stdout, for one of the two outputs
+    const args = ["place", join(PROBLEMS, "minimal.json"), "--debug-svg", "-"];
+    const toStdout = io();
+    expect(run([...args, "-o", join(tmp, "with-svg.json")], toStdout)).toBe(0);
+    expect(toStdout.out).toMatch(/^<svg /);
+    const both = io();
+    expect(run(args, both)).toBe(2);
+    expect([both.out, both.err]).toEqual(["", "label-anything-ts: only one of --output and --debug-svg can go to stdout\n"]);
   });
 
   it("--effort sets solver.effort", () => {

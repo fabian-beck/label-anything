@@ -96,7 +96,8 @@ struct PlaceArgs {
     /// Output result file (`-` = stdout, the default).
     #[arg(short, long, default_value = "-")]
     output: PathBuf,
-    /// Also write the debug SVG overlay (with heatmaps and candidates).
+    /// Also write the debug SVG overlay (with heatmaps and candidates); `-` = stdout, with
+    /// the result in a file.
     #[arg(long)]
     debug_svg: Option<PathBuf>,
     /// Pretty-print the result.
@@ -497,6 +498,12 @@ fn problem_options(args: &PlaceArgs) -> Result<Vec<(&'static [&'static str], Val
 }
 
 fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
+    let stdout = Some(Path::new("-"));
+    if args.debug_svg.as_deref() == stdout && Some(args.output.as_path()) == stdout {
+        return Err(Failure::Other(
+            "only one of --output and --debug-svg can go to stdout".into(),
+        ));
+    }
     let (mut p, mut env) = load_problem(&args)?;
     let errors: Vec<Issue> = problem_options(&args)?
         .into_iter()

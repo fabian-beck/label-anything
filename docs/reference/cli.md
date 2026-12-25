@@ -17,7 +17,7 @@ Its options apply to a JSON problem and to one built [from a CSV file](#anchors-
 
 | Option | |
 |---|---|
-| `--debug-svg out.svg` | also writes the [debug overlay](../tutorials/debugging.md), with cost heatmaps |
+| `--debug-svg out.svg` | also writes the [debug overlay](../tutorials/debugging.md), with cost heatmaps (`-`: to stdout, with the result in a file) |
 | `--time`, `--effort` | set `solver.time_budget_ms` and `solver.effort` (`low` skips the local search) |
 | `--degrade` | sets the degradation ladder as comma-separated steps (`wrap,distant,omit`; `omit` alone turns it off) |
 | `--aggressiveness LEVEL` | sets how hard the engine tries to place every label: `low`, `medium` (default) or `high` (`placement.aggressiveness`; [placement](placement.md)) |

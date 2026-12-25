@@ -295,6 +295,9 @@ function cmdPlace(p: Parsed, io: Io): number {
   const path = p.positional[0];
   if (path === undefined) throw new CliError("missing problem file");
   const flags = p.flags;
+  const out = flags.get("-o") ?? "-";
+  const debugSvg = flags.get("--debug-svg");
+  if (out === "-" && debugSvg === "-") throw new CliError("only one of --output and --debug-svg can go to stdout");
   const problem = parseProblem(readInput(path, io));
   const time = numberFlag(flags, "--time");
   if (time !== undefined) setOption(problem, ["solver", "time_budget_ms"], time);
@@ -329,7 +332,6 @@ function cmdPlace(p: Parsed, io: Io): number {
     if (extname(bg).toLowerCase() === ".svg") setOption(problem, ["obstacles", "svg"], { path: file });
     else setOption(problem, ["obstacles", "raster"], { source: file });
   }
-  const debugSvg = flags.get("--debug-svg");
   if (typeof debugSvg === "string") setOption(problem, ["output", "debug_svg"], true);
   const report = validateValue(problem);
   if (!report.valid) throw new InvalidProblem(report.errors);
@@ -358,8 +360,7 @@ function cmdPlace(p: Parsed, io: Io): number {
     if (typeof result.debug_svg === "string") writeOutput(debugSvg, result.debug_svg, io);
     result.debug_svg = null;
   }
-  const out = flags.get("-o");
-  writeOutput(typeof out === "string" ? out : "-", flags.get("--pretty") === true ? JSON.stringify(result, null, 2) : JSON.stringify(result), io);
+  writeOutput(String(out), flags.get("--pretty") === true ? JSON.stringify(result, null, 2) : JSON.stringify(result), io);
   return 0;
 }
 

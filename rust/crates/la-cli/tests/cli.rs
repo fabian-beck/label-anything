@@ -159,6 +159,21 @@ fn place_prints_warnings_on_stderr() {
 }
 
 #[test]
+fn the_overlay_of_a_solve_goes_to_stdout() {
+    let d = dir("debug-svg");
+    let p = json!({"canvas": {"width": 80, "height": 60}, "items": [point("a", 40.0, 30.0, "A")]});
+    let args = ["place", "-", "--debug-svg", "-", "-o", "r.json"];
+    let (code, out, err) = run(&d, &args, &p.to_string());
+    assert_eq!(code, 0, "{err}");
+    assert!(out.starts_with("<svg"), "{out}");
+    let r = std::fs::read_to_string(d.join("r.json")).unwrap();
+    assert_eq!(r.parse::<Value>().unwrap()["debug_svg"], Value::Null);
+    let (code, out, err) = run(&d, &args[..4], &p.to_string());
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert!(err.contains("--debug-svg can go to stdout"), "{err}");
+}
+
+#[test]
 fn render_checks_the_problem_and_the_result() {
     let d = dir("render");
     write(
