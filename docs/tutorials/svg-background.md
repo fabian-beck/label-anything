@@ -19,8 +19,8 @@ The chart of the [outliers tutorial](outliers.md), this time as `scatter.svg`:
 ## Class rules
 
 `obstacles.svg.classes` is a list of `{selector, class}` rules. For every drawn element,
-the **first matching rule** decides its class. Elements that no rule matches are `ink`, and
-the class `"ignore"` drops them.
+the **first matching rule** decides its class. Elements that no rule matches are `ink`,
+unless a last rule with the selector `*` says otherwise. The class `"ignore"` drops them.
 
 ```json
 --8<-- "examples/tutorials/problems/svg-classes.json:1:21"

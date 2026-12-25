@@ -14,7 +14,7 @@
 `gallery.py` makes the pictures of the documentation's Gallery page.
 
 Everything here depends only on `spec/` and its JSON formats, never on an engine
-implementation. Each module's docstring documents it; this README says how to run things
+implementation (the Gallery's animations also need the JavaScript helpers). Each module's docstring documents it; this README says how to run things
 and where to look.
 
 ```
@@ -29,7 +29,9 @@ bench/
   run.py           the runner -> bench-report/
   render.py        problem + result -> SVG / PNG
   picture.py       problem + result -> the Gallery's pictures
+  motion.py        a sequence of problems and results -> an animation of the Gallery (motion.mjs: its labels)
   report.py        what a run says: changes since another run, parity of the implementations
+  excerpt.py       a problem -> the code under its picture in the Gallery
   gallery.py       the pictures of the documentation's Gallery page
   page.py, page_assets/   what the Gallery and the Comparison page share
   Dockerfile       one image with every toolchain
@@ -100,7 +102,7 @@ bench-report/gallery/                                the Gallery page: page.json
 | [09](scenarios/09-line-end-labels/README.md) | line chart end labels | vega-datasets | 3 (`unemployment-14-vector`) |
 | [10](scenarios/10-stress/README.md) | stress / scale (**synthetic**) | scenario 05, jittered copies | 7 sizes (`n00200`) |
 | [11](scenarios/11-stability/README.md) | interactive stability (sequences) | scenarios 05 and 07 | 4 sequences (3 quick) |
-| [12](scenarios/12-priority/README.md) | priority and omission | scenarios 01 and 05 | 20 (`metrics-attr-strict`) |
+| [12](scenarios/12-priority/README.md) | priority and omission | scenarios 01 and 05 | 14 (`metrics-attr-strict`) |
 | [13](scenarios/13-gallery/README.md) | pictures of the documentation's Gallery | scenarios 01 to 09, the playground, d3-celestial | 20 and 3 sequences (none quick) |
 
 Every problem stays under 5 MB, the quick suite under 20 MB (`validate_problems.py`).
@@ -152,7 +154,7 @@ or function named defines it exactly.
 | usable labels | `usable.{count,rate,weighted,prefix,in_conflict}` | the labels a host keeps by dropping conflicts in priority order (`metrics._usable`); compares tools that never omit a label with tools that do |
 | | `outcome.{readable,ambiguous,conflict,omitted}` | every item's label in exactly one class: readable, ambiguous (nearer to another labeled point than to its own; an unlabeled point makes no label ambiguous), lost to a conflict, or omitted (`metrics.evaluate`); the comparison's measures |
 | spread | `spread.{regions,labeled,region_coverage}` | the share of populated cells of 8 em that hold a label (`metrics._region_coverage`) |
-| soft coverage | `coverage.<class>.{mean,max,touching}`, `.{area,covered_area}` | covered px² / label px² per placed label (`classes.py`); with `obstacle_cover=True`, how much of a class lies under the labels (`metrics._obstacle_cover`) |
+| soft coverage | `coverage.<class>.{mean,max,touching}` | covered px² / label px² per placed label (`classes.py`) |
 | leaders | `crossings`, `label_intersections`, `length_mean_em`, `length_max_em`, `bends_mean`, `rate`, `stubs`, `stub_rate` | crossing pairs, leaders through another label's text, length / font size, bends, stubs |
 | visual | `leader_length.*`, `near_crossings.*`, `leader_order.*`, `leader_marks.*`, `labels_over.*`, `contrast.*` | clutter a reader sees although no hard constraint is violated (`visual.py`) |
 | ambiguity | `ambiguity.rate` | labels whose nearest item shape is not their own |
@@ -174,8 +176,8 @@ item under `avoid.label.lower_items`), `own_mark`, `internal_outside`, `class:<k
 raster classes by the spec §4.6 mask), `canvas_edge`, `leader_leader` (crossing),
 `leader_label` (a leader through another label's text), `leader_class:<k>`, `leader_canvas`, and
 `leader_own_label` where the leader runs through its own label's text. *Spacing* violations
-break the engine's spacing rules: `leader_near` (closer than `leaders.clearance`),
-`leader_angle` (`leaders.min_angle_between`), `leader_item` (a leader near another item's
+break the engine's spacing rules: `leader_near` (closer than 0.4 em),
+`leader_angle` (leaders that start together in nearly one direction), `leader_item` (a leader near another item's
 mark) and `leader_own_label` where the leader enters its own label's box but not its text.
 `metrics.evaluate` has the exemptions.
 
@@ -246,10 +248,12 @@ times in `results.json` (`perf`). Compare times from the same machine only.
 ## The Gallery page
 
 The documentation's Gallery page ([`docs/gallery.md`](../docs/gallery.md)) shows the problems
-of scenario 13, solved by the engine and drawn as a host would draw them
-(`bench/picture.py`); `bench/gallery.py` lists them with their titles:
+of scenario 13, solved by the engine and drawn as a host would draw them (`bench/picture.py`,
+and `bench/motion.py` for the animations, whose labels `LabelMotion` of the JavaScript helpers
+moves between the solves); `bench/gallery.py` lists them with their titles:
 
 ```sh
+npm ci && npm run build
 bench/.venv/bin/python -m bench.scenarios build 13
 bench/.venv/bin/python -m bench.gallery --engine rust/target/release/label-anything
 mkdocs serve

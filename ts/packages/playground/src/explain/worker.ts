@@ -14,7 +14,7 @@ self.onmessage = (ev: MessageEvent<Request>) => {
   const { id, problem } = ev.data;
   try {
     const t0 = performance.now();
-    const output = { ...problem.output, explanations: true };
+    const output = { ...problem.output, include: ["explanations" as const, ...(problem.output?.include ?? [])] };
     const { result, trace } = placeTraced(new BasicEnv(), { ...problem, output }, "rust");
     self.postMessage({ id, ok: true, result, trace, ms: performance.now() - t0 });
   } catch (e) {

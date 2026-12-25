@@ -311,8 +311,7 @@
   "priority": {
     "terms": [
       {
-        "attr": "rank",
-        "transform": "neg"
+        "expr": "-attrs.rank"
       }
     ]
   }

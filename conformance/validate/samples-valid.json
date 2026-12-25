@@ -4,6 +4,7 @@
   "problem_files": [
     "../problems/area-anchor.json",
     "../problems/bubbles.json",
+    "../problems/coverage-minmax.json",
     "../problems/elbow-boundary.json",
     "../problems/groups-keepwith.json",
     "../problems/icons-composite.json",
@@ -27,7 +28,6 @@
     "../problems/unbounded.json",
     "../problems/units.json",
     "../problems/warm-start.json",
-    "../problems/weighted-coverage.json",
     "../problems/window.json",
     "../problems/y-up-transform.json"
   ],

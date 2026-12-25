@@ -54,9 +54,9 @@ classes of its kind of graphic, such as `points` and `lines` for `scatter`.
 By [default](defaults.md), a label may not cover another label, an item's
 mark or SVG text, nor leave the label area. Ink costs it 0.1 per em², everything else 1.
 A leader may not cross another leader, a label or a mark. Ink costs it 0.05 per em,
-everything else 0.2. Hard classes also keep their distance: labels keep the label
-spacing (`defaults.spacing`) from each other and the margin (`defaults.margin`) from other
-items' marks, leaders keep `leaders.clearance`. A label never covers its own mark unless
+everything else 0.2. Hard classes also keep their distance: labels keep the margin
+(`defaults.margin`) from other items' marks and twice that from each other, and leaders keep
+0.4 em from both marks and leaders. A label never covers its own mark unless
 `avoid.label.own_mark` allows it ([shapes](../tutorials/shapes.md#covering-ones-own-mark)).
 
 ## Choosing values
@@ -128,15 +128,15 @@ Each item has a **home** region: the one named by `item.region`, else the one un
 anchor, or for an area under its pole. A dot in open space, such as a coastal city,
 belongs to the region beside it.
 
-A label costs more where it straddles a region border (`weights.straddle`) or lies outside
-its home and open space (`weights.foreign`). A leader costs more for each border it
-crosses (`weights.leader_borders`).
+A label costs more where it straddles a region border or lies outside its home and open
+space. A leader costs more for each border it crosses.
 
 One rule is hard. A label on a leader, or an area's label outside the area, names a
-region by where it lies. So at most `placement.max_foreign`, a quarter, of it may lie in
-other regions. A country's name lies at home or in open space; without such a place, it
-goes on a leader into the sea or is omitted. A point's label without a leader pays only the
-costs: a capital near a border has its name next to its dot. Set `max_foreign` to 1 to leave
-everything to the weights.
+region by where it lies. So at most a quarter of it may lie in other regions. A country's
+name lies at home or in open space; without such a place, it goes on a leader into the sea
+or is omitted. A point's label without a leader pays only the costs: a capital near a border
+has its name next to its dot. `placement.regions` sets how much of this holds: `"strict"`
+(default) all of it, `"soft"` only the costs, so that a name without a better place may lie
+in a neighbour, `"off"` nothing.
 
 The exact rules are in [spec §4.8](gh:spec/spec.md#48-regions).

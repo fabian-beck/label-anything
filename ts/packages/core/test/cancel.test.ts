@@ -30,7 +30,7 @@ function crowded(): Record<string, unknown> {
   return {
     canvas: { width: 400, height: 260 },
     items,
-    solver: { strategy: "local", time_budget_ms: 1e5, max_iterations: 100000 },
+    solver: { time_budget_ms: 25 },
   };
 }
 
@@ -69,7 +69,7 @@ describe("cancel", () => {
     const r2 = place(p as never, { signal: duck }) as unknown as R;
     expect(r2.stats.cancelled).toBe(true);
     const phases: string[] = [];
-    const p3 = { ...p, solver: { strategy: "greedy" } };
+    const p3 = { ...p, solver: { effort: "low" } };
     const r3 = place(p3 as never, { signal: { aborted: false } as unknown as AbortSignal, progress: (ph) => phases.push(ph) }) as unknown as R;
     expect(r3.stats.cancelled).toBe(false);
     expect(phases).toContain("greedy");

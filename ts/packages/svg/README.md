@@ -28,7 +28,7 @@ const classified = classify(scene.value, [
   { selector: ":background", class: "ignore" }, // the white rectangle behind everything
   { selector: "text", class: "text" },
   { selector: "circle", class: "points" },
-], "ink"); // the class of everything else
+]); // everything else is "ink"
 if (classified.ok) classified.value.map((c) => c.class); // ["points", "text"]
 ```
 

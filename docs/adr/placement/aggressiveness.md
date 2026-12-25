@@ -12,8 +12,7 @@ to change.
 
 ## Decision
 - **`placement.aggressiveness`** sets only the defaults of `degrade`,
-  `placement.max_distance`, `placement.fan`, `placement.distant_refine` and
-  `defaults.margin` (the aggressiveness table of `spec/defaults.md`). A preset or a problem
+  `placement.max_distance`, `placement.fan` and `defaults.margin` (the aggressiveness table of `spec/defaults.md`). A preset or a problem
   that sets one of them overrides the level for it.
 - **`medium`** uses distant labels from the ladder and fan columns; **`high`** also packs
   labels closer and searches leader directions more finely; **`low`** keeps only short

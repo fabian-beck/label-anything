@@ -39,7 +39,7 @@ function rows(omission: string) {
   }));
   // guard 1 s: it passes after a few bands on this clock
   return { canvas: { width: 2020, height: 420 }, items, priority: { omission },
-           solver: { strategy: "greedy", time_budget_ms: 1 } };
+           solver: { effort: "low", time_budget_ms: 1 } };
 }
 
 describe("time guard", () => {
@@ -51,7 +51,7 @@ describe("time guard", () => {
       priority: i,
     }));
     // guard 1 s; measuring the ten labels alone takes 5 s on this clock
-    const p = { canvas: { width: 800, height: 200 }, items, solver: { strategy: "greedy", time_budget_ms: 1 } };
+    const p = { canvas: { width: 800, height: 200 }, items, solver: { effort: "low", time_budget_ms: 1 } };
     const r = solveWith(p, new SlowMeasure()) as { stats: Record<string, unknown> };
     expect(r.stats.placed).toBe(10);
     expect(r.stats.time_guard_hit).toBe(false);
@@ -88,7 +88,7 @@ describe("time guard", () => {
       label: { type: "text", text: "L" },
       priority: 1000 - i,
     }));
-    const p = { canvas: { width: 2020, height: 640 }, items, solver: { strategy: "greedy", time_budget_ms: 1 } };
+    const p = { canvas: { width: 2020, height: 640 }, items, solver: { effort: "low", time_budget_ms: 1 } };
     const r = solveWith(p, new Ticking(100)) as Res;
     expect(r.stats.time_guard_hit).toBe(true);
     const placed = r.stats.placed as number;

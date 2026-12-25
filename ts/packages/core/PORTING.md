@@ -90,7 +90,6 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
 | Rust | TypeScript |
 |---|---|
 | `f64`, integers up to 2^53 | `number` |
-| `u64` | only inside `Pcg32` (see `pcg.ts`) |
 | `Vec<f64>` / `Vec<u8>` / `Vec<u32>` in hot paths (grids, SAT, distance transform, per-candidate arrays) | `Float64Array` / `Uint8Array` / `Uint32Array` |
 | other `Vec<T>` | `T[]` |
 | `Option<T>` | `T \| null`. `undefined` occurs only where JavaScript produces it (an absent JSON property, an index out of range, an optional member of `Env` or of the options); such a value is tested against both |

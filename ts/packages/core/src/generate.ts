@@ -296,6 +296,9 @@ export function warmNudges(
   return out;
 }
 
+/** Slider positions between two fixed ones (spec §6.2). */
+const SLIDER_POSITIONS = 4;
+
 /**
  * Adjacent and slider candidates of one variant. With `stubs`, a candidate that another
  * item's mark comes near is replaced by the same position `stub_length` farther out, with a
@@ -307,7 +310,6 @@ export function adjacent(
   item: Item,
   vi: number,
   v: Variant,
-  sliderPerGap: number,
   models: Models,
   stubs: Stubs | null,
   out: Cand[],
@@ -382,7 +384,7 @@ export function adjacent(
       }
     }
   }
-  if (!Models.has(models, Models.SLIDER) || sliderPerGap === 0) return;
+  if (!Models.has(models, Models.SLIDER)) return;
   for (let k = 0; k < 8; k++) {
     const a = posFromAngularIndex(k);
     const b = posFromAngularIndex(k + 1);
@@ -393,9 +395,9 @@ export function adjacent(
     TC_ARGS[1] = hw;
     TC_ARGS[2] = hh;
     const n = cspacePathInto(shape, k);
-    const m = samplePathInto(n, sliderPerGap, shape);
+    const m = samplePathInto(n, SLIDER_POSITIONS, shape);
     const cand = (j: number, box: Rect): Cand => {
-      const t = (j + 1) / (sliderPerGap + 1);
+      const t = (j + 1) / (SLIDER_POSITIONS + 1);
       const rank = ra + (rb - ra) * t + 0.25;
       return new Cand(it, vi, v.level, Kind.Slider, t < 0.5 ? a : b, rank, box);
     };
@@ -430,7 +432,7 @@ export function adjacent(
     let far: Rect[] = [];
     if (near.includes(true)) {
       TC_ARGS[0] = os;
-      far = pathBoxes(shape, samplePathInto(cspacePathInto(shape, k), sliderPerGap, shape), push ? os : null, hw, hh);
+      far = pathBoxes(shape, samplePathInto(cspacePathInto(shape, k), SLIDER_POSITIONS, shape), push ? os : null, hw, hh);
     }
     for (let j = 0; j < m; j++) {
       const stubbed = near[j]! && j < far.length ? stubs.stubbed(item, v, cand(j, far[j]!)) : null;
@@ -462,9 +464,9 @@ function pathBoxes(shape: Shape, m: number, o: number | null, hw: number, hh: nu
  * The boxes of the slider positions of `item` for the variant `v` (spec §6.2): none for an
  * item without the `slider` model (Rust `slider_boxes`).
  */
-export function sliderBoxes(item: Item, v: Variant, sliderPerGap: number): Rect[] {
+export function sliderBoxes(item: Item, v: Variant): Rect[] {
   const out: Cand[] = [];
-  adjacent(item, 0, v, sliderPerGap, item.models & Models.SLIDER, null, out);
+  adjacent(item, 0, v, item.models & Models.SLIDER, null, out);
   return out.map((c) => c.rect);
 }
 
@@ -631,8 +633,11 @@ export function samplePath(path: readonly CVertex[], k: number, shape: Shape, o:
   return out;
 }
 
+/** Circles take internal labels by themselves from this radius on, in label heights (spec §6.3). */
+const INTERNAL_CIRCLE = 1.5;
+
 /** Whether internal candidates apply to this item, and their rank. */
-export function internalRank(item: Item, v: Variant, models: Models, circleRatio: number): number | null {
+export function internalRank(item: Item, v: Variant, models: Models): number | null {
   // prefer: ahead of every external position; allow: on par with the best one (the
   // distance term then favours the label that sits on its mark)
   const prefer = -1;
@@ -648,7 +653,7 @@ export function internalRank(item: Item, v: Variant, models: Models, circleRatio
       if (item.area !== null) return prefer;
       if (item.tip) return null;
       const s = item.shape;
-      if (s.kind === "circle") return s.r >= circleRatio * v.h || Models.has(models, Models.INTERNAL) ? allow : null;
+      if (s.kind === "circle") return s.r >= INTERNAL_CIRCLE * v.h || Models.has(models, Models.INTERNAL) ? allow : null;
       return prefer;
     }
   }

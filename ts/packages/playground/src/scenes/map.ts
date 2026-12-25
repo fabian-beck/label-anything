@@ -12,10 +12,12 @@ import type { LabelResult } from "@label-anything/core";
 import type { Pin } from "@label-anything/extras";
 import type { Control } from "../controls.js";
 import { inRing, ringArea, rng, round2, type Obj } from "../util.js";
+import { levelOf } from "../levels.js";
 import { OVERSCAN, PanZoom, type Snapshot } from "./panzoom.js";
 import type { Anchors, DrawState, Item, PointerInfo, Scene, SceneHost } from "./scene.js";
 
 type P = [number, number];
+type Placement = LabelResult["placements"][number];
 
 interface Country {
   id: string;
@@ -61,12 +63,10 @@ export class MapScene implements Scene {
   readonly title = "World map";
   readonly hint = "Drag to pan, scroll or pinch to zoom: labels stay put, also at the border, and fill in as space opens.";
   readonly about =
-    "Each country is an area item: its label goes inside where it fits, else beside it or on a leader. Names are in full; abbreviations can be offered as shorter alternatives the engine falls back to. Type size follows importance. Every pan and zoom is solved again from the previous labels (warm start): labels stay put, and zooming in only adds labels. The view is a window on the map (canvas.overscan): a label at its border keeps its place and is cut there.";
+    "Each country is an area item: its label goes inside where it fits, else beside it or on a leader. Names are in full; abbreviations can be offered as shorter alternatives the engine falls back to. Type size follows importance, and so does the zoom level from which a country is named: a small one only once the map is zoomed in, one with room for its name at once. Labels are pinned (warm_start.pin) as the map moves: panning only adds labels, zooming in adds more and moves few but those on leaders, and zooming out goes back to the labels of before. The view is a window on the map (canvas.overscan): a label at its border keeps its place and is cut there.";
   readonly credits = 'Map data: <a href="https://www.naturalearthdata.com/">Made with Natural Earth</a> (public domain).';
   readonly classes: readonly string[] = [];
   readonly cursor = "grab" as const;
-  // the labels of the last result move with the map, not with each country's pole of the moment
-  readonly anchorsFromResults = true;
   // the controls drawn over the map are no obstacles: like the border of the view, they
   // would push the labels around as the map moves under them
   readonly view = { budgetMoving: 20, maxRate: 20, avoidHud: false };
@@ -80,6 +80,11 @@ export class MapScene implements Scene {
         { value: "rank", label: "map rank", title: "Natural Earth's label rank" },
       ],
     },
+    {
+      key: "named", label: "Countries with a name", kind: "segmented",
+      options: [{ value: 20, label: "20" }, { value: 40, label: "40" }, { value: 80, label: "80" }, { value: 240, label: "all" }],
+      hint: "How many countries may get a label on the whole map, the most important ones; twice as many when it is zoomed in twofold. The others get one where their name fits inside them",
+    },
     { key: "abbrev", label: "Abbreviations", kind: "toggle", hint: "Offer Natural Earth's abbreviations (Ger., Zimb.) as shorter alternatives; off: every name in full" },
     {
       key: "window", label: "Labels cut at the border", kind: "toggle",
@@ -92,7 +97,7 @@ export class MapScene implements Scene {
     },
     { key: "flightsFirst", label: "Flights before countries", kind: "toggle", hint: "Flight labels outrank country labels", when: (g) => Number(g("param.flights")) > 0 },
   ];
-  readonly params: Obj = { importance: "pop", abbrev: false, window: true, flights: 0, flightsFirst: false };
+  readonly params: Obj = { importance: "pop", named: 40, abbrev: false, window: true, flights: 0, flightsFirst: false };
   playing = false;
 
   #countries: Country[] = [];
@@ -175,6 +180,7 @@ export class MapScene implements Scene {
     this.#spots.clear();
     this.#labels.clear();
     this.#simple.clear();
+    this.#rankedBy = "";
   }
 
   setParam(key: string, value: unknown): void {
@@ -261,29 +267,40 @@ export class MapScene implements Scene {
   }
 
   /**
-   * The type size of each country's name: larger for the most important ones of the whole
-   * map, not of the view (`priority.font_classes` would rank the items of each problem, and
-   * the names would change their size as countries come into view).
+   * By the importance of the countries on the whole map, not in the view: the type size of the
+   * most important ones (`priority.font_classes` would rank the items of each problem, and the
+   * names would change their size as countries come into view), and the scale from which on a
+   * country is named, by its rank or as its name fits well inside it.
    */
-  #fonts(): Map<string, { size: number; weight: number }> {
+  #rankAll(): void {
     const key = String(this.params.importance);
-    if (this.#fontsOf !== key) {
-      this.#fontsOf = key;
-      this.#fontMap.clear();
-      const ranked = [...this.#countries].sort((a, b) => this.#score(b) - this.#score(a));
-      ranked.forEach((c, i) => {
-        const cls = SIZES.find((k) => i < Math.ceil(k.share * ranked.length));
-        if (cls) this.#fontMap.set(c.id, { size: round2(FONT_SIZE * cls.scale), weight: cls.weight });
-      });
-    }
-    return this.#fontMap;
+    if (this.#rankedBy === key) return;
+    this.#rankedBy = key;
+    this.#fonts.clear();
+    const ranked = [...this.#countries].sort((a, b) => this.#score(b) - this.#score(a));
+    ranked.forEach((c, i) => {
+      const cls = SIZES.find((k) => i < Math.ceil(k.share * ranked.length));
+      if (cls) this.#fonts.set(c.id, { size: round2(FONT_SIZE * cls.scale), weight: cls.weight });
+      const [w, h] = [0.55 * FONT_SIZE * (cls?.scale ?? 1) * c.name.length, 1.3 * FONT_SIZE * (cls?.scale ?? 1)];
+      const xs = (c.main[0] ?? []).map((p) => p[0]);
+      const fits = Math.max((1.2 * w) / (Math.max(...xs) - Math.min(...xs)), Math.sqrt((3 * w * h) / Math.abs(ringArea(c.main[0] ?? []))));
+      this.#from.set(c.id, { rank: i, fits });
+    });
   }
-  #fontMap = new Map<string, { size: number; weight: number }>();
-  #fontsOf = "";
+  #rankedBy = "";
+  #fonts = new Map<string, { size: number; weight: number }>();
+  #from = new Map<string, { rank: number; fits: number }>();
+
+  /** Whether a country may have a label at the zoom level of the view. */
+  #named(c: Country): boolean {
+    const k = this.#v.levelScale;
+    const from = this.#from.get(c.id)!;
+    return from.rank < Number(this.params.named) * k || from.fits <= k;
+  }
 
   items(): Item[] {
     const flightsFirst = this.params.flightsFirst === true;
-    const fonts = this.#fonts();
+    this.#rankAll();
     const win = this.#window;
     // a window: what lies a little beyond the view is part of the problem, and points
     // farther out are passed as well: the engine takes them as marks only, so that the
@@ -293,7 +310,7 @@ export class MapScene implements Scene {
     const at = (v: number): number => (win ? v : round2(v));
     const out: Item[] = [];
     for (const c of this.#countries) {
-      if (!this.#v.shows(c.bounds, marks) || !c.main.length) continue;
+      if (!this.#v.shows(c.bounds, marks) || !c.main.length || !this.#named(c)) continue;
       const [outer, ...inner] = this.#simplified(c);
       // a window gets the whole outline: the label has its place in the country, wherever
       // the view is. Otherwise only the part in view counts, and the label goes there
@@ -319,7 +336,7 @@ export class MapScene implements Scene {
       }
       const label: Record<string, unknown> = { type: "text", text: c.name };
       if (this.params.abbrev && c.abbrev) label.alternatives = [c.abbrev];
-      const font = fonts.get(c.id);
+      const font = this.#fonts.get(c.id);
       if (font) label.font = font;
       out.push({ id: c.id, anchor, label, priority: this.#score(c), tier: flightsFirst ? 0 : 1 } as unknown as Item);
     }
@@ -344,7 +361,7 @@ export class MapScene implements Scene {
    * itself.
    */
   #simplified(c: Country): P[][] {
-    const band = Math.floor(Math.log2(this.#v.k) * 2);
+    const band = levelOf(this.#v.k);
     const key = `${c.id}:${band}`;
     let rings = this.#simple.get(key);
     if (!rings) {
@@ -361,7 +378,7 @@ export class MapScene implements Scene {
 
   /** (A name inside its country has its place on the map, a name beside a dot its dot: `anchorOf`.) */
   pinSince(at: unknown): Pin | undefined {
-    return this.#window ? this.#v.pinSince(at as Snapshot) : undefined;
+    return this.#window ? this.#v.pinSince(at as Snapshot, this.map !== undefined) : undefined;
   }
 
   /**
@@ -370,9 +387,22 @@ export class MapScene implements Scene {
    * its item's anchor: a name beside a country's dot or out on a leader with that dot, a
    * flight's with the flight, wherever that is now.
    */
-  anchorOf(p: LabelResult["placements"][number]): readonly number[] | undefined {
+  anchorOf(p: Placement): readonly number[] | undefined {
     if (p.id.startsWith("f")) return undefined;
     return p.placed && p.box && p.model === "internal" ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
+  }
+
+  /** (The label moves with the map, not with its country's pole of the moment.) */
+  anchorNow(p: Placement, at: unknown): P | undefined {
+    const f = p.id.startsWith("f") ? this.#flights.find((q) => q.id === p.id) : undefined;
+    if (f) return this.#flightXY(f) ?? undefined;
+    const a = this.anchorOf(p);
+    return a && this.#v.follow(a, at as Snapshot);
+  }
+
+  /** (With flights over it, the map is labeled all the time, at every scale.) */
+  get map(): PanZoom | undefined {
+    return this.#window && !this.animated ? this.#v : undefined;
   }
 
   /**

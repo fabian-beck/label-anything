@@ -453,7 +453,7 @@ export class Europe implements Example {
         // after the countries and the cities, the longer river first
         priority: r.km,
         // along the river or not at all
-        placement: { line_fallback: "none" },
+        placement: { fallback: "none" },
       });
     }
     return {

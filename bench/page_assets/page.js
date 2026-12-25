@@ -1,6 +1,6 @@
 // The documentation's Gallery and Comparison pages (bench/gallery.py, bench/compare/page.py): the tabs of a table,
-// the marks of issues, the image viewer. Without JavaScript the page shows everything but the viewer; nothing is
-// loaded from other servers.
+// the marks of issues, the animations, the image viewer. Without JavaScript the page shows everything but the viewer,
+// and the animations play without a way to pause them; nothing is loaded from other servers.
 (() => {
   const root = document.documentElement;
   root.classList.add("la-js");
@@ -20,7 +20,9 @@
   window.addEventListener("hashchange", reveal);
   if (window.location.hash) reveal();
 
-  // --- one measure of a table at a time
+  // --- one tab at a time: a measure of a table, or the language of the code. Tab bars with data-remember make the same
+  // choice everywhere on the page, and at the next visit
+  const choices = [];
   document.querySelectorAll(".la-bench .tabs").forEach((bar) => {
     const tabs = Array.from(bar.querySelectorAll(".tab"));
     const panes = tabs.map((t) => document.getElementById(t.getAttribute("aria-controls")));
@@ -31,18 +33,33 @@
         if (panes[k]) panes[k].hidden = k !== i;
       });
     }
+    const key = bar.dataset.remember;
+    const choose = (i) => {
+      select(i);
+      if (!key) return;
+      const top = bar.getBoundingClientRect().top;
+      store.set(key, tabs[i].dataset.choice);
+      choices.forEach((c) => c(key, tabs[i].dataset.choice));
+      window.scrollBy(0, bar.getBoundingClientRect().top - top); // open code above changes its height
+    };
+    const take = (k, choice) => {
+      const i = k === key ? tabs.findIndex((t) => t.dataset.choice === choice) : -1;
+      if (i >= 0) select(i);
+    };
+    if (key) choices.push(take);
     tabs.forEach((t, i) => {
-      t.addEventListener("click", () => select(i));
+      t.addEventListener("click", () => choose(i));
       t.addEventListener("keydown", (e) => {
         const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
         if (!d) return;
         e.preventDefault();
         const k = (i + d + tabs.length) % tabs.length;
-        select(k);
+        choose(k);
         tabs[k].focus();
       });
     });
     select(0);
+    if (key) take(key, store.get(key));
   });
 
   // --- a comparison's images whole or their densest part
@@ -101,17 +118,56 @@
     b.textContent = on ? "fold all drawings" : "unfold all drawings";
   }));
 
+  // --- the animations. Each plays by itself, as an image; put into the page, the same SVG can be paused. It rests while
+  // it is out of view or the viewer is open. For those who prefer no motion it waits at its still frame to be played.
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const films = [];
+  const viewing = () => root.classList.contains("la-viewing");
+  document.querySelectorAll(".la-bench .motion").forEach((box) => {
+    const a = box.querySelector("a.shot"), button = box.querySelector(".play");
+    let svg = null, on = !still.matches, inView = false, asked = false;
+    function update() {
+      if (!svg) return;
+      if (on && inView && !viewing()) svg.unpauseAnimations(); else svg.pauseAnimations();
+      button.classList.toggle("paused", !on);
+      button.setAttribute("aria-label", on ? "Pause the animation" : "Play the animation");
+    }
+    async function load() {
+      asked = true;
+      const r = await fetch(a.href);
+      if (!r.ok) return;
+      const el = new DOMParser().parseFromString(await r.text(), "image/svg+xml").documentElement;
+      if (el.localName !== "svg" || typeof el.pauseAnimations !== "function") return;
+      const title = el.querySelector("title");
+      if (title) title.remove(); // else a tooltip over the whole drawing
+      svg = document.importNode(el, true);
+      svg.classList.add("film");
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", a.querySelector("img").alt);
+      a.querySelector("picture").hidden = true;
+      a.appendChild(svg);
+      if (!on) svg.setCurrentTime(Number(box.dataset.stillAt) || 0);
+      button.hidden = false;
+      update();
+    }
+    button.addEventListener("click", () => { on = !on; update(); });
+    new IntersectionObserver((seen) => {
+      inView = seen[seen.length - 1].isIntersecting;
+      if (inView && !asked) load().catch(() => { /* it stays an image */ });
+      update();
+    }, { rootMargin: "100px" }).observe(box);
+    films.push(update);
+  });
+
   // --- the image viewer. Pinch, double-tap, the wheel or the buttons zoom; a drag pans; a swipe at fit, the arrow
-  // buttons or keys step through the images of one group (one problem drawn by every method, a sequence's frames,
-  // or the cards of the gallery) and keep the view between images of the same canvas, for comparing the same spot. A zoom scales the
-  // image with a transform while it runs; once it settles, the scale becomes the image's layout size, so that the
+  // buttons or keys step through the images of one group (one problem drawn by every method, or the cards of the
+  // gallery) and keep the view between images of the same canvas, for comparing the same spot. A zoom scales the image with a transform while it runs; once it settles, the scale becomes the image's layout size, so that the
   // browser draws a vector image again at that size instead of magnifying a bitmap (up to MAXPX pixels).
   const dlg = document.getElementById("viewer");
   if (!dlg || typeof dlg.showModal !== "function") return;
   const $ = (id) => document.getElementById(id);
   const stage = $("v-stage"), img = $("v-img"), cap = $("v-cap"), pct = $("v-pct");
   const prev = $("v-prev"), next = $("v-next");
-  const still = window.matchMedia("(prefers-reduced-motion: reduce)");
   const ptrs = new Map();
   const MAXPX = 40e6;
   let shots = [], cur = -1, natW = 1, natH = 1, baseW = 1, vector = false, fw = 1, fh = 1, s = 1, cs = 1, X = 0, Y = 0;
@@ -181,10 +237,12 @@
     img.src = a.dataset.issues ? thumb.src : thumb.currentSrc || thumb.src;
     img.alt = thumb.alt;
     cap.textContent = (a.dataset.caption || thumb.alt) + (shots.length > 1 ? " · " + (i + 1) + " of " + shots.length : "");
-    if (a.href !== img.src) {
+    const film = a.closest(".motion");
+    const full = film && still.matches ? film.dataset.still : a.href;
+    if (new URL(full, document.baseURI).href !== img.src) {
       const hi = new Image();
-      hi.onload = () => { if (cur === i) img.src = a.href; };
-      hi.src = a.href;
+      hi.onload = () => { if (cur === i) img.src = full; };
+      hi.src = full;
     }
     prev.disabled = i === 0;
     next.disabled = i === shots.length - 1;
@@ -217,6 +275,7 @@
     shots = Array.from(group ? group.querySelectorAll("a.shot") : document.querySelectorAll(".la-bench a.shot.hero"))
       .filter((x) => (group && group.dataset.all) || visible(x));
     root.classList.add("la-viewing");
+    films.forEach((update) => update());
     if (!dlg.open) dlg.showModal();
     show(Math.max(0, shots.indexOf(a)), false);
   });
@@ -227,6 +286,8 @@
   });
   dlg.addEventListener("close", () => {
     root.classList.remove("la-viewing");
+    films.forEach((update) => update());
+    img.removeAttribute("src"); // an animation would play on
     cur = -1;
     ptrs.clear();
     g = null;

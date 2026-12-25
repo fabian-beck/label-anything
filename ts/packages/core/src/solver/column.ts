@@ -7,7 +7,7 @@
  */
 
 import type { Cand } from "../candidates.js";
-import { clampf, cmpF64, maxf } from "../math.js";
+import { clampf, cmpF64 } from "../math.js";
 import type { Solve } from "./index.js";
 
 /**
@@ -47,7 +47,6 @@ export function fit(s: Solve, fresh: [number, Cand][], joins: (k: number) => boo
     const c = state.placed[j]!;
     if (c >= 0) saved.push([j, c]);
   }
-  const ink = state.labelAreaSum;
   for (const [j] of saved) state.unplace(j, s.cands);
   const base = s.cands.length;
   let joining = -1;
@@ -80,7 +79,6 @@ export function fit(s: Solve, fresh: [number, Cand][], joins: (k: number) => boo
   for (const [j] of placedNow) state.unplace(j, s.cands);
   s.cands.length = base;
   for (const [j, c] of saved) state.place(j, c, s.cands);
-  state.labelAreaSum = ink;
   if (joining >= 0) return { cands: fresh, joins: joining, fails: -1 };
   // the member that would leave the column first is tested first
   const rank = (j: number): number => (state.placed[j]! >= 0 ? Infinity : s.pri.prio[j]!.rank);
@@ -110,23 +108,6 @@ export function sized(
   if (fits(laid) || !s.anyShrunk(members)) return laid;
   pass.work = Math.max(0, pass.work - members.length);
   return lay(false);
-}
-
-/**
- * Whether the labels `cands` (replacing the members' own) keep the label area within
- * `priority.budget.max_ink_fraction`.
- */
-export function withinInk(s: Solve, cands: readonly [number, Cand][]): boolean {
-  const f = s.model.maxInkFraction;
-  const whole = s.model.inkArea();
-  if (f === null || whole === null) return true;
-  let ink = s.state.labelAreaSum;
-  for (const [j, c] of cands) {
-    const p = s.state.placed[j]!;
-    if (p >= 0) ink -= s.cands[p]!.rect.area();
-    ink += c.rect.area();
-  }
-  return ink / maxf(whole, 1e-9) <= f;
 }
 
 /**

@@ -5,7 +5,7 @@ import java.util.Map;
 /**
  * Text wrapping settings (spec §5.3).
  *
- * <pre>{@code Wrap.width(80).maxLines(2).balance()}</pre>
+ * <pre>{@code Wrap.width(80).maxLines(2).truncate(Truncate.END)}</pre>
  */
 public final class Wrap extends Spec {
   private Wrap(Map<String, Object> json) {
@@ -54,5 +54,10 @@ public final class Wrap extends Spec {
   /** Balance line lengths or not. */
   public Wrap balance(boolean balance) {
     return with("balance", balance);
+  }
+
+  /** Shorten a text that needs more than {@code maxLines} lines of {@code maxWidth}. */
+  public Wrap truncate(Truncate truncate) {
+    return with("truncate", truncate);
   }
 }

@@ -11,7 +11,7 @@ import { BasicEnv } from "./env.js";
 import { EPS, P, Rect, dirOf, distPointSeg, segIntersects, segSegDistXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, cmpF64, len2d, maxf, minf, signEps } from "./math.js";
-import { Attach, type Item, LeaderStyle, type Model, Port, posDir } from "./model/index.js";
+import { Attach, Effort, type Item, LeaderStyle, type Model, Port, posDir } from "./model/index.js";
 import type { Obstacles } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
@@ -23,6 +23,15 @@ export function leaderStart(model: Model, item: Item, toward: P): P {
   return new P(LS[0]!, LS[1]!);
 }
 
+/**
+ * Where the distance of a distant label in direction `d` is measured from: the mark's
+ * boundary, also for a leader that starts inside the mark.
+ */
+export function ringStart(model: Model, item: Item, d: P): P {
+  if (model.startsInside(item)) return item.shape.boundaryPoint(d).add(d.mul(item.len.anchorGap));
+  return leaderStart(model, item, item.shape.reference().add(d));
+}
+
 /** In/out point of {@link leaderStartIn}: `[x, y]`. */
 const LS = new Float64Array(2);
 
@@ -32,10 +41,9 @@ const LS = new Float64Array(2);
  * when the start is the item's reference point.
  */
 function leaderStartIn(model: Model, item: Item): boolean {
-  let attach = model.leaders.attach;
-  if (attach === Attach.Auto) attach = item.tip ? Attach.Tip : Attach.Boundary;
+  const attach = model.leaders.attach;
   const refp = item.shape.reference();
-  if (attach !== Attach.Tip && attach !== Attach.Center) {
+  if (attach === Attach.Boundary || (attach === Attach.Auto && !item.tip)) {
     // d = (toward - refp).norm()
     const vx = LS[0]! - refp.x;
     const vy = LS[1]! - refp.y;
@@ -217,17 +225,23 @@ export function distantDirs(model: Model): [number, P][] {
   return directions(model).map((t) => [t, dirOf(t)]);
 }
 
+/** The rings of distant candidates from `min_distance` to `max_distance` (spec §6.4). */
+const RINGS = 4;
+
+/** Evenly spaced directions of `straight` and `curved` leaders (spec §6.4). */
+function directionCount(model: Model): number {
+  return model.solver.effort === Effort.High ? 32 : 16;
+}
+
 /**
- * The directions of pass `pass` (1, 2, …) of the refined search (spec §6.4,
- * `placement.distant_refine`): halfway between `distant_directions · 2^(pass − 1)` evenly
- * spaced ones, so that no pass repeats a direction of the first search or of another pass.
- * None for the leader styles whose directions are given (`angles`, `elbow`, `orthogonal`).
+ * The directions of the refined search (spec §6.4): halfway between those of the first
+ * one. None at an aggressiveness below `high`, and for the leader styles whose directions
+ * are given (`angles`, `elbow`, `orthogonal`).
  */
-export function refinedDirs(model: Model, pass: number): [number, P][] {
+export function refinedDirs(model: Model): [number, P][] {
   const style = model.leaders.style;
-  if (style !== LeaderStyle.Straight && style !== LeaderStyle.Curved) return [];
-  const nd = model.placement.distantDirections;
-  const n = (nd > 4 ? nd : 4) * 2 ** (pass - 1);
+  if (!model.placement.refine || (style !== LeaderStyle.Straight && style !== LeaderStyle.Curved)) return [];
+  const n = directionCount(model);
   const out: [number, P][] = [];
   for (let k = 0; k < n; k++) {
     const t = (360 * (k + 0.5)) / n;
@@ -248,8 +262,7 @@ function directions(model: Model): number[] {
       for (let k = 0; k < 8; k++) out.push(45 * k);
       return out;
     default: {
-      const nd = model.placement.distantDirections;
-      const n = nd > 4 ? nd : 4;
+      const n = directionCount(model);
       for (let k = 0; k < n; k++) out.push((360 * k) / n);
       return out;
     }
@@ -260,7 +273,7 @@ function directions(model: Model): number[] {
  * Distant candidates of one variant. Label boxes for which `keep(vi, box)` is false are
  * skipped before their leaders are built. `seeds`: whether the free-space seeds are further
  * positions, where the solve uses them (not in the fallback search). With `far` (the
- * ladder's `distant:f` step), half as many rings (rounded up) lie beyond `max_distance`, up
+ * ladder's `distant:f` step), half as many rings lie beyond `max_distance`, up
  * to `f` times it.
  */
 export function distant(
@@ -279,9 +292,8 @@ export function distant(
   const hh = v.h * 0.5;
   const em = item.em();
   const len = item.len;
-  const rings = model.placement.distantRings > 1 ? model.placement.distantRings : 1;
-  // `distant:f`: half as many rings (rounded up) beyond `max_distance`
-  const n = far !== null ? (rings + 1) >> 1 : rings;
+  // `distant:f`: half as many rings beyond `max_distance`
+  const n = far !== null ? RINGS / 2 : RINGS;
   const style = model.leaders.style;
   const port = model.leaders.port;
   const it = item.index;
@@ -328,21 +340,22 @@ export function distant(
     const startAtRef = leaderStartIn(model, item);
     const sx0 = LS[0]!;
     const sy0 = LS[1]!;
+    const from = model.startsInside(item) ? ringStart(model, item, d) : null;
+    const fx = from === null ? sx0 : from.x;
+    const fy = from === null ? sy0 : from.y;
     let start: P | null = null;
     for (let j = 0; j < n; j++) {
       const r =
         far !== null
           ? // `distant:f`: the rings evenly spaced beyond `max_distance` to f times it
             len.maxDistance + ((far - 1) * len.maxDistance * (j + 1)) / n
-          : rings === 1
-            ? len.minDistance
-            : len.minDistance + ((len.maxDistance - len.minDistance) * j) / (rings - 1);
+          : len.minDistance + ((len.maxDistance - len.minDistance) * j) / (RINGS - 1);
       if (r <= 0) continue;
       // the outer rings rank after the inner ones
-      const k = far !== null ? rings + j : j;
-      // t = start + d * r
-      const tx = sx0 + dx * r;
-      const ty = sy0 + dy * r;
+      const k = far !== null ? RINGS + j : j;
+      // t = ring_start(d) + d * r
+      const tx = fx + dx * r;
+      const ty = fy + dy * r;
       switch (style) {
         case LeaderStyle.Elbow: {
           const run = 0.75 * em;
@@ -489,7 +502,7 @@ export function distant(
         pts =
           Math.abs(bend.x - portPt.x) < 1e-9 || Math.abs(bend.y - start.y) < 1e-9 ? [start, portPt] : [start, bend, portPt];
       } else pts = [start, portPt];
-      push(rect, pts, rings, baseline);
+      push(rect, pts, RINGS, baseline);
     }
   }
 }
@@ -615,13 +628,16 @@ export function curvePoints(a: P, b: P, bow: number): P[] {
   return out;
 }
 
+/** Distant leaders that start close together differ in direction by at least this many degrees (spec §7). */
+export const MIN_ANGLE = 10;
+
 /** Spacing rules between the leaders of two items (spec §7). */
 export interface Spacing {
-  /** `leaders.clearance` (the larger of the two items'). */
+  /** The larger clearance of the two items (`ItemLengths.clearance`). */
   clr: number;
   /** Distant leaders starting closer than this (the larger font size) must diverge. */
   near: number;
-  /** Cosine of `leaders.min_angle_between`; 1 turns the angle rule off. */
+  /** Cosine of {@link MIN_ANGLE}. */
   cosMin: number;
   /** The space two labels keep: the larger of the two items' label gaps (spacing, at least margin). */
   gap: number;
@@ -693,10 +709,10 @@ function vertexNear(a: Leader, b: Leader, clr: number): boolean {
 
 /**
  * Whether two leaders start closer than `near` and leave in directions less than
- * `leaders.min_angle_between` apart (`cosMin` its cosine).
+ * {@link MIN_ANGLE} apart (`cosMin` its cosine).
  */
 export function leadersParallel(a: Leader, b: Leader, near: number, cosMin: number): boolean {
-  if (a.pts.length < 2 || b.pts.length < 2 || cosMin >= 1) return false;
+  if (a.pts.length < 2 || b.pts.length < 2) return false;
   const a0 = a.pts[0]!;
   const b0 = b.pts[0]!;
   if (a0.dist(b0) >= near) return false;

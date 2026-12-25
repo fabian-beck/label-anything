@@ -1,7 +1,7 @@
 {
   "kind": "place",
   "name": "pin: a label keeps its box, wherever the cells of the region map lie under it now",
-  "$comment": "With warm_start.pin every label keeps its warm-start box, moved with its anchor, where the hard rules still allow it, whatever its priority; the solve only adds labels around the pinned ones. The strip of case regions-area-omitted, moved by 20 px with the view. Its name lay in the east, more than max_foreign of it; the regions class, which the cells of the region map decide, does not take the place of a pinned label. Without the pin the name is left out.",
+  "$comment": "With warm_start.pin every label keeps its warm-start box, moved with its anchor, where the hard rules still allow it, whatever its priority; the solve only adds labels around the pinned ones. The strip of case regions-area-omitted, moved by 20 px with the view. Its name lay in the east, more than a quarter of it; the regions class, which the cells of the region map decide, does not take the place of a pinned label. Without the pin the name is left out.",
   "problem": {
     "canvas": {
       "width": 300,

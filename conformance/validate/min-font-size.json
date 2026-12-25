@@ -1,0 +1,20 @@
+{
+  "kind": "validate",
+  "name": "min-font-size",
+  "problem": {
+    "items": [],
+    "degrade_options": {
+      "min_font_size": "7"
+    }
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/degrade_options/min_font_size",
+        "code": "unit"
+      }
+    ],
+    "warnings": []
+  }
+}

@@ -36,7 +36,7 @@ def omitted(iid, reason="omitted_by_priority"):
 
 def result(placements, **stats):
     st = {"placed": sum(1 for p in placements if p.get("placed")), "total": len(placements), "hard_violations": 0,
-          "leader_crossings": 0, "runtime_ms": 1.0, "seed": 0, "omission_order": [], "priority_inversions": 0}
+          "leader_crossings": 0, "runtime_ms": 1.0, "omission_order": [], "priority_inversions": 0}
     st.update(stats)
     return {"version": "1", "placements": placements, "stats": st}
 

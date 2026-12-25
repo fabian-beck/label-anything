@@ -31,30 +31,30 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   forbidden or at a cost.
 - Regions: the countries of a map, the bars of a chart (`obstacles.svg.regions`, a vector
   layer's `region`). A label stays in its own region or in open space, and its leader
-  crosses few borders (`weights.straddle`, `weights.foreign`, `weights.leader_borders`,
-  `placement.max_foreign`).
+  crosses few borders (`placement.regions`).
 - A label beside its mark stands clearly nearer to it than to any other mark or unlabeled
-  point, and farther still from one beside its side (`placement.own_nearest`,
-  `defaults.side_margin`). Where no place beside the mark is nearer to it, as among the
+  point, and farther still from one beside its side (`placement.own_nearest`).
+  Where no place beside the mark is nearer to it, as among the
   touching dots of a beeswarm, the label takes a leader. Only where the points are dense
   everywhere a leader could reach (more than one per em²) does a label stand among them as
   it can; clusters with room between them, as in a map of films, keep the rule.
 - Priority and omission: explicit priorities, attribute expressions, outlierness, tiers
   and per-category coverage decide which labels are left out; the result gives the reason
-  for every omitted label and, with `output.explanations`, the classes and the labels in its
-  way (`blocking`, `blocked_by`). Font classes set important labels larger or bold.
+  for every omitted label and, with `"include": ["explanations"]` in `output`, the classes
+  and the labels in its way (`blocking`, `blocked_by`). Font classes set important labels
+  larger or bold.
 - Labels of areas go where they have room inside the polygon, at places spread over the
   part they fit in, and are turned along a slanted area where an upright label has less
-  room (`placement.area_rotation`, 45° at most by default; the placement then has a
-  `rotation` about the center of its `box`). `placement.area_fallback: none` omits a label
+  room (`placement.rotation`, 45° at most by default; the placement then has a
+  `rotation` about the center of its `box`). `placement.fallback: none` omits a label
   that fits nowhere inside instead of putting it beside a point of the area.
 - Labels of lines: an item with a `line` anchor (`points`, `width`) is an edge of a
   node-link diagram, a street or a river, and its label goes along it — above or below
   the line (`top` and `bottom` of `position_order`), or on a line wide enough for it
-  (`placement.internal`) —, turned to the line's direction (`placement.line_rotation`,
+  (`placement.internal`) —, turned to the line's direction (`placement.rotation`,
   90° by default; `0`: upright labels), at one of up to nine places from end to end. A
   text goes on a line as wide as its font size; on a steep line it reads upwards (the
-  `rotation` of a result may be as low as −100°); `placement.line_fallback: none` omits a
+  `rotation` of a result may be as low as −100°); `placement.fallback: none` omits a
   label that has no place along its line instead of putting it beside a point of it. A
   label along its line keeps off the lines of the other line items that run along it —
   it does not stand between two rivers, as near to the neighbour as to its own — and
@@ -81,8 +81,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Leaders search farther only where they must: a label that finds no free place on a
   leader within `placement.max_distance` (4 em) tries two rings beyond it, up to twice as
   far, with the ladder's `distant:2` step (in the default ladders of `medium` and `high`;
-  `distant:f` in general). `placement.distant_refine` adds passes of finer directions for
-  these labels (off by default). Only the labels that need them pay for the searches.
+  `distant:f` in general). `high` also tries finer directions for
+  these labels. Only the labels that need them pay for the searches.
 - Presets `auto`, `scatter`, `map`, `graph`, `illustration` and `none`. `auto` and
   `scatter` charge a label for the unlabeled points it hides as for lines (weight 1.0 per
   em², 0.3 before): labels hide fewer points, and as many are placed. `scatter` charges ink
@@ -100,11 +100,12 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Pinned labels for a view that is only panned: with `warm_start.pin` every label keeps
   its box exactly where the hard rules still allow it, whatever its priority, and the
   solve only adds labels around them (`stats.pinned`). No label moves while a map is
-  panned. A turned label is pinned with its rotation, and the region map, a raster that
-  shifts with the view, does not unpin a label. For a view that was zoomed,
-  `pin: "yield"` keeps the labels likewise but lets one give way to a more important
-  label, a line's label stays at its place along the line, and `pin: false` on a
-  warm-start placement leaves that label free.
+  panned. A turned label is pinned with its rotation, and neither the region map, a raster
+  that shifts with the view, nor `placement.own_nearest` unpins a label. For a view that
+  was zoomed, `pin: "yield"` keeps the labels likewise but lets one give way to a more
+  important label, a line's label stays at its place along the line, and `pin: false` on a
+  warm-start placement leaves that label free to take a better place, as from a leader to
+  a place beside its item.
 - A deterministic solver (greedy pass, local search) with a time budget that does not
   depend on the machine's speed. The local search moves labels aside for items without one,
   up to three deep, before it leaves an item out.
@@ -115,8 +116,55 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `wrap` ladder step rejected; it still breaks off no letters (`Up / Set`, `France / 3`).
   The result warns of characters the font has no glyph for (`missing_glyphs`),
   whose boxes are estimates.
-- `degrade_options.min_font_size` (px) is the smallest size of the ladder's `shrink` steps:
+- `degrade_options.min_font_size` in px is the smallest size of the ladder's `shrink` steps:
   small names no longer shrink with the large ones.
+- Options that did nothing, or not what they say, now work: `leaders.attach: center` no
+  longer rules out every leader; `solver.time_budget_ms` above the default gives the search
+  more steps; a `placement.max_distance` below `placement.min_distance` holds; and the Rust
+  engine and its bindings accept whole numbers written as floats (`max_labels: 3.0`), which
+  they ignored. `leaders: false` of the JavaScript helpers (the default in Vega) draws no
+  leaders: the ladder's `distant` steps and fans still did.
+- The label of a group (`item.group`) keeps its place in a warm start. Its box was moved by
+  the distance from the group's first member to the middle of the group, so that the label
+  drifted from solve to solve although nothing had changed.
+- Fewer options: those that no one needs to set, or that another one covers, are gone, in
+  every binding too. A problem that sets one is rejected; results with the default options
+  are the same. What to write instead:
+
+  | Removed | Instead |
+  |---|---|
+  | `priority.omission: "weighted"` | `"strict"`: the same results |
+  | `priority.terms[].transform` | an expression: `{"expr": "log1p(attrs.pop)"}` |
+  | terms `isolation`, `crowding` | `outlierness` with `"k": 1`, for `crowding` with a negative weight |
+  | `priority.band` | a rounded priority, or `priority.tiers` |
+  | `priority.ties: "random"`, `solver.seed` (with `stats.seed` and `--seed`) | shuffled items, or a random number as their priority |
+  | `priority.budget.max_ink_fraction` | `priority.budget.max_labels` |
+  | `placement.internal_circle_ratio` | `"placement": {"internal": "allow"}` or `"never"` on the item |
+  | `leaders.attach: "tip"` | `"center"`; `"auto"` attaches to the tip of icons |
+  | `leaders.min_angle_between` | nothing: always 10°, the former default |
+  | `leaders.clearance` | nothing: always 0.4 em, the former default, whatever the margin |
+  | `leaders.width` | nothing: a leader counts as 1 px wide, the former default. One drawn wider can touch what `avoid.leader` keeps it off, by half of the rest |
+  | `solver.strategy: "local"` | `"auto"`: the same results |
+  | `solver.max_iterations` | `solver.time_budget_ms`: 1 ms is 10,000 steps, 4,000 in the TypeScript engine |
+  | `degrade_options.wrap_max_lines` | `"wrap": {"max_lines": 2, "balance": false}` on labels without a `wrap` of their own; those with a `max_width` get the lines it needs |
+  | `obstacles.svg.default_class` | a last rule with the selector `*` |
+
+  Others are merged: one option sets what several did.
+
+  | Merged | Into |
+  |---|---|
+  | `defaults.spacing`, `placement.boundary.gap` | `defaults.margin`: labels keep twice the margin from each other. For 10 px between labels in a column: `"margin": 5`. This also keeps them further from marks, so a full column can lose a name: try the default first |
+  | `defaults.side_margin` | `defaults.margin`: 2.5 times the margin. It now follows a margin that is set |
+  | `solver.strategy` | `solver.effort`: `"low"` for `"greedy"` (no local search); `"medium"`, the default, for `"auto"`; `"high"` also tries twice as many leader directions |
+  | `placement.slider_per_quadrant`, `placement.distant_rings`, `placement.distant_directions`, `placement.distant_refine` | `solver.effort`. The counts are constants (4, 4, 16), the finer search belongs to `placement.aggressiveness` `high` |
+  | `placement.max_foreign`, `weights.straddle`, `weights.foreign`, `weights.leader_borders` | `placement.regions`: `"soft"` for `max_foreign: 1`, `"off"` for the three weights at 0, `"strict"` is the default |
+  | `weights.leader_length` | `weights.leader`, which now sets both: its value for having a leader, a quarter of it per em of length. For a length weight `w`: `"leader": 4w` |
+  | `placement.area_rotation`, `placement.line_rotation` | `placement.rotation`; not set, it is 45 for areas and 90 for lines as before. It can also be set per item, where a problem has areas and lines and should treat them differently |
+  | `placement.area_fallback`, `placement.line_fallback` | `placement.fallback`, for all items or per item |
+  | `defaults.truncate`, a label's `truncate` | `truncate` in `defaults.wrap` and in a label's `wrap`: it has only ever had an effect together with a `max_width`. A label's own `wrap` replaces the default one as a whole, so it must repeat `truncate` |
+  | `priority.focus` | `focus` of the `centrality` term: `{"builtin": "centrality", "focus": [x, y]}`, so that two such terms can have two points |
+  | `degrade_options.min_scale` | `degrade_options.min_font_size` in em: `"0.7em"`, the new default, for 0.7. In px, as before, it is now the only limit: a size of 7 lets a name of 20 px shrink to 7 px, where it stopped at 14 |
+  | `output.cost_breakdown`, `output.candidates`, `output.item_shape` | one list, `output.include`: `["cost_breakdown", "item_shape"]`. The result has the same fields |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
 
 ### Packages
@@ -138,11 +186,11 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   Leaflet, MapLibre, Cytoscape, sigma and Web Workers. The Leaflet, MapLibre and sigma
   helpers treat the view as a window (option `overscan`, 8 times the font size by
   default; `false` keeps every label inside the view) and pin the labels (option `pin`):
-  while the view is panned none moves, after a zoom those beside their points stay.
-  `Overlay` does the same for a view of your own. The Observable Plot mark lets labels
-  cover Plot's faint grid lines, which pushed them onto the data before. `canvasMeasure`
-  measures a problem without a font family in `sans-serif`: the browser ignored the family
-  `default`, and with it the font size.
+  while the view is panned none moves, after a zoom those beside their points stay, and the
+  others change in one transition. `Overlay` does the same for a view of your own. The
+  Observable Plot mark lets labels cover Plot's faint grid lines, which pushed them onto the
+  data before. `canvasMeasure` measures a problem without a font family in `sans-serif`: the
+  browser ignored the family `default`, and with it the font size.
 - Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
   before.
 - C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go.

@@ -79,7 +79,7 @@ export class Explained {
         end = k + 1;
       });
       if (start < 0) continue;
-      // strategy "greedy" leaves out the search
+      // effort "low" leaves out the search
       const searched = trace.events.some((e) => e.type === "phase" && e.phase === "local");
       const title = g.id === "search" && !searched ? "Columns and repairs" : g.title;
       this.groups.push({ ...g, title, start, end });

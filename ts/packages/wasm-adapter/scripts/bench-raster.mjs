@@ -37,7 +37,7 @@ function problem(source) {
     canvas: { width: SIZE, height: SIZE },
     items: [{ id: "a", anchor: { type: "point", x: 1024, y: 1024 }, label: { type: "text", text: "Label" } }],
     obstacles: { raster: source },
-    solver: { strategy: "greedy", grid_cell: 2 },
+    solver: { effort: "low", grid_cell: 2 },
   };
 }
 

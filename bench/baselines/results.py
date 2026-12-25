@@ -82,7 +82,7 @@ def build_result(scene: Scene, boxes: dict[str, Box], ports: dict[str, Point | N
         placements.append(p)
     omitted_order = sorted((p for p in placements if not p["placed"]), key=lambda p: p["priority"]["rank"])
     stats = {"placed": sum(1 for p in placements if p["placed"]), "total": len(placements), "hard_violations": 0,
-             "leader_crossings": 0, "runtime_ms": max(0.0, float(runtime_ms)), "seed": 0,
+             "leader_crossings": 0, "runtime_ms": max(0.0, float(runtime_ms)),
              "omission_order": [p["id"] for p in omitted_order], "priority_inversions": 0,
              "implementation": implementation}
     if runs:

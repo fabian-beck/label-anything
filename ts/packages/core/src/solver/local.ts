@@ -17,7 +17,7 @@ import { cmpF64 } from "../math.js";
 import { Omission } from "../model/index.js";
 import { AvoidKind, AvoidW, type Dynamic } from "../obstacles.js";
 import { keepWithSets } from "../priority.js";
-import { NO_ITEMS, Reason, type Solve } from "./index.js";
+import { Reason, type Solve } from "./index.js";
 import { pairConflict } from "./state.js";
 
 /**
@@ -295,7 +295,7 @@ export class Search {
    * for the more important item `i`, which takes its share of the budget; else -1.
    */
   private lastLabel(s: Solve, i: number): number {
-    if (s.model.maxLabels === null && s.model.maxInkFraction === null) return -1;
+    if (s.model.maxLabels === null) return -1;
     for (let k = s.pri.order.length - 1; k >= 0; k--) {
       const b = s.pri.order[k]!;
       if (s.pri.prio[b]!.key <= s.pri.prio[i]!.key) break;
@@ -353,8 +353,8 @@ export class Search {
       from < 0 || s.cands[from]!.leaders.length > 0 || s.pri.prio[j]!.key >= s.pri.prio[this.root]!.key;
     this.list(s, j, leaders);
     const old = from >= 0 ? itemCost(s, j, from) : 0;
-    // (the label removed for the budget of the visited item, see `attempt`)
-    const out = from >= 0 ? NO_ITEMS : chain.slice(1).map((m) => m.item);
+    // (the rest of the chain so far: the label removed for the budget, see `attempt`)
+    const room = from >= 0 || s.budgetAllows(chain.length - 1);
     // the items of the chain, by their number modulo 32
     let mask = 0;
     for (let k = 0; k < chain.length; k++) mask |= 1 << (chain[k]!.item & 31);
@@ -379,7 +379,7 @@ export class Search {
       const p = places[q]!;
       if (p.cand === from) continue;
       this.left -= 1;
-      if ((!leaders && p.leader) || (from < 0 && !s.budgetAllows(s.cands[p.cand]!, out))) continue;
+      if (!room || (!leaders && p.leader)) continue;
       // with soft rules also as it is, beside labels it conflicts with at a cost
       if (at === 0 && this.soft && s.state.isFree(s.cands[p.cand]!, s.cands, s.obs, j)) {
         const change = itemCost(s, j, p.cand) - old;

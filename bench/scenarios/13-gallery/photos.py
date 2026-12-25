@@ -45,8 +45,9 @@ def photo(wr: Writer, name: str, file: str, box: tuple[int, int, int], parts: li
                   obstacles={"raster": {"source": data_url(png_bytes(img)), "mode": "saliency", "scale": scale,
                                         "offset": [ox, oy]}},
                   placement={"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack",
-                                                                  "margin": 12, "gap": 10}},
+                                                                  "margin": 12}},
                   leaders={"style": "elbow"})
+    p["defaults"]["margin"] = 5
     bg = Image.new("RGB", (int(W), int(H)), "#ffffff")
     bg.paste(img.resize((int(SIDE), int(SIDE)), Image.Resampling.LANCZOS), (round(ox), round(oy)))
     wr.config(name, p, png=png_bytes(bg), description=description)

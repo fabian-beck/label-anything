@@ -14,9 +14,8 @@ fuzz_target!(|data: &[u8]| {
     if let Some(o) = v.as_object_mut() {
         let solver = o.entry("solver").or_insert(json!({}));
         if let Some(s) = solver.as_object_mut() {
-            s.insert("time_budget_ms".into(), json!(20));
-            s.insert("max_iterations".into(), json!(500));
-            s.insert("strategy".into(), json!("greedy"));
+            s.insert("time_budget_ms".into(), json!(0.05));
+            s.insert("effort".into(), json!("low"));
         }
     }
     let _ = label_anything::validate(&v);

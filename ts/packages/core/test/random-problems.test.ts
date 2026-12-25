@@ -116,8 +116,8 @@ function problem(seed: number): Record<string, unknown> {
     ["adjacent", "slider", "distant", "boundary"],
   ][r.below(4)]!;
   const style = ["straight", "angles", "orthogonal", "elbow", "curved"][r.below(5)]!;
-  const omission = ["strict", "strict", "prefix", "weighted"][r.below(4)]!;
-  const strategy = ["greedy", "local", "auto"][r.below(3)]!;
+  const omission = ["strict", "strict", "prefix", "strict"][r.below(4)]!;
+  const effort = ["low", "medium", "high"][r.below(3)]!;
   // drawn last, so that the problems are otherwise those of the seeds before
   const stubs = r.below(3) === 0 ? "auto" : "off";
   const avoid: Record<string, unknown> = { walls: "hard", points: 0.3, lines: 1.0 };
@@ -131,7 +131,7 @@ function problem(seed: number): Record<string, unknown> {
     placement: { models, stubs },
     leaders: { style },
     priority: { omission },
-    solver: { strategy, time_budget_ms: 200, max_iterations: 3000 },
+    solver: { effort, time_budget_ms: 0.75 },
   };
 }
 
@@ -156,7 +156,7 @@ describe("random_problems", () => {
 
   for (let seed = 0; seed < Math.min(PARITY, CASES); seed++) {
     it.skipIf(!HAS_RUST_CLI)(`same result as the Rust CLI: seed ${seed}`, () => {
-      const p = { ...problem(seed), output: { explanations: seed % 2 === 1 } };
+      const p = { ...problem(seed), output: { include: seed % 2 === 1 ? ["explanations"] : [] } };
       const rust = rustResult(p);
       if (rust === null) return; // an older CLI build without --no-clock
       const ts = withoutTiming(solveWith(p, new BasicEnv(), "rust"));

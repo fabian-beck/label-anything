@@ -11,6 +11,11 @@
       "errors": [],
       "warnings": []
     },
+    "problems/coverage-minmax.json": {
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
     "problems/elbow-boundary.json": {
       "valid": true,
       "errors": [],
@@ -126,11 +131,6 @@
       "errors": [],
       "warnings": []
     },
-    "problems/weighted-coverage.json": {
-      "valid": true,
-      "errors": [],
-      "warnings": []
-    },
     "problems/window.json": {
       "valid": true,
       "errors": [],
@@ -148,33 +148,6 @@
           "pointer": "/items/0/anchor/type",
           "code": "required",
           "message": "missing required property 'type'"
-        }
-      ],
-      "warnings": []
-    },
-    "validate/area-fallback-enum.json": {
-      "valid": false,
-      "errors": [
-        {
-          "pointer": "/items/0/placement/area_fallback",
-          "code": "enum",
-          "message": "must be one of \"point\", \"none\""
-        },
-        {
-          "pointer": "/placement/area_fallback",
-          "code": "enum",
-          "message": "must be one of \"point\", \"none\""
-        }
-      ],
-      "warnings": []
-    },
-    "validate/area-rotation.json": {
-      "valid": false,
-      "errors": [
-        {
-          "pointer": "/placement/area_rotation",
-          "code": "range",
-          "message": "must be <= 90"
         }
       ],
       "warnings": []
@@ -227,27 +200,12 @@
       "valid": false,
       "errors": [
         {
-          "pointer": "/degrade_options/wrap_max_lines",
+          "pointer": "/defaults/font/weight",
           "code": "range",
           "message": "must be <= 1000"
         },
         {
           "pointer": "/items/0/label/wrap/max_lines",
-          "code": "range",
-          "message": "must be <= 1000"
-        },
-        {
-          "pointer": "/placement/distant_directions",
-          "code": "range",
-          "message": "must be <= 3600"
-        },
-        {
-          "pointer": "/placement/distant_rings",
-          "code": "range",
-          "message": "must be <= 100"
-        },
-        {
-          "pointer": "/placement/slider_per_quadrant",
           "code": "range",
           "message": "must be <= 1000"
         }
@@ -325,6 +283,22 @@
         }
       ]
     },
+    "validate/fallback-enum.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/0/placement/fallback",
+          "code": "enum",
+          "message": "must be one of \"point\", \"none\""
+        },
+        {
+          "pointer": "/placement/fallback",
+          "code": "enum",
+          "message": "must be one of \"point\", \"none\""
+        }
+      ],
+      "warnings": []
+    },
     "validate/free-space-seeds-enum.json": {
       "valid": false,
       "errors": [
@@ -358,22 +332,6 @@
       ],
       "warnings": []
     },
-    "validate/line-fallback-enum.json": {
-      "valid": false,
-      "errors": [
-        {
-          "pointer": "/items/0/placement/line_fallback",
-          "code": "enum",
-          "message": "must be one of \"point\", \"none\""
-        },
-        {
-          "pointer": "/placement/line_fallback",
-          "code": "enum",
-          "message": "must be one of \"point\", \"none\""
-        }
-      ],
-      "warnings": []
-    },
     "validate/line-one-point.json": {
       "valid": false,
       "errors": [
@@ -381,17 +339,6 @@
           "pointer": "/items/0/anchor/points",
           "code": "length",
           "message": "must have at least 2 items"
-        }
-      ],
-      "warnings": []
-    },
-    "validate/line-rotation-range.json": {
-      "valid": false,
-      "errors": [
-        {
-          "pointer": "/placement/line_rotation",
-          "code": "range",
-          "message": "must be <= 90"
         }
       ],
       "warnings": []
@@ -421,6 +368,17 @@
     "validate/lower-items-key.json": {
       "valid": true,
       "errors": [],
+      "warnings": []
+    },
+    "validate/margin-range.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/defaults/margin",
+          "code": "range",
+          "message": "must be >= 0"
+        }
+      ],
       "warnings": []
     },
     "validate/mark-extra-prop.json": {
@@ -455,13 +413,13 @@
       ],
       "warnings": []
     },
-    "validate/max-foreign-range.json": {
+    "validate/min-font-size.json": {
       "valid": false,
       "errors": [
         {
-          "pointer": "/placement/max_foreign",
-          "code": "range",
-          "message": "must be <= 1"
+          "pointer": "/degrade_options/min_font_size",
+          "code": "unit",
+          "message": "invalid length \"7\": use a number (px) or <number>px|pt|em"
         }
       ],
       "warnings": []
@@ -484,6 +442,22 @@
           "pointer": "/placement/offset",
           "code": "range",
           "message": "must be >= 0"
+        }
+      ],
+      "warnings": []
+    },
+    "validate/output-include.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/output/include/1",
+          "code": "enum",
+          "message": "must be one of \"cost_breakdown\", \"candidates\", \"item_shape\", \"explanations\""
+        },
+        {
+          "pointer": "/output/item_shape",
+          "code": "unknown_property",
+          "message": "unknown property 'item_shape'"
         }
       ],
       "warnings": []
@@ -537,13 +511,29 @@
       ],
       "warnings": []
     },
-    "validate/side-margin-range.json": {
+    "validate/regions-enum.json": {
       "valid": false,
       "errors": [
         {
-          "pointer": "/defaults/side_margin",
+          "pointer": "/placement/regions",
+          "code": "enum",
+          "message": "must be one of \"strict\", \"soft\", \"off\""
+        }
+      ],
+      "warnings": []
+    },
+    "validate/rotation-range.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/0/placement/rotation",
           "code": "range",
           "message": "must be >= 0"
+        },
+        {
+          "pointer": "/placement/rotation",
+          "code": "range",
+          "message": "must be <= 90"
         }
       ],
       "warnings": []
@@ -580,6 +570,22 @@
       ],
       "warnings": []
     },
+    "validate/term-focus-point.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/priority/focus",
+          "code": "unknown_property",
+          "message": "unknown property 'focus'"
+        },
+        {
+          "pointer": "/priority/terms/0/focus",
+          "code": "length",
+          "message": "must have at least 2 items"
+        }
+      ],
+      "warnings": []
+    },
     "validate/text-label-no-text.json": {
       "valid": false,
       "errors": [
@@ -601,6 +607,17 @@
         }
       ],
       "warnings": []
+    },
+    "validate/unknown-attr-expr-warning.json": {
+      "valid": true,
+      "errors": [],
+      "warnings": [
+        {
+          "pointer": "/priority/terms/1/expr",
+          "code": "unknown_attr",
+          "message": "no item has the attribute 'pip' (in attrs): it is null for every item"
+        }
+      ]
     },
     "validate/unknown-attr-warning.json": {
       "valid": true,
@@ -653,6 +670,22 @@
           "pointer": "/version",
           "code": "const",
           "message": "must be \"1\""
+        }
+      ],
+      "warnings": []
+    },
+    "validate/wrap-truncate-enum.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/defaults/wrap/truncate",
+          "code": "enum",
+          "message": "must be one of \"none\", \"end\", \"middle\""
+        },
+        {
+          "pointer": "/items/0/label/wrap/truncate",
+          "code": "enum",
+          "message": "must be one of \"none\", \"end\", \"middle\""
         }
       ],
       "warnings": []

@@ -27,7 +27,7 @@ class BuiltinDoc implements SvgDoc {
     return [this.scene.canvas_width, this.scene.canvas_height];
   }
 
-  classify(rules: readonly SvgRule[], defaultClass: string, excludeIds: readonly string[]): [string, Geom][] {
+  classify(rules: readonly SvgRule[], excludeIds: readonly string[]): [string, Geom][] {
     // report the first rule whose selector does not parse
     for (let i = 0; i < rules.length; i++) {
       const r = svg.parseSelector(rules[i]![0]);
@@ -41,7 +41,7 @@ class BuiltinDoc implements SvgDoc {
       const e = svg.elementById(this.scene, id);
       if (e !== undefined) excluded.push([e, this.scene.elements[e]!.subtree_end]);
     }
-    const out = svg.classify(this.scene, classRules, defaultClass);
+    const out = svg.classify(this.scene, classRules);
     if (!out.ok) throw new SvgRuleError(0, out.error.message);
     const res: [string, Geom][] = [];
     for (const c of out.value) {

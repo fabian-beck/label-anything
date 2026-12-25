@@ -362,28 +362,6 @@ def clip_ring_to_convex(ring: Sequence[Point], hulls: Sequence[Sequence[Point]],
     return out
 
 
-def seg_convex_len(a: Point, b: Point, hulls: Sequence[Sequence[Point]]) -> float:
-    """Cyrus–Beck: the length of the segment ``a``–``b`` inside the intersection of the convex ``hulls``."""
-    t0, t1 = 0.0, 1.0
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    for hull in hulls:
-        if len(hull) < 3:
-            return 0.0
-        for nx, ny, c in _half_planes(hull, 0.0):
-            f = nx * a[0] + ny * a[1] - c  # inside where f + t·g ≥ 0
-            g = nx * dx + ny * dy
-            if abs(g) < 1e-15:
-                if f < 0.0:
-                    return 0.0
-            elif g > 0.0:
-                t0 = max(t0, -f / g)
-            else:
-                t1 = min(t1, -f / g)
-            if t0 >= t1:
-                return 0.0
-    return (t1 - t0) * math.hypot(dx, dy)
-
-
 def _rot(theta_deg: float) -> tuple[float, float]:
     t = math.radians(theta_deg)
     return math.cos(t), math.sin(t)

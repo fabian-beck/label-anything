@@ -98,7 +98,7 @@ def items_for(rows, ax, labeled: set[str]) -> list[dict]:
 def problem(items, obstacles, internal: str | None) -> dict:
     p = base_problem(W, H, "scatter", font_size=11.0)
     p["items"] = items
-    p["priority"] = {"terms": [{"attr": "pop", "transform": "log1p", "normalize": "minmax"}],
+    p["priority"] = {"terms": [{"expr": "log1p(attrs.pop)", "normalize": "minmax"}],
                      "font_classes": FONT_CLASSES_DENSE}
     p["obstacles"] = obstacles
     if internal:

@@ -9,7 +9,7 @@
  * message from the TypeScript parser (`expr/`, identical codes, messages and code-point
  * offsets).
  */
-import { ExprError, parseExpr } from "./expr/index.js";
+import { ExprError, exprAttrNames, parseExpr } from "./expr/index.js";
 
 /** Code and message of the issue for an invalid expression, or `null` if `src` parses. */
 export function checkExpr(src: string): { code: string; message: string } | null {
@@ -18,6 +18,16 @@ export function checkExpr(src: string): { code: string; message: string } | null
     return null;
   } catch (e) {
     if (e instanceof ExprError) return { code: e.code, message: `${e.message} (at ${e.offset})` };
+    throw e;
+  }
+}
+
+/** The attributes `src` reads by name; none if it does not parse. */
+export function attrNamesOf(src: string): string[] {
+  try {
+    return exprAttrNames(parseExpr(src));
+  } catch (e) {
+    if (e instanceof ExprError) return [];
     throw e;
   }
 }

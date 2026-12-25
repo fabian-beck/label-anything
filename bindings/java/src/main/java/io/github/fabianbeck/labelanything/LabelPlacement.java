@@ -21,8 +21,8 @@ import java.util.Map;
  * @param reason why the item is not labeled (null when placed)
  * @param members group members sharing this label (else empty)
  * @param degradeSteps ladder steps used for this label
- * @param blocking for unplaced items, with {@link LabelProblem.Builder#explanations}: hard classes that
- *     rejected candidates, most frequent first (else empty)
+ * @param blocking for unplaced items, with {@link Include#EXPLANATIONS}: hard classes that rejected
+ *     candidates, most frequent first (else empty)
  * @param blockedBy likewise: placed items occupying its space
  * @param priority the resolved priority key
  * @param raw the complete placement JSON object (text metrics, parts, cost, ...)
@@ -55,8 +55,8 @@ public record LabelPlacement(
 
   /**
    * Degrees, clockwise on screen, by which the label is turned about the center of {@link
-   * #box()}: the label of an area anchor along the area ({@code placement.area_rotation}) or of
-   * a line anchor along the line ({@code placement.line_rotation}); 0 for an upright label. The
+   * #box()}: the label of an area anchor along the area or of a line anchor along the line (up to
+   * {@code placement.rotation}); 0 for an upright label. The
    * box is the label before it is turned.
    */
   public double rotation() {

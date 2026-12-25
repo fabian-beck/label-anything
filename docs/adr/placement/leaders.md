@@ -11,13 +11,13 @@ not happen has to be a hard rule.
 
 ## Decision
 Hard rules (spec §7):
-- **Clearance**: `leaders.clearance` (0.4 em) from other items' marks and from other
+- **Clearance**: 0.4 em, whatever the label margin, from other items' marks and from other
   leaders, which they do not cross. A mark touching the leader's own must only not be
   crossed, since no leader could start clear of both.
 - **Out of other labels' text**, the outline of its glyphs rather than its box: a leader
   across a corner the text leaves empty reads as clearly as one beside the box.
 - **Diverging starts**: leaders that start close together differ in direction by
-  `leaders.min_angle_between`.
+  at least 10°.
 - **Position order**: an item that lists fewer than the 8 positions keeps its leaders near
   the listed directions.
 - **One bend**: orthogonal leaders to boundary and fan labels are `po`, as

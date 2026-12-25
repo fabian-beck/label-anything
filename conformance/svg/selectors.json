@@ -1,9 +1,8 @@
 {
   "kind": "svg",
   "name": "selector semantics",
-  "description": "First matching rule wins; :background (bbox ≥ 90 % of the canvas both ways, boundary inclusive), :small (≤ 16 px both ways, boundary inclusive; text height 16 px counts), :unfilled, compound selectors with attributes, quoted attribute values, child combinator, escaped id; unmatched primitives use default_class (here 'ignore').",
+  "description": "First matching rule wins; :background (bbox ≥ 90 % of the canvas both ways, boundary inclusive), :small (≤ 16 px both ways, boundary inclusive; text height 16 px counts), :unfilled, compound selectors with attributes, quoted attribute values, child combinator, escaped id; a last rule with the selector * takes the rest.",
   "tolerance": 0.02,
-  "default_class": "ignore",
   "classes": [
     {
       "selector": ":background",
@@ -36,6 +35,10 @@
     {
       "selector": "svg > g.missing, use",
       "class": "never"
+    },
+    {
+      "selector": "*",
+      "class": "ignore"
     }
   ],
   "svg": [

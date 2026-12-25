@@ -188,7 +188,7 @@
       "description": "Obstacle class name. Reserved: items, labels, leaders, canvas_edge, ink, text."
     },
     "avoidValue": {
-      "description": "\"hard\" (never overlap), \"ignore\" (no cost), or a non-negative soft weight per unit of covered fraction.",
+      "description": "\"hard\" (never overlap), \"ignore\" (no cost), or a non-negative soft weight: per em² of covered area for labels, per em of covered length for leaders (em: the font size).",
       "oneOf": [
         {
           "enum": [
@@ -350,16 +350,18 @@
           "description": "Default: as many lines as max_width needs, or 1 when the text is truncated."
         },
         "balance": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Lines of even length, and up to two lines more than the width needs. With false, more lines come only with the wrap step of the ladder."
+        },
+        "truncate": {
+          "enum": [
+            "none",
+            "end",
+            "middle"
+          ],
+          "description": "A text that needs more than max_lines lines of max_width: keep all of it (none, the default), or shorten it with an ellipsis at its end (end) or in its middle (middle)."
         }
       }
-    },
-    "truncate": {
-      "enum": [
-        "none",
-        "end",
-        "middle"
-      ]
     },
     "itemDefaults": {
       "type": "object",
@@ -374,22 +376,7 @@
         },
         "margin": {
           "$ref": "#/$defs/nonNegLength",
-          "description": "Space a label keeps from other items' marks while avoid.label.items is hard (spec §4.4): not from its own mark (placement.offset), never more than another mark keeps from the own mark's box, half for warm-start candidates; also the least space from other labels."
-        },
-        "spacing": {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/nonNegLength"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Space a label keeps from other labels and their stubs while avoid.label.labels is hard (the larger of the two labels' spacings, each at least its margin; spec §4.4); null: twice the margin. Half for warm-start candidates."
-        },
-        "side_margin": {
-          "$ref": "#/$defs/nonNegLength",
-          "description": "With placement.own_nearest: how much nearer its own mark a label without a stub is than another point's mark that lies more squarely beside one of its sides than its own, where that point's own label would go (spec §4.4): the full side margin for a mark straight across a side when the own mark is on a corner's diagonal, the margin when the own mark is as squarely beside the label, and never less than the margin. Half for warm-start candidates."
+          "description": "The space around a label (spec §4.4): the margin from other items' marks while avoid.label.items is hard, and twice the margin from other labels while avoid.label.labels is hard. Leaders keep 0.4 em whatever the margin. Half for warm-start candidates."
         },
         "mark": {
           "$ref": "#/$defs/mark",
@@ -404,9 +391,6 @@
               "type": "null"
             }
           ]
-        },
-        "truncate": {
-          "$ref": "#/$defs/truncate"
         },
         "align": {
           "enum": [
@@ -601,9 +585,6 @@
             }
           ]
         },
-        "truncate": {
-          "$ref": "#/$defs/truncate"
-        },
         "font": {
           "$ref": "#/$defs/font"
         },
@@ -779,19 +760,18 @@
         "position_order": {
           "$ref": "#/$defs/positionOrder"
         },
-        "area_fallback": {
-          "enum": [
-            "point",
-            "none"
-          ],
-          "description": "For an area anchor: as placement.area_fallback, for this item."
+        "rotation": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 90,
+          "description": "For an area or line anchor: as placement.rotation, for this item."
         },
-        "line_fallback": {
+        "fallback": {
           "enum": [
             "point",
             "none"
           ],
-          "description": "For a line anchor: as placement.line_fallback, for this item."
+          "description": "For an area or line anchor: as placement.fallback, for this item."
         }
       }
     },
@@ -1026,17 +1006,7 @@
           "items": {
             "$ref": "#/$defs/svgClassRule"
           },
-          "description": "First matching rule wins. Unmatched drawn elements use default_class."
-        },
-        "default_class": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/className"
-            },
-            {
-              "const": "ignore"
-            }
-          ]
+          "description": "First matching rule wins. Drawn elements no rule matches are ink; a last rule with the selector * gives them another class."
         },
         "regions": {
           "description": "Regions of the picture (spec §4.8): a selector (every matching element is a region of its own), or region rules, first match wins. Labels keep inside one region; only fills count.",
@@ -1350,7 +1320,7 @@
             "medium",
             "high"
           ],
-          "description": "How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan, placement.distant_refine and defaults.margin (spec/defaults.md); never the type size. high: less room around every label and a finer search for leaders; medium: distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label."
+          "description": "How hard the engine tries to place every label: sets the defaults of degrade, placement.max_distance, placement.fan and defaults.margin (spec/defaults.md); never the type size. high: less room around every label and a finer search for leaders; medium: distant labels stay within 4 em unless none is free there; low: no leaders but short ones of the models, more room around every label."
         },
         "models": {
           "$ref": "#/$defs/models"
@@ -1370,27 +1340,6 @@
           "$ref": "#/$defs/nonNegLength",
           "description": "Smallest ring radius for distant labels."
         },
-        "slider_per_quadrant": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1000
-        },
-        "distant_rings": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100
-        },
-        "distant_directions": {
-          "type": "integer",
-          "minimum": 4,
-          "maximum": 3600
-        },
-        "distant_refine": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 4,
-          "description": "Passes of a finer search for an item that the ladder's distant step leaves without a place: each tries the leader directions between those tried so far (straight and curved leaders; spec §6.4). 0: none."
-        },
         "free_space_seeds": {
           "enum": [
             "auto",
@@ -1405,36 +1354,21 @@
         "inner_padding": {
           "$ref": "#/$defs/nonNegLength"
         },
-        "internal_circle_ratio": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Circles get internal candidates when r >= ratio * label height (internal=auto)."
-        },
-        "area_rotation": {
-          "type": "number",
+        "rotation": {
+          "type": [
+            "number",
+            "null"
+          ],
           "minimum": 0,
           "maximum": 90,
-          "description": "Degrees: the label of an area anchor may be turned along the polygon's main axis by this angle at most (0: always horizontal). A turned label is reported with its rotation."
+          "description": "Degrees: how far the label of an area or line anchor may be turned to follow it. An area's label is turned along the polygon's main axis by this angle at most; a line's label along the line where the line is at most this far from the horizontal, and upright elsewhere. null: 45 for areas, 90 for lines; 0: always upright. A turned label is reported with its rotation."
         },
-        "line_rotation": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 90,
-          "description": "Degrees: the label of a line anchor is turned along the line where the line is at most this far from the horizontal, and upright elsewhere (0: always upright; 90: always along the line). A turned label is reported with its rotation."
-        },
-        "area_fallback": {
+        "fallback": {
           "enum": [
             "point",
             "none"
           ],
-          "description": "What becomes of an area anchor whose label fits nowhere inside the polygon. point: a point at the polygon's pole of inaccessibility, with labels beside it and on leaders. none: the label lies inside the area or is omitted."
-        },
-        "line_fallback": {
-          "enum": [
-            "point",
-            "none"
-          ],
-          "description": "What becomes of a line anchor whose label has no place along the line. point: a point halfway along the line, with labels beside it and on leaders. none: the label lies along the line or is omitted."
+          "description": "What becomes of an area whose label fits nowhere inside and of a line whose label has no place along it. point: a point (at the area's pole of inaccessibility, halfway along the line) with labels beside it and on leaders. none: no label."
         },
         "prune_factor": {
           "type": "number",
@@ -1462,10 +1396,6 @@
                 "stack",
                 "spread"
               ]
-            },
-            "gap": {
-              "$ref": "#/$defs/nonNegLength",
-              "description": "Vertical gap between stacked boundary labels."
             },
             "margin": {
               "$ref": "#/$defs/nonNegLength",
@@ -1504,11 +1434,13 @@
           "$ref": "#/$defs/nonNegLength",
           "description": "A label is ambiguous where another item's mark comes closer than this to its adjacent box."
         },
-        "max_foreign": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1,
-          "description": "On a region map (spec §4.8): the largest share of the box of an area item's label (internal ones aside) or of a label on a leader that may lie in other items' regions; 1: no limit, the foreign weight decides."
+        "regions": {
+          "enum": [
+            "strict",
+            "soft",
+            "off"
+          ],
+          "description": "How far labels keep to their region on a region map (spec §4.8). strict: costs for a label across a border or in another region and for the borders a leader crosses, and at most a quarter of the box of an area item's label (internal ones aside) or of a label on a leader in other items' regions; soft: the costs alone; off: the map changes nothing."
         }
       }
     },
@@ -1544,8 +1476,7 @@
           "enum": [
             "auto",
             "boundary",
-            "center",
-            "tip"
+            "center"
           ]
         },
         "min_length": {
@@ -1556,19 +1487,6 @@
         },
         "anchor_gap": {
           "$ref": "#/$defs/nonNegLength"
-        },
-        "clearance": {
-          "$ref": "#/$defs/nonNegLength"
-        },
-        "min_angle_between": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 90
-        },
-        "width": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Leader stroke width used for collision tests (px)."
         }
       }
     },
@@ -1579,8 +1497,6 @@
         "builtin": {
           "enum": [
             "outlierness",
-            "isolation",
-            "crowding",
             "label_size",
             "mark_size",
             "centrality",
@@ -1600,6 +1516,17 @@
           "minimum": 1,
           "description": "Neighbour count for outlierness."
         },
+        "focus": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/point"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For centrality: the point the distance is measured to, in the coordinates of the anchors. null: the canvas center."
+        },
         "weight": {
           "type": "number"
         },
@@ -1608,15 +1535,6 @@
             "rank",
             "minmax",
             "none"
-          ]
-        },
-        "transform": {
-          "enum": [
-            "none",
-            "log1p",
-            "sqrt",
-            "neg",
-            "abs"
           ]
         }
       },
@@ -1670,8 +1588,7 @@
         "omission": {
           "enum": [
             "strict",
-            "prefix",
-            "weighted"
+            "prefix"
           ]
         },
         "coverage": {
@@ -1698,13 +1615,11 @@
           ]
         },
         "ties": {
-          "type": "string",
-          "pattern": "^(input_order|id|anchor_x|random|random\\([0-9]+\\))$"
-        },
-        "band": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Scores within this distance form one equal-key band."
+          "enum": [
+            "input_order",
+            "id",
+            "anchor_x"
+          ]
         },
         "budget": {
           "type": "object",
@@ -1716,26 +1631,8 @@
                 "null"
               ],
               "minimum": 0
-            },
-            "max_ink_fraction": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "minimum": 0,
-              "maximum": 1
             }
           }
-        },
-        "focus": {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/point"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "font_classes": {
           "type": "array",
@@ -1793,25 +1690,17 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "strategy": {
+        "effort": {
           "enum": [
-            "auto",
-            "greedy",
-            "local"
-          ]
+            "low",
+            "medium",
+            "high"
+          ],
+          "description": "How long the engine searches for good places. low: each label takes the best place free at its turn, and none moves aside afterwards (no local search); medium: with the local search; high: also twice as many leader directions."
         },
         "time_budget_ms": {
           "type": "number",
           "exclusiveMinimum": 0
-        },
-        "max_iterations": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "seed": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 4294967295
         },
         "grid_cell": {
           "oneOf": [
@@ -1834,21 +1723,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "min_scale": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "maximum": 1
-        },
         "min_font_size": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Smallest font size of the shrink steps, in px: a label with a text of this size or less keeps its size."
-        },
-        "wrap_max_lines": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1000,
-          "description": "Line limit for the wrap step when the label has no max_lines."
+          "$ref": "#/$defs/nonNegLength",
+          "description": "How small the shrink steps may make a text: in px, or in em of the size it has before (0.7em by default). A label with a text at the limit keeps its size."
         }
       }
     },
@@ -1866,11 +1743,8 @@
         },
         "leader": {
           "type": "number",
-          "minimum": 0
-        },
-        "leader_length": {
-          "type": "number",
-          "minimum": 0
+          "minimum": 0,
+          "description": "Cost of a leader: the weight for having one, and a quarter of it per em of its length."
         },
         "bends": {
           "type": "number",
@@ -1897,18 +1771,6 @@
           "minimum": 0
         },
         "contrast": {
-          "type": "number",
-          "minimum": 0
-        },
-        "straddle": {
-          "type": "number",
-          "minimum": 0
-        },
-        "foreign": {
-          "type": "number",
-          "minimum": 0
-        },
-        "leader_borders": {
           "type": "number",
           "minimum": 0
         },
@@ -1980,7 +1842,7 @@
               },
               "pin": {
                 "type": "boolean",
-                "description": "false: this label is not pinned by `warm_start.pin`; its item is placed as without the pin, warm-started (spec \u00a710.1). For a label that should find a new place in this solve, as one on a leader after a zoom. Default true."
+                "description": "false: this label is not pinned by `warm_start.pin`; its item takes the cheapest place there is, its box among them (spec \u00a710.1). For a label that should find a new place in this solve, as one on a leader after a zoom. Default true."
               },
               "box": {
                 "type": "object",
@@ -2020,17 +1882,17 @@
         "debug_svg": {
           "type": "boolean"
         },
-        "cost_breakdown": {
-          "type": "boolean"
-        },
-        "candidates": {
-          "type": "boolean"
-        },
-        "item_shape": {
-          "type": "boolean"
-        },
-        "explanations": {
-          "type": "boolean"
+        "include": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "cost_breakdown",
+              "candidates",
+              "item_shape",
+              "explanations"
+            ]
+          },
+          "description": "Extras of the result. cost_breakdown: the cost per term of every placed label. candidates: every generated candidate (large). item_shape: the resolved geometry of every item in canvas px. explanations: what is in the way of every omitted label (debug_svg implies it)."
         }
       }
     },

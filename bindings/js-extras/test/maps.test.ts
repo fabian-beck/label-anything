@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { labelLayer } from "../src/leaflet.js";
 import { labelMapLibre, type MapLibreLike } from "../src/maplibre.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
+import type { Engine } from "../src/engine.js";
 
 const towns = [
   { id: "ba", name: "Bamberg", lat: 49.89, lng: 10.89, pop: 77 },
@@ -218,7 +219,7 @@ describe("Leaflet labelLayer", () => {
 });
 
 describe("label transitions", () => {
-  it("moves labels after the move delay and fades out omitted ones after the hold time", () => {
+  it("after new data, moves labels after the move delay and fades out omitted ones after the hold time", () => {
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
     try {
       const map = fakeMap();
@@ -240,7 +241,7 @@ describe("label transitions", () => {
       const y = () => Number(svg.querySelector('g[data-id="ba"] text')!.getAttribute("y"));
       const y0 = y(); // the first solve is drawn at once
       second = true;
-      map.fire("moveend");
+      labels.update();
       expect(y()).toBeCloseTo(y0, 6);
       vi.advanceTimersByTime(150);
       // both wait (500 ms): the next solve may put them back
@@ -256,6 +257,144 @@ describe("label transitions", () => {
       vi.advanceTimersByTime(600);
       expect(y()).toBeCloseTo(y0 + 12, 6);
       expect(svg.querySelector('g[data-id="n"]')).toBeNull();
+      labels.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /** MapLibre labels whose later solves move Bamberg's label 12 px down and omit Nuremberg's; `lag`: solves take so long (ms). */
+  function changing(lag = 0) {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance", "setTimeout", "clearTimeout"] });
+    const map = fakeMap();
+    const base = fakeEngine();
+    const state = { solves: 0, fail: false };
+    const engine = {
+      place(problem: Parameters<typeof base.place>[0], options?: Parameters<typeof base.place>[1]) {
+        const r = base.place(problem, options) as LabelResult;
+        const first = state.solves++ === 0;
+        const placements = r.placements.map((p) =>
+          p.id === "n" ? { id: "n", placed: false } : p.id === "ba" ? { ...p, box: { ...p.box!, y: p.box!.y + 12 } } : p,
+        );
+        const out = first ? r : ({ ...r, placements } as LabelResult);
+        if (!lag) return out;
+        const fail = state.fail;
+        return new Promise<LabelResult>((ok, no) => setTimeout(() => (fail ? no(new Error("no")) : ok(out)), lag));
+      },
+    };
+    const errors: unknown[] = [];
+    const labels = labelMapLibre(map, towns, { engine: engine as Engine, lngLat: (d) => [d.lng, d.lat], text: "name", id: (d) => d.id, measure: false, onError: (e) => errors.push(e) });
+    const svg = map.getCanvasContainer().querySelector("svg")!;
+    /** How far Bamberg's label has moved, and the opacity of Nuremberg's (0: gone). */
+    let y0 = 0;
+    const now = () => {
+      const n = svg.querySelector('g[data-id="n"]');
+      return { moved: Number(svg.querySelector('g[data-id="ba"] text')!.getAttribute("y")) - y0, opacity: n ? Number(n.getAttribute("opacity") ?? 1) : 0 };
+    };
+    const start = async () => {
+      await vi.advanceTimersByTimeAsync(lag + 20);
+      y0 = now().moved;
+    };
+    return { map, labels, state, errors, now, start };
+  }
+  const still = { moved: 0, opacity: 1 };
+
+  it("after a move of the map, all labels change in one transition, without the delays", async () => {
+    try {
+      const { map, labels, now, start } = changing();
+      await start();
+      map.fire("move");
+      map.fire("moveend");
+      await vi.advanceTimersByTimeAsync(40);
+      expect(now()).toEqual(still);
+      // both at once
+      await vi.advanceTimersByTimeAsync(120);
+      expect(now().moved).toBeGreaterThan(1);
+      expect(now().opacity).toBeLessThan(0.9);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(now().moved).toBeCloseTo(12, 0);
+      expect(now().opacity).toBe(0);
+      labels.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for the last solve of a slow engine before any label changes", async () => {
+    try {
+      const { map, labels, state, now, start } = changing(700);
+      await start();
+      map.fire("moveend");
+      await vi.advanceTimersByTimeAsync(300);
+      // a second end while the first solve runs: its result comes 700 ms after that one's
+      map.fire("moveend");
+      await vi.advanceTimersByTimeAsync(1090);
+      expect(state.solves).toBe(3);
+      expect(now()).toEqual(still);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(now().moved).toBeCloseTo(12, 0);
+      expect(now().opacity).toBe(0);
+      labels.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the delays while the map moves on, also when each frame ends a movement", async () => {
+    try {
+      const { map, labels, now, start } = changing();
+      await start();
+      const go = async (ms: number) => {
+        for (let t = 0; t < ms; t += 16) {
+          map.fire("move");
+          map.fire("moveend");
+          await vi.advanceTimersByTimeAsync(16);
+        }
+      };
+      await go(400);
+      expect(now()).toEqual(still);
+      // the changes have held for 500 ms: they come, also while it moves
+      await go(400);
+      expect(now().moved).toBeGreaterThan(6);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(now().moved).toBeCloseTo(12, 0);
+      expect(now().opacity).toBe(0);
+      labels.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("data that come with the end of a movement join its transition", async () => {
+    try {
+      const { map, labels, now, start } = changing(50);
+      await start();
+      map.fire("moveend");
+      labels.setData(towns);
+      await vi.advanceTimersByTimeAsync(90);
+      expect(now()).toEqual(still);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(now().moved).toBeCloseTo(12, 0);
+      labels.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a failed solve holds no label", async () => {
+    try {
+      const { map, labels, state, errors, now, start } = changing(50);
+      await start();
+      labels.update();
+      await vi.advanceTimersByTimeAsync(60); // a change that waits for its delay
+      state.fail = true;
+      map.fire("moveend");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(errors.length).toBe(1);
+      expect(now()).toEqual(still);
+      await vi.advanceTimersByTimeAsync(700);
+      expect(now().moved).toBeCloseTo(12, 0);
+      expect(now().opacity).toBe(0);
       labels.remove();
     } finally {
       vi.useRealTimers();

@@ -20,7 +20,7 @@ export interface Anchors extends Iterable<readonly [string, readonly [number, nu
  * - `"yield"`: the view was zoomed or turned. The labels that sit at their items stay
  *   there, giving way only to a more important label that has no other place. A label on
  *   a leader was put aside for lack of room, which has changed: it is free to take a
- *   better place (and keeps its own while that is still good).
+ *   better place (and keeps its own where a move would gain too little).
  */
 export type Pin = boolean | "yield";
 

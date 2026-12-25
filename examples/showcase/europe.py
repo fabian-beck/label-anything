@@ -18,7 +18,7 @@ the engine nothing but what the map shows:
   more); every capital's name is 8 px; no label is shrunk to fit (the sizes are the map's);
 * a river's name goes along the river, above or below it and turned to its direction, on
   a stretch that is straight enough for it, or it is left out: never beside a point of the
-  river or on a leader (``line_fallback: none``). A river is no obstacle: the names of
+  river or on a leader (``fallback: none``). A river is no obstacle: the names of
   countries cross rivers as on any map;
 * the seas' names are hard obstacles for labels and leaders.
 
@@ -265,7 +265,7 @@ def problem(cs: list[dict], rs: list[dict]) -> dict:
             # after the countries and the capitals, the longer river first
             "priority": r["km"],
             # along the river or not at all
-            "placement": {"line_fallback": "none"},
+            "placement": {"fallback": "none"},
         })
     return {
         "version": "1",

@@ -37,7 +37,7 @@ class ConcurrencyIT {
         .item("q", 20, 60, Label.text("Other"))
         .backgroundPixels(120, 80, direct, RasterMode.INK)
         .avoid(Avoid.label().hard("ink"))
-        .strategy(Strategy.GREEDY)
+        .effort(Effort.LOW)
         .build());
 
     int kinds = jsonProblems.size() + problems.size();

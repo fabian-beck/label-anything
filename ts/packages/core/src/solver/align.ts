@@ -13,7 +13,7 @@
 import { slotArea } from "../boundary.js";
 import { Cand, Kind, Leader, SIDE_DISTANT } from "../candidates.js";
 import { EPS, P, Rect, dirOf } from "../geom/index.js";
-import { attachLabel, distantDirs, keepsToPositions, leaderStart } from "../leaders.js";
+import { attachLabel, distantDirs, keepsToPositions, leaderStart, ringStart } from "../leaders.js";
 import { cmpF64, len2d, maxf, minf } from "../math.js";
 import { LeaderStyle, Omission, Port } from "../model/index.js";
 import { applyUnlessInverting, lowerBound, omitted } from "./fan.js";
@@ -180,6 +180,7 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
   for (const u of dirs) {
     if (!keepsToPositions(item, u.x, u.y)) continue;
     const start = leaderStart(model, item, p.add(u));
+    const from = ringStart(model, item, u);
     // evenly spaced distances, then those that bring its edge to a neighbour's line
     for (let k = 0; k <= STEPS + near.length; k++) {
       let run: number;
@@ -187,11 +188,11 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
       else {
         const o = near[k - STEPS - 1]!;
         if (o.side !== (u.x > 0 ? -1 : 1)) continue;
-        run = (o.x - start.x) / u.x;
+        run = (o.x - from.x) / u.x;
       }
       if (!(run > 0 && run >= least && run >= len.leaderMin && run <= most + 1e-9)) continue;
-      const px = start.x + u.x * run;
-      const py = start.y + u.y * run;
+      const px = from.x + u.x * run;
+      const py = from.y + u.y * run;
       // the least the leader costs, whatever is around, without the disorder and with it
       const length = len2d(start.x - px, start.y - py);
       const lead = w.leader + (w.leaderLength * length) / em;
@@ -214,7 +215,7 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
       if (!s.state.isFree(c, s.cands, s.obs, i)) continue;
       s.evaluator.evalUsable(c, v);
       if (!c.feasible || c.cost + extra >= limit) continue;
-      const total = c.cost + s.state.dynamicCost(c, s.cands, s.obs, model.leaders.width, i) + extra;
+      const total = c.cost + s.state.dynamicCost(c, s.cands, s.obs, i) + extra;
       if (total < limit) {
         limit = total;
         best = c;

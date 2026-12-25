@@ -36,14 +36,14 @@ so the [default](defaults.md) applies.
 | `canvas=(w, h)` or a dict; `canvas_padding`, `allow_outside`, `overscan`, `region`, `canvas_background` | `canvas` |
 | `y_axis`, `transform`, `preset`, `weights`, `degrade`, `warm_start` (a `Result` works; `pin=True` pins its labels, `pin="yield"` after a zoom) | the field of that name; `warm_start.pin` |
 | `font` (`la.Font`), `font_family`, `font_size`, `font_weight`, `font_style`, `line_height`, `font_file` | `defaults.font` |
-| `padding`, `margin`, `spacing`, `side_margin`, `mark`, `wrap`, `truncate`, `align`; `shaping` | `defaults`; `text.shaping` |
+| `padding`, `margin`, `mark`, `wrap`, `align`; `shaping` | `defaults`; `text.shaping` |
 | every field of `placement` (`aggressiveness`, `models`, `position_order`, `offset`, `max_distance`, `internal`, `boundary`, `fan`, …) | `placement` |
 | `leaders`: a style name or `la.Leaders(style="angles", angles=range(0, 360, 45))` | `leaders` |
 | `avoid` (labels, or a dict with `label`, `leader`), `avoid_leader` | `avoid` |
-| `priority`, `tiers`, `omission`, `coverage`, `ties`, `band`, `focus`, `font_classes`; `max_labels`, `max_ink_fraction` | `priority`; `priority.budget` |
-| `strategy`, `time_budget_ms`, `max_iterations`, `seed`, `grid_cell` | `solver` |
-| `min_scale`, `min_font_size`, `wrap_max_lines` | `degrade_options` |
-| `explanations`, `debug_svg`, `cost_breakdown`, `candidates`, `item_shape` | `output` |
+| `priority`, `tiers`, `omission`, `coverage`, `ties`, `font_classes`; `max_labels` | `priority`; `priority.budget` |
+| `effort`, `time_budget_ms`, `grid_cell` | `solver` |
+| `min_font_size` | `degrade_options` |
+| `debug_svg`, `include` (such as `["explanations"]`) | `output` |
 | `background` and its options ([below](#backgrounds)), `vector=[{"class": …, "points": …}]`, `obstacles` | `obstacles` |
 | `defaults`, `text`, `placement`, `solver`, `degrade_options`, `output` | the whole section, merged; the keywords above win |
 
@@ -114,7 +114,7 @@ Its options:
 * `background_class`, `background_scale`, `background_offset`;
 * `background_options`, merged into the source, e.g. `{"ink": {"threshold": 0.2}}`;
 * `svg_classes`: `(selector, class)` pairs, a `{selector: class}` dict or rule objects;
-* `svg_default_class` and `auto_mark_items`.
+* `auto_mark_items`.
 
 `la.capabilities()` lists the image formats this build decodes. The tutorials cover
 [raster](../tutorials/raster-backgrounds.md) and [SVG](../tutorials/svg-background.md)
@@ -192,7 +192,7 @@ Of a line with gaps (NaN), the longest run is labeled. Its options:
 * `linewidth` (points) overrides the stroke the labels keep clear of;
 * `avoid` starts with little weight on ink (0.1), so that a confidence band does not push
   the labels off their lines;
-* the options of `label_points` and the keywords of `la.place` apply: `line_rotation=0`
+* the options of `label_points` and the keywords of `la.place` apply: `rotation=0`
   keeps the labels upright, and `internal="prefer"` puts them on their
   lines (give them a background with `text_kw={"bbox": ...}`).
 

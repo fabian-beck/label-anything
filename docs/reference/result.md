@@ -17,7 +17,7 @@ allows only adjacent positions, and the ladder only tries alternatives.
   "avoid": { "label": { "legend": "hard" } },
   "placement": { "models": ["adjacent", "distant"] },
   "degrade": ["alternatives", "omit"],
-  "output": { "explanations": true },
+  "output": { "include": ["explanations"] },
   "items": [
     { "id": "a", "anchor": { "type": "point", "x": 60, "y": 60 }, "label": { "type": "text", "text": "Alpha" }, "priority": 3 },
     { "id": "b", "anchor": { "type": "point", "x": 64, "y": 63 }, "label": { "type": "text", "text": "Beta" }, "priority": 2 },
@@ -66,7 +66,7 @@ The result, with numbers rounded and `b` shortened:
     "placed": 3, "total": 4, "placed_weighted": 0.83,
     "hard_violations": 0, "leader_crossings": 0, "priority_inversions": 0,
     "omission_order": ["d"],
-    "runtime_ms": 1.5, "strategy_used": "local", "seed": 0, "iterations": 1600,
+    "runtime_ms": 1.5, "strategy_used": "local", "iterations": 1600,
     "candidates": 51, "grid": { "cell": 3, "cols": 100, "rows": 40, "classes": ["legend"] },
     "implementation": "rust/0.1.0"
   }
@@ -87,14 +87,14 @@ The result, with numbers rounded and `b` shortened:
 | `parts` | for composite labels: each part's `type`, `box` and `text` |
 | `leader` | `null`, or the leader; [below](#leader) |
 | `leaders`, `members` | for group labels: one fan leader per member, and the member ids |
-| `cost`, `cost_breakdown` | the label's final cost; its cost per term with `output.cost_breakdown` |
+| `cost`, `cost_breakdown` | the label's final cost; its cost per term with `cost_breakdown` in `output.include` |
 | `degrade_steps` | the ladder steps tried for it ([the degradation ladder](placement.md#the-degradation-ladder)) |
 | `priority` | `tier`, `score`, `rank` (0 = first in the priority order), `required`, `reserved` (lifted by coverage), `terms`, `font_class` (the item's font class, [priority](../tutorials/priority.md)) |
 | `reason` | for an omitted item: why ([below](#reasons)) |
-| `blocking` | for an omitted item, with `output.explanations`: the hard classes that rejected its candidates. `regions` means too much of the label lay in [other regions](avoidance.md#what-regions-change). |
-| `blocked_by` | for an omitted item, with `output.explanations`: the placed labels in its way ([priority](../tutorials/priority.md#reading-the-explanations)) |
+| `blocking` | for an omitted item, with `explanations` in `output.include`: the hard classes that rejected its candidates. `regions` means too much of the label lay in [other regions](avoidance.md#what-regions-change). |
+| `blocked_by` | for an omitted item, with `explanations` in `output.include`: the placed labels in its way ([priority](../tutorials/priority.md#reading-the-explanations)) |
 | `displacement` | with `warm_start`: the distance moved from the previous box |
-| `item_shape` | with `output.item_shape`: the resolved mark geometry |
+| `item_shape` | with `item_shape` in `output.include`: the resolved mark geometry |
 
 ### Reasons
 
@@ -111,7 +111,7 @@ The `reason` of an omitted item:
 
 A place that a placed label blocks may break a hard constraint as well. A solve looks no
 further there, so `omitted_by_priority` can also stand for a label that had no place anyway;
-with `output.explanations` the two are told apart.
+with `explanations` in `output.include` the two are told apart.
 
 ### Text
 
@@ -162,7 +162,7 @@ text usually looks better.
 | `priority_inversions` | omitted items that would fit next to the more important labels; 0 in `strict` and `prefix` mode |
 | `omission_order` | the omitted ids, lowest priority first |
 | `runtime_ms`, `phases_ms` | wall-clock time, in all and per phase (`prepare`, `candidates`, `greedy`, `local`, `verify`) |
-| `strategy_used`, `iterations`, `seed` | what the [solver](placement.md#the-solver) did; `iterations` counts the steps of the local search |
+| `strategy_used`, `iterations` | what the [solver](placement.md#the-solver) did; `iterations` counts the steps of the local search |
 | `time_guard_hit` | the wall-clock guard stopped a phase |
 | `cancelled` | the host cancelled the solve |
 | `candidates` | the number of candidates generated |
@@ -179,4 +179,4 @@ text usually looks better.
 |---|---|
 | `warnings` | validation warnings, such as `unknown_class` ([codes](errors.md#warning-codes)) |
 | `debug_svg` | with `output.debug_svg`: the [debug overlay](../tutorials/debugging.md#the-debug-overlay) |
-| `candidates` | with `output.candidates`: every generated candidate |
+| `candidates` | with `candidates` in `output.include`: every generated candidate |

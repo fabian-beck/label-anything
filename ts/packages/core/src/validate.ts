@@ -21,7 +21,7 @@
  * a `parse` error reads exactly as in Rust.
  */
 import { compareCodePoints } from "./expr/index.js";
-import { checkExpr } from "./expr-check.js";
+import { attrNamesOf, checkExpr } from "./expr-check.js";
 import { PRESETS, PROBLEM_SCHEMA } from "./generated/spec-data.js";
 import { type JsonObject, asU64, errorMessage, fmtF64, get, isObject } from "./json.js";
 
@@ -1009,7 +1009,7 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
       e.message = `unknown step ${short(step)}${hint}: the steps are ${steps.join(", ")}, shrink:f with 0 < f ≤ 1 and distant:f with f > 1`;
     }
   }
-  // priority terms on attributes that no item has → warnings (the term is 0 everywhere)
+  // priority terms on attributes that no item has → warnings (a term on it is 0 everywhere)
   const terms = get(get(root, "priority"), "terms");
   if (Array.isArray(terms)) {
     const has = (name: string): boolean => items !== null && items.some((it) => get(get(it, "attrs"), name) !== undefined);
@@ -1018,6 +1018,13 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
       if (typeof name === "string" && !has(name)) {
         warnings.push(
           new Issue(`/priority/terms/${i}/attr`, "unknown_attr", `no item has the attribute '${name}' (in attrs): the term is 0 for every item`),
+        );
+      }
+      const expr = get(terms[i], "expr");
+      for (const a of typeof expr === "string" ? attrNamesOf(expr) : []) {
+        if (has(a)) continue;
+        warnings.push(
+          new Issue(`/priority/terms/${i}/expr`, "unknown_attr", `no item has the attribute '${a}' (in attrs): it is null for every item`),
         );
       }
     }
@@ -1063,8 +1070,6 @@ function knownClasses(root: JsonObject): Set<string> {
           if (typeof c === "string") k.add(c);
         }
       }
-      const c = get(s, "default_class");
-      if (typeof c === "string") k.add(c);
     }
     for (const r of oneOrMany(get(obs, "raster"))) {
       const c = get(r, "class");

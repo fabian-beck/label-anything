@@ -342,8 +342,8 @@ function placePattern(r, p, slot, s) {
       obj(p, "canvas").padding = s;
       break;
     case 3:
-      obj(obj(p, "leaders"), "x").clearance = s; // also an unknown property
-      obj(p, "leaders").clearance = s;
+      obj(obj(p, "leaders"), "x").anchor_gap = s; // also an unknown property
+      obj(p, "leaders").anchor_gap = s;
       break;
     case 4:
       obj(p, "obstacles").vector = [{ class: s }];
@@ -655,15 +655,14 @@ const KITCHEN_SINK = {
     font: { family: "default", size: 11, weight: "normal", style: "italic", line_height: 1.25, file: null },
     padding: "0.2em",
     mark: { shape: "rect", w: 4, h: 4, corner_radius: 1, rotation: 15 },
-    wrap: { max_width: "10em", max_lines: 2, balance: true },
-    truncate: "end",
+    wrap: { max_width: "10em", max_lines: 2, balance: true, truncate: "end" },
   },
   text: { shaping: "simple" },
   items: [
     {
       id: "p",
       anchor: { type: "point", x: 10, y: 20, mark: { shape: "ellipse", rx: 3, ry: 2, rotation: 10 } },
-      label: { type: "text", text: "Pea", alternatives: ["P"], wrap: null, truncate: "middle", font: { size: 10, weight: 700 }, padding: 1, align: "center" },
+      label: { type: "text", text: "Pea", alternatives: ["P"], wrap: null, font: { size: 10, weight: 700 }, padding: 1, align: "center" },
       attrs: { a: 1, b: [1, 2], c: { d: "e" } },
       priority: 3,
       tier: 1,
@@ -722,11 +721,10 @@ const KITCHEN_SINK = {
       {
         source: "<svg xmlns='http://www.w3.org/2000/svg'/>",
         classes: [{ selector: "circle", class: "points" }, { selector: "text", class: "ignore" }],
-        default_class: "ink",
         auto_mark_items: true,
         tolerance: 0.5,
       },
-      { path: "bg.svg", default_class: "ignore" },
+      { path: "bg.svg", classes: [{ selector: "*", class: "ignore" }] },
     ],
     raster: [
       { rgba: { width: 1, height: 1, data: "AAAAAA==" }, mode: "ink", class: "ink", ink: { background: "#ffffff", threshold: 0.2, dilate: 2 }, scale: 1, offset: [0, 0] },
@@ -746,37 +744,33 @@ const KITCHEN_SINK = {
     offset: 2,
     max_distance: "8em",
     min_distance: "1em",
-    slider_per_quadrant: 3,
-    distant_rings: 2,
-    distant_directions: 8,
     free_space_seeds: false,
     internal: "allow",
     inner_padding: "1px",
-    internal_circle_ratio: 1.2,
+    regions: "soft",
     prune_factor: 2,
-    boundary: { sides: ["left", "top"], align: "spread", gap: 1, margin: "2px" },
+    boundary: { sides: ["left", "top"], align: "spread", margin: "2px" },
   },
-  leaders: { style: "orthogonal", angles: [0, 90], port: "baseline", attach: "center", min_length: 4, max_length: "6em", anchor_gap: 1, clearance: 2, min_angle_between: 15, width: 1.5 },
+  leaders: { style: "orthogonal", angles: [0, 90], port: "baseline", attach: "center", min_length: 4, max_length: "6em", anchor_gap: 1 },
   priority: {
     terms: [
-      { builtin: "outlierness", k: 3, weight: 2, normalize: "minmax", transform: "log1p" },
-      { attr: "a", normalize: "none", transform: "neg" },
+      { builtin: "outlierness", k: 3, weight: 2, normalize: "minmax" },
+      { attr: "a", normalize: "none" },
       { expr: "attrs.a * 2", weight: 0.5 },
+      { builtin: "centrality", focus: [100, 100] },
     ],
     tiers: [{ where: "attrs.a > 0", tier: 2 }],
-    omission: "weighted",
+    omission: "prefix",
     coverage: { by: "attrs.c.d", min_per_group: 1 },
-    ties: "random(7)",
-    band: 0.5,
-    budget: { max_labels: 5, max_ink_fraction: 0.4 },
-    focus: [100, 100],
+    ties: "anchor_x",
+    budget: { max_labels: 5 },
   },
-  solver: { strategy: "local", time_budget_ms: 50, max_iterations: 1000, seed: 42, grid_cell: 4 },
+  solver: { effort: "low", time_budget_ms: 50, grid_cell: 4 },
   degrade: ["alternatives", "wrap", "truncate", "shrink:0.8", "distant", "boundary", "omit"],
-  degrade_options: { min_scale: 0.5, min_font_size: 6, wrap_max_lines: 3 },
-  weights: { position: 1, distance: 1, leader: 1, leader_length: 1, bends: 1, shape: 1, edge: 1, ambiguity: 1, lookahead: 1, starve: 1, stability: 1 },
+  degrade_options: { min_font_size: "0.5em" },
+  weights: { position: 1, distance: 1, leader: 1, bends: 1, shape: 1, edge: 1, ambiguity: 1, lookahead: 1, starve: 1, stability: 1 },
   warm_start: { placements: [{ id: "p", placed: true, box: { x: 1, y: 2, w: 3, h: 4 } }] },
-  output: { debug_svg: true, cost_breakdown: true, candidates: true, item_shape: true, explanations: true },
+  output: { debug_svg: true, include: ["cost_breakdown", "candidates", "item_shape", "explanations"] },
 };
 
 const ILLUSTRATION = {
@@ -785,7 +779,7 @@ const ILLUSTRATION = {
   items: [{ anchor: { type: "point", x: 1, y: 2, mark: { shape: "circle", r: 3 } }, label: { type: "text", text: "x" } }],
   obstacles: { svg: { source: "<svg/>" }, raster: { source: "a.png", mode: "ink" } },
   avoid: { label: { text: "hard", ink: 2, "*": 1 }, leader: { ink: 0.1 } },
-  priority: { coverage: null, budget: { max_labels: null, max_ink_fraction: null }, focus: null },
+  priority: { coverage: null, budget: { max_labels: null }, terms: [{ builtin: "centrality", focus: null }] },
   canvas: { width: 10, height: 10, region: null },
   warm_start: null,
 };

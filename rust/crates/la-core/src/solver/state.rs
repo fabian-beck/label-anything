@@ -70,7 +70,6 @@ pub struct State {
     free_segs: Vec<u32>,
     item_segs: Vec<Vec<u32>>,
     pub n_placed: usize,
-    pub label_area_sum: f64,
     buf: Vec<u32>,
     occ: Occupancy,
     /// Label boxes placed (`true`) or removed (`false`) since `occ` was last brought up to
@@ -87,7 +86,7 @@ pub struct State {
     key_count: Vec<u32>,
     max_key: Option<usize>,
     /// Leader spacing rules: clearance and font size per item, the cosine of
-    /// `leaders.min_angle_between`, and how far they reach beyond a candidate's box.
+    /// `leaders::MIN_ANGLE`, and how far they reach beyond a candidate's box.
     clr: Vec<f64>,
     em: Vec<f64>,
     /// The space each item's label keeps from other labels and stubs (its spacing, at least
@@ -110,7 +109,7 @@ impl State {
     /// `keys`: the priority key level of every item (smaller = more important); `clr`
     /// and `em`: the leader clearance and font size of every item; `margin`: the space the
     /// label of every item keeps from other labels; `cos_min`: the cosine of
-    /// `leaders.min_angle_between`.
+    /// `leaders::MIN_ANGLE`.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         n_items: usize,
@@ -140,7 +139,6 @@ impl State {
             free_segs: Vec::new(),
             item_segs: vec![Vec::new(); n_items],
             n_placed: 0,
-            label_area_sum: 0.0,
             buf: Vec::new(),
             occ: Occupancy::new(extent),
             pend: Vec::new(),
@@ -381,7 +379,6 @@ impl State {
             }
         }
         self.n_placed += 1;
-        self.label_area_sum += c.rect.area();
     }
 
     pub fn unplace(&mut self, item: usize, cands: &[Cand]) {
@@ -409,7 +406,6 @@ impl State {
                 self.max_key = (0..k).rev().find(|&j| self.key_count[j] > 0);
             }
         }
-        self.label_area_sum -= cands[cid as usize].rect.area();
         self.placed[item] = None;
         self.label_ix.remove(item as u32);
         for id in std::mem::take(&mut self.item_segs[item]) {
@@ -598,14 +594,7 @@ impl State {
 
     /// Soft costs of `c` against placed labels and leaders: where `labels` is soft for
     /// labels or for leaders, or `leaders` for leaders (spec §8); 0 while all three are hard.
-    pub fn dynamic_cost(
-        &mut self,
-        c: &Cand,
-        cands: &[Cand],
-        obs: &Obstacles,
-        leader_w: f64,
-        skip: usize,
-    ) -> f64 {
+    pub fn dynamic_cost(&mut self, c: &Cand, cands: &[Cand], obs: &Obstacles, skip: usize) -> f64 {
         let dy = &obs.dynamic;
         let need_labels = matches!(dy.label_labels, AvoidW::Soft(_))
             || matches!(dy.leader_labels, AvoidW::Soft(_));
@@ -652,7 +641,7 @@ impl State {
                     continue;
                 }
                 if let AvoidW::Soft(w) = dy.leader_labels {
-                    cost += w * seg_len_in_rect(a, b, &r) * maxf(leader_w, 1.0) / em2;
+                    cost += w * seg_len_in_rect(a, b, &r) * crate::cost::STROKE / em2;
                 }
                 if let AvoidW::Soft(w) = dy.leader_leaders {
                     for l in &c.leaders {

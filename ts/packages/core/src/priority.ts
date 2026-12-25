@@ -1,5 +1,5 @@
 /**
- * The priority function (spec §9): tiers, scores, coverage, ties, bands and keys; port of
+ * The priority function (spec §9): tiers, scores, coverage, ties and keys; port of
  * `rust/crates/la-core/src/priority.rs`.
  *
  * @module
@@ -10,9 +10,8 @@ import { type Expr, type ExprContext, type Value, evalExpr, parseExpr, termNumbe
 import { P, bboxOf } from "./geom/index.js";
 import { asArray, asF64, asI64, asStr, asU64, get, isObject, items as itemsOf } from "./json.js";
 import { type Variant, labelSizeEm2 } from "./labels.js";
-import { cmpF64, cmpStr, ln, ln1p, maxf, minf } from "./math.js";
-import { type Item, type Model, labelText } from "./model/index.js";
-import { Pcg32 } from "./pcg.js";
+import { cmpF64, cmpStr, ln, maxf, minf } from "./math.js";
+import { type Item, type Model, labelText, pointsOfSingle } from "./model/index.js";
 
 /** Resolved priority of one item. */
 export interface Prio {
@@ -26,8 +25,6 @@ export interface Prio {
   rank: number;
   /** Key level: equal-key items share a level; 0 = highest. */
   key: number;
-  /** Weight for `weighted` omission. */
-  weight: number;
   /** NDCG gain `1 / log2(rank + 2)`. */
   gain: number;
 }
@@ -65,8 +62,8 @@ function tryParse(src: string): Expr | null {
   }
 }
 
-/** Raw values of a built-in term. */
-function builtinValues(name: string, k: number, model: Model, variants: readonly Variant[][]): (number | null)[] {
+/** Raw values of the built-in term `name`, with its settings from `term`. */
+function builtinValues(name: string, term: unknown, model: Model, variants: readonly Variant[][]): (number | null)[] {
   const n = model.items.length;
   const out: (number | null)[] = [];
   switch (name) {
@@ -80,7 +77,8 @@ function builtinValues(name: string, k: number, model: Model, variants: readonly
       for (const it of model.items) out.push(it.shape.area());
       return out;
     case "centrality": {
-      const f = model.focus ?? (model.canvas ?? model.extent).center();
+      const at = pointsOfSingle(get(term, "focus"));
+      const f = at !== null ? model.toPx.apply(at) : (model.canvas ?? model.extent).center();
       for (const it of model.items) out.push(-it.anchor.dist(f));
       return out;
     }
@@ -101,12 +99,10 @@ function builtinValues(name: string, k: number, model: Model, variants: readonly
         out.push(deg);
       }
       return out;
-    case "outlierness":
+    case "outlierness": {
+      const k = asU64(get(term, "k")) ?? 5;
       return knnGaps(model, k > 1 ? k : 1);
-    case "isolation":
-      return knnGaps(model, 1);
-    case "crowding":
-      return knnGaps(model, 1).map((d) => -d);
+    }
     default:
       for (let i = 0; i < n; i++) out.push(null);
       return out;
@@ -254,21 +250,6 @@ function attrNumber(v: unknown): number | null {
   return null;
 }
 
-function transform(v: number, t: string): number | null {
-  switch (t) {
-    case "log1p":
-      return v > -1 ? ln1p(v) : null;
-    case "sqrt":
-      return v >= 0 ? Math.sqrt(v) : null;
-    case "neg":
-      return -v;
-    case "abs":
-      return Math.abs(v);
-    default:
-      return v;
-  }
-}
-
 /** Normalize values across items (spec §9.1). Missing values become 0. */
 export function normalize(vals: readonly (number | null)[], how: string): number[] {
   const present: [number, number][] = [];
@@ -345,16 +326,14 @@ export function compute(model: Model, problem: unknown, variants: readonly Varia
     for (const term of terms) {
       const weight = asF64(get(term, "weight")) ?? 1;
       const how = asStr(get(term, "normalize")) ?? "rank";
-      const tr = asStr(get(term, "transform")) ?? "none";
       let name: string;
       let raw: (number | null)[];
       const b = asStr(get(term, "builtin"));
       const a = asStr(get(term, "attr"));
       const src = asStr(get(term, "expr"));
       if (b !== null) {
-        const k = asU64(get(term, "k")) ?? 5;
         name = b;
-        raw = builtinValues(b, k, model, variants);
+        raw = builtinValues(b, term, model, variants);
       } else if (a !== null) {
         name = a;
         raw = model.items.map((it) => attrNumber(get(it.attrs, a)));
@@ -363,12 +342,7 @@ export function compute(model: Model, problem: unknown, variants: readonly Varia
         raw = e !== null ? model.items.map((it, i) => termNumber(evalItem(e, it, attrs[i]!))) : new Array(n).fill(null);
         name = src;
       } else continue;
-      const transformed = raw.map((v) => {
-        if (v === null) return null;
-        const x = transform(v, tr);
-        return x !== null && Number.isFinite(x) ? x : null;
-      });
-      const norm = normalize(transformed, how);
+      const norm = normalize(raw.map((v) => (v !== null && Number.isFinite(v) ? v : null)), how);
       for (let i = 0; i < n; i++) {
         const c = weight * norm[i]!;
         scores[i] += c;
@@ -379,13 +353,6 @@ export function compute(model: Model, problem: unknown, variants: readonly Varia
   model.items.forEach((it, i) => {
     if (it.explicitPriority !== null) scores[i] = it.explicitPriority;
   });
-  // tie keys
-  const tie: number[] = new Array<number>(n).fill(0);
-  const ties = model.ties;
-  if (ties.kind === "random") {
-    const rng = new Pcg32(ties.seed);
-    for (let i = 0; i < n; i++) tie[i] = rng.nextU32();
-  }
   const cmpItems = (a: number, b: number, reserved: readonly boolean[]): number => {
     const ia = model.items[a]!;
     const ib = model.items[b]!;
@@ -397,15 +364,13 @@ export function compute(model: Model, problem: unknown, variants: readonly Varia
     if (c !== 0) return c;
     c = cmpF64(scores[b]!, scores[a]!);
     if (c !== 0) return c;
-    switch (ties.kind) {
+    switch (model.ties) {
       case "input_order":
         return a - b;
       case "id":
         return cmpStr(ia.id, ib.id) || a - b;
       case "anchor_x":
         return cmpF64(ia.anchor.x, ib.anchor.x) || a - b;
-      case "random":
-        return cmpNum(tie[a]!, tie[b]!) || a - b;
     }
   };
   // coverage reservation
@@ -440,7 +405,7 @@ export function compute(model: Model, problem: unknown, variants: readonly Varia
   const order: number[] = [];
   for (let i = 0; i < n; i++) order.push(i);
   order.sort((a, b) => cmpItems(a, b, reserved));
-  // key levels with bands
+  // key levels
   const prio: Prio[] = [];
   for (let i = 0; i < n; i++) {
     prio.push({
@@ -451,23 +416,19 @@ export function compute(model: Model, problem: unknown, variants: readonly Varia
       terms: contribs[i]!,
       rank: 0,
       key: 0,
-      weight: maxf(scores[i]!, 0) + 1e-6,
       gain: 0,
     });
   }
   let level = 0;
-  let bandStart = NaN;
   order.forEach((i, r) => {
     if (r > 0) {
       const p = order[r - 1]!;
-      const sameClass = prio[p]!.required === prio[i]!.required && prio[p]!.tier === prio[i]!.tier && prio[p]!.reserved === prio[i]!.reserved;
-      const sameBand = model.band > 0 ? scores[i]! >= bandStart - model.band : scores[i] === scores[p];
-      if (!(sameClass && sameBand)) {
-        level += 1;
-        bandStart = scores[i]!;
-      }
-    } else {
-      bandStart = scores[i]!;
+      const sameKey =
+        prio[p]!.required === prio[i]!.required &&
+        prio[p]!.tier === prio[i]!.tier &&
+        prio[p]!.reserved === prio[i]!.reserved &&
+        scores[p] === scores[i];
+      if (!sameKey) level += 1;
     }
     prio[i]!.rank = r;
     prio[i]!.key = level;

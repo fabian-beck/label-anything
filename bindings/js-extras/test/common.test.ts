@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import type { LabelResult } from "@label-anything/core";
+import { place, type LabelResult } from "@label-anything/core";
 import { LatestRunner, resolveEngine, setDefaultEngine, type AsyncEngine } from "../src/engine.js";
-import { buildProblem, keepHostText, labelOf, resolveFont } from "../src/options.js";
+import { buildProblem, keepHostText, labelOf, resolveFont, type LabelOptions } from "../src/options.js";
 import { drawLabels, followAnchors, leaderPath, renderLabels, type Placement, type RenderOptions } from "../src/render.js";
 import { LabelMemory } from "../src/stable.js";
 import { fakeEngine } from "./engines.js";
@@ -27,6 +27,16 @@ describe("buildProblem", () => {
     });
     const off = buildProblem(base, { leaders: false, placement: { models: ["adjacent", "distant", "boundary"] } }, font);
     expect(off.placement?.models).toEqual(["adjacent"]);
+    // a crowd: some labels find room only on a leader
+    const items = Array.from({ length: 15 }, (_, i) => ({
+      id: `i${i}`,
+      anchor: { type: "point" as const, x: 100 + ((i * 37) % 50), y: 100 + ((i * 23) % 40) },
+      label: { type: "text" as const, text: `Name ${i}` },
+    }));
+    const crowd = { ...base, canvas: { width: 300, height: 240 }, items };
+    const leaders = (o: LabelOptions) => place(buildProblem(crowd, o, font)).placements.filter((p) => p.leader).length;
+    expect(leaders({})).toBeGreaterThan(0);
+    expect(leaders({ leaders: false })).toBe(0);
   });
 
   it("applies `problem` last and takes a priority section", () => {

@@ -14,7 +14,7 @@
     "debug_svg": { "type": ["string", "null"] },
     "candidates": {
       "type": ["array", "null"],
-      "description": "All generated candidates (only with output.candidates).",
+      "description": "All generated candidates (only with candidates in output.include).",
       "items": { "$ref": "#/$defs/candidate" }
     }
   },
@@ -132,7 +132,7 @@
         "id": { "type": "string" },
         "placed": { "type": "boolean" },
         "box": { "$ref": "#/$defs/box", "description": "The label box. For a turned label (rotation): the box before it is turned about its center." },
-        "rotation": { "type": "number", "minimum": -100, "maximum": 90, "description": "Degrees, clockwise on screen, by which the label is turned about the center of its box (only the label of an area anchor, placement.area_rotation, or of a line anchor, placement.line_rotation; absent: 0). From -90 to 90, and down to -100 for a label along a steep line, which reads upwards. Hosts draw the label in box and rotate it." },
+        "rotation": { "type": "number", "minimum": -100, "maximum": 90, "description": "Degrees, clockwise on screen, by which the label is turned about the center of its box (only the label of an area or line anchor, placement.rotation; absent: 0). From -90 to 90, and down to -100 for a label along a steep line, which reads upwards. Hosts draw the label in box and rotate it." },
         "anchor": { "$ref": "#/$defs/point", "description": "The item's reference point in canvas px (point items: the anchor; area items: the pole). Passed back in warm_start, the box moves with the item's anchor." },
         "anchor_side": {
           "enum": ["top", "right", "bottom", "left", "top-right", "bottom-right", "top-left", "bottom-left", "internal", "distant", "boundary", "fan"]
@@ -152,9 +152,9 @@
         "degrade_steps": { "type": "array", "items": { "type": "string" } },
         "priority": { "$ref": "#/$defs/priorityInfo" },
         "reason": { "enum": ["omitted_by_priority", "no_feasible_candidate", "budget_exhausted", "keep_with", "grouped", "outside"] },
-        "blocking": { "type": "array", "items": { "type": "string" }, "description": "Hard classes that rejected candidates, most frequent first (only with output.explanations)." },
-        "blocked_by": { "type": "array", "items": { "type": "string" }, "description": "Placed items whose label or leader conflicts with this item's best feasible candidates (spec §9.3; only with output.explanations)." },
-        "item_shape": { "type": "object", "description": "Resolved item geometry in canvas px (only with output.item_shape)." },
+        "blocking": { "type": "array", "items": { "type": "string" }, "description": "Hard classes that rejected candidates, most frequent first (only with explanations in output.include)." },
+        "blocked_by": { "type": "array", "items": { "type": "string" }, "description": "Placed items whose label or leader conflicts with this item's best feasible candidates (spec §9.3; only with explanations in output.include)." },
+        "item_shape": { "type": "object", "description": "Resolved item geometry in canvas px (only with item_shape in output.include)." },
         "displacement": { "type": "number", "description": "Distance moved relative to warm_start (px)." }
       }
     },
@@ -178,7 +178,7 @@
     "stats": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["placed", "total", "hard_violations", "leader_crossings", "runtime_ms", "seed", "omission_order", "priority_inversions"],
+      "required": ["placed", "total", "hard_violations", "leader_crossings", "runtime_ms", "omission_order", "priority_inversions"],
       "properties": {
         "placed": { "type": "integer", "minimum": 0 },
         "total": { "type": "integer", "minimum": 0 },
@@ -189,7 +189,6 @@
         "runtime_ms": { "type": "number", "minimum": 0 },
         "phases_ms": { "type": "object", "additionalProperties": { "type": "number" } },
         "strategy_used": { "enum": ["greedy", "local"] },
-        "seed": { "type": "integer", "minimum": 0 },
         "iterations": { "type": "integer", "minimum": 0 },
         "time_guard_hit": { "type": "boolean", "description": "The wall-clock guard stopped a phase early (result may then depend on machine speed)." },
         "cancelled": { "type": "boolean", "description": "The host cancelled the solve (cancellation token / AbortSignal); the result is the best valid state found so far, and items not yet processed are reported as budget_exhausted." },

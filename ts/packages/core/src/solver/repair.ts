@@ -10,7 +10,7 @@ import { type Cand, Kind } from "../candidates.js";
 import type { Rect } from "../geom/index.js";
 import { cmpF64, len2d, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
-import { WORK_MIN, WORK_PER_ITEM, fit, fits, hungarian, sized, stack, withinInk } from "./column.js";
+import { WORK_MIN, WORK_PER_ITEM, fit, fits, hungarian, sized, stack } from "./column.js";
 import { applyUnlessInverting, omitted } from "./fan.js";
 import { Reason, type Solve } from "./index.js";
 
@@ -58,7 +58,6 @@ function columnCands(s: Solve, area: Rect, side: number, members: readonly numbe
   }
   let depth = 0;
   for (const d of across) depth = maxf(depth, d);
-  const gap = items[order[0]!]!.len.boundaryGap;
   const lo = horizontalSide ? area.y0 : area.x0;
   const hi = horizontalSide ? area.y1 : area.x1;
   let positions: number[];
@@ -71,7 +70,7 @@ function columnCands(s: Solve, area: Rect, side: number, members: readonly numbe
     const gaps: number[] = [];
     for (let j = 1; j < order.length; j++) {
       const m = maxf(labelGap(items[order[j - 1]!]!.len), labelGap(items[order[j]!]!.len));
-      gaps.push((along[j - 1]! + along[j]!) * 0.5 + maxf(gap, m));
+      gaps.push((along[j - 1]! + along[j]!) * 0.5 + m);
     }
     positions = stack(desired, gaps, lo + along[0]! * 0.5, hi - along[along.length - 1]! * 0.5);
   }
@@ -238,7 +237,6 @@ export function boundaryFill(s: Solve): void {
         const joins = (k: number): boolean => capable[k]! && !trial.includes(k) && movable(k);
         const res = sized(s, pass, trial, (full) => fit(s, columnCands(s, area, side, trial, full), joins));
         if (fits(res)) {
-          if (!withinInk(s, res.cands)) break;
           let cost = 0;
           for (const [, c] of res.cands) cost += c.cost;
           if (applyUnlessInverting(s, { cands: res.cands, added: [u], cost }, omitted(s))) {
@@ -256,7 +254,7 @@ export function boundaryFill(s: Solve): void {
 }
 
 /**
- * Strict and weighted omission (spec §9.2, §10.3): an omitted item that has a usable
+ * Strict omission (spec §9.2, §10.3): an omitted item that has a usable
  * candidate in conflict with no placed label or only with labels of strictly lower priority
  * takes it, in priority order, and those labels are tried again in their turn. The search
  * keeps the priority objective, but a move can free a position that a lower label then
@@ -265,16 +263,21 @@ export function boundaryFill(s: Solve): void {
 export function priorityRepair(s: Solve): void {
   if (s.model.omission === Omission.Prefix || s.cancelled) return;
   const pinned = s.pinned.includes(true);
+  // a group label has the best key of its members but its own turn: it may yet remove
+  // labels that outrank an item visited before it
+  const settled = s.model.groups.length === 0;
+  let holders = s.budgetHolders();
   for (const h of s.pri.order) {
     if (s.state.placed[h]! >= 0 || s.model.items[h]!.keepWith !== null) continue;
     // null: removed by this pass
     const rh = s.reasons[h];
     if (rh !== null && rh !== Reason.OmittedByPriority && rh !== Reason.NoFeasibleCandidate) continue;
-    let best = repairChoice(s, h);
-    if (best === null && pinned && !s.state.markCovered(h, s.cands)) {
+    let best = repairChoice(s, h, holders);
+    if (best === null && pinned && !(settled && s.state.markCovered(h, s.cands))) {
       // (no local search gave the item all its places)
-      s.completeFree(h);
-      best = repairChoice(s, h);
+      if (settled) s.completeFree(h);
+      else s.complete(h);
+      best = repairChoice(s, h, holders);
     }
     if (best !== null) {
       const [c, removed] = best;
@@ -285,6 +288,7 @@ export function priorityRepair(s: Solve): void {
       }
       s.state.place(h, c, s.cands);
       s.reasons[h] = null;
+      holders = s.budgetHolders();
       if (s.trace !== null) s.trace.pass("repair", "repair", [h, ...removed]);
     } else s.reasons[h] ??= Reason.NoFeasibleCandidate;
   }
@@ -293,13 +297,15 @@ export function priorityRepair(s: Solve): void {
 /**
  * The candidate that omitted item `h` takes in the priority repair and the labels it
  * removes: those of lower priority, not required, not pinned; the fewest, then the smallest
- * sum of their gains, then the lowest cost.
+ * sum of their gains, then the lowest cost. Where the budget is used up, the least important
+ * labels give their share to it (`holders`: `Solve.budgetHolders`).
  */
-function repairChoice(s: Solve, h: number): [number, number[]] | null {
+function repairChoice(s: Solve, h: number, holders: readonly number[]): [number, number[]] | null {
   const prio = s.pri.prio;
   const items = s.model.items;
   const keyH = prio[h]!.key;
   const confl: number[] = [];
+  const below = s.budgetBelow(h, holders).filter((j) => !items[j]!.required && !s.holds(j));
   let bestN = 0;
   let bestGain = 0;
   let bestCost = 0;
@@ -313,7 +319,11 @@ function repairChoice(s: Solve, h: number): [number, number[]] | null {
     if (!cand.feasible) continue;
     s.state.conflicts(cand, s.cands, s.obs.dynamic, h, confl);
     if (!confl.every((j) => prio[j]!.key > keyH && !items[j]!.required && !s.holds(j))) continue;
-    if (!s.budgetAllows(cand, confl)) continue;
+    for (const j of below) {
+      if (s.budgetAllows(confl.length)) break;
+      if (!confl.includes(j)) confl.push(j);
+    }
+    if (!s.budgetAllows(confl.length)) continue;
     const cost = cand.cost;
     let gain = -0;
     for (const j of confl) gain += prio[j]!.gain;

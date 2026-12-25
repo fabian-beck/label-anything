@@ -61,7 +61,7 @@ pub enum Block {
     Items,
     Labels,
     Leaders,
-    /// A label too much in other items' regions (`placement.max_foreign`).
+    /// A label too much in other items' regions (`placement.regions`).
     Regions,
     /// A static obstacle class (index into `Obstacles::classes`).
     Class(u16),
@@ -227,7 +227,7 @@ pub struct Cand {
     /// [`WARM_MARGIN`] of the margin.
     pub warm: bool,
     /// The previous box itself in a pinned solve (`warm_start.pin`, spec §10.1): the
-    /// `regions` rule does not reject it.
+    /// `regions` rule and `placement.own_nearest` do not reject it.
     pub pin: bool,
     /// A candidate of the fallback search for an item without a place: a pass of the
     /// refined search or the ladder's `distant:f` step (spec §6.4).

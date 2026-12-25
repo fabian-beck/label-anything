@@ -2,6 +2,25 @@
 
 use serde_json::Value;
 
+/// A whole number ≥ 0. The schema's `integer` includes numbers written as floats (`3.0`,
+/// as Python and JavaScript hosts write them), which `Value::as_u64` does not.
+pub fn uint(v: &Value) -> Option<u64> {
+    v.as_u64().or_else(|| {
+        v.as_f64()
+            .filter(|f| f.fract() == 0.0 && *f >= 0.0)
+            .map(|f| f as u64)
+    })
+}
+
+/// A whole number (see [`uint`]).
+pub fn int(v: &Value) -> Option<i64> {
+    v.as_i64().or_else(|| {
+        v.as_f64()
+            .filter(|f| f.fract() == 0.0 && *f >= i64::MIN as f64 && *f < i64::MAX as f64)
+            .map(|f| f as i64)
+    })
+}
+
 /// A length before resolution against a font size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Length {
@@ -51,6 +70,22 @@ impl Length {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whole_numbers() {
+        use serde_json::json;
+        assert_eq!(uint(&json!(3)), Some(3));
+        assert_eq!(uint(&json!(3.0)), Some(3));
+        assert_eq!(uint(&json!(-0.0)), Some(0));
+        for v in [json!(3.5), json!(-1), json!(-1.0), json!("3"), json!(null)] {
+            assert_eq!(uint(&v), None, "{v}");
+        }
+        assert_eq!(int(&json!(-2)), Some(-2));
+        assert_eq!(int(&json!(-2.0)), Some(-2));
+        for v in [json!(0.5), json!(1e300), json!(true)] {
+            assert_eq!(int(&v), None, "{v}");
+        }
+    }
 
     #[test]
     fn parses_units() {

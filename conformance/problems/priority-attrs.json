@@ -488,8 +488,8 @@
   "priority": {
     "terms": [
       {
-        "attr": "cbo",
-        "transform": "log1p",
+        "expr": "log1p(attrs.cbo)",
+        "normalize": "minmax",
         "weight": 0.5
       },
       {

@@ -85,7 +85,11 @@ export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpti
   pane?: string;
   /** Obstacles in container px, e.g. from other layers. */
   obstacles?: (map: LeafletMapLike) => NonNullable<LabelProblem["obstacles"]> | undefined;
-  /** Transition time in ms (default 300): labels glide into new places and fade in and out; 0: none. */
+  /**
+   * Transition time in ms (default 300): labels glide into new places and fade in and out; 0:
+   * none. After a move of the map they do so all at once, after `setData` and `update` once the
+   * change has held (points that keep moving stay calm).
+   */
   transition?: number;
   onResult?: (result: LabelResult) => void;
   onError?: (error: unknown) => void;
@@ -122,7 +126,7 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
     L.DomUtil.setPosition(overlay.svg, origin);
     overlay.setVisible(true);
     overlay.follow(); // the labels at the new view until the solve is in
-    overlay.update();
+    overlay.settle();
   };
   const hide = () => overlay?.setVisible(false);
 
@@ -169,10 +173,10 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
     },
     setData(this: object, next: readonly D[]) {
       rows = next;
-      place();
+      overlay?.update();
     },
     update(this: object) {
-      place();
+      overlay?.update();
     },
   });
   const layer = new Layer() as unknown as LabelLayer<D>;

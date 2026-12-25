@@ -57,7 +57,7 @@ def main() -> None:
                           "attrs": {"routes": a.routes, "copy": k}})
         p = base_problem(A.WORLD.width, A.WORLD.height, "map", font_size=9.0)
         p["items"] = items
-        p["priority"] = {"terms": [{"attr": "routes", "transform": "log1p", "normalize": "minmax"}]}
+        p["priority"] = {"terms": [{"expr": "log1p(attrs.routes)", "normalize": "minmax"}]}
         wr.config(f"n{n:05d}", p, quick=(n == 200), synthetic=True,
                   description=f"{n} airports drawn from a pool at ten times the real density; no background.")
     wr.finish()

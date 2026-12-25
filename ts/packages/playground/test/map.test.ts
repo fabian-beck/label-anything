@@ -58,4 +58,29 @@ describe("world map", () => {
     const largest = Math.max(...countries.flat());
     expect(largest).toBeLessThan(0.06 * globe![0]!);
   });
+
+  it("names the most important countries and those with room first, the others from a zoom level on", async () => {
+    vi.stubGlobal("fetch", async () => new Response(WORLD));
+    const scene = new MapScene();
+    await scene.load({ asset: (p) => p, invalidate: () => undefined, moved: () => undefined, toast: () => undefined });
+    scene.resize(1000, 700);
+    // (all of the map is passed: up to three times the overscan beyond the view)
+    const named = () => new Set(scene.items().map((i) => i.id));
+    const world = named();
+    expect(world.size).toBeGreaterThanOrEqual(40);
+    expect(world.size).toBeLessThan(50);
+    // China by its population, Australia as its name fits inside; Austria and Malta do not show yet
+    expect(["CHN", "AUS", "AUT", "MLT"].map((id) => world.has(id))).toEqual([true, true, false, false]);
+    // over Europe: Austria from the level 2√2 on, Malta later; between two levels nothing changes
+    const at = (k: number) => (scene.zoom(520, 230, k / scene.snapshot().k), named());
+    expect(at(2.7).has("AUT")).toBe(false);
+    const level = at(2.9);
+    expect(level.has("AUT")).toBe(true);
+    expect(level.has("MLT")).toBe(false);
+    expect([...at(3.9)].every((id) => level.has(id))).toBe(true);
+    expect(at(8.1).has("MLT")).toBe(true);
+    scene.setParam("named", 240);
+    at(1);
+    expect(named().size).toBeGreaterThan(200);
+  });
 });

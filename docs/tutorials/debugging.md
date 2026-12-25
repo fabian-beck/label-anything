@@ -46,7 +46,8 @@ error, and a bug: please [report it](https://github.com/fabian-beck/label-anythi
 
 The placement of an omitted label has a `reason`, such as `no_feasible_candidate`
 ([result format](../reference/result.md#reasons)). For more, solve once with
-`"output": {"explanations": true}` (Python `explanations=True`, Java `.explanations(true)`).
+`"output": {"include": ["explanations"]}` (Python `include="explanations"`, Java
+`.include(Include.EXPLANATIONS)`).
 The placement then also lists the hard classes `blocking` its candidates and the placed
 labels it was `blocked_by`. The [priority tutorial](priority.md#reading-the-explanations)
 reads them for an example. What to try depends on what blocks a label you need:
@@ -85,6 +86,6 @@ afterwards, it has no heatmaps, candidates or raster backgrounds.
 | C | `output.debug_svg` in the problem | `la_render_svg(problem, result, &svg)` |
 
 Each kind of content is an SVG group that a viewer can hide, such as `heatmap-<class>`,
-`candidates` or `unplaced`. For the numbers behind a choice, add `"cost_breakdown": true`
-to `output` for each label's cost per term, or `"candidates": true` for every candidate
-with its cost.
+`candidates` or `unplaced`. For the numbers behind a choice, set
+`"output": {"include": ["cost_breakdown"]}` for each label's cost per term, or
+`["candidates"]` for every candidate with its cost.

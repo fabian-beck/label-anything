@@ -29,7 +29,7 @@ import { get } from "./json.js";
 import { clampf, cmpStr, len2d, maxf, minf, toIndex } from "./math.js";
 import { type Shape, touchCenter } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { type Item, type Model, type Prim, SeedMode, primBboxInto } from "./model/index.js";
+import { type Item, type Model, type Prim, RegionMode, SeedMode, primBboxInto } from "./model/index.js";
 import { parseRustF64 } from "./json.js";
 import { IdList, StaticIndex } from "./spatial.js";
 
@@ -753,8 +753,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
     backdrop = Backdrop.of(bg, model.backends.raster!.backdropLuma(layers, model.background, bgrid));
   }
   // the region map and the home of every item (spec §4.8)
-  const w = model.weights;
-  const regions = w.straddle > 0 || w.foreign > 0 || w.leaderBorders > 0 ? RegionMap.of(grid, model.regionFills) : null;
+  const regions = model.placement.regions !== RegionMode.Off ? RegionMap.of(grid, model.regionFills) : null;
   const home = new Uint32Array(model.items.length);
   if (regions !== null) {
     model.items.forEach((it, i) => {

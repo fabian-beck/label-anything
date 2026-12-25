@@ -125,8 +125,8 @@ fn crowded(shaping: &str) -> Value {
             match i % 6 {
                 1 => label["wrap"] = json!({"max_width": 60 + i % 50, "max_lines": 1 + i % 4}),
                 2 => {
-                    label["wrap"] = json!({"max_width": 50, "max_lines": 2});
-                    label["truncate"] = json!(["end", "middle", "none"][i % 3]);
+                    let truncate = ["end", "middle", "none"][i % 3];
+                    label["wrap"] = json!({"max_width": 50, "max_lines": 2, "truncate": truncate});
                 }
                 3 => label["alternatives"] = json!([name.rsplit('.').next().unwrap(), "x.y"]),
                 4 => label["font"] = json!({"weight": "bold", "size": 9}),
@@ -145,7 +145,7 @@ fn crowded(shaping: &str) -> Value {
         "items": items,
         "text": {"shaping": shaping},
         "degrade": ["alternatives", "wrap", "truncate", "distant", "shrink:0.85", "omit"],
-        "solver": {"max_iterations": 2000}
+        "solver": {"time_budget_ms": 0.2}
     })
 }
 

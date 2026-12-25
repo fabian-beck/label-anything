@@ -31,7 +31,7 @@ def test_columns_by_name() -> None:
     df = frame()
     ax = sns.scatterplot(data=df, x="gdp", y="life")
     ax.set_xscale("log")
-    out = label_points(ax, data=df, x="gdp", y="life", label="country", attrs=["pop"], priority=la.Priority.attr("pop", "log1p"), max_labels=10)
+    out = label_points(ax, data=df, x="gdp", y="life", label="country", attrs=["pop"], priority=la.Priority.attr("pop"), max_labels=10)
     res = out.result
     assert res.stats["hard_violations"] == 0
     assert len(res.placed) == 10 and len(out.texts) == 10

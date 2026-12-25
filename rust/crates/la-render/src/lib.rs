@@ -420,7 +420,7 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
             if let Some(it) = m.items.get(k) {
                 let c = it.anchor;
                 let mut title = format!("{id} unplaced: {}", p["reason"].as_str().unwrap_or(""));
-                // (with `output.explanations`)
+                // (with the explanations of `output.include`)
                 if p.get("blocking").is_some() {
                     let join = |v: &Value| {
                         let words = v.as_array().map_or(&[][..], |a| a);

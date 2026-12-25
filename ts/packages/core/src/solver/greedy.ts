@@ -114,7 +114,7 @@ class Greedy {
   /** The `keep_with` set of each item, and the members of each set in total order. */
   sets: Int32Array;
   setMembers: number[][] = [];
-  /** A label did not fit the label budgets: with `prefix` omission no later one is placed. */
+  /** A label did not fit the label budget: with `prefix` omission no later one is placed. */
   capReached = false;
   /** Scratch of candidate index queries. */
   ids = new IdList();
@@ -269,19 +269,20 @@ export function run(s: Solve): void {
 /**
  * Warm start: labels placed in the previous solve keep their position when it is still free
  * (stability first; within one band, so priority is unaffected); then a box that a small
- * change blocked takes the nearest free spot along the slider path.
+ * change blocked takes the nearest free spot along the slider path. Not the labels that a pinned
+ * solve frees (spec §10.1): no local search would find them a better place afterwards.
  */
 function keepWarm(s: Solve, g: Greedy, band: readonly number[]): void {
   for (const nudge of [false, true]) {
     for (const i of band) {
-      if (g.done[i] || g.sets[i]! >= 0) continue;
+      if (g.done[i] || g.sets[i]! >= 0 || s.model.frees(i)) continue;
       let c: number | null;
       if (nudge) c = bestNudge(s, i);
       else {
         c = s.warmCand[i] ?? null;
         if (c !== null && !g.alive[c]) c = null;
       }
-      if (c !== null && s.budgetAllows(s.cands[c]!)) commit(s, g, i, c);
+      if (c !== null && s.budgetAllows()) commit(s, g, i, c);
     }
   }
 }
@@ -302,7 +303,7 @@ function bandOrder(s: Solve): [number[], number] {
 /**
  * Pinned labels (`warm_start.pin`, spec §10.1): the `items`, in their order, keep their
  * warm-start boxes where these are statically feasible, free of the labels placed before
- * them and within the label budgets. Before any band every item, whatever its key; with
+ * them and within the label budget. Before any band every item, whatever its key; with
  * `pin: "yield"` the items of a band when its turn comes. The box is the level-0
  * warm-start candidate, else that of a ladder variant (a label the previous solve
  * degraded). Not for the members of `keep_with` sets.
@@ -320,7 +321,7 @@ function pin(s: Solve, g: Greedy, items: readonly number[]): void {
       if (c !== null && !s.state.isFree(s.cands[c]!, s.cands, s.obs, i)) c = null;
     }
     if (c === null) continue;
-    if (!s.budgetAllows(s.cands[c]!)) continue;
+    if (!s.budgetAllows()) continue;
     commit(s, g, i, c);
     s.pinned[i] = true;
   }
@@ -388,8 +389,7 @@ function bestNudge(s: Solve, i: number): number | null {
 
 function capMayHit(s: Solve, band: readonly number[]): boolean {
   const m = s.model.maxLabels;
-  if (m !== null && s.state.nPlaced + band.length > m) return true;
-  return s.model.maxInkFraction !== null;
+  return m !== null && s.state.nPlaced + band.length > m;
 }
 
 /**
@@ -434,9 +434,8 @@ function placeItem(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
     let ids: readonly number[] = s.ladderCandidates(i, si);
     let choice = bestFree(s, ids);
     // no place in the directions of the first search: those between them
-    while (choice === null && step.kind === "distant") {
+    if (choice === null && step.kind === "distant") {
       const more = s.refineDistant(i, si + 1);
-      if (more === null) break;
       choice = bestFree(s, more);
       ids = ids.concat(more);
     }
@@ -449,9 +448,9 @@ function placeItem(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
   return false;
 }
 
-/** Place item `i` at candidate `c`, or omit it when that exceeds the label budgets. */
+/** Place item `i` at candidate `c`, or omit it when that exceeds the label budget. */
 function commitWithinBudget(s: Solve, g: Greedy, i: number, c: number): boolean {
-  if (s.budgetAllows(s.cands[c]!)) {
+  if (s.budgetAllows()) {
     commit(s, g, i, c);
     return true;
   }

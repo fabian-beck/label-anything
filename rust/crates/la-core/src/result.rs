@@ -413,7 +413,6 @@ pub fn build(
         ("runtime_ms", json!(runtime_ms)),
         ("phases_ms", Value::Object(phases_m)),
         ("strategy_used", json!(strategy)),
-        ("seed", json!(model.solver.seed)),
         ("iterations", json!(s.iterations)),
         ("time_guard_hit", json!(s.time_guard_hit)),
         ("cancelled", json!(s.cancelled)),
@@ -459,7 +458,7 @@ pub fn build(
     out
 }
 
-/// Resolved item geometry for `output.item_shape`.
+/// Resolved item geometry for `item_shape` in `output.include`.
 pub fn shape_json(s: &crate::geom::shape::Shape) -> Value {
     use crate::geom::shape::Shape;
     match s {

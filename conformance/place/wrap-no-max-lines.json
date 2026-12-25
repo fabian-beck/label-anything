@@ -47,7 +47,10 @@
         "label": {
           "type": "text",
           "text": "Central African Republic in 2015",
-          "truncate": "end"
+          "wrap": {
+            "max_width": "7em",
+            "truncate": "end"
+          }
         }
       }
     ]

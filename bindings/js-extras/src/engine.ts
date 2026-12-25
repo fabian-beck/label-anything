@@ -73,6 +73,11 @@ export class LatestRunner {
     return this.#controller !== undefined;
   }
 
+  /** True while a solve waits for the running one. */
+  get waiting(): boolean {
+    return this.#next !== undefined;
+  }
+
   run(prepare: () => Solve | undefined, onError: (error: unknown) => void): void {
     this.#next = { prepare, onError };
     if (!this.busy) this.#start();

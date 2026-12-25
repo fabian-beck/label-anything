@@ -7,6 +7,7 @@ use crate::model::{
     FixedKind, FontSel, Item, LabelShape, LabelSpec, PartSpec, TextAlign, TextSpec, Truncate,
     WrapSpec,
 };
+use crate::units::Length;
 use crate::validate::Issue;
 use la_text::{FontBook, WrapOptions};
 use std::sync::Arc;
@@ -394,18 +395,18 @@ fn line_offsets(widths: &[f64], wmax: f64, p: f64, align: TextAlign) -> Vec<f64>
 }
 
 /// `max_lines` of a text with wrap settings (spec §5.3): without one, a text that is
-/// truncated has one line, any other as many as it needs (`None`).
-fn max_lines(spec: &TextSpec, w: &WrapSpec) -> Option<usize> {
+/// truncated at a width has one line, any other as many as it needs (`None`).
+fn max_lines(w: &WrapSpec) -> Option<usize> {
     w.max_lines
-        .or((spec.truncate != Truncate::None).then_some(1))
+        .or((w.max_width.is_some() && w.truncate != Truncate::None).then_some(1))
 }
 
 fn to_wrap_opts(spec: &TextSpec, scale: f64) -> Option<WrapOptions> {
     spec.wrap.as_ref().map(|w| WrapOptions {
         max_width: w.max_width.map(|x| x * scale),
-        max_lines: max_lines(spec, w).unwrap_or(usize::MAX),
+        max_lines: max_lines(w).unwrap_or(usize::MAX),
         balance: w.balance,
-        truncate: match spec.truncate {
+        truncate: match w.truncate {
             Truncate::None => la_text::Truncate::None,
             Truncate::End => la_text::Truncate::End,
             Truncate::Middle => la_text::Truncate::Middle,
@@ -421,11 +422,7 @@ fn wrap_variants(
     measure: la_text::Measure,
 ) -> Vec<la_text::TextVariant> {
     let mut out = la_text::wrap_variants(text, opts, measure);
-    if spec
-        .wrap
-        .as_ref()
-        .is_some_and(|w| max_lines(spec, w).is_none())
-    {
+    if spec.wrap.as_ref().is_some_and(|w| max_lines(w).is_none()) {
         out.truncate(1); // no more lines than the width needs
     }
     out
@@ -546,6 +543,9 @@ fn text_variants(
     }
 }
 
+/// The most lines the `wrap` ladder step gives a text without `max_lines` (spec §5.3).
+const WRAP_LINES: usize = 3;
+
 /// Variants for the `wrap` ladder step.
 fn extra_wrap(
     m: &Measurer,
@@ -554,7 +554,6 @@ fn extra_wrap(
     pad: f64,
     scale: f64,
     used: &str,
-    wrap_max_lines: usize,
 ) -> Vec<Variant> {
     if spec.explicit.is_some() || text.contains('\n') {
         return vec![];
@@ -569,7 +568,7 @@ fn extra_wrap(
             let normal = wrap_variants(spec, text, &opts, measure);
             let have = normal.iter().map(|v| v.lines.len()).max().unwrap_or(1);
             let mut out = Vec::new();
-            for n in (have + 1)..=max_lines(spec, w).unwrap_or(wrap_max_lines) {
+            for n in (have + 1)..=max_lines(w).unwrap_or(WRAP_LINES) {
                 let lines = la_text::balanced_wrap(text, n, opts.max_width, measure);
                 if lines.len() > have
                     && !out
@@ -590,7 +589,7 @@ fn extra_wrap(
             }
             return out;
         }
-        None => wrap_max_lines,
+        None => WRAP_LINES,
     };
     la_text::extra_wrap_variants(text, normal_max, measure)
         .into_iter()
@@ -828,7 +827,6 @@ pub fn ladder_variants(
     options: &crate::model::opts::DegradeOpts,
 ) -> Vec<Variant> {
     use crate::model::opts::Step;
-    let wrap_max_lines = options.wrap_max_lines;
     let pad = item.len.padding;
     let dedup = |out: Vec<Variant>| -> Vec<Variant> {
         let mut res: Vec<Variant> = Vec::new();
@@ -852,7 +850,7 @@ pub fn ladder_variants(
             )
         }
         (Step::Wrap, LabelSpec::Text(spec)) => {
-            let mut out = extra_wrap(m, spec, &spec.text, pad, 1.0, "original", wrap_max_lines);
+            let mut out = extra_wrap(m, spec, &spec.text, pad, 1.0, "original");
             for (k, alt) in spec.alternatives.iter().enumerate() {
                 if existing.iter().any(|e| {
                     e.text
@@ -860,15 +858,7 @@ pub fn ladder_variants(
                         .map(|t| t.used == format!("alternative:{k}"))
                         .unwrap_or(false)
                 }) {
-                    for mut a in extra_wrap(
-                        m,
-                        spec,
-                        alt,
-                        pad,
-                        1.0,
-                        &format!("alternative:{k}"),
-                        wrap_max_lines,
-                    ) {
+                    for mut a in extra_wrap(m, spec, alt, pad, 1.0, &format!("alternative:{k}")) {
                         a.penalty += 0.5 * (k as f64 + 1.0);
                         a.steps.insert(0, "alternatives".into());
                         out.push(a);
@@ -879,12 +869,12 @@ pub fn ladder_variants(
         }
         (Step::Truncate, LabelSpec::Text(spec)) => dedup(truncated(m, spec, &spec.text, pad, 1.0)),
         (Step::Shrink(f), _) => {
-            // never below min_scale of the size before a smaller font class (spec §9.4)
-            // nor below min_font_size
-            let min_scale = maxf(
-                options.min_scale / item.class_scale.min(1.0),
-                smallest_font(&item.label).map_or(0.0, |size| options.min_font_size / size),
-            );
+            // no text below min_font_size: em of its size before a smaller font class, or px
+            // (spec §9.4)
+            let min_scale = match options.min_font_size {
+                Length::Em(m) => m / item.class_scale.min(1.0),
+                Length::Px(px) => smallest_font(&item.label).map_or(0.0, |size| px / size),
+            };
             let mut out = Vec::new();
             let mut s = *f;
             let mut k = 0;

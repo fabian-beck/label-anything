@@ -116,7 +116,6 @@
         "right"
       ],
       "align": "stack",
-      "gap": 4,
       "margin": 8
     }
   }

@@ -3,8 +3,8 @@
  * `as_u64`, `get`, …) and Rust's number parsing and formatting.
  *
  * JSON values are plain JavaScript values. JavaScript cannot tell `3` from `3.0`, so
- * {@link asU64} accepts any non-negative integral number (serde_json rejects a JSON
- * float such as `3.0` there).
+ * {@link asU64} and {@link asI64} accept any integral number, as Rust `units::uint` and
+ * `units::int` do (`serde_json` itself rejects a JSON float such as `3.0` there).
  *
  * @module
  */
@@ -43,12 +43,12 @@ export function asF64(v: unknown): number | null {
   return typeof v === "number" ? v : null;
 }
 
-/** `v.as_u64()`: a non-negative integral number. */
+/** `units::uint(v)`: a non-negative integral number. */
 export function asU64(v: unknown): number | null {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null;
 }
 
-/** `v.as_i64()`: an integral number in the i64 range. */
+/** `units::int(v)`: an integral number in the i64 range. */
 export function asI64(v: unknown): number | null {
   return typeof v === "number" && Number.isInteger(v) && v >= -9223372036854775808 && v < 9223372036854775808
     ? v
@@ -107,15 +107,6 @@ export function parseRustF64(s: string): number | null {
   if (m === null) return null;
   if (m[2]!.toLowerCase() === "nan") return NaN;
   return m[1] === "-" ? -Infinity : Infinity;
-}
-
-const TWO64 = BigInt(2) ** BigInt(64);
-
-/** Rust's `s.parse::<u64>().ok()` as a bigint. */
-export function parseRustU64(s: string): bigint | null {
-  if (!/^\+?[0-9]+$/.test(s)) return null;
-  const v = BigInt(s.startsWith("+") ? s.slice(1) : s);
-  return v < TWO64 ? v : null;
 }
 
 /**

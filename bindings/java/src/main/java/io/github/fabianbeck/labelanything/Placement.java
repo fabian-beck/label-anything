@@ -93,6 +93,16 @@ public final class Placement extends Spec {
     HIGH
   }
 
+  /** How far labels keep to their region on a region map. */
+  public enum Regions implements JsonName {
+    /** Costs, and at most a quarter of an area's or a leader's label in other regions. */
+    STRICT,
+    /** The costs alone. */
+    SOFT,
+    /** The region map changes nothing. */
+    OFF
+  }
+
   /** When crowds of items get fan labels (spec §6.8). */
   public enum Fan implements JsonName {
     /** Crowds with items left without a label, when the column places more labels (default). */
@@ -182,30 +192,6 @@ public final class Placement extends Spec {
     return with("min_distance", len(length));
   }
 
-  /** Slider samples between two fixed positions (default 4). */
-  public Placement sliderPerQuadrant(int n) {
-    return with("slider_per_quadrant", n);
-  }
-
-  /** Rings of distant candidates (default 4). */
-  public Placement distantRings(int n) {
-    return with("distant_rings", n);
-  }
-
-  /** Directions per ring for straight leaders (default 16). */
-  public Placement distantDirections(int n) {
-    return with("distant_directions", n);
-  }
-
-  /**
-   * Passes of a finer search for an item that the ladder's distant step leaves without a
-   * place: each tries the leader directions between those tried so far (straight and curved
-   * leaders; spec §6.4). Default 0: none.
-   */
-  public Placement distantRefine(int passes) {
-    return with("distant_refine", passes);
-  }
-
   /**
    * Free-space seeds (spec §4.7): distant candidates at the places farthest from what labels
    * may not cover, always ({@code true}) or never. Default: {@link #freeSpaceSeedsAuto()}.
@@ -237,52 +223,29 @@ public final class Placement extends Spec {
     return with("inner_padding", len(length));
   }
 
-  /** Circles get internal candidates when r &ge; ratio × label height (default 1.5). */
-  public Placement internalCircleRatio(double ratio) {
-    return with("internal_circle_ratio", ratio);
+  /** How far labels keep to their region on a region map (spec §4.8; default strict). */
+  public Placement regions(Regions mode) {
+    return with("regions", mode);
   }
 
   /**
-   * On a region map (spec §4.8), the largest share of an area's label (internal ones aside)
-   * or a leader's label that may lie in other items' regions (default 0.25; 1: no limit).
+   * How far the label of an area or line anchor may be turned to follow it, in degrees (0–90;
+   * default 45 for areas, 90 for lines; 0: always upright): an area's label along the area's main
+   * axis by this angle at most, a line's label along the line where the line is at most this far
+   * from the horizontal. See {@link LabelPlacement#rotation()}.
    */
-  public Placement maxForeign(double share) {
-    return with("max_foreign", share);
+  public Placement rotation(double degrees) {
+    return with("rotation", degrees);
   }
 
   /**
-   * The label of an area anchor may be turned along the area's main axis by this many degrees at
-   * most (0–90, default 45; 0: always upright). See {@link LabelPlacement#rotation()}.
+   * What becomes of an area whose label fits nowhere inside and of a line whose label has no
+   * place along it: {@code true} (the default) labels it beside a point in the area or halfway
+   * along the line, or on a leader; {@code false} leaves it without a label
+   * ({@code placement.fallback}: {@code point} / {@code none}).
    */
-  public Placement areaRotation(double degrees) {
-    return with("area_rotation", degrees);
-  }
-
-  /**
-   * What becomes of an area anchor whose label fits nowhere inside: {@code true} (the default)
-   * labels it beside a point in the area or on a leader, {@code false} leaves it without a
-   * label ({@code placement.area_fallback}: {@code point} / {@code none}).
-   */
-  public Placement areaFallback(boolean point) {
-    return with("area_fallback", point ? "point" : "none");
-  }
-
-  /**
-   * The label of a line anchor is turned along the line where the line is at most this many
-   * degrees from the horizontal, and upright elsewhere (0–90, default 90; 0: always upright).
-   * See {@link LabelPlacement#rotation()}.
-   */
-  public Placement lineRotation(double degrees) {
-    return with("line_rotation", degrees);
-  }
-
-  /**
-   * What becomes of a line anchor whose label has no place along the line: {@code true} (the
-   * default) labels it beside a point halfway along the line or on a leader, {@code false}
-   * leaves it without a label ({@code placement.line_fallback}: {@code point} / {@code none}).
-   */
-  public Placement lineFallback(boolean point) {
-    return with("line_fallback", point ? "point" : "none");
+  public Placement fallback(boolean point) {
+    return with("fallback", point ? "point" : "none");
   }
 
   /** Drop candidates costing more than factor × the item's best + 1 (default 4). */
@@ -298,11 +261,6 @@ public final class Placement extends Spec {
   /** Arrangement of boundary labels. */
   public Placement boundaryAlign(BoundaryAlign align) {
     return boundary("align", align);
-  }
-
-  /** Gap between stacked boundary labels in px (default 2). */
-  public Placement boundaryGap(double px) {
-    return boundary("gap", len(px));
   }
 
   /** Distance of boundary labels from the canvas (region) edge in px (default 4). */

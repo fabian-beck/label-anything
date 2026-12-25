@@ -4,7 +4,8 @@ import java.util.Map;
 
 /**
  * The avoidance policy (spec §4.4, §8): per obstacle class, {@code "hard"} (never overlap),
- * {@code "ignore"} or a soft weight per covered fraction. Each instance is one section of
+ * {@code "ignore"} or a soft weight (per em² of covered area for labels, per em of covered
+ * length for leaders; em: the font size). Each instance is one section of
  * the {@code avoid} object; the problem merges them key by key over the defaults.
  *
  * <pre>{@code
@@ -55,7 +56,7 @@ public final class Avoid extends Spec {
     return a;
   }
 
-  /** Soft weight (&ge; 0) per unit of covered fraction. */
+  /** Soft weight (&ge; 0) per em² (labels) or em (leaders) covered. */
   public Avoid weight(String cls, double weight) {
     return set(cls, weight);
   }

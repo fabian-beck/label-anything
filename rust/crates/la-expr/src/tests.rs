@@ -377,3 +377,32 @@ fn random_expr(rng: &mut Pcg32, depth: u32) -> String {
         }
     }
 }
+
+#[test]
+fn the_attributes_an_expression_reads() {
+    let names = |src: &str| {
+        let e = parse(src).unwrap();
+        e.attr_names()
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        names("log1p(attrs.pop) * attrs.a - attrs.pop"),
+        ["pop", "a"]
+    );
+    assert_eq!(
+        names("attrs[\"my col\"].startsWith(attrs.p)"),
+        ["my col", "p"]
+    );
+    assert_eq!(
+        names("!(attrs.a.b[attrs.c] in [attrs.d, -attrs.e])"),
+        ["a", "c", "d", "e"]
+    );
+    assert_eq!(
+        names("attrs.a == 1 && x > 0 || coalesce(attrs.b, 9) < 3"),
+        ["a", "b"]
+    );
+    // names known only when evaluated, and members of other values
+    assert!(names("attrs[text] == attrs[1] || len(attrs) > 2 || text.pop == id").is_empty());
+}

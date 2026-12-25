@@ -380,7 +380,7 @@ def main() -> None:
     p = base_problem(1600.0, 1200.0, "graph", font_size=9.0)
     p["items"] = items
     p["obstacles"] = {"vector": [edge_layer(H, pos, 0.6), {"class": "nodes", "circles": others}]}
-    p["priority"] = {"terms": [{"attr": "citations", "transform": "log1p"}], "font_classes": FONT_CLASSES_SPARSE}
+    p["priority"] = {"terms": [{"attr": "citations"}], "font_classes": FONT_CLASSES_SPARSE}
     merge_avoid(p, {"nodes": "hard"}, {"nodes": 1.0})
     wr.config("cora-circles", p,
               description="Cora citation network (2,485 papers): the 150 most cited labeled; other nodes as hard "

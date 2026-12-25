@@ -51,7 +51,6 @@
   "leaders": {
     "min_length": "4pt",
     "max_length": "12em",
-    "anchor_gap": "0.1em",
-    "clearance": "2px"
+    "anchor_gap": "0.1em"
   }
 }

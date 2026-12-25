@@ -7,7 +7,9 @@
       "height": 296
     },
     "output": {
-      "explanations": true
+      "include": [
+        "explanations"
+      ]
     },
     "items": [
       {

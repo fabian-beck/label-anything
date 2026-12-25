@@ -64,8 +64,9 @@ describe("Vega labelAnything transform", () => {
     expect(problem.obstacles?.vector).toEqual([{ class: "trend", polylines: [[[0, 100], [300, 100]]], width: 1 }]);
     expect(problem.avoid?.label).toMatchObject({ trend: "hard" });
     expect(problem.placement?.models).toEqual(["adjacent", "slider"]);
-    // Vega draws the text items as encoded: no step may wrap or shrink them
-    expect(problem.degrade).toEqual(["alternatives", "distant", "distant:2", "omit"]);
+    // Vega draws the text items as encoded: no step may wrap or shrink them, nor put them on
+    // leaders, which only a spec with `leaders` draws
+    expect(problem.degrade).toEqual(["alternatives", "omit"]);
     for (const t of items) {
       expect(t.align).toBe("left");
       expect(t.baseline).toBe("alphabetic");
@@ -93,11 +94,16 @@ describe("Vega labelAnything transform", () => {
   it.skipIf(!cliEngine)("solves with the Rust engine", async () => {
     registerVegaTransform(vega as never, { engine: cliEngine! });
     const items = await run({ avoidMarks: ["trend"] });
-    expect(items.filter((t) => t.opacity === 1).length).toBe(4);
+    // Delta, in the corner of the view, has room only on a leader
+    expect(items.map((t) => t.opacity)).toEqual([1, 1, 1, 0]);
+    expect(items.every((t) => t.leaderPath === "")).toBe(true);
     // no label crosses the trend line at y = 100
-    for (const t of items) {
+    for (const t of items.filter((t) => t.opacity === 1)) {
       const y = t.y as number;
       expect(y - 11 * 0.8 > 100 || y + 11 * 0.2 < 100).toBe(true);
     }
+    const withLeaders = await run({ avoidMarks: ["trend"], leaders: "straight" });
+    expect(withLeaders.map((t) => t.opacity)).toEqual([1, 1, 1, 1]);
+    expect(withLeaders[3]!.leaderPath).toMatch(/^M/);
   });
 });

@@ -24,7 +24,7 @@ import java.util.function.ToDoubleFunction;
  *     .backgroundRaster(Path.of("map.png"), RasterMode.INK)
  *     .avoid(Avoid.label().hard("labels").weight("ink", 0.5))
  *     .leaders(Leaders.angles(0, 45, 90, 135, 180, 225, 270, 315))
- *     .priority(Priority.attr("traffic").log1p().plus(Priority.outlierness(5)))
+ *     .priority(Priority.attr("traffic").plus(Priority.outlierness(5)))
  *     .omission(Omission.STRICT)
  *     .build();
  * }</pre>
@@ -194,7 +194,7 @@ public final class LabelProblem {
 
     /**
      * Set any option by its dotted path in the problem JSON, e.g. {@code
-     * option("placement.distant_rings", 3)} or {@code option("output.item_shape", true)}. The
+     * option("placement.offset", 3)} or {@code option("output.debug_svg", true)}. The
      * value may be a number, string, boolean, list, map, enum or option object; {@code null}
      * removes the option.
      */
@@ -295,40 +295,14 @@ public final class LabelProblem {
       return put("defaults.padding", length);
     }
 
-    /** Space labels keep from other items' marks, in px (default 0.2 em). */
+    /** The space around labels: this from other marks, twice this between labels and beside leaders, in px. */
     public Builder margin(double px) {
       return put("defaults.margin", px);
     }
 
-    /** Space labels keep from other items' marks ({@code "0.2em"}). */
+    /** The space around labels: this from other marks, twice this between labels and beside leaders ({@code "0.2em"}). */
     public Builder margin(String length) {
       return put("defaults.margin", length);
-    }
-
-    /** Space labels keep from other labels, in px (default twice the margin, at least the margin). */
-    public Builder spacing(double px) {
-      return put("defaults.spacing", px);
-    }
-
-    /** Space labels keep from other labels ({@code "0.4em"}; default twice the margin, at least the margin). */
-    public Builder spacing(String length) {
-      return put("defaults.spacing", length);
-    }
-
-    /**
-     * How much nearer its own mark a label is than another point's mark that lies more squarely
-     * beside one of its sides than its own, in px (default 0.5 em; spec §4.4).
-     */
-    public Builder sideMargin(double px) {
-      return put("defaults.side_margin", px);
-    }
-
-    /**
-     * How much nearer its own mark a label is than another point's mark that lies more squarely
-     * beside one of its sides than its own ({@code "0.5em"}; spec §4.4).
-     */
-    public Builder sideMargin(String length) {
-      return put("defaults.side_margin", length);
     }
 
     /** Mark of point anchors without their own mark (default circle r = 2). */
@@ -339,11 +313,6 @@ public final class LabelProblem {
     /** Default wrapping of text labels ({@code null}: single line). */
     public Builder wrap(Wrap wrap) {
       return put("defaults.wrap", wrap == null ? null : wrap.json);
-    }
-
-    /** Default truncation of wrapped text. */
-    public Builder truncate(Truncate truncate) {
-      return put("defaults.truncate", truncate);
     }
 
     /** Default alignment of the lines of text labels (centered unless set). */
@@ -527,16 +496,6 @@ public final class LabelProblem {
       return put("priority.ties", ties);
     }
 
-    /** Random tie-breaking with its own seed. */
-    public Builder tiesRandom(long seed) {
-      return put("priority.ties", "random(" + seed + ")");
-    }
-
-    /** Scores within {@code band} of each other form one equal-key band. */
-    public Builder band(double band) {
-      return put("priority.band", band);
-    }
-
     /** Place at most this many labels, by priority order. */
     public Builder maxLabels(int maxLabels) {
       return put("priority.budget.max_labels", maxLabels);
@@ -551,34 +510,14 @@ public final class LabelProblem {
       return put("priority.font_classes", List.of(classes));
     }
 
-    /** Cap on the canvas fraction covered by labels (0–1). */
-    public Builder maxInkFraction(double fraction) {
-      return put("priority.budget.max_ink_fraction", fraction);
-    }
-
-    /** Focus point of the {@code centrality} term (default: canvas center). */
-    public Builder focus(double x, double y) {
-      return put("priority.focus", new double[] {x, y});
-    }
-
     /** Solver time budget in ms (converted to a deterministic iteration budget). */
     public Builder timeBudgetMs(double ms) {
       return put("solver.time_budget_ms", ms);
     }
 
-    /** Seed of the PCG32 generator (0 – 2³²−1). */
-    public Builder seed(long seed) {
-      return put("solver.seed", seed);
-    }
-
-    /** Solver strategy. */
-    public Builder strategy(Strategy strategy) {
-      return put("solver.strategy", strategy);
-    }
-
-    /** Cap on the steps of the local search. */
-    public Builder maxIterations(int iterations) {
-      return put("solver.max_iterations", iterations);
+    /** How long the engine searches for good places (default medium). */
+    public Builder effort(Effort effort) {
+      return put("solver.effort", effort);
     }
 
     /** Coverage grid cell size in px (default auto). */
@@ -596,19 +535,17 @@ public final class LabelProblem {
       return put("degrade", new ArrayList<Object>(steps));
     }
 
-    /** Smallest font scale of shrink steps (default 0.7). */
-    public Builder minScale(double scale) {
-      return put("degrade_options.min_scale", scale);
-    }
-
-    /** Smallest font size of shrink steps in px (default 0): a label of this size keeps it. */
+    /** How small shrink steps may make a text, in px: a label of this size keeps it. */
     public Builder minFontSize(double px) {
-      return put("degrade_options.min_font_size", px);
+      return put("degrade_options.min_font_size", Spec.len(px));
     }
 
-    /** Line limit of the wrap step for labels without {@code max_lines} (default 3). */
-    public Builder wrapMaxLines(int lines) {
-      return put("degrade_options.wrap_max_lines", lines);
+    /**
+     * How small shrink steps may make a text, with a unit: {@code "7px"}, or {@code "0.7em"} (the
+     * default) for 70 % of the size it has.
+     */
+    public Builder minFontSize(String length) {
+      return put("degrade_options.min_font_size", Spec.len(length));
     }
 
     /**
@@ -650,24 +587,9 @@ public final class LabelProblem {
       return put("output.debug_svg", enabled);
     }
 
-    /** Report per-term costs of placed labels. */
-    public Builder costBreakdown(boolean enabled) {
-      return put("output.cost_breakdown", enabled);
-    }
-
-    /** Report all candidates in the result JSON. */
-    public Builder reportCandidates(boolean enabled) {
-      return put("output.candidates", enabled);
-    }
-
-    /** Echo resolved item geometry in the result JSON. */
-    public Builder itemShape(boolean enabled) {
-      return put("output.item_shape", enabled);
-    }
-
-    /** Report what is in the way of omitted labels: {@link LabelPlacement#blocking()}, {@link LabelPlacement#blockedBy()}. */
-    public Builder explanations(boolean enabled) {
-      return put("output.explanations", enabled);
+    /** Extras of the result JSON ({@code output.include}); replaces the ones set before. */
+    public Builder include(Include... extras) {
+      return put("output.include", List.of(extras));
     }
 
     // ---------------------------------------------------------------------------------

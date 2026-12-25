@@ -30,7 +30,7 @@ from bench.scenarios import load_module  # noqa: E402
 
 A = load_module("05", "airports")
 SCENARIO = "05-airports"
-PRIORITY = {"terms": [{"attr": "routes", "transform": "log1p", "normalize": "minmax"}]}
+PRIORITY = {"terms": [{"expr": "log1p(attrs.routes)", "normalize": "minmax"}]}
 
 
 def unique_ids(aps) -> dict[int, str]:

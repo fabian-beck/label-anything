@@ -90,7 +90,11 @@ export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpt
   pointRadius?: number;
   /** Further obstacles in container px. */
   obstacles?: (map: MapLibreLike) => NonNullable<LabelProblem["obstacles"]> | undefined;
-  /** Transition time in ms (default 300): labels glide into new places and fade in and out; 0: none. */
+  /**
+   * Transition time in ms (default 300): labels glide into new places and fade in and out; 0:
+   * none. After a move of the map they do so all at once, after `setData` and `update` once the
+   * change has held (points that keep moving stay calm).
+   */
   transition?: number;
   onResult?: (result: LabelResult) => void;
   onError?: (error: unknown) => void;
@@ -139,9 +143,10 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   });
   const follow = () => overlay.follow();
   const update = () => overlay.update();
+  const settle = () => overlay.settle();
   map.on("move", follow);
-  map.on("moveend", update);
-  map.on("resize", update);
+  map.on("moveend", settle);
+  map.on("resize", settle);
   update();
   return {
     setData(next) {
@@ -151,8 +156,8 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     update,
     remove() {
       map.off("move", follow);
-      map.off("moveend", update);
-      map.off("resize", update);
+      map.off("moveend", settle);
+      map.off("resize", settle);
       overlay.destroy();
     },
     get result() {

@@ -72,7 +72,7 @@ points at the offending property; for `required` at the missing property (e.g.
     "placed_min": 3, "placed_max": 5, "placed": 4,
     "placed_ids": ["a", "b"], "unplaced_ids": ["z"],
     "reasons": { "z": "no_feasible_candidate" },
-    "blocking": { "z": ["items"] },    // with output.explanations
+    "blocking": { "z": ["items"] },    // with "explanations" in output.include
     "omission_order": ["z", "y"],
     "anchor_side": { "a": "top" }, "model": { "a": "adjacent" },
     "has_leader": { "b": true },

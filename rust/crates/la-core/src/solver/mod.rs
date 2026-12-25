@@ -61,11 +61,11 @@ const PARALLEL_ITEMS: usize = 64;
 /// Which distant candidates a generation makes (spec §6.4).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reach {
-    /// The first search: `distant_directions` directions on the rings up to
+    /// The first search: the directions of the leader style on the rings up to
     /// `max_distance`, and the free-space seeds.
     First,
-    /// Pass `p` (1, 2, …) of the refined search: the directions between those tried.
-    Refine(usize),
+    /// The refined search: the directions between those tried.
+    Refine,
     /// The ladder's `distant:f` step: the rings beyond `max_distance`, up to `f` times it.
     Far(f64),
 }
@@ -76,7 +76,7 @@ pub enum Reach {
 fn rays<'s>(
     seeds: &'s Option<Vec<crate::leaders::NearSeed>>,
     first: &'s [(f64, crate::geom::P)],
-    refined: &'s [Vec<(f64, crate::geom::P)>],
+    refined: &'s [(f64, crate::geom::P)],
     far: &'s [(f64, crate::geom::P)],
     reach: Reach,
 ) -> (
@@ -86,7 +86,7 @@ fn rays<'s>(
 ) {
     match reach {
         Reach::First => (seeds.as_deref().unwrap_or(&[]), first, None),
-        Reach::Refine(p) => (&[], &refined[p - 1], None),
+        Reach::Refine => (&[], refined, None),
         Reach::Far(f) => (&[], far, Some(f)),
     }
 }
@@ -137,14 +137,13 @@ pub struct Solve<'a> {
     pub warm_nudge: Vec<Option<Vec<(usize, u32)>>>,
     /// Directions of distant candidates (see `leaders::distant_dirs`).
     pub distant_dirs: Vec<(f64, crate::geom::P)>,
-    /// Directions of each pass of the refined search for distant candidates (see
-    /// `leaders::refined_dirs`): `placement.distant_refine` passes, none for the leader
-    /// styles without them.
-    pub refined_dirs: Vec<Vec<(f64, crate::geom::P)>>,
-    /// Passes of the refined search run per item (see [`Solve::refine_distant`]).
-    pub refined: Vec<u8>,
+    /// Directions of the refined search for distant candidates (see
+    /// `leaders::refined_dirs`): empty where there is none.
+    pub refined_dirs: Vec<(f64, crate::geom::P)>,
+    /// The items the refined search ran for (see [`Solve::refine_distant`]).
+    pub refined: Vec<bool>,
     /// Directions of the ladder's `distant:f` step: those of the first search, then those
-    /// of the passes of the refined search.
+    /// of the refined search.
     pub far_dirs: Vec<(f64, crate::geom::P)>,
     /// Support points of each item's mark for adjacent and slider candidates, once needed.
     pub supports: Vec<Supports>,
@@ -168,6 +167,8 @@ impl<'a> Solve<'a> {
         variants: Vec<Vec<Variant>>,
     ) -> Solve<'a> {
         let n = model.items.len();
+        let distant_dirs = crate::leaders::distant_dirs(model);
+        let refined_dirs = crate::leaders::refined_dirs(model);
         Solve {
             model,
             obs,
@@ -188,11 +189,7 @@ impl<'a> Solve<'a> {
                 model.items.iter().map(|it| it.len.clearance).collect(),
                 model.items.iter().map(|it| it.em()).collect(),
                 model.items.iter().map(|it| it.len.label_gap()).collect(),
-                if model.leaders.min_angle_between > 0.0 {
-                    la_expr::det_math::cos_deg(model.leaders.min_angle_between)
-                } else {
-                    1.0
-                },
+                la_expr::det_math::cos_deg(crate::leaders::MIN_ANGLE),
                 obs.dynamic.lower_cover.then(|| {
                     LowerMarks::new(
                         model.items.iter().map(|it| it.shape.clone()).collect(),
@@ -215,19 +212,10 @@ impl<'a> Solve<'a> {
             warm_nudge: vec![None; n],
             static_dropped: vec![0; n],
             label_dropped: vec![false; n],
-            distant_dirs: crate::leaders::distant_dirs(model),
-            refined_dirs: (1..=model.placement.distant_refine)
-                .map(|pass| crate::leaders::refined_dirs(model, pass))
-                .filter(|dirs| !dirs.is_empty())
-                .collect(),
-            refined: vec![0; n],
-            far_dirs: std::iter::once(crate::leaders::distant_dirs(model))
-                .chain(
-                    (1..=model.placement.distant_refine)
-                        .map(|pass| crate::leaders::refined_dirs(model, pass)),
-                )
-                .flatten()
-                .collect(),
+            far_dirs: [&distant_dirs[..], &refined_dirs[..]].concat(),
+            distant_dirs,
+            refined_dirs,
+            refined: vec![false; n],
             supports: (0..n).map(|_| Supports::new()).collect(),
             seeds: vec![None; n],
             completed: vec![false; n],
@@ -300,10 +288,12 @@ impl<'a> Solve<'a> {
         let blocked = std::cell::Cell::new(false);
         let mut out = Vec::new();
         let mut at = 0;
-        // then the fallback search that ran for the item: the passes of the refined search,
-        // then the ladder's `distant:f` steps (spec §6.4)
+        // then the fallback search that ran for the item: the refined search, then the
+        // ladder's `distant:f` steps (spec §6.4)
         let mut reaches = vec![Reach::First];
-        reaches.extend((1..=self.refined[i] as usize).map(Reach::Refine));
+        if self.refined[i] {
+            reaches.push(Reach::Refine);
+        }
         for (si, step) in self.model.ladder.iter().enumerate() {
             if let Step::Far(f) = *step {
                 if self.level_done[i] as usize > si {
@@ -317,7 +307,7 @@ impl<'a> Solve<'a> {
                 let m = match reach {
                     Reach::First => models,
                     // the fallback search: the item's full labels alone
-                    Reach::Refine(_) | Reach::Far(_) if v.level > 0 => continue,
+                    Reach::Refine | Reach::Far(_) if v.level > 0 => continue,
                     _ => Models(Models::DISTANT),
                 };
                 if m.0 == 0 {
@@ -469,7 +459,7 @@ impl<'a> Solve<'a> {
         }
     }
 
-    /// Why item `i` has no label and, with `output.explanations`, its best feasible
+    /// Why item `i` has no label and, with the explanations of `output.include`, its best feasible
     /// candidates, which placed labels block (spec §9.3): the [`EXPLAIN_CANDIDATES`]
     /// cheapest kept ones, else the first ones of those dropped while they were generated.
     /// Without the option, a candidate blocked before it was evaluated counts as feasible.
@@ -530,9 +520,9 @@ impl<'a> Solve<'a> {
     }
 
     /// `lazy`: skip static evaluation and pruning (ladder candidates; see `ensure_eval`).
-    /// `reach`: the distant candidates; those of the fallback search (a pass of the
-    /// refined search, see [`Solve::refine_distant`], or the ladder's `distant:f` step)
-    /// have no free-space seeds.
+    /// `reach`: the distant candidates; those of the fallback search (the refined
+    /// search, see [`Solve::refine_distant`], or the ladder's `distant:f` step) have no
+    /// free-space seeds.
     pub fn generate_mode(
         &mut self,
         i: usize,
@@ -741,8 +731,7 @@ impl<'a> Solve<'a> {
     fn sure_pins(&self, warm: &[Option<Cand>]) -> Vec<bool> {
         let (m, n) = (self.model, warm.len());
         let mut sure = vec![false; n];
-        let budget = m.max_labels.is_some() || m.max_ink_fraction.is_some();
-        if !m.warm_pin || m.warm_yield || budget {
+        if !m.warm_pin || m.warm_yield || m.max_labels.is_some() {
             return sure;
         }
         let mut places: Vec<Rect> = (0..n).map(|i| self.pin_place(i, &warm[i])).collect();
@@ -817,25 +806,16 @@ impl<'a> Solve<'a> {
         self.generate(i, &vis, Models(Models::DISTANT), 0)
     }
 
-    /// The next pass of the refined search for item `i` (spec §6.4): distant candidates
-    /// of ladder level `level` for its full labels, in the directions between those tried
-    /// so far, generated like a ladder step's. `None` once `placement.distant_refine`
-    /// passes have run for the item.
-    pub fn refine_distant(&mut self, i: usize, level: u8) -> Option<Vec<u32>> {
-        let pass = self.refined[i] as usize + 1;
-        if pass > self.refined_dirs.len() {
-            return None;
+    /// The refined search for item `i` (spec §6.4): distant candidates of ladder level
+    /// `level` for its full labels, in the directions between those tried, generated like a
+    /// ladder step's. None without a refined search, or once it has run for the item.
+    pub fn refine_distant(&mut self, i: usize, level: u8) -> Vec<u32> {
+        if self.refined_dirs.is_empty() || self.refined[i] {
+            return Vec::new();
         }
-        self.refined[i] = pass as u8;
+        self.refined[i] = true;
         let vis = self.full_labels(i);
-        Some(self.generate_mode(
-            i,
-            &vis,
-            Models(Models::DISTANT),
-            level,
-            true,
-            Reach::Refine(pass),
-        ))
+        self.generate_mode(i, &vis, Models(Models::DISTANT), level, true, Reach::Refine)
     }
 
     /// The full labels of item `i` (its level-0 variants), which the fallback search
@@ -850,13 +830,8 @@ impl<'a> Solve<'a> {
     /// (`State::dynamic_cost`).
     #[inline]
     pub fn dynamic_cost(&mut self, i: usize, c: u32) -> f64 {
-        self.state.dynamic_cost(
-            &self.cands[c as usize],
-            &self.cands,
-            self.obs,
-            self.model.leaders.width,
-            i,
-        )
+        self.state
+            .dynamic_cost(&self.cands[c as usize], &self.cands, self.obs, i)
     }
 
     /// Whether `priority.budget.max_labels` labels are placed.
@@ -867,27 +842,30 @@ impl<'a> Solve<'a> {
             .is_some_and(|m| self.state.n_placed >= m)
     }
 
-    /// Whether the budget (`priority.budget`: `max_labels` and `max_ink_fraction`) allows
-    /// one more label with the box of `c`, once the labels of the placed items `removed`
+    /// Whether `priority.budget.max_labels` allows one more label once `removed` placed ones
     /// are removed.
-    pub fn budget_allows(&self, c: &Cand, removed: &[u32]) -> bool {
-        if let Some(m) = self.model.max_labels {
-            if self.state.n_placed + 1 > m + removed.len() {
-                return false;
-            }
+    pub fn budget_allows(&self, removed: usize) -> bool {
+        self.model
+            .max_labels
+            .is_none_or(|m| self.state.n_placed < m + removed)
+    }
+
+    /// With a budget (`priority.budget`), the placed items, the least important first (for
+    /// [`Solve::budget_below`]).
+    pub fn budget_holders(&self) -> Vec<u32> {
+        if self.model.max_labels.is_none() {
+            return Vec::new();
         }
-        if let (Some(f), Some(whole)) = (self.model.max_ink_fraction, self.model.ink_area()) {
-            let mut area = self.state.label_area_sum;
-            for &j in removed {
-                area -= self.cands[self.state.placed[j as usize].unwrap() as usize]
-                    .rect
-                    .area();
-            }
-            if (area + c.rect.area()) / whole.max(1e-9) > f {
-                return false;
-            }
-        }
-        true
+        let placed = |&&j: &&usize| self.state.placed[j].is_some();
+        let from_last = self.pri.order.iter().rev();
+        from_last.filter(placed).map(|&j| j as u32).collect()
+    }
+
+    /// The `holders` ([`Solve::budget_holders`]) of strictly lower key than item `h`: the
+    /// budget is `h`'s before it is theirs (spec §9.2).
+    pub fn budget_below<'b>(&self, h: usize, holders: &'b [u32]) -> &'b [u32] {
+        let prio = &self.pri.prio;
+        &holders[..holders.partition_point(|&j| prio[j as usize].key > prio[h].key)]
     }
 
     /// Lower bound of the static cost of any leadered candidate of item `i`.
@@ -1150,8 +1128,8 @@ fn raw_candidates(
     far: Option<f64>,
     skip: Skip,
 ) -> (Vec<Cand>, u32, bool) {
-    // a label that lies in its area or along its line or nowhere (`placement.area_fallback`,
-    // `line_fallback`: `none`) does not go on a leader either
+    // a label that lies in its area or along its line or nowhere (`placement.fallback`:
+    // `none`) does not go on a leader either
     let models = if item.own_only() {
         Models(models.0 & !(Models::DISTANT | Models::BOUNDARY))
     } else {
@@ -1200,8 +1178,7 @@ fn raw_candidates(
     for &vi in vis {
         let v = &variants[vi];
         let start = fresh.len();
-        let internal_rank =
-            generate::internal_rank(item, v, models, model.placement.internal_circle_ratio);
+        let internal_rank = generate::internal_rank(item, v, models);
         if !beside {
             // (leaders alone)
         } else if item.area.is_some() {
@@ -1215,16 +1192,7 @@ fn raw_candidates(
             if inside.is_empty() && item.own_only() {
                 // no place inside the area: no label
             } else if inside.is_empty() {
-                generate::adjacent(
-                    item,
-                    supports,
-                    vi,
-                    v,
-                    model.placement.slider_per_gap,
-                    models,
-                    stubs.as_ref(),
-                    &mut fresh,
-                );
+                generate::adjacent(item, supports, vi, v, models, stubs.as_ref(), &mut fresh);
             } else if models.has(Models::ADJACENT)
                 || models.has(Models::SLIDER)
                 || models.has(Models::INTERNAL)
@@ -1239,16 +1207,7 @@ fn raw_candidates(
             if along.is_empty() && item.own_only() {
                 // no place along the line: no label
             } else if along.is_empty() {
-                generate::adjacent(
-                    item,
-                    supports,
-                    vi,
-                    v,
-                    model.placement.slider_per_gap,
-                    models,
-                    stubs.as_ref(),
-                    &mut fresh,
-                );
+                generate::adjacent(item, supports, vi, v, models, stubs.as_ref(), &mut fresh);
             } else if models.has(Models::ADJACENT)
                 || models.has(Models::SLIDER)
                 || models.has(Models::INTERNAL)
@@ -1256,16 +1215,7 @@ fn raw_candidates(
                 fresh.append(&mut along);
             }
         } else {
-            generate::adjacent(
-                item,
-                supports,
-                vi,
-                v,
-                model.placement.slider_per_gap,
-                models,
-                stubs.as_ref(),
-                &mut fresh,
-            );
+            generate::adjacent(item, supports, vi, v, models, stubs.as_ref(), &mut fresh);
             if let Some(rank) = internal_rank {
                 generate::internal(item, vi, v, rank, &mut fresh);
             }
@@ -1305,7 +1255,7 @@ fn evaluate_and_prune(
 ) -> Vec<Cand> {
     let mut ev = Evaluator::new(model, obs, env);
     // a candidate stops at its first violation, unless its cost is listed all the same
-    // (`output.candidates`)
+    // (`output.include`)
     let listed = model.output.candidates;
     for c in &mut fresh {
         let v = &variants[c.variant as usize];

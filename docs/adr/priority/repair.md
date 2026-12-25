@@ -9,7 +9,7 @@ important labels existed (spec §9.2). The greedy pass ensures it, but a move of
 search can free a place that a less important label then takes.
 
 ## Decision
-With `strict` and `weighted` omission, the repair visits the omitted items in priority order
+With `strict` omission, the repair visits the omitted items in priority order
 after the search (spec §10.3). An item takes a place that is free or that only less important
 labels hold; those are removed and visited in their turn. Making room by moving more important
 labels is the search's task (ADR solver/search). A pinned solve has no search: there an item
@@ -18,6 +18,6 @@ important label blocks, nearly all in a crowded view, are left out: they could o
 why it has no label (ADR priority/explanations).
 
 ## Consequences
-Strict and weighted results have no inversion by construction, unless a pinned label stands
-in the way (ADR motion/pinned-labels). With `strategy: "greedy"` no label moves aside, and a
+Strict results have no inversion by construction, unless a pinned label stands
+in the way (ADR motion/pinned-labels). With `solver.effort` `low` no label moves aside, and a
 few labels fewer find room than with the search.

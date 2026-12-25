@@ -72,8 +72,8 @@ class Placement:
     #: The label box; of a turned label (``rotation``) the box before it is turned.
     box: Optional[BBox] = None
     #: Degrees, clockwise on screen, by which the label is turned about the center of
-    #: ``box`` (the label of an area anchor along the area, ``placement.area_rotation``, or of
-    #: a line anchor along the line, ``placement.line_rotation``).
+    #: ``box`` (the label of an area anchor along the area, or of a line anchor along
+    #: the line, up to ``placement.rotation``).
     rotation: float = 0.0
     #: The item's anchor point (area items: the pole of the polygon). Passed back as
     #: ``warm_start``, the label box moves with it.
@@ -99,7 +99,7 @@ class Placement:
     members: Tuple[str, ...] = ()
     #: Degradation steps used (``wrap``, ``shrink:0.85``, ...).
     degrade_steps: Tuple[str, ...] = ()
-    #: Hard classes that rejected candidates (unplaced items, with ``explanations=True``).
+    #: Hard classes that rejected candidates (unplaced items, with ``include="explanations"``).
     blocking: Tuple[str, ...] = ()
     #: Placed items of higher or equal priority in the way (as ``blocking``).
     blocked_by: Tuple[str, ...] = ()

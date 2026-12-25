@@ -63,7 +63,7 @@ function time(label: string, svg: string, expectPrims: number): number {
     const t = performance.now();
     const scene = parseSvg(svg);
     if (!scene.ok) throw new Error(scene.error.message);
-    const cl = classify(scene.value, AUTO, "ink");
+    const cl = classify(scene.value, AUTO);
     const ms = performance.now() - t;
     expect(scene.value.primitives.length).toBe(expectPrims);
     expect(cl.ok).toBe(true);

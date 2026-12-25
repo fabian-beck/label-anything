@@ -33,7 +33,6 @@ pub(super) fn fit(
         .iter()
         .filter_map(|&(j, _)| s.state.placed[j].map(|c| (j, c)))
         .collect();
-    let ink = s.state.label_area_sum;
     for &(j, _) in &saved {
         s.state.unplace(j, &s.cands);
     }
@@ -79,7 +78,6 @@ pub(super) fn fit(
     for &(j, c) in &saved {
         s.state.place(j, c, &s.cands);
     }
-    s.state.label_area_sum = ink;
     if let Some(k) = joining {
         return Err(Misfit::Joins(k));
     }
@@ -108,22 +106,6 @@ pub(super) fn sized(
     }
     *work = work.saturating_sub(members.len());
     lay(s, false)
-}
-
-/// Whether the labels `cands` (replacing the members' own) keep the label area within
-/// `priority.budget.max_ink_fraction`.
-pub(super) fn within_ink(s: &Solve, cands: &[(usize, Cand)]) -> bool {
-    let (Some(f), Some(whole)) = (s.model.max_ink_fraction, s.model.ink_area()) else {
-        return true;
-    };
-    let mut ink = s.state.label_area_sum;
-    for (j, c) in cands {
-        if let Some(p) = s.state.placed[*j] {
-            ink -= s.cands[p as usize].rect.area();
-        }
-        ink += c.rect.area();
-    }
-    ink / whole.max(1e-9) <= f
 }
 
 /// Bounded isotonic stacking: positions `y_i` (sorted order) minimizing Σ (y_i − d_i)²

@@ -228,7 +228,7 @@ export class Panel {
         };
       }
       case "json": {
-        const area = h("textarea", { spellcheck: false, "aria-label": c.label, placeholder: '{ "placement": { "slider_per_quadrant": 8 } }' }) as HTMLTextAreaElement;
+        const area = h("textarea", { spellcheck: false, "aria-label": c.label, placeholder: '{ "placement": { "offset": 3 } }' }) as HTMLTextAreaElement;
         const status = h("div", { class: "status" });
         let timer = 0;
         area.addEventListener("input", () => {

@@ -14,9 +14,9 @@ that is not drawn. A slanted area narrower than its label gets no label inside.
   boundary, up to 1 em, then by nearness to the pole (spec §6.5).
 - **Places all over the area**, so that a mark or label in the way of one leaves others.
 - **Not beside a point**: only a label that fits nowhere inside gets positions around a dot
-  at the pole, or none at all (`placement.area_fallback: none`), where a name outside its
+  at the pole, or none at all (`placement.fallback: none`), where a name outside its
   area would be read as another's.
-- **Turned labels**, along the main axis by up to `placement.area_rotation` (45°). Turning
+- **Turned labels**, along the main axis by up to `placement.rotation` (45°). Turning
   costs like a worse label shape, so an upright label with 1 em of room is never turned.
 
 ## Consequences

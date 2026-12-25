@@ -1,0 +1,181 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 200
+    },
+    "defaults": {
+      "wrap": {
+        "max_width": "7em",
+        "max_lines": 1,
+        "truncate": "end"
+      }
+    },
+    "items": [
+      {
+        "id": "default",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Central African Republic in 2015"
+        }
+      },
+      {
+        "id": "own",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Central African Republic in 2015",
+          "wrap": {
+            "max_width": "7em"
+          }
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "default",
+        "placed": true,
+        "box": {
+          "x": 58.768,
+          "y": 84.05199999999999,
+          "w": 82.464,
+          "h": 12.948000000000008
+        },
+        "anchor": [
+          100.0,
+          100.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Central Afric…"
+          ],
+          "used": "truncated",
+          "truncated": true,
+          "baseline_offsets": [
+            10.98
+          ],
+          "line_widths": [
+            78.864
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.525,
+        "degrade_steps": [
+          "truncate"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "own",
+        "placed": true,
+        "box": {
+          "x": 256.44,
+          "y": 55.30000000000001,
+          "w": 87.12,
+          "h": 41.69999999999999
+        },
+        "anchor": [
+          300.0,
+          100.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Central African",
+            "Republic in",
+            "2015"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.98,
+            25.38,
+            39.78
+          ],
+          "line_widths": [
+            83.52,
+            61.992,
+            27.456
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998,
+            12.564,
+            29.831999999999997
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.275,
+        "degrade_steps": [
+          "wrap"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 2,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 80,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.8,
+      "degraded": {
+        "truncated": 1,
+        "wrapped": 1
+      },
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 67,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

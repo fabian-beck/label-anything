@@ -46,7 +46,7 @@ NEAR_PX = 4.0         # leaders closer than this look like they cross
 TOUCH_PX = 1.0        # a leader passing this close to a mark (beyond half its stroke) touches it
 LONG_EM = 10.0        # the default leaders.max_length
 FAR = 0.25            # fraction of the canvas diagonal
-PARALLEL_DEG = 10.0   # the default leaders.min_angle_between
+PARALLEL_DEG = 10.0   # as the engine keeps leaders that start together apart (spec §7)
 NEIGHBOURS = 3        # the nearest leaders a leader is compared with
 START_SKIP_PX = 3.0   # the start of a leader may touch lines that end at its own mark
 RESERVED = spec.NON_OBSTACLE_CLASSES
@@ -164,8 +164,7 @@ def _angle_between(a: float, b: float) -> float:
 
 
 def evaluate_visual(prob, placed, classes: dict, a_label: dict, a_leader: dict, max_list: int = 25) -> dict:
-    opts = prob.opts
-    half = float(opts.get("leaders", {}).get("width", 1.0)) / 2
+    half = 0.5    # leaders are drawn 1 px wide
     touch = half + TOUCH_PX
     diag = math.hypot(prob.width, prob.height) if prob.bounded else None
 

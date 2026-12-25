@@ -1,12 +1,12 @@
-//! The priority function (spec §9): tiers, scores, coverage, ties, bands and keys.
+//! The priority function (spec §9): tiers, scores, coverage, ties and keys.
 
 use crate::env::Env;
 use crate::geom::P;
 use crate::labels::Variant;
-use crate::math::{cmp_f64, ln_1p, maxf, minf};
+use crate::math::{cmp_f64, maxf, minf};
 use crate::model::opts::Ties;
-use crate::model::{Item, Model, Prim};
-use la_expr::det_math::Pcg32;
+use crate::model::{points_of_single, Item, Model, Prim};
+use crate::units::{int, uint};
 use serde_json::Value;
 
 /// Resolved priority of one item.
@@ -22,8 +22,6 @@ pub struct Prio {
     pub rank: usize,
     /// Key level: equal-key items share a level; 0 = highest.
     pub key: usize,
-    /// Weight for `weighted` omission.
-    pub weight: f64,
     /// NDCG gain `1 / log2(rank + 2)`.
     pub gain: f64,
 }
@@ -54,10 +52,10 @@ fn eval(expr: &la_expr::Expr, item: &Item, attrs: &la_expr::Value) -> la_expr::V
     expr.eval(&ctx)
 }
 
-/// Raw values of a built-in term.
+/// Raw values of the built-in term `name`, with its settings from `term`.
 fn builtin_values(
     name: &str,
-    k: usize,
+    term: &Value,
     model: &Model,
     variants: &[Vec<Variant>],
 ) -> Vec<Option<f64>> {
@@ -69,8 +67,10 @@ fn builtin_values(
             .collect(),
         "mark_size" => model.items.iter().map(|it| Some(it.shape.area())).collect(),
         "centrality" => {
-            let f = model
-                .focus
+            let f = term
+                .get("focus")
+                .and_then(points_of_single)
+                .map(|p| model.to_px.apply(p))
                 .unwrap_or_else(|| model.canvas.unwrap_or(model.extent).center());
             model
                 .items
@@ -98,9 +98,10 @@ fn builtin_values(
                 Some(deg as f64)
             })
             .collect(),
-        "outlierness" => knn_gaps(model, k.max(1)).into_iter().map(Some).collect(),
-        "isolation" => knn_gaps(model, 1).into_iter().map(Some).collect(),
-        "crowding" => knn_gaps(model, 1).into_iter().map(|d| Some(-d)).collect(),
+        "outlierness" => {
+            let k = term.get("k").and_then(uint).unwrap_or(5) as usize;
+            knn_gaps(model, k.max(1)).into_iter().map(Some).collect()
+        }
         _ => vec![None; n],
     }
 }
@@ -294,16 +295,6 @@ fn attr_number(v: &Value) -> Option<f64> {
     }
 }
 
-fn transform(v: f64, t: &str) -> Option<f64> {
-    match t {
-        "log1p" => (v > -1.0).then(|| ln_1p(v)),
-        "sqrt" => (v >= 0.0).then(|| v.sqrt()),
-        "neg" => Some(-v),
-        "abs" => Some(v.abs()),
-        _ => Some(v),
-    }
-}
-
 /// Normalize values across items (spec §9.1). Missing values become 0.
 pub fn normalize(vals: &[Option<f64>], how: &str) -> Vec<f64> {
     let present: Vec<(usize, f64)> = vals
@@ -371,7 +362,7 @@ pub fn compute(
         .filter_map(|r| {
             Some((
                 la_expr::parse(r.get("where")?.as_str()?).ok()?,
-                r.get("tier")?.as_i64()?,
+                int(r.get("tier")?)?,
             ))
         })
         .collect();
@@ -409,14 +400,9 @@ pub fn compute(
                 .get("normalize")
                 .and_then(|w| w.as_str())
                 .unwrap_or("rank");
-            let tr = term
-                .get("transform")
-                .and_then(|w| w.as_str())
-                .unwrap_or("none");
             let (name, raw): (String, Vec<Option<f64>>) =
                 if let Some(b) = term.get("builtin").and_then(|b| b.as_str()) {
-                    let k = term.get("k").and_then(|k| k.as_u64()).unwrap_or(5) as usize;
-                    (b.to_string(), builtin_values(b, k, model, variants))
+                    (b.to_string(), builtin_values(b, term, model, variants))
                 } else if let Some(a) = term.get("attr").and_then(|a| a.as_str()) {
                     (
                         a.to_string(),
@@ -440,11 +426,11 @@ pub fn compute(
                 } else {
                     continue;
                 };
-            let transformed: Vec<Option<f64>> = raw
+            let finite: Vec<Option<f64>> = raw
                 .into_iter()
-                .map(|v| v.and_then(|x| transform(x, tr)).filter(|x| x.is_finite()))
+                .map(|v| v.filter(|x| x.is_finite()))
                 .collect();
-            let norm = normalize(&transformed, how);
+            let norm = normalize(&finite, how);
             for i in 0..n {
                 let c = weight * norm[i];
                 scores[i] += c;
@@ -457,14 +443,6 @@ pub fn compute(
             scores[i] = p;
         }
     }
-    // tie keys
-    let tie: Vec<u64> = match model.ties {
-        Ties::Random(seed) => {
-            let mut rng = Pcg32::new(seed);
-            (0..n).map(|_| rng.next_u32() as u64).collect()
-        }
-        _ => vec![0; n],
-    };
     let cmp_items = |a: usize, b: usize, reserved: &[bool]| -> std::cmp::Ordering {
         let ia = &model.items[a];
         let ib = &model.items[b];
@@ -477,7 +455,6 @@ pub fn compute(
                 Ties::InputOrder => a.cmp(&b),
                 Ties::Id => ia.id.cmp(&ib.id).then(a.cmp(&b)),
                 Ties::AnchorX => cmp_f64(ia.anchor.x, ib.anchor.x).then(a.cmp(&b)),
-                Ties::Random(_) => tie[a].cmp(&tie[b]).then(a.cmp(&b)),
             })
     };
     // coverage reservation
@@ -488,10 +465,7 @@ pub fn compute(
             .and_then(|b| b.as_str())
             .and_then(|s| la_expr::parse(s).ok())
         {
-            let m = cov
-                .get("min_per_group")
-                .and_then(|m| m.as_u64())
-                .unwrap_or(1) as usize;
+            let m = cov.get("min_per_group").and_then(uint).unwrap_or(1) as usize;
             let mut order: Vec<usize> = (0..n).collect();
             let none = vec![false; n];
             crate::sort::sort_by(&mut order, |&a, &b| cmp_items(a, b, &none));
@@ -516,7 +490,7 @@ pub fn compute(
     // total order
     let mut order: Vec<usize> = (0..n).collect();
     crate::sort::sort_by(&mut order, |&a, &b| cmp_items(a, b, &reserved));
-    // key levels with bands
+    // key levels
     let mut prio: Vec<Prio> = (0..n)
         .map(|i| Prio {
             required: model.items[i].required,
@@ -526,29 +500,20 @@ pub fn compute(
             terms: std::mem::take(&mut contribs[i]),
             rank: 0,
             key: 0,
-            weight: maxf(scores[i], 0.0) + 1e-6,
             gain: 0.0,
         })
         .collect();
     let mut level = 0usize;
-    let mut band_start = f64::NAN;
     for (r, &i) in order.iter().enumerate() {
         if r > 0 {
             let p = order[r - 1];
-            let same_class = prio[p].required == prio[i].required
+            let same_key = prio[p].required == prio[i].required
                 && prio[p].tier == prio[i].tier
-                && prio[p].reserved == prio[i].reserved;
-            let same_band = if model.band > 0.0 {
-                scores[i] >= band_start - model.band
-            } else {
-                scores[i] == scores[p]
-            };
-            if !(same_class && same_band) {
+                && prio[p].reserved == prio[i].reserved
+                && scores[p] == scores[i];
+            if !same_key {
                 level += 1;
-                band_start = scores[i];
             }
-        } else {
-            band_start = scores[i];
         }
         prio[i].rank = r;
         prio[i].key = level;
@@ -679,6 +644,7 @@ fn joined_items(model: &Model) -> Vec<Vec<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use la_expr::det_math::Pcg32;
 
     #[test]
     fn kd_tree_finds_the_exact_kth_gap() {

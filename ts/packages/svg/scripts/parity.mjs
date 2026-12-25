@@ -334,7 +334,6 @@ function generator(R) {
       tolerance: R.chance(0.3) ? R.choice([0.1, 1, 0.05, 2]) : null,
     }),
     rules: (presets) => (R.chance(0.5) ? R.choice(presets) : classes()),
-    defaultClass: () => R.choice(["ink", "ink", "ignore", "other"]),
     selectors: () => Array.from({ length: R.int(0, 3) }, () => R.choice(SELECTORS)),
   };
 }
@@ -359,7 +358,6 @@ for (const f of readdirSync(conformanceDir).filter((f) => f.endsWith(".json")).s
     canvas: c.canvas ? [c.canvas.width, c.canvas.height] : null,
     tolerance: c.tolerance ?? null,
     rules: c.classes ?? presetRules.get(c.preset) ?? presetRules.get("auto") ?? [],
-    default_class: c.default_class ?? "ink",
     select: (c.expect?.select ?? []).map((s) => s.selector),
     regions: (c.expect?.regions ?? [])[0]?.selectors ?? null,
   });
@@ -375,7 +373,6 @@ for (let i = 0; i < count; i++) {
     canvas,
     tolerance,
     rules: gen.rules(presets),
-    default_class: gen.defaultClass(),
     select: gen.selectors(),
     regions: gen.selectors(),
   });
@@ -416,7 +413,7 @@ function runTs(c) {
   const scene = parsed.value;
   const out = {};
   if (c.rules) {
-    const cl = api.classify(scene, c.rules, c.default_class);
+    const cl = api.classify(scene, c.rules);
     out.classified = cl.ok ? cl.value.map((x) => ({ class: x.class, index: x.index })) : { error: cl.error };
   }
   if (c.select) {

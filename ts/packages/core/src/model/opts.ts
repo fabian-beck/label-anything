@@ -11,7 +11,8 @@
 import { cmpF64, maxf } from "../math.js";
 import { P } from "../geom/index.js";
 import type { Opts } from "../options.js";
-import { asU64, fmtF64, parseRustF64 } from "../json.js";
+import { fmtF64, parseRustF64 } from "../json.js";
+import type { Length } from "../units.js";
 
 /** The 8 fixed label positions (Rust `enum Pos`, in declaration order). */
 export const Pos = {
@@ -210,7 +211,7 @@ export function leaderStyleName(s: LeaderStyle): string {
 export const Port = { Nearest: 0, SideCenter: 1, Baseline: 2 } as const;
 export type Port = (typeof Port)[keyof typeof Port];
 
-export const Attach = { Auto: 0, Boundary: 1, Center: 2, Tip: 3 } as const;
+export const Attach = { Auto: 0, Boundary: 1, Center: 2 } as const;
 export type Attach = (typeof Attach)[keyof typeof Attach];
 
 /** Leader options. */
@@ -220,8 +221,6 @@ export class LeaderOpts {
     public angles: number[],
     public port: Port,
     public attach: Attach,
-    public minAngleBetween: number,
-    public width: number,
   ) {}
 
   static from(o: Opts): LeaderOpts {
@@ -249,9 +248,6 @@ export class LeaderOpts {
       case "center":
         attach = Attach.Center;
         break;
-      case "tip":
-        attach = Attach.Tip;
-        break;
       default:
         attach = Attach.Auto;
     }
@@ -260,8 +256,6 @@ export class LeaderOpts {
       dedup,
       port,
       attach,
-      o.f64("leaders.min_angle_between"),
-      o.f64("leaders.width"),
     );
   }
 }
@@ -272,18 +266,19 @@ export function remEuclid(a: number, b: number): number {
   return r < 0 ? r + Math.abs(b) : r;
 }
 
-export const Omission = { Strict: 0, Prefix: 1, Weighted: 2 } as const;
+export const Omission = { Strict: 0, Prefix: 1 } as const;
 export type Omission = (typeof Omission)[keyof typeof Omission];
 
-/** Tie rule; `random` carries its PCG32 seed (a 64-bit integer as a bigint). */
-export type Ties =
-  | { kind: "input_order" }
-  | { kind: "id" }
-  | { kind: "anchor_x" }
-  | { kind: "random"; seed: bigint };
+/** Tie rule. */
+export type Ties = "input_order" | "id" | "anchor_x";
 
-export const Strategy = { Auto: 0, Greedy: 1, Local: 2 } as const;
-export type Strategy = (typeof Strategy)[keyof typeof Strategy];
+/** `Low`: the greedy pass and the priority repair, no local search; `High`: twice as many leader directions as `Medium`. */
+export const Effort = { Low: 0, Medium: 1, High: 2 } as const;
+export type Effort = (typeof Effort)[keyof typeof Effort];
+
+function effort(s: string): Effort {
+  return s === "low" ? Effort.Low : s === "high" ? Effort.High : Effort.Medium;
+}
 
 /** One degradation-ladder step. */
 export type Step =
@@ -323,6 +318,7 @@ export class Weights {
   position = 0;
   distance = 0;
   leader = 0;
+  /** Per em of a leader's length: a quarter of `leader` (spec §8). */
   leaderLength = 0;
   bends = 0;
   shape = 0;
@@ -331,9 +327,6 @@ export class Weights {
   lookahead = 0;
   starve = 0;
   contrast = 0;
-  straddle = 0;
-  foreign = 0;
-  leaderBorders = 0;
   stability = 0;
 
   static from(o: Opts): Weights {
@@ -341,7 +334,7 @@ export class Weights {
     w.position = o.f64("weights.position");
     w.distance = o.f64("weights.distance");
     w.leader = o.f64("weights.leader");
-    w.leaderLength = o.f64("weights.leader_length");
+    w.leaderLength = 0.25 * w.leader;
     w.bends = o.f64("weights.bends");
     w.shape = o.f64("weights.shape");
     w.edge = o.f64("weights.edge");
@@ -349,9 +342,6 @@ export class Weights {
     w.lookahead = o.f64("weights.lookahead");
     w.starve = o.f64("weights.starve");
     w.contrast = o.f64("weights.contrast");
-    w.straddle = o.f64("weights.straddle");
-    w.foreign = o.f64("weights.foreign");
-    w.leaderBorders = o.f64("weights.leader_borders");
     w.stability = o.f64("weights.stability");
     return w;
   }
@@ -360,10 +350,8 @@ export class Weights {
 /** Solver options. */
 export class SolverOpts {
   constructor(
-    public strategy: Strategy,
+    public effort: Effort,
     public timeBudgetMs: number,
-    public maxIterations: number,
-    public seed: number,
   ) {}
 
   /** What the wall-clock guards take the time budget for (`g` of spec §10.1). */
@@ -372,22 +360,9 @@ export class SolverOpts {
   }
 
   static from(o: Opts): SolverOpts {
-    let strategy: Strategy;
-    switch (o.string("solver.strategy")) {
-      case "greedy":
-        strategy = Strategy.Greedy;
-        break;
-      case "local":
-        strategy = Strategy.Local;
-        break;
-      default:
-        strategy = Strategy.Auto;
-    }
     return new SolverOpts(
-      strategy,
+      effort(o.string("solver.effort")),
       o.f64("solver.time_budget_ms"),
-      asU64(o.get("solver.max_iterations")) ?? 1000000,
-      asU64(o.get("solver.seed")) ?? 0,
     );
   }
 }
@@ -404,12 +379,13 @@ export class OutputOpts {
   ) {}
 
   static from(o: Opts): OutputOpts {
+    const include = o.strings("output.include");
     return new OutputOpts(
       o.bool("output.debug_svg"),
-      o.bool("output.cost_breakdown"),
-      o.bool("output.candidates"),
-      o.bool("output.item_shape"),
-      o.bool("output.explanations") || o.bool("output.debug_svg"),
+      include.includes("cost_breakdown"),
+      include.includes("candidates"),
+      include.includes("item_shape"),
+      include.includes("explanations") || o.bool("output.debug_svg"),
     );
   }
 }
@@ -417,14 +393,12 @@ export class OutputOpts {
 /** Degradation options. */
 export class DegradeOpts {
   constructor(
-    public minScale: number,
-    public minFontSize: number,
-    public wrapMaxLines: number,
+    /** The smallest text of a `shrink` step. */
+    public minFontSize: Length,
   ) {}
 
   static from(o: Opts): DegradeOpts {
-    const wml = asU64(o.get("degrade_options.wrap_max_lines")) ?? 3;
-    return new DegradeOpts(o.f64("degrade_options.min_scale"), o.f64("degrade_options.min_font_size"), wml > 1 ? wml : 1);
+    return new DegradeOpts(o.length("degrade_options.min_font_size"));
   }
 }
 
@@ -455,19 +429,27 @@ function fanMode(s: string): FanMode {
 export const SeedMode = { Auto: 0, On: 1, Off: 2 } as const;
 export type SeedMode = (typeof SeedMode)[keyof typeof SeedMode];
 
+/**
+ * `placement.regions`: how far labels keep to their region on a region map (spec §4.8);
+ * `Strict`: costs, and a hard limit for labels that name a region by where they lie;
+ * `Soft`: the costs alone; `Off`: no region map.
+ */
+export const RegionMode = { Strict: 0, Soft: 1, Off: 2 } as const;
+export type RegionMode = (typeof RegionMode)[keyof typeof RegionMode];
+
+function regionMode(s: string): RegionMode {
+  return s === "off" ? RegionMode.Off : s === "soft" ? RegionMode.Soft : RegionMode.Strict;
+}
+
 /** Placement options that do not depend on the label's font size. */
 export class PlacementOpts {
   constructor(
-    public sliderPerGap: number,
-    public distantRings: number,
-    public distantDirections: number,
     /**
-     * `placement.distant_refine`: passes of finer directions for an item that the ladder's
-     * `distant` step leaves without a place (spec §6.4).
+     * `placement.aggressiveness` `high`: the refined directions for an item that the
+     * ladder's `distant` step leaves without a place (spec §6.4).
      */
-    public distantRefine: number,
+    public refine: boolean,
     public freeSpaceSeeds: SeedMode,
-    public internalCircleRatio: number,
     public pruneFactor: number,
     public boundary: BoundaryOpts,
     public fan: FanMode,
@@ -477,32 +459,22 @@ export class PlacementOpts {
     public ownNearest: boolean,
     /** `placement.own_nearest` `true`: the rule holds against the unlabeled points too. */
     public ownNearestPoints: boolean,
-    /**
-     * `placement.max_foreign`: the largest share of the box of an area item's label (not an
-     * internal one) or of a label on a leader that may lie in other items' regions (spec §4.8).
-     */
-    public maxForeign: number,
+    public regions: RegionMode,
   ) {}
 
   static from(o: Opts): PlacementOpts {
-    const rings = asU64(o.get("placement.distant_rings")) ?? 4;
-    const dirs = asU64(o.get("placement.distant_directions")) ?? 16;
     const prune = o.f64("placement.prune_factor");
     const seeds = o.get("placement.free_space_seeds");
     return new PlacementOpts(
-      asU64(o.get("placement.slider_per_quadrant")) ?? 4,
-      rings > 1 ? rings : 1,
-      dirs > 4 ? dirs : 4,
-      asU64(o.get("placement.distant_refine")) ?? 0,
+      o.string("placement.aggressiveness") === "high",
       seeds === true ? SeedMode.On : seeds === false ? SeedMode.Off : SeedMode.Auto,
-      o.f64("placement.internal_circle_ratio"),
       maxf(prune, 1),
       { sides: o.strings("placement.boundary.sides"), spread: o.string("placement.boundary.align") === "spread" },
       fanMode(o.string("placement.fan")),
       o.string("placement.stubs") === "auto",
       o.get("placement.own_nearest") !== false,
       o.get("placement.own_nearest") === true,
-      o.f64("placement.max_foreign"),
+      regionMode(o.string("placement.regions")),
     );
   }
 }

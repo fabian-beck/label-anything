@@ -125,7 +125,7 @@ describe("pinned labels (warm_start.pin)", () => {
     for (let step = 1; step <= 5; step++) {
       const again = (of: Res): Res => {
         const p = view(all, 700 + 30 * step, 500 - 20 * step, { pin: true, placements: of.placements });
-        return solve({ ...p, output: { explanations: true } });
+        return solve({ ...p, output: { include: ["explanations"] } });
       };
       const r = again(prev);
       const placed = new Set(r.placements.filter((p) => p.placed).map((p) => p.id));

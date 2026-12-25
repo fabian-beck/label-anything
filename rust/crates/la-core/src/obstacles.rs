@@ -9,7 +9,7 @@ use crate::grid::{Backdrop, GridSpec, Sat};
 use crate::index::StaticIndex;
 use crate::labels::Variant;
 use crate::math::{maxf, minf};
-use crate::model::opts::SeedMode;
+use crate::model::opts::{RegionMode, SeedMode};
 use crate::model::{Item, Model, Prim};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -542,8 +542,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         None
     };
     // the region map and the home of every item (spec §4.8)
-    let w = &model.weights;
-    let regions = if w.straddle > 0.0 || w.foreign > 0.0 || w.leader_borders > 0.0 {
+    let regions = if model.placement.regions != RegionMode::Off {
         RegionMap::new(grid, &model.region_fills)
     } else {
         None

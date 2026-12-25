@@ -1,11 +1,11 @@
 // Port of rust/crates/la-core/tests/explanations.rs: what is in the way of an omitted label is
-// worked out only on request (`output.explanations`, spec §9.3, ADR priority/explanations).
+// worked out only on request (`explanations` of `output.include`, spec §9.3, ADR priority/explanations).
 import { describe, expect, it } from "vitest";
 import { BasicEnv } from "../src/env.js";
 import { solveWith } from "../src/place.js";
 
 type Placement = { id: string; placed: boolean; reason?: string; blocking?: string[]; blocked_by?: string[] };
-type Output = Record<string, boolean>;
+type Output = Record<string, boolean | string[]>;
 
 function placements(problem: Record<string, unknown>): Placement[] {
   return solveWith(problem, new BasicEnv()).placements as Placement[];
@@ -27,7 +27,7 @@ describe("explanations", () => {
     const plain = crowd({});
     const placed = new Set(plain.filter((p) => p.placed).map((p) => p.id));
     // (the debug overlay shows them)
-    for (const output of [{ explanations: true }, { debug_svg: true }] as Output[]) {
+    for (const output of [{ include: ["explanations"] }, { debug_svg: true }] as Output[]) {
       let byLabels = 0;
       let withoutPlace = 0;
       const rest = crowd(output).map(({ blocking, blocked_by: blockedBy, ...q }) => {
@@ -54,11 +54,11 @@ describe("explanations", () => {
       { id: "high", anchor: point(10, 10), priority: 2, label: { type: "box", width: 368, height: 268 } },
       { id: "wide", anchor: point(388, 288), priority: 1, label: { type: "box", width: 400, height: 14 }, placement: { models: ["distant"] } },
     ];
-    const omitted = (strategy: string, output: Output) =>
-      placements({ canvas: { width: 396, height: 296 }, items, output, solver: { strategy } })[1]!;
-    expect(omitted("greedy", {}).reason).toBe("omitted_by_priority");
-    expect(omitted("local", {}).reason).toBe("no_feasible_candidate");
-    const explained = omitted("greedy", { explanations: true });
+    const omitted = (effort: string, output: Output) =>
+      placements({ canvas: { width: 396, height: 296 }, items, output, solver: { effort } })[1]!;
+    expect(omitted("low", {}).reason).toBe("omitted_by_priority");
+    expect(omitted("medium", {}).reason).toBe("no_feasible_candidate");
+    const explained = omitted("low", { include: ["explanations"] });
     expect(explained).toMatchObject({ reason: "no_feasible_candidate", blocking: ["canvas_edge"], blocked_by: [] });
   });
 });

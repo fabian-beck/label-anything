@@ -30,7 +30,7 @@ fn slow_preparation_does_not_starve_the_greedy_pass() {
         .collect();
     // guard 1 s; measuring the ten labels alone takes 5 s on this clock
     let p = json!({"canvas": {"width": 800, "height": 200}, "items": items,
-                   "solver": {"strategy": "greedy", "time_budget_ms": 1}});
+                   "solver": {"effort": "low", "time_budget_ms": 1}});
     let r = place(
         &p,
         &SlowMeasure {
@@ -75,7 +75,7 @@ fn rows(omission: &str) -> serde_json::Value {
         .collect();
     // guard 1 s: it passes after a few bands on this clock
     json!({"canvas": {"width": 2020, "height": 420}, "items": items, "priority": {"omission": omission},
-           "solver": {"strategy": "greedy", "time_budget_ms": 1}})
+           "solver": {"effort": "low", "time_budget_ms": 1}})
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn the_level_0_pass_has_its_own_guard() {
         })
         .collect();
     let p = json!({"canvas": {"width": 2020, "height": 640}, "items": items,
-                   "solver": {"strategy": "greedy", "time_budget_ms": 1}});
+                   "solver": {"effort": "low", "time_budget_ms": 1}});
     let r = place(&p, &Ticking::new(100.0)).unwrap();
     assert_eq!(r["stats"]["time_guard_hit"], true);
     let placed = r["stats"]["placed"].as_u64().unwrap();

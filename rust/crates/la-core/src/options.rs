@@ -248,17 +248,12 @@ mod tests {
             ladder(json!({})),
             vec!["alternatives", "wrap", "distant", "distant:2", "omit"]
         );
-        // high keeps the type size: the ladder of medium, less room, a finer leader search
+        // high keeps the type size: the ladder of medium, less room
         let high = json!({"placement": {"aggressiveness": "high"}});
         assert_eq!(ladder(high.clone()), ladder(json!({})));
         let o = Opts::new(&high);
         assert_eq!(o.get("placement.max_distance"), json!("4em"));
         assert_eq!(o.get("defaults.margin"), json!("0.1em"));
-        assert_eq!(o.get("placement.distant_refine"), json!(1));
-        assert_eq!(
-            Opts::new(&json!({})).get("placement.distant_refine"),
-            json!(0)
-        );
         for level in ["low", "medium", "high"] {
             let o = Opts::new(&json!({"placement": {"aggressiveness": level}}));
             assert!(!o.strings("degrade").iter().any(|s| s.starts_with("shrink")));

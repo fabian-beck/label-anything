@@ -1,0 +1,76 @@
+{
+  "kind": "place",
+  "name": "min_font_size in em is a share of the size each label has",
+  "$comment": "At 0.614 (0.85³) the text of 10 px fits, and more than 60 % of its size is left. The longer one of 9 px would need 0.522 (0.85⁴).",
+  "problem": {
+    "canvas": {
+      "width": 53,
+      "height": 60,
+      "padding": 0
+    },
+    "defaults": {
+      "font": {
+        "size": 10
+      }
+    },
+    "degrade": [
+      "shrink:0.85",
+      "omit"
+    ],
+    "degrade_options": {
+      "min_font_size": "0.6em"
+    },
+    "placement": {
+      "models": [
+        "adjacent"
+      ],
+      "position_order": [
+        "right"
+      ]
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 10,
+          "y": 15
+        },
+        "label": {
+          "type": "text",
+          "text": "Abcdefghijkl"
+        }
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 10,
+          "y": 45
+        },
+        "label": {
+          "type": "text",
+          "text": "Abcdefghijklmnop",
+          "font": {
+            "size": 9
+          }
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 1,
+    "placed_ids": [
+      "a"
+    ],
+    "font": {
+      "a": {
+        "size": 6.14125
+      }
+    }
+  }
+}

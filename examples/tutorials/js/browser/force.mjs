@@ -33,7 +33,8 @@ export function forceLabels(svg, nodes, links, width, height) {
     motion.target(result);                            // the labels move towards it
   };
   const settle = () => {
-    solve(0.3);                                       // at rest: a few labels move to better places
+    solve(0.3);                                       // at rest: a few labels move to better places,
+    motion.settle();                                  // all of them now, in one transition
     (function animate() {                             // let the last transitions finish
       draw();
       if (motion.moving) requestAnimationFrame(animate);

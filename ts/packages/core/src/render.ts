@@ -295,7 +295,7 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
           return v.filter((x): x is string => typeof x === "string").join(", ");
         };
         let title = `${id} unplaced: ${str(get(p, "reason"))}`;
-        // (with `output.explanations`)
+        // (with the explanations of `output.include`)
         if (get(p, "blocking") !== undefined) title += ` (blocking: ${join(get(p, "blocking"))}; blocked by: ${join(get(p, "blocked_by"))})`;
         unplaced += `<g class="unplaced" data-id="${esc(id)}"><title>${esc(title)}</title><path d="M${f(c.x - 3)} ${f(c.y - 3)}L${f(c.x + 3)} ${f(c.y + 3)}M${f(c.x - 3)} ${f(c.y + 3)}L${f(c.x + 3)} ${f(c.y - 3)}" stroke="#d32f2f" stroke-width="1.5"/></g>`;
       }

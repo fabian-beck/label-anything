@@ -10,11 +10,12 @@
 import type { LabelResult } from "@label-anything/core";
 import type { Pin } from "@label-anything/extras";
 import type { Control } from "../controls.js";
-import type { Obj } from "../util.js";
+import { clamp, type Obj } from "../util.js";
 import { OVERSCAN, PanZoom, type Snapshot } from "./panzoom.js";
 import type { Anchors, DrawState, Item, PointerInfo, Scene, SceneHost } from "./scene.js";
 
 type P = [number, number];
+type Placement = LabelResult["placements"][number];
 
 /** data/atlas.json: positions in the unit square, papers by falling citations. */
 interface Data {
@@ -62,12 +63,11 @@ export class AtlasScene implements Scene {
   readonly title = "Atlas of papers";
   readonly hint = "Drag to pan, scroll or pinch to zoom. Click a paper to see what it cites and what cites it.";
   readonly about =
-    "2,384 papers on visualization; those on similar subjects lie close together. Topics are area items: their names go inside or nowhere (placement.area_fallback). A paper's title falls back to the title before its colon, then to author and year. The most cited papers come first, and more of them may be named the further you zoom in; the others are obstacles that labels avoid softly. Clicking a paper lifts it and its citations to higher tiers.";
+    "2,384 papers on visualization; those on similar subjects lie close together. Topics are area items: their names go inside or nowhere (placement.fallback). A paper's title falls back to the title before its colon, then to author and year. The most cited papers come first; each of the others may be named from a certain zoom level on, and is an obstacle until then that labels avoid softly. Clicking a paper lifts it and its citations to higher tiers.";
   readonly credits =
     'Papers: <a href="https://openalex.org/">OpenAlex</a> (CC0), IEEE Transactions on Visualization and Computer Graphics, December 2026. Size: citations.';
   readonly classes: readonly string[] = ["points", "lines"];
   readonly cursor = "grab" as const;
-  readonly anchorsFromResults = true;
   readonly view = { budgetMoving: 20, maxRate: 20, avoidHud: false };
   readonly controls: Control[] = [
     {
@@ -80,12 +80,12 @@ export class AtlasScene implements Scene {
     },
     {
       key: "named", label: "Papers with a name", kind: "segmented",
-      options: [{ value: 60, label: "60" }, { value: 200, label: "200" }, { value: 2400, label: "all" }],
-      hint: "How many papers may get a label on the whole map; four times as many when it is zoomed in twofold",
+      options: [{ value: 30, label: "30" }, { value: 60, label: "60" }, { value: 200, label: "200" }, { value: 2400, label: "all" }],
+      hint: "How many papers may get a label on the whole map, the most important ones; four times as many when it is zoomed in twofold",
     },
     { key: "topics", label: "Names of topics", kind: "toggle" },
   ];
-  readonly params: Obj = { importance: "citations", named: 200, topics: true };
+  readonly params: Obj = { importance: "citations", named: 60, topics: true };
   readonly animated = false;
   playing = false;
 
@@ -96,8 +96,8 @@ export class AtlasScene implements Scene {
   #selected: number | null = null;
   #host!: SceneHost;
   readonly #v = new PanZoom(24, () => this.#host.moved());
-  /** Where the name of each topic is on the map, as of the latest result (base coordinates). */
-  #names = new Map<string, P>();
+  /** The label each item has, or had last, and the view it was placed in. */
+  #labels = new Map<string, { p: Placement; at: Snapshot }>();
 
   async load(host: SceneHost): Promise<void> {
     this.#host = host;
@@ -135,7 +135,7 @@ export class AtlasScene implements Scene {
       const [xs, ys] = [t.base.map((p) => p[0]), t.base.map((p) => p[1])];
       t.bounds = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     }
-    this.#names.clear();
+    this.#labels.clear();
   }
 
   setParam(key: string, value: unknown): void {
@@ -178,16 +178,16 @@ export class AtlasScene implements Scene {
 
   // --- problem ---------------------------------------------------------------------------
 
-  #radius(p: Paper): number {
-    return Math.min(14, (1.2 + Math.sqrt(p.citations) / 7) * this.#v.k ** 0.35);
+  #radius(p: Paper, k = this.#v.k): number {
+    return Math.min(14, (1.2 + Math.sqrt(p.citations) / 7) * k ** 0.35);
   }
 
   options() {
     return {
       preset: "scatter" as const,
       canvas: this.#v.canvas(),
-      defaults: { font: { size: 11 }, wrap: { max_width: "15em", max_lines: 2 }, truncate: "end" as const, align: "start" as const },
-      placement: { models: ["adjacent", "slider"] as ("adjacent" | "slider")[], area_rotation: 0, area_fallback: "none" as const },
+      defaults: { font: { size: 11 }, wrap: { max_width: "15em", max_lines: 2, truncate: "end" as const }, align: "start" as const },
+      placement: { models: ["adjacent", "slider"] as ("adjacent" | "slider")[], rotation: 0, fallback: "none" as const },
       // the name of a paper may cover minor papers
       avoid: { label: { lower_items: 2, ...Object.fromEntries(this.obstacles().vector.map((l) => [l.class, l.class === "points" ? 0.4 : 0.3])) } },
       degrade: ["alternatives", "wrap", "omit"],
@@ -205,7 +205,7 @@ export class AtlasScene implements Scene {
    * follows from the zoom alone, not from the view: a pan adds and removes none.
    */
   #split(): { named: number[]; rest: number[] } {
-    const max = Number(this.params.named) * this.#v.k ** 2;
+    const max = Math.round(Number(this.params.named) * this.#v.levelScale ** 2);
     const named: number[] = [];
     const rest: number[] = [];
     this.#papers.forEach((p, i) => {
@@ -223,7 +223,7 @@ export class AtlasScene implements Scene {
         out.push({
           id: t.id,
           anchor: { type: "area", polygon: t.base.map((p) => this.#v.toScreen(p)) },
-          label: { type: "text", text: t.name, font: { size: 13, weight: 700 }, wrap: { max_width: "8em", max_lines: 3 }, padding: 0, align: "center" },
+          label: { type: "text", text: t.name, font: { size: 13, weight: 700 }, wrap: { max_width: "8em", max_lines: 3, truncate: "end" }, padding: 0, align: "center" },
           tier: 2,
           placement: { models: ["internal"] },
         });
@@ -239,7 +239,7 @@ export class AtlasScene implements Scene {
         // (the selected one with its whole title, on a leader where it lies in a crowd)
         ...(i === this.#selected
           ? {
-              label: { type: "text", text: p.title, font: { weight: 700 }, wrap: { max_width: "15em", max_lines: 6 } },
+              label: { type: "text", text: p.title, font: { weight: 700 }, wrap: { max_width: "15em", max_lines: 6, truncate: "end" } },
               placement: { models: ["adjacent", "slider", "distant"] }, required: true,
             }
           : { label: { type: "text", text: p.title, alternatives: p.shorter } }),
@@ -268,30 +268,61 @@ export class AtlasScene implements Scene {
   }
 
   pinSince(at: unknown): Pin | undefined {
-    const pin = this.#v.pinSince(at as Snapshot);
+    const pin = this.#v.pinSince(at as Snapshot, true);
     // the selection changed what is important: the labels stay, but give way to the papers it names
     return pin && this.#selected !== this.#solvedFor ? "yield" : pin;
   }
   #solvedFor: number | null = null;
 
-  /** The name of a topic keeps its place on the map (its own middle), that of a paper goes with its mark. */
-  anchorOf(p: LabelResult["placements"][number]): readonly number[] | undefined {
-    return p.id.startsWith("t") && p.box ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
+  get map(): PanZoom {
+    return this.#v;
+  }
+
+  /** The name of a topic keeps its place on the map (its own middle), that of a paper goes with its mark (`#edge`). */
+  anchorOf(p: Placement, at: unknown): readonly number[] | undefined {
+    if (!p.box || !p.anchor) return p.anchor;
+    if (p.id.startsWith("t")) return [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2];
+    const [x, y] = this.#edge(p, (at as Snapshot).k);
+    return [p.anchor[0]! + x, p.anchor[1]! + y];
+  }
+
+  anchorNow(p: Placement, at: unknown): P | undefined {
+    if (!p.box || !p.anchor) return undefined;
+    if (p.id.startsWith("t")) return this.#v.follow(this.anchorOf(p, at)!, at as Snapshot);
+    const [cx, cy] = this.#v.toScreen(this.#paper(p.id).base);
+    const [x, y] = this.#edge(p, this.#v.k);
+    return [cx + x, cy + y];
+  }
+
+  /**
+   * From the middle of a paper's mark to its edge next to the label, at scale `k`. Marks grow
+   * as the map is zoomed in: a label that kept its distance from their middle would be covered.
+   */
+  #edge(p: Placement, k: number): P {
+    const [x, y] = [p.anchor![0]!, p.anchor![1]!];
+    const b = p.box!;
+    const [dx, dy] = [clamp(x, b.x, b.x + b.w) - x, clamp(y, b.y, b.y + b.h) - y];
+    const share = this.#radius(this.#paper(p.id), k) / (Math.hypot(dx, dy) || 1);
+    return [dx * share, dy * share];
+  }
+
+  #paper(id: string): Paper {
+    return this.#papers[Number(id.slice(1))]!;
   }
 
   onResult(result: LabelResult, at: unknown): void {
-    const v = at as Snapshot;
     this.#solvedFor = this.#selected;
-    for (const p of result.placements) {
-      const a = p.id.startsWith("t") && this.anchorOf(p);
-      if (a) this.#names.set(p.id, [(a[0]! - v.x) / v.k, (a[1]! - v.y) / v.k]);
-    }
+    for (const p of result.placements) if (p.placed && p.box) this.#labels.set(p.id, { p, at: at as Snapshot });
   }
 
   anchors(): Anchors {
     const m: Anchors = new Map();
-    for (const t of this.#topics) m.set(t.id, this.#v.toScreen(this.#names.get(t.id) ?? t.base[0]!));
-    for (const p of this.#papers) m.set(p.id, this.#v.toScreen(p.base));
+    const now = (id: string, home: P): P => {
+      const l = this.#labels.get(id);
+      return (l && this.anchorNow(l.p, l.at)) ?? this.#v.toScreen(home);
+    };
+    for (const t of this.#topics) m.set(t.id, now(t.id, t.base[0]!));
+    for (const p of this.#papers) m.set(p.id, now(p.id, p.base));
     return m;
   }
 
@@ -344,7 +375,7 @@ export class AtlasScene implements Scene {
     ctx.strokeStyle = "#1b2130";
     ctx.lineWidth = 1.5;
     for (const id of new Set([state.hover, state.selected])) {
-      const p = id?.startsWith("p") ? this.#papers[Number(id.slice(1))] : undefined;
+      const p = id?.startsWith("p") ? this.#paper(id) : undefined;
       if (!p) continue;
       ctx.beginPath();
       ctx.arc(...this.#v.toScreen(p.base), this.#radius(p) + 1.5, 0, Math.PI * 2);

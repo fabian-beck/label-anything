@@ -18,7 +18,9 @@
       }
     },
     "output": {
-      "explanations": true
+      "include": [
+        "explanations"
+      ]
     },
     "items": [
       {

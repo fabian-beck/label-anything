@@ -19,11 +19,9 @@ from . import expr as ex
 
 BUILTIN_APPROX = {
     "outlierness": "mean distance to the k nearest other anchors (px)",
-    "isolation": "distance to the nearest other anchor (px)",
-    "crowding": "negative number of anchors within 4 em",
     "label_size": "label box area (px²) of the normal variant",
     "mark_size": "mark area (px²)",
-    "centrality": "negative distance to priority.focus (default: canvas center)",
+    "centrality": "negative distance to the term's focus (default: canvas center)",
     "degree": "attrs.degree when present",
     "input_order": "negative input index",
 }
@@ -73,21 +71,13 @@ def _builtin_values(name: str, prob: Problem, term: dict) -> list[float | None]:
     items = prob.items
     if name == "outlierness":
         return _knn_mean(items, int(term.get("k", spec.element_default("priority.term.k"))))
-    if name == "isolation":
-        return _knn_mean(items, 1)
-    if name == "crowding":
-        out = []
-        for it in items:
-            r = 4 * it.label.em
-            out.append(-float(sum(1 for o in items if o is not it and math.dist(o.ref, it.ref) <= r)))
-        return out
     if name == "label_size":
         return [it.label.w * it.label.h for it in items]
     if name == "mark_size":
         # (a line anchor's mark is its dot, as in the engine: the stroke is not a mark)
         return [(it.dot if it.line is not None else it.own_shape).area() for it in items]
     if name == "centrality":
-        focus = prob.raw.get("priority", {}).get("focus")
+        focus = term.get("focus")
         if focus:
             f = prob.tx(*focus)
         elif prob.width is not None:
@@ -104,20 +94,6 @@ def _builtin_values(name: str, prob: Problem, term: dict) -> list[float | None]:
     if name == "input_order":
         return [-float(it.index) for it in items]
     return [None] * len(items)
-
-
-def _transform(v: float | None, t: str) -> float | None:
-    if v is None:
-        return None
-    if t == "log1p":
-        return math.log1p(v) if v > -1 else None
-    if t == "sqrt":
-        return math.sqrt(v) if v >= 0 else None
-    if t == "neg":
-        return -v
-    if t == "abs":
-        return abs(v)
-    return v
 
 
 def _normalize(vals: list[float | None], how: str) -> list[float]:
@@ -169,9 +145,7 @@ def reference(prob: Problem) -> dict[str, PriorityInfo]:
                 raw.append(ex.term_number(ex.evaluate(node, ex.item_context(it.raw, it.index, it.ref))))
         else:
             raw = _builtin_values(t["builtin"], prob, t)
-        tr = t.get("transform", "none")
-        vals = [_transform(v, tr) for v in raw]
-        norm = _normalize(vals, t.get("normalize", "rank"))
+        norm = _normalize(raw, t.get("normalize", "rank"))
         w = float(t.get("weight", 1.0))
         for i in range(n):
             scores[i] += w * norm[i]
@@ -225,20 +199,9 @@ def reference(prob: Problem) -> dict[str, PriorityInfo]:
     return out
 
 
-def keys(infos: dict[str, PriorityInfo], band: float) -> dict[str, tuple]:
-    """key(i) = (required, tier, reserved, band(score)) — larger is higher (spec §9.1)."""
-    scores = sorted({v.score for v in infos.values()}, reverse=True)
-    band_of: dict[float, int] = {}
-    bid = 0
-    start = None
-    for s in scores:
-        if start is None:
-            start = s
-        elif (band > 0 and s < start - band) or (band <= 0 and s != start):
-            bid += 1
-            start = s
-        band_of[s] = bid
-    return {k: (int(v.required), v.tier, int(v.reserved), -band_of[v.score]) for k, v in infos.items()}
+def keys(infos: dict[str, PriorityInfo]) -> dict[str, tuple]:
+    """key(i) = (required, tier, reserved, score) — larger is higher (spec §9.1)."""
+    return {k: (int(v.required), v.tier, int(v.reserved), v.score) for k, v in infos.items()}
 
 
 def ndcg_at_k(placed_ranks: list[int], all_ranks: list[int]) -> float:

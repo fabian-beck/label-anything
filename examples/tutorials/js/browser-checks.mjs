@@ -18,7 +18,7 @@ import { labelGraph } from "./browser/sigma.mjs";
 import { serve, solveInWorker } from "./browser/worker.mjs";
 import { forceLabels } from "./browser/force.mjs";
 import { placeLean } from "./browser/lean.mjs";
-import { labelView, viewChanged } from "./browser/own-view.mjs";
+import { labelView, viewAtRest, viewChanged } from "./browser/own-view.mjs";
 
 const items = JSON.parse(readFileSync("../problems/priority-cities.json", "utf8")).items;
 const cities = items.map((c) => ({ id: c.id, name: c.label.text, x: c.anchor.x, y: c.anchor.y, population: c.attrs.pop }));
@@ -185,6 +185,7 @@ ok("own view after a pan", overlay.result, 30);
 assert.equal(overlay.result.stats.flicker.moved, 0, "a pan moves no label");
 ownView.k = 1.5;
 viewChanged(overlay);
+viewAtRest(overlay);
 ok("own view after a zoom", overlay.result, 15);
 assert.ok(own.querySelector("svg text"), "the overlay draws the labels");
 console.log("ok");

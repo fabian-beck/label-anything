@@ -48,6 +48,9 @@ reproduce every output **bit for bit**.
 ```
 
 * `seed`: the `u64` seed as 16 hex digits; outputs of `next_u32` as 8 hex digits.
+* PCG-XSH-RR 64/32 with the increment 1442695040888963407. The engine draws no random
+  numbers: the generator makes the inputs of tests and benchmarks, the same ones in both
+  languages.
 * `streams`: the first 1000 `next_u32()` outputs of `Pcg32::new(seed)`.
 * `next_below`, `next_f64`: successive results of a fresh generator (`next_f64` as f64
   bit patterns).

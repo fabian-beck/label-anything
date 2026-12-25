@@ -1,0 +1,217 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "y_axis": "up",
+    "priority": {
+      "terms": [
+        {
+          "builtin": "centrality"
+        }
+      ],
+      "budget": {
+        "max_labels": 1
+      }
+    },
+    "items": [
+      {
+        "id": "nw",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 200
+        },
+        "label": {
+          "type": "text",
+          "text": "nw"
+        }
+      },
+      {
+        "id": "ne",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 200
+        },
+        "label": {
+          "type": "text",
+          "text": "ne"
+        }
+      },
+      {
+        "id": "sw",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "sw"
+        }
+      },
+      {
+        "id": "se",
+        "anchor": {
+          "type": "point",
+          "x": 300,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "se"
+        }
+      },
+      {
+        "id": "mid",
+        "anchor": {
+          "type": "point",
+          "x": 210,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "mid"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "nw",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "priority": {
+          "tier": 0,
+          "score": 0.375,
+          "rank": 1,
+          "terms": {
+            "centrality": 0.375
+          }
+        }
+      },
+      {
+        "id": "ne",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "priority": {
+          "tier": 0,
+          "score": 0.375,
+          "rank": 2,
+          "terms": {
+            "centrality": 0.375
+          }
+        }
+      },
+      {
+        "id": "sw",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "priority": {
+          "tier": 0,
+          "score": 0.375,
+          "rank": 3,
+          "terms": {
+            "centrality": 0.375
+          }
+        }
+      },
+      {
+        "id": "se",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "priority": {
+          "tier": 0,
+          "score": 0.375,
+          "rank": 4,
+          "terms": {
+            "centrality": 0.375
+          }
+        }
+      },
+      {
+        "id": "mid",
+        "placed": true,
+        "box": {
+          "x": 197.352,
+          "y": 134.16000000000003,
+          "w": 25.295999999999992,
+          "h": 12.839999999999975
+        },
+        "anchor": [
+          210.0,
+          150.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "mid"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            21.696
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 1.0,
+          "rank": 0,
+          "terms": {
+            "centrality": 1.0
+          }
+        }
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 5,
+      "placed_weighted": 0.3391602052736161,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 6688,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 1086,
+      "omission_order": [
+        "se",
+        "sw",
+        "ne",
+        "nw"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 0.024999999999999998,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 100,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

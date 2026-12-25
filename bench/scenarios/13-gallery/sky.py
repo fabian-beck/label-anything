@@ -81,13 +81,13 @@ def stars(wr: Writer) -> None:
                     for k in range(24)]
             items.append({"id": f"constellation {f['id']}", "anchor": {"type": "area", "polygon": ring},
                           "label": {"type": "text", "text": f["properties"]["name"].upper(), "font": {"size": 12.5}},
-                          "placement": {"area_fallback": "none"},
+                          "placement": {"fallback": "none"},
                           "attrs": {"ink": NAME, "brightness": 4.6}})
     sc.rect(0, H - 30, 480, 30, "strip", "text", fill=NIGHT)
     sc.text(12, H - 11, "The sky around Orion. Large: bright. Stars: XHIP catalogue via d3-celestial.", "note", "text",
             size=11, fill=NOTE)
     p = S.problem(S.WIDE, "map", items, font=11.5, priority={"terms": [{"attr": "brightness"}]},
-                  placement={"area_rotation": 0},
+                  placement={"rotation": 0},
                   obstacles={"svg": svg_source(sc)})
     p["canvas"]["background"] = NIGHT
     merge_avoid(p, {"grid": "ignore", "text": "hard", "lines": 3.0, "points": 2.0},

@@ -58,10 +58,10 @@ export interface SvgDoc {
   size(): [number, number];
   /**
    * Classify drawn geometry by the first matching `(selector, class)` rule; class
-   * `"ignore"` drops geometry. Elements whose id is in `excludeIds` are skipped.
+   * `"ignore"` drops geometry, what no rule matches is `"ink"`. Elements whose id is in `excludeIds` are skipped.
    * Selector errors throw {@link SvgRuleError}.
    */
-  classify(rules: readonly SvgRule[], defaultClass: string, excludeIds: readonly string[]): [string, Geom][];
+  classify(rules: readonly SvgRule[], excludeIds: readonly string[]): [string, Geom][];
   /** Geometry of the element with this id (and its descendants), or null. */
   geometryById(id: string): Geom[] | null;
   /** Geometry of all elements matching `selector` (throws an `Error` with a message). */

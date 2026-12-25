@@ -286,10 +286,6 @@ fn run_case(case: &Value) -> Result<(), Vec<String>> {
         }
         (None, None) => Vec::new(),
     };
-    let default_class = case
-        .get("default_class")
-        .and_then(Value::as_str)
-        .unwrap_or("ink");
 
     for (key, actual) in [
         ("width", scene.width),
@@ -330,7 +326,7 @@ fn run_case(case: &Value) -> Result<(), Vec<String>> {
         }
     }
 
-    match classify(&scene, &rules, default_class) {
+    match classify(&scene, &rules) {
         Err(e) => {
             if expect.get("classify_error").and_then(Value::as_str) != Some(e.code.as_str()) {
                 errs.push(format!("classify failed: {e}"));

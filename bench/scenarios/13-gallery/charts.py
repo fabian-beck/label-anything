@@ -122,8 +122,7 @@ def line_ends(wr: Writer) -> None:
         items.append(it)
     p = S.problem(S.HALF, "scatter", items, font=11.5,
                   priority={"terms": [{"attr": "last"}]},
-                  placement={"models": ["adjacent"], "position_order": ["right"], "fan": "always",
-                             "boundary": {"gap": 2}},
+                  placement={"models": ["adjacent"], "position_order": ["right"], "fan": "always"},
                   leaders={"style": "straight"})
     svg_config(wr, "line-ends", p, sc, "Unemployment in 14 industries: the lines named at their ends.",
                {"lines": 2.0}, {"lines": 0.5})
@@ -157,7 +156,7 @@ def slopes(wr: Writer) -> None:
             it["placement"] = {"position_order": [side]}
             items.append(it)
     p = S.problem(S.HALF, "scatter", items, font=11.5, priority={"terms": [{"attr": "pop"}]},
-                  placement={"models": ["adjacent"], "fan": "always", "boundary": {"gap": 2}},
+                  placement={"models": ["adjacent"], "fan": "always"},
                   leaders={"style": "straight"})
     svg_config(wr, "slopes", p, sc, "Life expectancy of the 16 most populous of 62 countries, 1955 and 2005: a "
                                     "column of labels on either side.", {"lines": 2.0}, {"lines": 0.5})
@@ -244,7 +243,8 @@ def atlas(wr: Writer) -> None:
         it = S.point(f"paper {k}", *pos((p["x"], p["y"])), radius(p), p["title"], wrap=15,
                      color=colors[d["topics"][p["topic"]]["color"]], citations=p["citations"])
         it["label"].update(alternatives=[*([head] if len(head) < len(p["title"]) - 3 else []),
-                                         f"{p['author']} {p['year']}"], truncate="end", align="start")
+                                         f"{p['author']} {p['year']}"], align="start")
+        it["label"]["wrap"]["truncate"] = "end"
         items.append(it)
     p = S.problem(S.WIDE, "scatter", items, font=11.5, priority={"terms": [{"attr": "citations"}]},
                   degrade=["alternatives", "wrap", "omit"])
@@ -422,9 +422,9 @@ def treemap(wr: Writer) -> None:
     sc.text(12, H - 9, "The 220 classes of the software library Flare by package. Area: size of the source code.", "note",
             "text", size=11, fill=S.MUTED)
     p = S.problem(S.WIDE, "scatter", items, font=11, priority={"terms": [{"attr": "size"}]},
-                  placement={"area_fallback": "none", "area_rotation": 0, "inner_padding": 1},
+                  placement={"fallback": "none", "rotation": 0, "inner_padding": 1},
                   degrade=["wrap", "alternatives", "shrink:0.85", "omit"],
-                  degrade_options={"min_font_size": 9, "wrap_max_lines": 3})
+                  degrade_options={"min_font_size": 9})
     svg_config(wr, "treemap", p, sc, "A treemap of Flare's 220 classes: names and sizes inside the cells that hold them.")
 
 

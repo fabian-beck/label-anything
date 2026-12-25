@@ -1,5 +1,5 @@
 //! What is in the way of an omitted label is worked out only on request
-//! (`output.explanations`, spec §9.3, ADR priority/explanations).
+//! (`explanations` of `output.include`, spec §9.3, ADR priority/explanations).
 use label_anything_core::env::BasicEnv;
 use label_anything_core::place;
 use serde_json::{json, Value};
@@ -27,7 +27,10 @@ fn explanations_come_on_request() {
     let plain = crowd(json!({}));
     let placed = |id: &Value| plain.iter().any(|p| p["id"] == *id && p["placed"] == true);
     // (the debug overlay shows them)
-    for output in [json!({"explanations": true}), json!({"debug_svg": true})] {
+    for output in [
+        json!({"include": ["explanations"]}),
+        json!({"debug_svg": true}),
+    ] {
         let (mut by_labels, mut without_place) = (0, 0);
         for (p, mut q) in plain.iter().zip(crowd(output)) {
             if p["placed"] == false {
@@ -60,25 +63,22 @@ fn explanations_come_on_request() {
 /// places of the omitted one.
 #[test]
 fn explanations_tell_labels_without_any_place() {
-    let omitted = |strategy: &str, output: Value| {
+    let omitted = |effort: &str, output: Value| {
         let items = json!([
             {"id": "high", "anchor": {"type": "point", "x": 10, "y": 10}, "priority": 2,
              "label": {"type": "box", "width": 368, "height": 268}},
             {"id": "wide", "anchor": {"type": "point", "x": 388, "y": 288}, "priority": 1,
              "label": {"type": "box", "width": 400, "height": 14}, "placement": {"models": ["distant"]}}]);
         let p = json!({"canvas": {"width": 396, "height": 296}, "items": items,
-                       "output": output, "solver": {"strategy": strategy}});
+                       "output": output, "solver": {"effort": effort}});
         placements(&p).remove(1)
     };
+    assert_eq!(omitted("low", json!({}))["reason"], "omitted_by_priority");
     assert_eq!(
-        omitted("greedy", json!({}))["reason"],
-        "omitted_by_priority"
-    );
-    assert_eq!(
-        omitted("local", json!({}))["reason"],
+        omitted("medium", json!({}))["reason"],
         "no_feasible_candidate"
     );
-    let explained = omitted("greedy", json!({"explanations": true}));
+    let explained = omitted("low", json!({"include": ["explanations"]}));
     assert_eq!(explained["reason"], "no_feasible_candidate");
     assert_eq!(explained["blocking"], json!(["canvas_edge"]));
     assert_eq!(explained["blocked_by"], json!([]));

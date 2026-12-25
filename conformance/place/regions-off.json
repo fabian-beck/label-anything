@@ -1,6 +1,6 @@
 {
   "kind": "place",
-  "name": "without the region weights the label takes the first position across the border",
+  "name": "with regions off the label takes the first position across the border",
   "problem": {
     "canvas": {
       "width": 300,
@@ -32,10 +32,8 @@
         }
       ]
     },
-    "weights": {
-      "straddle": 0,
-      "foreign": 0,
-      "leader_borders": 0
+    "placement": {
+      "regions": "off"
     },
     "items": [
       {

@@ -173,26 +173,4 @@ describe("windows (canvas.overscan)", () => {
       expect(Math.abs(window.y - whole.y), `zoom ${zoom}`).toBeLessThan(1e-6);
     }
   });
-
-  // the greedy pass alone: it is the pass that keeps to this budget
-  it("the ink budget is a fraction of the working extent", () => {
-    // labels of 40 × 20 px: 2 % of the extent of 200 × 200 px, 8 % of the canvas
-    const problem = (canvas: Obj): Obj => ({
-      version: "1",
-      canvas,
-      solver: { strategy: "greedy" },
-      priority: { budget: { max_ink_fraction: 0.05 } },
-      items: [
-        [30, 30],
-        [70, 70],
-        [130, 130],
-      ].map(([x, y], i) => ({
-        id: `l${i}`,
-        anchor: { type: "point", x, y },
-        label: { type: "text", text: "L", width: 40, height: 20, padding: 0 },
-      })),
-    });
-    expect(solve(problem({ width: 100, height: 100, overscan: 50 })).stats.placed).toBe(2);
-    expect(solve(problem({ width: 100, height: 100 })).stats.placed).toBe(0);
-  });
 });

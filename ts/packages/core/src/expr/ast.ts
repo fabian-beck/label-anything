@@ -73,3 +73,44 @@ export type Node =
   | { k: "arith"; first: Node; ops: ArithOp[]; rest: Node[] }
   | { k: "postfix"; base: Node; ops: PostOp[] }
   | { k: "call"; f: FuncName; args: Node[] };
+
+/** Adds the attributes read by name (`attrs.pop`, `attrs["pop"]`) to `out`, in reading order. */
+export function attrNames(n: Node, out: Set<string>): Set<string> {
+  const all = (nodes: readonly Node[]): void => nodes.forEach((m) => attrNames(m, out));
+  switch (n.k) {
+    case "list":
+    case "and":
+    case "or":
+      all(n.items);
+      break;
+    case "call":
+      all(n.args);
+      break;
+    case "not":
+    case "neg":
+      attrNames(n.e, out);
+      break;
+    case "cmp":
+      all([n.l, n.r]);
+      break;
+    case "in":
+      all([n.lhs, ...n.list]);
+      break;
+    case "arith":
+      all([n.first, ...n.rest]);
+      break;
+    case "postfix": {
+      attrNames(n.base, out);
+      const op = n.ops[0];
+      if (n.base.k === "var" && n.base.v === "attrs" && op !== undefined) {
+        if (op.k === "member") out.add(op.name);
+        else if (op.k === "index" && op.index.k === "str") out.add(op.index.v);
+      }
+      for (const o of n.ops) {
+        if (o.k === "index") attrNames(o.index, out);
+        else if (o.k === "method") all(o.args);
+      }
+    }
+  }
+  return out;
+}

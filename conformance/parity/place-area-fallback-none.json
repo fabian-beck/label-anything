@@ -6,7 +6,7 @@
       "height": 300
     },
     "placement": {
-      "area_fallback": "none",
+      "fallback": "none",
       "models": [
         "adjacent",
         "slider",
@@ -70,7 +70,7 @@
           "text": "Luxembourg"
         },
         "placement": {
-          "area_fallback": "point"
+          "fallback": "point"
         }
       },
       {
@@ -238,7 +238,6 @@
       "hard_violations": 0,
       "leader_crossings": 0,
       "strategy_used": "local",
-      "seed": 0,
       "iterations": 1000,
       "time_guard_hit": false,
       "cancelled": false,

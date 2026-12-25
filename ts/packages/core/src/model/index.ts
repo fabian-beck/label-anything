@@ -32,6 +32,7 @@ import { Opts, lookup, sourceOpt } from "../options.js";
 import { Length } from "../units.js";
 import { Issue } from "../validate.js";
 import {
+  Attach,
   DegradeOpts,
   type InternalPolicy,
   LeaderOpts,
@@ -50,7 +51,6 @@ import {
   positionOrder,
   stepParse,
 } from "./opts.js";
-import { parseRustU64 } from "../json.js";
 
 export * from "./opts.js";
 
@@ -111,16 +111,17 @@ export class FontSel {
 
 export interface WrapSpec {
   maxWidth: number | null;
-  /** `null`: as many as `max_width` needs, or 1 when the text is truncated (spec §5.3). */
+  /** `null`: as many as `max_width` needs, or 1 with `truncate` (spec §5.3). */
   maxLines: number | null;
   balance: boolean;
+  /** Shortens a text that needs more lines than `max_lines`. */
+  truncate: Truncate;
 }
 
 export interface TextSpec {
   text: string;
   alternatives: string[];
   wrap: WrapSpec | null;
-  truncate: Truncate;
   /** Host-measured `(width, height, lines)`. */
   explicit: [number, number, string[]] | null;
   align: TextAlign;
@@ -404,16 +405,6 @@ export interface ItemLengths {
   padding: number;
   /** `defaults.margin`: the space the label keeps from other items' marks. */
   margin: number;
-  /**
-   * `defaults.spacing`: the space the label keeps from other labels, twice `margin` unless
-   * set (at least `margin`, see {@link labelGap}).
-   */
-  spacing: number;
-  /**
-   * `defaults.side_margin`: how much nearer its own mark the label is than another item's
-   * mark beside one of its sides (spec §4.4).
-   */
-  sideMargin: number;
   offset: number;
   innerPadding: number;
   maxDistance: number;
@@ -421,29 +412,23 @@ export interface ItemLengths {
   leaderMin: number;
   leaderMax: number;
   anchorGap: number;
+  /** The space the label's leader keeps from other marks and leaders (spec §7). */
   clearance: number;
-  boundaryGap: number;
   boundaryMargin: number;
   /** `placement.stub_length` and `placement.stub_reach` (spec §6.9). */
   stubLength: number;
   stubReach: number;
 }
 
-/**
- * `ItemLengths::label_gap`: the space the label keeps from other labels (spec §4.4), its
- * spacing, at least its margin.
- */
+/** `ItemLengths::label_gap`: the space the label keeps from other labels (spec §4.4). */
 export function labelGap(l: ItemLengths): number {
-  return maxf(l.spacing, l.margin);
+  return 2 * l.margin;
 }
 
 /** Per-item lengths before resolution against the item's font size. */
 export interface ItemLengthSpec {
   padding: Length;
   margin: Length;
-  /** `null`: twice the margin. */
-  spacing: Length | null;
-  sideMargin: Length;
   offset: Length;
   innerPadding: Length;
   maxDistance: Length;
@@ -451,8 +436,6 @@ export interface ItemLengthSpec {
   leaderMin: Length;
   leaderMax: Length;
   anchorGap: Length;
-  clearance: Length;
-  boundaryGap: Length;
   boundaryMargin: Length;
   stubLength: Length;
   stubReach: Length;
@@ -464,17 +447,16 @@ export function resolveLengths(l: ItemLengthSpec, em: number): ItemLengths {
   return {
     padding: l.padding.px(em),
     margin,
-    spacing: l.spacing === null ? 2 * margin : l.spacing.px(em),
-    sideMargin: l.sideMargin.px(em),
     offset: l.offset.px(em),
     innerPadding: l.innerPadding.px(em),
     maxDistance: l.maxDistance.px(em),
-    minDistance: l.minDistance.px(em),
+    // (no ring lies beyond the largest distance)
+    minDistance: minf(l.minDistance.px(em), l.maxDistance.px(em)),
     leaderMin: l.leaderMin.px(em),
     leaderMax: l.leaderMax.px(em),
     anchorGap: l.anchorGap.px(em),
-    clearance: l.clearance.px(em),
-    boundaryGap: l.boundaryGap.px(em),
+    // (not the margin's: with less, leaders crowd; with more, labels are lost)
+    clearance: 0.4 * em,
     boundaryMargin: l.boundaryMargin.px(em),
     stubLength: l.stubLength.px(em),
     stubReach: l.stubReach.px(em),
@@ -556,7 +538,7 @@ export class Item {
     public internal: InternalPolicy,
     /**
      * An area or a line anchor whose label has no place in the area or along the line
-     * becomes a point (`placement.area_fallback`, `line_fallback`: `point`); `false`: it
+     * becomes a point (`placement.fallback`: `point`); `false`: it
      * gets no label.
      */
     public fallback: boolean,
@@ -591,7 +573,7 @@ export class Item {
 
   /**
    * An area or a line anchor whose label lies in the area or along the line or nowhere
-   * (`placement.area_fallback`, `line_fallback`: `none`).
+   * (`placement.fallback`: `none`).
    */
   ownOnly(): boolean {
     return this.extended() && !this.fallback;
@@ -725,17 +707,16 @@ export class Model {
   degrade!: DegradeOpts;
   output!: OutputOpts;
   omission: Omission = Omission.Strict;
-  ties: Ties = { kind: "input_order" };
-  band = 0;
+  ties: Ties = "input_order";
   maxLabels: number | null = null;
-  maxInkFraction: number | null = null;
   /** `priority.font_classes`. */
   fontClasses: FontClass[] = [];
   /** The font class of each item (set once the priorities are known). */
   fontClass: (number | null)[] = [];
   /** Priority key level of every item (spec §9.1; 0 = the most important), set with the font classes. */
   keyLevel: number[] = [];
-  focus: P | null = null;
+  /** Input coordinates to canvas px (spec §2.2). */
+  toPx: Affine = Affine.IDENTITY;
   priorityValue: unknown = null;
   /** `auto` preset: (crowded fraction, models when crowded) unless the user set models. */
   autoCrowded: [number, Models] | null = null;
@@ -766,14 +747,6 @@ export class Model {
   groupOf: (number | null)[] = [];
 
   /**
-   * The area `priority.budget.max_ink_fraction` is a fraction of: the canvas, in a window
-   * the working extent (spec §2.3); `null` without a canvas.
-   */
-  inkArea(): number | null {
-    return this.canvas !== null ? this.extent.area() : null;
-  }
-
-  /**
    * Whether item `i` lies beyond the working extent of a window: it gets no label (reason
    * `outside`), its mark counts (spec §2.3).
    */
@@ -793,6 +766,14 @@ export class Model {
    */
   pins(i: number): boolean {
     return this.warmPin && !this.warmFree.has(this.items[i]!.id);
+  }
+
+  /**
+   * Whether item `i` is free to take a better place than its warm-start box in a pinned solve
+   * (spec §10.1): its placement says `pin: false`.
+   */
+  frees(i: number): boolean {
+    return this.warmPin && this.warmFree.has(this.items[i]!.id);
   }
 
   /**
@@ -833,6 +814,14 @@ export class Model {
     for (const g of this.groups) if (g[0] === rep) return g[1];
     return NO_MEMBERS;
   }
+
+  /**
+   * Whether the item's leaders start inside its mark, at the reference point (`attach:
+   * center` of a mark that is no icon): the first segment crosses the mark.
+   */
+  startsInside(item: Item): boolean {
+    return !item.tip && this.leaders.attach === Attach.Center;
+  }
 }
 
 const NO_MEMBERS: readonly number[] = [];
@@ -865,7 +854,7 @@ export function pointsOf(v: unknown): P[] {
   return out;
 }
 
-function pointsOfSingle(v: unknown): P | null {
+export function pointsOfSingle(v: unknown): P | null {
   const x = asF64(at(v, 0));
   const y = asF64(at(v, 1));
   return x !== null && y !== null ? new P(x, y) : null;
@@ -984,6 +973,27 @@ export function build(problem: unknown, env: Env, implementation: "ts" | "rust",
   return m;
 }
 
+/** The groups of two items or more: (representative, members incl. the representative), by representative. */
+function groupsOf(items: readonly Item[]): [number, number[]][] {
+  const byName = new Map<string, number[]>();
+  for (const it of items) {
+    if (it.group === null) continue;
+    const v = byName.get(it.group);
+    if (v === undefined) byName.set(it.group, [it.index]);
+    else v.push(it.index);
+  }
+  const groups: [number, number[]][] = [];
+  for (const v of byName.values()) if (v.length >= 2) groups.push([v[0]!, v]);
+  return groups.sort((a, b) => a[0] - b[0]);
+}
+
+/** The anchor of a group's label: the mean of its members' anchors. */
+function centroidOf(items: readonly Item[], members: readonly number[]): P {
+  let sum = new P(0, 0);
+  for (const k of members) sum = sum.add(items[k]!.anchor);
+  return sum.mul(1 / members.length);
+}
+
 /**
  * Merge items sharing a `group` id into one label (docs/reference/problem.md): the first member
  * (input order) represents the group; its mark becomes the convex hull of all member
@@ -992,29 +1002,14 @@ export function build(problem: unknown, env: Env, implementation: "ts" | "rust",
 function resolveGroups(m: Model): void {
   const n = m.items.length;
   m.groupOf = new Array<number | null>(n).fill(null);
-  const byName = new Map<string, number[]>();
-  for (const it of m.items) {
-    if (it.group !== null) {
-      let v = byName.get(it.group);
-      if (v === undefined) {
-        v = [];
-        byName.set(it.group, v);
-      }
-      v.push(it.index);
-    }
-  }
-  const groups: [number, number[]][] = [];
-  for (const v of byName.values()) if (v.length >= 2) groups.push([v[0]!, v]);
-  groups.sort((a, b) => a[0] - b[0]);
+  const groups = groupsOf(m.items);
   for (const [rep, members] of groups) {
     const pts: P[] = [];
-    let centroid = new P(0, 0);
     for (const k of members) {
       for (const q of m.items[k]!.shape.outline()) pts.push(q);
-      centroid = centroid.add(m.items[k]!.anchor);
       m.groupOf[k] = rep;
     }
-    centroid = centroid.mul(1 / members.length);
+    const centroid = centroidOf(m.items, members);
     const hull = convexHull(pts);
     const shape = hull.length >= 3 ? Shape.polygon([hull], false, centroid) : Shape.circle(centroid, 2);
     const texts: string[] = [];
@@ -1275,10 +1270,9 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
         if (sel !== null && c !== null) rules.push([sel, c]);
       }
     } else rules = presetRules.slice();
-    const defaultClass = asStr(sourceOpt(src, "obstacles.svg", "default_class")) ?? "ink";
     let geoms: [string, Geom][];
     try {
-      geoms = doc.classify(rules, defaultClass, usedSvgIds);
+      geoms = doc.classify(rules, usedSvgIds);
     } catch (e) {
       if (e instanceof SvgRuleError) throw err(`${ptr}/classes/${e.rule}/selector`, "pattern", e.message);
       throw e;
@@ -1409,28 +1403,10 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const leaderArea = allowOutside || window ? null : canvas;
 
   // --- priority options ---
-  let omission: Omission;
-  switch (o.string("priority.omission")) {
-    case "prefix":
-      omission = Omission.Prefix;
-      break;
-    case "weighted":
-      omission = Omission.Weighted;
-      break;
-    default:
-      omission = Omission.Strict;
-  }
+  const omission = o.string("priority.omission") === "prefix" ? Omission.Prefix : Omission.Strict;
   const tiesS = o.string("priority.ties");
   const solver = SolverOpts.from(o);
-  let ties: Ties;
-  if (tiesS === "id") ties = { kind: "id" };
-  else if (tiesS === "anchor_x") ties = { kind: "anchor_x" };
-  else if (tiesS === "random") ties = { kind: "random", seed: BigInt(solver.seed) };
-  else if (tiesS.startsWith("random(")) ties = { kind: "random", seed: parseRustU64(tiesS.slice(7, tiesS.length - 1)) ?? BigInt(0) };
-  else ties = { kind: "input_order" };
-  const fv = lookup(problem, "priority.focus");
-  const fp = fv === undefined ? null : pointsOfSingle(fv);
-  const focus = fp !== null ? toPx.apply(fp) : null;
+  const ties: Ties = tiesS === "id" || tiesS === "anchor_x" ? tiesS : "input_order";
 
   // --- ladder ---
   const ladder: Step[] = [];
@@ -1456,6 +1432,8 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   // (spec §6.7): the previous result can be passed as it is
   const refs = new Map<string, P>();
   for (const it of items) refs.set(it.id, it.shape.reference());
+  // (a group's label is placed for, and reported with, the middle of its members)
+  for (const [rep, members] of groupsOf(items)) refs.set(items[rep]!.id, centroidOf(items, members));
   const leaders = LeaderOpts.from(o);
   const ls = leaders.style;
   const leaderStyle =
@@ -1534,15 +1512,13 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   m.output = OutputOpts.from(o);
   m.omission = omission;
   m.ties = ties;
-  m.band = o.f64("priority.band");
   m.maxLabels = asU64(o.get("priority.budget.max_labels"));
-  m.maxInkFraction = asF64(o.get("priority.budget.max_ink_fraction"));
   m.fontClasses = [];
   for (const c of itemsOf(o.get("priority.font_classes"))) {
     const fc = fontClassFrom(c);
     if (fc !== null) m.fontClasses.push(fc);
   }
-  m.focus = focus;
+  m.toPx = toPx;
   m.priorityValue = o.get("priority");
   m.autoCrowded = autoCrowded;
   m.gridCell = asF64(o.get("solver.grid_cell"));
@@ -1827,6 +1803,7 @@ function wrapSpecOf(w: Record<string, unknown>, f: FontSel): WrapSpec {
     maxWidth: l !== null ? l.px(f.size) : null,
     maxLines: ml !== null ? (ml > 1 ? ml : 1) : null,
     balance: asBool(get(w, "balance")) ?? true,
+    truncate: truncateParse(asStr(get(w, "truncate")) ?? "none"),
   };
 }
 
@@ -1838,14 +1815,11 @@ interface ItemDefaults {
   len: ItemLengthSpec;
   mark: unknown;
   wrap: unknown;
-  truncate: string;
   align: string;
   internal: string;
   positionOrder: unknown;
-  areaRotation: number;
-  lineRotation: number;
-  areaFallback: string;
-  lineFallback: string;
+  rotation: number | null;
+  fallback: string;
 }
 
 function itemDefaults(o: Opts): ItemDefaults {
@@ -1853,8 +1827,6 @@ function itemDefaults(o: Opts): ItemDefaults {
     len: {
       padding: o.length("defaults.padding"),
       margin: o.length("defaults.margin"),
-      spacing: Length.fromValue(o.get("defaults.spacing")),
-      sideMargin: o.length("defaults.side_margin"),
       offset: o.length("placement.offset"),
       innerPadding: o.length("placement.inner_padding"),
       maxDistance: o.length("placement.max_distance"),
@@ -1862,22 +1834,17 @@ function itemDefaults(o: Opts): ItemDefaults {
       leaderMin: o.length("leaders.min_length"),
       leaderMax: o.length("leaders.max_length"),
       anchorGap: o.length("leaders.anchor_gap"),
-      clearance: o.length("leaders.clearance"),
-      boundaryGap: o.length("placement.boundary.gap"),
       boundaryMargin: o.length("placement.boundary.margin"),
       stubLength: o.length("placement.stub_length"),
       stubReach: o.length("placement.stub_reach"),
     },
     mark: o.get("defaults.mark"),
     wrap: o.get("defaults.wrap"),
-    truncate: o.string("defaults.truncate"),
     align: o.string("defaults.align"),
     internal: o.string("placement.internal"),
     positionOrder: o.get("placement.position_order"),
-    areaRotation: o.f64("placement.area_rotation"),
-    lineRotation: o.f64("placement.line_rotation"),
-    areaFallback: o.string("placement.area_fallback"),
-    lineFallback: o.string("placement.line_fallback"),
+    rotation: asF64(o.get("placement.rotation")),
+    fallback: o.string("placement.fallback"),
   };
 }
 
@@ -1915,12 +1882,14 @@ function buildItem(
   let area: Area | null = null;
   let line: Line | null = null;
   let tip = false;
+  // how far an area's or a line's label may be turned (spec §6.5, §6.5a)
+  const rotation = asF64(get(ip, "rotation")) ?? defs.rotation;
   if (asStr(get(anchorV, "type")) === "area") {
     const pv = get(anchorV, "polygon");
     const rings: P[][] = [pointsOf(pv === undefined ? null : pv).map((p) => toPx.apply(p))];
     for (const h of itemsOf(get(anchorV, "holes"))) rings.push(pointsOf(h).map((p) => toPx.apply(p)));
     orientHoles(rings);
-    area = newArea(rings, defs.areaRotation);
+    area = newArea(rings, rotation ?? 45);
     const pole = area.pole;
     const dotV = get(anchorV, "dot");
     const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, 2);
@@ -1929,7 +1898,7 @@ function buildItem(
   } else if (asStr(get(anchorV, "type")) === "line") {
     const pv = get(anchorV, "points");
     const pts = pointsOf(pv === undefined ? null : pv).map((p) => toPx.apply(p));
-    line = new Line(pts, asF64(get(anchorV, "width")) ?? 1.0, defs.lineRotation);
+    line = new Line(pts, asF64(get(anchorV, "width")) ?? 1.0, rotation ?? 90);
     const mid = line.mid;
     const dotV = get(anchorV, "dot");
     const dot = dotV !== undefined ? markShape(dotV, mid, toPx, svgs, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(mid, 2);
@@ -1972,7 +1941,6 @@ function buildItem(
       text: asStr(get(v, "text")) ?? "",
       alternatives: alts !== null ? alts.filter((s): s is string => typeof s === "string") : [],
       wrap,
-      truncate: truncateParse(asStr(get(v, "truncate")) ?? defs.truncate),
       explicit,
       align: textAlignParse(asStr(get(v, "align")) ?? defs.align),
       font: f.clone(),
@@ -2015,8 +1983,7 @@ function buildItem(
   const mv = asArray(get(ip, "models"));
   const models = mv !== null ? Models.fromNames(mv.filter((s): s is string => typeof s === "string")) : globalModels;
   const internal = internalPolicyParse(asStr(get(ip, "internal")) ?? defs.internal);
-  const [fallbackKey, fallbackDefault] = area !== null ? ["area_fallback", defs.areaFallback] : ["line_fallback", defs.lineFallback];
-  const fallback = (asStr(get(ip, fallbackKey)) ?? fallbackDefault) !== "none";
+  const fallback = (asStr(get(ip, "fallback")) ?? defs.fallback) !== "none";
   const pov = get(ip, "position_order");
   const positions = positionOrder(pov !== undefined ? pov : defs.positionOrder);
   const kw = get(it, "keep_with");

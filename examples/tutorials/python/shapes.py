@@ -33,7 +33,7 @@ assert res["lake"].model == "internal" and -36 < res["lake"].rotation < -34 and 
 
 # --8<-- [start:item-shape]
 res = la.place([(120, 80)], ["Ellipse"], canvas=(300, 200), marks=[la.Mark.ellipse(40, 16, rotation=30)],
-               internal="never", item_shape=True)
+               internal="never", include=["item_shape"])
 print(res.placements[0].raw["item_shape"])     # the resolved geometry in canvas px
 # --8<-- [end:item-shape]
 assert res.placements[0].model != "internal" and res.placements[0].raw.get("item_shape")

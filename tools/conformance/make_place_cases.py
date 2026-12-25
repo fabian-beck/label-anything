@@ -85,13 +85,13 @@ CASES["blocked-everywhere"] = case(
      "obstacles": {"vector": [{"class": "wall", "rects": [[0, 0, 200, 64], [0, 76, 200, 64],
                                                           [0, 64, 94, 12], [106, 64, 94, 12]]}]},
      "avoid": {"label": {"wall": "hard"}},
-     "degrade": ["omit"], "output": {"explanations": True},
+     "degrade": ["omit"], "output": {"include": ["explanations"]},
      "items": [pt("a", 100, 70, "Alpha")]},
     {"placed": 0, "reasons": {"a": "no_feasible_candidate"}, "blocking": {"a": ["wall"]}})
 
 CASES["blocked-with-others"] = case(
     "the blocking classes of an omitted item are reported whatever the search tries for others",
-    {"canvas": {"width": 200, "height": 140}, "output": {"explanations": True},
+    {"canvas": {"width": 200, "height": 140}, "output": {"include": ["explanations"]},
      "items": [pt("off", -60, -20, "Outside"), pt("in", 100, 70, "Inside")]},
     {"placed_ids": ["in"], "reasons": {"off": "no_feasible_candidate"}, "blocking": {"off": ["canvas_edge"]}})
 
@@ -127,7 +127,7 @@ CASES["prefix-ladder"] = case(
 # strips beside high's label, 8.3 px wide, are too narrow even for low's shrunk label)
 CASES["explain-blocked-by-labels"] = case(
     "an item whose statically feasible candidates placed labels block is omitted_by_priority",
-    {"canvas": {"width": 396, "height": 296}, "output": {"explanations": True},
+    {"canvas": {"width": 396, "height": 296}, "output": {"include": ["explanations"]},
      "items": [{"id": "high", "anchor": {"type": "point", "x": 10, "y": 10},
                 "label": {"type": "box", "width": 368, "height": 268}, "priority": 2.0},
                pt("low", 388, 288, "Low", priority=1.0, placement={"models": ["distant"]})]},
@@ -207,27 +207,25 @@ def random_problem(seed):
     models = [["adjacent", "slider"], ["adjacent", "slider", "distant"], ["adjacent", "slider", "boundary"],
               ["adjacent", "slider", "distant", "boundary"]][below(4)]
     style = ["straight", "angles", "orthogonal", "elbow", "curved"][below(5)]
-    omission = ["strict", "strict", "prefix", "weighted"][below(4)]
-    strategy = ["greedy", "local", "auto"][below(3)]
+    omission = ["strict", "strict", "prefix", "strict"][below(4)]
+    effort = ["low", "medium", "medium"][below(3)]
     stubs = ["off", "auto"][int(below(3) == 0)]
     return {"canvas": {"width": w, "height": h, "padding": 2}, "items": items, "obstacles": {"vector": vector},
             "avoid": {"label": {"walls": "hard", "points": 0.3, "lines": 1.0}},
             "placement": {"models": models, "stubs": stubs}, "leaders": {"style": style},
             "priority": {"omission": omission},
-            "solver": {"strategy": strategy, "time_budget_ms": 200, "max_iterations": 3000}}
+            "solver": {"effort": effort, "time_budget_ms": 0.75}}
 
 
-# random problem 537 of the property test, weighted omission: an insertion of the local search
-# moved a more important label aside and freed the room of an omitted item but for the label
-# it inserted; no priority repair follows weighted omission, so the insertion is undone (spec
-# §10.2). With a budget that the iterations use up before the clock, and the ladder of
-# aggressiveness high then (with shrink:0.85), the defaults under which the property test found it.
-WEIGHTED_INSERT = random_problem(537)
-WEIGHTED_INSERT["solver"]["time_budget_ms"] = 5000
-WEIGHTED_INSERT["degrade"] = ["alternatives", "wrap", "distant", "distant:2", "shrink:0.85", "omit"]
-CASES["weighted-insert"] = case(
-    "weighted omission: an insertion leaves no more important item blocked only by less important labels",
-    WEIGHTED_INSERT, {"placed_min": 20})
+# random problem 537 of the property test: an insertion of the local search moved a more
+# important label aside and freed the room of an omitted item but for the label it inserted,
+# which the priority repair settles (spec §10.3). With the ladder of aggressiveness high then
+# (with shrink:0.85), the default under which the property test found it.
+INSERT = random_problem(537)
+INSERT["degrade"] = ["alternatives", "wrap", "distant", "distant:2", "shrink:0.85", "omit"]
+CASES["insert-no-inversion"] = case(
+    "an insertion leaves no more important item blocked only by less important labels",
+    INSERT, {"placed_min": 20})
 
 # the hub's only position (27.288 × 12.84 px, from x = 63) hides the mark of a minor item (r 2 at
 # (86, 50)) entirely: by default the mark blocks it; with lower_items soft the hub is labeled
@@ -333,8 +331,7 @@ CASES["truncate-middle"] = case(
     "middle truncation keeps both ends of the name",
     {"canvas": {"width": 400, "height": 200},
      "items": [pt("t", 200, 100, "x", label={"type": "text", "text": "org.example.package.ClassName",
-                                                "wrap": {"max_width": 90, "max_lines": 1},
-                                                "truncate": "middle"})]},
+                                                "wrap": {"max_width": 90, "max_lines": 1, "truncate": "middle"}})]},
     {"placed": 1})
 
 CASES["wrap-no-stranded-line"] = case(
@@ -351,10 +348,10 @@ CASES["truncate-alternative-first"] = case(
     {"canvas": {"width": 400, "height": 200}, "degrade": ["omit"],
      "items": [pt("t", 200, 60, "x", label={"type": "text", "text": "org.example.package.ClassName",
                                                "alternatives": ["example.package.ClassName", "ClassName", "CN"],
-                                               "wrap": {"max_width": 90, "max_lines": 1}, "truncate": "end"}),
+                                               "wrap": {"max_width": 90, "max_lines": 1, "truncate": "end"}}),
                pt("n", 200, 140, "x", label={"type": "text", "text": "org.example.package.ClassName",
                                                 "alternatives": ["example.package.ClassName"],
-                                                "wrap": {"max_width": 90, "max_lines": 1}, "truncate": "end"})]},
+                                                "wrap": {"max_width": 90, "max_lines": 1, "truncate": "end"}})]},
     {"placed": 2, "text_lines": {"t": ["ClassName"], "n": ["org.example.…"]}},
     "The text and its first alternative are wider than 90 px, the second alternative is not: "
     "its variants are the normal ones, without the ladder. Where every alternative would be "
@@ -364,8 +361,7 @@ CASES["truncate-none-keeps-lines"] = case(
     "without truncation the text keeps max_lines and may exceed max_width",
     {"canvas": {"width": 400, "height": 200},
      "items": [pt("n", 200, 100, "x", label={"type": "text", "text": "aaa bbb ccc ddd",
-                                                "wrap": {"max_width": 20, "max_lines": 2},
-                                                "truncate": "none"})]},
+                                                "wrap": {"max_width": 20, "max_lines": 2, "truncate": "none"}})]},
     {"placed": 1, "text_lines": {"n": ["aaa bbb", "ccc ddd"]}})
 
 LONG_NAME = "Central African Republic in 2015"
@@ -373,13 +369,29 @@ CASES["wrap-no-max-lines"] = case(
     "without max_lines a text gets as many lines as max_width needs",
     {"canvas": {"width": 400, "height": 200}, "defaults": {"wrap": {"max_width": "7em"}},
      "items": [pt("long", 100, 100, LONG_NAME), pt("short", 300, 100, "Cuba"),
-               pt("cut", 200, 160, "x", label={"type": "text", "text": LONG_NAME, "truncate": "end"})]},
+               pt("cut", 200, 160, "x", label={"type": "text", "text": LONG_NAME, "wrap": {"max_width": "7em", "truncate": "end"}})]},
     {"placed": 3, "text_lines": {"long": ["Central African", "Republic in", "2015"], "short": ["Cuba"],
                                  "cut": ["Central Afric…"]}},
     "A truncated text has one line unless max_lines says otherwise (spec §5.3).")
 
+CASES["wrap-label-replaces"] = case(
+    "a label's own wrap settings replace the default ones, truncate included",
+    {"canvas": {"width": 400, "height": 200},
+     "defaults": {"wrap": {"max_width": "7em", "max_lines": 1, "truncate": "end"}},
+     "items": [pt("default", 100, 100, LONG_NAME),
+               pt("own", 300, 100, "x", label={"type": "text", "text": LONG_NAME, "wrap": {"max_width": "7em"}})]},
+    {"placed": 2, "text_lines": {"default": ["Central Afric…"], "own": ["Central African", "Republic in", "2015"]}})
+
+CASES["truncate-needs-width"] = case(
+    "without a max_width, truncate does nothing: the ladder still breaks the text",
+    {"canvas": {"width": 130, "height": 200}, "placement": {"models": ["adjacent"]},
+     "items": [pt("t", 65, 100, "x", label={"type": "text", "text": LONG_NAME, "wrap": {"truncate": "end"}})]},
+    {"placed": 1, "text_lines": {"t": ["Central African", "Republic in 2015"]}},
+    "The text in one line is wider than the canvas. There is no width to shorten it to, so it "
+    "is not held to one line either (spec §5.3).")
+
 CASES["wrap-extra-lines"] = case(
-    "without max_lines the ladder's wrap step adds lines up to wrap_max_lines",
+    "without max_lines the ladder's wrap step adds up to three lines",
     {"canvas": {"width": 60, "height": 120}, "defaults": {"wrap": {"max_width": "12em"}},
      "degrade": ["wrap", "omit"], "placement": {"models": ["adjacent"]},
      "items": [pt("a", 30, 60, "Central African Republic")]},
@@ -513,78 +525,135 @@ CASES["area-internal"] = case(
                 "label": {"type": "text", "text": "Lake"}}]},
     {"placed": 1, "model": {"lake": "internal"}})
 
-# Alpha's label goes on a leader, tried in 4 directions on one ring: right, above, left and
-# below its point, 18 px from the mark. A hard obstacle lies in each of these four boxes. The
-# box of the first pass of the refined search, up and to the right (45°), spans x 165.2–201.1
-# and y 69.2–84.8.
-REFINE_WALLS = [[180, 99.5, 15, 1], [105, 99.5, 15, 1], [149.5, 70, 1, 8], [149.5, 122, 1, 8]]
+# Alpha's label goes on a leader, 72 px long: with min_distance = max_distance the four rings
+# lie at the same distance. A dot of a hard obstacle stands 3 px beyond the end of the leader
+# in each of the directions `k · 22.5° + turn`, inside the label's box there and clear of the
+# boxes in the directions between them.
+RING = 72 + 2 + 1.5  # max_distance, the mark's radius, leaders.anchor_gap
 
 
-def refine(passes, walls):
-    return {"canvas": {"width": 300, "height": 200}, "degrade": ["distant", "omit"],
-            "placement": {"models": ["distant"], "distant_directions": 4, "distant_rings": 1,
-                          "distant_refine": passes},
+def dots(turn=0.0, ring=RING):
+    out = []
+    for k in range(16):
+        t = math.radians(22.5 * k + turn)
+        out.append([round(200 + (ring + 3) * math.cos(t) - 0.5, 3), round(200 - (ring + 3) * math.sin(t) - 0.5, 3), 1, 1])
+    return out
+
+
+def ringed(walls, aggressiveness="medium", **extra):
+    return {"canvas": {"width": 400, "height": 400}, "degrade": ["distant", "omit"],
+            "placement": {"models": ["distant"], "min_distance": "6em", "max_distance": "6em",
+                          "aggressiveness": aggressiveness},
             "obstacles": {"vector": [{"class": "wall", "rects": walls}]},
             "avoid": {"label": {"wall": "hard"}},
-            "items": [pt("a", 150, 100, "Alpha")]}
+            "items": [pt("a", 200, 200, "Alpha")], **extra}
 
 
 CASES["distant-refine-off"] = case(
     "without the refined search, an item whose leader directions are all blocked gets no label",
-    refine(0, REFINE_WALLS),
-    {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}})
+    ringed(dots()),
+    {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}},
+    "The 16 directions of a straight leader (spec §6.4), a dot in each label's box.")
 CASES["distant-refine"] = case(
     "the refined search tries the directions between those of the distant step",
-    refine(1, REFINE_WALLS),
+    ringed(dots(), "high"),
     {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
-     "box": {"a": {"x": 165.203, "y": 69.197, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "The first pass takes the 4 directions halfway between the 4 of the distant step (spec "
-    "§6.4): the label stands up and to the right of its point, the first of them that is free.")
-# A further obstacle in each of the four boxes of the first pass, clear of the boxes of the
-# second: at 22.5° the box spans x 169.9–205.8 and y 76.2–91.8.
-REFINE_WALLS_2 = [*REFINE_WALLS, [196, 71, 3, 3], [101, 71, 3, 3], [196, 126, 3, 3], [101, 126, 3, 3]]
-CASES["distant-refine-one-pass"] = case(
-    "a pass of the refined search that finds no place is the last one unless another is asked for",
-    refine(1, REFINE_WALLS_2),
-    {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}})
-CASES["distant-refine-second-pass"] = case(
-    "the second pass of the refined search halves the directions again",
-    refine(2, REFINE_WALLS_2),
+     "box": {"a": {"x": 262.776, "y": 142.454, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "At aggressiveness high, an item without a place gets the directions halfway between the "
+    "16 (11.25°, 33.75°, …; spec §6.4).")
+CASES["distant-refine-once"] = case(
+    "the refined search runs once",
+    ringed(dots() + dots(11.25), "high"),
+    {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}},
+    "The 16 directions and those halfway between them are blocked.")
+CASES["effort-high"] = case(
+    "the effort high tries twice as many leader directions",
+    ringed(dots(), solver={"effort": "high"}),
     {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
-     "box": {"a": {"x": 169.863, "y": 76.172, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "The second pass takes the 8 directions halfway between 8 evenly spaced ones (22.5°, "
-    "67.5°, …; spec §6.4), none of them a direction of the distant step or of the first pass.")
+     "box": {"a": {"x": 262.776, "y": 142.454, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "With 32 directions (spec §6.4) the label stands in one between the 16 of the effort medium.")
 
-# The ladder's `distant:2` step (spec §6.4): with one ring the distant step tries Alpha's
-# label 18 px from its mark only, where REFINE_WALLS block it; the outer ring lies at twice
-# `max_distance` (96 px). Up and down, its boxes leave the canvas.
-def far(refine_passes, walls):
-    p = refine(refine_passes, walls)
+CASES["distant-max-below-min"] = case(
+    "a max_distance below the default min_distance holds for distant labels",
+    {"canvas": {"width": 300, "height": 200}, "degrade": ["distant", "omit"],
+     "placement": {"models": ["distant"], "max_distance": "0.75em"},
+     "items": [pt("a", 150, 100, "Alpha")]},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 161.548, "y": 79.616, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "Every ring lies at 9 px, 1.5 px (leaders.anchor_gap) outside the mark of radius 2: the "
+    "default min_distance, 18 px, counts as max_distance (spec §6.4).")
+
+# A leader from the centre of a mark (spec §7): its first segment crosses its own mark, and
+# the rings lie outside the mark all the same.
+# A disc of a soft class covers the boxes of the nearer rings; the label on the outer ring
+# leaves it at the price of 30 px more leader.
+def disc(**extra):
+    return {"canvas": {"width": 300, "height": 200}, "degrade": ["omit"],
+            "placement": {"models": ["distant"], "position_order": ["right"]},
+            "obstacles": {"vector": [{"class": "disc", "circles": [[150, 100, 46]]}]},
+            "avoid": {"label": {"disc": 0.15}, "leader": {"disc": 0}},
+            "items": [pt("a", 150, 100, "Alpha")], **extra}
+
+
+CASES["leader-weight"] = case(
+    "a leader costs a quarter of its weight per em of length",
+    disc(),
+    {"placed": 1, "has_leader": {"a": True}, "box": {"a": {"x": 169.863, "y": 108.228, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "2.5 em more leader cost 0.63 (weights.leader 1, spec §8), more than the disc under the label.")
+CASES["leader-weight-low"] = case(
+    "with a lower leader weight a label takes a longer leader to a better place",
+    disc(weights={"leader": 0.2}),
+    {"placed": 1, "has_leader": {"a": True}, "box": {"a": {"x": 188.341, "y": 115.881, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "2.5 em more leader cost 0.13 (spec §8), less than the disc under the label.")
+
+CASES["leader-attach-center"] = case(
+    "a leader attached to the center of a large mark leaves the mark",
+    {"canvas": {"width": 300, "height": 200}, "degrade": ["distant", "omit"],
+     "placement": {"models": ["distant"], "internal": "never"},
+     "leaders": {"attach": "center"},
+     "items": [{**pt("a", 150, 100, "Alpha"),
+                "anchor": {"type": "point", "x": 150, "y": 100, "mark": {"shape": "circle", "r": 30}}}]},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 199.5, "y": 92.2, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The label stands 18 px (min_distance) and 1.5 px (leaders.anchor_gap) from the mark, as "
+    "with a leader from the boundary.")
+
+CASES["whole-floats"] = case(
+    "whole numbers written as floats count as the integers they are",
+    {"canvas": {"width": 300, "height": 200},
+     "priority": {"budget": {"max_labels": 2.0}, "tiers": [{"where": "attrs.key == true", "tier": 2.0}]},
+     "items": [pt("plain", 60, 50, "Plain"), pt("tier", 240, 50, "Tier", tier=1.0),
+               pt("rule", 60, 150, "Two short lines", attrs={"key": True},
+                  label={"type": "text", "text": "Two short lines", "wrap": {"max_width": "3em", "max_lines": 1.0}})]},
+    {"placed": 2, "placed_ids": ["rule", "tier"], "unplaced_ids": ["plain"]},
+    "Python hosts write 2.0 where a number was computed; the schema's integer includes it.")
+
+# The ladder's `distant:2` step (spec §6.4): two rings beyond max_distance (72 px), at 108 and
+# 144 px.
+def far(walls, aggressiveness="medium"):
+    p = ringed(walls, aggressiveness)
     p["degrade"] = ["distant", "distant:2", "omit"]
     return p
 
 
 CASES["distant-far"] = case(
     "the distant:f step tries the rings beyond max_distance for an item without a place nearer",
-    far(0, REFINE_WALLS),
+    far(dots()),
     {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
-     "box": {"a": {"x": 249.5, "y": 92.2, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "With one ring the step takes half as many rings (rounded up), the outermost at f × "
-    "max_distance (spec §6.4): the label stands 96 px to the right of its point.")
-# Further obstacles in the outer ring's boxes to the right and to the left of the point.
-FAR_WALLS = [*REFINE_WALLS_2, [266, 99, 3, 2], [31, 99, 3, 2]]
+     "box": {"a": {"x": 278.842, "y": 105.558, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The first of the two rings lies at 1.5 × max_distance (spec §6.4).")
+FAR_DOTS = dots(ring=RING + 36) + dots(ring=RING + 72)
 CASES["distant-far-blocked"] = case(
-    "an item whose places on the outer ring are all blocked gets no label",
-    far(0, FAR_WALLS),
+    "an item whose places on the outer rings are all blocked gets no label",
+    far(dots() + FAR_DOTS),
     {"placed": 0, "unplaced_ids": ["a"], "reasons": {"a": "no_feasible_candidate"}})
 CASES["distant-far-refined"] = case(
     "the distant:f step takes the directions of the refined search as well",
-    far(1, FAR_WALLS),
+    far(dots() + dots(11.25) + FAR_DOTS, "high"),
     {"placed_ids": ["a"], "model": {"a": "distant"}, "has_leader": {"a": True},
-     "box": {"a": {"x": 220.357, "y": 14.043, "w": 35.892, "h": 15.6, "tol": 0.01}}},
-    "With placement.distant_refine the outer ring takes the directions of the first search "
-    "and of the refined passes (spec §6.4): the label stands 96 px up and to the right of "
-    "its point (45°), the first of the refined directions.")
+     "box": {"a": {"x": 102.162, "y": 91.691, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "At aggressiveness high the outer rings take the directions of the first search and the "
+    "refined ones (spec §6.4).")
 
 # --- area labels (spec §6.5) --------------------------------------------------------------
 def _slab(cx, cy, w, h, deg):
@@ -610,12 +679,12 @@ CASES["area-turned"] = case(
 
 CASES["area-rotation-off"] = case(
     "without rotation, the label of an area it does not fit in stands beside the pole",
-    {"canvas": {"width": 300, "height": 200}, "placement": {"area_rotation": 0},
+    {"canvas": {"width": 300, "height": 200}, "placement": {"rotation": 0},
      "items": [_area("fjord", _slab(150, 100, 220, 26, 30), "Long Fjord")]},
     {"placed": 1, "model": {"fjord": "adjacent"}, "rotation": {"fjord": 0}})
 
 CASES["area-rotation-limit"] = case(
-    "a label is turned by placement.area_rotation at most",
+    "a label is turned by placement.rotation at most",
     {"canvas": {"width": 300, "height": 300},
      "items": [_area("sound", _slab(150, 150, 240, 44, 65), "Sound")]},
     {"placed": 1, "model": {"sound": "internal"}, "rotation": {"sound": 45}},
@@ -623,17 +692,17 @@ CASES["area-rotation-limit"] = case(
     "the label takes 45°, where it still fits the 44 px wide strip.")
 
 CASES["area-fallback-none"] = case(
-    "with area_fallback none, an area without room for its label gets none",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"area_fallback": "none", "models": ["adjacent", "slider", "distant"]},
+    "with fallback none, an area without room for its label gets none",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none", "models": ["adjacent", "slider", "distant"]},
      "items": [_area("tiny", _slab(70, 65, 20, 10, 0), "Liechtenstein"),
-               {**_area("point", _slab(210, 65, 20, 10, 0), "Luxembourg"), "placement": {"area_fallback": "point"}},
+               {**_area("point", _slab(210, 65, 20, 10, 0), "Luxembourg"), "placement": {"fallback": "point"}},
                _area("wide", _slab(200, 190, 200, 80, 0), "Austria")],
      "warm_start": {"placements": [{"id": "tiny", "placed": True, "box": {"x": 73, "y": 58, "w": 70, "h": 14}}]}},
     {"placed": 2, "placed_ids": ["point", "wide"], "unplaced_ids": ["tiny"],
      "reasons": {"tiny": "no_feasible_candidate"}, "model": {"wide": "internal"}},
-    "The first area is smaller than its label. With area_fallback none the name goes neither "
+    "The first area is smaller than its label. With fallback none the name goes neither "
     "beside a point in it, where the warm start has it, nor on a leader (the distant model); "
-    "the item that sets area_fallback point for itself is labeled beside its area.")
+    "the item that sets fallback point for itself is labeled beside its area.")
 
 CASES["area-upright-preferred"] = case(
     "a label with room inside its slanted area stays upright",
@@ -678,15 +747,23 @@ CASES["line-vertical"] = case(
 
 CASES["line-rotation-off"] = case(
     "without rotation, the label of a slanted line is upright beside it",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"line_rotation": 0},
+    {"canvas": {"width": 400, "height": 300}, "placement": {"rotation": 0},
      "items": [_sized("down", [[100, 60], [300, 160]])]},
     {"placed": 1, "model": {"down": "internal"}, "rotation": {"down": 0}, "anchor_side": {"down": "top"}})
 
 CASES["line-rotation-limit"] = case(
-    "a line steeper than placement.line_rotation gets an upright label",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"line_rotation": 45},
+    "a line steeper than placement.rotation gets an upright label",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"rotation": 45},
      "items": [_sized("steep", [[150, 40], [250, 260]]), _sized("flat", [[20, 250], [180, 200]])]},
     {"placed": 2, "rotation": {"steep": 0, "flat": -17.354024636261322}})
+
+CASES["rotation-by-anchor"] = case(
+    "without a placement.rotation, an area's label is turned by 45° at most and a line's along the line",
+    {"canvas": {"width": 600, "height": 300},
+     "items": [_area("sound", _slab(150, 150, 240, 44, 65), "Sound"), _sized("steep", [[300, 40], [400, 260]]),
+               {**_sized("upright", [[450, 40], [550, 260]]), "placement": {"rotation": 0}}]},
+    {"placed": 3, "rotation": {"sound": 45, "steep": 65.55604521958347, "upright": 0}},
+    "Area and lines are about 65° steep. The last line sets rotation 0 for itself.")
 
 CASES["line-on-wide"] = case(
     "a label goes on a line that is at least as wide as the label is high",
@@ -732,23 +809,23 @@ CASES["line-steep-reads-up"] = case(
     "line at 50° reads from the left as it is.")
 
 CASES["line-fallback-none"] = case(
-    "with line_fallback none, a line without a place for its label gets none",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none", "models": ["adjacent", "slider", "distant"]},
+    "with fallback none, a line without a place for its label gets none",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none", "models": ["adjacent", "slider", "distant"]},
      "items": [_sized("zigzag", [[50 + 2 * k, 140 if k % 2 == 0 else 160] for k in range(151)]),
                {**_sized("point", [[50 + 2 * k, 40 if k % 2 == 0 else 60] for k in range(151)]),
-                "placement": {"line_fallback": "point"}},
+                "placement": {"fallback": "point"}},
                _sized("straight", [[50, 250], [350, 250]])]},
     {"placed": 2, "placed_ids": ["point", "straight"], "unplaced_ids": ["zigzag"],
      "reasons": {"zigzag": "no_feasible_candidate"}, "model": {"straight": "internal"},
      "has_leader": {"point": False}},
-    "The zigzag has no stretch straight enough for its label. With line_fallback none it is "
+    "The zigzag has no stretch straight enough for its label. With fallback none it is "
     "not labeled beside a point halfway along it, nor on a leader (the distant model); the "
-    "item that sets line_fallback point for itself is.")
+    "item that sets fallback point for itself is.")
 
 
 CASES["line-other-alongside"] = case(
     "a label along its line does not stand against another line that runs along it",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none"},
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
      "items": [_sized("lower", [[50, 150], [350, 150]]), _sized("upper", [[50, 134], [350, 134]])]},
     {"placed": 2, "anchor_side": {"lower": "bottom", "upper": "top"},
      "box": {"lower": {"x": 170, "y": 151.5, "w": 60, "h": 14, "tol": 0.01},
@@ -759,7 +836,7 @@ CASES["line-other-alongside"] = case(
 
 CASES["line-other-crossing"] = case(
     "a line that only crosses a label does not forbid it",
-    {"canvas": {"width": 400, "height": 300}, "placement": {"line_fallback": "none"},
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
      "items": [_sized("street", [[170, 150], [230, 150]]), _sized("cross", [[200, 100], [200, 290]])]},
     {"placed": 2, "model": {"street": "internal", "cross": "internal"},
      "box": {"street": {"x": 170, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}},
@@ -968,7 +1045,7 @@ CASES["fan-always"] = case(
     "Both points get adjacent labels (top and bottom; their centers count as right of the "
     "anchors). With `always` the crowd's column takes them: right of the marks' boxes "
     "(x1 = 106) by the least run of 1.5 em (18 px), stacked around the anchors' heights with "
-    "the labels' spacing (0.4 em = 4.8 px, more than the boundary gap of 2 px): centers 63.628 "
+    "the labels' spacing (0.4 em = 4.8 px): centers 63.628 "
     "and 82.372.")
 
 CASES["fan-max-labels"] = case(
@@ -996,6 +1073,32 @@ CASES["fan-full-size"] = case(
     "shrunk to 0.7225 (8.67 px), and no other. The crowd's column takes all six, the two "
     "shrunk labels at their full size, 12 px, like the others (spec §6.8).")
 
+_CORNERS = [("nw", 100, 200), ("ne", 300, 200), ("sw", 100, 100), ("se", 300, 100), ("mid", 210, 150)]
+CASES["centrality-focus"] = case(
+    "centrality prefers items near the term's focus, given in the coordinates of the anchors",
+    {"canvas": {"width": 400, "height": 300}, "y_axis": "up",
+     "priority": {"terms": [{"builtin": "centrality", "focus": [310, 90]}], "budget": {"max_labels": 1}},
+     "items": [pt(i, x, y, i) for i, x, y in _CORNERS]},
+    {"placed_ids": ["se"]},
+    "y points up: the focus (310, 90) is near `se`, the point at the lower right.")
+
+CASES["centrality-center"] = case(
+    "without a focus, centrality is the closeness to the canvas center",
+    {"canvas": {"width": 400, "height": 300}, "y_axis": "up",
+     "priority": {"terms": [{"builtin": "centrality"}], "budget": {"max_labels": 1}},
+     "items": [pt(i, x, y, i) for i, x, y in _CORNERS]},
+    {"placed_ids": ["mid"]})
+
+CASES["centrality-two-foci"] = case(
+    "every centrality term has a focus of its own",
+    {"canvas": {"width": 400, "height": 300}, "y_axis": "up",
+     "priority": {"terms": [{"builtin": "centrality", "focus": [100, 200], "normalize": "minmax"},
+                            {"builtin": "centrality", "focus": [300, 200], "normalize": "minmax", "weight": 0.9}],
+                  "budget": {"max_labels": 2}},
+     "items": [pt(i, x, y, i) for i, x, y in _CORNERS]},
+    {"placed_ids": ["ne", "nw"]},
+    "Each of the two is at one of the points.")
+
 CASES["font-classes"] = case(
     "font classes scale labels by priority",
     {"canvas": {"width": 480, "height": 200}, "defaults": {"font": {"size": 10}},
@@ -1018,7 +1121,7 @@ CASES["font-classes"] = case(
     "padding.")
 
 CASES["font-class-shrink-floor"] = case(
-    "the shrink step stops at min_scale of the size before a smaller font class",
+    "the shrink step stops at min_font_size, in em of the size before a smaller font class",
     {"canvas": {"width": 53, "height": 60, "padding": 0}, "defaults": {"font": {"size": 10}},
      "degrade": ["shrink:0.85", "omit"], "placement": {"models": ["adjacent"], "position_order": ["right"]},
      "priority": {"font_classes": [{"first": 1, "scale": 1}, {"scale": 0.9}]},
@@ -1026,13 +1129,13 @@ CASES["font-class-shrink-floor"] = case(
     {"placed": 1, "placed_ids": ["a"], "unplaced_ids": ["b"], "reasons": {"b": "no_feasible_candidate"},
      "font": {"a": {"size": 7.225, "class": 0}, "b": {"class": 1}}},
     "The text fits the canvas only at 0.7225 of 10 px (0.85², the last shrink factor above "
-    "min_scale 0.7): a, in a class of scale 1, gets it; b's class (0.9) keeps it at or above "
+    "min_font_size 0.7em): a, in a class of scale 1, gets it; b's class (0.9) keeps it at or above "
     "0.7 × 10 px, i.e. factors down to 0.7 / 0.9 = 0.778: 0.85 × 9 px is too wide.")
 
 CASES["shrink-min-font-size"] = case(
     "the shrink step makes no text smaller than min_font_size",
     {"canvas": {"width": 53, "height": 90, "padding": 0}, "defaults": {"font": {"size": 10}},
-     "degrade": ["shrink:0.85", "omit"], "degrade_options": {"min_scale": 0.3, "min_font_size": 7},
+     "degrade": ["shrink:0.85", "omit"], "degrade_options": {"min_font_size": 7},
      "placement": {"models": ["adjacent"], "position_order": ["right"]},
      "items": [pt("large", 10, 15, "Abcdefghij"),
                pt("small", 10, 45, "x", label={"type": "text", "text": "Abcdefghijkl", "font": {"size": 8}}),
@@ -1041,6 +1144,17 @@ CASES["shrink-min-font-size"] = case(
     {"placed": 1, "placed_ids": ["large"], "font": {"large": {"size": 7.225}}},
     "At 0.7225 (0.85²) the text of 10 px fits, and 7.225 px is allowed. The one of 8 px would "
     "need 6.8 px, and the composite's small line is at the limit already.")
+
+CASES["shrink-min-font-size-em"] = case(
+    "min_font_size in em is a share of the size each label has",
+    {"canvas": {"width": 53, "height": 60, "padding": 0}, "defaults": {"font": {"size": 10}},
+     "degrade": ["shrink:0.85", "omit"], "degrade_options": {"min_font_size": "0.6em"},
+     "placement": {"models": ["adjacent"], "position_order": ["right"]},
+     "items": [pt("a", 10, 15, "Abcdefghijkl"),
+               pt("b", 10, 45, "x", label={"type": "text", "text": "Abcdefghijklmnop", "font": {"size": 9}})]},
+    {"placed": 1, "placed_ids": ["a"], "font": {"a": {"size": 6.14125}}},
+    "At 0.614 (0.85³) the text of 10 px fits, and more than 60 % of its size is left. The longer "
+    "one of 9 px would need 0.522 (0.85⁴).")
 
 # --- own mark nearest, stubs -------------------------------------------------------------
 # Beta's mark overlaps Alpha's, so the label margin does not keep it from Alpha's label; above
@@ -1104,9 +1218,11 @@ CASES["own-nearest-side"] = case(
     "faces the middle of its left side: more than the margin (2.4 px) farther, but not the side "
     "margin (0.5 em = 6 px; spec §4.4). It stands right of its mark.")
 CASES["own-nearest-side-margin"] = case(
-    "with the side margin at the margin, a mark beside a side needs only the margin",
-    side_case(115.2, 80, defaults={"side_margin": "0.2em"}),
-    {"placed": 2, "anchor_side": {"a": "left", "b": "bottom-left"}})
+    "the side margin is 2.5 times the margin",
+    side_case(115.2, 80, defaults={"margin": "0.1em"}),
+    {"placed": 2, "anchor_side": {"a": "left", "b": "bottom-left"}},
+    "With a margin of 0.1 em the side margin is 0.25 em (3 px): Alpha's mark, 4 px farther from "
+    "Beta's label than Beta's own, is far enough.")
 CASES["own-nearest-side-diagonal"] = case(
     "a mark on the diagonal of the label's corner needs only the margin",
     side_case(117.26, 67.17),
@@ -1288,7 +1404,7 @@ CASES["own-nearest-lower-crowd"] = case(
     "in a crowd, labels hide or keep clear of the marks of less important items where a place beside their mark can",
     {"canvas": {"width": 320, "height": 240},
      "placement": {"models": ["adjacent", "slider"]},
-     "avoid": {"label": {"lower_items": 10}}, "output": {"explanations": True},
+     "avoid": {"label": {"lower_items": 10}}, "output": {"include": ["explanations"]},
      "items": [pt(f"m{k}", round(160 + 9.5 * math.sqrt(k) * math.sin(2.4 * k), 2),
                   round(120 + 9.5 * math.sqrt(k) * math.cos(2.4 * k), 2),
                   ["Ash", "Birch", "Cedar", "Elm", "Fir", "Hazel", "Oak", "Pine", "Yew"][k % 9],
@@ -1356,16 +1472,37 @@ CASES["label-spacing"] = case(
     {"placed_ids": ["a"], "unplaced_ids": ["b"], "reasons": {"b": "omitted_by_priority"}},
     "b's only position is 3.712 px from a's label: less than the spacing of 0.4 em "
     "(spec §4.4), so b goes without a label.")
-CASES["label-spacing-margin"] = case(
-    "with the spacing at the margin, labels may come as close to each other as to other marks",
-    {**SPACED, "defaults": {"spacing": "0.2em"}},
-    {"placed": 2, "box": {"b": {"x": 103, "y": 109.856, "w": 30.444, "h": 12.288, "tol": 0.01}}})
 CASES["label-spacing-twice-margin"] = case(
-    "unless it is set, the spacing is twice the margin",
+    "the spacing is twice the margin",
     {**SPACED, "defaults": {"margin": "0.1em"}},
     {"placed": 2},
     "With a margin of 0.1 em the spacing is 0.2 em (2.4 px): b's label, 3.712 px from a's, "
     "keeps it.")
+
+# Alpha's cheapest leader points down and right and passes Beta's dot on the way.
+def passing(y, **extra):
+    return {"canvas": {"width": 240, "height": 120}, "degrade": ["omit"], **extra,
+            "placement": {"models": ["distant"], "min_distance": "4em", "max_distance": "4em"},
+            "items": [pt("a", 40, 60, "Alpha", placement={"position_order": ["right"]}),
+                      pt("b", 64, y, "B", placement={"models": ["adjacent"]})]}
+
+
+CASES["leader-clearance"] = case(
+    "a leader keeps 0.4 em from other marks",
+    passing(64),
+    {"placed": 2, "box": {"a": {"x": 87.58, "y": 24.692, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The leader down would pass 3.49 px from Beta's dot, less than 0.4 em (4.8 px, spec §7): "
+    "the label goes up instead.")
+CASES["leader-clearance-small-margin"] = case(
+    "without a margin, leaders still keep 0.4 em from other marks",
+    passing(64, defaults={"margin": 0}),
+    {"placed": 2, "box": {"a": {"x": 87.58, "y": 24.692, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The clearance is no share of the margin (spec §7).")
+CASES["leader-clearance-large-margin"] = case(
+    "with a larger margin, leaders need no more space",
+    passing(62, defaults={"margin": "0.5em"}),
+    {"placed": 2, "box": {"a": {"x": 87.58, "y": 79.708, "w": 35.892, "h": 15.6, "tol": 0.01}}},
+    "The leader down passes 5.34 px from Beta's dot: enough (4.8 px), whatever the margin (6 px).")
 
 # Small marks of every shape in a crowd (the concave L is pushed in, spec §4.5): the parity
 # fixture of this case holds every stub of the Rust core, which TypeScript must reproduce.
@@ -1401,6 +1538,20 @@ CASES["warm-start-follows-anchor"] = case(
     "(150, 100), and the box moves by the same (50, 20): it stays right of the point (top "
     "would be first otherwise). Without the shift the old box, 50 px away, would be "
     "kept as a distant label.")
+
+CASES["warm-start-group"] = case(
+    "the label of a group stays where it was: its warm start refers to the middle of the group",
+    {"canvas": {"width": 400, "height": 240},
+     "items": [pt("a", 180, 100, "Pair", group="g"), pt("b", 220, 130, "Pair", group="g"),
+               pt("c", 60, 60, "Pair of two", group="h"), pt("d", 100, 60, "Pair of two", group="h")],
+     "warm_start": {"placements": [
+         {"id": "a", "placed": True, "anchor": [200.0, 115.0], "box": {"x": 167.178, "y": 84.434, "w": 25.644, "h": 12.564}},
+         {"id": "c", "placed": True, "anchor": [70.0, 57.0], "box": {"x": 16.051, "y": 41.098, "w": 64.296, "h": 12.9}}]}},
+    {"placed": 2, "reasons": {"b": "grouped", "d": "grouped"},
+     "box": {"a": {"x": 167.178, "y": 84.434, "w": 25.644, "h": 12.564, "tol": 0.01},
+             "c": {"x": 26.051, "y": 44.098, "w": 64.296, "h": 12.9, "tol": 0.01}}},
+    "a and c represent their groups. The first group is where it was, the second has moved by "
+    "(10, 3): its label moves along, not by the distance of c to the middle of the group.")
 
 CASES["warm-start-degraded"] = case(
     "a label shrunk in the previous solve keeps its box instead of running the ladder again",
@@ -1503,9 +1654,9 @@ CASES["regions-stay-home"] = case(
     "(straddle cost), right lies in the east (foreign cost); left lies in the west only.")
 
 CASES["regions-off"] = case(
-    "without the region weights the label takes the first position across the border",
+    "with regions off the label takes the first position across the border",
     {"canvas": {"width": 300, "height": 120}, "obstacles": WEST_EAST,
-     "weights": {"straddle": 0, "foreign": 0, "leader_borders": 0}, "items": [pt("a", 146, 40, "Border")]},
+     "placement": {"regions": "off"}, "items": [pt("a", 146, 40, "Border")]},
     {"placed": 1, "anchor_side": {"a": "top"}})
 
 CASES["regions-item-home"] = case(
@@ -1534,7 +1685,7 @@ CASES["regions-area-to-open"] = case(
     "an area's name that fits only in other regions goes out on a leader into open space",
     {"canvas": {"width": 300, "height": 160}, "obstacles": STRIP, "items": [STRIP_ITEM]},
     {"placed": 1, "model": {"s": "distant"}, "has_leader": {"s": True}},
-    "Beside its dot the name would lie mostly in the west or the east (more than max_foreign); "
+    "Beside its dot the name would lie mostly in the west or the east (more than a quarter of it); "
     "the ladder's distant step finds open space below the regions.")
 
 CASES["regions-area-omitted"] = case(
@@ -1542,9 +1693,9 @@ CASES["regions-area-omitted"] = case(
     {"canvas": {"width": 300, "height": 80}, "obstacles": STRIP, "items": [STRIP_ITEM]},
     {"placed": 0, "reasons": {"s": "no_feasible_candidate"}})
 
-CASES["regions-max-foreign-1"] = case(
-    "with max_foreign 1 an area's name may lie in another region",
-    {"canvas": {"width": 300, "height": 120}, "obstacles": STRIP, "placement": {"max_foreign": 1},
+CASES["regions-soft"] = case(
+    "with soft regions an area's name may lie in another region",
+    {"canvas": {"width": 300, "height": 120}, "obstacles": STRIP, "placement": {"regions": "soft"},
      "items": [STRIP_ITEM]},
     {"placed": 1})
 
@@ -1565,7 +1716,7 @@ CASES["regions-seed-open-space"] = case(
     "placement.free_space_seeds is auto: the problem has a region map, so the distance transform is "
     "computed with every region as occupied (spec §4.7). Its maximum is the middle of the bay, and the "
     "name is centred there, on a leader from the strip's dot. Every ring position (spec §6.4) lies "
-    "more than max_foreign in the west or the east.")
+    "more than a quarter in the west or the east.")
 
 # walls all over the canvas but for a gap of 60 x 60 px within the leader reach of the point,
 # which no ring position of the point meets
@@ -1737,7 +1888,7 @@ CASES["pin-keeps-box"] = case(
 
 CASES["pin-outranks-priority"] = case(
     "pin: a more important newcomer waits for a pinned label in its way",
-    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"], "output": {"explanations": True},
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"], "output": {"include": ["explanations"]},
      "items": [pt("a", 100, 60, "Alpha", priority=1),
                pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]})],
      "warm_start": pinned(("a", ALPHA_BOX, [100, 60]))},
@@ -1792,6 +1943,22 @@ CASES["pin-not-this-label"] = case(
     "a's placement says pin: false: a is warm-started but not pinned, b takes the place and a moves to "
     "the right. c, pinned, keeps its box left of its point, moved by 20 px with it.")
 
+CASES["pin-freed-label"] = case(
+    "pin: a label freed from its leader takes the better place there is now, one at a good place stays",
+    {"canvas": {"width": 400, "height": 160},
+     "items": [pt("a", 100, 100, "Alpha"), pt("b", 200, 100, "Beta"), pt("c", 300, 100, "Gamma")],
+     "warm_start": {"pin": True, "placements": [
+         {"id": "a", "placed": True, "box": {"x": 60, "y": 30, "w": 35.892, "h": 15.6}, "anchor": [100, 100], "pin": False},
+         {"id": "b", "placed": True, "box": {"x": 167.768, "y": 93.856, "w": 29.232, "h": 12.288}, "anchor": [200, 100], "pin": False},
+         {"id": "c", "placed": True, "box": {"x": 248.76, "y": 93.796, "w": 48.24, "h": 12.408}, "anchor": [300, 100]}]}},
+    {"placed": 3, "model": {"a": "adjacent"}, "anchor_side": {"a": "top", "b": "left", "c": "left"},
+     "box": {"b": {"x": 167.768, "y": 93.856, "w": 29.232, "h": 12.288, "tol": 0.001},
+             "c": {"x": 248.76, "y": 93.796, "w": 48.24, "h": 12.408, "tol": 0.001}}},
+    PIN_ABOUT + " a and b say pin: false, so each takes its cheapest place (spec §10.1). a's label was on a "
+    "leader, 60 px above its point: above the point it is cheaper by more than the move costs. b's was left "
+    "of its point: moving it to the first position, above, costs more than that position gains. c is pinned, "
+    "so the solve has no local search, and a would keep its leader if it took its old place first.")
+
 CASES["pin-blocked-box"] = case(
     "pin: a label whose box a hard obstacle covers now is placed like any other",
     {"canvas": {"width": 300, "height": 120}, "items": [pt("a", 100, 60, "Alpha")],
@@ -1836,8 +2003,17 @@ CASES["pin-regions"] = case(
     {"placed": 1, "anchor_side": {"s": "right"},
      "box": {"s": {"x": 173, "y": 32.2, "w": 54.576, "h": 15.6, "tol": 0.001}}},
     PIN_ABOUT + " The strip of case regions-area-omitted, moved by 20 px with the view. Its name lay "
-    "in the east, more than max_foreign of it; the regions class, which the cells of the region map "
+    "in the east, more than a quarter of it; the regions class, which the cells of the region map "
     "decide, does not take the place of a pinned label. Without the pin the name is left out.")
+
+CASES["pin-own-nearest"] = case(
+    "pin: a label keeps its box although the mark of another item is nearer to it now",
+    {"canvas": {"width": 300, "height": 120}, "placement": {"offset": 4},
+     "items": [pt("a", 150, 60, "Alpha"), pt("b", 196, 60, "Beta")],
+     "warm_start": pinned(("a", {"x": 106, "y": 52.2, "w": 35.892, "h": 15.6}, [100, 60]))},
+    {"placed": 2, "box": {"a": {"x": 156, "y": 52.2, "w": 35.892, "h": 15.6, "tol": 0.001}}},
+    PIN_ABOUT + " A view zoomed in: b, whose mark lay under a's label, comes out of it at the end, nearer "
+    "to the label than a's mark. placement.own_nearest does not take the place of a pinned label.")
 
 CASES["window-raster"] = case(
     "window: a raster background keeps its place on the canvas, and its borders count as without overscan",
@@ -1857,9 +2033,9 @@ CASES["scatter-basic"] = case(
     {"problem_file": "../problems/scatter-basic.json"},
     {"placed": 20})
 
-CASES["weighted-coverage"] = case(
-    "weighted omission with coverage reservation",
-    {"problem_file": "../problems/weighted-coverage.json"},
+CASES["coverage-minmax"] = case(
+    "coverage reservation with a normalized term, ties by anchor x",
+    {"problem_file": "../problems/coverage-minmax.json"},
     {"placed_min": 36})
 
 CASES["outliers-hard"] = case(

@@ -90,7 +90,7 @@ test("moving objects are solved warm-started, then settle", async ({ page }) => 
   await page.waitForFunction(() => globalThis.playground.history.at(-1)?.kind === "settle", null, { timeout: 20_000 });
 });
 
-test("the world map is a window on the map: labels are cut at its border, none moves while it is panned, and most stay when it is zoomed", async ({ page }) => {
+test("the world map is a window on the map: labels are cut at its border, none moves while it is panned, and few when it is zoomed in", async ({ page }) => {
   const errors = await open(page, "map");
   // no solve is under way or about to start, and the labels have come to rest
   const quiet = async () => {
@@ -156,9 +156,9 @@ test("the world map is a window on the map: labels are cut at its border, none m
   expect((await canvas()).overscan).toBeGreaterThan(0);
   // the controls on the map are no obstacles: labels would dodge them as the map moves
   expect(await page.evaluate(() => globalThis.playground.problem.obstacles)).toBeUndefined();
-  // zoomed, the labels that sit at their items are pinned too, giving way only to more
-  // important ones: of the labels of the previous solve that are still there, most have
-  // their box exactly where the host moved it, and no settle solve follows
+  // zoomed in, the labels that sit at their items are pinned too: of those that are still
+  // there, nearly all have their box exactly where the host moved it (one gives way where two
+  // of them meet), and no settle solve follows
   const kept = () =>
     page.evaluate(() => {
       const app = globalThis.playground;
@@ -172,15 +172,15 @@ test("the world map is a window on the map: labels are cut at its border, none m
       return t;
     });
   await page.mouse.move(cx, cy);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 8; i++) {
     await page.mouse.wheel(0, -240);
     await page.waitForTimeout(100);
     if (i === 1) {
       await quiet();
       const z = await kept();
-      expect([z.pin, z.kind]).toEqual(["yield", "warm"]);
+      expect([z.pin, z.kind]).toEqual([true, "warm"]);
       expect(z.kept).toBeGreaterThan(20);
-      expect(z.kept).toBeGreaterThan(3 * z.moved);
+      expect(z.kept).toBeGreaterThan(10 * z.moved);
     }
   }
   await quiet();
@@ -214,6 +214,108 @@ test("the world map is a window on the map: labels are cut at its border, none m
   expect(contained.moved + contained.lost).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+for (const scene of ["map", "atlas"]) {
+  test(`${scene}: a pinch on a touchpad zooms fast, and zoomed out again the labels are those of before`, async ({ page }) => {
+    const errors = await open(page, scene);
+    // the labels of the whole map, once no solve is under way
+    const labels = () =>
+      page.evaluate(() => {
+        const app = globalThis.playground;
+        const list = app.result.placements.filter((p) => p.placed).map((p) => [p.id, [Math.round(p.box.x * 10), Math.round(p.box.y * 10), p.text?.lines.join(" ") ?? ""].join()]);
+        return { k: app.scene.snapshot().k, list };
+      });
+    // 30 events of 3.3 px, as fingers spread by a few centimeters send them; the scale after every frame
+    const pinch = (delta) =>
+      page.evaluate(async (deltaY) => {
+        const c = document.getElementById("stage");
+        const r = c.getBoundingClientRect();
+        const scales = [globalThis.playground.scene.snapshot().k];
+        for (let i = 0; i < 50; i++) {
+          if (i < 30) {
+            const at = { clientX: r.left + r.width * 0.54, clientY: r.top + r.height * 0.32 };
+            c.dispatchEvent(new WheelEvent("wheel", { deltaY, ctrlKey: true, bubbles: true, cancelable: true, ...at }));
+          }
+          await new Promise(requestAnimationFrame);
+          scales.push(globalThis.playground.scene.snapshot().k);
+        }
+        return scales;
+      }, delta);
+    const rest = () => page.waitForTimeout(2000);
+    await rest();
+    const before = await labels();
+    const scales = await pinch(-3.3);
+    expect(scales.at(-1) / scales[0]).toBeGreaterThan(3);
+    // (evenly: no frame zooms by more than a tenth or so, unless frames were dropped)
+    const steps = scales.slice(1).map((k, i) => k / scales[i]).sort((a, b) => a - b);
+    expect(steps[0]).toBeGreaterThanOrEqual(1);
+    expect(steps[45]).toBeLessThan(1.15);
+    await rest();
+    expect((await labels()).list.map(([id]) => id)).not.toEqual(before.list.map(([id]) => id));
+    await pinch(4);
+    await rest();
+    const after = await labels();
+    expect(after.k).toBe(1);
+    const now = new Map(after.list);
+    expect(before.list.filter(([id, place]) => now.get(id) !== place)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("the first labels show however fast the page loads", async ({ page }) => {
+  // the clock stands at 10 ms until the map's problem goes to an engine, then it runs
+  await page.addInitScript(() => {
+    const real = performance.now.bind(performance);
+    let start = Infinity;
+    performance.now = () => 10 + Math.max(0, real() - start);
+    const raf = globalThis.requestAnimationFrame.bind(globalThis);
+    globalThis.requestAnimationFrame = (f) => raf(() => f(performance.now()));
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...rest) {
+      // (the engines warm up with an empty problem)
+      if (JSON.stringify(message)?.length > 5000) start = Math.min(start, real() - 100);
+      return post.call(this, message, ...rest);
+    };
+  });
+  await open(page, "map");
+  expect((await stats(page)).placed).toBeGreaterThan(20);
+});
+
+for (const [scene, animate] of [["map", "zoom"], ["atlas", "zoom"], ["network", "layout"], ["swarm", "pause"]]) {
+  test(`${scene}: once it is at rest, the labels change in one transition`, async ({ page }) => {
+    const errors = await open(page, scene, scene === "swarm" ? 8 : 1);
+    if (animate === "zoom") await page.waitForTimeout(1500);
+    // the times at which drawn pixels differ from those of the frame before, from the last movement on
+    const changes = await page.evaluate(async (animate) => {
+      const app = globalThis.playground;
+      const c = document.getElementById("stage");
+      const probe = new OffscreenCanvas(c.width / 2, c.height / 2).getContext("2d", { willReadFrequently: true });
+      const view = () => JSON.stringify([app.scene.snapshot?.() ?? null, app.scene.playing]);
+      if (animate === "zoom") [...document.querySelectorAll("#hud-view button")].find((b) => b.textContent === "+").click();
+      if (animate === "pause") app.setPlaying(false);
+      let [end, last, before] = [performance.now(), "", null];
+      const at = [];
+      while (performance.now() - end < 2600) {
+        await new Promise(requestAnimationFrame);
+        const now = performance.now();
+        if (view() !== last || app.scene.playing) [end, last, before, at.length] = [now, view(), null, 0];
+        probe.clearRect(0, 0, c.width, c.height);
+        probe.drawImage(c, 0, 0, c.width / 2, c.height / 2);
+        const data = new Uint32Array(probe.getImageData(0, 0, c.width / 2, c.height / 2).data.buffer);
+        if (before && data.some((v, i) => v !== before[i])) at.push(now - end);
+        before = data;
+      }
+      return at;
+    }, animate);
+    // what the animation began ends within 100 ms or goes over into it; then no still time, and soon over
+    const last = changes.filter((t) => t > 100);
+    expect(last.length).toBeGreaterThan(3);
+    const pauses = last.slice(1).map((t, i) => t - last[i]);
+    expect(Math.max(...pauses)).toBeLessThan(200);
+    expect(changes.at(-1)).toBeLessThan(1000);
+    expect(errors).toEqual([]);
+  });
+}
 
 test("atlas: a click on a paper names it and the papers it is linked to; a click beside the papers undoes it", async ({ page }) => {
   const errors = await open(page, "atlas");
@@ -284,6 +386,15 @@ test("a share link restores the scene and its options", async ({ page, context }
   await other.waitForFunction(() => globalThis.playground?.result, null, { timeout: 30_000 });
   const v = await other.evaluate(() => [globalThis.playground.scene.id, globalThis.playground.getValue("leaders.style"), globalThis.playground.getValue("param.mode")]);
   expect(v).toEqual(["lines", "elbow", "column"]);
+});
+
+test("a share link with options that are gone opens with the others", async ({ page }) => {
+  const state = { o: { leaders: { style: "elbow", clearance: "1em" }, solver: { strategy: "greedy" }, priority: { omission: "weighted" } }, v: {}, p: {} };
+  const errors = await open(page, `scatter:${Buffer.from(JSON.stringify(state)).toString("base64url")}`);
+  const v = await page.evaluate(() => ["leaders.style", "solver.effort", "priority.omission"].map((k) => globalThis.playground.getValue(k)));
+  expect(v).toEqual(["elbow", "low", "strict"]);
+  expect((await stats(page)).placed).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
 });
 
 test("clicking the picture adds a label there", async ({ page }) => {

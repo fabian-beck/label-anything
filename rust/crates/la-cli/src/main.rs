@@ -1,7 +1,7 @@
 //! `label-anything` command-line interface.
 //!
 //! ```text
-//! label-anything place problem.json -o result.json [--debug-svg out.svg] [--time 200] [--seed 1]
+//! label-anything place problem.json -o result.json [--debug-svg out.svg] [--time 200]
 //! label-anything place --anchors pts.csv --labels-col name --priority-col traffic --omission prefix \
 //!                      --background bg.png --preset map -o out.json
 //! label-anything render problem.json result.json -o overlay.svg
@@ -112,12 +112,9 @@ struct PlaceArgs {
     /// Time budget in ms (solver.time_budget_ms).
     #[arg(long, allow_negative_numbers = true, help_heading = "Problem options")]
     time: Option<f64>,
-    /// Random seed (solver.seed).
-    #[arg(long, help_heading = "Problem options")]
-    seed: Option<u64>,
-    /// Solver strategy (solver.strategy); greedy skips the local search.
-    #[arg(long, value_parser = ["auto", "greedy", "local"], help_heading = "Problem options")]
-    strategy: Option<String>,
+    /// How long to search for good places (solver.effort); low skips the local search.
+    #[arg(long, value_parser = ["low", "medium", "high"], help_heading = "Problem options")]
+    effort: Option<String>,
     /// Degradation ladder, comma-separated steps (degrade), e.g. `wrap,distant,omit`;
     /// `omit` alone turns the ladder off.
     #[arg(long, value_delimiter = ',', help_heading = "Problem options")]
@@ -145,7 +142,7 @@ struct PlaceArgs {
     #[arg(long, help_heading = "Problem options")]
     max_labels: Option<u64>,
     /// Omission mode (priority.omission).
-    #[arg(long, value_parser = ["strict", "prefix", "weighted"], help_heading = "Problem options")]
+    #[arg(long, value_parser = ["strict", "prefix"], help_heading = "Problem options")]
     omission: Option<String>,
 
     /// CSV file with anchors, or `-` for stdin: one item per row, with x, y and label
@@ -423,11 +420,8 @@ fn problem_options(args: &PlaceArgs) -> Result<Vec<(&'static [&'static str], Val
     if let Some(t) = args.time {
         options.push((&["solver", "time_budget_ms"], json!(t)));
     }
-    if let Some(s) = args.seed {
-        options.push((&["solver", "seed"], json!(s)));
-    }
-    if let Some(s) = &args.strategy {
-        options.push((&["solver", "strategy"], json!(s)));
+    if let Some(e) = &args.effort {
+        options.push((&["solver", "effort"], json!(e)));
     }
     if let Some(d) = &args.degrade {
         options.push((&["degrade"], json!(d)));
@@ -915,7 +909,7 @@ mod tests {
     #[test]
     fn options_on_wrong_types_are_issues() {
         let mut p = json!({"solver": "fast", "items": []});
-        let e = set_option(&mut p, &["solver", "seed"], json!(1)).unwrap_err();
+        let e = set_option(&mut p, &["solver", "effort"], json!("low")).unwrap_err();
         assert_eq!((e.pointer.as_str(), e.code.as_str()), ("/solver", "type"));
         let mut p = json!([]);
         let e = set_option(&mut p, &["preset"], json!("map")).unwrap_err();
