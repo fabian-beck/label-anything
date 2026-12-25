@@ -53,6 +53,19 @@ describe("Cytoscape labels", () => {
     expect(Number.parseFloat(node.style("text-margin-x"))).toBe(0);
   });
 
+  it("hides a label that the app has no text for", () => {
+    const cy = graph();
+    let named = ["a"];
+    const labels = labelCytoscape(cy, { engine: fakeEngine(), text: (n) => (named.includes(n.id()) ? n.data("label") : null), measure: false });
+    const opacity = () => ["a", "b", "hub"].map((id) => Number(cy.getElementById(id).style("text-opacity")));
+    expect(opacity()).toEqual([1, 0, 1]);
+    named = ["b"];
+    labels.update();
+    expect(opacity()).toEqual([0, 1, 1]);
+    labels.remove();
+    expect(opacity()).toEqual([1, 1, 1]);
+  });
+
   it("re-solves after graph changes", async () => {
     const cy = graph();
     const engine = fakeEngine();

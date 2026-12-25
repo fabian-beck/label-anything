@@ -89,7 +89,7 @@ export interface CytoscapeLike {
 }
 
 export interface CytoscapeLabelOptions extends Omit<LabelOptions<CyNode>, "id">, Omit<RenderOptions, "font"> {
-  /** Label text (default: the node's `label` style, e.g. `data(label)`). */
+  /** Label text (default: the node's `label` style, which Cytoscape draws); without one, the label is hidden. */
   text?: LabelOptions<CyNode>["text"];
   /** Edges as obstacles (default `true`). */
   avoidEdges?: boolean;
@@ -98,7 +98,7 @@ export interface CytoscapeLabelOptions extends Omit<LabelOptions<CyNode>, "id">,
    * a label gets `text-margin-x/y` and `text-rotation`. `false` leaves them as styled.
    */
   edgeLabels?: boolean;
-  /** Label text of an edge (default: the edge's `label` style, e.g. `data(label)`). */
+  /** Label text of an edge (default: the edge's `label` style), as `text`. */
   edgeText?: (e: CyEdge, i: number) => string | Label | null | undefined;
   /** Re-solve delay after graph changes in ms (default 30). */
   debounce?: number;
@@ -107,7 +107,9 @@ export interface CytoscapeLabelOptions extends Omit<LabelOptions<CyNode>, "id">,
 }
 
 export interface GraphLabels {
+  /** Solves again, after a change that Cytoscape has no event for: other styles or classes, moved nodes. */
   update(): void;
+  /** Gives the labels back to Cytoscape, as the app has styled them. */
   remove(): void;
   readonly result: LabelResult | undefined;
 }
@@ -174,7 +176,7 @@ type Bounds = Record<"w" | "h" | "topPad" | "botPad", number>;
 const boundsOf = (e: CyElement, which: "main" | "mainRot"): Bounds | undefined =>
   attempt(() => {
     e.boundingBox!(); // brings them up to date
-    return (e as unknown as { _private: { labelBounds: Record<string, Bounds | undefined> } })._private.labelBounds[which];
+    return (e as any)._private.labelBounds[which] as Bounds | undefined;
   });
 
 /** The styles by which a label is moved, turned and hidden. */
@@ -223,6 +225,10 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
     e.removeStyle(STYLES.join(" "));
     e.style({ ...own.get(e), ...styles });
   };
+  /** Hides a label that Cytoscape would draw and the app has no text for. */
+  const mute = (e: CyElement) => {
+    if (e.style("label") && px(e.style("text-opacity"), 1)) restyle(e, { "text-opacity": 0 });
+  };
 
   /** How strongly Cytoscape draws an element's label (0: not at all). */
   const strength = (e: CyElement): number =>
@@ -266,8 +272,8 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
       }
     });
     // Cytoscape draws the texts
-    const drawn = r.placements.filter((p) => p.leader || options.renderPart);
-    led = { ...r, placements: drawn.map((p) => ({ ...p, text: undefined, parts: undefined })) };
+    const rest = r.placements.filter((p) => p.leader || options.renderPart);
+    led = { ...r, placements: rest.map((p) => ({ ...p, text: undefined, parts: undefined })) };
     drawnAt = "";
     leaders();
     viewport();
@@ -306,6 +312,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
       const w = n.outerWidth();
       const h = n.outerHeight();
       if (label) first ??= n;
+      else mute(n);
       if (n.isParent?.()) {
         // a frame around its nodes, no mark: named along the top edge, where Cytoscape keeps
         // the name when the frame grows with the nodes and names in it
@@ -346,8 +353,9 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
           edgeWidth = Math.max(edgeWidth, width);
         }
         if (options.edgeLabels === false) return;
+        const label = labelOf<CyEdge>({ text: options.edgeText }, e, i, (edge) => edge.style("label"));
+        if (!label) mute(e);
         const line = usableLine(pts);
-        const label = line ? labelOf<CyEdge>({ text: options.edgeText }, e, i, (edge) => edge.style("label")) : null;
         if (!line || !label) return;
         track(e, () => middle(e));
         items.push({ id: e.id(), anchor: lineAnchor(line, width), label: drawn(label, e, "main") });
@@ -375,11 +383,8 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const schedule = () => {
-    if (timer !== undefined) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = undefined;
-      solve();
-    }, options.debounce ?? 30);
+    clearTimeout(timer);
+    timer = setTimeout(solve, options.debounce ?? 30);
   };
   const events = "layoutstop add remove data dragfree";
   /** Ends whatever could still run: with the helper, or with the graph. */
