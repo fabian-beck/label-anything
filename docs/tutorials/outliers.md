@@ -83,16 +83,15 @@ The complete programs, with their imports and `main`, are
 ![The 20 outliers labeled over the chart](../assets/figures/outliers.svg)
 
 Most labels sit right next to their points, clear of the other points and labels. The point
-of LayoutBuilder lies between those of IndexView and EventClient, and right of EventClient
-runs the trend line. So these two labels go out on short leaders, which make clear whose
-labels they are.
+of LayoutBuilder lies between those of IndexView and EventClient. So its label goes out on a
+short leader, which makes clear whose label it is.
 
 * **The background.** `scatter.png` became an obstacle. Every pixel that differs clearly
   from the white background is *ink*. Without a `canvas`, the canvas is the image size.
 * **The preset.** `scatter` lets labels cover ink at a cost: they prefer empty space, but
   may touch a dot when nothing better is free
   ([avoidance](../reference/avoidance.md)).
-* **The result.** Every label has its `box`, and the two on leaders also a `leader`
+* **The result.** Every label has its `box`, and one on a leader also its `leader`
   ([the result format](../reference/result.md)). A label that fits nowhere would be
   *omitted* ([how labels are placed](../reference/placement.md)).
 
@@ -103,9 +102,9 @@ All six programs get the same boxes.
 * **Too many outliers.** Pass every point and let the engine choose:
   `priority=la.Priority.outlierness()` with `max_labels=15`. The
   [matplotlib helper](../getting-started/python.md) does this.
-* **Never touch the dots.** `avoid={"ink": "hard"}` makes the ink a hard obstacle. Labels
-  without a free place beside their dot get leaders
-  ([labels over an image](raster-backgrounds.md)).
+* **Never touch the dots.** `avoid={"ink": "hard"}` makes the ink a hard obstacle. Give the
+  size of the dots as well, `mark=la.Mark.circle(5)`: a label then sits beside its own dot, or
+  on a leader where no place there is free ([labels over an image](raster-backgrounds.md)).
 * **An SVG chart.** With the chart as SVG, dots, lines and text become separate obstacle
   classes, each with its own weight ([labels over an SVG chart](svg-background.md)).
 * **Data coordinates.** `transform` maps data units to pixels, and `y_axis: "up"` flips

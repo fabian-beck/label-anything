@@ -45,8 +45,8 @@ Munham no_feasible_candidate ('items',) () {'tier': 0, 'score': 50147.0, 'rank':
 
 Linsted and Aufel give way to more important labels, listed in `blocked_by`. Aukel,
 Talheim, Achheim and Munham have no place at all, however important: beside each, a label
-would come too close to another city's mark. A leader or a
-[stub](leaders.md#stubs-for-labels-in-a-crowd) would label them.
+would come too close to another city's mark. [Leaders](leaders.md) would label most of
+them.
 [Why a label is missing](debugging.md#why-a-label-is-missing) says what to
 try for each kind of blocker.
 

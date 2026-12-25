@@ -9,11 +9,11 @@ validate a problem and read its issues.
 | Code | Meaning |
 |---|---|
 | `parse` | not valid JSON (or, for an SVG background, not well-formed XML) |
-| `type` | wrong JSON type; also `NaN` and `Infinity` in a JavaScript object, which JSON cannot represent |
+| `type` | wrong JSON type, such as 2.5 for a count; also `NaN` and `Infinity` in a JavaScript object, which JSON cannot represent |
 | `required` | a required property is missing; also `canvas` when `y_axis` is `"up"` |
 | `unknown_property` | a property that is not allowed here; often a typo, and the message names the closest property, e.g. `(did you mean 'width'?)` |
 | `enum`, `const` | a value outside the allowed set; a `version` other than `"1"` |
-| `range` | a number out of range, e.g. a width ≤ 0, a weight < 0, a non-integer count |
+| `range` | a number out of range, e.g. a width ≤ 0, a weight < 0 |
 | `length` | an array or string too short or too long, e.g. a polygon with 2 points |
 | `pattern` | a string in the wrong form: class names, `shrink:f`, `partial:f`, SVG selectors outside the supported subset |
 | `unit` | an invalid [length](problem.md#lengths) string |
