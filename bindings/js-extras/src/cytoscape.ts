@@ -119,6 +119,22 @@ function attempt<T>(f: () => T): T | undefined {
   }
 }
 
+/**
+ * A node as a mark of w × h px: the shape that Cytoscape draws, a polygon with points from
+ * -1 to 1. They need a renderer; without one, all but an ellipse is a rectangle.
+ */
+function markOf(cy: CytoscapeLike, n: CyNode, w: number, h: number): Mark {
+  if (String(n.style("shape")) === "ellipse") return Math.abs(w - h) < 1e-9 ? { shape: "circle", r: w / 2 } : { shape: "ellipse", rx: w / 2, ry: h / 2 };
+  const unit = attempt((): number[] => {
+    const renderer = (cy as any).renderer();
+    return renderer.nodeShapes[renderer.getNodeShape(n)].points;
+  });
+  if (!unit?.some((v) => Math.abs(v) < 1 - 1e-6)) return { shape: "rect", w, h };
+  const points: [number, number][] = [];
+  for (let k = 0; k < unit.length; k += 2) points.push([(unit[k]! * w) / 2, (unit[k + 1]! * h) / 2]);
+  return { shape: "polygon", points, relative: true };
+}
+
 /** The points of a curved edge: quadratic curves, which meet halfway between the control points. */
 function curve(a: P, controls: readonly P[], b: P): P[] {
   const out = [a];
@@ -241,9 +257,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
         items.push({ id: n.id(), anchor: edge, label: drawn(label, n, "mainRot"), ...itemExtras(options, n, i) });
         return;
       }
-      const shape = String(n.style("shape"));
-      const mark: Mark =
-        shape === "ellipse" ? (Math.abs(w - h) < 1e-9 ? { shape: "circle", r: w / 2 } : { shape: "ellipse", rx: w / 2, ry: h / 2 }) : { shape: "rect", w, h };
+      const mark = markOf(cy, n, w, h);
       if (!label) {
         unlabeled.push({ ...mark, x: pos.x, y: pos.y });
         return;

@@ -133,6 +133,23 @@ for (const [how, style] of Object.entries({
   });
 }
 
+test("Cytoscape: a name stands in its node only where the drawn shape has room for it", async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const { cyto, boxes } = globalThis.t;
+    const shapes = ["rectangle", "diamond", "triangle", "star"];
+    const shape = (n) => shapes[n.id().slice(1) % 4];
+    const { cy } = cyto({ shape, width: 116, height: 36, "font-size": 10 });
+    const inside = { drawn: 0, rectangle: 0, diamond: 0, triangle: 0, star: 0 };
+    for (const b of boxes(cy)) {
+      const n = cy.getElementById(b.id);
+      inside.drawn++;
+      if (Math.max(b.y1, n.position("y") - 18) < Math.min(b.y2, n.position("y") + 18)) inside[shape(n)]++;
+    }
+    return inside;
+  });
+  expect(r).toEqual({ drawn: 16, rectangle: 4, diamond: 0, triangle: 0, star: 0 });
+});
+
 test("Cytoscape: a group keeps its size and the names of its nodes, and is named above its frame", async ({ page }) => {
   const r = await page.evaluate(async () => {
     const { cyto, boxes, meet, gap, pause } = globalThis.t;
