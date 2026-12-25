@@ -8,10 +8,11 @@
 //! allow (right, left), a column takes the crowd's members without a label (`always`: and
 //! those labeled on that side): ordered by anchor height, stacked around it like boundary
 //! labels, at a distance from the crowd that keeps the leaders at most 45° steep (as far
-//! as the canvas allows). A placed member takes its label's text at full size when the
-//! ladder shrank it, unless only the shrunk size fits. A placed label in its way whose item
-//! stands in the crowd's strip joins the column; a placed member that cannot move into it
-//! keeps its label; a member without a label that fails leaves it (lowest priority first).
+//! as the canvas and their greatest length allow). A placed member takes its label's text at
+//! full size when the ladder shrank it, unless only the shrunk size fits. A placed label in
+//! its way whose item stands in the crowd's strip joins the column; members that fail leave
+//! it, a placed one with its label, and so do the least important ones of a column that is
+//! too tall for its leaders.
 //! The column is applied when it places more labels (`always`: at least as many, in a
 //! column of two or more), within the label budget (`priority.budget`), and unless it
 //! inverts priorities: an omitted item that would become placeable once less important
@@ -29,7 +30,7 @@ use crate::boundary::{boundary_leader, slot_area};
 use crate::candidates::{Cand, Kind, Side};
 use crate::cost::Evaluator;
 use crate::geom::{Rect, P};
-use crate::math::maxf;
+use crate::math::{maxf, minf};
 use crate::model::opts::{FanMode, LeaderStyle, Models, Omission, Pos, Step};
 
 /// Largest crowd a seed gathers, and most labels a column takes in.
@@ -123,7 +124,8 @@ pub fn fan_pass(s: &mut Solve) {
         for &j in &crowd {
             seeded[j] = true;
         }
-        if crowd.len() < 2 {
+        // (an item without a label alone can gather the labels in its way)
+        if crowd.len() < 2 && s.state.placed[seed].is_some() {
             continue;
         }
         let positions = &model.items[seed].positions;
@@ -262,7 +264,7 @@ fn column(
         pass.work = pass.work.saturating_sub(1);
         match layout(s, area, &[j], right, true) {
             Ok(_) => members.push(j),
-            Err(fails) if fails[0].1.is_some() => members.push(j),
+            Err(fails) if fails.first().is_some_and(|f| f.1.is_some()) => members.push(j),
             Err(_) => {}
         }
     }
@@ -299,6 +301,12 @@ fn column(
             layout(s, area, &members, right, full)
         });
         match laid {
+            // too tall: the lowest-priority member without a label leaves
+            Err(fails) if fails.is_empty() => {
+                if !drop_lowest_unlabeled(s, &mut members) {
+                    return None;
+                }
+            }
             Err(fails) => {
                 // a placed label in the way joins the column
                 let joins = fails.iter().filter_map(|&(_, b)| b).find(|&k| {
@@ -316,19 +324,18 @@ fn column(
                     members.push(k);
                     continue;
                 }
-                // a placed member that cannot move into the column keeps its label
-                if let Some(&(k, _)) = fails.iter().find(|&&(j, _)| s.state.placed[j].is_some()) {
-                    members.retain(|&j| j != k);
-                    fixed.push(k);
-                    continue;
-                }
-                // the lowest-priority member without a label among those that fail leaves
-                let k = fails
-                    .iter()
-                    .map(|&(j, _)| j)
-                    .max_by_key(|&j| s.pri.prio[j].rank)?;
+                // one leaves: a member without a label that fails for a reason of its own,
+                // else a placed one, which keeps its label; of these the lowest priority
+                let &(k, _) = fails.iter().max_by_key(|&&(j, by)| {
+                    let placed = s.state.placed[j].is_some();
+                    (!placed && by.is_none(), placed, s.pri.prio[j].rank)
+                })?;
                 members.retain(|&j| j != k);
+                if s.state.placed[k].is_some() {
+                    fixed.push(k);
+                }
             }
+            Ok(cands) if crowd.len() < 2 && cands.len() < 2 => return None,
             Ok(cands) => {
                 let added: Vec<usize> = members
                     .iter()
@@ -359,7 +366,7 @@ fn drop_lowest_unlabeled(s: &Solve, members: &mut Vec<usize>) -> bool {
 }
 
 /// Stack `members` in one column (`full`: shrunk labels at full size) and test it against
-/// everything else placed.
+/// everything else placed. No member fails when the column is too tall for its leaders.
 fn layout(
     s: &mut Solve,
     area: &Rect,
@@ -398,7 +405,8 @@ fn layout(
         area.y0 + hs[0] * 0.5,
         area.y1 - hs[hs.len() - 1] * 0.5,
     );
-    // the column stands beyond the members' marks, as far as the steepest leader needs
+    // the column stands beyond the members' marks, as far as the steepest leader needs and
+    // the longest can go
     let mut edge = if right {
         f64::NEG_INFINITY
     } else {
@@ -414,18 +422,22 @@ fn layout(
         };
         wmax = wmax.max(s.variants[j][vis[k]].w);
     }
-    let rise = desired
-        .iter()
-        .zip(&ys)
-        .fold(0.0, |m: f64, (d, y)| m.max((d - y).abs()));
+    let (mut rise, mut reach) = (0.0, f64::INFINITY);
+    for (k, &j) in order.iter().enumerate() {
+        let (dy, longest) = ((desired[k] - ys[k]).abs(), items[j].len.leader_max);
+        rise = maxf(rise, dy);
+        reach = minf(reach, maxf(longest * longest - dy * dy, 0.0).sqrt());
+    }
+    let least = MIN_RUN_EM * items[order[0]].em();
+    if reach < least {
+        return Err(Vec::new());
+    }
     let room = if right {
         area.x1 - edge - wmax
     } else {
         edge - wmax - area.x0
     };
-    let run = (RUN_PER_RISE * rise)
-        .min(room)
-        .max(MIN_RUN_EM * items[order[0]].em());
+    let run = maxf(minf(minf(RUN_PER_RISE * rise, room), reach), least);
     let x = if right { edge + run } else { edge - run };
     let mut fresh: Vec<(usize, Cand)> = Vec::with_capacity(order.len());
     let mut ev = Evaluator::new(model, s.obs, s.env);

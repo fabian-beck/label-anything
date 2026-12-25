@@ -133,9 +133,9 @@ class Placed:
     @functools.cached_property
     def ink(self) -> list[Point] | None:
         """The outline of what the label draws, in the frame where it is upright, as the engine outlines
-        text for leaders (spec §7): the convex hull of the cells of the glyphs of its text (bundled
-        Noto Sans, at the reported font size, line starts and baselines) and of a composite's text
-        parts, and of the boxes of its icon and box parts; None for a label drawn as its box (one
+        text for leaders (spec §7), but not grown: the convex hull of the cells of the glyphs of its text
+        (bundled Noto Sans, at the reported font size, line starts and baselines) and of a composite's
+        text parts, and of the boxes of its icon and box parts; None for a label drawn as its box (one
         without text, or without the text's lines)."""
         pts: list[Point] = []
 

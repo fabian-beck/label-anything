@@ -22,8 +22,11 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Labels for points and areas of any shape — circles, ellipses, rectangles, polygons,
   paths, pins — placed adjacent, on a slider around the mark, or at a distance with a
   leader; internal labels for shapes that have room. Leaders are straight, angled,
-  orthogonal, elbowed or curved, and they do not cross. A leader keeps out of the text of
-  other labels, not their whole box: it may cross a corner the text leaves empty.
+  orthogonal, elbowed or curved, and they do not cross. A leader keeps clear of the text of
+  other labels, not of their whole box: it may cross a corner the text leaves empty.
+- A crowd of marks, such as the ends of the lines of a chart, has its labels in a column on
+  leaders that fan out. The column keeps to `leaders.max_length`; where it would be too
+  tall, only the least important labels are left out. It could be given up as a whole.
 - Neighbouring leaders go together: straight and angled leaders side by side get similar
   directions and lengths, and their labels line up where there is room.
 - Avoidance by class: other labels, items, text, the canvas edge, vector obstacles, SVG

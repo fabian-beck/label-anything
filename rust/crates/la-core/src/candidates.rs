@@ -30,6 +30,20 @@ impl Kind {
             Kind::Fan => "fan",
         }
     }
+    /// Whether such labels stand in a column.
+    pub fn in_column(self) -> bool {
+        matches!(self, Kind::Boundary | Kind::Fan)
+    }
+    /// How near its start, in clearances, a leader of such a label may pass another start or
+    /// mark closer than the clearance (spec §7). At 45°, the steepest that most leaders of
+    /// columns are, one passes what is √2 clearances from its start at one clearance.
+    pub fn start_reach(self) -> f64 {
+        if self.in_column() {
+            std::f64::consts::SQRT_2
+        } else {
+            1.0
+        }
+    }
 }
 
 /// Reported anchor side.

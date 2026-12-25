@@ -89,6 +89,9 @@ fn font_ptr(raw: &serde_json::Value, i: usize, key: &str, value: &str) -> String
     }
 }
 
+/// What leaders keep from the letters of other labels, in em of the label (spec §7).
+const INK_GAP: f64 = 0.05;
+
 /// Text measurement with the host callback first, then the font book.
 pub struct Measurer<'a> {
     pub fonts: &'a FontBook,
@@ -166,9 +169,9 @@ impl<'a> Measurer<'a> {
 
     /// The outline of a text for leaders (spec §7), relative to its box's top left: the
     /// convex hull of the cells of the glyphs of its `lines` ([`la_text::Font::ink_cells`]),
-    /// each line from its start (`x_offsets`) on its baseline (`baselines`). `None` when a
-    /// line is measured with full shaping, the font has no glyph bounds, or no glyph has an
-    /// outline. For text the fonts measure, not the host.
+    /// each line from its start (`x_offsets`) on its baseline (`baselines`), grown by
+    /// [`INK_GAP`]. `None` when a line is measured with full shaping, the font has no glyph
+    /// bounds, or no glyph has an outline. For text the fonts measure, not the host.
     pub fn text_outline(
         &self,
         font: &FontSel,
@@ -187,10 +190,8 @@ impl<'a> Measurer<'a> {
                 return None;
             }
             for (x0, x1, up, down) in f.ink_cells(line, size)? {
-                corners.push(P::new(x + x0, base - up));
-                corners.push(P::new(x + x1, base - up));
-                corners.push(P::new(x + x1, base + down));
-                corners.push(P::new(x + x0, base + down));
+                let cell = Rect::new(x + x0, base - up, x + x1, base + down);
+                corners.extend(cell.inflate(INK_GAP * size).corners());
             }
         }
         let hull = convex_hull(&corners);

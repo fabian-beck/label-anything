@@ -23,6 +23,20 @@ export function kindName(k: Kind): string {
   return KIND_NAMES[k];
 }
 
+/** Whether such labels stand in a column (`Kind::in_column`). */
+export function inColumn(k: Kind): boolean {
+  return k === Kind.Boundary || k === Kind.Fan;
+}
+
+/**
+ * How near its start, in clearances, a leader of such a label may pass another start or mark
+ * closer than the clearance (spec §7). At 45°, the steepest that most leaders of columns are,
+ * one passes what is √2 clearances from its start at one clearance (`Kind::start_reach`).
+ */
+export function startReach(k: Kind): number {
+  return inColumn(k) ? Math.SQRT2 : 1;
+}
+
 /**
  * Reported anchor side (Rust `enum Side`): a {@link Pos} (0–7), or one of
  * {@link SIDE_INTERNAL}, {@link SIDE_DISTANT}, {@link SIDE_BOUNDARY}, {@link SIDE_FAN}.

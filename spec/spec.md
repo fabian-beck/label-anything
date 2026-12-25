@@ -1262,7 +1262,8 @@ font size.
   items whose anchor lies within `(h_a + h_j) / 2` vertically of a member `a`'s and whose
   mark box is at most the larger `em` of the two away horizontally (the gap between the
   boxes, 0 when they overlap) join, nearest first (anchor distance, then index), up to 24
-  items. A crowd of one is left alone.
+  items. A crowd of one gets a column only when its item has no label and at least one label
+  in the way joins it (below).
 * **Sides.** A column stands right of the crowd when the seed's `position_order` has
   `right`, `top-right` or `bottom-right`, left of it when it has a left position. Each
   allowed side is laid out; the better plan is applied (labels for more important items:
@@ -1273,29 +1274,31 @@ font size.
   the anchor's for the right side, < for the left), except one that fails in a column of
   its own for a reason of its own (below).
 * **Layout.** Members ordered by anchor y, x, index keep their placed variant (else the
-  first). Each layout is made at full size (as boundary columns, §6.6) first; when a
-  member fails and a member's label is shrunk, it is made again with the placed variants,
-  whose failures count. Their slots are stacked like boundary labels (`stack`, gaps
-  `(h_a + h_b) / 2 + g` with `g` the
-  larger label gap of the two labels, within the label area) around the anchors' heights.
-  The labels' near side is at `edge ± run`: `edge` the outermost side of the members' mark
-  boxes, `run = max(min(rise, room), 1.5 em)` (`rise` the largest vertical distance
-  between a member's anchor height and its slot; `room` what the label area leaves beyond
-  `edge` and the widest label). Members take the slots in their order. The leader is built
-  like a boundary leader (§7) to the middle of the label's near side; a leader longer than
-  `leaders.max_length` makes the label infeasible. The labels (rank 8) are evaluated (§8)
-  and tested in column order against everything placed, the members' own labels lifted and
-  the members tested before counting as placed: a member fails for a reason of its own
-  (statically infeasible) or because of the first placed label in conflict (in query
-  order), the one in its way.
-* **Repair.** While the column fails: the first label in the way of a failing member
-  whose item is placed, takes part, is not fixed, is labeled on that side and has a
-  mark box within the crowd's horizontal extent ± `em` joins the column; else the first
-  failing member that has a label keeps it and leaves the column (fixed); else the
-  failing member of the highest rank (lowest priority) leaves. The column is given up
-  when no member is without a label (`always`: and fewer than two members remain), when
-  more than 40 members remain, or when the budget is spent; a column without failures
-  replaces its members' labels.
+  first). Each layout is made at full size (as boundary columns, §6.6) first; when a member
+  fails and a member's label is shrunk, it is made again with the placed variants, whose
+  failures count. Their slots are stacked like boundary labels (`stack`, gaps
+  `(h_a + h_b) / 2 + g` with `g` the larger label gap of the two labels, within the label
+  area) around the anchors' heights. The labels' near side is at `edge ± run`: `edge` the
+  outermost side of the members' mark boxes, `run = max(min(rise, room, reach), 1.5 em)`
+  (`rise` the largest vertical distance between a member's anchor height and its slot;
+  `room` what the label area leaves beyond `edge` and the widest label; `reach` the least
+  `√max(L² − r², 0)` of the members, `L` a member's `leaders.max_length` and `r` its own
+  vertical distance). With `reach < 1.5 em` the column is *too tall* and fails as a whole.
+  Members take the slots in their order. The leader is built like a boundary leader (§7) to
+  the middle of the label's near side; a leader longer than `leaders.max_length` makes the
+  label infeasible. The labels (rank 8) are evaluated (§8) and tested in column order
+  against everything placed, the members' own labels lifted and the members tested before
+  counting as placed: a member fails for a reason of its own (statically infeasible) or
+  because of the first placed label in conflict (in query order), the one in its way.
+* **Repair.** While the column fails: when it is too tall, the member without a label of the
+  highest rank (lowest priority) leaves; else the first label in the way of a failing member
+  whose item is placed, takes part, is not fixed, is labeled on that side and has a mark box
+  within the crowd's horizontal extent ± `em` joins the column; else one leaves, a failing
+  member without a label that fails for a reason of its own, else one with a label, which
+  keeps it (fixed), else another failing member (of these the one of the highest rank). The
+  column is given up when no member is without a label (`always`: and fewer than two members
+  remain), when more than 40 members remain, or when the budget is spent; a column without
+  failures replaces its members' labels.
 * **Label budget.** A column keeps to `priority.budget`: while its members without a
   label would take the number of labels past `max_labels`, the lowest-priority member
   without a label leaves.
@@ -1414,34 +1417,36 @@ The reported cost (§11) has no disorder.
   members can be longer.
 * **Text outline.** A leader passes through another text label when a segment passes
   through the label's box and its *text outline*, shrunk by `EPS` (each edge moved inwards
-  by `EPS`): the convex hull of the cells of its glyphs. Line `i` has a cell for each code
-  point `k` whose glyph has an outline (`yMin ≠ yMax`, §5.2), from `x_offsets[i] + W(k)` to
-  `x_offsets[i] + W(k + 1)` and from `baselines[i] − yMax·s/upm` to
+  by `EPS`): the convex hull of the cells of its glyphs, each grown by 0.05 em on every
+  side, so that a line 1 px wide does not touch the letters. Line `i` has a cell for each
+  code point `k` whose glyph has an outline (`yMin ≠ yMax`, §5.2), from `x_offsets[i] + W(k)`
+  to `x_offsets[i] + W(k + 1)` and from `baselines[i] − yMax·s/upm` to
   `baselines[i] − yMin·s/upm`, where `W(k)` is the simple-shaping width of the line's first
   `k` code points at the font size `s` (§5.2). Labels without an outline use their box:
   icons, boxes and composite labels, turned labels, text the host measures, lines measured
   with full shaping, fonts without glyph bounds and text without any glyph outline. The
   soft cost of `avoid.leader.labels` (§8) measures a leader's length in the box.
-* **Clearance from marks** (with `avoid.leader.items` hard): every segment of a
-  leader stays at least `clearance = 0.4 em` (of the item's font size) away from the marks
-  of other items, whatever its margin (§4.4). Exempt are the marks of
-  the item's own group and marks that contain the leader's anchor (the item's reference
-  point; for a group label's leader to a member, the member's). The leader of a fan or boundary label (§6.8, §6.6) is also exempt from
-  marks that contain its start, and a mark closer than `clearance` to its start it must
-  only not cross. Every leader, stubs included, must likewise only not cross a mark closer
-  than `clearance` to its start that touches the bounding box of the leader's own mark (the
-  item's; for a group label's leader to a member, the member's; ADR placement/leaders).
-  With a soft
-  weight `w`, every mark closer than `clearance` costs `w · (1 − d / clearance)`. The
-  marks of less important items follow `avoid.leader.lower_items` where it is given
-  (§4.4).
+* **Clearance from marks** (with `avoid.leader.items` hard): every segment of a leader stays
+  at least `clearance = 0.4 em` (of the item's font size) away from the marks of other
+  items, whatever its margin (§4.4). Exempt are the marks of the item's own group and marks
+  that contain the leader's anchor (the item's reference point; for a group label's leader
+  to a member, the member's). The leader of a fan or boundary label (§6.8, §6.6) is also
+  exempt from marks that contain its start, and a mark closer than `√2 · clearance` to its
+  start it must only not cross (at 45°, the steepest that most leaders of columns are, one
+  passes what is that far from its start at `clearance`). Every leader, stubs included, must
+  likewise only not cross a mark closer than `clearance` to its start that touches the
+  bounding box of the leader's own mark (the item's; for a group label's leader to a member,
+  the member's; ADR placement/leaders). With a soft weight `w`, every mark closer than
+  `clearance` costs `w · (1 − d / clearance)`. The marks of less important items follow
+  `avoid.leader.lower_items` where it is given (§4.4).
 * **Region borders** (§4.8): on a region map, every border a leader crosses costs 1, as
   much as having a leader does by default.
 * **Spacing between leaders** (with `avoid.leader.leaders` hard): two leaders of
   different labels conflict when a segment of one intersects a segment of the other, or
   when a vertex of one (start, bends, port, underline ends) is closer than `clr` to a
   segment of the other, `clr` being the larger clearance of the two items. The
-  start of one leader is exempt when the other leader starts within `clr` of it.
+  start of one leader is exempt when the other leader starts within `clr` of it, or within
+  `√2 · clr` when both lead to fan or boundary labels.
 * **Diverging leaders** (with `avoid.leader.leaders` hard): two leaders of distant
   labels whose starts are closer than the larger font size of the two items conflict
   when the directions of their first segments differ by less than

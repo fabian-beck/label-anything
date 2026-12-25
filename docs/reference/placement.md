@@ -102,7 +102,8 @@ each mark. Before and after the search, the engine stacks such a crowd's labels 
 column beside it, each on a leader fanning out of the crowd. Their placements have the
 model `fan`. `placement.fan` decides when: `"auto"` (default) where the column places
 more labels than there were, `"always"` for every crowd of two or more items, `"off"`
-never.
+never. The leaders keep to `leaders.max_length`: its default of 10 em is enough for about 13
+one-line labels beside a single point, so raise it where more lines end together.
 
 ## The solver
 

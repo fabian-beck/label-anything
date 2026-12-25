@@ -5,7 +5,7 @@
  * @module
  */
 
-import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT } from "./candidates.js";
+import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT, startReach } from "./candidates.js";
 import { Evaluator, crowded } from "./cost.js";
 import { BasicEnv } from "./env.js";
 import { EPS, P, Rect, dirOf, distPointSeg, segIntersects, segSegDistXY } from "./geom/index.js";
@@ -657,10 +657,10 @@ export interface Spacing {
 /**
  * Whether two leaders of different labels conflict when `avoid.leader.leaders` is hard
  * (spec §7): a segment of one intersects a segment of the other, or the leaders come
- * closer than `clr` anywhere except where both start (leaders of neighbouring marks
- * start close together).
+ * closer than `clr` anywhere except where both start, at most `near` apart (leaders of
+ * neighbouring marks start close together).
  */
-export function leadersConflict(a: Leader, b: Leader, clr: number): boolean {
+export function leadersConflict(a: Leader, b: Leader, clr: number, near: number): boolean {
   if (!a.bbox().inflate(clr).touches(b.bbox())) return false;
   const na = a.segCount();
   const nb = b.segCount();
@@ -669,7 +669,7 @@ export function leadersConflict(a: Leader, b: Leader, clr: number): boolean {
     const q = a.segB(i);
     for (let k = 0; k < nb; k++) if (segIntersects(p, q, b.segA(k), b.segB(k))) return true;
   }
-  return clr > 0 && (vertexNear(a, b, clr) || vertexNear(b, a, clr));
+  return clr > 0 && (vertexNear(a, b, clr, near) || vertexNear(b, a, clr, near));
 }
 
 /**
@@ -696,12 +696,12 @@ export function leadersCross(a: Cand, b: Cand): boolean {
 }
 
 /**
- * A vertex of `a` closer than `clr` to `b`, except `a`'s start when `b` starts within `clr`
+ * A vertex of `a` closer than `clr` to `b`, except `a`'s start when `b` starts within `near`
  * of it (leaders of neighbouring marks start close together; if they stay close, their
  * other vertices come close too). Leaders that do not intersect are closest at a vertex of
  * one of them.
  */
-function vertexNear(a: Leader, b: Leader, clr: number): boolean {
+function vertexNear(a: Leader, b: Leader, clr: number, near: number): boolean {
   if (b.pts.length === 0) return false;
   const b0 = b.pts[0]!;
   const nb = b.segCount();
@@ -710,7 +710,7 @@ function vertexNear(a: Leader, b: Leader, clr: number): boolean {
     const p = k < a.pts.length ? a.pts[k]! : a.underline![k - a.pts.length]!;
     let d = Infinity;
     for (let s = 0; s < nb; s++) d = minf(d, distPointSeg(p, b.segA(s), b.segB(s)));
-    if (d < clr - EPS && !(k === 0 && p.dist(b0) <= clr)) return true;
+    if (d < clr - EPS && !(k === 0 && p.dist(b0) <= near)) return true;
   }
   return false;
 }
@@ -737,9 +737,10 @@ export function leadersParallel(a: Leader, b: Leader, near: number, cosMin: numb
  */
 export function candLeadersConflict(a: Cand, b: Cand, sp: Spacing): boolean {
   const angle = a.kind === Kind.Distant && b.kind === Kind.Distant;
+  const near = sp.clr * minf(startReach(a.kind), startReach(b.kind));
   for (const la of a.leaders) {
     for (const lb of b.leaders) {
-      if (leadersConflict(la, lb, sp.clr) || (angle && leadersParallel(la, lb, sp.near, sp.cosMin))) return true;
+      if (leadersConflict(la, lb, sp.clr, near) || (angle && leadersParallel(la, lb, sp.near, sp.cosMin))) return true;
     }
   }
   return false;

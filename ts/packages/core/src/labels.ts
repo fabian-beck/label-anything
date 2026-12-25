@@ -122,6 +122,9 @@ function asciiEqIgnoreCase(a: string, b: string): boolean {
   return a.length === b.length && lower(a) === lower(b);
 }
 
+/** What leaders keep from the letters of other labels, in em of the label (spec §7). */
+const INK_GAP = 0.05;
+
 /** Text measurement with the host callback first, then the font book. */
 export class Measurer {
   /** The resolved font of each `FontSel` (fonts are resolved after `userFonts`). */
@@ -187,9 +190,9 @@ export class Measurer {
   /**
    * The outline of a text for leaders (spec §7), relative to its box's top left: the convex
    * hull of the cells of the glyphs of its `lines` (`Font.inkCells`), each line from its start
-   * (`xOffsets`) on its baseline (`baselines`). Null when a line is measured with full shaping,
-   * the font has no glyph bounds, or no glyph has an outline. For text the fonts measure, not
-   * the host.
+   * (`xOffsets`) on its baseline (`baselines`), grown by {@link INK_GAP}. Null when a line is
+   * measured with full shaping, the font has no glyph bounds, or no glyph has an outline. For
+   * text the fonts measure, not the host.
    */
   textOutline(
     font: FontSel,
@@ -210,10 +213,8 @@ export class Measurer {
       const base = baselines[i]!;
       const x = xOffsets[i]!;
       for (const [x0, x1, up, down] of cells) {
-        corners.push(new P(x + x0, base - up));
-        corners.push(new P(x + x1, base - up));
-        corners.push(new P(x + x1, base + down));
-        corners.push(new P(x + x0, base + down));
+        const cell = new Rect(x + x0, base - up, x + x1, base + down);
+        corners.push(...cell.inflate(INK_GAP * size).corners());
       }
     }
     const hull = convexHull(corners);

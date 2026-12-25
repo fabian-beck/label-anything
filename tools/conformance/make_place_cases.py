@@ -599,6 +599,16 @@ CASES["leader-past-empty-corner"] = case(
     "box: below the first line and right of the second, outside the outline of the text, so a "
     "is placed (spec §7, text outline).")
 
+CASES["leader-beside-letters"] = case(
+    "a leader does not touch the letters of another label",
+    {"canvas": {"width": 260, "height": 160}, "placement": {"position_order": ["right"], "aggressiveness": "high"},
+     "items": [pt("b", 60, 60, "Alexandria\nEg", priority=2),
+               pt("a", 75, 85, "Zed", priority=1,
+                  placement={"models": ["distant"], "position_order": ["top-right"]})]},
+    {"placed_ids": ["b"], "blocking": {"a": ["labels"]}},
+    "The labels of `leader-past-empty-corner`, with a's point 1 px higher: its leader would pass "
+    "less than 0.05 em from the g.")
+
 CASES["boundary-labels"] = case(
     "boundary model: labels in the margins with leaders",
     {"canvas": {"width": 400, "height": 240}, "placement": {"models": ["boundary"],
@@ -1296,6 +1306,35 @@ CASES["fan-always"] = case(
     "the labels' spacing (0.4 em = 4.8 px): centers 63.628 "
     "and 82.372.")
 
+CASES["fan-near-starts"] = case(
+    "fan leaders pass the starts beside theirs",
+    {"canvas": {"width": 240, "height": 140},
+     "placement": {"position_order": ["right"], "fan": "always"},
+     "items": [pt(t, 100, 62 + 4 * k, t) for k, t in enumerate(("alpha", "beta", "gamma", "delta", "epsilon"))]},
+    {"placed": 5, "model": {k: "fan" for k in ("alpha", "beta", "gamma", "delta", "epsilon")}},
+    "Ends 4 px apart, whose leaders start up to 5.2 px apart: more than the clearance of 4.8 px, "
+    "at which a leader 45 degrees steep passes a start 6.8 px away.")
+CASES["fan-lone-end"] = case(
+    "fan labels: an item without a label alone gathers the labels in its way",
+    {"canvas": {"width": 300, "height": 180}, "placement": {"position_order": ["right"]},
+     "items": [pt(t, 100, y, t) for t, y in (("Go", 112), ("TypeScript", 117), ("Kotlin", 70), ("C++ (since 2011)", 93), ("Zig", 72))]},
+    {"placed": 5},
+    "The labels of the ends above and below take the place of C++, whose end is too far from "
+    "theirs (19 px and more) to form a crowd with them.")
+CASES["fan-steep-leaders"] = case(
+    "fan leaders are steeper where they would be too long",
+    {"canvas": {"width": 300, "height": 300}, "placement": {"position_order": ["right"]},
+     "items": [pt(f"line {k + 1}", 100, 144 + k, f"line {k + 1}") for k in range(12)]},
+    {"placed": 12, "model": {f"line {k + 1}": "fan" for k in range(12)}},
+    "Twelve ends 1 px apart: at 45 degrees the outer leaders would be longer than 10 em "
+    "(leaders.max_length).")
+CASES["fan-too-tall"] = case(
+    "a fan column that is too tall for its leaders leaves out the least important labels",
+    {"canvas": {"width": 300, "height": 300}, "placement": {"position_order": ["right"]},
+     "items": [pt(f"line {k + 1}", 100, 150, f"line {k + 1}", priority=18 - k) for k in range(18)]},
+    {"placed_ids": [f"line {k + 1}" for k in range(15)], "unplaced_ids": ["line 16", "line 17", "line 18"]},
+    "Eighteen ends at one point. In a column of 16 the outer leaders are longer than 10 em "
+    "(leaders.max_length) however steep they are.")
 CASES["fan-max-labels"] = case(
     "fan labels keep to the label budget",
     {"canvas": {"width": 320, "height": 200}, "placement": {"position_order": ["right"]},
