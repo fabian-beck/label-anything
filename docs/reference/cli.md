@@ -53,7 +53,9 @@ exit code 1
 |---|---|
 | 0 | success |
 | 1 | invalid input: a problem that fails validation or is not JSON, an invalid CSV, the result of another problem |
-| 2 | any other error: unreadable files, backgrounds or fonts that cannot be loaded |
+| 2 | any other error: unreadable files, backgrounds or fonts that cannot be loaded, wrong options, output that cannot be written |
+
+After a failed write, as on a full disk, no part of the file is left.
 
 ## Anchors from a CSV file
 

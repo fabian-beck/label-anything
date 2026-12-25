@@ -68,6 +68,25 @@ describe("validate", () => {
     expect(r.warnings[0]!.code).toBe("unknown_class");
   });
 
+  it("texts_have_a_length_limit", () => {
+    const problem = (n: number) => {
+      const long = "😀".repeat(n);
+      return {
+        items: [
+          { anchor: point(1, 2), label: { type: "text", text: "A", alternatives: ["B", long] } },
+          { anchor: point(1, 2), label: { type: "composite", parts: [text(long)] } },
+        ],
+      };
+    };
+    expect(validate(problem(10_000)).valid).toBe(true);
+    const r = validate(problem(10_001));
+    expect(codes(r)).toEqual([
+      ["/items/0/label/alternatives/1", "limit"],
+      ["/items/1/label/parts/0/text", "limit"],
+    ]);
+    expect(r.errors[0]!.message).toBe("the text has 10001 characters (at most 10000)");
+  });
+
   it("exclusive_alternatives", () => {
     const r = validate({ items: [], obstacles: { svg: { source: "<svg/>", path: "x.svg" } } });
     expect(codes(r)).toEqual([["/obstacles/svg", "exclusive"]]);

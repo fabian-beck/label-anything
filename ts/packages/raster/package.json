@@ -12,7 +12,7 @@
   },
   "files": ["dist", "src"],
   "sideEffects": false,
-  "repository": { "type": "git", "url": "https://github.com/fabian-beck/label-anything", "directory": "ts/packages/raster" },
+  "repository": { "type": "git", "url": "git+https://github.com/fabian-beck/label-anything.git", "directory": "ts/packages/raster" },
   "homepage": "https://fabian-beck.github.io/label-anything/",
   "bugs": "https://github.com/fabian-beck/label-anything/issues",
   "publishConfig": { "access": "public" },
