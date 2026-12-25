@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://label-anything.dev/schema/problem.v1.json",
+  "$id": "https://fabian-beck.github.io/label-anything/schema/problem.v1.json",
   "title": "LabelProblem",
   "description": "A problem for Label Anything, version 1. Coordinates are canvas pixels, with the origin at the top left and y pointing down unless `y_axis` or `transform` say otherwise. A length is a number (px) or a string with a unit: `px`, `pt` (4/3 px) or `em` (the label's font size). Options and defaults: https://fabian-beck.github.io/label-anything/reference/",
   "type": "object",

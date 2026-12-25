@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://label-anything.dev/schema/result.v1.json",
+  "$id": "https://fabian-beck.github.io/label-anything/schema/result.v1.json",
   "title": "LabelResult",
   "description": "Result of a Label Anything solve, version 1. All coordinates are canvas pixels, origin top-left, y down. Later releases may add fields: ignore those you do not know.",
   "type": "object",
