@@ -1237,7 +1237,8 @@ font size.
   items whose anchor lies within `(h_a + h_j) / 2` vertically of a member `a`'s and whose
   mark box is at most the larger `em` of the two away horizontally (the gap between the
   boxes, 0 when they overlap) join, nearest first (anchor distance, then index), up to 24
-  items. A crowd of one is left alone.
+  items. A crowd of one gets a column only when its item has no label and at least one label
+  in the way joins it (below).
 * **Sides.** A column stands right of the crowd when the seed's `position_order` has
   `right`, `top-right` or `bottom-right`, left of it when it has a left position. Each
   allowed side is laid out; the better plan is applied (labels for more important items:
@@ -1248,29 +1249,31 @@ font size.
   the anchor's for the right side, < for the left), except one that fails in a column of
   its own for a reason of its own (below).
 * **Layout.** Members ordered by anchor y, x, index keep their placed variant (else the
-  first). Each layout is made at full size (as boundary columns, §6.6) first; when a
-  member fails and a member's label is shrunk, it is made again with the placed variants,
-  whose failures count. Their slots are stacked like boundary labels (`stack`, gaps
-  `(h_a + h_b) / 2 + g` with `g` the
-  larger label gap of the two labels, within the label area) around the anchors' heights.
-  The labels' near side is at `edge ± run`: `edge` the outermost side of the members' mark
-  boxes, `run = max(min(rise, room), 1.5 em)` (`rise` the largest vertical distance
-  between a member's anchor height and its slot; `room` what the label area leaves beyond
-  `edge` and the widest label). Members take the slots in their order. The leader is built
-  like a boundary leader (§7) to the middle of the label's near side; a leader longer than
-  `leaders.max_length` makes the label infeasible. The labels (rank 8) are evaluated (§8)
-  and tested in column order against everything placed, the members' own labels lifted and
-  the members tested before counting as placed: a member fails for a reason of its own
-  (statically infeasible) or because of the first placed label in conflict (in query
-  order), the one in its way.
-* **Repair.** While the column fails: the first label in the way of a failing member
-  whose item is placed, takes part, is not fixed, is labeled on that side and has a
-  mark box within the crowd's horizontal extent ± `em` joins the column; else the first
-  failing member that has a label keeps it and leaves the column (fixed); else the
-  failing member of the highest rank (lowest priority) leaves. The column is given up
-  when no member is without a label (`always`: and fewer than two members remain), when
-  more than 40 members remain, or when the budget is spent; a column without failures
-  replaces its members' labels.
+  first). Each layout is made at full size (as boundary columns, §6.6) first; when a member
+  fails and a member's label is shrunk, it is made again with the placed variants, whose
+  failures count. Their slots are stacked like boundary labels (`stack`, gaps
+  `(h_a + h_b) / 2 + g` with `g` the larger label gap of the two labels, within the label
+  area) around the anchors' heights. The labels' near side is at `edge ± run`: `edge` the
+  outermost side of the members' mark boxes, `run = max(min(rise, room, reach), 1.5 em)`
+  (`rise` the largest vertical distance between a member's anchor height and its slot;
+  `room` what the label area leaves beyond `edge` and the widest label; `reach` the least
+  `√max(L² − r², 0)` of the members, `L` a member's `leaders.max_length` and `r` its own
+  vertical distance). With `reach < 1.5 em` the column is *too tall* and fails as a whole.
+  Members take the slots in their order. The leader is built like a boundary leader (§7) to
+  the middle of the label's near side; a leader longer than `leaders.max_length` makes the
+  label infeasible. The labels (rank 8) are evaluated (§8) and tested in column order
+  against everything placed, the members' own labels lifted and the members tested before
+  counting as placed: a member fails for a reason of its own (statically infeasible) or
+  because of the first placed label in conflict (in query order), the one in its way.
+* **Repair.** While the column fails: when it is too tall, the member without a label of the
+  highest rank (lowest priority) leaves; else the first label in the way of a failing member
+  whose item is placed, takes part, is not fixed, is labeled on that side and has a mark box
+  within the crowd's horizontal extent ± `em` joins the column; else one leaves, a failing
+  member without a label that fails for a reason of its own, else one with a label, which
+  keeps it (fixed), else another failing member (of these the one of the highest rank). The
+  column is given up when no member is without a label (`always`: and fewer than two members
+  remain), when more than 40 members remain, or when the budget is spent; a column without
+  failures replaces its members' labels.
 * **Label budget.** A column keeps to `priority.budget`: while its members without a
   label would take the number of labels past `max_labels`, the lowest-priority member
   without a label leaves.
