@@ -23,7 +23,7 @@ Its options apply to a JSON problem and to one built [from a CSV file](#anchors-
 | `--aggressiveness LEVEL` | sets how hard the engine tries to place every label: `low`, `medium` (default) or `high` (`placement.aggressiveness`; [placement](placement.md)) |
 | `--preset`, `--canvas WxH`, `--font-size`, `--omission`, `--max-labels` | set those options; `--canvas` keeps the other canvas options |
 | `--pretty` | indents the JSON |
-| `--no-clock` | solves without the [wall-clock guards](placement.md#the-time-budget-is-a-budget-of-steps): the same result on any machine, however busy it is |
+| `--no-clock` | solves without the [wall-clock guards](placement.md#the-time-budget-is-a-budget-of-steps): the same result on any machine, however busy it is (its run times are 0) |
 
 ## render
 
@@ -158,6 +158,7 @@ codes. What differs:
 * It has no CSV input, PNG output or server.
 * `--engine wasm` solves with the Rust engine as WebAssembly (`@label-anything/wasm`, if it
   is installed). JPEG and WebP images need it; the TypeScript engine reads PNG here.
+  `--no-clock` does not work with it.
 * `--time` needs a number 2.5 times as large for the same result
   ([the time budget](placement.md#the-time-budget-is-a-budget-of-steps)).
 
