@@ -125,6 +125,16 @@ describe("labelSelection", () => {
     expect(charts.selectAll("text").size()).toBe(2);
   });
 
+  it("takes the font of the group it draws into", () => {
+    const { svg, dots } = chart();
+    const engine = fakeEngine();
+    const container = svg.append("g").attr("style", "font: italic 700 15px Georgia").node()!;
+    labelSelection(dots, (d) => d.name, { engine, container });
+    expect(engine.last.problem.defaults?.font).toEqual({ family: "Georgia", size: 15, weight: 700, style: "italic" });
+    labelSelection(dots, (d) => d.name, { engine, container, font: { size: 12, style: "normal" } });
+    expect(engine.last.problem.defaults?.font).toEqual({ family: "Georgia", size: 12, weight: 700, style: "normal" });
+  });
+
   it("maps a viewBox to viewport pixels and draws labels back in user units", () => {
     const { svg, dots } = chart({ width: "600", height: "400", viewBox: "0 0 300 200" });
     const engine = fakeEngine();

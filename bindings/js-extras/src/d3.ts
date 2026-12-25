@@ -21,8 +21,8 @@
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { andThen, resolveEngine, type AnyEngine, type AsyncEngine, type Engine } from "./engine.js";
-import { numericWeight } from "./measure.js";
-import { buildProblem, idOf, itemExtras, labelOf, lineAnchor, placeOptionsOf, resolveFont, usableLine, type Label, type LabelOptions } from "./options.js";
+import { numericWeight, type CssFont } from "./measure.js";
+import { buildProblem, idOf, itemExtras, labelOf, lineAnchor, placeOptionsOf, resolveFont, usableLine, type FontOptions, type Label, type LabelOptions } from "./options.js";
 import { renderLabels, type RenderOptions } from "./render.js";
 import { inverseTransform, markBoxes, markLine, snapshotSvg, SVG_NS, viewBoxMatrix } from "./svg.js";
 
@@ -39,6 +39,12 @@ export interface SelectionLike<D> {
 }
 
 export interface LabelSelectionOptions<D> extends LabelOptions<D>, Omit<RenderOptions, "font"> {
+  /**
+   * Label font: the labels are measured and drawn in it. What it leaves out comes from the page:
+   * the font of the group the labels are drawn into. Without a `size`, a group of 16 px, the
+   * default of the browsers, gets labels of 11 px.
+   */
+  font?: FontOptions;
   /**
    * Use the owner SVG's other content as obstacles (default `true`); `false` avoids only
    * the labeled marks themselves.
@@ -130,7 +136,7 @@ export function labelSelection<D>(
     items.push({ id: m.id, anchor: { type: "point", x: b.x + b.w / 2, y: b.y + b.h / 2 }, label: m.label, svg_id: snapshot.ids[k], ...m.extras });
   });
 
-  const font = resolveFont(opts.font, inheritedFont(svg));
+  const font = resolveFont(opts.font, fontOf(container.isConnected ? container : svg));
   const problem = buildProblem(
     {
       canvas: { width: scene.width, height: scene.height },
@@ -182,8 +188,9 @@ function labelGroup(svg: SVGSVGElement, key: string, draw: boolean): Element {
   return g;
 }
 
-function inheritedFont(svg: SVGSVGElement): { family?: string; size?: number; weight?: number } {
-  const cs = svg.ownerDocument.defaultView?.getComputedStyle?.(svg);
+/** The font an element has in the page. */
+function fontOf(element: Element): Partial<CssFont> {
+  const cs = element.ownerDocument.defaultView?.getComputedStyle?.(element);
   if (!cs) return {};
   const family = cs.getPropertyValue("font-family") || undefined;
   const size = Number.parseFloat(cs.getPropertyValue("font-size"));
@@ -193,5 +200,6 @@ function inheritedFont(svg: SVGSVGElement): { family?: string; size?: number; we
     // the browser default (16px) is rarely meant for chart labels
     size: Number.isFinite(size) && size > 0 && size !== 16 ? size : undefined,
     weight: weight ? numericWeight(weight) : undefined,
+    italic: cs.getPropertyValue("font-style") === "italic",
   };
 }
