@@ -220,6 +220,25 @@ fn render_needs_the_svg_background_but_no_image() {
 }
 
 #[test]
+fn a_png_has_a_largest_size() {
+    if !cfg!(feature = "png") {
+        return;
+    }
+    let d = dir("png-size");
+    let p = json!({"canvas": {"width": 40_000, "height": 30_000}, "items": []});
+    write(&d, "p.json", &p);
+    write(&d, "r.json", &json!({"placements": []}));
+    let render = |output: &str| run(&d, &["render", "p.json", "r.json", "-o", output], "");
+    let (code, _, err) = render("o.png");
+    assert_eq!(code, 2, "{err}");
+    assert!(
+        err.contains("40000 x 30000") && err.contains(".svg"),
+        "{err}"
+    );
+    assert_eq!(render("o.svg").0, 0);
+}
+
+#[test]
 fn output_that_nobody_takes_ends_with_2() {
     let run = |stdout: Stdio, stderr: Stdio, problem: &[u8]| {
         let mut child = Command::new(BIN)

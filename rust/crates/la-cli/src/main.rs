@@ -756,8 +756,14 @@ fn svg_to_png(svg: &str, label_fonts: &[(String, Vec<u8>)]) -> Result<Vec<u8>, S
     let tree =
         usvg::Tree::from_str(svg, &opt).map_err(|e| format!("cannot render the SVG: {e}"))?;
     let size = tree.size().to_int_size();
-    let mut pixmap =
-        tiny_skia::Pixmap::new(size.width(), size.height()).ok_or("the image is empty")?;
+    let (width, height) = (size.width(), size.height());
+    // the picture is in memory twice, with four bytes per pixel
+    if u64::from(width) * u64::from(height) > 400_000_000 {
+        return Err(format!(
+            "a PNG of {width} x {height} pixels is too large (400 million at most); write .svg instead"
+        ));
+    }
+    let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or("the image is empty")?;
     resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());
     pixmap
         .encode_png()

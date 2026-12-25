@@ -28,8 +28,8 @@ Its options apply to a JSON problem and to one built [from a CSV file](#anchors-
 
 `render problem.json result.json -o overlay.svg` draws the overlay of an existing result.
 It writes a PNG if the output name ends in `.png`, with the labels in the problem's own fonts
-(`font.file`). The problem must be valid, its SVG backgrounds readable, and the
-result must belong to it: one placement per item, in order.
+(`font.file`) and at most 400 million pixels. The problem must be valid, its SVG backgrounds
+readable, and the result must belong to it: one placement per item, in order.
 
 ## validate
 
