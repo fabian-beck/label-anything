@@ -1512,8 +1512,11 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   such attribute that an `expr` term reads by name (`attrs.pop`, `attrs["pop"]`).
 * Coverage: with `priority.coverage = {by, min_per_group: n}`, the top-n items (in total
   order) of every group get `reserved = true`.
-* `keep_with` sets are handled as one unit with the maximum key of their members: all of
-  them have a label or none has.
+* Groups and sets change this order. The label of a group (`item.group`) goes to the place
+  of the group's first member. Of a `keep_with` set all members have a label or none has,
+  and they go to the place of the first of them; the label of a group is in the sets of its
+  members. Those that share a place then keep their order among each other, and have the key
+  of that place.
 
 ### 9.2 Omission modes
 
@@ -1525,8 +1528,7 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   counts violations of this (verified after solving by the same removal test, a set once)
   and MUST be 0. The label budget (`max_labels`) counts: `h` has no feasible candidate
   either where those placed items use it up.
-* `prefix`: the placed set is a prefix of the total order, in which a `keep_with` set stands
-  at its first member, apart from items unlabeled
+* `prefix`: the placed set is a prefix of the total order, apart from items unlabeled
   for a reason of their own, which do not end it: members of a group label (`item.group`, reason
   `grouped`) and, with a soft or ignored `avoid.label.lower_items`, items whose mark a
   placed label of higher key covers (§4.4: no candidate is left them). Items after the
@@ -1710,7 +1712,7 @@ visited item while its label has no leader and costs no more than the least a le
 A visited item with a label takes its chain when it lowers the cost by more than 10⁻⁹, also
 summed over the moved labels in place. One without a label takes any. When there is none, it
 tries again with moves up to `min(d, 2)` deep, in which one label in the way that finds no
-place may be removed instead: of strictly lower key, not required and in no `keep_with` set,
+place may be removed instead: of strictly lower key and in no `keep_with` set,
 for a cost of 10⁶ plus its gain. With a label budget (`priority.budget`) and still none, it
 tries once more, up to `d` deep, without the least important label that this may be done to
 (and in no column), whose share of the budget it takes. A chain that would leave a mark
@@ -1734,16 +1736,15 @@ Then the **priority repair**. When the columns or the repair changed a label, wh
 the search new openings, search, columns and repair run once more; the second search goes on
 with the first one's budget and settled items.
 
-With `strict` omission the repair (ADR priority/repair) visits the omitted items by key,
-then in total order (except items cut by the time guard), a `keep_with` set at its first
-member. An item with a usable candidate (statically feasible) that conflicts with no
-placed label, or only with labels of strictly lower key that may leave, takes the
-candidate with the fewest such labels (then the smallest sum of their gains, then the
-lowest cost, then the lowest candidate id) within the label budget, and those labels are
-removed and visited in their turn. A label may leave when no member of its set is
-required; the labels of its set leave with it and count among those removed. Where a
-budget has no room for the candidate, the labels of strictly lower key that may leave give
-theirs, the least important first, and count among those removed.
+With `strict` omission the repair (ADR priority/repair) visits the omitted items in total
+order (except items cut by the time guard), a `keep_with` set at its first member. An item
+with a usable candidate (statically feasible) that conflicts with no placed label, or only
+with labels of strictly lower key, takes the candidate with the fewest such labels (then
+the smallest sum of their gains, then the lowest cost, then the lowest candidate id)
+within the label budget, and those labels are removed and visited in their turn. The
+labels of a `keep_with` set leave together, and all count among those removed. Where a
+budget has no room for the candidate, the labels of strictly lower key give theirs, the
+least important first, and count among those removed.
 
 The members of a set take such candidates together or not at all: each in its turn (total
 order) the one with the fewest labels in its way (then the lowest cost, then the lowest

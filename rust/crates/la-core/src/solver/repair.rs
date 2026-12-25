@@ -415,7 +415,7 @@ pub fn priority_repair(s: &mut Solve) {
     let mut way = Vec::new();
     let mut changed = false;
     s.gave_up = false;
-    for &h in &s.pri.by_key {
+    for &h in &s.pri.order {
         let unit = s.pri.unit(h);
         // `None`: removed by this pass
         let open = |&m: &usize| {
@@ -471,13 +471,13 @@ pub fn priority_repair(s: &mut Solve) {
 }
 
 /// The candidates that the members of the omitted `unit` take in the priority repair and the
-/// labels they remove: those of lower priority that may leave ([`Solve::may_leave`]), with
+/// labels they remove: those of lower priority, except pinned ones ([`Solve::holds`]), with
 /// their sets. For an item the fewest, then the smallest sum of their gains, then the lowest
 /// cost; for a `keep_with` set see [`set_places`]. Where the budget is used up, the least
 /// important labels give their share to it (`holders`: [`Solve::budget_holders`]).
 fn repair_choice(s: &mut Solve, unit: &[usize], holders: &[u32]) -> Option<(Vec<u32>, Vec<u32>)> {
     if unit.len() > 1 {
-        return set_places(s, unit, holders, |s, j| s.may_leave(j));
+        return set_places(s, unit, holders, |s, j| !s.holds(j));
     }
     let h = unit[0];
     // ((removed labels, their gain, cost), candidate, removed)
@@ -485,9 +485,9 @@ fn repair_choice(s: &mut Solve, unit: &[usize], holders: &[u32]) -> Option<(Vec<
     let mut best: Option<Choice> = None;
     let mut confl = Vec::new();
     let mut below = s.budget_below(h, holders).to_vec();
-    below.retain(|&j| s.may_leave(j as usize));
+    below.retain(|&j| !s.holds(j as usize));
     for c in s.by_item[h].clone() {
-        if !over_lower(s, h, c, &mut confl) || !confl.iter().all(|&j| s.may_leave(j as usize)) {
+        if !over_lower(s, h, c, &mut confl) || confl.iter().any(|&j| s.holds(j as usize)) {
             continue;
         }
         s.add_partners(&mut confl);

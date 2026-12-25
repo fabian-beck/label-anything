@@ -609,7 +609,7 @@ export class Solve {
    */
   budgetHolders(): readonly number[] {
     if (this.model.maxLabels === null) return NO_ITEMS;
-    return this.pri.byKey.filter((j) => this.state.placed[j]! >= 0).reverse();
+    return this.pri.order.filter((j) => this.state.placed[j]! >= 0).reverse();
   }
 
   /**
@@ -621,14 +621,6 @@ export class Solve {
     let k = 0;
     while (k < holders.length && prio[holders[k]!]!.key > prio[h]!.key) k += 1;
     return holders.slice(0, k);
-  }
-
-  /**
-   * Whether the label of item `j` may leave for a more important one (spec §10.3): no
-   * member of its unit is required or pinned.
-   */
-  mayLeave(j: number): boolean {
-    return !unit(this.pri, j).some((m) => this.model.items[m]!.required || this.holds(m));
   }
 
   /**

@@ -105,12 +105,10 @@ pub fn verify(s: &mut Solve) -> Verification {
 pub fn inversions(s: &mut Solve) -> usize {
     let n = s.model.items.len();
     if s.model.omission == Omission::Prefix {
-        // the labels after the first omitted item that ends the prefix (spec §9.2), a
-        // `keep_with` set at its first member
+        // the labels after the first omitted item that ends the prefix (spec §9.2)
         let end = s.prefix_end(0);
-        let after = |&i: &usize| s.pri.prio[s.pri.unit(i)[0]].rank >= end;
-        let placed = (0..n).filter(|&i| s.state.placed[i].is_some());
-        return placed.filter(after).count();
+        let after = s.pri.order[end..].iter();
+        return after.filter(|&&i| s.state.placed[i].is_some()).count();
     }
     let mut count = 0;
     let holders = s.budget_holders();

@@ -1,0 +1,145 @@
+{
+  "kind": "place",
+  "name": "an item of a group brings the label of the group into its keep_with set",
+  "$comment": "b and e have no label of their own (spec §9.1).",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 200
+    },
+    "placement": {
+      "models": [
+        "adjacent",
+        "slider"
+      ]
+    },
+    "degrade": [
+      "omit"
+    ],
+    "obstacles": {
+      "vector": [
+        {
+          "class": "wall",
+          "rects": [
+            [
+              0,
+              120,
+              60,
+              200
+            ]
+          ]
+        }
+      ]
+    },
+    "avoid": {
+      "label": {
+        "wall": "hard"
+      }
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        },
+        "group": "g"
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 66,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "Bravo"
+        },
+        "group": "g",
+        "keep_with": "s"
+      },
+      {
+        "id": "c",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "Charlie"
+        },
+        "keep_with": "s"
+      },
+      {
+        "id": "d",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "Delta"
+        },
+        "group": "h"
+      },
+      {
+        "id": "e",
+        "anchor": {
+          "type": "point",
+          "x": 206,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "Echo"
+        },
+        "group": "h",
+        "keep_with": [
+          "f"
+        ]
+      },
+      {
+        "id": "f",
+        "anchor": {
+          "type": "point",
+          "x": 30,
+          "y": 160
+        },
+        "label": {
+          "type": "text",
+          "text": "Walled in"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed_ids": [
+      "a",
+      "c"
+    ],
+    "unplaced_ids": [
+      "b",
+      "d",
+      "e",
+      "f"
+    ],
+    "reasons": {
+      "b": "grouped",
+      "d": "keep_with",
+      "e": "grouped",
+      "f": "no_feasible_candidate"
+    }
+  }
+}

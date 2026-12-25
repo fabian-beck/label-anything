@@ -353,6 +353,20 @@ CASES["keep-with-hopeless"] = case(
     "K alone could take the place of L; with M, which is wider than the canvas, it cannot, and "
     "leaving L is no inversion (spec §9.2).")
 
+CASES["keep-with-group"] = case(
+    "an item of a group brings the label of the group into its keep_with set",
+    {"canvas": {"width": 300, "height": 200},
+     "placement": {"models": ["adjacent", "slider"]}, "degrade": ["omit"],
+     "obstacles": {"vector": [{"class": "wall", "rects": [[0, 120, 60, 200]]}]},
+     "avoid": {"label": {"wall": "hard"}},
+     "items": [pt("a", 60, 50, "Alpha", group="g"), pt("b", 66, 50, "Bravo", group="g", keep_with="s"),
+               pt("c", 200, 50, "Charlie", keep_with="s"),
+               pt("d", 200, 150, "Delta", group="h"), pt("e", 206, 150, "Echo", group="h", keep_with=["f"]),
+               pt("f", 30, 160, "Walled in")]},
+    {"placed_ids": ["a", "c"], "unplaced_ids": ["b", "d", "e", "f"],
+     "reasons": {"b": "grouped", "d": "keep_with", "e": "grouped", "f": "no_feasible_candidate"}},
+    "b and e have no label of their own (spec §9.1).")
+
 CASES["group-fan"] = case(
     "near-duplicate anchors in a group share one label with fan leaders",
     {"canvas": {"width": 300, "height": 200},

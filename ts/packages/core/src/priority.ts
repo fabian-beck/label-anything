@@ -33,11 +33,6 @@ export interface Prio {
 export interface Priorities {
   prio: Prio[];
   order: number[];
-  /**
-   * The items by key, then in total order: a set or a group can have a higher key than the
-   * ranks of its items.
-   */
-  byKey: number[];
   nKeys: number;
   /** The `keep_with` sets, each in total order, and the set of each item (-1: none). */
   sets: number[][];
@@ -420,7 +415,7 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
   const order: number[] = [];
   for (let i = 0; i < n; i++) order.push(i);
   order.sort((a, b) => cmpItems(a, b, reserved));
-  // key levels
+  // key levels, by the place in this order
   const prio: Prio[] = [];
   for (let i = 0; i < n; i++) {
     prio.push({
@@ -435,6 +430,8 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
     });
   }
   let level = 0;
+  const keys: number[] = [];
+  const place: number[] = new Array<number>(n).fill(0);
   order.forEach((i, r) => {
     if (r > 0) {
       const p = order[r - 1]!;
@@ -445,30 +442,30 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
         scores[p] === scores[i];
       if (!sameKey) level += 1;
     }
-    prio[i]!.rank = r;
-    prio[i]!.key = level;
-    prio[i]!.gain = Math.LN2 / ln(r + 2);
+    keys.push(level);
+    place[i] = r;
   });
-  // a group label carries the best key of its members
-  for (const [rep, members] of model.groups) {
-    let best = Infinity;
-    for (const i of members) best = Math.min(best, prio[i]!.key);
-    prio[rep]!.key = best === Infinity ? prio[rep]!.key : best;
-  }
-  // keep_with sets carry the best key of their members
+  // a group's label goes to the place of its first member, a `keep_with` set to that of its
+  // first label
+  const first = (members: readonly number[]): number => members.reduce((r, i) => Math.min(r, place[i]!), n);
+  for (const [rep, members] of model.groups) place[rep] = first(members);
   const sets = keepWithSets(model);
   const setOf = new Array<number>(n).fill(-1);
   sets.forEach((set, si) => {
-    let best = Infinity;
-    for (const i of set) best = Math.min(best, prio[i]!.key);
+    const r = first(set);
     for (const i of set) {
-      prio[i]!.key = best;
+      place[i] = r;
       setOf[i] = si;
     }
-    set.sort((a, b) => prio[a]!.rank - prio[b]!.rank);
   });
-  const byKey = order.slice().sort((a, b) => prio[a]!.key - prio[b]!.key);
-  return { prio, order, byKey, nKeys: level + 1, sets, setOf };
+  order.sort((a, b) => place[a]! - place[b]!);
+  order.forEach((i, r) => {
+    prio[i]!.rank = r;
+    prio[i]!.key = keys[place[i]!]!;
+    prio[i]!.gain = Math.LN2 / ln(r + 2);
+  });
+  for (const set of sets) set.sort((a, b) => prio[a]!.rank - prio[b]!.rank);
+  return { prio, order, nKeys: level + 1, sets, setOf };
 }
 
 /**
@@ -501,7 +498,10 @@ export function fontClasses(model: Model, pri: Priorities): (number | null)[] {
   return out;
 }
 
-/** All-or-none sets (each with ≥ 2 members), members in input order. */
+/**
+ * All-or-none sets (each with ≥ 2 members), members in input order; the representative of a
+ * group stands for its members.
+ */
 function keepWithSets(model: Model): number[][] {
   const n = model.items.length;
   const parent: number[] = [];
@@ -517,29 +517,31 @@ function keepWithSets(model: Model): number[][] {
     }
     return r;
   };
+  const labeled = (i: number): number => model.groupRep(i) ?? i;
   const byName = new Map<string, number>();
   const ids = new Map<string, number>();
-  for (const it of model.items) ids.set(it.id, it.index);
+  for (const it of model.items) ids.set(it.id, labeled(it.index));
   const involved = new Array<boolean>(n).fill(false);
   for (const it of model.items) {
+    const i = labeled(it.index);
     const kw = it.keepWith;
     if (kw === null) continue;
     if (kw.kind === "set") {
-      involved[it.index] = true;
+      involved[i] = true;
       const first = byName.get(kw.name);
       if (first !== undefined) {
         const a = find(first);
-        const b = find(it.index);
+        const b = find(i);
         parent[Math.max(a, b)] = Math.min(a, b);
-      } else byName.set(kw.name, it.index);
+      } else byName.set(kw.name, i);
     } else {
       for (const id of kw.ids) {
         const j = ids.get(id);
         if (j === undefined) continue;
-        involved[it.index] = true;
+        involved[i] = true;
         involved[j] = true;
         const a = find(j);
-        const b = find(it.index);
+        const b = find(i);
         parent[Math.max(a, b)] = Math.min(a, b);
       }
     }

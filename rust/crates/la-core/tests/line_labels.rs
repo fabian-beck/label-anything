@@ -451,7 +451,7 @@ fn lines(items: &[(&str, &[[f64; 2]])], extra: Value) -> Value {
         .iter()
         .map(|(id, pts)| {
             json!({"id": id, "anchor": {"type": "line", "points": pts},
-                   "label": {"type": "text", "text": "Line", "width": 60, "height": 14, "padding": 0}})
+                   "label": {"type": "text", "text": id, "width": 60, "height": 14, "padding": 0}})
         })
         .collect();
     let mut p = json!({"version": "1", "canvas": {"width": 400, "height": 300}, "items": items,
