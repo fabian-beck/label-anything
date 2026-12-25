@@ -13,7 +13,7 @@ use crate::model::opts::{RegionMode, SeedMode};
 use crate::model::{Item, Model, Prim, RasterSrc};
 use crate::{env::RasterMode, Issue};
 use serde_json::Value;
-use std::collections::{btree_map::Entry, BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 /// How far the rule of the own mark nearest holds against the unlabeled points for an item
@@ -523,19 +523,15 @@ fn raster_classes(r: &RasterSrc) -> Vec<&str> {
 /// would be too large.
 pub fn prepare(model: &Model, min_font: f64) -> Result<Obstacles, Issue> {
     const INDEX_CELLS: f64 = 262_144.0;
-    // class names
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    for (c, _) in &model.vector {
-        if !names.contains(&**c) {
-            names.insert(c.to_string());
-        }
-    }
-    let mut possible: BTreeSet<&str> = names.iter().map(|n| &**n).collect();
-    possible.extend(model.rasters.iter().flat_map(raster_classes));
-    let count = possible.iter().filter(|n| !NO_CLASS.contains(n)).count();
-    let grid = grid_of(model, min_font, count)?;
+    // class names: a grid for each that the sources can give
+    let has_grid = |c: &&str| !NO_CLASS.contains(c);
+    let mut names: BTreeSet<&str> = BTreeSet::new();
+    names.extend(model.vector.iter().map(|(c, _)| &**c).filter(has_grid));
+    let mut possible = names.clone();
+    possible.extend((model.rasters.iter().flat_map(raster_classes)).filter(has_grid));
+    let grid = grid_of(model, min_font, possible.len())?;
     // (of several rasters in a class, the largest coverage)
-    let mut raster_cov: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let mut raster_cov: Vec<(String, Vec<u8>)> = Vec::new();
     let rgrid = la_raster::GridSpec {
         origin_x: grid.ox,
         origin_y: grid.oy,
@@ -549,18 +545,15 @@ pub fn prepare(model: &Model, min_font: f64) -> Result<Obstacles, Issue> {
             offset: [r.opts.offset.x, r.opts.offset.y],
         };
         for cc in la_raster::process(&r.img, &r.opts.mode, &r.opts.class, &place, &rgrid) {
-            if cc.coverage.len() != grid.cells() {
+            if cc.coverage.len() != grid.cells() || !has_grid(&&*cc.class) {
                 continue;
             }
-            names.insert(cc.class.clone());
-            match raster_cov.entry(cc.class) {
-                Entry::Vacant(e) => {
-                    e.insert(cc.coverage);
-                }
-                Entry::Occupied(mut e) => {
-                    let all = e.get_mut().iter_mut().zip(cc.coverage);
+            match raster_cov.iter_mut().find(|(c, _)| *c == cc.class) {
+                Some((_, all)) => {
+                    let all = all.iter_mut().zip(cc.coverage);
                     all.for_each(|(a, b)| *a = b.max(*a));
                 }
+                None => raster_cov.push((cc.class, cc.coverage)),
             }
         }
     }
@@ -611,7 +604,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Result<Obstacles, Issue> {
         }
         None => vec![0; model.items.len()],
     };
-    names.retain(|n| !NO_CLASS.contains(&&**n));
+    names.extend(raster_cov.iter().map(|(c, _)| &**c));
     let pol = |map: &serde_json::Map<String, Value>, k: &str| -> AvoidW {
         AvoidW::parse(map.get(k))
             .or_else(|| AvoidW::parse(map.get("*")))
@@ -620,7 +613,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Result<Obstacles, Issue> {
     let mut classes: Vec<Class> = names
         .iter()
         .map(|n| Class {
-            name: n.clone(),
+            name: n.to_string(),
             label: pol(&model.avoid_label, n),
             leader: pol(&model.avoid_leader, n),
             sat: None,

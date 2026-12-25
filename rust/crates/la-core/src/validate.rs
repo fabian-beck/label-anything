@@ -233,7 +233,7 @@ impl Path<'_> {
 /// else within an edit distance of a third of its length; ties go to the alphabetically
 /// first. Else the only one of which `k` is the first letter, or which is that of `k`
 /// (`w` for `width`).
-fn suggest<'a>(k: &str, known: impl Iterator<Item = &'a str> + Clone) -> Option<&'a str> {
+fn suggest<'a>(k: &str, known: &[&'a str]) -> Option<&'a str> {
     let norm = |s: &str| -> Vec<char> {
         s.chars()
             .filter(|&c| c != '_' && c != '-')
@@ -243,7 +243,7 @@ fn suggest<'a>(k: &str, known: impl Iterator<Item = &'a str> + Clone) -> Option<
     let a = norm(k);
     let limit = a.len() / 3;
     let mut best: Option<(usize, &str)> = None;
-    for cand in known.clone() {
+    for &cand in known {
         let b = norm(cand);
         if a.len().abs_diff(b.len()) > limit {
             continue;
@@ -253,23 +253,27 @@ fn suggest<'a>(k: &str, known: impl Iterator<Item = &'a str> + Clone) -> Option<
             best = Some((d, cand));
         }
     }
-    let letter = |s: &&str| {
+    let letter = |s: &&&str| {
         let b = norm(s);
         a.len().min(b.len()) == 1 && a[0] == b[0]
     };
     best.map(|(_, s)| s).or_else(|| {
-        let mut initials = known.filter(letter);
+        let mut initials = known.iter().filter(letter);
         let only = initials.next();
-        only.filter(|_| initials.next().is_none())
+        only.filter(|_| initials.next().is_none()).copied()
     })
 }
 
+/// The hint ` (did you mean 'mark'?)` with the name of [`suggest`] in the quotes `q`, empty
+/// without one.
+fn did_you_mean(k: &str, known: &[&str], q: char) -> String {
+    let near = suggest(k, known);
+    near.map_or_else(String::new, |s| format!(" (did you mean {q}{s}{q}?)"))
+}
+
 /// The message for a property `k` that is none of the `known` ones.
-fn unknown_property<'a>(k: &str, known: impl Iterator<Item = &'a str> + Clone) -> String {
-    match suggest(k, known) {
-        Some(s) => format!("unknown property '{k}' (did you mean '{s}'?)"),
-        None => format!("unknown property '{k}'"),
-    }
+fn unknown_property(k: &str, known: &[&str]) -> String {
+    format!("unknown property '{k}'{}", did_you_mean(k, known, '\''))
 }
 
 /// Edit distance of two code point sequences: insertions, deletions, substitutions and
@@ -686,7 +690,8 @@ impl<'s> Interp<'s> {
                     for (key, val) in others {
                         if ap.src == &Value::Bool(false) {
                             sink.err(&Path::Key(ptr, key), "unknown_property", || {
-                                unknown_property(key, k.properties.iter().map(|(name, _)| *name))
+                                let known: Vec<&str> = k.properties.iter().map(|p| p.0).collect();
+                                unknown_property(key, &known)
                             });
                         } else {
                             self.check(ap, val, &Path::Key(ptr, key), false, false, sink);
@@ -810,7 +815,7 @@ impl<'s> Interp<'s> {
                 }
                 if up.src == &Value::Bool(false) {
                     sink.err(&Path::Key(ptr, k), "unknown_property", || {
-                        unknown_property(k, self.names(s, v).into_iter())
+                        unknown_property(k, &self.names(s, v))
                     });
                 } else {
                     self.check(up, val, &Path::Key(ptr, k), false, false, sink);
@@ -873,13 +878,9 @@ impl<'s> Interp<'s> {
 /// The message for a value `v` outside the enum `e`.
 fn not_in_enum(e: &[Value], v: &Value) -> String {
     let list = e.iter().map(short).collect::<Vec<_>>().join(", ");
-    let near = v
-        .as_str()
-        .and_then(|s| suggest(s, e.iter().filter_map(|x| x.as_str())));
-    match near {
-        Some(n) => format!("must be one of {list} (did you mean \"{n}\"?)"),
-        None => format!("must be one of {list}"),
-    }
+    let known: Vec<&str> = e.iter().filter_map(Value::as_str).collect();
+    let hint = did_you_mean(v.as_str().unwrap_or_default(), &known, '"');
+    format!("must be one of {list}{hint}")
 }
 
 /// The values that an error of the code `const` or `enum` asks for.
@@ -921,7 +922,7 @@ fn best_alternative(results: Vec<Vec<Issue>>, v: &Value, ptr: &str) -> (Option<u
         if v.get(tag).is_none() {
             errs.truncate(1);
             let meant = |k: &&String| {
-                suggest(k, [*tag].into_iter()).is_some() || (*tag, k.as_str()) == ("shape", "type")
+                suggest(k, &[*tag]).is_some() || (*tag, k.as_str()) == ("shape", "type")
             };
             if let Some(k) = v.as_object().and_then(|m| m.keys().filter(meant).min()) {
                 let message = format!("unknown property '{k}' (did you mean '{tag}'?)");
@@ -1169,9 +1170,7 @@ fn semantic(p: &Value, errors: &mut Issues, warnings: &mut Issues) {
                 short(v)
             )
         } else {
-            let hint = suggest(step, STEPS.into_iter())
-                .map(|s| format!(" (did you mean \"{s}\"?)"))
-                .unwrap_or_default();
+            let hint = did_you_mean(step, &STEPS, '"');
             format!(
                 "unknown step {}{hint}: the steps are {}, shrink:f with 0 < f ≤ 1 and distant:f with f > 1",
                 short(v),
@@ -1183,17 +1182,18 @@ fn semantic(p: &Value, errors: &mut Issues, warnings: &mut Issues) {
     let Some(items) = items.filter(|items| !items.is_empty()) else {
         return;
     };
-    let attrs: BTreeSet<&str> = items
-        .iter()
-        .filter_map(|it| it.get("attrs")?.as_object())
-        .flat_map(|attrs| attrs.keys().map(String::as_str))
-        .collect();
+    let mut attrs: BTreeSet<&str> = BTreeSet::new();
+    for it in items {
+        if let Some(Value::Object(m)) = it.get("attrs") {
+            attrs.extend(m.keys().map(String::as_str));
+        }
+    }
+    let known: Vec<&str> = attrs.iter().copied().collect();
     let mut check = |pointer: String, name: &str, effect: &str| {
         if attrs.contains(name) {
             return;
         }
-        let near = suggest(name, attrs.iter().copied());
-        let hint = near.map_or_else(String::new, |s| format!(" (did you mean '{s}'?)"));
+        let hint = did_you_mean(name, &known, '\'');
         let message = format!("no item has '{name}' in its attrs{hint}: {effect} for every item");
         warnings.push(Issue::new(pointer, "unknown_attr", message));
     };
@@ -1300,17 +1300,15 @@ fn ignored_in_parts(items: &[Value], warnings: &mut Issues) {
 
 /// The warning for `k` in a map of `avoid`, a class that is none of the sources' (`given`).
 pub(crate) fn unknown_class(section: &str, k: &str, given: &BTreeSet<String>) -> Issue {
-    let given = given.iter().map(|c| &**c);
-    let known = RESERVED_CLASSES.into_iter().chain(given.clone());
-    let hint = match suggest(k, known.filter(|&c| c != k)) {
-        Some(s) => format!(" (did you mean '{s}'?)"),
-        None if given.len() == 0 => String::new(),
-        None => {
-            let more = if given.len() > 10 { ", …" } else { "" };
-            let names: Vec<&str> = given.take(10).collect();
-            format!(" (there are: {}{more})", names.join(", "))
-        }
-    };
+    let given: Vec<&str> = given.iter().map(String::as_str).collect();
+    let mut known = [&RESERVED_CLASSES[..], &given].concat();
+    known.retain(|&c| c != k);
+    let mut hint = did_you_mean(k, &known, '\'');
+    if hint.is_empty() && !given.is_empty() {
+        let more = if given.len() > 10 { ", …" } else { "" };
+        let names = given[..given.len().min(10)].join(", ");
+        hint = format!(" (there are: {names}{more})");
+    }
     Issue::new(
         format!("/avoid/{section}/{}", ptr_token(k)),
         "unknown_class",
@@ -1429,10 +1427,7 @@ mod tests {
         assert!(msgs.contains(&"unknown property 'widht' (did you mean 'width'?)"));
         assert!(msgs.contains(&"unknown property 'lineHeight' (did you mean 'line_height'?)"));
         assert!(msgs.contains(&"unknown property 'fontsize'"));
-        assert_eq!(
-            suggest("marx", ["mark", "margin"].into_iter()),
-            Some("mark")
-        );
+        assert_eq!(suggest("marx", &["mark", "margin"]), Some("mark"));
         assert_eq!(edit_distance(&['a', 'b', 'c'], &['b', 'a', 'c']), 1);
         // enum values and the alternatives' types; degradation steps
         let r = validate(&json!({"items": [], "avoid": {"label": {"lines": "Hard"}},
