@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import cytoscape from "cytoscape";
 import { MultiGraph } from "graphology";
+import type { Sigma } from "sigma";
 import { place as corePlace, type LabelResult } from "@label-anything/core";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { labelCytoscape } from "../src/cytoscape.js";
-import { labelSigma } from "../src/sigma.js";
+import { labelSigma, type SigmaLike } from "../src/sigma.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 
 function graph() {
@@ -426,6 +427,14 @@ describe("sigma labels", () => {
       vi.advanceTimersByTime(1000);
       expect(r.names().sort()).toEqual(["Alpha", "Beta", "Gamma"]);
     }));
+
+  it("takes the renderers of sigma 2 and 3, and refuses one without a label renderer, as sigma 4's", () => {
+    expectTypeOf<Sigma>().toExtend<SigmaLike>();
+    const r = fakeSigma();
+    delete r.settings.defaultDrawNodeLabel;
+    expect(() => labelSigma(r, { engine: fakeEngine(), measure: false })).toThrow(/sigma@3/);
+    expect(r.settings.nodeReducer).toBeNull();
+  });
 
   it("gives a renderer one helper: a second one takes the place of the first", () => {
     const r = fakeSigma();

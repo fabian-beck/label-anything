@@ -34,10 +34,12 @@
     "@label-anything/svg": "0.1.0"
   },
   "peerDependencies": {
-    "@observablehq/plot": "^0.6.10"
+    "@observablehq/plot": "^0.6.10",
+    "sigma": "^2.0.0 || ^3.0.0"
   },
   "peerDependenciesMeta": {
-    "@observablehq/plot": { "optional": true }
+    "@observablehq/plot": { "optional": true },
+    "sigma": { "optional": true }
   },
   "devDependencies": {
     "@observablehq/plot": "^0.6.17",
@@ -48,6 +50,7 @@
     "graphology": "^0.26.0",
     "jsdom": "^26.1.0",
     "leaflet": "^1.9.4",
+    "sigma": "^3.0.3",
     "vega": "^6.3.0"
   }
 }

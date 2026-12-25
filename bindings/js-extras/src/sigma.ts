@@ -1,5 +1,5 @@
 /**
- * sigma.js (v2/v3): node and edge labels placed by Label Anything.
+ * sigma.js 2 and 3: node and edge labels placed by Label Anything.
  *
  * ```js
  * import { labelSigma } from "@label-anything/extras/sigma";
@@ -151,6 +151,10 @@ const edgeId = (key: string) => `edge:${key}`;
 const helpers = new WeakMap<SigmaLike, SigmaLabels>();
 
 export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {}): SigmaLabels {
+  const v3 = renderer.getSetting("defaultDrawNodeLabel") !== undefined;
+  if (!v3 && renderer.getSetting("labelRenderer") === undefined) {
+    throw new Error("labelSigma: needs sigma.js 2 or 3 (npm install sigma@3); this renderer is of sigma.js 4 or later, which draws its labels in WebGL");
+  }
   helpers.get(renderer)?.remove();
   const runner = new LatestRunner(resolveEngine(options.engine));
   const memory = new LabelMemory();
@@ -274,7 +278,6 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     }
     ctx.restore();
   };
-  const v3 = renderer.getSetting("defaultDrawNodeLabel") !== undefined;
   const hoverKey = v3 ? "defaultDrawNodeHover" : "hoverRenderer";
   let hovered: string | undefined;
   /**
