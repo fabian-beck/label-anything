@@ -1061,6 +1061,14 @@ CASES["line-window"] = case(
     "The view shows the line from x = 0 to 300: the label is centered on that piece, "
     "although the point halfway along the line lies far to the left.")
 
+CASES["line-canvas-edge"] = case(
+    "the label of a line that runs out of the canvas lies on the piece inside",
+    {"canvas": {"width": 400, "height": 300, "padding": 4}, "items": [_sized("series", [[200, 150], [9000, 150]])]},
+    {"placed": 1, "model": {"series": "internal"},
+     "box": {"series": {"x": 268, "y": 134.5, "w": 60, "h": 14, "tol": 0.01}}},
+    "A line of a zoomed chart. Its label is centered on the piece from x = 200 to 396, where the label area "
+    "ends; the point halfway along the line lies far beyond (spec §6.5a).")
+
 CASES["line-graph"] = case(
     "the edges and the nodes of a node-link diagram are labeled together",
     {"problem_file": "../problems/line-anchor.json"},
@@ -1073,6 +1081,16 @@ CASES["area-avoids-marks"] = case(
      "items": [_area("land", [[40, 40], [360, 30], [370, 260], [30, 270]], "Hinterland"),
                pt("a", 200, 150, "Alpha"), pt("b", 214, 156, "Beta")]},
     {"placed": 3, "model": {"land": "internal"}, "rotation": {"land": 0}})
+
+CASES["area-canvas-edge"] = case(
+    "an area that runs out of the canvas is labeled in its part inside, where the label has room there",
+    {"canvas": {"width": 300, "height": 200, "padding": 4},
+     "items": [_area("land", [[180, 20], [2000, -400], [2000, 900], [180, 120]], "Hinterland"),
+               _area("cape", [[-2000, 130], [40, 130], [40, 170], [-2000, 170]], "Promontory")]},
+    {"placed_ids": ["land"], "unplaced_ids": ["cape"], "reasons": {"cape": "no_feasible_candidate"},
+     "model": {"land": "internal"}, "inside_canvas": True},
+    "Both areas have their middle far beyond the canvas edge. 116 px of land lie inside the label area, "
+    "36 px of cape: too little for its label (spec §6.5).")
 
 CASES["area-narrow-rows"] = case(
     "a label that fits its area in a single row of the grid has places half a row above and below",
@@ -2050,41 +2068,49 @@ CASES["window-region"] = case(
     "e and top keep 4 px inside the drawing's right and top edges.")
 
 CASES["window-area"] = case(
-    "window: the label of an area that reaches beyond the canvas stays where the whole area has room",
+    "window: the label of an area comes into view with the middle of the area",
     {"canvas": WINDOW,
-     "items": [{"id": "a", "anchor": {"type": "area", "polygon": [[100, 20], [300, 20], [300, 80], [100, 80]]},
-                "label": {"type": "text", "text": "Area"}}]},
+     "items": [_area("a", [[120, 10], [190, 10], [190, 35], [900, 35], [900, 65], [190, 65], [190, 90], [120, 90]],
+                     "Area")]},
     {"placed": 1, "model": {"a": "internal"},
-     "box": {"a": {"x": 185.258, "y": 43.838, "w": 29.484, "h": 12.324, "tol": 0.01}}},
-    WINDOW_ABOUT + " The area is passed whole; its label is in its middle, beyond the right edge of the "
-    "canvas, not in the part in view.")
+     "box": {"a": {"x": 141.821, "y": 43.526, "w": 29.484, "h": 12.324, "tol": 0.01}}},
+    WINDOW_ABOUT + " The middle of the area (155, 50), where it has most room, lies in the working extent: "
+    "the label stands there, across the right edge of the canvas.")
 
 CASES["window-area-large"] = case(
-    "window: an area far larger than the view is labeled at its pole, far beyond the view",
+    "window: an area whose middle lies far beyond the view is labeled in view",
     {"canvas": WINDOW,
      "items": [_area("a", [[-300, -400], [4000, -200], [4200, 2600], [-500, 2400]], "Area")]},
     {"placed": 1, "model": {"a": "internal"},
-     "box": {"a": {"x": 985.624, "y": 1056.118, "w": 29.484, "h": 12.324, "tol": 0.01}}},
-    WINDOW_ABOUT + " Only the grid's places near the view are tried besides the pole (spec §6.5): the work "
-    "does not grow with the area.")
+     "box": {"a": {"x": 65.258, "y": 43.838, "w": 29.484, "h": 12.324, "tol": 0.01}}},
+    WINDOW_ABOUT + " The places are those of the area's part in view (spec §6.5): the work does not grow "
+    "with the area.")
 
 CASES["window-area-near-view"] = case(
-    "window: where the pole of a large area is taken, its label goes to a place near the view",
+    "window: where the middle of the view is taken, the label of a large area goes beside it",
     {"canvas": WINDOW, "obstacles": {"vector": [{"class": "wall", "rects": [[20, 20, 120, 60]]}]},
      "avoid": {"label": {"wall": "hard"}},
      "items": [_area("a", [[-900, -700], [1060, -700], [1060, 800], [-900, 800]], "Area")]},
     {"placed": 1, "model": {"a": "internal"},
-     "box": {"a": {"x": 61.272, "y": -22.18, "w": 29.484, "h": 12.324, "tol": 0.01}}},
-    WINDOW_ABOUT + " The pole is in the middle of the view, under the wall; the label takes the place of "
-    "the grid nearest to it, in the overscan above the view. That place is tested against the polygon "
-    "cut to the view's surroundings.")
+     "box": {"a": {"x": 70.916, "y": -3.028, "w": 29.484, "h": 12.324, "tol": 0.01}}},
+    WINDOW_ABOUT + " The middle of the area is the middle of the view, under the wall; the label takes the "
+    "place of the grid nearest to it, above the wall.")
 
 CASES["window-area-turned"] = case(
-    "window: a slanted area through the view has its turned label at its pole, as without a window",
+    "window: a slanted area through the view has its turned label on its part in view",
     {"canvas": WINDOW, "items": [_area("fjord", _slab(420, 220, 1400, 26, 30), "Long Fjord")]},
-    {"placed": 1, "model": {"fjord": "internal"}, "rotation": {"fjord": 30},
-     "box": {"fjord": {"x": 388.128, "y": 212.2, "w": 63.744, "h": 15.6, "tol": 0.01}}},
-    WINDOW_ABOUT + " A 1400 × 26 px strip at 30° through the view; its pole lies beyond the view.")
+    {"placed": 1, "model": {"fjord": "internal"}, "rotation": {"fjord": 28.899},
+     "box": {"fjord": {"x": 67.967, "y": 27.354, "w": 63.744, "h": 15.6, "tol": 0.01}}},
+    WINDOW_ABOUT + " A 1400 × 26 px strip at 30° through the view; its middle lies beyond the overscan. The "
+    "label goes along the main axis of the part in view, whose ends the view cuts aslant.")
+
+CASES["window-line-out-of-sight"] = case(
+    "window: the name of a street gets a place in view again when a pan has carried it out of sight",
+    {"canvas": WINDOW, "items": [_sized("street", [[-400, 50], [400, 50]])],
+     "warm_start": {"pin": True, "placements": [{"id": "street", "placed": True, "box": {"x": -65, "y": 34.5, "w": 60, "h": 14}}]}},
+    {"placed": 1, "box": {"street": {"x": 50, "y": 34.5, "w": 60, "h": 14, "tol": 0.01}}},
+    WINDOW_ABOUT + " The pinned label ends 5 px left of the canvas, while the street crosses all of it "
+    "(spec §6.7).")
 
 CASES["window-marks-only"] = case(
     "window: a point beyond the working extent is a mark only, and labels keep off it",
@@ -2134,6 +2160,49 @@ CASES["pin-outranks-priority"] = case(
      "priority_inversions": 1, "box": {"a": {**ALPHA_BOX, "tol": 0.001}}},
     PIN_ABOUT + " b may only stand below its point, where a's label is. Without the pin, b takes that "
     "place first and a moves to the right.")
+
+CASES["pin-keep-with"] = case(
+    "pin: the labels of a keep_with set are pinned together",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
+     "items": [pt("a", 100, 60, "Alpha", priority=1, keep_with="pair"),
+               pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]}),
+               pt("c", 220, 60, "Gamma", priority=1, keep_with="pair")],
+     "warm_start": pinned(("a", ALPHA_BOX, [100, 60]),
+                          ("c", {"x": 148.76, "y": 53.796, "w": 48.24, "h": 12.408}, [200, 60]))},
+    {"placed_ids": ["a", "c"], "unplaced_ids": ["b"], "priority_inversions": 1,
+     "box": {"a": {**ALPHA_BOX, "tol": 0.001}, "c": {"x": 168.76, "y": 53.796, "w": 48.24, "h": 12.408, "tol": 0.001}}},
+    PIN_ABOUT + " As pin-outranks-priority: b waits for a, although a is in a set with c.")
+
+CASES["pin-curved-leader"] = case(
+    "pin: a label on a leader of any style keeps its box and the leader",
+    {"canvas": {"width": 240, "height": 180}, "placement": {"models": ["distant"]},
+     "leaders": {"style": "curved", "port": "side-center"},
+     "items": [pt("a", 110, 100, "Alpha")],
+     "warm_start": {"pin": True, "placements": [
+         {"id": "a", "placed": True, "anchor": [100, 100], "model": "distant",
+          "box": {"x": 48.905, "y": 76.997, "w": 35.892, "h": 15.6},
+          "leader": {"points": [[96.853, 98.468], [84.797, 92.597]], "style": "curved", "port": [84.797, 92.597],
+                     "curve": [[96.853, 98.468], [90.825, 95.532], [84.797, 92.597]]}}]}},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 58.905, "y": 76.997, "w": 35.892, "h": 15.6, "tol": 0.001}}},
+    PIN_ABOUT + " The leader comes with the box, moved like it: its curve cannot be told from the box.")
+
+CASES["pin-boundary-column"] = case(
+    "pin: boundary labels stay in their margin and follow their anchors along it",
+    {"canvas": {"width": 260, "height": 120},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["left"]}},
+     "items": [pt("a", 130, 48, "Alpha"), pt("b", 150, 68, "Beta"), pt("c", 140, 92, "Gamma")],
+     "warm_start": {"pin": True, "placements": [
+         {"id": i, "placed": True, "anchor": [x, y], "model": "boundary",
+          "box": {"x": 56.24 - w, "y": y - h / 2, "w": w, "h": h},
+          "leader": {"points": [[x - 3.5, y], [56.24, y]], "style": "straight", "port": [56.24, y]}}
+         for i, x, y, w, h in (("a", 110, 40, 35.892, 15.6), ("b", 130, 60, 29.232, 12.288), ("c", 120, 84, 48.24, 12.408))]}},
+    {"placed": 3, "model": {"a": "boundary", "b": "boundary", "c": "boundary"},
+     "box": {"a": {"x": 20.348, "y": 40.2, "w": 35.892, "h": 15.6, "tol": 0.001},
+             "b": {"x": 27.008, "y": 61.856, "w": 29.232, "h": 12.288, "tol": 0.001},
+             "c": {"x": 8, "y": 85.796, "w": 48.24, "h": 12.408, "tol": 0.001}}},
+    PIN_ABOUT + " The view moved by (20, 8): the labels of a column move by the 8 px along their "
+    "margin, not by the 20 px away from it, and their leaders grow.")
 
 CASES["pin-yield"] = case(
     "pin yield: a pinned label gives way to a more important item that has no other place",

@@ -23,7 +23,7 @@ import {
 } from "../env.js";
 import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect } from "../geom/index.js";
 import { type CurvePoints, MAX_CURVE_POINTS, PathError, flatten } from "../geom/path.js";
-import { convexHull, mainAxis, orientHoles, orientRings, polylabel, strokeRings } from "../geom/polygon.js";
+import { clipRing, convexHull, mainAxis, orientHoles, orientRings, polylabel, strokeRings } from "../geom/polygon.js";
 import { Shape } from "../geom/shape.js";
 import type { RegionFill } from "../grid/regions.js";
 import { asArray, asBool, asF64, asI64, asStr, asU64, at, errorMessage, get, isObject, items as itemsOf, parseRustF64 } from "../json.js";
@@ -184,6 +184,13 @@ export interface Area {
   radius: number;
   /** The frame of labels turned along the polygon's main axis (null: horizontal labels only). */
   turn: AreaTurn | null;
+  /** A label is turned at most this far (degrees). */
+  maxRotation: number;
+  /**
+   * The part in view of a polygon that runs out of it (spec §6.5): where the labels are
+   * placed. Null: in the whole polygon.
+   */
+  part: Area | null;
 }
 
 /**
@@ -205,15 +212,31 @@ export const AREA_TURN_MIN = 10.0;
 export function newArea(rings: P[][], maxRotation: number): Area {
   const [pole, poleDist] = polylabel(rings, false, 0.5);
   const angle = areaAngle(mainAxis(rings, pole), maxRotation);
-  let turn: AreaTurn | null = null;
-  if (angle !== null) {
-    const [sin, cos] = sinCosDeg(angle);
-    const turned = rings.map((r) => r.map((q) => pole.add(q.sub(pole).unrotate(cos, sin))));
-    turn = { angle, cos, sin, shape: Shape.polygon(turned, false, pole) };
-  }
+  const turn = angle !== null ? newAreaTurn(rings, pole, angle) : null;
   const shape = Shape.polygon(rings, false, pole);
   const bb = shape.bbox();
-  return { radius: 0.5 * len2d(bb.w(), bb.h()), shape, pole, poleDist, turn };
+  return { radius: 0.5 * len2d(bb.w(), bb.h()), shape, pole, poleDist, turn, maxRotation, part: null };
+}
+
+/** `AreaTurn::new`. */
+function newAreaTurn(rings: P[][], pole: P, angle: number): AreaTurn {
+  const [sin, cos] = sinCosDeg(angle);
+  const turned = rings.map((r) => r.map((q) => pole.add(q.sub(pole).unrotate(cos, sin))));
+  return { angle, cos, sin, shape: Shape.polygon(turned, false, pole) };
+}
+
+/**
+ * `Area::part_in`: the part of the polygon of `a` inside `view` (spec §6.5), without rings
+ * where nothing of it is; null for a polygon that lies in `view`.
+ */
+function partIn(a: Area, view: Rect): Area | null {
+  if (a.shape.kind !== "polygon" || view.containsRect(a.shape.bbox())) return null;
+  const rings = a.shape.poly.rings.map((r) => clipRing(r, view)).filter((r) => r.length >= 3);
+  // the polygon's largest circle is the part's, too, while it lies in view: a label at the
+  // pole keeps its place while the view cuts the rest of the polygon
+  if (!view.containsRect(Rect.fromCenter(a.pole, a.poleDist, a.poleDist))) return newArea(rings, a.maxRotation);
+  const turn = a.turn !== null ? newAreaTurn(rings, a.pole, a.turn.angle) : null;
+  return { ...a, turn, shape: Shape.polygon(rings, false, a.pole) };
 }
 
 /**
@@ -308,12 +331,10 @@ export class Line {
   }
 
   /**
-   * The arc lengths between which the labels' places are spread (spec §6.5a): the whole
-   * line, or in a window (`view`) its longest piece inside the view (the first on ties;
-   * the whole line when none is).
+   * The arc lengths of the longest piece of the line inside `view` (spec §6.5a; the first on
+   * ties).
    */
-  range(view: Rect | null): [number, number] {
-    if (view === null) return [0.0, this.len];
+  pieceIn(view: Rect): [number, number] | null {
     let best: [number, number] | null = null;
     let cur: [number, number] | null = null;
     const longer = (c: [number, number] | null, b: [number, number] | null): [number, number] | null =>
@@ -334,7 +355,7 @@ export class Line {
         cur = null;
       }
     }
-    return longer(cur, best) ?? [0.0, this.len];
+    return longer(cur, best);
   }
 
   /**
@@ -581,6 +602,9 @@ export class Item {
    */
   own: readonly [P, Shape, boolean] | null = null;
 
+  /** The view that the area or the line runs out of (spec §2.3): the label goes in it. */
+  view: Rect | null = null;
+
   /** The scale of the item's font class (1 without one). */
   classScale = 1;
 
@@ -678,6 +702,41 @@ export interface RasterSrc {
   opts: RasterOpts;
 }
 
+/**
+ * The leader that a warm-start label came with (spec §6.7): a stub; that of a boundary label,
+ * by the side of its column (`sideCode`); or one of the style in use, moved like the box,
+ * with the control points of a curved one.
+ */
+export type WarmLeader =
+  | { kind: "stub" }
+  | { kind: "column"; side: number }
+  | { kind: "line"; pts: P[]; curve: [P, P, P] | null; underline: boolean; fan: boolean };
+
+/**
+ * The leader of the warm-start placement `p` with the box `b`. The label of a group has none
+ * (`leaders`): its members' leaders follow from the box.
+ */
+function warmLeaderOf(p: unknown, b: Rect, style: LeaderStyle): WarmLeader | null {
+  const leader = get(p, "leader");
+  if (leader === undefined || get(p, "leaders") !== undefined) return null;
+  if (get(leader, "stub") === true) return { kind: "stub" };
+  const pts = pointsOf(get(leader, "points"));
+  if (pts.length < 2) return null;
+  const port = pts[pts.length - 1]!;
+  const model = asStr(get(p, "model"));
+  if (model === "boundary") {
+    // (a leader ends on the side of the box that faces the picture)
+    const off = [b.x1 - port.x, port.x - b.x0, b.y1 - port.y, port.y - b.y0];
+    const least = off.reduce(minf);
+    return { kind: "column", side: off.indexOf(least) };
+  }
+  if (asStr(get(leader, "style")) !== leaderStyleName(style)) return null;
+  const c = pointsOf(get(leader, "curve"));
+  const curve: [P, P, P] | null = c.length === 3 ? [c[0]!, c[1]!, c[2]!] : null;
+  const underline = pointsOf(get(leader, "underline")).length === 2;
+  return { kind: "line", pts, curve, underline, fan: model === "fan" };
+}
+
 /** The resolved problem. */
 export class Model {
   /** What the entry point of the solve brings along. */
@@ -744,11 +803,8 @@ export class Model {
   warmYield = false;
   /** The items whose warm-start placement says `pin: false`: warm-started, not pinned. */
   warmFree: Set<string> = new Set();
-  /**
-   * The leader of each warm-start box, moved with it, for the `angles`, `elbow` and
-   * `orthogonal` leader styles (the entry's `leader` of the same style; spec §6.7).
-   */
-  warmLeaders: Map<string, P[]> = new Map();
+  /** The leader of each warm-start box (the entry's `leader`; spec §6.7). */
+  warmLeaders: Map<string, WarmLeader> = new Map();
   /** The rotation of each turned warm-start box (degrees, not 0). */
   warmRotation: Map<string, number> = new Map();
   warnings: Issue[] = [];
@@ -785,14 +841,6 @@ export class Model {
    */
   frees(i: number): boolean {
     return this.warmPin && this.warmFree.has(this.items[i]!.id);
-  }
-
-  /**
-   * In a window, the working extent: where the labels of areas are looked for (spec §6.5).
-   * `null`: everywhere in the area.
-   */
-  areaView(): Rect | null {
-    return this.window ? this.extent : null;
   }
 
   /**
@@ -1450,6 +1498,17 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     else labelArea = (region ?? canvas).inflate(-pad);
   }
   const leaderArea = allowOutside || window ? null : canvas;
+  // the views that areas and lines run out of (spec §2.3)
+  const bounds = get(o.map("avoid.label"), "canvas_edge") === "hard" ? labelArea : null;
+  for (const it of items) {
+    const near = it.area !== null && extent.containsPoint(it.area.pole);
+    const shown = !window ? null : near ? extent : canvas;
+    const view = shown !== null && bounds !== null ? shown.intersection(bounds) : (shown ?? bounds);
+    if (view === null) continue;
+    if (it.area !== null) it.area.part = partIn(it.area, view);
+    const runsOut = it.area !== null ? it.area.part !== null : it.line !== null && !view.containsRect(it.line.bbox());
+    if (runsOut) it.view = view;
+  }
 
   // --- priority options ---
   const omission = o.string("priority.omission") === "prefix" ? Omission.Prefix : Omission.Strict;
@@ -1486,11 +1545,8 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   // (a group's label is placed for, and reported with, the middle of its members)
   for (const [rep, members] of groupsOf(items)) refs.set(items[rep]!.id, centroidOf(items, members));
   const leaders = LeaderOpts.from(o);
-  const ls = leaders.style;
-  const leaderStyle =
-    ls === LeaderStyle.Angles || ls === LeaderStyle.Elbow || ls === LeaderStyle.Orthogonal ? leaderStyleName(ls) : null;
   const warm = new Map<string, Rect | null>();
-  const warmLeaders = new Map<string, P[]>();
+  const warmLeaders = new Map<string, WarmLeader>();
   const warmRotation = new Map<string, number>();
   const warmFree = new Set<string>();
   for (const p of itemsOf(lookup(problem, "warm_start.placements"))) {
@@ -1506,34 +1562,24 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       const h = asF64(get(b, "h"));
       if (x !== null && y !== null && w !== null && h !== null) rect = Rect.xywh(x, y, w, h);
     }
+    const leader = rect === null ? null : warmLeaderOf(p, rect, leaders.style);
     const av = get(p, "anchor");
     const a = av === undefined ? null : pointsOfSingle(av);
     const r = refs.get(id);
-    let shift: P | null = null;
-    if (a !== null && r !== undefined) {
-      const d = r.sub(a);
-      if (Number.isFinite(d.x) && Number.isFinite(d.y)) shift = d;
-    }
-    if (rect !== null && shift !== null) rect = rect.translate(shift);
-    // a single leader (not a group's fan) of the style in use
-    const lv = get(p, "leader");
-    if (
-      placed &&
-      rect !== null &&
-      leaderStyle !== null &&
-      lv !== undefined &&
-      get(p, "leaders") === undefined &&
-      asStr(get(lv, "style")) === leaderStyle
-    ) {
-      let pts = pointsOf(get(lv, "points"));
-      if (pts.length >= 2) {
-        if (shift !== null) {
-          const d = shift;
-          pts = pts.map((q) => q.add(d));
+    if (rect !== null && a !== null && r !== undefined) {
+      let d = r.sub(a);
+      if (Number.isFinite(d.x) && Number.isFinite(d.y)) {
+        // (a column stays in its margin: its labels move along it)
+        if (leader?.kind === "column") d = leader.side <= 1 ? new P(0, d.y) : new P(d.x, 0);
+        rect = rect.translate(d);
+        if (leader?.kind === "line") {
+          leader.pts = leader.pts.map((q) => q.add(d));
+          const c = leader.curve;
+          if (c !== null) leader.curve = [c[0].add(d), c[1].add(d), c[2].add(d)];
         }
-        warmLeaders.set(id, pts);
       }
     }
+    if (placed && leader !== null) warmLeaders.set(id, leader);
     const rot = asF64(get(p, "rotation"));
     if (placed && rect !== null && rot !== null && rot !== 0 && Math.abs(rot) <= 100.0) warmRotation.set(id, rot);
     if (get(p, "pin") === false) warmFree.add(id);

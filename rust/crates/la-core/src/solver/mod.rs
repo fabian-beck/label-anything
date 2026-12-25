@@ -560,11 +560,9 @@ impl<'a> Solve<'a> {
                 None,
             );
             let kept = evaluate_and_prune(model, obs, env, &variants[i], fresh);
-            (
-                kept,
-                dropped,
-                warm_candidate(model, obs, env, item, &variants[i]),
-            )
+            let warm = warm_candidate(model, obs, env, item, &variants[i])
+                .filter(|c| !out_of_sight(item, c, kept.0.iter()));
+            (kept, dropped, warm)
         };
         let generated: Vec<Generated> = if self.env.has_cost_callback() {
             let env = self.env;
@@ -807,8 +805,7 @@ impl<'a> Solve<'a> {
             return None;
         };
         let b = *b;
-        let same = |v: &Variant| (v.w - b.w()).abs() <= 0.5 && (v.h - b.h()).abs() <= 0.5;
-        if self.variants[i].iter().any(|v| v.level == 0 && same(v)) {
+        if sized_like(&self.variants[i], 0, &b).is_some() {
             return None;
         }
         let steps = self.model.ladder.clone();
@@ -824,9 +821,7 @@ impl<'a> Solve<'a> {
             ) {
                 continue;
             }
-            let Some(vi) = (0..self.variants[i].len())
-                .find(|&k| self.variants[i][k].level == level && same(&self.variants[i][k]))
-            else {
+            let Some(vi) = sized_like(&self.variants[i], level, &b) else {
                 continue;
             };
             let item = &self.model.items[i];
@@ -837,7 +832,8 @@ impl<'a> Solve<'a> {
             c.level = level;
             c.set_variant_shape(v);
             Evaluator::new(self.model, self.obs, self.env).eval(&mut c, v, None);
-            if !c.feasible {
+            let others = self.by_item[i].iter().map(|&k| &self.cands[k as usize]);
+            if !c.feasible || out_of_sight(item, &c, others) {
                 return None;
             }
             let id = self.cands.len() as u32;
@@ -1009,7 +1005,7 @@ fn raw_candidates(
             // (the ladder's `distant` and `boundary` steps) makes none of them again.
             let mut inside: Vec<Cand> = Vec::new();
             if let Some(rank) = generate::area_rank(item) {
-                generate::area(item, vi, v, rank, model.area_view(), &mut inside);
+                generate::area(item, vi, v, rank, &mut inside);
             }
             if inside.is_empty() && item.own_only() {
                 // no place inside the area: no label
@@ -1025,7 +1021,7 @@ fn raw_candidates(
             // line anchors: places along the line; beside the dot halfway along it only
             // when the label has none (spec §6.5a)
             let mut along: Vec<Cand> = Vec::new();
-            generate::line(item, vi, v, model.area_view(), &mut along);
+            generate::line(item, vi, v, &mut along);
             if along.is_empty() && item.own_only() {
                 // no place along the line: no label
             } else if along.is_empty() {
@@ -1102,8 +1098,25 @@ fn evaluate_and_prune(
     (fresh, pruned)
 }
 
-/// The level-0 variant of an item's warm-start box (width and height within 0.5 px) and
-/// the box; none for the non-representative members of a group.
+/// The variant of ladder level `level` that the warm-start box `b` is the box of: the
+/// nearest in size, with width and height within 0.5 px (the first of equally near ones).
+fn sized_like(variants: &[Variant], level: u8, b: &Rect) -> Option<usize> {
+    let mut best: Option<(f64, usize)> = None;
+    for (k, v) in variants.iter().enumerate() {
+        let (dw, dh) = ((v.w - b.w()).abs(), (v.h - b.h()).abs());
+        if v.level == level
+            && dw <= 0.5
+            && dh <= 0.5
+            && best.is_none_or(|(d, _)| dw + dh < d - 1e-9)
+        {
+            best = Some((dw + dh, k));
+        }
+    }
+    best.map(|(_, k)| k)
+}
+
+/// The level-0 variant of an item's warm-start box and the box; none for the
+/// non-representative members of a group.
 fn warm_variant(
     model: &Model,
     item: &crate::model::Item,
@@ -1115,10 +1128,19 @@ fn warm_variant(
     let Some(Some(b)) = model.warm.get(&item.id) else {
         return None;
     };
-    let vi = variants
-        .iter()
-        .position(|v| v.level == 0 && (v.w - b.w()).abs() <= 0.5 && (v.h - b.h()).abs() <= 0.5)?;
-    Some((vi, *b))
+    Some((sized_like(variants, 0, b)?, *b))
+}
+
+/// Whether the warm-start box `c` of an area or a line has gone out of view while one of the
+/// item's `others` lies in view (spec §6.7).
+fn out_of_sight<'a>(
+    item: &crate::model::Item,
+    c: &Cand,
+    mut others: impl Iterator<Item = &'a Cand>,
+) -> bool {
+    item.view.is_some_and(|view| {
+        !view.touches(&c.rect) && others.any(|o| o.feasible && view.contains_rect(&o.rect))
+    })
 }
 
 /// The warm-start box of an item as an extra level-0 candidate (when statically
@@ -1133,9 +1155,7 @@ fn warm_candidate(
     let Some(Some(b)) = model.warm.get(&item.id) else {
         return None;
     };
-    let vi = variants
-        .iter()
-        .position(|v| (v.w - b.w()).abs() <= 0.5 && (v.h - b.h()).abs() <= 0.5)?;
+    let vi = sized_like(variants, 0, b)?;
     let v = &variants[vi];
     let mut c = generate::warm(model, item, vi, v, *b)?;
     c.warm = true;

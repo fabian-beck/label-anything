@@ -95,13 +95,20 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Windows for views that pan and zoom: with `canvas.overscan` the canvas shows part of a
   larger drawing. What lies up to that far beyond the canvas is labeled as well, labels
   cross its edges and are cut there by the host, and `canvas.region` gives the bounds of
-  the whole drawing. A label at the border keeps its place while the view moves; areas are
-  passed whole and keep their names where they are. A point beyond the overscan is a mark
+  the whole drawing. A label at the border keeps its place while the view moves. Areas and
+  lines are passed whole: a street has its name on its longest piece in view, and the name of
+  a country comes in with its middle, or goes in the part in view while the middle is far
+  outside. A point beyond the overscan is a mark
   only (reason `outside`): labels keep off it before it comes in.
+- An area or a line that runs out of the canvas or `canvas.region` is labeled on its part
+  inside. Its label was looked for in the whole of it, and was often left out.
 - Pinned labels for a view that is only panned: with `warm_start.pin` every label keeps
   its box exactly where the hard rules still allow it, whatever its priority, and the
   solve only adds labels around them (`stats.pinned`). No label moves while a map is
-  panned. A turned label is pinned with its rotation, and neither the region map, a raster
+  panned. A turned label is pinned with its rotation, one on a leader with the leader, a
+  `keep_with` set as a whole, and a label in a margin stays there and follows its point
+  along it (before, labels in a margin, in fans and on curved leaders were placed anew).
+  Neither the region map, a raster
   that shifts with the view, nor `placement.own_nearest` unpins a label. For a view that
   was zoomed, `pin: "yield"` keeps the labels likewise but lets one give way to a more
   important label, a line's label stays at its place along the line, and `pin: false` on a
@@ -236,6 +243,12 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   the hover label of sigma shows names that have no place. `serveEngine` takes the promise of
   an engine. `canvasMeasure` measures a problem without a font family in `sans-serif`: the
   browser ignored the family `default`, and with it the font size.
+- The graph helpers place labels as the libraries draw them. `labelCytoscape` takes size,
+  wrapping, background and turn from the stylesheet, names a compound node on its top edge and
+  a curved edge along its curve, knows the shapes of the nodes and lets leaders go with them;
+  `remove()` gives back the app's own styles. `labelSigma` follows sigma's label settings,
+  `setGraph` and reducers set later. It needs sigma.js 3, or 2 since 2.3, and says so with
+  sigma.js 4. `LabelMotion` draws a changed or rewrapped text in its size at once.
 - Java ≥ 17: `io.github.fabian-beck:label-anything`, through FFM on Java 22+ and JNI
   before.
 - C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go. The library

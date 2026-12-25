@@ -291,28 +291,48 @@ function bandOrder(s: Solve): [number[], number] {
 /**
  * Pinned labels (`warm_start.pin`, spec §10.1): the `items`, in their order, keep their
  * warm-start boxes where these are statically feasible, free of the labels placed before
- * them and within the label budget. Before any band every item, whatever its key; with
- * `pin: "yield"` the items of a band when its turn comes. The box is the level-0
- * warm-start candidate, else that of a ladder variant (a label the previous solve
- * degraded). Not for the members of `keep_with` sets.
+ * them and within the label budget; the members of a `keep_with` set at the first one, all
+ * of them or none. Before any band every item, whatever its key; with `pin: "yield"` the
+ * items of a band when its turn comes.
  */
 function pin(s: Solve, g: Greedy, items: readonly number[]): void {
   for (const i of items) {
-    if (g.done[i] || s.pri.setOf[i]! >= 0 || !s.model.pins(i)) continue;
-    let c: number | null;
-    const w = s.warmCand[i];
-    if (w !== null && w !== undefined) {
-      // (level-0 candidates are tracked: dead once a pinned label is in the way)
-      c = g.alive[w] ? w : null;
-    } else {
-      c = s.warmLadderCandidate(i);
-      if (c !== null && !s.state.isFree(s.cands[c]!, s.cands, s.obs, i)) c = null;
+    const members = unit(s.pri, i);
+    if (members[0] !== i || members.some((m) => g.done[m] || !s.model.pins(m))) continue;
+    const before = members.length > 1 ? { alive: g.alive.slice(), live: g.live.slice() } : null;
+    let held = 0;
+    while (held < members.length && pinOne(s, g, members[held]!)) held += 1;
+    if (held < members.length && before !== null) {
+      for (const m of members.slice(0, held)) {
+        s.state.unplace(m, s.cands);
+        s.pinned[m] = false;
+        s.reasons[m] = null;
+        g.done[m] = 0;
+      }
+      g.alive = before.alive;
+      g.live = before.live;
     }
-    if (c === null) continue;
-    if (!s.budgetAllows()) continue;
-    commit(s, g, i, c);
-    s.pinned[i] = true;
   }
+}
+
+/**
+ * Pin item `i` to its warm-start box, if that is free: the level-0 warm-start candidate, else
+ * that of a ladder variant (a label the previous solve degraded).
+ */
+function pinOne(s: Solve, g: Greedy, i: number): boolean {
+  let c: number | null;
+  const w = s.warmCand[i];
+  if (w !== null && w !== undefined) {
+    // (level-0 candidates are tracked: dead once a pinned label is in the way)
+    c = g.alive[w] ? w : null;
+  } else {
+    c = s.warmLadderCandidate(i);
+    if (c !== null && !s.state.isFree(s.cands[c]!, s.cands, s.obs, i)) c = null;
+  }
+  if (c === null || !s.budgetAllows()) return false;
+  commit(s, g, i, c);
+  s.pinned[i] = true;
+  return true;
 }
 
 /**

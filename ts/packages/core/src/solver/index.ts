@@ -62,7 +62,6 @@ export type Reach =
 
 const FIRST: Reach = { kind: "first" };
 
-/** Everything the solver works on. */
 /**
  * The models whose candidates an item gets: a label that lies in its area or along its line
  * or nowhere (`placement.fallback`: `none`) does not go on a leader
@@ -72,6 +71,25 @@ function ownModels(item: Item, models: Models): Models {
   return item.ownOnly() ? ((models & ~(Models.DISTANT | Models.BOUNDARY)) as Models) : models;
 }
 
+/**
+ * The variant of ladder level `level` that the warm-start box `b` is the box of: the nearest
+ * in size, with width and height within 0.5 px (the first of equally near ones); −1 without.
+ */
+function sizedLike(variants: readonly Variant[], level: number, b: Rect): number {
+  let best = -1;
+  let off = 0;
+  for (const [k, v] of variants.entries()) {
+    const dw = Math.abs(v.w - b.w());
+    const dh = Math.abs(v.h - b.h());
+    if (v.level === level && dw <= 0.5 && dh <= 0.5 && (best < 0 || dw + dh < off - 1e-9)) {
+      best = k;
+      off = dw + dh;
+    }
+  }
+  return best;
+}
+
+/** Everything the solver works on. */
 export class Solve {
   cands: Cand[] = [];
   /** Candidate ids per item (all generated levels). */
@@ -323,10 +341,10 @@ export class Solve {
     if (item.line !== null) {
       // line anchors: places along the line; beside the dot halfway along it only when
       // the label has none (spec §6.5a)
-      line(item, vi, v, this.model.areaView(), inside);
+      line(item, vi, v, inside);
     } else {
       const rank = areaRank(item);
-      if (rank !== null) area(item, vi, v, rank, this.model.areaView(), inside);
+      if (rank !== null) area(item, vi, v, rank, inside);
     }
     if (inside.length === 0 && item.ownOnly()) {
       // no place in the area or along the line: no label
@@ -608,12 +626,10 @@ export class Solve {
     const b = this.model.warm.get(item.id);
     if (b === undefined || b === null) return;
     if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
-    const vs = this.variants[i]!;
-    const v0 = vs.findIndex((v) => v.level === 0 && Math.abs(v.w - b.w()) <= 0.5 && Math.abs(v.h - b.h()) <= 0.5);
-    if (v0 >= 0) this.warmBox[i] = [v0, b];
-    const vi = vs.findIndex((v) => Math.abs(v.w - b.w()) <= 0.5 && Math.abs(v.h - b.h()) <= 0.5);
+    const vi = sizedLike(this.variants[i]!, 0, b);
     if (vi < 0) return;
-    const v = vs[vi]!;
+    this.warmBox[i] = [vi, b];
+    const v = this.variants[i]![vi]!;
     const c = warm(this.model, item, vi, v, b);
     if (c === null) return;
     c.warm = true;
@@ -621,11 +637,24 @@ export class Solve {
     c.level = 0;
     c.setVariantShape(v);
     this.evaluator.eval(c, v, null);
-    if (c.feasible) {
+    if (c.feasible && !this.outOfSight(i, c)) {
       this.warmCand[i] = this.cands.length;
       this.byItem[i]!.push(this.cands.length);
       this.cands.push(c);
     }
+  }
+
+  /**
+   * Whether the warm-start box `c` of item `i`, an area or a line, has gone out of view while
+   * one of the item's other candidates lies in view (spec §6.7).
+   */
+  private outOfSight(i: number, c: Cand): boolean {
+    const view = this.model.items[i]!.view;
+    if (view === null || view.touches(c.rect)) return false;
+    return this.byItem[i]!.some((k) => {
+      const o = this.cands[k]!;
+      return o.feasible && view.containsRect(o.rect);
+    });
   }
 
   /** Generate the pending level-0 distant candidates of item `i` (once). */
@@ -792,8 +821,7 @@ export class Solve {
     const item = this.model.items[i]!;
     const b = this.model.warm.get(item.id);
     if (b === undefined || b === null) return null;
-    const same = (v: Variant) => Math.abs(v.w - b.w()) <= 0.5 && Math.abs(v.h - b.h()) <= 0.5;
-    if (this.variants[i]!.some((v) => v.level === 0 && same(v))) return null;
+    if (sizedLike(this.variants[i]!, 0, b) >= 0) return null;
     const steps = this.model.ladder.slice();
     for (let si = 0; si < steps.length; si++) {
       const step = steps[si]!;
@@ -804,7 +832,7 @@ export class Solve {
         continue;
       }
       const vs = this.variants[i]!;
-      const vi = vs.findIndex((v) => v.level === level && same(v));
+      const vi = sizedLike(vs, level, b);
       if (vi < 0) continue;
       const v = vs[vi]!;
       const c = warm(this.model, item, vi, v, b);
@@ -814,7 +842,7 @@ export class Solve {
       c.level = level;
       c.setVariantShape(v);
       this.evaluator.eval(c, v, null);
-      if (!c.feasible) return null;
+      if (!c.feasible || this.outOfSight(i, c)) return null;
       const id = this.cands.length;
       this.byItem[i]!.push(id);
       this.cands.push(c);
