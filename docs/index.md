@@ -78,8 +78,8 @@ in bold.</figcaption>
 
     ---
 
-    When not everything fits, your priorities decide which labels stay. The result explains
-    every omission. [Priority](tutorials/priority.md)
+    When not everything fits, your priorities decide which labels stay. The result gives a
+    reason for every omission. [Priority](tutorials/priority.md)
 
 -   :material-code-braces:{ .lg .middle } **Every language, one result**
 
