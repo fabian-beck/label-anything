@@ -431,6 +431,12 @@ invalid = {
     "mark-extra-prop": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1, "mark": {"shape": "circle", "r": 2, "rx": 3}}, "label": {"type": "text", "text": "A"}}]},
                         [("/items/0/anchor/mark/rx", "unknown_property")], []),
     "icon-missing-height": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1}, "label": {"type": "icon", "width": 3}}]}, [("/items/0/label/height", "required")], []),
+    # a type that no label has: one error, which names all types
+    "label-type": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1}, "label": label} for label in (
+        {"type": "image", "width": 9, "height": 9}, {"type": "composite", "parts": [{"type": "txt", "text": "A"}]})]},
+        [("/items/0/label/type", "enum"), ("/items/1/label/parts/0/type", "enum")], []),
+    # the wrong entry of a list, not the list
+    "position-order-entry": ({"items": [], "placement": {"position_order": ["top", "r"]}}, [("/placement/position_order/1", "enum")], []),
     "text-label-no-text": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1}, "label": {"type": "text"}}]}, [("/items/0/label/text", "required")], []),
     "bad-degrade-step": ({"items": [], "degrade": ["wrap", "shrink:2"]}, [("/degrade/1", "pattern")], []),
     "duplicate-implicit-id": ({"items": [pt("1", 1, 1, "A"), {"anchor": {"type": "point", "x": 1, "y": 1}, "label": {"type": "text", "text": "B"}}]}, [("/items/1", "duplicate_id")], []),

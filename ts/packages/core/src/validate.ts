@@ -801,7 +801,7 @@ class Interp {
       this.check(s, v, ptr, unit, false, new Sink(errs));
       return errs.list;
     });
-    for (const issue of bestAlternative(results, render(ptr))) sink.push(issue);
+    for (const issue of bestAlternative(results, v, render(ptr))) sink.push(issue);
   }
 }
 
@@ -816,6 +816,12 @@ function notInEnum(e: readonly unknown[], v: unknown): string {
   const list = e.map((x) => short(x)).join(", ");
   const near = typeof v === "string" ? suggest(v, strings(e)) : null;
   return near !== null ? `must be one of ${list} (did you mean "${near}"?)` : `must be one of ${list}`;
+}
+
+/** The values that an error of the code `const` or `enum` asks for. */
+function wanted(e: Issue): unknown[] {
+  const list = e.message.replace(/^must be (one of )?/, "").replace(/ \(did you mean.*$/, "");
+  return JSON.parse(`[${list}]`) as unknown[];
 }
 
 /** The message for a property `k` that is none of `props`. */
@@ -839,12 +845,16 @@ function requiredNames(alts: readonly unknown[]): string {
 }
 
 /**
- * Choose the most plausible failed alternative: no type error at the location, no
- * discriminator (`type`/`shape`) mismatch, then the fewest errors; ties → first.
+ * Choose the most plausible failed alternative for the value `v`: no type error at the
+ * location, no discriminator (`type`/`shape`) mismatch, then the fewest errors; ties → first.
  */
-function bestAlternative(results: Issue[][], ptr: string): Issue[] {
+function bestAlternative(results: Issue[][], v: unknown, ptr: string): Issue[] {
   const discType = ptrJoin(ptr, "type");
   const discShape = ptrJoin(ptr, "shape");
+  // the `type`s of all alternatives, when `v` has none of them
+  const wrongTag = (e: Issue): boolean => e.pointer === discType && (e.code === "const" || e.code === "enum");
+  const tags = results.map((errs) => errs.find(wrongTag));
+  const types = tags.every((e) => e !== undefined) ? tags.flatMap(wanted) : null;
   let best: Issue[] | null = null;
   let b0 = 0;
   let b1 = 0;
@@ -857,8 +867,10 @@ function bestAlternative(results: Issue[][], ptr: string): Issue[] {
     const at = e.message.indexOf(", got ");
     if (at >= 0) otherTypes.push(e.message.slice("expected ".length, at));
   }
+  // (a list or an object is of another type than every value of an enum)
+  const composite = typeof v === "object" && v !== null;
   for (const errs of results) {
-    const rootType = errs.some((e) => e.pointer === ptr && e.code === "type") ? 1 : 0;
+    const rootType = errs.some((e) => e.pointer === ptr && (e.code === "type" || (composite && (e.code === "enum" || e.code === "const")))) ? 1 : 0;
     const disc = errs.some(
       (e) => (e.pointer === discType || e.pointer === discShape) && (e.code === "const" || e.code === "enum"),
     )
@@ -873,6 +885,8 @@ function bestAlternative(results: Issue[][], ptr: string): Issue[] {
     }
   }
   const out = best ?? [];
+  const at = out.findIndex(wrongTag);
+  if (types !== null && at >= 0) out[at] = new Issue(discType, "enum", notInEnum(types, get(v, "type")));
   // a value outside an enum, where other alternatives take other types: name them too
   // (`must be one of "hard", "ignore", or a number`)
   if (out.length === 1 && out[0]!.pointer === ptr && out[0]!.code === "enum") {

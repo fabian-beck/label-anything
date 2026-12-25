@@ -348,6 +348,22 @@
       ],
       "warnings": []
     },
+    "validate/label-type.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/0/label/type",
+          "code": "enum",
+          "message": "must be one of \"text\", \"icon\", \"box\", \"composite\""
+        },
+        {
+          "pointer": "/items/1/label/parts/0/type",
+          "code": "enum",
+          "message": "must be one of \"text\", \"icon\", \"box\" (did you mean \"text\"?)"
+        }
+      ],
+      "warnings": []
+    },
     "validate/line-one-point.json": {
       "valid": false,
       "errors": [
@@ -501,6 +517,17 @@
           "pointer": "/warm_start/placements/0/pin",
           "code": "type",
           "message": "expected boolean, got string"
+        }
+      ],
+      "warnings": []
+    },
+    "validate/position-order-entry.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/placement/position_order/1",
+          "code": "enum",
+          "message": "must be one of \"top\", \"right\", \"bottom\", \"left\", \"top-right\", \"bottom-right\", \"top-left\", \"bottom-left\""
         }
       ],
       "warnings": []

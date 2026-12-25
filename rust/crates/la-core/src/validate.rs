@@ -555,18 +555,7 @@ impl<'s> Interp<'s> {
         }
         if let Some(e) = k.r#enum {
             if !e.iter().any(|x| json_eq(x, v)) {
-                sink.err(ptr, "enum", || {
-                    let list: Vec<String> = e.iter().map(short).collect();
-                    let near = v
-                        .as_str()
-                        .and_then(|s| suggest(s, e.iter().filter_map(|x| x.as_str())));
-                    match near {
-                        Some(n) => {
-                            format!("must be one of {} (did you mean \"{n}\"?)", list.join(", "))
-                        }
-                        None => format!("must be one of {}", list.join(", ")),
-                    }
-                });
+                sink.err(ptr, "enum", || not_in_enum(e, v));
                 if sink.done() {
                     return evaluated;
                 }
@@ -862,10 +851,30 @@ impl<'s> Interp<'s> {
             self.check(s, v, ptr, unit, false, &mut Sink::Collect(&mut errs));
             errs.0
         };
-        for e in best_alternative(alts.iter().map(errors_of).collect(), &ptr.render()) {
+        for e in best_alternative(alts.iter().map(errors_of).collect(), v, &ptr.render()) {
             sink.push(e);
         }
     }
+}
+
+/// The message for a value `v` outside the enum `e`.
+fn not_in_enum(e: &[Value], v: &Value) -> String {
+    let list = e.iter().map(short).collect::<Vec<_>>().join(", ");
+    let near = v
+        .as_str()
+        .and_then(|s| suggest(s, e.iter().filter_map(|x| x.as_str())));
+    match near {
+        Some(n) => format!("must be one of {list} (did you mean \"{n}\"?)"),
+        None => format!("must be one of {list}"),
+    }
+}
+
+/// The values that an error of the code `const` or `enum` asks for.
+fn wanted(e: &Issue) -> Option<Vec<Value>> {
+    let list = e.message.strip_prefix("must be ")?;
+    let list = list.strip_prefix("one of ").unwrap_or(list);
+    let list = list.split(" (did you mean").next()?;
+    serde_json::from_str(&format!("[{list}]")).ok()
 }
 
 fn required_only(alts: &[Schema]) -> bool {
@@ -881,11 +890,17 @@ fn required_names(alts: &[Schema]) -> String {
     alts.iter().map(names).collect::<Vec<_>>().join(" | ")
 }
 
-/// Choose the most plausible failed alternative: no type error at the location, no
-/// discriminator (`type`/`shape`) mismatch, then the fewest errors; ties → first.
-fn best_alternative(results: Vec<Vec<Issue>>, ptr: &str) -> Vec<Issue> {
+/// Choose the most plausible failed alternative for the value `v`: no type error at the
+/// location, no discriminator (`type`/`shape`) mismatch, then the fewest errors; ties → first.
+fn best_alternative(results: Vec<Vec<Issue>>, v: &Value, ptr: &str) -> Vec<Issue> {
     let disc_type = ptr_join(ptr, "type");
     let disc_shape = ptr_join(ptr, "shape");
+    // the `type`s of all alternatives, when `v` has none of them
+    let wrong_type = |e: &&Issue| e.pointer == disc_type && (e.code == "const" || e.code == "enum");
+    let types: Option<Vec<Vec<Value>>> = results
+        .iter()
+        .map(|errs| errs.iter().find(wrong_type).and_then(wanted))
+        .collect();
     let mut best: Option<((u8, u8, usize), Vec<Issue>)> = None;
     // the types of the alternatives that failed on the value's type alone
     let other_types: Vec<String> = results
@@ -899,8 +914,13 @@ fn best_alternative(results: Vec<Vec<Issue>>, ptr: &str) -> Vec<Issue> {
             _ => None,
         })
         .collect();
+    // (a list or an object is of another type than every value of an enum)
+    let composite = v.is_array() || v.is_object();
     for errs in results {
-        let root_type = errs.iter().any(|e| e.pointer == ptr && e.code == "type") as u8;
+        let root_type = errs.iter().any(|e| {
+            e.pointer == ptr
+                && (e.code == "type" || composite && matches!(&*e.code, "enum" | "const"))
+        }) as u8;
         let disc = errs.iter().any(|e| {
             (e.pointer == disc_type || e.pointer == disc_shape)
                 && (e.code == "const" || e.code == "enum")
@@ -913,6 +933,10 @@ fn best_alternative(results: Vec<Vec<Issue>>, ptr: &str) -> Vec<Issue> {
     let Some((_, mut out)) = best else {
         return vec![];
     };
+    if let (Some(types), Some(i)) = (types, out.iter().position(|e| wrong_type(&e))) {
+        let message = not_in_enum(&types.concat(), &v["type"]);
+        out[i] = Issue::new(disc_type.as_str(), "enum", message);
+    }
     // a value outside an enum, where other alternatives take other types: name them too
     // (`must be one of "hard", "ignore", or a number`)
     if let [e] = out.as_mut_slice() {
