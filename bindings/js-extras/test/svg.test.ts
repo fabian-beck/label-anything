@@ -26,6 +26,13 @@ describe("snapshotSvg", () => {
     expect(svg.querySelector("g")!.getAttribute("inkscape:label")).toBe("Layer 1"); // the page is left alone
   });
 
+  it("tells marks with the same id apart", () => {
+    document.body.innerHTML = `<svg width="100" height="50"><circle id="dot" cx="10" cy="20" r="5"/><circle id="dot" cx="80" cy="20" r="5"/></svg>`;
+    const svg = document.querySelector("svg")!;
+    const { boxes } = markBoxes(snapshotSvg(svg, { marks: [...svg.children] }));
+    expect(boxes.map((b) => b?.x)).toEqual([5, 75]);
+  });
+
   it("takes the size of an <svg> from the page, and from its viewBox if it has one", () => {
     const size = (attrs: string) => {
       const { scene } = markBoxes(snapshotSvg(page(`<svg ${attrs}></svg>`)));

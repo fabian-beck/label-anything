@@ -64,3 +64,20 @@ for (const dir of ["ltr", "rtl"]) {
     expect(r).toEqual({ marks: ["right", "left", "left"], strayed: [] });
   });
 }
+
+test("labels are beside dots that the page's CSS moves", async ({ page }) => {
+  await open(page, `
+    circle:nth-of-type(1) { translate: 40px 10px }
+    circle:nth-of-type(2) { transform-box: fill-box; transform-origin: center; transform: scale(2) }
+    circle:nth-of-type(3) { transform-origin: 60px 40px; transform: rotate(5deg) }`);
+  const gaps = await page.evaluate(() => {
+    const { svg } = globalThis.t.scatterplot(["Rome", "Oslo", "Bern"]);
+    const dots = [...svg.querySelectorAll("circle")].map((c) => c.getBoundingClientRect());
+    return [...svg.querySelectorAll(".la-label")].map((t) => {
+      const [a, b] = [dots[t.dataset.id], t.getBoundingClientRect()];
+      return Math.hypot(Math.max(b.left - a.right, 0, a.left - b.right), Math.max(b.top - a.bottom, 0, a.top - b.bottom));
+    });
+  });
+  expect(gaps).toHaveLength(3);
+  expect(Math.max(...gaps)).toBeLessThan(6);
+});
