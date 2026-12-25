@@ -17,7 +17,7 @@
  * labels stay in their facet. Labels with an asynchronous engine are filled in when the
  * result arrives.
  */
-import { text as plotText, type RenderableMark, type TextOptions } from "@observablehq/plot";
+import { initializer, text as plotText, type RenderableMark, type TextOptions } from "@observablehq/plot";
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { andThen, resolveEngine } from "./engine.js";
 import { numericWeight, type CssFont } from "./measure.js";
@@ -138,7 +138,8 @@ export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: Labe
     ...textOptions
   } = options;
   const helper: LabelOptions<D> = { engine, priority, attrs, preset, avoid, leaders, placement, solver, padding, problem, measure, placeOptions };
-  const rows = Array.from(data as ArrayLike<D>);
+  /** What the labels stand for: the rows of `data`, or what a transform makes of them, such as groups. */
+  let rows: D[] = [];
 
   /** The groups drawn by this mark: those of the facets before are not in their places yet. */
   const own = new WeakSet<Element>();
@@ -204,5 +205,12 @@ export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: Labe
   }
 
   // (a clip path, also one for all marks of the plot, would cut the labels in the margins)
-  return plotText(data as Iterable<D>, { ...(textOptions as TextOptions), clip: null, render: render as unknown as TextOptions["render"] });
+  const drawn = { ...(textOptions as TextOptions), clip: null, render: render as unknown as TextOptions["render"] };
+  return plotText(
+    data as Iterable<D>,
+    initializer(drawn, (transformed) => {
+      rows = Array.from(transformed as ArrayLike<D>);
+      return {};
+    }),
+  );
 }

@@ -37,6 +37,16 @@ describe("labelAnything (Observable Plot mark)", () => {
     expect(svg.querySelectorAll("g[aria-label=labels] text").length).toBe(engine.calls.length && 5 - countUnplaced(engine));
   });
 
+  it("asks for the priority of what is labeled: the groups of a transform, the rows of an iterator", () => {
+    const engine = fakeEngine();
+    const priority = (d: unknown) => (Array.isArray(d) ? d.length : (d as (typeof cars)[number]).power);
+    const strong = { x: (d: (typeof cars)[number]) => d.power > 120, y: "economy", text: "name", engine, priority };
+    Plot.plot({ marks: [labelAnything(cars, Plot.groupX({ y: "mean", text: "first" }, strong))] });
+    expect(engine.last.problem.items.map((i) => i.priority)).toEqual([2, 3]);
+    Plot.plot({ marks: [labelAnything(new Map(cars.map((d) => [d.name, d])).values(), { x: "power", y: "economy", text: "name", engine, priority })] });
+    expect(engine.last.problem.items.map((i) => i.priority)).toEqual(cars.map((d) => d.power));
+  });
+
   it("lets labels cover the grid, but not the axes and lines", () => {
     const engine = fakeEngine();
     const xy = { x: "power", y: "economy" };
