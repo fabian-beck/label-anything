@@ -1,6 +1,6 @@
 //! Label measurement and label variants (spec §5.1–5.4).
 
-use crate::env::{Env, FontSpec};
+use crate::env::{Env, FontSpec, TextMetrics};
 use crate::geom::polygon::{self, convex_hull};
 use crate::geom::{Rect, P};
 use crate::math::{clampf, maxf, minf, sign_eps};
@@ -22,7 +22,7 @@ pub fn user_fonts(
 ) -> Result<Option<FontBook>, (String, String)> {
     use crate::model::{LabelSpec, PartSpec};
     let mut book: Option<FontBook> = None;
-    let mut loaded: Vec<(String, String)> = Vec::new(); // (file, family)
+    let mut loaded: Vec<(Arc<str>, String)> = Vec::new(); // (file, family)
     for item in &mut model.items {
         let crate::model::Item {
             input: i,
@@ -112,9 +112,17 @@ impl<'a> Measurer<'a> {
         }
     }
 
+    /// The host's measurement of `text`, if it has one.
+    fn host(&self, text: &str, spec: &FontSpec) -> Option<TextMetrics> {
+        let m = self.env.measure(text, spec)?;
+        let finite = [m.width, m.ascent, m.descent].iter().all(|v| v.is_finite());
+        assert!(finite, "Env::measure: {m:?} for the text {text:?}");
+        Some(m)
+    }
+
     pub fn width(&self, font: &FontSel, scale: f64, text: &str) -> f64 {
         let spec = font.spec(scale);
-        if let Some(m) = self.env.measure(text, &spec) {
+        if let Some(m) = self.host(text, &spec) {
             return m.width;
         }
         let f = self
@@ -171,7 +179,7 @@ impl<'a> Measurer<'a> {
     /// The outline of a text for leaders (spec §7), relative to its box's top left: the
     /// convex hull of the cells of the glyphs of its `lines` ([`la_text::Font::ink_cells`]),
     /// each line from its start (`x_offsets`) on its baseline (`baselines`), grown by
-    /// [`INK_GAP`]. `None` when a line is measured with full shaping, the font has no glyph
+    /// `INK_GAP`. `None` when a line is measured with full shaping, the font has no glyph
     /// bounds, or no glyph has an outline. For text the fonts measure, not the host.
     pub fn text_outline(
         &self,
@@ -202,7 +210,7 @@ impl<'a> Measurer<'a> {
     /// (ascent, descent) in px, both positive, and whether the host measured them.
     pub fn vmetrics(&self, font: &FontSel, scale: f64) -> (f64, f64, bool) {
         let spec: FontSpec = font.spec(scale);
-        if let Some(m) = self.env.measure("", &spec) {
+        if let Some(m) = self.host("", &spec) {
             return (m.ascent, m.descent, true);
         }
         let f = self

@@ -5,16 +5,15 @@
  *      -Lrust/target/release -llabelanything -o basics
  *   LD_LIBRARY_PATH=rust/target/release ./basics
  */
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include "label_anything.h"
 
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "check failed: %s\n", #cond); return 1; } } while (0)
 
+/* --8<-- [start:program] */
+#include <stdio.h>
+#include "label_anything.h"
+
 int main(void) {
-    /* --8<-- [start:place] */
     const char *problem =
         "{\"canvas\": {\"width\": 400, \"height\": 300}, \"items\": ["
         "{\"id\": \"a\", \"anchor\": {\"type\": \"point\", \"x\": 120, \"y\": 80}, \"label\": {\"type\": \"text\", \"text\": \"Alpha\"}},"
@@ -26,17 +25,19 @@ int main(void) {
     } else {
         fprintf(stderr, "rc=%d: %s\n", rc, result);   /* JSON array of {pointer, code, message} */
     }
-    /* --8<-- [end:place] */
-    CHECK(rc == LA_OK && strstr(result, "\"hard_violations\":0") != NULL);
+    la_free(result);                            /* every returned string, exactly once */
+    /* --8<-- [end:program] */
+    CHECK(rc == LA_OK);
+    CHECK(la_place_json(problem, NULL, 0, 0, &result) == LA_OK && strstr(result, "\"hard_violations\":0") != NULL);
 
     /* --8<-- [start:render] */
     char *svg = NULL;
     if (la_render_svg(problem, result, &svg) == LA_OK) {
-        printf("overlay: %zu bytes of SVG\n", strlen(svg));
+        puts(svg);
     }
     la_free(svg);
-    la_free(result);                            /* every returned string, exactly once */
     /* --8<-- [end:render] */
+    la_free(result);
 
     /* --8<-- [start:validate] */
     char *report = NULL;
@@ -49,7 +50,7 @@ int main(void) {
 
     /* --8<-- [start:pixels] */
     enum { W = 400, H = 300 };
-    uint8_t *rgba = malloc(W * H * 4);          /* row-major RGBA8, straight alpha */
+    static uint8_t rgba[W * H * 4];             /* row-major RGBA8, straight alpha */
     for (int i = 0; i < W * H; i++) {
         int x = i % W;
         uint8_t v = (x >= 180 && x < 220) ? 30 : 250;   /* a dark vertical band */
@@ -61,7 +62,6 @@ int main(void) {
         " \"avoid\": {\"label\": {\"ink\": \"hard\"}}, \"items\": [{\"id\": \"p\","
         " \"anchor\": {\"type\": \"point\", \"x\": 200, \"y\": 150}, \"label\": {\"type\": \"text\", \"text\": \"Next to the band\"}}]}";
     rc = la_place_json(over_pixels, rgba, W, H, &result);   /* by pointer: no PNG, no base64 */
-    free(rgba);                                 /* the library keeps no pointer to it */
     /* --8<-- [end:pixels] */
     CHECK(rc == LA_OK && strstr(result, "\"placed\":true") != NULL);
     printf("%s\nlabel-anything %s: ok\n", result, la_version());

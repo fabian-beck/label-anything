@@ -568,6 +568,7 @@ export class Solve {
   generateLevel0(): void {
     const n = this.model.items.length;
     for (let i = 0; i < n; i++) {
+      if (this.pollCancel()) break;
       const vis = range(this.variants[i]!.length);
       const m = this.models[i]!;
       this.distantPending[i] = Models.has(m, Models.DISTANT);
@@ -599,6 +600,7 @@ export class Solve {
       if (n > 0 && lacking > frac * nLabeled) {
         if (this.trace !== null) this.trace.crowded(lacking, n);
         for (let i = 0; i < n; i++) {
+          if (this.pollCancel()) break;
           const add = crowdedModels & ~this.models[i]!;
           if (add !== 0) {
             this.models[i] = this.models[i]! | add;

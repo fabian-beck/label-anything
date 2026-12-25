@@ -1,7 +1,8 @@
 # C and Go
 
 The C ABI of `liblabelanything`, and its use from Go. To build it and make a first call,
-see [Get started: C and Go](../getting-started/c-go.md).
+see [Get started: C and Go](../getting-started/c-go.md). The examples of this page continue its
+programs.
 
 ## Functions
 
@@ -24,9 +25,13 @@ resolve against the process's working directory. The library reads every file th
 problem names: [check a problem from a stranger](gh:SECURITY.md#what-a-host-has-to-do)
 before you solve it.
 
+The overlay of a problem and its result, before `la_free(result)`:
+
 ```c
 --8<-- "examples/tutorials/c/basics.c:render"
 ```
+
+The errors of an invalid problem:
 
 ```c
 --8<-- "examples/tutorials/c/basics.c:validate"

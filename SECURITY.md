@@ -25,7 +25,7 @@ SVG backgrounds, raster images and font files. For all of them, in every package
 **A problem can name files.** `obstacles.svg.path`, a raster `source` and a font `file`
 are paths the engine reads. Before you solve problems from an untrusted source:
 
-* Rust: solve with a `NativeEnv` whose `allow_files` is `false`;
+* Rust: solve with `NativeEnv::without_files()`;
 * JavaScript (`@label-anything/core`, `@label-anything/wasm`): files are read only
   through the `readFile` option; leave it out;
 * the HTTP server (`label-anything serve`) reads files only with `--allow-files`, and never

@@ -2,13 +2,13 @@
 coverage, keep_with, expressions, callables, the omission modes, and the explanations of
 every omitted label. 40 cities in a small canvas: not every name fits."""
 
-import json
 from pathlib import Path
 
+# --8<-- [start:data]
+import json
 import label_anything as la
 
-# --8<-- [start:data]
-cities = json.loads(Path("../problems/priority-cities.json").read_text())["items"]
+cities = json.load(open("../problems/priority-cities.json", "rb"))["items"]
 anchors = [(c["anchor"]["x"], c["anchor"]["y"]) for c in cities]
 names = [c["label"]["text"] for c in cities]
 attrs = [c["attrs"] for c in cities]                 # {"pop": 41000, "region": "North", "capital": true}

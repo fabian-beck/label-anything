@@ -3,13 +3,11 @@
 //!
 //!   cargo run --manifest-path rust/Cargo.toml -p label-anything --example getting_started
 
-use label_anything::serde_json::json;
-use label_anything::{
-    place, place_with, render_svg, validate, Env, FontSpec, NativeEnv, TextMetrics,
-};
+// --8<-- [start:place]
+use label_anything::place;
+use serde_json::json;
 
 fn main() {
-    // --8<-- [start:place]
     let problem = json!({
         "canvas": {"width": 400, "height": 300},
         "items": [
@@ -30,9 +28,9 @@ fn main() {
             println!("{id} omitted: {}", p["reason"]);
         }
     }
+    // --8<-- [end:place]
     assert_eq!(result["stats"]["placed"], 2);
     assert_eq!(result["stats"]["hard_violations"], 0);
-    // --8<-- [end:place]
 
     // --8<-- [start:invalid]
     let invalid = json!({"items": [{"id": "a", "anchor": {"type": "point", "x": 100}}]});
@@ -44,12 +42,14 @@ fn main() {
     assert_eq!(error.errors[0].code, "required");
 
     // the same list without solving, with the warnings
-    let report = validate(&invalid);
+    let report = label_anything::validate(&invalid);
     assert!(!report.valid);
     assert_eq!(report.errors.len(), error.errors.len());
     // --8<-- [end:invalid]
 
     // --8<-- [start:render]
+    use label_anything::{place_with, render_svg, NativeEnv};
+
     // relative paths in the problem (backgrounds, fonts) resolve against a directory
     let env = NativeEnv::with_base_dir(std::env::temp_dir());
     let result = place_with(&problem, &env).unwrap();
@@ -58,6 +58,8 @@ fn main() {
     // --8<-- [end:render]
 
     // --8<-- [start:env]
+    use label_anything::{Env, FontSpec, TextMetrics};
+
     /// Measures text as the host draws it: here, a monospaced font.
     struct Monospace(NativeEnv);
 

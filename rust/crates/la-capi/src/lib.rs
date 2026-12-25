@@ -10,6 +10,7 @@
 
 use label_anything::{Env, NativeEnv, RgbaImage};
 use serde_json::Value;
+use std::cell::Cell;
 use std::ffi::{c_char, CStr, CString};
 
 #[cfg(feature = "jni")]
@@ -21,12 +22,13 @@ pub const LA_ERROR: i32 = 2;
 
 struct CEnv {
     inner: NativeEnv,
-    rgba: Option<RgbaImage>,
+    /// The pixels of the caller, until the engine takes them.
+    rgba: Cell<Option<RgbaImage>>,
 }
 
 impl Env for CEnv {
     fn raster_override(&self) -> Option<RgbaImage> {
-        self.rgba.clone()
+        self.rgba.take()
     }
     fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
         self.inner.read_file(path)
@@ -64,24 +66,23 @@ unsafe fn read_str(ptr: *const c_char) -> Result<String, String> {
         .map_err(|e| format!("invalid UTF-8: {e}"))
 }
 
-/// A copy of the caller's pixels. `None` for a size that cannot be right, which would end
-/// the caller's process: a side above `i32::MAX`, which is a negative number (the height of
-/// a top-down Windows bitmap), or more bytes than there is memory for.
-///
-/// # Safety
-/// `rgba` must point to `width * height * 4` readable bytes.
-unsafe fn copy_pixels(rgba: *const u8, width: u32, height: u32) -> Option<RgbaImage> {
-    i32::try_from(width.max(height)).ok()?;
-    let len = (width as usize)
-        .checked_mul(height as usize)?
-        .checked_mul(4)?;
-    let mut data = Vec::new();
-    data.try_reserve_exact(len).ok()?;
-    data.extend_from_slice(std::slice::from_raw_parts(rgba, len));
-    Some(RgbaImage {
-        width,
-        height,
-        data,
+/// Memory for a copy of the caller's pixels, and their number of bytes. The error (JSON) is
+/// for a size that cannot be right, which would end the caller's process: a side above
+/// `i32::MAX`, which is a negative number (the height of a top-down Windows bitmap), or more
+/// bytes than there is memory for.
+fn pixel_memory(width: u32, height: u32) -> Result<(Vec<u8>, usize), String> {
+    let reserve = || {
+        i32::try_from(width.max(height)).ok()?;
+        let len = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
+        let mut data = Vec::new();
+        data.try_reserve_exact(len).ok()?;
+        Some((data, len))
+    };
+    reserve().ok_or_else(|| {
+        let message = format!("raster of {width}x{height} pixels is too large");
+        error_json("limit", &message)
     })
 }
 
@@ -106,7 +107,7 @@ pub(crate) fn place_text(text: &str, img: Option<RgbaImage>) -> (i32, String) {
 fn place_text_unguarded(text: &str, img: Option<RgbaImage>) -> (i32, String) {
     let env = CEnv {
         inner: NativeEnv::new(),
-        rgba: img,
+        rgba: Cell::new(img),
     };
     match label_anything::place_json_with(text, &env) {
         Ok(result) => (LA_OK, result),
@@ -173,12 +174,19 @@ pub unsafe extern "C" fn la_place_json(
     let img = if rgba.is_null() || width == 0 || height == 0 {
         None
     } else {
-        let Some(img) = copy_pixels(rgba, width, height) else {
-            let message = format!("raster of {width}x{height} pixels is too large");
-            out_string(result, error_json("limit", &message));
-            return LA_ERROR;
+        let (mut data, len) = match pixel_memory(width, height) {
+            Ok(memory) => memory,
+            Err(e) => {
+                out_string(result, e);
+                return LA_ERROR;
+            }
         };
-        Some(img)
+        data.extend_from_slice(std::slice::from_raw_parts(rgba, len));
+        Some(RgbaImage {
+            width,
+            height,
+            data,
+        })
     };
     let (code, out) = place_text(&text, img);
     out_string(result, out);
@@ -274,6 +282,21 @@ mod tests {
             let v: Value = serde_json::from_str(&s).unwrap();
             assert_eq!(v[0]["code"], "limit", "{s}");
         }
+    }
+
+    #[test]
+    fn the_engine_takes_the_pixels_without_another_copy() {
+        let img = RgbaImage {
+            width: 1,
+            height: 1,
+            data: vec![0; 4],
+        };
+        let at = img.data.as_ptr();
+        let env = CEnv {
+            inner: NativeEnv::new(),
+            rgba: Cell::new(Some(img)),
+        };
+        assert_eq!(env.raster_override().unwrap().data.as_ptr(), at);
     }
 
     #[test]

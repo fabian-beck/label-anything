@@ -77,10 +77,18 @@ pub fn run(s: &mut Solve) {
         // guard of that pass ends it as well
         let mut finish: Option<f64> = None;
         for (k, &i) in order.iter().enumerate() {
+            if k % 64 == 0 {
+                s.poll_cancel();
+            }
             if s.model.warm_yield {
                 pin(s, &mut g, &[i]);
             }
             if g.done[i] {
+                continue;
+            }
+            if s.cancelled {
+                g.done[i] = true;
+                s.reasons[i] = Some(Reason::BudgetExhausted);
                 continue;
             }
             if !cut && k % 64 == 63 {

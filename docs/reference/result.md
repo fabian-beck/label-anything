@@ -43,15 +43,15 @@ The result, with numbers rounded and `b` shortened:
         "x_offsets": [1.8], "align": "center",
         "font_size": 12, "font_family": "default", "font_weight": 400, "scale": 1
       },
-      "cost": 0.418, "degrade_steps": [],
+      "cost": 0.417, "degrade_steps": [],
       "priority": { "tier": 0, "score": 3, "rank": 0 }
     },
     { "id": "b", "placed": true, "box": { "x": 67, "y": 56.856, "w": 29.232, "h": 12.288 }, "anchor_side": "right", "model": "adjacent" },
     {
       "id": "c", "placed": true,
-      "box": { "x": 134.008, "y": 53.58, "w": 42.492, "h": 12.84 }, "anchor": [250, 60],
+      "box": { "x": 156.008, "y": 53.58, "w": 42.492, "h": 12.84 }, "anchor": [250, 60],
       "anchor_side": "distant", "model": "distant",
-      "leader": { "points": [[246.5, 60], [176.5, 60]], "style": "straight", "port": [176.5, 60] },
+      "leader": { "points": [[246.5, 60], [198.5, 60]], "style": "straight", "port": [198.5, 60] },
       "priority": { "tier": 0, "score": 1, "rank": 2 }
     },
     {
@@ -65,8 +65,8 @@ The result, with numbers rounded and `b` shortened:
     "placed": 3, "total": 4, "placed_weighted": 0.83,
     "hard_violations": 0, "leader_crossings": 0, "priority_inversions": 0,
     "omission_order": ["d"],
-    "runtime_ms": 1.5, "strategy_used": "local", "iterations": 1600,
-    "candidates": 51, "grid": { "cell": 3, "cols": 100, "rows": 40, "classes": ["legend"] },
+    "runtime_ms": 1.5, "strategy_used": "local", "iterations": 3007,
+    "candidates": 113, "grid": { "cell": 3, "cols": 100, "rows": 40, "classes": ["legend"] },
     "implementation": "rust/0.1.0"
   }
 }
