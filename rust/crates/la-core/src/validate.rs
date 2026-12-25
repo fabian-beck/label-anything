@@ -6,6 +6,7 @@
 //! The TypeScript implementation is a line-by-line port.
 
 use crate::generated::spec_data::{PRESETS, PROBLEM_SCHEMA_JSON};
+use crate::math::{maxf, minf};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
@@ -953,13 +954,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                         .iter()
                         .filter_map(|q| Some((q.get(0)?.as_f64()?, q.get(1)?.as_f64()?)))
                         .collect();
-                    let mut a = 0.0;
-                    for k in 0..pts.len() {
-                        let (x0, y0) = pts[k];
-                        let (x1, y1) = pts[(k + 1) % pts.len()];
-                        a += x0 * y1 - x1 * y0;
-                    }
-                    if pts.len() >= 3 && a.abs() < 1e-12 {
+                    if pts.len() >= 3 && is_flat(&pts) {
                         errors.push(Issue::new(
                             format!("/items/{i}/anchor/polygon"),
                             "invalid_value",
@@ -1153,6 +1148,22 @@ fn check_label(label: &Value, base: &str, errors: &mut Vec<Issue>) {
             check_text(format!("{base}/alternatives/{k}"), text);
         }
     }
+}
+
+/// Whether a polygon has no area to speak of in the box around it (spec §6.5), in whatever
+/// units it is given.
+fn is_flat(pts: &[(f64, f64)]) -> bool {
+    let first = pts[0];
+    let (mut lo, mut hi) = ((0.0, 0.0), (0.0, 0.0));
+    let mut twice = 0.0;
+    for k in 0..pts.len() {
+        let at = |k: usize| (pts[k].0 - first.0, pts[k].1 - first.1);
+        let (p, q) = (at(k), at((k + 1) % pts.len()));
+        lo = (minf(lo.0, p.0), minf(lo.1, p.1));
+        hi = (maxf(hi.0, p.0), maxf(hi.1, p.1));
+        twice += p.0 * q.1 - q.0 * p.1;
+    }
+    twice == 0.0 || twice.abs() < 1e-12 * ((hi.0 - lo.0) * (hi.1 - lo.1))
 }
 
 /// One warning for each setting without effect in parts of composites (spec §5.1), at the

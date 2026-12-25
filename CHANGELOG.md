@@ -195,6 +195,13 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - A class that comes from a picture and from vectors (`walls` of a floor plan) is kept off
   beyond the canvas, too. No leader is longer than `leaders.max_length` where it starts at the
   center of its mark.
+- A colour listed in a raster's `classmap` always counts, also where it is the most frequent
+  colour of the image's border: labels stood on the forbidden sea around an island.
+- Small areas in large units (a house in degrees or in web map coordinates from 0 to 1) are
+  no longer refused as areas of size zero.
+- The `shrink` steps make text smaller, not icons and boxes, which could shrink to nothing.
+  With `priority.omission: "prefix"`, a point outside the window no longer leaves out every
+  less important label.
 - No label is left out where it still fits. Positions that cost much more than an item's
   best one were not looked at again when the best one was taken, nor those that a label left
   in the last steps of a solve. No step of `degrade` runs after `omit`.

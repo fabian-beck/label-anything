@@ -418,6 +418,7 @@ def build_cases(imgs):
                  run("unmatched ignored, tolerance 0.3, scale 2, offset (1, 1), cell 1",
                      classmap(MAP_CLASSES, 0.3, False), (22, 17, 1), 2, (1, 1)),
                  run("explicit background, ink threshold 0.5", classmap(MAP_CLASSES, 0.08, True, "#f5f0e1", 0.5), (20, 15, 2)),
+                 run("the background colour is a palette colour", classmap([["#f5f0e1", "land"]], 0.02), (20, 15, 2)),
                  run("ink on the palette image, dilate 3, cell 1", ink(dilate=3), (40, 30, 1)),
                  run("alpha 0.5 from tRNS", alpha(0.5), (20, 15, 2)),
              ]))

@@ -621,33 +621,23 @@ function truncated(m: Measurer, spec: TextSpec, text: string, pad: number, scale
   return out;
 }
 
-function fixedVariant(kind: FixedKind, w: number, h: number, shape: LabelShape, pad: number, scale: number): Variant {
-  const p = pad * scale;
-  let s: LabelShape;
-  switch (shape.kind) {
-    case "polygon":
-      s = { kind: "polygon", pts: shape.pts.map((q) => q.mul(scale).add(new P(p, p))) };
-      break;
-    case "rounded":
-      s = { kind: "rounded", r: shape.r * scale };
-      break;
-    default:
-      s = shape;
-  }
+function fixedVariant(kind: FixedKind, w: number, h: number, shape: LabelShape, p: number): Variant {
   // The collision shape is relative to the padded box: a circle icon becomes the
   // circle inscribed in the box, a rounded box keeps its radius grown by the padding.
-  if (s.kind === "rounded") s = { kind: "rounded", r: s.r + p };
+  let s = shape;
+  if (s.kind === "polygon") s = { kind: "polygon", pts: s.pts.map((q) => q.add(new P(p, p))) };
+  else if (s.kind === "rounded") s = { kind: "rounded", r: s.r + p };
   return new Variant(
-    w * scale + 2 * p,
-    h * scale + 2 * p,
+    w + 2 * p,
+    h + 2 * p,
     0,
     0,
     null,
-    [{ kind: kind === FixedKind.Icon ? PartKind.Icon : PartKind.Box, rect: new Rect(p, p, p + w * scale, p + h * scale), text: null }],
+    [{ kind: kind === FixedKind.Icon ? PartKind.Icon : PartKind.Box, rect: new Rect(p, p, p + w, p + h), text: null }],
     s,
     null,
     [],
-    scale,
+    1,
   );
 }
 
@@ -739,7 +729,7 @@ export function baseVariants(m: Measurer, item: Item): Variant[] {
       return own;
     }
     case "fixed":
-      return [fixedVariant(label.fixed, label.w, label.h, label.shape, pad, 1)];
+      return [fixedVariant(label.fixed, label.w, label.h, label.shape, pad)];
     case "composite":
       return [compositeVariant(m, label.row, label.gap.px(item.em()), label.align, label.parts, pad, 1)];
   }
@@ -792,10 +782,11 @@ export function ladderVariants(
     }
     case "shrink": {
       const f = step.f;
+      const size = smallestFont(item.label);
+      if (size === null) return []; // a label without a text keeps its size
       // no text below minFontSize: em of its size before a smaller font class, or px (spec §9.4)
       const min = options.minFontSize;
-      const size = smallestFont(item.label);
-      const floor = min.kind === "Em" ? min.value / minf(item.classScale, 1) : size !== null ? min.value / size : 0;
+      const floor = min.kind === "Em" ? min.value / minf(item.classScale, 1) : min.value / size;
       const out: Variant[] = [];
       let s = f;
       let k = 0;
@@ -938,7 +929,7 @@ function rescale(m: Measurer, item: Item, v: Variant, s: number): Variant | null
       return textVariant(m, spec, pad, s, t.lines.slice(), t.used, t.truncated);
     }
     case "fixed":
-      return fixedVariant(label.fixed, label.w, label.h, label.shape, pad, s);
+      return null;
     case "composite":
       return compositeVariant(m, label.row, label.gap.px(item.em()), label.align, label.parts, pad, s);
   }

@@ -904,7 +904,9 @@ export class Solve {
    * more important item covers its mark (§4.4).
    */
   inPrefix(i: number): boolean {
-    return this.state.placed[i]! >= 0 || this.reasons[i] === Reason.Grouped || this.state.markCovered(i, this.cands);
+    const reason = this.reasons[i];
+    if (this.state.placed[i]! >= 0 || reason === Reason.Grouped || reason === Reason.Outside) return true;
+    return this.state.markCovered(i, this.cands);
   }
 
   /**
