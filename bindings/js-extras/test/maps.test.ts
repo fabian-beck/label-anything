@@ -167,6 +167,17 @@ describe("Leaflet labelLayer", () => {
     expect(c.x + c.w).toBeLessThanOrEqual(400);
   });
 
+  it("draws the fading label of a point far outside where the point is, not over the new view", () => {
+    const map = leafletMap();
+    labelLayer(L, towns, { engine: fakeEngine(), latLng: (d) => [d.lat, d.lng], text: (d) => d.name, id: (d) => d.id, measure: false }).addTo(map);
+    map.setView([49.6, 11.0], 11, { animate: false });
+    const text = map.getPane("labelAnything")!.querySelector('g[data-id="ba"] text')!;
+    const point = map.latLngToContainerPoint([49.89, 10.89]);
+    expect(point.y).toBeLessThan(-300);
+    expect(Number(text.getAttribute("x")) - point.x).toBeCloseTo(6, 1);
+    expect(Math.abs(Number(text.getAttribute("y")) - point.y)).toBeLessThan(10);
+  });
+
   it("keeps labels on their anchors when they are drawn while the map is dragged", async () => {
     const map = leafletMap();
     const base = fakeEngine();

@@ -53,22 +53,22 @@ interface MapItemOptions<D> extends LabelOptions<D> {
   strokeWidth?: number | ((d: D, i: number) => number | undefined);
 }
 
+/** The data of a map layer: a row is a line where `lineOf` gives one, else the point of `pointOf`. */
+export interface MapRows<D, C> {
+  rows: readonly D[];
+  options: MapItemOptions<D>;
+  pointOf: ((d: D, i: number) => C | null | undefined) | undefined;
+  lineOf: ((d: D, i: number) => readonly C[] | null | undefined) | undefined;
+  /** Container px. The maps throw at coordinates that are none. */
+  project(c: C): [number, number];
+}
+
 /**
- * The labeled rows of a map layer: a line where `lineOf` gives one, else the point of
- * `pointOf`, projected to container px; only those within `margin` px of the view of `size`
- * (`null`: all). The maps throw at coordinates that are none: such a row is left out, and
- * when it is every row, the error of the map tells why.
+ * The rows that have a place, each with its point (for a line the one halfway along it) and
+ * its line in container px. A row without usable coordinates is left out; when every row is
+ * one, the error of the map tells why.
  */
-export function mapItems<D, C>(
-  rows: readonly D[],
-  options: MapItemOptions<D>,
-  pointOf: ((d: D, i: number) => C | null | undefined) | undefined,
-  lineOf: ((d: D, i: number) => readonly C[] | null | undefined) | undefined,
-  project: (c: C) => [number, number],
-  size: readonly [number, number] | null,
-  margin: number | null,
-): OverlayItem[] {
-  const out: OverlayItem[] = [];
+function* placesOf<D, C>({ rows, pointOf, lineOf, project }: MapRows<D, C>): Generator<[D, number, [number, number], [number, number][]?]> {
   const errors: unknown[] = [];
   let usable = 0;
   const at = (c: C): [number, number] => {
@@ -81,29 +81,45 @@ export function mapItems<D, C>(
       return [Number.NaN, Number.NaN];
     }
   };
-  rows.forEach((d, i) => {
+  for (const [i, d] of rows.entries()) {
     const coords = lineOf?.(d, i);
-    const coord = coords ? null : pointOf?.(d, i);
-    const label = coords || coord ? labelOf(options, d, i) : null;
-    if (!label) return;
-    // (called for the items in view only)
-    const common = () => ({ id: idOf(options, d, i), label, extras: itemExtras(options, d, i) });
     if (coords) {
       const line = usableLine(coords.map(at));
-      if (!line || (size && !lineInView(line, size[0], size[1], margin))) return;
-      const [x, y] = lineMiddle(line);
-      const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
-      out.push({ ...common(), x, y, line, ...(width !== undefined ? { width } : {}) });
-    } else {
-      const [x, y] = at(coord!);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      if (size && !inView(x, y, size[0], size[1], margin)) return;
-      const mark = typeof options.mark === "function" ? options.mark(d, i) : (options.mark ?? { shape: "circle", r: 4 });
-      out.push({ ...common(), x, y, mark });
+      if (line) yield [d, i, lineMiddle(line), line];
+      continue;
     }
-  });
+    const coord = pointOf?.(d, i);
+    if (!coord) continue;
+    const p = at(coord);
+    if (Number.isFinite(p[0]) && Number.isFinite(p[1])) yield [d, i, p];
+  }
   if (errors.length && !usable) throw errors[0];
+}
+
+/** The labeled rows of a map layer within `margin` px of a view of `size`. */
+export function mapItems<D, C>(source: MapRows<D, C>, [w, h]: readonly [number, number], margin: number | null): OverlayItem[] {
+  const { options } = source;
+  const out: OverlayItem[] = [];
+  for (const [d, i, [x, y], line] of placesOf(source)) {
+    // (the other accessors are called for the rows in view only)
+    if (!(line ? lineInView(line, w, h, margin) : inView(x, y, w, h, margin))) continue;
+    const label = labelOf(options, d, i);
+    if (!label) continue;
+    const item = { id: idOf(options, d, i), x, y, label, extras: itemExtras(options, d, i) };
+    if (line) {
+      const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
+      out.push({ ...item, line, ...(width !== undefined ? { width } : {}) });
+    } else {
+      const mark = typeof options.mark === "function" ? options.mark(d, i) : (options.mark ?? { shape: "circle", r: 4 });
+      out.push({ ...item, mark });
+    }
+  }
   return out;
+}
+
+/** Where all rows of a map layer are, also those out of view: a label follows its anchor there. */
+export function mapPositions<D, C>(source: MapRows<D, C>): Anchors {
+  return new Map(Array.from(placesOf(source), ([d, i, p]) => [idOf(source.options, d, i), p]));
 }
 
 export interface OverlayConfig<D> {

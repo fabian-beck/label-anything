@@ -28,7 +28,7 @@
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
 import { marksMargin, resolveFont, resolveOverscan } from "./options.js";
-import { mapItems, Overlay, type OverlayItem } from "./overlay.js";
+import { mapItems, mapPositions, Overlay } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
 type LatLngLike = readonly [number, number] | { lat: number; lng: number };
@@ -109,7 +109,6 @@ export interface LabelLayer<D> {
 }
 
 export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: LeafletLabelOptions<D>): LabelLayer<D> {
-  let rows = data;
   let map: LeafletMapLike | undefined;
   let overlay: Overlay<D> | undefined;
   // Where the overlay's top-left corner is in its pane (layer px), as of the last move's
@@ -121,15 +120,15 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
   const overscan = resolveOverscan(options.overscan, font);
   const paneName = options.pane ?? "labelAnything";
 
-  const collect = (): OverlayItem[] => {
-    if (!map) return [];
-    const m = map;
-    const size = m.getSize();
-    const project = (ll: LatLngLike): [number, number] => {
-      const p = m.latLngToLayerPoint(ll);
+  const source = {
+    rows: data,
+    options,
+    pointOf: options.latLng,
+    lineOf: options.line,
+    project: (ll: LatLngLike): [number, number] => {
+      const p = map!.latLngToLayerPoint(ll);
       return [p.x - origin.x, p.y - origin.y];
-    };
-    return mapItems(rows, options, options.latLng, options.line, project, [size.x, size.y], marksMargin(overscan));
+    },
   };
 
   const place = () => {
@@ -148,19 +147,21 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
       const pane = m.getPane(paneName) ?? m.createPane(paneName);
       if (!pane.style.zIndex) pane.style.zIndex = "640";
       pane.style.pointerEvents = "none";
+      const size = (): [number, number] => {
+        const s = m.getSize();
+        return [s.x, s.y];
+      };
       overlay = new Overlay<D>({
         container: pane,
         options,
         font,
         render: { halo: "white", ...options },
-        size: () => {
-          const s = m.getSize();
-          return [s.x, s.y];
-        },
+        size,
         overscan,
         viewKey: () => m.getZoom?.(),
         pin: options.pin,
-        collect,
+        collect: () => mapItems(source, size(), marksMargin(overscan)),
+        positions: () => mapPositions(source),
         obstacles: options.obstacles ? () => options.obstacles!(m) : undefined,
         transition: options.transition,
         onResult: options.onResult,
@@ -179,7 +180,7 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
       return { zoomstart: hide, moveend: place, resize: place, viewreset: place };
     },
     setData(this: object, next: readonly D[]) {
-      rows = next;
+      source.rows = next;
       overlay?.update();
     },
     update(this: object) {
