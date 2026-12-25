@@ -19,6 +19,7 @@ slightly; the annotations are centred on their boxes to absorb this).
 
 from __future__ import annotations
 
+import html
 import math
 import re
 from collections.abc import Iterable, Mapping
@@ -26,7 +27,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import label_anything as la
-from label_anything.labels import is_missing
+from label_anything.labels import is_missing, label_dict
 
 from ._defaults import default_avoid, item_ids, layered_avoid, take_per_item, warn
 
@@ -340,6 +341,82 @@ def _sizes(marker_size: Any, n: int) -> List[float]:
     return sizes
 
 
+def _radii(trace: Any, n: int) -> List[float]:
+    """The radii plotly.js draws the ``n`` markers of a trace with (default size: 6 px)."""
+    size = _get(trace, "marker", "size")
+    if size is None or isinstance(size, (int, float)):
+        return [(6.0 if size is None else float(size)) / 2.0] * n
+    marker = trace.marker
+    scaled = [_read(v) / 2.0 / (marker.sizeref or 1.0) for v in size]
+    if marker.sizemode == "area":
+        scaled = [math.sqrt(max(v, 0.0)) for v in scaled]
+    return [max(v, marker.sizemin or 0.0) if v > 0 else 0.0 for v in scaled]
+
+
+_TAG = re.compile(r"(<[^<>]*>)")
+
+
+def _shown(text: str) -> List[List[Tuple[str, float, Optional[int]]]]:
+    """What plotly.js shows of a text with markup: its lines, each in pieces of one style
+    (text, size in em, weight). It draws the tags that it does not know."""
+    lines: List[List[Tuple[str, float, Optional[int]]]] = [[]]
+    styles: List[str] = []
+    for i, part in enumerate(_TAG.split(text)):
+        tag = re.match(r"<(/?)([^ >]*)", part) if i % 2 else None
+        name = tag[2].lower() if tag else ""
+        if name == "br":
+            lines.append([])
+        elif tag and name in ("b", "i", "em", "s", "u", "a", "span", "sub", "sup"):
+            if not tag[1]:
+                styles.append(name)
+            elif name in styles:
+                styles.remove(name)
+        elif part:
+            size = 0.7 if "sub" in styles or "sup" in styles else 1.0
+            lines[-1].append((html.unescape(part), size, 700 if "b" in styles or "em" in styles else None))
+    return lines
+
+
+def _text_sizes(texts: List[Tuple[str, float]], fonts: Mapping[str, Any]) -> List[Tuple[float, float]]:
+    """Width and height (px) of texts with their font sizes, as plotly.js shows them."""
+    shown = [_shown(text) for text, _ in texts]
+    lines = [(i, line) for i, text in enumerate(shown) for line in text if line]
+    items: List[Any] = []  # per line its pieces for the width and its characters for the height
+    for i, line in lines:
+        size = texts[i][1]
+        items.append(la.Composite([la.Text(t, font=la.Font(size=em * size, weight=w)) for t, em, w in line], gap=0))
+        items.append(la.Text("".join(t for t, _, _ in line), font=la.Font(size=size)))
+    places = [(0.0, 1000.0 * k) for k in range(len(items))]
+    res = la.place(places, items, canvas=(1e5, 1000.0 * len(items) + 1.0), padding=0, **fonts)
+    boxes = [(p.box.w, p.box.h) if p.box else (0.0, 0.0) for p in res.placements]
+    sizes = [(0.0, 0.0)] * len(texts)
+    for k, (i, line) in enumerate(lines):
+        # the lines are 1.3 em apart; sub- and superscripts reach beyond theirs
+        extra = 1.3 * (len(shown[i]) - 1) + 0.6 * any(em < 1.0 for _, em, _ in line)
+        sizes[i] = max(sizes[i][0], boxes[2 * k][0]), max(sizes[i][1], boxes[2 * k + 1][1] + extra * texts[i][1])
+    return sizes
+
+
+def _measure_markup(labels: List[Any], font_size: float, fonts: Mapping[str, Any]) -> List[Any]:
+    """The labels, those with markup with the size of what plotly.js shows of them."""
+    out, found = list(labels), {}
+    for i, given in enumerate(labels):
+        if isinstance(given, str) and "<" not in given and "&" not in given:
+            continue
+        label = label_dict(given)
+        if label["type"] != "text" or "width" in label:
+            continue
+        shown = _shown(label["text"])
+        if not any(t.strip() for line in shown for t, _, _ in line):
+            out[i] = ""  # nothing to see: no label
+        elif shown != [[(label["text"], 1.0, None)]]:
+            found[i] = {**label, "text": label["text"].replace("\n", "<br>")}
+    texts = [(d["text"], float((d.get("font") or {}).get("size") or font_size)) for d in found.values()]
+    for (i, label), (w, h) in zip(found.items(), _text_sizes(texts, fonts)):
+        out[i] = {**label, "width": w, "height": h}
+    return out
+
+
 def label_points(
     fig: Any,
     x: Iterable[Any],
@@ -364,13 +441,16 @@ def label_points(
     ``x`` and ``y`` are data values: numbers, or on a date axis dates and date strings.
 
     * ``labels``: one per point: texts, numbers or any label of :func:`label_anything.place`;
-      a missing or blank one (``None``, NaN, ``""``) means no label.
+      a missing or blank one (``None``, NaN, ``""``) means no label. Markup (``<i>``,
+      ``<sub>``, ``<br>``) is measured as Plotly shows it; such a label is never wrapped or
+      replaced by its ``alternatives``.
     * ``xref`` / ``yref`` (or ``row`` / ``col`` of a subplot grid): the axes. An axis without
       a range gets one that shows its scatter traces and the points, shared with the axes
       that match it. How far other traces (bars, heatmaps), stacked traces and error bars
       reach is not known here: set the range first.
     * ``font_size``: px (default: the layout font size, else 12).
-    * ``marker_size``: marker diameter in px, scalar or one per point (default 6).
+    * ``marker_size``: marker diameter in px, scalar or one per point (default: that of the
+      marker drawn at the point, else 6).
     * ``avoid_traces``: other scatter traces on these axes are obstacles.
     * ``add``: add the annotations and shapes to ``fig``.
     * ``annotation_kw`` / ``line_kw``: extra annotation properties / shape line style; a
@@ -493,6 +573,7 @@ def _label(
     if font_size is None:
         fs = _layout(fig, "font", "size")
         font_size = float(fs) if fs else 12.0
+    fonts = {k: v for k, v in opts.items() if k == "measure" or k.startswith("font")}
 
     axes = _axes(fig, {xref: x, yref: y}, {"x": plot_w, "y": plot_h})
     ax_x, ax_y = axes[xref], axes[yref]
@@ -518,9 +599,7 @@ def _label(
         pts = drawn(t)
         mode = getattr(t, "mode", None) or ("lines+markers" if len(pts) < 20 else "lines")
         if "markers" in mode:
-            size = _get(t, "marker", "size")
-            r = float(size) / 2.0 if isinstance(size, (int, float)) else 3.0
-            markers.append([(p, r) for p in pts if all(map(math.isfinite, p))])
+            markers.append([(p, r) for p, r in zip(pts, _radii(t, len(pts))) if all(map(math.isfinite, p))])
         run = [p for p in pts if all(map(math.isfinite, p))]
         if "lines" in mode and avoid_traces and len(run) > 1:
             vector.append({"class": "lines", "polylines": [run], "width": float(_get(t, "line", "width") or 2.0)})
@@ -539,8 +618,12 @@ def _label(
         anchors = [to_canvas(px, py) for px, py in zip(*points)]
         keep = [i for i in range(n) if all(map(math.isfinite, anchors[i]))]
         anchors = [anchors[i] for i in keep]
-        sizes = _sizes(6.0 if marker_size is None else marker_size, n)
-        marks = [la.Mark.circle(sizes[i] / 2.0) for i in keep]
+        if marker_size is None:
+            radius = {spot(p): r for trace in markers for p, r in trace}
+            marks = [la.Mark.circle(radius.get(spot(p), 3.0)) for p in anchors]
+        else:
+            sizes = _sizes(marker_size, n)
+            marks = [la.Mark.circle(sizes[i] / 2.0) for i in keep]
     else:
         # a line anchor per trace: its finite points (a line needs a length)
         keep, anchors, marks = [], [], None
@@ -555,15 +638,17 @@ def _label(
         labeled = {spot(p) for p in anchors} if lines is None else set()
         for trace in markers:
             free = [(p, r) for p, r in trace if spot(p) not in labeled]
-            if free:
+            if free and len({r for _, r in free}) == 1:
                 vector.append({"class": "points", "points": [p for p, _ in free], "r": free[0][1]})
+            elif free:
+                vector.append({"class": "points", "circles": [(*p, r) for p, r in free]})
 
     avoid = default_avoid(opts)
     if avoid:
         opts["avoid"] = layered_avoid(avoid, opts.pop("avoid", None))
     res = la.place(
         anchors,
-        [label_list[i] for i in keep],
+        _measure_markup([label_list[i] for i in keep], font_size, fonts),
         ids=[ids[i] for i in keep],
         marks=marks,
         canvas=(cw, ch),

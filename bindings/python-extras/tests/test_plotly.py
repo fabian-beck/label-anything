@@ -242,9 +242,26 @@ def test_a_range_that_cannot_be_worked_out_must_be_set() -> None:
         label_points(go.Figure(go.Scatter(x=[1, 2], y=[50, 100], error_y={"array": [9, 9]})), [1], [50], ["a"])
 
 
+def test_bubbles_have_their_size() -> None:
+    marker = {"size": [10, 20, 40, 80], "sizemode": "area", "sizeref": 0.1, "sizemin": 9}
+    fig = go.Figure(go.Scatter(x=[0, 1, 2, 3], y=[0, 1, 2, 3], mode="markers", marker=marker))
+    problem = label_points(fig, [0, 3], [0, 3], ["a", "d"]).result.problem
+    assert [it["anchor"]["mark"]["r"] for it in problem["items"]] == pytest.approx([9, 20])
+    assert [r for _, _, r in problem["obstacles"]["vector"][0]["circles"]] == pytest.approx([10, 200**0.5])
+
+
+def test_markup_is_measured_as_shown() -> None:
+    names = ["<i>TP53</i>", "TP53", "CO<sub>2</sub>", "R&amp;D", "two<br>lines", "a\n<b>b</b>"]
+    out = label_points(go.Figure(), range(6), [0, 1, 0, 1, 0, 1], names)
+    boxes = [p.box for p in out.result.placements]
+    assert boxes[0].w == pytest.approx(boxes[1].w) and boxes[0].h == pytest.approx(boxes[1].h)
+    assert boxes[2].w < boxes[1].w and boxes[2].h > boxes[1].h and boxes[3].w < boxes[1].w and boxes[4].h > 2 * boxes[1].h
+    assert [a["text"] for a in out.annotations] == [*names[:5], "a<br><b>b</b>"]
+
+
 def test_points_without_a_name_have_no_label() -> None:
     pd = pytest.importorskip("pandas")
-    out = label_points(go.Figure(), [0, 1, 2, 3], [0, 1, 0, 1], ["a", None, pd.NA, ""])
+    out = label_points(go.Figure(), [0, 1, 2, 3], [0, 1, 0, 1], ["a", None, pd.NA, "<b> </b>"])
     assert [a["text"] for a in out.annotations] == ["a"]
     assert [p.reason for p in out.result.placements] == [None, "no_label", "no_label", "no_label"]
     lines = go.Figure([go.Scatter(x=[0, 1], y=[k, k], name="x", mode="lines") for k in range(2)])
