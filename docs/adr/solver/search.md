@@ -18,8 +18,9 @@ three moves that make room.
 - **All places again**: from the third round on, the items visited and those in their way get
   every feasible candidate back, whatever dropped it.
 - **Moves before removals**: one less important label is removed only when moving is not
-  enough; with a label budget, that may be the least important label anywhere. A label
-  beside its mark takes a leader for no less important item.
+  enough; with a label budget, that may be the least important label anywhere. For an item of
+  a higher tier, any number of labels of lower tiers are: no number of them is worth it. A
+  label beside its mark takes a leader for no less important item.
 - **Twice**: columns and the priority repair follow the search (ADR
   placement/columns, priority/repair). When they change a label, the search runs once more. It
   moves no label out of a built column.

@@ -32,6 +32,9 @@ const COMPLETE_DEPTH: u32 = 2;
 /// Labels in the way of a place that may move aside, and how deep such moves nest.
 const BLOCKERS: usize = 2;
 const DEPTH: u32 = 3;
+/// Labels in the way in an attempt that may remove some: those of a lower tier than the
+/// item visited do not count among the [`BLOCKERS`].
+const WAY: usize = 8;
 /// The nesting of an attempt that may remove a label.
 const REMOVE_DEPTH: u32 = 2;
 
@@ -413,7 +416,7 @@ impl Search {
             if p.seen as usize != now {
                 it.ways[q] = self.look(s, j, p);
             }
-            let Some((way, count)) = self.in_the_way(p, depth, mask) else {
+            let Some((way, count)) = self.in_the_way(s, p, depth, mask) else {
                 continue;
             };
             if self.meets_chain(s, p) {
@@ -462,12 +465,13 @@ impl Search {
                 self.chain.extend_from_slice(&moves[1..]);
                 continue;
             }
-            // at most one label is removed: that of a less important item
+            // removed are labels of less important items: any of a lower tier, and one other
             let b = self.chain[at].item;
             let p = &s.pri.prio;
             sum += REMOVAL + p[b].gain;
+            let gone = |m: &Move| m.to == To::Removed && !self.gives_way(s, m.item);
             if !self.remove
-                || self.chain.iter().any(|m| m.to == To::Removed)
+                || !self.gives_way(s, b) && self.chain.iter().any(gone)
                 || p[b].key <= p[self.root].key
                 || s.pri.set_of[b].is_some()
                 || sum >= limit
@@ -581,20 +585,34 @@ impl Search {
 
     /// The labels in the way of place `p`, but those of the chain, and their number; `None`
     /// when they cannot all move aside. `mask`: the chain's items, by their number modulo 64.
-    fn in_the_way(&self, p: &Place, depth: u32, mask: u64) -> Option<([usize; BLOCKERS], usize)> {
-        let (mut way, mut count) = ([0; BLOCKERS], 0);
+    fn in_the_way(
+        &self,
+        s: &Solve,
+        p: &Place,
+        depth: u32,
+        mask: u64,
+    ) -> Option<([usize; WAY], usize)> {
+        let (mut way, mut count, mut own) = ([0; WAY], 0, 0);
         for &b in &p.way {
             let b = b as usize;
             if mask >> (b % 64) & 1 == 1 && self.chain.iter().any(|m| m.item == b) {
                 continue;
             }
-            if depth == 0 || count == BLOCKERS || self.items[b].fixed {
+            own += usize::from(!self.gives_way(s, b));
+            if depth == 0 || own > BLOCKERS || count == WAY || self.items[b].fixed {
                 return None;
             }
             way[count] = b;
             count += 1;
         }
         Some((way, count))
+    }
+
+    /// Whether the attempt may remove the label of item `b` whatever else it removes: that of
+    /// a lower tier than the item visited.
+    fn gives_way(&self, s: &Solve, b: usize) -> bool {
+        let tier = |i: usize| (s.pri.prio[i].required, s.pri.prio[i].tier);
+        self.remove && tier(b) < tier(self.root)
     }
 
     /// Make the moves of `chain`, unless they uncover a mark that ends the prefix (see

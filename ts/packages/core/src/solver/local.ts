@@ -43,6 +43,11 @@ const COMPLETE_DEPTH = 2;
 /** Labels in the way of a place that may move aside, and how deep such moves nest. */
 const BLOCKERS = 2;
 const DEPTH = 3;
+/**
+ * Labels in the way in an attempt that may remove some: those of a lower tier than the item
+ * visited do not count among the {@link BLOCKERS}.
+ */
+const WAY = 8;
 /** The nesting of an attempt that may remove a label. */
 const REMOVE_DEPTH = 2;
 
@@ -144,7 +149,7 @@ export class Search {
   private all = false;
   private chain: Chain = [];
   /** The labels {@link inTheWay} found. */
-  private readonly way = new Int32Array(BLOCKERS);
+  private readonly way = new Int32Array(WAY);
 
   /** A search with at most `stepsLeft` steps in all its runs. */
   constructor(
@@ -378,7 +383,7 @@ export class Search {
         }
       }
       if (p.seen !== now) ways[q] = this.look(s, j, p);
-      const count = this.inTheWay(p, depth, mask);
+      const count = this.inTheWay(s, p, depth, mask);
       if (count < 0 || this.meetsChain(s, p)) continue;
       if (count === 0) {
         const change = itemCost(s, j, p.cand) - old;
@@ -415,13 +420,13 @@ export class Search {
         for (let k = 1; k < found[1].length; k++) this.chain.push(found[1][k]!);
         continue;
       }
-      // at most one label is removed: that of a less important item
+      // removed are labels of less important items: any of a lower tier, and one other
       const b = this.chain[at]!.item;
       const p = s.pri.prio;
       sum += REMOVAL + p[b]!.gain;
       if (
         !this.remove ||
-        this.chain.some((m) => m.to === REMOVED) ||
+        (!this.givesWay(s, b) && this.chain.some((m) => m.to === REMOVED && !this.givesWay(s, m.item))) ||
         p[b]!.key <= p[this.root]!.key ||
         s.pri.setOf[b]! >= 0 ||
         sum >= limit
@@ -530,16 +535,29 @@ export class Search {
    * {@link way}; -1 when they cannot all move aside. `mask`: the chain's items, by their
    * number modulo 32.
    */
-  private inTheWay(p: Place, depth: number, mask: number): number {
+  private inTheWay(s: Solve, p: Place, depth: number, mask: number): number {
     const way = p.way;
     let count = 0;
+    let own = 0;
     for (let k = 0; k < way.length; k++) {
       const b = way[k]!;
       if (((mask >>> (b & 31)) & 1) === 1 && this.inChain(b)) continue;
-      if (depth === 0 || count === BLOCKERS || this.items[b]!.fixed) return -1;
+      if (!this.givesWay(s, b)) own++;
+      if (depth === 0 || own > BLOCKERS || count === WAY || this.items[b]!.fixed) return -1;
       this.way[count++] = b;
     }
     return count;
+  }
+
+  /**
+   * Whether the attempt may remove the label of item `b` whatever else it removes: that of a
+   * lower tier than the item visited.
+   */
+  private givesWay(s: Solve, b: number): boolean {
+    if (!this.remove) return false;
+    const low = s.pri.prio[b]!;
+    const high = s.pri.prio[this.root]!;
+    return low.required === high.required ? low.tier < high.tier : high.required;
   }
 
   private inChain(item: number): boolean {

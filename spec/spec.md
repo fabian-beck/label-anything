@@ -1848,7 +1848,10 @@ A visited item with a label takes its chain when it lowers the cost by more than
 summed over the moved labels in place. One without a label takes any. When there is none, it
 tries again with moves up to `min(d, 2)` deep, in which one label in the way that finds no
 place may be removed instead: of strictly lower key and in no `keep_with` set,
-for a cost of 10⁶ plus its gain. With a label budget (`priority.budget`) and still none, it
+for a cost of 10⁶ plus its gain. The labels of a lower tier than the visited item's (when it is
+required, of all items that are not) are then counted neither among the one or two in the way,
+of which there may be eight with them, nor as the one removed. With a label budget
+(`priority.budget`) and still none, it
 tries once more, up to `d` deep, without the least important label that this may be done to
 (and in no column), whose share of the budget it takes. A chain that would leave a mark
 before the end of the prefix uncovered (`prefix` omission, as in §10.3) is not made.

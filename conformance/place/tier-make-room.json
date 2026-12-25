@@ -1,0 +1,93 @@
+{
+  "kind": "place",
+  "name": "several labels of a lower tier give way to one of a higher tier",
+  "$comment": "b, c and d hold the place of a between them. No label of the same tier may be removed, and of the ones that may move aside no more than two.",
+  "problem": {
+    "canvas": {
+      "width": 150,
+      "height": 70
+    },
+    "avoid": {
+      "label": {
+        "lower_items": 1
+      }
+    },
+    "placement": {
+      "models": [
+        "adjacent",
+        "slider"
+      ]
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 38,
+          "y": 56
+        },
+        "label": {
+          "type": "text",
+          "text": "Dorothea"
+        },
+        "tier": 1
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 46,
+          "y": 51
+        },
+        "label": {
+          "type": "text",
+          "text": "Anna"
+        },
+        "tier": 1
+      },
+      {
+        "id": "c",
+        "anchor": {
+          "type": "point",
+          "x": 45,
+          "y": 15
+        },
+        "label": {
+          "type": "text",
+          "text": "Emil"
+        },
+        "tier": 0
+      },
+      {
+        "id": "d",
+        "anchor": {
+          "type": "point",
+          "x": 69,
+          "y": 53
+        },
+        "label": {
+          "type": "text",
+          "text": "Benedikt"
+        },
+        "tier": 0
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed_ids": [
+      "a",
+      "b",
+      "c"
+    ],
+    "unplaced_ids": [
+      "d"
+    ],
+    "reasons": {
+      "d": "omitted_by_priority"
+    }
+  }
+}

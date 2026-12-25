@@ -356,6 +356,16 @@ CASES["keep-with-leaves-ids"] = case(
     {"placed_ids": ["B", "H", "K"], "unplaced_ids": ["L", "M"],
      "reasons": {"L": "omitted_by_priority", "M": "keep_with"}})
 
+CASES["tier-make-room"] = case(
+    "several labels of a lower tier give way to one of a higher tier",
+    {"canvas": {"width": 150, "height": 70}, "avoid": {"label": {"lower_items": 1}},
+     "placement": {"models": ["adjacent", "slider"]},
+     "items": [pt("a", 38, 56, "Dorothea", tier=1), pt("b", 46, 51, "Anna", tier=1),
+               pt("c", 45, 15, "Emil", tier=0), pt("d", 69, 53, "Benedikt", tier=0)]},
+    {"placed_ids": ["a", "b", "c"], "unplaced_ids": ["d"], "reasons": {"d": "omitted_by_priority"}},
+    "b, c and d hold the place of a between them. No label of the same tier may be removed, and "
+    "of the ones that may move aside no more than two.")
+
 CASES["keep-with-make-room"] = case(
     "a less important label gives way to a keep_with set that has places for all its members",
     keep_with_order({"K": "set", "M": "set"}),

@@ -128,7 +128,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   leaves that label free to take a better place, as from a leader to a place beside its item.
 - A deterministic solver (greedy pass, local search) with a time budget that does not
   depend on the machine's speed. The local search moves labels aside for items without one,
-  up to three deep, before it leaves an item out.
+  up to three deep, before it leaves an item out. For an item of a higher tier it removes
+  labels of lower tiers, also several.
 - Text measurement with a bundled Noto Sans subset, with the host's fonts, or through a
   callback; line breaking, wrapping and truncation. A text with a `wrap.max_width` and no
   `wrap.max_lines` gets as many lines as it needs (it had one before, so the width did
