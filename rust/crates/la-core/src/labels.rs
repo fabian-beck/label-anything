@@ -164,18 +164,18 @@ impl<'a> Measurer<'a> {
     }
 
     /// The ink of `text` in px (spec §5.2): how far its glyphs reach above and below the
-    /// baseline (the bounds of their outlines, `LAvb`), when the text is measured with
-    /// simple shaping, its font has glyph bounds and a glyph of it has an outline; else
+    /// baseline, when its font has glyph bounds and a glyph of it has an outline; else
     /// `None`. For boxes whose vertical metrics are the font's, not the host's.
     pub fn ink(&self, font: &FontSel, scale: f64, text: &str) -> Option<(f64, f64)> {
-        if self.full_shaping(text) {
-            return None;
-        }
         let spec = font.spec(scale);
         let f = self
             .fonts
             .font(self.fonts.resolve(&font.family, font.weight, font.italic));
-        let (y0, y1) = f.ink_units(text)?;
+        let (y0, y1) = if self.full_shaping(text) {
+            f.ink_units_shaped(text)?
+        } else {
+            f.ink_units(text)?
+        };
         let upm = f.units_per_em() as f64;
         Some((y1 as f64 * spec.size / upm, -(y0 as f64) * spec.size / upm))
     }
@@ -446,15 +446,19 @@ fn text_variant(
 }
 
 /// The size of the block of `lines`, which reaches `top` above its first and `bottom` below
-/// its last baseline (spec §5.2), and its layout in a box with padding `p`.
+/// its last baseline (spec §5.2), and its layout in a box with padding `p`. The soft hyphens
+/// that lines break at do not show, and are left out (spec §5.3).
 fn text_block(
     m: &Measurer,
     spec: &TextSpec,
     scale: f64,
-    lines: Vec<String>,
+    mut lines: Vec<String>,
     (top, bottom): (f64, f64),
     p: f64,
 ) -> (f64, f64, TextLayout) {
+    lines
+        .iter_mut()
+        .for_each(|l| l.retain(|c| c != la_text::SOFT_HYPHEN));
     let size = spec.font.size * scale;
     let pitch = spec.font.line_height * size;
     let widths: Vec<f64> = lines
@@ -564,9 +568,10 @@ const MIN_WRAP_LINE_EM: f64 = 1.5;
 /// too narrow, and not a first word that white space ends (`La / Paz`; not `Up / Set`).
 fn stranded(spec: &TextSpec, scale: f64, text: &str, lines: &[String], widths: &[f64]) -> bool {
     let min_line = MIN_WRAP_LINE_EM * spec.font.size * scale;
-    // (no white space: the second line follows the first one in the text)
+    // (no white space: the second line follows the first one in the text, or a hyphen does)
     let word = || match lines {
         [a, b, ..] => text
+            .replace(la_text::SOFT_HYPHEN, "")
             .split_once(a.as_str())
             .is_some_and(|(_, rest)| !rest.starts_with(b.as_str())),
         _ => false,

@@ -3,6 +3,7 @@ import { TextError } from "./errors.js";
 import { Kerning, type KerningRanges } from "./kern.js";
 import { MeasuredText } from "./measured.js";
 import { Malformed, Reader } from "./reader.js";
+import { isIgnorable } from "./unicode.js";
 
 const tag = (name: string): number =>
   ((name.charCodeAt(0) << 24) | (name.charCodeAt(1) << 16) | (name.charCodeAt(2) << 8) | name.charCodeAt(3)) >>> 0;
@@ -15,6 +16,16 @@ function readTable<T>(name: string, read: () => T): T {
     return read();
   } catch (error) {
     if (error instanceof Malformed) throw invalid(`malformed '${name}' table`);
+    throw error;
+  }
+}
+
+/** What `read` gives, `null` after a malformed read. */
+function orNull<T>(read: () => T): T | null {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof Malformed) return null;
     throw error;
   }
 }
@@ -89,8 +100,8 @@ export class Font {
   readonly lineGap: number;
   private readonly advances: Uint16Array;
   /**
-   * Vertical extent `[yMin, yMax]` of every glyph's outline (2 per glyph), from the private
-   * table `LAvb` of the bundled metrics fonts (spec §5.2); null without one.
+   * Vertical extent `[yMin, yMax]` of every glyph's outline (2 per glyph, spec §5.2); null
+   * for a font that does not say it.
    */
   private readonly vbounds: Int16Array | null;
   private readonly cmap: CharMap;
@@ -129,7 +140,7 @@ export class Font {
     this.lineGap = lineGap;
     this.advances = Font.parseAdvances(tables.required("hmtx"), longMetrics, numGlyphs);
     const lavb = tables.get("LAvb");
-    this.vbounds = lavb === null ? null : Font.parseVbounds(lavb, numGlyphs);
+    this.vbounds = lavb === null ? Font.outlineVbounds(tables, head, numGlyphs) : Font.parseVbounds(lavb, numGlyphs);
     const cmapTable = tables.required("cmap");
     const cmap = readTable("cmap", () => CharMap.parse(cmapTable, numGlyphs));
     if (cmap === null) throw invalid("no Unicode 'cmap' subtable of format 4 or 12");
@@ -150,11 +161,36 @@ export class Font {
   }
 
   /**
-   * The `LAvb` table: version 1, `numGlyphs` as in `maxp`, then `(yMin, yMax)` per glyph
-   * (int16, font units). Anything else is ignored.
+   * `yMin` and `yMax` in the headers of the TrueType outlines (`glyf`), both 0 for a glyph
+   * without one; null when the font has other outlines or the tables are cut off.
+   */
+  private static outlineVbounds(tables: Tables, head: Reader, numGlyphs: number): Int16Array | null {
+    const loca = tables.get("loca");
+    const glyf = tables.get("glyf");
+    if (loca === null || glyf === null) return null;
+    return orNull(() => {
+      const long = head.i16(50) !== 0;
+      const offset = (g: number): number => (long ? loca.u32(4 * g) : 2 * loca.u16(2 * g));
+      const out = new Int16Array(2 * numGlyphs);
+      let end = offset(0);
+      for (let g = 0; g < numGlyphs; g++) {
+        const start = end;
+        end = offset(g + 1);
+        if (end <= start) continue;
+        out[2 * g] = glyf.i16(start + 4);
+        out[2 * g + 1] = glyf.i16(start + 8);
+      }
+      return out;
+    });
+  }
+
+  /**
+   * The `LAvb` table of the bundled metrics fonts, which have no outlines: version 1,
+   * `numGlyphs` as in `maxp`, then `(yMin, yMax)` per glyph (int16, font units). Anything
+   * else is ignored.
    */
   private static parseVbounds(t: Reader, numGlyphs: number): Int16Array | null {
-    try {
+    return orNull(() => {
       if (t.u16(0) !== 1 || t.u16(2) !== numGlyphs) return null;
       const out = new Int16Array(2 * numGlyphs);
       for (let g = 0; g < numGlyphs; g++) {
@@ -162,10 +198,7 @@ export class Font {
         out[2 * g + 1] = t.i16(6 + 4 * g);
       }
       return out;
-    } catch (error) {
-      if (error instanceof Malformed) return null;
-      throw error;
-    }
+    });
   }
 
   /**
@@ -183,6 +216,7 @@ export class Font {
     for (let i = 0; i < text.length; i++) {
       const cp = text.codePointAt(i)!;
       if (cp > 0xffff) i++;
+      if (isIgnorable(cp)) continue;
       const g = this.cmap.glyph(cp);
       const y0 = b[2 * g]!;
       const y1 = b[2 * g + 1]!;
@@ -225,6 +259,7 @@ export class Font {
     for (let i = 0; i < text.length; i++, k++) {
       const cp = text.codePointAt(i)!;
       if (cp > 0xffff) i++;
+      if (isIgnorable(cp)) continue;
       const g = this.cmap.glyph(cp);
       const y0 = b[2 * g]!;
       const y1 = b[2 * g + 1]!;
@@ -251,7 +286,8 @@ export class Font {
 
   /**
    * Simple shaping (spec §5.2): the sum of the `hmtx` advances of the glyphs the code points
-   * map to (unmapped → glyph 0) plus all pair-kerning adjustments, in font units.
+   * map to (unmapped → glyph 0; none for those that take no room, such as a soft hyphen) plus
+   * all pair-kerning adjustments, in font units.
    */
   advanceUnits(text: string): number {
     if (this.glyphs.length < text.length) this.glyphs = new Uint16Array(2 * text.length);
@@ -261,6 +297,7 @@ export class Font {
     for (let i = 0; i < text.length; i++) {
       const cp = text.codePointAt(i)!;
       if (cp > 0xffff) i++;
+      if (isIgnorable(cp)) continue;
       const glyph = this.cmap.glyph(cp);
       glyphs[n++] = glyph;
       total += this.advances[glyph];
@@ -269,23 +306,27 @@ export class Font {
   }
 
   /**
-   * @internal The glyphs of the code points of `text` (the first `n` entries of `glyphs`) and
-   * the sums of the advances of the first `i` of them (`advances[i]`, `i <= n`), for
-   * {@link MeasuredText}.
+   * @internal The glyphs of `text`, and how many of them its first `i` code points have
+   * (`counts[i]`) and the sum of their advances (`advances[i]`), for {@link MeasuredText}.
    */
-  glyphRun(text: string): { glyphs: Uint16Array; n: number; advances: Float64Array } {
+  glyphRun(text: string): { glyphs: Uint16Array; counts: Uint32Array; advances: Float64Array } {
     const glyphs = new Uint16Array(text.length);
+    const counts = new Uint32Array(text.length + 1);
     const advances = new Float64Array(text.length + 1);
     let n = 0;
-    for (let i = 0; i < text.length; i++) {
+    let k = 0;
+    for (let i = 0; i < text.length; i++, k++) {
       const cp = text.codePointAt(i)!;
       if (cp > 0xffff) i++;
-      const glyph = this.cmap.glyph(cp);
-      glyphs[n] = glyph;
-      advances[n + 1] = advances[n] + this.advances[glyph];
-      n++;
+      advances[k + 1] = advances[k];
+      if (!isIgnorable(cp)) {
+        const glyph = this.cmap.glyph(cp);
+        glyphs[n++] = glyph;
+        advances[k + 1] += this.advances[glyph];
+      }
+      counts[k + 1] = n;
     }
-    return { glyphs, n, advances: advances.subarray(0, n + 1) };
+    return { glyphs, counts: counts.subarray(0, k + 1), advances: advances.subarray(0, k + 1) };
   }
 
   /** @internal The kerning of the ranges of `glyphs[0..n)`, for {@link MeasuredText}. */

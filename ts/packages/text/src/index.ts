@@ -26,7 +26,7 @@ export { breakOpportunities } from "./breaks.js";
 export { TextError } from "./errors.js";
 export { Font } from "./font.js";
 export { MeasuredText } from "./measured.js";
-export { isInvisible, needsComplexShaping } from "./unicode.js";
+export { isInvisible, needsComplexShaping, SOFT_HYPHEN } from "./unicode.js";
 export {
   balancedWrap,
   extraWrapVariants,

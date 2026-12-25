@@ -163,8 +163,10 @@ The label box is the text block plus `padding` on every side.
 | `font`, `padding` | the label's own, as in [`defaults`](#label-defaults-and-fonts) |
 
 Wrapping breaks lines at spaces and after punctuation (`/ \ . _ - , ; : |`). It also breaks
-at camelCase and acronym boundaries and between CJK characters. The result reports where
-each line starts (`text.x_offsets`), so that you can draw the lines aligned.
+at camelCase and acronym boundaries and between CJK characters. A long word breaks where it
+has a soft hyphen (U+00AD, in HTML `&shy;`): the line then ends in a `-`, and a soft hyphen
+that is not needed does not show. The result reports where each line starts
+(`text.x_offsets`), so that you can draw the lines aligned.
 
 ### Icons and boxes
 
@@ -215,7 +217,7 @@ can draw the icon and the text.
 | Key | |
 |---|---|
 | `font.family` | `"default"` is the bundled Noto Sans, weights 400 and 700; italic falls back to upright |
-| `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. A label with another `family` needs a `file` of its own. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)) |
+| `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. A label with another `family` needs a `file` of its own. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)). Prefer a TTF: the label boxes then fit the letters, while those of an OTF with CFF outlines reach from the font's ascent to its descent |
 | `padding` | added to the text block on every side; part of the label box |
 | `margin` | the space around a label: this from other items' marks, twice this from other labels. Leaders keep 0.4 em whatever the margin. In px or em; `0` packs labels as tightly as it goes |
 | `mark` | the mark of an item that sets none |

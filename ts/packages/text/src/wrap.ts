@@ -7,16 +7,18 @@
 // `FontMeasure` a text is prepared once (`MeasuredText`) and every candidate line is measured
 // in constant time, with results bit-identical to the callback `(s) => font.width(s, size)`; a
 // callback is called once per distinct line. Positions are code point indices. A line [s..e]
-// is the text from code point s to e with trailing white space removed; the next line starts
-// after e, skipping white space. Blank texts produce a single empty line.
+// is the text from code point s to e without trailing white space and without soft hyphens,
+// but with a hyphen if it ends at the break after a soft hyphen; the next line starts after e,
+// skipping white space and soft hyphens. Blank texts produce a single empty line.
 //
-// Searches assume that extending a line never makes it narrower. They start where a line of
-// average characters would end and move away from there in doubling steps, so wrapping
-// measures a few lines of about the right length, however long the text is.
+// Searches assume that extending a line never makes it narrower, but for the hyphen it may end
+// in. They start where a line of average characters would end and move away from there in
+// doubling steps, so wrapping measures a few lines of about the right length, however long the
+// text is.
 import { breaksOf } from "./breaks.js";
 import type { Font } from "./font.js";
 import { MeasuredText } from "./measured.js";
-import { codePoints, isMark, isSpace } from "./unicode.js";
+import { codePoints, isMark, isSoftHyphen, isTrimmed, SOFT_HYPHEN } from "./unicode.js";
 
 const ELLIPSIS = "…";
 
@@ -83,7 +85,7 @@ class Wrapper {
   /** The prepared text of a {@link FontMeasure} (with its size), else `null`. */
   private readonly measured: MeasuredText | null;
   private readonly size: number;
-  /** Line widths of a callback, by span. */
+  /** The widths of lines that the prepared text does not have, by span. */
   private readonly widths = new Map<number, number>();
   /** The mean width of a code point. */
   private readonly mean: number;
@@ -110,26 +112,33 @@ class Wrapper {
     return this.cps.length;
   }
 
-  /** First non-space code point at or after `i`. */
+  /** The first code point at or after `i` that a line can start with. */
   skipSpaces(i: number): number {
-    while (i < this.cps.length && isSpace(this.cps[i])) i++;
+    while (i < this.cps.length && isTrimmed(this.cps[i])) i++;
     return i;
   }
 
-  /** The end (exclusive) of line [s..e] without its trailing white space. */
+  /** The end (exclusive) of line [s..e] without trailing white space and soft hyphens. */
   private lineEnd(s: number, e: number): number {
     let end = e + 1;
-    while (end > s && isSpace(this.cps[end - 1])) end--;
+    while (end > s && isTrimmed(this.cps[end - 1])) end--;
     return end;
   }
 
-  /** The text of line [s..e] (trailing white space removed). */
-  line(s: number, e: number): string {
-    return this.text.slice(this.offsets[s], this.offsets[this.lineEnd(s, e)]);
+  /** Whether a line that ends after code point `e` shows a hyphen. */
+  private hyphenated(e: number): boolean {
+    return isSoftHyphen(this.cps[e]) && this.breaks[this.firstBreak(e)] === e;
   }
 
+  /** The text of line [s..e]. */
+  line(s: number, e: number): string {
+    const text = withoutSoftHyphens(this.text.slice(this.offsets[s], this.offsets[this.lineEnd(s, e)]));
+    return this.hyphenated(e) ? `${text}-` : text;
+  }
+
+  /** The width of line [s..e]. */
   private width(s: number, e: number): number {
-    if (this.measured !== null) return this.measured.width(s, this.lineEnd(s, e), this.size);
+    if (this.measured !== null && !this.hyphenated(e)) return this.measured.width(s, this.lineEnd(s, e), this.size);
     const key = s * (this.cps.length + 1) + e;
     let w = this.widths.get(key);
     if (w === undefined) {
@@ -137,6 +146,11 @@ class Wrapper {
       this.widths.set(key, w);
     }
     return w;
+  }
+
+  /** The width of line [s..e] without a hyphen that it ends in. */
+  private bareWidth(s: number, e: number): number {
+    return this.width(s, this.hyphenated(e) ? e - 1 : e);
   }
 
   /** Index of the first break opportunity `>= s`. */
@@ -163,21 +177,25 @@ class Wrapper {
   }
 
   /**
-   * Whether the line [s..e] is at most `w` wide. Of a line far longer than that, only a part
-   * about twice as wide is measured.
+   * Whether the line [s..e] is at most `w` wide, not counting a hyphen it ends in. Of a line
+   * far longer than that, only a part about twice as wide is measured.
    */
   private lineFits(s: number, e: number, w: number): boolean {
     const part = this.guess(s, 2 * w);
-    return (part >= e || this.width(s, part) <= w) && this.width(s, e) <= w;
+    return (part >= e || this.bareWidth(s, part) <= w) && this.bareWidth(s, e) <= w;
   }
 
   /**
-   * The first of the ends from `first` on (see {@link end}) at which a line from `s` is wider
-   * than `w`: one after the last end if the rest of the text fits.
+   * Of the ends from `first` on (see {@link end}) of a line from `s`: one after the last at
+   * which it is at most `w` wide (`first` if none is), and the first at which it is wider even
+   * without a hyphen (one after the last end if the rest of the text fits).
    */
-  private firstTooWide(s: number, first: number, w: number): number {
+  private lastFitting(s: number, first: number, w: number): [number, number] {
     const guess = this.firstBreak(this.guess(s, w));
-    return firstUnfit(first, this.breaks.length + 1, guess, (i) => this.lineFits(s, this.end(i), w));
+    const tooWide = firstUnfit(first, this.breaks.length + 1, guess, (i) => this.lineFits(s, this.end(i), w));
+    let i = tooWide;
+    while (i > first && this.hyphenated(this.end(i - 1)) && this.width(s, this.end(i - 1)) > w) i--;
+    return [i, tooWide];
   }
 
   /**
@@ -189,7 +207,7 @@ class Wrapper {
     let s = this.skipSpaces(0);
     while (s < this.cps.length && lines.length < limit) {
       const first = this.firstBreak(s);
-      const i = this.firstTooWide(s, first, w);
+      const [i] = this.lastFitting(s, first, w);
       const e = i > first ? this.end(i - 1) : this.emergency(s, w);
       lines.push([s, e]);
       s = this.skipSpaces(e + 1);
@@ -237,9 +255,10 @@ class Wrapper {
     while (s < this.cps.length) {
       // the last line has to end with the text
       const first = lines.length + 1 < n ? this.firstBreak(s) : this.breaks.length;
-      const i = this.firstTooWide(s, first, w);
-      if (i <= this.breaks.length) {
-        const width = this.width(s, this.end(i));
+      const [i, tooWide] = this.lastFitting(s, first, w);
+      for (let end = i; end <= Math.min(tooWide, this.breaks.length); end++) {
+        let width = this.bareWidth(s, this.end(end));
+        if (width <= w) width = this.width(s, this.end(end));
         if (width > w && width < next) next = width;
       }
       if (i === first) return next;
@@ -330,6 +349,8 @@ class Wrapper {
   }
 }
 
+const withoutSoftHyphens = (text: string): string => text.replaceAll(SOFT_HYPHEN, "");
+
 const sameLines = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((line, i) => line === b[i]);
 
@@ -382,15 +403,17 @@ export function balancedWrap(
 /**
  * Shortens `text` with a trailing `…` to fit `maxWidth`: the longest code point prefix (not
  * separated from its combining marks, trailing white space removed) such that `prefix + "…"`
- * fits; `"…"` if none does. A text that fits is returned unchanged.
+ * fits; `"…"` if none does. A text that fits is returned unchanged, but for its soft hyphens,
+ * which are left out.
  */
 export function truncateEnd(text: string, maxWidth: number, measure: Measure | FontMeasure): string {
+  text = withoutSoftHyphens(text);
   const full = widthOf(measure, text);
   if (full <= maxWidth) return text;
   const cps = codePoints(text);
   const offsets = utf16Offsets(cps);
   const shortened = (keep: number): string => {
-    while (keep > 0 && isSpace(cps[keep - 1])) keep--;
+    while (keep > 0 && isTrimmed(cps[keep - 1])) keep--;
     return text.slice(0, offsets[keep]) + ELLIPSIS;
   };
   const guess = maxWidth / (full / cps.length);
@@ -405,14 +428,14 @@ export function truncateEnd(text: string, maxWidth: number, measure: Measure | F
   return shortened(keep);
 }
 
-/** `text` without leading and trailing white space. */
+/** `text` without white space and soft hyphens at its start and end. */
 function trimSpaces(text: string): string {
   const cps = codePoints(text);
   const offsets = utf16Offsets(cps);
   let start = 0;
   let end = cps.length;
-  while (start < end && isSpace(cps[start])) start++;
-  while (end > start && isSpace(cps[end - 1])) end--;
+  while (start < end && isTrimmed(cps[start])) start++;
+  while (end > start && isTrimmed(cps[end - 1])) end--;
   return text.slice(offsets[start], offsets[end]);
 }
 
@@ -442,8 +465,8 @@ export function truncateMiddle(
     while (left > 0 && isMark(cps[left])) left--;
     let right = n - Math.floor(keep / 2);
     while (right < n && isMark(cps[right])) right++;
-    while (left > 0 && isSpace(cps[left - 1])) left--;
-    while (right < n && isSpace(cps[right])) right++;
+    while (left > 0 && isTrimmed(cps[left - 1])) left--;
+    while (right < n && isTrimmed(cps[right])) right++;
     return trimmed.slice(0, offsets[left]) + ELLIPSIS + trimmed.slice(offsets[right]);
   };
   let lo = 1;

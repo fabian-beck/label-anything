@@ -140,6 +140,12 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   with a `family` of its own is no longer measured with the default font's `file`, nor do
   other labels with that file report its family. The
   text parts of a `composite` label may have a size of their own, measured by the host.
+- The label boxes of a TrueType font of your own fit its letters, as those of the bundled
+  font do; they reached from the font's ascent to its descent, so fewer labels fitted.
+- A soft hyphen marks where a word may be broken with a hyphen. It and other invisible
+  characters (joiners, variation selectors) no longer take room. A line of Chinese or
+  Japanese neither begins with a stop or a closing bracket nor ends with an opening one, and
+  Korean breaks at its spaces.
 - `degrade_options.min_font_size` in px is the smallest size of the ladder's `shrink` steps:
   small names no longer shrink with the large ones.
 - Options that did nothing, or not what they say, now work: `leaders.attach: center` no

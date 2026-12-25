@@ -49,6 +49,29 @@ describe("break opportunities", () => {
 });
 
 describe("wrapping", () => {
+  it("soft hyphens show only where a line ends", () => {
+    const text = "Donau\u00addampf\u00adschiff";
+    expect(greedyWrap(text, 17, count)).toEqual(["Donaudampfschiff"]);
+    expect(greedyWrap(text, 11, count)).toEqual(["Donaudampf-", "schiff"]);
+    // a hyphen has to fit as well
+    expect(greedyWrap(text, 5, count)).toEqual(["Donau", "dampf", "schif", "f"]);
+    expect(balancedWrap(text, 2, null, count)).toEqual(["Donaudampf-", "schiff"]);
+    expect(balancedWrap("\u00adauf\u00ad dem\u00ad", 2, null, count)).toEqual(["auf", "dem"]);
+    expect(truncateEnd(text, 8, count)).toBe("Donauda…");
+    expect(truncateMiddle(text, 8, 1, count)).toEqual(["Dona…iff"]);
+  });
+
+  it("a hyphen wider than the next letters", () => {
+    // a line can be narrower than a shorter one that ends in a hyphen
+    const wide = (s: string): number => count(s) + 2 * (s.split("-").length - 1);
+    const text = "ab\u00adc\u00addefg";
+    expect(greedyWrap("ab\u00adc", 3, wide)).toEqual(["abc"]);
+    expect(greedyWrap(text, 5, wide)).toEqual(["ab-", "cdefg"]);
+    expect(greedyWrap(text, 6, wide)).toEqual(["abc-", "defg"]);
+    expect(balancedWrap(text, 2, null, wide)).toEqual(["ab-", "cdefg"]);
+    expect(balancedWrap("ab\u00adc d", 2, null, wide)).toEqual(["abc", "d"]);
+  });
+
   it("greedy takes the largest fitting break", () => {
     expect(greedyWrap("aaa bbb ccc", 7, count)).toEqual(["aaa bbb", "ccc"]);
     expect(greedyWrap("aaa bbb ccc", 6, count)).toEqual(["aaa", "bbb", "ccc"]);

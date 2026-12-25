@@ -18,6 +18,7 @@ import {
   extraWrapVariants,
   isInvisible,
   needsComplexShaping,
+  SOFT_HYPHEN,
   truncateEnd,
   truncateMiddle,
   wrapVariants,
@@ -169,13 +170,11 @@ export class Measurer {
 
   /**
    * The ink of `text` in px (spec §5.2): how far its glyphs reach above and below the
-   * baseline (the bounds of their outlines, `LAvb`), when the text is measured with simple
-   * shaping (as Rust measures it: not with shaping `full`, nor `auto` for a text with complex
-   * scripts), its font has glyph bounds and a glyph of it has an outline; else null. For
-   * boxes whose vertical metrics are the font's, not the host's.
+   * baseline, when its font has glyph bounds and a glyph of it has an outline; else null. For
+   * boxes whose vertical metrics are the font's, not the host's. (Where Rust takes the glyphs
+   * of the shaper, these are the font's own for the characters, as for the width.)
    */
   ink(font: FontSel, scale: number, text: string): [number, number] | null {
-    if (this.shaping === "full" || (this.shaping === "auto" && needsComplexShaping(text))) return null;
     const size = font.size * scale;
     const f = this.fontOf(font);
     const ink = f.inkUnits(text);
@@ -445,16 +444,18 @@ function textVariant(
 
 /**
  * `text_block`: the size of the block of `lines`, which reaches `top` above its first and
- * `bottom` below its last baseline (spec §5.2), and its layout in a box with padding `p`.
+ * `bottom` below its last baseline (spec §5.2), and its layout in a box with padding `p`. The
+ * soft hyphens that lines break at do not show, and are left out (spec §5.3).
  */
 function textBlock(
   m: Measurer,
   spec: TextSpec,
   scale: number,
-  lines: string[],
+  broken: readonly string[],
   [top, bottom]: [number, number],
   p: number,
 ): [number, number, TextLayout] {
+  const lines = broken.map((l) => l.replaceAll(SOFT_HYPHEN, ""));
   const size = spec.font.size * scale;
   const pitch = spec.font.lineHeight * size;
   const widths = lines.map((l) => m.width(spec.font, scale, l));
@@ -561,11 +562,15 @@ function stranded(spec: TextSpec, scale: number, text: string, lines: readonly s
   return widths.some((w, k) => w < minLine && !(k === 0 && endsWord(text, lines)));
 }
 
-/** Whether white space ends the first of the `lines` of `text`: the second one does not follow it directly. */
+/**
+ * Whether white space ends the first of the `lines` of `text`: neither does the second one
+ * follow it directly, nor a hyphen end it.
+ */
 function endsWord(text: string, lines: readonly string[]): boolean {
   if (lines.length < 2) return false;
-  const at = text.indexOf(lines[0]!);
-  return at >= 0 && !text.startsWith(lines[1]!, at + lines[0]!.length);
+  const shown = text.replaceAll(SOFT_HYPHEN, "");
+  const at = shown.indexOf(lines[0]!);
+  return at >= 0 && !shown.startsWith(lines[1]!, at + lines[0]!.length);
 }
 
 /** Normal-level variants of one text (original or alternative). */

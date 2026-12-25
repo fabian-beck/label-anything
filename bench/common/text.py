@@ -1,7 +1,8 @@
 """Text measurement for the benchmark tools: spec §5.2 "simple shaping" and the
 line breaking / wrapping of §5.3, implemented independently of the engine.
 
-* advances from ``hmtx`` through ``cmap`` (unmapped code points → glyph 0),
+* advances from ``hmtx`` through ``cmap`` (unmapped code points → glyph 0; ignorable ones,
+  such as the soft hyphen, have no glyph),
 * GPOS pair kerning: every lookup referenced by a ``kern`` feature of any
   script's default or language system (union, ascending); type 2 or type 9
   extension to type 2; glyphs walked pairwise, skipping marks (GDEF class 3)
@@ -31,6 +32,15 @@ from .spec import length
 from .unicode_data import COMBINING_MARKS
 
 ELLIPSIS = "…"
+SOFT_HYPHEN = "\u00ad"
+# code points that only steer how others are drawn and have no glyph (spec §5.2)
+_IGNORABLE = ((0xAD, 0xAD), (0x34F, 0x34F), (0x61C, 0x61C), (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E),
+              (0x2060, 0x206F), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xE0000, 0xE0FFF))
+
+
+def is_ignorable(ch: str) -> bool:
+    cp = ord(ch)
+    return any(a <= cp <= b for a, b in _IGNORABLE)
 
 
 class Font:
@@ -167,7 +177,7 @@ class Font:
         return (v[0], v[1], vf2)
 
     def glyphs(self, text: str) -> list[int]:
-        return [self.cmap.get(ord(ch), 0) for ch in text]
+        return [self.cmap.get(ord(ch), 0) for ch in text if not is_ignorable(ch)]
 
     def _pair_adjustments(self, g: list[int]) -> list[int]:
         """The kerning of the glyph run ``g`` per glyph, in font units: of each matching pair, ``XAdvance`` of
@@ -207,16 +217,17 @@ class Font:
     def pen_positions(self, text: str, size: float) -> list[float]:
         """x offset (px) of every character's pen position, kerning included (for drawing)."""
         g = self.glyphs(text)
-        adj = self._pair_adjustments(g)
+        steps = iter([self.adv[x] + a for x, a in zip(g, self._pair_adjustments(g))])
         out, x = [], 0
-        for k in range(len(g)):
+        for ch in text:
             out.append(x * size / self.upem)
-            x += self.adv[g[k]] + adj[k]
+            if not is_ignorable(ch):
+                x += next(steps)
         return out
 
     def ink(self, text: str, size: float) -> tuple[float, float] | None:
         """How far the outlines of the glyphs of ``text`` reach above and below the baseline,
-        in px (spec §5.2); None without ``LAvb`` or when no glyph has an outline."""
+        in px (spec §5.2); None when no glyph has one."""
         if self.vbounds is None:
             return None
         lo = hi = None
@@ -234,13 +245,13 @@ class Font:
         """The cells of the glyphs of the line ``text`` at ``size`` px, as the engine outlines text
         for leaders (spec §7): ``(x0, x1, up, down)`` for each code point whose glyph has an outline,
         from the width of the code points before it to the width through it, and from ``up`` above
-        the baseline to ``down`` below it. None without ``LAvb``."""
+        the baseline to ``down`` below it."""
         if self.vbounds is None:
             return None
         cells = []
-        for k, g in enumerate(self.glyphs(text)):
-            y0, y1 = self.vbounds[g]
-            if y0 == y1:
+        for k, ch in enumerate(text):
+            y0, y1 = self.vbounds[self.cmap.get(ord(ch), 0)]
+            if y0 == y1 or is_ignorable(ch):
                 continue
             cells.append((self.width(text[:k], size), self.width(text[:k + 1], size),
                           y1 * size / self.upem, -y0 * size / self.upem))
@@ -282,13 +293,18 @@ def font_file(weight: int = 400) -> str:
 # results (bench/tests/test_conformance.py). Positions are code point indices; widths are
 # compared as the spec says, without a tolerance.
 # ---------------------------------------------------------------------------
-WHITE_SPACE = frozenset([*range(0x09, 0x0E), 0x20, 0x85, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x2028, 0x2029,
-                         0x202F, 0x205F, 0x3000])  # the Unicode property White_Space
+WHITE_SPACE = frozenset([*range(0x09, 0x0E), 0x20, 0x85, 0xA0, 0x1680, *range(0x2000, 0x200C), 0x2028, 0x2029,
+                         0x202F, 0x205F, 0x3000])  # the Unicode property White_Space and U+200B
 _NO_BREAK_SPACES = frozenset([0xA0, 0x2007, 0x202F])
-_SPACES = "".join(map(chr, sorted(WHITE_SPACE)))
+_WORD_JOINERS = "\u2060\ufeff"
+_TRIMMED = "".join(map(chr, sorted(WHITE_SPACE))) + SOFT_HYPHEN  # what a line neither starts nor ends with
 _PUNCTUATION = frozenset("/\\._-,;:|")
 _DIGITS = frozenset("0123456789")
 _CJK = ((0x2E80, 0x9FFF), (0xAC00, 0xD7AF), (0xF900, 0xFAFF), (0xFF00, 0xFFEF), (0x20000, 0x2FFFF))
+# CJK characters that a line does not begin and does not end with
+_NOT_FIRST = frozenset("、。，．：；！？）］｝｠」』】〕〉》〗〙〛〞〟・゠〜～ー々〻ゝゞヽヾ゛゜％￠ぁぃぅぇぉっゃゅょゎゕゖ"
+                       "ァィゥェォッャュョヮヵヶㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿ｡｣､･ｰﾞﾟｧｨｩｪｫｬｭｮｯ")
+_NOT_LAST = frozenset("（［｛｟「『【〔〈《〖〘〚〝｢＄￡￥￦")
 _MARK_STARTS = [a for a, _ in COMBINING_MARKS]
 
 
@@ -309,17 +325,25 @@ def _is_cjk(ch: str) -> bool:
     return any(a <= cp <= b for a, b in _CJK)
 
 
+def _ends_line(ch: str) -> bool:
+    """White space at which a line may end."""
+    return is_space(ch) and ord(ch) not in _NO_BREAK_SPACES
+
+
 def break_opportunities(text: str) -> list[int]:
     """The positions k, ascending, after which a line may end (between ``text[k]`` and ``text[k + 1]``;
     the end of the text is not listed): the table of spec §5.3."""
     out = []
     n = len(text)
+    one_word = len("".join(" " if _ends_line(ch) else "x" for ch in text).split()) < 2
     for k in range(n - 1):
         a, b = text[k], text[k + 1]
-        if is_mark(b):
+        if is_mark(b) or b in _WORD_JOINERS:
             continue
-        if is_space(a):
-            ok = ord(a) not in _NO_BREAK_SPACES
+        if _ends_line(a):
+            ok = True
+        elif a == SOFT_HYPHEN:
+            ok = k > 0 and text[k - 1] not in _TRIMMED
         elif a in _PUNCTUATION:
             colons = a == ":" and b == ":"
             number = a in ".," and k > 0 and text[k - 1] in _DIGITS and b in _DIGITS
@@ -327,19 +351,17 @@ def break_opportunities(text: str) -> list[int]:
         else:
             ok = (a.islower() and b.isupper()  # camelCase (the properties Lowercase and Uppercase)
                   or a.isupper() and b.isupper() and k + 2 < n and text[k + 2].islower()  # acronym
-                  or _is_cjk(a) and _is_cjk(b))
+                  or _is_cjk(a) and _is_cjk(b) and a not in _NOT_LAST and b not in _NOT_FIRST
+                  and (one_word or not all("\uac00" <= ch <= "\ud7af" for ch in (a, b))))  # Hangul
         if ok:
             out.append(k)
     return out
 
 
-def trim(text: str) -> str:
-    return text.strip(_SPACES)
-
-
 class _Wrap:
     """A text prepared for wrapping: its break opportunities, and the width of every line asked for,
-    measured once. A line ``(s, e)`` is the text from ``s`` to ``e`` without trailing white space."""
+    measured once. A line ``(s, e)`` is the text from ``s`` to ``e`` without white space at its end and
+    without soft hyphens, but for the hyphen of one that it breaks at."""
 
     def __init__(self, text: str, measure):
         self.text = text
@@ -349,12 +371,13 @@ class _Wrap:
         self._widths: dict[tuple[int, int], float] = {}
 
     def skip_spaces(self, i: int) -> int:
-        while i < self.n and is_space(self.text[i]):
+        while i < self.n and self.text[i] in _TRIMMED:
             i += 1
         return i
 
     def line(self, s: int, e: int) -> str:
-        return self.text[s:e + 1].rstrip(_SPACES)
+        shown = self.text[s:e + 1].rstrip(_TRIMMED).replace(SOFT_HYPHEN, "")
+        return shown + "-" if self.text[e] == SOFT_HYPHEN and e in self.breaks else shown
 
     def width(self, s: int, e: int) -> float:
         w = self._widths.get((s, e))
@@ -377,11 +400,8 @@ class _Wrap:
             if self.width(s, self.n - 1) <= w:
                 e = self.n - 1
             else:
-                e = None
-                for k in self.breaks_from(s):  # up to the first break that does not fit
-                    if self.width(s, k) > w:
-                        break
-                    e = k
+                # (a hyphen can make a line wider than a longer one)
+                e = max((k for k in self.breaks_from(s) if self.width(s, k) <= w), default=None)
                 if e is None:
                     e = self.emergency(s, w)
             spans.append((s, e))
@@ -411,14 +431,11 @@ class _Wrap:
             if s < self.n and s != starts[-1]:
                 starts.append(s)
         cands = set()
-        floor = 0.0  # the widest first segment of a line: a narrower width needs an emergency break
+        floor = 0.0  # the widest of the shortest lines from every start: a narrower width needs an emergency break
         for s in starts:
-            floor = max(floor, self.width(s, self.segment_end(s)))
-            for k in self.breaks_from(s) + [self.n - 1]:
-                c = self.width(s, k)
-                if max_width is not None and c > max_width:
-                    break
-                cands.add(c)
+            widths = [self.width(s, k) for k in self.breaks_from(s) + [self.n - 1]]
+            floor = max(floor, min(widths))
+            cands.update(c for c in widths if max_width is None or c <= max_width)
         if max_width is not None:
             cands.add(max_width)
             floor = min(floor, max_width)
@@ -458,15 +475,16 @@ def balanced(text: str, n: int, measure, max_width: float | None = None) -> list
 
 
 def truncate_end(text: str, max_width: float, measure) -> str:
-    """The text if it fits, else its longest prefix (not cut before a combining mark, without trailing
-    white space) that fits with ``…`` appended; ``…`` if none does."""
+    """The text without soft hyphens if it fits, else its longest prefix (not cut before a combining mark,
+    without trailing white space) that fits with ``…`` appended; ``…`` if none does."""
+    text = text.replace(SOFT_HYPHEN, "")
     if measure(text) <= max_width:
         return text
     best = ELLIPSIS
     for m in range(1, len(text)):
         if is_mark(text[m]):
             continue
-        cand = text[:m].rstrip(_SPACES) + ELLIPSIS
+        cand = text[:m].rstrip(_TRIMMED) + ELLIPSIS
         if measure(cand) > max_width:
             break
         best = cand
@@ -476,7 +494,7 @@ def truncate_end(text: str, max_width: float, measure) -> str:
 def truncate_middle(text: str, max_width: float, max_lines: int, measure) -> list[str]:
     """The greedy wrap of the trimmed text with the fewest code points of its middle replaced by ``…``
     such that it has at most ``max_lines`` lines."""
-    text = trim(text)
+    text = text.strip(_TRIMMED)
     max_lines = max(max_lines, 1)
     lines = greedy(text, max_width, measure)
     if len(lines) <= max_lines:
@@ -490,7 +508,7 @@ def truncate_middle(text: str, max_width: float, max_lines: int, measure) -> lis
             left -= 1
         while right < n and is_mark(text[right]):
             right += 1
-        return text[:left].rstrip(_SPACES) + ELLIPSIS + text[right:].lstrip(_SPACES)
+        return text[:left].rstrip(_TRIMMED) + ELLIPSIS + text[right:].lstrip(_TRIMMED)
 
     lo, hi = 1, n
     while lo < hi:
@@ -554,10 +572,11 @@ class TextLayout:
 
 
 def layout_lines(lines: list[str], size: float, weight: int, line_height: float, ink: bool = True) -> TextLayout:
-    """A block of lines: from the ink top of the first line to the ink bottom of the last
-    (``ink``, the edges of lines without ink: the ascent and descent), baselines a pitch of
-    ``line_height`` apart (spec §5.2)."""
+    """A block of lines (shown without soft hyphens): from the ink top of the first line to the ink
+    bottom of the last (``ink``, the edges of lines without ink: the ascent and descent), baselines a
+    pitch of ``line_height`` apart (spec §5.2)."""
     f = font(weight)
+    lines = [s.replace(SOFT_HYPHEN, "") for s in lines]
     widths = [f.width(s, size) for s in lines]
     asc, desc = f.ascent(size), f.descent(size)
     first = f.ink(lines[0], size) if ink and lines else None

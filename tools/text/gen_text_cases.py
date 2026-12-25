@@ -5,10 +5,9 @@ Expected values come from references that are independent of the Rust and TypeSc
 implementations:
 
 * Widths: simple shaping (spec §5.2) written on top of fontTools' table parsers, checked
-  against HarfBuzz (uharfbuzz) with only `kern` enabled. Simple shaping does not normalize
-  and does not hide default-ignorable code points; HarfBuzz decomposes unmapped characters
-  (e.g. U+2260 → `=` + U+0338) and hides/skips default ignorables (ZWSP, soft hyphen, ...),
-  so strings containing either are checked against fontTools only.
+  against HarfBuzz (uharfbuzz) with only `kern` enabled. Simple shaping does not normalize;
+  HarfBuzz decomposes unmapped characters (e.g. U+2260 → `=` + U+0338), so strings with
+  such characters are checked against fontTools only.
 * Breaks, wraps, truncations and variants: a direct Python transcription of spec §5.3 that
   uses the fontTools widths as its measure.
 
@@ -21,7 +20,7 @@ Case files hold, besides the keys documented in conformance/README.md:
   metrics        {units_per_em, ascender, descender, line_gap} of the resolved font
   widths[].units advance in font units (Font::advance_units), exact
   widths[].ink   [yMin, yMax] of the text's glyph outlines in font units (Font::ink_units),
-                 exact; null for fonts without glyph bounds (the synthetic fonts)
+                 exact; null for fonts without TrueType outlines
   breaks         [{text, breaks}]                 break_opportunities
   wrap           [{text, max_width, lines}]       greedy_wrap
   balanced       [{text, lines_target, max_width (null = none), lines}]   balanced_wrap
@@ -33,6 +32,7 @@ where a variant is {lines, widths, truncated}; widths are compared with tol 0.01
 
 Usage: python3 tools/text/gen_text_cases.py [--check]     (pip install -r tools/text/requirements.txt)
 """
+import itertools
 import json
 import re
 import sys
@@ -115,7 +115,7 @@ class SimpleShaper:
                         self.legacy[key] = self.legacy.get(key, 0) + value
 
     def glyphs(self, text):
-        return [self.gid[self.cmap[ord(c)]] if ord(c) in self.cmap else 0 for c in text]
+        return [self.gid[self.cmap[ord(c)]] if ord(c) in self.cmap else 0 for c in text if not is_ignorable(c)]
 
     @staticmethod
     def _x(record, name):
@@ -190,11 +190,13 @@ class SimpleShaper:
 
 HB_FEATURES = {"kern": True, "liga": False, "clig": False, "calt": False, "ccmp": False, "locl": False,
                "mark": False, "mkmk": False, "dist": False, "rlig": False, "rclt": False, "curs": False}
-# Default_Ignorable_Code_Point (DerivedCoreProperties.txt)
-DEFAULT_IGNORABLE = [(0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5),
-                     (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164),
-                     (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3),
-                     (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF)]
+# code points that take no room (spec §5.2)
+IGNORABLE = [(0xAD, 0xAD), (0x34F, 0x34F), (0x61C, 0x61C), (0x180B, 0x180F), (0x200B, 0x200F), (0x202A, 0x202E),
+             (0x2060, 0x206F), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xE0000, 0xE0FFF)]
+
+
+def is_ignorable(c):
+    return any(a <= ord(c) <= b for a, b in IGNORABLE)
 
 
 def harfbuzz_units(data, text):
@@ -207,22 +209,24 @@ def harfbuzz_units(data, text):
 
 
 def harfbuzz_differs(shaper, text):
-    """Whether HarfBuzz would hide/skip a default ignorable or decompose an unmapped character."""
-    ignorable = any(a <= ord(c) <= b for c in text for a, b in DEFAULT_IGNORABLE)
-    decomposable = any(ord(c) not in shaper.cmap and unicodedata.decomposition(c)[:1] not in ("", "<")
-                       for c in text)
-    return ignorable or decomposable
+    """Whether HarfBuzz would decompose an unmapped character."""
+    return any(ord(c) not in shaper.cmap and unicodedata.decomposition(c)[:1] not in ("", "<") for c in text)
 
 
 # --------------------------------------------------------------------------------------
 # Line breaking, wrapping, truncation (spec §5.3)
 # --------------------------------------------------------------------------------------
 
-WHITE_SPACE = {*range(0x09, 0x0E), 0x20, 0x85, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x2028, 0x2029, 0x202F,
+WHITE_SPACE = {*range(0x09, 0x0E), 0x20, 0x85, 0xA0, 0x1680, *range(0x2000, 0x200C), 0x2028, 0x2029, 0x202F,
                0x205F, 0x3000}
 NO_BREAK_SPACES = {0xA0, 0x2007, 0x202F}
 PUNCTUATION = set("/\\._-,;:|")
 CJK = [(0x2E80, 0x9FFF), (0xAC00, 0xD7AF), (0xF900, 0xFAFF), (0xFF00, 0xFFEF), (0x20000, 0x2FFFF)]
+NOT_FIRST = set("、。，．：；！？）］｝｠」』】〕〉》〗〙〛〞〟・゠〜～ー々〻ゝゞヽヾ゛゜％￠ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ"
+                "ㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿ｡｣､･ｰﾞﾟｧｨｩｪｫｬｭｮｯ")
+NOT_LAST = set("（［｛｟「『【〔〈《〖〘〚〝｢＄￡￥￦")
+SOFT_HYPHEN = "\u00ad"
+TRIMMED = "".join(map(chr, WHITE_SPACE)) + SOFT_HYPHEN  # what lines neither start nor end with
 
 
 def is_space(c):
@@ -237,14 +241,26 @@ def is_cjk(c):
     return any(a <= ord(c) <= b for a, b in CJK)
 
 
+def is_break_space(c):
+    return is_space(c) and ord(c) not in NO_BREAK_SPACES
+
+
+def is_hangul(c):
+    return 0xAC00 <= ord(c) <= 0xD7AF
+
+
 def breaks(text):
     out = []
+    words = [word for spaced, word in itertools.groupby(text, is_break_space) if not spaced]
     for k in range(len(text) - 1):
         a, b = text[k], text[k + 1]
-        if is_mark(b):
+        if is_mark(b) or b in "\u2060\ufeff":
             continue
-        if is_space(a) and ord(a) not in NO_BREAK_SPACES:
+        if is_break_space(a):
             out.append(k)
+        elif a == SOFT_HYPHEN:
+            if k > 0 and text[k - 1] not in TRIMMED:
+                out.append(k)
         elif a in PUNCTUATION:
             colons = a == ":" and b == ":"
             number = a in ".," and k > 0 and text[k - 1] in "0123456789" and b in "0123456789"
@@ -254,17 +270,19 @@ def breaks(text):
             out.append(k)
         elif a.isupper() and b.isupper() and k + 2 < len(text) and text[k + 2].islower():
             out.append(k)
-        elif is_cjk(a) and is_cjk(b):
-            out.append(k)
+        elif is_cjk(a) and is_cjk(b) and a not in NOT_LAST and b not in NOT_FIRST:
+            if len(words) < 2 or not (is_hangul(a) and is_hangul(b)):
+                out.append(k)
     return out
 
 
 def line(text, s, e):
-    return text[s:e + 1].rstrip("".join(map(chr, WHITE_SPACE)))
+    drawn = text[s:e + 1].rstrip(TRIMMED).replace(SOFT_HYPHEN, "")
+    return drawn + "-" if text[e] == SOFT_HYPHEN and e in breaks(text) else drawn
 
 
 def skip_spaces(text, i):
-    while i < len(text) and is_space(text[i]):
+    while i < len(text) and text[i] in TRIMMED:
         i += 1
     return i
 
@@ -290,7 +308,8 @@ def greedy_spans(text, w, measure):
         if fits(n - 1):
             e = n - 1
         else:
-            e, _ = last_fitting([k for k in bks if k >= s], fits)
+            # (a line can be narrower than a shorter one that ends in a hyphen)
+            e = max((k for k in bks if k >= s and fits(k)), default=None)
             if e is None:  # emergency break inside the segment [s..t]
                 t = min([k for k in bks if k >= s] + [n - 1])
                 ends = [c for c in range(s, t) if c + 1 >= n or not is_mark(text[c + 1])]
@@ -322,14 +341,11 @@ def balanced_spans(text, n_lines, max_width, measure):
     starts = [first] + [skip_spaces(text, k + 1) for k in bks]
     starts = [s for s in starts if s < n]
     cands = set()
-    floor = 0.0  # the widest first segment of a line: narrower widths need an emergency break
+    floor = 0.0  # the widest of the shortest lines from every start: narrower widths need an emergency break
     for s in starts:
-        floor = max(floor, measure(line(text, s, min([k for k in bks if k >= s] + [n - 1]))))
-        for k in [k for k in bks if k >= s] + [n - 1]:
-            c = measure(line(text, s, k))
-            if max_width is not None and c > max_width:
-                break
-            cands.add(c)
+        widths = [measure(line(text, s, k)) for k in [k for k in bks if k >= s] + [n - 1]]
+        floor = max(floor, min(widths))
+        cands.update(c for c in widths if max_width is None or c <= max_width)
     if max_width is not None:
         cands = {c for c in cands | {max_width} if c <= max_width}
         floor = min(floor, max_width)
@@ -348,17 +364,16 @@ def balanced_spans(text, n_lines, max_width, measure):
 
 
 def truncate_end(text, w, measure):
+    text = text.replace(SOFT_HYPHEN, "")
     if measure(text) <= w:
         return text
-    prefixes = [text[:m].rstrip("".join(map(chr, WHITE_SPACE))) + ELLIPSIS
-                for m in range(1, len(text)) if not is_mark(text[m])]
+    prefixes = [text[:m].rstrip(TRIMMED) + ELLIPSIS for m in range(1, len(text)) if not is_mark(text[m])]
     best, _ = last_fitting(prefixes, lambda p: measure(p) <= w)
     return best if best is not None else ELLIPSIS
 
 
 def truncate_middle(text, w, max_lines, measure):
-    spaces = "".join(map(chr, WHITE_SPACE))
-    text = text.strip(spaces)
+    text = text.strip(TRIMMED)
     if len(greedy_spans(text, w, measure)) <= max_lines:
         return greedy(text, w, measure)
     n = len(text)
@@ -370,7 +385,7 @@ def truncate_middle(text, w, max_lines, measure):
             left -= 1
         while right < n and is_mark(text[right]):
             right += 1
-        return text[:left].rstrip(spaces) + ELLIPSIS + text[right:].lstrip(spaces)
+        return text[:left].rstrip(TRIMMED) + ELLIPSIS + text[right:].lstrip(TRIMMED)
 
     lo, hi = 1, n
     while lo < hi:
@@ -458,8 +473,8 @@ WIDTH_STRINGS = [
     "office", "ffi", "fl", "\ufb01",
     # spaces
     "a b", "a\u00a0b", "a\u2009b", " leading", "trailing ", "multiple   spaces",
-    # default ignorables (simple shaping measures their glyphs)
-    "A\u200bV", "co\u00adop",
+    # code points that take no room
+    "A\u200bV", "co\u00adop", "T\u200d\u00ado", "\u2764\ufe0f 2", "\U000e0067\ufeff",
     # long texts and the empty string
     "The quick brown fox jumps over the lazy dog", "Pack my box with five dozen liquor jugs.", "",
     "org\u2026Foo", "Mr. Smith\u2026",
@@ -472,6 +487,11 @@ BREAK_TEXTS = [
     "a\u4e2d\u6587b", "Cr\u00e8me Br\u00fbl\u00e9e", "e\u0301-x \u0301y", "\u0391\u03b8\u03ae\u03bd\u03b1\u039a\u03b1\u03b9",
     "\u041c\u043e\u0441\u043a\u0432\u0430\u0420\u0438\u043c", "line\none\ttab", "  spaced  out  ", "ABC", "aB", "",
     "x", "1.5.3", "a.1", "1.a", ",5",
+    # no line begins with a stop, a closing bracket, a small kana, ... or ends with an opening bracket
+    "\u4eac\u90fd\u3001\u300c\u6771\u4eac\u300d\u3002", "ローマっ子々", "ブルキナ・ファソ", "ｶﾞｰﾅ（ｱﾌﾘｶ）", "約１０～２０％",
+    "남아프리카 공화국", " 남아프리카공화국 ",
+    # invisible code points
+    "Donau\u00addampf\u200bschiff", "a/\u2060b -\ufeffc", "\u00ada\u00ad\u00adb \u00adc\u00ad\u0301\u00ad",
 ]
 
 PARAGRAPH = (
@@ -488,17 +508,21 @@ WRAP_TEXTS = [
     "\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac \u03ba\u03b1\u03b9 \u0420\u0443\u0441\u0441\u043a\u0438\u0439 \u0442\u0435\u043a\u0441\u0442",
     "Cr\u00e8me br\u00fbl\u00e9e \u00e0 la carte", "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301",
     "multiple   spaces   between   words", "  leading and trailing  ", "AVAVAV AVAVAV", "x", PARAGRAPH,
+    "Donau\u00addampf\u00adschiff\u00adfahrts\u00adgesell\u00adschaft", "Hof\u00ad und \u00adStall\u00adung\u00ad",
+    "\u200bVi\u00adl\u00adl\u00ada\u200bVi\u00adl\u00adli",
+    "きょうと、みやこ。にほん「さくら」", "남아프리카 공화국",
 ]
 
 TRUNCATE_TEXTS = [
     "org.example.package.ClassName", "The quick brown fox jumps over the lazy dog",
     "java.util.concurrent.ConcurrentHashMap", "Cr\u00e8me br\u00fbl\u00e9e \u00e0 la carte",
     "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301", "Supercalifragilisticexpialidocious", "short", PARAGRAPH,
+    "Donau\u00addampf\u00adschiff\u00adfahrt",
 ]
 
 
 SYNTHETIC_STRINGS = {
-    "synthetic-gpos.ttf": ["AV", "VA", "AVA", "ÁV", "́AV", "To", "Toa", "oa", "Ao", "Bo", "BV", "By", "Cy", "Ty",
+    "synthetic-gpos.ttf": ["AV", "VA", "AVA", "\u00c1y", "ÁV", "́AV", "To", "Toa", "oa", "Ao", "Bo", "BV", "By", "Cy", "Ty",
                            "y.", "AT", "ΑV", "A V", "AVAVAV", "\U0001F600", "\U00010400", "A\U0001F600V",
                            "\U0010FFFF", ""],
     "synthetic-kern.ttf": ["AV", "VA", "AVA", "VAV", "To", "T.", "y.", "ÁV", "Ay", "A V", ""],
@@ -509,9 +533,11 @@ SYNTHETIC_STRINGS = {
 SYNTHETIC_SIZE = {"synthetic-gpos.ttf": 13.3}
 
 
-def outline_bounds(path):
-    """(yMin, yMax) of every glyph's outline by glyph id, (0, 0) without one."""
-    font = TTFont(path)
+def outline_bounds(font_file):
+    """(yMin, yMax) of every glyph's outline by glyph id, (0, 0) without one; None without TrueType outlines."""
+    font = TTFont(font_file, fontNumber=0)
+    if "glyf" not in font:
+        return None
     glyf = font["glyf"]
     out = []
     for name in font.getGlyphOrder():
@@ -596,7 +622,7 @@ def wrap_case(shaper, weight, size):
 def escape_invisible(text):
     def esc(match):
         return "".join(f"\\u{ord(c):04x}" for c in match.group(0))
-    return re.sub(r"[\u0000-\u001f\u007f-\u00a0\u00ad\u0300-\u036f\u2000-\u200f\u2028-\u202f\u205f-\u206f\ufeff]",
+    return re.sub(r"[\u0000-\u001f\u007f-\u00a0\u00ad\u0300-\u036f\u2000-\u200f\u2028-\u202f\u205f-\u206f\ufe00-\ufe0f\ufeff]",
                   esc, text)
 
 
@@ -646,7 +672,7 @@ def main():
         outputs[OUT / f"{file.split('.')[0]}{'-ttc' if file.endswith('.ttc') else ''}.json"] = {
             "$comment": synthetic_comment, "kind": "text", "name": f"{file}: simple shaping",
             "font": {"file": f"fonts/{file}"}, "size": size, "metrics": metrics_of(shaper),
-            "widths": width_cases(shaper, SYNTHETIC_STRINGS[file], size, harfbuzz=False)}
+            "widths": width_cases(shaper, SYNTHETIC_STRINGS[file], size, harfbuzz=False, bounds=outline_bounds(BytesIO(data)))}
     outputs[WOFF2_FIXTURE] = woff2(FONTS[400].read_bytes())
 
     stale = False

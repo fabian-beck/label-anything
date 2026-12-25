@@ -447,6 +447,23 @@ CASES["wrap-no-max-lines"] = case(
                                  "cut": ["Central Afric…"]}},
     "A truncated text has one line unless max_lines says otherwise (spec §5.3).")
 
+CASES["wrap-soft-hyphens"] = case(
+    "a word breaks at its soft hyphens, and one that is not needed does not show",
+    {"canvas": {"width": 400, "height": 200},
+     "items": [pt("broken", 80, 100, "x", label={"type": "text", "text": "Donau\u00addampf\u00adschiff\u00adfahrt", "wrap": {"max_width": "7em"}}),
+               pt("whole", 200, 100, "Donau\u00addelta"), pt("lines", 320, 100, "Donau\u00adstadt\nWien")]},
+    {"placed": 3, "text_lines": {"broken": ["Donaudampf-", "schifffahrt"], "whole": ["Donaudelta"], "lines": ["Donaustadt", "Wien"]}})
+
+CASES["wrap-cjk"] = case(
+    "a line of Japanese neither begins with a stop or a long vowel mark nor ends with an opening bracket",
+    {"canvas": {"width": 400, "height": 200},
+     "items": [pt("a", 100, 100, "x", label={"type": "text", "text": "東京タワー、大展望台（入口）", "wrap": {"max_width": "3em"}}),
+               pt("b", 300, 100, "x", label={"type": "text", "text": "대한민국 서울", "wrap": {"max_width": "3em"}})]},
+    {"placed": 2, "text_lines": {"a": ["東京タ", "ワー、大", "展望台", "（入口）"], "b": ["대한민국", "서울"]},
+     "warnings": [{"pointer": "/items/0/label", "code": "missing_glyphs"}]},
+    "The bundled font measures every character with its empty box, so that four fit. The third "
+    "line leaves the opening bracket to the next one. Korean breaks at its spaces.")
+
 CASES["wrap-label-replaces"] = case(
     "a label's own wrap settings replace the default ones, truncate included",
     {"canvas": {"width": 400, "height": 200},
@@ -2017,6 +2034,15 @@ CASES["font-families"] = case(
     {"placed": 4, "font": {"main": {"family": "Main"}, "same": {"family": "Main"}, "other": {"family": "Other"}, "named": {"family": "Named"}},
      "warnings": [{"pointer": "/items/2/label/font/family", "code": "unknown_font"}]},
     "Other is not measured with the file of Main, and no label takes the family of another.")
+
+CASES["font-file-ink"] = case(
+    "the box of a text in a font file fits its letters, as with the bundled font",
+    {"canvas": {"width": 300, "height": 60}, "defaults": {"font": {"family": "Main", "file": FONT, "size": 20}, "padding": 0},
+     "items": [pt("capitals", 60, 30, "AVA"), pt("descender", 160, 30, "ay"), pt("low", 240, 30, "a")]},
+    {"placed": 3, "box": {"capitals": {"x": 63, "y": 23, "w": 73.9, "h": 14}, "descender": {"x": 163, "y": 22.3, "w": 37.6, "h": 15.4},
+                          "low": {"x": 243, "y": 24.5, "w": 19.6, "h": 11}}},
+    "The outlines reach from 0 to 0.7 em in the capitals, from −0.01 to 0.54 em in the a and down "
+    "to −0.23 em in the y; the font's ascent and descent together are more than 1 em.")
 
 CASES["prefix-window"] = case(
     "a point out of the window does not end the prefix",
