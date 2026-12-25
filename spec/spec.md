@@ -1396,26 +1396,27 @@ The reported cost (§11) has no disorder.
   icons, boxes and composite labels, turned labels, text the host measures, lines measured
   with full shaping, fonts without glyph bounds and text without any glyph outline. The
   soft cost of `avoid.leader.labels` (§8) measures a leader's length in the box.
-* **Clearance from marks** (with `avoid.leader.items` hard): every segment of a
-  leader stays at least `clearance = 0.4 em` (of the item's font size) away from the marks
-  of other items, whatever its margin (§4.4). Exempt are the marks of
-  the item's own group and marks that contain the leader's anchor (the item's reference
-  point; for a group label's leader to a member, the member's). The leader of a fan or boundary label (§6.8, §6.6) is also exempt from
-  marks that contain its start, and a mark closer than `clearance` to its start it must
-  only not cross. Every leader, stubs included, must likewise only not cross a mark closer
-  than `clearance` to its start that touches the bounding box of the leader's own mark (the
-  item's; for a group label's leader to a member, the member's; ADR placement/leaders).
-  With a soft
-  weight `w`, every mark closer than `clearance` costs `w · (1 − d / clearance)`. The
-  marks of less important items follow `avoid.leader.lower_items` where it is given
-  (§4.4).
+* **Clearance from marks** (with `avoid.leader.items` hard): every segment of a leader stays
+  at least `clearance = 0.4 em` (of the item's font size) away from the marks of other
+  items, whatever its margin (§4.4). Exempt are the marks of the item's own group and marks
+  that contain the leader's anchor (the item's reference point; for a group label's leader
+  to a member, the member's). The leader of a fan or boundary label (§6.8, §6.6) is also
+  exempt from marks that contain its start, and a mark closer than `√2 · clearance` to its
+  start it must only not cross (at 45°, the steepest that most leaders of columns are, one
+  passes what is that far from its start at `clearance`). Every leader, stubs included, must
+  likewise only not cross a mark closer than `clearance` to its start that touches the
+  bounding box of the leader's own mark (the item's; for a group label's leader to a member,
+  the member's; ADR placement/leaders). With a soft weight `w`, every mark closer than
+  `clearance` costs `w · (1 − d / clearance)`. The marks of less important items follow
+  `avoid.leader.lower_items` where it is given (§4.4).
 * **Region borders** (§4.8): on a region map, every border a leader crosses costs 1, as
   much as having a leader does by default.
 * **Spacing between leaders** (with `avoid.leader.leaders` hard): two leaders of
   different labels conflict when a segment of one intersects a segment of the other, or
   when a vertex of one (start, bends, port, underline ends) is closer than `clr` to a
   segment of the other, `clr` being the larger clearance of the two items. The
-  start of one leader is exempt when the other leader starts within `clr` of it.
+  start of one leader is exempt when the other leader starts within `clr` of it, or within
+  `√2 · clr` when both lead to fan or boundary labels.
 * **Diverging leaders** (with `avoid.leader.leaders` hard): two leaders of distant
   labels whose starts are closer than the larger font size of the two items conflict
   when the directions of their first segments differ by less than

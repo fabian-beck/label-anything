@@ -1259,6 +1259,14 @@ CASES["fan-always"] = case(
     "the labels' spacing (0.4 em = 4.8 px): centers 63.628 "
     "and 82.372.")
 
+CASES["fan-near-starts"] = case(
+    "fan leaders pass the starts beside theirs",
+    {"canvas": {"width": 240, "height": 140},
+     "placement": {"position_order": ["right"], "fan": "always"},
+     "items": [pt(t, 100, 62 + 4 * k, t) for k, t in enumerate(("alpha", "beta", "gamma", "delta", "epsilon"))]},
+    {"placed": 5, "model": {k: "fan" for k in ("alpha", "beta", "gamma", "delta", "epsilon")}},
+    "Ends 4 px apart, whose leaders start up to 5.2 px apart: more than the clearance of 4.8 px, "
+    "at which a leader 45 degrees steep passes a start 6.8 px away.")
 CASES["fan-max-labels"] = case(
     "fan labels keep to the label budget",
     {"canvas": {"width": 320, "height": 200}, "placement": {"position_order": ["right"]},

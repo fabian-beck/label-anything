@@ -13,7 +13,9 @@ not happen has to be a hard rule.
 Hard rules (spec §7):
 - **Clearance**: 0.4 em, whatever the label margin, from other items' marks and from other
   leaders, which they do not cross. A mark touching the leader's own must only not be
-  crossed, since no leader could start clear of both.
+  crossed, since no leader could start clear of both; in a column, so must marks and starts
+  up to √2 clearances away, since its leaders are up to 45° steep and would pass them at
+  less than one.
 - **Out of other labels' text**, the outline of its glyphs rather than its box: a leader
   across a corner the text leaves empty reads as clearly as one beside the box. It stays
   0.05 em clear of the glyphs, enough for a line 1 px wide not to touch them.

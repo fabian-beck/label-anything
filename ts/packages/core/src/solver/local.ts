@@ -10,7 +10,7 @@
  * @module
  */
 
-import { Kind } from "../candidates.js";
+import { Kind, inColumn } from "../candidates.js";
 import { envNow, envProgress } from "../env.js";
 import { EPS, Rect } from "../geom/index.js";
 import { cmpF64 } from "../math.js";
@@ -191,7 +191,7 @@ export class Search {
   follow(s: Solve, before: ArrayLike<number>): void {
     this.items.forEach((it, i) => {
       const now = s.state.placed[i]!;
-      it.fixed = now >= 0 && (s.cands[now]!.kind === Kind.Fan || s.cands[now]!.kind === Kind.Boundary);
+      it.fixed = now >= 0 && inColumn(s.cands[now]!.kind);
       if (now !== before[i]) this.note(s, i, before[i]!);
     });
   }
