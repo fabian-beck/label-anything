@@ -86,8 +86,10 @@ fn parse(text: &str) -> Result<Vec<(usize, Vec<String>)>, String> {
 /// with an empty label are not labeled: their points become the obstacle class `points`.
 /// Errors name the CSV row and column.
 ///
-/// Rows have as many fields as the header, but for empty ones at the end: a separator in a
+/// A row has no more fields than the header, but for empty ones at the end: a separator in a
 /// label without quotes would otherwise cut the label and move what follows by a column.
+/// Fields that a row lacks at its end are empty: where the last columns are empty in a block
+/// of 16 rows, Excel leaves them out.
 pub fn problem_from_csv(text: &str, name: &str, o: &CsvOpts) -> Result<Value, String> {
     let rows = parse(text).map_err(|e| format!("{name}: {e}"))?;
     let Some(((_, header), data)) = rows.split_first() else {
@@ -125,15 +127,11 @@ pub fn problem_from_csv(text: &str, name: &str, o: &CsvOpts) -> Result<Value, St
     let mut unlabeled = Vec::new();
     let mut ids: HashMap<&str, usize> = HashMap::new();
     for (r, (line, row)) in data.iter().enumerate() {
-        let fields = used(row).max(row.len().min(columns));
-        if fields != columns {
+        let fields = used(row);
+        if fields > columns {
             return Err(format!(
-                "{name}: row {line}: {fields} instead of {columns} fields{}",
-                if fields > columns {
-                    " (a field that contains the separator needs quotes)"
-                } else {
-                    ""
-                }
+                "{name}: row {line}: {fields} instead of {columns} fields (a field that \
+                 contains the separator needs quotes)"
             ));
         }
         let get = |i: usize| row.get(i).map(|s| s.trim()).unwrap_or("");
@@ -257,8 +255,10 @@ mod tests {
         o.id_col = Some("id".into());
         let header = "id,x,y,label,\n";
         let build = |rows: &str| problem_from_csv(&format!("{header}{rows}"), "t.csv", &o);
-        // empty fields at the end are fine
-        assert!(build("a,1,2,A\nb,1,2,B,\nc,1,2,C,,\n").is_ok());
+        // empty fields at the end are fine, and may be missing
+        let p = build("a,1,2,A\nb,1,2,B,\nc,1,2,C,,\nd,3,4\n").unwrap();
+        assert_eq!(p["items"].as_array().unwrap().len(), 3);
+        assert_eq!(p["obstacles"]["vector"][0]["points"], json!([[3.0, 4.0]]));
         let open = "a quoted field is not closed, or text follows the closing quote";
         for (rows, error) in [
             ("a,1,2,\"A\nb,1,2,B\n", format!("row 2: {open}")),
@@ -271,7 +271,10 @@ mod tests {
                 "row 2: 5 instead of 4 fields (a field that contains the separator needs quotes)"
                     .into(),
             ),
-            ("a,1,2\n", "row 2: 3 instead of 4 fields".into()),
+            (
+                "a,1\n",
+                "row 2, column 'y': '' is not a finite number".into(),
+            ),
             (
                 "a,1,2,A\n\na,3,4,B\n",
                 "row 4, column 'id': 'a' is the id of row 2, too".into(),

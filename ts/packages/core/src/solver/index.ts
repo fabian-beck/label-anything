@@ -14,7 +14,7 @@ import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
 import { MIN_ANGLE, Stubs, distant, distantDirs, refinedDirs } from "../leaders.js";
 import { cosDeg } from "../detmath.js";
-import { minf } from "../math.js";
+import { maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
 import type { Obstacles } from "../obstacles.js";
 import { type Priorities, unit } from "../priority.js";
@@ -89,6 +89,15 @@ export class Solve {
   levelDone: number[];
   /** Level-0 distant candidates not generated yet (they are created on demand). */
   distantPending: boolean[];
+  /**
+   * Whether {@link complete} has run for an item without a label: all places it can have
+   * are among its candidates.
+   */
+  exhausted: boolean[];
+  /** Whether the pruning dropped a place of an item (spec §6.7). */
+  private pruned: boolean[];
+  /** The labels after the greedy pass, whose places its candidates were filtered by (spec §6.7). */
+  first: Int32Array;
   /**
    * Candidates of each item dropped during generation because their box covers an item
    * mark (reported as `items` among the blocking classes).
@@ -186,6 +195,9 @@ export class Solve {
     for (let i = 0; i < n; i++) this.stepsTried.push([]);
     this.levelDone = new Array<number>(n).fill(0);
     this.distantPending = new Array<boolean>(n).fill(false);
+    this.exhausted = new Array<boolean>(n).fill(false);
+    this.pruned = new Array<boolean>(n).fill(false);
+    this.first = new Int32Array(n).fill(-1);
     this.warmCand = new Array<number | null>(n).fill(null);
     this.pinned = new Array<boolean>(n).fill(false);
     this.warmLadder = new Array<number | null | undefined>(n).fill(undefined);
@@ -333,7 +345,13 @@ export class Solve {
   complete(i: number): void {
     if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
     const placed = this.state.placed[i]!;
-    if (placed < 0) for (let si = this.levelDone[i]!; si < this.model.ladder.length; si++) this.ladderCandidates(i, si);
+    if (placed < 0) {
+      this.model.ladder.forEach((step, si) => {
+        if (this.levelDone[i]! <= si) this.ladderCandidates(i, si);
+        if (step.kind === "distant") this.refineDistant(i, si + 1);
+      });
+      this.exhausted[i] = true;
+    }
     this.distantPending[i] = false;
     const all = this.feasibleUnfiltered(i, Infinity);
     // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
@@ -346,6 +364,60 @@ export class Solve {
       this.cands.push(c);
     }
     this.byItem[i] = ids;
+  }
+
+  /** The boxes, with their leaders, that labels have left since the greedy pass. */
+  left(): Rect[] {
+    const out: Rect[] = [];
+    this.first.forEach((c, i) => {
+      if (c >= 0 && c !== this.state.placed[i]) out.push(this.cands[c]!.bbox());
+    });
+    return out;
+  }
+
+  /**
+   * Whether a free place of the omitted item `i` can be missing among its candidates
+   * (spec §10.3); `left`: {@link left}.
+   */
+  lacksPlaces(i: number, left: readonly Rect[]): boolean {
+    if (this.exhausted[i]) return false;
+    // (an item can lose its label before it has come to all steps)
+    let steps = 0;
+    for (const step of this.model.ladder) if (step.kind !== "omit") steps += 1;
+    if (this.pruned[i] || this.distantPending[i] || steps > this.levelDone[i]!) return true;
+    const reach = this.reach(i);
+    return left.some((r) => reach === null || reach.touches(r));
+  }
+
+  /**
+   * A box around every label with its leader that item `i` can have, and the gaps they
+   * keep; `null` for an item whose labels can be anywhere.
+   */
+  private reach(i: number): Rect | null {
+    const item = this.model.items[i]!;
+    const models = this.models[i]!;
+    if (
+      Models.has(models, Models.BOUNDARY) ||
+      item.area !== null ||
+      item.line !== null ||
+      this.model.groupMembers(i).length > 0
+    ) {
+      return null;
+    }
+    const len = item.len;
+    let far = len.offset + len.stubLength;
+    if (Models.has(models, Models.DISTANT)) far = maxf(far, len.anchorGap + len.leaderMax);
+    let w = 0;
+    let h = 0;
+    for (const v of this.variants[i]!) {
+      w = maxf(w, v.w);
+      h = maxf(h, v.h);
+    }
+    const gap = this.state.leaderReach(this.obs.dynamic) + this.state.marginMax() + 1;
+    const dx = far + w + gap;
+    const dy = far + h + gap;
+    const b = item.shape.bbox();
+    return new Rect(b.x0 - dx, b.y0 - dy, b.x1 + dx, b.y1 + dy);
   }
 
   /** Statically evaluate candidate `cid` if it is not evaluated yet. */
@@ -459,7 +531,10 @@ export class Solve {
     const ids: number[] = [];
     const byItem = this.byItem[i]!;
     for (const c of kept) {
-      if (c.feasible && c.cost > lim) continue;
+      if (c.feasible && c.cost > lim) {
+        this.pruned[i] = true;
+        continue;
+      }
       ids.push(this.cands.length);
       byItem.push(this.cands.length);
       this.cands.push(c);

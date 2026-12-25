@@ -27,10 +27,16 @@ export interface DebugData {
   rotations: number[];
 }
 
-/** Escape text for XML. */
+/** What XML cannot hold, even escaped: control characters and halves of surrogate pairs. */
+const NOT_XML = /[\0-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]/gu;
+
+/**
+ * Escape text for XML. What XML cannot hold, even escaped, becomes U+FFFD: control
+ * characters, as in the colours of a log line.
+ */
 export function esc(s: string): string {
   let o = "";
-  for (const c of s) {
+  for (const c of s.replace(NOT_XML, "\ufffd")) {
     switch (c) {
       case "&":
         o += "&amp;";

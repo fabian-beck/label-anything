@@ -140,6 +140,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   envProgress(env, "greedy", 0);
   if (trace !== null) trace.phase("greedy");
   greedy.run(s);
+  s.first = s.state.placed.slice();
   const t3 = envNow(env);
   // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
   // and the priority repair; what lies between would move labels
@@ -177,7 +178,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
       built = s.state.placed.slice();
     }
     phase("repair");
-    repair.priorityRepair(s);
+    repair.priorityRepair(s, search ? null : deadline);
     if (!search || same(searched)) break;
     ls.follow(s, searched);
   }
@@ -185,6 +186,8 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   if (search) {
     phase("align");
     alignPass(s);
+    phase("repair");
+    repair.priorityRepair(s, deadline);
   }
   const strategy = search ? "local" : "greedy";
   const t4 = envNow(env);

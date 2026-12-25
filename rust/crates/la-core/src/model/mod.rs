@@ -1821,11 +1821,15 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     };
 
     // --- ladder ---
-    let ladder: Vec<Step> = o
+    let mut ladder: Vec<Step> = o
         .strings("degrade")
         .iter()
         .filter_map(|s| Step::parse(s))
         .collect();
+    // (`omit` gives up: no step after it runs)
+    if let Some(end) = ladder.iter().position(|s| *s == Step::Omit) {
+        ladder.truncate(end + 1);
+    }
 
     // --- auto preset ---
     let auto_crowded = if o.preset_name == "auto" && !user_set_models {

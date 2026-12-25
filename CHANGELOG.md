@@ -171,6 +171,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps. Drawn
   from a problem and its result, it needs no images; what it cannot draw without (a valid
   problem, its SVG background) is an error, where it left out canvas and marks before.
+  Control characters in a label no longer break it.
 - Warnings for what is probably a mistake: a polygon or path mark that lies around the origin
   instead of its anchor (`mark_off_anchor`; offsets from the anchor need `relative: true`), and
   content of an SVG background that the engine skips, such as a `<use>` of another file
@@ -181,6 +182,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Marks and obstacles given as a `path` in the units of the data (`transform`) are as round as
   those in px: their curves had corners, and labels stood inside them. A label no longer
   touches the mark of another item where that is an ellipse.
+- No label is left out where it still fits. Positions that cost much more than an item's
+  best one were not looked at again when the best one was taken, nor those that a label left
+  in the last steps of a solve. No step of `degrade` runs after `omit`.
 - Solves that hung end: in a process forked after another solve (Python's `multiprocessing`
   on Linux, preforking servers), and with an area that reaches far beyond the picture (a
   band open to the right, a NODATA value). Coordinates in metres no longer cost gigabytes of
@@ -201,8 +205,13 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   answers a small problem on a kept-alive connection in under 1 ms (44 ms before), and
   `/health` while all workers are busy; it reads files only with `--allow-files`, on every
   address, and ends in good order on SIGTERM. `render` draws a PNG with the problem's own
-  fonts. A CSV file may have semicolons or tabs; a damaged row, an empty id and one given
+  fonts, and refuses one of more than 400 million pixels, which could ask for terabytes of
+  memory. A CSV file may have semicolons or tabs; a damaged row, an empty id and one given
   twice are errors with their line, where labels were lost or cut without a word.
+  `place --no-clock` solves without the wall-clock guards, with the same result on any
+  machine however busy it is, and `--debug-svg -` writes the overlay to stdout. A failed
+  write leaves no part of a file, and output that nobody takes is exit code 2.
+  `label-anything-ts` refuses what `label-anything` refuses, with the same exit codes.
 - Python ≥ 3.9: `label-anything`, and `label-anything-extras`, which builds on it, with
   helpers for matplotlib, Plotly and seaborn (`label_anything_extras.matplotlib`,
   `.plotly`, `.seaborn`). `la.Area` and `la.Line` take geometries of shapely, GeoPandas and

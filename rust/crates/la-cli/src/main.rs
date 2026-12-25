@@ -75,10 +75,11 @@ enum Cmd {
     /// Errors and warnings go to stderr, the report with --json to stdout. The files that the
     /// problem names (backgrounds, fonts) are not read.
     Validate(ValidateArgs),
-    /// Run the regression suite (delegates to bench/run.py with this binary as the `rust` solver).
+    /// For developers of the engine: run its regression suite, in a clone of the repository.
     ///
-    /// Python: $LA_BENCH_PYTHON, else bench/.venv's interpreter when present, else python3.
-    /// Arguments after `--` are passed to bench/run.py unchanged.
+    /// Runs bench/run.py with this binary as the `rust` solver. Python: $LA_BENCH_PYTHON, else
+    /// bench/.venv's interpreter when present, else python3. Arguments after `--` are passed
+    /// to bench/run.py unchanged.
     Bench(BenchArgs),
     /// HTTP server: POST /place and POST /validate with a JSON body, GET /health.
     ///
@@ -96,22 +97,24 @@ struct PlaceArgs {
     /// Output result file (`-` = stdout, the default).
     #[arg(short, long, default_value = "-")]
     output: PathBuf,
-    /// Also write the debug SVG overlay (with heatmaps and candidates).
+    /// Also write the debug SVG overlay (with heatmaps and candidates); `-` = stdout, with
+    /// the result in a file.
     #[arg(long)]
     debug_svg: Option<PathBuf>,
     /// Pretty-print the result.
     #[arg(long)]
     pretty: bool,
-    /// Solve this many times before the reported solve (steady-state timing, as in a
-    /// host application that solves repeatedly).
+    /// Solve without the wall-clock guards: the same result on any machine, however busy
+    /// it is.
+    #[arg(long)]
+    no_clock: bool,
+    /// For benchmarks: solve this many times before the reported solve, as a host
+    /// application does that solves repeatedly.
     #[arg(long, default_value_t = 0)]
     warmup: u32,
-    /// Solve without a clock (no wall-clock guards; deterministic, for parity tests).
-    #[arg(long, hide = true)]
-    no_clock: bool,
 
     /// Time budget in ms (solver.time_budget_ms).
-    #[arg(long, allow_negative_numbers = true, help_heading = "Problem options")]
+    #[arg(long, allow_negative_numbers = true, value_parser = finite, help_heading = "Problem options")]
     time: Option<f64>,
     /// How long to search for good places (solver.effort); low skips the local search.
     #[arg(long, value_parser = ["low", "medium", "high"], help_heading = "Problem options")]
@@ -137,7 +140,7 @@ struct PlaceArgs {
     #[arg(long, help_heading = "Problem options")]
     background: Option<PathBuf>,
     /// Default font size in px (defaults.font.size).
-    #[arg(long, allow_negative_numbers = true, help_heading = "Problem options")]
+    #[arg(long, allow_negative_numbers = true, value_parser = finite, help_heading = "Problem options")]
     font_size: Option<f64>,
     /// Place at most this many labels, in priority order (priority.budget.max_labels).
     #[arg(long, help_heading = "Problem options")]
@@ -259,10 +262,16 @@ impl From<String> for Failure {
     }
 }
 
+/// A number that JSON has (`parse` alone takes `inf` and `nan`, too).
+fn finite(s: &str) -> Result<f64, String> {
+    let x = s.parse().ok().filter(|x: &f64| x.is_finite());
+    x.ok_or_else(|| "not a finite number".to_string())
+}
+
 /// `--canvas WxH`.
 fn parse_canvas(s: &str) -> Result<(f64, f64), String> {
     s.split_once(['x', 'X'])
-        .and_then(|(w, h)| Some((w.trim().parse().ok()?, h.trim().parse().ok()?)))
+        .and_then(|(w, h)| Some((finite(w.trim()).ok()?, finite(h.trim()).ok()?)))
         .ok_or_else(|| "expected WxH, e.g. 800x600".to_string())
 }
 
@@ -497,6 +506,12 @@ fn problem_options(args: &PlaceArgs) -> Result<Vec<(&'static [&'static str], Val
 }
 
 fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
+    let stdout = Some(Path::new("-"));
+    if args.debug_svg.as_deref() == stdout && Some(args.output.as_path()) == stdout {
+        return Err(Failure::Other(
+            "only one of --output and --debug-svg can go to stdout".into(),
+        ));
+    }
     let (mut p, mut env) = load_problem(&args)?;
     let errors: Vec<Issue> = problem_options(&args)?
         .into_iter()
@@ -511,8 +526,7 @@ fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
         return Ok(ExitCode::from(1));
     }
     let validation_warnings = report.warnings.clone();
-    // without a clock there are no wall-clock guards: the result depends only on
-    // the iteration budgets (parity tests)
+    // without a clock there are no wall-clock guards
     env.clock = !args.no_clock;
     for _ in 0..args.warmup {
         label_anything::place_validated(&p, &env, label_anything::validate(&p))
@@ -604,8 +618,8 @@ fn render(args: RenderArgs) -> Result<ExitCode, Failure> {
         .map_err(|e| Failure::Invalid(vec![e]))?;
     let report = label_anything::validate(&p);
     if !report.valid {
-        print_issues("warning", &report.warnings);
-        return Err(Failure::Invalid(report.errors));
+        print_report(&report);
+        return Ok(ExitCode::from(1));
     }
     let r: Value = serde_json::from_str(&read_input(&result)?)
         .map_err(|e| Failure::Input(format!("{result}: invalid JSON: {e}")))?;
@@ -756,8 +770,14 @@ fn svg_to_png(svg: &str, label_fonts: &[(String, Vec<u8>)]) -> Result<Vec<u8>, S
     let tree =
         usvg::Tree::from_str(svg, &opt).map_err(|e| format!("cannot render the SVG: {e}"))?;
     let size = tree.size().to_int_size();
-    let mut pixmap =
-        tiny_skia::Pixmap::new(size.width(), size.height()).ok_or("the image is empty")?;
+    let (width, height) = (size.width(), size.height());
+    // the picture is in memory twice, with four bytes per pixel
+    if u64::from(width) * u64::from(height) > 400_000_000 {
+        return Err(format!(
+            "a PNG of {width} x {height} pixels is too large (400 million at most); write .svg instead"
+        ));
+    }
+    let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or("the image is empty")?;
     resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());
     pixmap
         .encode_png()
@@ -792,7 +812,9 @@ mod tests {
     fn canvas_sizes() {
         assert_eq!(parse_canvas("800x600"), Ok((800.0, 600.0)));
         assert_eq!(parse_canvas("800X600.5"), Ok((800.0, 600.5)));
-        assert!(parse_canvas("800x").is_err() && parse_canvas("800,600").is_err());
+        for bad in ["800x", "800,600", "infx600"] {
+            assert!(parse_canvas(bad).is_err());
+        }
     }
 
     #[test]
