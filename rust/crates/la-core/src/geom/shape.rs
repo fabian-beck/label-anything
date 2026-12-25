@@ -367,24 +367,26 @@ impl Shape {
                 }
                 // The nearest point of the rectangle to a disjoint convex shape is a corner,
                 // or lies inside an edge, straight across from the shape's extreme point in
-                // that edge's normal direction (a closed form for an ellipse).
+                // that edge's normal direction (a closed form for an ellipse). That point is
+                // compared with the far edge: by rounding, it may lie just inside the
+                // rectangle that touches it.
                 for p in k {
                     m = minf(m, self.signed_distance(p));
                 }
                 let top = self.support(P::new(0.0, -1.0));
-                if top.y >= r.y1 && top.x >= r.x0 && top.x <= r.x1 {
+                if top.y >= r.y0 && top.x >= r.x0 && top.x <= r.x1 {
                     m = minf(m, top.y - r.y1);
                 }
                 let bottom = self.support(P::new(0.0, 1.0));
-                if bottom.y <= r.y0 && bottom.x >= r.x0 && bottom.x <= r.x1 {
+                if bottom.y <= r.y1 && bottom.x >= r.x0 && bottom.x <= r.x1 {
                     m = minf(m, r.y0 - bottom.y);
                 }
                 let left = self.support(P::new(-1.0, 0.0));
-                if left.x >= r.x1 && left.y >= r.y0 && left.y <= r.y1 {
+                if left.x >= r.x0 && left.y >= r.y0 && left.y <= r.y1 {
                     m = minf(m, left.x - r.x1);
                 }
                 let right = self.support(P::new(1.0, 0.0));
-                if right.x <= r.x0 && right.y >= r.y0 && right.y <= r.y1 {
+                if right.x <= r.x1 && right.y >= r.y0 && right.y <= r.y1 {
                     m = minf(m, r.x0 - right.x);
                 }
                 maxf(m, 0.0)
@@ -955,6 +957,13 @@ mod tests {
                 (d - search).abs() < 1e-9,
                 "{e:?} {r:?}: closed form {d}, search {search}"
             );
+            // the rectangle moved until it touches a side of the ellipse
+            for (x, y) in [(0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)] {
+                let t = e.support(P::new(x, y)) + P::new(0.5 * w * x, 0.5 * h * y);
+                let at = P::new(t.x + 0.4 * w * y, t.y + 0.4 * h * x);
+                let r = Rect::xywh(at.x - 0.5 * w, at.y - 0.5 * h, w, h);
+                assert!(e.dist_rect(&r) < 1e-9, "{e:?} {r:?} {}", e.dist_rect(&r));
+            }
         }
     }
 
