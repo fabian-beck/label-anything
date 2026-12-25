@@ -20185,14 +20185,14 @@
     "y": 378.4,
     "mark": {
      "shape": "circle",
-     "r": 4.89
+     "r": 4.91
     }
    },
    "label": {
     "type": "text",
     "text": "fan"
    },
-   "priority": 3.00474
+   "priority": 3.0048
   },
   {
    "id": "core/solver/greedy",

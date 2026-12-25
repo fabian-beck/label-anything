@@ -542,8 +542,8 @@
 <circle cx="819.09" cy="372.96" r="5.01" fill="#f28e2b"/>
 <circle cx="365.4" cy="201.71" r="5" fill="#9c755f"/>
 <circle cx="610.13" cy="290.04" r="4.93" fill="#4e79a7"/>
+<circle cx="669.76" cy="378.38" r="4.91" fill="#4e79a7"/>
 <circle cx="702.7" cy="346.5" r="4.9" fill="#4e79a7"/>
-<circle cx="669.76" cy="378.38" r="4.89" fill="#4e79a7"/>
 <circle cx="651.57" cy="137.71" r="4.89" fill="#b07aa1"/>
 <circle cx="649.19" cy="363.95" r="4.85" fill="#4e79a7"/>
 <circle cx="611.09" cy="341.26" r="4.83" fill="#4e79a7"/>
@@ -812,7 +812,7 @@
 <text x="679.15 684.16 690.49 693.18 699.64 709.41" y="449.62" font-size="10.45" fill="#1f2328">column</text>
 </g>
 <g>
-<text x="646.43 650.02 655.88" y="382.34" font-size="10.45" fill="#1f2328">fan</text>
+<text x="646.41 650 655.86" y="382.34" font-size="10.45" fill="#1f2328">fan</text>
 </g>
 <g>
 <text x="433.24 439.66 443.77 449.66 455.56 461.98" y="379.72" font-size="10.45" fill="#1f2328">greedy</text>
