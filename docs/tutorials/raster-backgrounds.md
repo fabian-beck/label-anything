@@ -17,8 +17,9 @@ Each section below shows the start of a problem and its result.
 ## ink
 
 The chart of the [outliers tutorial](outliers.md), with ink made **hard**: labels may not
-touch a single drawn pixel. Where a point has no free place beside it, its label moves away
-on a leader, which may cross ink at a cost.
+touch a single drawn pixel, not even the dot of their own point. So every label moves away
+on a leader, which may cross ink at a cost. One finds no place (the red cross). A
+[`mark`](shapes.md#mark-shapes) a little larger than the drawn dot makes room beside it.
 
 ```json
 --8<-- "examples/tutorials/problems/raster-ink.json:1:10"

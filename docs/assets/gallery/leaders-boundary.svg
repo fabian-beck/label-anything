@@ -80,24 +80,24 @@
 <g class="leaders" fill="none" stroke="#333333" stroke-width="1" stroke-linejoin="round">
 <polyline points="269.9,149.54 269.9,154.12 418.59,154.12"/>
 <polyline points="260.99,163.23 260.99,171.27 418.59,171.27"/>
-<polyline points="248.47,168.92 248.47,206.62 44.26,206.62"/>
-<polyline points="240.11,169.45 240.11,184.42 50.59,184.42"/>
+<polyline points="248.48,168.96 248.48,206.62 54.3,206.62"/>
+<polyline points="240.11,169.46 240.11,184.42 54.3,184.42"/>
 <polyline points="217.9,170.5 199.9,170.5"/>
 <polyline points="221.65,160.06 221.65,136.05 54.3,136.05"/>
-<polyline points="205,156.1 41.41,156.1"/>
-<polyline points="227.31,122.3 227.31,109.76 39.63,109.76"/>
+<polyline points="205,156.1 54.3,156.1"/>
+<polyline points="227.31,122.28 227.31,109.76 54.3,109.76"/>
 <polyline points="246.99,128.46 246.99,119.47 418.59,119.47"/>
 <polyline points="248.4,140.5 248.4,136.84 418.59,136.84"/>
 </g>
 <g class="labels">
 <text x="420.39 427.97 434.74 439.46 446.22" y="158.41" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Ceres</text>
 <text x="420.39 427.35 434.12 439.86 444.2" y="175.49" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Vesta</text>
-<text x="9.8 17.06 23.79 26.89 29.98 36.72" y="211.12" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Pallas</text>
-<text x="9.8 18.69 24.81 32.19 35.29 42.06" y="187.41" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Hygiea</text>
+<text x="19.83 27.09 33.82 36.92 40.02 46.75" y="211.12" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Pallas</text>
+<text x="13.51 22.4 28.52 35.9 39 45.76" y="187.41" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Hygiea</text>
 <text x="172.73 176.01 183.42 190.84" y="173.64" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Juno</text>
 <text x="9.8 17.47 23.22 27.55 32.26 39 45.76" y="140.29" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Astraea</text>
-<text x="9.8 18.69 25.46 32.84" y="160.6" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Hebe</text>
-<text x="9.8 16.03 19.12 26.38 31.1" y="114.26" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Flora</text>
+<text x="22.69 31.58 38.35 45.73" y="160.6" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Hebe</text>
+<text x="24.46 30.69 33.79 41.05 45.76" y="114.26" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Flora</text>
 <text x="420.39 431.27 438.04 442.37 445.47" y="123.83" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Metis</text>
 <text x="420.39 427.06 434.48 441.89 449.15 460.37 463.47" y="141.2" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Eunomia</text>
 </g>

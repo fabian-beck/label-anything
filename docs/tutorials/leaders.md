@@ -89,7 +89,7 @@ point. A **stub** joins them: a short straight leader at a right angle to the la
 ```
 
 Only labels with another mark close by get a stub, and only where it fits. On the
-[economies chart](../index.md) of the home page, Myanmar, Mozambique and Bhutan have stubs.
+[economies chart](../index.md) of the home page, Myanmar, Mozambique and Uganda have stubs.
 The result reports a stub as the label's `leader` with `"stub": true`, so you can draw it
 more lightly. `@label-anything/extras` gives its path the class `la-stub`.
 
