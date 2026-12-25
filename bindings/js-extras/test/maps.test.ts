@@ -3,7 +3,7 @@ import type { Geometry, GeometryCollection, Position } from "geojson";
 import L from "leaflet";
 import { place as corePlace, type LabelProblem, type LabelResult } from "@label-anything/core";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
-import { labelLayer } from "../src/leaflet.js";
+import { labelLayer, type LabelLayer } from "../src/leaflet.js";
 import { labelMapLibre, type MapLibreLabelOptions, type MapLibreLike } from "../src/maplibre.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 import type { Engine } from "../src/engine.js";
@@ -188,6 +188,20 @@ describe("Leaflet labelLayer", () => {
     const inside = labelLayer(L, data, { ...common, overscan: false }).addTo(map);
     const c = box(inside.result);
     expect(c.x + c.w).toBeLessThanOrEqual(400);
+  });
+
+  it("is a layer for Leaflet and its types: in groups and in the control", () => {
+    const map = leafletMap();
+    const labels = labelLayer(L, towns, { engine: fakeEngine(), latLng: (d): L.LatLngExpression => [d.lat, d.lng], text: "name", measure: false });
+    const group = L.layerGroup([labels]).addTo(map);
+    expect(map.hasLayer(labels)).toBe(true);
+    L.control.layers({}, { Names: labels }).addTo(map);
+    expect(document.querySelector(".leaflet-control-layers-overlays")!.textContent).toContain("Names");
+    group.removeLayer(labels);
+    map.addLayer(labels);
+    expect(labels.result!.placements.length).toBe(3);
+    // with the type of the data alone, it is what this module declares
+    expectTypeOf(labelLayer<(typeof towns)[number]>).returns.toEqualTypeOf<LabelLayer<(typeof towns)[number]>>();
   });
 
   it("keeps the labels beside their points in a flight or a pinch, and hides them while Leaflet animates a zoom", () => {

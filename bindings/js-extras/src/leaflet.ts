@@ -31,7 +31,7 @@ import { marksMargin, resolveFont, resolveOverscan } from "./options.js";
 import { mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
-type LatLngLike = readonly [number, number] | { lat: number; lng: number };
+type LatLngLike = readonly [number, number, number?] | { lat: number; lng: number };
 type PointLike = { x: number; y: number };
 
 /** The parts of a Leaflet map used here. */
@@ -108,7 +108,10 @@ export interface LabelLayer<D> {
   readonly result: LabelResult | undefined;
 }
 
-export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: LeafletLabelOptions<D>): LabelLayer<D> {
+/** Leaflet's own type of a layer, from the namespace that the caller passes. */
+type LayerOf<T> = T extends { Layer: abstract new (...args: never[]) => infer Layer } ? Layer : unknown;
+
+export function labelLayer<D, T extends LeafletLike = LeafletLike>(L: T, data: readonly D[], options: LeafletLabelOptions<D>): LabelLayer<D> & LayerOf<T> {
   let map: LeafletMapLike | undefined;
   let overlay: Overlay<D> | undefined;
   // Where the overlay's top-left corner is in its pane (layer px), as of the last move's
@@ -189,7 +192,7 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
       overlay?.update();
     },
   });
-  const layer = new Layer() as unknown as LabelLayer<D>;
+  const layer = new Layer() as LabelLayer<D> & LayerOf<T>;
   Object.defineProperty(layer, "result", { get: () => overlay?.result });
   return layer;
 }
