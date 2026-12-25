@@ -59,21 +59,25 @@ export interface MapRows<D, C> {
   options: MapItemOptions<D>;
   pointOf: ((d: D, i: number) => C | null | undefined) | undefined;
   lineOf: ((d: D, i: number) => readonly C[] | null | undefined) | undefined;
-  /** Container px. The maps throw at coordinates that are none. */
-  project(c: C): [number, number];
+  /**
+   * Container px of a place, one of a `line` or alone; `null` when the map does not show it
+   * (behind the globe). The maps throw at coordinates that are none.
+   */
+  project(c: C, line: readonly C[]): [number, number] | null;
 }
 
 /**
  * The rows that have a place, each with its point (for a line the one halfway along it) and
  * its line in container px. A row without usable coordinates is left out; when every row is
- * one, the error of the map tells why.
+ * one, the error of the map tells why. A row that the map does not show is far out of view,
+ * where its label goes with it.
  */
 function* placesOf<D, C>({ rows, pointOf, lineOf, project }: MapRows<D, C>): Generator<[D, number, [number, number], [number, number][]?]> {
   const errors: unknown[] = [];
   let usable = 0;
-  const at = (c: C): [number, number] => {
+  const at = (c: C, line: readonly C[]): [number, number] | null => {
     try {
-      const p = project(c);
+      const p = project(c, line);
       usable++;
       return p;
     } catch (e) {
@@ -82,15 +86,19 @@ function* placesOf<D, C>({ rows, pointOf, lineOf, project }: MapRows<D, C>): Gen
     }
   };
   for (const [i, d] of rows.entries()) {
+    // (each hidden row in a place of its own: labels that meet make way for each other)
+    const away: [number, number] = [-1e5 * (i + 1), 0];
     const coords = lineOf?.(d, i);
     if (coords) {
-      const line = usableLine(coords.map(at));
+      const shown = coords.map((c) => at(c, coords)).filter((p) => p !== null);
+      const line = usableLine(shown);
       if (line) yield [d, i, lineMiddle(line), line];
+      else if (shown.length < coords.length) yield [d, i, away];
       continue;
     }
     const coord = pointOf?.(d, i);
     if (!coord) continue;
-    const p = at(coord);
+    const p = at(coord, [coord]) ?? away;
     if (Number.isFinite(p[0]) && Number.isFinite(p[1])) yield [d, i, p];
   }
   if (errors.length && !usable) throw errors[0];

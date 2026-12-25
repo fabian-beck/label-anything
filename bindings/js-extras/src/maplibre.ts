@@ -57,6 +57,11 @@ export interface MapLibreLike {
   getZoom?(): number;
   getBearing?(): number;
   getPitch?(): number;
+  getCenter?(): { lng: number; lat: number };
+  getRenderWorldCopies?(): boolean;
+  unproject?(point: [number, number]): { lng: number; lat: number };
+  /** `type` in MapLibre, `name` in Mapbox. */
+  getProjection?(): { type?: unknown; name?: unknown } | null | undefined;
 }
 
 export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOptions, "font"> {
@@ -124,10 +129,7 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     options,
     pointOf: options.lngLat,
     lineOf: options.line,
-    project: (c: LngLatLike): [number, number] => {
-      const p = map.project(c as [number, number]);
-      return [p.x, p.y];
-    },
+    project: projector(map),
   };
   const font = resolveFont(options.font, { size: 12, family: "sans-serif" });
   const overscan = resolveOverscan(options.overscan, font);
@@ -162,7 +164,7 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     size,
     overscan,
     // (a map without a zoom to ask is never known to have only panned)
-    viewKey: () => (map.getZoom ? `${map.getZoom()}/${map.getBearing?.() ?? 0}/${map.getPitch?.() ?? 0}` : undefined),
+    viewKey: () => (map.getZoom ? `${map.getZoom()}/${map.getBearing?.() ?? 0}/${map.getPitch?.() ?? 0}/${projectionOf(map)}` : undefined),
     pin: options.pin,
     collect: () => mapItems(source, size(), marksMargin(overscan)),
     positions: () => mapPositions(source),
@@ -215,28 +217,64 @@ function classesOf(ids: string[]): Map<string, string> {
   return classes;
 }
 
+/**
+ * Where a map shows a place, in container px: `map.project` answers for the world from -180°
+ * to 180°, and as if one could see through the globe.
+ */
+function projector(map: MapLibreLike): (c: LngLatLike, line: readonly LngLatLike[]) => Point | null {
+  const lngLat = (c: LngLatLike) => {
+    const [lng, lat] = "lat" in c ? ["lng" in c ? c.lng : c.lon, c.lat] : c;
+    return { lng: Number(lng ?? NaN), lat: Number(lat ?? NaN) };
+  };
+  return (c, line) => {
+    let { lng, lat } = lngLat(c);
+    // the copy of the world nearest to the center, the same one for a whole line
+    if (map.getCenter && map.getRenderWorldCopies?.() !== false) {
+      lng += 360 * (Math.round((map.getCenter().lng - lngLat(line[line.length >> 1]!).lng) / 360) || 0);
+    }
+    const { x, y } = map.project([lng, lat]);
+    if (/globe|perspective/.test(projectionOf(map)) && map.unproject) {
+      // behind the globe when the map finds another place there, more than 2° away
+      const front = map.unproject([x, y]), rad = Math.PI / 180;
+      const [a, b] = [lat * rad, front.lat * rad];
+      if (Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos((lng - front.lng) * rad) < Math.cos(2 * rad)) return null;
+    }
+    return [x, y];
+  };
+}
+
+/** The name of a map's projection, or an expression with it (the globe flattens while one zooms in). */
+function projectionOf(map: MapLibreLike): string {
+  try {
+    const p = map.getProjection?.();
+    return String(p?.type ?? p?.name);
+  } catch {
+    return ""; // no style yet
+  }
+}
+
 /** A rendered feature as an obstacle: a line as wide as it is drawn, a point as large. */
-function obstacleOf(f: Feature, cls: string, project: (c: Position) => Point, lineWidth?: number, pointRadius?: number): VectorLayer {
+function obstacleOf(f: Feature, cls: string, project: ReturnType<typeof projector>, lineWidth?: number, pointRadius?: number): VectorLayer {
   const points: Point[] = [], polylines: Point[][] = [], shapes: Area[] = [];
+  const at = (cs: Position[], line = cs) => cs.map((c) => project(c, line)).filter((p) => p !== null);
   /** An area; its holes are free, as the islands of a lake. */
-  const area = ([outer, ...holes]: Position[][]): Area[] => {
-    const ring = (r: Position[]) => r.slice(0, -1).map(project);
-    if (!outer || outer.length < 4) return [];
-    return [{ shape: "polygon", points: ring(outer), holes: holes.filter((r) => r.length >= 4).map(ring), x: 0, y: 0 }];
+  const area = (rings: Position[][]): Area[] => {
+    const [outer, ...holes] = rings.map((r) => at(r.slice(0, -1), rings[0]));
+    return outer && outer.length > 2 ? [{ shape: "polygon", points: outer, holes: holes.filter((h) => h.length > 2), x: 0, y: 0 }] : [];
   };
   const add = (g: Geometry): void => {
     switch (g.type) {
       case "Point":
-        points.push(project(g.coordinates));
+        points.push(...at([g.coordinates]));
         break;
       case "MultiPoint":
-        points.push(...g.coordinates.map(project));
+        points.push(...at(g.coordinates));
         break;
       case "LineString":
-        if (g.coordinates.length >= 2) polylines.push(g.coordinates.map(project));
+        polylines.push(at(g.coordinates));
         break;
       case "MultiLineString":
-        polylines.push(...g.coordinates.filter((l) => l.length >= 2).map((l) => l.map(project)));
+        polylines.push(...g.coordinates.map((l) => at(l)));
         break;
       case "Polygon":
         shapes.push(...area(g.coordinates));
@@ -261,7 +299,7 @@ function obstacleOf(f: Feature, cls: string, project: (c: Position) => Point, li
     class: cls,
     points,
     r: pointRadius ?? px("circle-radius", 5) + px("circle-stroke-width", 0),
-    polylines,
+    polylines: polylines.filter((l) => l.length > 1),
     width: lineWidth ?? (gap ? gap + 2 * width : width),
     shapes,
   };

@@ -448,6 +448,7 @@ function fakeMap(features: Feature[] = [road]) {
     getCanvasContainer: () => container,
     getCanvas: () => ({ clientWidth: 400, clientHeight: 300 }),
     getZoom: () => state.zoom,
+    getCenter: () => ({ lng: 10.5 - state.dx / state.scale, lat: 50 - (150 - state.dy) / state.scale }),
     on: (e, f) => listeners.set(e, (listeners.get(e) ?? new Set()).add(f)),
     off: (e, f) => listeners.get(e)?.delete(f),
     fire: (e) => listeners.get(e)?.forEach((f) => f()),
@@ -654,6 +655,58 @@ describe("avoided layers of MapLibre", () => {
       map.fire("idle");
       expect(place).toHaveBeenCalledTimes(2);
     }
+  });
+});
+
+describe("the world on MapLibre maps", () => {
+  type Place = { name: string; at?: [number, number]; line?: Position[] };
+  const labelPlaces = (map: MapLibreLike, places: Place[], options: Partial<MapLibreLabelOptions<Place>> = {}) => {
+    const labels = labelMapLibre(map, places, { engine: { place: corePlace }, lngLat: (d) => d.at, line: (d) => d.line, strokeWidth: 16, text: "name", id: (d) => d.name, leaders: false, measure: false, transition: 0, ...options });
+    return () => Object.fromEntries(labels.result!.placements.filter((p) => p.placed).map((p) => [p.id, p.box!]));
+  };
+
+  it("labels places beyond the antimeridian in the copy of the world in view", () => {
+    const map = fakeMap([{ layer: { id: "land" }, geometry: { type: "Polygon", coordinates: [[[-180, 52], [-162, 52], [-162, 44], [-180, 44], [-180, 52]]] } }]);
+    Object.assign(map.state, { scale: 10, dx: (10.5 - 175) * 10, dy: 50 }); // centered at 175° east, 10 px per degree
+    map.queryRenderedFeatures = () => map.state.features;
+    const places: Place[] = [
+      { name: "Suva", at: [178, 40] },
+      { name: "Apia", at: [-172, 40] },
+      { name: "Date line", line: [[-185, 30], [-165, 30]] },
+      { name: "On land", at: [-172, 47.5] },
+    ];
+    const names = (options = {}) => Object.keys(labelPlaces(map, places, { avoidLayers: ["land"], avoid: { label: { land: "hard" } }, ...options })());
+    expect(names()).toEqual(["Suva", "Apia", "Date line"]);
+    map.getRenderWorldCopies = () => false;
+    expect(names()).toEqual(["Suva"]);
+  });
+
+  it("labels no place behind the globe, and a label goes behind it with its place", () => {
+    const rad = Math.PI / 180;
+    const view = { center: 0 };
+    const map = Object.assign(fakeMap([]), {
+      getProjection: () => ({ type: "globe" }),
+      // orthographic; as the map does, also for the far side
+      project: ([lng, lat]: [number, number]) => ({ x: 200 + 140 * Math.cos(lat * rad) * Math.sin((lng - view.center) * rad), y: 150 - 140 * Math.sin(lat * rad) }),
+      unproject: ([x, y]: [number, number]) => {
+        const lat = Math.asin((150 - y) / 140);
+        return { lat: lat / rad, lng: view.center + Math.asin((x - 200) / 140 / Math.cos(lat)) / rad };
+      },
+    });
+    const boxes = labelPlaces(map, [{ name: "Accra", at: [0, 5] }, { name: "Suva", at: [178, -18] }, { name: "Equator", line: Array.from({ length: 36 }, (_, i) => [i * 10 - 180, -45]) }]);
+    expect(Object.keys(boxes())).toEqual(["Accra", "Equator"]);
+    expect(boxes()["Equator"]!.y).toBeGreaterThan(200);
+    const accra = () => {
+      const g = map.getCanvasContainer().querySelector('[data-id="Accra"]')!;
+      return Number((g.querySelector("text") ?? g).getAttribute("x"));
+    };
+    const x = accra();
+    view.center = 120;
+    map.fire("move");
+    expect(accra()).toBeLessThan(-1000);
+    view.center = 0;
+    map.fire("move");
+    expect(accra()).toBeCloseTo(x);
   });
 });
 
