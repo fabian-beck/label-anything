@@ -3,8 +3,13 @@
 use label_anything_svg::{classify, parse, select, ClassRule, ParseOptions, SvgErrorCode};
 
 fn run_in_small_stack<F: FnOnce() + Send + 'static>(f: F) {
-    // 128 KiB: the default of threads with musl. The frames of debug builds are larger.
-    let stack = if cfg!(debug_assertions) { 2048 } else { 128 };
+    // 128 KiB: the default of threads with musl. Windows gives 1 MiB and more, and its frames
+    // are larger, as are those of debug builds.
+    let stack = match (cfg!(debug_assertions), cfg!(windows)) {
+        (true, _) => 2048,
+        (_, true) => 512,
+        _ => 128,
+    };
     std::thread::Builder::new()
         .stack_size(stack << 10)
         .spawn(f)
