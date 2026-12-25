@@ -267,19 +267,18 @@ test("the map zooms and pans: more cities come, and the whole map has its first 
   expect(panned.x).toBeLessThan(zoomed.x - 50);
   expect(panned.y).toBeLessThan(zoomed.y - 20);
   expectDisjoint((await state(page, "europe")).placed);
-  // panned, the labels are pinned: every one that shows is exactly where it was on the map,
-  // those at the border too, and none is lost while its place is in view
+  // panned, the labels are pinned: every one whose place is in view is exactly where it was
+  // on the map, those at the border too (a river named out of view may get a name in view)
   const after = await onMap();
   expect(await page.evaluate(() => globalThis.labelAnythingShowcase.stages.europe.result.stats.pinned)).toBeGreaterThan(15);
   let stayed = 0;
   for (const [id, a] of before) {
     const b = after.get(id);
     const stillShown = inView({ x: a.x * panned.k + panned.x, y: a.y * panned.k + panned.y, w: a.w, h: a.h });
-    if (!b) expect(stillShown, `${id} lost its label`).toBe(false);
-    else if (a.shown || b.shown) {
-      expect(Math.hypot(b.x - a.x, b.y - a.y) * panned.k, `${id} moved`).toBeLessThan(0.01);
-      stayed++;
-    }
+    if (!stillShown) continue;
+    expect(b, `${id} lost its label`).toBeDefined();
+    expect(Math.hypot(b.x - a.x, b.y - a.y) * panned.k, `${id} moved`).toBeLessThan(0.01);
+    stayed++;
   }
   expect(stayed).toBeGreaterThan(15);
   // Ctrl + wheel zooms about the pointer; the wheel alone scrolls the page
