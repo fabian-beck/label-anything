@@ -19893,14 +19893,14 @@
     "y": 284.1,
     "mark": {
      "shape": "circle",
-     "r": 3.75
+     "r": 3.77
     }
    },
    "label": {
     "type": "text",
     "text": "api"
    },
-   "priority": 7.0013
+   "priority": 7.00133
   },
   {
    "id": "core/backends",
@@ -20165,14 +20165,14 @@
     "y": 398.0,
     "mark": {
      "shape": "circle",
-     "r": 6.64
+     "r": 6.65
     }
    },
    "label": {
     "type": "text",
     "text": "generate"
    },
-   "priority": 2.01418
+   "priority": 2.01426
   },
   {
    "id": "core/geom/index",
@@ -20369,14 +20369,14 @@
     "y": 353.0,
     "mark": {
      "shape": "circle",
-     "r": 6.04
+     "r": 6.09
     }
    },
    "label": {
     "type": "text",
     "text": "labels"
    },
-   "priority": 10.01033
+   "priority": 10.01068
   },
   {
    "id": "core/leaders",
@@ -20444,7 +20444,7 @@
     "type": "text",
     "text": "model"
    },
-   "priority": 19.02214
+   "priority": 19.02217
   },
   {
    "id": "core/model/opts",
@@ -20658,14 +20658,14 @@
     "y": 356.3,
     "mark": {
      "shape": "circle",
-     "r": 5.3
+     "r": 5.31
     }
    },
    "label": {
     "type": "text",
     "text": "greedy"
    },
-   "priority": 1.00647
+   "priority": 1.00653
   },
   {
    "id": "core/solver/index",
@@ -20675,14 +20675,14 @@
     "y": 394.9,
     "mark": {
      "shape": "circle",
-     "r": 6.2
+     "r": 6.23
     }
    },
    "label": {
     "type": "text",
     "text": "solver"
    },
-   "priority": 11.01134
+   "priority": 11.01151
   },
   {
    "id": "core/solver/local",
@@ -20692,14 +20692,14 @@
     "y": 302.3,
     "mark": {
      "shape": "circle",
-     "r": 5.21
+     "r": 5.24
     }
    },
    "label": {
     "type": "text",
     "text": "local"
    },
-   "priority": 1.00608
+   "priority": 1.00621
   },
   {
    "id": "core/solver/repair",
@@ -20726,14 +20726,14 @@
     "y": 432.4,
     "mark": {
      "shape": "circle",
-     "r": 5.29
+     "r": 5.3
     }
    },
    "label": {
     "type": "text",
     "text": "state"
    },
-   "priority": 4.00643
+   "priority": 4.0065
   },
   {
    "id": "core/solver/unit",
@@ -20811,14 +20811,14 @@
     "y": 353.0,
     "mark": {
      "shape": "circle",
-     "r": 4.76
+     "r": 4.78
     }
    },
    "label": {
     "type": "text",
     "text": "trace"
    },
-   "priority": 4.00422
+   "priority": 4.0043
   },
   {
    "id": "core/types",
@@ -20828,14 +20828,14 @@
     "y": 212.5,
     "mark": {
      "shape": "circle",
-     "r": 3.09
+     "r": 3.11
     }
    },
    "label": {
     "type": "text",
     "text": "types"
    },
-   "priority": 2.00029
+   "priority": 2.00031
   },
   {
    "id": "core/units",
@@ -20896,14 +20896,14 @@
     "y": 339.2,
     "mark": {
      "shape": "circle",
-     "r": 3.37
+     "r": 3.41
     }
    },
    "label": {
     "type": "text",
     "text": "check"
    },
-   "priority": 11.00063
+   "priority": 11.00069
   },
   {
    "id": "extras/cytoscape",
@@ -21049,14 +21049,14 @@
     "y": 331.1,
     "mark": {
      "shape": "circle",
-     "r": 5.62
+     "r": 5.61
     }
    },
    "label": {
     "type": "text",
     "text": "motion"
    },
-   "priority": 4.00803
+   "priority": 4.00801
   },
   {
    "id": "extras/no-engine",
@@ -21083,14 +21083,14 @@
     "y": 314.9,
     "mark": {
      "shape": "circle",
-     "r": 4.48
+     "r": 4.5
     }
    },
    "label": {
     "type": "text",
     "text": "options"
    },
-   "priority": 9.00324
+   "priority": 9.0033
   },
   {
    "id": "extras/overlay",
@@ -21141,7 +21141,7 @@
     "type": "text",
     "text": "render"
    },
-   "priority": 11.00341
+   "priority": 11.0034
   },
   {
    "id": "extras/rest",
@@ -21192,7 +21192,7 @@
     "type": "text",
     "text": "sigma"
    },
-   "priority": 0.00599
+   "priority": 0.00598
   },
   {
    "id": "extras/stable",
@@ -21202,14 +21202,14 @@
     "y": 324.4,
     "mark": {
      "shape": "circle",
-     "r": 3.81
+     "r": 3.8
     }
    },
    "label": {
     "type": "text",
     "text": "stable"
    },
-   "priority": 7.00142
+   "priority": 7.0014
   },
   {
    "id": "extras/svg",
@@ -21236,14 +21236,14 @@
     "y": 378.8,
     "mark": {
      "shape": "circle",
-     "r": 4.37
+     "r": 4.38
     }
    },
    "label": {
     "type": "text",
     "text": "vega"
    },
-   "priority": 0.00289
+   "priority": 0.00293
   },
   {
    "id": "extras/worker",
@@ -22069,14 +22069,14 @@
     "y": 219.8,
     "mark": {
      "shape": "circle",
-     "r": 3.09
+     "r": 3.11
     }
    },
    "label": {
     "type": "text",
     "text": "types"
    },
-   "priority": 2.00029
+   "priority": 2.00031
   }
  ],
  "avoid": {

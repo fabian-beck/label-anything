@@ -354,10 +354,11 @@ fn line_labels_and_node_labels_share_a_graph() {
     );
     assert_eq!(r["stats"]["placed"], 6, "{}", r["placements"]);
     assert_eq!(r["stats"]["hard_violations"], 0);
-    for p in &r["placements"].as_array().unwrap()[3..] {
-        assert_eq!(p["model"], "internal");
-        assert!(p["rotation"].as_f64().is_some());
-    }
+    let edges = &r["placements"].as_array().unwrap()[3..];
+    assert!(edges.iter().all(|p| p["model"] == "internal"));
+    // beside an edge steeper than 45° the preset leaves a label upright
+    let turned: Vec<bool> = edges.iter().map(|p| p["rotation"].is_f64()).collect();
+    assert_eq!(turned, [true, false, false]);
 }
 
 #[test]

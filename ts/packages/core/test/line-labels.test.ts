@@ -249,10 +249,10 @@ describe("line labels", () => {
     const r = solve({ version: "1", canvas: { width: 400, height: 300 }, preset: "graph", items });
     expect(r.stats.placed).toBe(6);
     expect(r.stats.hard_violations).toBe(0);
-    for (const p of r.placements.slice(3)) {
-      expect(p.model).toBe("internal");
-      expect(typeof p.rotation).toBe("number");
-    }
+    const edges = r.placements.slice(3);
+    expect(edges.map((p) => p.model)).toEqual(["internal", "internal", "internal"]);
+    // beside an edge steeper than 45° the preset leaves a label upright
+    expect(edges.map((p) => typeof p.rotation)).toEqual(["number", "undefined", "undefined"]);
   });
 
   it("a_line_without_length_is_invalid", () => {

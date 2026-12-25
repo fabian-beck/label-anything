@@ -20,7 +20,8 @@ The geometry, positions and costs are in spec §6.5a.
 - **Turned along the line**, reading left to right, and upwards on stretches steeper than
   80°, away from the verticals a drawing is full of; upright beyond
   `placement.rotation`. The angle is never clamped: a label neither upright nor along
-  its line reads as a mistake.
+  its line reads as a mistake. The `graph` preset turns labels by at most 45°: beside a steep
+  edge there is room for a short word upright, which reads better.
 - **The label belongs to its line**, as an area's to its area (ADR placement/areas): no
   gap to a mark and no own-mark rule.
 - **Not along another line**: a label that another line runs along, as near as its own,

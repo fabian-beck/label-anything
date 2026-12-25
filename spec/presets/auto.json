@@ -4,7 +4,7 @@
   "options": {
     "placement": { "models": ["adjacent", "slider"] },
     "avoid": {
-      "label": { "points": 1.0, "lines": 1.0, "ink": 0.1 },
+      "label": { "points": 1.0, "lines": 3.0, "ink": 0.1 },
       "leader": { "points": 0.2, "lines": 0.5 }
     }
   },

@@ -201,7 +201,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
       "avoid": {
         "label": {
           "points": 1,
-          "lines": 1,
+          "lines": 3,
           "ink": 0.1
         },
         "leader": {
@@ -250,7 +250,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     }
   },
   "graph": {
-    "description": "Node-link diagrams: labels inside large nodes, else beside them; edges are soft obstacles, leaders run at multiples of 45°.",
+    "description": "Node-link diagrams: labels inside large nodes, else beside them; edges are soft obstacles, their own labels turn by at most 45°, leaders run at multiples of 45°.",
     "options": {
       "placement": {
         "models": [
@@ -260,11 +260,12 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
           "distant"
         ],
         "internal": "auto",
-        "position_order": "perceptual"
+        "position_order": "perceptual",
+        "rotation": 45
       },
       "avoid": {
         "label": {
-          "lines": 1,
+          "lines": 3,
           "ink": 0.1
         },
         "leader": {
@@ -356,7 +357,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     ]
   },
   "map": {
-    "description": "Maps: labels next to their marks, top right first (Yoeli 1972); roads and ink cost a little, text on the map is hard, and an important label may cover the dots of less important places.",
+    "description": "Maps: labels next to their marks, top right first (Yoeli 1972); roads and ink cost a little, text on the map is hard, and an important label covers the dots of less important places where it finds no other place.",
     "options": {
       "placement": {
         "models": [
@@ -438,7 +439,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
       "avoid": {
         "label": {
           "points": 1,
-          "lines": 1,
+          "lines": 3,
           "ink": 1,
           "axes": "hard"
         },

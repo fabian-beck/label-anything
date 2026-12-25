@@ -49,8 +49,9 @@ drawn, and the width of its stroke.
 ![A service graph whose edges are labeled along their lines](../assets/gallery/edge-labels.svg)
 
 The label stands along its edge and moves along it, or to its other side, when something
-is in the way ([line anchors](shapes.md#line-anchors)). A `line` anchor keeps no other
-label off its line, so list the edges under `obstacles` as before.
+is in the way ([line anchors](shapes.md#line-anchors)). With the `graph` preset, it stays upright
+beside an edge steeper than 45°; `"placement": {"rotation": 90}` turns it along any edge. A
+`line` anchor keeps no other label off its line, so list the edges under `obstacles` as before.
 
 In Python the anchor is `la.Line(points, width=1.5)`, in Java `Item.line(id, points)`.
 With D3, `labelSelection` from `@label-anything/extras/d3` labels drawn lines along their
