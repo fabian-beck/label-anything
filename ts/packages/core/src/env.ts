@@ -155,7 +155,7 @@ export interface Env {
    */
   priority?(item: unknown, index: number): [tier: number | null, score: number] | null;
   /**
-   * Extra user cost of a candidate (item id, box, has leader). Only called when
+   * Extra user cost of a candidate (item id, box, has leader), 0 or more. Only called when
    * {@link Env.hasCostCallback} is `true`.
    */
   extraCost?(itemId: string, bbox: Rect, leader: boolean): number;

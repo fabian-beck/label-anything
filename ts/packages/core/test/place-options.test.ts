@@ -46,7 +46,8 @@ describe("place options", () => {
   });
 
   it("checks what the callbacks return", () => {
-    expect(bad({ cost: () => Number.NaN })).toThrow('the cost callback must return a finite number (got NaN for item "a")');
+    expect(bad({ cost: () => Number.NaN })).toThrow('the cost callback must return a finite number >= 0 (got NaN for item "a")');
+    expect(bad({ cost: () => -1 })).toThrow("(got -1 for item");
     expect(bad({ cost: () => undefined })).toThrow(TypeError);
     expect(bad({ measure: () => ({ width: Number.NaN, ascent: 8, descent: 2 }) })).toThrow("the measure callback must return null or {width, ascent, descent}");
     expect(bad({ priority: () => Number.NaN })).toThrow("the priority callback must return a finite number or [tier, score]");

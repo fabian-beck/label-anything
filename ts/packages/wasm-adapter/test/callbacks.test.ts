@@ -108,6 +108,7 @@ describe.skipIf(!built)("callbacks", () => {
       expect(phases).toEqual([]); // "greedy" is reported after the candidates
       expect(() => la.place(scatter(3), { cost: () => "1" as unknown as number })).toThrow(/cost callback must return a finite number/);
       expect(() => la.place(scatter(3), { cost: () => Number.POSITIVE_INFINITY })).toThrow(TypeError);
+      expect(() => la.place(scatter(3), { cost: () => -1 })).toThrow(/>= 0 \(got -1/);
       expect(la.place(scatter(3)).stats.hard_violations).toBe(0); // the instance is fine afterwards
     });
   });

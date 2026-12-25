@@ -31,7 +31,7 @@ The second argument of `place` takes functions and data that JSON cannot hold:
 |---|---|
 | `measure(text, font)` | measures text with the page's fonts (`font = {family, weight, italic, size}`), e.g. with `CanvasRenderingContext2D.measureText`. Returns `{width, ascent, descent}` in px, or `null` for the built-in measurement. Called with `""` for a font's vertical metrics, which label boxes then span; with the bundled fonts, boxes fit the ink of the text. |
 | `priority(item, index)` | returns a score or `[tier, score]` per item, called once before the solve. It replaces `priority.terms`; tier rules, `required` and ties still apply ([priority](../tutorials/priority.md)). |
-| `cost(candidate)` | returns an extra cost (a finite number) per candidate `{itemId, box, leader}` |
+| `cost(candidate)` | returns an extra cost ≥ 0 per candidate `{itemId, box, leader}` |
 | `progress(phase, fraction)` | called as each phase starts (`"greedy"`, `"local"`), per priority band and every 256 local-search moves |
 | `signal` | an `AbortSignal` or any object with `aborted`: the solve stops improving and returns a valid result with `stats.cancelled` |
 | `raster` | background pixels ([below](#raster-pixels-and-files)) |

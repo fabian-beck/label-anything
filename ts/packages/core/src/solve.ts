@@ -361,8 +361,8 @@ export class OptionsEnv implements Env {
     if (c === undefined) return 0;
     const info: CandidateInfo = { itemId, box: { x: bbox.x0, y: bbox.y0, w: bbox.w(), h: bbox.h() }, leader };
     const v = c(info);
-    if (typeof v !== "number" || !Number.isFinite(v)) {
-      throw new TypeError(`label-anything: the cost callback must return a finite number (got ${String(v)} for item "${itemId}")`);
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+      throw new TypeError(`label-anything: the cost callback must return a finite number >= 0 (got ${String(v)} for item "${itemId}")`);
     }
     return v;
   }

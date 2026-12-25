@@ -287,8 +287,9 @@ pub trait Env {
     fn priority(&self, _item: &serde_json::Value, _index: usize) -> Option<(Option<i64>, f64)> {
         None
     }
-    /// Extra user cost of a candidate (item id, box, has leader). Only called when
-    /// [`Env::has_cost_callback`] is `true`. A solve panics on a cost that is not finite.
+    /// Extra user cost of a candidate (item id, box, has leader), 0 or more. Only called when
+    /// [`Env::has_cost_callback`] is `true`. A solve panics on a cost that is negative or not
+    /// finite.
     fn extra_cost(&self, _item_id: &str, _bbox: &Rect, _leader: bool) -> f64 {
         0.0
     }

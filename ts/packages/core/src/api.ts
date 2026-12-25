@@ -72,7 +72,7 @@ export interface PlaceOptions {
    * loops). It replaces `priority.terms`; tiers, `required` and ties still apply.
    */
   priority?: (item: LabelItem, index: number) => PriorityValue;
-  /** Extra user cost added to the static cost of every candidate. */
+  /** Extra user cost, 0 or more, added to the static cost of every candidate. */
   cost?: (candidate: CandidateInfo) => number;
   /**
    * Host text measurement, e.g. via `CanvasRenderingContext2D.measureText`. Return

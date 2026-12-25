@@ -14,9 +14,9 @@ export function laNow() {
 
 export function laCost(f, itemId, x, y, w, h, leader) {
   const v = f({ itemId, box: { x, y, w, h }, leader });
-  if (typeof v !== "number" || !Number.isFinite(v)) {
+  if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
     throw new TypeError(
-      `label-anything: the cost callback must return a finite number (got ${String(v)} for item "${itemId}")`,
+      `label-anything: the cost callback must return a finite number >= 0 (got ${String(v)} for item "${itemId}")`,
     );
   }
   return v;
@@ -39,7 +39,7 @@ extern "C" {
     #[wasm_bindgen(js_name = laNow)]
     pub fn now() -> f64;
 
-    /// `f({itemId, box: {x, y, w, h}, leader})`, which must return a finite number.
+    /// `f({itemId, box: {x, y, w, h}, leader})`, which must return a finite number >= 0.
     #[wasm_bindgen(catch, js_name = laCost)]
     pub fn cost(
         f: &Function,

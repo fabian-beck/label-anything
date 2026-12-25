@@ -616,7 +616,8 @@ impl<'a> Evaluator<'a> {
         // 12. host cost
         if self.env.has_cost_callback() {
             let v = self.env.extra_cost(&item.id, &r, !c.leaders.is_empty());
-            assert!(v.is_finite(), "Env::extra_cost: {v} for item {:?}", item.id);
+            let ok = v.is_finite() && v >= 0.0;
+            assert!(ok, "Env::extra_cost: {v} for item {:?}", item.id);
             acc.add("user", v);
         }
         finish(c, acc)
